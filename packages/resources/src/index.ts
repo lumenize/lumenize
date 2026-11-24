@@ -30,8 +30,8 @@ export { Subscriptions } from './subscriptions';
 export type {
   SubscriptionKind, SubscriberRow, QuerySubscriberRow, AddressRow, DroppedAddress, ResourceSubscribeOutcome,
 } from './subscriptions';
-export { canonicalQueryHash, QUERY_RESULT_CAP } from './query-hash';
-export type { QueryDescriptor, QueryReadResult, QueryUpdatePayload, SubscriberEntry, SubscriberRosterPayload } from './query-hash';
+export { canonicalQueryHash, LARGE_QUERY_BYTES, QUERY_PAGE_BYTES, QUERY_RESULT_CAP } from './query-hash';
+export type { QueryDescriptor, QueryPage, QueryReadResult, QueryUpdatePayload, SubscriberEntry, SubscriberRosterPayload } from './query-hash';
 
 // Errors
 export {

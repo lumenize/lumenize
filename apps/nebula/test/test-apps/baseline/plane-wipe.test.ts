@@ -9,6 +9,7 @@
  *   - a grant the wipe erased stops authorizing at once, on a warm isolate;
  *   - installing a version, first or replacing, keeps the data and the tree;
  *   - a transaction or invite held at the validator's await across a wipe writes nothing;
+ *   - a query read in pages that the wipe falls between is refused rather than ending short;
  *   - the wipe records no ontology, so the next op installs once and wipes nothing;
  *   - a second answer for the installed row, or an answer that is no row, changes nothing.
  *
@@ -303,6 +304,36 @@ describe('the latest moment survives a reset', () => {
       vi.useRealTimers();
       a[Symbol.dispose]();
     }
+  }, 60_000);
+});
+
+describe('a read in pages that a reset falls between', () => {
+  // Mutation: keep the oldest-moment key through the wipe, or skip the cursor's check against it
+  // → the second page answers the reset Star's rows, or none, and the read ends short.
+  it('is refused, before the next write and after it, and never answers short', async () => {
+    const { galaxy, dev } = newDev();
+    const a = await admin(galaxy, dev);
+    await install(a, dev, { version: 'v1', types: V1 });
+    const parent = uuid();
+    const ops: Record<string, unknown> = { [parent]: { op: 'create', typeName: 'Parent', nodeId: ROOT_NODE_ID, value: { name: 'P' } } };
+    // Three children of about 700 kB: two fill the first page.
+    for (let i = 0; i < 3; i++) {
+      ops[uuid()] = { op: 'create', typeName: 'Child', nodeId: ROOT_NODE_ID, value: { parent, label: `${i}:${'x'.repeat(700_000)}` } };
+    }
+    for (const [id, op] of Object.entries(ops)) {
+      expect((await a.lmz.callAsync('STAR', dev, door(a).transaction('v1', { [id]: op })) as TransactionResult).ok).toBe(true);
+    }
+    const children: QueryDescriptor = { typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { parent } };
+    const first = await a.lmz.callAsync('STAR', dev, door(a).query('v1', children)) as { snapshots: unknown[]; cursor?: string };
+    expect([first.snapshots.length, typeof first.cursor]).toEqual([2, 'string']);
+
+    await resetDev(a, dev);
+    await install(a, dev, { version: 'v1', types: V1 });
+    const refusal = 'This host\'s data was reset while the query was read';
+    expect((await answer(a.lmz.callAsync('STAR', dev, door(a).query('v1', children, first.cursor))))?.message).toContain(refusal);
+    expect((await create(a, dev, 'v1')).out.ok).toBe(true);
+    expect((await answer(a.lmz.callAsync('STAR', dev, door(a).query('v1', children, first.cursor))))?.message).toContain(refusal);
+    a[Symbol.dispose]();
   }, 60_000);
 });
 

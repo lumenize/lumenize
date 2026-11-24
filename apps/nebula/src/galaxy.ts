@@ -1833,24 +1833,36 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
   }
 
   /**
-   * The chat's messages in order, read as the agent with one query under `messages`. Its own
+   * The chat's messages in write order, read as the agent with one query under `messages`. Its own
    * `write` at `chat` is what lets it read there (ADR-025), so the read passes the same check as
    * anyone's, and a message elsewhere in the tree is outside the query. Empty on a Galaxy with no
    * name yet, where no principal can act. A refusal is a fault, since the Galaxy writes the agent's
    * grant back at every start, so it is logged at `warn` naming the node, and the thread reads
    * empty rather than ending the turn.
+   *
+   * It reads every page into memory, the one host read that holds a whole result, until the chat
+   * is compacted: a chat too long for the Galaxy's memory is already too long for the model. Pages
+   * arrive in resource-id order, and `#waiting`, `#decisionFor` and `#historyBundle` read the
+   * thread in write order, so it is sorted by `validFrom`, then id.
    */
   #thread(): Array<{ id: string; snap: Snapshot }> {
     if (!this.lmz.instanceName) return [];
     const log = debug('nebula.Galaxy.thread');
     try {
-      const { snapshots, deniedNodes } = this.lmz.asAgentPrincipal(NEBULA_SUB, () =>
-        this.#resources.doQuery({ typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { chat: DEFAULT_CHAT_ID } }));
-      if (deniedNodes) {
-        log.warn('the agent cannot read the thread', { instanceName: this.lmz.instanceName, nodeId: MESSAGES_NODE_ID });
-        return [];
-      }
-      return snapshots.map(({ resourceId, value, meta }) => ({ id: resourceId, snap: { value, meta } }));
+      const thread: Array<{ id: string; snap: Snapshot }> = [];
+      let cursor: string | undefined;
+      do {
+        const page = this.lmz.asAgentPrincipal(NEBULA_SUB, () => this.#resources.doQuery(
+          { typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { chat: DEFAULT_CHAT_ID } }, cursor));
+        if (page.deniedNodes) {
+          log.warn('the agent cannot read the thread', { instanceName: this.lmz.instanceName, nodeId: MESSAGES_NODE_ID });
+          return [];
+        }
+        for (const { resourceId, value, meta } of page.snapshots) thread.push({ id: resourceId, snap: { value, meta } });
+        cursor = page.cursor;
+      } while (cursor);
+      return thread.sort((a, b) => (a.snap.meta.validFrom < b.snap.meta.validFrom ? -1 : a.snap.meta.validFrom > b.snap.meta.validFrom ? 1
+        : a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
     } catch (error) {
       log.warn('the thread could not be read', { instanceName: this.lmz.instanceName, error });
       return [];
@@ -1894,6 +1906,9 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
    */
   #onChatCommitted(mutations: Map<string, Snapshot>): void {
     let grantChecked = false;
+    // Read once for the whole commit, after the grant is written back, since a read of the thread
+    // reads every Message in the chat.
+    let waiting: Set<string> | undefined;
     for (const [resourceId, snap] of mutations) {
       if (snap.meta.typeName !== 'Message') continue;
       // Before the thread is read as the agent: a post that finds the agent's grant revoked
@@ -1906,7 +1921,8 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
           debug('nebula.Galaxy.agentGrant').error('restore failed', { name: this.ctx.id.name, error });
         }
       }
-      if (!this.waitingPostIds().includes(resourceId)) continue;
+      waiting ??= new Set(this.waitingPostIds());
+      if (!waiting.has(resourceId)) continue;
       if (this.#turnInFlight) {
         debug('nebula.Galaxy.trigger').info('waiting: a turn is in flight', { resourceId });
         continue;
@@ -2920,8 +2936,12 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
         // The query reads under `rounds` alone. A member with `write` at `messages` can write a
         // `Round` there naming a running turn, and a turn that read it would run its calls under the
         // claims of the post the turn took up.
-        const { snapshots, deniedNodes } = this.lmz.asAgentPrincipal(NEBULA_SUB, () => this.#resources.doQuery(roundsOf(message)));
+        // One page, and a second is an error: the turn's rebuild holds every round, and reading
+        // them all would make a second whole read in memory beside `#thread()`. A `write_file`
+        // round carries its file, so a long turn can reach it.
+        const { snapshots, deniedNodes, cursor } = this.lmz.asAgentPrincipal(NEBULA_SUB, () => this.#resources.doQuery(roundsOf(message)));
         if (deniedNodes) throw new Error(`the agent cannot read this turn's rounds at ${ROUNDS_NODE_ID}`);
+        if (cursor) throw new Error(`this turn's rounds at ${ROUNDS_NODE_ID} outgrew one page of a query`);
         return snapshots.map(({ resourceId, value: stored, meta }) => {
           const { chat: _chat, message: _message, ...round } = stored as StoredRound & { chat: string; message: string };
           return { id: resourceId, version: meta.validFrom, round };

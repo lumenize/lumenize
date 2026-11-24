@@ -10,7 +10,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { Browser } from '@lumenize/testing';
 import { setDebugSink, clearDebugSink } from '@lumenize/debug';
-import type { Snapshot, TransactionResult, QueryReadResult } from '@lumenize/resources';
+import type { Snapshot, TransactionResult, QueryPage } from '@lumenize/resources';
 import { CHAT_MESSAGE_ONTOLOGY_VERSION, MESSAGES_NODE_ID, COLLABORATOR_GRANTS, DEFAULT_CHAT_ID, ROUNDS_NODE_ID, deriveKind, roundsOf } from '@lumenize/nebula';
 import type { Galaxy } from '@lumenize/nebula';
 import { universeAdminClient, createInvitedClient, turnCallsOf } from '../../test-helpers';
@@ -55,7 +55,7 @@ async function app() {
     return found!;
   };
   const rounds = async (message: string) => (await admin.lmz.callAsync('GALAXY', scope,
-    admin.ctn<Galaxy>().resources.query(V, roundsOf(message))) as QueryReadResult).snapshots;
+    admin.ctn<Galaxy>().resources.query(V, roundsOf(message))) as QueryPage).snapshots;
   return { scope, admin, probe, thread, replyTo, rounds, dispose: () => { thread[Symbol.dispose](); admin[Symbol.dispose](); } };
 }
 
@@ -240,7 +240,8 @@ describe('a turn is stored as a row and its rounds', { timeout: 90_000 }, () => 
     const message = await a.replyTo(posted);
     const rounds = await a.rounds(message.id);
     expect(rounds.map((r) => (r.value as { index: number }).index).sort()).toEqual([1, 2]);
-    expect((await a.rounds(other)).length).toBe(1000);
+    // Every one of the other turn's rounds arrives: a read once has no ceiling.
+    expect((await a.rounds(other)).length).toBe(1001);
     a.dispose();
   });
 });

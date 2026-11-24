@@ -11,7 +11,7 @@ import type { AuthClaims } from '@lumenize/mesh/auth';
 import { hostOrigin } from '@lumenize/mesh/client';
 import { NebulaClient } from '@lumenize/resources';
 import type { NebulaClientConfig } from '@lumenize/resources';
-import type { QueryReadResult } from '@lumenize/resources';
+import type { QueryPage } from '@lumenize/resources';
 import type { Galaxy } from '../src/galaxy';
 import { CHAT_MESSAGE_ONTOLOGY_VERSION } from '../src/chat-constants';
 import { roundsOf, turnCalls } from '../src/participants';
@@ -621,6 +621,6 @@ export async function createInvitedClient<T extends NebulaClient, C extends Nebu
  */
 export async function turnCallsOf(client: NebulaClient, scope: string, messageId: string): Promise<TurnCall[]> {
   const read = await client.lmz.callAsync('GALAXY', scope,
-    client.ctn<Galaxy>().resources.query(CHAT_MESSAGE_ONTOLOGY_VERSION, roundsOf(messageId))) as QueryReadResult;
+    client.ctn<Galaxy>().resources.query(CHAT_MESSAGE_ONTOLOGY_VERSION, roundsOf(messageId))) as QueryPage;
   return turnCalls(read.snapshots);
 }

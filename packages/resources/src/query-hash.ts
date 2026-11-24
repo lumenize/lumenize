@@ -45,17 +45,40 @@ export interface QueryUpdatePayload {
 }
 
 /**
- * What a one-time read of a query answers: the current snapshot of each result the caller may
- * read, in the query's order, the nodes it may not read, and whether the query matched more than
- * {@link QUERY_RESULT_CAP} results. `resourceId` sits beside the snapshot's `value` and `meta`.
+ * What a one-time read of a query answers: the snapshot of every result, as it stood when the read
+ * began, by latest write, oldest first; or no snapshots and the query's node in `deniedNodes` for a
+ * caller who cannot read it. `resourceId` sits beside the snapshot's `value` and `meta`.
  */
 export interface QueryReadResult {
   snapshots: Array<{ resourceId: string; value: any; meta: SnapshotMeta }>;
   deniedNodes?: string[];
-  more?: true;
 }
 
-/** The most results one push carries. Paging past it is not built. */
+/**
+ * One page of a query read once, as the host answers it. A long result arrives in pages of about
+ * {@link QUERY_PAGE_BYTES}; the client asks again with each `cursor` until an answer carries none.
+ */
+export interface QueryPage {
+  /** The moment the read began, the same on every page of it. Absent on a host nothing has written. */
+  moment?: string;
+  /** This page's results, each as it stood at `moment`, in the order the read's index returns them. */
+  snapshots: QueryReadResult['snapshots'];
+  deniedNodes?: string[];
+  /** Present when another page follows. The host made it and reads nothing in it it does not
+   *  check, so hand it back unchanged. */
+  cursor?: string;
+}
+
+/** About how much of a result one page carries, counted in its values' stored size. A page's
+ *  scan stops before the row that would carry it past this, or after one row, and a result a
+ *  write moved during the read can add to it. */
+export const QUERY_PAGE_BYTES = 2_000_000;
+
+/** A read once past this many bytes logs at `warn` on the host and in the page's console, which
+ *  names the cause of a slow load: 10 MB takes about 4 s at 20 Mbit/s. */
+export const LARGE_QUERY_BYTES = 10_000_000;
+
+/** The most results one subscription push carries. A read once has no ceiling. */
 export const QUERY_RESULT_CAP = 1000;
 
 /** One entry in a query's subscriber-list roster — a distinct PERSON (deduped by `sub`) subscribed to a

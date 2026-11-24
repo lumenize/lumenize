@@ -58,6 +58,12 @@ export interface CompiledQuery {
   params: SqlParam[];
   /** True when the query reads every current resource of the type, with no index lookup. */
   scans: boolean;
+  /** The index whose lookup serves the query: the first of the type's indexes whose leading field
+   *  the filter looks up. Absent when the query scans. */
+  index?: IndexSpec;
+  /** The fields the filter holds to one value by equality, so every result has the same value
+   *  there: `stage` in `{ stage: 'open' }`. A read's order can leave them out. */
+  fixed: string[];
 }
 
 /**
@@ -282,12 +288,19 @@ function looksUp(condition: unknown): boolean {
   });
 }
 
-/** The fields `filter` gives an index something to look up on: its top level, and through `$and`. */
-function lookedUpFields(filter: Filter, into = new Set<string>()): Set<string> {
+/** Whether `condition` holds a field to one value: a bare value, or `$eq`. */
+function fixesValue(condition: unknown): boolean {
+  if (condition === null || condition === undefined) return false;
+  if (!isPlainObject(condition)) return true;
+  return condition.$eq !== undefined && condition.$eq !== null;
+}
+
+/** The fields of `filter` whose condition passes `test`: its top level, and through `$and`. */
+function topLevelFields(filter: Filter, test: (condition: unknown) => boolean, into = new Set<string>()): Set<string> {
   for (const [key, condition] of Object.entries(filter)) {
     if (key === '$and' && Array.isArray(condition)) {
-      for (const each of condition) if (isPlainObject(each)) lookedUpFields(each, into);
-    } else if (!key.startsWith('$') && looksUp(condition)) {
+      for (const each of condition) if (isPlainObject(each)) topLevelFields(each, test, into);
+    } else if (!key.startsWith('$') && test(condition)) {
       into.add(key);
     }
   }
@@ -314,11 +327,14 @@ export function compileQuery(
 ): CompiledQuery {
   const { sql, params } = compileWhere(fields, typeName, filter);
   const rows = currentRowsSql(fields, typeName);
-  if (!sql) return { where: rows, params, scans: true };
-  const leading = [...new Set(indexes.filter((index) => index.type === typeName && index.fields.length > 0).map((index) => index.fields[0]!))];
-  const lookedUp = lookedUpFields(filter);
-  if (!leading.some((field) => lookedUp.has(field))) {
-    if (options.allowScan === true) return { where: `${rows} AND ${sql}`, params, scans: true };
+  if (!sql) return { where: rows, params, scans: true, fixed: [] };
+  const fixed = [...topLevelFields(filter, fixesValue)];
+  const ofType = indexes.filter((index) => index.type === typeName && index.fields.length > 0);
+  const leading = [...new Set(ofType.map((index) => index.fields[0]!))];
+  const lookedUp = topLevelFields(filter, looksUp);
+  const index = ofType.find((each) => lookedUp.has(each.fields[0]!));
+  if (!index) {
+    if (options.allowScan === true) return { where: `${rows} AND ${sql}`, params, scans: true, fixed };
     const have = leading.length > 0
       ? `${typeName}'s indexes start with ${leading.map((field) => `"${field}"`).join(', ')}`
       : `${typeName} has no index`;
@@ -327,5 +343,5 @@ export function compileQuery(
       `a range or $startsWith on the first field of an index, at the filter's top level or inside a top-level $and. ${have}. ` +
       `For a type that will only ever hold a few resources, allow the scan instead`);
   }
-  return { where: `${rows} AND ${sql}`, params, scans: false };
+  return { where: `${rows} AND ${sql}`, params, scans: false, index, fixed };
 }

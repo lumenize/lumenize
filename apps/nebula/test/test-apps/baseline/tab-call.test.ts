@@ -16,7 +16,7 @@ import { setDebugSink, clearDebugSink } from '@lumenize/debug';
 import { NEBULA_SUB } from '@lumenize/mesh/auth';
 import { MESSAGES_NODE_ID, CHAT_MESSAGE_ONTOLOGY_VERSION, DEFAULT_CHAT_ID } from '@lumenize/nebula';
 import type { Galaxy } from '@lumenize/nebula';
-import type { Snapshot, QueryReadResult } from '@lumenize/resources';
+import type { Snapshot, QueryPage } from '@lumenize/resources';
 import type { RunAnswer } from '@lumenize/resources/frontend';
 import { roundsOf } from '../../../src/participants';
 import { INTERRUPTED_CALL_ERROR, POST_MOVED_DETAIL, type StoredRound } from '../../../src/codegen-loop';
@@ -105,7 +105,7 @@ async function cast(scope: string) {
     return found!;
   };
   const rounds = async (id: string): Promise<Array<{ id: string; validFrom: string; round: StoredRound }>> =>
-    ((await probe(() => j.ctn<Galaxy>().resources.query(V, roundsOf(id)))) as QueryReadResult).snapshots
+    ((await probe(() => j.ctn<Galaxy>().resources.query(V, roundsOf(id)))) as QueryPage).snapshots
       .map((s) => ({ id: s.resourceId, validFrom: s.meta.validFrom, round: s.value as StoredRound }))
       .sort((x, y) => x.round.index - y.round.index);
   return {

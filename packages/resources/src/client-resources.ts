@@ -38,8 +38,9 @@ import {
 import type { ConflictResolverVerdict } from './frontend/text-merge';
 import type { QueueSubmission } from './frontend/debounce';
 import type { OperationDescriptor as WireOp, TransactionResult, Snapshot } from './snapshots';
-import type { QueryUpdatePayload, QueryDescriptor, QueryReadResult, SubscriberEntry, SubscriberRosterPayload } from './query-hash';
-import { canonicalQueryHash } from './query-hash';
+import type { QueryUpdatePayload, QueryDescriptor, QueryPage, QueryReadResult, SubscriberEntry, SubscriberRosterPayload } from './query-hash';
+import { canonicalQueryHash, LARGE_QUERY_BYTES } from './query-hash';
+import { stringify } from '@lumenize/structured-clone';
 import type { OrgTreeState, PermissionTier, NodeGrant, CreateNodeResult } from './org-ops';
 import type { NodeInvitee, NodeInviteAck, ResourcesRequests } from './resources';
 // Type-only: the Client this composes into, whose forwarders every result handler is rooted at.
@@ -1069,12 +1070,37 @@ export class ClientResources {
       this.#hostCallAsync<void>(this.#client.ctn<ResourcesHostNode>().resources.resetDevData()),
   };
 
+  /**
+   * Read a query once, a page at a time, until a page carries no cursor, and answer every result
+   * by latest write, oldest first. Past {@link LARGE_QUERY_BYTES} received it warns in the page's
+   * console, where the person whose page is slow looks, measuring each value as the host stores it.
+   */
   async #queryOnce(query: QueryDescriptor): Promise<QueryReadResult> {
     const version = this.requireOntologyVersion('query');
-    const outcome = await this.#versioned(() => this.#hostCallAsync<QueryReadResult>(
-      this.#client.ctn<ResourcesHostNode>().resources.query(version, query)));
-    if ('stale' in outcome) throw outcome.stale;
-    return outcome.value;
+    const snapshots: QueryReadResult['snapshots'] = [];
+    let cursor: string | undefined;
+    let bytes = 0;
+    do {
+      const page = cursor;
+      const outcome = await this.#versioned(() => this.#hostCallAsync<QueryPage>(
+        this.#client.ctn<ResourcesHostNode>().resources.query(version, query, page)));
+      if ('stale' in outcome) throw outcome.stale;
+      if (outcome.value.deniedNodes) return { snapshots: [], deniedNodes: outcome.value.deniedNodes };
+      const before = bytes;
+      for (const snapshot of outcome.value.snapshots) {
+        snapshots.push(snapshot);
+        bytes += stringify(snapshot.value).length;
+      }
+      if (before <= LARGE_QUERY_BYTES && bytes > LARGE_QUERY_BYTES) {
+        console.warn(
+          `A query read of ${query.typeName} under the node ${query.nodeId} has received ${bytes} bytes, `
+          + 'which takes seconds to arrive. Keep a list to what the page shows, with its filter or by querying at a lower node');
+      }
+      cursor = outcome.value.cursor;
+    } while (cursor);
+    snapshots.sort((a, b) => (a.meta.validFrom < b.meta.validFrom ? -1 : a.meta.validFrom > b.meta.validFrom ? 1
+      : a.resourceId < b.resourceId ? -1 : a.resourceId > b.resourceId ? 1 : 0));
+    return { snapshots };
   }
 
   async #inviteToNodes(invitees: NodeInvitee[]): Promise<NodeInviteAck> {

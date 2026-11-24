@@ -965,3 +965,58 @@ describe('the agent invites, under the claims of the post its turn took up', () 
     c.dispose();
   });
 });
+
+describe('the thread the agent reads', () => {
+  /** An id that sorts after every random one, or before it. */
+  const sortsLast = () => `ffffffff-${crypto.randomUUID().slice(9)}`;
+  const sortsFirst = () => `00000000-${crypto.randomUUID().slice(9)}`;
+
+  // The count is the subject, which is why this runs here rather than against a running stack:
+  // a thousand Messages through the real model would be a thousand turns.
+  // Mutation: put `LIMIT 1000` back on the read → the newest post is outside the thread, never
+  // waits, and starts no turn.
+  it('holds every Message of a long chat, so a post after a thousand others is taken up', async () => {
+    const scope = uniqueScope();
+    const c = await cast(scope);
+    // The thousand before it are the agent's, written through real transactions, so none waits.
+    for (let batch = 0; batch < 10; batch++) {
+      const ops: Record<string, { op: 'create'; typeName: string; nodeId: string; value: unknown }> = {};
+      for (let i = 0; i < 100; i++) {
+        ops[crypto.randomUUID()] = { op: 'create', typeName: 'Message', nodeId: MESSAGES_NODE_ID, value: { chat: DEFAULT_CHAT_ID, content: `earlier ${batch * 100 + i}` } };
+      }
+      const result = await c.j.lmz.callAsync('GALAXY', scope, c.j.ctn<GalaxyTest>().writeAsAgentForTest(ops)) as { ok: boolean };
+      expect(result.ok, JSON.stringify(result)).toBe(true);
+    }
+    await c.seed([say('Got it.')]);
+    // It sorts after every other id, so a cap by resource id would leave it out, as the old cap
+    // by write order did.
+    const newest = sortsLast();
+    await post(c.j, newest, 'The thousand and first message.');
+    await vi.waitFor(() => expect(turnLines(scope, 'took up').map((l) => l.postId)).toEqual([newest]), { timeout: 20_000 });
+    c.dispose();
+  });
+
+  // Mutation: drop `#thread()`'s sort → the waiting posts, and the history, come back in
+  // resource-id order.
+  it('reads posts whose ids sort against their write order in write order, for the waiting posts and the history', async () => {
+    const scope = uniqueScope();
+    const c = await cast(scope);
+    const [first, second] = [sortsLast(), sortsFirst()];
+    // No script is seeded, so no turn runs and the posts simply wait.
+    await post(c.j, first, 'Written first.');
+    await post(c.a, second, 'Written second.');
+    expect(await c.waiting()).toEqual([first, second]);
+
+    // A third post starts a turn, and the two before it ride its history. The decision after it
+    // answers both, so no further turn runs.
+    await c.j.lmz.callAsync('GALAXY', scope, c.j.ctn<GalaxyTest>().takeSeenMessagesForTest());
+    await c.seed([say('Done.'), call('mark_complete', { answers: [first, second] }, 'Both answered.')]);
+    await post(c.j, crypto.randomUUID(), 'Written third.');
+    await vi.waitFor(() => expect(turnLines(scope, 'decision')).toHaveLength(1), { timeout: 20_000 });
+    const seen = await c.j.lmz.callAsync('GALAXY', scope, c.j.ctn<GalaxyTest>().takeSeenMessagesForTest()) as Array<Array<{ content?: string }>>;
+    const prompt = seen[0]!.map((m) => m.content ?? '').join('\n');
+    expect(prompt.indexOf('Written first.')).toBeGreaterThan(-1);
+    expect(prompt.indexOf('Written first.')).toBeLessThan(prompt.indexOf('Written second.'));
+    c.dispose();
+  });
+});

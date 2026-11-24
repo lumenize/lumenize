@@ -4,20 +4,22 @@
  *
  * vitest-plugin rather than `/live` for what each case must see that a running system does not
  * show: the host's `Subscriptions` rows before and after a read, the debug line the read check
- * writes, and a thousand and one resources at one node. `confine-org-plane.test.ts` drives the
- * admin cases against the Galaxy's chat plane, beside the subscription's, and Studio's tool-call
- * marks read through this path in the `/live` scenarios that show them.
+ * writes, a thousand and one resources at one node, and a write landing between two pages of one
+ * read, which only a test that asks for each page itself can place. `confine-org-plane.test.ts`
+ * drives the admin cases against the Galaxy's chat plane, beside the subscription's, and Studio's
+ * tool-call marks read through this path in the `/live` scenarios that show them.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { env, runInDurableObject } from 'cloudflare:test';
 import { Browser } from '@lumenize/testing';
 import { setDebugSink, clearDebugSink } from '@lumenize/debug';
 import { NebulaClient, ROOT_NODE_ID } from '@lumenize/resources/client';
-import { isOntologyStaleError, QUERY_RESULT_CAP } from '@lumenize/resources';
-import type { OntologyStaleInfo, BuildStaleInfo, QueryDescriptor } from '@lumenize/resources';
+import { isOntologyStaleError, LARGE_QUERY_BYTES, QUERY_PAGE_BYTES, QUERY_RESULT_CAP } from '@lumenize/resources';
+import type { OntologyStaleInfo, BuildStaleInfo, QueryDescriptor, QueryPage, WireOperationDescriptor } from '@lumenize/resources';
 import { PLATFORM } from '../../mesh/test/auth/test-helpers';
 import { loginAt, uniqueScope, type Login } from '../../mesh/test/support/login';
 import { ONTOLOGY_VERSION } from './test-worker';
+import type { ResourcesHostDO } from './test-worker';
 
 async function pageClient(
   login: Login, tab = 'tab1', version = ONTOLOGY_VERSION,
@@ -95,7 +97,6 @@ describe('a query read once', { timeout: 60000 }, () => {
     expect(result.snapshots.map((s) => s.meta.nodeId)).toEqual([a, b]);
     expect(result.snapshots.every((s) => s.meta.typeName === 'Deal' && s.meta.deleted === false)).toBe(true);
     expect(result.deniedNodes).toBeUndefined();
-    expect(result.more).toBeUndefined();
     admin[Symbol.dispose]();
   });
 
@@ -204,16 +205,17 @@ describe('a query read once', { timeout: 60000 }, () => {
     expect(isOntologyStaleError(readRefused)).toBe(true);
   });
 
-  // MUTATION: answer `matches` rather than the capped slice, and a thousand and one arrive.
-  it(`answers at most ${QUERY_RESULT_CAP} snapshots, and says when the query matched more`, async () => {
+  // MUTATION: put `LIMIT ${QUERY_RESULT_CAP}` back on the read, and the last of them is missing.
+  it(`answers every result past ${QUERY_RESULT_CAP}, by latest write, oldest first`, async () => {
     const universe = uniqueScope('q');
     using client = await pageClient(await loginAt(universe));
-    await deal(client, ROOT_NODE_ID, 'installs the version');
+    const newest = await deal(client, ROOT_NODE_ID, 'installs the version');
     await env.STAR.getByName(universe).seedDealsForTest(QUERY_RESULT_CAP, ROOT_NODE_ID, 'open');
     const result = await client.resources.query(OPEN);
-    expect(result.snapshots).toHaveLength(QUERY_RESULT_CAP);
-    expect(result.more).toBe(true);
+    expect(result.snapshots).toHaveLength(QUERY_RESULT_CAP + 1);
+    // The seeded rows carry an older moment than the Deal written through a transaction.
     expect(result.snapshots[0].resourceId).toBe('seed-00000');
+    expect(result.snapshots.at(-1)!.resourceId).toBe(newest);
   });
 
   it.each([
@@ -225,5 +227,241 @@ describe('a query read once', { timeout: 60000 }, () => {
     using client = await pageClient(await loginAt(universe));
     await deal(client, ROOT_NODE_ID, 'Acme');
     expect(await message(client.resources.query(query as QueryDescriptor))).toContain(expected);
+  });
+});
+
+/** One page of a read, asked for on the wire with the cursor the last page carried. */
+function pageOf(client: NebulaClient, universe: string, query: QueryDescriptor, cursor?: string): Promise<QueryPage> {
+  return client.lmz.callAsync('STAR', universe,
+    client.ctn<ResourcesHostDO>().resources.query(ONTOLOGY_VERSION, query, cursor)) as Promise<QueryPage>;
+}
+
+/** Write `ops` in one transaction on the wire, which must commit, and answer its moment. */
+async function tx(client: NebulaClient, universe: string, ops: Record<string, WireOperationDescriptor>): Promise<string> {
+  const result = await client.lmz.callAsync('STAR', universe,
+    client.ctn<ResourcesHostDO>().resources.transaction(ONTOLOGY_VERSION, ops)) as { ok: boolean; validFrom?: string };
+  expect(result.ok, JSON.stringify(result)).toBe(true);
+  return result.validFrom!;
+}
+
+/** `count` resource ids in the order a read by resource id returns them. */
+const sortedIds = (count: number): string[] => Array.from({ length: count }, () => crypto.randomUUID()).sort();
+
+/** A title of about `bytes` characters, so a few resources pass a page. */
+const big = (bytes: number, tag: string): string => `${tag}:${'x'.repeat(bytes)}`;
+/** Two of these fit a page and a third does not. */
+const SEVEN_TENTHS = Math.floor(QUERY_PAGE_BYTES * 0.35);
+
+describe('a query read in pages', { timeout: 120000 }, () => {
+  // MUTATION: read each page's rows with no start moment, and the Note written between the pages
+  // arrives as it is now. Carry a row written since without its lookup by key, and the Note
+  // created between the pages, and the one that came to match, arrive too.
+  it('arrives in more than one page, each result once and as it stood when the read began', async () => {
+    const universe = uniqueScope('q');
+    using client = await pageClient(await loginAt(universe));
+    const [board, other] = [crypto.randomUUID(), crypto.randomUUID()];
+    await tx(client, universe, {
+      [board]: { op: 'create', typeName: 'Board', nodeId: ROOT_NODE_ID, value: { title: 'B' } },
+      [other]: { op: 'create', typeName: 'Board', nodeId: ROOT_NODE_ID, value: { title: 'C' } },
+    });
+    // n0 and n1 fill the first page; n2 and n3 follow. `moved` sorts between them, on another board.
+    const ids = sortedIds(5);
+    const [n0, n1, n2, moved, n3] = ids;
+    const at: Record<string, string> = {};
+    for (const [id, onBoard] of [[n0, board], [n1, board], [n2, board], [n3, board], [moved, other]] as const) {
+      at[id] = await tx(client, universe, {
+        [id]: { op: 'create', typeName: 'Note', nodeId: ROOT_NODE_ID, value: { title: big(SEVEN_TENTHS, id), board: onBoard } },
+      });
+    }
+    const notes: QueryDescriptor = { typeName: 'Note', nodeId: ROOT_NODE_ID, filter: { board } };
+
+    const first = await pageOf(client, universe, notes);
+    expect(first.snapshots.map((s) => s.resourceId)).toEqual([n0, n1]);
+    expect(first.cursor).toBeTypeOf('string');
+
+    // Between the pages: n2 changes, n3 is deleted, a Note is created that sorts last, and `moved`
+    // comes to match.
+    const last = `ffffffff-${crypto.randomUUID().slice(9)}`;
+    await tx(client, universe, {
+      [n2]: { op: 'put', ifValidFromMatches: at[n2], value: { title: 'changed', board } },
+      [n3]: { op: 'delete', ifValidFromMatches: at[n3] },
+      [moved]: { op: 'put', ifValidFromMatches: at[moved], value: { title: 'moved', board } },
+      [last]: { op: 'create', typeName: 'Note', nodeId: ROOT_NODE_ID, value: { title: 'created', board } },
+    });
+
+    const second = await pageOf(client, universe, notes, first.cursor);
+    expect(second.cursor).toBeUndefined();
+    expect(second.moment).toBe(first.moment);
+    expect(second.snapshots.map((s) => [s.resourceId, (s.value.title as string).slice(0, 37)])).toEqual([[n2, `${n2}:`]]);
+    expect(second.snapshots[0].meta.validFrom).toBe(at[n2]);
+  });
+
+  describe('through the client', () => {
+    const entries: Array<{ namespace: string; level: string; message: string; data?: Record<string, unknown> }> = [];
+    beforeEach(() => { entries.length = 0; setDebugSink((entry) => { entries.push(entry as never); }); });
+    afterEach(() => { clearDebugSink(); vi.restoreAllMocks(); });
+
+    // MUTATION: answer the first page alone, and two of the four Notes are missing; drop the
+    // client's sort, and they arrive in resource-id order.
+    it('asks until no cursor comes back, and answers every result by write order', async () => {
+      const universe = uniqueScope('q');
+      const login = await loginAt(universe);
+      using client = await pageClient(login);
+      const board = crypto.randomUUID();
+      await tx(client, universe, { [board]: { op: 'create', typeName: 'Board', nodeId: ROOT_NODE_ID, value: { title: 'B' } } });
+      // Written newest id first, so write order is the reverse of resource-id order.
+      const ids = sortedIds(4).reverse();
+      for (const id of ids) {
+        await tx(client, universe, { [id]: { op: 'create', typeName: 'Note', nodeId: ROOT_NODE_ID, value: { title: big(SEVEN_TENTHS, id), board } } });
+      }
+      entries.length = 0;
+      const result = await client.resources.query({ typeName: 'Note', nodeId: ROOT_NODE_ID, filter: { board } });
+      expect(result.snapshots.map((s) => s.resourceId)).toEqual(ids);
+      const checks = entries.filter((e) => e.message === 'read checked' && e.data?.sub === login.sub);
+      expect(checks).toHaveLength(2);
+    });
+
+    // MUTATION: drop the host's warn, or the client's, and its expectation fails; warn at every
+    // page past the threshold rather than at the crossing, and each warns twice.
+    it(`warns once on the host and once in the page's console past ${LARGE_QUERY_BYTES} bytes`, async () => {
+      const universe = uniqueScope('q');
+      using client = await pageClient(await loginAt(universe));
+      const warned = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      // Each a page of its own. The sixth carries the read past the threshold, and the seventh is a
+      // page past it, which a warning at every such page would warn for again.
+      for (let i = 0; i < 7; i++) await deal(client, ROOT_NODE_ID, big(1_800_000, `d${i}`));
+      const result = await client.resources.query(OPEN);
+      expect(result.snapshots).toHaveLength(7);
+      const host = entries.filter((e) => e.namespace === 'nebula.Resources.query' && e.message === 'large query read');
+      expect(host).toHaveLength(1);
+      expect(host[0]).toMatchObject({ level: 'warn', data: { typeName: 'Deal', nodeId: ROOT_NODE_ID } });
+      expect(host[0].data!.bytes as number).toBeGreaterThan(LARGE_QUERY_BYTES);
+      const page = warned.mock.calls.map((args) => String(args[0])).filter((m) => m.startsWith('A query read of'));
+      expect(page).toHaveLength(1);
+      expect(page[0]).toContain(`of Deal under the node ${ROOT_NODE_ID}`);
+      expect(Number(/received (\d+) bytes/.exec(page[0])![1])).toBeGreaterThan(LARGE_QUERY_BYTES);
+    });
+  });
+
+  // MUTATION: leave out the second pass over rows written since the read began, and the Deal moved
+  // behind the read is missed. Drop that pass's lower bound, and the Deal moved ahead of the read
+  // arrives twice. Look up a moved row by key during the scan instead, and it arrives twice too.
+  it('through a range filter, answers every result once when a write moves results across the read', async () => {
+    const universe = uniqueScope('q');
+    using client = await pageClient(await loginAt(universe));
+    // The read orders by stage, then resource id: La and Lb first, then O, then Wa and Wb.
+    const [wa, la, lb, o, wb] = sortedIds(5);
+    const at: Record<string, string> = {};
+    for (const [id, stage] of [[la, 'lead'], [lb, 'lead'], [o, 'open'], [wa, 'won'], [wb, 'won']] as const) {
+      at[id] = await tx(client, universe, {
+        [id]: { op: 'create', typeName: 'Deal', nodeId: ROOT_NODE_ID, value: { title: big(SEVEN_TENTHS, id), stage } },
+      });
+    }
+    const range: QueryDescriptor = { typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { stage: { $gte: 'lead' } } };
+    const first = await pageOf(client, universe, range);
+    expect(first.snapshots.map((s) => s.resourceId)).toEqual([la, lb]);
+
+    // Wa moves behind the read, to `lead`; La, already read, moves ahead of it, to `won`.
+    await tx(client, universe, {
+      [wa]: { op: 'put', ifValidFromMatches: at[wa], value: { title: 'now lead', stage: 'lead' } },
+      [la]: { op: 'put', ifValidFromMatches: at[la], value: { title: 'now won', stage: 'won' } },
+    });
+    const answered = [...first.snapshots];
+    let cursor = first.cursor;
+    while (cursor) {
+      const page = await pageOf(client, universe, range, cursor);
+      expect(page.moment).toBe(first.moment);
+      answered.push(...page.snapshots);
+      cursor = page.cursor;
+    }
+    expect(answered.map((s) => s.resourceId).sort()).toEqual([wa, la, lb, o, wb].sort());
+    // Each as it stood when the read began.
+    expect(Object.fromEntries(answered.map((s) => [s.resourceId, s.value.stage]))).toEqual({ [wa]: 'won', [la]: 'lead', [lb]: 'lead', [o]: 'open', [wb]: 'won' });
+  });
+
+  // MUTATION: drop the node from the cursor, and a result repeats or is missed across the nodes.
+  it('with no filter index, pages by node and answers every result once across several nodes', async () => {
+    const universe = uniqueScope('q');
+    using client = await pageClient(await loginAt(universe));
+    const nodes = sortedIds(3);
+    for (const [i, node] of nodes.entries()) await client.orgTree.createNode(node, ROOT_NODE_ID, `n${i}`, `N${i}`);
+    const expected: string[] = [];
+    for (const node of [nodes[0], nodes[0], nodes[1], nodes[2], nodes[2]]) {
+      expected.push(await deal(client, node, big(SEVEN_TENTHS, node)));
+    }
+    const all: QueryDescriptor = { typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: {} };
+    const answered: string[] = [];
+    let pages = 0;
+    let cursor: string | undefined;
+    do {
+      const page = await pageOf(client, universe, all, cursor);
+      answered.push(...page.snapshots.map((s) => s.resourceId));
+      cursor = page.cursor;
+      pages++;
+    } while (cursor);
+    expect(pages).toBe(3);
+    expect(answered.sort()).toEqual(expected.sort());
+  });
+
+  // MUTATION: parse a value through JSON on the way to the page, and the Date, the BigInt and the
+  // Map do not come back; build the page's snapshot apart from `read`'s, and the alias is lost.
+  it('carries a Date, a BigInt and a Map named by two fields across a page boundary, the alias kept', async () => {
+    const universe = uniqueScope('q');
+    using client = await pageClient(await loginAt(universe));
+    await deal(client, ROOT_NODE_ID, big(SEVEN_TENTHS, 'one'));
+    await deal(client, ROOT_NODE_ID, big(SEVEN_TENTHS, 'two'));
+    await deal(client, ROOT_NODE_ID, big(SEVEN_TENTHS, 'three'));
+    // Its id sorts last, so it lands on the second page.
+    const rich = `ffffffff-${crypto.randomUUID().slice(9)}`;
+    const scores = new Map([['q1', 3]]);
+    await tx(client, universe, { [rich]: { op: 'create', typeName: 'Deal', nodeId: ROOT_NODE_ID, value: {
+      title: 'rich', stage: 'open', at: new Date('2026-11-24T12:00:00.000Z'), big: 2n ** 70n, scores, also: scores,
+    } } });
+    const first = await pageOf(client, universe, OPEN);
+    expect(first.snapshots.map((s) => s.resourceId)).not.toContain(rich);
+    const second = await pageOf(client, universe, OPEN, first.cursor);
+    const paged = second.snapshots.find((s) => s.resourceId === rich)!;
+    const { resourceId: _id, ...asPaged } = paged;
+    expect(asPaged).toEqual(await client.resources.read('Deal', rich));
+    expect(paged.value.at).toEqual(new Date('2026-11-24T12:00:00.000Z'));
+    expect(paged.value.big).toBe(2n ** 70n);
+    expect(paged.value.scores).toBeInstanceOf(Map);
+    expect(paged.value.also).toBe(paged.value.scores);
+  });
+
+  describe('a cursor', () => {
+    /** A read under `a` with three Deals at `a`, and the cursor its first page carried. */
+    async function underA() {
+      const universe = uniqueScope('q');
+      const client = await pageClient(await loginAt(universe));
+      const [a, b] = sortedIds(2);
+      await client.orgTree.createNode(a, ROOT_NODE_ID, 'a', 'A');
+      await client.orgTree.createNode(b, ROOT_NODE_ID, 'b', 'B');
+      for (let i = 0; i < 3; i++) await deal(client, a, big(SEVEN_TENTHS, `a${i}`));
+      const query: QueryDescriptor = { typeName: 'Deal', nodeId: a, filter: {} };
+      const first = await pageOf(client, universe, query);
+      expect(first.cursor).toBeTypeOf('string');
+      const forged = (change: (state: { moment: string; at: { keys: unknown[] } }) => void): string => {
+        const state = JSON.parse(first.cursor!);
+        change(state);
+        return JSON.stringify(state);
+      };
+      return { client: client as NebulaClient, universe, query, b, cursor: first.cursor!, forged, dispose: () => client[Symbol.dispose]() };
+    }
+
+    // MUTATION: drop the shape check, the subtree check, or the latest-moment check, and its case
+    // answers a page.
+    it.each([
+      ['one this host did not make', () => 'not a cursor', 'is not one this host made'],
+      ['one naming a node outside the query\'s subtree', (f: Awaited<ReturnType<typeof underA>>) => f.forged((s) => { s.at.keys[0] = f.b; }), 'names a node outside the query\'s subtree'],
+      ['one naming a moment after the host\'s latest', (f: Awaited<ReturnType<typeof underA>>) => f.forged((s) => { s.moment = '2999-01-01T00:00:00.000Z'; }), 'names a moment after this host\'s latest'],
+    ])('is refused when it is %s', async (_what, make, expected) => {
+      const f = await underA();
+      const refused = await message(pageOf(f.client, f.universe, f.query, make(f)));
+      expect(refused).toContain(expected);
+      expect(refused).toContain('Read the query again from its start');
+      // The cursor the host made still reads the next page.
+      expect((await pageOf(f.client, f.universe, f.query, f.cursor)).snapshots).toHaveLength(1);
+    });
   });
 });

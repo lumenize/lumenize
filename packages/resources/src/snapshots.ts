@@ -36,7 +36,14 @@ export const END_OF_TIME = '9999-01-01T00:00:00.000Z';
  * that wrote. The next moment is minted past it, so moments are unique in the Durable Object and
  * sort in commit order. A `.dev` wipe keeps it (see `PLANE_KEYS` in `resources.ts`).
  */
-const LATEST_MOMENT_KEY = 'resources:latestMoment';
+export const LATEST_MOMENT_KEY = 'resources:latestMoment';
+
+/**
+ * The KV key holding the oldest moment this host's rows reach back to: the `validFrom` of the first
+ * transaction that wrote since the host began or was last wiped. A wipe drops it, so a read that
+ * began before a wipe names a moment before it, or finds it absent, and is told to read again.
+ */
+export const OLDEST_MOMENT_KEY = 'resources:oldestMoment';
 
 // ─── Types ─────────────────────────────────────────────────────────
 
@@ -123,6 +130,30 @@ function toWireRecordedClaims(rec: RecordedClaims): WireRecordedClaims {
     sub: rec.sub,
     ...(rec.act && { act: rec.act }),
     profileId: rec.profileId,
+  };
+}
+
+/** The columns a snapshot is built from, in a row read from `Snapshots`. */
+export const SNAPSHOT_COLUMNS = 'resourceId, nodeId, typeName, ontologyVersion, validFrom, validTo, recordedClaims, deleted, value';
+
+/**
+ * A stored row of {@link SNAPSHOT_COLUMNS} as the snapshot every reader receives. The ONE wire choke
+ * point: every outbound Snapshot — `read()`, a conflict's `currentSnapshot`, the post-write fanout
+ * capture, a query's page — is built here, so the allow-list projection here is what keeps the
+ * stored `access` inside the column.
+ */
+export function snapshotOfRow(row: Record<string, SqlStorageValue>): Snapshot {
+  return {
+    value: parse(row.value as string),
+    meta: {
+      nodeId: row.nodeId as string,
+      typeName: row.typeName as string,
+      ontologyVersion: row.ontologyVersion as string,
+      validFrom: row.validFrom as string,
+      validTo: row.validTo as string,
+      recordedClaims: toWireRecordedClaims(JSON.parse(row.recordedClaims as string) as RecordedClaims),
+      deleted: Boolean(row.deleted),
+    },
   };
 }
 
@@ -252,7 +283,7 @@ export class Snapshots {
    */
   #getCurrentSnapshot(resourceId: string): Snapshot | null {
     const rows = this.#ctx.storage.sql.exec(
-      `SELECT resourceId, nodeId, typeName, ontologyVersion, validFrom, validTo, recordedClaims, deleted, value
+      `SELECT ${SNAPSHOT_COLUMNS}
        FROM Snapshots
        WHERE resourceId = ?
        ORDER BY validFrom DESC
@@ -260,24 +291,17 @@ export class Snapshots {
       resourceId,
     ).toArray();
 
-    if (rows.length === 0) return null;
+    return rows.length === 0 ? null : snapshotOfRow(rows[0]!);
+  }
 
-    const row = rows[0];
-    return {
-      value: parse(row.value as string),
-      meta: {
-        nodeId: row.nodeId as string,
-        typeName: row.typeName as string,
-        ontologyVersion: row.ontologyVersion as string,
-        validFrom: row.validFrom as string,
-        validTo: row.validTo as string,
-        // The ONE wire choke point: every outbound Snapshot — read(), a conflict's currentSnapshot,
-        // the post-write fanout capture — is built here, so the allow-list projection here is what
-        // keeps the stored `access` inside the column.
-        recordedClaims: toWireRecordedClaims(JSON.parse(row.recordedClaims as string) as RecordedClaims),
-        deleted: Boolean(row.deleted),
-      },
-    };
+  /** The moment of the last transaction that wrote, or `undefined` on a host nothing has written. */
+  latestMoment(): string | undefined {
+    return this.#ctx.storage.kv.get<string>(LATEST_MOMENT_KEY);
+  }
+
+  /** The moment of the first transaction that wrote since the host began or was last wiped. */
+  oldestMoment(): string | undefined {
+    return this.#ctx.storage.kv.get<string>(OLDEST_MOMENT_KEY);
   }
 
   /**
@@ -477,21 +501,6 @@ export class Snapshots {
     ).toArray().map((row) => ({
       resourceId: row.resourceId as string, typeName: row.typeName as string, value: parse(row.value as string),
     }));
-  }
-
-  /**
-   * The current snapshot of each of `resourceIds` that has one, built by the same projection as
-   * {@link read}, so `meta.recordedClaims` carries no `access` and no `aud`. NO permission check:
-   * its one caller, the plane's one-time query read, has already evaluated `read` on each id's
-   * node. Nothing reaches it from the wire.
-   */
-  currentSnapshots(resourceIds: string[]): Map<string, Snapshot> {
-    const out = new Map<string, Snapshot>();
-    for (const resourceId of resourceIds) {
-      const snapshot = this.#getCurrentSnapshot(resourceId);
-      if (snapshot) out.set(resourceId, snapshot);
-    }
-    return out;
   }
 
   /**
@@ -761,6 +770,9 @@ export class Snapshots {
       }
 
       this.#ctx.storage.kv.put(LATEST_MOMENT_KEY, validFrom);
+      if (this.#ctx.storage.kv.get<string>(OLDEST_MOMENT_KEY) === undefined) {
+        this.#ctx.storage.kv.put(OLDEST_MOMENT_KEY, validFrom);
+      }
       result = { ok: true, validFrom };
     });
 

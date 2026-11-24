@@ -24,7 +24,9 @@ export const ONTOLOGY_VERSION = 'v1';
 
 /**
  * Its types: a `Note` belongs to a `Board`, so a Board's Notes are a query, and a `Deal` has what a
- * filter needs: an index over two fields, a field with none, and a `Map` no query reaches.
+ * filter needs: an index over two fields, a field with none, and a `Map` no query reaches. A Deal's
+ * `at`, `big` and `also` carry what JSON cannot: a `Date`, a `BigInt`, and a second field that can
+ * name the same `Map` as `scores`.
  */
 export const TYPES = `interface Board { title: string; }
 interface Note {
@@ -39,6 +41,9 @@ interface Deal {
   amount?: number;
   owner?: string;
   scores?: Map<string, number>;
+  at?: Date;
+  big?: bigint;
+  also?: Map<string, number>;
 }`;
 
 /** Compiled once per isolate, on the first op that needs it. */

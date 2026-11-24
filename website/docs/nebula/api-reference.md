@@ -318,19 +318,20 @@ Returns `null` only if the resource was **never created**. A soft-deleted resour
 
 **Tag**: `new-in-v3`
 
-```typescript @skip-check
-query(query: QueryDescriptor): Promise<QueryReadResult>;
+```typescript @check-example('packages/resources/src/client-resources.ts')
+query: (query: QueryDescriptor): Promise<QueryReadResult>
+```
 
+```typescript @skip-check
 interface QueryReadResult {
-  snapshots: Array<{ resourceId: string; value: any; meta: SnapshotMeta }>;  // the results you may read, in the query's order
-  deniedNodes?: string[];   // the nodes holding results you may not read
-  more?: true;              // the query matched more than the 1,000 results one read carries
+  snapshots: Array<{ resourceId: string; value: any; meta: SnapshotMeta }>;  // every result, by latest write, oldest first; [] if you can't read the node
+  deniedNodes?: string[];   // [nodeId] if you can't read the query's node
 }
 ```
 
-A query's current result, **read once**. It takes the same [`QueryDescriptor`](#resourcessubscribequery) as `subscribeQuery`, and answers each result's whole snapshot rather than its id, checked against this person's `read` on the node it sits under, as a subscription's results are. Nothing is subscribed: no later change reaches the page, and the snapshots do not enter the store.
+A query's current result, **read once**. It takes the same [`QueryDescriptor`](#resourcessubscribequery) as `subscribeQuery`, and answers each result's whole snapshot, checked as a subscription's results are. A large result is read in parts, and the Promise resolves once the last has arrived. Nothing is subscribed: no later change reaches the page, and the snapshots do not enter the store.
 
-Subscribe to what stays on screen and can change, and read once what will not change or will not stay. A query a subscription would refuse — a filter the engine refuses, one no index can look up — rejects the Promise with the same message. A page on an old build is answered stale, as [`read`](#resourcesread) is.
+Subscribe to what stays on screen and can change, and read once what will not change or will not stay. A query a subscription would refuse — a filter the engine refuses, or one no index can look up — rejects the Promise with the same message. A page on an old build is answered stale, as [`read`](#resourcesread) is.
 
 ## `client.resources.transaction` {#resourcestransaction}
 

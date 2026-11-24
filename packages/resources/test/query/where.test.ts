@@ -76,9 +76,25 @@ describe('compileWhere: the SQL and the bound values', () => {
 
   it('compileQuery opens with the type\'s current rows, as literals', () => {
     const rows = `typeName = 'Deal' AND validTo = '9999-01-01T00:00:00.000Z' AND deleted = 0`;
-    expect(compileQuery(fields(), 'Deal', {}, [])).toEqual({ where: rows, params: [], scans: true });
+    expect(compileQuery(fields(), 'Deal', {}, [])).toEqual({ where: rows, params: [], scans: true, fixed: [] });
     expect(compileQuery(fields(), 'Deal', { stage: 'open' }, [{ type: 'Deal', fields: ['stage'] }]))
-      .toEqual({ where: `${rows} AND ${STAGE} = ?`, params: ['open'], scans: false });
+      .toEqual({ where: `${rows} AND ${STAGE} = ?`, params: ['open'], scans: false, index: { type: 'Deal', fields: ['stage'] }, fixed: ['stage'] });
+  });
+
+  // A read pages in its index's order, less the fields held to one value, so these decide the order.
+  // Mutation: answer the first index of the type rather than the first the filter looks up → the
+  // `owner` case names the `stage` index; count `$in` as one value → it lands in `fixed`.
+  it('names the index that serves the lookup, and the fields the filter holds to one value', () => {
+    const two = [{ type: 'Deal', fields: ['stage', 'amount'] }, { type: 'Deal', fields: ['owner'] }];
+    const served = (filter: Record<string, unknown>) => {
+      const { index, fixed } = compileQuery(fields(), 'Deal', filter, two);
+      return { index: index?.fields, fixed };
+    };
+    expect(served({ owner: 'p1' })).toEqual({ index: ['owner'], fixed: ['owner'] });
+    expect(served({ stage: { $eq: 'open' }, amount: { $gt: 5 } })).toEqual({ index: ['stage', 'amount'], fixed: ['stage'] });
+    expect(served({ $and: [{ stage: 'open' }, { owner: 'p1' }] })).toEqual({ index: ['stage', 'amount'], fixed: ['stage', 'owner'] });
+    expect(served({ stage: { $in: ['lead', 'open'] } })).toEqual({ index: ['stage', 'amount'], fixed: [] });
+    expect(served({ stage: { $gte: 'open' }, owner: null })).toEqual({ index: ['stage', 'amount'], fixed: [] });
   });
 
   it('is pure: the same filter compiles to the same text twice, and leaves the filter as it was', () => {
@@ -151,7 +167,7 @@ describe('compileQuery: a filter must give an index something to look up', () =>
   it('compiles a filter no index serves when the scan is allowed, and says it scans', () => {
     const rows = `typeName = 'Deal' AND validTo = '9999-01-01T00:00:00.000Z' AND deleted = 0`;
     expect(compileQuery(fields(), 'Deal', { owner: 'p1' }, INDEXES, { allowScan: true }))
-      .toEqual({ where: `${rows} AND json_extract(value, '$.owner') = ?`, params: ['p1'], scans: true });
+      .toEqual({ where: `${rows} AND json_extract(value, '$.owner') = ?`, params: ['p1'], scans: true, fixed: ['owner'] });
     // Only `true` allows it, and a filter an index serves is still reported as looked up.
     expect(() => compileQuery(fields(), 'Deal', { owner: 'p1' }, INDEXES, { allowScan: false })).toThrow(REFUSED);
     expect(() => compileQuery(fields(), 'Deal', { owner: 'p1' }, INDEXES, { allowScan: 'yes' as never })).toThrow(REFUSED);

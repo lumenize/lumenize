@@ -40,13 +40,13 @@ import { toRecordedClaims } from '@lumenize/mesh/client';
 import type { PermissionTier } from './org-ops';
 import { isPermissionTier } from './org-ops';
 import { OrgTree } from './org-tree';
-import { Snapshots } from './snapshots';
+import { END_OF_TIME, OLDEST_MOMENT_KEY, SNAPSHOT_COLUMNS, Snapshots, snapshotOfRow } from './snapshots';
 import { Subscriptions } from './subscriptions';
 import type { DroppedAddress, QuerySubscriberRow } from './subscriptions';
-import { compileIndex, compileQuery, compileWhere, QUERY_INDEX_PREFIX } from './query';
+import { compileIndex, compileQuery, compileWhere, QUERY_INDEX_PREFIX, resolveField } from './query';
 import type { CompiledQuery, CompiledWhere, Filter } from './query';
-import { canonicalQueryHash, QUERY_RESULT_CAP } from './query-hash';
-import type { QueryDescriptor, QueryReadResult, QueryUpdatePayload, SubscriberEntry } from './query-hash';
+import { canonicalQueryHash, LARGE_QUERY_BYTES, QUERY_PAGE_BYTES, QUERY_RESULT_CAP } from './query-hash';
+import type { QueryDescriptor, QueryPage, QueryUpdatePayload, SubscriberEntry } from './query-hash';
 import { hasDominionOverHost } from './host-dominion';
 import { parse } from '@lumenize/structured-clone';
 import type { OperationDescriptor, TransactionResult, Snapshot } from './snapshots';
@@ -93,6 +93,66 @@ export const MAX_LIVE_QUERIES_PER_TYPE = 200;
  *  however many nodes the subtree holds. */
 const IN_SUBTREE = 'nodeId IN (SELECT value FROM json_each(?))';
 
+/** One value of a position in a read's order, as `json_extract` or a column gives it back. */
+type PositionValue = string | number | null;
+
+/** Where a read's page stopped: the values of its order's keys, then the resource id. */
+interface Position { keys: PositionValue[]; id: string }
+
+/** What a read's cursor holds. The host makes it, and checks all of it before using any. */
+interface CursorState {
+  /** The moment the read began. */
+  moment: string;
+  /** The index the read's pages go through, so a cursor made for another order is refused. */
+  index: string;
+  /** Where the last page stopped. */
+  at: Position;
+  /** The bytes of value the read has sent so far, for the large-read warning. */
+  bytes: number;
+}
+
+/** How a query's pages are ordered. */
+interface ReadPlan {
+  /** The index the pages read through, named in `INDEXED BY`. */
+  index: string;
+  /** The SQL of each value ahead of the resource id in the read's order. Empty when the filter
+   *  holds every field of its index to one value, so a write never moves a resource's place. */
+  keys: string[];
+  /** Whether the read orders by node, binding only the nodes from the cursor's on. */
+  byNode: boolean;
+}
+
+/** One page as the plane reads it: stored rows of {@link SNAPSHOT_COLUMNS}. */
+interface PageRead {
+  moment?: string;
+  rows: Array<Record<string, SqlStorageValue>>;
+  cursor?: string;
+}
+
+const MOMENT_SHAPE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
+
+/**
+ * SQL true for a row whose place in a read's order, `(keys…, resourceId)`, comes after `at`, as an
+ * index orders it: NULL before every value. It is never NULL itself, so it can be negated.
+ */
+function placeAfter(keys: string[], at: Position): { sql: string; params: PositionValue[] } {
+  const terms: string[] = [];
+  const params: PositionValue[] = [];
+  const equal: string[] = [];
+  const equalParams: PositionValue[] = [];
+  keys.forEach((key, i) => {
+    const value = at.keys[i]!;
+    const greater = value === null ? `(${key}) IS NOT NULL` : `IFNULL((${key}) > ?, 0)`;
+    terms.push(`(${[...equal, greater].join(' AND ')})`);
+    params.push(...equalParams, ...(value === null ? [] : [value]));
+    equal.push(`(${key}) IS ?`);
+    equalParams.push(value);
+  });
+  terms.push(`(${[...equal, 'resourceId > ?'].join(' AND ')})`);
+  params.push(...equalParams, at.id);
+  return { sql: `(${terms.join(' OR ')})`, params };
+}
+
 /** One grant an invite gives: the node, and the tier there. */
 export interface NodeInviteGrant { nodeId: string; tier: PermissionTier }
 
@@ -125,10 +185,12 @@ export interface ResourcesRequests {
   /** Throws a stale version's `OntologyStaleError`. */
   read(ontologyVersion: string, resourceId: string): Snapshot | null;
   /**
-   * A query's current result, read once: no subscriber row and no live query. Throws a stale
-   * version's `OntologyStaleError`, and the refusal a subscription would push for the query.
+   * A page of a query's result, read once: no subscriber row and no live query. Pass the cursor
+   * the last page carried, unchanged, for the next. Throws a stale version's `OntologyStaleError`,
+   * the refusal a subscription would push for the query, and a refusal of a cursor this host did
+   * not make or can no longer continue.
    */
-  query(ontologyVersion: string, query: QueryDescriptor): QueryReadResult;
+  query(ontologyVersion: string, query: QueryDescriptor, cursor?: string): QueryPage;
   /** Pushes a stale version's `OntologyStaleError` on the resource channel. */
   subscribe(ontologyVersion: string, resourceType: string, resourceId: string): void;
   unsubscribe(resourceType: string, resourceId: string): void;
@@ -188,13 +250,14 @@ const rowKey = (version: string) => `ontology:${version}`;
  * plane — the Star's `config` — survives, and so does mesh's identity, which is why the same call
  * can send straight after a wipe. One plane key survives too, `resources:latestMoment`, and must:
  * moments can run ahead of the clock, so only the stored key keeps a moment minted after a wipe
- * later than every moment a client saw before it. Listed in drop order: a table goes before the one it references,
+ * later than every moment a client saw before it. `resources:oldestMoment` goes, so a read that
+ * began before the wipe is refused rather than finishing on what came after. Listed in drop order: a table goes before the one it references,
  * since dropping `Nodes` under a `Snapshots` row that points at it fails its foreign key. A list and
  * not a derivation, so `plane-wipe.test.ts` reads every table from `sqlite_master` after a wipe and
  * matches the set exactly: a table a part adds reds it until someone decides whether it goes here.
  */
 const PLANE_TABLES = ['Subscriptions', 'Snapshots', 'Permissions', 'Edges', 'Nodes'] as const;
-const PLANE_KEYS = ['__sql_migrations_Subscriptions'] as const;
+const PLANE_KEYS = ['__sql_migrations_Subscriptions', OLDEST_MOMENT_KEY] as const;
 
 /**
  * The response-leg surface — the whole of what a host's `get resourcesResults` hands the answers
@@ -389,10 +452,10 @@ export class Resources {
         if (stale) throw stale;
         return this.doRead(resourceId);
       },
-      query: (ontologyVersion, query) => {
+      query: (ontologyVersion, query, cursor) => {
         const stale = this.#gateClientOp(ontologyVersion);
         if (stale) throw stale;
-        return this.doQuery(query);
+        return this.doQuery(query, cursor);
       },
       subscribe: (ontologyVersion, resourceType, resourceId) => {
         const address = this.#caller();
@@ -1353,45 +1416,206 @@ export class Resources {
   /**
    * A query's current results, for host code that must converge on an existing row before it
    * writes: a node invite keeps one `_InviteStatus` row for each address and node. It is a query's
-   * own evaluation, so it names a node and needs an index to look up as a query does. Read-only,
-   * with no permission check of its own: the write that follows goes through `doTransaction`'s
-   * ordinary checks, and a read of the values through `doRead`.
+   * own evaluation, so it names a node and needs an index to look up as a query does, and it reads
+   * every page in one synchronous turn, so nothing is written between them. Read-only, with no
+   * permission check of its own: the write that follows goes through `doTransaction`'s ordinary
+   * checks, and a read of the values through `doRead`.
    */
   findCurrent(query: QueryDescriptor): Array<{ resourceId: string; nodeId: string }> {
-    return this.#evaluateQuery(query).matches;
+    const compiled = this.#compile(query);
+    const found: Array<{ resourceId: string; nodeId: string }> = [];
+    let cursor: string | undefined;
+    do {
+      const page = this.#readPage(query, compiled, cursor);
+      for (const row of page.rows) found.push({ resourceId: row.resourceId as string, nodeId: row.nodeId as string });
+      cursor = page.cursor;
+    } while (cursor);
+    return found;
   }
 
   /**
-   * A query's current result for the caller, read once: what a subscription's first push would
-   * carry, with each snapshot whole rather than its id. It registers nothing, so it counts toward
-   * no type's live queries, and it refuses what a subscription refuses for the query itself.
+   * A page of a query's result for the caller, read once: each result's snapshot as it stood when
+   * the read began, about {@link QUERY_PAGE_BYTES} of them, and a cursor when another page
+   * follows. It registers nothing, so it counts toward no type's live queries, and it refuses
+   * what a subscription refuses for the query itself.
    *
    * The caller is `callContext.originAuth`, and its verdict over the host is
    * {@link hasDominionOverHost}, computed now, where a subscription stores it. A caller with no
    * claims is refused. A caller without `read` at the query's node is answered no snapshots and
    * that node in `deniedNodes`: a grant reaches everything beneath its node, so the one check
-   * decides every result.
+   * decides every result. Each page is its own request, checked again, with its subtree read again
+   * from the descriptor.
    */
-  doQuery(query: QueryDescriptor): QueryReadResult {
+  doQuery(query: QueryDescriptor, cursor?: string): QueryPage {
     const auth = this.#lmz().callContext.originAuth;
     if (!auth?.sub) throw new Error('Authentication required');
     const dominion = hasDominionOverHost(auth.claims as unknown as AuthClaims, this.#hostName());
     const compiled = this.#compile(query);
-    if (compiled.scans) {
+    if (compiled.scans && cursor == null) {
       debug('nebula.Resources.query').info('query scans', {
         instanceName: this.#lmz().instanceName, typeName: query.typeName, queryHash: canonicalQueryHash(query),
         allowScan: query.allowScan === true, once: true,
       });
     }
     if (!this.#readsNode(query.nodeId, auth.sub, dominion)) return { snapshots: [], deniedNodes: [query.nodeId] };
-    const { matches, more } = this.#evaluateQuery(query, compiled);
-    const current = this.#snapshots.currentSnapshots(matches.map((m) => m.resourceId));
-    const snapshots: QueryReadResult['snapshots'] = [];
-    for (const { resourceId } of matches) {
-      const snapshot = current.get(resourceId);
-      if (snapshot) snapshots.push({ resourceId, value: snapshot.value, meta: snapshot.meta });
+    const page = this.#readPage(query, compiled, cursor);
+    return {
+      ...(page.moment === undefined ? {} : { moment: page.moment }),
+      snapshots: page.rows.map((row) => ({ resourceId: row.resourceId as string, ...snapshotOfRow(row) })),
+      ...(page.cursor === undefined ? {} : { cursor: page.cursor }),
+    };
+  }
+
+  /**
+   * One page of a query's result, as it stood at the moment the read began, with no permission
+   * check: every caller checks first, or is host code reading its own rows.
+   *
+   * - **The read's order is its index's.** A filter's index orders by its fields, less the ones
+   *   the filter holds to one value, then the resource id; a query that scans orders by node, then
+   *   resource id, and binds only the nodes from the cursor's on.
+   * - **A page scans current rows, and uses the start moment only to look at each it finds.** A
+   *   row written at or before it is its version then. When a write cannot move a resource's place
+   *   in the order, a row written since is read as it stood then, by its key, and carried only if
+   *   it then matched under the query's node.
+   * - **When a write can move a resource's place, the page leaves the rows written since to a
+   *   second pass,** which carries each whose place then falls in this page's stretch of the
+   *   order, so a resource moved behind or ahead of the read arrives once. It runs only once
+   *   something has been written since the read began.
+   *
+   * A result that left while the read ran, deleted or no longer matching, may be missed.
+   */
+  #readPage(query: QueryDescriptor, compiled: CompiledQuery, cursorText?: unknown): PageRead {
+    const fields = this.#ensureFacetOrGate().row.fields!;
+    const plan = this.#readPlan(query, compiled, fields);
+    const subtree = this.#orgTree.nodesAtOrBelow(query.nodeId) ?? [query.nodeId];
+    const inSubtree = new Set(subtree);
+    const latest = this.#snapshots.latestMoment();
+    const from = cursorText == null ? undefined : this.#parseCursor(cursorText, plan, inSubtree, latest);
+    // A host nothing has written holds no rows, so the end of time reads them all as they are.
+    const moment = from?.moment ?? latest ?? END_OF_TIME;
+    const filter = compileWhere(fields, query.typeName, query.filter);
+
+    const nodesFrom = plan.byNode && from ? ' WHERE value >= ?' : '';
+    const params: unknown[] = [...compiled.params, JSON.stringify(subtree), ...(nodesFrom ? [from!.at.keys[0]] : [])];
+    let resume = '';
+    if (from) {
+      if (!plan.byNode && plan.keys.length > 0 && from.at.keys[0] !== null) {
+        resume += ` AND ${plan.keys[0]} >= ?`;
+        params.push(from.at.keys[0]);
+      }
+      const after = placeAfter(plan.keys, from.at);
+      resume += ` AND ${after.sql}`;
+      params.push(...after.params);
     }
-    return { snapshots, ...(more ? { more: true as const } : {}) };
+    const scan = this.#ctx.storage.sql.exec(
+      `SELECT ${SNAPSHOT_COLUMNS}${plan.keys.map((key, i) => `, ${key} AS k${i}`).join('')}
+         FROM Snapshots INDEXED BY "${plan.index}"
+        WHERE ${compiled.where} AND nodeId IN (SELECT value FROM json_each(?)${nodesFrom})${resume}
+        ORDER BY ${[...plan.keys, 'resourceId'].join(', ')}`,
+      ...params,
+    );
+    const rows: PageRead['rows'] = [];
+    let bytes = 0;
+    let last: Position | undefined;
+    let full = false;
+    for (const row of scan) {
+      const size = (row.value as string).length;
+      if (rows.length > 0 && bytes + size > QUERY_PAGE_BYTES) { full = true; break; }
+      const then = (row.validFrom as string) <= moment ? row
+        : plan.keys.length === 0 ? this.#versionAt(row.resourceId as string, moment, query.typeName, filter, inSubtree)
+        : undefined;
+      if (then) { rows.push(then); bytes += (then.value as string).length; }
+      last = { keys: plan.keys.map((_, i) => row[`k${i}`] as PositionValue), id: row.resourceId as string };
+    }
+
+    if (from && plan.keys.length > 0 && latest !== undefined && latest > moment) {
+      const written = this.#ctx.storage.sql.exec<{ resourceId: string }>(
+        `SELECT resourceId FROM Snapshots INDEXED BY "${plan.index}" WHERE ${compiled.where} AND ${IN_SUBTREE} AND validFrom > ?`,
+        ...compiled.params, JSON.stringify(subtree), moment,
+      ).toArray();
+      const stretch = { keys: plan.keys, after: from.at, upTo: full ? last : undefined };
+      for (const { resourceId } of written) {
+        const then = this.#versionAt(resourceId, moment, query.typeName, filter, inSubtree, stretch);
+        if (then) { rows.push(then); bytes += (then.value as string).length; }
+      }
+    }
+
+    const sent = (from?.bytes ?? 0) + bytes;
+    if ((from?.bytes ?? 0) <= LARGE_QUERY_BYTES && sent > LARGE_QUERY_BYTES) {
+      debug('nebula.Resources.query').warn('large query read', {
+        instanceName: this.#lmz().instanceName, typeName: query.typeName, nodeId: query.nodeId, bytes: sent,
+      });
+    }
+    const state: CursorState | undefined = full ? { moment, index: plan.index, at: last!, bytes: sent } : undefined;
+    return {
+      ...(latest === undefined && !from ? {} : { moment }),
+      rows,
+      ...(state ? { cursor: JSON.stringify(state) } : {}),
+    };
+  }
+
+  /** The order a query's pages take: its filter's index, or the node index when it scans. */
+  #readPlan(query: QueryDescriptor, compiled: CompiledQuery, fields: NonNullable<OntologyVersionRow['fields']>): ReadPlan {
+    if (!compiled.index) return { index: 'idx_Snapshots_node', keys: ['nodeId'], byNode: true };
+    const { name } = compileIndex(fields, compiled.index);
+    const keys = compiled.index.fields
+      .filter((field) => !compiled.fixed.includes(field))
+      .map((field) => resolveField(fields, query.typeName, field).sql);
+    return { index: name, keys, byNode: false };
+  }
+
+  /**
+   * A resource as it stood at `moment`, read by its key, when it then matched `filter` under the
+   * query's node; and, given `stretch`, only when its place in the read's order then fell after
+   * `stretch.after` and no later than `stretch.upTo`.
+   */
+  #versionAt(
+    resourceId: string, moment: string, typeName: string, filter: CompiledWhere, inSubtree: Set<string>,
+    stretch?: { keys: string[]; after: Position; upTo?: Position },
+  ): Record<string, SqlStorageValue> | undefined {
+    let sql = `SELECT ${SNAPSHOT_COLUMNS} FROM Snapshots WHERE resourceId = ? AND validFrom <= ? AND validTo > ?`;
+    const params: unknown[] = [resourceId, moment, moment];
+    if (filter.sql) { sql += ` AND ${filter.sql}`; params.push(...filter.params); }
+    if (stretch) {
+      const after = placeAfter(stretch.keys, stretch.after);
+      sql += ` AND ${after.sql}`;
+      params.push(...after.params);
+      if (stretch.upTo) {
+        const past = placeAfter(stretch.keys, stretch.upTo);
+        sql += ` AND NOT ${past.sql}`;
+        params.push(...past.params);
+      }
+    }
+    const row = this.#ctx.storage.sql.exec(sql, ...params).toArray()[0];
+    if (!row || row.typeName !== typeName || row.deleted || !inSubtree.has(row.nodeId as string)) return undefined;
+    return row;
+  }
+
+  /**
+   * A cursor this host made for this read, or a refusal naming why it cannot be continued: it is
+   * not one the host made; the read's index changed; it names a moment after the host's latest,
+   * or one before a wipe; or it names a node outside the query's subtree.
+   */
+  #parseCursor(text: unknown, plan: ReadPlan, inSubtree: Set<string>, latest: string | undefined): CursorState {
+    const refuse = (why: string): never => { throw new Error(`${why}. Read the query again from its start`); };
+    let state: Partial<CursorState> | undefined;
+    try { state = typeof text === 'string' ? JSON.parse(text) : undefined; } catch { state = undefined; }
+    const isValue = (v: unknown): boolean => v === null || typeof v === 'string' || (typeof v === 'number' && Number.isFinite(v));
+    if (!state || typeof state !== 'object'
+      || typeof state.moment !== 'string' || !MOMENT_SHAPE.test(state.moment)
+      || typeof state.index !== 'string'
+      || typeof state.bytes !== 'number' || !Number.isFinite(state.bytes) || state.bytes < 0
+      || !state.at || typeof state.at !== 'object' || typeof state.at.id !== 'string' || state.at.id === ''
+      || !Array.isArray(state.at.keys) || state.at.keys.length !== plan.keys.length || !state.at.keys.every(isValue)) {
+      refuse('This query\'s cursor is not one this host made');
+    }
+    const cursor = state as CursorState;
+    if (cursor.index !== plan.index) refuse('The index this query reads through changed while it was read');
+    if (latest === undefined || cursor.moment > latest) refuse('This query\'s cursor names a moment after this host\'s latest');
+    const oldest = this.#snapshots.oldestMoment();
+    if (oldest === undefined || cursor.moment < oldest) refuse('This host\'s data was reset while the query was read');
+    if (plan.byNode && !inSubtree.has(cursor.at.keys[0] as string)) refuse('This query\'s cursor names a node outside the query\'s subtree');
+    return cursor;
   }
 
   /**
@@ -1543,9 +1767,9 @@ export class Resources {
   }
 
   /**
-   * A query's current result under its node, in the order of each resource's latest write, and
-   * whether it matched more than {@link QUERY_RESULT_CAP}. This is the one place a query reads
-   * `Snapshots`.
+   * A query's current result under its node for a subscription's push, in the order of each
+   * resource's latest write, and whether it matched more than {@link QUERY_RESULT_CAP}. A read once
+   * goes through {@link #readPage} instead.
    */
   #evaluateQuery(
     query: QueryDescriptor, compiled: CompiledQuery = this.#compile(query),

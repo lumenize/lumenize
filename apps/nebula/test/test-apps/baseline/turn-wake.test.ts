@@ -12,7 +12,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { env, runInDurableObject } from 'cloudflare:test';
 import { Browser } from '@lumenize/testing';
 import { setDebugSink, clearDebugSink } from '@lumenize/debug';
-import type { Snapshot, QueryReadResult } from '@lumenize/resources';
+import type { Snapshot, QueryPage } from '@lumenize/resources';
 import { CHAT_MESSAGE_ONTOLOGY_VERSION, MESSAGES_NODE_ID, COLLABORATOR_GRANTS, DEFAULT_CHAT_ID, deriveKind } from '@lumenize/nebula';
 import type { Galaxy } from '@lumenize/nebula';
 import { roundsOf } from '../../../src/participants';
@@ -79,7 +79,7 @@ async function app() {
     }, { timeout });
     return found!;
   };
-  const rounds = async (message: string): Promise<StoredRound[]> => ((await probe((g) => g.resources.query(V, roundsOf(message)))) as QueryReadResult)
+  const rounds = async (message: string): Promise<StoredRound[]> => ((await probe((g) => g.resources.query(V, roundsOf(message)))) as QueryPage)
     .snapshots.map((s) => s.value as StoredRound).sort((x, y) => x.index - y.index);
   const row = (): Promise<Row | undefined> => probe((g) => g.turnRowForTest());
   const calls = (): Promise<number> => probe((g) => g.modelCallsForTest());

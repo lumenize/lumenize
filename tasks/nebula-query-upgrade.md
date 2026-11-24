@@ -817,6 +817,59 @@ Each phase is one commit or a few, in this order, on the one branch. Each ends w
 - Register a denied caller: the no-row test in `query-subscriptions` and the four rewritten tests in `child2-query-subs`, `child2-query-permission` and `child2-query-rerun` red.
 - Drop `INDEXED BY`: the read-count test reds, 25 rows read where 5 were.
 
+### Phase 3
+
+**For Larry:**
+
+- **A write that moves a result's place in a read's order needed a second pass, which DI17 does not describe.** DI17 pages a range filter by the field's value and resource id, and looks up by key each row written since the read began. That still misses a result a write moves behind the read, and sends twice one it moves ahead: a deal read on page 1 at `lead` and moved to `won` is found again on page 3, matches as it stood, and arrives a second time.
+  - **When a write can move a place, a page leaves the rows written since to a second pass.** That covers a range or `$in` filter, a multi-field index, and the node order a scan takes. The pass finds every current result written since the read began, and carries each whose place as it stood then falls in this page's stretch of the order. It runs only after a write lands mid-read, so a read nothing was written under costs what DI17 said.
+  - **When the filter holds every field of its index to one value,** as `{ chat }` does for the thread, no write can move a place, and DI17's lookup by key is exact as written.
+  - **The mutation note "page a range filter by resource id alone and a result repeats or is missed" no longer holds.** Resource-id order cannot move, so it is exact, and costs a sort on every page.
+- **The oldest-moment record landed here, not in Phase 5.** The criterion that a read straddling a `resetDevData` is refused needs the cursor's lower bound, and Phase 5 was to build it. The commit writes `resources:oldestMoment` with the first write after a host begins or is wiped, and `PLANE_KEYS` drops it. Phase 5's catch-up reads the same key.
+- **The round store reads one page and throws on a second, as written, and that can bite.** A `write_file` round carries the whole file in its arguments, so a long turn that writes many files could pass 2 MB of rounds and end with that error. Reading every page would make the round store a second whole read in the Galaxy's memory beside `#thread()`, which DI18 names as the only one.
+
+**What changed from the phase as written:**
+
+- **The page's order drops the fields its filter holds to one value.** `{ chat: X }` on the `chat` index orders by resource id alone, so a page resumes by a seek and needs no second pass. `CompiledQuery` now names the index that serves the lookup and the fields held to one value.
+- **The client sorts the whole result by write order** after the last page, which keeps `QueryReadResult`'s documented order, and the Galaxy's `#thread()` sorts the same way.
+- **A page ends before the row that would carry it past 2 MB,** so a page is about 2 MB or one row, and six 1.8 MB resources take six pages.
+- **`#onChatCommitted` reads the thread once per commit** rather than once per Message it wrote. A batch of agent Messages read the whole chat for each, and the 1,001-Message test writes them in batches of a hundred.
+- **The API reference's one-time read section is corrected now,** with no `more` and the paging sentence from § *Doc drafts*.
+
+**Retro notes:** the exactness argument for DI17 held only for an order no write can change, which the design text never separated from the rest. Writing the range test's moves by hand, one behind the read and one ahead of it, is what showed both failures.
+
+**Close-out notes:** `Snapshots.currentSnapshots` had one caller, the old one-time read, and is deleted. `QUERY_RESULT_CAP` now bounds subscription pushes alone, until Phase 4.
+
+**Criteria met elsewhere than written:**
+
+- **The large-read warning is tested with seven 1.8 MB resources, not six.** Six cross 10 MB on their last page, so a warning at every page past the threshold would also warn once. The seventh page is past it, so that mutation reds.
+- **The 1,001 Messages before the newest post are the agent's,** written through real transactions as the agent writes its replies, so none of them waits or starts a turn. The newest post's id sorts after every other, so a cap by resource id would leave it out as the old cap by write order did.
+
+**Suites and scenarios:** the full suites found tests that encoded the old shape: `where.test.ts` read `compileQuery`'s answer without its new fields, and a rounds test in `turn-stored` asserted 1,000 of a turn's 1,001 rounds. Each was updated and its file passes; `packages/resources` then holds 282 tests and `apps/nebula` 143 files and 1,361 tests. The nebula run printed one `EnvironmentTeardownError`, the teardown kind `testing.md` describes. The eight scenarios that read a query once passed in 3.5 min: `query-by-filter`, `waiting-posts-answered`, `rounds-as-they-land`, `post-edited-mid-turn`, `agent-invites`, `node-invite-roundtrip`, `cast-from-a-tab` and `four-party-chat`.
+
+**Untested, kept:**
+
+- **The round store's throw on a second page.** It needs a turn with more than 2 MB of rounds.
+- **`findCurrent` reading every page.** It needs more than 2 MB of `_InviteStatus` rows at one node. One page alone would converge on a row it did not find, so the loop stays.
+
+**Mutations run:**
+
+- Read each page with no start moment: the page test reds on the Note changed between pages, and the range test reds too.
+- Carry a row written since without its lookup by key: the page test reds on the created Note and the one that came to match.
+- Leave out the second pass: the range test misses the Deal moved behind the read.
+- Drop the second pass's lower bound: the range test answers the Deal moved ahead twice.
+- Look up a moved row by key during the scan: the range test answers it twice.
+- Keep only the resource id in the node order's cursor: the node test misses results across nodes.
+- Trust the cursor's node, skip the shape check, or skip the latest-moment check: each refusal case answers a page.
+- Drop the client's sort: the client test, the two-node test and the 1,001 test red on order.
+- Take the first index of the type rather than the one the filter looks up, or count `$in` as one value: the new compiler test reds.
+- Answer the first page alone: the client test and the warning test red.
+- Drop the host's warning or the client's, or warn at every page past the threshold: the warning test reds.
+- Parse a page's values through JSON: the fidelity test reds.
+- Put `LIMIT 1000` back on the scan: the package's 1,001 test and the Galaxy's both red.
+- Drop `#thread()`'s sort: the write-order test reds.
+- Keep the oldest-moment key through a wipe, or skip the cursor's check against it: the straddle test answers short.
+
 ## Non-goals
 
 - **Anything on an edge change,** which the temporal org tree builds (D19).
