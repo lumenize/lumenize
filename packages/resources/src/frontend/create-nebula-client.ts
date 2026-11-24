@@ -126,7 +126,7 @@ export function createNebulaStore(
   // no init (api-reference § Reserved state paths).
   const seed: Record<string, any> = {
     resources: {},
-    lmz: { connection: { state: 'disconnected', connected: false }, orgTree: {}, profiles: {}, querySubscribers: {} },
+    lmz: { connection: { state: 'disconnected', connected: false }, orgTree: {}, profiles: {} },
     ui: {},
     app: {},
   };
@@ -225,19 +225,6 @@ export function createNebulaStore(
 
   function trackProfileRead(profileId: string): void {
     trackRead(profileKey(profileId), () => client.subscribeProfile(profileId));
-  }
-
-  // Distinct keyspace for subscriber-list (a) query-in-path auto-subscribes, keyed by the query the
-  // path spells: the resources of `typeName` whose `field` equals `value`.
-  function querySubscribersKey(typeName: string, field: string, value: string): string {
-    return `lmz.querySubscribers:${typeName}.${field}.${value}`;
-  }
-
-  function trackQuerySubscribersRead(typeName: string, field: string, value: string): void {
-    // The path segments are the query, so subscribe to its subscriber list (the standalone roster,
-    // not the data subscription). The roster lands via `onQuerySubscribersUpdate` below.
-    const query = { typeName, filter: { [field]: value } };
-    trackRead(querySubscribersKey(typeName, field, value), () => client.subscribeQuerySubscribers(query));
   }
 
   function incrementRefcount(key: string, subscribe: () => HeldHandle): void {
@@ -447,14 +434,7 @@ export function createNebulaStore(
         // Global-Profile read boundary: `store.lmz.profiles[profileId]` → path === ['lmz', 'profiles'],
         // key === profileId. Distinct from a dev-user `Profile` resource (`store.resources.Profile[id]`).
         const isProfilesPath = path.length === 2 && path[0] === 'lmz' && path[1] === 'profiles';
-        // Subscriber-list query-in-path: `store.lmz.querySubscribers.<typeName>.<field>[value]`. Vivify the
-        // intermediate typeName (L2) + field (L3) containers so the [value] leaf (L4) is reachable +
-        // triggers the standalone roster auto-subscribe (the ONLY roster store surface — Decision 6).
-        const isQs = path[0] === 'lmz' && path[1] === 'querySubscribers';
-        const isQsL2 = isQs && path.length === 2;
-        const isQsL3 = isQs && path.length === 3;
-        const isQsQueryPath = isQs && path.length === 4;
-        if ((isResourcesPath || isResourceTypePath || isProfilesPath || isQsL2 || isQsL3) && Reflect.get(t, key) === undefined) {
+        if ((isResourcesPath || isResourceTypePath || isProfilesPath) && Reflect.get(t, key) === undefined) {
           withContext({ source: 'computed' }, () => {
             Reflect.set(t, key, {});
           });
@@ -463,14 +443,11 @@ export function createNebulaStore(
         const value = Reflect.get(t, key);
 
         // Read-tracking crosses a subscribe boundary: `resources.<rt>.<rid>` → resource sub; `lmz.profiles[id]`
-        // → the dedicated `subscribeProfile`; `lmz.querySubscribers.<type>.<field>[value]` → the STANDALONE
-        // `subscribeQuerySubscribers` (roster only — Decision 1, NOT the coupled data sub).
+        // → the dedicated `subscribeProfile`. A query's roster is read from its own handle, and has no path.
         if (isResourceTypePath) {
           trackResourceRead(path[1], key);
         } else if (isProfilesPath) {
           trackProfileRead(key);
-        } else if (isQsQueryPath) {
-          trackQuerySubscribersRead(path[2], path[3], key);
         }
 
         if (value !== null && typeof value === 'object') {
@@ -753,22 +730,6 @@ export function createNebulaStore(
     withContext({ source: 'remote' }, () => {
       internalDeepWrite(['lmz', 'profiles', profileId, 'value'], snapshot.value);
       internalDeepWrite(['lmz', 'profiles', profileId, 'meta'], snapshot.meta);
-    });
-  });
-
-  // ─── Subscriber-list roster surfacing ─────────────────────────────────────
-  // Mirror each subscriber-list roster into the query-in-path store surface
-  // `store.lmz.querySubscribers.<typeName>.<field>[value]` — a reactive array of `{ sub, profileId }`
-  // (v-for-ready). Fed by the STANDALONE `handleQuerySubscribersUpdate` channel.
-  // The path holds one field and one value, so only a query that is one equality has a place in the
-  // store. A roster for any other filter reaches its own handle's listener and nothing here.
-  client.onQuerySubscribersUpdate((delivery) => {
-    const conditions = Object.entries(delivery.query.filter);
-    if (conditions.length !== 1) return;
-    const [field, value] = conditions[0]!;
-    if (field.startsWith('$') || typeof value !== 'string') return;
-    withContext({ source: 'remote' }, () => {
-      internalDeepWrite(['lmz', 'querySubscribers', delivery.query.typeName, field, value], delivery.roster);
     });
   });
 

@@ -404,7 +404,8 @@ import { onBeforeUnmount, shallowRef } from 'vue';
 import { client, store } from './nebula';
 
 const openDeals = shallowRef<string[]>([]);
-const query = client.resources.subscribeQuery({ typeName: 'Deal', filter: { stage: 'open' } });
+// DEALS_NODE_ID: the node your app creates its Deals under, a constant in its source
+const query = client.resources.subscribeQuery({ typeName: 'Deal', nodeId: DEALS_NODE_ID, filter: { stage: 'open' } });
 query.onChange(() => { openDeals.value = [...query.resourceIds]; });
 query.ready.then(() => { openDeals.value = [...query.resourceIds]; }, (error) => console.error(error.message));
 onBeforeUnmount(() => query[Symbol.dispose]());

@@ -45,7 +45,7 @@ describe('child2 client window management (Phase 6)', () => {
     if (!((await waitForSuccess(a)) as TransactionResult).ok) throw new Error('seed failed');
 
     using sub = a.resources.subscribeQuery(
-      { typeName: 'Child', filter: { parent: P } },
+      { typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { parent: P } },
       { renderGraceMs: 150 },
     );
     await sub.ready;

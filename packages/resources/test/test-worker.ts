@@ -192,7 +192,7 @@ export class SelfBuildingHostDO extends ResourcesHostDO {
       const tree = plane.requests.orgTree;
       keep('start_granted', () => tree.createNode(GRANTED_NODE_ID, ROOT_NODE_ID, 'granted', 'Granted', [{ sub: HOST_PRINCIPAL, tier: 'write' }]));
       keep('start_bare', () => tree.createNode(BARE_NODE_ID, ROOT_NODE_ID, 'bare', 'Bare'));
-      keep('start_query', () => plane.doQuery({ typeName: 'Board', filter: {}, allowScan: true }).snapshots.length);
+      keep('start_query', () => plane.doQuery({ typeName: 'Board', nodeId: ROOT_NODE_ID, filter: {}, allowScan: true }).snapshots.length);
     });
   }
 

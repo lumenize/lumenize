@@ -535,7 +535,7 @@ describe('for-docs runtime examples (real Star)', () => {
       expect(created.kind).toBe('committed');
       // @doc resources.md § Subscribe, or read once
       const { snapshots, deniedNodes, more } = await client.resources.query({
-        typeName: 'todo', filter: { status: 'done' }, allowScan: true,
+        typeName: 'todo', nodeId: ROOT_NODE_ID, filter: { status: 'done' }, allowScan: true,
       });
       const titles = snapshots.map(({ value }) => value.title);   // in the query's order
       // @end-doc

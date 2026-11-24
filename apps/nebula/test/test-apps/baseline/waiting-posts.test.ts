@@ -22,7 +22,7 @@ import { Browser } from '@lumenize/testing';
 import { setDebugSink, clearDebugSink } from '@lumenize/debug';
 import { NEBULA_SUB, REGISTRY_INSTANCE_NAME } from '@lumenize/mesh/auth';
 import type { AuthFacade } from '@lumenize/mesh/auth/facade';
-import { MESSAGES_NODE_ID, COLLABORATOR_GRANTS, CHAT_MESSAGE_ONTOLOGY_VERSION, DEFAULT_CHAT_ID } from '@lumenize/nebula';
+import { CHAT_NODE_ID, MESSAGES_NODE_ID, COLLABORATOR_GRANTS, CHAT_MESSAGE_ONTOLOGY_VERSION, DEFAULT_CHAT_ID } from '@lumenize/nebula';
 import type { Galaxy } from '@lumenize/nebula';
 import type { Snapshot } from '@lumenize/resources';
 import { universeAdminClient, createSubject, createInvitedClient, turnCallsOf } from '../../test-helpers';
@@ -32,7 +32,7 @@ import type { GalaxyTest } from './index';
 
 const uniqueScope = () => `hpt-${crypto.randomUUID().slice(0, 8)}.app`;
 const PAIR = (scope: string) => ({ resourceHostBinding: 'GALAXY', chatHostBinding: 'GALAXY', chatScope: scope });
-const chatQuery = { typeName: 'Message', filter: { chat: DEFAULT_CHAT_ID } };
+const chatQuery = { typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { chat: DEFAULT_CHAT_ID } };
 const AGENT = { sub: NEBULA_SUB, profileId: NEBULA_SUB };
 
 type SinkEntry = { namespace: string; level: string; message: string; data?: Record<string, unknown> };
@@ -233,6 +233,30 @@ describe('a waiting post is worked under its own poster\'s recorded claims, and 
     });
     expect(edited.kind).toBe('committed');
     expect(await c.waiting()).toEqual([j1, a1, agentMessage]);
+    c.dispose();
+  });
+
+  // MUTATIONS: read the thread under the root rather than `messages`, and the Message at `chat`
+  // waits and starts a turn. Read a thread the agent is refused as anything but empty, and the
+  // post at `messages` still waits once the agent's grant is gone.
+  it('reads the thread under messages: a Message at chat never waits or starts a turn, and a thread the agent cannot read is empty, with a warning naming the node', async () => {
+    const scope = uniqueScope();
+    const c = await cast(scope);
+    const [atChat, atMessages] = [crypto.randomUUID(), crypto.randomUUID()];
+    const elsewhere = await c.j.resources.transaction({
+      [atChat]: { op: 'create', typeName: 'Message', nodeId: CHAT_NODE_ID, value: { chat: DEFAULT_CHAT_ID, content: 'Written beside the thread.' } },
+    });
+    expect(elsewhere.kind).toBe('committed');
+    // No script is seeded, so the post at `messages` waits, the positive control.
+    await post(c.j, atMessages, 'Please add a page.');
+    expect(await c.waiting()).toEqual([atMessages]);
+    const started = entries.filter((e) => e.namespace === 'nebula.Galaxy.trigger' && e.message.endsWith('turn starts'));
+    expect(started.map((e) => e.data?.resourceId)).toEqual([atMessages]);
+
+    await c.j.lmz.callAsync('GALAXY', scope, c.j.ctn<Galaxy>().resources.orgTree.revokePermission(CHAT_NODE_ID, NEBULA_SUB));
+    entries = [];
+    expect(await c.waiting()).toEqual([]);
+    expect(entries.filter((e) => e.namespace === 'nebula.Galaxy.thread' && e.level === 'warn').map((e) => e.data?.nodeId)).toEqual([MESSAGES_NODE_ID]);
     c.dispose();
   });
 

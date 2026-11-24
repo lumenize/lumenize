@@ -60,7 +60,7 @@ async function starWithOntology(star: string) {
  *  through the PUBLIC query + read path (what the members panel does). */
 /** The `sub` recorded on the current write of each `_InviteStatus` row at `nodeId`. */
 async function statusWriters(client: NebulaClient, nodeId: string): Promise<string[]> {
-  using sub = client.resources.subscribeQuery({ typeName: '_InviteStatus', filter: { node: nodeId } });
+  using sub = client.resources.subscribeQuery({ typeName: '_InviteStatus', nodeId: ROOT_NODE_ID, filter: { node: nodeId } });
   await sub.ready;
   const writers: string[] = [];
   for (const id of sub.resourceIds) {
@@ -74,7 +74,7 @@ async function inviteStatuses(
   client: NebulaClient, nodeId: string,
 ): Promise<Record<string, { state: string; tier: string; error?: string }>> {
   using sub = client.resources.subscribeQuery({
-    typeName: '_InviteStatus', filter: { node: nodeId },
+    typeName: '_InviteStatus', nodeId: ROOT_NODE_ID, filter: { node: nodeId },
   });
   await sub.ready;
   const out: Record<string, { state: string; tier: string; error?: string }> = {};
@@ -293,7 +293,7 @@ describe('_InviteStatus — org-visible live state', () => {
 
       // Exactly ONE row for the address — reds against INSERTing a second (the convergence rule).
       using sub = adminB.resources.subscribeQuery({
-        typeName: '_InviteStatus', filter: { node: ROOT_NODE_ID },
+        typeName: '_InviteStatus', nodeId: ROOT_NODE_ID, filter: { node: ROOT_NODE_ID },
       });
       await sub.ready;
       let matches = 0;
@@ -316,7 +316,7 @@ describe('_InviteStatus — org-visible live state', () => {
     try {
       // B subscribes FIRST (org-visible, ADR-008): the whole lifecycle arrives on B's channel.
       using sub = adminB.resources.subscribeQuery({
-        typeName: '_InviteStatus', filter: { node: ROOT_NODE_ID },
+        typeName: '_InviteStatus', nodeId: ROOT_NODE_ID, filter: { node: ROOT_NODE_ID },
       });
       await sub.ready;
 

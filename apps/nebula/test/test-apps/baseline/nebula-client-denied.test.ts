@@ -160,10 +160,10 @@ describe('a subscriber who cannot read a resource is told, not refused — the c
   });
 
   it('a tree change re-subscribes exactly what was denied — one subscribe, not one per subscription', async () => {
-    const { admin, member, priv, open, closed } = await starWithMember();
+    const { admin, member, pub, priv, open, closed } = await starWithMember();
     const clientAddress = addressOfClient(member.client);
-    // A query with no results, so it has nothing to deny.
-    const query: QueryDescriptor = { typeName: 'Child', filter: { parent: uuid() } };
+    // A query at the node the member reads, so it is not denied.
+    const query: QueryDescriptor = { typeName: 'Child', nodeId: pub, filter: { parent: uuid() } };
 
     using readable = member.client.resources.subscribe('TestResource', open);
     await readable.snapshot;

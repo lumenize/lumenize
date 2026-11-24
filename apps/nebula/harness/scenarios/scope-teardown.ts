@@ -50,7 +50,7 @@ async function refusal(op: Promise<unknown>): Promise<string | null> {
 }
 
 const chatQuery = (chatId: string) =>
-  ({ typeName: 'Message', filter: { chat: chatId } });
+  ({ typeName: 'Message', nodeId: ROOT_NODE_ID, filter: { chat: chatId } });
 
 export async function run(stack: DevStack): Promise<void> {
   const testToken = readDevVar('TEST_TOKEN');
@@ -223,11 +223,9 @@ export async function run(stack: DevStack): Promise<void> {
       await rewatching.ready;
     }
     const roster = async (d: Driver): Promise<unknown[]> => {
-      let latest: unknown[] | undefined;
-      d.client.onQuerySubscribersUpdate((delivery) => { latest = delivery.roster as unknown[]; });
       using rs = d.client.subscribeQuerySubscribers(chatQuery(chatId));
       await rs.ready;
-      return latest ?? [];
+      return [...rs.subscribers];
     };
     // Positive control: the re-subscribe really wrote a row before the re-create. Then the watcher
     // pauses: the re-create resets the Galaxy it is on, and a connected watcher would come back and

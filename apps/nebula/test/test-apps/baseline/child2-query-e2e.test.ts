@@ -48,7 +48,7 @@ describe('child2 query subscription e2e (Galaxy, public client.resources.subscri
     const S = crypto.randomUUID();
     const Other = crypto.randomUUID();
 
-    using sub = a.resources.subscribeQuery({ typeName: 'Message', filter: { chat: S } });
+    using sub = a.resources.subscribeQuery({ typeName: 'Message', nodeId: ROOT_NODE_ID, filter: { chat: S } });
     await sub.ready;
     expect(sub.resourceIds).toEqual([]);
 
@@ -92,7 +92,7 @@ describe('child2 query subscription e2e (Galaxy, public client.resources.subscri
     const { client: b } = await devClient(scope);
     const S = crypto.randomUUID();
 
-    using sub = a.resources.subscribeQuery({ typeName: 'Message', filter: { chat: S } });
+    using sub = a.resources.subscribeQuery({ typeName: 'Message', nodeId: ROOT_NODE_ID, filter: { chat: S } });
     await sub.ready;
     const t1 = crypto.randomUUID(), t2 = crypto.randomUUID();
     const versions = await b.resources.transaction({
@@ -125,7 +125,9 @@ describe('child2 query subscription e2e (Galaxy, public client.resources.subscri
     a[Symbol.dispose](); b[Symbol.dispose]();
   });
 
-  it('a resource A loses read on falls out of A\'s membership set at the next write', async () => {
+  // MUTATION: check each result's node rather than the query's, and the query at nodeB keeps tB
+  // after the revoke, or the query at the root answers tA.
+  it('a subscriber who loses read at the query\'s node is told at the next write beneath it, and a sibling grant reaches nothing', async () => {
     const scope = uniqueChatScope();
     const { client: admin, accessToken } = await devClient(scope);
     const S = crypto.randomUUID();
@@ -141,7 +143,8 @@ describe('child2 query subscription e2e (Galaxy, public client.resources.subscri
       [tB]: { op: 'create', typeName: 'Message', nodeId: nodeB, value: { chat: S, content: 'b' } },
     });
 
-    // A non-admin user granted read on BOTH sibling nodes (so it initially sees both).
+    // A non-admin user granted read on BOTH sibling nodes, which reaches neither their parent nor
+    // each other.
     const adminBrowser = new Browser();
     await createSubject(adminBrowser, scope, accessToken, 'coach@example.com');
     const { client: user, payload } = await createInvitedClient(
@@ -149,21 +152,23 @@ describe('child2 query subscription e2e (Galaxy, public client.resources.subscri
     await admin.orgTree.setPermission(nodeA, payload.sub, 'read');
     await admin.orgTree.setPermission(nodeB, payload.sub, 'read');
 
-    using sub = user.resources.subscribeQuery({ typeName: 'Message', filter: { chat: S } });
+    using atRoot = user.resources.subscribeQuery({ typeName: 'Message', nodeId: ROOT_NODE_ID, filter: { chat: S } });
+    await atRoot.ready;
+    expect([atRoot.resourceIds, atRoot.deniedNodes]).toEqual([[], [ROOT_NODE_ID]]);
+    using sub = user.resources.subscribeQuery({ typeName: 'Message', nodeId: nodeB, filter: { chat: S } });
     await sub.ready;
-    await vi.waitFor(() => expect([...sub.resourceIds].sort()).toEqual([tA, tB].sort()));
+    await vi.waitFor(() => expect(sub.resourceIds).toEqual([tB]));
     expect(sub.deniedNodes).toEqual([]);
 
-    // Revoke read on nodeB, then write. The server re-runs nothing on a permission change, so
-    // the loss shows at the next update to what the user watches: here, a new Message of S. It
-    // drops tB and names nodeB (no inheritance from the sibling nodeA grant).
+    // Revoke read on nodeB, then write beneath it. The loss shows at that write: the list empties
+    // and names nodeB, and the grant at the sibling nodeA reaches none of it.
     await admin.orgTree.revokePermission(nodeB, payload.sub);
     const tC = crypto.randomUUID();
     await admin.resources.transaction({
-      [tC]: { op: 'create', typeName: 'Message', nodeId: nodeA, value: { chat: S, content: 'c' } },
+      [tC]: { op: 'create', typeName: 'Message', nodeId: nodeB, value: { chat: S, content: 'c' } },
     });
-    await vi.waitFor(() => expect([...sub.resourceIds].sort()).toEqual([tA, tC].sort()));
-    expect(sub.deniedNodes).toEqual([nodeB]);
+    await vi.waitFor(() => expect(sub.deniedNodes).toEqual([nodeB]));
+    expect(sub.resourceIds).toEqual([]);
 
     admin[Symbol.dispose](); user[Symbol.dispose]();
   });

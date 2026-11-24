@@ -8,7 +8,7 @@ import ConfirmDelete from "./ConfirmDelete.vue";
 import HostWait from "./HostWait.vue";
 import { needsFreshLogin } from "./auth/home-logic";
 import { createNebulaClient } from "@lumenize/resources/frontend";
-import { StudioClient, CHAT_MESSAGE_ONTOLOGY_VERSION, DEFAULT_CHAT_ID, deriveParticipants, deriveKind, toolCallMarks, roundsOf, postAnswered, messageByline, startTurn, signalTurn, signalOtherTurn, settleTurn, evaluateTurn, deriveTurnDisplay, previewLocked, streamSteps, formatElapsed, decidePreviewFrame, LANDING_ECHO_MS, BUTTON_ECHO_MS, LOAD_SILENCE_MS, TabRunner, ME_TAB } from "@lumenize/nebula/client";
+import { StudioClient, CHAT_MESSAGE_ONTOLOGY_VERSION, DEFAULT_CHAT_ID, MESSAGES_NODE_ID, deriveParticipants, deriveKind, toolCallMarks, roundsOf, postAnswered, messageByline, startTurn, signalTurn, signalOtherTurn, settleTurn, evaluateTurn, deriveTurnDisplay, previewLocked, streamSteps, formatElapsed, decidePreviewFrame, LANDING_ECHO_MS, BUTTON_ECHO_MS, LOAD_SILENCE_MS, TabRunner, ME_TAB } from "@lumenize/nebula/client";
 import type { StoredMessage, ToolCallMark } from "@lumenize/nebula/client";
 import type { FactoryResult, StoreEntry } from "@lumenize/resources/frontend";
 import type { TurnLiveness, PreviewFrameState, PreviewFrameEvent, PreviewFrameAction, CastEntry, TabMessage } from "@lumenize/nebula/client";
@@ -82,7 +82,7 @@ const turn = ref<TurnLiveness | null>(null);
 function openChatThread(client: { resources: { subscribeQuery(q: unknown): unknown } }) {
   closeChatThread();
   const sub = client.resources.subscribeQuery({
-    typeName: "Message", filter: { chat: DEFAULT_CHAT_ID },
+    typeName: "Message", nodeId: MESSAGES_NODE_ID, filter: { chat: DEFAULT_CHAT_ID },
   }) as QuerySub;
   const sync = () => {
     messageIds.value = [...sub.resourceIds];
@@ -118,7 +118,7 @@ const servedIds = ref<string[]>([]);
 function openServedBuilds(client: { resources: { subscribeQuery(q: unknown): unknown } }) {
   closeServedBuilds();
   const sub = client.resources.subscribeQuery({
-    typeName: "ServedBuild", filter: { chat: DEFAULT_CHAT_ID },
+    typeName: "ServedBuild", nodeId: MESSAGES_NODE_ID, filter: { chat: DEFAULT_CHAT_ID },
   }) as QuerySub;
   const sync = () => {
     servedIds.value = [...sub.resourceIds];

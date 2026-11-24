@@ -214,6 +214,11 @@ export class Snapshots {
 
   // ─── Schema ───────────────────────────────────────────────────────
 
+  /**
+   * `idx_Snapshots_node` covers current rows by node and type, so a query that no filter index
+   * serves reads only what sits under its node. It is partial, so closing a row writes nothing to
+   * it, and a current row's read by key goes through the primary key ({@link #getCurrentSnapshot}).
+   */
   #createSchema() {
     this.#ctx.storage.sql.exec(`
       CREATE TABLE IF NOT EXISTS Snapshots (
@@ -230,8 +235,8 @@ export class Snapshots {
         FOREIGN KEY (nodeId) REFERENCES Nodes(nodeId)
       ) WITHOUT ROWID;
 
-      CREATE INDEX IF NOT EXISTS idx_Snapshots_current
-        ON Snapshots(resourceId, validTo)
+      CREATE INDEX IF NOT EXISTS idx_Snapshots_node
+        ON Snapshots(nodeId, typeName)
         WHERE validTo = '${END_OF_TIME}';
     `);
   }

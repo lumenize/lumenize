@@ -43,8 +43,7 @@ Each surface below carries one tag describing its provenance. The tags captured 
 | `client.personaAddress(slug)` (a dev workspace's page only) | new-in-v3 | [personaAddress](#clientpersonaaddress) |
 | `client.resources.resetDevData()` (a dev workspace only) | new-in-v3 | [resources.resetDevData](#resourcesresetdevdata) |
 | `store.lmz.profiles[profileId].value.{name, nickname, picture}` | new-in-v3 | [store.lmz.profiles](#lmzprofiles) |
-| `client.subscribeQuerySubscribers(query)` (+ auto-subscribe on read) | new-in-v3 | [subscribeQuerySubscribers](#subscribequerysubscribers) |
-| `store.lmz.querySubscribers.<typeName>.<field>[value]` (live roster) | new-in-v3 | [store.lmz.querySubscribers](#lmzquerysubscribers) |
+| `client.subscribeQuerySubscribers(query)` (a query's roster, on its handle) | new-in-v3 | [subscribeQuerySubscribers](#subscribequerysubscribers) |
 | `textMerge(server, local, base)` helper | new-in-v3 | [textMerge](#textmerge) |
 | Handler `context.bindings` arg | deferred-post-5.3.7 | [Handler bindings](#handler-bindings) |
 | `TransactionOutcome` discriminated union (top-level, what `transaction()` resolves with) | implemented-in-spike (`'committed'` shape only); new-in-v3 (kinds `'committed'` / `'rejected'` / `'timeout'` / `'infrastructure-error'` / `'ontology-stale'`, `retryable` flag on failures) | [TransactionOutcome](#transactionoutcome) |
@@ -233,15 +232,18 @@ Auto-subscribe handles the common case (component unmount → grace period → u
 subscribeQuery(query: QueryDescriptor, options?: { renderGraceMs?: number }): QuerySubscription;
 ```
 
-Subscribe to a **live query**: the resources of one type that match a filter, kept current as resources are created, changed and deleted. It returns at once (the client computes the query's hash itself and matches pushes to it — ADR-003), so the first result arrives asynchronously: `await handle.ready`. Each push REPLACES the list, so there is no delta to merge.
+Subscribe to a **live query**: the resources of one type, under one node of the [org tree](./access-control.md), that match a filter, kept current as resources are created, changed and deleted. It returns at once (the client computes the query's hash itself and matches pushes to it — ADR-003), so the first result arrives asynchronously: `await handle.ready`. Each push REPLACES the list, so there is no delta to merge.
 
 ```typescript @skip-check
 interface QueryDescriptor {
   typeName: string;      // the type being matched, e.g. 'Deal'
+  nodeId: string;        // the node to read under, and every node beneath it
   filter: Filter;        // which of them, e.g. { stage: 'open', amount: { $gt: 1000 } }
-  allowScan?: boolean;   // read every resource of the type; see "A query needs an index" below
+  allowScan?: boolean;   // read every resource of the type under the node; see "A query needs an index" below
 }
 ```
+
+**The node** is where the query reads: what sits at it, and at every node beneath it along every parent a node has. A caller is checked once, for `read` at that node, and reads every result or none of them: one who cannot read it gets no results and the node in `deniedNodes`. Query a list at the node its resources are created under. A query that names no node, or a node the tree does not hold, is refused by a message naming it.
 
 **The filter** is an object of field names and conditions, MongoDB-style. Several fields are ANDed.
 
@@ -286,7 +288,7 @@ interface QuerySubscription extends Disposable {
 
 **The query delivers ids, not content.** `resourceIds` is the result in order of each resource's latest write, oldest first, with resources one transaction wrote in id order; it promises no other order, so sort in the page, or keep a list whose order matters in a container resource's array of ids (see [Coding your UI § Lists](./coding-your-ui.md)). A push carries at most 1,000 ids, the first by that order, and `more` is true when the query matched more; narrow the filter rather than paging. Read each resource's value the normal way (`store.resources.<typeName>[id].value.*`), which auto-subscribes it. For large results, call `setRenderWindow(ids)` with just the ids you're actually rendering (e.g. the 25 visible rows of a virtual list) — the factory opens per-resource content subscriptions for exactly those and releases ids that scroll out of view after a grace period. Content subs are refcounted and shared with direct [`subscribe`](#resourcessubscribe).
 
-`deniedNodes` lists nodes the subscriber can't reach; surface a "request access" affordance (climb the org tree to the nearest person holding `admin` — see [`OrgTreeState`](#orgtreestate)). **A person sees only what they may read.** Two people running the same query get different lists: each result is checked against that person's `read` on the node it sits under. A grant or a revoke writes no resource, so the list changes at the next update to the query; a client watching the org tree, as every `createNebulaClient` client does, re-subscribes a query with denied nodes at each tree change, so a grant reaches it with no write. `[Symbol.dispose]()` is per-handle (refcounted); the server-side `unsubscribeQuery` fires when the last handle releases.
+`deniedNodes` names the query's node when the subscriber can't read it; surface a "request access" affordance (climb the org tree to the nearest person holding `admin` — see [`OrgTreeState`](#orgtreestate)). **Everyone who reads the node gets the same list, and anyone else gets none.** A grant at a node reaches everything beneath it, so the one check at the query's node decides every result. A page whose viewers read different parts of a list queries at the node each viewer reads. A grant or a revoke writes no resource, so the list changes at the next update to the query; a client watching the org tree, as every `createNebulaClient` client does, re-subscribes a query with denied nodes at each tree change, so a grant reaches it with no write. `[Symbol.dispose]()` is per-handle (refcounted); the server-side `unsubscribeQuery` fires when the last handle releases.
 
 To watch **who is subscribed** to a query (its live roster) rather than its data, see [`client.subscribeQuerySubscribers`](#subscribequerysubscribers).
 
@@ -754,15 +756,25 @@ It rejects on any workspace but `dev`, so a tenant's data cannot be erased this 
 subscribeQuerySubscribers(query: QueryDescriptor): SubscriberListSubscription;
 ```
 
-Subscribe to a query's **live subscriber-list roster** — the distinct-by-person set of everyone currently subscribed to that query's data — WITHOUT subscribing to the data itself. "Who's here / who's online" for a shared view. The roster is delivered to [`store.lmz.querySubscribers.<typeName>.<field>[value]`](#lmzquerysubscribers) as a reactive array of `{ sub, profileId }`, kept current as people join and leave.
+Subscribe to a query's **roster**: who is subscribed to that query's data right now, one entry a person, without subscribing to the data itself. "Who's here" for a shared view. The handle holds the roster as `subscribers`, kept current as people join and leave, and calls `onChange` on each change, as a live query's handle does.
 
 ```typescript @skip-check
 interface SubscriberListSubscription extends Disposable {
-  readonly ready: Promise<void>;  // resolves on the first roster push; rejects if the query is rejected
+  readonly ready: Promise<void>;                            // resolves on the first roster; rejects if the query is refused
+  readonly subscribers: { sub: string; profileId: string }[];  // everyone subscribed to the query's data
+  onChange(cb: () => void): void;                           // called on every change to subscribers
 }
 ```
 
-As with the other surfaces, you rarely call this directly — **reading the query-in-path `store.lmz.querySubscribers.<typeName>.<field>[value]` auto-subscribes the roster** (the path segments *are* the [`QueryDescriptor`](#resourcessubscribequery)). Resolve each entry's `profileId` to a display name/avatar by reading [`store.lmz.profiles[profileId]`](#lmzprofiles) — window it (subscribe only the profiles for rendered rows) exactly as you window a large query. The roster is advisory/display-only (reachability-gated, uniform — it carries no permission data).
+```typescript @skip-check
+const here = client.subscribeQuerySubscribers({
+  typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { chat: chatId },
+});
+await here.ready;
+here.subscribers;   // [{ sub, profileId }, …]
+```
+
+Resolve each entry's `profileId` to a name and picture by reading [`store.lmz.profiles[profileId]`](#lmzprofiles), for the rows you render. The roster is for display and carries no permission data. Hold the handle for as long as the page shows the roster.
 
 ## Reserved state paths
 
@@ -771,7 +783,7 @@ As with the other surfaces, you rarely call this directly — **reading the quer
 Two top-level prefixes on the store are framework-reserved — but "reserved" doesn't mean read-only. `store.resources.<rt>.<rid>.value.*` is the **primary write surface**: `v-model` and assignments there flow through the synced-state middleware → optimistic apply + transaction (see the `set`-trap note below). What's restricted is narrower: `meta.*` is server-owned (writes pass through but are warned in debug builds), and `store.lmz.*` is framework-written only (user writes dropped) — this prefix holds `store.lmz.connection.*` (connection state) and `store.lmz.orgTree` (the org/permission tree, delivered on its own channel and mutated via [`client.orgTree.*`](#clientorgtree), never by writing the store). For when to read off `store` vs when to call methods on `client`, see [Coding your UI § `store` vs `client`](./coding-your-ui.md#store-vs-client--what-goes-where).
 
 - **`store.resources.*`** — Synced resource snapshots, written by the framework on every server push. `store.resources.{type}.{id}.value` holds the resource value; `store.resources.{type}.{id}.meta` holds the version (`validFrom`), change metadata, etc.
-- **`store.lmz.*`** — Other framework-owned state, each on its own dedicated channel: `store.lmz.connection.*` (connection state — see [below](#lmzconnection)), `store.lmz.orgTree` (the org/permission tree — see [OrgTreeState](#orgtreestate)), `store.lmz.profiles[profileId]` (public profiles — see [store.lmz.profiles](#lmzprofiles)), and `store.lmz.querySubscribers.<typeName>.<field>[value]` (a query's live subscriber-list roster — see [store.lmz.querySubscribers](#lmzquerysubscribers)). Future framework-meta paths land under this prefix too.
+- **`store.lmz.*`** — Other framework-owned state, each on its own dedicated channel: `store.lmz.connection.*` (connection state — see [below](#lmzconnection)), `store.lmz.orgTree` (the org/permission tree — see [OrgTreeState](#orgtreestate)), `store.lmz.profiles[profileId]` (public profiles — see [store.lmz.profiles](#lmzprofiles)). Future framework-meta paths land under this prefix too.
 
 Every other top-level segment is yours. Common conventions:
 
@@ -810,29 +822,6 @@ Public profiles keyed by `profileId`, delivered on a dedicated channel (never `s
 | `store.lmz.profiles[profileId].value.picture` | `string \| undefined` | Avatar image URL. |
 
 Read-only through the store. Resolve `profileId`s you already hold — `client.claims.profileId` for the current user, or the ids in a roster. See [`client.subscribeProfile`](#subscribeprofile).
-
-## `store.lmz.querySubscribers` {#lmzquerysubscribers}
-
-**Tag**: `new-in-v3`
-
-The live subscriber-list roster of a query, delivered on a dedicated channel. **Reading the query-in-path auto-subscribes** the roster (the path segments *are* the [`QueryDescriptor`](#resourcessubscribequery)).
-
-| Path | Type | Notes |
-| --- | --- | --- |
-| `store.lmz.querySubscribers.<typeName>.<field>[value]` | `{ sub: string; profileId: string }[]` | Distinct-by-person roster of everyone subscribed to that query's data, kept live. `v-for`-ready. |
-
-Advisory / display-only (carries no permission data). Resolve each entry's `profileId` via [`store.lmz.profiles`](#lmzprofiles), windowed to rendered rows. See [`client.subscribeQuerySubscribers`](#subscribequerysubscribers).
-
-Example — a "who's here" roster for a chat session, with each person's avatar + name:
-
-```vue @skip-check
-<template>
-  <li v-for="{ sub, profileId } in store.lmz.querySubscribers.Message.session[sessionId].slice(0, 25)" :key="sub">
-    <img :src="store.lmz.profiles[profileId].value.picture" />
-    <span>{{ store.lmz.profiles[profileId].value.name }}</span>
-  </li>
-</template>
-```
 
 ## `client.claims` {#clientclaims}
 

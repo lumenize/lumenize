@@ -16,14 +16,14 @@
  */
 import { describe, it, expect, vi } from 'vitest';
 import { Browser } from '@lumenize/testing';
-import { DEFAULT_CHAT_ID, CHAT_MESSAGE_ONTOLOGY_VERSION, deriveKind } from '@lumenize/nebula';
+import { DEFAULT_CHAT_ID, CHAT_MESSAGE_ONTOLOGY_VERSION, deriveKind, MESSAGES_NODE_ID } from '@lumenize/nebula';
 import type { Snapshot } from '@lumenize/resources';
 import { HISTORY_HEADER } from '../../../src/codegen-loop';
 import { universeAdminClient } from '../../test-helpers';
 import { StudioClientTest } from './index';
 
 const uniqueScope = () => `hb-${crypto.randomUUID().slice(0, 8)}.app`;
-const chatQuery = { typeName: 'Message', filter: { chat: DEFAULT_CHAT_ID } };
+const chatQuery = { typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { chat: DEFAULT_CHAT_ID } };
 
 /** One text-only model round (→ the loop's `no-tool-calls` stop; the text is the reply). */
 const round = (content: string) => ({ choices: [{ message: { content, reasoning_content: '', tool_calls: [] } }] });

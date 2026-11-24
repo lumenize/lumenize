@@ -50,7 +50,7 @@ import assert from 'node:assert/strict';
 import { waitForEmail, extractMagicLink } from '@lumenize/email-test/client';
 import { NEBULA_SUB } from '@lumenize/mesh/client';
 import type { Snapshot } from '@lumenize/resources';
-import { DEFAULT_CHAT_ID } from '@lumenize/nebula/client';
+import { DEFAULT_CHAT_ID, MESSAGES_NODE_ID } from '@lumenize/nebula/client';
 import type { DevStack } from '../lib/harness';
 import { readDevVar, NEW_HOST_TIMEOUT_MS } from '../lib/harness';
 import { bootStudioVite, launchChromium, instrumentedPage } from '../lib/browser';
@@ -65,7 +65,7 @@ export const needsContainer = false;
 const SCOPE = `${testSlug('waits')}.app`;
 /** A real generation fits well inside this; silence past it is the failure. */
 const TURN_TIMEOUT_MS = 240_000;
-const chatQuery = { typeName: 'Message', filter: { chat: DEFAULT_CHAT_ID } };
+const chatQuery = { typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { chat: DEFAULT_CHAT_ID } };
 
 type Value = { content?: string; replyTo?: string; answers?: string[] };
 /** The tools that act, each of which runs under a post's recorded claims and records it. */

@@ -51,6 +51,7 @@ import { launchChromium, bootStudioVite, instrumentedPage, signUpInBrowser } fro
 import { askFrame } from '../lib/ask-frame';
 import { refreshAccessToken } from '../../test/lib/email-login';
 import { waitForDebugLines, loggedAfter, LOG_WAIT_MS, type DebugLine } from '../lib/stdio';
+import { ROOT_NODE_ID } from '@lumenize/resources/client';
 
 export const needsContainer = true;
 
@@ -223,7 +224,7 @@ export async function run(stack: DevStack): Promise<void> {
     assert.notEqual(pToken.sub, oToken.sub);
     const watcher: Driver<StudioClient> = await connectDriver(stack, { scope: galaxy, session: pToken, Client: StudioClient });
     disposers.push(() => watcher.dispose());
-    const thread = watcher.client.resources.subscribeQuery({ typeName: 'Message', filter: { chat: DEFAULT_CHAT_ID } });
+    const thread = watcher.client.resources.subscribeQuery({ typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { chat: DEFAULT_CHAT_ID } });
     disposers.push(() => thread[Symbol.dispose]());
     await thread.ready;
     const messages = async (): Promise<Array<{ id: string; snap: Snapshot }>> => {
@@ -323,7 +324,7 @@ export async function run(stack: DevStack): Promise<void> {
     record('turn 2', made);
     assert.ok(runsOf(made).every((tc) => tc.claims?.sub === oToken.sub), "every run_in_tab call must run under O's claims");
     const found = await askTab(o.page, 'me', `
-      const q = client.resources.subscribeQuery({ typeName: 'Deal', filter: { stage: 'lead' } });
+      const q = client.resources.subscribeQuery({ typeName: 'Deal', nodeId: ${JSON.stringify(ROOT_NODE_ID)}, filter: { stage: 'lead' } });
       await q.ready;
       const out = [];
       for (const id of q.resourceIds) {
@@ -352,12 +353,12 @@ export async function run(stack: DevStack): Promise<void> {
     assert.ok(runsOf(wiped).length > 0 && runsOf(wiped).every((tc) => tc.claims?.sub === pToken.sub),
       `every run_in_tab call must run under P's claims, whose post the turn took up: ${describe(wiped)}`);
     assert.equal((await heard(o.page)).length, oHeardBefore, "O's Studio must have been asked to run nothing for P's turn");
-    type After = { deals?: string; tier?: string; titles: Array<{ title: string; sub: string; actSub?: string }> };
+    type After = { denied: string[]; deals?: string; tier?: string; titles: Array<{ title: string; sub: string; actSub?: string }> };
     const readAfter = async (): Promise<After | undefined> => {
       const read = await askTab(p.page, 'me', `
         const t = store.lmz.orgTree.value;
         const deals = [...t.nodes].find(([, n]) => n.slug === 'deals');
-        const q = client.resources.subscribeQuery({ typeName: 'Deal', filter: {}, allowScan: true });
+        const q = client.resources.subscribeQuery({ typeName: 'Deal', nodeId: ${JSON.stringify(ROOT_NODE_ID)}, filter: {}, allowScan: true });
         await q.ready;
         const titles = [];
         for (const id of q.resourceIds) {
@@ -365,13 +366,14 @@ export async function run(stack: DevStack): Promise<void> {
           if (snap) titles.push({ title: snap.value.title, sub: snap.meta.recordedClaims.sub, actSub: snap.meta.recordedClaims.act && snap.meta.recordedClaims.act.sub });
         }
         q[Symbol.dispose]();
-        return { deals: deals && deals[0], tier: deals && t.permissions.get(deals[0]) && t.permissions.get(deals[0]).get(${JSON.stringify(gerry!.sub)}), titles };
+        return { denied: [...q.deniedNodes], deals: deals && deals[0], tier: deals && t.permissions.get(deals[0]) && t.permissions.get(deals[0]).get(${JSON.stringify(gerry!.sub)}), titles };
       `);
       return read.ok ? read.value as After : undefined;
     };
     const wipeRuns = runsOf(wiped).length;
     let after = await readAfter();
     assert.ok(after, "P's page could not read the tree and the Deals after the wipe");
+    assert.deepEqual(after.denied, [], "P must read the root, or an empty list proves nothing about the wipe");
     assert.equal(after.titles.some((d) => d.title === DEAL_TITLE), false, `limb 2's Deal must be gone after the wipe: ${JSON.stringify(after.titles)}`);
     assert.notEqual(after.deals, tree.value.deals, 'the first `deals` node must be gone, since the wipe drops every node');
     // Recorded, never gated: whether the turn built the cast again, which nothing but the skill asks of it.

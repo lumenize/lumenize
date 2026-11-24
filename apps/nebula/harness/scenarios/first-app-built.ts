@@ -62,7 +62,7 @@ import { execSync } from 'node:child_process';
 import { uniqueTestEmail, waitForEmail, extractMagicLink } from '@lumenize/email-test/client';
 import type { Galaxy } from '@lumenize/nebula';
 import type { Snapshot } from '@lumenize/resources';
-import { DEFAULT_CHAT_ID, deriveKind } from '@lumenize/nebula/client';
+import { DEFAULT_CHAT_ID, deriveKind, MESSAGES_NODE_ID } from '@lumenize/nebula/client';
 import type { DevStack } from '../lib/harness';
 import { readDevVar, connectDriver, NEW_HOST_TIMEOUT_MS } from '../lib/harness';
 import { testSlug } from '../lib/test-scopes';
@@ -101,7 +101,7 @@ function galaxyMarkers(raw: string): GalaxyMarker[] {
   return markers;
 }
 
-const chatQuery = { typeName: 'Message', filter: { chat: DEFAULT_CHAT_ID } };
+const chatQuery = { typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { chat: DEFAULT_CHAT_ID } };
 
 /** The latest durable agent reply and its manifest — what the model's turn actually did — for
  *  attributing a red: a stop with no successful build is the model's; a refreshed preview

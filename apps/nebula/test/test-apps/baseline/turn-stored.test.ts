@@ -20,7 +20,7 @@ import type { GalaxyTest } from './index';
 const V = CHAT_MESSAGE_ONTOLOGY_VERSION;
 const uniqueGalaxy = () => `ts-${crypto.randomUUID().slice(0, 8)}.app`;
 const email = (tag: string) => `${tag}-${crypto.randomUUID().slice(0, 8)}@example.com`;
-const chatQuery = { typeName: 'Message', filter: { chat: DEFAULT_CHAT_ID } };
+const chatQuery = { typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { chat: DEFAULT_CHAT_ID } };
 const toolCall = (name: string, args: unknown, id: string) => ({ id, type: 'function', function: { name, arguments: JSON.stringify(args) } });
 const reply = (calls: unknown[], content = '') => ({ choices: [{ message: { content, reasoning_content: '', tool_calls: calls } }] });
 const ROUND_CONFLICT = 'Someone else changed my record of this turn while I worked, so I stopped. Ask again and I will start over.';
@@ -219,7 +219,10 @@ describe('a turn is stored as a row and its rounds', { timeout: 90_000 }, () => 
     expect(((await a.replyTo(posted)).value as { content: string }).content).toBe('Done, untouched.');
     expect(await a.probe((g) => g.modelCallsForTest())).toBe(2);
     expect(JSON.stringify(await a.probe((g) => g.takeSeenMessagesForTest()))).not.toContain('a round the member wrote');
-    expect((await a.rounds(message)).filter((s) => s.meta.nodeId === ROUNDS_NODE_ID).map((s) => (s.value as { index: number }).index).sort()).toEqual([1, 2]);
+    // The query Studio's marks and the round store both ask reads under `rounds`, so the round the
+    // member wrote at `messages` is not among them: the turn's own two rounds are, and only those.
+    const read = await a.rounds(message);
+    expect([read.map((s) => (s.value as { index: number }).index).sort(), [...new Set(read.map((s) => s.meta.nodeId))]]).toEqual([[1, 2], [ROUNDS_NODE_ID]]);
     member[Symbol.dispose]();
     a.dispose();
   });

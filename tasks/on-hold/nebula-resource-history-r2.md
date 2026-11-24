@@ -48,7 +48,7 @@ the per-resource-DO design made *worse* and R2 makes *better*:
 - **Star DO** = source of truth for **metadata**: the `Snapshots` rows minus the heavy
   `value` blob — `resourceId, validFrom, validTo, eTag, nodeId, typeName,
   ontologyVersion, changedBy, deleted`. Small, predictable, already indexed
-  (`idx_Snapshots_current`). The eTag check and the temporal index stay synchronous and
+  (`idx_Snapshots_node` by node, and the primary key by resource). The eTag check and the temporal index stay synchronous and
   in-DO.
 - **R2** = durable store for snapshot **blobs** (the `value` column today). Eventually
   consistent; treated as an async outbox the DO writes through.

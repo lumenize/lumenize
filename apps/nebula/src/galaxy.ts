@@ -1676,7 +1676,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
   /** The Studio tabs this Galaxy hosts whose chat subscription was made under `sub`, in the order
    *  the plane lists them. */
   #studioTabsOf(sub: string): string[] {
-    const chat: QueryDescriptor = { typeName: 'Message', filter: { chat: DEFAULT_CHAT_ID } };
+    const chat: QueryDescriptor = { typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { chat: DEFAULT_CHAT_ID } };
     const hosted = `${this.lmz.bindingName}/${this.lmz.instanceName}/`;
     return this.#resources.subscriberAddresses(chat, sub).filter((address) => address.startsWith(hosted));
   }
@@ -1833,23 +1833,26 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
   }
 
   /**
-   * The chat's messages in order, read as the agent. Its own `write` at `chat` is what
-   * lets it read the thread (ADR-025), so every read here passes the same check as anyone's,
-   * and a message elsewhere in the tree, which that grant does not cover, is skipped. Empty on
-   * a Galaxy with no name yet, where no principal can act.
+   * The chat's messages in order, read as the agent with one query under `messages`. Its own
+   * `write` at `chat` is what lets it read there (ADR-025), so the read passes the same check as
+   * anyone's, and a message elsewhere in the tree is outside the query. Empty on a Galaxy with no
+   * name yet, where no principal can act. A refusal is a fault, since the Galaxy writes the agent's
+   * grant back at every start, so it is logged at `warn` naming the node, and the thread reads
+   * empty rather than ending the turn.
    */
   #thread(): Array<{ id: string; snap: Snapshot }> {
+    if (!this.lmz.instanceName) return [];
+    const log = debug('nebula.Galaxy.thread');
     try {
-      return this.lmz.asAgentPrincipal(NEBULA_SUB, () => {
-        const out: Array<{ id: string; snap: Snapshot }> = [];
-        for (const { resourceId: id } of this.#resources.findCurrent('Message', { chat: DEFAULT_CHAT_ID })) {
-          let snap: Snapshot | null;
-          try { snap = this.#resources.doRead(id); } catch { continue; }
-          if (snap) out.push({ id, snap });
-        }
-        return out;
-      });
-    } catch {
+      const { snapshots, deniedNodes } = this.lmz.asAgentPrincipal(NEBULA_SUB, () =>
+        this.#resources.doQuery({ typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { chat: DEFAULT_CHAT_ID } }));
+      if (deniedNodes) {
+        log.warn('the agent cannot read the thread', { instanceName: this.lmz.instanceName, nodeId: MESSAGES_NODE_ID });
+        return [];
+      }
+      return snapshots.map(({ resourceId, value, meta }) => ({ id: resourceId, snap: { value, meta } }));
+    } catch (error) {
+      log.warn('the thread could not be read', { instanceName: this.lmz.instanceName, error });
       return [];
     }
   }
@@ -2399,7 +2402,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
    * whose turn it is.
    */
   #chatProgress(agentMessageId: string, progress: string, userMessageId: string): void {
-    const chatQuery: QueryDescriptor = { typeName: 'Message', filter: { chat: DEFAULT_CHAT_ID } };
+    const chatQuery: QueryDescriptor = { typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { chat: DEFAULT_CHAT_ID } };
     this.#resources.streamProgress(chatQuery, agentMessageId, progress, MESSAGES_NODE_ID, userMessageId);
   }
 
@@ -2913,11 +2916,12 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
     };
     return {
       read: async () => {
-        const { snapshots } = this.lmz.asAgentPrincipal(NEBULA_SUB, () => this.#resources.doQuery(roundsOf(message)));
-        // Only the rounds at the `rounds` node are the turn's. A member with `write` at `messages` can
-        // write a `Round` there naming a running turn, and a turn that read it would run its calls
-        // under the claims of the post the turn took up.
-        return snapshots.filter(({ meta }) => meta.nodeId === ROUNDS_NODE_ID).map(({ resourceId, value: stored, meta }) => {
+        // The query reads under `rounds` alone. A member with `write` at `messages` can write a
+        // `Round` there naming a running turn, and a turn that read it would run its calls under the
+        // claims of the post the turn took up.
+        const { snapshots, deniedNodes } = this.lmz.asAgentPrincipal(NEBULA_SUB, () => this.#resources.doQuery(roundsOf(message)));
+        if (deniedNodes) throw new Error(`the agent cannot read this turn's rounds at ${ROUNDS_NODE_ID}`);
+        return snapshots.map(({ resourceId, value: stored, meta }) => {
           const { chat: _chat, message: _message, ...round } = stored as StoredRound & { chat: string; message: string };
           return { id: resourceId, version: meta.validFrom, round };
         });

@@ -104,7 +104,7 @@ async function starWithParent() {
   expect(admin.lastError).toBeUndefined();
   const parent = uuid();
   await commit(admin, star, { [parent]: { op: 'create', typeName: 'Parent', nodeId: ROOT_NODE_ID, value: { name: 'p' } } });
-  const query: QueryDescriptor = { typeName: 'Child', filter: { parent: parent } };
+  const query: QueryDescriptor = { typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { parent: parent } };
   return { star, admin, accessToken, parent, query };
 }
 
@@ -197,7 +197,7 @@ describe('every update that names a reaper reaps a closed tab — one limb per w
     await vi.waitFor(async () => expect(await rows('GALAXY', scope, 'tree', id)).toBe(0));
   });
 
-  it('5 (Star): a query update to a subscriber missing some results reaps it (onQueryBroadcastResult)', async () => {
+  it('5 (Star): a query update to a subscriber denied the query\'s node reaps it (onQueryBroadcastResult)', async () => {
     const { star, admin, accessToken, parent, query } = await starWithParent();
     const nodeA = uuid();
     await admin.orgTree.createNode(nodeA, ROOT_NODE_ID, 'a', 'A');
@@ -210,7 +210,7 @@ describe('every update that names a reaper reaps a closed tab — one limb per w
     await admin.orgTree.setPermission(nodeA, payload.sub, 'read');
     using handle = doomed.resources.subscribeQuery(query);
     await handle.ready;
-    expect(handle.deniedNodes).toEqual([nodeB]); // positive control: this tab is in the has-denial group
+    expect(handle.deniedNodes).toEqual([ROOT_NODE_ID]); // positive control: this tab reads `a` alone, so it is denied the root
     const id = addressOfClient(doomed);
     expect(await rows('STAR', star, 'query', id)).toBe(1);
 
@@ -220,13 +220,13 @@ describe('every update that names a reaper reaps a closed tab — one limb per w
     await vi.waitFor(async () => expect(await rows('STAR', star, 'query', id)).toBe(0));
   });
 
-  it('5 (Galaxy): a chat update to a subscriber missing some results reaps it (onQueryBroadcastResult)', async () => {
+  it('5 (Galaxy): a chat update to a subscriber denied the query\'s node reaps it (onQueryBroadcastResult)', async () => {
     const scope = `reap-${uuid().slice(0, 8)}.app`;
     const resourcePair = { resourceHostBinding: 'GALAXY' } as const;
     const { client: admin, accessToken } = await universeAdminClient(
       NebulaClientTest, new Browser(), scope, scope, 'admin@example.com', CHAT_MESSAGE_ONTOLOGY_VERSION, resourcePair);
     const chat = uuid();
-    const query: QueryDescriptor = { typeName: 'Message', filter: { chat: chat } };
+    const query: QueryDescriptor = { typeName: 'Message', nodeId: ROOT_NODE_ID, filter: { chat: chat } };
     const message = (nodeId: string) => ({ op: 'create' as const, typeName: 'Message', nodeId, value: { chat, content: 'm' } });
     const nodeA = uuid();
     await admin.orgTree.createNode(nodeA, ROOT_NODE_ID, 'a', 'A');
@@ -241,7 +241,7 @@ describe('every update that names a reaper reaps a closed tab — one limb per w
     await admin.orgTree.setPermission(nodeA, payload.sub, 'read');
     using handle = doomed.resources.subscribeQuery(query);
     await handle.ready;
-    expect(handle.deniedNodes).toEqual([nodeB]); // positive control: this tab is in the has-denial group
+    expect(handle.deniedNodes).toEqual([ROOT_NODE_ID]); // positive control: this tab reads `a` alone, so it is denied the root
     const id = addressOfClient(doomed);
     expect(await rows('GALAXY', scope, 'query', id)).toBe(1);
 

@@ -28,7 +28,7 @@ import type { GalaxyTest } from './index';
 
 const uniqueScope = () => `sbt-${crypto.randomUUID().slice(0, 8)}.app`;
 const PAIR = { resourceHostBinding: 'GALAXY' };
-const SERVED = { typeName: 'ServedBuild', filter: { chat: DEFAULT_CHAT_ID } };
+const SERVED = { typeName: 'ServedBuild', nodeId: MESSAGES_NODE_ID, filter: { chat: DEFAULT_CHAT_ID } };
 type Report = { bundle: { indexSha256?: string }; preview: { refreshed: boolean } };
 
 async function owner(scope: string, version = CHAT_MESSAGE_ONTOLOGY_VERSION) {

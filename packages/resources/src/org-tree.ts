@@ -583,4 +583,16 @@ export class OrgTree {
     this.#requireNodeExists(nodeId)
     return getNodeDescendantsPure(this.#view, nodeId)
   }
+
+  /**
+   * `nodeId` and every node beneath it along every path, or null when the tree does not hold
+   * `nodeId`. A deleted node is included, since a query reads through one as a grant reaches
+   * through one. It asks for no caller, as {@link evaluatePermissions} does: every member sees the
+   * whole tree (ADR-008), so a subtree reveals nothing, and the plane asks it on paths that may run
+   * with no claims. A fresh array, so nothing the tree decides with leaves it.
+   */
+  nodesAtOrBelow(nodeId: string): string[] | null {
+    if (!this.#cached.nodes.has(nodeId)) return null
+    return [nodeId, ...getNodeDescendantsPure(this.#view, nodeId)]
+  }
 }

@@ -8,6 +8,7 @@ import { describe, it, expect } from 'vitest';
 import { NEBULA_SUB } from '@lumenize/mesh/client';
 import { messageByline, toolCallMarks, turnCalls, roundsOf, waitingPosts } from '../src/participants';
 import type { ParticipantRef } from '../src/participants';
+import { ROUNDS_NODE_ID } from '../src/chat-constants';
 import { CODEGEN_TOOLS, DECISION_TOOLS, MESSAGE_ONLY_TOOLS, TOOL_CONTRACT, unknownToolArgKeys } from '../src/codegen-loop';
 import type { LoopToolDeps } from '../src/codegen-loop';
 import {
@@ -118,12 +119,6 @@ describe('toolCallMarks and turnCalls, read from a turn\'s rounds', () => {
     ]);
   });
 
-  // Mutation: read every round whoever wrote it → the round an admin wrote over is marked.
-  it('marks nothing on a round whose current snapshot a person wrote, whatever its value carries', () => {
-    const overwritten = [{ ...rounds[0]!, meta: { recordedClaims: { sub: 'admin' } } }, rounds[1]!];
-    expect(toolCallMarks(overwritten).map((m) => m.index)).toEqual(['1.0']);
-  });
-
   // Mutation: keep the order the query answered in → the write comes first.
   it('lists a turn\'s calls in round order, each with its arguments parsed, or as written when they do not parse', () => {
     expect(turnCalls(rounds).map((c) => [c.round, c.call, c.name, c.args, c.error])).toEqual([
@@ -131,7 +126,7 @@ describe('toolCallMarks and turnCalls, read from a turn\'s rounds', () => {
       [1, 1, 'mark_complete', '{ not json', 'malformed tool arguments'],
       [2, 0, 'write_file', { path: 'a.vue', content: 'x' }, undefined],
     ]);
-    expect(roundsOf('m1')).toEqual({ typeName: 'Round', filter: { message: 'm1' } });
+    expect(roundsOf('m1')).toEqual({ typeName: 'Round', nodeId: ROUNDS_NODE_ID, filter: { message: 'm1' } });
   });
 });
 

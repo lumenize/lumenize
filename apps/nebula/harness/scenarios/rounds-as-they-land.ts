@@ -28,7 +28,7 @@
 import assert from 'node:assert/strict';
 import { NEBULA_SUB } from '@lumenize/mesh/client';
 import type { Snapshot } from '@lumenize/resources';
-import { DEFAULT_CHAT_ID, roundsOf, turnCalls } from '@lumenize/nebula/client';
+import { DEFAULT_CHAT_ID, roundsOf, turnCalls, MESSAGES_NODE_ID } from '@lumenize/nebula/client';
 import type { DevStack } from '../lib/harness';
 import { readDevVar } from '../lib/harness';
 import { chatCast } from '../lib/chat-cast';
@@ -47,7 +47,7 @@ export const needsContainer = false;
 const SCOPE = `${testSlug('rounds')}.app`;
 /** A real generation fits well inside this; silence past it is the failure. */
 const TURN_TIMEOUT_MS = 240_000;
-const chatQuery = { typeName: 'Message', filter: { chat: DEFAULT_CHAT_ID } };
+const chatQuery = { typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { chat: DEFAULT_CHAT_ID } };
 const LOOP_TOOLS = ['read_file', 'write_file', 'edit_file', 'build', 'invite', 'run_in_tab'];
 
 export async function run(stack: DevStack): Promise<void> {

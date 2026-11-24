@@ -8,7 +8,7 @@
  * two members, where the permission half is shown.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { env } from 'cloudflare:test';
+import { env, runInDurableObject } from 'cloudflare:test';
 import { Browser } from '@lumenize/testing';
 import { setDebugSink, clearDebugSink } from '@lumenize/debug';
 import { NebulaClient, ROOT_NODE_ID } from '@lumenize/resources/client';
@@ -53,6 +53,34 @@ async function remove(client: NebulaClient, id: string): Promise<void> {
 
 const rejection = async (ready: Promise<void>): Promise<string> => ready.then(() => 'resolved', (e: Error) => e.message);
 
+/** Create a Deal at `nodeId` and answer its id. */
+async function dealAt(client: NebulaClient, nodeId: string, value: Record<string, unknown>): Promise<string> {
+  const id = crypto.randomUUID();
+  const outcome = await client.resources.transaction({ [id]: { op: 'create', typeName: 'Deal', nodeId, value } });
+  expect(outcome.kind, JSON.stringify(outcome)).toBe('committed');
+  return id;
+}
+
+/** Move a Deal to `nodeId`, from the version the host holds. */
+async function move(client: NebulaClient, id: string, nodeId: string): Promise<void> {
+  const current = await client.resources.read('Deal', id);
+  const outcome = await client.resources.transaction({ [id]: { op: 'move', typeName: 'Deal', ifValidFromMatches: current!.meta.validFrom, nodeId } });
+  expect(outcome.kind, JSON.stringify(outcome)).toBe('committed');
+}
+
+/** The distinct live queries the host holds, by `queryHash`. */
+function liveQueryHashes(universe: string): Promise<string[]> {
+  return (runInDurableObject as any)(env.STAR.getByName(universe), (_instance: unknown, ctx: DurableObjectState) =>
+    ctx.storage.sql.exec(`SELECT DISTINCT topic FROM Subscriptions WHERE kind = 'query' ORDER BY topic`).toArray().map((r) => r.topic as string));
+}
+
+/** A node under the root, made by `client`, which needs `write` at the root. */
+async function nodeUnder(client: NebulaClient, parent: string, slug: string): Promise<string> {
+  const id = crypto.randomUUID();
+  await client.orgTree.createNode(id, parent, slug, slug);
+  return id;
+}
+
 describe('a query subscription takes a filter', { timeout: 120000 }, () => {
   it('delivers the resources that match, and reruns only for a write that touches the result', async () => {
     const universe = uniqueScope();
@@ -60,7 +88,7 @@ describe('a query subscription takes a filter', { timeout: 120000 }, () => {
     const acme = await deal(client, { title: 'Acme', stage: 'open', amount: 1500 });
     await deal(client, { title: 'Globex', stage: 'lead', amount: 9000 });
 
-    using open = client.resources.subscribeQuery({ typeName: 'Deal', filter: { stage: 'open', amount: { $gt: 1000 } } });
+    using open = client.resources.subscribeQuery({ typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { stage: 'open', amount: { $gt: 1000 } } });
     let pushes = 0;
     open.onChange(() => { pushes++; });
     await open.ready;
@@ -113,13 +141,17 @@ describe('a query subscription takes a filter', { timeout: 120000 }, () => {
     await deal(client, { title: 'Acme', stage: 'open', owner: 'p1' });
     const refused = (query: QueryDescriptor) => rejection(client.resources.subscribeQuery(query).ready);
 
-    expect(await refused({ typeName: 'Deal', filter: { nope: 1 } })).toBe('Deal has no field "nope"');
-    expect(await refused({ typeName: 'Deal', filter: { scores: 1 } })).toBe('Deal.scores cannot be queried: it is a Map');
-    expect(await refused({ typeName: 'Nope', filter: {} })).toBe('The ontology has no type named "Nope"');
-    expect(await refused({ typeName: 'Deal', filter: { owner: 'p1' } })).toContain('This filter would read every current Deal');
-    expect(await refused({ typeName: 'Deal' } as never)).toContain('A filter is an object of fields and conditions');
+    expect(await refused({ typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { nope: 1 } })).toBe('Deal has no field "nope"');
+    expect(await refused({ typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { scores: 1 } })).toBe('Deal.scores cannot be queried: it is a Map');
+    expect(await refused({ typeName: 'Nope', nodeId: ROOT_NODE_ID, filter: {} })).toBe('The ontology has no type named "Nope"');
+    expect(await refused({ typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { owner: 'p1' } })).toContain('This filter would read every current Deal');
+    expect(await refused({ typeName: 'Deal', nodeId: ROOT_NODE_ID } as never)).toContain('A filter is an object of fields and conditions');
+    // The shape every query had before it named a node, and a node the tree does not hold.
+    expect(await refused({ typeName: 'Deal', filter: { stage: 'open' } } as never)).toContain('nodeId');
+    const absent = crypto.randomUUID();
+    expect(await refused({ typeName: 'Deal', nodeId: absent, filter: { stage: 'open' } })).toContain(absent);
     // Nothing was registered for any of them.
-    using all = client.resources.subscribeQuery({ typeName: 'Deal', filter: {} });
+    using all = client.resources.subscribeQuery({ typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: {} });
     await all.ready;
     expect(all.resourceIds).toHaveLength(1);
   });
@@ -133,11 +165,11 @@ describe('a query subscription takes a filter', { timeout: 120000 }, () => {
       using client = await pageClient(await loginAt(uniqueScope()));
       const acme = await deal(client, { title: 'Acme', stage: 'open', owner: 'p1' });
       await deal(client, { title: 'Globex', stage: 'open', owner: 'p2' });
-      const scanning: QueryDescriptor = { typeName: 'Deal', filter: { owner: 'p1' }, allowScan: true };
+      const scanning: QueryDescriptor = { typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { owner: 'p1' }, allowScan: true };
       using mine = client.resources.subscribeQuery(scanning);
       await mine.ready;
       expect(mine.resourceIds).toEqual([acme]);
-      using open = client.resources.subscribeQuery({ typeName: 'Deal', filter: { stage: 'open' } });
+      using open = client.resources.subscribeQuery({ typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { stage: 'open' } });
       await open.ready;
 
       const logged = entries.filter((entry) => entry.namespace === 'nebula.Resources.query' && entry.message === 'query scans');
@@ -154,7 +186,7 @@ describe('a query subscription takes a filter', { timeout: 120000 }, () => {
     });
     expect(outcome.kind).not.toBe('committed');
     expect(JSON.stringify(outcome)).toContain('Deal.amount is Infinity, which a query cannot compare');
-    using all = client.resources.subscribeQuery({ typeName: 'Deal', filter: {} });
+    using all = client.resources.subscribeQuery({ typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: {} });
     await all.ready;
     expect(all.resourceIds).toEqual([]);
     // The same number where no query reaches is stored.
@@ -165,7 +197,7 @@ describe('a query subscription takes a filter', { timeout: 120000 }, () => {
     const universe = uniqueScope();
     const login = await loginAt(universe);
     using client = await pageClient(login);
-    const query = (i: number): QueryDescriptor => ({ typeName: 'Deal', filter: { stage: 'open', amount: { $gt: i } } });
+    const query = (i: number): QueryDescriptor => ({ typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { stage: 'open', amount: { $gt: i } } });
     const held = Array.from({ length: MAX_LIVE_QUERIES_PER_TYPE }, (_, i) => client.resources.subscribeQuery(query(i)));
     await Promise.all(held.map((handle) => handle.ready));
 
@@ -175,7 +207,7 @@ describe('a query subscription takes a filter', { timeout: 120000 }, () => {
     using second = await pageClient(login, 'tab2');
     using again = second.resources.subscribeQuery(query(0));
     await again.ready;
-    using notes = client.resources.subscribeQuery({ typeName: 'Note', filter: { board: crypto.randomUUID() } });
+    using notes = client.resources.subscribeQuery({ typeName: 'Note', nodeId: ROOT_NODE_ID, filter: { board: crypto.randomUUID() } });
     await notes.ready;
     // Releasing one makes room for another.
     held[0]![Symbol.dispose]();
@@ -194,7 +226,7 @@ describe('a query subscription takes a filter', { timeout: 120000 }, () => {
     const host = env.STAR.getByName(universe);
     await host.seedDealsForTest(QUERY_RESULT_CAP, ROOT_NODE_ID, 'open');
 
-    using open = client.resources.subscribeQuery({ typeName: 'Deal', filter: { stage: 'open' } });
+    using open = client.resources.subscribeQuery({ typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { stage: 'open' } });
     await open.ready;
     expect(open.resourceIds).toHaveLength(QUERY_RESULT_CAP);
     expect(open.more).toBe(false);
@@ -205,6 +237,98 @@ describe('a query subscription takes a filter', { timeout: 120000 }, () => {
     // The first by order are kept, so the newest write is the one left off.
     expect(open.resourceIds).not.toContain(extra);
     expect(open.resourceIds[0]).toBe('seed-00000');
+  });
+});
+
+/**
+ * The node half of a query, in the lane for what it reads: the host's live-query rows, and a push
+ * that was not sent, counted from the debug line the plane writes for each live query a commit
+ * tests. The `/live` scenario `query-by-filter` drives the permission half through Nebula's pages.
+ */
+describe('a query reads under the node it names', { timeout: 120000 }, () => {
+  const entries: Array<{ namespace: string; message: string; data?: Record<string, unknown> }> = [];
+  beforeEach(() => { entries.length = 0; setDebugSink((entry) => { entries.push(entry as never); }); });
+  afterEach(() => clearDebugSink());
+  const tested = (queryHash: string, touched: boolean) => entries.filter((e) =>
+    e.namespace === 'nebula.Resources.query' && e.message === 'query tested' && e.data?.queryHash === queryHash && e.data?.touched === touched).length;
+
+  // MUTATION: drop the subtree clause from `#evaluateQuery`, and the query at `a` holds the Deal at
+  // `b`. Add no edge, and the query at `shared` misses the list's Deal.
+  it('answers what sits at its node or beneath it, along every parent a node has', async () => {
+    const universe = uniqueScope();
+    using client = await pageClient(await loginAt(universe));
+    const a = await nodeUnder(client, ROOT_NODE_ID, 'a');
+    const b = await nodeUnder(client, ROOT_NODE_ID, 'b');
+    const shared = await nodeUnder(client, ROOT_NODE_ID, 'shared');
+    const list = await nodeUnder(client, a, 'list');
+    await client.orgTree.addEdge(shared, list);
+    const inList = await dealAt(client, list, { title: 'Acme', stage: 'open' });
+    const atB = await dealAt(client, b, { title: 'Globex', stage: 'open' });
+
+    const at = (nodeId: string) => client.resources.query({ typeName: 'Deal', nodeId, filter: { stage: 'open' } });
+    expect((await at(a)).snapshots.map((x) => x.resourceId)).toEqual([inList]);
+    expect((await at(shared)).snapshots.map((x) => x.resourceId)).toEqual([inList]);
+    expect((await at(b)).snapshots.map((x) => x.resourceId)).toEqual([atB]);
+    expect((await at(ROOT_NODE_ID)).snapshots.map((x) => x.resourceId).sort()).toEqual([inList, atB].sort());
+  });
+
+  // MUTATION: drop the subtree clause from `#touches`, and the write at `b` reruns the query at `a`.
+  // Test only the new row's node, and the move out leaves the Deal in the result.
+  it('reruns for a write beneath its node and no other, and for a move into or out of it', async () => {
+    const universe = uniqueScope();
+    using client = await pageClient(await loginAt(universe));
+    const a = await nodeUnder(client, ROOT_NODE_ID, 'a');
+    const b = await nodeUnder(client, ROOT_NODE_ID, 'b');
+    const query = { typeName: 'Deal', nodeId: a, filter: { stage: 'open' } };
+    const queryHash = canonicalQueryHash(query);
+    using open = client.resources.subscribeQuery(query);
+    await open.ready;
+
+    // A write beside the node, then one beneath it as the barrier: only the second reruns it.
+    entries.length = 0;
+    const atB = await dealAt(client, b, { title: 'Globex', stage: 'open' });
+    const atA = await dealAt(client, a, { title: 'Acme', stage: 'open' });
+    await vi.waitFor(() => expect(open.resourceIds).toEqual([atA]));
+    expect([tested(queryHash, true), tested(queryHash, false)]).toEqual([1, 1]);
+
+    await move(client, atB, a);
+    await vi.waitFor(() => expect(open.resourceIds).toEqual([atA, atB]));
+    await move(client, atA, b);
+    await vi.waitFor(() => expect(open.resourceIds).toEqual([atB]));
+  });
+
+  // MUTATION: leave the node out of `canonicalQueryHash`, and the two nodes share one live query.
+  it('is one live query per type, node and filter', async () => {
+    const universe = uniqueScope();
+    using client = await pageClient(await loginAt(universe));
+    using two = await pageClient(await loginAt(universe), 'tab2');
+    const a = await nodeUnder(client, ROOT_NODE_ID, 'a');
+    const atRoot = { typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { stage: 'open' } };
+    using one = client.resources.subscribeQuery(atRoot);
+    using again = two.resources.subscribeQuery(atRoot);
+    using atA = client.resources.subscribeQuery({ ...atRoot, nodeId: a });
+    await Promise.all([one.ready, again.ready, atA.ready]);
+    expect(await liveQueryHashes(universe)).toEqual([canonicalQueryHash(atRoot), canonicalQueryHash({ ...atRoot, nodeId: a })].sort());
+  });
+
+  // MUTATION: skip the check at the node in `#broadcastQueries`, and the member whose grant went is
+  // still sent the Deal.
+  it('tells a subscriber whose grant went that it cannot read the node, at the next write beneath it', async () => {
+    const universe = uniqueScope();
+    using admin = await pageClient(await loginAt(universe));
+    const member = await loginAt(universe);
+    const a = await nodeUnder(admin, ROOT_NODE_ID, 'a');
+    await admin.orgTree.setPermission(a, member.sub, 'read');
+    using page = await pageClient(member);
+    const first = await dealAt(admin, a, { title: 'Acme', stage: 'open' });
+    using open = page.resources.subscribeQuery({ typeName: 'Deal', nodeId: a, filter: { stage: 'open' } });
+    await open.ready;
+    expect([open.resourceIds, open.deniedNodes]).toEqual([[first], []]);
+
+    await admin.orgTree.revokePermission(a, member.sub);
+    await dealAt(admin, a, { title: 'Globex', stage: 'open' });
+    await vi.waitFor(() => expect(open.deniedNodes).toEqual([a]));
+    expect(open.resourceIds).toEqual([]);
   });
 });
 
@@ -224,9 +348,9 @@ describe('a host\'s indexes match the version it installs', { timeout: 60000 }, 
 
     // A query the new index serves now runs, and one only the dropped index served is refused.
     using v2 = await pageClient(login, 'tab2', 'v2');
-    using mine = v2.resources.subscribeQuery({ typeName: 'Deal', filter: { owner: 'p1' } });
+    using mine = v2.resources.subscribeQuery({ typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { owner: 'p1' } });
     expect(await rejection(mine.ready)).toBe('resolved');
-    expect(await rejection(v2.resources.subscribeQuery({ typeName: 'Deal', filter: { stage: 'open' } }).ready))
+    expect(await rejection(v2.resources.subscribeQuery({ typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { stage: 'open' } }).ready))
       .toContain(`Deal's indexes start with "owner"`);
   });
 
@@ -240,7 +364,7 @@ describe('a host\'s indexes match the version it installs', { timeout: 60000 }, 
     expect(await host.queryIndexesForTest()).toEqual([]);
 
     using old = await pageClient(login, 'tab2', 'old');
-    expect(await rejection(old.resources.subscribeQuery({ typeName: 'Deal', filter: { stage: 'open' } }).ready))
+    expect(await rejection(old.resources.subscribeQuery({ typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { stage: 'open' } }).ready))
       .toBe('This app was built before queries could filter. Build it again, and its queries will run');
     // Its writes still land, unchecked for what a query would read wrongly.
     await deal(old, { title: 'Infinite', stage: 'open', amount: Infinity });
@@ -250,22 +374,22 @@ describe('a host\'s indexes match the version it installs', { timeout: 60000 }, 
 describe('canonicalQueryHash', () => {
   const hash = canonicalQueryHash;
   it('is one hash for filters that differ only in the order of their keys, at any depth', () => {
-    expect(hash({ typeName: 'Deal', filter: { stage: 'open', amount: { $gt: 1, $lt: 9 } } }))
-      .toBe(hash({ typeName: 'Deal', filter: { amount: { $lt: 9, $gt: 1 }, stage: 'open' } }));
-    expect(hash({ typeName: 'Deal', filter: { $and: [{ b: 1, a: 2 }] } })).toBe(hash({ typeName: 'Deal', filter: { $and: [{ a: 2, b: 1 }] } }));
-    expect(hash({ typeName: 'Deal', filter: { stage: 'open' } })).toBe(hash({ typeName: 'Deal', filter: { stage: 'open' }, allowScan: false }));
+    expect(hash({ typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { stage: 'open', amount: { $gt: 1, $lt: 9 } } }))
+      .toBe(hash({ typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { amount: { $lt: 9, $gt: 1 }, stage: 'open' } }));
+    expect(hash({ typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { $and: [{ b: 1, a: 2 }] } })).toBe(hash({ typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { $and: [{ a: 2, b: 1 }] } }));
+    expect(hash({ typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { stage: 'open' } })).toBe(hash({ typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { stage: 'open' }, allowScan: false }));
   });
 
   it('differs for another type, value, list order, Date or allowed scan', () => {
-    const base = hash({ typeName: 'Deal', filter: { stage: 'open' } });
+    const base = hash({ typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { stage: 'open' } });
     const others = [
-      hash({ typeName: 'Task', filter: { stage: 'open' } }),
-      hash({ typeName: 'Deal', filter: { stage: 'lead' } }),
-      hash({ typeName: 'Deal', filter: { stage: 'open' }, allowScan: true }),
-      hash({ typeName: 'Deal', filter: { stage: { $in: ['open', 'lead'] } } }),
-      hash({ typeName: 'Deal', filter: { stage: { $in: ['lead', 'open'] } } }),
-      hash({ typeName: 'Deal', filter: { due: new Date('2026-01-01T00:00:00Z') } }),
-      hash({ typeName: 'Deal', filter: { due: new Date('2026-01-02T00:00:00Z') } }),
+      hash({ typeName: 'Task', nodeId: ROOT_NODE_ID, filter: { stage: 'open' } }),
+      hash({ typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { stage: 'lead' } }),
+      hash({ typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { stage: 'open' }, allowScan: true }),
+      hash({ typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { stage: { $in: ['open', 'lead'] } } }),
+      hash({ typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { stage: { $in: ['lead', 'open'] } } }),
+      hash({ typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { due: new Date('2026-01-01T00:00:00Z') } }),
+      hash({ typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { due: new Date('2026-01-02T00:00:00Z') } }),
     ];
     expect(new Set([base, ...others]).size).toBe(others.length + 1);
   });

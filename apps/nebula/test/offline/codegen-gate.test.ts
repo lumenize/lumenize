@@ -147,9 +147,10 @@ describe('SFC gate: Pass 2 (type-check against the real client and Vue)', () => 
 import { onMounted, ref } from 'vue';
 import { client } from './nebula';
 
+const DEALS_NODE_ID = '00000000-0000-4000-8000-0000000000d1';
 const deals = ref(-1);
 onMounted(() => {
-  const list = client.resources.subscribeQuery({ typeName: 'Deal', filter: { pipeline: 'p1' } });
+  const list = client.resources.subscribeQuery({ typeName: 'Deal', nodeId: DEALS_NODE_ID, filter: { pipeline: 'p1' } });
   list.setRenderWindow(list.resourceIds.slice(0, 25));
   list.onChange(() => { deals.value = list.resourceIds.length; });
 });

@@ -140,7 +140,7 @@ describe('a reset of the .dev Star', () => {
     const a = await admin(galaxy, dev);
     await install(a, dev, { version: 'v1', types: V1 });
     const { rid } = await create(a, dev, 'v1');
-    const query: QueryDescriptor = { typeName: 'Child', filter: { parent: uuid() } };
+    const query: QueryDescriptor = { typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { parent: uuid() } };
     // One client per kind, each subscribed to that kind only: the capture dedups by client, so one
     // client holding several kinds would hide a kind the capture dropped.
     const resource = await admin(galaxy, dev);
@@ -362,7 +362,7 @@ describe('an answer that installs nothing new changes nothing', () => {
     const resource = listener.resources.subscribe('TestResource', rid);
     await resource.snapshot;
     const parent = uuid();
-    const query = listener.resources.subscribeQuery({ typeName: 'Child', filter: { parent: parent } });
+    const query = listener.resources.subscribeQuery({ typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { parent: parent } });
     await query.ready;
 
     await a.lmz.callAsync('STAR', star, a.ctn<StarTest>().deliverOntologyAnswerForTest(kind));

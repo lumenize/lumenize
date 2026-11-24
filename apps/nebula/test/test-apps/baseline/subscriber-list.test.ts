@@ -19,8 +19,8 @@ import { deploymentOrigin, platformOrigin } from '@lumenize/mesh/client';
 import { Browser } from '@lumenize/testing';
 import { createTestToken } from '@lumenize/mesh/auth/testing';
 import { setDebugSink, clearDebugSink } from '@lumenize/debug';
-import { canonicalQueryHash } from '@lumenize/resources';
-import { DEFAULT_CHAT_ID, CHAT_MESSAGE_ONTOLOGY_VERSION } from '@lumenize/nebula';
+import { canonicalQueryHash, ROOT_NODE_ID } from '@lumenize/resources';
+import { DEFAULT_CHAT_ID, CHAT_MESSAGE_ONTOLOGY_VERSION, MESSAGES_NODE_ID } from '@lumenize/nebula';
 import type { QueryDescriptor, OntologyVersionConfig } from '@lumenize/resources';
 import { NebulaClientTest } from './index';
 import { ORIGIN, pageOf, addressOfClient } from '../../test-helpers';
@@ -33,7 +33,7 @@ const TYPES = [
 
 function uuid(): string { return crypto.randomUUID(); }
 const uniqueStar = () => `sublist-${uuid().slice(0, 8)}.app.tenant`;
-const mkQuery = (): QueryDescriptor => ({ typeName: 'Child', filter: { parent: uuid() } });
+const mkQuery = (): QueryDescriptor => ({ typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { parent: uuid() } });
 
 let clients: NebulaClientTest[] = [];
 async function connect(opts: {
@@ -111,6 +111,27 @@ describe('subscriber-list — the STANDALONE roster of a query subscription', ()
     await a.resources.subscribeQuery(query).ready;
     await vi.waitFor(() => expect(rosterSubs(w).has(aSub)).toBe(true));
     expect(w.lastQuerySubscribersUpdate?.roster).toContainEqual({ sub: aSub, profileId: aPid });
+  });
+
+  // MUTATION: leave the handle's `subscribers` at the first roster, and it never gains the person,
+  // or skip the `onChange` calls, and the count stays at one. A query of two fields is one the
+  // retired store path could not spell.
+  it('holds the roster on its handle, kept current with an onChange for each roster, for a filter of two fields', async () => {
+    const star = uniqueStar();
+    await admin(star);
+    const query: QueryDescriptor = { typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { parent: uuid(), label: 'c1' } };
+    const w = await connect({ star });
+    const here = w.subscribeQuerySubscribers(query);
+    let changes = 0;
+    here.onChange(() => { changes++; });
+    await here.ready;
+    expect([here.subscribers, changes]).toEqual([[], 1]);
+
+    const aSub = uuid(); const aPid = uuid();
+    const a = await connect({ star, sub: aSub, profileId: aPid });
+    await a.resources.subscribeQuery(query).ready;
+    await vi.waitFor(() => expect(here.subscribers).toEqual([{ sub: aSub, profileId: aPid }]));
+    expect(changes).toBe(2);
   });
 
   it('WATCHERS not data-subscribers receive the re-push — a data-subscriber who is NOT a watcher gets NO roster push; a watcher who is NOT a data-subscriber DOES', async () => {
@@ -200,7 +221,7 @@ describe('subscriber-list — the STANDALONE roster of a query subscription', ()
     const star = uniqueStar();
     await admin(star);
     // A query the engine refuses, for a field `Child` does not declare, rejected under its queryHash.
-    const badQuery: QueryDescriptor = { typeName: 'Child', filter: { nope: uuid() } };
+    const badQuery: QueryDescriptor = { typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { nope: uuid() } };
 
     const w = await connect({ star });
     await expect(w.subscribeQuerySubscribers(badQuery).ready).rejects.toThrow();
@@ -264,7 +285,7 @@ describe('subscriber-list — the STANDALONE roster of a query subscription', ()
     // A galaxy's name, on its own host: a Client's Gateway sends `GALAXY` only to a galaxy scope.
     const galaxy = `sublist-ds-${uuid().slice(0, 8)}.app`;
     const query: QueryDescriptor = {
-      typeName: 'Message', filter: { chat: DEFAULT_CHAT_ID },
+      typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { chat: DEFAULT_CHAT_ID },
     };
     // A WATCHER on the Galaxy host (resourceHostBinding routes subscribeQuerySubscribers to GALAXY).
     const w = await connect({ star: galaxy, binding: 'GALAXY' });

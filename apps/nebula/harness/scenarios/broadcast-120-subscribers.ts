@@ -30,6 +30,7 @@ import type { DevStack, Driver } from '../lib/harness';
 import { connectDriver, readDevVar } from '../lib/harness';
 import { provisionAndLogin } from '../../test/lib/email-login';
 import { sharedApp } from '../lib/shared-app';
+import { ROOT_NODE_ID } from '@lumenize/resources/client';
 
 export const needsContainer = false;
 
@@ -80,7 +81,7 @@ export async function run(stack: DevStack): Promise<void> {
     assert.equal(seeded.kind, 'committed', `seed transaction should commit, got kind=${seeded.kind}`);
 
     const chatQuery = {
-      typeName: 'Message', filter: { chat: chatId },
+      typeName: 'Message', nodeId: ROOT_NODE_ID, filter: { chat: chatId },
     };
 
     // ── SUBSCRIBERS: one person, many tabs, all held by the Galaxy ──

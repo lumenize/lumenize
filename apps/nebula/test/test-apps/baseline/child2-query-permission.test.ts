@@ -26,7 +26,7 @@ const TYPES = [
   'interface Parent { name: string }',
   'interface Child {\n/** @index */\nparent: Parent; label: string }',
 ].join('\n');
-const CHAT_QUERY: QueryDescriptor = { typeName: 'Message', filter: { chat: DEFAULT_CHAT_ID } };
+const CHAT_QUERY: QueryDescriptor = { typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { chat: DEFAULT_CHAT_ID } };
 const uniqueUniverse = () => `c2p-${crypto.randomUUID().slice(0, 8)}`;
 
 async function waitForResult(c: NebulaClientTest) { await vi.waitFor(() => expect(c.callCompleted).toBe(true)); }
@@ -58,7 +58,8 @@ async function privateChild() {
   await commit(a, star, { [c1]: { op: 'create', typeName: 'Child', nodeId: priv, value: { parent: P, label: 'c1' } } });
   const adminBrowser = new Browser();
   await createSubject(adminBrowser, star, accessToken, 'coach@example.com');
-  const query: QueryDescriptor = { typeName: 'Child', filter: { parent: P } };
+  // The query reads under `priv`, the node the member is denied and is later granted.
+  const query: QueryDescriptor = { typeName: 'Child', nodeId: priv, filter: { parent: P } };
   return { star, a, P, priv, c1, query };
 }
 
@@ -189,7 +190,7 @@ describe('a permission change and a query subscriber', () => {
     const priv = a.lastResult as string;
     const c1 = crypto.randomUUID();
     await commit(a, star, { [c1]: { op: 'create', typeName: 'Child', nodeId: priv, value: { parent: P, label: 'c1' } } });
-    const query = { typeName: 'Child', filter: { parent: P } };
+    const query = { typeName: 'Child', nodeId: priv, filter: { parent: P } };
 
     // A second admin (access.scopeAdmin, NO DAG grant) subscribes → sees the private child via the
     // stored dominionOverHostAtSubscribe bypass; its row carries dominionOverHostAtSubscribe = 1.

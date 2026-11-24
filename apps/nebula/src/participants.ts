@@ -9,10 +9,10 @@
  * and nothing here reads it.
  *
  * A message's value is read in the places that say so, and only on a message whose recorded
- * subject is the agent: {@link waitingPosts} and {@link messageByline}. {@link toolCallMarks}
- * reads a round's value on the same terms. No client can write as the agent, since only the
- * Galaxy's own code runs under the agent's claims, so what such a value says is the Galaxy's word
- * and never a person's.
+ * subject is the agent: {@link waitingPosts} and {@link messageByline}. No client can write as
+ * the agent, since only the Galaxy's own code runs under the agent's claims, so what such a value
+ * says is the Galaxy's word and never a person's. {@link toolCallMarks} reads the rounds at the
+ * `rounds` node, where the tree says who may write (ADR-025).
  *
  * `kind` is DERIVED, never stored: a stored kind would be a second, client-writable
  * source of truth that can contradict the stamp, and deriving means a future agent type
@@ -21,7 +21,7 @@
 
 import { NEBULA_SUB } from '@lumenize/mesh/client';
 import type { WireRecordedClaims } from '@lumenize/resources/client';
-import type { MessageSnapshot } from './chat-constants';
+import { ROUNDS_NODE_ID, type MessageSnapshot } from './chat-constants';
 
 /** A message participant's kind: `agent` when the agent wrote the message, else `human`. */
 export type ParticipantKind = 'agent' | 'human';
@@ -102,11 +102,12 @@ export interface ToolCallMark {
 }
 
 /**
- * The query that reads one agent message's rounds: `Round where message == id`. Studio's marks
- * and every other reader of a turn's calls ask it, and it is built only here.
+ * The query that reads one agent message's rounds: `Round where message == id`, under the
+ * `rounds` node and nowhere else. Studio's marks and every other reader of a turn's calls ask it,
+ * and it is built only here.
  */
-export function roundsOf(messageId: string): { typeName: 'Round'; filter: { message: string } } {
-  return { typeName: 'Round', filter: { message: messageId } };
+export function roundsOf(messageId: string): { typeName: 'Round'; nodeId: typeof ROUNDS_NODE_ID; filter: { message: string } } {
+  return { typeName: 'Round', nodeId: ROUNDS_NODE_ID, filter: { message: messageId } };
 }
 
 /** One call of a turn, read from its round: where it sits, what the model asked for, and what
@@ -125,12 +126,11 @@ export interface TurnCall {
   claims?: WireRecordedClaims;
 }
 
-/** A round as a query answers it: its value and who wrote it. */
-type RoundSnapshot = { value: unknown; meta: { recordedClaims: Pick<WireRecordedClaims, 'sub'> } };
+/** A round as a query answers it. */
+type RoundSnapshot = { value: unknown };
 type StoredCallValue = { raw?: { function?: { name?: string; arguments?: string } }; messageSnapshot?: MessageSnapshot; claims?: WireRecordedClaims; result?: unknown; error?: string };
 
-/** Every call of a turn, in order, from its rounds as a query answers them. Reads any round's
- *  value: a reader that attests only what the agent wrote filters first, as {@link toolCallMarks} does. */
+/** Every call of a turn, in order, from its rounds as {@link roundsOf} answers them. */
 export function turnCalls(rounds: ReadonlyArray<RoundSnapshot>): TurnCall[] {
   const values = rounds.map((r) => r.value as { index?: number; calls?: StoredCallValue[] })
     .filter((v) => typeof v?.index === 'number' && Array.isArray(v.calls))
@@ -159,12 +159,14 @@ export function turnCalls(rounds: ReadonlyArray<RoundSnapshot>): TurnCall[] {
  * says so in its reply, and only this record, which the Galaxy wrote as the call ran, can be
  * relied on.
  *
- * Only a round whose current snapshot the agent wrote is read. A round an app admin wrote over is
- * given no marks, since what it says is no longer the Galaxy's word.
+ * Every round {@link roundsOf} answers is the turn's, whoever last wrote it. The rounds sit at
+ * `rounds`, where only the agent, a holder of dominion over the Galaxy, or someone an admin
+ * granted `write` there can write, and any such write is recorded under its writer's claims
+ * (ADR-016).
  */
 export function toolCallMarks(rounds: ReadonlyArray<RoundSnapshot>): ToolCallMark[] {
   const marks: ToolCallMark[] = [];
-  for (const c of turnCalls(rounds.filter((r) => r.meta.recordedClaims.sub === NEBULA_SUB))) {
+  for (const c of turnCalls(rounds)) {
     if (c.messageSnapshot && c.claims?.sub) marks.push({ index: `${c.round}.${c.call}`, name: c.name, message: c.messageSnapshot.id, parties: deriveParticipants(c.claims) });
   }
   return marks;

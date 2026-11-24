@@ -34,7 +34,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import type { Snapshot } from '@lumenize/resources';
-import { DEFAULT_CHAT_ID, roundsOf } from '@lumenize/nebula/client';
+import { DEFAULT_CHAT_ID, roundsOf, MESSAGES_NODE_ID } from '@lumenize/nebula/client';
 import { NEBULA_SUB } from '@lumenize/mesh/client';
 import type { DevStack } from '../lib/harness';
 import { readDevVar } from '../lib/harness';
@@ -87,7 +87,7 @@ export async function run(stack: DevStack): Promise<void> {
   try {
     // Every subscription is opened before the deploy, so nothing after it calls the Galaxy. Each
     // goes with its client, which the limbs below dispose.
-    const thread = studio.resources.subscribeQuery({ typeName: 'Message', filter: { chat: DEFAULT_CHAT_ID } });
+    const thread = studio.resources.subscribeQuery({ typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { chat: DEFAULT_CHAT_ID } });
     await thread.ready;
     let chunked = false;
     const firstChunk = new Promise<string>((resolve) => { studio.setOnStreamChunk((id) => { chunked = true; resolve(id); }); });

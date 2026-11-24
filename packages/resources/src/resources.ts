@@ -88,6 +88,10 @@ export interface InstalledOntology {
  */
 export const MAX_LIVE_QUERIES_PER_TYPE = 200;
 
+/** A query's subtree clause: the row's node is one of the JSON array bound to it, one bound value
+ *  however many nodes the subtree holds. */
+const IN_SUBTREE = 'nodeId IN (SELECT value FROM json_each(?))';
+
 /** One grant an invite gives: the node, and the tier there. */
 export interface NodeInviteGrant { nodeId: string; tier: PermissionTier }
 
@@ -971,7 +975,7 @@ export class Resources {
 
   /** The CURRENT `_InviteStatus` row for (email, node), or null — the convergence lookup. */
   #findInviteStatus(nodeId: string, email: string): (Snapshot & { resourceId: string }) | null {
-    for (const { resourceId } of this.findCurrent('_InviteStatus', { node: nodeId })) {
+    for (const { resourceId } of this.findCurrent({ typeName: '_InviteStatus', nodeId, filter: { node: nodeId } })) {
       const snapshot = this.doRead(resourceId);
       if (snapshot && (snapshot.value as { email?: string }).email === email) {
         return { ...snapshot, resourceId };
@@ -1346,14 +1350,14 @@ export class Resources {
   }
 
   /**
-   * The current resources of `typeName` that match `filter`, for host code that must converge on
-   * an existing row before it writes: a node invite keeps one `_InviteStatus` row for each address
-   * and node. It is a query's own evaluation, so it needs an index to look up as a query does.
-   * Read-only, with no permission check of its own: the write that follows goes through
-   * `doTransaction`'s ordinary checks, and a read of the values through `doRead`.
+   * A query's current results, for host code that must converge on an existing row before it
+   * writes: a node invite keeps one `_InviteStatus` row for each address and node. It is a query's
+   * own evaluation, so it names a node and needs an index to look up as a query does. Read-only,
+   * with no permission check of its own: the write that follows goes through `doTransaction`'s
+   * ordinary checks, and a read of the values through `doRead`.
    */
-  findCurrent(typeName: string, filter: Filter): Array<{ resourceId: string; nodeId: string }> {
-    return this.#evaluateQuery({ typeName, filter }).matches;
+  findCurrent(query: QueryDescriptor): Array<{ resourceId: string; nodeId: string }> {
+    return this.#evaluateQuery(query).matches;
   }
 
   /**
@@ -1363,7 +1367,9 @@ export class Resources {
    *
    * The caller is `callContext.originAuth`, and its verdict over the host is
    * {@link hasDominionOverHost}, computed now, where a subscription stores it. A caller with no
-   * claims is refused.
+   * claims is refused. A caller without `read` at the query's node is answered no snapshots and
+   * that node in `deniedNodes`: a grant reaches everything beneath its node, so the one check
+   * decides every result.
    */
   doQuery(query: QueryDescriptor): QueryReadResult {
     const auth = this.#lmz().callContext.originAuth;
@@ -1376,33 +1382,26 @@ export class Resources {
         allowScan: query.allowScan === true, once: true,
       });
     }
+    if (!this.#readsNode(query.nodeId, auth.sub, dominion)) return { snapshots: [], deniedNodes: [query.nodeId] };
     const { matches, more } = this.#evaluateQuery(query, compiled);
-    const { allowed, denied } = this.#readableNodes(matches.map((m) => m.nodeId), auth.sub, dominion);
-    const readable = matches.filter((m) => allowed.has(m.nodeId));
-    const current = this.#snapshots.currentSnapshots(readable.map((m) => m.resourceId));
+    const current = this.#snapshots.currentSnapshots(matches.map((m) => m.resourceId));
     const snapshots: QueryReadResult['snapshots'] = [];
-    for (const { resourceId } of readable) {
+    for (const { resourceId } of matches) {
       const snapshot = current.get(resourceId);
       if (snapshot) snapshots.push({ resourceId, value: snapshot.value, meta: snapshot.meta });
     }
-    return {
-      snapshots,
-      ...(denied.size > 0 ? { deniedNodes: [...denied] } : {}),
-      ...(more ? { more: true as const } : {}),
-    };
+    return { snapshots, ...(more ? { more: true as const } : {}) };
   }
 
   /**
-   * `sub`'s `read` on each node a query's results sit under, evaluated once per distinct node
-   * however many results share it. `dominion` is the caller's verdict over the host: computed live
-   * for a one-time read, stored on the row for a subscription. Logs the nodes it checked.
+   * Whether `sub` holds `read` at a query's node, the one check a query makes: a grant reaches
+   * every node beneath its own, so it covers every result. `dominion` is the caller's verdict over
+   * the host: computed live for a one-time read, stored on the row for a subscription. Logs the
+   * check.
    */
-  #readableNodes(nodeIds: string[], sub: string, dominion: boolean): { allowed: Set<string>; denied: Set<string> } {
-    const nodes = [...new Set(nodeIds)];
-    debug('nebula.Resources.query').debug('read checked', {
-      instanceName: this.#lmz().instanceName, sub, nodes,
-    });
-    return this.#orgTree.evaluatePermissions(nodes, 'read', sub, dominion);
+  #readsNode(nodeId: string, sub: string, dominion: boolean): boolean {
+    debug('nebula.Resources.query').debug('read checked', { instanceName: this.#lmz().instanceName, sub, nodeId });
+    return this.#orgTree.evaluatePermissions([nodeId], 'read', sub, dominion).allowed.size > 0;
   }
 
   /**
@@ -1510,7 +1509,13 @@ export class Resources {
    */
   #compile(query: QueryDescriptor): CompiledQuery {
     if (typeof query !== 'object' || query === null || typeof query.typeName !== 'string') {
-      throw new Error('A query names a type and a filter: { typeName, filter }');
+      throw new Error('A query names a type, a node and a filter: { typeName, nodeId, filter }');
+    }
+    if (typeof query.nodeId !== 'string' || query.nodeId === '') {
+      throw new Error(`A query names the node it reads under as nodeId: { typeName: '${query.typeName}', nodeId, filter }`);
+    }
+    if (!this.#orgTree.nodesAtOrBelow(query.nodeId)) {
+      throw new Error(`The node ${query.nodeId} is not in this tree, so no query can read under it`);
     }
     const { row } = this.#ensureFacetOrGate();
     if (!row.fields) {
@@ -1526,56 +1531,45 @@ export class Resources {
   }
 
   /**
-   * A query's current result, in the order of each resource's latest write, and whether it matched
-   * more than {@link QUERY_RESULT_CAP}. This is the one place a query reads `Snapshots`.
+   * A query's current result under its node, in the order of each resource's latest write, and
+   * whether it matched more than {@link QUERY_RESULT_CAP}. This is the one place a query reads
+   * `Snapshots`.
    */
   #evaluateQuery(
     query: QueryDescriptor, compiled: CompiledQuery = this.#compile(query),
   ): { matches: Array<{ resourceId: string; nodeId: string }>; more: boolean } {
     const { where, params } = compiled;
     const rows = this.#ctx.storage.sql.exec<{ resourceId: string; nodeId: string }>(
-      `SELECT resourceId, nodeId FROM Snapshots WHERE ${where} ORDER BY validFrom, resourceId LIMIT ${QUERY_RESULT_CAP + 1}`,
-      ...params,
+      `SELECT resourceId, nodeId FROM Snapshots WHERE ${where} AND ${IN_SUBTREE} ORDER BY validFrom, resourceId LIMIT ${QUERY_RESULT_CAP + 1}`,
+      ...params, this.#subtree(query.nodeId),
     ).toArray();
     return { matches: rows.slice(0, QUERY_RESULT_CAP), more: rows.length > QUERY_RESULT_CAP };
   }
 
+  /** A query's node and every node beneath it, as the one JSON array {@link IN_SUBTREE} binds. */
+  #subtree(nodeId: string): string {
+    return JSON.stringify(this.#orgTree.nodesAtOrBelow(nodeId) ?? [nodeId]);
+  }
+
   /**
    * Send a query's current result to `targets`: to the one new subscriber, or to every subscriber
-   * of a query a commit touched. It evaluates each target's `read` on each node the results sit
-   * under ({@link #readableNodes}), then sends:
-   *   - the targets who can read every result **one shared payload**, in one `lmz.broadcast`;
-   *   - each other target **its own**: the ids it can read, and the nodes it cannot.
-   * The client replaces its list on every push, so a push is idempotent and carries no delta.
+   * of a query a commit touched. Each target is checked once, for `read` at the query's node, so
+   * every reader is sent **one shared payload**, in one `lmz.broadcast`, and every other target is
+   * sent no ids and the node in `deniedNodes`. The client replaces its list on every push, so a
+   * push is idempotent and carries no delta.
    */
   #broadcastQueries(query: QueryDescriptor, targets: QuerySubscriberRow[]): void {
     if (targets.length === 0) return;
     const queryHash = canonicalQueryHash(query);
-    const { matches, more } = this.#evaluateQuery(query); // ordered by (validFrom, resourceId)
-    const flag = more ? { more: true as const } : {};
-    const allResourceIds = matches.map((m) => m.resourceId);
-    const matchNodeIds = matches.map((m) => m.nodeId);
-
-    const noDenial: QuerySubscriberRow[] = [];
+    const readers: BroadcastTarget[] = [];
+    const denied: BroadcastTarget[] = [];
     for (const t of targets) {
-      const { allowed, denied } = this.#readableNodes(matchNodeIds, t.sub, Boolean(t.dominionOverHostAtSubscribe));
-      if (denied.size === 0) {
-        noDenial.push(t);
-        continue;
-      }
-      // Has a denial, so its own payload: what it can read, and which nodes it cannot.
-      const result: QueryUpdatePayload = {
-        resourceIds: matches.filter((m) => allowed.has(m.nodeId)).map((m) => m.resourceId),
-        deniedNodes: [...denied],
-        ...flag,
-      };
-      this.#sendQueryUpdate([splitAddress(t.clientAddress)], queryHash, result);
+      (this.#readsNode(query.nodeId, t.sub, Boolean(t.dominionOverHostAtSubscribe)) ? readers : denied).push(splitAddress(t.clientAddress));
     }
-
-    if (noDenial.length > 0) {
-      const noDenialTargets = noDenial.map((t) => (splitAddress(t.clientAddress)));
-      this.#sendQueryUpdate(noDenialTargets, queryHash, { resourceIds: allResourceIds, ...flag });
-    }
+    if (denied.length > 0) this.#sendQueryUpdate(denied, queryHash, { resourceIds: [], deniedNodes: [query.nodeId] });
+    if (readers.length === 0) return;
+    const { matches, more } = this.#evaluateQuery(query); // ordered by (validFrom, resourceId)
+    this.#sendQueryUpdate(readers, queryHash, { resourceIds: matches.map((m) => m.resourceId), ...(more ? { more: true as const } : {}) });
   }
 
   /** A query update — the membership, or an Error for a rejected query. Its reaper drops a
@@ -1619,13 +1613,22 @@ export class Resources {
       list.push({ resourceId, moment: snapshot.meta.validFrom });
       written.set(snapshot.meta.typeName, list);
     }
-    for (const { query, rows } of this.#liveQueries().values()) {
+    const moment = mutations.values().next().value?.meta.validFrom;
+    for (const [queryHash, { query, rows }] of this.#liveQueries()) {
       const resources = written.get(query.typeName);
-      if (resources && this.#touches(query, resources)) this.#broadcastQueries(query, rows);
+      if (!resources) continue;
+      const touched = this.#touches(query, resources);
+      // One line per live query a commit tests, which counts what a write costs the plane.
+      debug('nebula.Resources.query').debug('query tested', { instanceName: this.#lmz().instanceName, queryHash, moment, touched });
+      if (touched) this.#broadcastQueries(query, rows);
     }
   }
 
-  /** Whether any of `resources`, each written at `moment`, matches `query` now or did before. */
+  /**
+   * Whether any of `resources`, each written at `moment`, matches `query` under its node now or
+   * did before. Each row is tested on its own node, so a resource that moved into the query's
+   * subtree touches it by its new row, and one that moved out by the row it replaced.
+   */
   #touches(query: QueryDescriptor, resources: Array<{ resourceId: string; moment: string }>): boolean {
     let clause: CompiledWhere;
     try {
@@ -1637,12 +1640,12 @@ export class Resources {
       debug('nebula.Resources.query').warn('a live query no longer compiles', { typeName: query.typeName, error: err });
       return true;
     }
-    // No conditions: every write of the type changes the result or its order.
-    if (!clause.sql) return true;
+    const subtree = this.#subtree(query.nodeId);
+    const conditions = clause.sql ? ` AND ${clause.sql}` : '';
     for (const { resourceId, moment } of resources) {
       const hit = this.#ctx.storage.sql.exec(
-        `SELECT 1 FROM Snapshots WHERE resourceId = ? AND (validFrom = ? OR validTo = ?) AND ${clause.sql} LIMIT 1`,
-        resourceId, moment, moment, ...clause.params,
+        `SELECT 1 FROM Snapshots WHERE resourceId = ? AND (validFrom = ? OR validTo = ?) AND ${IN_SUBTREE}${conditions} LIMIT 1`,
+        resourceId, moment, moment, subtree, ...clause.params,
       ).toArray();
       if (hit.length > 0) return true;
     }

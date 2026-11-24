@@ -2,7 +2,7 @@
  * Core factory types for `@lumenize/resources/frontend`.
  */
 import type { ConnectionState } from '@lumenize/mesh/client';
-import type { NebulaStoreAdapter, ResourceSubscription, ProfileChannelSnapshot, ProfileSubscription, SubscriberListSubscription, SubscriberRosterDelivery } from '../nebula-client';
+import type { NebulaStoreAdapter, ResourceSubscription, ProfileChannelSnapshot, ProfileSubscription } from '../nebula-client';
 import type { QueryDescriptor } from '../query-hash';
 import type { WireRecordedClaims } from '../snapshots';
 
@@ -56,13 +56,6 @@ export interface StoreClient {
   /** Subscribe to a global Profile by id (auto-subscribe 0→1). Returns a handle the factory holds +
    *  disposes after grace; pushes arrive via `onProfileUpdate`. Dedicated channel (not `resources.*`). */
   subscribeProfile(profileId: string): ProfileSubscription;
-  /** Register the factory's subscriber-list roster listener (mirrors each roster to the query-in-path
-   *  surface `store.lmz.querySubscribers.<typeName>.<field>[value]`). */
-  onQuerySubscribersUpdate(handler: (delivery: SubscriberRosterDelivery) => void): void;
-  /** Subscribe to a query's live subscriber-list roster — the STANDALONE watcher sub (roster only, NOT
-   *  the query's data). Returns a handle the factory holds + disposes after grace; the roster arrives via
-   *  `onQuerySubscribersUpdate` and lands at the query-in-path store surface. */
-  subscribeQuerySubscribers(query: QueryDescriptor): SubscriberListSubscription;
   /** Flush pending debounced writes (no args = all). */
   flush(resourceType?: string, resourceId?: string): void;
   /** Flush + settle open submissions + tear down the debounce queue. */

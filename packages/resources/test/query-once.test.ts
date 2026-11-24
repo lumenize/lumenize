@@ -44,7 +44,7 @@ async function deal(client: NebulaClient, nodeId: string, title: string): Promis
   return id;
 }
 
-const OPEN: QueryDescriptor = { typeName: 'Deal', filter: { stage: 'open' } };
+const OPEN: QueryDescriptor = { typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { stage: 'open' } };
 
 /**
  * A universe whose admin has made two nodes under the root, `a` and `b`, with `perNode` open Deals
@@ -81,10 +81,9 @@ const message = (promise: Promise<unknown>): Promise<string> =>
 
 describe('a query read once', { timeout: 60000 }, () => {
   // MUTATION: register the query before answering, and the table holds a row it did not before.
-  it('answers each snapshot\'s value and meta at two nodes, and writes no subscription', async () => {
+  it('answers each snapshot\'s value and meta at two nodes beneath its own, and writes no subscription', async () => {
     const { universe, admin, a, b, atA, atB, first } = await twoNodes();
-    await admin.orgTree.setPermission(a, first.sub, 'read');
-    await admin.orgTree.setPermission(b, first.sub, 'read');
+    await admin.orgTree.setPermission(ROOT_NODE_ID, first.sub, 'read');
     using member = await pageClient(first);
 
     const before = await subscriptionRows(universe);
@@ -100,40 +99,56 @@ describe('a query read once', { timeout: 60000 }, () => {
     admin[Symbol.dispose]();
   });
 
-  // MUTATION: skip the read evaluation, and the member gets `b`'s snapshot too.
-  it('answers the nodes a member may read, and names the one they may not', async () => {
+  // MUTATION: skip the check at the node, and the query at the root answers both Deals. Drop the
+  // subtree clause, and the query at `a` answers `b`'s Deal too.
+  it('answers what sits under a node the member reads, and names a node they cannot read', async () => {
     const { admin, a, b, atA, first } = await twoNodes();
     await admin.orgTree.setPermission(a, first.sub, 'read');
     using member = await pageClient(first);
 
-    const result = await member.resources.query(OPEN);
-    expect(result.snapshots.map((s) => s.resourceId)).toEqual([atA[0]]);
-    expect(result.deniedNodes).toEqual([b]);
+    const atNode = await member.resources.query({ ...OPEN, nodeId: a });
+    expect([atNode.snapshots.map((s) => s.resourceId), atNode.deniedNodes]).toEqual([[atA[0]], undefined]);
+    // A grant at `a` reaches nothing above it, so the root answers no Deal, not even `a`'s.
+    const atRoot = await member.resources.query(OPEN);
+    expect([atRoot.snapshots, atRoot.deniedNodes]).toEqual([[], [ROOT_NODE_ID]]);
+    const atB = await member.resources.query({ ...OPEN, nodeId: b });
+    expect([atB.snapshots, atB.deniedNodes]).toEqual([[], [b]]);
+    admin[Symbol.dispose]();
+  });
+
+  // MUTATION: answer a node the tree does not hold, and the read resolves empty.
+  it('refuses a node the tree does not hold, and a query that names no node, each by a message naming it', async () => {
+    const { admin } = await twoNodes();
+    const absent = crypto.randomUUID();
+    expect(await message(admin.resources.query({ ...OPEN, nodeId: absent }))).toContain(absent);
+    const { nodeId: _gone, ...oldShape } = OPEN;
+    expect(await message(admin.resources.query(oldShape as QueryDescriptor))).toContain('nodeId');
     admin[Symbol.dispose]();
   });
 
   // MUTATION: read the caller's `act` chain, or the impersonating admin's dominion, and the child
-  // reads both nodes.
+  // reads `b`.
   it('answers one descriptor by each caller\'s own grants, and an impersonated child by the subject\'s', async () => {
-    const { admin, a, b, atA, atB, first, second } = await twoNodes();
+    const { admin, a, b, atA, first, second } = await twoNodes();
     await admin.orgTree.setPermission(a, first.sub, 'read');
     await admin.orgTree.setPermission(b, second.sub, 'read');
     using one = await pageClient(first);
     using two = await pageClient(second);
-    const descriptor = JSON.stringify(OPEN);
+    const descriptor = JSON.stringify({ ...OPEN, nodeId: a });
 
     const r1 = await one.resources.query(JSON.parse(descriptor));
     const r2 = await two.resources.query(JSON.parse(descriptor));
-    expect([r1.snapshots.map((s) => s.resourceId), r1.deniedNodes]).toEqual([[atA[0]], [b]]);
-    expect([r2.snapshots.map((s) => s.resourceId), r2.deniedNodes]).toEqual([[atB[0]], [a]]);
+    expect([r1.snapshots.map((s) => s.resourceId), r1.deniedNodes]).toEqual([[atA[0]], undefined]);
+    expect([r2.snapshots, r2.deniedNodes]).toEqual([[], [a]]);
 
-    // The admin itself reads both: dominion over the host, with no grant.
+    // The admin itself reads the whole tree: dominion over the host, with no grant.
     expect((await admin.resources.query(OPEN)).snapshots).toHaveLength(2);
     using child = await admin.impersonate(first.sub);
     expect(child.claims?.act?.sub).toBe(admin.claims?.sub);
     await vi.waitFor(() => expect(child.connectionState).toBe('connected'), { timeout: 10000 });
-    const asFirst = await child.resources.query(OPEN);
-    expect([asFirst.snapshots.map((s) => s.resourceId), asFirst.deniedNodes]).toEqual([[atA[0]], [b]]);
+    const asFirstAtA = await child.resources.query({ ...OPEN, nodeId: a });
+    const asFirstAtB = await child.resources.query({ ...OPEN, nodeId: b });
+    expect([asFirstAtA.snapshots.map((s) => s.resourceId), asFirstAtB.snapshots, asFirstAtB.deniedNodes]).toEqual([[atA[0]], [], [b]]);
     admin[Symbol.dispose]();
   });
 
@@ -154,18 +169,19 @@ describe('a query read once', { timeout: 60000 }, () => {
     beforeEach(() => { entries.length = 0; setDebugSink((entry) => { entries.push(entry as never); }); });
     afterEach(() => clearDebugSink());
 
-    // MUTATION: evaluate `read` per result rather than per node, and the line names six.
-    it('evaluates each node once, however many results sit under it', async () => {
-      const { admin, a, b, first } = await twoNodes(3);
-      await admin.orgTree.setPermission(a, first.sub, 'read');
+    // MUTATION: check `read` at each result's node rather than at the query's, and the lines name
+    // `a` and `b`.
+    it('checks once, at the query\'s node, however many results sit beneath it', async () => {
+      const { admin, first } = await twoNodes(3);
+      await admin.orgTree.setPermission(ROOT_NODE_ID, first.sub, 'read');
       using member = await pageClient(first);
       entries.length = 0;
 
       const result = await member.resources.query(OPEN);
-      expect(result.snapshots).toHaveLength(3);
+      expect(result.snapshots).toHaveLength(6);
       const checked = entries.filter((e) =>
         e.namespace === 'nebula.Resources.query' && e.message === 'read checked' && e.data?.sub === first.sub);
-      expect(checked.map((e) => (e.data!.nodes as string[]).slice().sort())).toEqual([[a, b].sort()]);
+      expect(checked.map((e) => e.data!.nodeId)).toEqual([ROOT_NODE_ID]);
       admin[Symbol.dispose]();
     });
   });
@@ -201,9 +217,9 @@ describe('a query read once', { timeout: 60000 }, () => {
   });
 
   it.each([
-    ['a filter the engine refuses', { typeName: 'Deal', filter: { nope: 1 } }, 'Deal has no field "nope"'],
-    ['a filter no index can look up', { typeName: 'Deal', filter: { owner: 'p1' } }, 'This filter would read every current Deal'],
-    ['a descriptor that is not an object', 'Deal', 'A query names a type and a filter: { typeName, filter }'],
+    ['a filter the engine refuses', { typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { nope: 1 } }, 'Deal has no field "nope"'],
+    ['a filter no index can look up', { typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { owner: 'p1' } }, 'This filter would read every current Deal'],
+    ['a descriptor that is not an object', 'Deal', 'A query names a type, a node and a filter: { typeName, nodeId, filter }'],
   ])('refuses %s, by the message a subscription is refused with', async (_what, query, expected) => {
     const universe = uniqueScope('q');
     using client = await pageClient(await loginAt(universe));

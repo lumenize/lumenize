@@ -128,7 +128,7 @@ The rule that matters: a DO using the synchronous storage API MUST be **SQLite-b
 ## SQL naming
 - **Tables** MUST be PascalCase (`Subjects`, `RefreshTokens`, `MagicLinks`)
 - **Columns** MUST be camelCase (`emailVerified`, `tokenHash`, `createdAt`)
-- **Indexes** MUST be `idx_TableName_columnName` for a single column (`idx_Subjects_email`). **Compound or partial indexes** MUST use a concise *purpose* suffix rather than concatenating column names — `idx_TableName_<purpose>`: e.g. `idx_Snapshots_current` for `Snapshots(resourceId, validTo) WHERE validTo = <end-of-time sentinel>`, or `idx_Subjects_isAdmin` for `Subjects(sub) WHERE isAdmin = 1`.
+- **Indexes** MUST be `idx_TableName_columnName` for a single column (`idx_Subjects_email`). **Compound or partial indexes** MUST use a concise *purpose* suffix rather than concatenating column names — `idx_TableName_<purpose>`: e.g. `idx_Snapshots_node` for `Snapshots(nodeId, typeName) WHERE validTo = <end-of-time sentinel>`, or `idx_Subjects_isAdmin` for `Subjects(sub) WHERE isAdmin = 1`.
 
 This maps SQL rows directly to TS interfaces with minimal conversion. SQLite column names are case-insensitive in queries but case-preserved in output.
 

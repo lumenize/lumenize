@@ -33,7 +33,7 @@
  * decision rather than an omission.
  */
 import assert from 'node:assert/strict';
-import { DEFAULT_CHAT_ID, StudioClient } from '@lumenize/nebula/client';
+import { DEFAULT_CHAT_ID, StudioClient, MESSAGES_NODE_ID } from '@lumenize/nebula/client';
 import type { Snapshot } from '@lumenize/resources/client';
 import type { DevStack } from '../lib/harness';
 import { connectDriver, readDevVar } from '../lib/harness';
@@ -71,7 +71,7 @@ export async function run(stack: DevStack): Promise<void> {
   try {
     // Subscribe FIRST (the product's shape), then post — the reply arrives on the query.
     using sub = driver.client.resources.subscribeQuery({
-      typeName: 'Message', filter: { chat: DEFAULT_CHAT_ID },
+      typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { chat: DEFAULT_CHAT_ID },
     });
     await sub.ready;
 

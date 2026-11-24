@@ -18,7 +18,6 @@ import type { AuthClaims, ConnectionState, MeshClientConfig } from '@lumenize/me
 import { ClientResources } from './client-resources';
 import type {
   BuildStaleInfo, NebulaStoreAdapter, OntologyStaleInfo, ResourceDenied, SubscriberListSubscription,
-  SubscriberRosterDelivery,
 } from './client-resources';
 import type { Snapshot } from './snapshots';
 import type { QueryDescriptor, QueryUpdatePayload, SubscriberRosterPayload } from './query-hash';
@@ -29,7 +28,7 @@ import type { OrgTreeState } from './org-ops';
 export type {
   TransactionOutcome, TransactionResourceResolution, ResourceHandler, ConflictResolverVerdict,
   OperationDescriptor, ResourceSubscription, ResourceDenied, ResourceStoreEntry, SubscribeQueryOptions,
-  QuerySubscription, SubscriberListSubscription, SubscriberRosterDelivery, OntologyStaleInfo,
+  QuerySubscription, SubscriberListSubscription, OntologyStaleInfo,
   BuildStaleInfo, TransactionOptions, ReadOptions, NebulaStoreAdapter,
 } from './client-resources';
 export type { ProfileChannelSnapshot, ProfileSubscription } from '@lumenize/mesh/client';
@@ -176,17 +175,10 @@ export class NebulaClient extends MeshClient<AuthClaims> {
     this.#resources.setOrgTreeListener(handler);
   }
 
-  /**
-   * Register a runtime listener for subscriber-list rosters, which the factory mirrors into
-   * `store.lmz.querySubscribers.<typeName>.<field>[value]`. Single-handler; replaces.
-   */
-  onQuerySubscribersUpdate(handler: ((delivery: SubscriberRosterDelivery) => void) | null): void {
-    this.#resources.setQuerySubscribersListener(handler);
-  }
 
   /**
-   * Subscribe to the live subscriber-LIST roster of `query`, without its data. The roster lands at
-   * `store.lmz.querySubscribers.<typeName>.<field>[value]` through the factory's listener.
+   * Subscribe to the roster of `query`, who is subscribed to its data right now, without its data.
+   * The handle holds it as `subscribers`.
    */
   subscribeQuerySubscribers(query: QueryDescriptor): SubscriberListSubscription {
     return this.#resources.subscribeQuerySubscribers(query);

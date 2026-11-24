@@ -48,6 +48,7 @@ import {
   refreshTokenForScope, setCookieHeaders, acceptMembership, consumeLink, refreshCookie,
 } from '../../test/lib/email-login';
 import { SIGNUP_TICKET_COOKIE } from '@lumenize/mesh/client';
+import { ROOT_NODE_ID } from '@lumenize/resources/client';
 
 export const needsContainer = false;
 
@@ -74,7 +75,7 @@ async function refusal(op: Promise<unknown>): Promise<string | null> {
 type Mail = Parameters<typeof extractMagicLink>[0];
 
 const chatQuery = (chatId: string) =>
-  ({ typeName: 'Message', filter: { chat: chatId } });
+  ({ typeName: 'Message', nodeId: ROOT_NODE_ID, filter: { chat: chatId } });
 
 export async function run(stack: DevStack): Promise<void> {
   const testToken = readDevVar('TEST_TOKEN');

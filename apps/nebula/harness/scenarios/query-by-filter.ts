@@ -1,15 +1,19 @@
 /**
- * **A member's app subscribes to the Deals that match a filter, and sees the ones that member may
- * read — on a real Star, with real members.**
+ * **A member's app subscribes to the Deals under a node that match a filter, and reads them only
+ * where the member holds `read` at that node — on a real Star, with real members.**
  *
  * Sally is the Star's admin and Gerry a member she invited onto one of two nodes. The app's types
  * arrive by a real build, with a `Deal` that declares an index on `stage`. Sally writes one Deal
  * under each node. Gerry's client is the one a generated app builds, refreshing on his own cookie.
  *
- *  1. **Gerry's query delivers the Deal he may read, and names the node he may not.** `{ stage:
- *     'open' }` matches both Deals; his list holds "Acme renewal" and his denied nodes hold the
- *     node "Globex pilot" sits under. *Reds if the result ignores the filter, since a Deal Sally
- *     wrote as `lead` would join it, or if the permission check goes, since both would arrive.*
+ *  1. **Gerry's query at his node delivers the open Deal there, and his query at the root or at the
+ *     other node is told he cannot read it.** *Reds if the result ignores the filter, since a Deal
+ *     Sally wrote as `lead` would join it; if the subtree clause goes, since the root's answer would
+ *     hold both; or if the check at the node goes, since the root would answer him.*
+ *  1b. **A query that names no node, and one naming a node the tree does not hold, are refused by a
+ *     message naming it.** *Reds if either is answered.*
+ *  1c. **Once Sally grants him `read` at the other node, a new subscribe there delivers its Deal.**
+ *     *Reds if the check reads anything but the grant at the query's node.*
  *  2. **Sally's edit moves the Deal out of the filter, and it leaves Gerry's list without his
  *     asking.** *Reds if a write is not tested against the query the resource is leaving.*
  *  3. **A filter no index can look up is refused by the engine's message, and admitted when it
@@ -142,12 +146,41 @@ export async function run(stack: DevStack): Promise<void> {
     });
     await gerry.ready;
 
-    // ── LIMB 1: the Deals that match, as far as Gerry may read ────────────────────────────────
-    const open = gerry.client.resources.subscribeQuery({ typeName: 'Deal', filter: { stage: 'open' } });
+    // ── LIMB 1: the Deals that match under a node, where Gerry reads it ───────────────────────
+    const open = gerry.client.resources.subscribeQuery({ typeName: 'Deal', nodeId: acmeTeam, filter: { stage: 'open' } });
     await open.ready;
-    assert.deepEqual(open.resourceIds, [acme], 'Gerry\'s list must hold the open Deal he may read, and no other');
-    assert.deepEqual(open.deniedNodes, [globexTeam], 'Gerry must be told the node that holds a result he may not read');
-    console.error('  ✓ limb 1 — Gerry\'s filter delivered "Acme renewal" and named the node he cannot read');
+    assert.deepEqual([open.resourceIds, open.deniedNodes], [[acme], []], 'Gerry\'s list at his node must hold its open Deal, and no other');
+    const atRoot = gerry.client.resources.subscribeQuery({ typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { stage: 'open' } });
+    await atRoot.ready;
+    assert.deepEqual([atRoot.resourceIds, atRoot.deniedNodes], [[], [ROOT_NODE_ID]],
+      'a grant at the Acme team reaches nothing above it, so the root answers Gerry no Deal and names itself');
+    const atGlobex = gerry.client.resources.subscribeQuery({ typeName: 'Deal', nodeId: globexTeam, filter: { stage: 'open' } });
+    await atGlobex.ready;
+    assert.deepEqual([atGlobex.resourceIds, atGlobex.deniedNodes], [[], [globexTeam]], 'the Globex team answers Gerry no Deal and names itself');
+    // The positive control for the subtree: Sally, who holds dominion, reads both from the root.
+    const sallyRoot = await whileInstalling(() => sally!.client.lmz.callAsync('STAR', star,
+      sally!.client.ctn<Star>().resources.query(version, { typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { stage: 'open' } })) as Promise<{ snapshots: Array<{ resourceId: string }> }>);
+    assert.deepEqual(sallyRoot.snapshots.map((x) => x.resourceId).sort(), [acme, globex].sort(), 'the root holds both teams\' open Deals for one who reads it');
+    console.error('  ✓ limb 1 — Gerry\'s query at his node delivered "Acme renewal", and the root and the Globex team each named themselves');
+
+    // ── LIMB 1b: a query that names no node, and a node the tree does not hold ────────────────
+    const noNode = await gerry.client.resources.subscribeQuery({ typeName: 'Deal', filter: { stage: 'open' } } as never)
+      .ready.then(() => 'resolved', (e: Error) => e.message);
+    assert.match(noNode, /nodeId/, `a query in the old shape must be refused by a message naming nodeId, got: ${noNode}`);
+    const absent = crypto.randomUUID();
+    const noSuchNode = await gerry.client.resources.subscribeQuery({ typeName: 'Deal', nodeId: absent, filter: { stage: 'open' } })
+      .ready.then(() => 'resolved', (e: Error) => e.message);
+    assert.ok(noSuchNode.includes(absent), `a node the tree does not hold must be refused by a message naming it, got: ${noSuchNode}`);
+    console.error('  ✓ limb 1b — the old shape and an absent node were each refused by name');
+
+    // ── LIMB 1c: a grant at the other node, then a new subscribe ──────────────────────────────
+    // The denied handle is let go first, so the query below is a new subscribe, not that handle.
+    atGlobex[Symbol.dispose]();
+    await sally.client.orgTree.setPermission(globexTeam, (gerry.client.claims as { sub: string }).sub, 'read');
+    const granted = gerry.client.resources.subscribeQuery({ typeName: 'Deal', nodeId: globexTeam, filter: { stage: 'open' } });
+    await granted.ready;
+    assert.deepEqual([granted.resourceIds, granted.deniedNodes], [[globex], []], 'after the grant, the Globex team must answer Gerry its Deal');
+    console.error('  ✓ limb 1c — after Sally\'s grant, Gerry\'s new subscribe at the Globex team delivered "Globex pilot"');
 
     // ── LIMB 2: a Deal leaving the filter leaves his list ─────────────────────────────────────
     let changes = 0;
@@ -162,17 +195,17 @@ export async function run(stack: DevStack): Promise<void> {
     console.error('  ✓ limb 2 — Sally closed the Deal and it left Gerry\'s list');
 
     // ── LIMB 3: a filter no index can look up ─────────────────────────────────────────────────
-    const refused = await gerry.client.resources.subscribeQuery({ typeName: 'Deal', filter: { title: 'Acme renewal' } })
+    const refused = await gerry.client.resources.subscribeQuery({ typeName: 'Deal', nodeId: acmeTeam, filter: { title: 'Acme renewal' } })
       .ready.then(() => 'resolved', (e: Error) => e.message);
     assert.match(refused, /^This filter would read every current Deal\. .*Deal's indexes start with "stage"/,
       `a filter on a field with no index must be refused by the engine's message, got: ${refused}`);
-    const scanning = gerry.client.resources.subscribeQuery({ typeName: 'Deal', filter: { title: 'Acme renewal' }, allowScan: true });
+    const scanning = gerry.client.resources.subscribeQuery({ typeName: 'Deal', nodeId: acmeTeam, filter: { title: 'Acme renewal' }, allowScan: true });
     await scanning.ready;
     assert.deepEqual(scanning.resourceIds, [acme], 'the same filter, allowed to scan, must run');
     console.error('  ✓ limb 3 — a filter on an unindexed field was refused by name, and ran when it allowed the scan');
 
     // ── LIMB 4: a value a query would read wrongly ────────────────────────────────────────────
-    const everyOpen = gerry.client.resources.subscribeQuery({ typeName: 'Deal', filter: { stage: { $in: ['open', 'lead'] } } });
+    const everyOpen = gerry.client.resources.subscribeQuery({ typeName: 'Deal', nodeId: acmeTeam, filter: { stage: { $in: ['open', 'lead'] } } });
     await everyOpen.ready;
     const before = [...everyOpen.resourceIds];
     const infinite = await write({
@@ -193,13 +226,13 @@ export async function run(stack: DevStack): Promise<void> {
     const lost = crypto.randomUUID();
     const lostWrite = await write({ [lost]: { op: 'create', typeName: 'Deal', nodeId: acmeTeam, value: { title: 'Lost one', stage: 'lost' } } });
     assert.equal(lostWrite.ok, true, `the lost Deal was not written: ${JSON.stringify(lostWrite)}`);
-    const pastOpen = gerry.client.resources.subscribeQuery({ typeName: 'Deal', filter: { stage: { $gt: 'open' } } });
+    const pastOpen = gerry.client.resources.subscribeQuery({ typeName: 'Deal', nodeId: acmeTeam, filter: { stage: { $gt: 'open' } } });
     await pastOpen.ready;
     assert.deepEqual([...pastOpen.resourceIds].sort(), [acme, lost].sort(),
       'past `open` in declared order are `won` and `lost`: the Deal Sally closed, and the lost one');
     console.error('  ✓ limb 5 — $gt on the stage held the won Deal and the lost one, by declared order');
 
-    for (const handle of [open, scanning, everyOpen, pastOpen]) handle[Symbol.dispose]();
+    for (const handle of [open, atRoot, granted, scanning, everyOpen, pastOpen]) handle[Symbol.dispose]();
   } finally {
     waiter?.cleanup();
     try { await gerry?.dispose(); } catch { /* already disposed */ }

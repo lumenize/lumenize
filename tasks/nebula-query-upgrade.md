@@ -681,6 +681,8 @@ Each phase is one commit or a few, in this order, on the one branch. Each ends w
 
 ### Phase 6: a roster is read from its handle
 
+**Built in Phase 1** (§ *Build notes*). What follows is what it built.
+
 **Goal:** `subscribeQuerySubscribers(query)` takes a whole descriptor and its handle holds the roster as `subscribers`, for any query (DI13, D18).
 
 - **The handle gains `subscribers`,** kept current, and a template that reads it re-renders when it changes.
@@ -730,6 +732,63 @@ Each phase is one commit or a few, in this order, on the one branch. Each ends w
 - `deploy-test.sh` prints that the test worker matches `HEAD`, and each scenario above passes deployed.
 - No new Workers Issue is raised during the pass.
 - The deployed reading of rows written per commit agrees with the lane's figures from Phases 4 and 5.
+
+
+## Build notes
+
+### Before the first phase
+
+**Baseline, 2026-11-24, at `2ea3fe1`:**
+
+- `packages/resources`: 11 test files, 265 tests, all passing.
+- `packages/mesh`: 85 test files, 1,116 tests passing and 7 failing, every failure a 2 s timeout under load in `broadcast.test.ts`, `client-gateway.test.ts`, `member-kinds.test.ts` and `node-calls-client.test.ts`. Those four files alone pass, 74 of 74. **Flakes under load, not this task's.**
+- `apps/nebula`: 143 test files passing and 1 skipped, 1,356 tests passing and 2 skipped.
+- § *Current state* still holds: `QUERY_RESULT_CAP`, `MAX_LIVE_QUERIES_PER_TYPE` and `setRenderWindow` are each found in `packages/resources/src`.
+- `/live`, `drive.ts all --rerun` on the same tree: 78 of 79 passed in 57 min. `host-rule` failed to boot with `bind(): Address already in use` and passed alone: **a flake**.
+- `#getCurrentSnapshot` in `snapshots.ts` reads the current row by primary key, latest first, and never through `idx_Snapshots_current`, so D13's claim that the walk was that index's one reader holds for it.
+
+### Phase 1
+
+**For Larry:**
+
+- **Phase 6 was built here.** Removing the roster's store path left no documented way to read a roster until Phase 6, five phases on. The handle's `subscribers` and `onChange` are small and match a live query's handle, so they landed with the removal, with `NebulaClient.onQuerySubscribersUpdate` and the `SubscriberRosterDelivery` type deleted as a second way to read one. Phase 6 has nothing left to build.
+- **`#onChatCommitted`'s node test is no longer what keeps a Message elsewhere from starting a turn.** The trigger also requires the post to be among the waiting posts, which `#thread()` now reads under `messages`, so a Message at `chat` can never start one. The line stays as the task file says, as an early exit that skips the agent-grant check and a thread read for a commit at another node, and its mutation survives every test. Say if it should go.
+- **The criterion that the agent's grant removed at `rounds` ends the turn through the failed-turn path cannot be met on its own.** The agent's grant is `write`, which includes `read`, and each round is written before the next read, so a revoke shows as a refused round write first. The round store's throw on `deniedNodes` stays as a loud fault for a state no path reaches.
+- **An empty filter needs no `allowScan`,** as before this task: `compileQuery` answers `{}` without the index check. DI11's sharing sketch is right as written.
+
+**Retro notes:**
+
+- `OrgTree.getNodeDescendants` asks for a caller, so the plane gained `nodesAtOrBelow`, which asks for none, as `evaluatePermissions` does. The tree is visible to every member, so it reveals nothing, and the `orgTree` gate hands the whole instance to the wire either way.
+- The type-check found every caller in the app, the harness and Studio. A mechanical pass gave each a node: the messages node for the Galaxy's chat and its builds, the rounds node for rounds, the root for the rest.
+
+**Close-out notes:**
+
+- `durable-objects.md` § *SQL naming* and ADR-004's evidence line named `idx_Snapshots_current` as their example, and now name `idx_Snapshots_node`. `on-hold/nebula-resource-history-r2.md` did too.
+- `mesh.md`'s *Today's code differs* block says `findCurrent` is called only by the plane's own invite.
+- `apps/nebula/test/frontend/roster-store-wiring.test.ts` is deleted with the store path it tested. The real client's roster is covered in `subscriber-list.test.ts`.
+- `agent-loop.test.ts`'s test that the marks skip a round a person wrote is deleted with the filter it tested.
+- Tests of the per-result permission model D6 replaced were rewritten to it, each now querying at the node its subscriber reads or naming the node it is denied: `child2-query-subs`, `child2-query-rerun`, `child2-query-e2e`, `child2-query-permission`, `nebula-client-denied`, `reaper-wiring` limb 5 and `update-identity`.
+- `scope-isolation.test.ts`'s reasons and `galaxy-resource-surface.test.ts`'s frozen list name the tree's `nodesAtOrBelow`.
+
+**Sweep:** the full app suite passed, 142 files and 1,356 tests, one file fewer for the deleted store-wiring test. `drive.ts all` passed 75 of 79. All four failures were this phase's own edits to scenarios: `persona-tabs` and `cast-from-a-tab` named `ROOT_NODE_ID` inside code they run in a page, `dev-star-follows-the-build` inside an app's source it writes, and `query-by-filter`'s new control queried through Sally's driver, whose client carries the chat's ontology version. After the fixes, `drive.ts all --rerun` passed the four, with the other 75 already passed on that tree. `cast-from-a-tab` now also checks that P reads the root, so its check that the wipe removed the Deal cannot pass on a refusal.
+
+**Mutations run:**
+
+- Bind the root's subtree in `#evaluateQuery`: the one-time read's node tests and the two-parent and rerun tests red.
+- Ignore the subtree in `#touches`: the rerun test reds, counting two tested-and-touched lines.
+- Test only a write's new row in `#touches`: the rerun test's move-out and the existing leave-by-edit test red.
+- Leave the node out of `canonicalQueryHash`: the one-live-query test reds.
+- Skip the node check in `#broadcastQueries`: the revoked-grant test reds.
+- Skip the node check in `doQuery`: three one-time-read tests red.
+- Accept an absent node, or the old shape: the refusal tests in both files red.
+- Read the Galaxy's thread under `chat`: the waiting-posts test that a Message at `chat` never waits reds. Under the root it reds every waiting-posts test, since the agent cannot read the root, so that mutation proves nothing about the node.
+- Log the thread's refusal at `debug`: the same test reds on the missing warning.
+- Leave a roster off its handle, or skip its `onChange`: the handle test in `subscriber-list.test.ts` reds.
+- Read rounds under `chat`: turn-stored's test of a Round planted at `messages` reds.
+- Send a denied subscriber nothing: reaper-wiring's limb 5 reds on the Star and on the Galaxy.
+- Treat every subscriber as a reader of the node: the rewritten tests in `child2-query-subs`, `child2-query-rerun`, `child2-query-e2e` and `update-identity` red. A first run of this mutation reported caught while running no test at all, since the Bash tool is zsh and an unquoted file list reached vitest as one word. It was run again with an array.
+- `#onChatCommitted`'s node test, removed: survives, as recorded above.
+- `query-by-filter`, one mutation per new limb: skipping the node check reds limb 1 at the root's answer; dropping the subtree clause reds limb 1 at Gerry's own node; accepting the old shape reds limb 1b at its message; accepting an absent node reds limb 1b at its second query. Limb 1c has no mutation of its own: any change to the check reddens limb 1 first.
 
 ## Non-goals
 

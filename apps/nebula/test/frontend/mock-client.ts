@@ -19,8 +19,7 @@ import {
   type ServerResourceResult,
   type Snapshot,
 } from '../../../../packages/resources/src/frontend/conflict-outcome';
-import type { NebulaStoreAdapter, ResourceSubscription, ProfileChannelSnapshot, ProfileSubscription, SubscriberListSubscription, SubscriberRosterDelivery } from '../../../../packages/resources/src/nebula-client';
-import type { QueryDescriptor, SubscriberEntry } from '../../../../packages/resources/src/query-hash';
+import type { NebulaStoreAdapter, ResourceSubscription, ProfileChannelSnapshot, ProfileSubscription } from '../../../../packages/resources/src/nebula-client';
 import type { StoreClient } from '../../../../packages/resources/src/frontend/types';
 import type { ConnectionState } from '@lumenize/mesh/client';
 import { NEVER_WRITTEN_ETAG } from '@lumenize/mesh/client';
@@ -41,9 +40,6 @@ export class MockClient implements StoreClient {
   /** Dedicated global-Profile channel recorders (kept SEPARATE from `subscribes`, which are resources). */
   profileSubscribes: Array<{ profileId: string }> = [];
   profileUnsubscribes: Array<{ profileId: string }> = [];
-  /** Subscriber-list (roster) channel recorders. */
-  querySubscribersSubscribes: Array<{ query: QueryDescriptor }> = [];
-  querySubscribersUnsubscribes: Array<{ query: QueryDescriptor }> = [];
 
   /** Programmable per-submission server response. Default: commit with a fresh validFrom. */
   txnResponder: (sub: QueueSubmission) => MockServerResult =
@@ -62,7 +58,6 @@ export class MockClient implements StoreClient {
   #connHandler: ((state: ConnectionState) => void) | null = null;
   #orgTreeHandler: ((state: unknown) => void) | null = null;
   #profileHandler: ((profileId: string, snapshot: ProfileChannelSnapshot) => void) | null = null;
-  #querySubscribersHandler: ((delivery: SubscriberRosterDelivery) => void) | null = null;
 
   constructor(opts: { quietMs?: number; maxWaitMs?: number; timeoutMs?: number } = {}) {
     // Mirror NebulaClient: instantiate the engine over the bound adapter +
@@ -113,23 +108,6 @@ export class MockClient implements StoreClient {
         if (disposed) return;
         disposed = true;
         this.profileUnsubscribes.push({ profileId });
-      },
-    };
-  }
-
-  onQuerySubscribersUpdate(handler: (delivery: SubscriberRosterDelivery) => void): void {
-    this.#querySubscribersHandler = handler;
-  }
-
-  subscribeQuerySubscribers(query: QueryDescriptor): SubscriberListSubscription {
-    this.querySubscribersSubscribes.push({ query });
-    let disposed = false;
-    return {
-      ready: Promise.resolve(),
-      [Symbol.dispose]: (): void => {
-        if (disposed) return;
-        disposed = true;
-        this.querySubscribersUnsubscribes.push({ query });
       },
     };
   }
@@ -196,12 +174,6 @@ export class MockClient implements StoreClient {
     this.#profileHandler?.(profileId, snapshot);
   }
 
-  /** Test helper: simulate a subscriber-list roster delivery (drives the store landing). */
-  simulateRoster(query: QueryDescriptor, roster: SubscriberEntry[]): void {
-    const queryHash = `${query.typeName}.${JSON.stringify(query.filter)}`;
-    this.#querySubscribersHandler?.({ queryHash, query, roster });
-  }
-
   #submit(subs: QueueSubmission[]): Promise<ServerBatchResponse> {
     for (const s of subs) {
       this.txns.push({ rt: s.rt, rid: s.rid, ifValidFromMatches: s.ifValidFromMatches, value: s.value });
@@ -215,7 +187,5 @@ export class MockClient implements StoreClient {
     this.unsubscribes = [];
     this.profileSubscribes = [];
     this.profileUnsubscribes = [];
-    this.querySubscribersSubscribes = [];
-    this.querySubscribersUnsubscribes = [];
   }
 }

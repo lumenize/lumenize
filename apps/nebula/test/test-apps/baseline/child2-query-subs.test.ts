@@ -3,7 +3,7 @@
  * push, on a Star with a Parent/Child ontology.
  *
  * Covered: query evaluation (type/deleted/other-parent exclusion + (validFrom,
- * resourceId) ordering), no-denial vs has-denial delivery, one row for two filters that
+ * resourceId) ordering), one check at the query's node, one row for two filters that
  * differ only in key order, a refused query registering nothing, a subscriber who can read
  * no result still registering, and an ontology install telling a client that holds only a query.
  */
@@ -90,7 +90,7 @@ describe('child2 query subscriptions (Phase 3)', () => {
 
     // A second admin (no-denial) subscribes the query.
     const { client: b } = await adminClientAt(NebulaClientTest, new Browser(), star, star, 'admin@example.com');
-    const query = { typeName: 'Child', filter: { parent: P } };
+    const query = { typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { parent: P } };
     b.callStarSubscribeQuery(star, query);
     await awaitQueryPush(b);
 
@@ -119,8 +119,8 @@ describe('child2 query subscriptions (Phase 3)', () => {
 
     // Two forms that mean the same: the filter's keys in another order, and the scan
     // explicitly not allowed.
-    const formA = { typeName: 'Child', filter: { parent: P, label: 'c1' } };
-    const formB = { filter: { label: 'c1', parent: P }, typeName: 'Child', allowScan: false };
+    const formA = { typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { parent: P, label: 'c1' } };
+    const formB = { filter: { label: 'c1', parent: P }, nodeId: ROOT_NODE_ID, typeName: 'Child', allowScan: false };
     expect(canonicalQueryHash(formA)).toBe(canonicalQueryHash(formB));
 
     a.callStarSubscribeQuery(star, formA);
@@ -142,11 +142,11 @@ describe('child2 query subscriptions (Phase 3)', () => {
     const { client: a } = await admin(star);
 
     // A field the type does not declare.
-    a.callStarSubscribeQuery(star, { typeName: 'Child', filter: { nope: 'P' } });
+    a.callStarSubscribeQuery(star, { typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { nope: 'P' } });
     await vi.waitFor(() => expect(a.lastQueryError?.message).toBe('Child has no field "nope"'));
 
     // `label` has no index, so a filter on it alone would read every Child.
-    a.callStarSubscribeQuery(star, { typeName: 'Child', filter: { label: 'x' } });
+    a.callStarSubscribeQuery(star, { typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { label: 'x' } });
     await vi.waitFor(() => expect(a.lastQueryError?.message).toContain('This filter would read every current Child'));
 
     // Nothing registered (fail closed).
@@ -157,7 +157,9 @@ describe('child2 query subscriptions (Phase 3)', () => {
     a[Symbol.dispose]();
   });
 
-  it('has-denial subscriber: told what it can read and which nodes it cannot → {resourceIds, deniedNodes}', async () => {
+  // MUTATION: check each result's node rather than the query's, and the query at the root answers
+  // c1 with privNode denied.
+  it('a subscriber reads under the node it holds read at, and is told the node when it cannot read it', async () => {
     const star = uniqueStar();
     const { client: adminC, accessToken } = await admin(star);
     const P = crypto.randomUUID();
@@ -184,10 +186,16 @@ describe('child2 query subscriptions (Phase 3)', () => {
     adminC.callStarSetPermission(star, pubNode, payload.sub, 'read');
     await waitForSuccess(adminC);
 
-    // The readable ids, and the node holding the one it cannot read.
-    user.callStarSubscribeQuery(star, { typeName: 'Child', filter: { parent: P } });
-    await awaitQueryPush(user);
-    expect(user.lastQueryUpdate?.result).toEqual({ resourceIds: [c1], deniedNodes: [privNode] });
+    // At the node it reads, every result there; at the root or the other node, none, and the node.
+    for (const [nodeId, expected] of [
+      [pubNode, { resourceIds: [c1] }],
+      [ROOT_NODE_ID, { resourceIds: [], deniedNodes: [ROOT_NODE_ID] }],
+      [privNode, { resourceIds: [], deniedNodes: [privNode] }],
+    ] as const) {
+      user.callStarSubscribeQuery(star, { typeName: 'Child', nodeId, filter: { parent: P } });
+      await awaitQueryPush(user);
+      expect(user.lastQueryUpdate?.result).toEqual(expected);
+    }
 
     adminC[Symbol.dispose](); user[Symbol.dispose]();
   });
@@ -209,11 +217,11 @@ describe('child2 query subscriptions (Phase 3)', () => {
     const { client: user } =
       await createInvitedClient(NebulaClientTest, new Browser(), star, star, 'nope@example.com');
 
-    user.callStarSubscribeQuery(star, { typeName: 'Child', filter: { parent: P } });
+    user.callStarSubscribeQuery(star, { typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { parent: P } });
     await awaitQueryPush(user);
     // Registration succeeded (no error), the push is deniedNodes-only (allow + empty readable).
     expect(user.lastQueryError).toBeUndefined();
-    expect(user.lastQueryUpdate?.result.deniedNodes).toEqual([privNode]);
+    expect(user.lastQueryUpdate?.result.deniedNodes).toEqual([ROOT_NODE_ID]);
     expect(user.lastQueryUpdate?.result.resourceIds ?? []).toEqual([]);
 
     // The row IS registered (authorize-at-delivery, not at registration).
@@ -234,7 +242,7 @@ describe('child2 query subscriptions (Phase 3)', () => {
 
     // A second client with ONLY a query sub (no single-resource sub).
     const { client: b } = await adminClientAt(NebulaClientTest, new Browser(), star, star, 'admin@example.com');
-    b.callStarSubscribeQuery(star, { typeName: 'Child', filter: { parent: P } });
+    b.callStarSubscribeQuery(star, { typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { parent: P } });
     await awaitQueryPush(b);
     b.resetResults(); // clear lastErrorObject before the install
 

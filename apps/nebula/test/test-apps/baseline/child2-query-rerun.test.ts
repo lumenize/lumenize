@@ -4,7 +4,8 @@
  * The query channel re-delivers by RERUNNING live queries whose `typeName` was
  * touched, re-pushing the full membership (client replaces). Covered: create /
  * reparent-in / reparent-out / delete membership transitions (ordered); the
- * delivery split (no-denial shared payload vs has-denial individualized); an
+ * delivery split (readers of the query's node share one payload, and the rest are told they
+ * cannot read it); an
  * unrelated typeName triggers NO push; a content-only edit reruns with unchanged
  * ids (idempotent); a read-denied resource stays absent.
  */
@@ -56,7 +57,7 @@ describe('child2 query rerun on commit (Phase 4)', () => {
     const { client: a } = await admin(star);
     const { client: b } = await adminClientAt(NebulaClientTest, new Browser(), star, star, 'admin@example.com');
     const P = crypto.randomUUID(), Q = crypto.randomUUID();
-    const query = { typeName: 'Child', filter: { parent: P } };
+    const query = { typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { parent: P } };
 
     b.callStarSubscribeQuery(star, query);
     await nextPush(b, 0);
@@ -104,7 +105,7 @@ describe('child2 query rerun on commit (Phase 4)', () => {
     const { client: a } = await admin(star);
     const { client: b } = await adminClientAt(NebulaClientTest, new Browser(), star, star, 'admin@example.com');
     const P = crypto.randomUUID();
-    b.callStarSubscribeQuery(star, { typeName: 'Child', filter: { parent: P } });
+    b.callStarSubscribeQuery(star, { typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { parent: P } });
     await nextPush(b, 0);
 
     const baseline = b.queryUpdateCount;
@@ -129,7 +130,7 @@ describe('child2 query rerun on commit (Phase 4)', () => {
     const P = crypto.randomUUID();
     const c1 = crypto.randomUUID();
     const e = await commit(a, star, { [c1]: { op: 'create', typeName: 'Child', nodeId: ROOT_NODE_ID, value: { parent: P, label: 'c1' } } });
-    b.callStarSubscribeQuery(star, { typeName: 'Child', filter: { parent: P } });
+    b.callStarSubscribeQuery(star, { typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { parent: P } });
     await nextPush(b, 0);
     expect(b.lastQueryUpdate?.result.resourceIds).toEqual([c1]);
 
@@ -142,7 +143,7 @@ describe('child2 query rerun on commit (Phase 4)', () => {
     a[Symbol.dispose](); b[Symbol.dispose]();
   });
 
-  it('delivery split: no-denial gets full ids; has-denial gets readable subset + deniedNodes', async () => {
+  it('delivery split: a reader of the root gets every id, and a reader of one node below it is told it cannot read the root', async () => {
     const star = uniqueStar();
     const { client: a, accessToken } = await admin(star);
     const P = crypto.randomUUID();
@@ -160,9 +161,9 @@ describe('child2 query rerun on commit (Phase 4)', () => {
     a.callStarSetPermission(star, pub, payload.sub, 'read');
     await waitForSuccess(a);
 
-    // A no-denial admin subscriber + the has-denial user, same query.
+    // The admin, who reads the root, and the user, who reads `pub` alone, on one query.
     const { client: b } = await adminClientAt(NebulaClientTest, new Browser(), star, star, 'admin@example.com');
-    const query = { typeName: 'Child', filter: { parent: P } };
+    const query = { typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { parent: P } };
     b.callStarSubscribeQuery(star, query); await nextPush(b, 0);
     user.callStarSubscribeQuery(star, query); await nextPush(user, 0);
 
@@ -175,14 +176,12 @@ describe('child2 query rerun on commit (Phase 4)', () => {
     });
     await nextPush(b, nb); await nextPush(user, nu);
 
-    // No-denial admin: both ids.
+    // The admin, who holds dominion: both ids.
     expect(b.lastQueryUpdate?.result.resourceIds).toEqual(await ordered(a, star, [c1, c2]));
     expect(b.lastQueryUpdate?.result.deniedNodes).toBeUndefined();
-    // Has-denial user: only the readable id + the denied node. Mutation: broadcast
-    // the no-denial payload to everyone → user would see c2 (denied) → red.
-    expect(user.lastQueryUpdate?.result.resourceIds).toEqual([c1]);
-    expect(user.lastQueryUpdate?.result.resourceIds).not.toContain(c2);
-    expect(user.lastQueryUpdate?.result.deniedNodes).toEqual([priv]);
+    // The user reads `pub` alone, which reaches nothing above it, so the root answers no id and
+    // names itself. Mutation: broadcast the readers' payload to everyone → the user sees both → red.
+    expect(user.lastQueryUpdate?.result).toEqual({ resourceIds: [], deniedNodes: [ROOT_NODE_ID] });
 
     a[Symbol.dispose](); b[Symbol.dispose](); user[Symbol.dispose]();
   });

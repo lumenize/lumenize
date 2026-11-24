@@ -17,15 +17,19 @@ import type { Filter } from './query/where';
 import type { SnapshotMeta } from './snapshots';
 
 /**
- * A query: the resources of one type that match a filter.
+ * A query: the resources of one type, at one node of the org tree or beneath it, that match a
+ * filter.
  *
- * `{ typeName: 'Message', filter: { chat: chatId } }` is a chat's Messages. `src/query/where.ts`
- * says what a filter may hold and what each operator means. A query must give one of the type's
- * indexes something to look up, or set `allowScan`, which reads every resource of the type and is
- * right only for a type that will hold a few.
+ * `{ typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { chat: chatId } }` is a chat's
+ * Messages. "Beneath" follows every path of the tree, so a resource under a node with two parents
+ * is under both. A caller is checked once, for `read` at `nodeId`, and reads every result or none.
+ * `src/query/where.ts` says what a filter may hold and what each operator means. A query must give
+ * one of the type's indexes something to look up, or set `allowScan`, which reads every resource of
+ * the type under the node and is right only where that is a few.
  */
 export interface QueryDescriptor {
   typeName: string;
+  nodeId: string;
   filter: Filter;
   allowScan?: boolean;
 }
@@ -105,10 +109,10 @@ function sortedKeys(value: unknown): unknown {
 
 /**
  * The canonical `queryHash` for a query: its content key, as `resourceId` is a single resource's.
- * It hashes the type, the filter with its keys sorted, and whether the scan is allowed, through the
- * shared `stringify` (so a `Date` in a filter hashes as itself) and the synchronous `fnv1a64`.
- * Stable across clients and across re-subscribes.
+ * It hashes the type, the node, the filter with its keys sorted, and whether the scan is allowed,
+ * through the shared `stringify` (so a `Date` in a filter hashes as itself) and the synchronous
+ * `fnv1a64`. Stable across clients and across re-subscribes.
  */
 export function canonicalQueryHash(query: QueryDescriptor): string {
-  return fnv1a64(stringify([query.typeName, sortedKeys(query.filter), query.allowScan === true]));
+  return fnv1a64(stringify([query.typeName, query.nodeId, sortedKeys(query.filter), query.allowScan === true]));
 }

@@ -159,27 +159,25 @@ export interface QuerySubscription extends Disposable {
 }
 
 /**
- * A `using`-compatible handle for a subscriber-LIST watcher subscription (the STANDALONE
- * `subscribeQuerySubscribers`). `ready` resolves on the first roster push (rejects if the query is
- * rejected fail-closed). `[Symbol.dispose]()` releases `unsubscribeQuerySubscribers` on the last handle
- * (refcounted). The roster itself lands in `store.lmz.querySubscribers.*` via the factory listener, NOT
- * on this handle. tasks/nebula-subscriber-lists.md.
+ * A `using`-compatible handle for a query's roster: who is subscribed to the query's data right
+ * now, without subscribing to the data. A roster is read only here, as a live query's result is
+ * read from its own handle. `ready` resolves on the first roster and rejects if the query is
+ * refused. `[Symbol.dispose]()` releases `unsubscribeQuerySubscribers` on the last handle
+ * (refcounted).
  */
 export interface SubscriberListSubscription extends Disposable {
   readonly ready: Promise<void>;
-}
-
-/** A roster delivery to the factory listener — carries the `query` so the factory computes the
- *  query-in-path store path (`store.lmz.querySubscribers.<typeName>.<field>[value]`). */
-export interface SubscriberRosterDelivery {
-  queryHash: string;
-  query: QueryDescriptor;
-  roster: SubscriberEntry[];
+  /** Everyone subscribed to the query's data, one entry a person, kept current as people join and leave. */
+  readonly subscribers: SubscriberEntry[];
+  /** Called on every change to `subscribers`. */
+  onChange(cb: () => void): void;
 }
 
 /** Internal per-watcher state, keyed by canonical `queryHash` (refcounted across handles). */
 interface QuerySubscriberEntry {
   query: QueryDescriptor;
+  subscribers: SubscriberEntry[];
+  listeners: Set<() => void>;
   refcount: number;
   ready: { promise: Promise<void>; resolve: () => void; reject: (e: unknown) => void; settled: boolean };
 }
@@ -448,12 +446,10 @@ export class ClientResources {
   #queryEntries = new Map<string, QueryEntry>();
 
   /**
-   * Active STANDALONE subscriber-list watcher subscriptions, keyed by canonical `queryHash` (refcounted,
-   * reconnect-walked). Delivered rosters flow to `#querySubscribersListener` (the factory) → the store.
+   * Active roster subscriptions, keyed by canonical `queryHash` (refcounted, reconnect-walked). Each
+   * holds the latest roster its handles read.
    */
   #querySubscriberEntries = new Map<string, QuerySubscriberEntry>();
-  /** Factory listener that mirrors each roster into `store.lmz.querySubscribers.*`. Single-handler. */
-  #querySubscribersListener: ((delivery: SubscriberRosterDelivery) => void) | null = null;
 
   /**
    * Ephemeral assistant-progress streams, keyed by `assistantMessageId`.
@@ -628,14 +624,6 @@ export class ClientResources {
   setOrgTreeListener(handler: ((state: OrgTreeState) => void) | null): void {
     this.#orgTreeListener = handler;
     if (handler && this.#client.connectionState === 'connected') this.#subscribeTree();
-  }
-
-  /**
-   * The factory's roster listener, which mirrors each roster into the query-in-path store surface
-   * `store.lmz.querySubscribers.<typeName>.<field>[value]`. Single-handler; a later call replaces it.
-   */
-  setQuerySubscribersListener(handler: ((delivery: SubscriberRosterDelivery) => void) | null): void {
-    this.#querySubscribersListener = handler;
   }
 
   /**
@@ -1269,8 +1257,7 @@ export class ClientResources {
   /**
    * Subscribe to the live subscriber-LIST roster of `query` — the STANDALONE watcher subscription (roster
    * only; does NOT subscribe to the query's DATA). Returns a `using`-compatible {@link SubscriberListSubscription}
-   * whose `ready` resolves on the first roster push; the roster lands in the reactive store at the
-   * query-in-path `store.lmz.querySubscribers.<typeName>.<field>[value]` via the factory listener.
+   * whose `ready` resolves on the first roster push and whose `subscribers` holds the latest roster.
    * Refcounted (a 2nd subscribe of the same canonical query coalesces) + reconnect-safe (re-sent on any
    * reconnect until its first roster arrives, and re-fired whenever subscriptions may be gone). Routes to
    * the active-scope host (Star/Galaxy). tasks/nebula-subscriber-lists.md.
@@ -1283,7 +1270,7 @@ export class ClientResources {
       let resolve!: () => void;
       let reject!: (e: unknown) => void;
       const promise = new Promise<void>((res, rej) => { resolve = res; reject = rej; });
-      entry = { query, refcount: 0, ready: { promise, resolve, reject, settled: false } };
+      entry = { query, subscribers: [], listeners: new Set(), refcount: 0, ready: { promise, resolve, reject, settled: false } };
       this.#querySubscriberEntries.set(queryHash, entry);
       this.#hostCall(
         this.#client.ctn<ResourcesHostNode>().resources.subscribeQuerySubscribers(version, query),
@@ -1294,6 +1281,8 @@ export class ClientResources {
     let disposed = false;
     return {
       ready: e.ready.promise,
+      get subscribers() { return e.subscribers; },
+      onChange: (cb: () => void): void => { e.listeners.add(cb); },
       [Symbol.dispose]: (): void => {
         if (disposed) return; // per-handle idempotent
         disposed = true;
@@ -1651,9 +1640,9 @@ export class ClientResources {
    * Receive a subscriber-list roster push (the query's distinct-by-`sub` `{ sub, profileId }` set) for a
    * query whose STANDALONE WATCHER subscription this client holds — or an Error (a fail-closed invalid
    * watcher query). Correlated by the locally-computed `queryHash`; a push for an unknown/disposed
-   * `queryHash` is ignored (a late/racing push can't resurrect a disposed watcher). On a roster: deliver
-   * it to the factory's registered listener (→ `store.lmz.querySubscribers.*`, keyed by the entry's
-   * query + optional name) and settle `ready`. On an Error: reject `ready`. Reached through
+   * `queryHash` is ignored (a late/racing push can't resurrect a disposed watcher). On a roster: hold
+   * it on the entry, which every handle's `subscribers` reads, call each handle's `onChange`, and
+   * settle `ready`. On an Error: reject `ready`. Reached through
    * `NebulaClient`'s `@mesh()`-decorated forwarder of the same name.
    */
   handleQuerySubscribersUpdate(queryHash: string, result: SubscriberRosterPayload | Error): void {
@@ -1676,7 +1665,8 @@ export class ClientResources {
       this.#clearRetries(`roster:${queryHash}`);
       return;
     }
-    this.#querySubscribersListener?.({ queryHash, query: entry.query, roster: result });
+    entry.subscribers = result;
+    for (const cb of entry.listeners) cb();
     if (!entry.ready.settled) { entry.ready.settled = true; entry.ready.resolve(); }
     this.#clearRetries(`roster:${queryHash}`);
   }
