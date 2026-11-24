@@ -1,0 +1,13 @@
+entry plain n=1: median 37 ms, less n=0's 53 ms = -16 ms, -16.29 ms a call, max 85 ms
+entry plain n=10: median 35 ms, less n=0's 53 ms = -18 ms, -1.78 ms a call, max 185 ms
+entry plain n=100: median 46 ms, less n=0's 53 ms = -7 ms, -0.07 ms a call, max 1567 ms
+file:///Users/larry/Projects/mcp/lumenize/experiments/facet-callback/scripts/time.mjs:12
+  if (body.value?.calls !== n) throw new Error(JSON.stringify(body));
+                                     ^
+
+Error: {"mode":"plain","kind":"entry","n":1000,"count":571,"timedOut":true}
+    at once (file:///Users/larry/Projects/mcp/lumenize/experiments/facet-callback/scripts/time.mjs:12:38)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async file:///Users/larry/Projects/mcp/lumenize/experiments/facet-callback/scripts/time.mjs:22:42
+
+Node.js v24.19.0
