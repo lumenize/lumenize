@@ -1,6 +1,6 @@
 # An app's own code creates its nodes when a Star moves onto a new ontology version
 
-**Status:** Pass 1, split from [nebula-galaxy-builds-its-tree.md](archive/nebula-galaxy-builds-its-tree.md) on 2026-11-22; phases are not written. It is reviewed once [nebula-query-upgrade.md](nebula-query-upgrade.md) has landed, since that task changes the `query` an app's hooks call, and once an experiment has measured C3. It builds the hook nebula-query-upgrade.md's D12 decided, delivers that task's DI22, and lands before the first invite (§ *Relationships*).
+**Status:** Pass 1, split from [nebula-galaxy-builds-its-tree.md](archive/nebula-galaxy-builds-its-tree.md) on 2026-11-22; phases are not written. Its Stage 2 review waits for [nebula-query-upgrade.md](nebula-query-upgrade.md) to land, since that task changes the `query` an app's hooks call. An experiment measured C3 on 2026-11-24, so Stage 1 can run now. It builds the hook nebula-query-upgrade.md's D12 decided, delivers that task's DI22, and lands before the first invite (§ *Relationships*).
 
 ## Conventions
 
@@ -16,15 +16,14 @@ export interface List { title: string }
 export interface Item { list: List; title: string; done?: boolean }
 
 // src/ontology/index.ts — what pages import, and the hooks the platform calls
-import { ROOT_NODE_ID } from '@lumenize/resources/client';
 export type * from './types';
 export const LISTS_NODE_ID = '7c1e9a4b-2f0d-4e8a-9b3c-5d6e7f809a1b'; // every List lives here
 
 // Runs in each Star, once per version it installs
-export async function onNewOntologyVersion({ orgTree }) {
+export async function onNewOntologyVersion({ orgTree, rootNodeId }) {
   // Creates the node, with any starting grants, only where it is absent, so a Star
   // whose admin renamed or moved `lists` keeps it as the admin left it
-  await orgTree.createNode(LISTS_NODE_ID, ROOT_NODE_ID, 'lists', 'Lists');
+  await orgTree.createNode(LISTS_NODE_ID, rootNodeId, 'lists', 'Lists');
 }
 
 // src/App.vue — a page imports from the folder and queries at the node, in any Star
@@ -54,7 +53,7 @@ What stands in the way today:
 - **B3. A version is the hash of one file.** `#pendingOntology` names it as `git.hashBlob` of `src/ontology.d.ts`, and `#land` refuses a row whose `types` do not hash to it (C10). A change to the install code alone would make no new version, so no Star would run it.
 - **B4. Nothing loads app code into a Star except the validator.** `getParserValidatorFacet` loads one generated module through the Worker Loader, and a Star calls only `parse` and `parseBatch` on it.
 
-The sections that follow say what the install step becomes for an app, the claims that design rests on, and the question Larry decides before phases are written.
+The sections that follow say what the install step becomes for an app, the claims that design rests on, and the decisions Larry made before phases are written.
 
 ## Goals
 
@@ -93,23 +92,31 @@ Built already:
 - **DI2. A Star runs an app's install code between receiving a version and recording it, and answers no call at that version until it has recorded it.**
   - **It stages the row, runs the install code, and then records the row as installed.** Calls pinned to the staged version are answered `checking` until then, and calls at the installed version keep running.
   - **The run is handed to `ctx.waitUntil`**, so it holds the Star while it runs.
+  - **Other calls keep running while it runs (D26).** A call at `8d10e4…` is answered between the install code's own calls. Each of those is one synchronous transaction, so such a call can see a node the install code has made already, and never half of a write.
+  - **A run that outlasts its bound is treated as a throw (DI3).** The phases set the bound. A create the install code awaits costs about 20 ms (C18), so install code that awaits 100 of them one by one takes the whole two seconds a Client retries for.
+  - **Install code that creates many nodes sends the creates together.** `await Promise.all([...])` over 100 creates took 0.1 s where awaiting each took 2.0 s (C18). The guidance says so (DI9).
   - **An eviction mid-run leaves the version staged, and the next call starts the install code again from the beginning.** So install code must be safe to run twice, which nebula-galaxy-builds-its-tree.md's D6 makes it.
   - **A Client retries `checking` for under two seconds (C2)**, so install code that takes longer has its page reload and ask again.
-- **DI3. Install code that throws leaves the Star on the version it had.** The staged row is discarded, the error is logged at `error`, which raises a Workers Issue, and a waiting page's next retry is answered stale. How the model learns of it on `.dev` is Q6.
+  - **A Star that is awake on `8d10e4…` installs `3f2a9c…` without restarting.** A Durable Object runs one event at a time, and another event runs only where the first awaits. Recording the row is one synchronous write, so no call ever sees a version half recorded.
+  - **A transaction paused at validation when the row is recorded writes nothing, and is answered stale.** It validated against `8d10e4…`'s types, and it is the one call in flight that a new version can spoil. Today only a wipe refuses it (C15), so this is a gap in today's install too.
+- **DI3. Install code that throws leaves the Star on the version it had.** The staged row is discarded, the error is logged at `error`, which raises a Workers Issue, and a waiting page's next retry is answered stale. On `.dev` the model learns of it in the turn that wrote the code: the landing asks `.dev` to install at once, and the Star's answer reaches the turn by a result handler, as a tab call's answer does (D28, C11).
 - **DI4. The install code runs in a facet and reaches the plane only through what the Star hands it.**
   - **The facet is loaded through the Worker Loader with `globalOutbound: null`,** from the row's bundle, under a bundle id built as the validator's is (C4). It has no network and no binding (C3).
-  - **The Star passes in an object holding the operations a page calls,** `createNode` and the tree's other methods, `transaction`, `read` and `query`, with each method answering across the facet. Our Galaxy's `onStart` calls the same operations in-process and receives no such object, so this file defines it.
+  - **The Star passes in an object holding the operations a page calls,** `createNode` and the tree's other methods, `transaction`, `read` and `query`, with each method answering across the facet. The object also carries the root's id as `rootNodeId` (D27), so `index.ts` imports nothing from a package. Our Galaxy's `onStart` calls the same operations in-process and receives no such object, so this file defines it.
   - **Each call crosses a trust boundary, so the Star checks it as it checks a Client's** (`security.md`). It wraps the call in `lmz.asSystemPrincipal`, fixes the version to the staged one, and calls the plane's operation, which validates its arguments and checks the tree under those claims.
 - **DI7. The version is the hash of the folder `src/ontology/`, git's tree id for it** (D5). A change to any file there, or a file added, removed or renamed, is a new version, which every Star installs and runs. The box's bundle step refuses a relative import from outside the folder, so no file the install code runs escapes the hash.
 - **DI9. The guidance says where an app's nodes come from.** `platform/AGENTS.md` lists the folder and both its files. The `define-ontology` skill writes the ids in `index.ts`, and the `define-the-cast` skill creates only nodes for one person or one record, under nodes the install code made. `ontology.md` documents the install code, and its blocks are `@check-example` once a phase makes them real. The embed and the scaffold are regenerated when they land (`studio-guidance.md`).
 - **DI10. A `.dev` wipe is followed by a first install, so the install code makes the app's nodes again** (C9).
 - **DI11. An app's `onStart` export runs at every start, after the grants nebula-galaxy-builds-its-tree.md's D8 writes back.** The row records whether `index.ts` exports it, so a Star loads the app's facet at start only when it does. A throw is logged at `error` and the start goes on.
+  - **It runs inside `blockConcurrencyWhile`, as every `onStart` does (C16).** No call reaches the Star until it finishes. The facet's own calls back into the Star are delivered during that block (C3).
+  - **`onNewOntologyVersion` does not run there (D26).** It starts from a call's gate while the Star is already running, in `ctx.waitUntil` (DI2).
 
 Claims the design rests on:
 
 - **C1.** `#install` records a row in one `transactionSync` and returns nothing to wait on. Its callers are `#settle`, which every Client op's gate reaches, and `#onOntologyPulled`, a fire-back handler.
 - **C2.** While an ask waits, `#settle` answers `OntologyStaleError` with `checking: true`, and `ASK_BOUND_MS`'s JSDoc says a Client's retries span under two seconds.
-- **C3.** A Dynamic Worker reaches only what it is handed, and each call on a stub it was given is an RPC back into the code that gave it (Cloudflare's Dynamic Workers docs, *Bindings* § *Capability-based sandboxing*). Passing an `RpcTarget` into a facet's method is not yet measured here.
+- **C3.** A Dynamic Worker reaches only what it is handed, and each call on a stub it was given is an RPC back into the code that gave it (Cloudflare's Dynamic Workers docs, *Bindings* § *Capability-based sandboxing*). Measured deployed on 2026-11-24 (`experiments/facet-callback/RESULTS.md`): a facet calls back on an `RpcTarget` it was handed, in a request, in a run handed to `ctx.waitUntil`, and inside `blockConcurrencyWhile` in a request and in the constructor. Other requests are answered between the calls back of a run handed to `ctx.waitUntil`.
+- **C18.** A call back that writes costs about 20 ms when the facet awaits each one, so 100 awaited creates took 2.0 s. Sent together they took 0.1 s, and a call that only reads costs under 0.1 ms (the same experiment).
 - **C4.** `env.LOADER.get` caches by bundle id across the whole Worker (`durable-objects.md` § *Dynamic Worker Loader cache*). The validator's id names the app and the version, so a tenant Star shares its app's bundle, and `.dev` names itself (`star.ts`'s `#ontologySource`).
 - **C7.** `compileOntologyVersion` takes `{ version, types }`, the types as text, and `runJob` reads that text from one fixed path, so moving the file changes only that path.
 - **C9.** A `.dev` wipe drops the tree's tables and every `ontology:` key, so the next call's install is a first install (`#wipe`'s JSDoc).
@@ -117,12 +124,15 @@ Claims the design rests on:
 - **C11.** A tab call's answer reaches its turn through a result handler, `onTabAnswer`, and nothing waits on it (`runInTab`'s JSDoc).
 - **C12.** Nothing is published yet, so today an app version installs only on `.dev` (`getCurrentOntology`'s JSDoc).
 - **C13.** Under tsc 5.9 with the scaffold's tsconfig, `src/ontology/types.d.ts` stays in the program, `./ontology` resolves to `src/ontology/index.ts`, and `export type *` carries the types to `LumenizeOntology`, so a page writing a field `Item` lacks fails the check. With `src/ontology.ts` beside `src/ontology.d.ts`, tsc leaves the `.d.ts` out, `./ontology` resolves to the `.ts`, and under the scaffold's `skipLibCheck` every type in `LumenizeOntology` becomes `any` without an error. Measured in scratch projects on 2026-11-22.
+- **C15.** A transaction takes `#generation` when it starts and refuses to commit if it changed while validation awaited the facet (`doTransaction`'s `stillCurrent`). Only `#wipe` bumps it, so a row installed during that await does not stop the commit.
+- **C16.** The Mesh base constructor calls `onStart` inside `ctx.blockConcurrencyWhile` (`packages/mesh/src/mesh-do.ts`). That block pauses every other event to the object, and Cloudflare resets an object whose block runs past 30 seconds (Cloudflare's Durable Objects docs, *Durable Object State*).
+- **C17.** `ROOT_NODE_ID` is a constant in `packages/resources/src/org-ops.ts`, exported from `@lumenize/resources/client` beside `NebulaClient`, `ClientResources` and what they import from Mesh. Nothing in `@lumenize/resources` imports an app's ontology, so importing it into `index.ts` would make no cycle at runtime.
 - **C14.** `#pendingOntology` names the version from the Workspace before the build, as `git.hashBlob` of the types file, and the build box compiles the ontology only when the Galaxy hands it a version (`runJob` step 1).
 
 ## Constraints
 
 - **[ADR-001](../docs/adr/001-typescript-as-schema.md)**: the types in `src/ontology/types.d.ts` stay the schema, and the ids in `index.ts` are values, not a second schema.
-- **[ADR-003](../docs/adr/003-continuation-messaging.md)**: the facet call stays inside one Durable Object. A `.dev` install's answer reaching the Galaxy crosses a hop, so it comes back by continuation (Q6).
+- **[ADR-003](../docs/adr/003-continuation-messaging.md)**: the facet call stays inside one Durable Object. A `.dev` install's answer reaching the Galaxy crosses a hop, so it comes back by continuation (D28).
 - **[ADR-007](../docs/adr/007-shared-node-security-core.md)**: the install step is the plane's, so every host runs it by composition.
 - **[ADR-010](../docs/adr/010-random-opaque-keys.md)**: a node the app names is a random id written as a constant, never found by its slug.
 - **[ADR-016](../docs/adr/016-record-the-acting-principal.md)**: every write the install code makes records the claims it ran under.
@@ -149,11 +159,10 @@ This file also builds on nebula-galaxy-builds-its-tree.md's D3, D4, D6, D7, D8, 
 | **D1. An app's own code runs when a Star moves onto a new ontology version, in a facet, as a system principal holding dominion over the Star, with only the operations a Client's calls reach** (Larry, 2026-11-21; nebula-query-upgrade.md's D12 points here) | A declared list of nodes in the ontology, read by the compile, which would be a second way to create nodes beside the code. Creating the nodes in `onStart`: a version arrives while a Star runs, so its nodes have to exist before calls at it, which only an install comes before, and every app would load its facet on every start, and take its Star down while that code throws. Pages creating the nodes, which only a viewer with `write` at the parent can do |
 | **D2. The ontology is the folder `src/ontology/`: `types.d.ts` holds the types, and `index.ts` re-exports them and exports the ids and `onNewOntologyVersion`** (Larry, 2026-11-22; was Q1). Larry: paying for the rename now buys a structure we live with for good, and one file of standard exports leaves no special filename per hook | `src/ontology.ts` beside `src/ontology.d.ts`: tsc leaves the `.d.ts` out, so the store's types become `any` with no error (C13). `src/ontology-version.ts` or `src/star.ts` beside an unchanged `src/ontology.d.ts`: no rename, but pages import from two paths for good. One `src/ontology.ts` holding the types and the ids: the compile would have to refuse a value or an `import`. A file per hook, `src/on-new-ontology-version.ts`: each later hook adds another special file |
 | **D5. The version is the hash of the folder `src/ontology/`, git's tree id for it** (Larry, 2026-11-22; was Q5). The Galaxy takes it from the Workspace before the build, as it takes today's file hash (C14), and `#land` hashes the files the row carries again. The box's bundle step refuses a relative import from outside the folder | `types.d.ts` and the bundle of `index.ts`: the bundle exists only once the box has run, so the Galaxy could not name a version before the build, and a new bundler output would make a new version. The types alone, as today: install code changed on its own would run nowhere |
+| **D26. Other calls keep running while install code runs, and a run that outlasts a bound is discarded as a throw is** (Larry, 2026-11-24; was Q21). Install code that hangs then costs the version real users are on nothing | Inside `ctx.blockConcurrencyWhile`: no `checking` answer for a staged version, but install code that hangs stops the Star for 30 seconds and resets it (C16), again at each new page's call. Refusing new calls, waiting for those in flight, and restarting: a count of calls in flight and a `ctx.abort()` that fails any still open, to protect only the paused transaction DI2 already refuses |
+| **D27. The hook is handed the root's id, as `onNewOntologyVersion({ orgTree, rootNodeId })`** (Larry, 2026-11-24; was Q20). `index.ts` then imports nothing from a package, and a page keeps importing `ROOT_NODE_ID` as today | Importing `ROOT_NODE_ID` from `@lumenize/resources/client` into `index.ts`: no cycle (C17), but the facet's bundle takes in that entry's other exports unless the bundler drops them, and a package import sits outside the folder's hash (DI7). `createNode` taking the root as its default parent: the parent is its second argument of five, so they would be reordered or the root passed as `undefined` |
+| **D28. A landing asks `.dev` to install at once, and the Star's answer reaches the turn by a result handler, as a tab call's answer does (C11)** (Larry, 2026-11-24; was Q6). The turn that wrote a mistake reads the failure and can fix it | The failure staying on the Star, logged at `error` with the page answered stale: the model hears of it only from a person. The build box running the install code against an empty tree before the landing: it catches code that throws on any tree, not code that throws only on the tree a Star holds, and needs a stand-in for the plane in the box |
 
 ## Open questions
 
-- **Q6. How install code that fails on `.dev` reaches the model.**
-  - **(a) The landing asks `.dev` to install at once, and the Star's answer reaches the turn by a result handler, as a tab call's answer does (C11).** The turn that wrote the mistake reads it and can fix it.
-  - **(b) The failure stays on the Star.** It is logged at `error`, the page is answered stale, and the model hears of it from a person.
-  - **(c) The build box runs the install code against an empty tree before the landing.** That catches code that throws on any tree, and not code that throws only on the tree a Star holds. It also needs a stand-in for the plane in the box.
-  - **Recommendation:** (a).
+None.
