@@ -59,16 +59,20 @@ describe('child3 — a turn\'s chunks reach the readers of the `messages` node, 
       NebulaClientTest, new Browser(), scope, scope, 'granted@example.com', CHAT_MESSAGE_ONTOLOGY_VERSION, resourcePair);
     await admin.orgTree.setPermission(MESSAGES_NODE_ID, grantedP.sub, 'read');
 
-    // Non-admin "denied": no grant anywhere.
+    // Non-admin "denied": reads MESSAGES_NODE_ID when it subscribes, and loses the grant before the
+    // turn, so it holds a row the chunk's recheck has to exclude.
     await createSubject(adminBrowser, scope, accessToken, 'denied@example.com');
-    const { client: denied } = await createInvitedClient(
+    const { client: denied, payload: deniedP } = await createInvitedClient(
       NebulaClientTest, new Browser(), scope, scope, 'denied@example.com', CHAT_MESSAGE_ONTOLOGY_VERSION, resourcePair);
+    await admin.orgTree.setPermission(MESSAGES_NODE_ID, deniedP.sub, 'read');
 
     // All three subscribe the chat query → three query rows, each carrying its own sub +
     // dominionOverHostAtSubscribe flag. Permission is enforced per push, per target.
     using sa = admin.resources.subscribeQuery(query); await sa.ready;
     using sg = granted.resources.subscribeQuery(query); await sg.ready;
     using sd = denied.resources.subscribeQuery(query); await sd.ready;
+    expect(sd.deniedNodes).toEqual([]);
+    await admin.orgTree.revokePermission(MESSAGES_NODE_ID, deniedP.sub);
     const deniedUpdates = denied.queryUpdateCount;
 
     admin.callGalaxyChatScripted(scope, 'build it', BUILD_THEN_COMPLETE);

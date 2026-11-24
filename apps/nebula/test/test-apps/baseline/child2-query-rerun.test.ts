@@ -166,6 +166,8 @@ describe('child2 query rerun on commit (Phase 4)', () => {
     const query = { typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { parent: P } };
     b.callStarSubscribeQuery(star, query); await nextPush(b, 0);
     user.callStarSubscribeQuery(star, query); await nextPush(user, 0);
+    // The user is told at subscribe that it cannot read the root, and holds no row after it.
+    expect(user.lastQueryUpdate?.result).toEqual({ resourceIds: [], deniedNodes: [ROOT_NODE_ID] });
 
     // create c1 (pub, user-readable) + c2 (priv, denied) in one txn.
     const c1 = crypto.randomUUID(), c2 = crypto.randomUUID();
@@ -174,14 +176,14 @@ describe('child2 query rerun on commit (Phase 4)', () => {
       [c1]: { op: 'create', typeName: 'Child', nodeId: pub, value: { parent: P, label: 'c1' } },
       [c2]: { op: 'create', typeName: 'Child', nodeId: priv, value: { parent: P, label: 'c2' } },
     });
-    await nextPush(b, nb); await nextPush(user, nu);
+    await nextPush(b, nb);
 
     // The admin, who holds dominion: both ids.
     expect(b.lastQueryUpdate?.result.resourceIds).toEqual(await ordered(a, star, [c1, c2]));
     expect(b.lastQueryUpdate?.result.deniedNodes).toBeUndefined();
-    // The user reads `pub` alone, which reaches nothing above it, so the root answers no id and
-    // names itself. Mutation: broadcast the readers' payload to everyone → the user sees both → red.
-    expect(user.lastQueryUpdate?.result).toEqual({ resourceIds: [], deniedNodes: [ROOT_NODE_ID] });
+    // The user holds no row, so the commit sent it nothing. Mutation: register a denied caller and
+    // treat every subscriber as a reader → the user is sent both ids → red.
+    expect(user.queryUpdateCount).toBe(nu);
 
     a[Symbol.dispose](); b[Symbol.dispose](); user[Symbol.dispose]();
   });

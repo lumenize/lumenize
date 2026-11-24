@@ -1872,7 +1872,8 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
 
   /**
    * The post-commit observer — THE codegen trigger. A committed **human** `Message` on
-   * the `messages` node starts a turn; nothing else does, and there is deliberately no
+   * the `messages` node starts a turn, since only those are among the waiting posts `#thread()`
+   * reads; nothing else does, and there is deliberately no
    * mesh-callable `chat` entry at all (an invocable husk would let a mere
    * passage-holder run the loop with no door). The DAG `write` check on the Message
    * commit is therefore the ONLY door: **chat participation is a uniform floor;
@@ -1894,7 +1895,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
   #onChatCommitted(mutations: Map<string, Snapshot>): void {
     let grantChecked = false;
     for (const [resourceId, snap] of mutations) {
-      if (snap.meta.typeName !== 'Message' || snap.meta.nodeId !== MESSAGES_NODE_ID) continue;
+      if (snap.meta.typeName !== 'Message') continue;
       // Before the thread is read as the agent: a post that finds the agent's grant revoked
       // writes it back, so the post starts its turn rather than waiting for the next start.
       if (!grantChecked) {

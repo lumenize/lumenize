@@ -36,8 +36,13 @@ const uniqueStar = () => `sublist-${uuid().slice(0, 8)}.app.tenant`;
 const mkQuery = (): QueryDescriptor => ({ typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { parent: uuid() } });
 
 let clients: NebulaClientTest[] = [];
+/**
+ * A client on `star`'s page. `reads` gives it dominion over the host, so it reads every node: a
+ * data-subscriber is someone who reads the query's node, and a caller who cannot holds no row and
+ * is on no roster. A watcher needs no read, since a roster is not gated on it.
+ */
 async function connect(opts: {
-  star: string; sub?: string; profileId?: string; scopeAdmin?: boolean; tab?: string;
+  star: string; sub?: string; profileId?: string; scopeAdmin?: boolean; reads?: boolean; tab?: string;
   binding?: 'STAR' | 'GALAXY';
 }): Promise<NebulaClientTest> {
   const sub = opts.sub ?? uuid();
@@ -45,7 +50,7 @@ async function connect(opts: {
     issuer: platformOrigin(deploymentOrigin(env)),
     privateKey: (env as any).JWT_PRIVATE_KEY_BLUE,
     activeScope: opts.star, instanceName: opts.star,
-    scopeAdmin: opts.scopeAdmin ?? false, profileId: opts.profileId ?? uuid(), sub, ttlSeconds: 3600,
+    scopeAdmin: opts.scopeAdmin ?? opts.reads ?? false, profileId: opts.profileId ?? uuid(), sub, ttlSeconds: 3600,
   })();
   const browser = new Browser();
   const ctx = browser.context(pageOf(opts.star));
@@ -107,7 +112,7 @@ describe('subscriber-list — the STANDALONE roster of a query subscription', ()
 
     // A data-subscriber WITH a profileId joins Q → the watcher's roster gains { aSub, aPid }.
     const aSub = uuid(); const aPid = uuid();
-    const a = await connect({ star, sub: aSub, profileId: aPid });
+    const a = await connect({ star, sub: aSub, profileId: aPid, reads: true });
     await a.resources.subscribeQuery(query).ready;
     await vi.waitFor(() => expect(rosterSubs(w).has(aSub)).toBe(true));
     expect(w.lastQuerySubscribersUpdate?.roster).toContainEqual({ sub: aSub, profileId: aPid });
@@ -128,7 +133,7 @@ describe('subscriber-list — the STANDALONE roster of a query subscription', ()
     expect([here.subscribers, changes]).toEqual([[], 1]);
 
     const aSub = uuid(); const aPid = uuid();
-    const a = await connect({ star, sub: aSub, profileId: aPid });
+    const a = await connect({ star, sub: aSub, profileId: aPid, reads: true });
     await a.resources.subscribeQuery(query).ready;
     await vi.waitFor(() => expect(here.subscribers).toEqual([{ sub: aSub, profileId: aPid }]));
     expect(changes).toBe(2);
@@ -140,7 +145,7 @@ describe('subscriber-list — the STANDALONE roster of a query subscription', ()
     const query = mkQuery();
 
     // D is a DATA-subscriber of Q but NOT a watcher; W is a WATCHER but NOT a data-subscriber.
-    const d = await connect({ star });
+    const d = await connect({ star, reads: true });
     await d.resources.subscribeQuery(query).ready;
     const w = await connect({ star });
     await w.subscribeQuerySubscribers(query).ready;
@@ -149,7 +154,7 @@ describe('subscriber-list — the STANDALONE roster of a query subscription', ()
     const wBaseline = w.querySubscribersUpdateCount;
 
     // A new data-subscriber joins → the roster grows.
-    const e = await connect({ star });
+    const e = await connect({ star, reads: true });
     await e.resources.subscribeQuery(query).ready;
 
     // W (watcher) receives the grown roster; D (data-sub, non-watcher) receives NOTHING on this channel.
@@ -183,13 +188,13 @@ describe('subscriber-list — the STANDALONE roster of a query subscription', ()
     const w = await connect({ star });
     await w.subscribeQuerySubscribers(query).ready;
     const aSub = uuid();
-    const a1 = await connect({ star, sub: aSub, tab: 't1' });
+    const a1 = await connect({ star, sub: aSub, tab: 't1', reads: true });
     await a1.resources.subscribeQuery(query).ready; // isNewSub → W's roster grows
     await vi.waitFor(() => expect(rosterSubs(w).has(aSub)).toBe(true));
     const wBaseline = w.querySubscribersUpdateCount;
 
     // 2nd tab of the SAME sub → NOT isNewSub → the roster did not change → NO push to the watcher.
-    const a2 = await connect({ star, sub: aSub, tab: 't2' });
+    const a2 = await connect({ star, sub: aSub, tab: 't2', reads: true });
     await a2.resources.subscribeQuery(query).ready;
     await vi.waitFor(() => expect(marks('subscribe', qh, addressOfClient(a2))[0]?.data.mode).toBe('noop'));
     expect(w.querySubscribersUpdateCount).toBe(wBaseline); // the non-isNewSub join emitted nothing to watchers
@@ -204,9 +209,9 @@ describe('subscriber-list — the STANDALONE roster of a query subscription', ()
 
     const w = await connect({ star });
     await w.subscribeQuerySubscribers(query).ready;
-    const a = await connect({ star, sub: aSub });
+    const a = await connect({ star, sub: aSub, reads: true });
     await a.resources.subscribeQuery(query).ready;
-    const b = await connect({ star, sub: bSub });
+    const b = await connect({ star, sub: bSub, reads: true });
     const bHandle = b.resources.subscribeQuery(query);
     await bHandle.ready;
     await vi.waitFor(() => expect(rosterSubs(w)).toEqual(new Set([aSub, bSub])));
@@ -237,7 +242,7 @@ describe('subscriber-list — the STANDALONE roster of a query subscription', ()
 
     // DR is BOTH a data-subscriber AND a watcher of Q (the pinned chat-participant shape).
     const drSub = uuid();
-    const dr = await connect({ star, sub: drSub });
+    const dr = await connect({ star, sub: drSub, reads: true });
     await dr.resources.subscribeQuery(query).ready;
     await dr.subscribeQuerySubscribers(query).ready;
     await vi.waitFor(async () => expect(await kindRows(star, 'query', qh)).toBe(1));
@@ -246,7 +251,7 @@ describe('subscriber-list — the STANDALONE roster of a query subscription', ()
     // DR disconnects; a NEW data-subscriber joins → the roster grows → #broadcastRoster pushes to the
     // (now-dead) watcher DR → the DEDICATED onQuerySubscriberListBroadcastResult reaps DR's WATCHER row.
     dr[Symbol.dispose]();
-    const trigger = await connect({ star });
+    const trigger = await connect({ star, reads: true });
     await trigger.resources.subscribeQuery(query).ready;
 
     // DR's WATCHER row is reaped (the dedicated onQuerySubscriberListBroadcastResult →
@@ -271,7 +276,7 @@ describe('subscriber-list — the STANDALONE roster of a query subscription', ()
     await user.subscribeQuerySubscribers(query).ready;
 
     // An admin data-subscriber joins → the watcher (zero grants) still gets the full roster.
-    const a = await connect({ star, sub: adminSub });
+    const a = await connect({ star, sub: adminSub, reads: true });
     await a.resources.subscribeQuery(query).ready;
     await vi.waitFor(() => expect(rosterSubs(user).has(adminSub)).toBe(true));
     // Advisory/display-only: no permission/data fields leak.
@@ -292,7 +297,7 @@ describe('subscriber-list — the STANDALONE roster of a query subscription', ()
     await w.subscribeQuerySubscribers(query).ready;
 
     const bSub = uuid();
-    const b = await connect({ star: galaxy, sub: bSub, binding: 'GALAXY' });
+    const b = await connect({ star: galaxy, sub: bSub, binding: 'GALAXY', reads: true });
     await b.resources.subscribeQuery(query).ready;
     // The watcher sees the grown roster → the plane's roster send works on the Galaxy (ADR-007 composition).
     await vi.waitFor(() => expect(rosterSubs(w).has(bSub)).toBe(true));
@@ -332,7 +337,7 @@ describe('subscriber-list — the STANDALONE roster of a query subscription', ()
     // join still re-pushes the roster to w (its watcher row survived h1's dispose).
     h1[Symbol.dispose]();
     const wBaseline = w.querySubscribersUpdateCount;
-    const trigger = await connect({ star });
+    const trigger = await connect({ star, reads: true });
     await trigger.resources.subscribeQuery(query).ready;
     await vi.waitFor(() => expect(w.querySubscribersUpdateCount).toBeGreaterThan(wBaseline)); // reds if h1 dispose unsubscribed early
 

@@ -488,7 +488,7 @@ None are open.
 
 ## Phases
 
-Each phase is one commit or a few, in this order, on the one branch. Each ends with `npm run type-check`, the touched workspaces' tests, and the `/live` scenarios it names. Phases 1, 4 and 5 change what scenarios this task did not write depend on, so each also ends with `drive.ts all` and then `drive.ts all --rerun`, a flake reported as a flake. The docs the model reads never teach a shape the code refuses: Phase 1 and Phase 4 each change the docs for what they change in a query's shape, and Phase 7 lands the rest (D25).
+Each phase is one commit or a few, in this order, on the one branch. Each ends with `npm run type-check`, the touched workspaces' tests, and the `/live` scenarios it names. A full sweep now takes about an hour, so `drive.ts all` runs after Phase 1, after Phase 4, the largest change to the plane and the client, and in Phase 8 (Larry, 2026-11-24: skip the full sweep where it is not needed). Every other phase runs the scenarios that exercise what it changed, named in its build notes, with `drive.ts <names…>`. A flake is reported as a flake. The docs the model reads never teach a shape the code refuses: Phase 1 and Phase 4 each change the docs for what they change in a query's shape, and Phase 7 lands the rest (D25).
 
 ### Before the first phase
 
@@ -510,7 +510,7 @@ Each phase is one commit or a few, in this order, on the one branch. Each ends w
 - **`mesh.md` § *Nebula reaches its resources the way an app does* loses the `#thread()` sentence** of its *Today's code differs* block, in this phase, since this is where it stops being true.
 - **Every caller gains the node.** `npm run type-check` names each: Studio's `App.vue`, the tests and scenarios `grep -rln 'subscribeQuery\|resources.query(' apps/nebula/harness/scenarios apps/nebula/test packages/resources/test apps/nebula-studio-ui/src` lists, and `test-apps/baseline/index.ts`.
 - **The roster's store path goes here,** since it cannot spell a node: `store.lmz.querySubscribers`, `trackQuerySubscribersRead`, `querySubscribersKey` and the listener that fills the store are deleted, and `roster-store-wiring.test.ts` reads a roster through `onQuerySubscribersUpdate` until Phase 6 puts it on the handle.
-- **`#onChatCommitted`'s test of a commit's node stays.** It decides which commit starts a turn, and is no reader's filter.
+- **`#onChatCommitted` loses its test of a commit's node** (Larry, 2026-11-24). A turn needs a waiting post, which `#thread()` reads under `messages`, so a Message elsewhere cannot start one either way.
 - **A host reader treats a denial as a fault, never as an empty result.** The round store throws on `deniedNodes`, and `#thread()` logs at `warn` naming the node, with its blanket `catch` narrowed to the Galaxy that has no name yet.
 - **The plane logs one debug line for each live query it evaluates for a commit,** with `instanceName`, `queryHash` and the moment, which the criteria below and Phase 2's count.
 - **The docs' queries gain `nodeId` here,** in `api-reference.md` and `coding-your-ui.md`, with the embed regenerated, so no turn between this phase and Phase 7 is taught a query the plane refuses. `platform/AGENTS.md` and the `define-the-cast` skill already name it.
@@ -530,7 +530,7 @@ Each phase is one commit or a few, in this order, on the one branch. Each ends w
 - `git grep -n 'lmz.querySubscribers\|querySubscribersKey' -- packages apps website/docs` prints nothing. Run it first against today's tree to see it print, since `platform-embed.ts` reads as binary.
 - In the lane, with the agent's grant removed at `messages`, a `warn` names the node and no model call runs on an empty history. With it removed at `rounds`, the turn ends through the existing failed-turn path with the round store's error.
 
-**Mutation notes:** drop the `json_each` clause and the beside-the-node resource is answered. Skip the check at the node and the denied member reads results. Leave `nodeId` out of the hash and the two nodes share one live query. Restore the round store's read of every `Round` and the planted round reaches the turn. Skip the check in `#broadcastQueries` and the subscriber whose grant went still receives ids. Ignore the node in `#touches` and the outside write's count is one. Drop `#onChatCommitted`'s node test and the `Message` written elsewhere starts a turn.
+**Mutation notes:** drop the `json_each` clause and the beside-the-node resource is answered. Skip the check at the node and the denied member reads results. Leave `nodeId` out of the hash and the two nodes share one live query. Restore the round store's read of every `Round` and the planted round reaches the turn. Skip the check in `#broadcastQueries` and the subscriber whose grant went still receives ids. Ignore the node in `#touches` and the outside write's count is one. Read the thread under `chat` and the `Message` written there waits and starts a turn.
 
 ### Phase 2: the cap counts per node, and a write is tested only above its node
 
@@ -752,8 +752,8 @@ Each phase is one commit or a few, in this order, on the one branch. Each ends w
 **For Larry:**
 
 - **Phase 6 was built here.** Removing the roster's store path left no documented way to read a roster until Phase 6, five phases on. The handle's `subscribers` and `onChange` are small and match a live query's handle, so they landed with the removal, with `NebulaClient.onQuerySubscribersUpdate` and the `SubscriberRosterDelivery` type deleted as a second way to read one. Phase 6 has nothing left to build.
-- **`#onChatCommitted`'s node test is no longer what keeps a Message elsewhere from starting a turn.** The trigger also requires the post to be among the waiting posts, which `#thread()` now reads under `messages`, so a Message at `chat` can never start one. The line stays as the task file says, as an early exit that skips the agent-grant check and a thread read for a commit at another node, and its mutation survives every test. Say if it should go.
-- **The criterion that the agent's grant removed at `rounds` ends the turn through the failed-turn path cannot be met on its own.** The agent's grant is `write`, which includes `read`, and each round is written before the next read, so a revoke shows as a refused round write first. The round store's throw on `deniedNodes` stays as a loud fault for a state no path reaches.
+- **`#onChatCommitted`'s node test is no longer what keeps a Message elsewhere from starting a turn.** The trigger also requires the post to be among the waiting posts, which `#thread()` now reads under `messages`, so a Message at `chat` can never start one. The line stays as the task file says, as an early exit that skips the agent-grant check and a thread read for a commit at another node, and its mutation survives every test. Larry, 2026-11-24: remove it. It went in Phase 2.
+- **The criterion that the agent's grant removed at `rounds` ends the turn through the failed-turn path cannot be met on its own.** The agent's grant is `write`, which includes `read`, and each round is written before the next read, so a revoke shows as a refused round write first. The round store's throw on `deniedNodes` stays as a loud fault for a state no path reaches. Larry, 2026-11-24: highly unlikely, so no test is owed.
 - **An empty filter needs no `allowScan`,** as before this task: `compileQuery` answers `{}` without the index check. DI11's sharing sketch is right as written.
 
 **Retro notes:**
@@ -789,6 +789,33 @@ Each phase is one commit or a few, in this order, on the one branch. Each ends w
 - Treat every subscriber as a reader of the node: the rewritten tests in `child2-query-subs`, `child2-query-rerun`, `child2-query-e2e` and `update-identity` red. A first run of this mutation reported caught while running no test at all, since the Bash tool is zsh and an unquoted file list reached vitest as one word. It was run again with an array.
 - `#onChatCommitted`'s node test, removed: survives, as recorded above.
 - `query-by-filter`, one mutation per new limb: skipping the node check reds limb 1 at the root's answer; dropping the subtree clause reds limb 1 at Gerry's own node; accepting the old shape reds limb 1b at its message; accepting an absent node reds limb 1b at its second query. Limb 1c has no mutation of its own: any change to the check reddens limb 1 first.
+
+### Phase 2
+
+**For Larry:** nothing new needs you. Your two Phase 1 answers landed here: `#onChatCommitted`'s node test is removed, and the `rounds` criterion needs no test.
+
+**What changed from the phase as written:**
+
+- **D35's server half landed here, as Phase 2 said:** a denied subscribe writes no row. Every test that took a denied subscriber's row for granted was rewritten. A subscriber who must hold a row and be denied is now granted, subscribes, then loses the grant: reaper-wiring limb 5, the chunk recheck in `child3-stream` and `child3-targets`, and the demote test. `subscriber-list`'s data-subscribers are now readers, since a caller who cannot read is on no roster.
+- **Phase 1's subtree test in `#touches` is deleted.** A commit asks only queries at or above a node a written row sits at, and a move keeps the value, so the filter alone decides. It was a second guard that could never change the answer (`calibration.md` §2).
+- **The query-row lookup is pinned with `INDEXED BY`.** Left to choose, SQLite took the primary key's `kind` prefix and read every query row on the host. The read-count test found it, and a comment at the site says why the hint is load-bearing.
+- **The "200 queries held only by a denied member" criterion is met structurally,** with three: a denied member's subscribes write no row, so none counts.
+- **"201 queries at 201 nodes" is met with 200 at the root and one at another node,** which shows the count is per node without creating 201 nodes.
+
+**Retro notes:** the read-count criterion paid for itself at once, since the code read every row while every other test passed. `rowsRead` counts index entries and `json_each`'s rows as well as table rows, so the test compares two writes rather than asserting a figure.
+
+**Close-out notes:** the index adds one row written to each query subscribe, the cost the phase said a measurement would decide; the read-count test is that measurement.
+
+**Suites and scenarios:** `packages/resources` passes 272 tests and `apps/nebula` 142 files and 1,356 tests. A full sweep was stopped after 20 scenarios passed on this tree, `four-party-chat`, `studio-chat-reload`, `revoke-is-total` and `node-invite-roundtrip` among them, once Larry asked that a full sweep run only where needed. The eight that exercise what this phase changed then passed in 4.3 min: `query-by-filter`, `grant-reveals-denied`, `broadcast-120-subscribers`, `scope-teardown`, `waiting-posts-answered`, `rounds-as-they-land`, `resubscribe-when-lost` and `display-names-reach-subscribers`.
+
+**Mutations run:**
+
+- Count the cap across the host: the cap test reds at the query on another node.
+- Select every query row of the type: the read-count test and the rerun test red.
+- Read only a write's new row for its node: the rerun test's move-out reds.
+- Skip the ancestors: the read-count test reds, the root's query untested.
+- Register a denied caller: the no-row test in `query-subscriptions` and the four rewritten tests in `child2-query-subs`, `child2-query-permission` and `child2-query-rerun` red.
+- Drop `INDEXED BY`: the read-count test reds, 25 rows read where 5 were.
 
 ## Non-goals
 

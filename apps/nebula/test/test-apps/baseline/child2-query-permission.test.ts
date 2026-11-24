@@ -138,8 +138,9 @@ describe('a permission change and a query subscriber', () => {
     owner[Symbol.dispose]();
   });
 
-  it('not watching the tree: a grant with no write changes nothing, and the next write\'s push is the first to carry the new ids', async () => {
-    const { star, a, P, priv, c1, query } = await privateChild();
+  // MUTATION: register a denied caller's query, and the write after the grant reaches it.
+  it('not watching the tree: a caller denied at subscribe holds no row, so neither a grant nor a write after it reaches the query', async () => {
+    const { star, a, P, priv, query } = await privateChild();
     const { client: user, payload } = await createInvitedClient(NebulaClientTest, new Browser(), star, star, 'coach@example.com');
 
     using q = user.resources.subscribeQuery(query);
@@ -149,14 +150,15 @@ describe('a permission change and a query subscriber', () => {
     q.onChange(() => { seen.push([...q.resourceIds]); });
 
     await a.orgTree.setPermission(priv, payload.sub, 'read');
+    // The admin's own subscription is the barrier: the write reaches it, and would have reached
+    // the user's query by then if the user held a row.
+    using adminQ = a.resources.subscribeQuery(query);
+    await adminQ.ready;
     const c2 = crypto.randomUUID();
     await commit(a, star, { [c2]: { op: 'create', typeName: 'Child', nodeId: priv, value: { parent: P, label: 'c2' } } });
-
-    // Exactly one push since the grant, and it is the write's — it carries c2. Mutation: keep the
-    // permission-change re-run wired under another name → a push carrying only [c1] comes first → red.
-    await vi.waitFor(() => expect(seen.length).toBeGreaterThanOrEqual(1));
-    expect(seen).toEqual([[c1, c2]]);
-    expect(q.deniedNodes).toEqual([]);
+    await vi.waitFor(() => expect(adminQ.resourceIds).toContain(c2));
+    expect(seen).toEqual([]);
+    expect(q.deniedNodes).toEqual([priv]);
 
     a[Symbol.dispose](); user[Symbol.dispose]();
   });
@@ -223,8 +225,19 @@ describe('a permission change and a query subscriber', () => {
     const uniRows = rows.filter((r) => r.clientAddress === addressOfClient(uni));
     expect(uniRows).toHaveLength(1);
     expect(uniRows[0].dominionOverHostAtSubscribe).toBe(1);
-    const exRow = rows.find((r) => r.clientAddress === addressOfClient(ex));
-    expect(exRow?.dominionOverHostAtSubscribe).toBe(0);
+    // Denied, the demoted caller holds no row at all.
+    expect(rows.find((r) => r.clientAddress === addressOfClient(ex))).toBeUndefined();
+
+    // Granted `read` at the node, it subscribes again and its row stores the verdict 0: it reads
+    // by the grant, never by a stored bypass.
+    a.callStarSetPermission(star, priv, (ex.claims as { sub: string }).sub, 'read');
+    await waitForSuccess(a);
+    ex.callStarSubscribeQuery(star, query);
+    await nextPush(ex, 0);
+    expect(ex.lastQueryUpdate?.result.resourceIds).toEqual([c1]);
+    a.callStarInspectQuerySubscribers(star);
+    const after = await waitForSuccess(a) as QuerySubscriberRow[];
+    expect(after.find((r) => r.clientAddress === addressOfClient(ex))?.dominionOverHostAtSubscribe).toBe(0);
 
     a[Symbol.dispose](); uni[Symbol.dispose](); ex[Symbol.dispose]();
   });

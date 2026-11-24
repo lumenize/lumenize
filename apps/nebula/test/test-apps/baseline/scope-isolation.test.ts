@@ -402,7 +402,7 @@ const ORG_TREE_REASONS: Record<string, string> = {
   checkPermission: 'a verdict over the tree passage already shows', evaluatePermissions: 'a verdict over the tree passage already shows',
   getEffectivePermission: 'a verdict over the tree passage already shows', getState: 'the tree passage already shows, as a copy',
   getNodeAncestors: 'a traversal of the tree passage already shows', getNodeDescendants: 'a traversal of the tree passage already shows',
-  nodesAtOrBelow: 'a traversal of the tree passage already shows',
+  nodesAtOrBelow: 'a traversal of the tree passage already shows', nodesAtOrAbove: 'a traversal of the tree passage already shows',
 };
 /** Every `results` member is refused on the request leg, because `resourcesResults` has no `@mesh()`. */
 const UNDECORATED = 'unreachable from a request: `resourcesResults` has no `@mesh()`';

@@ -83,26 +83,31 @@ describe('child3 — transient progress stream + durable Message', () => {
     client[Symbol.dispose]();
   });
 
-  it('a subscriber DENIED on the `messages` node receives ZERO chunks (M1 transient recheck)', async () => {
+  // MUTATION: skip the per-target read check on a chunk, and the subscriber whose grant went gets one.
+  it('a subscriber whose read on the `messages` node went receives ZERO chunks (M1 transient recheck)', async () => {
     const scope = uniqueChatScope();
     const { client: admin, accessToken } = await devClient(scope);
 
-    // A non-admin with NO grant on MESSAGES_NODE_ID (ROOT). It subscribes the query, so
-    // it WOULD receive chunks if the transient push skipped the permission recheck.
+    // A non-admin who reads MESSAGES_NODE_ID when it subscribes, and loses that grant before the
+    // turn. It holds its row, so it WOULD receive chunks if the transient push skipped the recheck.
+    // A caller denied at subscribe holds no row and could receive nothing either way.
     const adminBrowser = new Browser();
     await createSubject(adminBrowser, scope, accessToken, 'denied@example.com');
-    const { client: denied } = await createInvitedClient(
+    const { client: denied, payload: deniedP } = await createInvitedClient(
       NebulaClientTest, new Browser(), scope, scope, 'denied@example.com', CHAT_MESSAGE_ONTOLOGY_VERSION, { resourceHostBinding: 'GALAXY' });
+    await admin.orgTree.setPermission(MESSAGES_NODE_ID, deniedP.sub, 'read');
 
     using sa = admin.resources.subscribeQuery(chatQuery); await sa.ready;
     using sd = denied.resources.subscribeQuery(chatQuery); await sd.ready;
+    expect(sd.deniedNodes).toEqual([]);
+    await admin.orgTree.revokePermission(MESSAGES_NODE_ID, deniedP.sub);
     const deniedUpdates = denied.queryUpdateCount;
 
     // The turn streams to MESSAGES_NODE_ID's readers: admin (access.scopeAdmin bypass) is one; denied is not.
     admin.callGalaxyChatScripted(scope, 'build it', [BUILD_ROUND, COMPLETE_ROUND]);
     await vi.waitFor(() => expect(admin.streamChunkCount).toBeGreaterThanOrEqual(1));
-    // A same-connection barrier: the turn's commit reaches `denied` as a query update, and the
-    // chunks were sent before it, so any chunk that leaked would have landed by now.
+    // A same-connection barrier: the turn's commit reaches `denied` as its denial, and the chunks
+    // were sent before it, so any chunk that leaked would have landed by now.
     await vi.waitFor(() => expect(denied.queryUpdateCount).toBeGreaterThan(deniedUpdates));
 
     // The admin received a chunk (proves the push fired); the denied subscriber received NONE.

@@ -207,10 +207,13 @@ describe('every update that names a reaper reaps a closed tab — one limb per w
 
     await createSubject(new Browser(), star, accessToken, 'member@example.com');
     const { client: doomed, payload } = await createInvitedClient(NebulaClientTest, new Browser(), star, star, 'member@example.com');
-    await admin.orgTree.setPermission(nodeA, payload.sub, 'read');
+    // The tab reads the root when it subscribes, so it holds a row, and loses the grant before the
+    // write: the write's update to it is a denial, the send this limb's reaper answers.
+    await admin.orgTree.setPermission(ROOT_NODE_ID, payload.sub, 'read');
     using handle = doomed.resources.subscribeQuery(query);
     await handle.ready;
-    expect(handle.deniedNodes).toEqual([ROOT_NODE_ID]); // positive control: this tab reads `a` alone, so it is denied the root
+    expect(handle.deniedNodes).toEqual([]);
+    await admin.orgTree.revokePermission(ROOT_NODE_ID, payload.sub);
     const id = addressOfClient(doomed);
     expect(await rows('STAR', star, 'query', id)).toBe(1);
 
@@ -238,10 +241,13 @@ describe('every update that names a reaper reaps a closed tab — one limb per w
     await createSubject(adminBrowser, scope, accessToken, 'member@example.com');
     const { client: doomed, payload } = await createInvitedClient(
       NebulaClientTest, new Browser(), scope, scope, 'member@example.com', CHAT_MESSAGE_ONTOLOGY_VERSION, resourcePair);
-    await admin.orgTree.setPermission(nodeA, payload.sub, 'read');
+    // The tab reads the root when it subscribes, so it holds a row, and loses the grant before the
+    // write: the write's update to it is a denial, the send this limb's reaper answers.
+    await admin.orgTree.setPermission(ROOT_NODE_ID, payload.sub, 'read');
     using handle = doomed.resources.subscribeQuery(query);
     await handle.ready;
-    expect(handle.deniedNodes).toEqual([ROOT_NODE_ID]); // positive control: this tab reads `a` alone, so it is denied the root
+    expect(handle.deniedNodes).toEqual([]);
+    await admin.orgTree.revokePermission(ROOT_NODE_ID, payload.sub);
     const id = addressOfClient(doomed);
     expect(await rows('GALAXY', scope, 'query', id)).toBe(1);
 

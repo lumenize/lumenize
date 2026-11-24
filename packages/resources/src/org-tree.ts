@@ -595,4 +595,14 @@ export class OrgTree {
     if (!this.#cached.nodes.has(nodeId)) return null
     return [nodeId, ...getNodeDescendantsPure(this.#view, nodeId)]
   }
+
+  /**
+   * `nodeId` and every node above it along every path, or null when the tree does not hold
+   * `nodeId`: the nodes a query must name to hold a resource there. It asks for no caller, for the
+   * reason {@link nodesAtOrBelow} gives.
+   */
+  nodesAtOrAbove(nodeId: string): string[] | null {
+    if (!this.#cached.nodes.has(nodeId)) return null
+    return [nodeId, ...getNodeAncestorsPure(this.#view, nodeId)]
+  }
 }

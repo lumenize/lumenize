@@ -109,6 +109,13 @@ const SUBSCRIPTIONS_MIGRATIONS: SQLSchemaMigration[] = [
       CHECK (kind <> 'tree' OR topic = '')
     ) WITHOUT ROWID`,
   },
+  {
+    idMonotonicInc: 4,
+    description: 'a query row names its type and node, so a commit reads only the rows at the written nodes and above',
+    sql: `ALTER TABLE Subscriptions ADD COLUMN typeName TEXT;
+      ALTER TABLE Subscriptions ADD COLUMN nodeId TEXT;
+      CREATE INDEX IF NOT EXISTS idx_Subscriptions_queryNode ON Subscriptions(typeName, nodeId) WHERE kind = 'query'`,
+  },
 ];
 
 /** A subscriber to one Resource. */
@@ -311,9 +318,9 @@ export class Subscriptions {
     const isNewSub = !this.forQuery(queryHash).some((r) => r.sub === sub);
     this.#ctx.storage.sql.exec(
       `INSERT OR REPLACE INTO Subscriptions
-         (kind, topic, clientAddress, subscribedAt, sub, profileId, dominionOverHostAtSubscribe, query)
-       VALUES ('query', ?, ?, ?, ?, ?, ?, ?)`,
-      queryHash, clientAddress, subscribedAt, sub, profileId, dominion, queryBlob,
+         (kind, topic, clientAddress, subscribedAt, sub, profileId, dominionOverHostAtSubscribe, query, typeName, nodeId)
+       VALUES ('query', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      queryHash, clientAddress, subscribedAt, sub, profileId, dominion, queryBlob, query.typeName, query.nodeId,
     );
     return {
       queryHash,
@@ -341,12 +348,32 @@ export class Subscriptions {
   }
 
   /** Every live query row — the commit re-run groups these by `queryHash`. */
-  allQueries(): QuerySubscriberRow[] {
-    return this.#ctx.storage.sql.exec<QuerySubscriberRow>(
+  /**
+   * The query rows of `typeName` whose node is one of `nodeIds`, through `idx_Subscriptions_queryNode`,
+   * so a commit reads the rows of the queries it can touch and no others. `rowsRead` is the
+   * statement's own count. `INDEXED BY` is load-bearing: left to choose, SQLite takes the primary
+   * key's `kind` prefix and reads every query row on the host, which `query-subscriptions.test.ts`
+   * measures as a read count that grows with queries at other nodes.
+   */
+  queriesAt(typeName: string, nodeIds: readonly string[]): { rows: QuerySubscriberRow[]; rowsRead: number } {
+    const cursor = this.#ctx.storage.sql.exec<QuerySubscriberRow>(
       `SELECT topic AS queryHash, query, clientAddress, sub, profileId, dominionOverHostAtSubscribe, subscribedAt
-       FROM Subscriptions WHERE kind = 'query'`,
-    ).toArray();
+       FROM Subscriptions INDEXED BY idx_Subscriptions_queryNode
+       WHERE kind = 'query' AND typeName = ? AND nodeId IN (SELECT value FROM json_each(?))`,
+      typeName, JSON.stringify(nodeIds),
+    );
+    const rows = cursor.toArray();
+    return { rows, rowsRead: cursor.rowsRead };
   }
+
+  /** How many distinct live queries of `typeName` read under `nodeId`: what the cap counts. */
+  distinctQueriesAt(typeName: string, nodeId: string): number {
+    return this.#ctx.storage.sql.exec<{ n: number }>(
+      `SELECT COUNT(DISTINCT topic) AS n FROM Subscriptions WHERE kind = 'query' AND typeName = ? AND nodeId = ?`,
+      typeName, nodeId,
+    ).one().n;
+  }
+
 
   // ─── roster ────────────────────────────────────────────────────────
 

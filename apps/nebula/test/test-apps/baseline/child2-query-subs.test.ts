@@ -200,7 +200,8 @@ describe('child2 query subscriptions (Phase 3)', () => {
     adminC[Symbol.dispose](); user[Symbol.dispose]();
   });
 
-  it('register succeeds even when every match is denied (just deniedNodes, no rejection)', async () => {
+  // MUTATION: register a denied caller's query, and its row is in the table.
+  it('a caller who cannot read the node is told so, not refused, and holds no row', async () => {
     const star = uniqueStar();
     const { client: adminC, accessToken } = await admin(star);
     const P = crypto.randomUUID();
@@ -224,10 +225,11 @@ describe('child2 query subscriptions (Phase 3)', () => {
     expect(user.lastQueryUpdate?.result.deniedNodes).toEqual([ROOT_NODE_ID]);
     expect(user.lastQueryUpdate?.result.resourceIds ?? []).toEqual([]);
 
-    // The row IS registered (authorize-at-delivery, not at registration).
+    // No row is written: nothing reaches a caller who cannot read the node, and its client asks
+    // again once the tree shows it may.
     adminC.callStarInspectQuerySubscribers(star);
     const rows = await waitForSuccess(adminC) as QuerySubscriberRow[];
-    expect(rows.some((r) => r.clientAddress === addressOfClient(user))).toBe(true);
+    expect(rows.some((r) => r.clientAddress === addressOfClient(user))).toBe(false);
 
     adminC[Symbol.dispose](); user[Symbol.dispose]();
   });

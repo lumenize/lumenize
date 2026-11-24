@@ -909,11 +909,15 @@ export class GalaxyTest extends Galaxy {
    *  client of this lane can make: one held by another node's Client under a Galaxy member's `sub`. */
   @mesh(requireDominionHere)
   copyQuerySubscriberForTest(fromAddress: string, toAddress: string, toSub: string): number {
-    return this.ctx.storage.sql.exec(
-      `INSERT INTO Subscriptions (kind, topic, clientAddress, subscribedAt, sub, profileId, dominionOverHostAtSubscribe, query)
-       SELECT kind, topic, ?, subscribedAt, ?, profileId, dominionOverHostAtSubscribe, query
+    this.ctx.storage.sql.exec(
+      `INSERT INTO Subscriptions (kind, topic, clientAddress, subscribedAt, sub, profileId, dominionOverHostAtSubscribe, query, typeName, nodeId)
+       SELECT kind, topic, ?, subscribedAt, ?, profileId, dominionOverHostAtSubscribe, query, typeName, nodeId
        FROM Subscriptions WHERE kind = 'query' AND clientAddress = ?`, toAddress, toSub, fromAddress,
-    ).rowsWritten;
+    );
+    // The rows copied, counted, since `rowsWritten` also counts each index entry the insert wrote.
+    return this.ctx.storage.sql.exec<{ n: number }>(
+      `SELECT COUNT(*) AS n FROM Subscriptions WHERE kind = 'query' AND clientAddress = ?`, toAddress,
+    ).one().n;
   }
 
   /** Test-only: delete every query row — the reconnect test's server-side amnesia, so the

@@ -3,7 +3,7 @@
  *
  * vitest-plugin rather than `/live` for what each case must see that a running system does not
  * show on demand: a host's index catalogue, a push that was NOT sent, a row compiled before queries
- * took a filter, a type at its bound of two hundred live queries, and a thousand resources in one
+ * took a filter, a type at its bound of two hundred live queries at one node, and a thousand resources in one
  * result. The `/live` scenario `query-by-filter` drives the same path through Nebula's pages with
  * two members, where the permission half is shown.
  */
@@ -193,7 +193,8 @@ describe('a query subscription takes a filter', { timeout: 120000 }, () => {
     await deal(client, { title: 'Scored', stage: 'open', scores: new Map([['k', Infinity]]) });
   });
 
-  it('holds a type to its bound of live queries, counting queries and not subscribers', async () => {
+  // MUTATION: count the type's live queries across the host, and the query at `a` is refused.
+  it('holds a type to its bound of live queries at one node, counting queries and not subscribers', async () => {
     const universe = uniqueScope();
     const login = await loginAt(universe);
     using client = await pageClient(login);
@@ -202,7 +203,11 @@ describe('a query subscription takes a filter', { timeout: 120000 }, () => {
     await Promise.all(held.map((handle) => handle.ready));
 
     expect(await rejection(client.resources.subscribeQuery(query(MAX_LIVE_QUERIES_PER_TYPE)).ready))
-      .toContain(`Deal already has ${MAX_LIVE_QUERIES_PER_TYPE} different live queries here`);
+      .toBe(`Deal already has ${MAX_LIVE_QUERIES_PER_TYPE} different live queries at this node, which is the most a type may have at one node. Filter one of them further in the page`);
+    // The bound is per node: the same type at another node is admitted.
+    const a = await nodeUnder(client, ROOT_NODE_ID, 'a');
+    using elsewhere = client.resources.subscribeQuery({ ...query(MAX_LIVE_QUERIES_PER_TYPE), nodeId: a });
+    expect(await rejection(elsewhere.ready)).toBe('resolved');
     // Another subscriber to a query already live is admitted, and so is a query on another type.
     using second = await pageClient(login, 'tab2');
     using again = second.resources.subscribeQuery(query(0));
@@ -272,8 +277,8 @@ describe('a query reads under the node it names', { timeout: 120000 }, () => {
     expect((await at(ROOT_NODE_ID)).snapshots.map((x) => x.resourceId).sort()).toEqual([inList, atB].sort());
   });
 
-  // MUTATION: drop the subtree clause from `#touches`, and the write at `b` reruns the query at `a`.
-  // Test only the new row's node, and the move out leaves the Deal in the result.
+  // MUTATION: test a commit against every query of the type, and the write at `b` tests the query at
+  // `a`. Read only the written row's node, and the move out leaves the Deal in the result.
   it('reruns for a write beneath its node and no other, and for a move into or out of it', async () => {
     const universe = uniqueScope();
     using client = await pageClient(await loginAt(universe));
@@ -284,17 +289,65 @@ describe('a query reads under the node it names', { timeout: 120000 }, () => {
     using open = client.resources.subscribeQuery(query);
     await open.ready;
 
-    // A write beside the node, then one beneath it as the barrier: only the second reruns it.
+    // A write beside the node, then one beneath it as the barrier: only the second tests the query.
     entries.length = 0;
     const atB = await dealAt(client, b, { title: 'Globex', stage: 'open' });
     const atA = await dealAt(client, a, { title: 'Acme', stage: 'open' });
     await vi.waitFor(() => expect(open.resourceIds).toEqual([atA]));
-    expect([tested(queryHash, true), tested(queryHash, false)]).toEqual([1, 1]);
+    expect([tested(queryHash, true), tested(queryHash, false)]).toEqual([1, 0]);
 
     await move(client, atB, a);
     await vi.waitFor(() => expect(open.resourceIds).toEqual([atA, atB]));
     await move(client, atA, b);
     await vi.waitFor(() => expect(open.resourceIds).toEqual([atB]));
+  });
+
+  // MUTATION: select every query row of the type on a commit, and the write at `a` reads the row at
+  // `b` too and tests its query. Test only the written row's own node, and the query at the root is
+  // never tested.
+  it('reads and tests only the queries at a written node or above it', async () => {
+    const universe = uniqueScope();
+    using client = await pageClient(await loginAt(universe));
+    const a = await nodeUnder(client, ROOT_NODE_ID, 'a');
+    const b = await nodeUnder(client, ROOT_NODE_ID, 'b');
+    const at = (nodeId: string) => ({ typeName: 'Deal', nodeId, filter: { stage: 'open' } });
+    const handles = [ROOT_NODE_ID, a, b].map((nodeId) => client.resources.subscribeQuery(at(nodeId)));
+    await Promise.all(handles.map((h) => h.ready));
+
+    const rowsReadFor = async (title: string): Promise<number> => {
+      entries.length = 0;
+      const id = await dealAt(client, a, { title, stage: 'open' });
+      await vi.waitFor(() => expect(handles[1]!.resourceIds).toContain(id));
+      const testedHashes = entries.filter((e) => e.namespace === 'nebula.Resources.query' && e.message === 'query tested').map((e) => e.data!.queryHash);
+      expect(testedHashes.sort()).toEqual([canonicalQueryHash(at(ROOT_NODE_ID)), canonicalQueryHash(at(a))].sort());
+      const selected = entries.filter((e) => e.namespace === 'nebula.Resources.query' && e.message === 'queries selected');
+      expect(selected).toHaveLength(1);
+      return selected[0]!.data!.rowsRead as number;
+    };
+    const before = await rowsReadFor('Acme');
+    // Twenty more queries at `b`, beside the written node: a write at `a` reads no more rows.
+    const atB = Array.from({ length: 20 }, (_, i) => client.resources.subscribeQuery({ typeName: 'Deal', nodeId: b, filter: { stage: 'open', amount: { $gt: i } } }));
+    await Promise.all(atB.map((h) => h.ready));
+    expect(await rowsReadFor('Globex')).toBe(before);
+    for (const h of [...handles, ...atB]) h[Symbol.dispose]();
+  });
+
+  // MUTATION: register a denied caller's query, and its hash is among the host's live queries.
+  it('writes no row for a caller who cannot read the node, so a denied member fills no cap', async () => {
+    const universe = uniqueScope();
+    using admin = await pageClient(await loginAt(universe));
+    const member = await loginAt(universe);
+    const a = await nodeUnder(admin, ROOT_NODE_ID, 'a');
+    const b = await nodeUnder(admin, ROOT_NODE_ID, 'b');
+    await admin.orgTree.setPermission(a, member.sub, 'read');
+    using page = await pageClient(member);
+    const denied = Array.from({ length: 3 }, (_, i) => page.resources.subscribeQuery({ typeName: 'Deal', nodeId: b, filter: { stage: 'open', amount: { $gt: i } } }));
+    await Promise.all(denied.map((h) => h.ready));
+    expect(denied.map((h) => h.deniedNodes)).toEqual([[b], [b], [b]]);
+    using reads = page.resources.subscribeQuery({ typeName: 'Deal', nodeId: a, filter: { stage: 'open' } });
+    await reads.ready;
+    expect(await liveQueryHashes(universe)).toEqual([canonicalQueryHash({ typeName: 'Deal', nodeId: a, filter: { stage: 'open' } })]);
+    for (const h of denied) h[Symbol.dispose]();
   });
 
   // MUTATION: leave the node out of `canonicalQueryHash`, and the two nodes share one live query.

@@ -82,9 +82,10 @@ export interface InstalledOntology {
 }
 
 /**
- * The most distinct live queries one type may have on one host. Each write of a type tests the
- * written resource against every live query of that type, so the bound is what keeps a write's
- * cost from growing with its audience.
+ * The most distinct live queries one type may have at one node. A write is tested against the live
+ * queries at its node and at each node above it, so the bound keeps a write's cost to the cap at
+ * each of those nodes, however many queries the type has elsewhere. Only a caller who reads the
+ * node registers a query, so every query counted has a reader.
  */
 export const MAX_LIVE_QUERIES_PER_TYPE = 200;
 
@@ -1459,23 +1460,28 @@ export class Resources {
   /**
    * Register a query subscriber and push its first result.
    *
-   * **Registration never fails for permissions.** The subscriber is told what it can read and
-   * which nodes it cannot, update by update. A query is refused for what it is: a filter the engine
-   * refuses, one no index can look up, or one more distinct query than its type may have live.
-   * Nothing is registered for a refused query, and the refusal goes to the client under the
-   * `queryHash` it computed, so its handle rejects.
+   * **A subscribe never fails for permissions.** A caller who cannot read the query's node is
+   * answered no results and the node in `deniedNodes`, and no row is written for it. A query is
+   * refused for what it is: a filter the engine refuses, one no index can look up, a node the tree
+   * does not hold, or one more distinct query than its type may have at that node. Nothing is
+   * registered for a refused query, and the refusal goes to the client under the `queryHash` it
+   * computed, so its handle rejects.
    */
   doSubscribeQuery(query: QueryDescriptor, clientAddress: string): void {
     const log = debug('nebula.Resources.query');
     let queryHash = '';
+    let denied = false;
     try {
       const compiled = this.#compile(query);
       queryHash = canonicalQueryHash(query);
-      const live = this.#liveQueries();
-      if (!live.has(queryHash) && [...live.values()].filter((each) => each.query.typeName === query.typeName).length >= MAX_LIVE_QUERIES_PER_TYPE) {
+      const auth = this.#lmz().callContext.originAuth;
+      if (!auth?.sub) throw new Error('Authentication required');
+      denied = !this.#readsNode(query.nodeId, auth.sub, hasDominionOverHost(auth.claims as unknown as AuthClaims, this.#hostName()));
+      if (!denied && this.#subscriptions.forQuery(queryHash).length === 0
+        && this.#subscriptions.distinctQueriesAt(query.typeName, query.nodeId) >= MAX_LIVE_QUERIES_PER_TYPE) {
         throw new Error(
-          `${query.typeName} already has ${MAX_LIVE_QUERIES_PER_TYPE} different live queries here, which is the most a type may have. ` +
-          'Reuse a query another page already holds, or filter one of them further in the page');
+          `${query.typeName} already has ${MAX_LIVE_QUERIES_PER_TYPE} different live queries at this node, which is the most a type may have at one node. ` +
+          'Filter one of them further in the page');
       }
       if (compiled.scans) {
         log.info('query scans', { instanceName: this.#lmz().instanceName, typeName: query.typeName, queryHash, allowScan: query.allowScan === true });
@@ -1488,6 +1494,12 @@ export class Resources {
       if (queryHash) {
         this.#sendQueryUpdate([splitAddress(clientAddress)], queryHash, err instanceof Error ? err : new Error(String(err)));
       }
+      return;
+    }
+    // A caller who cannot read the node is told so and holds no row: nothing reaches it, and its
+    // client subscribes again once the tree shows it reads the node.
+    if (denied) {
+      this.#sendQueryUpdate([splitAddress(clientAddress)], queryHash, { resourceIds: [], deniedNodes: [query.nodeId] });
       return;
     }
     const { row, isNewSub } = this.#subscriptions.registerQuery(query, clientAddress);
@@ -1579,22 +1591,9 @@ export class Resources {
       this.#ctn<ResourcesHost>().resourcesResults.onQueryBroadcastResult(queryHash, new Date().toISOString()));
   }
 
-  /** Every live query, by `queryHash`, with its subscribers. */
-  #liveQueries(): Map<string, { query: QueryDescriptor; rows: QuerySubscriberRow[] }> {
-    const groups = new Map<string, { query: QueryDescriptor; rows: QuerySubscriberRow[] }>();
-    for (const row of this.#subscriptions.allQueries()) {
-      let group = groups.get(row.queryHash);
-      if (!group) {
-        group = { query: parse(row.query) as QueryDescriptor, rows: [] };
-        groups.set(row.queryHash, group);
-      }
-      group.rows.push(row);
-    }
-    return groups;
-  }
-
   /**
-   * After a commit, rerun each live query the commit touched, and no other.
+   * After a commit, rerun each live query the commit touched, and no other. Only the queries at a
+   * written row's node or above it can hold the resource, so only their rows are read.
    *
    * A written resource touches a query when its new snapshot matches the query's clause, or the
    * snapshot it replaced did: it entered the result, left it, or sits in it with a later write,
@@ -1614,20 +1613,39 @@ export class Resources {
       written.set(snapshot.meta.typeName, list);
     }
     const moment = mutations.values().next().value?.meta.validFrom;
-    for (const [queryHash, { query, rows }] of this.#liveQueries()) {
-      const resources = written.get(query.typeName);
-      if (!resources) continue;
-      const touched = this.#touches(query, resources);
-      // One line per live query a commit tests, which counts what a write costs the plane.
-      debug('nebula.Resources.query').debug('query tested', { instanceName: this.#lmz().instanceName, queryHash, moment, touched });
-      if (touched) this.#broadcastQueries(query, rows);
+    const log = debug('nebula.Resources.query');
+    for (const [typeName, resources] of written) {
+      // A query can hold a resource only at a node at or above where one of its rows sits, the row
+      // the commit wrote or the one it replaced, which a move puts at two nodes.
+      const nodes = new Set<string>();
+      for (const { resourceId, moment: at } of resources) {
+        for (const { nodeId } of this.#ctx.storage.sql.exec<{ nodeId: string }>(
+          'SELECT nodeId FROM Snapshots WHERE resourceId = ? AND (validFrom = ? OR validTo = ?)', resourceId, at, at,
+        )) {
+          for (const node of this.#orgTree.nodesAtOrAbove(nodeId) ?? [nodeId]) nodes.add(node);
+        }
+      }
+      const { rows, rowsRead } = this.#subscriptions.queriesAt(typeName, [...nodes]);
+      log.debug('queries selected', { instanceName: this.#lmz().instanceName, typeName, moment, rowsRead });
+      const groups = new Map<string, { query: QueryDescriptor; rows: QuerySubscriberRow[] }>();
+      for (const row of rows) {
+        let group = groups.get(row.queryHash);
+        if (!group) groups.set(row.queryHash, group = { query: parse(row.query) as QueryDescriptor, rows: [] });
+        group.rows.push(row);
+      }
+      for (const [queryHash, { query, rows: targets }] of groups) {
+        const touched = this.#touches(query, resources);
+        // One line per live query a commit tests, which counts what a write costs the plane.
+        log.debug('query tested', { instanceName: this.#lmz().instanceName, queryHash, moment, touched });
+        if (touched) this.#broadcastQueries(query, targets);
+      }
     }
   }
 
   /**
-   * Whether any of `resources`, each written at `moment`, matches `query` under its node now or
-   * did before. Each row is tested on its own node, so a resource that moved into the query's
-   * subtree touches it by its new row, and one that moved out by the row it replaced.
+   * Whether any of `resources`, each written at `moment`, matches `query` now or did before. The
+   * commit asks this only of a query at or above a node one of those rows sits at, and a move keeps
+   * the value, so the filter alone decides.
    */
   #touches(query: QueryDescriptor, resources: Array<{ resourceId: string; moment: string }>): boolean {
     let clause: CompiledWhere;
@@ -1640,12 +1658,12 @@ export class Resources {
       debug('nebula.Resources.query').warn('a live query no longer compiles', { typeName: query.typeName, error: err });
       return true;
     }
-    const subtree = this.#subtree(query.nodeId);
-    const conditions = clause.sql ? ` AND ${clause.sql}` : '';
+    // No conditions: every write of the type under the node changes the result or its order.
+    if (!clause.sql) return true;
     for (const { resourceId, moment } of resources) {
       const hit = this.#ctx.storage.sql.exec(
-        `SELECT 1 FROM Snapshots WHERE resourceId = ? AND (validFrom = ? OR validTo = ?) AND ${IN_SUBTREE}${conditions} LIMIT 1`,
-        resourceId, moment, moment, subtree, ...clause.params,
+        `SELECT 1 FROM Snapshots WHERE resourceId = ? AND (validFrom = ? OR validTo = ?) AND ${clause.sql} LIMIT 1`,
+        resourceId, moment, moment, ...clause.params,
       ).toArray();
       if (hit.length > 0) return true;
     }
