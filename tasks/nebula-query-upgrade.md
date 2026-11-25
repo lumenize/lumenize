@@ -1003,6 +1003,12 @@ Each phase is one commit or a few, in this order, on the one branch. Each ends w
 - Lengthen the reconnect delay with jitter, or drop the jitter: `mesh-client.test.ts`'s two-Client test reds.
 - Catch up on every reconnect: `resubscribe-when-lost` limb 3 and `push-survives-token-lapse` limb 3 red.
 
+### Phase 6
+
+**What changed from the phase as written:** Phase 1 built the roster's handle, and its `/live` criterion waited for `query-holds-its-result`, which Phase 4 wrote. Limb 6 there now has Jennifer's page hold the roster of the list of every Chat, through `client.subscribeQuerySubscribers`, and see Austen join it when he opens the list and leave when he lets it go.
+
+**Mutations run:** send no roster on a subscribe, and limb 6 times out waiting for Austen to join; send none on a leave, and it times out waiting for him to go.
+
 ## Non-goals
 
 - **Anything on an edge change,** which the temporal org tree builds (D19).

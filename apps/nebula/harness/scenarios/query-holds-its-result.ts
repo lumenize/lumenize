@@ -19,6 +19,8 @@
  *     asks again from the tree.*
  *  5. **A commit past 256 KiB lands, and both lists match a second tab's.** *Reds if a message past
  *     the bound loses what its lists need to read again.*
+ *  6. **A list's roster, held on its handle, gains Austen when he opens the list and loses him when
+ *     he leaves it.** *Reds if a subscribe or a leave sends the roster no change.*
  *
  * `needsContainer = false`: the chat's types arrive with the Galaxy. The in-lane twins are in
  * `apps/nebula/test/test-apps/baseline/query-holds-its-result.test.ts`.
@@ -178,6 +180,20 @@ export async function run(stack: DevStack): Promise<void> {
     const stripped = debugLines(stack.logs()).some((l) => sentToPage(l) && l.data.stripped === true);
     assert.ok(stripped, 'the commit past 256 KiB must have reached the page as moments alone');
     console.error('  ✓ limb 5 — the commit past 256 KiB landed, and both lists match a second tab\'s');
+
+    // ── LIMB 6: a list's roster gains a person who opens it and loses them when they leave ───────
+    const roster = page.client.subscribeQuerySubscribers(all);
+    closers.push(() => roster[Symbol.dispose]());
+    await roster.ready;
+    const onRoster = () => roster.subscribers.map((entry) => entry.sub);
+    assert.ok(onRoster().includes(jennifer.sub), 'the roster must hold Jennifer, whose page reads the list');
+    assert.ok(!onRoster().includes(cast.austenSub), 'Austen must not be on the roster before he opens the list');
+    const austenAll = austen.client.resources.subscribeQuery(all);
+    await austenAll.ready;
+    await until(10_000, () => onRoster().includes(cast.austenSub), 'the roster to gain Austen');
+    austenAll[Symbol.dispose]();
+    await until(10_000, () => !onRoster().includes(cast.austenSub), 'the roster to lose Austen');
+    console.error('  ✓ limb 6 — the roster gained Austen when he opened the list, and lost him when he left it');
   } finally {
     for (const close of closers.reverse()) { try { close(); } catch { /* already closed */ } }
   }
