@@ -480,11 +480,9 @@ describe('a query read in pages', { timeout: 120000 }, () => {
       return { client: client as NebulaClient, universe, query, b, cursor: first.cursor!, forged, dispose: () => client[Symbol.dispose]() };
     }
 
-    // MUTATION: drop the shape check, the subtree check, or the latest-moment check, and its case
-    // answers a page.
+    // MUTATION: drop the shape check or the latest-moment check, and its case answers a page.
     it.each([
       ['one this host did not make', () => 'not a cursor', 'is not one this host made'],
-      ['one naming a node outside the query\'s subtree', (f: Awaited<ReturnType<typeof underA>>) => f.forged((s) => { s.at.keys[0] = f.b; }), 'names a node outside the query\'s subtree'],
       ['one naming a moment after the host\'s latest', (f: Awaited<ReturnType<typeof underA>>) => f.forged((s) => { s.moment = '2999-01-01T00:00:00.000Z'; }), 'names a moment after this host\'s latest'],
     ])('is refused when it is %s', async (_what, make, expected) => {
       const f = await underA();
@@ -493,6 +491,28 @@ describe('a query read in pages', { timeout: 120000 }, () => {
       expect(refused).toContain('Read the query again from its start');
       // The cursor the host made still reads the next page.
       expect((await pageOf(f.client, f.universe, f.query, f.cursor)).snapshots).toHaveLength(1);
+    });
+
+    // The first page ends at `c1`, which then moves out from under `p`: the read goes on from its
+    // place, through the subtree as it now stands.
+    // MUTATION: refuse a cursor whose node is no longer under the query's node, and the second page
+    // is refused.
+    it('goes on when the node where the last page ended has moved out of the query\'s subtree', async () => {
+      const universe = uniqueScope('q');
+      using client = await pageClient(await loginAt(universe));
+      const [p, c1, c2] = sortedIds(3);
+      await client.orgTree.createNode(p, ROOT_NODE_ID, 'p', 'P');
+      await client.orgTree.createNode(c1, p, 'c1', 'C1');
+      await client.orgTree.createNode(c2, p, 'c2', 'C2');
+      const atC1 = [await deal(client, c1, big(SEVEN_TENTHS, 'c1a')), await deal(client, c1, big(SEVEN_TENTHS, 'c1b'))];
+      const atC2 = [await deal(client, c2, big(SEVEN_TENTHS, 'c2a')), await deal(client, c2, big(SEVEN_TENTHS, 'c2b'))];
+      const query: QueryDescriptor = { typeName: 'Deal', nodeId: p, filter: {} };
+      const first = await pageOf(client, universe, query);
+      expect([first.snapshots.map((s) => s.resourceId).sort(), JSON.parse(first.cursor!).at.keys]).toEqual([[...atC1].sort(), [c1]]);
+      await client.orgTree.addEdge(ROOT_NODE_ID, c1);
+      await client.orgTree.removeEdge(p, c1);
+      const second = await pageOf(client, universe, query, first.cursor);
+      expect([second.snapshots.map((s) => s.resourceId).sort(), second.cursor]).toEqual([[...atC2].sort(), undefined]);
     });
   });
 });

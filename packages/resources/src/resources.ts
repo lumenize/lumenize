@@ -1555,7 +1555,7 @@ export class Resources {
     const subtree = this.#orgTree.nodesAtOrBelow(query.nodeId) ?? [query.nodeId];
     const inSubtree = new Set(subtree);
     const latest = this.#snapshots.latestMoment();
-    const from = cursorText == null ? undefined : this.#parseCursor(cursorText, plan, inSubtree, latest);
+    const from = cursorText == null ? undefined : this.#parseCursor(cursorText, plan, latest);
     // A host nothing has written holds no rows, so the end of time reads them all as they are.
     const moment = from?.moment ?? latest ?? END_OF_TIME;
     const filter = compileWhere(fields, query.typeName, query.filter);
@@ -1663,10 +1663,12 @@ export class Resources {
 
   /**
    * A cursor this host made for this read, or a refusal naming why it cannot be continued: it is
-   * not one the host made; the read's index changed; it names a moment after the host's latest,
-   * or one before a wipe; or it names a node outside the query's subtree.
+   * not one the host made; the read's index changed; or it names a moment after the host's latest,
+   * or one before a wipe. Its node is only where the read goes on from: every page reads the
+   * query's subtree as it stands, so a node that has since left it changes nothing the read can
+   * reach.
    */
-  #parseCursor(text: unknown, plan: ReadPlan, inSubtree: Set<string>, latest: string | undefined): CursorState {
+  #parseCursor(text: unknown, plan: ReadPlan, latest: string | undefined): CursorState {
     const refuse = (why: string): never => { throw new Error(`${why}. Read the query again from its start`); };
     let state: Partial<CursorState> | undefined;
     try { state = typeof text === 'string' ? JSON.parse(text) : undefined; } catch { state = undefined; }
@@ -1684,7 +1686,6 @@ export class Resources {
     if (latest === undefined || cursor.moment > latest) refuse('This query\'s cursor names a moment after this host\'s latest');
     const oldest = this.#snapshots.oldestMoment();
     if (oldest === undefined || cursor.moment < oldest) refuse('This host\'s data was reset while the query was read');
-    if (plan.byNode && !inSubtree.has(cursor.at.keys[0] as string)) refuse('This query\'s cursor names a node outside the query\'s subtree');
     return cursor;
   }
 
