@@ -39,7 +39,7 @@ import {
 import type { ConflictResolverVerdict } from './frontend/text-merge';
 import type { QueueSubmission } from './frontend/debounce';
 import type { OperationDescriptor as WireOp, TransactionResult, Snapshot } from './snapshots';
-import type { PushMessage, QueryDescriptor, QueryPage, QueryReadResult, SubscriberEntry, SubscriberRosterPayload } from './query-hash';
+import type { CatchUpPage, CatchUpRequest, PushMessage, QueryDescriptor, QueryPage, QueryReadResult, SubscriberEntry, SubscriberRosterPayload } from './query-hash';
 import { canonicalQueryHash, LARGE_QUERY_BYTES } from './query-hash';
 import { applyMergePatch, postprocess, preprocess, stringify } from '@lumenize/structured-clone';
 import type { JsonValue, MergePatch } from '@lumenize/structured-clone';
@@ -238,6 +238,11 @@ export interface ReadOptions {
 const CHECKING_RETRY_LIMIT = 4;
 const CHECKING_RETRY_DELAY_MS = 400;
 
+/** The longest a tab waits, at random, before work a cause every tab shares set off: a catch-up
+ *  after a message with moments alone, the subscribe-again after a reconnect that lost them, and
+ *  a stale notice handed to the page. A host that restarts is then not asked by every tab at once. */
+const SHARED_CAUSE_SPREAD_MS = 2_000;
+
 type SubscribeKey = string; // `${resourceType}:${resourceId}`
 
 /** A resource subscribe still awaiting its answer, which a reconnect sends again. */
@@ -335,6 +340,8 @@ export interface ClientResourcesOptions {
   /** Where the reload guard records the reload it last asked for: the Client's own
    *  `sessionStorage` option, else the page's. */
   sessionStorage?: Storage;
+  /** The Client's random source, which spreads work a shared cause sets off; `Math.random` by default. */
+  random?: () => number;
 }
 
 /** The `sessionStorage` key the ontology reload guard writes (`ReloadGuard`). */
@@ -384,6 +391,8 @@ export class ClientResources {
   /** Set by `onSubscriptionRequired` on this connection, so the reconnect handler that runs just
    *  after it does not send the same subscribes again. Cleared whenever the state leaves `connected`. */
   #restoredOnThisConnection = false;
+  /** How many times the Client has connected, its first connection included. */
+  #connections = 0;
   /** The org tree's subscribe went out and its first snapshot has not arrived. */
   #treeSnapshotAwaited = false;
 
@@ -443,8 +452,13 @@ export class ClientResources {
   #onHoldChange: ((typeName: string, resourceId: string, held: boolean) => void) | null = null;
   /** Messages not yet applied, in the order they arrived. */
   #messages: PushMessage[] = [];
-  /** First reads under way; while any runs, the tab applies no message (it holds them). */
+  /** First reads, catch-ups and waits before them under way; while any runs, the tab applies no
+   *  message (it holds them). */
   #readsUnderWay = 0;
+  /** The catch-up under way: the queries it brings forward, and whether its first request has
+   *  gone. A newer one replaces it, and the older one's pages are dropped. */
+  #catchUpRun: { entries: Set<QueryEntry>; started: boolean } | undefined;
+  readonly #random: () => number;
   #draining = false;
   /** The org tree this tab last received, which says whether a denied query may be asked again. */
   #tree: OrgTreeState | undefined;
@@ -477,6 +491,7 @@ export class ClientResources {
     this.#subscribeTimeoutMs = options.subscribeTimeoutMs;
     this.#onShouldRefreshUI = options.onShouldRefreshUI;
     this.#sessionStorage = options.sessionStorage ?? pageSessionStorage();
+    this.#random = options.random ?? Math.random;
     // The engine over the store adapter and the mesh submit. Store effects delegate to
     // `#storeAdapter`, read fresh each call so `bindStore` can swap it. The engine's structural
     // `Snapshot` ({ value, meta.validFrom }) is satisfied at runtime by the real wire snapshots it
@@ -521,6 +536,7 @@ export class ClientResources {
     if (state === 'connected') {
       if (this.#connectedBefore) queueMicrotask(() => this.#afterReconnect());
       this.#connectedBefore = true;
+      this.#connections++;
     }
     // Gate the engine's submission queue: not-'connected' suspends flush + timers (a blip never
     // rolls back); 'connected' replays held and in-flight work.
@@ -537,7 +553,10 @@ export class ClientResources {
   onSubscriptionRequired(): void {
     this.#restoredOnThisConnection = true;
     this.#scopeAdminChanged = false;
-    this.#restoreSubscriptions();
+    // Every tab a host dropped hears this on its reconnect at once, so each waits a random while
+    // first. A first connection has nothing to send again, and a read it starts must not restart.
+    if (this.#connections > 1) this.#afterSpread(() => this.#restoreSubscriptions(), true);
+    else this.#restoreSubscriptions();
   }
 
   /**
@@ -782,8 +801,9 @@ export class ClientResources {
 
   /**
    * The resource, query and roster subscribes, each pinning the page's version: on `all`, every
-   * one, which reads every query again from the start; on `pending`, only the rosters still
-   * awaiting their first answer. Without a version nothing can have subscribed.
+   * one, which catches every query up from its moment and reads one mid-read from the start; on
+   * `pending`, only the rosters still awaiting their first answer. Without a version nothing can
+   * have subscribed.
    */
   #resendVersioned(which: 'all' | 'pending'): void {
     const version = this.#ontologyVersion;
@@ -798,12 +818,16 @@ export class ClientResources {
           log.warn('a resource subscribe sent again was refused', { resourceType: entry.resourceType, resourceId: entry.resourceId, error });
         });
       }
-      // Every live query reads again from the start, so a changed admin verdict is derived again
-      // server-side, and a query denied before asks only if the tree says it now reads its node.
+      // A query mid-read starts its read over. Every other live query catches up from its moment,
+      // all in one request, which writes each row again where the host lost it or the caller's
+      // admin verdict changed. A query denied before asks only if the tree says it now reads its node.
+      const behind: QueryEntry[] = [];
       for (const entry of this.#queryEntries.values()) {
         if (entry.deniedNodes.length > 0) continue;
-        this.#firstRead(entry);
+        if (entry.read || entry.moment === undefined) this.#firstRead(entry);
+        else behind.push(entry);
       }
+      if (behind.length > 0) this.#catchUp(behind, false);
       this.#askAgain();
     }
     // The standalone subscriber-list watchers; the roster re-arrives via handleQuerySubscribersUpdate.
@@ -1418,6 +1442,10 @@ export class ClientResources {
     const snapshots: Array<[string, string, Snapshot]> = [];
     const denials: Array<[QueryEntry, string[]]> = [];
     const readAgain = new Set<QueryEntry>();
+    // A push this tab missed catches up at once; moments alone, which every tab of the query got,
+    // catch up after a random wait.
+    const missed = new Set<QueryEntry>();
+    const momentsOnly = new Set<QueryEntry>();
     const latest = new Map<string, Snapshot>(this.#held);
     for (const [queryHash, push] of Object.entries(message.pushes)) {
       const entry = this.#queryEntries.get(queryHash);
@@ -1425,7 +1453,8 @@ export class ClientResources {
       if ('deniedNodes' in push) { denials.push([entry, push.deniedNodes]); continue; }
       if (entry.moment === undefined) { readAgain.add(entry); continue; }
       if (message.moment <= entry.moment) continue;
-      if (push.previousMoment > entry.moment || !('patch' in push)) { readAgain.add(entry); continue; }
+      if (push.previousMoment > entry.moment) { missed.add(entry); continue; }
+      if (!('patch' in push)) { momentsOnly.add(entry); continue; }
       const ids = new Set(entry.resourceIds);
       for (const [resourceId, change] of Object.entries(push.patch)) {
         if (change === null) { ids.delete(resourceId); continue; }
@@ -1454,6 +1483,124 @@ export class ClientResources {
       }
     }
     for (const entry of readAgain) if (this.#queryEntries.get(entry.queryHash) === entry) this.#firstRead(entry);
+    const behind = [...missed, ...momentsOnly].filter((entry) => this.#queryEntries.get(entry.queryHash) === entry);
+    if (behind.length > 0) this.#catchUp(behind, missed.size === 0);
+  }
+
+  /** Run `work` after a random wait up to {@link SHARED_CAUSE_SPREAD_MS}, holding every message
+   *  meanwhile when `hold`. */
+  #afterSpread(work: () => void, hold: boolean): void {
+    const wait = this.#random() * SHARED_CAUSE_SPREAD_MS;
+    if (wait <= 0) { work(); return; }
+    if (hold) this.#readsUnderWay++;
+    setTimeout(() => {
+      try {
+        work();
+      } finally {
+        if (hold) {
+          this.#readsUnderWay--;
+          void this.#drain();
+        }
+      }
+    }, wait);
+  }
+
+  /**
+   * Bring `entries` forward from the moments they hold, a page at a time, each page applied as
+   * one step, holding every message until the last. One request names them all, and a page that
+   * carries `hasMore` is followed by another from the moment it reached. Entries named while a run
+   * waits to start join it; a run already asking is replaced by one that also carries its
+   * entries. `spread` waits a random while first, for a cause every tab shares. A run that fails
+   * while connected reads its queries again from the start.
+   */
+  #catchUp(entries: Iterable<QueryEntry>, spread: boolean): void {
+    const current = this.#catchUpRun;
+    if (current && !current.started) {
+      for (const entry of entries) current.entries.add(entry);
+      return;
+    }
+    const run = { entries: new Set<QueryEntry>([...(current?.entries ?? []), ...entries]), started: false };
+    this.#catchUpRun = run;
+    this.#readsUnderWay++;
+    void (async () => {
+      try {
+        const wait = spread ? this.#random() * SHARED_CAUSE_SPREAD_MS : 0;
+        if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
+        if (this.#catchUpRun !== run) return;
+        run.started = true;
+        const version = this.requireOntologyVersion('catchUp');
+        for (let followUp = false; ; followUp = true) {
+          const asked = [...run.entries].filter((entry) =>
+            this.#queryEntries.get(entry.queryHash) === entry && !entry.read && entry.deniedNodes.length === 0 && entry.moment !== undefined);
+          if (asked.length === 0) break;
+          log.debug('catch up', { queries: asked.map((entry) => entry.queryHash), followUp });
+          const requests: CatchUpRequest[] = asked.map((entry) => ({ query: entry.query, moment: entry.moment }));
+          const outcome = await this.#versioned(() => this.#hostCallAsync<CatchUpPage>(
+            this.#client.ctn<ResourcesHostNode>().resources.catchUp(version, requests, followUp), this.#subscribeTimeoutMs));
+          if (this.#catchUpRun !== run) return;
+          if ('stale' in outcome) throw outcome.stale;
+          const settled = await this.#applyCatchUp(outcome.value, asked);
+          if (this.#catchUpRun !== run) return;
+          for (const entry of settled) run.entries.delete(entry);
+          if (!outcome.value.hasMore) break;
+        }
+        this.#catchUpRun = undefined;
+      } catch (error) {
+        if (this.#catchUpRun !== run) return;
+        this.#catchUpRun = undefined;
+        // A disconnect ends the wait for a page; the reconnect catches up again.
+        if (this.#client.connectionState !== 'connected') return;
+        log.warn('a catch-up was refused, so its queries read again', { error });
+        for (const entry of run.entries) if (this.#queryEntries.get(entry.queryHash) === entry && !entry.read) this.#firstRead(entry);
+      } finally {
+        this.#readsUnderWay--;
+        void this.#drain();
+      }
+    })();
+  }
+
+  /**
+   * Apply one catch-up page as one step, as {@link #applyMessage} applies a message, and answer
+   * the entries it settled otherwise than by a patch: denied, refused, or sent to read again. An
+   * entry denied or reading since the request is left as it is.
+   */
+  async #applyCatchUp(page: CatchUpPage, asked: QueryEntry[]): Promise<Set<QueryEntry>> {
+    const results = new Map<QueryEntry, Set<string>>();
+    const snapshots: Array<[string, string, Snapshot]> = [];
+    const denials: Array<[QueryEntry, string[]]> = [];
+    const readAgain = new Set<QueryEntry>();
+    const settled = new Set<QueryEntry>();
+    const latest = new Map<string, Snapshot>(this.#held);
+    for (const entry of asked) {
+      const answer = page.queries[entry.queryHash];
+      if (!answer || entry.read || entry.deniedNodes.length > 0) continue;
+      if ('deniedNodes' in answer) { denials.push([entry, answer.deniedNodes]); settled.add(entry); continue; }
+      if ('readWhole' in answer) { readAgain.add(entry); settled.add(entry); continue; }
+      if ('refused' in answer) {
+        log.warn('a query caught up was refused', { queryHash: entry.queryHash, error: answer.refused });
+        settled.add(entry);
+        continue;
+      }
+      if (entry.moment !== undefined && page.moment <= entry.moment) continue;
+      const ids = new Set(entry.resourceIds);
+      for (const [resourceId, change] of Object.entries(answer.patch)) {
+        if (change === null) { ids.delete(resourceId); continue; }
+        const now = await this.#resolveChange(entry.query.typeName, resourceId, change, answer.previousValidFrom?.[resourceId], page.moment, latest);
+        if (now === 'read again') { readAgain.add(entry); settled.add(entry); break; }
+        if (now === null) { ids.delete(resourceId); continue; }
+        ids.add(resourceId);
+        if (now !== 'have') { latest.set(resourceId, now); snapshots.push([entry.query.typeName, resourceId, now]); }
+      }
+      if (!readAgain.has(entry)) results.set(entry, ids);
+    }
+    for (const [typeName, resourceId, snapshot] of snapshots) this.#hold(typeName, resourceId, snapshot);
+    for (const [entry, ids] of results) {
+      entry.moment = page.moment;
+      this.#setResult(entry, ids);
+    }
+    for (const [entry, deniedNodes] of denials) this.#deny(entry, deniedNodes);
+    for (const entry of readAgain) if (this.#queryEntries.get(entry.queryHash) === entry) this.#firstRead(entry);
+    return settled;
   }
 
   /**
@@ -1476,6 +1623,7 @@ export class ClientResources {
       return { value: postprocess(value as never), meta };
     }
     try {
+      log.debug('read whole', { typeName, resourceId });
       return await this.#readResource(typeName, resourceId);
     } catch (error) {
       log.warn('a resource read for a patch was refused, so its query reads again', { typeName, resourceId, error });
@@ -1696,7 +1844,10 @@ export class ClientResources {
     if (result instanceof Error) {
       // The stale notice after an install or a wipe (`''`/`''`) goes to the one stale handler, and
       // nothing is sent again: the page refreshes onto the new version, or reads again.
-      if (isOntologyStaleError(result)) this.#onPushStale('resource:notice', result, false, () => false, () => {});
+      if (isOntologyStaleError(result)) {
+        // Every tab of the host hears the notice at once, so each waits a random while first.
+        this.#afterSpread(() => this.#onPushStale('resource:notice', result, false, () => false, () => {}), false);
+      }
       return;
     }
     if (isResourceDenied(result)) {

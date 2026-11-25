@@ -63,6 +63,15 @@ async function plan(name: string, query: string, ...params: unknown[]): Promise<
   return inHost(name, (sql) => sql.exec(`EXPLAIN QUERY PLAN ${query}`, ...params).toArray().map((row) => String(row.detail)).join(' | '));
 }
 
+/**
+ * The plan of a compiled filter read through `index`, named as the plane's page read names it.
+ * Unnamed, SQLite takes `idx_Snapshots_written` for the filter's `typeName = ?`, and the plane never
+ * leaves that choice to it.
+ */
+async function planThrough(name: string, index: string, where: string, params: unknown[]): Promise<string> {
+  return plan(name, `SELECT resourceId FROM Snapshots INDEXED BY "${index}" WHERE ${where}`, ...params);
+}
+
 async function queryIndexes(name: string): Promise<string[]> {
   return inHost(name, (sql) =>
     sql.exec(`SELECT name FROM sqlite_master WHERE type = 'index' AND substr(name, 1, ?) = ?`, QUERY_INDEX_PREFIX.length, QUERY_INDEX_PREFIX)
@@ -164,7 +173,7 @@ describe('an index compiled from the same ontology serves the query', () => {
     expect(await queryIndexes(host)).toEqual([index.name]);
     // SEARCH is a lookup by the index's key; SCAN would be a walk of every row in it.
     const served = `SEARCH Snapshots USING INDEX ${index.name}`;
-    expect(await plan(host, query, ...params)).toContain(served);
+    expect(await planThrough(host, index.name, where, params)).toContain(served);
     // A second create is a no-op, and the query still answers as it did with no index.
     await inHost(host, (sql) => { sql.exec(index.createSql); });
     expect(await select(host, { stage: 'open', amount: { $gt: 1000 } })).toEqual(['acme']);
@@ -172,10 +181,10 @@ describe('an index compiled from the same ontology serves the query', () => {
     // The leading field alone is looked up. The second field alone is not: SQLite may still walk
     // the index, since it holds only current Deals, but it cannot look a key up in it.
     const leading = compileQuery(fields(), 'Deal', { stage: 'lead' }, [spec]);
-    expect(await plan(host, `SELECT resourceId FROM Snapshots WHERE ${leading.where}`, ...leading.params)).toContain(served);
+    expect(await planThrough(host, index.name, leading.where, leading.params)).toContain(served);
     const second = compileQuery(fields(), 'Deal', { amount: 1000 }, [spec], { allowScan: true });
     expect(second.scans).toBe(true);
-    expect(await plan(host, `SELECT resourceId FROM Snapshots WHERE ${second.where}`, ...second.params)).not.toContain('SEARCH');
+    expect(await planThrough(host, index.name, second.where, second.params)).not.toContain('SEARCH');
     // Which is why the compiler refuses that filter with this index alone, unless the scan is allowed.
     expect(() => compileQuery(fields(), 'Deal', { amount: 1000 }, [spec])).toThrow('This filter would read every current Deal');
 
@@ -195,7 +204,7 @@ describe('an index compiled from the same ontology serves the query', () => {
       const index = compileIndex(fields(), { type: 'Deal', fields: [path] });
       await inHost(host, (sql) => { sql.exec(index.createSql); });
       const { where, params } = compileQuery(fields(), 'Deal', filter, [{ type: 'Deal', fields: [path] }]);
-      expect(await plan(host, `SELECT resourceId FROM Snapshots WHERE ${where}`, ...params), path).toContain(`SEARCH Snapshots USING INDEX ${index.name}`);
+      expect(await planThrough(host, index.name, where, params), path).toContain(`SEARCH Snapshots USING INDEX ${index.name}`);
       await inHost(host, (sql) => { sql.exec(index.dropSql); });
     }
   });
@@ -224,9 +233,9 @@ describe('every filter compileQuery accepts is looked up in an index', () => {
     ['equality beside $nor and $contains', { owner: 'p2', $nor: [{ stage: 'lead' }], title: { $contains: 'tech' } }, ['initech']],
     ['equality inside $and', { $and: [{ owner: 'p1' }, { $or: [{ won: true }, { amount: { $gt: 1200 } }] }] }, ['acme', 'upsell']],
   ])('%s', async (_name, filter, expected) => {
-    const { where, params, scans } = compileQuery(fields(), 'Deal', filter, specs);
+    const { where, params, scans, index } = compileQuery(fields(), 'Deal', filter, specs);
     expect(scans).toBe(false);
-    expect(await plan(host, `SELECT resourceId FROM Snapshots WHERE ${where}`, ...params)).toContain('SEARCH Snapshots USING INDEX idx_Snapshots_q_Deal:');
+    expect(await planThrough(host, compileIndex(fields(), index!).name, where, params)).toContain('SEARCH Snapshots USING INDEX idx_Snapshots_q_Deal:');
     expect(await select(host, filter)).toEqual(expected);
   });
 });

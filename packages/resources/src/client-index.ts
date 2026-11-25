@@ -53,8 +53,8 @@ export type {
 } from './org-ops';
 
 // A query, and what a one-time read of one answers (`client.resources.query`).
-export type { QueryDescriptor, QueryPage, QueryReadResult } from './query-hash';
-export { LARGE_QUERY_BYTES } from './query-hash';
+export type { CatchUpPage, CatchUpRequest, QueryDescriptor, QueryPage, QueryReadResult } from './query-hash';
+export { canonicalQueryHash, LARGE_QUERY_BYTES } from './query-hash';
 
 // Ontology config types — the shape contract for a test lane's Star install initiators.
 export type { OntologyVersionConfig, OntologyVersionRow } from './ontology-version';

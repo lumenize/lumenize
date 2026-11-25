@@ -944,6 +944,65 @@ Each phase is one commit or a few, in this order, on the one branch. Each ends w
 - Send no query entries past 256 KiB: limb 5 reds.
 - List Studio's thread as the ids came, or in reverse: `studio-chat-reload`'s order limb reds.
 
+### Phase 5
+
+**For Larry:**
+
+- **The `followUp` flag on `catchUp` guards nothing a test can see.** It tells the plane to write no row on a request after a page that carried `hasMore`. Without it, a follow-up finds the rows the first request wrote and writes nothing; it would write only a row reaped between the pages, which a tab still catching up needs. The mutation that ignores it survived. Recommendation: drop the flag, so every request writes a query's row where it is absent or its claims differ.
+- **Phase 4's question about the row's moment stands, and Phase 5 found no reader either.** A catch-up writes the column through `registerQuery` and reads nothing from it.
+- **A list opened on a host nothing had written holds the moment `''`, and its next catch-up reads it whole.** `''` is earlier than any oldest moment, which DI16's rule answers `readWhole`. A host could answer it from its first write instead, since the list was empty; the build follows the rule, which costs a read of what is usually a short list. `resubscribe-when-lost` limb 1b met it, on a Galaxy with no write before Studio opened, and now posts one first.
+
+**What changed from the phase as written:**
+
+- **The wire:** `resources.catchUp(version, [{ query, moment }], followUp?)` answers `{ moment, queries: { [queryHash]: entry }, hasMore? }`. Each entry is a patch in a push's form, `{ deniedNodes }`, `{ readWhole: true }` or `{ refused }`, so `readWhole` is a kind of entry rather than a list beside them.
+- **A Client's first connection waits no spread.** The host reports a first connection as one to subscribe again, and spreading it restarted a read begun during the wait. Only a reconnect waits.
+- **A catch-up that fails while connected reads its queries from the start,** and one a disconnect interrupts is sent again by the reconnect.
+- **A catch-up's page counts every row it reads of the named types,** written for a matching query or not, so a page can stop short with nothing to send.
+- **The client logs `catch up` and `read whole`, and the plane `catch-up answered`,** which the lane tests and the scenarios count.
+- **`canonicalQueryHash` is exported from `@lumenize/resources/client`,** which a page and the Node harness can load without `cloudflare:` modules.
+
+**Criteria met differently than written:**
+
+- **The counting tests stub the random source to 0, not its largest value.** A spread catch-up then goes at once, so it has happened before the count, which checks more than waiting past the bound.
+- **The own write and another's after it are caught up from the server copy, with no whole read.** The tab's own write never moves the server copy, as Phase 4's note on the own-write criterion says, so the patch finds its base.
+- **"Back inside the grace period sends nothing" is checked in `/live`.** `resubscribe-when-lost` limb 3 now counts no catch-up for a reconnect held 2 s; the lane's 100 ms grace period leaves no room to come back inside it.
+- **"Two rows more than the baseline" is measured against a commit with `idx_Snapshots_written` dropped.** The index costs one row per row a commit writes and none per row it closes, and a commit touching one live query writes two more than one did before this task.
+- **The wipe is `deleteAll()` and an abort** on the Star's storage, the shape a Star deleted and claimed again under its name leaves.
+
+**Retro notes:**
+
+- **A test file that founds more than 20 apps under one owner fails at `claim-star` with `parent_not_found`**, from the first test past the twentieth, and only when the whole file runs. `MAX_GALAXIES_PER_OWNER` refuses the galaxy quietly. Each Star in the file now gets its own admin, and a reference memory records it.
+- **A moment that crosses 2 MB only on its last row cannot be split,** so the split-moment mutation survived three rows of 900 kB; four, past 2 MB before the last, reds it.
+- **A mutation of the reaper's `DELETE` never ran,** since the `SELECT` above it returns early when it finds no row. The mutation goes on both.
+- **`resubscribe-when-lost` limb 4 is a flake:** it failed once on "the tab never came back", with no sleep reported, and passed twice from the same file.
+
+**Close-out notes:** Phase 4's tests that expected a read from the start now expect a catch-up, and `mesh.md` § *Nebula reaches its resources the way an app does* lists `catchUp`.
+
+**What `idx_Snapshots_written` changed beyond the catch-up:** SQLite takes it for any statement that holds `typeName` to a value and names no index, and it holds every version. The plan tests in `query-sqlite.test.ts` asked SQLite for a compiled filter's plan with no index named, and it now chose this one. The plane never leaves that choice to SQLite: the page read and the catch-up each name the index they read through, and no other statement on `Snapshots` holds `typeName`. The tests now name the compiled index as the page read does, and the index's JSDoc warns that a read by type must name its index.
+
+**Suites and scenarios:** `npm run type-check` passes. `packages/resources` holds 11 files and 282 tests, `packages/mesh` 85 files and 1,124 tests with 4 skipped, and `apps/nebula` 143 files and 1,389 tests with 3 skipped and one file skipped, all passing. The scenarios run for this phase, those that reconnect, wipe or hear a stale notice and those the criteria name, all passed: `query-catches-up`, `query-holds-its-result`, `resubscribe-when-lost`, `push-survives-token-lapse`, `session-survives-token-lapse`, `star-serves-current-ontology`, `dev-star-follows-the-build`, `build-reaches-every-studio`, `unwritten-profile-heals`, `scope-hosts-its-clients`, `persona-tabs`, `impersonation-lifecycle`, `impersonation-expiry`, `grant-reveals-denied`, `studio-chat-reload`, `scope-teardown`, `delete-from-its-own-page`, `query-by-filter`, `four-party-chat`, `rounds-as-they-land`, `each-transaction-gets-one-moment`, `gateway-stamps-the-chain` and `broadcast-120-subscribers`. The full sweep is Phase 8's.
+
+**Flakes, each failing once and passing on a run with nothing changed:**
+
+- `query-catches-up` limb 1 once saw no catch-up from the returning page. It now records what each connect is told and fails on it by name, and passed four runs since.
+- `resubscribe-when-lost` limbs 4 and 8, a reconnect held 8 s, each once on "the tab never came back". Both landed after the reconnect jitter; `MeshClient` has no connect watchdog that a held socket could trip, and each passed the next two runs.
+- `profile-subscribe.test.ts`'s back-fill leg counted one report to subscribe again under a full suite's load, and `mesh`'s `operation chaining: non-admin gets AdminAccessError` timed out once. Each passed alone and in the next full run.
+- Runs the host slept under recorded no verdict, which the harness and `pmset -g log` both show: the closing chain now runs under `caffeinate -ims`, since the app's keep-awake lets go while a session waits on a background run.
+
+**Mutations run:**
+
+- Answer every catch-up `readWhole`: the dropped-message test reds, and in `/live` `query-catches-up` limb 2 and `resubscribe-when-lost` limb 1b.
+- Split a moment across pages, or let the first page run on, or stop after the first page: the paging test reds.
+- Skip the `read` check: the revoked-while-away test reds. Read rows before answering a denial: the all-denied test reds.
+- Drop the oldest-moment bound: the earlier-moment test and the wipe test red. Answer while the record is absent: `plane-wipe`'s reset test reds.
+- Skip the cap for a catch-up's row: the cap test reds. Rewrite every row: the zero-rows test reds. Ignore `followUp`: survives, as the first For Larry item says.
+- Send the catch-up after moments alone at once, the subscribe-again at once, or the stale notice at once: each spread test reds.
+- Send a catch-up per query: the two-query test reds. Catch up after a first read: the writes-between-pages test reds.
+- Apply every patch whatever its base: survives, since the server copy is always at the base in this phase's paths.
+- Drop `idx_Snapshots_written`: the plan test reds. Reap rows newer than the send: the catch-up reaper test reds.
+- Lengthen the reconnect delay with jitter, or drop the jitter: `mesh-client.test.ts`'s two-Client test reds.
+- Catch up on every reconnect: `resubscribe-when-lost` limb 3 and `push-survives-token-lapse` limb 3 red.
+
 ## Non-goals
 
 - **Anything on an edge change,** which the temporal org tree builds (D19).

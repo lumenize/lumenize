@@ -134,6 +134,7 @@ export class NebulaClient extends MeshClient<AuthClaims> {
       subscribeTimeoutMs: config.subscribeTimeoutMs,
       onShouldRefreshUI,
       sessionStorage: config.sessionStorage,
+      random: config.random,
     });
   }
 

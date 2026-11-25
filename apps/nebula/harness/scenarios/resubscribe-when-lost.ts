@@ -9,12 +9,15 @@
  * here: measured 2026-10-05, a page so frozen kept answering every push over its socket, so limb 1
  * passed with no 4408 close at all. `Debugger.pause` stops the page's script until it resumes.
  *  1. **Studio, frozen past its host node's 30 s wait, is closed with 4408**, wakes inside the grace
- *     period, re-subscribes, and renders the next message. Mutation: no 4408 close.
+ *     period, re-subscribes, and renders the next message. Mutation: no 4408 close. Its thread comes
+ *     back through a catch-up from the moment it held, with the message posted while it was frozen
+ *     and no read of the thread from the start (1b). Mutation: answer every catch-up `readWhole`.
  *  2. **A token rotation is told `false` and re-subscribes nothing**, counted on the host's
  *     subscribe marker against what each connect was told, and the next write arrives. Mutation:
  *     restore the blanket re-subscribe on reconnect.
  *  3. **A reconnect held 2 s**: the push sent in the gap arrives on the new socket, the tab is told
- *     `false`, and it re-subscribes nothing. Mutation: answer at once instead of waiting.
+ *     `false`, and it re-subscribes nothing and sends no catch-up. Mutation: answer at once instead
+ *     of waiting.
  *  4. **A reconnect held 8 s, past the 5 s grace period**: the tab is told `true`, re-subscribes and
  *     receives the next write, and the reaper's receipt shows the push sent while it was away reaped
  *     its row. Mutation: report `false`.
@@ -46,13 +49,13 @@ import { connectDriver, constructionPairs, readDevVar, scopeUrlOf, waitForHost, 
 import { provisionAndLogin, refreshAccessToken, acceptInviteAndLogin, foundTenantStar } from '../../test/lib/email-login';
 import { sharedApp } from '../lib/shared-app';
 import { testSlug } from '../lib/test-scopes';
-import { clientIdIn, debugLines, LOG_WAIT_MS, settleForAbsence, waitForDebugLines } from '../lib/stdio';
+import { clientIdIn, debugLines, loggedAfter, LOG_WAIT_MS, settleForAbsence, waitForDebugLines } from '../lib/stdio';
 import { bootStudioVite, launchChromium, instrumentedPage, captureArtifacts } from '../lib/browser';
 
 export const needsContainer = false;
 export const bootVars = {
   AUTH_ACCESS_TOKEN_TTL: String(RECOMMENDED_MIN_TTL_SECONDS),
-  DEBUG: 'nebula.Resources.subscribers,nebula.Resources.reap,nebula-auth.Profile.reap',
+  DEBUG: 'nebula.Resources.subscribers,nebula.Resources.reap,nebula.Resources.catchUp,nebula-auth.Profile.reap',
 };
 
 /** A tab that counts the resource pushes it receives and keeps the last one. */
@@ -277,6 +280,8 @@ export async function run(stack: DevStack): Promise<void> {
       const log: SocketLog = { statuses: [], holdMs: 0 };
       const tab = await ownerTab({ WebSocket: socketFor(log) });
       await tab.resources.subscribe('Chat', chatId).snapshot;
+      const list = tab.resources.subscribeQuery({ typeName: 'Chat', nodeId: ROOT_NODE_ID, filter: {}, allowScan: true });
+      await list.ready;
       const id = tab.lmz.instanceName!;
       const pushesBefore = tab.pushes;
       log.holdMs = 2_000;
@@ -286,9 +291,12 @@ export async function run(stack: DevStack): Promise<void> {
       await until(() => tab.connectionState === 'connected', 15_000, 'limb 3: the tab never came back');
       await until(() => tab.pushes > pushesBefore, 10_000, 'limb 3: the push sent in the gap never arrived').catch(() => {});
       const subscribes = await subscribesOf(id, (await barrierTab()).lmz.instanceName!);
-      const ok = tab.pushes > pushesBefore && log.statuses.at(-1) === false && subscribes === 1;
+      // Past the longest a catch-up a reconnect sets off may wait.
+      await new Promise((r) => setTimeout(r, 2_500));
+      const catchUps = debugLines(stack.logs()).filter((l) => l.message === 'catch-up answered' && clientIdIn(l.data) === id).length;
+      const ok = tab.pushes > pushesBefore && log.statuses.at(-1) === false && subscribes === 1 && catchUps === 0;
       limb('limb 3 — a reconnect held 2 s', ok,
-        `push in the gap ${tab.pushes > pushesBefore ? 'arrived' : 'LOST'}; told ${log.statuses.at(-1)}; subscribes ${subscribes} (1 is the first)`);
+        `push in the gap ${tab.pushes > pushesBefore ? 'arrived' : 'LOST'}; told ${log.statuses.at(-1)}; subscribes ${subscribes} (1 is the first); catch-ups ${catchUps}`);
     }
 
     // ── LIMB 4: a reconnect held 8 s, past the 5 s grace period ─────────────────────────────────
@@ -379,6 +387,9 @@ export async function run(stack: DevStack): Promise<void> {
       const writer = await connectDriver(stack, { scope, session, Client: StudioClient });
       disposers.push(() => writer.dispose());
       ours.add(writer.client.lmz.instanceName!);
+      // A message before Studio opens, so each list it opens holds a moment the host can catch it
+      // up from. A list opened on a host nothing has written holds none, and reads again whole.
+      await writer.client.postUserMessage(`before-${Date.now()}`);
       const { viteBaseUrl, scopeUrl, close: closeVite } = await bootStudioVite(stack.baseUrl);
       const browser = await launchChromium();
       try {
@@ -431,6 +442,20 @@ export async function run(stack: DevStack): Promise<void> {
         }
         limb('limb 1 — Studio, frozen past the 30 s wait', rendered,
           rendered ? 'it re-subscribed when it woke and rendered the next message' : 'the next message never rendered');
+        // Its thread came back through a catch-up from the moment it held, with the message posted
+        // while it was frozen, and no read of the thread from the start once it woke.
+        const reap = debugLines(stack.logs()).filter(isReap).at(-1)!;
+        const studio = String(clientIdIn(reap.data));
+        await waitForDebugLines(stack, (all) => all.some((l) => l.message === 'catch-up answered' && clientIdIn(l.data) === studio),
+          'the woken page\'s catch-up').catch(() => {});
+        const since = debugLines(stack.logs()).filter((l) => clientIdIn(l.data) === studio && loggedAfter(l, reap));
+        const caughtUp = since.some((l) => l.message === 'catch-up answered');
+        const readAgain = since.filter((l) => l.message === 'subscribe' && l.data.event === 'subscribe').length;
+        // Visible text only: a hidden transcript can quote the message.
+        const frozenShown = (await page.getByText(first).filter({ visible: true }).count()) > 0;
+        limb('limb 1b — the woken Studio caught its thread up', caughtUp && readAgain === 0 && frozenShown,
+          `catch-up ${caughtUp ? 'answered' : 'NEVER answered'}; reads from the start after the wake ${readAgain}; `
+            + `the message posted while frozen ${frozenShown ? 'shows' : 'is MISSING'}`);
       } finally {
         await browser.close().catch(() => {});
         await closeVite();

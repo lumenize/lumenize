@@ -220,6 +220,13 @@ export interface MeshClientConfig {
   subscribeTimeoutMs?: number;
 
   /**
+   * The random source, a number in [0, 1), `Math.random` by default. It spreads the reconnects and
+   * catch-ups a cause every tab shares sets off, so a host that restarts is not asked by every tab
+   * in one instant. A test stubs it to make a delay exact.
+   */
+  random?: () => number;
+
+  /**
    * Unique client identifier
    *
    * Format: `${sub}.${tabId}` where `sub` is the JWT subject: the Client's id on the node that
@@ -1649,11 +1656,13 @@ export abstract class MeshClient<TClaims extends AuthClaims = AuthClaims> {
       this.#accessToken = null;
     }
 
-    // Calculate delay with exponential backoff
+    // Exponential backoff, shortened by a random factor from 0.5 up to 1 so tabs a host dropped
+    // at once come back spread out. Jitter never lengthens a delay, so a first retry still lands
+    // inside the host's 5 s grace period.
     const delay = Math.min(
       INITIAL_RECONNECT_DELAY_MS * Math.pow(2, this.#reconnectAttempts),
       MAX_RECONNECT_DELAY_MS
-    );
+    ) * (0.5 + 0.5 * (this.#config.random ?? Math.random)());
     this.#reconnectAttempts++;
 
     this.#setConnectionState('reconnecting');

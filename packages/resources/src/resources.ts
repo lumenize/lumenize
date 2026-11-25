@@ -47,7 +47,7 @@ import type { DroppedAddress, QuerySubscriberRow } from './subscriptions';
 import { compileIndex, compileQuery, compileWhere, QUERY_INDEX_PREFIX, resolveField } from './query';
 import type { CompiledQuery, CompiledWhere, Filter } from './query';
 import { canonicalQueryHash, LARGE_QUERY_BYTES, PUSH_BYTES, QUERY_PAGE_BYTES } from './query-hash';
-import type { PushMessage, QueryDescriptor, QueryPage, QueryPush, ResourceDeniedPush, SubscriberEntry } from './query-hash';
+import type { CatchUpEntry, CatchUpPage, CatchUpRequest, PushMessage, QueryDescriptor, QueryPage, QueryPush, ResourceDeniedPush, SubscriberEntry } from './query-hash';
 import { hasDominionOverHost } from './host-dominion';
 import { diff, parse, stringify } from '@lumenize/structured-clone';
 import type { JsonValue, MergePatch } from '@lumenize/structured-clone';
@@ -207,6 +207,16 @@ export interface ResourcesRequests {
    * holds no row. Throws a stale version's `OntologyStaleError` and a refused query's error.
    */
   subscribeQuery(ontologyVersion: string, query: QueryDescriptor): QueryPage;
+  /**
+   * Catch up the caller's queries from the moments it holds, a page at a time: each query's patch
+   * to the page's moment, its node in `deniedNodes` for a caller who no longer reads it, `readWhole`
+   * for a moment the host cannot answer from, or the error a subscribe would throw for it. The
+   * first request writes each query's subscription row where it is absent, or where the caller's
+   * claims differ from the row's, under the checks a subscribe makes; `followUp` marks a request
+   * after a page that carried `hasMore`, which writes none. Throws a stale version's
+   * `OntologyStaleError`.
+   */
+  catchUp(ontologyVersion: string, requests: CatchUpRequest[], followUp?: boolean): CatchUpPage;
   unsubscribeQuery(queryHash: string): void;
   /** Pushes a stale version's `OntologyStaleError` on the roster channel. */
   subscribeQuerySubscribers(ontologyVersion: string, query: QueryDescriptor): void;
@@ -528,6 +538,12 @@ export class Resources {
         this.#subscribeArrived('query', canonicalQueryHash(query), address, stale);
         if (stale) throw stale;
         return this.doSubscribeQuery(query, address);
+      },
+      catchUp: (ontologyVersion, requests, followUp) => {
+        const address = this.#caller();
+        const stale = this.#gateClientOp(ontologyVersion);
+        if (stale) throw stale;
+        return this.doCatchUp(requests, address, followUp === true);
       },
       unsubscribeQuery: (queryHash) => this.removeQuerySubscriber(queryHash, this.#caller()),
       subscribeQuerySubscribers: (ontologyVersion, query) => {
@@ -1722,12 +1738,8 @@ export class Resources {
       if (!this.#readsNode(query.nodeId, auth.sub, hasDominionOverHost(auth.claims as unknown as AuthClaims, this.#hostName()))) {
         return { snapshots: [], deniedNodes: [query.nodeId] };
       }
-      if (this.#subscriptions.forQuery(queryHash).length === 0
-        && this.#subscriptions.distinctQueriesAt(query.typeName, query.nodeId) >= MAX_LIVE_QUERIES_PER_TYPE) {
-        throw new Error(
-          `${query.typeName} already has ${MAX_LIVE_QUERIES_PER_TYPE} different live queries at this node, which is the most a type may have at one node. ` +
-          'Filter one of them further in the page');
-      }
+      const pastCap = this.#pastCap(query, queryHash);
+      if (pastCap) throw pastCap;
     } catch (err) {
       if (!queryHash) {
         try { queryHash = canonicalQueryHash(query); } catch { /* a descriptor too malformed to hash */ }
@@ -1746,6 +1758,152 @@ export class Resources {
     });
     if (isNewSub) this.#broadcastRoster(queryHash);
     return this.#pageOf(this.#readPage(query, compiled));
+  }
+
+  /** The refusal a query meets when no row holds it yet and its type already has the most
+   *  different live queries it may at the query's node; `undefined` otherwise. */
+  #pastCap(query: QueryDescriptor, queryHash: string): Error | undefined {
+    if (this.#subscriptions.forQuery(queryHash).length > 0) return undefined;
+    if (this.#subscriptions.distinctQueriesAt(query.typeName, query.nodeId) < MAX_LIVE_QUERIES_PER_TYPE) return undefined;
+    return new Error(
+      `${query.typeName} already has ${MAX_LIVE_QUERIES_PER_TYPE} different live queries at this node, which is the most a type may have at one node. ` +
+      'Filter one of them further in the page');
+  }
+
+  /**
+   * One page of a catch-up for the caller's queries, as `ResourcesRequests.catchUp` describes it.
+   *
+   * - **Each query is checked before anything is read.** It must compile, the caller must hold
+   *   `read` at its node, and the host must answer from its moment: one absent, earlier than the
+   *   host's oldest, or later than its latest is answered `readWhole`. A request whose queries all
+   *   fail reads no row of `Snapshots`.
+   * - **The first request writes a query's row** where it is absent, under the cap a subscribe
+   *   meets, or where the caller's `sub` or dominion verdict differs from the row's. A follow-up
+   *   writes none.
+   * - **The page reads what was written after the earliest moment named,** of the types named,
+   *   through `idx_Snapshots_written`, and ends at the end of the first moment past about
+   *   {@link QUERY_PAGE_BYTES} of what it read. Each query's patch comes from each resource written
+   *   in between, read by key at the query's moment and at the page's, and tested against its
+   *   filter and its node through today's tree.
+   */
+  doCatchUp(requests: CatchUpRequest[], clientAddress: string, followUp: boolean): CatchUpPage {
+    const auth = this.#lmz().callContext.originAuth;
+    if (!auth?.sub) throw new Error('Authentication required');
+    if (!Array.isArray(requests)) throw new Error('A catch-up names its queries in a list');
+    const log = debug('nebula.Resources.catchUp');
+    const dominion = hasDominionOverHost(auth.claims as unknown as AuthClaims, this.#hostName());
+    const latest = this.#snapshots.latestMoment();
+    const oldest = this.#snapshots.oldestMoment();
+    const queries: Record<string, CatchUpEntry> = {};
+    const behind: Array<{ queryHash: string; query: QueryDescriptor; moment: string; clause: CompiledWhere; under: Set<string> }> = [];
+    for (const request of requests) {
+      const query = request?.query;
+      let queryHash: string;
+      try {
+        queryHash = canonicalQueryHash(query);
+      } catch (error) {
+        log.warn('a catch-up named a query that does not hash', { clientAddress, error });
+        continue;
+      }
+      let clause: CompiledWhere;
+      try {
+        this.#compile(query);
+        clause = compileWhere(this.#ensureFacet().row.fields ?? {}, query.typeName, query.filter);
+      } catch (error) {
+        queries[queryHash] = { refused: error instanceof Error ? error : new Error(String(error)) };
+        continue;
+      }
+      if (!this.#readsNode(query.nodeId, auth.sub, dominion)) {
+        queries[queryHash] = { deniedNodes: [query.nodeId] };
+        this.removeQuerySubscriber(queryHash, clientAddress);
+        continue;
+      }
+      const moment = request.moment;
+      if (typeof moment !== 'string' || latest === undefined || oldest === undefined || moment < oldest || moment > latest) {
+        queries[queryHash] = { readWhole: true };
+        continue;
+      }
+      if (!followUp) {
+        const row = this.#subscriptions.forQuery(queryHash).find((r) => r.clientAddress === clientAddress);
+        const pastCap = row ? undefined : this.#pastCap(query, queryHash);
+        if (pastCap) {
+          queries[queryHash] = { refused: pastCap };
+          continue;
+        }
+        if (!row || row.sub !== auth.sub || Boolean(row.dominionOverHostAtSubscribe) !== dominion) {
+          const { isNewSub } = this.#subscriptions.registerQuery(query, clientAddress);
+          if (isNewSub) this.#broadcastRoster(queryHash);
+        }
+      }
+      behind.push({ queryHash, query, moment, clause, under: new Set(this.#orgTree.nodesAtOrBelow(query.nodeId) ?? [query.nodeId]) });
+    }
+
+    let moment = latest ?? '';
+    let hasMore = false;
+    const written = new Map<string, Array<{ resourceId: string; validFrom: string }>>();
+    const earliest = behind.reduce<string | undefined>((least, q) => (least === undefined || q.moment < least ? q.moment : least), undefined);
+    if (latest !== undefined && earliest !== undefined && earliest < latest) {
+      const scan = this.#ctx.storage.sql.exec<{ resourceId: string; typeName: string; validFrom: string; size: number }>(
+        `SELECT resourceId, typeName, validFrom, length(value) AS size
+           FROM Snapshots INDEXED BY idx_Snapshots_written
+          WHERE typeName IN (SELECT value FROM json_each(?)) AND validFrom > ?
+          ORDER BY validFrom`,
+        JSON.stringify([...new Set(behind.map((q) => q.query.typeName))]), earliest,
+      );
+      let bytes = 0;
+      let current: string | undefined;
+      for (const row of scan) {
+        if (current !== undefined && row.validFrom !== current && bytes > QUERY_PAGE_BYTES) {
+          moment = current;
+          hasMore = true;
+          break;
+        }
+        current = row.validFrom;
+        bytes += row.size;
+        const list = written.get(row.typeName) ?? [];
+        list.push({ resourceId: row.resourceId, validFrom: row.validFrom });
+        written.set(row.typeName, list);
+      }
+    }
+
+    for (const q of behind) {
+      if (q.moment >= moment) {
+        queries[q.queryHash] = { patch: {} };
+        continue;
+      }
+      const ids = new Set<string>();
+      for (const w of written.get(q.query.typeName) ?? []) if (w.validFrom > q.moment && w.validFrom <= moment) ids.add(w.resourceId);
+      const at = (resourceId: string, when: string) => this.#ctx.storage.sql.exec(
+        `SELECT ${SNAPSHOT_COLUMNS}, ${q.clause.sql ? `(${q.clause.sql})` : '1'} AS matches
+           FROM Snapshots WHERE resourceId = ? AND validFrom <= ? AND validTo > ?`,
+        ...q.clause.params, resourceId, when, when,
+      ).toArray()[0];
+      const inResult = (row: Record<string, SqlStorageValue> | undefined): row is Record<string, SqlStorageValue> =>
+        row !== undefined && !row.deleted && row.typeName === q.query.typeName && q.under.has(row.nodeId as string) && Boolean(row.matches);
+      const changes: Change[] = [];
+      for (const resourceId of ids) {
+        const before = at(resourceId, q.moment);
+        const after = at(resourceId, moment);
+        const was = inResult(before);
+        const is = inResult(after);
+        if (is && was) changes.push({ resourceId, kind: 'changed', before, after });
+        else if (is) changes.push({ resourceId, kind: 'entered', after });
+        else if (was) changes.push({ resourceId, kind: 'left' });
+      }
+      try {
+        queries[q.queryHash] = this.patchOf(changes);
+      } catch (error) {
+        log.warn('a catch-up patch could not be built, so its query reads again', { clientAddress, queryHash: q.queryHash, error });
+        queries[q.queryHash] = { readWhole: true };
+      }
+    }
+
+    log.info('catch-up answered', {
+      instanceName: this.#lmz().instanceName, clientAddress, moment, hasMore, followUp,
+      queries: Object.fromEntries(Object.entries(queries).map(([queryHash, entry]) => [queryHash,
+        'patch' in entry ? Object.keys(entry.patch).slice(0, 100) : 'deniedNodes' in entry ? 'denied' : 'readWhole' in entry ? 'readWhole' : 'refused'])),
+    });
+    return hasMore ? { moment, queries, hasMore: true } : { moment, queries };
   }
 
   /**

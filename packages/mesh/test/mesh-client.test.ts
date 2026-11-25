@@ -1130,6 +1130,40 @@ describe('Reconnection', () => {
     client.disconnect();
   });
 
+  // MUTATION: lengthen the delay with the jitter, or drop it, and the two Clients' reconnects move.
+  it('spreads two Clients\' reconnects by the random source, shortening the backoff and never lengthening it', async () => {
+    vi.useFakeTimers();
+    try {
+      const open = (instanceName: string, random: () => number) => {
+        const client = new TestClient({
+          instanceName, baseUrl: 'wss://example.com', accessToken: 'token', WebSocket: createMockWebSocketClass(), random,
+        });
+        const ws = createdWebSockets.at(-1)!;
+        ws.simulateOpen();
+        ws.simulateMessage(JSON.stringify({ type: 'connection_status', subscriptionRequired: false, address: `HOST_DO/host/${instanceName}` }));
+        return { client, ws };
+      };
+      const a = open('user.a', () => 0);
+      const b = open('user.b', () => 0.99);
+      const sockets = () => ['user.a', 'user.b'].map((name) => createdWebSockets.filter((ws) => ws.url.includes(name)).length);
+      a.ws.simulateClose(1006, 'Connection lost');
+      b.ws.simulateClose(1006, 'Connection lost');
+      await vi.advanceTimersByTimeAsync(499);
+      expect(sockets()).toEqual([1, 1]);
+      // A comes back at half the 1 s backoff, B just short of it, and neither later.
+      await vi.advanceTimersByTimeAsync(1);
+      expect(sockets()).toEqual([2, 1]);
+      await vi.advanceTimersByTimeAsync(494);
+      expect(sockets()).toEqual([2, 1]);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(sockets()).toEqual([2, 2]);
+      a.client.disconnect();
+      b.client.disconnect();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('calls onConnectionError on WebSocket error', () => {
     let errorCalled = false;
     const client = new TestClient({

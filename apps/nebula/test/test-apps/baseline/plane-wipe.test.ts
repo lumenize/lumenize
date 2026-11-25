@@ -21,10 +21,10 @@ import { env, runInDurableObject } from 'cloudflare:test';
 import { Browser } from '@lumenize/testing';
 import git from 'isomorphic-git';
 import { setDebugSink, clearDebugSink } from '@lumenize/debug';
-import { ROOT_NODE_ID } from '@lumenize/resources';
+import { ROOT_NODE_ID, canonicalQueryHash } from '@lumenize/resources';
 import { CHAT_MESSAGE_ONTOLOGY_VERSION } from '@lumenize/nebula';
 import type { Galaxy } from '@lumenize/nebula';
-import type { QueryDescriptor, Snapshot, TransactionResult, OntologyVersionConfig } from '@lumenize/resources';
+import type { CatchUpPage, QueryDescriptor, Snapshot, TransactionResult, OntologyVersionConfig } from '@lumenize/resources';
 import {
   adminClientAt, universeAdminClient, foundAndLogin, createSubject, createInvitedClient, addressOfClient } from '../../test-helpers';
 import { NebulaClientTest } from './index';
@@ -103,6 +103,21 @@ function queryIndexes(instance: string): Promise<string[]> {
 }
 
 describe('a reset of the .dev Star', () => {
+  // MUTATION: answer a catch-up while the oldest moment's record is absent, and it is patched from a
+  // moment before the reset.
+  it('between a reset and the next write, a catch-up is told to read again', async () => {
+    const { galaxy, dev } = newDev();
+    const a = await admin(galaxy, dev);
+    await install(a, dev, { version: 'v1', types: V1 });
+    const { out } = await create(a, dev, 'v1');
+    expect(out.ok).toBe(true);
+    await resetDev(a, dev);
+    await install(a, dev, { version: 'v1', types: V1 });
+    const query: QueryDescriptor = { typeName: 'TestResource', nodeId: ROOT_NODE_ID, filter: {}, allowScan: true };
+    const page = await a.lmz.callAsync('STAR', dev, a.ctn<StarTest>().resources.catchUp('v1', [{ query, moment: (out as { validFrom: string }).validFrom }])) as CatchUpPage;
+    expect(page.queries[canonicalQueryHash(query)]).toEqual({ readWhole: true });
+  });
+
   it('completes, sends its notice, and leaves no plane row but the org tree\'s root', async () => {
     const { galaxy, dev } = newDev();
     const a = await admin(galaxy, dev);

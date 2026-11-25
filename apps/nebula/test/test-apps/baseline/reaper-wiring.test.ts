@@ -40,6 +40,7 @@ import { CHAT_MESSAGE_ONTOLOGY_VERSION } from '@lumenize/nebula';
 import type { QueryDescriptor, ResourcesHost, SubscriptionKind, TransactionResult } from '@lumenize/resources';
 import { adminClientAt, universeAdminClient, createInvitedClient, createSubject, uniqueStar, addressOfClient } from '../../test-helpers';
 import { NebulaClientTest } from './index';
+import type { StarTest } from './index';
 import { splitAddress } from '@lumenize/mesh';
 import { rawRpcStub } from '@lumenize/mesh/raw-rpc';
 
@@ -276,6 +277,34 @@ describe('a re-subscribe that lands before its reaper keeps its row', () => {
     await vi.waitFor(() => expect(entries.filter((e) => e.message === 'update not delivered'
       && e.data?.clientAddress === tab).length).toBe(count));
   }
+
+  // MUTATION: drop the `subscribedAt <= ?` guard, and the row the catch-up wrote goes.
+  it('on a catch-up that wrote the row again', async () => {
+    const entries: DebugLogOutput[] = [];
+    setDebugSink((e) => entries.push(e));
+    const { star, parent } = await starWithParent();
+    const tab = await adminTab(star);
+    const query: QueryDescriptor = { typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { parent } };
+    using list = tab.resources.subscribeQuery(query); await list.ready;
+    const id = addressOfClient(tab);
+    // A send to the tab failed, and its reaper took the row.
+    const failedAt = new Date().toISOString();
+    await fireBack('STAR', star, id, through('resourcesResults', 'onPushResult')(failedAt, gone()));
+    await receipt(entries, id, 1);
+    expect(await rows('STAR', star, 'query', id)).toBe(0);
+    // The tab comes back and catches up, which writes its row again, and a second reaper for that
+    // same failed send arrives after it.
+    const moment = (await tab.resources.read('Parent', parent))!.meta.validFrom;
+    await tab.lmz.callAsync('STAR', star, tab.ctn<StarTest>().resources.catchUp(VERSION, [{ query, moment }]));
+    expect(await rows('STAR', star, 'query', id)).toBe(1);
+    await fireBack('STAR', star, id, through('resourcesResults', 'onPushResult')(failedAt, gone()));
+    await receipt(entries, id, 2);
+    expect(await rows('STAR', star, 'query', id)).toBe(1);
+    // Positive control: a send after the catch-up that fails takes it.
+    await fireBack('STAR', star, id, through('resourcesResults', 'onPushResult')(new Date().toISOString(), gone()));
+    await vi.waitFor(async () => expect(await rows('STAR', star, 'query', id)).toBe(0));
+    tab[Symbol.dispose]();
+  });
 
   it('on the Resources plane', async () => {
     const entries: DebugLogOutput[] = [];

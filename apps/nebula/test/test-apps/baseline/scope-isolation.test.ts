@@ -385,6 +385,7 @@ const REQUESTS_REASONS: Record<string, string> = {
   subscribe: 'checks `read` per update; a denied subscriber is told only which nodes',
   unsubscribe: 'drops only the caller\'s own row, by the id the door derives',
   subscribeQuery: 'checks `read` per update; a denied subscriber is told only which nodes',
+  catchUp: 'checks `read` at each query\'s node before it reads; a denied query is told only its node',
   unsubscribeQuery: 'drops only the caller\'s own row, by the id the door derives',
   subscribeQuerySubscribers: 'the roster is visible to anyone with passage (ADR-008, up the hierarchy)',
   unsubscribeQuerySubscribers: 'drops only the caller\'s own row, by the id the door derives',

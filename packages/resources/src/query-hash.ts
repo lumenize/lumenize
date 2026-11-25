@@ -39,7 +39,7 @@ export interface QueryDescriptor {
  * one: each result that entered whole, each that changed as the merge patches over its
  * snapshot's encoding `{ value, meta }` that `diff` answered, and `null` for each that left, with
  * `previousValidFrom` naming the version each patched result's patches were cut from. A message
- * past {@link PUSH_BYTES} carries moments alone, which tells the tab to read the query again. A
+ * past {@link PUSH_BYTES} carries moments alone, which tells the tab to catch the query up. A
  * subscriber that no longer reads the query's node is sent the node in `deniedNodes`, and holds no
  * row afterwards.
  */
@@ -68,6 +68,37 @@ export interface PushMessage {
 
 /** Past this many bytes, a message's queries carry moments alone and its resources stay whole. */
 export const PUSH_BYTES = 256 * 1024;
+
+/** One query a tab catches up: the query, and the moment of the result it holds, absent when it
+ *  holds none. */
+export interface CatchUpRequest {
+  query: QueryDescriptor;
+  moment?: string;
+}
+
+/**
+ * One query's part of a catch-up page. The patch from its result as of the moment the tab named to
+ * its result as of the page's moment, in a push's form; the node in `deniedNodes` for a caller who
+ * no longer reads it, who holds no row afterwards; `readWhole` when the host cannot answer from
+ * the tab's moment, so the tab reads the query from its start; or the error a subscribe would have
+ * thrown for it, in `refused`.
+ */
+export type CatchUpEntry =
+  | { patch: Record<string, Snapshot | MergePatch[] | null>; previousValidFrom?: Record<string, string> }
+  | { deniedNodes: string[] }
+  | { readWhole: true }
+  | { refused: Error };
+
+/**
+ * One page of a catch-up: every query it names brought to `moment`, a moment that existed. A page
+ * ends at the end of a moment, never inside one, at about {@link QUERY_PAGE_BYTES} of what it read,
+ * and `hasMore` says it stopped short, so the tab asks again from `moment`.
+ */
+export interface CatchUpPage {
+  moment: string;
+  queries: Record<string, CatchUpEntry>;
+  hasMore?: true;
+}
 
 /**
  * What a one-time read of a query answers: the snapshot of every result, as it stood when the read

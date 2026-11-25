@@ -251,6 +251,11 @@ export class Snapshots {
    * `idx_Snapshots_node` covers current rows by node and type, so a query that no filter index
    * serves reads only what sits under its node. It is partial, so closing a row writes nothing to
    * it, and a current row's read by key goes through the primary key ({@link #getCurrentSnapshot}).
+   * `idx_Snapshots_written` holds every row by type and the moment it was written, so a catch-up
+   * finds what was written since a moment; closing a row changes neither column, so it costs one
+   * write per row written and none per row closed. ⚠️ SQLite takes it for any statement that holds
+   * `typeName` to a value and names no index, and it holds every version, so a read by type names
+   * the index it reads through, as the page read and the catch-up do.
    */
   #createSchema() {
     this.#ctx.storage.sql.exec(`
@@ -271,6 +276,9 @@ export class Snapshots {
       CREATE INDEX IF NOT EXISTS idx_Snapshots_node
         ON Snapshots(nodeId, typeName)
         WHERE validTo = '${END_OF_TIME}';
+
+      CREATE INDEX IF NOT EXISTS idx_Snapshots_written
+        ON Snapshots(typeName, validFrom);
     `);
   }
 
