@@ -1018,6 +1018,8 @@ Each phase is one commit or a few, in this order, on the one branch. Each ends w
 - **`AGENTS.md` already said every query names its node,** from Phase 1.
 - **The four scenarios read a turn's calls through `checkedTurnCallsOf`,** which fails on a first build's type error naming `'nodeId'`, `'setRenderWindow'` or `'more'`, and logs whether the turn wrote a node's id as a constant.
 
+**Criterion 613's grep now prints two lines of `harness/lib/turn-calls.ts`,** the check this phase added, which names `setRenderWindow` to catch it in a build's findings; nothing else in `packages`, `apps` or `website/docs` names a retired member.
+
 **Criteria:** `npm run test:doc` verifies all 182 examples, and `gen-platform.mjs --check` reports the embed in sync. Both greps print nothing on today's tree; criterion 717's prints `api-reference.md`'s `setRenderWindow` lines at `ef6a8de`. The sharing example runs in `for-docs.test.ts` with Alice and Bob as two real people: the list granted at `admin` is the one offer, accepting adds the edge and takes it out of both lists, and the list granted at `read` stays shared with no offer.
 
 **Suites and scenarios:** `apps/nebula` holds 143 files and 1,391 tests with 3 skipped and one file skipped, all passing. `first-app-built`, `studio-guidance-loop`, `shared-lists-turn` and `cast-from-a-tab` passed, each turn's first build naming no query's shape. **Observation:** the model wrote a node's id as a constant in one turn of the seventeen those scenarios ran, `studio-guidance-loop`'s; the rest named no node of their own or found one by its slug.
