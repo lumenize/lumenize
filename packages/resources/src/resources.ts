@@ -315,11 +315,6 @@ function tabOf(tabs: Map<string, TabMessage>, address: string): TabMessage {
   return tab;
 }
 
-/** The later of two moments, `''` standing for a host nothing had written. */
-function laterOf(a: string | null | undefined, b: string | null | undefined): string {
-  return (a ?? '') > (b ?? '') ? a ?? '' : b ?? '';
-}
-
 /** A stored row's snapshot in the encoding `diff` compares: the value as stored, and its meta. */
 function encodingOf(row: Record<string, SqlStorageValue>): JsonValue {
   return { value: JSON.parse(row.value as string), meta: metaOfRow(row) } as unknown as JsonValue;
@@ -2000,7 +1995,8 @@ export class Resources {
         });
       }
       for (const row of readers) {
-        const previousMoment = laterOf(lastPush.get(queryHash), row.momentAtSubscribe);
+        // A query never pushed names `''`, before any moment a tab holds: it missed nothing.
+        const previousMoment = lastPush.get(queryHash) ?? '';
         tabOf(tabs, row.clientAddress).pushes[queryHash] = patch ? { previousMoment, ...patch } : { previousMoment };
       }
     }

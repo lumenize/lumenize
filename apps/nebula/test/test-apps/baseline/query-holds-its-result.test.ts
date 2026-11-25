@@ -262,10 +262,9 @@ describe('a grant or a path changes who is sent a query', () => {
 });
 
 describe('a tab in step stays in step', () => {
-  // MUTATION: name the host's previous moment as `previousMoment`, and a push looks lost, so the tab
-  // catches up. Dropping the subscription row's moment from it changes nothing here, since a fresh
-  // row's moment is the moment its tab then holds.
-  it('through commits to the query, to another type and outside its node, and a second subscriber joining, it reads nothing again', async () => {
+  // MUTATION: name the host's previous moment as `previousMoment`, rather than the query's last
+  // push, and a push looks lost, so the tab catches up.
+  it('through commits to the query, to another type and outside its node, and a second subscriber joining, it reads nothing again and catches nothing up', async () => {
     const s = await star();
     const tab = await adminTab(s.star);
     const query = s.at(s.team);
@@ -282,6 +281,7 @@ describe('a tab in step stays in step', () => {
     await vi.waitFor(() => expect(list.resourceIds).toHaveLength(2));
     await vi.waitFor(() => expect(joined.resourceIds).toHaveLength(2));
     expect(firstReads(query)).toBe(reads + 1); // the second tab's own first read, and no other
+    expect(catchUps(query)).toBe(0);
     tab[Symbol.dispose](); second[Symbol.dispose](); s.admin[Symbol.dispose]();
   });
 

@@ -485,6 +485,7 @@ Claims the design rests on:
 | **D38. A list refused by its host after its `ready` resolved says so in the page's console, with `console.error`** (Larry, 2026-11-25). It keeps what it holds and stops updating, since the host keeps no row for it, and a person whose list stopped looks in the console | A `debug` line, which a page writes through `console.debug`, hidden at DevTools' Verbose level (a `tasks/backlog.md` row under Infrastructure). An error field on the handle, which is API for a case rarely reached and can be added later. Treating it as a denial, which would offer to request access to a node the person reads |
 | **D39. The round store reads a turn's rounds across every page** (Larry, 2026-11-25). The turn's rebuild sends every round to the model, so it holds them all whatever the read does, and a long turn, its `write_file` rounds carrying their files, can pass 2 MB | One page and a throw past it, which ended a long turn in an error. Storing less per round, which changes the trace a person reads |
 | **D40. A cursor's node is only where a paged read goes on from, never checked against the query's subtree** (Larry, 2026-11-25). Every page reads the subtree as it now stands, so a forged node can only shorten or repeat the forger's own read | Refusing a cursor whose node is outside the subtree, which guarded nothing and failed an honest read when that node moved between pages |
+| **D41. A push names the query's last push as `previousMoment`, and a query row keeps no moment** (Larry, 2026-11-25). A fresh subscribe's row was written in the turn that read its first page, and nothing touched the query between its last push and that read, so the later of the two decided nothing. A query never pushed names `''`. Migration 6 drops `momentAtSubscribe` | The later of the last push and the row's moment, a second source of one answer whose mutation survived every test |
 
 ## Open questions
 
@@ -1091,6 +1092,8 @@ The panel (2026-11-25) passed Phases 2 and 6 and failed the rest. The full findi
 **Found while fixing F16:** a step set each list's result and fired its listeners one list at a time, so a listener reading two lists could see one moved and the other not, as `#applyMessage` already could. `#applyStep` now tells the listeners after every list has its result, and the overlapping-reads test reds without it.
 
 **Found while fixing F12:** `query-subscriptions.test.ts`'s first test sorted `expect.any(String)` among ids, which the sort places as `[object Object]`, ahead of an id beginning with a letter, so it failed for about one random id in three. It now waits for the push and checks the new id once it is known.
+
+**Found while making D41:** the in-step test counted first reads alone, which Phase 4 wrote when a push that looked lost started one. Since Phase 5 such a push starts a catch-up, so naming the host's previous moment passed it. It now counts catch-ups too, and that mutation reddens it.
 
 **Mutations run after the panel**, each restored by `scripts/mutate.mjs`:
 - Empty the roster handle's `subscribers`: caught by `for-docs.test.ts`.

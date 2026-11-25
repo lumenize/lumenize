@@ -19,8 +19,8 @@
  * every update, so it carries the subscriber's `sub`, `profileId` and the stored dominion verdict;
  * only a query row carries the stored `query` every re-run reads. The evaluation keys on the row's
  * `kind`, never on whether a `sub` happens to be present, and the table's `CHECK` constraints make
- * a row that breaks its kind unwritable. The columns added since, a query row's `typeName`, `nodeId`
- * and `momentAtSubscribe`, carry none, since SQLite can add a column but not a constraint across
+ * a row that breaks its kind unwritable. The columns added since, a query row's `typeName` and
+ * `nodeId`, carry none, since SQLite can add a column but not a constraint across
  * columns: `registerQuery` is their one writer, and a query row without its type and node is one
  * no commit and no cap would ever see.
  *
@@ -124,6 +124,11 @@ const SUBSCRIPTIONS_MIGRATIONS: SQLSchemaMigration[] = [
     sql: `ALTER TABLE Subscriptions ADD COLUMN momentAtSubscribe TEXT;
       CREATE TABLE IF NOT EXISTS QueryMoments (queryHash TEXT PRIMARY KEY, moment TEXT NOT NULL) WITHOUT ROWID`,
   },
+  {
+    idMonotonicInc: 6,
+    description: "a push names the query's last push alone, so a query row keeps no moment",
+    sql: `ALTER TABLE Subscriptions DROP COLUMN momentAtSubscribe`,
+  },
 ];
 
 /** A subscriber to one Resource. */
@@ -165,9 +170,6 @@ export type QuerySubscriberRow = {
   /** The confined dominion verdict — see {@link SubscriberRow.dominionOverHostAtSubscribe}. */
   dominionOverHostAtSubscribe: number;
   subscribedAt: string;
-  /** The host's latest moment when the row was written, the moment its first read is as of;
-   *  `null` on a host nothing had written. A push names the later of this and the query's last. */
-  momentAtSubscribe: string | null;
 };
 
 /** One row an address held, which {@link Subscriptions.removeAddress} removed. */
@@ -318,17 +320,16 @@ export class Subscriptions {
     const queryHash = canonicalQueryHash(query);
     const queryBlob = stringify(query);
     const subscribedAt = new Date().toISOString();
-    const momentAtSubscribe = this.#snapshots.latestMoment() ?? null;
     const isNewSub = !this.forQuery(queryHash).some((r) => r.sub === sub);
     this.#ctx.storage.sql.exec(
       `INSERT OR REPLACE INTO Subscriptions
-         (kind, topic, clientAddress, subscribedAt, sub, profileId, dominionOverHostAtSubscribe, query, typeName, nodeId, momentAtSubscribe)
-       VALUES ('query', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      queryHash, clientAddress, subscribedAt, sub, profileId, dominion, queryBlob, query.typeName, query.nodeId, momentAtSubscribe,
+         (kind, topic, clientAddress, subscribedAt, sub, profileId, dominionOverHostAtSubscribe, query, typeName, nodeId)
+       VALUES ('query', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      queryHash, clientAddress, subscribedAt, sub, profileId, dominion, queryBlob, query.typeName, query.nodeId,
     );
     return {
       queryHash,
-      row: { queryHash, query: queryBlob, clientAddress, sub, profileId, dominionOverHostAtSubscribe: dominion, subscribedAt, momentAtSubscribe },
+      row: { queryHash, query: queryBlob, clientAddress, sub, profileId, dominionOverHostAtSubscribe: dominion, subscribedAt },
       isNewSub,
     };
   }
@@ -365,7 +366,7 @@ export class Subscriptions {
   /** Every subscriber of one query. */
   forQuery(queryHash: string): QuerySubscriberRow[] {
     return this.#ctx.storage.sql.exec<QuerySubscriberRow>(
-      `SELECT topic AS queryHash, query, clientAddress, sub, profileId, dominionOverHostAtSubscribe, subscribedAt, momentAtSubscribe
+      `SELECT topic AS queryHash, query, clientAddress, sub, profileId, dominionOverHostAtSubscribe, subscribedAt
        FROM Subscriptions WHERE kind = 'query' AND topic = ?`,
       queryHash,
     ).toArray();
@@ -374,7 +375,7 @@ export class Subscriptions {
   /** The query rows of `sub` whose node is one of `nodeIds`: the rows a grant there can change. */
   queryRowsOf(sub: string, nodeIds: readonly string[]): QuerySubscriberRow[] {
     return this.#ctx.storage.sql.exec<QuerySubscriberRow>(
-      `SELECT topic AS queryHash, query, clientAddress, sub, profileId, dominionOverHostAtSubscribe, subscribedAt, momentAtSubscribe
+      `SELECT topic AS queryHash, query, clientAddress, sub, profileId, dominionOverHostAtSubscribe, subscribedAt
        FROM Subscriptions WHERE kind = 'query' AND sub = ? AND nodeId IN (SELECT value FROM json_each(?))`,
       sub, JSON.stringify(nodeIds),
     ).toArray();
@@ -412,7 +413,7 @@ export class Subscriptions {
    */
   queriesAt(typeName: string, nodeIds: readonly string[]): { rows: QuerySubscriberRow[]; rowsRead: number } {
     const cursor = this.#ctx.storage.sql.exec<QuerySubscriberRow>(
-      `SELECT topic AS queryHash, query, clientAddress, sub, profileId, dominionOverHostAtSubscribe, subscribedAt, momentAtSubscribe
+      `SELECT topic AS queryHash, query, clientAddress, sub, profileId, dominionOverHostAtSubscribe, subscribedAt
        FROM Subscriptions INDEXED BY idx_Subscriptions_queryNode
        WHERE kind = 'query' AND typeName = ? AND nodeId IN (SELECT value FROM json_each(?))`,
       typeName, JSON.stringify(nodeIds),
