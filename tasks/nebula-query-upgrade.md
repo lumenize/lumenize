@@ -1081,7 +1081,7 @@ The panel (2026-11-25) passed Phases 2 and 6 and failed the rest. The full findi
 **Phase 6**
 - **F27.** `api-reference.md` lists `querySubscribers` on the store. Comments in `create-nebula-client.ts` and the baseline `index.ts` describe the deleted roster wiring. Done.
 - **F28.** The roster example showed `here.subscribers` with no `onChange`, which a template would not redraw. Done: the checked example wires `onChange` into a ref.
-- **F29.** A roster subscribe's refusal is matched by `queryHash` alone, so an old refusal can reject a new handle. Pre-existing; a backlog row at close-out.
+- **F29.** A roster subscribe's refusal is matched by `queryHash` alone, so an old refusal can reject a new handle. Pre-existing; a row in `tasks/backlog.md` § *Other Nebula backlog*.
 
 **Phase 7**
 - **F30, blocker.** `first-app-built`'s `.catch` turned the type-error check's failure into a manifest line. Done: it rethrows an `AssertionError`.
