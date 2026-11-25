@@ -731,7 +731,7 @@ Each phase is one commit or a few, in this order, on the one branch. Each ends w
 **Goal:** nothing this task did not write is broken, and what only shows deployed is seen there (`live.md`).
 
 - **Run `drive.ts all` locally, container scenarios included,** then `drive.ts all --rerun` after any fix.
-- **Deploy with `deploy-test.sh`,** on storage reset for the change (D22), and run this task's scenarios against it with `--concurrency=2`: `query-by-filter`, `query-holds-its-result`, `query-catches-up`, `waiting-posts-answered`, `studio-chat-reload`, `four-party-chat`, `resubscribe-when-lost`, `push-survives-token-lapse`, `reaper-victim-is-the-address`, `rounds-as-they-land`, `build-reaches-every-studio` and `dev-star-follows-the-build`. The chain stops on `deploy-test.sh`'s exit code. The gone tab's removal, the call timeout and the grace period show only here.
+- **Deploy with `deploy-test.sh`,** with no storage reset (D44), and run this task's scenarios against it with `--concurrency=2`: `query-by-filter`, `query-holds-its-result`, `query-catches-up`, `waiting-posts-answered`, `studio-chat-reload`, `four-party-chat`, `resubscribe-when-lost`, `push-survives-token-lapse`, `reaper-victim-is-the-address`, `rounds-as-they-land`, `build-reaches-every-studio` and `dev-star-follows-the-build`. The chain stops on `deploy-test.sh`'s exit code. The gone tab's removal, the call timeout and the grace period show only here.
 - **Read the target's Workers Issues since the pass began,** and `node scripts/do-queries.mjs --worker <name>` for what the two new indexes and the per-push moment cost a write.
 
 **Success criteria (capable of failing):**
@@ -834,7 +834,7 @@ Each phase is one commit or a few, in this order, on the one branch. Each ends w
   - **When the filter holds every field of its index to one value,** as `{ chat }` does for the thread, no write can move a place, and DI17's lookup by key is exact as written.
   - **The mutation note "page a range filter by resource id alone and a result repeats or is missed" no longer holds.** Resource-id order cannot move, so it is exact, and costs a sort on every page.
 - **The oldest-moment record landed here, not in Phase 5.** The criterion that a read straddling a `resetDevData` is refused needs the cursor's lower bound, and Phase 5 was to build it. The commit writes `resources:oldestMoment` with the first write after a host begins or is wiped, and `PLANE_KEYS` drops it. Phase 5's catch-up reads the same key.
-- **The round store reads one page and throws on a second, as written, and that can bite.** A `write_file` round carries the whole file in its arguments, so a long turn that writes many files could pass 2 MB of rounds and end with that error. Reading every page would make the round store a second whole read in the Galaxy's memory beside `#thread()`, which DI18 names as the only one.
+- **The round store reads one page and throws on a second, as written, and that can bite.** A `write_file` round carries the whole file in its arguments, so a long turn that writes many files could pass 2 MB of rounds and end with that error. Reading every page would make the round store a second whole read in the Galaxy's memory beside `#thread()`, which DI18 names as the only one. **Settled by D39:** the store reads every page.
 
 **What changed from the phase as written:**
 
@@ -855,10 +855,7 @@ Each phase is one commit or a few, in this order, on the one branch. Each ends w
 
 **Suites and scenarios:** the full suites found tests that encoded the old shape: `where.test.ts` read `compileQuery`'s answer without its new fields, and a rounds test in `turn-stored` asserted 1,000 of a turn's 1,001 rounds. Each was updated and its file passes; `packages/resources` then holds 282 tests and `apps/nebula` 143 files and 1,361 tests. The nebula run printed one `EnvironmentTeardownError`, the teardown kind `testing.md` describes. The eight scenarios that read a query once passed in 3.5 min: `query-by-filter`, `waiting-posts-answered`, `rounds-as-they-land`, `post-edited-mid-turn`, `agent-invites`, `node-invite-roundtrip`, `cast-from-a-tab` and `four-party-chat`.
 
-**Untested, kept:**
-
-- **The round store's throw on a second page.** It needs a turn with more than 2 MB of rounds.
-- **`findCurrent` reading every page.** It needs more than 2 MB of `_InviteStatus` rows at one node. One page alone would converge on a row it did not find, so the loop stays.
+**Untested, kept:** `findCurrent` reading every page. It needs more than 2 MB of `_InviteStatus` rows at one node. One page alone would converge on a row it did not find, so the loop stays. The round store's paging, untested here, is tested since F13.
 
 **Mutations run:**
 
@@ -882,7 +879,7 @@ Each phase is one commit or a few, in this order, on the one branch. Each ends w
 
 **For Larry:**
 
-- **The query row's moment never changes what a tab does, so it may not need to exist.** A push names `previousMoment` as the later of the query's last push and the moment on the tab's row. A fresh subscribe writes that row in the turn that reads its first page, so the row's moment is the moment the tab then holds. The later of the two is therefore past what the tab holds exactly when the last push is, and the mutation that drops the row's moment survived. Phase 5's catch-up writes the column and would read it the same way. Recommendation: name the last push's moment alone and drop the column, unless Phase 5 finds a reader the tab's own moment cannot serve.
+- **The query row's moment never changes what a tab does, so it may not need to exist.** A push names `previousMoment` as the later of the query's last push and the moment on the tab's row. A fresh subscribe writes that row in the turn that reads its first page, so the row's moment is the moment the tab then holds. The later of the two is therefore past what the tab holds exactly when the last push is, and the mutation that drops the row's moment survived. Phase 5's catch-up writes the column and would read it the same way. Recommendation: name the last push's moment alone and drop the column, unless Phase 5 finds a reader the tab's own moment cannot serve. **Settled by D41:** the column is dropped.
 - **A resource's first snapshot is now its call's result, so it has no reaper.** A tab gone by then leaves its row until the next send to its address fails and the reaper takes every row. The `reaper-wiring` limb for it is deleted.
 - **`testing.md`'s self-healing example now cites this phase's revoke between pages,** since the render window it cited is gone. A rule edit, made here; one line to note.
 
@@ -919,7 +916,7 @@ Each phase is one commit or a few, in this order, on the one branch. Each ends w
 
 **Untested, kept:** the read-whole fallback in `#resolveChange`, which no path in this phase reaches.
 
-**Found by the new send-throw test, left for a later task:** a throw in the fan-out fails the writer's call although its commit landed, and skips the host's post-commit observer, Studio's chat trigger among them. `mesh.md` § *A broadcast target's `bindingName` comes from a source the client cannot write* keeps the known cause out.
+**Found by the new send-throw test, left for a later task:** a throw in the fan-out fails the writer's call although its commit landed, and skips the host's post-commit observer, Studio's chat trigger among them. `mesh.md` § *A broadcast target's `bindingName` comes from a source the client cannot write* keeps the known cause out. A row in `tasks/backlog.md` § *Other Nebula backlog* holds it.
 
 **Mutations run:**
 
@@ -956,8 +953,8 @@ Each phase is one commit or a few, in this order, on the one branch. Each ends w
 
 **For Larry:**
 
-- **The `followUp` flag on `catchUp` guards nothing a test can see.** It tells the plane to write no row on a request after a page that carried `hasMore`. Without it, a follow-up finds the rows the first request wrote and writes nothing; it would write only a row reaped between the pages, which a tab still catching up needs. The mutation that ignores it survived. Recommendation: drop the flag, so every request writes a query's row where it is absent or its claims differ.
-- **Phase 4's question about the row's moment stands, and Phase 5 found no reader either.** A catch-up writes the column through `registerQuery` and reads nothing from it.
+- **The `followUp` flag on `catchUp` guards nothing a test can see.** It tells the plane to write no row on a request after a page that carried `hasMore`. Without it, a follow-up finds the rows the first request wrote and writes nothing; it would write only a row reaped between the pages, which a tab still catching up needs. The mutation that ignores it survived. Recommendation: drop the flag, so every request writes a query's row where it is absent or its claims differ. **Settled by D42:** the flag is gone.
+- **Phase 4's question about the row's moment stands, and Phase 5 found no reader either.** A catch-up writes the column through `registerQuery` and reads nothing from it. **Settled by D41.**
 - **A list opened on a host nothing had written holds the moment `''`, and its next catch-up reads it whole.** `''` is earlier than any oldest moment, which DI16's rule answers `readWhole`. A host could answer it from its first write instead, since the list was empty, but that reads every version of its types since the host began, where reading whole reads only the current results; D43 keeps the rule. `resubscribe-when-lost` limb 1b met it, on a Galaxy with no write before Studio opened, and now posts one first.
 
 **What changed from the phase as written:**
@@ -1003,7 +1000,7 @@ Each phase is one commit or a few, in this order, on the one branch. Each ends w
 - Split a moment across pages, or let the first page run on, or stop after the first page: the paging test reds.
 - Skip the `read` check: the revoked-while-away test reds. Read rows before answering a denial: the all-denied test reds.
 - Drop the oldest-moment bound: the earlier-moment test and the wipe test red. Answer while the record is absent: `plane-wipe`'s reset test reds.
-- Skip the cap for a catch-up's row: the cap test reds. Rewrite every row: the zero-rows test reds. Ignore `followUp`: survives, as the first For Larry item says.
+- Skip the cap for a catch-up's row: the cap test reds. Rewrite every row: the zero-rows test reds. Ignore `followUp`: survives, as the first For Larry item says, and D42 deleted the flag.
 - Send the catch-up after moments alone at once, the subscribe-again at once, or the stale notice at once: each spread test reds.
 - Send a catch-up per query: the two-query test reds. Catch up after a first read: the writes-between-pages test reds.
 - Apply every patch whatever its base: survives, since the server copy is always at the base in this phase's paths.
@@ -1111,6 +1108,57 @@ The panel (2026-11-25) passed Phases 2 and 6 and failed the rest. The full findi
 - `checkedTurnCallsOf`'s regex was probed in node on a constant in double, single and back quotes, and on a use that is no assignment.
 
 **After the fixes,** both packages' suites passed (`resources` 284, `apps/nebula` 1,402 with three skipped), and locally `query-holds-its-result`, `resubscribe-when-lost`, `query-catches-up`, `push-survives-token-lapse` and `query-by-filter` passed in 5.6 min. The full sweep and the deployed pass wait for the decisions above, since several would change source.
+
+### Phase 8
+
+**The closing suites,** run after every answer above had landed: `packages/mesh` 85 files and 1,124 tests with 4 skipped, `packages/resources` 11 files and 285 tests, and `apps/nebula` 143 files and 1,405 tests with 3 skipped and one file skipped, all passing. The totals moved by what was added since the last count: three tests in `apps/nebula`; in `resources` two tests added and one `it.each` case removed, the cursor's node refusal F14 deleted.
+
+**The sweep:** `drive.ts all` passed 80 of 81 in 58.6 min, with the two redeploy scenarios parked as always. `shared-lists-turn` failed fifteen minutes in, on a read that timed out. It reads the thread through a watcher built from P's handed token, which `connectDriver`'s JSDoc says cannot renew, and its second turn thought for eight minutes, so the run outlived the token. The agent's answer had landed 26 s before the read timed out. `tasks/backlog.md`'s row on a handed-session driver now names this case. `drive.ts all --rerun` then ran it alone and passed it in 2.0 min, so **`shared-lists-turn` is a flake**, with a known cause that a run under fifteen minutes never reaches.
+
+**The deployed pass:** `deploy-test.sh` printed that the test worker matches `HEAD` (`b34559c`), on `test-nebula` with no storage reset (D44), and the twelve scenarios passed deployed in 41.5 min, two at a time. The tree held uncommitted edits to two task files, which no bundle includes, so the harness kept no verdict for `--rerun`.
+
+**Workers Issues since the pass began:** `scope-deleted`, which is standing, and `tree setup failed`, a `SlugTakenError` on `chat` beside a `NodeNotFoundError` on `CHAT_NODE_ID`. Workers Logs names its Galaxy, `test-1113-run2jnt47.test-1113-appub2zdy`, an account from 2026-11-13 that the harness's stale-account sweep deleted as the pass began. Its tree predates `chat`'s move to `CHAT_NODE_ID` on 2026-11-19, so the start its teardown woke refused to create `chat` again, as `#buildTree`'s JSDoc says a taken slug does. The issue was first seen on 2026-11-24, at another sweep of old accounts, so it is not new, and pre-alpha's wipe ends such Galaxies (D22).
+
+**What a write costs deployed,** read with `do-queries.mjs --deploy`, one sampled run per statement:
+
+- **A Message's insert into `Snapshots` wrote a row for itself and one per index,** which for a Message are `idx_Snapshots_node`, `idx_Snapshots_written` and the type's `chat` index. Closing a version wrote one.
+- **Each live query a commit touches writes one `QueryMoments` row.** With the insert, that agrees with the lane's rows-written test: the written index adds a row per row a commit writes and none per close, and each touched query adds one.
+- **Not priced before:** a new host's migration 5 adds `momentAtSubscribe` and migration 6 drops it, and the drop wrote about 35 rows on each Galaxy sampled, once per object. A baseline collapsed at the wipe would carry neither.
+
+**Observation, the model's:** that second turn followed the model's own question and the scenario's answer to it, and ended at the length cap (`finish: length`, 32,768 completion tokens, 130,798 characters of reasoning) with no tool call and 24 characters of reply. So GLM-5.3 can spend a whole round thinking at `high`, the effort `STUDIO_MODEL_OPTIONS` stepped down to from `max` because `max` did.
+
+## Phase Retro
+
+**What did we learn?**
+
+- **DI17's argument that a paged read is exact held only for an order no write can change.** A write that moves a result's place in a range filter's order hides it from the read or sends it twice, so a page leaves the rows written since the read began to a second pass. Writing one move behind the read and one ahead of it by hand is what showed both (§ *Phase 3*).
+- **SQLite picks an index nobody named, so the plane names one on every read of `Snapshots` by type.** Left to choose, it read every query row on the host through the primary key's `kind` prefix, and once `idx_Snapshots_written` existed it took that for any statement holding `typeName`. A test of rows read found the first while every other test passed.
+- **Code that survived its own mutation was deleted rather than covered:** the query row's moment (D41), `catchUp`'s `followUp` (D42), the in-step check on a replaced run, and `#onChatCommitted`'s node test. Each was a guard against a state another mechanism already ruled out.
+- **The client's ordering bugs passed every test and fell to the verifier panel.** Two overlapping first reads joined the store out of step (F16), a run replaced mid-apply kept a deleted resource (F22), and a catch-up lost at a reconnect was never sent again (F23). One chain of steps in `ClientResources` replaced the per-path guards, and a lane test arranges each interleaving.
+
+**What did we struggle with?**
+
+- **Fixtures sized to a page boundary.** A page stops at the first moment past 2 MB, so splitting one took four 900 kB writes where three fit a page, and the large-read warning took seven 1.8 MB resources to cross 10 MB before the last page. Each first attempt passed under the mutation it was meant to catch.
+- **The sweep's length.** A full local sweep took about an hour by the end, so after Phase 2 each phase ran the scenarios its change reached, and one full sweep closed the build.
+
+**Did any tests fail unexpectedly?**
+
+- **Four scenarios this task did not write went silent in Phase 4.** They counted pushes by overriding `handleResourceUpdate`, which stopped carrying them, and only the sweep saw it.
+- **`query-subscriptions.test.ts` sorted `expect.any(String)` among ids,** so it failed for about one random id in three. It predated the task.
+- **`shared-lists-turn` failed the closing sweep** on its watcher's token, as § *Phase 8* says, and passed its rerun.
+- **Flakes, each named where it happened:** `host-rule`'s port at the baseline, `dev-star-follows-the-build`'s lost connection, `resubscribe-when-lost` limbs 4 and 8, `query-catches-up` limb 1, and `shared-lists-turn`.
+- **The deployed pass passed all twelve scenarios on its first try,** where the tree build's had failed five of twelve.
+
+**Impact on follow-on work?**
+
+- **nebula-app-creates-its-nodes.md's Stage 2 review no longer waits on this file.** Its pages query at nodes their source names, as built here.
+- **nebula-pre-alpha-fast-follow.md § *Item 26: A long chat is compacted*** is what D8 and D10 wait on.
+- **New backlog rows:** a throw in a commit's fan-out fails the writer's call, and a roster's refusal is matched by hash alone (F29).
+
+**Process changes?**
+
+- **A phase that moves a message to another client method owes a grep for overrides of the old one.** Phase 4's silenced scenarios would have shown at the phase rather than at its sweep. Added to `/build-task` § *2b. Walk your own diff* as its own bullet.
+- **A design with several paths changing the same client-held state should name the order they apply in.** The design named how a push, a page and a catch-up each change a list, and not how they interleave, which is where the panel's ordering bugs were. Added to `/write-task` § *Pass 1 — design intent only*, among the rules for its sections.
 
 ## Non-goals
 

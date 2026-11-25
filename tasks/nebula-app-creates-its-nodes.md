@@ -1,6 +1,6 @@
 # An app's own code creates its nodes when a Star moves onto a new ontology version
 
-**Status:** Pass 1, split from [nebula-galaxy-builds-its-tree.md](archive/nebula-galaxy-builds-its-tree.md) on 2026-11-22; phases are not written. Its Stage 2 review waits for [nebula-query-upgrade.md](nebula-query-upgrade.md) to land, since that task changes the `query` an app's hooks call. An experiment measured C3 on 2026-11-24, so Stage 1 can run now. It builds the hook nebula-query-upgrade.md's D12 decided, delivers that task's DI22, and lands before the first invite (§ *Relationships*).
+**Status:** Pass 1, split from [nebula-galaxy-builds-its-tree.md](archive/nebula-galaxy-builds-its-tree.md) on 2026-11-22; phases are not written. Its Stage 2 review can run: [nebula-query-upgrade.md](nebula-query-upgrade.md), which changes the `query` an app's hooks call, was built on 2026-11-25. An experiment measured C3 on 2026-11-24, so Stage 1 can run now. It builds the hook nebula-query-upgrade.md's D12 decided, delivers that task's DI22, and lands before the first invite (§ *Relationships*).
 
 ## Conventions
 
