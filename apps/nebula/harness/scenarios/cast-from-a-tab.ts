@@ -46,7 +46,7 @@ import type { Frame, Page } from 'playwright';
 import type { DevStack, Driver } from '../lib/harness';
 import { connectDriver, readDevVar } from '../lib/harness';
 import { testSlug } from '../lib/test-scopes';
-import { turnCallsOf } from '../lib/turn-calls';
+import { checkedTurnCallsOf } from '../lib/turn-calls';
 import { launchChromium, bootStudioVite, instrumentedPage, signUpInBrowser } from '../lib/browser';
 import { askFrame } from '../lib/ask-frame';
 import { refreshAccessToken } from '../../test/lib/email-login';
@@ -248,7 +248,7 @@ export async function run(stack: DevStack): Promise<void> {
         return reply !== undefined;
       });
       assert.ok(landed, `the agent never answered "${text.slice(0, 40)}…"`);
-      return { ...(reply!.snap.value as Value), id: reply!.id, calls: await turnCallsOf(watcher.client, reply!.id) as ToolCall[] };
+      return { ...(reply!.snap.value as Value), id: reply!.id, calls: await checkedTurnCallsOf(watcher.client, reply!.id) as ToolCall[] };
     };
     const runsOf = (reply: Value) => (reply.calls ?? []).filter((tc) => tc.name === 'run_in_tab');
     const describe = (reply: Value) => JSON.stringify((reply.calls ?? []).map((tc) => [tc.name, tc.args?.tab, tc.result?.ok, tc.error?.slice(0, 160)]));

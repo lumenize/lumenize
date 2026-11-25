@@ -66,7 +66,7 @@ import { DEFAULT_CHAT_ID, deriveKind, MESSAGES_NODE_ID } from '@lumenize/nebula/
 import type { DevStack } from '../lib/harness';
 import { readDevVar, connectDriver, NEW_HOST_TIMEOUT_MS } from '../lib/harness';
 import { testSlug } from '../lib/test-scopes';
-import { turnCallsOf } from '../lib/turn-calls';
+import { checkedTurnCallsOf, turnCallsOf } from '../lib/turn-calls';
 import { LOG_WAIT_MS, loggedAfter } from '../lib/stdio';
 import { launchChromium, bootStudioVite, instrumentedPage, captureArtifacts } from '../lib/browser';
 import { provisionAndLogin, requestMagicLink } from '../../test/lib/email-login';
@@ -119,7 +119,7 @@ async function latestAgentTurn(stack: DevStack, galaxy: string, session: { acces
     const last = replies.sort((a, b) => a.at.localeCompare(b.at)).at(-1);
     if (!last) return { manifest: 'no agent reply found', reply: '', heldBack: false };
     const cg = last.v.codegen as { stop?: string; rounds?: number; appliedPaths?: string[] } | undefined;
-    const builds = (await turnCallsOf(driver.client, last.id)).filter((t) => t.name === 'build');
+    const builds = (await checkedTurnCallsOf(driver.client, last.id)).filter((t) => t.name === 'build');
     const lastBuild = builds.at(-1);
     const r = lastBuild?.result as { preview?: { refreshed?: boolean; why?: string }; typeCheck?: { findings?: unknown[] } } | undefined;
     const reply = String(last.v.content ?? '');

@@ -1009,6 +1009,25 @@ Each phase is one commit or a few, in this order, on the one branch. Each ends w
 
 **Mutations run:** send no roster on a subscribe, and limb 6 times out waiting for Austen to join; send none on a leave, and it times out waiting for him to go.
 
+### Phase 7
+
+**What changed from the phase as written:**
+
+- **The drafts were not applied with `git apply`.** Phases 1 to 4 had already landed most of each, the descriptor's `nodeId`, the whole result and the roster's handle, so each page was corrected against § *Design intent* directly. What this phase added: in `api-reference.md` the refusals quoted as thrown, the cap, a page that was away catching up, and what a one-time read promises; in `access-control.md` the subscriber bullet, the kept grant, Bob's side of a share and where to query; in `coding-your-ui.md` the Deals block checked and its bullets, and the kept grant in the org-tree block; `resources.md`'s overview line; `define-the-cast`'s step 4; `nebula-pre-alpha.md` § *Denied access in generated apps*; and the backlog rows § *Relationships* names.
+- **Where a draft disagreed with the design, the design won.** The access-control draft said a query runs again at every tree change, where D19 has an edge change reach a list only when it is read again. The skill's draft looped over a persona's grants, where D24 has one query at the persona's node, which the step now finds by its slug as step 3 finds a node. DI11's sketch found Bob's node under `USERS_NODE_ID`; the docs' tree hangs people from the root, so the example looks there.
+- **`AGENTS.md` already said every query names its node,** from Phase 1.
+- **The four scenarios read a turn's calls through `checkedTurnCallsOf`,** which fails on a first build's type error naming `'nodeId'`, `'setRenderWindow'` or `'more'`, and logs whether the turn wrote a node's id as a constant.
+
+**Criteria:** `npm run test:doc` verifies all 182 examples, and `gen-platform.mjs --check` reports the embed in sync. Both greps print nothing on today's tree; criterion 717's prints `api-reference.md`'s `setRenderWindow` lines at `ef6a8de`. The sharing example runs in `for-docs.test.ts` with Alice and Bob as two real people: the list granted at `admin` is the one offer, accepting adds the edge and takes it out of both lists, and the list granted at `read` stays shared with no offer.
+
+**Suites and scenarios:** `apps/nebula` holds 143 files and 1,391 tests with 3 skipped and one file skipped, all passing. `first-app-built`, `studio-guidance-loop`, `shared-lists-turn` and `cast-from-a-tab` passed, each turn's first build naming no query's shape. **Observation:** the model wrote a node's id as a constant in one turn of the seventeen those scenarios ran, `studio-guidance-loop`'s; the rest named no node of their own or found one by its slug.
+
+**Mutations run:**
+
+- Offer a list granted at `read`: the sharing example's test reds on two offers.
+- Criterion 717's grep prints at `ef6a8de` and nothing today, and `checkedTurnCallsOf`'s pattern matches each property's error and not TypeScript's *and 2 more*.
+- Regenerating the embed from the docs before this task was not run: whether the model then writes `setRenderWindow` is its choice, so the mutation could pass on a correct check.
+
 ## Non-goals
 
 - **Anything on an edge change,** which the temporal org tree builds (D19).

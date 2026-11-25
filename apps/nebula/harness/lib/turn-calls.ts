@@ -4,6 +4,7 @@
  * admin reads them through dominion, and a collaborator through the `read` at `chat` their invite
  * names, which covers the `rounds` node.
  */
+import assert from 'node:assert/strict';
 import type { QueryDescriptor, QueryReadResult } from '@lumenize/resources';
 import { roundsOf, turnCalls, type TurnCall } from '@lumenize/nebula/client';
 
@@ -12,4 +13,26 @@ export async function turnCallsOf(
   messageId: string,
 ): Promise<TurnCall[]> {
   return turnCalls((await client.resources.query(roundsOf(messageId))).snapshots);
+}
+
+/**
+ * A turn's calls, read as {@link turnCallsOf} reads them, once its first build is checked for a
+ * type error about a query's shape: `nodeId`, which every query names, or `setRenderWindow` and
+ * `more`, which a query's handle no longer has. The guidance teaches that shape, so a first build
+ * names none. Whether the turn wrote a node's id as a constant is logged as an observation, since
+ * the model chooses.
+ */
+export async function checkedTurnCallsOf(
+  client: { resources: { query(query: QueryDescriptor): Promise<QueryReadResult> } },
+  messageId: string,
+): Promise<TurnCall[]> {
+  const calls = await turnCallsOf(client, messageId);
+  const first = calls.find((c) => c.name === 'build');
+  const findings = (first?.result as { typeCheck?: { findings?: unknown[] } } | undefined)?.typeCheck?.findings ?? [];
+  const shape = findings.map((f) => JSON.stringify(f)).filter((f) => /'(nodeId|setRenderWindow|more)'/.test(f));
+  assert.deepEqual(shape, [], `the turn's first build named a query's shape: ${shape.join('; ').slice(0, 600)}`);
+  const constant = calls.some((c) => (c.name === 'write_file' || c.name === 'edit_file')
+    && /\b[A-Z][A-Z0-9_]*_NODE_ID\s*=\s*['"`]/.test(JSON.stringify(c.args)));
+  console.error(`  [observation] the turn wrote a node's id as a constant: ${constant}`);
+  return calls;
 }

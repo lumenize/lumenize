@@ -23,7 +23,7 @@ Each surface below carries one tag describing its provenance. The tags captured 
 | `client.resources.subscribe(rt, rid)` | implemented-in-spike | [resources.subscribe](#resourcessubscribe) |
 | `client.resources.createAndSubscribe(rt, rid, nodeId, value)` | new-in-v3 | [resources.createAndSubscribe](#resourcescreateandsubscribe) |
 | `client.resources.unsubscribe(rt, rid)` | implemented-in-spike | [resources.unsubscribe](#resourcesunsubscribe) |
-| `client.resources.subscribeQuery(query, options?)` | new-in-v3 | [resources.subscribeQuery](#resourcessubscribequery) |
+| `client.resources.subscribeQuery(query)` | new-in-v3 | [resources.subscribeQuery](#resourcessubscribequery) |
 | `client.resources.read(rt, rid, options?)` | implemented-in-spike | [resources.read](#resourcesread) |
 | `client.resources.query(query)` (a query's current result, read once) | new-in-v3 | [resources.query](#resourcesquery) |
 | `client.resources.transaction(ops, options?)` | implemented-in-spike (single-resource happy path); new-in-v3 (per-resource outcomes, infrastructure-error, multi-resource) | [resources.transaction](#resourcestransaction) |
@@ -243,7 +243,9 @@ interface QueryDescriptor {
 }
 ```
 
-**The node** is where the query reads: what sits at it, and at every node beneath it along every parent a node has. A caller is checked once, for `read` at that node, and reads every result or none of them: one who cannot read it gets no results and the node in `deniedNodes`. Query a list at the node its resources are created under. A query that names no node, or a node the tree does not hold, is refused by a message naming it.
+**The node** is where the query reads: what sits at it, and at every node beneath it along every parent a node has. A caller is checked once, for `read` at that node, and reads every result or none of them: one who cannot read it gets no results and the node in `deniedNodes`. Query a list at the node its resources are created under. A query that names no node is refused with *A query names the node it reads under as nodeId: { typeName: 'Deal', nodeId, filter }*, and one naming a node the tree does not hold with *The node 7c1e… is not in this tree, so no query can read under it*.
+
+**A type holds at most 200 different live queries at one node.** Every page subscribed to the same descriptor counts once, and a 201st is refused with *Deal already has 200 different live queries at this node, which is the most a type may have at one node. Filter one of them further in the page*. Filtering in the page, over a list the query already holds, keeps the count down.
 
 **The filter** is an object of field names and conditions, MongoDB-style. Several fields are ANDed.
 
@@ -302,6 +304,8 @@ interface QuerySubscription extends Disposable {
 
 `deniedNodes` names the query's node when the subscriber can't read it; surface a "request access" affordance (climb the org tree to the nearest person holding `admin` — see [`OrgTreeState`](#orgtreestate)). **Everyone who reads the node gets the same list, and anyone else gets none.** A grant at a node reaches everything beneath it, so the one check at the query's node decides every result. A page whose viewers read different parts of a list queries at the node each viewer reads. A grant removed at or above the node empties the list at once. A grant given reaches it when the page's client sees it in the org tree, which every `createNebulaClient` client watches, and subscribes again. A node added, moved or removed beneath the query's node reaches the list when the page loads again. `[Symbol.dispose]()` is per-handle (refcounted); the server-side `unsubscribeQuery` fires when the last handle releases.
 
+**A page that was away catches up.** A tab whose connection dropped, or that missed a change, names the moment its lists hold when it comes back, and receives only what was written since, in parts of about 2 MB, applied as one step so two lists never disagree. A list reads again from the start only when the app's data was reset since that moment.
+
 To watch **who is subscribed** to a query (its live roster) rather than its data, see [`client.subscribeQuerySubscribers`](#subscribequerysubscribers).
 
 ## `client.resources.read` {#resourcesread}
@@ -342,6 +346,8 @@ interface QueryReadResult {
 ```
 
 A query's current result, **read once**. It takes the same [`QueryDescriptor`](#resourcessubscribequery) as `subscribeQuery`, and answers each result's whole snapshot, checked as a subscription's results are. A large result is read in parts, and the Promise resolves once the last has arrived. Nothing is subscribed: no later change reaches the page, and the snapshots do not enter the store.
+
+**What a read once promises:** each result as it stood when the read began. A result written while the read runs arrives as it stood then, and one that left while it ran, deleted or no longer matching, may be missing. A list that has to be exact as it changes is a subscription.
 
 Subscribe to what stays on screen and can change, and read once what will not change or will not stay. A query a subscription would refuse — a filter the engine refuses, or one no index can look up — rejects the Promise with the same message. A page on an old build is answered stale, as [`read`](#resourcesread) is.
 

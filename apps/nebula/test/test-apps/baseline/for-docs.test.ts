@@ -23,8 +23,8 @@ import { describe, it, expect, vi } from 'vitest';
 import { Browser } from '@lumenize/testing';
 import { ROOT_NODE_ID } from '@lumenize/resources';
 import { createNebulaClient, isPersonSub, textMerge } from '@lumenize/resources/frontend';
-import { computed } from '@vue/reactivity';
-import { foundAndLogin, adminClientAt, ORIGIN, ownerOf, pageOf } from '../../test-helpers';
+import { computed, shallowRef } from '@vue/reactivity';
+import { foundAndLogin, adminClientAt, browserLogin, createSubject, ORIGIN, ownerOf, pageOf } from '../../test-helpers';
 import { NebulaClientTest } from './index';
 
 const ONTOLOGY_VERSION = 'v1';
@@ -33,6 +33,12 @@ interface todo { title: string; description?: string; status?: 'open' | 'done'; 
 interface todoList { items: string[]; }
 interface doc { body: string; }
 interface document { body: string; }
+interface Deal {
+title: string;
+/** @index */
+stage: 'lead' | 'open' | 'won';
+amount?: number;
+}
 `;
 
 
@@ -118,9 +124,9 @@ describe('for-docs runtime examples (real Star)', () => {
     // to it. addEdge requires `write` on the new parent + `admin` on the child.
     await client.orgTree.addEdge(userBobNodeId, listShoppingId);
 
-    // Step 3, optional cleanup (either co-owner): the direct grant from step 1
-    // is redundant once the edge cascades.
-    await client.orgTree.revokePermission(listShoppingId, bobsSub);
+    // Keep the step 1 grant. TEMP → target: the temporal org tree. A list Bob's
+    // page holds open under user-bob sees the new edge only when it is read
+    // again, and the grant shows him the list until then.
 
     // "Remove from my account" = delete only this user's edge to the list.
     // The list lives on under its other parents.
@@ -562,5 +568,129 @@ describe('for-docs runtime examples (real Star)', () => {
     // @end-doc
     expect(typeof store).toBe('object');
     await client.dispose();
+  });
+
+  it('coding-your-ui § Data several people share: query it', async () => {
+    const star = uniqueStar();
+    const admin = await adminClientAt(NebulaClientTest, new Browser(), star, star, 'deals@example.com', ONTOLOGY_VERSION);
+    admin.client.callStarInstallOntology(star, { version: ONTOLOGY_VERSION, types: ONTOLOGY });
+    await vi.waitFor(() => { expect(admin.client.callCompleted).toBe(true); });
+    const browser = new Browser();
+    await foundAndLogin(browser, star, ownerOf('deals@example.com'), star);
+    const page = makeFactoryClient(star, browser);
+    await page.ready;
+    const client = page.client;
+    const store = page.store;
+    const DEALS_NODE_ID = crypto.randomUUID();
+    await client.orgTree.createNode(DEALS_NODE_ID, ROOT_NODE_ID, 'deals', 'Deals');
+    const [small, large, won] = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()];
+    await client.resources.transaction({
+      [small]: { op: 'create', typeName: 'Deal', nodeId: DEALS_NODE_ID, value: { title: 'Small', stage: 'open', amount: 500 } },
+      [large]: { op: 'create', typeName: 'Deal', nodeId: DEALS_NODE_ID, value: { title: 'Large', stage: 'open', amount: 2000 } },
+      [won]: { op: 'create', typeName: 'Deal', nodeId: DEALS_NODE_ID, value: { title: 'Won', stage: 'won', amount: 9000 } },
+    });
+    const unmount: Array<() => void> = [];
+    const onBeforeUnmount = (fn: () => void) => { unmount.push(fn); };
+
+    // @doc coding-your-ui.md § Data several people share: query it
+    // In a component's <script setup>
+    const openDeals = shallowRef<string[]>([]);
+    const query = client.resources.subscribeQuery({
+      typeName: 'Deal', nodeId: DEALS_NODE_ID, filter: { stage: 'open' },
+    });
+    const amountOf = (id: string) => store.resources.Deal[id].value.amount ?? 0;
+    const largestFirst = () => [...query.resourceIds].sort((a, b) => amountOf(b) - amountOf(a));
+    query.onChange(() => { openDeals.value = largestFirst(); });
+    query.ready.then(() => { openDeals.value = largestFirst(); }, (error) => console.error(error.message));
+    onBeforeUnmount(() => query[Symbol.dispose]());
+    // @end-doc
+
+    await query.ready;
+    await vi.waitFor(() => { expect(openDeals.value).toEqual([large, small]); });
+    for (const fn of unmount) fn();
+    await client.dispose();
+    admin.client[Symbol.dispose]();
+  });
+
+  // Alice and Bob are two real people here, since Bob's page reads the tree it holds as Bob.
+  it('access-control § What a share looks like from Bob\'s page, and api-reference § the refusals a query names', async () => {
+    const star = uniqueStar();
+    const alice = await adminClientAt(NebulaClientTest, new Browser(), star, star, 'alice@example.com', ONTOLOGY_VERSION);
+    alice.client.callStarInstallOntology(star, { version: ONTOLOGY_VERSION, types: ONTOLOGY });
+    await vi.waitFor(() => { expect(alice.client.callCompleted).toBe(true); });
+    const userAliceNodeId = crypto.randomUUID();
+    const userBobNodeId = crypto.randomUUID();
+    await alice.client.orgTree.createNode(userAliceNodeId, ROOT_NODE_ID, 'user-alice', 'Alice');
+    await alice.client.orgTree.createNode(userBobNodeId, ROOT_NODE_ID, 'user-bob', 'Bob');
+
+    const bobBrowser = new Browser();
+    await createSubject(new Browser(), star, alice.accessToken, 'bob@example.com');
+    await browserLogin(bobBrowser, star, 'bob@example.com', star);
+    const bob = makeFactoryClient(star, bobBrowser);
+    await bob.ready;
+    const client = bob.client;
+    const store = bob.store;
+    const bobsSub = client.claims.sub;
+    await alice.client.orgTree.setPermission(userBobNodeId, bobsSub, 'admin');
+
+    // Alice offers one list to co-own and shares another to read, with a todo in it.
+    const listShoppingId = crypto.randomUUID();
+    const listTripsId = crypto.randomUUID();
+    await alice.client.orgTree.createNode(listShoppingId, userAliceNodeId, 'list-shopping', 'Shopping');
+    await alice.client.orgTree.createNode(listTripsId, userAliceNodeId, 'list-trips', 'Trips');
+    await alice.client.orgTree.setPermission(listShoppingId, bobsSub, 'admin');
+    await alice.client.orgTree.setPermission(listTripsId, bobsSub, 'read');
+    const packId = crypto.randomUUID();
+    await alice.client.resources.transaction({
+      [packId]: { op: 'create', typeName: 'todo', nodeId: listTripsId, value: { title: 'Pack' } },
+    });
+    await vi.waitFor(() => {
+      expect(store.lmz.orgTree.value.permissions.get(listTripsId)?.get(bobsSub)).toBe('read');
+      expect(store.lmz.orgTree.value.permissions.get(userBobNodeId)?.get(bobsSub)).toBe('admin');
+    });
+
+    // @doc access-control.md § What a share looks like from Bob's page
+    const me = client.claims.sub;
+    const tree = () => store.lmz.orgTree.value;   // the whole tree, kept current
+    // Bob's own node: the one beneath the root that grants him `admin`
+    const myNodeId = computed(() => [...tree().permissions].find(([nodeId, grants]) =>
+      grants.get(me) === 'admin' && tree().edges.has(`${ROOT_NODE_ID}:${nodeId}`))?.[0]);
+
+    // Every node someone granted Bob that is not yet among his own, with the tier they chose
+    const sharedWithMe = computed(() => [...tree().permissions]
+      .filter(([nodeId, grants]) => grants.has(me) && nodeId !== myNodeId.value
+        && !tree().edges.has(`${myNodeId.value}:${nodeId}`))
+      .map(([nodeId, grants]) => ({ nodeId, tier: grants.get(me), label: tree().nodes.get(nodeId).label })));
+    const offers = computed(() => sharedWithMe.value.filter((shared) => shared.tier === 'admin'));
+
+    // "Alice made you a co-owner of Shopping. Add it to your lists?"   [Add]  [Not now]
+    const accept = (offer) => client.orgTree.addEdge(myNodeId.value, offer.nodeId);
+
+    // Bob opens a shared list: one query, at that list's node
+    const open = (shared) => client.resources.subscribeQuery({ typeName: 'todo', nodeId: shared.nodeId, filter: {} });
+    // @end-doc
+
+    // The list granted at `admin` is an offer, and the one granted at `read` is shared with none.
+    expect(myNodeId.value).toBe(userBobNodeId);
+    expect(sharedWithMe.value.map((shared) => shared.label).sort()).toEqual(['Shopping', 'Trips']);
+    expect(offers.value.map((offer) => offer.nodeId)).toEqual([listShoppingId]);
+    // Accepting adds the edge, and the list leaves both lists for Bob's own.
+    await accept(offers.value[0]);
+    await vi.waitFor(() => { expect(offers.value).toEqual([]); });
+    expect(store.lmz.orgTree.value.edges.has(`${userBobNodeId}:${listShoppingId}`)).toBe(true);
+    expect(sharedWithMe.value.map((shared) => shared.label)).toEqual(['Trips']);
+    // Opening the shared list reads its todos at its node.
+    const todos = open(sharedWithMe.value[0]);
+    await todos.ready;
+    expect(todos.resourceIds).toEqual([packId]);
+    todos[Symbol.dispose]();
+
+    // The refusals api-reference § client.resources.subscribeQuery quotes, as the code throws them.
+    await expect(client.resources.query({ typeName: 'Deal', filter: {} }))
+      .rejects.toThrow("A query names the node it reads under as nodeId: { typeName: 'Deal', nodeId, filter }");
+    await expect(client.resources.query({ typeName: 'todo', nodeId: '7c1e0000-0000-4000-8000-000000000000', filter: {} }))
+      .rejects.toThrow('The node 7c1e0000-0000-4000-8000-000000000000 is not in this tree, so no query can read under it');
+    await client.dispose();
+    alice.client[Symbol.dispose]();
   });
 });

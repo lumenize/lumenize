@@ -33,7 +33,7 @@ import { deriveKind, StudioClient } from '@lumenize/nebula/client';
 import type { DevStack, Driver } from '../lib/harness';
 import { connectDriver, readDevVar } from '../lib/harness';
 import { testSlug } from '../lib/test-scopes';
-import { turnCallsOf } from '../lib/turn-calls';
+import { checkedTurnCallsOf } from '../lib/turn-calls';
 import type { TurnCall } from '@lumenize/nebula/client';
 
 export const needsContainer = false;
@@ -60,7 +60,7 @@ async function turn(driver: Driver<StudioClient>, sub: { resourceIds: string[] }
       if (snap && deriveKind(snap.meta.recordedClaims) === 'agent' && (snap.value as { replyTo?: string }).replyTo === id) {
         const v = snap.value as { content?: string; codegen?: Codegen };
         console.error(`  ↳ turn "${text.slice(0, 48)}…" replied in ${((Date.now() - t0) / 1000).toFixed(1)}s — stop=${v.codegen?.stop} rounds=${v.codegen?.rounds} applied=${(v.codegen?.appliedPaths ?? []).join(',') || '-'}`);
-        return { content: v.content ?? '', codegen: v.codegen, calls: await turnCallsOf(driver.client, rid) };
+        return { content: v.content ?? '', codegen: v.codegen, calls: await checkedTurnCallsOf(driver.client, rid) };
       }
     }
     assert.ok(Date.now() < deadline,

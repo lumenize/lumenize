@@ -398,16 +398,21 @@ export interface Deal {
 }
 ```
 
-```typescript @skip-check
+```typescript @check-example('apps/nebula/test/test-apps/baseline/for-docs.test.ts')
 // In a component's <script setup>
 import { onBeforeUnmount, shallowRef } from 'vue';
 import { client, store } from './nebula';
+// The ids the app's nodes were created with, constants in its source
+import { DEALS_NODE_ID } from './nodes';
 
 const openDeals = shallowRef<string[]>([]);
-// DEALS_NODE_ID: the node your app creates its Deals under, a constant in its source
-const query = client.resources.subscribeQuery({ typeName: 'Deal', nodeId: DEALS_NODE_ID, filter: { stage: 'open' } });
-query.onChange(() => { openDeals.value = [...query.resourceIds]; });
-query.ready.then(() => { openDeals.value = [...query.resourceIds]; }, (error) => console.error(error.message));
+const query = client.resources.subscribeQuery({
+  typeName: 'Deal', nodeId: DEALS_NODE_ID, filter: { stage: 'open' },
+});
+const amountOf = (id: string) => store.resources.Deal[id].value.amount ?? 0;
+const largestFirst = () => [...query.resourceIds].sort((a, b) => amountOf(b) - amountOf(a));
+query.onChange(() => { openDeals.value = largestFirst(); });
+query.ready.then(() => { openDeals.value = largestFirst(); }, (error) => console.error(error.message));
 onBeforeUnmount(() => query[Symbol.dispose]());
 ```
 
@@ -415,8 +420,10 @@ onBeforeUnmount(() => query[Symbol.dispose]());
 <li v-for="id in openDeals" :key="id">{{ store.resources.Deal[id]?.value?.title }}</li>
 ```
 
-- **The query delivers ids.** Reading `store.resources.Deal[id]` in the loop subscribes to each Deal's content, as with a container.
-- **Each person gets their own answer.** The same query returns only the Deals that person may read, and `query.deniedNodes` names the nodes holding ones they may not.
+- **The query delivers each Deal's value too.** Reading `store.resources.Deal[id]` in the loop finds it already held, so a list of any length opens one subscription, unlike a container's ids.
+- **Query at the node the list's resources are created under.** Deals are created at the `deals` node, so the query reads there. `DEALS_NODE_ID` is a constant in the app's source, the id the node was created with, so the page can query as soon as it loads. A node made for one record, such as a list's own node, is that record's `meta.nodeId`.
+- **Everyone who reads the `deals` node gets every open Deal, and anyone else gets none,** with `query.deniedNodes` naming `deals`. A page whose viewers read different parts of a list queries at the node each viewer's grant is on ([Access control § Drawing the tree](./access-control.md#drawing-the-tree-a-node-for-each-audience) has the rule).
+- **Sort, count and total in the page.** The page holds every open Deal's value, so it orders them largest first itself, and a total or a count is a `reduce` over `query.resourceIds`.
 - **A filter needs an `@index` on a field it looks up by,** or `allowScan: true` for a type that will only ever hold a few resources. [`subscribeQuery`](./api-reference.md#resourcessubscribequery) has the operators and the rule, and [Ontology § Indexes](./ontology.md#indexes) how to declare one.
 - **Create a shared resource under a node the team can read,** not under a node only its author holds.
 
@@ -559,9 +566,9 @@ await client.orgTree.setPermission(listShoppingId, bobsSub, 'admin');
 // to it. addEdge requires `write` on the new parent + `admin` on the child.
 await client.orgTree.addEdge(userBobNodeId, listShoppingId);
 
-// Step 3, optional cleanup (either co-owner): the direct grant from step 1
-// is redundant once the edge cascades.
-await client.orgTree.revokePermission(listShoppingId, bobsSub);
+// Keep the step 1 grant. TEMP → target: the temporal org tree. A list Bob's
+// page holds open under user-bob sees the new edge only when it is read
+// again, and the grant shows him the list until then.
 
 // "Remove from my account" = delete only this user's edge to the list.
 // The list lives on under its other parents.

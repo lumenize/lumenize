@@ -599,7 +599,8 @@ describe('what a commit writes and what a subscribe answers', () => {
     }
     await Promise.all(held.map((q) => (q as unknown as { ready: Promise<void> }).ready));
     const past = tab.resources.subscribeQuery({ typeName: 'Child', nodeId: s.team, filter: { parent: s.parent, label: 'one too many' } });
-    await expect(past.ready).rejects.toThrow(/already has 200 different live queries at this node/);
+    // The message api-reference § client.resources.subscribeQuery quotes, with `Child` for `Deal`.
+    await expect(past.ready).rejects.toThrow('Child already has 200 different live queries at this node, which is the most a type may have at one node. Filter one of them further in the page');
     for (const q of held) q[Symbol.dispose]();
     denied[Symbol.dispose](); stale[Symbol.dispose](); tab[Symbol.dispose](); s.admin[Symbol.dispose]();
   }, 60_000);

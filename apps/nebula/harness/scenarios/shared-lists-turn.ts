@@ -36,7 +36,7 @@ import { NEBULA_SUB } from '@lumenize/mesh/client';
 import type { DevStack, Driver } from '../lib/harness';
 import { connectDriver, readDevVar } from '../lib/harness';
 import { testSlug } from '../lib/test-scopes';
-import { turnCallsOf } from '../lib/turn-calls';
+import { checkedTurnCallsOf } from '../lib/turn-calls';
 import { launchChromium, bootStudioVite, instrumentedPage, signUpInBrowser } from '../lib/browser';
 import { askFrame } from '../lib/ask-frame';
 import { refreshAccessToken } from '../../test/lib/email-login';
@@ -144,7 +144,7 @@ export async function run(stack: DevStack): Promise<void> {
         return answer !== undefined;
       });
       assert.ok(landed && answer, `the agent never answered "${text.slice(0, 40)}…" inside ${TURN_TIMEOUT_MS / 60_000} minutes`);
-      return { ...(answer.snap.value as Value), calls: await turnCallsOf(watcher.client, answer.id) as ToolCall[] };
+      return { ...(answer.snap.value as Value), calls: await checkedTurnCallsOf(watcher.client, answer.id) as ToolCall[] };
     };
     const wrote = (v: Value) => (v.calls ?? []).some((tc) => tc.name === 'write_file' || tc.name === 'edit_file');
     let reply = await ask(REQUEST);

@@ -38,7 +38,10 @@ Three properties follow:
   - **Every node's `label`/`slug` is visible to every client** — the whole node set ships to everyone, not just nodes you can reach (it has to: requesting access to a node you *can't* reach means seeing what it is). So labels, not the opaque grant keys, are the real identity surface — a node labeled `user-alice` whose admin grant is some `sub` lets anyone deduce who that `sub` is. **Accepted known risk:** higher-permissioned users are discoverable, and the protection relied upon is **tenant segmentation** (members already share an organization). Apps that want to reduce it further can use opaque per-person slugs and render human names only to those who should see them — but that's optional hardening, not required.
   - **The `permissions` map shows DAG grants only — it is not the complete admin picture.** Galaxy- and Universe-level scope admins have effective admin on the whole tree, but that's a property of their JWT (`claims.access.scopeAdmin`), not a node grant, so they do **not** appear in the map. Treat the map as "who was explicitly granted what," and check `claims.access.scopeAdmin` separately for scope admins (see [Coding your UI § Gating admin-only UI](./coding-your-ui.md#gating-admin-only-ui)).
 - **Permission checks run on every transaction.** The server resolves the effective permission for the calling user against each affected resource's attached node before applying any op. A failed check returns `{ kind: 'permission-denied' }` for that resource in the per-type [`onTransactionResourceResolution`](./resources.md#per-resource-behavior--the-ontransactionresourceresolution-handler) handler. Tier by op: `create` needs `write` on the target `nodeId`; `put` / `delete` need `write` on the resource's attached node; `move` needs `write` on **both** the source and destination nodes; `read` needs `read` on the attached node. A subscription is the exception: it is told what it cannot read rather than refused (next bullet).
-- **A subscriber is checked on every update, and told what it cannot read rather than refused.** A subscribe never fails for permission. Each update carries what the subscriber can read, and `deniedNodes` names the nodes it cannot: a resource subscriber's `.snapshot` resolves `null` and its store entry holds `deniedNodes` with no `value`, and a query subscriber gets only the ids it can read. A revoked grant shows at the next update to what the subscriber watches, with nothing from the resource in it. A new grant shows at the next org-tree change for a client watching the tree, as every `createNebulaClient` client does, since that client re-subscribes whatever was denied; any other client sees it at the next update. See [`client.resources.subscribe`](./api-reference.md#resourcessubscribe).
+- **A subscriber is checked on every update, and told what it cannot read rather than refused.** A subscribe never fails for permission. Each update carries what the subscriber can read, and `deniedNodes` names the nodes it cannot.
+  - **A resource subscriber** whose `read` goes has its `.snapshot` resolve `null`, and its store entry holds `deniedNodes` with no `value`. It sees a revoked grant at the resource's next update, with nothing from the resource in it.
+  - **A query subscriber** holding `read` at the query's node gets every result, and one without gets none, with `deniedNodes` naming that node. A grant revoked at or above the node empties the list at once.
+  - **A new grant** shows at the next org-tree change for a client watching the tree, as every `createNebulaClient` client does, since that client asks again for whatever its view of the tree now lets it read. See [`client.resources.subscribe`](./api-reference.md#resourcessubscribe) and [`subscribeQuery`](./api-reference.md#resourcessubscribequery).
 
 ## Worked example: sharing in a todo-list app
 
@@ -137,7 +140,7 @@ Adding a parent edge is an access grant in structural clothing — everyone with
 
 1. **Alice offers** — grants Bob `admin` on the list (Approach 1 mechanics, at the top tier): `setPermission(listShoppingId, bobSub, 'admin')`.
 2. **Bob accepts** — adds the edge into his own subtree: `addEdge(userBobNodeId, listShoppingId)`. He holds `write` on `user-bob` and, since step 1, `admin` on the list.
-3. **Optional cleanup** — the direct grant is now redundant (Bob's `admin` on `user-bob` cascades to the list through the new edge): `revokePermission(listShoppingId, bobSub)` keeps the permissions table minimal.
+3. **Keep the grant from step 1.** `TEMP → target: the temporal org tree.` Bob's `admin` on `user-bob` now reaches the list through the new edge, but a list his page already holds open under `user-bob` sees an edge added only when it is read again, and until then the grant is what shows him the list.
 
 ```mermaid
 graph TD
@@ -157,7 +160,7 @@ graph TD
   style shopping fill:#ffe4b5,color:#000
 ```
 
-After cleanup, no direct grant on `list-shopping` remains. Effective-permission resolution climbs **all** ancestor paths and takes the maximum: Bob has `admin` via `user-bob`, Alice via `user-alice`. **Both users have full admin over the list.**
+Effective-permission resolution climbs **all** ancestor paths and takes the maximum: Bob has `admin` via `user-bob`, Alice via `user-alice`. **Both users have full admin over the list.**
 
 The flexibility to give one node multiple parents is what makes the underlying structure technically a **DAG** (directed acyclic graph) rather than a strict tree. The "tree" in "org/permission tree" is a friendly shorthand; the actual graph type is a DAG, with all the extra modeling power that brings.
 
@@ -193,6 +196,34 @@ graph TD
 - Mental model is harder: the same node appears in two places.
 - Cycles are still forbidden — if Alice tried to make `list-shopping` a parent of `user-bob`, the cycle detector at [org-ops.ts](https://github.com/lumenize/lumenize/blob/main/packages/resources/src/org-ops.ts) would reject it.
 
+### What a share looks like from Bob's page
+
+A query answers only what sits under the node it names, so a list shared with Bob does not appear in a query at `user-bob` until he adds it there. His page finds what is shared with him in the tree it already holds: the nodes granted to him, each with the tier its owner chose. A grant at `admin` is an offer to co-own, and accepting it is Approach 2's step 2. Nothing is stored for the offer: it is waiting while the grant is `admin` and the edge is absent, and declining is leaving it so.
+
+```typescript @check-example('apps/nebula/test/test-apps/baseline/for-docs.test.ts')
+const me = client.claims.sub;
+const tree = () => store.lmz.orgTree.value;   // the whole tree, kept current
+// Bob's own node: the one beneath the root that grants him `admin`
+const myNodeId = computed(() => [...tree().permissions].find(([nodeId, grants]) =>
+  grants.get(me) === 'admin' && tree().edges.has(`${ROOT_NODE_ID}:${nodeId}`))?.[0]);
+
+// Every node someone granted Bob that is not yet among his own, with the tier they chose
+const sharedWithMe = computed(() => [...tree().permissions]
+  .filter(([nodeId, grants]) => grants.has(me) && nodeId !== myNodeId.value
+    && !tree().edges.has(`${myNodeId.value}:${nodeId}`))
+  .map(([nodeId, grants]) => ({ nodeId, tier: grants.get(me), label: tree().nodes.get(nodeId).label })));
+const offers = computed(() => sharedWithMe.value.filter((shared) => shared.tier === 'admin'));
+
+// "Alice made you a co-owner of Shopping. Add it to your lists?"   [Add]  [Not now]
+const accept = (offer) => client.orgTree.addEdge(myNodeId.value, offer.nodeId);
+
+// Bob opens a shared list: one query, at that list's node
+const open = (shared) => client.resources.subscribeQuery({ typeName: 'todo', nodeId: shared.nodeId, filter: {} });
+```
+
+- **A list granted at `read` or `write` is shared, and gets no offer.** Bob's `admin` at his own node would reach it through an edge, more than its owner chose.
+- **Bob's page queries a shared list at that list's node,** never by querying every node granted to him and joining what comes back.
+
 ### When to use which
 
 | Goal | Approach 1 (grant) | Approach 2 (second parent) |
@@ -227,4 +258,6 @@ graph TD
 
 - **Grant each tier once, at the node whose audience it is.** Everyone on the team gets `read` at `sales`, which reaches `deals` and `forecasts`. A rep gets `write` at `deals`, and a manager `write` at `forecasts`.
 - **Each change is then one grant.** Taking a rep off deals is the `write` at `deals`, and they still read both. Taking them off the team is the `read` at `sales`.
+- **Query a list at the node its resources are created under.** The deals page queries `Deal` at `deals`. Every rep and manager holds `read` there, through `sales`, so each is checked once and gets the whole list.
+- **A page knows its node.** It is a constant in the app's source, the id the node was created with, a node the person picked on screen, a record's `meta.nodeId`, or the node made for the person viewing, found by their grant on it. Where people read different parts of one list, as an organizer reads every wishlist and a participant only their own, each page queries at the node its viewer's grant is on, and never rebuilds the list by querying every node its viewer reads.
 - **When two grants have to agree, the tree is missing a node.** Code that keeps them in step is a second permission system the server never enforces: a revoke that also revokes elsewhere, a permission worked out from another node's grant, a check of who wrote a resource before trusting it. Add the node over the things that share an audience instead, and grant there.

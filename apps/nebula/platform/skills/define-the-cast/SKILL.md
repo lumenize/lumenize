@@ -66,14 +66,16 @@ The preview has a tab for the person you are working for, `me`, and a tab for ea
    - **Several runs go in one step.** Setting each persona's name is one `run_in_tab` call per tab, and they can all be asked for together.
    - **After a run fails, look before running it again.** Return what the tab holds, `Object.keys(store.resources.Wish ?? {})` and the tree's slugs, and make only what is missing. A stray record is removed with `{ op: 'delete', typeName }` at its id. Wipe only when asked to: a wipe drops every grant too, and the whole cast has to be built again.
 
-4. **Look through another persona's tab.** Read what `ollie` sees and compare it with the decisions in `docs/permissions.md`. A persona who sees what they should not, or cannot see what they should, is a grant to fix:
+4. **Look through another persona's tab.** Read what `ollie` sees, with one query at the node `docs/permissions.md` gives `ollie`, found by its slug as above, and compare it with the decisions there. A persona who sees what they should not, or cannot see what they should, is a grant to fix. A query answers only under the node it names, and nothing to a persona who cannot read that node, so it never rebuilds what a persona sees by querying node after node:
 
    ```js
    // run_in_tab tab: "ollie"
-   const ROOT = '00000000-0000-4000-8000-000000000000'; // every workspace's root node
-   const { snapshots, deniedNodes } = await client.resources.query({ typeName: 'Wish', nodeId: ROOT, filter: {}, allowScan: true });
+   const node = [...store.lmz.orgTree.value.nodes].find(([, n]) => n.slug === 'ollie')[0];
+   const { snapshots, deniedNodes } = await client.resources.query({ typeName: 'Wish', nodeId: node, filter: {}, allowScan: true });
    return { wishes: snapshots.map((s) => s.value), deniedNodes };
    ```
+
+   A persona who administers the whole workspace reads everything, so query at the root for them, `ROOT_NODE_ID`.
 
 The tool's own description says what a run returns and how to read it. `.platform/docs/api-reference.md` has every call the code may make.
 

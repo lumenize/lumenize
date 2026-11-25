@@ -71,7 +71,7 @@
 
 This item settles:
 
-- **What a generated app shows.** A query handle and a resource handle both carry `deniedNodes`, and a denied resource's `.snapshot` resolves `null`. The app names what is missing and who can grant it. It needs no code for the grant arriving: a client re-subscribes whatever was denied at the next org-tree change, so the missing task appears once an admin grants access (`grant-reveals-denied` drives this). Who to name when no admin is found, and how the request reaches them, are open in [on-hold/nebula-request-access.md](on-hold/nebula-request-access.md). This item needs only enough of that for the app to point somewhere.
+- **What a generated app shows.** A query handle and a resource handle both carry `deniedNodes`, and a denied resource's `.snapshot` resolves `null`. The app names what is missing and who can grant it. It needs no code for the grant arriving: a denied query asks again when the tree says its caller now reads the query's node, and a resource subscription still asks again at each org-tree change, so the missing task appears once an admin grants access (`grant-reveals-denied` drives this). Who to name when no admin is found, and how the request reaches them, are open in [on-hold/nebula-request-access.md](on-hold/nebula-request-access.md). This item needs only enough of that for the app to point somewhere.
 - **What Studio's guidance says.** The model builds that UI by default, without being asked. Each piece lands where `studio-guidance.md` places it: the convention in `apps/nebula/platform/AGENTS.md`, the procedure in a skill, and the reference in `api-reference.md`, which already documents `deniedNodes`.
 
 ## A `computed()` misses its subscription
