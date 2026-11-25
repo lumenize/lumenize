@@ -325,7 +325,7 @@ catch-up     →  [{ query, moment: M0 }]     ←  { moment: M5, patches: {}, de
     // GONE: the test of each snapshot's `meta.nodeId` that followed
     ```
   - **`doQuery` answers one page and the cursor for the next,** which is what a Client's `query` is sent for each of its requests. The client's `query` asks until no cursor comes back and resolves with the whole result. Host code that does the same holds the whole result in the Durable Object's memory, which only `#thread()` may (D10).
-  - **A turn's rounds fit in one page,** so the round store reads once, and throws if a cursor comes back.
+  - **The round store reads a turn's rounds across every page** (D39). The turn's rebuild sends every round to the model, so it holds them all whatever the read does.
 
 ### Rosters, the docs, and an app's nodes
 
@@ -483,6 +483,7 @@ Claims the design rests on:
 | **D36. A refused read of a whole resource makes the query read again from the start** (Larry, 2026-11-24), which replaces D30's rule that the tab treats it as a denial. The check at the node then says whether the caller lost `read` or the resource only moved or went | Treating the refusal as a denial, which shows a list as denied when the caller's grant is untouched, until a later message corrects it |
 | **D37. Accepting an offer to co-own drops the offer's `admin` grant** (Larry, 2026-11-25). The edge carries the acceptor's `admin` on their own node to the list, so the grant adds nothing, and left behind it would outlive the edge: once they removed their edge, the list would come back to them as an offer | Keeping the grant so a list the acceptor's page holds open shows the list until it reads again, which it does not: "Shared with me" drops any node an edge from their own node reaches, so the kept grant showed nothing |
 | **D38. A list refused by its host after its `ready` resolved says so in the page's console, with `console.error`** (Larry, 2026-11-25). It keeps what it holds and stops updating, since the host keeps no row for it, and a person whose list stopped looks in the console | A `debug` line, which a page writes through `console.debug`, hidden at DevTools' Verbose level (a `tasks/backlog.md` row under Infrastructure). An error field on the handle, which is API for a case rarely reached and can be added later. Treating it as a denial, which would offer to request access to a node the person reads |
+| **D39. The round store reads a turn's rounds across every page** (Larry, 2026-11-25). The turn's rebuild sends every round to the model, so it holds them all whatever the read does, and a long turn, its `write_file` rounds carrying their files, can pass 2 MB | One page and a throw past it, which ended a long turn in an error. Storing less per round, which changes the trace a person reads |
 
 ## Open questions
 
@@ -1053,7 +1054,7 @@ The panel (2026-11-25) passed Phases 2 and 6 and failed the rest. The full findi
 
 **Phase 3**
 - **F12, major.** The second pass has no size bound, so a cursor naming an early moment, honest or forged, returns everything rewritten since in one page. Done (Larry, 2026-11-25: count them): every row the scan reads counts toward the page, carried or left to the second pass, so the page fills and its second pass carries only what fell in its stretch of the order. A paged-read test rewrites four Deals after the first page, and counting only the carried rows reddens it. The bound is the stretch: results moved into it during the read, say a stage changed for many Deals at once, still add to one page.
-- **F13.** DI24's premise that a turn's rounds fit in one page is unchecked, and a heavy turn can end in `outgrew one page of a query`. For Larry, raised again.
+- **F13.** DI24's premise that a turn's rounds fit in one page is unchecked, and a heavy turn can end in `outgrew one page of a query`. Done (D39): the store reads every page. A `turn-stored` test runs a turn whose rounds carry about 800 kB of text each, and reading the first page alone reddens it.
 - **F14.** The check refusing a cursor whose node left the query's subtree protects nothing, since every read is held to today's subtree, and it fails an honest read when that node moves between pages. For Larry: delete it, against the phase criterion that asks for it.
 - **F15.** The `client.resources.query` JSDoc and `query-once.test.ts`'s header are stale, and some new tests cast wire shapes inline. Done: each reads the exported type.
 

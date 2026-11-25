@@ -52,7 +52,7 @@ import { TURN_HEARTBEAT_MS } from './turn-liveness';
 import type { BuildReport, StepResult } from './build-report';
 import { Resources, ROOT_NODE_ID } from '@lumenize/resources';
 import type { NodeInviteOutcome, OntologySource, OrgTree, ResourcesHost, ResourcesRequests, ResourcesResults } from '@lumenize/resources';
-import type { QueryDescriptor, TransactionResult, WireOperationDescriptor as OperationDescriptor } from '@lumenize/resources';
+import type { QueryDescriptor, QueryPage, TransactionResult, WireOperationDescriptor as OperationDescriptor } from '@lumenize/resources';
 import { chatOntologySeedRow } from './chat-ontology';
 import { DEFAULT_CHAT_ID, CHAT_NODE_ID, MESSAGES_NODE_ID, ROUNDS_NODE_ID, COLLABORATOR_GRANTS, type MessageSnapshot } from './chat-constants';
 import { STUDIO_MODEL, STUDIO_MODEL_OPTIONS } from './studio-model';
@@ -2939,12 +2939,17 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
         // The query reads under `rounds` alone. A member with `write` at `messages` can write a
         // `Round` there naming a running turn, and a turn that read it would run its calls under the
         // claims of the post the turn took up.
-        // One page, and a second is an error: the turn's rebuild holds every round, and reading
-        // them all would make a second whole read in memory beside `#thread()`. A `write_file`
-        // round carries its file, so a long turn can reach it.
-        const { snapshots, deniedNodes, cursor } = this.lmz.asAgentPrincipal(NEBULA_SUB, () => this.#resources.doQuery(roundsOf(message)));
-        if (deniedNodes) throw new Error(`the agent cannot read this turn's rounds at ${ROUNDS_NODE_ID}`);
-        if (cursor) throw new Error(`this turn's rounds at ${ROUNDS_NODE_ID} outgrew one page of a query`);
+        // Every page: the turn's rebuild sends every round to the model, so it holds them all
+        // whatever the read does, and a long turn, its `write_file` rounds carrying their files,
+        // can pass one page.
+        const snapshots: QueryPage['snapshots'] = [];
+        let cursor: string | undefined;
+        do {
+          const page = this.lmz.asAgentPrincipal(NEBULA_SUB, () => this.#resources.doQuery(roundsOf(message), cursor));
+          if (page.deniedNodes) throw new Error(`the agent cannot read this turn's rounds at ${ROUNDS_NODE_ID}`);
+          snapshots.push(...page.snapshots);
+          cursor = page.cursor;
+        } while (cursor);
         return snapshots.map(({ resourceId, value: stored, meta }) => {
           const { chat: _chat, message: _message, ...round } = stored as StoredRound & { chat: string; message: string };
           return { id: resourceId, version: meta.validFrom, round };

@@ -86,6 +86,28 @@ describe('a turn is stored as a row and its rounds', { timeout: 90_000 }, () => 
     expect(byRound.out.params).toEqual(straight.out.params);
   });
 
+  // Rounds of about 800 kB of text each, so by the fourth model call the turn's rounds pass the
+  // 2 MB a page of a query carries.
+  // MUTATION: read only the first page of rounds, and the rebuilt turn sends the model fewer rounds
+  // than it ran.
+  it('reads a turn\'s rounds across every page once they pass one, and runs to the end', async () => {
+    const big = (tag: string) => `${tag}:${'x'.repeat(800_000)}`;
+    const script = [
+      reply([toolCall('read_file', { path: 'AGENTS.md' }, 'r1')], big('one')),
+      reply([toolCall('read_file', { path: 'AGENTS.md' }, 'r2')], big('two')),
+      reply([toolCall('read_file', { path: 'AGENTS.md' }, 'r3')], big('three')),
+      reply([toolCall('mark_complete', {}, 'c1')], 'done'),
+    ];
+    const a = await app();
+    const message = crypto.randomUUID();
+    const out = await a.probe((g) => g.runOverStoreForTest(message, 'look around', script, true));
+    expect([out.stop, out.invocations]).toEqual(['complete', 4]);
+    const seen = await a.probe((g) => g.takeSeenMessagesForTest()) as Array<Array<{ role: string; content: unknown }>>;
+    const sentToLast = seen.at(-1)!.filter((m) => m.role === 'assistant').map((m) => String(m.content).split(':')[0]);
+    expect(sentToLast).toEqual(['one', 'two', 'three']);
+    a.dispose();
+  });
+
   // MUTATIONS: write the row after the first model call → the held call finds none; leave the
   // row at the commit → its key is still there.
   it('writes the row before the first model call, stores each round as it lands, and keeps only the summary on the message', async () => {
