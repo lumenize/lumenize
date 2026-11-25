@@ -1098,6 +1098,8 @@ The panel (2026-11-25) passed Phases 2 and 6 and failed the rest. The full findi
 - Lead the node index with `typeName`: caught by F1's plan test.
 - `checkedTurnCallsOf`'s regex was probed in node on a constant in double, single and back quotes, and on a use that is no assignment.
 
+**After the fixes,** both packages' suites passed (`resources` 284, `apps/nebula` 1,402 with three skipped), and locally `query-holds-its-result`, `resubscribe-when-lost`, `query-catches-up`, `push-survives-token-lapse` and `query-by-filter` passed in 5.6 min. The full sweep and the deployed pass wait for the decisions above, since several would change source.
+
 ## Non-goals
 
 - **Anything on an edge change,** which the temporal org tree builds (D19).
