@@ -566,9 +566,9 @@ await client.orgTree.setPermission(listShoppingId, bobsSub, 'admin');
 // to it. addEdge requires `write` on the new parent + `admin` on the child.
 await client.orgTree.addEdge(userBobNodeId, listShoppingId);
 
-// Keep the step 1 grant. TEMP → target: the temporal org tree. A list Bob's
-// page holds open under user-bob sees the new edge only when it is read
-// again, and the grant shows him the list until then.
+// Step 3 (runs as Bob): drop the step 1 grant. His admin on user-bob reaches
+// the list through the edge, and a grant left behind would outlive it.
+await client.orgTree.revokePermission(listShoppingId, bobsSub);
 
 // "Remove from my account" = delete only this user's edge to the list.
 // The list lives on under its other parents.

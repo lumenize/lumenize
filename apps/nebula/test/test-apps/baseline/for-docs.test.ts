@@ -124,9 +124,9 @@ describe('for-docs runtime examples (real Star)', () => {
     // to it. addEdge requires `write` on the new parent + `admin` on the child.
     await client.orgTree.addEdge(userBobNodeId, listShoppingId);
 
-    // Keep the step 1 grant. TEMP → target: the temporal org tree. A list Bob's
-    // page holds open under user-bob sees the new edge only when it is read
-    // again, and the grant shows him the list until then.
+    // Step 3 (runs as Bob): drop the step 1 grant. His admin on user-bob reaches
+    // the list through the edge, and a grant left behind would outlive it.
+    await client.orgTree.revokePermission(listShoppingId, bobsSub);
 
     // "Remove from my account" = delete only this user's edge to the list.
     // The list lives on under its other parents.
@@ -692,7 +692,11 @@ describe('for-docs runtime examples (real Star)', () => {
     const offers = computed(() => sharedWithMe.value.filter((shared) => shared.tier === 'admin'));
 
     // "Alice made you a co-owner of Shopping. Add it to your lists?"   [Add]  [Not now]
-    const accept = (offer) => client.orgTree.addEdge(myNodeId.value, offer.nodeId);
+    // The edge carries Bob's admin to the list, so the offer's grant goes.
+    const accept = async (offer) => {
+      await client.orgTree.addEdge(myNodeId.value, offer.nodeId);
+      await client.orgTree.revokePermission(offer.nodeId, me);
+    };
 
     // Bob opens a shared list: one query, at that list's node
     const open = (shared) => client.resources.subscribeQuery({ typeName: 'todo', nodeId: shared.nodeId, filter: {} });
@@ -706,12 +710,17 @@ describe('for-docs runtime examples (real Star)', () => {
     await accept(offers.value[0]);
     await vi.waitFor(() => { expect(offers.value).toEqual([]); });
     expect(store.lmz.orgTree.value.edges.has(`${userBobNodeId}:${listShoppingId}`)).toBe(true);
+    await vi.waitFor(() => { expect(store.lmz.orgTree.value.permissions.get(listShoppingId)?.has(bobsSub) ?? false).toBe(false); });
     expect(sharedWithMe.value.map((shared) => shared.label)).toEqual(['Trips']);
     // Opening the shared list reads its todos at its node.
     const todos = open(sharedWithMe.value[0]);
     await todos.ready;
     expect(todos.resourceIds).toEqual([packId]);
     todos[Symbol.dispose]();
+    // Bob leaves by removing his edge, and the list does not come back to him as an offer.
+    await client.orgTree.removeEdge(userBobNodeId, listShoppingId);
+    await vi.waitFor(() => { expect(store.lmz.orgTree.value.edges.has(`${userBobNodeId}:${listShoppingId}`)).toBe(false); });
+    expect([offers.value, sharedWithMe.value.map((shared) => shared.label)]).toEqual([[], ['Trips']]);
 
     // The refusals api-reference § client.resources.subscribeQuery quotes, as the code throws them.
     await expect(client.resources.query({ typeName: 'Deal', filter: {} }))

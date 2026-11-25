@@ -140,7 +140,7 @@ Adding a parent edge is an access grant in structural clothing — everyone with
 
 1. **Alice offers** — grants Bob `admin` on the list (Approach 1 mechanics, at the top tier): `setPermission(listShoppingId, bobSub, 'admin')`.
 2. **Bob accepts** — adds the edge into his own subtree: `addEdge(userBobNodeId, listShoppingId)`. He holds `write` on `user-bob` and, since step 1, `admin` on the list.
-3. **Keep the grant from step 1.** `TEMP → target: the temporal org tree.` Bob's `admin` on `user-bob` now reaches the list through the new edge, but a list his page already holds open under `user-bob` sees an edge added only when it is read again, and until then the grant is what shows him the list.
+3. **Bob drops the grant from step 1** — `revokePermission(listShoppingId, bobSub)`. His `admin` on `user-bob` reaches the list through the new edge, and a grant left behind would outlive it: once he removes his edge, the list would come back to him as an offer. A list his page already holds open under `user-bob` shows the accepted list when the page loads again.
 
 ```mermaid
 graph TD
@@ -198,7 +198,7 @@ graph TD
 
 ### What a share looks like from Bob's page
 
-A query answers only what sits under the node it names, so a list shared with Bob does not appear in a query at `user-bob` until he adds it there. His page finds what is shared with him in the tree it already holds: the nodes granted to him, each with the tier its owner chose. A grant at `admin` is an offer to co-own, and accepting it is Approach 2's step 2. Nothing is stored for the offer: it is waiting while the grant is `admin` and the edge is absent, and declining is leaving it so.
+A query answers only what sits under the node it names, so a list shared with Bob does not appear in a query at `user-bob` until he adds it there. His page finds what is shared with him in the tree it already holds: the nodes granted to him, each with the tier its owner chose. A grant at `admin` is an offer to co-own, and accepting it is Approach 2's steps 2 and 3. Nothing is stored for the offer: it is waiting while the grant is `admin` and the edge is absent, and declining is leaving it so.
 
 ```typescript @check-example('apps/nebula/test/test-apps/baseline/for-docs.test.ts')
 const me = client.claims.sub;
@@ -215,7 +215,11 @@ const sharedWithMe = computed(() => [...tree().permissions]
 const offers = computed(() => sharedWithMe.value.filter((shared) => shared.tier === 'admin'));
 
 // "Alice made you a co-owner of Shopping. Add it to your lists?"   [Add]  [Not now]
-const accept = (offer) => client.orgTree.addEdge(myNodeId.value, offer.nodeId);
+// The edge carries Bob's admin to the list, so the offer's grant goes.
+const accept = async (offer) => {
+  await client.orgTree.addEdge(myNodeId.value, offer.nodeId);
+  await client.orgTree.revokePermission(offer.nodeId, me);
+};
 
 // Bob opens a shared list: one query, at that list's node
 const open = (shared) => client.resources.subscribeQuery({ typeName: 'todo', nodeId: shared.nodeId, filter: {} });
