@@ -1,18 +1,19 @@
 /**
- * The one `Subscriptions` table a host's plane keeps — what its schema refuses, what storage the four
- * registries it replaced left behind does to it, and that each remover takes only its own kind.
+ * The one `Subscriptions` table a host's plane keeps — what its schema refuses, and that each
+ * remover takes only its own kind — and how a Profile's table from before the address column is
+ * rebuilt.
  *
- * The schema and old-storage limbs write the table in-DO (`runInDurableObject`) because no client
- * can construct what they test. The table refuses a row that breaks its kind, so the CHECK is the
- * whole control for a resource row missing its `sub`, and no limb could build one through the API.
- * Storage built by the old registries exists only on a DO that ran the code before this table.
- * The remover and audience limbs drive real clients, and read back rows no running stack shows
- * from outside, which is why they are in-lane too.
+ * The schema limbs write the table in-DO (`runInDurableObject`) because no client can construct
+ * what they test. The table refuses a row that breaks its kind, so the CHECK is the whole control
+ * for a resource row missing its `sub`, and no limb could build one through the API. A Profile's
+ * old table exists only on a Profile that ran the code before the address column. The remover and
+ * audience limbs drive real clients, and read back rows no running stack shows from outside, which
+ * is why they are in-lane too.
  */
 import { describe, it, expect, vi } from 'vitest';
 import { env, runInDurableObject } from 'cloudflare:test';
 import { Browser } from '@lumenize/testing';
-import { ROOT_NODE_ID, Subscriptions, canonicalQueryHash } from '@lumenize/resources';
+import { ROOT_NODE_ID, canonicalQueryHash } from '@lumenize/resources';
 import { ensureSubscribersTable } from '@lumenize/mesh/auth/profile';
 import type { QueryDescriptor, SubscriptionKind, TransactionResult } from '@lumenize/resources';
 import { adminClientAt, addressOfClient } from '../../test-helpers';
@@ -55,21 +56,22 @@ const rows = (star: string, kind: SubscriptionKind, clientAddress: string) => in
 
 type Row = {
   kind: string; topic: string; sub: string | null; profileId: string | null;
-  dominionOverHostAtSubscribe: number | null; query: string | null;
+  dominionOverHostAtSubscribe: number | null; query: string | null; typeName: string | null; nodeId: string | null;
 };
 /** A well-formed row of each kind; every refused case below is one of these with one column changed. */
 const WELL_FORMED: Record<SubscriptionKind, Row> = {
-  resource: { kind: 'resource', topic: 'r1', sub: 's', profileId: 'p', dominionOverHostAtSubscribe: 0, query: null },
-  query: { kind: 'query', topic: 'h1', sub: 's', profileId: 'p', dominionOverHostAtSubscribe: 1, query: '{}' },
-  roster: { kind: 'roster', topic: 'h1', sub: null, profileId: null, dominionOverHostAtSubscribe: null, query: null },
-  tree: { kind: 'tree', topic: '', sub: null, profileId: null, dominionOverHostAtSubscribe: null, query: null },
+  resource: { kind: 'resource', topic: 'r1', sub: 's', profileId: 'p', dominionOverHostAtSubscribe: 0, query: null, typeName: null, nodeId: null },
+  query: { kind: 'query', topic: 'h1', sub: 's', profileId: 'p', dominionOverHostAtSubscribe: 1, query: '{}', typeName: 'T', nodeId: 'n' },
+  roster: { kind: 'roster', topic: 'h1', sub: null, profileId: null, dominionOverHostAtSubscribe: null, query: null, typeName: null, nodeId: null },
+  tree: { kind: 'tree', topic: '', sub: null, profileId: null, dominionOverHostAtSubscribe: null, query: null, typeName: null, nodeId: null },
 };
 
 function insert(state: DurableObjectState, row: Row, clientAddress: string): void {
   state.storage.sql.exec(
-    `INSERT INTO Subscriptions (kind, topic, clientAddress, subscribedAt, sub, profileId, dominionOverHostAtSubscribe, query)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO Subscriptions (kind, topic, clientAddress, subscribedAt, sub, profileId, dominionOverHostAtSubscribe, query, typeName, nodeId)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     row.kind, row.topic, clientAddress, new Date().toISOString(), row.sub, row.profileId, row.dominionOverHostAtSubscribe, row.query,
+    row.typeName, row.nodeId,
   );
 }
 
@@ -91,6 +93,9 @@ describe('the Subscriptions table refuses a row that breaks its kind', () => {
     ['resource', 'sub', null], ['resource', 'profileId', null], ['resource', 'dominionOverHostAtSubscribe', null], ['resource', 'query', '{}'],
     ['query', 'sub', null], ['query', 'profileId', null], ['query', 'dominionOverHostAtSubscribe', null], ['query', 'query', null],
     ['query', 'dominionOverHostAtSubscribe', 2],
+    ['query', 'typeName', null], ['query', 'nodeId', null],
+    ['resource', 'typeName', 'T'], ['resource', 'nodeId', 'n'], ['roster', 'typeName', 'T'], ['roster', 'nodeId', 'n'],
+    ['tree', 'typeName', 'T'], ['tree', 'nodeId', 'n'],
     ['roster', 'sub', 's'], ['roster', 'profileId', 'p'], ['roster', 'dominionOverHostAtSubscribe', 0], ['roster', 'query', '{}'],
     ['tree', 'sub', 's'], ['tree', 'profileId', 'p'], ['tree', 'dominionOverHostAtSubscribe', 0], ['tree', 'query', '{}'],
     ['tree', 'topic', 'x'],
@@ -103,37 +108,6 @@ describe('the Subscriptions table refuses a row that breaks its kind', () => {
       catch (e) { return (e as Error).message; }
     });
     expect(outcome).toMatch(/CHECK constraint failed/);
-  });
-});
-
-// ── Storage the old registries left ────────────────────────────────────────────────────────────
-
-describe('storage the four old registries left behind', () => {
-  it('gets the table, because its marker is new — a subscribe of every kind succeeds after the old one is at 2', async () => {
-    const star = uniqueStar();
-    const admin = await starAdmin(star);
-    const P = uuid();
-    await commit(admin, star, { [P]: { op: 'create', typeName: 'Parent', nodeId: ROOT_NODE_ID, value: { name: 'p' } } });
-
-    // Pre-merge storage: no `Subscriptions` table, no marker of its own, and the old registry's
-    // high-water mark at 2. Then construct the plane again, as a cold start would.
-    // Mutation: reuse the old marker string for the new table → nothing is created, and every
-    // subscribe below fails with "no such table" → red.
-    await inStar(star, (inst, s) => {
-      s.storage.sql.exec('DROP TABLE IF EXISTS Subscriptions');
-      s.storage.kv.delete('__sql_migrations_Subscriptions');
-      s.storage.kv.put('__sql_migrations_Subscribers', 2);
-      inst.onStart();
-    });
-
-    const query: QueryDescriptor = { typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { parent: P } };
-    await admin.resources.subscribe('Parent', P).snapshot;
-    await admin.resources.subscribeQuery(query).ready;
-    await admin.subscribeQuerySubscribers(query).ready;
-    admin.callStarSubscribeTree(star);
-    const id = addressOfClient(admin);
-    await vi.waitFor(async () => expect(await rows(star, 'tree', id)).toBe(1));
-    for (const kind of ['resource', 'query', 'roster'] as const) expect(await rows(star, kind, id)).toBe(1);
   });
 });
 
@@ -273,41 +247,12 @@ describe('each remover takes only its own kind', () => {
   });
 });
 
-// ── A table from before the address column ─────────────────────────────────────────────────────
+// ── A Profile's table from before the address column ───────────────────────────────────────────
 // In-lane, because only storage written by an older build has this shape: no running system can
-// produce it now, and the deployed `test-nebula` is where it would otherwise first meet one.
+// produce it now. A pinned identity's Profile on the deployed `test-nebula` outlives every run, so
+// it is where one would meet it.
 
-describe('a subscriber table keyed on clientId migrates to the address', () => {
-  const columns = (sql: SqlStorage) => sql.exec('PRAGMA table_info(Subscriptions)').toArray().map((c: any) => c.name);
-
-  it('Subscriptions drops its old rows once, and keeps the rows written after', async () => {
-    const star = uniqueStar();
-    await starAdmin(star);
-    const seen = await inStar(star, (_i, s) => {
-      const sql = s.storage.sql;
-      // The shape the table had before, with its marker where that build left it.
-      sql.exec('DROP TABLE Subscriptions');
-      sql.exec(`CREATE TABLE Subscriptions (kind TEXT NOT NULL, topic TEXT NOT NULL, clientId TEXT NOT NULL,
-        subscriberBinding TEXT NOT NULL, subscribedAt TEXT NOT NULL, sub TEXT, profileId TEXT,
-        dominionOverHostAtSubscribe INTEGER, query TEXT, PRIMARY KEY (kind, topic, clientId)) WITHOUT ROWID`);
-      sql.exec(`INSERT INTO Subscriptions (kind, topic, clientId, subscriberBinding, subscribedAt)
-        VALUES ('tree', '', 'old.tab1', 'NEBULA_CLIENT_GATEWAY', '2026-10-01T00:00:00.000Z')`);
-      s.storage.kv.put('__sql_migrations_Subscriptions', 1);
-      const build = () => new Subscriptions(s, () => ({ callChain: [] }) as any, undefined as any, () => star);
-      build();
-      const migrated = { columns: columns(sql), rows: sql.exec('SELECT COUNT(*) AS n FROM Subscriptions').toArray()[0].n };
-      sql.exec(`INSERT INTO Subscriptions (kind, topic, clientAddress, subscribedAt)
-        VALUES ('tree', '', 'STAR/x/new.tab1', '2026-10-06T00:00:00.000Z')`);
-      build();
-      return { ...migrated, kept: sql.exec('SELECT clientAddress FROM Subscriptions').toArray() };
-    });
-    // Mutation: give the drop the baseline's id, 1, and the old table survives with its column.
-    expect(seen.columns).toContain('clientAddress');
-    expect(seen.columns).not.toContain('clientId');
-    expect(seen.rows).toBe(0);
-    expect(seen.kept).toEqual([{ clientAddress: 'STAR/x/new.tab1' }]);
-  });
-
+describe('a Profile\'s subscriber table keyed on clientId is rebuilt on the address', () => {
   it('a Profile\'s Subscribers drops its old rows once, and keeps the rows written after', async () => {
     const profile = (env as any).PROFILE.getByName(uuid());
     const seen = await (runInDurableObject as any)(profile, (_i: unknown, s: DurableObjectState) => {

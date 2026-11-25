@@ -275,7 +275,7 @@ const rowKey = (version: string) => `ontology:${version}`;
 /**
  * Every table and storage key the plane's parts own, which a wipe drops before rebuilding them:
  * `OrgTree`'s three tables, `Snapshots`', and `Subscriptions` with each live query's last push
- * moment and their migration marker. The ontology keys go by their `ontology:` prefix. Anything a host keeps outside the
+ * moment. The ontology keys go by their `ontology:` prefix. Anything a host keeps outside the
  * plane — the Star's `config` — survives, and so does mesh's identity, which is why the same call
  * can send straight after a wipe. One plane key survives too, `resources:latestMoment`, and must:
  * moments can run ahead of the clock, so only the stored key keeps a moment minted after a wipe
@@ -286,7 +286,7 @@ const rowKey = (version: string) => `ontology:${version}`;
  * matches the set exactly: a table a part adds reds it until someone decides whether it goes here.
  */
 const PLANE_TABLES = ['Subscriptions', 'QueryMoments', 'Snapshots', 'Permissions', 'Edges', 'Nodes'] as const;
-const PLANE_KEYS = ['__sql_migrations_Subscriptions', OLDEST_MOMENT_KEY] as const;
+const PLANE_KEYS = [OLDEST_MOMENT_KEY] as const;
 
 /** What one tab is sent for one commit or grant change, before its message is built. */
 interface TabMessage {

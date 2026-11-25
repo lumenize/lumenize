@@ -19,10 +19,8 @@
  * every update, so it carries the subscriber's `sub`, `profileId` and the stored dominion verdict;
  * only a query row carries the stored `query` every re-run reads. The evaluation keys on the row's
  * `kind`, never on whether a `sub` happens to be present, and the table's `CHECK` constraints make
- * a row that breaks its kind unwritable. The columns added since, a query row's `typeName` and
- * `nodeId`, carry none, since SQLite can add a column but not a constraint across
- * columns: `registerQuery` is their one writer, and a query row without its type and node is one
- * no commit and no cap would ever see.
+ * a row that breaks its kind unwritable, a query row without its `typeName` and `nodeId` among
+ * them, which no commit and no cap would ever see.
  *
  * **Roster and tree rows carry no identity because seeing them changes nothing a caller can do.**
  * The org tree and a query's roster are visible to anyone with passage into the host, on every
@@ -36,8 +34,6 @@
 
 import type { CallContext } from '@lumenize/mesh';
 import type { AuthClaims } from '@lumenize/mesh';
-import { SQLSchemaMigrations } from '@lumenize/sql-migrations';
-import type { SQLSchemaMigration } from '@lumenize/sql-migrations';
 import { stringify } from '@lumenize/structured-clone';
 import { PermissionDeniedError } from './errors';
 import { hasDominionOverHost } from './host-dominion';
@@ -47,89 +43,40 @@ import type { Snapshots, Snapshot } from './snapshots';
 
 export type SubscriptionKind = 'resource' | 'query' | 'roster' | 'tree';
 
-/** A fresh marker: the merged table starts its own migration history at id 1, which is safe only
- *  because this key has never recorded a high-water mark (`durable-objects.md` § *Initialization*). */
-const SUBSCRIPTIONS_MARKER_KEY = '__sql_migrations_Subscriptions';
-
 /**
- * Append-only migration list for the `Subscriptions` table. **APPEND-ONLY** — never edit, reorder
- * or reuse an applied id. The column rules are `CHECK` constraints written here, at creation,
- * because SQLite has no `ALTER TABLE ADD CONSTRAINT`. Each rule is its own constraint so one can be
- * read, and removed, without the others; each is written NULL-safe, since a `CHECK` that evaluates
- * to NULL passes.
+ * The plane's subscription tables, in their final shape, created at every start: `Subscriptions`
+ * and `QueryMoments`, each live query's last push moment. A change edits this text in place, with
+ * no migration, since every test run builds its hosts fresh until pre-alpha's wipe
+ * (`durable-objects.md` § *Initialization*). The column rules are `CHECK` constraints, each its own
+ * so one can be read, and removed, without the others, and each written NULL-safe, since a `CHECK`
+ * that evaluates to NULL passes.
  */
-const SUBSCRIPTIONS_MIGRATIONS: SQLSchemaMigration[] = [
-  {
-    idMonotonicInc: 1,
-    description: 'baseline: Subscriptions, one row per (kind, topic, client)',
-    sql: `CREATE TABLE IF NOT EXISTS Subscriptions (
-      kind TEXT NOT NULL,
-      topic TEXT NOT NULL,
-      clientId TEXT NOT NULL,
-      subscriberBinding TEXT NOT NULL,
-      subscribedAt TEXT NOT NULL,
-      sub TEXT,
-      profileId TEXT,
-      dominionOverHostAtSubscribe INTEGER,
-      query TEXT,
-      PRIMARY KEY (kind, topic, clientId),
-      CHECK (kind IN ('resource', 'query', 'roster', 'tree')),
-      CHECK ((kind IN ('resource', 'query')) = (sub IS NOT NULL)),
-      CHECK ((kind IN ('resource', 'query')) = (profileId IS NOT NULL)),
-      CHECK (CASE WHEN kind IN ('resource', 'query')
-                  THEN dominionOverHostAtSubscribe IS NOT NULL AND dominionOverHostAtSubscribe IN (0, 1)
-                  ELSE dominionOverHostAtSubscribe IS NULL END),
-      CHECK ((kind = 'query') = (query IS NOT NULL)),
-      CHECK (kind <> 'tree' OR topic = '')
-    ) WITHOUT ROWID`,
-  },
-  {
-    idMonotonicInc: 2,
-    description: 'drop the table keyed on clientId; its rows are disposable, since every client re-subscribes',
-    sql: `DROP TABLE IF EXISTS Subscriptions`,
-  },
-  {
-    idMonotonicInc: 3,
-    description: 'Subscriptions keyed on (kind, topic, clientAddress), the one-string address',
-    sql: `CREATE TABLE IF NOT EXISTS Subscriptions (
-      kind TEXT NOT NULL,
-      topic TEXT NOT NULL,
-      clientAddress TEXT NOT NULL,
-      subscribedAt TEXT NOT NULL,
-      sub TEXT,
-      profileId TEXT,
-      dominionOverHostAtSubscribe INTEGER,
-      query TEXT,
-      PRIMARY KEY (kind, topic, clientAddress),
-      CHECK (kind IN ('resource', 'query', 'roster', 'tree')),
-      CHECK ((kind IN ('resource', 'query')) = (sub IS NOT NULL)),
-      CHECK ((kind IN ('resource', 'query')) = (profileId IS NOT NULL)),
-      CHECK (CASE WHEN kind IN ('resource', 'query')
-                  THEN dominionOverHostAtSubscribe IS NOT NULL AND dominionOverHostAtSubscribe IN (0, 1)
-                  ELSE dominionOverHostAtSubscribe IS NULL END),
-      CHECK ((kind = 'query') = (query IS NOT NULL)),
-      CHECK (kind <> 'tree' OR topic = '')
-    ) WITHOUT ROWID`,
-  },
-  {
-    idMonotonicInc: 4,
-    description: 'a query row names its type and node, so a commit reads only the rows at the written nodes and above',
-    sql: `ALTER TABLE Subscriptions ADD COLUMN typeName TEXT;
-      ALTER TABLE Subscriptions ADD COLUMN nodeId TEXT;
-      CREATE INDEX IF NOT EXISTS idx_Subscriptions_queryNode ON Subscriptions(typeName, nodeId) WHERE kind = 'query'`,
-  },
-  {
-    idMonotonicInc: 5,
-    description: "a query row records the host's latest moment when it was written, and each live query the moment of its last push",
-    sql: `ALTER TABLE Subscriptions ADD COLUMN momentAtSubscribe TEXT;
-      CREATE TABLE IF NOT EXISTS QueryMoments (queryHash TEXT PRIMARY KEY, moment TEXT NOT NULL) WITHOUT ROWID`,
-  },
-  {
-    idMonotonicInc: 6,
-    description: "a push names the query's last push alone, so a query row keeps no moment",
-    sql: `ALTER TABLE Subscriptions DROP COLUMN momentAtSubscribe`,
-  },
-];
+const SUBSCRIPTIONS_SCHEMA = `
+  CREATE TABLE IF NOT EXISTS Subscriptions (
+    kind TEXT NOT NULL,
+    topic TEXT NOT NULL,
+    clientAddress TEXT NOT NULL,
+    subscribedAt TEXT NOT NULL,
+    sub TEXT,
+    profileId TEXT,
+    dominionOverHostAtSubscribe INTEGER,
+    query TEXT,
+    typeName TEXT,
+    nodeId TEXT,
+    PRIMARY KEY (kind, topic, clientAddress),
+    CHECK (kind IN ('resource', 'query', 'roster', 'tree')),
+    CHECK ((kind IN ('resource', 'query')) = (sub IS NOT NULL)),
+    CHECK ((kind IN ('resource', 'query')) = (profileId IS NOT NULL)),
+    CHECK (CASE WHEN kind IN ('resource', 'query')
+                THEN dominionOverHostAtSubscribe IS NOT NULL AND dominionOverHostAtSubscribe IN (0, 1)
+                ELSE dominionOverHostAtSubscribe IS NULL END),
+    CHECK ((kind = 'query') = (query IS NOT NULL)),
+    CHECK ((kind = 'query') = (typeName IS NOT NULL)),
+    CHECK ((kind = 'query') = (nodeId IS NOT NULL)),
+    CHECK (kind <> 'tree' OR topic = '')
+  ) WITHOUT ROWID;
+  CREATE INDEX IF NOT EXISTS idx_Subscriptions_queryNode ON Subscriptions(typeName, nodeId) WHERE kind = 'query';
+  CREATE TABLE IF NOT EXISTS QueryMoments (queryHash TEXT PRIMARY KEY, moment TEXT NOT NULL) WITHOUT ROWID`;
 
 /** A subscriber to one Resource. */
 export type SubscriberRow = {
@@ -206,11 +153,7 @@ export class Subscriptions {
     this.#getCallContext = getCallContext;
     this.#snapshots = snapshots;
     this.#getHostName = getHostName;
-    new SQLSchemaMigrations({
-      doStorage: this.#ctx.storage,
-      markerKey: SUBSCRIPTIONS_MARKER_KEY,
-      migrations: SUBSCRIPTIONS_MIGRATIONS,
-    }).runAll();
+    this.#ctx.storage.sql.exec(SUBSCRIPTIONS_SCHEMA);
   }
 
   /**

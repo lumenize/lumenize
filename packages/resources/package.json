@@ -26,7 +26,6 @@
   "dependencies": {
     "@lumenize/debug": "*",
     "@lumenize/mesh": "*",
-    "@lumenize/sql-migrations": "*",
     "@lumenize/structured-clone": "*",
     "@lumenize/ts-runtime-parser-validator": "*",
     "@vue/reactivity": "3.6.0-rc.10",
