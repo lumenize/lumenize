@@ -1652,7 +1652,7 @@ export class ClientResources {
         if (this.#catchUpRun !== run) return;
         run.started = true;
         const version = this.requireOntologyVersion('catchUp');
-        for (let followUp = false; ; followUp = true) {
+        for (let page = 1; ; page++) {
           // Built as a step, so each moment is read after any step already changing it has finished.
           let asked: QueryEntry[] = [];
           let requests: CatchUpRequest[] = [];
@@ -1663,9 +1663,9 @@ export class ClientResources {
           });
           if (this.#catchUpRun !== run) return;
           if (asked.length === 0) break;
-          log.debug('catch up', { queries: asked.map((entry) => entry.queryHash), followUp });
+          log.debug('catch up', { queries: asked.map((entry) => entry.queryHash), page });
           const outcome = await this.#versioned(() => this.#hostCallAsync<CatchUpPage>(
-            this.#client.ctn<ResourcesHostNode>().resources.catchUp(version, requests, followUp), this.#subscribeTimeoutMs));
+            this.#client.ctn<ResourcesHostNode>().resources.catchUp(version, requests), this.#subscribeTimeoutMs));
           // A page answered after its run was replaced is dropped, since the replacement may have
           // asked already, from the moments this page would move. One replaced while it is worked
           // out is applied: the replacement asks in a later step, from the moments it moved.

@@ -219,13 +219,12 @@ export interface ResourcesRequests {
   /**
    * Catch up the caller's queries from the moments it holds, a page at a time: each query's patch
    * to the page's moment, its node in `deniedNodes` for a caller who no longer reads it, `readWhole`
-   * for a moment the host cannot answer from, or the error a subscribe would throw for it. The
-   * first request writes each query's subscription row where it is absent, or where the caller's
-   * claims differ from the row's, under the checks a subscribe makes; `followUp` marks a request
-   * after a page that carried `hasMore`, which writes none. Throws a stale version's
-   * `OntologyStaleError`.
+   * for a moment the host cannot answer from, or the error a subscribe would throw for it. Each
+   * request writes a query's subscription row where it is absent, or where the caller's claims
+   * differ from the row's, under the checks a subscribe makes, so a row reaped between two pages
+   * comes back. Throws a stale version's `OntologyStaleError`.
    */
-  catchUp(ontologyVersion: string, requests: CatchUpRequest[], followUp?: boolean): CatchUpPage;
+  catchUp(ontologyVersion: string, requests: CatchUpRequest[]): CatchUpPage;
   unsubscribeQuery(queryHash: string): void;
   /** Pushes a stale version's `OntologyStaleError` on the roster channel. */
   subscribeQuerySubscribers(ontologyVersion: string, query: QueryDescriptor): void;
@@ -543,11 +542,11 @@ export class Resources {
         if (stale) throw stale;
         return this.doSubscribeQuery(query, address);
       },
-      catchUp: (ontologyVersion, requests, followUp) => {
+      catchUp: (ontologyVersion, requests) => {
         const address = this.#caller();
         const stale = this.#gateClientOp(ontologyVersion);
         if (stale) throw stale;
-        return this.doCatchUp(requests, address, followUp === true);
+        return this.doCatchUp(requests, address);
       },
       unsubscribeQuery: (queryHash) => this.removeQuerySubscriber(queryHash, this.#caller()),
       subscribeQuerySubscribers: (ontologyVersion, query) => {
@@ -1787,9 +1786,9 @@ export class Resources {
    *   `read` at its node, and the host must answer from its moment: one absent, earlier than the
    *   host's oldest, or later than its latest is answered `readWhole`. A request whose queries all
    *   fail reads no row of `Snapshots`.
-   * - **The first request writes a query's row** where it is absent, under the cap a subscribe
-   *   meets, or where the caller's `sub` or dominion verdict differs from the row's. A follow-up
-   *   writes none.
+   * - **Each request writes a query's row** where it is absent, under the cap a subscribe meets,
+   *   or where the caller's `sub` or dominion verdict differs from the row's, so a row reaped
+   *   between two pages comes back.
    * - **The page reads what was written after the earliest moment named,** one read of
    *   `idx_Snapshots_written` per type named ({@link WRITTEN_SINCE}), merged by moment, and ends at
    *   the end of the first moment past about {@link QUERY_PAGE_BYTES} of what it read, each
@@ -1797,7 +1796,7 @@ export class Resources {
    *   in between, read by key at the query's moment and at the page's, and tested against its
    *   filter and its node through today's tree.
    */
-  doCatchUp(requests: CatchUpRequest[], clientAddress: string, followUp: boolean): CatchUpPage {
+  doCatchUp(requests: CatchUpRequest[], clientAddress: string): CatchUpPage {
     const auth = this.#lmz().callContext.originAuth;
     if (!auth?.sub) throw new Error('Authentication required');
     if (!Array.isArray(requests)) throw new Error('A catch-up names its queries in a list');
@@ -1834,17 +1833,15 @@ export class Resources {
         queries[queryHash] = { readWhole: true };
         continue;
       }
-      if (!followUp) {
-        const row = this.#subscriptions.forQuery(queryHash).find((r) => r.clientAddress === clientAddress);
-        const pastCap = row ? undefined : this.#pastCap(query, queryHash);
-        if (pastCap) {
-          queries[queryHash] = { refused: pastCap };
-          continue;
-        }
-        if (!row || row.sub !== auth.sub || Boolean(row.dominionOverHostAtSubscribe) !== dominion) {
-          const { isNewSub } = this.#subscriptions.registerQuery(query, clientAddress);
-          if (isNewSub) this.#broadcastRoster(queryHash);
-        }
+      const row = this.#subscriptions.forQuery(queryHash).find((r) => r.clientAddress === clientAddress);
+      const pastCap = row ? undefined : this.#pastCap(query, queryHash);
+      if (pastCap) {
+        queries[queryHash] = { refused: pastCap };
+        continue;
+      }
+      if (!row || row.sub !== auth.sub || Boolean(row.dominionOverHostAtSubscribe) !== dominion) {
+        const { isNewSub } = this.#subscriptions.registerQuery(query, clientAddress);
+        if (isNewSub) this.#broadcastRoster(queryHash);
       }
       behind.push({ queryHash, query, moment, clause, under: new Set(this.#orgTree.nodesAtOrBelow(query.nodeId) ?? [query.nodeId]) });
     }
@@ -1918,7 +1915,7 @@ export class Resources {
     }
 
     log.info('catch-up answered', {
-      instanceName: this.#lmz().instanceName, clientAddress, moment, hasMore, followUp,
+      instanceName: this.#lmz().instanceName, clientAddress, moment, hasMore,
       queries: Object.fromEntries(Object.entries(queries).map(([queryHash, entry]) => [queryHash,
         'patch' in entry ? Object.keys(entry.patch).slice(0, 100) : 'deniedNodes' in entry ? 'denied' : 'readWhole' in entry ? 'readWhole' : 'refused'])),
     });

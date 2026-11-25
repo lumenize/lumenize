@@ -767,6 +767,32 @@ describe('a tab that missed writes catches up from the moment it holds', () => {
     tab[Symbol.dispose](); s.admin[Symbol.dispose]();
   });
 
+  // The tab's row is reaped while its second page is held, as a failed send leaves it.
+  // MUTATION: write a row only on a catch-up's first request, and the next commit reaches no one.
+  it('a row reaped between a catch-up\'s pages is written again by the next request, so the next commit reaches the tab', async () => {
+    const s = await star();
+    const tab = await adminTab(s.star);
+    const query = s.at(s.team);
+    using list = tab.resources.subscribeQuery(query); await list.ready;
+    // A page ends at the first moment past 2 MB, so four of these take two.
+    tab.dropPushes = 4;
+    for (let i = 0; i < 4; i++) await write(s.admin, { [uuid()]: child(s.parent, s.team, `${i}:${big(900_000)}`) });
+    await vi.waitFor(() => expect(tab.dropPushes).toBe(0));
+    const held = holdSecondPage(tab);
+    tab._restoreSubscriptionsForTest();
+    await held.reached;
+    await (runInDurableObject as any)((env as any).STAR.getByName(s.star), (_i: unknown, c: DurableObjectState) => {
+      c.storage.sql.exec(`DELETE FROM Subscriptions WHERE kind = 'query' AND clientAddress = ?`, addressOfClient(tab));
+    });
+    held.release();
+    await vi.waitFor(() => expect(list.resourceIds).toHaveLength(4));
+    expect(await rowsOf(s.star, addressOfClient(tab), 'query')).toBe(1);
+    const next = uuid();
+    await write(s.admin, { [next]: child(s.parent, s.team, 'next') });
+    await vi.waitFor(() => expect(list.resourceIds).toContain(next));
+    tab[Symbol.dispose](); s.admin[Symbol.dispose]();
+  });
+
   // MUTATION: read one type's writes before the next's rather than merge them by moment, and the
   // first page ends at the Parent's moment, short of the budget.
   it('past 2 MB across two types, a page ends at the first moment past the budget in write order across both', async () => {
