@@ -18,13 +18,14 @@
  *   - M1 : a subscriber DENIED on the `messages` node receives ZERO chunks.
  *
  * Mutation-checks (verifier / by hand): commit the agent Message before the turn's first chunk
- * → M3a's `not.toContain` fails; delete the reconcile in `handleResourceUpdate` → M3b's
+ * → M3a's `not.toContain` fails; delete the reconcile where a query holds a resource → M3b's
  * `streamingProgress===undefined` fails; send the chunk to every query subscriber (drop the
  * plane's read filter) → M1's denied count goes >0.
  */
 import { describe, it, expect, vi } from 'vitest';
 import { Browser } from '@lumenize/testing';
 import { DEFAULT_CHAT_ID, CHAT_MESSAGE_ONTOLOGY_VERSION, MESSAGES_NODE_ID } from '@lumenize/nebula';
+import { ROOT_NODE_ID } from '@lumenize/resources';
 import type { Snapshot } from '@lumenize/resources';
 import { universeAdminClient, createInvitedClient, createSubject } from '../../test-helpers';
 import { deriveKind, stepLine } from '@lumenize/nebula';
@@ -73,8 +74,7 @@ describe('child3 — transient progress stream + durable Message', () => {
     // The turn commits ONE durable Message at that id; membership gains it via the query rerun.
     await vi.waitFor(() => expect(sub.resourceIds).toContain(agentMessageId));
 
-    // Render it → the content sub hydrates → reconcile drops the ephemeral stream (M3b).
-    sub.setRenderWindow([agentMessageId]);
+    // The query's patch carries the durable Message, and holding it drops the ephemeral stream (M3b).
     await vi.waitFor(() => expect(client.streamingProgress(agentMessageId)).toBeUndefined());
     const durable = await client.resources.read('Message', agentMessageId) as Snapshot;
     // Agent-ness is DERIVED from the record's subject, never a stored role.
@@ -83,24 +83,28 @@ describe('child3 — transient progress stream + durable Message', () => {
     client[Symbol.dispose]();
   });
 
-  // MUTATION: skip the per-target read check on a chunk, and the subscriber whose grant went gets one.
-  it('a subscriber whose read on the `messages` node went receives ZERO chunks (M1 transient recheck)', async () => {
+  // MUTATION: skip the per-target read check on a chunk, and the subscriber whose path was cut gets one.
+  it('a subscriber whose path to the `messages` node was cut receives ZERO chunks (M1 transient recheck)', async () => {
     const scope = uniqueChatScope();
     const { client: admin, accessToken } = await devClient(scope);
 
-    // A non-admin who reads MESSAGES_NODE_ID when it subscribes, and loses that grant before the
-    // turn. It holds its row, so it WOULD receive chunks if the transient push skipped the recheck.
-    // A caller denied at subscribe holds no row and could receive nothing either way.
+    // A non-admin who reads MESSAGES_NODE_ID through a second parent when it subscribes, and that
+    // edge is cut before the turn. An edge change sends nothing and leaves its row, so it WOULD
+    // receive chunks if the transient push skipped the recheck. A revoked grant, or a caller denied
+    // at subscribe, holds no row and could receive nothing either way.
     const adminBrowser = new Browser();
     await createSubject(adminBrowser, scope, accessToken, 'denied@example.com');
     const { client: denied, payload: deniedP } = await createInvitedClient(
       NebulaClientTest, new Browser(), scope, scope, 'denied@example.com', CHAT_MESSAGE_ONTOLOGY_VERSION, { resourceHostBinding: 'GALAXY' });
-    await admin.orgTree.setPermission(MESSAGES_NODE_ID, deniedP.sub, 'read');
+    const side = crypto.randomUUID();
+    await admin.orgTree.createNode(side, ROOT_NODE_ID, 'side', 'Side');
+    await admin.orgTree.addEdge(side, MESSAGES_NODE_ID);
+    await admin.orgTree.setPermission(side, deniedP.sub, 'read');
 
     using sa = admin.resources.subscribeQuery(chatQuery); await sa.ready;
     using sd = denied.resources.subscribeQuery(chatQuery); await sd.ready;
     expect(sd.deniedNodes).toEqual([]);
-    await admin.orgTree.revokePermission(MESSAGES_NODE_ID, deniedP.sub);
+    await admin.orgTree.removeEdge(side, MESSAGES_NODE_ID);
     const deniedUpdates = denied.queryUpdateCount;
 
     // The turn streams to MESSAGES_NODE_ID's readers: admin (access.scopeAdmin bypass) is one; denied is not.

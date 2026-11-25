@@ -19,6 +19,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { Browser } from '@lumenize/testing';
 import { MESSAGES_NODE_ID, DEFAULT_CHAT_ID, CHAT_MESSAGE_ONTOLOGY_VERSION } from '@lumenize/nebula';
+import { ROOT_NODE_ID } from '@lumenize/resources';
 import type { QueryDescriptor } from '@lumenize/resources';
 import { universeAdminClient, createInvitedClient, createSubject } from '../../test-helpers';
 import { NebulaClientTest } from './index';
@@ -59,12 +60,16 @@ describe('child3 — a turn\'s chunks reach the readers of the `messages` node, 
       NebulaClientTest, new Browser(), scope, scope, 'granted@example.com', CHAT_MESSAGE_ONTOLOGY_VERSION, resourcePair);
     await admin.orgTree.setPermission(MESSAGES_NODE_ID, grantedP.sub, 'read');
 
-    // Non-admin "denied": reads MESSAGES_NODE_ID when it subscribes, and loses the grant before the
-    // turn, so it holds a row the chunk's recheck has to exclude.
+    // Non-admin "denied": reads MESSAGES_NODE_ID through a second parent when it subscribes, and
+    // that edge is cut before the turn. An edge change sends nothing and leaves its row, so it holds
+    // a row the chunk's recheck has to exclude. (A revoked grant would delete the row at once.)
     await createSubject(adminBrowser, scope, accessToken, 'denied@example.com');
     const { client: denied, payload: deniedP } = await createInvitedClient(
       NebulaClientTest, new Browser(), scope, scope, 'denied@example.com', CHAT_MESSAGE_ONTOLOGY_VERSION, resourcePair);
-    await admin.orgTree.setPermission(MESSAGES_NODE_ID, deniedP.sub, 'read');
+    const side = crypto.randomUUID();
+    await admin.orgTree.createNode(side, ROOT_NODE_ID, 'side', 'Side');
+    await admin.orgTree.addEdge(side, MESSAGES_NODE_ID);
+    await admin.orgTree.setPermission(side, deniedP.sub, 'read');
 
     // All three subscribe the chat query → three query rows, each carrying its own sub +
     // dominionOverHostAtSubscribe flag. Permission is enforced per push, per target.
@@ -72,14 +77,14 @@ describe('child3 — a turn\'s chunks reach the readers of the `messages` node, 
     using sg = granted.resources.subscribeQuery(query); await sg.ready;
     using sd = denied.resources.subscribeQuery(query); await sd.ready;
     expect(sd.deniedNodes).toEqual([]);
-    await admin.orgTree.revokePermission(MESSAGES_NODE_ID, deniedP.sub);
+    await admin.orgTree.removeEdge(side, MESSAGES_NODE_ID);
     const deniedUpdates = denied.queryUpdateCount;
 
     admin.callGalaxyChatScripted(scope, 'build it', BUILD_THEN_COMPLETE);
     await vi.waitFor(() => expect(admin.streamChunkCount).toBeGreaterThanOrEqual(1));    // dominionOverHostAtSubscribe operand
     await vi.waitFor(() => expect(granted.streamChunkCount).toBeGreaterThanOrEqual(1));  // resolvePermission operand
-    // A same-connection barrier before the negative: the turn's commit reaches `denied` as a
-    // query update after every chunk was sent.
+    // A same-connection barrier before the negative: the turn's commit reaches `denied` as its
+    // denial, after every chunk was sent.
     await vi.waitFor(() => expect(denied.queryUpdateCount).toBeGreaterThan(deniedUpdates));
     expect(denied.streamChunkCount).toBe(0);                                              // neither → excluded
 

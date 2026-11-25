@@ -234,7 +234,7 @@ describe('subscriber-list — the STANDALONE roster of a query subscription', ()
     await vi.waitFor(() => expect(w.lastQuerySubscribersUpdate?.error).toBeInstanceOf(Error));
   });
 
-  it('DEDICATED reap — a dual-role client (data-subscriber AND watcher of Q) that disconnects loses its WATCHER row on a failed roster push, but its DATA row is reaped SEPARATELY (assert BOTH kinds)', async () => {
+  it('ONE reap — a dual-role client (data-subscriber AND watcher of Q) that disconnects loses its WATCHER row and its DATA row on a failed roster push', async () => {
     const star = uniqueStar();
     await admin(star);
     const query = mkQuery();
@@ -249,20 +249,15 @@ describe('subscriber-list — the STANDALONE roster of a query subscription', ()
     await vi.waitFor(async () => expect(await kindRows(star, 'roster', qh)).toBe(1));
 
     // DR disconnects; a NEW data-subscriber joins → the roster grows → #broadcastRoster pushes to the
-    // (now-dead) watcher DR → the DEDICATED onQuerySubscriberListBroadcastResult reaps DR's WATCHER row.
+    // (now-dead) watcher DR → the one reaper removes every row of DR's address.
     dr[Symbol.dispose]();
     const trigger = await connect({ star, reads: true });
     await trigger.resources.subscribeQuery(query).ready;
 
-    // DR's WATCHER row is reaped (the dedicated onQuerySubscriberListBroadcastResult →
-    // removeQuerySubscriberListWatcher). A wrong reuse of removeQuerySubscriber (the query rows) would
-    // instead leave the roster row here (this stays 1) — so this alone catches the wrong-kind mutation.
+    // DR's WATCHER row goes with its data row: its Client subscribes to everything again when it
+    // returns. Mutation: remove only the roster row on the reaper → DR's data row stays, 2 rows.
     await vi.waitFor(async () => expect(await kindRows(star, 'roster', qh)).toBe(0));
-    // ...and the roster reap did NOT touch the query rows: DR's (now-stale) data row SURVIVES alongside
-    // the trigger's → 2 rows. (Both kinds share the (topic, clientAddress) pair, so a roster-only check would
-    // false-pass; asserting the query rows stayed at 2 proves the dedicated reap didn't clobber the data
-    // sub — DR's stale data row is reaped separately by a data broadcast, out of this test's scope.)
-    expect(await kindRows(star, 'query', qh)).toBe(2);
+    expect(await kindRows(star, 'query', qh)).toBe(1);
   });
 
   it('REACHABILITY not read — a non-admin watcher with ZERO read grants still receives the FULL roster; no permission fields leak', async () => {

@@ -260,15 +260,16 @@ describe('each remover takes only its own kind', () => {
     expect(await surviving(star, id)).toEqual({ resource: 1, query: 1, roster: 0, tree: 1 });
   });
 
-  it('reaping a closed tab from the tree drops the tree row alone', async () => {
+  it('reaping a closed tab from the tree drops every row of its address', async () => {
     const { star, admin, client, id } = await holdEveryKind();
     client.disconnect();
     await vi.waitFor(() => expect(client.connectionState).toBe('disconnected'));
-    // A tree change is the one update this client's other rows do not receive.
+    // A tree change is the one update this client's other rows do not receive, so only the tree's
+    // send finds it gone. Its Client subscribes to everything again when it returns.
     await admin.orgTree.createNode(uuid(), ROOT_NODE_ID, 'reap', 'Reap');
-    // Mutation: key the tree remover on `clientAddress` alone → every row of the client goes → red.
+    // Mutation: remove only the tree row on the reaper → the other kinds survive → red.
     await vi.waitFor(async () => expect(await rows(star, 'tree', id)).toBe(0));
-    expect(await surviving(star, id)).toEqual({ resource: 1, query: 1, roster: 1, tree: 0 });
+    expect(await surviving(star, id)).toEqual({ resource: 0, query: 0, roster: 0, tree: 0 });
   });
 });
 

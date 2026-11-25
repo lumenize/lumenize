@@ -361,8 +361,8 @@ export class Profile extends UnscopedMeshDO<Env> {
 
   /**
    * Dead-subscriber cleanup — the fan-out's `onResult`, run with a failed delivery's Error. Drops the
-   * subscriber row when its host node reports the client disconnected. Mirrors the Resources plane's
-   * `results.onBroadcastResult`.
+   * subscriber row when its host node reports the client disconnected. The Resources plane's
+   * `results.onPushResult` reaps the same way, removing every row of the address.
    *
    * **WHICH row comes from `callContext.callee`** — the address this push was sent to, stamped by the
    * framework from a source the caller does not write. The error says only THAT delivery failed.

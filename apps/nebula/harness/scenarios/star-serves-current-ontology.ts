@@ -56,19 +56,12 @@ class WatchingClient extends NebulaClient {
   watched = '';
   pushes = 0;
 
-  override handleResourceUpdate(resourceType: string, resourceId: string, result: any): void {
+  /** The one path a resource update takes, a pushed one or a subscribe's answer, and no `@mesh()`. */
+  override applyResourceUpdate(resourceType: string, resourceId: string, result: any): void {
     if (resourceId === this.watched && !(result instanceof Error)) this.pushes += 1;
-    return super.handleResourceUpdate(resourceType, resourceId, result);
+    return super.applyResourceUpdate(resourceType, resourceId, result);
   }
 }
-
-/**
- * ⚠️ **An override is a NEW function, and the mark lives on the function value — so it does not
- * inherit.** Production spells the decorator `@mesh()`; this file runs under `tsx`, which does not
- * transform TC39 decorators, so it sets the same flag the decorator sets. Without it the host node's
- * push is refused at the client and the subscription's snapshot never arrives.
- */
-(WatchingClient.prototype.handleResourceUpdate as any)[Symbol.for('lumenize.mesh.callable')] = true;
 
 /**
  * Run one step with a HARD ceiling and a timestamped line. An unbounded await in a scenario is

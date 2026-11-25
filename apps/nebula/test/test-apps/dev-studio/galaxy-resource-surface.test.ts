@@ -128,8 +128,7 @@ describe('Galaxy @mesh surface freeze — three guard tiers, and what the door h
       'transaction', 'unsubscribe', 'unsubscribeQuery', 'unsubscribeQuerySubscribers',
     ]);
     expect(surfaces.results).toEqual([
-      'onBroadcastResult', 'onInviteResult', 'onOntologyPulled', 'onPushUndelivered', 'onQueryBroadcastResult',
-      'onQuerySubscriberListBroadcastResult', 'onTreeBroadcastResult',
+      'onInviteResult', 'onOntologyPulled', 'onPushResult', 'onPushUndelivered',
     ]);
     // The OrgTree's own state is `#` fields only: a TypeScript-`private` field is an own property,
     // walked like any other, and would put the tree's cache on the wire.

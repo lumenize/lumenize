@@ -43,14 +43,12 @@ export const bootVars = {
 /** A tab that counts the resource pushes it receives. */
 class TabClient extends NebulaClient {
   pushes = 0;
-  override handleResourceUpdate(resourceType: string, resourceId: string, result: any): void {
+  /** The one path a resource update takes, a pushed one or a subscribe's answer, and no `@mesh()`. */
+  override applyResourceUpdate(resourceType: string, resourceId: string, result: any): void {
     this.pushes += 1;
-    return super.handleResourceUpdate(resourceType, resourceId, result);
+    return super.applyResourceUpdate(resourceType, resourceId, result);
   }
 }
-// An override is a new function, and `@mesh()` records itself on the function value, so the flag
-// is set again here; `tsx` does not transform TC39 decorators (see `reaper-victim-is-the-address`).
-(TabClient.prototype.handleResourceUpdate as any)[Symbol.for('lumenize.mesh.callable')] = true;
 
 /**
  * A `WebSocket` that records each `connection_status` its host node sends: whether that connect was

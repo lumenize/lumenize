@@ -127,26 +127,27 @@ Use the handler for reactive cleanup, retry, and observability — anything that
 // lmz.broadcast (broadcast.ts) — fire each push, react only to failures
 lmz.call(t.bindingName, t.instanceName, remote, onResult, { onErrorOnly: true });
 
-// The Resources plane's reaper, on its `results` surface — drop a subscriber whose host node
-// reported it disconnected. The victim is the address the push went to, never a field of the reply.
-// It is reached through the host's `resourcesResults` getter, which has no `@mesh()`: the client's
-// host node fires the failed push back to the plane's fire-back door, where the decorator is not checked.
-// `sentAt` rides the continuation from the broadcast: only a row no newer than the push goes,
-// so a re-subscribe that lands before this reaper keeps its row.
-onBroadcastResult: (resourceId: string, sentAt: string, result?: unknown): void => {
+// The Resources plane's one reaper, on its `results` surface, for every send to a tab: on the
+// Gateway's `ClientDisconnectedError`, remove every row of the address the send went to, of every
+// kind, no newer than the send. The victim is the address, never a field of the reply. It is
+// reached through the host's `resourcesResults` getter, which has no `@mesh()`: the client's host
+// node fires the failed send back to the plane's fire-back door, where the decorator is not checked.
+// `sentAt` rides the continuation from the send, so a re-subscribe that lands before this reaper
+// keeps its row.
+onPushResult: (sentAt: string, result?: unknown): void => {
   if (result instanceof Error && result.name === 'ClientDisconnectedError') {
     const callee = this.#lmz().callContext.callee;
-    if (callee?.instanceName) this.removeSubscriber(resourceId, addressOf(callee), sentAt);
+    if (callee?.instanceName) this.removeAddress(addressOf(callee), sentAt);
   }
 },
 ```
-Application code rarely writes this per-target call by hand — it gets the same drop-on-failed-broadcast cleanup for free via `lmz.broadcast(targets, remote, { onResult })`. Canonical: `lmz.broadcast` in `packages/mesh/src/broadcast.ts` + the plane's `results.onBroadcastResult` in `packages/resources/src/resources.ts`.
+Application code rarely writes this per-target call by hand — it gets the same drop-on-failed-broadcast cleanup for free via `lmz.broadcast(targets, remote, { onResult })`. Canonical: `lmz.broadcast` in `packages/mesh/src/broadcast.ts` + the plane's `results.onPushResult` in `packages/resources/src/resources.ts`.
 
 ## "`@mesh()`-decorated", never "marked" (naming)
 `@mesh()` decorates a method or a getter; a field or an `accessor` fails to compile under it. Prose and comments MUST call such a member "`@mesh()`-decorated", or say it has no `@mesh()`, and MUST NOT call it "marked" or "unmarked" or refer to "the mark": other decorators exist, and the TC39 proposal says "decorated". `npm run audit:mesh-vocab` checks the tree, and `scripts/mesh-vocab-hook.sh` reports any line an edit adds.
 
 ## "broadcast" vs "fanout" (naming — don't flip-flop)
-`broadcast` is the Lumenize primitive (`this.lmz.broadcast`), its API symbols (`onBroadcastResult`, `BroadcastTarget`), and the user-facing concept — it MUST be used everywhere those apply. `fanout` MAY be used **only** for the generic technique, in the two names that carry it: the *drop-on-failed-fanout* cleanup pattern, and the Profile's private `#fanout()`, which calls `lmz.broadcast`. The recursive tier whose tree dispatch the word once named is gone. You MUST NOT "correct" either name to `broadcast`, and MUST NOT reintroduce `fanout` for the primitive. (The `fanout-scaling-benchmark` files + `bench:fanout` scripts predate this split and are a known straggler — not a counter-example.)
+`broadcast` is the Lumenize primitive (`this.lmz.broadcast`), its API symbols (`BroadcastTarget`), the handlers named for it (`onProfileBroadcastResult`), and the user-facing concept — it MUST be used everywhere those apply. `fanout` MAY be used **only** for the generic technique, in the two names that carry it: the *drop-on-failed-fanout* cleanup pattern, and the Profile's private `#fanout()`, which calls `lmz.broadcast`. The recursive tier whose tree dispatch the word once named is gone. You MUST NOT "correct" either name to `broadcast`, and MUST NOT reintroduce `fanout` for the primitive. (The `fanout-scaling-benchmark` files + `bench:fanout` scripts predate this split and are a known straggler — not a counter-example.)
 
 ## A broadcast target's `bindingName` comes from a source the client cannot write
 **For a client subscriber, the stored address MUST come from the host-stamped chain, and MUST NOT
@@ -198,7 +199,7 @@ defineRoutes({
 
 `hostedUpgrade` opens a page's socket on the route marked `hosts` for its scope's tier. A binding a Client calls MUST be declared; a raw Durable Object, the Registry among them, MUST NOT be, since a Client reaches neither of ADR-023's bridges. One Gateway line per frame, `lmz.mesh.ClientGateway.route`, records the frame's `callId` and what became of it, after any dispatch's ack.
 
-For cleanup after a client leaves, **reactive** patterns (e.g. drop-on-failed-broadcast via the result handler above, run on the *broadcaster's* side) SHOULD be preferred over **proactive** ones (alarm-driven calls into the mesh). Much simpler given the constraint. Canonical example: the Resources plane's broadcast and its `results.onBroadcastResult` — cleanup runs where the push started, though "user closed the tab" is something only the client's host node observes.
+For cleanup after a client leaves, **reactive** patterns (e.g. drop-on-failed-broadcast via the result handler above, run on the *broadcaster's* side) SHOULD be preferred over **proactive** ones (alarm-driven calls into the mesh). Much simpler given the constraint. Canonical example: the Resources plane's sends, each one `lmz.broadcast`, and its `results.onPushResult` — cleanup runs where the push started, though "user closed the tab" is something only the client's host node observes.
 
 ## Nebula platform code never drops to raw primitives
 `apps/nebula` business logic (Galaxy, Star, Universe, Resources) MUST stay on the Mesh surface, and MUST NOT use raw Workers RPC, raw `acceptWebSocket`, or `extends DurableObject`. When a raw-level capability is genuinely needed, it MUST be solved **architecturally, not inline** — and code crosses the mesh boundary only at one of [ADR-023](../../docs/adr/023-the-mesh-boundary-is-crossed-at-a-bridge.md)'s two bridges, a facade or `@rawRpc()`:

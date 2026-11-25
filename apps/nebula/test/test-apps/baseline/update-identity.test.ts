@@ -119,26 +119,23 @@ describe('no subscription update carries the identity of the caller whose call c
     const version = await versionOf(readable);
     const hiddenVersion = await versionOf(hidden);
     const before = {
-      resource: count(probe, 'handleResourceUpdate'), query: count(probe, 'handleQueryUpdate'),
+      push: count(probe, 'handlePush'),
       roster: count(probe, 'handleQuerySubscribersUpdate'), tree: count(probe, 'handleOrgTreeUpdate'),
     };
     await commit(admin, star, { [readable]: { op: 'put', ifValidFromMatches: version, value: { name: 'r2' } } });                         // resource update
     await commit(admin, star, { [hidden]: { op: 'put', ifValidFromMatches: hiddenVersion, value: { name: 'h2' } } });              // denied resource update
     await commit(admin, star, { [uuid()]: { op: 'create', typeName: 'Child', nodeId: nodeA, value: { parent: readable, label: 'x' } } }); // reader's query update
-    await commit(admin, star, { [uuid()]: { op: 'create', typeName: 'Child', nodeId: nodeA, value: { parent: partial, label: 'y' } } });  // denied query update
     using joined = admin.resources.subscribeQuery(qReadable); await joined.ready;                                 // roster update
     await admin.orgTree.createNode(uuid(), ROOT_NODE_ID, 'c', 'C');                                               // tree update
     await vi.waitFor(() => {
-      expect(count(probe, 'handleResourceUpdate')).toBeGreaterThanOrEqual(before.resource + 2);
-      expect(count(probe, 'handleQueryUpdate')).toBeGreaterThanOrEqual(before.query + 2);
+      // The resource update, the denied one and the reader's query update: one message a commit.
+      // A subscriber denied a query's node holds no row, so it is sent nothing.
+      expect(count(probe, 'handlePush')).toBeGreaterThanOrEqual(before.push + 3);
       expect(count(probe, 'handleQuerySubscribersUpdate')).toBeGreaterThan(before.roster);
       expect(count(probe, 'handleOrgTreeUpdate')).toBeGreaterThan(before.tree);
     });
-    // The two sends the version rule makes, both through the plane's broadcast: the stale answer
-    // pushed at a subscribe pinned to another version, and the install's notice to every subscriber.
-    const beforeVersion = count(probe, 'handleResourceUpdate');
-    probe.callStarSubscribe(star, 'v-old', 'Parent', readable);                                   // version push at subscribe
-    await vi.waitFor(() => expect(count(probe, 'handleResourceUpdate')).toBeGreaterThan(beforeVersion));
+    // The send the version rule makes through the plane's broadcast: the install's notice to every
+    // subscriber. A subscribe pinned to another version is answered stale as its call's result.
     const beforeNotice = count(probe, 'handleResourceUpdate');
     admin.callStarInstallOntology(star, { version: 'v2', types: TYPES });                        // install notice
     await vi.waitFor(() => expect(count(probe, 'handleResourceUpdate')).toBeGreaterThan(beforeNotice));

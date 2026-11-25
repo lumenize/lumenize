@@ -143,17 +143,19 @@ export const SNAPSHOT_COLUMNS = 'resourceId, nodeId, typeName, ontologyVersion, 
  * stored `access` inside the column.
  */
 export function snapshotOfRow(row: Record<string, SqlStorageValue>): Snapshot {
+  return { value: parse(row.value as string), meta: metaOfRow(row) };
+}
+
+/** A stored row's `meta` as every reader receives it, by the projection {@link snapshotOfRow} uses. */
+export function metaOfRow(row: Record<string, SqlStorageValue>): Snapshot['meta'] {
   return {
-    value: parse(row.value as string),
-    meta: {
-      nodeId: row.nodeId as string,
-      typeName: row.typeName as string,
-      ontologyVersion: row.ontologyVersion as string,
-      validFrom: row.validFrom as string,
-      validTo: row.validTo as string,
-      recordedClaims: toWireRecordedClaims(JSON.parse(row.recordedClaims as string) as RecordedClaims),
-      deleted: Boolean(row.deleted),
-    },
+    nodeId: row.nodeId as string,
+    typeName: row.typeName as string,
+    ontologyVersion: row.ontologyVersion as string,
+    validFrom: row.validFrom as string,
+    validTo: row.validTo as string,
+    recordedClaims: toWireRecordedClaims(JSON.parse(row.recordedClaims as string) as RecordedClaims),
+    deleted: Boolean(row.deleted),
   };
 }
 

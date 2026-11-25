@@ -41,15 +41,20 @@ function requireNodeGrants(grants: unknown): asserts grants is NodeGrant[] {
   }
 }
 
+/** A grant set or revoked: the node it sits at, and whose it is. */
+export interface GrantChange { nodeId: string; sub: string }
+
 export class OrgTree {
   #ctx: DurableObjectState
   #_cached: OrgTreeState | null = null
   #_view: OrgTreeView | null = null
   #getCallContext: () => CallContext
-  #onChanged: () => void
+  #onChanged: (grant?: GrantChange) => void
   #getHostName: () => string | undefined
 
   /**
+   * @param onChanged - Called after every change to the tree. A grant set or revoked passes its
+   *   node and `sub`, the only change that can shut a subscriber out at once.
    * @param getHostName - The host DO's instance name as a **thunk** (never a captured value — the
    *   host builds this in `onStart()`, before its identity is stamped). It is the scope the
    *   `access.scopeAdmin` bypass is confined to in {@link requirePermission}.
@@ -57,7 +62,7 @@ export class OrgTree {
   constructor(
     ctx: DurableObjectState,
     getCallContext: () => CallContext,
-    onChanged: () => void,
+    onChanged: (grant?: GrantChange) => void,
     getHostName: () => string | undefined,
   ) {
     this.#ctx = ctx
@@ -464,7 +469,7 @@ export class OrgTree {
       )
       this.#invalidate()
     })
-    this.#onChanged()
+    this.#onChanged({ nodeId, sub: targetSub })
   }
 
   revokePermission(nodeId: string, targetSub: string): void {
@@ -483,7 +488,7 @@ export class OrgTree {
       )
       this.#invalidate()
     })
-    this.#onChanged()
+    this.#onChanged({ nodeId, sub: targetSub })
   }
 
   // ─── Permission Queries ───────────────────────────────────────────

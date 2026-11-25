@@ -154,7 +154,7 @@ export class ResourcesHostDO extends ScopedMeshDO<Env> implements ResourcesHost 
     for (let i = 0; i < count; i++) {
       this.ctx.storage.sql.exec(
         `INSERT INTO Snapshots (resourceId, nodeId, typeName, ontologyVersion, validFrom, recordedClaims, value)
-         VALUES (?, ?, 'Deal', ?, ?, '{}', ?)`,
+         VALUES (?, ?, 'Deal', ?, ?, '{"sub":"seed","profileId":"seed"}', ?)`,
         `seed-${String(i).padStart(5, '0')}`, nodeId, ONTOLOGY_VERSION, '2026-01-01T00:00:00.000Z',
         JSON.stringify({ title: `Deal ${i}`, stage }),
       );

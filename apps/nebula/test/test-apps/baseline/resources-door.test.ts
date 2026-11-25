@@ -189,7 +189,7 @@ async function surfaceOf(host: Host, getter: 'resources' | 'resourcesResults'): 
 }
 
 describe('the response leg reaches `results`, and the wire does not', () => {
-  const REAPERS = ['onBroadcastResult', 'onQueryBroadcastResult', 'onQuerySubscriberListBroadcastResult', 'onTreeBroadcastResult'];
+  const REAPERS = ['onPushResult'];
 
   it.each([{ name: 'Star', ctor: Star }, { name: 'Galaxy', ctor: Galaxy }])('$name: `resourcesResults` is an UNDECORATED getter, read as the entry rule looks for `@mesh()`', ({ ctor }) => {
     const d = Object.getOwnPropertyDescriptor(ctor.prototype, 'resourcesResults');
@@ -216,13 +216,13 @@ describe('the response leg reaches `results`, and the wire does not', () => {
     expect(toPlane).toEqual([]);
   });
 
-  it.each(HOSTS)('$name: the old reaper address is refused as ABSENT, and `resourcesResults` as not mesh-callable, while the same caller\'s `resources` still works', async ({ make }) => {
+  it.each(HOSTS)('$name: the reaper named on the host itself is refused as ABSENT, and `resourcesResults` as not mesh-callable, while the same caller\'s `resources` still works', async ({ make }) => {
     const host = await make();
     const client = await host.client();
     const err = Object.assign(new Error('gone'), { name: 'ClientDisconnectedError' });
     const absent = await refusal(client.lmz.callAsync(host.binding, host.scope,
-      (client.ctn() as any).onQueryBroadcastResult('some-hash', err)));
-    expect(absent).toMatch(/No member named 'onQueryBroadcastResult' exists on this node/);
+      (client.ctn() as any).onPushResult(new Date().toISOString(), err)));
+    expect(absent).toMatch(/No member named 'onPushResult' exists on this node/);
     const undecorated = await refusal(client.lmz.callAsync(host.binding, host.scope,
       (client.ctn() as any).resourcesResults.onOntologyPulled(null)));
     expect(undecorated).toMatch(/Member 'resourcesResults' is not mesh-callable/);
@@ -284,7 +284,9 @@ describe('the door derives the caller\'s own address — a trailing one is ignor
     const idB = addressOfClient(b);
     const forged = [idB, 'NO_SUCH_BINDING'];
     const door = () => (a.ctn() as any).resources;
-    await a.lmz.callAsync(host.binding, host.scope, door().subscribe(host.version, host.resourceType, rid, ...forged));
+    // A resource's and a query's first answers are their calls' results, so A has them here.
+    const answer = await a.lmz.callAsync(host.binding, host.scope, door().subscribe(host.version, host.resourceType, rid, ...forged)) as { meta?: unknown };
+    expect(answer.meta).toBeDefined();
     await a.lmz.callAsync(host.binding, host.scope, door().subscribeQuery(host.version, host.query, ...forged));
     await a.lmz.callAsync(host.binding, host.scope, door().subscribeQuerySubscribers(host.version, host.query, ...forged));
     await a.lmz.callAsync(host.binding, host.scope, door().subscribeTree(...forged));
@@ -294,8 +296,7 @@ describe('the door derives the caller\'s own address — a trailing one is ignor
       expect(await rowsOf(host, kind, idA)).toEqual([{ clientAddress: idA }]);
       expect(await rowsOf(host, kind, idB)).toEqual([]);
     }
-    // A's own initial answers arrive, which is the barrier for B's silence.
-    await vi.waitFor(() => expect(a.resourceUpdateCount).toBeGreaterThan(0));
+    // A's tree arrives, which is the barrier for B's silence.
     await vi.waitFor(() => expect(a.orgTreeUpdateCount).toBeGreaterThan(0));
     expect(b.resourceUpdateCount).toBe(0);
     expect(b.orgTreeUpdateCount).toBe(0);

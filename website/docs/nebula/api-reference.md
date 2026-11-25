@@ -229,10 +229,10 @@ Auto-subscribe handles the common case (component unmount → grace period → u
 **Tag**: `new-in-v3`
 
 ```typescript @skip-check
-subscribeQuery(query: QueryDescriptor, options?: { renderGraceMs?: number }): QuerySubscription;
+subscribeQuery(query: QueryDescriptor): QuerySubscription;
 ```
 
-Subscribe to a **live query**: the resources of one type, under one node of the [org tree](./access-control.md), that match a filter, kept current as resources are created, changed and deleted. It returns at once (the client computes the query's hash itself and matches pushes to it — ADR-003), so the first result arrives asynchronously: `await handle.ready`. Each push REPLACES the list, so there is no delta to merge.
+Subscribe to a **live query**: the resources of one type, under one node of the [org tree](./access-control.md), that match a filter, kept current as resources are created, changed and deleted. The handle holds the whole result, each resource's value included, and a change reaches it as a patch of just what changed. It returns at once (the client computes the query's hash itself), so the result arrives asynchronously: `await handle.ready`.
 
 ```typescript @skip-check
 interface QueryDescriptor {
@@ -271,24 +271,36 @@ Two ways out, and which is right depends on how many resources the type will hol
 - **Add `@index` to the field** when the type can grow: Deals, Messages, Orders. An index adds one row to every write of that type, so add one for a filter the app really runs, not for every field.
 - **Pass `allowScan: true`** when the type will only ever hold a few resources, such as a workspace's five Pipelines. It reads them all each time, which costs nothing at that size and saves the index's write on every change.
 
-`{}` matches every resource of the type and needs neither.
+`{}` matches every resource of the type under the node and needs neither.
+
+**The whole result arrives, however long.** A large result arrives in parts of about 2 MB, and `ready` resolves when the last has landed, so a long list makes the page wait: 10 MB takes about 4 seconds at 20 Mbit/s. Keep a list to what the page shows, with its filter or by querying at a lower node.
+
+**Sort, count and total in the page.** The handle holds every result, so the order a list shows, how many it counts and what it adds up to are the page's own:
+
+```js @skip-check
+const deals = client.resources.subscribeQuery({
+  typeName: 'Deal', nodeId: DEALS_NODE_ID, filter: { stage: 'open' },
+});
+await deals.ready;
+const amountOf = (id) => store.resources.Deal[id].value.amount ?? 0;
+const largestFirst = [...deals.resourceIds].sort((a, b) => amountOf(b) - amountOf(a));
+const pipeline = deals.resourceIds.reduce((sum, id) => sum + amountOf(id), 0);
+```
 
 The handle is a `using`-compatible `QuerySubscription`:
 
 ```typescript @skip-check
 interface QuerySubscription extends Disposable {
-  readonly ready: Promise<void>;          // resolves on the first push; rejects if the query is rejected
-  readonly resourceIds: string[];         // current ordered membership — the ids you may read
-  readonly deniedNodes: string[];         // node ids you can't reach (drives request-access UI)
-  readonly more: boolean;                 // the query matched more than the 1,000 ids one push carries
-  setRenderWindow(resourceIds: string[]): void;  // open content subs for exactly these ids
-  onChange(cb: () => void): void;          // fired on every membership / denied change
+  readonly ready: Promise<void>;          // resolves once the whole result has arrived; rejects if the query is refused
+  readonly resourceIds: string[];         // every result, in no order; [] if you can't read the node
+  readonly deniedNodes: string[];         // [nodeId] if you can't read the query's node, else [] (drives request-access UI)
+  onChange(cb: () => void): void;          // fired on every change to the results or to deniedNodes
 }
 ```
 
-**The query delivers ids, not content.** `resourceIds` is the result in order of each resource's latest write, oldest first, with resources one transaction wrote in id order; it promises no other order, so sort in the page, or keep a list whose order matters in a container resource's array of ids (see [Coding your UI § Lists](./coding-your-ui.md)). A push carries at most 1,000 ids, the first by that order, and `more` is true when the query matched more; narrow the filter rather than paging. Read each resource's value the normal way (`store.resources.<typeName>[id].value.*`), which auto-subscribes it. For large results, call `setRenderWindow(ids)` with just the ids you're actually rendering (e.g. the 25 visible rows of a virtual list) — the factory opens per-resource content subscriptions for exactly those and releases ids that scroll out of view after a grace period. Content subs are refcounted and shared with direct [`subscribe`](#resourcessubscribe).
+**The query delivers each result's value too.** Read it the normal way, `store.resources.<typeName>[id].value.*`: the store already holds it, so reading it opens nothing more, however long the list. `resourceIds` carries no order. Sort on `store.resources.<typeName>[id].meta.validFrom` for the order of each resource's latest write, in which an edited resource moves; a list whose order a person sets by hand, by dragging, is a container resource's array of ids (see [Coding your UI § Lists](./coding-your-ui.md)).
 
-`deniedNodes` names the query's node when the subscriber can't read it; surface a "request access" affordance (climb the org tree to the nearest person holding `admin` — see [`OrgTreeState`](#orgtreestate)). **Everyone who reads the node gets the same list, and anyone else gets none.** A grant at a node reaches everything beneath it, so the one check at the query's node decides every result. A page whose viewers read different parts of a list queries at the node each viewer reads. A grant or a revoke writes no resource, so the list changes at the next update to the query; a client watching the org tree, as every `createNebulaClient` client does, re-subscribes a query with denied nodes at each tree change, so a grant reaches it with no write. `[Symbol.dispose]()` is per-handle (refcounted); the server-side `unsubscribeQuery` fires when the last handle releases.
+`deniedNodes` names the query's node when the subscriber can't read it; surface a "request access" affordance (climb the org tree to the nearest person holding `admin` — see [`OrgTreeState`](#orgtreestate)). **Everyone who reads the node gets the same list, and anyone else gets none.** A grant at a node reaches everything beneath it, so the one check at the query's node decides every result. A page whose viewers read different parts of a list queries at the node each viewer reads. A grant removed at or above the node empties the list at once. A grant given reaches it when the page's client sees it in the org tree, which every `createNebulaClient` client watches, and subscribes again. A node added, moved or removed beneath the query's node reaches the list when the page loads again. `[Symbol.dispose]()` is per-handle (refcounted); the server-side `unsubscribeQuery` fires when the last handle releases.
 
 To watch **who is subscribed** to a query (its live roster) rather than its data, see [`client.subscribeQuerySubscribers`](#subscribequerysubscribers).
 

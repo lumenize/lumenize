@@ -61,12 +61,15 @@ describe('child3 Phase 6 — history-restore + multi-participant e2e', () => {
     // ephemeral push (not a durable Message), the coach would miss a1/a2 entirely.
     const { client: coach } = await devClient(scope);
     using sc = coach.resources.subscribeQuery(chatQuery); await sc.ready;
-    await vi.waitFor(() => expect(sc.resourceIds).toEqual([u1, a1, u2, a2]));
+    // A query's ids carry no order: write order is each held snapshot's `validFrom`.
+    const at = (id: string) => coach._heldForTest(id)?.meta.validFrom ?? '';
+    const ordered = () => [...sc.resourceIds].sort((x, y) => (at(x) < at(y) ? -1 : at(x) > at(y) ? 1 : 0));
+    await vi.waitFor(() => expect(ordered()).toEqual([u1, a1, u2, a2]));
 
     // Kinds alternate human/agent across the restored history — DERIVED from each
     // message's stamped recordedClaims (never a stored role) — and content is intact.
     const snaps: Snapshot[] = [];
-    for (const id of sc.resourceIds) {
+    for (const id of ordered()) {
       snaps.push(await coach.resources.read('Message', id) as Snapshot);
     }
     expect(snaps.map((m) => deriveKind(m.meta.recordedClaims))).toEqual(['human', 'agent', 'human', 'agent']);

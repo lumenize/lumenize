@@ -88,6 +88,7 @@ import * as displayNamesReachSubscribers from './scenarios/display-names-reach-s
 import * as starServesCurrentOntology from './scenarios/star-serves-current-ontology';
 import * as grantRevealsDenied from './scenarios/grant-reveals-denied';
 import * as queryByFilter from './scenarios/query-by-filter';
+import * as queryHoldsItsResult from './scenarios/query-holds-its-result';
 import * as clientSenderPassage from './scenarios/client-sender-passage';
 import * as nodeChainPassage from './scenarios/node-chain-passage';
 import * as subscribeRefusalArrives from './scenarios/subscribe-refusal-arrives';
@@ -223,6 +224,7 @@ const SCENARIOS: Record<string, Scenario> = {
   'star-serves-current-ontology': starServesCurrentOntology, // a stale tab cannot move a Star; a reverted ontology is served (Docker — three real builds)
   'grant-reveals-denied': grantRevealsDenied, // a grant with no write reveals what a real member was denied (Docker — one real build)
   'query-by-filter': queryByFilter, // a member's filter delivers the Deals he may read, and a write moves one out of it (Docker — one real build)
+  'query-holds-its-result': queryHoldsItsResult, // a page's lists hold their result: rows draw with no subscription, a commit is one message (no Docker)
   // ── a call from another tab reaches the receiving Client, which refuses it ─────────────────
   'client-sender-passage': clientSenderPassage, // a tab's call to another tab is refused by the receiving Client, before it decodes the chain (no Docker)
   'node-chain-passage': nodeChainPassage, // every real profile id answers, NEBULA_SUB's included, though none is a UUID (no Docker)

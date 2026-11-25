@@ -50,6 +50,11 @@ export interface StoreClient {
   /** Register the factory's org-tree listener (mirrors to lmz.orgTree.value).
    *  Registering it also opts the client into auto-subscribing the tree on connect. */
   onOrgTreeUpdate(handler: (state: unknown) => void): void;
+  /** Register the factory's listener for when a live query comes to hold a resource and when the
+   *  last one lets it go: the store subscribes to a resource only while no query holds it. */
+  onQueryHoldChange(handler: (typeName: string, resourceId: string, held: boolean) => void): void;
+  /** Whether a live query on the page holds the resource. */
+  isHeldByQuery(resourceId: string): boolean;
   /** Register the factory's global-Profile listener (mirrors each pushed snapshot to
    *  store.lmz.profiles[id].value/meta — the DEDICATED profile channel, never resources.*). */
   onProfileUpdate(handler: (profileId: string, snapshot: ProfileChannelSnapshot) => void): void;

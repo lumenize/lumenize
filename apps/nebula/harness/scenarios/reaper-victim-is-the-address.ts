@@ -1,11 +1,11 @@
 /**
  * Who a reaper believes, when a reply says somebody else died.
  *
- * A Galaxy fans a resource update to its subscribers with one `lmz.call` per target, and every
- * target shares ONE handler chain — `resourcesResults.onBroadcastResult(resourceId)` for a resource
- * subscription, `resourcesResults.onQueryBroadcastResult(queryHash)` for a query — which carries
- * what changed and nothing identifying which target answered. Two things keep a reply from deciding
- * a reap:
+ * A Galaxy sends each subscriber of a commit one message with one `lmz.call` per target, and every
+ * target shares ONE handler chain — `resourcesResults.onPushResult(sentAt)` — which carries when the
+ * send went out and nothing identifying which target answered. The reaper removes every row of the
+ * address it names, so whose address it believes is the whole of the defense. Two things keep a
+ * reply from deciding a reap:
  *  1. **The reaper takes *who died* from `callContext.callee`**, the fire-back's last hop, which
  *     the tab's host node writes — the fix `tasks/archive/mesh-entry-and-walk-gaps.md` § *R2* made,
  *     after a `ClientDisconnectedError` whose `clientInstanceName` named anyone the replying client
@@ -17,8 +17,8 @@
  * ⚠️ **The harm is what this asserts, not a proxy for it.** A reaped subscriber stops receiving
  * pushes and its UI silently goes stale, so each limb changes the resource again and asks who still
  * hears about it. Reading a roster instead would prove less: the roster carries `{ sub, profileId }`
- * by design and two tabs of one person are indistinguishable in it, while the DELETE is exact-match
- * on `(resourceId, clientAddress)`.
+ * by design and two tabs of one person are indistinguishable in it, while the DELETE matches the
+ * address exactly.
  *
  * ⚠️ **A `Chat`, deliberately, and never a `Message`.** A committed human `Message` is a prompt —
  * `Galaxy`'s post-commit observer starts a real codegen turn on one — so a scenario that fanned out
@@ -60,9 +60,9 @@ const PUSH_TIMEOUT_MS = 8_000;
  * notice naming somebody else in a field of its own. The host node renames it before the reaper sees
  * it, so the reaper's name guard does not match, and the reaper never reads that field anyway.
  *
- * ⚠️ **Armed, not hostile from birth.** The initial snapshot arrives through this same handler, so a
- * client that threw from the start would never become a subscriber at all — and every assertion
- * below would then be about a row that was never there.
+ * ⚠️ **Armed, not hostile from birth.** A client that threw from the start would answer its first
+ * message with the forgery before any limb's positive control, and every assertion below would then
+ * be about rows already taken.
  */
 class ProbeClient extends NebulaClient {
   pushCount = 0;
@@ -71,7 +71,7 @@ class ProbeClient extends NebulaClient {
   /** How many forged death notices this tab has actually answered with — the limb's own gate. */
   forgedReplies = 0;
 
-  override handleResourceUpdate(resourceType: string, resourceId: string, result: any): void {
+  override handlePush(message: any): void {
     if (this.hostile) {
       this.forgedReplies += 1;
       throw Object.assign(new Error('client went away'), {
@@ -80,19 +80,18 @@ class ProbeClient extends NebulaClient {
       });
     }
     this.pushCount += 1;
-    return super.handleResourceUpdate(resourceType, resourceId, result);
+    return super.handlePush(message);
   }
 }
 
 /**
  * ⚠️ **An override is a NEW function, and the mark lives on the function value — so it does not
- * inherit.** Without this line the host node's push reaches the client executor, fails its
- * member-level check, and the subscription's initial snapshot never arrives: the scenario hangs
- * with no subscriber at all. Production spells the decorator `@mesh()`; this file runs under `tsx`,
+ * inherit.** Without this line the host node's message reaches the client executor and fails its
+ * member-level check, so no push is ever counted and every limb reads as a reap. Production spells the decorator `@mesh()`; this file runs under `tsx`,
  * which does not transform TC39 decorators, so it sets the same flag the decorator sets.
  * `MESH_CALLABLE` is a `Symbol.for`, so this is the identical symbol the executor reads.
  */
-(ProbeClient.prototype.handleResourceUpdate as any)[Symbol.for('lumenize.mesh.callable')] = true;
+(ProbeClient.prototype.handlePush as any)[Symbol.for('lumenize.mesh.callable')] = true;
 
 /**
  * Run one step with a HARD ceiling and a timestamped line.
@@ -255,7 +254,7 @@ export async function run(stack: DevStack): Promise<void> {
         ? `the forger still receives pushes; the reaper heard an Error named ${receipt?.name}`
         : `the forger was REAPED on its own word; the reaper heard ${receipt?.name ?? 'something'}`);
 
-    // ── LIMB 2: the same forged error handed DIRECTLY to the old reaper address ───────────
+    // ── LIMB 2: the same forged error handed DIRECTLY to the reaper's name on the host ─────
     //    No reaper is left on the host — they answer through `resourcesResults`, which has no `@mesh()` — so the
     //    call names no member and is refused as ABSENT, and no row changes. Both halves: a refusal
     //    alone would satisfy "no row changed" just as readily, so the MESSAGE is what shows the move.
@@ -275,19 +274,19 @@ export async function run(stack: DevStack): Promise<void> {
     try {
       await caller.client.lmz.callAsync(
         'GALAXY', SCOPE,
-        (caller.client.ctn() as any).onBroadcastResult(chatId, forged),
+        (caller.client.ctn() as any).onPushResult(new Date().toISOString(), forged),
         { timeoutMs: 15_000 },
       );
       permitted = 'permitted';
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
-      permitted = /No member named 'onBroadcastResult' exists on this node/.test(message)
+      permitted = /No member named 'onPushResult' exists on this node/.test(message)
         ? 'REFUSED as absent' : `threw: ${message.slice(0, 70)}`;
     }
     const direct = await bumpAndSee([
       { label: 'target', tab: target }, { label: 'caller', tab: caller },
     ]);
-    record('a direct call to the old reaper address is refused as ABSENT and changes no row',
+    record('a direct call to the reaper\'s name on the host is refused as ABSENT and changes no row',
       permitted === 'REFUSED as absent' && direct.get('target') === true && direct.get('caller') === true,
       `the call was ${permitted}; the named target ${direct.get('target') ? 'still receives pushes' : 'was REAPED'}, the caller ${direct.get('caller') ? 'still receives pushes' : 'was REAPED'}`);
 
@@ -309,7 +308,7 @@ export async function run(stack: DevStack): Promise<void> {
       }
     };
     const galaxyReaper = await refusedOn('GALAXY', SCOPE,
-      (caller.client.ctn() as any).resourcesResults.onBroadcastResult(chatId, forged));
+      (caller.client.ctn() as any).resourcesResults.onPushResult(new Date().toISOString(), forged));
     const starPull = await refusedOn('STAR', `${SCOPE}.dev`,
       (caller.client.ctn() as any).resourcesResults.onOntologyPulled(null));
     const afterResults = await bumpAndSee([{ label: 'target', tab: target }]);

@@ -870,6 +870,80 @@ Each phase is one commit or a few, in this order, on the one branch. Each ends w
 - Drop `#thread()`'s sort: the write-order test reds.
 - Keep the oldest-moment key through a wipe, or skip the cursor's check against it: the straddle test answers short.
 
+### Phase 4
+
+**For Larry:**
+
+- **The query row's moment never changes what a tab does, so it may not need to exist.** A push names `previousMoment` as the later of the query's last push and the moment on the tab's row. A fresh subscribe writes that row in the turn that reads its first page, so the row's moment is the moment the tab then holds. The later of the two is therefore past what the tab holds exactly when the last push is, and the mutation that drops the row's moment survived. Phase 5's catch-up writes the column and would read it the same way. Recommendation: name the last push's moment alone and drop the column, unless Phase 5 finds a reader the tab's own moment cannot serve.
+- **A resource's first snapshot is now its call's result, so it has no reaper.** A tab gone by then leaves its row until the next send to its address fails and the reaper takes every row. The `reaper-wiring` limb for it is deleted.
+- **`testing.md`'s self-healing example now cites this phase's revoke between pages,** since the render window it cited is gone. A rule edit, made here; one line to note.
+
+**What changed from the phase as written:**
+
+- **The wire:** one client method, `handlePush(message)`, answered on receipt. The message is `{ moment, pushes, resources }`. A query entry is `{ previousMoment, patch, previousValidFrom }`, `{ previousMoment }` or `{ deniedNodes }`. In `patch`, an id maps to a whole snapshot when it entered or `diff` answered `full`, to merge patches over the encoding `{ value, meta }` when it changed, and to `null` when it left.
+- **One result handler, `resourcesResults.onPushResult(sentAt)`,** answers every send a subscriber row stands behind: the message, the tree's first snapshot and each tree change, and each roster. A stale notice and a stream chunk take `onPushUndelivered`, which logs.
+- **The client keeps a server copy of each resource a query holds** and patches that copy, never the store entry, which may hold an edit in progress. The patched snapshot reaches the store through the engine's `notifyFanout`.
+- **A read again keeps the moment the query held** until its last page sets the new one. Every message is held while a read runs, so nothing compares a message with the old moment, and the line that cleared it changed no outcome under mutation. It is deleted, and the field's JSDoc says so.
+- **The client logs each message it receives,** as `push received` with its moment and its query count, so a scenario counts what a page receives rather than what the host says it sent.
+- **Found while updating the tests, each fixed in the code:** nothing re-sent a call's frame, so a subscribe lost as a socket closed would have waited out `callAsync`'s 30 s. A pending subscribe is now sent again at a reconnect, and a query mid-read starts over. A subscribe let go while the host answers `checking` is neither sent again nor decided. Every resource update reaches the store through `applyResourceUpdate`. A revoked grant deletes the subscriber's row at once, so `child3-stream` and `child3-targets` cut an edge to keep a row the tab no longer reads.
+
+**Criteria met differently than written:**
+
+- **The abort criterion reads the stored moment.** In this lane an abort drops the tab's socket, and its re-subscribe writes the row's moment again, so a moment kept in a field would be masked on the wire. The test reads `QueryMoments` after the abort.
+- **The first case of the own-write criterion cannot arise.** The client patches its server copy, which a person's own write never moves, so a held patch always finds its base. The read-whole fallback stays, as DI19 asks.
+- **The denial between pages cuts an edge, not a grant.** A revoke sends the tab its own denial, which the read holds and applies after its last page, so the list ended empty with the page's check deleted. A cut edge sends nothing, so only the page's denial can end the read denied.
+- **Studio's order is checked in `studio-chat-reload`.** Two posts go in through the API before the reload, the earlier with the higher id, and the reload's fresh read answers ids in id order, so only the sort lists them right.
+- **Criterion 629's grep prints only `lmz.broadcast`'s JSDoc.** `mesh.md`'s vocabulary sentence now names `onProfileBroadcastResult`, a handler that exists, in place of the retired one.
+- **The client checks the tree it holds for results it no longer reads,** which DI8 names as the repair for a denial that failed to arrive. Before, it checked only denied queries.
+
+**Retro notes:**
+
+- **Three tests could not fail on their own mutation, and each was a shape `testing.md` already names.** A revoke between pages and a denied subscribe were both healed by a second mechanism, the held denial and the grant's ask again. The scenario's one-message limb read the host's `push sent` line, written before the send, so splitting the send changed nothing it read.
+- **The mutation that removed only the tree's rows never finished.** The reap still sent the roster for the query row it reported removed, the roster reached the gone tab through the row it left, and that send's reap did it again.
+- **Splitting the send per query also dropped a message carrying only lone resources,** which is why limb 3 failed under that mutation before limb 2 could.
+- **A phase that moves which client method a push arrives on owes a grep of the harness for overrides of the old one.** No suite could see the four scenario counters this phase silenced, and the sweep found them.
+
+**Close-out notes:** `child2-query-window.test.ts` is deleted with the window, and criterion 613's grep prints nothing. `resources-door` no longer lists the retired reapers, names no code defines, and its absent-member check now names `onPushResult` at the host itself. The `reaper-wiring` header, `nebula-client-disconnect-cleanup`'s comments and the test client's initiator comment are rewritten for the one reaper.
+
+**Suites and scenarios:** `npm run type-check` passes. `packages/resources` holds 11 files and 282 tests, `packages/mesh` 85 files and 1,123 tests with 4 skipped, and `apps/nebula` 143 files and 1,369 tests with 3 skipped and one file skipped, all passing. The nebula run printed two `EnvironmentTeardownError` lines, the teardown kind `testing.md` describes. The suites ran again after the last source edits: `packages/resources` 282 tests and `apps/nebula` 1,370, all passing.
+
+**The sweep:** `drive.ts all` passed 74 of 80 in 53 minutes, with the two redeploy scenarios parked as always. `shared-lists-turn` failed while the host slept, so it recorded no verdict. Four scenarios this task did not write counted a tab's pushes by overriding `handleResourceUpdate`, which since this phase carries only the host's notice: `gateway-stamps-the-chain`, `star-serves-current-ontology`, `resubscribe-when-lost` and `push-survives-token-lapse`. Each now counts in `applyResourceUpdate`, the path every resource update takes, and under a mutation that sends no lone resources the first two fail on their control limbs again. `drive.ts all --rerun` passed the six. **`dev-star-follows-the-build` is a flake:** its clean build in limb 10 failed on `Network connection lost` and passed on the rerun from the same file.
+
+**Untested, kept:** the read-whole fallback in `#resolveChange`, which no path in this phase reaches.
+
+**Found by the new send-throw test, left for a later task:** a throw in the fan-out fails the writer's call although its commit landed, and skips the host's post-commit observer, Studio's chat trigger among them. `mesh.md` § *A broadcast target's `bindingName` comes from a source the client cannot write* keeps the known cause out.
+
+**Mutations run:**
+
+- Strip `resources` with the patches: the lone-resource test reds.
+- Keep a row after its denial: the one-denial test and the edge test red.
+- Group tabs by the queries they hold: both sizes of the shut-out test red.
+- Call the who-reads check only at a grant change: the edge test reds.
+- Never ask again from the tree: the edge test, and the scenario's limb 4 at the grant restored.
+- Ask again at every tree change, or leave the tree unsubscribed while denied: the ask-again test in `child2-query-permission` reds.
+- Register a denied caller's query: survived while the test read what the tab received after the grant, which asks again either way; it now reads the Star's rows, and reds.
+- Leave the tree to the server's denial alone: the dropped-denial test reds.
+- Rethrow a patch's error: the throwing-patch test reds.
+- Carry a patch through JSON: the fidelity test reds.
+- Discard the messages held before `ready`: the writes-between-pages test reds.
+- Join a read whose later page was denied: survived with a revoke between pages; with an edge cut it reds.
+- Write the moment for each subscriber: the rows-written test reds.
+- Keep the last push's moment in a field: the abort test reds.
+- Name the host's previous moment as `previousMoment`: the in-step test reds.
+- Write the moments after the send: survived the throwing-patch test, whose throw each query's own `try` catches before the send. A new test makes the send itself throw once, and it reds on the list missing the lost change.
+- Answer a message only once it is applied: reds at the Gateway's wait, once the mutation also reaches the test client's override, which had dropped the parent's answer.
+- Drop the row's moment from `previousMoment`: survives, as the first For Larry item explains.
+- Clear a query's moment when a read starts, removed: survives, and the line is deleted.
+- Remove only the query rows at a reap: the `it.each`'s message limb reds on the resource row left.
+- Remove only the tree rows: loops, as the retro notes say.
+- Send no roster after a reap: every limb of the `it.each` reds. Keep a moment past its last row: the message limb reds.
+- Give the tree's first snapshot `onPushUndelivered`: its limb reds.
+- Re-check no row at a grant change: the revoke test reds, and the scenario's limb 4 at the revoke.
+- Subscribe on every read: the scenario's limb 1. Skip the subscribe when a query drops an entry: limb 3.
+- Send each query in a call of its own: survived limb 2 while it read the host's line; counted at the page, limb 2 reds.
+- Send no query entries past 256 KiB: limb 5 reds.
+- List Studio's thread as the ids came, or in reverse: `studio-chat-reload`'s order limb reds.
+
 ## Non-goals
 
 - **Anything on an edge change,** which the temporal org tree builds (D19).

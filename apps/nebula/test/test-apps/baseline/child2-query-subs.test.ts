@@ -97,7 +97,8 @@ describe('child2 query subscriptions (Phase 3)', () => {
     expect(b.lastQueryError).toBeUndefined();
     // No-denial subscriber: full resourceIds, no deniedNodes. Mutation: drop the
     // value[field] filter in enumerate → cOther leaks in → red.
-    expect(b.lastQueryUpdate?.result.resourceIds).toEqual(expected);
+    // A result's ids carry no order, so both sides are sorted.
+    expect([...(b.lastQueryUpdate?.result.resourceIds ?? [])].sort()).toEqual([...expected].sort());
     expect(b.lastQueryUpdate?.result.deniedNodes).toBeUndefined();
     expect(b.lastQueryUpdate?.result.resourceIds).not.toContain(cOther);
     expect(b.lastQueryUpdate?.result.resourceIds).not.toContain(cDel);

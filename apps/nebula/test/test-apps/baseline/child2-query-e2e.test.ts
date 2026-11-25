@@ -30,18 +30,11 @@ function devClient(scope: string, email = 'admin@example.com') {
   );
 }
 
-/** Expected (validFrom, resourceId) order via the public read path. */
-async function ordered(c: NebulaClientTest, ids: string[]): Promise<string[]> {
-  const vf: Record<string, string> = {};
-  for (const id of ids) {
-    const s = await c.resources.read('Message', id) as Snapshot;
-    vf[id] = s.meta.validFrom;
-  }
-  return [...ids].sort((x, y) => vf[x] < vf[y] ? -1 : vf[x] > vf[y] ? 1 : (x < y ? -1 : x > y ? 1 : 0));
-}
+/** A result's ids carry no order, so both sides of a comparison are sorted. */
+const sortedIds = (ids?: readonly string[]): string[] => [...(ids ?? [])].sort();
 
 describe('child2 query subscription e2e (Galaxy, public client.resources.subscribeQuery)', () => {
-  it('membership tracks create / reparent-out / delete in (validFrom, resourceId) order', async () => {
+  it('membership tracks create / reparent-out / delete', async () => {
     const scope = uniqueChatScope();
     const { client: a } = await devClient(scope);
     const { client: b } = await devClient(scope);
@@ -58,8 +51,7 @@ describe('child2 query subscription e2e (Galaxy, public client.resources.subscri
       [t1]: { op: 'create', typeName: 'Message', nodeId: MESSAGES_NODE_ID, value: { chat: S, content: 't1' } },
       [t2]: { op: 'create', typeName: 'Message', nodeId: MESSAGES_NODE_ID, value: { chat: S, content: 't2' } },
     });
-    await vi.waitFor(() => expect([...sub.resourceIds].sort()).toEqual([t1, t2].sort()));
-    expect(sub.resourceIds).toEqual([t1, t2].sort()); // co-created → resourceId order
+    await vi.waitFor(() => expect(sortedIds(sub.resourceIds)).toEqual(sortedIds([t1, t2])));
 
     // B creates t3 (later) belonging to S, and a noise Message of Other.
     const t3 = crypto.randomUUID(), tn = crypto.randomUUID();
@@ -68,7 +60,7 @@ describe('child2 query subscription e2e (Galaxy, public client.resources.subscri
       [tn]: { op: 'create', typeName: 'Message', nodeId: MESSAGES_NODE_ID, value: { chat: Other, content: 'noise' } },
     });
     await vi.waitFor(() => expect(sub.resourceIds).toContain(t3));
-    expect(sub.resourceIds).toEqual(await ordered(a, [t1, t2, t3]));
+    expect(sortedIds(sub.resourceIds)).toEqual(sortedIds([t1, t2, t3]));
     expect(sub.resourceIds).not.toContain(tn); // other session excluded
 
     // reparent-out: edit t1.session away from S → leaves membership.
@@ -76,7 +68,7 @@ describe('child2 query subscription e2e (Galaxy, public client.resources.subscri
       [t1]: { op: 'put', typeName: 'Message', ifValidFromMatches: (versions as unknown as Record<string, string>)[t1], value: { chat: Other, content: 't1' } },
     });
     await vi.waitFor(() => expect(sub.resourceIds).not.toContain(t1));
-    expect(sub.resourceIds).toEqual(await ordered(a, [t2, t3]));
+    expect(sortedIds(sub.resourceIds)).toEqual(sortedIds([t2, t3]));
 
     // delete t2 → leaves membership.
     const t2snap = await a.resources.read('Message', t2) as Snapshot;
@@ -86,7 +78,9 @@ describe('child2 query subscription e2e (Galaxy, public client.resources.subscri
     a[Symbol.dispose](); b[Symbol.dispose]();
   });
 
-  it('windowed lazy content: content arrives for the rendered window ONLY', async () => {
+  // MUTATION: send a patch's resource whole to no one, or skip applying a patch, and the held
+  // content stays at its first version.
+  it('holds each result\'s content with no subscription of its own, and a change reaches it as a patch', async () => {
     const scope = uniqueChatScope();
     const { client: a } = await devClient(scope);
     const { client: b } = await devClient(scope);
@@ -95,32 +89,22 @@ describe('child2 query subscription e2e (Galaxy, public client.resources.subscri
     using sub = a.resources.subscribeQuery({ typeName: 'Message', nodeId: ROOT_NODE_ID, filter: { chat: S } });
     await sub.ready;
     const t1 = crypto.randomUUID(), t2 = crypto.randomUUID();
-    const versions = await b.resources.transaction({
+    await b.resources.transaction({
       [t1]: { op: 'create', typeName: 'Message', nodeId: MESSAGES_NODE_ID, value: { chat: S, content: 't1-v0' } },
       [t2]: { op: 'create', typeName: 'Message', nodeId: MESSAGES_NODE_ID, value: { chat: S, content: 't2-v0' } },
     });
     await vi.waitFor(() => expect(sub.resourceIds.length).toBe(2));
+    const content = (id: string) => (a._heldForTest(id)?.value as { content?: string } | undefined)?.content;
+    expect([content(t1), content(t2)]).toEqual(['t1-v0', 't2-v0']);
 
-    // Render ONLY t1 → content sub opens for t1, A receives t1's content. t2 is in
-    // membership but NOT rendered → A never receives t2 content.
-    sub.setRenderWindow([t1]);
-    await vi.waitFor(() => {
-      expect(a.lastResourceUpdate?.resourceId).toBe(t1);
-      expect((a.lastResourceUpdate?.snapshot?.value as { content?: string })?.content).toBe('t1-v0');
-    });
-    // B mutates the windowed t1 → A receives the content update (sub is live).
+    const t1snap = await b.resources.read('Message', t1) as Snapshot;
     await b.resources.transaction({
-      [t1]: { op: 'put', typeName: 'Message', ifValidFromMatches: (versions as unknown as Record<string, string>)[t1], value: { chat: S, content: 't1-v1' } },
+      [t1]: { op: 'put', typeName: 'Message', ifValidFromMatches: t1snap.meta.validFrom, value: { chat: S, content: 't1-v1' } },
     });
-    await vi.waitFor(() =>
-      expect((a.lastResourceUpdate?.snapshot?.value as { content?: string })?.content).toBe('t1-v1'));
-    // B mutates the UNrendered t2 → A gets a query rerun (membership unchanged) but
-    // NO content push for t2; the last content A saw stays t1.
-    await b.resources.transaction({
-      [t2]: { op: 'put', typeName: 'Message', ifValidFromMatches: (versions as unknown as Record<string, string>)[t2], value: { chat: S, content: 't2-v1' } },
-    });
-    await vi.waitFor(() => expect(sub.resourceIds.length).toBe(2)); // rerun landed
-    expect(a.lastResourceUpdate?.resourceId).toBe(t1); // never t2 (unrendered)
+    await vi.waitFor(() => expect(content(t1)).toBe('t1-v1'));
+    expect(content(t2)).toBe('t2-v0');
+    // Nothing was subscribed alone: every content arrived on the query's own messages.
+    expect(a.resourceUpdateCount).toBe(0);
 
     a[Symbol.dispose](); b[Symbol.dispose]();
   });

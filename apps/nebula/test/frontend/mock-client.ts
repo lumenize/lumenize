@@ -58,6 +58,9 @@ export class MockClient implements StoreClient {
   #connHandler: ((state: ConnectionState) => void) | null = null;
   #orgTreeHandler: ((state: unknown) => void) | null = null;
   #profileHandler: ((profileId: string, snapshot: ProfileChannelSnapshot) => void) | null = null;
+  #holdHandler: ((typeName: string, resourceId: string, held: boolean) => void) | null = null;
+  /** The ids a simulated live query holds. */
+  readonly heldByQuery = new Set<string>();
 
   constructor(opts: { quietMs?: number; maxWaitMs?: number; timeoutMs?: number } = {}) {
     // Mirror NebulaClient: instantiate the engine over the bound adapter +
@@ -92,6 +95,20 @@ export class MockClient implements StoreClient {
 
   onOrgTreeUpdate(handler: (state: unknown) => void): void {
     this.#orgTreeHandler = handler;
+  }
+
+  onQueryHoldChange(handler: (typeName: string, resourceId: string, held: boolean) => void): void {
+    this.#holdHandler = handler;
+  }
+
+  isHeldByQuery(resourceId: string): boolean {
+    return this.heldByQuery.has(resourceId);
+  }
+
+  /** Test helper: simulate a live query coming to hold a resource, or the last one letting it go. */
+  simulateQueryHold(typeName: string, resourceId: string, held: boolean): void {
+    if (held) this.heldByQuery.add(resourceId); else this.heldByQuery.delete(resourceId);
+    this.#holdHandler?.(typeName, resourceId, held);
   }
 
   onProfileUpdate(handler: (profileId: string, snapshot: ProfileChannelSnapshot) => void): void {

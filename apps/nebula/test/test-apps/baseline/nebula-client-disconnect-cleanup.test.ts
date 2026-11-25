@@ -5,8 +5,9 @@
  * host node's grace period, that client's resource rows leak. The
  * cleanup mechanism is **reactive**, not proactive: the next time the plane's broadcast
  * (`this.lmz.broadcast`) tries to push to that client, its host node fires back
- * `ClientDisconnectedError`, and the Star's `resourcesResults.onBroadcastResult` — the `onResult`
- * partial `lmz.broadcast` completes per target — deletes the offending row at the Star's fire-back door.
+ * `ClientDisconnectedError`, and the Star's `resourcesResults.onPushResult` — the `onResult`
+ * partial `lmz.broadcast` completes per target — deletes every row of that client's address at the
+ * Star's fire-back door.
  *
  * For "quiet" resources that nobody mutates after the disconnect, the row
  * stays leaked until the next deploy's push-on-clear (5.3.4b) catches it.
@@ -91,7 +92,7 @@ describe('drop-on-failed-fanout subscriber cleanup (5.3.5)', () => {
 
     // a triggers a mutation. The plane's broadcast fans out via lmz.broadcast; one of
     // its targets is b (disconnected). b's host node fires back
-    // ClientDisconnectedError → resourcesResults.onBroadcastResult deletes b's row.
+    // ClientDisconnectedError → resourcesResults.onPushResult deletes b's rows.
     a.client.callStarTransaction(star, ONTOLOGY_VERSION, {
       [resourceId]: { op: 'put', ifValidFromMatches: version, value: { title: 'Updated by a' } },
     });
@@ -134,7 +135,7 @@ describe('drop-on-failed-fanout subscriber cleanup (5.3.5)', () => {
     });
 
     // Both rows should still be present — the success path of
-    // onBroadcastResult must not delete rows.
+    // onPushResult must not delete rows.
     a.client.callStarInspectSubscribers(star);
     const rowsAfter = await waitForSuccess(a.client) as SubscriberRow[];
     expect(rowsAfter).toHaveLength(2);

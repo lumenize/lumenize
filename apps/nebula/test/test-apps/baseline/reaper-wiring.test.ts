@@ -1,44 +1,32 @@
 /**
- * Every update the plane sends that names a reaper reaps the tab its host node reports gone — one
- * limb per wiring site, each asserting the persisted row.
+ * Every send the plane makes to a tab a subscriber row stands behind names one reaper,
+ * `resourcesResults.onPushResult`, and a send the tab's host node reports gone removes every row of
+ * that tab's address, of every kind. Each limb asserts the persisted rows.
  *
- * A limb per SITE, not per kind of subscription, because of how a reap fails. A reaper runs at the
- * fire-back door of the host that broadcast, where a handler's throw is only logged, and the reapers
- * take the same kinds of argument — strings, then the result — so a continuation naming the WRONG
- * reaper compiles and fails silently.
- * `ResourcesHost` makes a MISNAMED reaper fail to compile (the `@ts-expect-error` below); only a
- * row assertion per site catches a wrong one.
+ * One reaper serves every such send: the message a commit sends, the tree's first snapshot and each
+ * tree change after it, and a roster, the first one a new watcher gets and each change after it. The
+ * two sends no row stands behind, a stale notice and a stream chunk, take `onPushUndelivered`, which
+ * only logs. A reaper runs at the fire-back door of the host that sent, where a handler's throw is
+ * only logged, so a continuation naming the WRONG handler compiles and fails silently.
+ * `ResourcesHost` makes a MISNAMED reaper fail to compile (the `@ts-expect-error` below); only a row
+ * assertion catches a wrong one.
  *
  * Why vitest-plugin rather than `/live`: the rows are server-internal state no client can read, and
  * reading them takes `runInDurableObject`. The path under test — the real host node reporting a
- * closed socket, the plane's broadcast, the reaper on the host's `resourcesResults` — runs unchanged
+ * closed socket, the plane's send, the reaper on the host's `resourcesResults` — runs unchanged
  * in this lane.
  *
- * The six broadcasts to live subscribers that wire a reaper, all in the plane — the denied
- * resource update wires `onBroadcastResult` too, and is `nebula-client-denied.test.ts`'s; the
- * one-tab stale and rejected answers ride the same `#sendQueryUpdate` / `#sendRoster` helpers:
- *   1. a resource update to its subscribers                      → onBroadcastResult
- *   2. a query update to subscribers who can read every result   → onQueryBroadcastResult
- *   3. a roster update to a query's watchers                     → onQuerySubscriberListBroadcastResult
- *   4. a tree update to tree subscribers                         → onTreeBroadcastResult
- *   5. a query update to one subscriber missing some results     → onQueryBroadcastResult, on each host
- *   6. the initial roster to one new watcher                     → onQuerySubscriberListBroadcastResult
+ * The first describe's limbs subscribe the doomed tab through the public API to a row of every kind,
+ * close the tab (`disconnect()` sends no unsubscribe — the rows stay until a reaper takes them),
+ * then cause one send, the message, a tree change or a roster change, and wait for every row to go.
  *
- * ⓘ Site 6 cannot be made to fail deterministically in this lane: it is sent inside the watcher's
- * own subscribe call, while that tab's socket is open, so no ordering a test controls makes the
- * delivery fail. It shares its send with site 3 (`#sendRoster`), which limb 3 exercises.
- *
- * Each limb subscribes the doomed tab through the public API, confirms the row exists, closes the
- * tab (`disconnect()` sends no unsubscribe — the row stays until a reaper takes it), then causes
- * the update and waits for the row to go. Mutation per limb: point its site's `onResult` at a
- * different reaper, or drop it, and exactly that limb reds.
- *
- * The first answer to a new subscriber is three more sites — a resource's first snapshot
- * (`onBroadcastResult`), the tree's (`onTreeBroadcastResult`), and the Profile's
- * (`onProfileBroadcastResult`). Like site 6, each is sent inside the subscriber's own subscribe,
- * so no tab a test drives can be gone by then. Their limbs subscribe a tab that never connected to
- * its host node, by a hand-built envelope carrying a real admin's claims: that host node answers the
- * first snapshot with `ClientDisconnectedError`, which is the one deterministic way to fail it. Mutation per limb: give the site the logging `onPushUndelivered` instead.
+ * The first answer to a new subscriber, the tree's first snapshot or a Profile's, is sent inside the
+ * subscriber's own subscribe, so no tab a test drives can be gone by then. Those limbs subscribe a
+ * tab that never connected to its host node, by a hand-built envelope carrying a real admin's
+ * claims: that host node answers the first snapshot with `ClientDisconnectedError`, which is the one
+ * deterministic way to fail it. Mutation per limb: give the site the logging `onPushUndelivered`
+ * instead. The first roster a new watcher gets shares `#sendRoster` with a roster change and is sent
+ * the same way, inside the watcher's subscribe, so it has no limb of its own.
  */
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { env, runInDurableObject } from 'cloudflare:test';
@@ -47,7 +35,7 @@ import { Browser } from '@lumenize/testing';
 import { preprocess } from '@lumenize/structured-clone';
 import { newContinuation } from '@lumenize/mesh';
 import type { Continuation } from '@lumenize/mesh';
-import { ROOT_NODE_ID } from '@lumenize/resources';
+import { ROOT_NODE_ID, canonicalQueryHash } from '@lumenize/resources';
 import { CHAT_MESSAGE_ONTOLOGY_VERSION } from '@lumenize/nebula';
 import type { QueryDescriptor, ResourcesHost, SubscriptionKind, TransactionResult } from '@lumenize/resources';
 import { adminClientAt, universeAdminClient, createInvitedClient, createSubject, uniqueStar, addressOfClient } from '../../test-helpers';
@@ -67,9 +55,9 @@ const TYPES = [
 // its typing — fails the check. Never invoked; it exists to be type-checked.
 const typedCtn = <T,>() => newContinuation() as Continuation<T>;
 void (() => {
-  // @ts-expect-error — `onBroadcastResults` is not a reaper on ResourcesHost's results
-  typedCtn<ResourcesHost>().resourcesResults.onBroadcastResults('resource-id', 'sent-at');
-  typedCtn<ResourcesHost>().resourcesResults.onBroadcastResult('resource-id', 'sent-at');
+  // @ts-expect-error — `onPushResults` is not a reaper on ResourcesHost's results
+  typedCtn<ResourcesHost>().resourcesResults.onPushResults('sent-at');
+  typedCtn<ResourcesHost>().resourcesResults.onPushResult('sent-at');
 });
 
 const uuid = () => crypto.randomUUID();
@@ -116,145 +104,67 @@ async function adminTab(star: string): Promise<NebulaClientTest> {
 const child = (parent: string, nodeId: string = ROOT_NODE_ID) =>
   ({ op: 'create' as const, typeName: 'Child', nodeId, value: { parent, label: 'c' } });
 
-describe('every update that names a reaper reaps a closed tab — one limb per wiring site', () => {
-  it('1: a resource update reaps its subscriber (onBroadcastResult)', async () => {
-    const { star, admin, parent } = await starWithParent();
-    const doomed = await adminTab(star);
-    await doomed.resources.subscribe('Parent', parent).snapshot;
-    const id = addressOfClient(doomed);
-    expect(await rows('STAR', star, 'resource', id)).toBe(1);
-
-    await close(doomed);
-    admin.callStarRead(star, VERSION, parent);
-    await vi.waitFor(() => expect(admin.callCompleted).toBe(true));
-    const version = (admin.lastResult as { meta: { validFrom: string } }).meta.validFrom;
-    await commit(admin, star, { [parent]: { op: 'put', ifValidFromMatches: version, value: { name: 'p2' } } });
-
-    await vi.waitFor(async () => expect(await rows('STAR', star, 'resource', id)).toBe(0));
+/** Every row a tab's address holds on a host, by kind, and the query moments left. */
+async function everyRow(binding: 'STAR' | 'GALAXY', instance: string, clientAddress: string): Promise<Record<string, number>> {
+  const stub: any = (env as any)[binding].getByName(instance);
+  return (runInDurableObject as any)(stub, (_i: any, c: any) => {
+    const out: Record<string, number> = { resource: 0, query: 0, roster: 0, tree: 0 };
+    for (const r of c.storage.sql.exec('SELECT kind, COUNT(*) AS n FROM Subscriptions WHERE clientAddress = ? GROUP BY kind', clientAddress).toArray()) out[r.kind] = r.n;
+    return out;
   });
+}
+async function momentRows(star: string, queryHash: string): Promise<number> {
+  return (runInDurableObject as any)((env as any).STAR.getByName(star), (_i: any, c: any) =>
+    c.storage.sql.exec('SELECT COUNT(*) AS n FROM QueryMoments WHERE queryHash = ?', queryHash).toArray()[0].n as number);
+}
 
-  it('2: a query update to a subscriber who can read every result reaps it (onQueryBroadcastResult)', async () => {
-    const { star, admin, parent, query } = await starWithParent();
-    const doomed = await adminTab(star);
-    using handle = doomed.resources.subscribeQuery(query);
-    await handle.ready;
-    expect(handle.deniedNodes).toEqual([]); // positive control: this tab is in the no-denial group
-    const id = addressOfClient(doomed);
-    expect(await rows('STAR', star, 'query', id)).toBe(1);
+describe('a send that finds a tab gone removes every row of its address', () => {
+  // MUTATION: remove only the row the failed send was for, and the tab's other kinds survive; drop
+  // the roster broadcast after a removal, and the watcher keeps the person; keep a query's moment
+  // with its last row, and the moment row is left.
+  it.each([
+    { send: 'the message' },
+    { send: 'the tree\'s push' },
+    { send: 'a roster\'s push' },
+  ])('$send', async ({ send }) => {
+    const { star, admin, accessToken, parent } = await starWithParent();
+    // The member reads one node, so its subscription to the Parent at the root is denied, and a
+    // denied resource subscription still holds a row, which the reap must take with the rest.
+    const team = uuid();
+    await admin.orgTree.createNode(team, ROOT_NODE_ID, 'team', 'Team');
+    const query: QueryDescriptor = { typeName: 'Child', nodeId: team, filter: { parent } };
+    await createSubject(new Browser(), star, accessToken, 'member@example.com');
+    const { client: doomed, payload } = await createInvitedClient(NebulaClientTest, new Browser(), star, star, 'member@example.com');
+    await admin.orgTree.setPermission(team, payload.sub, 'read');
+    const watcher = await adminTab(star);
+    using roster = watcher.subscribeQuerySubscribers(query);
+    await roster.ready;
 
-    await close(doomed);
-    await commit(admin, star, { [uuid()]: child(parent) });
-
-    await vi.waitFor(async () => expect(await rows('STAR', star, 'query', id)).toBe(0));
-  });
-
-  it('3: a roster update reaps its watcher, from the watcher rows only (onQuerySubscriberListBroadcastResult)', async () => {
-    const { star, admin, query } = await starWithParent();
-    const doomed = await adminTab(star);
+    expect(await doomed.resources.subscribe('Parent', parent).snapshot).toBeNull();
+    using list = doomed.resources.subscribeQuery(query);
+    await list.ready;
+    expect(list.deniedNodes).toEqual([]);
     using watch = doomed.subscribeQuerySubscribers(query);
     await watch.ready;
-    const id = addressOfClient(doomed);
-    expect(await rows('STAR', star, 'roster', id)).toBe(1);
-
-    await close(doomed);
-    // A new data-subscriber's join grows the roster, which goes to every watcher.
-    using joined = admin.resources.subscribeQuery(query);
-    await joined.ready;
-
-    await vi.waitFor(async () => expect(await rows('STAR', star, 'roster', id)).toBe(0));
-  });
-
-  it('4: a tree update reaps its tree subscriber (onTreeBroadcastResult)', async () => {
-    const { star, admin } = await starWithParent();
-    const doomed = await adminTab(star);
     doomed.callStarSubscribeTree(star);
     await vi.waitFor(() => expect(doomed.orgTreeUpdateCount).toBeGreaterThanOrEqual(1));
     const id = addressOfClient(doomed);
-    expect(await rows('STAR', star, 'tree', id)).toBe(1);
+    await vi.waitFor(() => expect(roster.subscribers.map((s) => s.sub)).toContain(payload.sub));
+    expect(await everyRow('STAR', star, id)).toEqual({ resource: 1, query: 1, roster: 1, tree: 1 });
 
     await close(doomed);
-    await admin.orgTree.createNode(uuid(), ROOT_NODE_ID, 'n', 'Node');
+    if (send === 'the message') await commit(admin, star, { [uuid()]: child(parent, team) });
+    else if (send === 'the tree\'s push') await admin.orgTree.createNode(uuid(), ROOT_NODE_ID, 'n', 'Node');
+    else {
+      // A new data-subscriber's join grows the roster, which goes to every watcher, the gone tab among them.
+      using joined = admin.resources.subscribeQuery(query);
+      await joined.ready;
+    }
 
-    await vi.waitFor(async () => expect(await rows('STAR', star, 'tree', id)).toBe(0));
-  });
-
-  it('4 (Galaxy): a tree update reaps its tree subscriber (onTreeBroadcastResult)', async () => {
-    // The Galaxy's plane builds a tree like any host's, and its door takes tree subscriptions.
-    const scope = `reap-${uuid().slice(0, 8)}.app`;
-    const resourcePair = { resourceHostBinding: 'GALAXY' } as const;
-    const tab = async () => (await universeAdminClient(
-      NebulaClientTest, new Browser(), scope, scope, 'admin@example.com', CHAT_MESSAGE_ONTOLOGY_VERSION, resourcePair)).client;
-    const admin = await tab();
-    const doomed = await tab();
-    await doomed.lmz.callAsync('GALAXY', scope, (doomed.ctn() as any).resources.subscribeTree());
-    await vi.waitFor(() => expect(doomed.orgTreeUpdateCount).toBeGreaterThanOrEqual(1));
-    const id = addressOfClient(doomed);
-    expect(await rows('GALAXY', scope, 'tree', id)).toBe(1);
-
-    await close(doomed);
-    await admin.orgTree.createNode(uuid(), ROOT_NODE_ID, 'n', 'Node');
-
-    await vi.waitFor(async () => expect(await rows('GALAXY', scope, 'tree', id)).toBe(0));
-  });
-
-  it('5 (Star): a query update to a subscriber denied the query\'s node reaps it (onQueryBroadcastResult)', async () => {
-    const { star, admin, accessToken, parent, query } = await starWithParent();
-    const nodeA = uuid();
-    await admin.orgTree.createNode(nodeA, ROOT_NODE_ID, 'a', 'A');
-    const nodeB = uuid();
-    await admin.orgTree.createNode(nodeB, ROOT_NODE_ID, 'b', 'B');
-    await commit(admin, star, { [uuid()]: child(parent, nodeA), [uuid()]: child(parent, nodeB) });
-
-    await createSubject(new Browser(), star, accessToken, 'member@example.com');
-    const { client: doomed, payload } = await createInvitedClient(NebulaClientTest, new Browser(), star, star, 'member@example.com');
-    // The tab reads the root when it subscribes, so it holds a row, and loses the grant before the
-    // write: the write's update to it is a denial, the send this limb's reaper answers.
-    await admin.orgTree.setPermission(ROOT_NODE_ID, payload.sub, 'read');
-    using handle = doomed.resources.subscribeQuery(query);
-    await handle.ready;
-    expect(handle.deniedNodes).toEqual([]);
-    await admin.orgTree.revokePermission(ROOT_NODE_ID, payload.sub);
-    const id = addressOfClient(doomed);
-    expect(await rows('STAR', star, 'query', id)).toBe(1);
-
-    await close(doomed);
-    await commit(admin, star, { [uuid()]: child(parent, nodeA) });
-
-    await vi.waitFor(async () => expect(await rows('STAR', star, 'query', id)).toBe(0));
-  });
-
-  it('5 (Galaxy): a chat update to a subscriber denied the query\'s node reaps it (onQueryBroadcastResult)', async () => {
-    const scope = `reap-${uuid().slice(0, 8)}.app`;
-    const resourcePair = { resourceHostBinding: 'GALAXY' } as const;
-    const { client: admin, accessToken } = await universeAdminClient(
-      NebulaClientTest, new Browser(), scope, scope, 'admin@example.com', CHAT_MESSAGE_ONTOLOGY_VERSION, resourcePair);
-    const chat = uuid();
-    const query: QueryDescriptor = { typeName: 'Message', nodeId: ROOT_NODE_ID, filter: { chat: chat } };
-    const message = (nodeId: string) => ({ op: 'create' as const, typeName: 'Message', nodeId, value: { chat, content: 'm' } });
-    const nodeA = uuid();
-    await admin.orgTree.createNode(nodeA, ROOT_NODE_ID, 'a', 'A');
-    const nodeB = uuid();
-    await admin.orgTree.createNode(nodeB, ROOT_NODE_ID, 'b', 'B');
-    expect((await admin.resources.transaction({ [uuid()]: message(nodeA), [uuid()]: message(nodeB) })).kind).toBe('committed');
-
-    const adminBrowser = new Browser();
-    await createSubject(adminBrowser, scope, accessToken, 'member@example.com');
-    const { client: doomed, payload } = await createInvitedClient(
-      NebulaClientTest, new Browser(), scope, scope, 'member@example.com', CHAT_MESSAGE_ONTOLOGY_VERSION, resourcePair);
-    // The tab reads the root when it subscribes, so it holds a row, and loses the grant before the
-    // write: the write's update to it is a denial, the send this limb's reaper answers.
-    await admin.orgTree.setPermission(ROOT_NODE_ID, payload.sub, 'read');
-    using handle = doomed.resources.subscribeQuery(query);
-    await handle.ready;
-    expect(handle.deniedNodes).toEqual([]);
-    await admin.orgTree.revokePermission(ROOT_NODE_ID, payload.sub);
-    const id = addressOfClient(doomed);
-    expect(await rows('GALAXY', scope, 'query', id)).toBe(1);
-
-    await close(doomed);
-    expect((await admin.resources.transaction({ [uuid()]: message(nodeA) })).kind).toBe('committed');
-
-    await vi.waitFor(async () => expect(await rows('GALAXY', scope, 'query', id)).toBe(0));
+    await vi.waitFor(async () => expect(await everyRow('STAR', star, id)).toEqual({ resource: 0, query: 0, roster: 0, tree: 0 }));
+    await vi.waitFor(() => expect(roster.subscribers.map((s) => s.sub)).not.toContain(payload.sub));
+    expect(await momentRows(star, canonicalQueryHash(query))).toBe(0);
+    admin[Symbol.dispose](); watcher[Symbol.dispose]();
   });
 });
 
@@ -294,23 +204,7 @@ describe('the first answer to a new subscriber reaps a tab that is already gone'
   const reaped = (entries: DebugLogOutput[], tab: string) =>
     entries.some((e) => e.message === 'update not delivered' && e.data?.clientAddress === tab);
 
-  it('7: a resource\'s first snapshot (onBroadcastResult)', async () => {
-    const entries: DebugLogOutput[] = [];
-    setDebugSink((e) => entries.push(e));
-    try {
-      const { star, accessToken, parent } = await starWithParent();
-      const tab = await subscribeAsAbsentTab('STAR', star, star, accessToken,
-        through('resources', 'subscribe')(VERSION, 'Parent', parent));
-      // Fixture guard: the push went to the tab's address, so its row was written under it.
-      await vi.waitFor(() => expect(reaped(entries, tab)).toBe(true));
-      // The row was written and is gone: under the mutation it stays at 1.
-      await vi.waitFor(async () => expect(await rows('STAR', star, 'resource', tab)).toBe(0));
-    } finally {
-      clearDebugSink();
-    }
-  });
-
-  it('8: the tree\'s first snapshot (onTreeBroadcastResult)', async () => {
+  it('the tree\'s first snapshot (onPushResult)', async () => {
     const entries: DebugLogOutput[] = [];
     setDebugSink((e) => entries.push(e));
     try {
@@ -323,7 +217,7 @@ describe('the first answer to a new subscriber reaps a tab that is already gone'
     }
   });
 
-  it('9: the Profile\'s first snapshot (onProfileBroadcastResult)', async () => {
+  it('the Profile\'s first snapshot (onProfileBroadcastResult)', async () => {
     const entries: DebugLogOutput[] = [];
     setDebugSink((e) => entries.push(e));
     try {
@@ -394,13 +288,13 @@ describe('a re-subscribe that lands before its reaper keeps its row', () => {
       c.storage.sql.exec(`SELECT subscribedAt FROM Subscriptions WHERE kind = 'resource' AND clientAddress = ?`, id)
         .toArray()[0].subscribedAt);
 
-    // A push sent an hour before this row was written failed, and its reaper arrives now.
-    await fireBack('STAR', star, id, through('resourcesResults', 'onBroadcastResult')(parent, anHourBefore(subscribedAt), gone()));
+    // A send made an hour before this row was written failed, and its reaper arrives now.
+    await fireBack('STAR', star, id, through('resourcesResults', 'onPushResult')(anHourBefore(subscribedAt), gone()));
     await receipt(entries, id, 1);
     // MUTATION: drop the `subscribedAt <= ?` guard, and the newer row goes.
     expect(await rows('STAR', star, 'resource', id)).toBe(1);
 
-    await fireBack('STAR', star, id, through('resourcesResults', 'onBroadcastResult')(parent, subscribedAt, gone()));
+    await fireBack('STAR', star, id, through('resourcesResults', 'onPushResult')(subscribedAt, gone()));
     await vi.waitFor(async () => expect(await rows('STAR', star, 'resource', id)).toBe(0));
     tab[Symbol.dispose]();
   });

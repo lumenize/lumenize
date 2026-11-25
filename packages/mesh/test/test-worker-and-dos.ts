@@ -1067,7 +1067,7 @@ export class TestDO extends UnscopedMeshDO<Env> {
 
   /**
    * A REAPER-shaped handler: no `$result` marker anywhere, so the framework APPENDS the result as
-   * a last argument. This is the branch production actually uses (`onQueryBroadcastResult`), and a
+   * a last argument. This is the branch production actually uses (`onPushResult`), and a
    * fix written against the `$result` repro alone leaves it open.
    */
   handleAppended(queryHash: string, result?: unknown): void {

@@ -34,12 +34,19 @@ const connecting = ref(false); // post-magic-link auto-connect in flight (shows 
 const busy = ref(false);
 
 // ── The live thread (the durable `Message` subscription) ──
-// Membership rides the query subscription (ids only); content + meta auto-subscribe by
-// READING `store.resources.Message[id]` in the render, and every participant's display
-// name auto-subscribes by reading `store.lmz.profiles[profileId]` (refcounted; a name
-// set later back-fills every earlier message).
+// The query holds the whole thread: each message's content and meta sit in
+// `store.resources.Message[id]`, which the render reads with no subscription of its own, and every
+// participant's display name auto-subscribes by reading `store.lmz.profiles[profileId]`
+// (refcounted; a name set later back-fills every earlier message).
 const messageIds = ref<string[]>([]);
-type QuerySub = { resourceIds: string[]; setRenderWindow(ids: string[]): void; onChange(cb: () => void): void; ready: Promise<void> } & Disposable;
+type QuerySub = { resourceIds: string[]; onChange(cb: () => void): void; ready: Promise<void> } & Disposable;
+/** `ids` by each resource's latest write, oldest first, read from the snapshots the query holds,
+ *  since a query's ids carry no order. An edited post moves to where its edit was written. */
+function byLatestWrite(typeName: string, ids: string[]): string[] {
+  const held = (nebula.value?.store.resources as Record<string, Record<string, { meta?: { validFrom?: string } }>> | undefined)?.[typeName] ?? {};
+  const at = (id: string) => held[id]?.meta?.validFrom ?? "";
+  return [...ids].sort((a, b) => (at(a) < at(b) ? -1 : at(a) > at(b) ? 1 : a < b ? -1 : a > b ? 1 : 0));
+}
 let chatSub: QuerySub | null = null;
 /** The in-flight transient stream (best-effort animation; the durable Message is truth). */
 const streaming = ref<{ id: string; text: string } | null>(null);
@@ -85,8 +92,7 @@ function openChatThread(client: { resources: { subscribeQuery(q: unknown): unkno
     typeName: "Message", nodeId: MESSAGES_NODE_ID, filter: { chat: DEFAULT_CHAT_ID },
   }) as QuerySub;
   const sync = () => {
-    messageIds.value = [...sub.resourceIds];
-    sub.setRenderWindow(sub.resourceIds); // the pre-alpha thread is small — render it all
+    messageIds.value = byLatestWrite("Message", sub.resourceIds);
     // A durable message supersedes its transient stream.
     if (streaming.value && sub.resourceIds.includes(streaming.value.id)) streaming.value = null;
   };
@@ -121,8 +127,8 @@ function openServedBuilds(client: { resources: { subscribeQuery(q: unknown): unk
     typeName: "ServedBuild", nodeId: MESSAGES_NODE_ID, filter: { chat: DEFAULT_CHAT_ID },
   }) as QuerySub;
   const sync = () => {
-    servedIds.value = [...sub.resourceIds];
-    sub.setRenderWindow(sub.resourceIds.slice(-1)); // oldest first, so the newest is the landed build
+    // By latest write, so the last is the landed build.
+    servedIds.value = byLatestWrite("ServedBuild", sub.resourceIds);
   };
   sub.onChange(sync);
   sub.ready.then(sync).catch(() => { /* denied/failed — the frame keeps what it shows */ });
@@ -133,7 +139,7 @@ function closeServedBuilds() {
   servedSub = null;
   servedIds.value = [];
 }
-/** The build `.dev` serves now: the newest `ServedBuild`, once its content has arrived. */
+/** The build `.dev` serves now: the `ServedBuild` with the latest write. */
 const servedBuild = computed<string | undefined>(() => {
   const id = servedIds.value.at(-1);
   const store = nebula.value?.store;

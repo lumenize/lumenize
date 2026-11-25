@@ -187,7 +187,7 @@ export function createNebulaStore(
   // Generic read-tracker: bind an auto-subscribe keyed by `key` to the current effect/component scope, so
   // 0→1 subscribes (via `subscribe()`) and scope-dispose decrements → grace → dispose. Shared by resource
   // (`store.resources.<rt>.<rid>`) and global-Profile (`store.lmz.profiles[id]`) reads.
-  function trackRead(key: string, subscribe: () => HeldHandle): void {
+  function trackRead(key: string, subscribe: () => HeldHandle | null): void {
     // Try the standard `@vue/reactivity` scope first (synthetic test scopes via
     // `effectScope().run(...)`). If absent, fall back to Vue's component
     // instance — render effects don't activate their owning scope, but
@@ -219,15 +219,28 @@ export function createNebulaStore(
     incrementRefcount(key, subscribe);
   }
 
+  // A read of an entry a live query holds subscribes to nothing, since the query keeps the entry
+  // current: every row of a list. The store subscribes to a resource when a query lets go of one a
+  // page still reads, a pane on a deal that leaves a list of open deals, and releases that
+  // subscription when a query comes to hold the resource again.
   function trackResourceRead(rt: string, rid: string): void {
-    trackRead(resourceKey(rt, rid), () => client.resources.subscribe(rt, rid));
+    trackRead(resourceKey(rt, rid), () => (client.isHeldByQuery(rid) ? null : client.resources.subscribe(rt, rid)));
   }
+  client.onQueryHoldChange((rt, rid, held) => {
+    const key = resourceKey(rt, rid);
+    if (held) {
+      componentHandles.get(key)?.[Symbol.dispose]();
+      componentHandles.delete(key);
+    } else if ((refcount.get(key) ?? 0) > 0 && !componentHandles.has(key)) {
+      holdHandle(key, client.resources.subscribe(rt, rid));
+    }
+  });
 
   function trackProfileRead(profileId: string): void {
     trackRead(profileKey(profileId), () => client.subscribeProfile(profileId));
   }
 
-  function incrementRefcount(key: string, subscribe: () => HeldHandle): void {
+  function incrementRefcount(key: string, subscribe: () => HeldHandle | null): void {
     const pending = pendingUnsubscribes.get(key);
     if (pending) {
       // Grace-cancel: a new binding showed up before unsubscribe fired. The
@@ -248,14 +261,18 @@ export function createNebulaStore(
       // the developer via the handle's error-surface (`.snapshot` for resource/profile, `.ready` for
       // a roster) instead of swallowing silently.
       const handle = subscribe();
-      (handle.snapshot ?? handle.ready)?.catch((err: unknown) => {
-        log.warn('auto-subscribe failed', {
-          key,
-          error: err,
-        });
-      });
-      componentHandles.set(key, handle);
+      if (handle) holdHandle(key, handle);
     }
+  }
+
+  function holdHandle(key: string, handle: HeldHandle): void {
+    (handle.snapshot ?? handle.ready)?.catch((err: unknown) => {
+      log.warn('auto-subscribe failed', {
+        key,
+        error: err,
+      });
+    });
+    componentHandles.set(key, handle);
   }
 
   function decrementRefcount(key: string): void {

@@ -131,8 +131,13 @@ class ProbeClient extends NebulaClient {
       this.forgedArrivals += 1;
       return;
     }
-    if (resourceId === this.chatId && !(result instanceof Error)) this.chatPushes += 1;
     return super.handleResourceUpdate(resourceType, resourceId, result);
+  }
+
+  /** The one path a real resource update takes, a pushed one or a subscribe's answer. */
+  override applyResourceUpdate(resourceType: string, resourceId: string, result: any): void {
+    if (resourceId === this.chatId && !(result instanceof Error)) this.chatPushes += 1;
+    return super.applyResourceUpdate(resourceType, resourceId, result);
   }
 
   override handleProfileUpdate(profileId: string, result: any): void {

@@ -4,6 +4,10 @@
  * the durable Message SUBSCRIPTION before the reload, and render AGAIN after it (fresh-heap history
  * restore). Captures (screenshot + a11y + console/network) ride every leg.
  *
+ * After the reload, two posts made through the API must be listed by their latest write. The
+ * earlier carries the higher id, so a thread listing the reload's ids as they came, in id order,
+ * reds it.
+ *
  * Login uses the REAL magic-link loop (reusing the ui-smoke email helpers) — the proven path. See
  * FINDINGS.md for why cookie/token injection (skip-login) resists: the Studio SPA drives its own
  * cookie-based refresh, so there's no client-side accessToken injection point without editing the SPA.
@@ -22,7 +26,8 @@
  */
 import assert from 'node:assert/strict';
 import type { DevStack } from '../lib/harness';
-import { readDevVar, NEW_HOST_TIMEOUT_MS } from '../lib/harness';
+import { connectDriver, readDevVar, NEW_HOST_TIMEOUT_MS } from '../lib/harness';
+import { DEFAULT_CHAT_ID, MESSAGES_NODE_ID } from '@lumenize/nebula/client';
 import { testSlug } from '../lib/test-scopes';
 import { bootStudioVite, launchChromium, instrumentedPage, captureArtifacts } from '../lib/browser';
 // Reuse the ui-smoke email loop (Node-safe, filters by scope) rather than duplicating it.
@@ -47,7 +52,8 @@ export async function run(stack: DevStack): Promise<void> {
   //    creates the workspace galaxy beneath it. Login never mints, so a browser login only
   //    works for an email with a membership — this is what creates it, by the same path a
   //    real user's first visit does.
-  await provisionAndLogin({ baseUrl: stack.baseUrl, scope: SCOPE, email: LOGIN_EMAIL, testToken });
+  const login = await provisionAndLogin({ baseUrl: stack.baseUrl, scope: SCOPE, email: LOGIN_EMAIL, testToken });
+  const api = await connectDriver(stack, { scope: SCOPE, session: { accessToken: login.accessToken, sub: login.sub } });
 
   const { viteBaseUrl, scopeUrl, close: closeVite } = await bootStudioVite(stack.baseUrl);
   const browser = await launchChromium();
@@ -105,6 +111,18 @@ export async function run(stack: DevStack): Promise<void> {
     await page.getByPlaceholder('Describe a change…').fill(marker);
     await page.getByPlaceholder('Describe a change…').press('Enter');
     await shown().first().waitFor({ state: 'visible', timeout: 20_000 });
+    // 4b. ORDER — a query's ids carry no order, so Studio lists the thread by each post's latest
+    //     write. Two posts through the API, the earlier given the higher id: the reload's fresh read
+    //     answers the ids in id order, so a thread that kept them as they came would show these two
+    //     reversed. Live, they arrive in write order, which is why the check waits for the reload.
+    const [earlierId, laterId] = [`ffffffff${crypto.randomUUID().slice(8)}`, `00000000${crypto.randomUUID().slice(8)}`];
+    const [earlier, later] = [`order earlier ${Date.now()}`, `order later ${Date.now()}`];
+    for (const [id, content] of [[earlierId, earlier], [laterId, later]] as const) {
+      const outcome = await api.client.resources.transaction({
+        [id]: { op: 'create', typeName: 'Message', nodeId: MESSAGES_NODE_ID, value: { chat: DEFAULT_CHAT_ID, content } },
+      } as never);
+      assert.equal(outcome.kind, 'committed', `an order post did not commit: ${JSON.stringify(outcome)}`);
+    }
     // 5a. CAPTURE BEFORE reload — proof of what the turn actually produced on screen (or that it
     //     didn't echo). Without this, "empty after reload" is ambiguous (never-posted vs lost).
     const before = await captureArtifacts(inst, 'studio-chat-before-reload');
@@ -117,6 +135,13 @@ export async function run(stack: DevStack): Promise<void> {
     await page.getByPlaceholder('Describe a change…').waitFor({ state: 'visible', timeout: 30_000 });
     await shown().first().waitFor({ state: 'visible', timeout: 20_000 });
     const after = await captureArtifacts(inst, 'studio-chat-after-reload');
+    // 5c. The reload's fresh read, in id order, must still list the earlier post first.
+    const top = async (text: string) => {
+      const el = page.getByText(text).filter({ visible: true }).first();
+      await el.waitFor({ state: 'visible', timeout: 20_000 });
+      return (await el.boundingBox())!.y;
+    };
+    assert.ok(await top(earlier) < await top(later), 'the thread must list posts by their latest write, not by id');
     const renderedAfterReload = (await shown().count()) > 0;
 
     // ⚠️ No dialog may be open on a settled Studio. Asserted on the [open] ATTRIBUTE, not on
@@ -143,5 +168,6 @@ export async function run(stack: DevStack): Promise<void> {
   } finally {
     await browser.close().catch(() => {});
     await closeVite().catch(() => {});
+    api.client[Symbol.dispose]();
   }
 }

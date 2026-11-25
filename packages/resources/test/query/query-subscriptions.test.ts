@@ -12,8 +12,9 @@ import { env, runInDurableObject } from 'cloudflare:test';
 import { Browser } from '@lumenize/testing';
 import { setDebugSink, clearDebugSink } from '@lumenize/debug';
 import { NebulaClient, ROOT_NODE_ID } from '@lumenize/resources/client';
-import { canonicalQueryHash, MAX_LIVE_QUERIES_PER_TYPE, QUERY_RESULT_CAP } from '@lumenize/resources';
+import { canonicalQueryHash, MAX_LIVE_QUERIES_PER_TYPE } from '@lumenize/resources';
 import type { QueryDescriptor } from '@lumenize/resources';
+import { stringify } from '@lumenize/structured-clone';
 import { PLATFORM } from '../../../mesh/test/auth/test-helpers';
 import { loginAt, uniqueScope, type Login } from '../../../mesh/test/support/login';
 import { ONTOLOGY_VERSION, TYPES } from '../test-worker';
@@ -52,6 +53,9 @@ async function remove(client: NebulaClient, id: string): Promise<void> {
 }
 
 const rejection = async (ready: Promise<void>): Promise<string> => ready.then(() => 'resolved', (e: Error) => e.message);
+
+/** A result's ids carry no order, so a test compares them sorted. */
+const sorted = (ids: readonly string[]): string[] => [...ids].sort();
 
 /** Create a Deal at `nodeId` and answer its id. */
 async function dealAt(client: NebulaClient, nodeId: string, value: Record<string, unknown>): Promise<string> {
@@ -92,19 +96,18 @@ describe('a query subscription takes a filter', { timeout: 120000 }, () => {
     let pushes = 0;
     open.onChange(() => { pushes++; });
     await open.ready;
-    expect(open.resourceIds).toEqual([acme]);
-    expect(open.more).toBe(false);
+    expect(sorted(open.resourceIds)).toEqual(sorted([acme]));
     const settled = async (expected: string[]) => {
       const before = pushes;
       await vi.waitFor(() => expect(pushes).toBeGreaterThan(before));
-      expect(open.resourceIds).toEqual(expected);
+      expect(sorted(open.resourceIds)).toEqual(sorted(expected));
     };
 
     // Entering: a new Deal that matches.
     let wait = settled([acme, expect.any(String) as unknown as string]);
     const initech = await deal(client, { title: 'Initech', stage: 'open', amount: 2000 });
     await wait;
-    expect(open.resourceIds).toEqual([acme, initech]);
+    expect(sorted(open.resourceIds)).toEqual(sorted([acme, initech]));
 
     // A write of the same type that matches neither before nor after sends nothing. The Deal that
     // enters next is the barrier: exactly one push arrives for the two writes.
@@ -112,7 +115,7 @@ describe('a query subscription takes a filter', { timeout: 120000 }, () => {
     const hooli = await deal(client, { title: 'Hooli', stage: 'lead', amount: 50 });
     await put(client, hooli, { title: 'Hooli', stage: 'lead', amount: 60 });
     const umbrella = await deal(client, { title: 'Umbrella', stage: 'open', amount: 3000 });
-    await vi.waitFor(() => expect(open.resourceIds).toEqual([acme, initech, umbrella]));
+    await vi.waitFor(() => expect(sorted(open.resourceIds)).toEqual(sorted([acme, initech, umbrella])));
     expect(pushes).toBe(quiet + 1);
 
     // Staying: a matching Deal written again moves to the end of the order.
@@ -168,7 +171,7 @@ describe('a query subscription takes a filter', { timeout: 120000 }, () => {
       const scanning: QueryDescriptor = { typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { owner: 'p1' }, allowScan: true };
       using mine = client.resources.subscribeQuery(scanning);
       await mine.ready;
-      expect(mine.resourceIds).toEqual([acme]);
+      expect(sorted(mine.resourceIds)).toEqual(sorted([acme]));
       using open = client.resources.subscribeQuery({ typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { stage: 'open' } });
       await open.ready;
 
@@ -188,7 +191,7 @@ describe('a query subscription takes a filter', { timeout: 120000 }, () => {
     expect(JSON.stringify(outcome)).toContain('Deal.amount is Infinity, which a query cannot compare');
     using all = client.resources.subscribeQuery({ typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: {} });
     await all.ready;
-    expect(all.resourceIds).toEqual([]);
+    expect(sorted(all.resourceIds)).toEqual(sorted([]));
     // The same number where no query reaches is stored.
     await deal(client, { title: 'Scored', stage: 'open', scores: new Map([['k', Infinity]]) });
   });
@@ -224,24 +227,28 @@ describe('a query subscription takes a filter', { timeout: 120000 }, () => {
     for (const handle of held) handle[Symbol.dispose]();
   });
 
-  it(`sends at most ${QUERY_RESULT_CAP} ids, and says when the query matched more`, async () => {
+  // MUTATION: send the whole result on every change, and the message names every id; patch every
+  // result the query holds, and the patch names more than the one written.
+  it('sends a change to one result of a thousand as a patch of that one result', async () => {
     const universe = uniqueScope();
     using client = await pageClient(await loginAt(universe));
     await deal(client, { title: 'first', stage: 'lead' });
-    const host = env.STAR.getByName(universe);
-    await host.seedDealsForTest(QUERY_RESULT_CAP, ROOT_NODE_ID, 'open');
-
-    using open = client.resources.subscribeQuery({ typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { stage: 'open' } });
+    await env.STAR.getByName(universe).seedDealsForTest(1000, ROOT_NODE_ID, 'open');
+    const query: QueryDescriptor = { typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { stage: 'open' } };
+    using open = client.resources.subscribeQuery(query);
     await open.ready;
-    expect(open.resourceIds).toHaveLength(QUERY_RESULT_CAP);
-    expect(open.more).toBe(false);
+    expect(open.resourceIds).toHaveLength(1000);
 
-    const extra = await deal(client, { title: 'one more', stage: 'open' });
-    await vi.waitFor(() => expect(open.more).toBe(true));
-    expect(open.resourceIds).toHaveLength(QUERY_RESULT_CAP);
-    // The first by order are kept, so the newest write is the one left off.
-    expect(open.resourceIds).not.toContain(extra);
-    expect(open.resourceIds[0]).toBe('seed-00000');
+    const pushes = vi.spyOn(client, 'handlePush');
+    await put(client, 'seed-00500', { title: 'changed', stage: 'open' });
+    await vi.waitFor(() => expect(pushes).toHaveBeenCalled());
+    const message = pushes.mock.calls.at(-1)![0];
+    const entry = message.pushes[canonicalQueryHash(query)]!;
+    expect(Object.keys(entry).sort()).toEqual(['patch', 'previousMoment', 'previousValidFrom']);
+    expect(Object.keys((entry as { patch: object }).patch)).toEqual(['seed-00500']);
+    expect(stringify(message).length).toBeLessThan(2000);
+    await vi.waitFor(() => expect(client._heldForTest('seed-00500')?.value.title).toBe('changed'));
+    expect(open.resourceIds).toHaveLength(1000);
   });
 });
 
@@ -293,13 +300,13 @@ describe('a query reads under the node it names', { timeout: 120000 }, () => {
     entries.length = 0;
     const atB = await dealAt(client, b, { title: 'Globex', stage: 'open' });
     const atA = await dealAt(client, a, { title: 'Acme', stage: 'open' });
-    await vi.waitFor(() => expect(open.resourceIds).toEqual([atA]));
+    await vi.waitFor(() => expect(sorted(open.resourceIds)).toEqual(sorted([atA])));
     expect([tested(queryHash, true), tested(queryHash, false)]).toEqual([1, 0]);
 
     await move(client, atB, a);
-    await vi.waitFor(() => expect(open.resourceIds).toEqual([atA, atB]));
+    await vi.waitFor(() => expect(sorted(open.resourceIds)).toEqual(sorted([atA, atB])));
     await move(client, atA, b);
-    await vi.waitFor(() => expect(open.resourceIds).toEqual([atB]));
+    await vi.waitFor(() => expect(sorted(open.resourceIds)).toEqual(sorted([atB])));
   });
 
   // MUTATION: select every query row of the type on a commit, and the write at `a` reads the row at
@@ -381,7 +388,7 @@ describe('a query reads under the node it names', { timeout: 120000 }, () => {
     await admin.orgTree.revokePermission(a, member.sub);
     await dealAt(admin, a, { title: 'Globex', stage: 'open' });
     await vi.waitFor(() => expect(open.deniedNodes).toEqual([a]));
-    expect(open.resourceIds).toEqual([]);
+    expect(sorted(open.resourceIds)).toEqual(sorted([]));
   });
 });
 

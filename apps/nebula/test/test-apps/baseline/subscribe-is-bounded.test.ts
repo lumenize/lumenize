@@ -1,25 +1,22 @@
 /**
- * A subscribe that never gets its push must ABANDON, and the refusal that stopped it must be
- * visible on the node that refused.
+ * A push refused at the client's own door must be visible on the client that refused it.
  *
- * `handleResourceUpdate` is itself what settles a pending subscribe, so anything that stops that
- * handler RUNNING leaves nothing in the client able to settle the promise — no host error arrives,
- * because no host erred. The failure that produced this file was an override without `@mesh()`:
- * the decorator records itself on the function VALUE, so a subclass method shadowing a decorated
- * one carries none of it, the entry rule refuses the push, and the refusal goes onto the wire and
- * nowhere else. `await subscribe(...)` then waits forever. Both halves are asserted here — the
- * bound that turns the hang into a rejection, and the log that names the cause rather than the
- * symptom.
+ * `handlePush` is what applies every update after a subscribe's first answer, which arrives as
+ * the subscribe call's own result. The failure that produced this file was an override without
+ * `@mesh()`: the decorator records itself on the function VALUE, so a subclass method shadowing a
+ * decorated one carries none of it, the entry rule refuses the push, and the refusal goes onto the
+ * wire and nowhere else. The subscription then silently stops updating. The log that names the
+ * cause rather than the symptom is asserted here.
  *
  * ⚠️ The undecorated override below is the defect, written deliberately. `NebulaClientTest`'s own
- * `@mesh() override handleResourceUpdate` is the positive control and is what every other subscribe
- * test rides, so the two differ by the decorator and nothing else.
+ * `@mesh() override handlePush` is the positive control and is what every other subscribe test
+ * rides, so the two differ by the decorator and nothing else.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { Browser } from '@lumenize/testing';
 import { setDebugSink, clearDebugSink, type DebugLogOutput } from '@lumenize/debug';
 import { ROOT_NODE_ID } from '@lumenize/resources';
-import type { Snapshot, TransactionResult } from '@lumenize/resources';
+import type { PushMessage, TransactionResult } from '@lumenize/resources';
 import { adminClientAt } from '../../test-helpers';
 import { NebulaClientTest } from './index';
 
@@ -34,12 +31,8 @@ const SHORT_TIMEOUT_MS = 1500;
  * the entry rule finds a `@mesh()` method one level up and refuses this one by name.
  */
 class UndecoratedOverrideClient extends NebulaClientTest {
-  override handleResourceUpdate(
-    resourceType: string,
-    resourceId: string,
-    result: Snapshot | null | Error,
-  ): void {
-    super.handleResourceUpdate(resourceType, resourceId, result);
+  override handlePush(message: PushMessage): void {
+    super.handlePush(message);
   }
 }
 
@@ -90,38 +83,37 @@ describe('a subscribe is bounded, and a refused push says so', () => {
     clearDebugSink();
   });
 
-  it('POSITIVE CONTROL: a `@mesh()` override settles the subscribe', async () => {
+  /** A second tab of the same admin on `star`, which writes what the first is pushed. */
+  async function writer(star: string): Promise<NebulaClientTest> {
+    return (await adminClientAt(NebulaClientTest, new Browser(), star, star, 'admin@example.com', ONTOLOGY_VERSION)).client;
+  }
+
+  it('POSITIVE CONTROL: a `@mesh()` override applies a later update', async () => {
     // Same drive as the test below, differing only by the decorator on the override. Without this,
-    // the rejection below would pass just as well if the setup itself were broken.
-    const { client, resourceId } = await starWithOneResource(NebulaClientTest);
-
+    // the refusal below would pass just as well if the setup itself were broken.
+    const { client, star, resourceId } = await starWithOneResource(NebulaClientTest);
     const snap = await client.resources.subscribe('TestResource', resourceId).snapshot;
-    expect(snap).not.toBeNull();
     expect(snap!.value.title).toBe('Bounded');
-
-    client[Symbol.dispose]();
+    const other = await writer(star);
+    await other.resources.transaction({ [resourceId]: { op: 'put', typeName: 'TestResource', ifValidFromMatches: snap!.meta.validFrom, value: { title: 'Updated' } } });
+    await vi.waitFor(() => expect((client.lastResourceUpdate?.snapshot?.value as { title?: string })?.title).toBe('Updated'));
+    client[Symbol.dispose](); other[Symbol.dispose]();
   });
 
-  it('an override WITHOUT `@mesh()`: the subscribe abandons, and the client logs why', async () => {
-    const { client, resourceId } = await starWithOneResource(
-      UndecoratedOverrideClient, { subscribeTimeoutMs: SHORT_TIMEOUT_MS },
-    );
+  it('an override WITHOUT `@mesh()`: a later update is refused at the client\'s door, and the client logs why', async () => {
+    const { client, star, resourceId } = await starWithOneResource(UndecoratedOverrideClient, { subscribeTimeoutMs: SHORT_TIMEOUT_MS });
+    // The first answer is the subscribe call's own result, so it arrives.
+    const snap = await client.resources.subscribe('TestResource', resourceId).snapshot;
+    expect(snap!.value.title).toBe('Bounded');
+    const other = await writer(star);
+    await other.resources.transaction({ [resourceId]: { op: 'put', typeName: 'TestResource', ifValidFromMatches: snap!.meta.validFrom, value: { title: 'Updated' } } });
 
-    // (a) THE BOUND. The push is refused at this client's own door, so nothing can settle this
-    // promise; before the timeout existed, this line hung for the lifetime of the process.
-    await expect(
-      client.resources.subscribe('TestResource', resourceId).snapshot,
-    ).rejects.toThrow(/never acknowledged/);
-
-    // (b) THE LOG — the only place the CAUSE appears on this node. The rejection above names the
-    // symptom (nothing arrived); this names the defect (an override that dropped its `@mesh()`).
-    const refusals = entries.filter(
-      (e) => e.namespace === 'lmz.mesh.LumenizeClient.#handleIncomingCall',
-    );
-    expect(refusals).toHaveLength(1);
-    expect(refusals[0].data?.member).toBe('handleResourceUpdate');
-    expect(refusals[0].data?.error?.message).toMatch(/overrides a mesh-callable member but is not itself decorated with @mesh\(\)/);
-
-    client[Symbol.dispose]();
+    // THE LOG — the only place the CAUSE appears on this node.
+    await vi.waitFor(() => expect(entries.filter((e) => e.namespace === 'lmz.mesh.LumenizeClient.#handleIncomingCall')).toHaveLength(1));
+    const refusal = entries.find((e) => e.namespace === 'lmz.mesh.LumenizeClient.#handleIncomingCall')!;
+    expect(refusal.data?.member).toBe('handlePush');
+    expect(refusal.data?.error?.message).toMatch(/overrides a mesh-callable member but is not itself decorated with @mesh\(\)/);
+    expect(client.pushes).toEqual([]);
+    client[Symbol.dispose](); other[Symbol.dispose]();
   }, 20_000);
 });

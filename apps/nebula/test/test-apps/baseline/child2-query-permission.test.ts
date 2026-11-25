@@ -12,8 +12,10 @@
  * initiator, because the client's own ask-again is part of what they test.
  */
 import { describe, it, expect, vi } from 'vitest';
+import { env, runInDurableObject } from 'cloudflare:test';
+import { setDebugSink, clearDebugSink } from '@lumenize/debug';
 import { Browser } from '@lumenize/testing';
-import { ROOT_NODE_ID } from '@lumenize/resources';
+import { ROOT_NODE_ID, canonicalQueryHash } from '@lumenize/resources';
 import { MESSAGES_NODE_ID, CHAT_MESSAGE_ONTOLOGY_VERSION, DEFAULT_CHAT_ID } from '@lumenize/nebula';
 import type { TransactionResult, QuerySubscriberRow, QueryDescriptor, Snapshot } from '@lumenize/resources';
 import { createNebulaClient } from '@lumenize/resources/frontend';
@@ -138,33 +140,48 @@ describe('a permission change and a query subscriber', () => {
     owner[Symbol.dispose]();
   });
 
-  // MUTATION: register a denied caller's query, and the write after the grant reaches it.
-  it('not watching the tree: a caller denied at subscribe holds no row, so neither a grant nor a write after it reaches the query', async () => {
-    const { star, a, P, priv, query } = await privateChild();
+  // MUTATION: register a denied caller's query, and the Star holds a row for it. The row is read
+  // from storage: the grant makes the tab subscribe again either way, so what it receives after
+  // cannot tell the two apart.
+  // MUTATION: ask again at every tree change, and the host records a subscribe for each unrelated
+  // one; never ask, and the grant fills nothing; leave the tree unsubscribed while a query is
+  // denied, and the grant never reaches the tab.
+  it('holding a denied query subscribes the tab to the tree, and it asks again only once the tree says it reads the node', async () => {
+    const { star, a, priv, c1, query } = await privateChild();
     const { client: user, payload } = await createInvitedClient(NebulaClientTest, new Browser(), star, star, 'coach@example.com');
+    const arrivals: string[] = [];
+    setDebugSink((e) => {
+      const d = e.data as { kind?: string; topic?: string; instanceName?: string } | undefined;
+      if (e.namespace === 'nebula.Resources.subscribe' && e.message === 'arrived' && d?.kind === 'query' && d.topic === canonicalQueryHash(query)) arrivals.push(String(d.instanceName));
+    });
+    try {
+      using q = user.resources.subscribeQuery(query);
+      await q.ready;
+      expect(q.deniedNodes).toEqual([priv]);
+      const rows = await (runInDurableObject as any)((env as any).STAR.getByName(star), (_i: unknown, c: DurableObjectState) =>
+        c.storage.sql.exec(`SELECT COUNT(*) AS n FROM Subscriptions WHERE kind = 'query' AND clientAddress = ?`, addressOfClient(user)).toArray()[0].n);
+      expect(rows).toBe(0);
+      await vi.waitFor(() => expect(user.orgTreeUpdateCount).toBeGreaterThanOrEqual(1)); // it watches the tree now
+      arrivals.length = 0;
 
-    using q = user.resources.subscribeQuery(query);
-    await q.ready;
-    expect(q.deniedNodes).toEqual([priv]);
-    const seen: string[][] = [];
-    q.onChange(() => { seen.push([...q.resourceIds]); });
+      const before = user.orgTreeUpdateCount;
+      for (const slug of ['one', 'two', 'three']) await a.orgTree.createNode(crypto.randomUUID(), ROOT_NODE_ID, slug, slug);
+      await vi.waitFor(() => expect(user.orgTreeUpdateCount).toBe(before + 3));
+      expect(arrivals).toEqual([]);
 
-    await a.orgTree.setPermission(priv, payload.sub, 'read');
-    // The admin's own subscription is the barrier: the write reaches it, and would have reached
-    // the user's query by then if the user held a row.
-    using adminQ = a.resources.subscribeQuery(query);
-    await adminQ.ready;
-    const c2 = crypto.randomUUID();
-    await commit(a, star, { [c2]: { op: 'create', typeName: 'Child', nodeId: priv, value: { parent: P, label: 'c2' } } });
-    await vi.waitFor(() => expect(adminQ.resourceIds).toContain(c2));
-    expect(seen).toEqual([]);
-    expect(q.deniedNodes).toEqual([priv]);
-
+      await a.orgTree.setPermission(priv, payload.sub, 'read');
+      await vi.waitFor(() => expect(q.resourceIds).toEqual([c1]));
+      expect(q.deniedNodes).toEqual([]);
+      expect(arrivals).toHaveLength(1);
+    } finally {
+      clearDebugSink();
+    }
     a[Symbol.dispose](); user[Symbol.dispose]();
   });
 
-  it('a revoke shows at the next write: the id is gone and its node denied', async () => {
-    const { star, a, P, priv, c1, query } = await privateChild();
+  // MUTATION: re-check no row at a grant change, and the list keeps its id until the next write.
+  it('a revoke empties the list at once: the id is gone and its node denied', async () => {
+    const { star, a, priv, c1, query } = await privateChild();
     const { client: user, payload } = await createInvitedClient(NebulaClientTest, new Browser(), star, star, 'coach@example.com');
     await a.orgTree.setPermission(priv, payload.sub, 'read');
 
@@ -173,8 +190,6 @@ describe('a permission change and a query subscriber', () => {
     expect(q.resourceIds).toEqual([c1]);
 
     await a.orgTree.revokePermission(priv, payload.sub);
-    const c2 = crypto.randomUUID();
-    await commit(a, star, { [c2]: { op: 'create', typeName: 'Child', nodeId: priv, value: { parent: P, label: 'c2' } } });
     await vi.waitFor(() => expect(q.deniedNodes).toEqual([priv]));
     expect(q.resourceIds).toEqual([]);
 

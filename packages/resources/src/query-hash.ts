@@ -2,9 +2,8 @@
  * The query-subscription descriptor and its canonical `queryHash`.
  *
  * This module is **isomorphic**: the browser's `NebulaClient` and the host both import it, so the
- * client computes the `queryHash` itself and keys its handle before it sends anything. That is what
- * lets `subscribeQuery` return nothing across the socket (ADR-003), and every
- * `handleQueryUpdate(queryHash, …)` push then finds its handle by the hash.
+ * client computes the `queryHash` itself and keys its handle before it sends anything, and every
+ * entry of a push names its query by the hash.
  *
  * The hash is **canonical**: two queries that mean the same collapse to one `queryHash`, which is
  * one set of subscribers and one rerun. A filter's keys are sorted before hashing, at every depth,
@@ -12,9 +11,10 @@
  */
 
 import { stringify } from '@lumenize/structured-clone';
+import type { MergePatch } from '@lumenize/structured-clone';
 import type { Filter } from './query/where';
 // Type-only, so this isomorphic module pulls nothing of the server's storage engine into a page.
-import type { SnapshotMeta } from './snapshots';
+import type { Snapshot, SnapshotMeta } from './snapshots';
 
 /**
  * A query: the resources of one type, at one node of the org tree or beneath it, that match a
@@ -34,15 +34,40 @@ export interface QueryDescriptor {
   allowScan?: boolean;
 }
 
-/** A membership push payload. `resourceIds` are the ids the subscriber can read, ordered, and at
- *  most {@link QUERY_RESULT_CAP} of them; `more` is set when the query matched more than that.
- *  `deniedNodes` are the nodes holding results it cannot read (ADR-008: told, never silently
- *  dropped), and the request-access UI's input. */
-export interface QueryUpdatePayload {
-  resourceIds?: string[];
-  deniedNodes?: string[];
-  more?: true;
+/**
+ * One of a tab's live queries in a push. In step, the patch from the query's last push to this
+ * one: each result that entered whole, each that changed as the merge patches over its
+ * snapshot's encoding `{ value, meta }` that `diff` answered, and `null` for each that left, with
+ * `previousValidFrom` naming the version each patched result's patches were cut from. A message
+ * past {@link PUSH_BYTES} carries moments alone, which tells the tab to read the query again. A
+ * subscriber that no longer reads the query's node is sent the node in `deniedNodes`, and holds no
+ * row afterwards.
+ */
+export type QueryPush =
+  | { previousMoment: string; patch: Record<string, Snapshot | MergePatch[] | null>; previousValidFrom?: Record<string, string> }
+  | { previousMoment: string }
+  | { deniedNodes: string[] };
+
+/** A resource subscribed alone that its subscriber may not read: the node, and nothing of it. */
+export interface ResourceDeniedPush {
+  typeName: string;
+  deniedNodes: string[];
 }
+
+/**
+ * Everything one commit, or one grant change, sends one tab: an entry for each of its live
+ * queries the change touched, and each resource it subscribes to alone that was written. The tab
+ * applies it as one step, so two lists that hold one resource never disagree.
+ */
+export interface PushMessage {
+  /** The commit's moment, or the host's latest for a grant change. */
+  moment: string;
+  pushes: Record<string, QueryPush>;
+  resources: Record<string, Snapshot | ResourceDeniedPush>;
+}
+
+/** Past this many bytes, a message's queries carry moments alone and its resources stay whole. */
+export const PUSH_BYTES = 256 * 1024;
 
 /**
  * What a one-time read of a query answers: the snapshot of every result, as it stood when the read
@@ -78,8 +103,6 @@ export const QUERY_PAGE_BYTES = 2_000_000;
  *  names the cause of a slow load: 10 MB takes about 4 s at 20 Mbit/s. */
 export const LARGE_QUERY_BYTES = 10_000_000;
 
-/** The most results one subscription push carries. A read once has no ceiling. */
-export const QUERY_RESULT_CAP = 1000;
 
 /** One entry in a query's subscriber-list roster — a distinct PERSON (deduped by `sub`) subscribed to a
  *  query's data, with their public `profileId` display handle, which every token carries. "Presence"

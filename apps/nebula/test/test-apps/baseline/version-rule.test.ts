@@ -217,13 +217,14 @@ describe('the source is asked only on a mismatch', () => {
     sink = [];
     const read = await answer(admin.lmz.callAsync('STAR', star, door(admin).read(undefined, uuid())));
     const invite = await answer(admin.lmz.callAsync('STAR', star, door(admin).invite(undefined, [{ email: 'x@example.com', grants: [{ nodeId: ROOT_NODE_ID, tier: 'read' }] }])));
-    for (const e of [read, invite]) {
+    // A query subscribe answers its first page, or its refusal, as its call's result.
+    const query = { typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { parent: uuid() } };
+    const subscribed = await answer(admin.lmz.callAsync('STAR', star, door(admin).subscribeQuery(undefined, query)));
+    for (const e of [read, invite, subscribed]) {
       expect(e?.name).toBe('OntologyStaleError');
       expect((e as any).checking).toBeFalsy();
     }
-    // The two subscriptions answer by push, so the Star's own line says whether it refused them.
-    const query = { typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { parent: uuid() } };
-    await admin.lmz.callAsync('STAR', star, door(admin).subscribeQuery(undefined, query));
+    // The roster answers by push, so the Star's own line says whether it refused it.
     await admin.lmz.callAsync('STAR', star, door(admin).subscribeQuerySubscribers(undefined, query));
     const arrived = (kind: string) => sink.filter((e) =>
       e.namespace === 'nebula.Resources.subscribe' && e.message === 'arrived'

@@ -30,8 +30,8 @@ export { Subscriptions } from './subscriptions';
 export type {
   SubscriptionKind, SubscriberRow, QuerySubscriberRow, AddressRow, DroppedAddress, ResourceSubscribeOutcome,
 } from './subscriptions';
-export { canonicalQueryHash, LARGE_QUERY_BYTES, QUERY_PAGE_BYTES, QUERY_RESULT_CAP } from './query-hash';
-export type { QueryDescriptor, QueryPage, QueryReadResult, QueryUpdatePayload, SubscriberEntry, SubscriberRosterPayload } from './query-hash';
+export { canonicalQueryHash, LARGE_QUERY_BYTES, PUSH_BYTES, QUERY_PAGE_BYTES } from './query-hash';
+export type { PushMessage, QueryDescriptor, QueryPage, QueryPush, QueryReadResult, ResourceDeniedPush, SubscriberEntry, SubscriberRosterPayload } from './query-hash';
 
 // Errors
 export {
@@ -79,5 +79,4 @@ export type {
   ResourceDenied,
   ResourceStoreEntry,
   QuerySubscription,
-  SubscribeQueryOptions,
 } from './nebula-client';

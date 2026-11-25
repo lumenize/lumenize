@@ -16,7 +16,8 @@
  */
 
 import { debug } from '@lumenize/debug';
-import { awaitFirstPush, type ClientContinuation, type ConnectionState, type PendingPush } from '@lumenize/mesh/client';
+import { hasDominionOver } from '@lumenize/mesh/client';
+import type { ClientContinuation, ConnectionState } from '@lumenize/mesh/client';
 import type { AuthClaims } from '@lumenize/mesh/client';
 import { isOntologyStaleError, NoOntologyInstalledError } from './errors';
 import type { OntologyStaleError } from './errors';
@@ -38,9 +39,11 @@ import {
 import type { ConflictResolverVerdict } from './frontend/text-merge';
 import type { QueueSubmission } from './frontend/debounce';
 import type { OperationDescriptor as WireOp, TransactionResult, Snapshot } from './snapshots';
-import type { QueryUpdatePayload, QueryDescriptor, QueryPage, QueryReadResult, SubscriberEntry, SubscriberRosterPayload } from './query-hash';
+import type { PushMessage, QueryDescriptor, QueryPage, QueryReadResult, SubscriberEntry, SubscriberRosterPayload } from './query-hash';
 import { canonicalQueryHash, LARGE_QUERY_BYTES } from './query-hash';
-import { stringify } from '@lumenize/structured-clone';
+import { applyMergePatch, postprocess, preprocess, stringify } from '@lumenize/structured-clone';
+import type { JsonValue, MergePatch } from '@lumenize/structured-clone';
+import { buildOrgTreeView, resolvePermission } from './org-ops';
 import type { OrgTreeState, PermissionTier, NodeGrant, CreateNodeResult } from './org-ops';
 import type { NodeInvitee, NodeInviteAck, ResourcesRequests } from './resources';
 // Type-only: the Client this composes into, whose forwarders every result handler is rooted at.
@@ -120,42 +123,22 @@ export interface ResourceStoreEntry {
 const sameNodes = (a: readonly string[], b: readonly string[]): boolean =>
   a.length === b.length && a.every((n, i) => n === b[i]);
 
-/** Options for {@link NebulaClient.resources.subscribeQuery}. */
-export interface SubscribeQueryOptions {
-  /** Grace before a per-resource content sub is released after its id leaves the
-   *  rendered window (default 2000 ms — matches the factory's binding grace). An id
-   *  that leaves and returns within this window keeps its live content sub
-   *  (flicker-free on membership churn / scroll bounce). */
-  renderGraceMs?: number;
-}
-
 /**
  * A `using`-compatible query-subscription handle returned by
- * {@link NebulaClient.resources.subscribeQuery}. The membership
- * (`resourceIds`, ordered) is REPLACED on every push (idempotent, self-healing —
- * no delta merge). `subscribeQuery` is one-way (the client computes the
- * canonical `queryHash` LOCALLY and correlates pushes by it — ADR-003), so the
- * initial state arrives asynchronously; `ready` resolves on the first push.
- *
- * Content is NOT carried on this channel — call {@link setRenderWindow} with the
- * ids you're rendering to lazily per-resource-subscribe them (refcounted, shares
- * rows with direct `subscribe`). `[Symbol.dispose]()` is per-handle; the server
- * `unsubscribeQuery` fires when the LAST handle releases.
+ * {@link NebulaClient.resources.subscribeQuery}. The tab holds the whole result: each result's
+ * snapshot fills its entry at `store.resources.<typeName>[id]`, the entry every other read of a
+ * resource uses, and the handle holds the ids. A commit that touches the result arrives as a patch
+ * to it. `[Symbol.dispose]()` is per-handle; the server `unsubscribeQuery` fires when the LAST
+ * handle releases.
  */
 export interface QuerySubscription extends Disposable {
-  /** Resolves on the first membership push; rejects if the query is rejected. */
+  /** Resolves once the whole result is held; rejects for a query the host refuses. */
   readonly ready: Promise<void>;
-  /** Current ordered membership — the resource ids the subscriber may read. */
+  /** The ids of every result, in no order. A page sorts its own copy. */
   readonly resourceIds: string[];
-  /** Denied node ids (for the request-access UI). */
+  /** The query's node, when this person cannot read it (for the request-access UI). */
   readonly deniedNodes: string[];
-  /** True when the query matched more resources than one push carries, so `resourceIds` is the
-   *  first of them and not all. */
-  readonly more: boolean;
-  /** Set the rendered window — content subs open for exactly these ids (∩ current
-   *  membership); ids that leave are released after the grace period. */
-  setRenderWindow(resourceIds: string[]): void;
-  /** Register a callback fired on every membership/denied change. */
+  /** Register a callback fired on every change to the result or to `deniedNodes`. */
   onChange(cb: () => void): void;
 }
 
@@ -186,16 +169,18 @@ interface QuerySubscriberEntry {
 /** Internal per-query state shared across handles of the same canonical query. */
 interface QueryEntry {
   query: QueryDescriptor;
-  resourceIds: string[];
+  queryHash: string;
+  resourceIds: Set<string>;
   deniedNodes: string[];
-  more: boolean;
+  /** The moment the held result is as of; absent until the first read's last page and while
+   *  denied, so any entry for it then starts a read. `''` is a host nothing had written. A read
+   *  again keeps the moment it held: every message is held while a read runs, so none is compared
+   *  with it before the read sets the new one. */
+  moment?: string;
+  /** The read under way, if any; a newer read replaces it, and the older one's pages are discarded. */
+  read?: object;
   refcount: number;
   ready: { promise: Promise<void>; resolve: () => void; reject: (e: unknown) => void; settled: boolean };
-  /** Ids the consumer asked to render; effective window = this ∩ resourceIds. */
-  desiredWindow: Set<string>;
-  /** Live per-resource content subs (incl. those in their grace window pending dispose). */
-  windowSubs: Map<string, { sub: ResourceSubscription; graceTimer?: ReturnType<typeof setTimeout> }>;
-  renderGraceMs: number;
   listeners: Set<() => void>;
 }
 
@@ -255,7 +240,15 @@ const CHECKING_RETRY_DELAY_MS = 400;
 
 type SubscribeKey = string; // `${resourceType}:${resourceId}`
 
-type PendingSubscribe = PendingPush<Snapshot | null>;
+/** A resource subscribe still awaiting its answer, which a reconnect sends again. */
+interface PendingSubscribe {
+  resourceType: string;
+  resourceId: string;
+  version: string;
+  resolve: (snapshot: Snapshot | null) => void;
+  reject: (error: unknown) => void;
+  settled: boolean;
+}
 
 /**
  * The store-effect seam the conflict-outcome engine drives. The factory
@@ -430,21 +423,31 @@ export class ClientResources {
    */
   #resourceAccess = new Map<SubscribeKey, { deniedNodes: string[]; answered: boolean; listeners: Set<() => void> }>();
 
-  /**
-   * In-flight `subscribe(rt, rid)` Promises awaiting their first
-   * `handleResourceUpdate`. Settled (resolved on snapshot, rejected on Error)
-   * on the first matching update, then cleared. Subsequent updates are
-   * pure side-effect (state write-through only).
-   */
+  /** Resource subscribes awaiting their answer, by key; a reconnect sends each again. */
   #pendingSubscribes = new Map<SubscribeKey, PendingSubscribe>();
 
   /**
-   * Active query subscriptions, keyed by the locally-computed canonical
-   * `queryHash`. Shared across handles of the same query (refcounted). Each entry
-   * holds the membership set, the windowed per-resource content subs, and the
-   * grace timers — see {@link QueryEntry}.
+   * Active query subscriptions, keyed by the locally-computed canonical `queryHash`. Shared across
+   * handles of the same query (refcounted) — see {@link QueryEntry}.
    */
   #queryEntries = new Map<string, QueryEntry>();
+
+  /**
+   * The server's copy of each resource a live query holds: the snapshot a patch is cut from. The
+   * store's entry is not it, since an edit in progress writes the entry first. A patched copy
+   * reaches the store as a resource push does.
+   */
+  #held = new Map<string, Snapshot>();
+  /** How many live queries hold each id, so the store subscribes to a resource only while none does. */
+  #holdCount = new Map<string, { typeName: string; count: number }>();
+  #onHoldChange: ((typeName: string, resourceId: string, held: boolean) => void) | null = null;
+  /** Messages not yet applied, in the order they arrived. */
+  #messages: PushMessage[] = [];
+  /** First reads under way; while any runs, the tab applies no message (it holds them). */
+  #readsUnderWay = 0;
+  #draining = false;
+  /** The org tree this tab last received, which says whether a denied query may be asked again. */
+  #tree: OrgTreeState | undefined;
 
   /**
    * Active roster subscriptions, keyed by canonical `queryHash` (refcounted, reconnect-walked). Each
@@ -562,8 +565,9 @@ export class ClientResources {
 
   /**
    * A one-way call to this page's resource host; one made before the first token waits for it.
-   * Every one is a subscribe or an unsubscribe, so `onRefused` hears only an Error: a subscribe's
-   * goes to the push handler a host-reported error uses, and an unsubscribe's is logged.
+   * Every one is a roster or tree subscribe or an unsubscribe, so `onRefused` hears only an Error:
+   * a roster subscribe's goes to the push handler a host-reported error uses, and the rest are
+   * logged.
    */
   #hostCall(remote: unknown, onRefused: ClientContinuation<any>): void {
     const scope = this.#client.activeScope;
@@ -575,27 +579,20 @@ export class ClientResources {
       this.#client.lmz.call(this.#resourceHostBinding, known, remote as never, onRefused, { onErrorOnly: true }));
   }
 
-  // A subscribe's result handlers, each sent `onErrorOnly` and reached through the Client's
+  // A roster subscribe's result handler, sent `onErrorOnly` and reached through the Client's
   // forwarder of the same name. A refusal goes to the push handler a host-reported error uses, so
-  // the pending subscribe rejects at once and its entry unwinds. An unsubscribe's refusal goes to
-  // the Client's `logRefusal`.
-
-  onResourceSubscribeRefused(resourceType: string, resourceId: string, result?: unknown): void {
-    if (result instanceof Error) this.handleResourceUpdate(resourceType, resourceId, result);
-  }
-
-  onQuerySubscribeRefused(queryHash: string, result?: unknown): void {
-    if (result instanceof Error) this.handleQueryUpdate(queryHash, result);
-  }
+  // the watcher's `ready` rejects at once. An unsubscribe's refusal goes to the Client's
+  // `logRefusal`.
 
   onRosterSubscribeRefused(queryHash: string, result?: unknown): void {
     if (result instanceof Error) this.handleQuerySubscribersUpdate(queryHash, result);
   }
 
   /** {@link #hostCall}, awaiting the answer. */
-  async #hostCallAsync<T = any>(remote: unknown): Promise<T> {
+  async #hostCallAsync<T = any>(remote: unknown, timeoutMs?: number): Promise<T> {
     const scope = this.#client.activeScope ?? await this.#client.activeScopeKnown;
-    return this.#client.lmz.callAsync<T>(this.#resourceHostBinding, scope, remote as never);
+    return this.#client.lmz.callAsync<T>(this.#resourceHostBinding, scope, remote as never,
+      timeoutMs === undefined ? undefined : { timeoutMs });
   }
 
   /**
@@ -669,7 +666,7 @@ export class ClientResources {
    * again shortly, up to its retries. Every stale answer is decided in {@link #handleStale}, so a
    * page on an old build reloads, once from one version to another.
    */
-  async #versioned<T>(send: () => Promise<T>): Promise<{ value: T } | { stale: OntologyStaleError }> {
+  async #versioned<T>(send: () => Promise<T>, stillWanted?: () => boolean): Promise<{ value: T } | { stale: OntologyStaleError }> {
     for (let attempt = 0; ; attempt++) {
       let result: unknown;
       try { result = await send(); } catch (e) { result = e; }
@@ -677,6 +674,9 @@ export class ClientResources {
         if (result instanceof Error) throw result;
         return { value: result as T };
       }
+      // An op nothing holds any more, a subscription let go, is neither sent again nor decided:
+      // a `checking` answer names the version the host is replacing, which says nothing here.
+      if (stillWanted && !stillWanted()) return { stale: result };
       if (this.#handleStale(result, attempt < CHECKING_RETRY_LIMIT) === 'retry') {
         await new Promise((r) => setTimeout(r, CHECKING_RETRY_DELAY_MS));
         continue;
@@ -768,37 +768,43 @@ export class ClientResources {
   }
 
   /**
-   * Send again every subscribe whose first snapshot has not arrived. One sent just as a socket
-   * closed may never have reached its host, and a reconnect the host node reports nothing lost on
-   * restores nothing else.
+   * Send again every subscribe still awaiting its answer, and the tree's. One sent just as a socket
+   * closed may never have reached its host, and nothing resends a call's frame. A resource subscribe
+   * goes again and its first answer settles it; a query mid-read starts its read over, its pages
+   * so far dropped; a roster subscribe goes again until its first roster.
    */
   #resendPendingSubscribes(): void {
+    for (const attempt of this.#pendingSubscribes.values()) this.#sendSubscribe(attempt);
+    for (const entry of this.#queryEntries.values()) if (entry.read) this.#firstRead(entry);
     this.#resendVersioned('pending');
-    if (this.#treeSnapshotAwaited && this.#orgTreeListener) this.#subscribeTree();
+    if (this.#treeSnapshotAwaited && (this.#orgTreeListener || this.#holdsDeniedQuery())) this.#subscribeTree();
   }
 
   /**
-   * The resource, query and roster subscribes, every one or only those still awaiting their first
-   * answer, each pinning the page's version. Without a version nothing can have subscribed.
+   * The resource, query and roster subscribes, each pinning the page's version: on `all`, every
+   * one, which reads every query again from the start; on `pending`, only the rosters still
+   * awaiting their first answer. Without a version nothing can have subscribed.
    */
   #resendVersioned(which: 'all' | 'pending'): void {
     const version = this.#ontologyVersion;
     if (!version) return;
     const all = which === 'all';
-    // Every registry entry is a resource on this page's host. Profiles are not in it: they ride the
-    // Client's own channel, on the PROFILE binding, and `MeshClient.onSubscriptionRequired` restores them.
-    for (const [key, entry] of this.#subscriptionRegistry) {
-      if (!all && !this.#pendingSubscribes.has(key)) continue;
-      this.#hostCall(
-        this.#client.ctn<ResourcesHostNode>().resources.subscribe(version, entry.resourceType, entry.resourceId),
-        this.#client.ctn<NebulaClient>().onResourceSubscribeRefused(entry.resourceType, entry.resourceId));
-    }
-    // Every live query too, so a changed admin verdict is re-derived server-side and the stored
-    // `dominionOverHostAtSubscribe` is cleared. The window subs ride the resource loop above.
-    for (const [queryHash, entry] of this.#queryEntries) {
-      if (!all && entry.ready.settled) continue;
-      this.#hostCall(
-        this.#client.ctn<ResourcesHostNode>().resources.subscribeQuery(version, entry.query), this.#client.ctn<NebulaClient>().onQuerySubscribeRefused(queryHash));
+    if (all) {
+      // Every registry entry is a resource on this page's host. Profiles are not in it: they ride
+      // the Client's own channel, on the PROFILE binding, and `MeshClient.onSubscriptionRequired`
+      // restores them.
+      for (const entry of this.#subscriptionRegistry.values()) {
+        this.#subscribeResource(entry.resourceType, entry.resourceId).catch((error: unknown) => {
+          log.warn('a resource subscribe sent again was refused', { resourceType: entry.resourceType, resourceId: entry.resourceId, error });
+        });
+      }
+      // Every live query reads again from the start, so a changed admin verdict is derived again
+      // server-side, and a query denied before asks only if the tree says it now reads its node.
+      for (const entry of this.#queryEntries.values()) {
+        if (entry.deniedNodes.length > 0) continue;
+        this.#firstRead(entry);
+      }
+      this.#askAgain();
     }
     // The standalone subscriber-list watchers; the roster re-arrives via handleQuerySubscribersUpdate.
     for (const [queryHash, entry] of this.#querySubscriberEntries) {
@@ -996,17 +1002,17 @@ export class ClientResources {
     },
 
     /**
-     * Subscribe to the resources of one type that match a filter, such as
-     * `{ typeName: 'Deal', filter: { stage: 'open' } }`. Returns a `using`-compatible
-     * {@link QuerySubscription} synchronously; the client computes the canonical `queryHash`
-     * itself and keys the handle before it sends the (void) `subscribeQuery` (ADR-003). The ids
-     * arrive on `ready` and on every later push, each replacing the list. Use
-     * `setRenderWindow` to subscribe to the content of only the ids being rendered.
-     * A filter the host refuses rejects `ready` with the host's message.
-     * Refcounted: `[Symbol.dispose]()` releases `unsubscribeQuery` on the last handle.
+     * Subscribe to the resources of one type under one node that match a filter, such as
+     * `{ typeName: 'Deal', nodeId, filter: { stage: 'open' } }`. Returns a `using`-compatible
+     * {@link QuerySubscription} synchronously, keyed by the canonical `queryHash` the client
+     * computes itself. The whole result is read in pages and held, each snapshot in the store's
+     * entry for its resource, and `ready` resolves once it is; a commit that touches it arrives as
+     * a patch. A query the host refuses rejects `ready` with the host's message, and a person who
+     * cannot read the query's node gets it in `deniedNodes`. Refcounted: `[Symbol.dispose]()`
+     * releases `unsubscribeQuery` on the last handle.
      */
-    subscribeQuery: (query: QueryDescriptor, options?: SubscribeQueryOptions): QuerySubscription => {
-      const version = this.requireOntologyVersion('subscribeQuery');
+    subscribeQuery: (query: QueryDescriptor): QuerySubscription => {
+      this.requireOntologyVersion('subscribeQuery');
       const queryHash = canonicalQueryHash(query);
       let entry = this.#queryEntries.get(queryHash);
       if (!entry) {
@@ -1014,32 +1020,19 @@ export class ClientResources {
         let reject!: (e: unknown) => void;
         const promise = new Promise<void>((res, rej) => { resolve = res; reject = rej; });
         entry = {
-          query,
-          resourceIds: [],
-          deniedNodes: [],
-          more: false,
-          refcount: 0,
-          ready: { promise, resolve, reject, settled: false },
-          desiredWindow: new Set<string>(),
-          windowSubs: new Map(),
-          renderGraceMs: options?.renderGraceMs ?? 2000,
-          listeners: new Set(),
+          query, queryHash, resourceIds: new Set(), deniedNodes: [], refcount: 0,
+          ready: { promise, resolve, reject, settled: false }, listeners: new Set(),
         };
         this.#queryEntries.set(queryHash, entry);
-        this.#hostCall(this.#client.ctn<ResourcesHostNode>().resources.subscribeQuery(version, query), this.#client.ctn<NebulaClient>().onQuerySubscribeRefused(queryHash));
+        this.#firstRead(entry);
       }
       entry.refcount++;
       const e = entry;
       let disposed = false;
       return {
         ready: e.ready.promise,
-        get resourceIds() { return e.resourceIds; },
+        get resourceIds() { return [...e.resourceIds]; },
         get deniedNodes() { return e.deniedNodes; },
-        get more() { return e.more; },
-        setRenderWindow: (resourceIds: string[]): void => {
-          e.desiredWindow = new Set(resourceIds);
-          this.#reconcileQueryWindow(e);
-        },
         onChange: (cb: () => void): void => { e.listeners.add(cb); },
         [Symbol.dispose]: (): void => {
           if (disposed) return; // per-handle idempotent
@@ -1210,74 +1203,284 @@ export class ClientResources {
   }
 
   /**
-   * Reconcile a query's windowed per-resource content subs with its effective
-   * window (`desiredWindow ∩ resourceIds`). Opens a content sub for each newly-
-   * effective id (or cancels its pending grace dispose if it returned in time —
-   * the flicker-free path), and schedules a grace-delayed dispose for each id that
-   * left the effective window. A now-denied resource (absent from `resourceIds`)
-   * falls out of the effective set automatically and is released after grace.
-   */
-  #reconcileQueryWindow(entry: QueryEntry): void {
-    const members = new Set(entry.resourceIds);
-    const effective = new Set<string>();
-    for (const id of entry.desiredWindow) if (members.has(id)) effective.add(id);
-
-    // Open (or rescue from grace) the effective ids.
-    for (const id of effective) {
-      const ws = entry.windowSubs.get(id);
-      if (ws) {
-        if (ws.graceTimer !== undefined) { clearTimeout(ws.graceTimer); ws.graceTimer = undefined; }
-      } else {
-        const sub = this.api.subscribe(entry.query.typeName, id);
-        entry.windowSubs.set(id, { sub });
-      }
-    }
-    // Schedule grace-delayed dispose for ids no longer effective.
-    for (const [id, ws] of entry.windowSubs) {
-      if (effective.has(id) || ws.graceTimer !== undefined) continue;
-      ws.graceTimer = setTimeout(() => {
-        ws.sub[Symbol.dispose]();
-        entry.windowSubs.delete(id);
-      }, entry.renderGraceMs);
-    }
-  }
-
-  /**
-   * Decrement a query subscription's refcount; on the last release tear down all
-   * window subs (cancelling grace timers) and issue `unsubscribeQuery`. Shared by
-   * the handle's `[Symbol.dispose]()`.
+   * Decrement a query subscription's refcount; on the last release drop what it holds and issue
+   * `unsubscribeQuery`. Shared by the handle's `[Symbol.dispose]()`.
    */
   #disposeQuerySubscription(queryHash: string): void {
     const entry = this.#queryEntries.get(queryHash);
     if (!entry) return;
     if (entry.refcount > 1) { entry.refcount--; return; }
     this.#queryEntries.delete(queryHash);
-    for (const ws of entry.windowSubs.values()) {
-      if (ws.graceTimer !== undefined) clearTimeout(ws.graceTimer);
-      ws.sub[Symbol.dispose]();
-    }
-    entry.windowSubs.clear();
+    entry.read = undefined;
+    this.#setResult(entry, new Set());
     this.#hostCall(this.#client.ctn<ResourcesHostNode>().resources.unsubscribeQuery(queryHash), this.#client.ctn<NebulaClient>().logRefusal('unsubscribeQuery'));
   }
 
+  /**
+   * Subscribe to one resource and apply its answer: the snapshot, or the node it cannot be read
+   * under. Refuses synchronously, before any bookkeeping, when the page has no version. Rejects for
+   * a refused subscribe and for a stale version, and the registry entry goes, so a reconnect does
+   * not send it again. One still unanswered when the Client reconnects is sent again, since a frame
+   * sent as a socket closed may never have reached its host, and the first answer settles it.
+   */
   #subscribeResource(resourceType: string, resourceId: string): Promise<Snapshot | null> {
-    // BEFORE any state. Refusing inside `fire()` instead would leave a registry entry and an armed
-    // abandon timer behind a subscribe that never went out.
     const version = this.requireOntologyVersion('subscribe');
     const key = `${resourceType}:${resourceId}`;
     this.#subscriptionRegistry.set(key, { resourceType, resourceId });
-    return awaitFirstPush(
-      this.#pendingSubscribes,
-      key,
-      () => this.#hostCall(
-        this.#client.ctn<ResourcesHostNode>().resources.subscribe(version, resourceType, resourceId),
-        this.#client.ctn<NebulaClient>().onResourceSubscribeRefused(resourceType, resourceId)),
-      // Through the SAME door the host's own error push uses, so abandoning runs that branch's
-      // cleanup — the registry entry goes too, which is what stops a reconnect replaying a
-      // subscribe that was never acknowledged.
-      (reason) => this.handleResourceUpdate(resourceType, resourceId, reason),
-      this.#subscribeTimeoutMs,
-    );
+    return new Promise((resolve, reject) => {
+      const attempt: PendingSubscribe = { resourceType, resourceId, version, resolve, reject, settled: false };
+      this.#pendingSubscribes.set(key, attempt);
+      this.#sendSubscribe(attempt);
+    });
+  }
+
+  #sendSubscribe(attempt: PendingSubscribe): void {
+    const { resourceType, resourceId, version } = attempt;
+    const key = `${resourceType}:${resourceId}`;
+    const settle = (): void => {
+      attempt.settled = true;
+      if (this.#pendingSubscribes.get(key) === attempt) this.#pendingSubscribes.delete(key);
+    };
+    void this.#versioned(() => this.#hostCallAsync<Snapshot | ResourceDenied>(
+      this.#client.ctn<ResourcesHostNode>().resources.subscribe(version, resourceType, resourceId), this.#subscribeTimeoutMs,
+    ), () => this.#subscriptionRegistry.has(key)).then((outcome) => {
+      if ('stale' in outcome) throw outcome.stale;
+      this.#client.applyResourceUpdate(resourceType, resourceId, outcome.value);
+      if (attempt.settled) return;
+      settle();
+      attempt.resolve(isResourceDenied(outcome.value) ? null : outcome.value);
+    }).catch((error: unknown) => {
+      if (attempt.settled) return;
+      // A disconnect ends the wait for its answer; the reconnect sends it again.
+      if (this.#client.connectionState !== 'connected') return;
+      settle();
+      if (!this.#pendingSubscribes.has(key)) this.#subscriptionRegistry.delete(key);
+      attempt.reject(error);
+    });
+  }
+
+  // ─── A live query's result ─────────────────────────────────────────
+
+  /**
+   * Read a query's whole result from the start, a page at a time, apart from the store, and then
+   * hold it. Every page is as of the moment the subscribe's first page names, and the tab holds
+   * every message that arrives meanwhile. At the last page the result joins the store, an entry
+   * already at a later version kept, the held messages are applied, and `ready` resolves. A read
+   * started while one runs replaces it, and the older read's pages are dropped.
+   */
+  #firstRead(entry: QueryEntry): void {
+    const read = {};
+    entry.read = read;
+    this.#readsUnderWay++;
+    log.debug('first read', { queryHash: entry.queryHash, typeName: entry.query.typeName, nodeId: entry.query.nodeId });
+    void (async () => {
+      try {
+        const version = this.requireOntologyVersion('subscribeQuery');
+        const pages: QueryPage[] = [];
+        let page: QueryPage | undefined;
+        let cursor: string | undefined;
+        do {
+          const outcome = await this.#versioned(() => this.#hostCallAsync<QueryPage>(cursor === undefined
+            ? this.#client.ctn<ResourcesHostNode>().resources.subscribeQuery(version, entry.query)
+            : this.#client.ctn<ResourcesHostNode>().resources.query(version, entry.query, cursor), this.#subscribeTimeoutMs));
+          if (entry.read !== read) return;
+          if ('stale' in outcome) throw outcome.stale;
+          page = outcome.value;
+          if (page.deniedNodes) break;
+          pages.push(page);
+          cursor = page.cursor;
+        } while (cursor);
+        if (page?.deniedNodes) {
+          this.#deny(entry, page.deniedNodes);
+        } else {
+          const snapshots = new Map<string, Snapshot>();
+          for (const each of pages) for (const { resourceId, value, meta } of each.snapshots) snapshots.set(resourceId, { value, meta });
+          for (const [resourceId, snapshot] of snapshots) this.#hold(entry.query.typeName, resourceId, snapshot);
+          entry.deniedNodes = [];
+          entry.moment = pages[0]?.moment ?? '';
+          this.#setResult(entry, new Set(snapshots.keys()));
+        }
+        entry.read = undefined;
+      } catch (error) {
+        if (entry.read !== read) return;
+        // A disconnect ends the wait for a page; the reconnect starts the read over.
+        if (this.#client.connectionState !== 'connected') return;
+        entry.read = undefined;
+        log.warn('a query read was refused', { typeName: entry.query.typeName, nodeId: entry.query.nodeId, error });
+        if (!entry.ready.settled) { entry.ready.settled = true; entry.ready.reject(error); }
+      } finally {
+        this.#readsUnderWay--;
+        void this.#drain().then(() => {
+          if (entry.read || entry.ready.settled) return;
+          entry.ready.settled = true;
+          entry.ready.resolve();
+        });
+      }
+    })();
+  }
+
+  /** The query's node is not this person's to read: it holds nothing, and asks again when the
+   *  tree says it may. Holding a denied query subscribes the tab to the tree. */
+  #deny(entry: QueryEntry, deniedNodes: string[]): void {
+    entry.moment = undefined;
+    entry.deniedNodes = deniedNodes;
+    this.#setResult(entry, new Set(), true);
+    if (!this.#orgTreeListener && this.#tree === undefined && !this.#treeSnapshotAwaited) this.#subscribeTree();
+  }
+
+  /**
+   * Hold `snapshot` as the server's copy of a resource a query holds, unless the copy is already
+   * at a later version, and write it to the store's entry as a resource push is written.
+   */
+  #hold(typeName: string, resourceId: string, snapshot: Snapshot): void {
+    const held = this.#held.get(resourceId);
+    if (held && held.meta.validFrom >= snapshot.meta.validFrom) return;
+    this.#held.set(resourceId, snapshot);
+    this.#applyAccess(typeName, resourceId, []);
+    this.#engine.notifyFanout(typeName, resourceId, snapshot as unknown as EngineSnapshot);
+    // The durable Message supersedes any progress streamed for it.
+    this.#streamingMessages.delete(resourceId);
+  }
+
+  /** Replace what a query holds, count each id's holders, and tell its listeners. */
+  #setResult(entry: QueryEntry, ids: Set<string>, notify = true): void {
+    const before = entry.resourceIds;
+    entry.resourceIds = ids;
+    for (const id of ids) if (!before.has(id)) this.#countHold(entry.query.typeName, id, +1);
+    for (const id of before) if (!ids.has(id)) this.#countHold(entry.query.typeName, id, -1);
+    if (!notify) return;
+    for (const cb of entry.listeners) {
+      try { cb(); } catch { /* a listener throw must not break the push channel */ }
+    }
+  }
+
+  #countHold(typeName: string, resourceId: string, by: 1 | -1): void {
+    const held = this.#holdCount.get(resourceId) ?? { typeName, count: 0 };
+    held.count += by;
+    if (held.count > 0) {
+      this.#holdCount.set(resourceId, held);
+      if (by === 1 && held.count === 1) this.#onHoldChange?.(typeName, resourceId, true);
+      return;
+    }
+    this.#holdCount.delete(resourceId);
+    this.#held.delete(resourceId);
+    this.#onHoldChange?.(typeName, resourceId, false);
+  }
+
+  /** Whether a live query holds the resource, so a read of its entry needs no subscription of its own. */
+  isHeldByQuery(resourceId: string): boolean {
+    return this.#holdCount.has(resourceId);
+  }
+
+  /**
+   * The store's hook, told when a live query comes to hold a resource and when the last one lets
+   * it go, so it subscribes to a resource exactly while something reads it and no query holds it.
+   * Single-handler; a later call replaces it.
+   */
+  setQueryHoldListener(handler: ((typeName: string, resourceId: string, held: boolean) => void) | null): void {
+    this.#onHoldChange = handler;
+  }
+
+  /** @internal Test-only — the server's copy of a resource a live query holds. */
+  _heldForTest(resourceId: string): Snapshot | undefined { return this.#held.get(resourceId); }
+
+  /** Whether any query this tab holds is denied, which keeps it subscribed to the tree. */
+  #holdsDeniedQuery(): boolean {
+    for (const entry of this.#queryEntries.values()) if (entry.deniedNodes.length > 0) return true;
+    return false;
+  }
+
+  /**
+   * Apply the messages that arrived, in order, each as one step, unless a read is under way, which
+   * holds them. A message that tells a query to read again starts that read, and the messages
+   * after it wait for it.
+   */
+  async #drain(): Promise<void> {
+    if (this.#draining) return;
+    this.#draining = true;
+    try {
+      while (this.#readsUnderWay === 0 && this.#messages.length > 0) {
+        await this.#applyMessage(this.#messages.shift()!);
+      }
+    } finally {
+      this.#draining = false;
+    }
+  }
+
+  /**
+   * Apply one message as one step: work out every change first, reading a resource whole where a
+   * patch was cut from a version the tab does not hold, then make them all at once. An entry for a
+   * query this tab holds no moment for, a push after a lost one, and one carrying moments alone
+   * each start a read of that query from the start.
+   */
+  async #applyMessage(message: PushMessage): Promise<void> {
+    const results = new Map<QueryEntry, Set<string>>();
+    const snapshots: Array<[string, string, Snapshot]> = [];
+    const denials: Array<[QueryEntry, string[]]> = [];
+    const readAgain = new Set<QueryEntry>();
+    const latest = new Map<string, Snapshot>(this.#held);
+    for (const [queryHash, push] of Object.entries(message.pushes)) {
+      const entry = this.#queryEntries.get(queryHash);
+      if (!entry) continue;
+      if ('deniedNodes' in push) { denials.push([entry, push.deniedNodes]); continue; }
+      if (entry.moment === undefined) { readAgain.add(entry); continue; }
+      if (message.moment <= entry.moment) continue;
+      if (push.previousMoment > entry.moment || !('patch' in push)) { readAgain.add(entry); continue; }
+      const ids = new Set(entry.resourceIds);
+      for (const [resourceId, change] of Object.entries(push.patch)) {
+        if (change === null) { ids.delete(resourceId); continue; }
+        const now = await this.#resolveChange(entry.query.typeName, resourceId, change, push.previousValidFrom?.[resourceId], message.moment, latest);
+        if (now === 'read again') { readAgain.add(entry); break; }
+        if (now === null) { ids.delete(resourceId); continue; }
+        ids.add(resourceId);
+        if (now !== 'have') { latest.set(resourceId, now); snapshots.push([entry.query.typeName, resourceId, now]); }
+      }
+      if (!readAgain.has(entry)) results.set(entry, ids);
+    }
+    // The step: every list and every entry at once.
+    for (const [typeName, resourceId, snapshot] of snapshots) this.#hold(typeName, resourceId, snapshot);
+    for (const [entry, ids] of results) {
+      entry.moment = message.moment;
+      this.#setResult(entry, ids);
+    }
+    for (const [entry, deniedNodes] of denials) this.#deny(entry, deniedNodes);
+    // Through the Client's own path for a resource update, the one every update takes.
+    for (const [resourceId, update] of Object.entries(message.resources)) {
+      if ('deniedNodes' in update && !('meta' in update)) {
+        this.#client.applyResourceUpdate(update.typeName, resourceId, { deniedNodes: update.deniedNodes });
+      } else {
+        const snapshot = update as Snapshot;
+        this.#client.applyResourceUpdate(snapshot.meta.typeName, resourceId, snapshot);
+      }
+    }
+    for (const entry of readAgain) if (this.#queryEntries.get(entry.queryHash) === entry) this.#firstRead(entry);
+  }
+
+  /**
+   * One resource's new version in a patch: the whole snapshot it carries, its server copy patched
+   * when the copy is at the version the patch was cut from, `'have'` when the copy is at the
+   * patch's version or later, and otherwise the resource read whole. `null` for a resource the read
+   * finds gone, and `'read again'` when the read is refused, so the check at the node decides.
+   */
+  async #resolveChange(
+    typeName: string, resourceId: string, change: Snapshot | MergePatch[], cutFrom: string | undefined, moment: string,
+    latest: Map<string, Snapshot>,
+  ): Promise<Snapshot | 'have' | null | 'read again'> {
+    const held = latest.get(resourceId);
+    if (!Array.isArray(change)) return held && held.meta.validFrom >= change.meta.validFrom ? 'have' : change;
+    if (held && held.meta.validFrom >= moment) return 'have';
+    if (held && held.meta.validFrom === cutFrom) {
+      let encoding = { value: preprocess(held.value), meta: held.meta } as unknown as JsonValue;
+      for (const patch of change) encoding = applyMergePatch(encoding, patch);
+      const { value, meta } = encoding as unknown as { value: unknown; meta: Snapshot['meta'] };
+      return { value: postprocess(value as never), meta };
+    }
+    try {
+      return await this.#readResource(typeName, resourceId);
+    } catch (error) {
+      log.warn('a resource read for a patch was refused, so its query reads again', { typeName, resourceId, error });
+      return 'read again';
+    }
   }
 
   /**
@@ -1490,68 +1693,40 @@ export class ClientResources {
    * `meta.deleted: true` and flow through `notifyFanout` like any other push.
    */
   handleResourceUpdate(resourceType: string, resourceId: string, result: Snapshot | ResourceDenied | null | Error): void {
-    const key = `${resourceType}:${resourceId}`;
-    const pending = this.#pendingSubscribes.get(key);
-
     if (result instanceof Error) {
-      // A stale answer — a notice after an install or a wipe (`''`/`''`), or this subscribe's
-      // refusal — goes to the one stale handler. A subscribe no handle holds is never resent.
-      if (isOntologyStaleError(result)) {
-        this.#onPushStale(`resource:${key}`, result, this.#subscriptionRegistry.has(key), () => {
-          const version = this.#ontologyVersion;
-          const registered = this.#subscriptionRegistry.get(key);
-          if (!version || !registered) return false;
-          this.#hostCall(
-            this.#client.ctn<ResourcesHostNode>().resources.subscribe(version, registered.resourceType, registered.resourceId),
-            this.#client.ctn<NebulaClient>().onResourceSubscribeRefused(registered.resourceType, registered.resourceId));
-          return true;
-        }, () => this.#rejectPendingSubscribe(key, result));
-        return;
-      }
-      // Any other Error: reject the pending Promise (if any) and drop the registry entry. No
-      // state write-through on error.
-      this.#rejectPendingSubscribe(key, result);
-      this.#clearRetries(`resource:${key}`);
+      // The stale notice after an install or a wipe (`''`/`''`) goes to the one stale handler, and
+      // nothing is sent again: the page refreshes onto the new version, or reads again.
+      if (isOntologyStaleError(result)) this.#onPushStale('resource:notice', result, false, () => false, () => {});
       return;
     }
-
     if (isResourceDenied(result)) {
       this.#applyAccess(resourceType, resourceId, result.deniedNodes);
-      if (pending) {
-        this.#pendingSubscribes.delete(key);
-        pending.resolve(null);
-      }
-      this.#clearRetries(`resource:${key}`);
       return;
     }
-
-    // Write-through via the engine (hold-pending-fanouts). `null` (never-created)
-    // writes nothing — the slot stays undefined until a real snapshot arrives.
-    if (result !== null) {
-      this.#applyAccess(resourceType, resourceId, []);
-      this.#engine.notifyFanout(resourceType, resourceId, result as unknown as EngineSnapshot);
-      // Reconcile-by-id: the durable Message superseded any
-      // ephemeral progress stream for the same id — drop it so the UI shows the
-      // durable content, not a duplicate. Idempotent (no-op when nothing streamed).
-      this.#streamingMessages.delete(resourceId);
+    // Write-through via the engine (hold-pending-fanouts). `null` (never-created) writes nothing.
+    if (result === null) return;
+    this.#applyAccess(resourceType, resourceId, []);
+    this.#engine.notifyFanout(resourceType, resourceId, result as unknown as EngineSnapshot);
+    // The durable Message supersedes any ephemeral progress stream for the same id.
+    this.#streamingMessages.delete(resourceId);
+    if (this.#holdCount.has(resourceId)) {
+      const held = this.#held.get(resourceId);
+      if (!held || held.meta.validFrom < result.meta.validFrom) this.#held.set(resourceId, result);
     }
-
-    // Settle pending subscribe Promise (first-call-wins)
-    if (pending) {
-      this.#pendingSubscribes.delete(key);
-      pending.resolve(result);
-    }
-    this.#clearRetries(`resource:${key}`);
   }
 
-  /** End a resource subscribe that will get no snapshot: reject its Promise and drop it from the
-   *  registry, so a reconnect does not replay it. */
-  #rejectPendingSubscribe(key: string, err: Error): void {
-    const pending = this.#pendingSubscribes.get(key);
-    if (!pending) return;
-    this.#pendingSubscribes.delete(key);
-    this.#subscriptionRegistry.delete(key);
-    pending.reject(err);
+  /**
+   * One message from the host: what a commit or a grant change sends this tab. Answered as soon
+   * as it arrives, since the host's node waits only so long for the answer before taking the tab
+   * for gone, and applied after, in order, each as one step.
+   */
+  handlePush(message: PushMessage): void {
+    log.debug('push received', {
+      client: this.#client.lmz.instanceName, moment: message.moment,
+      queries: Object.keys(message.pushes).length, resources: Object.keys(message.resources).length,
+    });
+    this.#messages.push(message);
+    queueMicrotask(() => { void this.#drain(); });
   }
 
   /**
@@ -1584,82 +1759,45 @@ export class ClientResources {
    */
   handleOrgTreeUpdate(envelope: { value: OrgTreeState }): void {
     this.#treeSnapshotAwaited = false;
+    this.#tree = envelope.value;
     this.#orgTreeListener?.(envelope.value);
     this.#askAgain();
   }
 
   /**
-   * Re-subscribe exactly the subscriptions whose last update named `deniedNodes` — the resource
-   * subscriptions and the queries — so a grant reaches this client at the next tree change rather
-   * than at the next write. The host answers each through its ordinary subscribe path. Filtered on
-   * purpose: every client `createNebulaClient` builds watches the tree, and each re-subscribe costs
-   * the host a billed write, so a tab with nothing denied costs nothing here. Never
-   * {@link #restoreSubscriptions}, which would re-subscribe everything on every tree change.
-   *
-   * When the subscriptions are restored, the tree's first answer asks again for what
-   * `#restoreSubscriptions` asked a moment earlier: one extra idempotent write per denied
-   * subscription per restore. Accepted — telling that first answer apart would need a flag and an
-   * argument about arrival order to save it.
+   * Follow the tree for what was denied, so a grant reaches this client at the tree change that
+   * carries it rather than at the next write. A resource subscription whose last update named
+   * `deniedNodes` is sent again, and the host answers it through its ordinary subscribe path. A
+   * denied query subscribes only when the tree this tab holds says its person now reads the
+   * query's node, by the check the host makes, since each subscribe the host takes writes a row.
+   * And a query the tree says its person no longer reads drops its result, which repairs a denial
+   * that failed to arrive. A holder of dominion over the host reads every node, so neither applies.
    */
   #askAgain(): void {
-    const version = this.#ontologyVersion;
-    if (!version) return; // nothing could have subscribed without one
+    if (!this.#ontologyVersion) return; // nothing could have subscribed without one
     for (const [key, access] of this.#resourceAccess) {
       if (access.deniedNodes.length === 0) continue;
       const registered = this.#subscriptionRegistry.get(key);
       if (!registered) continue;
-      this.#hostCall(
-        this.#client.ctn<ResourcesHostNode>().resources.subscribe(version, registered.resourceType, registered.resourceId),
-        this.#client.ctn<NebulaClient>().onResourceSubscribeRefused(registered.resourceType, registered.resourceId));
+      this.#subscribeResource(registered.resourceType, registered.resourceId).catch((error: unknown) => {
+        log.warn('a resource subscribe asked again was refused', { key, error });
+      });
     }
-    for (const [queryHash, entry] of this.#queryEntries) {
-      if (entry.deniedNodes.length === 0) continue;
-      this.#hostCall(
-        this.#client.ctn<ResourcesHostNode>().resources.subscribeQuery(version, entry.query), this.#client.ctn<NebulaClient>().onQuerySubscribeRefused(queryHash));
-    }
-  }
-
-  /**
-   * Receive a query-membership push from the host — the initial
-   * `subscribeQuery` state or a Flow-3 rerun. Correlated by the **locally-computed**
-   * `queryHash` (subscribeQuery is void). `result` is `{ resourceIds?, deniedNodes? }`
-   * (the client REPLACES its set per push — idempotent, self-healing) or an Error
-   * (a rejected query, with the host's reason).
-   *
-   * Replaces the entry's membership set + denied set (full-set replace —
-   * idempotent), reconciles the rendered window (opening/releasing per-resource
-   * content subs), fires the entry's change listeners, and settles `ready`. A push
-   * for an unknown `queryHash` (no live handle — e.g. a raw test initiator) is
-   * ignored. An Error rejects `ready` (a rejected query).
-   */
-  handleQueryUpdate(queryHash: string, result: QueryUpdatePayload | Error): void {
-    const entry = this.#queryEntries.get(queryHash);
-    if (!entry) return;
-    if (result instanceof Error) {
-      const settle = () => { if (!entry.ready.settled) { entry.ready.settled = true; entry.ready.reject(result); } };
-      if (isOntologyStaleError(result)) {
-        this.#onPushStale(`query:${queryHash}`, result, true, () => {
-          const live = this.#queryEntries.get(queryHash);
-          const version = this.#ontologyVersion;
-          if (!live || !version) return false;
-          this.#hostCall(this.#client.ctn<ResourcesHostNode>().resources.subscribeQuery(version, live.query), this.#client.ctn<NebulaClient>().onQuerySubscribeRefused(queryHash));
-          return true;
-        }, settle);
-        return;
+    const claims = this.#client.claims as Readonly<AuthClaims> | null;
+    const host = this.#client.activeScope;
+    if (this.#queryEntries.size === 0 || !this.#tree || !claims?.sub) return;
+    if (host !== undefined && host !== '' && hasDominionOver(claims as AuthClaims, host)) return;
+    const view = buildOrgTreeView(this.#tree);
+    for (const entry of this.#queryEntries.values()) {
+      if (entry.read) continue;
+      const reads = resolvePermission(view, claims.sub, entry.query.nodeId, 'read');
+      if (entry.deniedNodes.length > 0 && reads) {
+        entry.deniedNodes = [];
+        this.#firstRead(entry);
+      } else if (entry.deniedNodes.length === 0 && entry.moment !== undefined && !reads) {
+        this.#deny(entry, [entry.query.nodeId]);
       }
-      settle();
-      this.#clearRetries(`query:${queryHash}`);
-      return;
     }
-    entry.resourceIds = result.resourceIds ?? [];
-    entry.deniedNodes = result.deniedNodes ?? [];
-    entry.more = result.more === true;
-    this.#reconcileQueryWindow(entry);
-    for (const cb of entry.listeners) {
-      try { cb(); } catch { /* a listener throw must not break the push channel */ }
-    }
-    if (!entry.ready.settled) { entry.ready.settled = true; entry.ready.resolve(); }
-    this.#clearRetries(`query:${queryHash}`);
   }
 
   /**

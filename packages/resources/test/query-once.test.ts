@@ -14,7 +14,7 @@ import { env, runInDurableObject } from 'cloudflare:test';
 import { Browser } from '@lumenize/testing';
 import { setDebugSink, clearDebugSink } from '@lumenize/debug';
 import { NebulaClient, ROOT_NODE_ID } from '@lumenize/resources/client';
-import { isOntologyStaleError, LARGE_QUERY_BYTES, QUERY_PAGE_BYTES, QUERY_RESULT_CAP } from '@lumenize/resources';
+import { isOntologyStaleError, LARGE_QUERY_BYTES, QUERY_PAGE_BYTES } from '@lumenize/resources';
 import type { OntologyStaleInfo, BuildStaleInfo, QueryDescriptor, QueryPage, WireOperationDescriptor } from '@lumenize/resources';
 import { PLATFORM } from '../../mesh/test/auth/test-helpers';
 import { loginAt, uniqueScope, type Login } from '../../mesh/test/support/login';
@@ -205,14 +205,14 @@ describe('a query read once', { timeout: 60000 }, () => {
     expect(isOntologyStaleError(readRefused)).toBe(true);
   });
 
-  // MUTATION: put `LIMIT ${QUERY_RESULT_CAP}` back on the read, and the last of them is missing.
-  it(`answers every result past ${QUERY_RESULT_CAP}, by latest write, oldest first`, async () => {
+  // MUTATION: put `LIMIT 1000` back on the read, and the last of them is missing.
+  it('answers every result past a thousand, by latest write, oldest first', async () => {
     const universe = uniqueScope('q');
     using client = await pageClient(await loginAt(universe));
     const newest = await deal(client, ROOT_NODE_ID, 'installs the version');
-    await env.STAR.getByName(universe).seedDealsForTest(QUERY_RESULT_CAP, ROOT_NODE_ID, 'open');
+    await env.STAR.getByName(universe).seedDealsForTest(1000, ROOT_NODE_ID, 'open');
     const result = await client.resources.query(OPEN);
-    expect(result.snapshots).toHaveLength(QUERY_RESULT_CAP + 1);
+    expect(result.snapshots).toHaveLength(1001);
     // The seeded rows carry an older moment than the Deal written through a transaction.
     expect(result.snapshots[0].resourceId).toBe('seed-00000');
     expect(result.snapshots.at(-1)!.resourceId).toBe(newest);

@@ -41,12 +41,8 @@ async function vf(c: NebulaClientTest, star: string, id: string): Promise<string
   c.callStarRead(star, VERSION, id);
   return (await waitForSuccess(c) as Snapshot).meta.validFrom;
 }
-/** Expected (validFrom, resourceId) order for a set of resource ids. */
-async function ordered(c: NebulaClientTest, star: string, ids: string[]): Promise<string[]> {
-  const m: Record<string, string> = {};
-  for (const id of ids) m[id] = await vf(c, star, id);
-  return [...ids].sort((x, y) => m[x] < m[y] ? -1 : m[x] > m[y] ? 1 : (x < y ? -1 : x > y ? 1 : 0));
-}
+/** A result's ids carry no order, so both sides of a comparison are sorted. */
+const sortedIds = (ids?: readonly string[]): string[] => [...(ids ?? [])].sort();
 async function nextPush(c: NebulaClientTest, prev: number) {
   await vi.waitFor(() => expect(c.queryUpdateCount).toBeGreaterThan(prev));
 }
@@ -75,7 +71,7 @@ describe('child2 query rerun on commit (Phase 4)', () => {
     n = b.queryUpdateCount;
     await commit(a, star, { [c2]: { op: 'create', typeName: 'Child', nodeId: ROOT_NODE_ID, value: { parent: P, label: 'c2' } } });
     await nextPush(b, n);
-    expect(b.lastQueryUpdate?.result.resourceIds).toEqual(await ordered(a, star, [c1, c2]));
+    expect(sortedIds(b.lastQueryUpdate?.result.resourceIds)).toEqual(sortedIds([c1, c2]));
 
     // reparent-in: c3 starts under Q, then its parent field is edited to P
     const c3 = crypto.randomUUID();
@@ -83,13 +79,13 @@ describe('child2 query rerun on commit (Phase 4)', () => {
     n = b.queryUpdateCount;
     await commit(a, star, { [c3]: { op: 'put', ifValidFromMatches: e3, value: { parent: P, label: 'c3' } } });
     await nextPush(b, n);
-    expect(b.lastQueryUpdate?.result.resourceIds).toEqual(await ordered(a, star, [c1, c2, c3]));
+    expect(sortedIds(b.lastQueryUpdate?.result.resourceIds)).toEqual(sortedIds([c1, c2, c3]));
 
     // reparent-out: c1's parent edited away to Q → leaves membership
     n = b.queryUpdateCount;
     await commit(a, star, { [c1]: { op: 'put', ifValidFromMatches: e1, value: { parent: Q, label: 'c1' } } });
     await nextPush(b, n);
-    expect(b.lastQueryUpdate?.result.resourceIds).toEqual(await ordered(a, star, [c2, c3]));
+    expect(sortedIds(b.lastQueryUpdate?.result.resourceIds)).toEqual(sortedIds([c2, c3]));
 
     // delete: c2 removed → leaves membership
     n = b.queryUpdateCount;
@@ -179,7 +175,7 @@ describe('child2 query rerun on commit (Phase 4)', () => {
     await nextPush(b, nb);
 
     // The admin, who holds dominion: both ids.
-    expect(b.lastQueryUpdate?.result.resourceIds).toEqual(await ordered(a, star, [c1, c2]));
+    expect(sortedIds(b.lastQueryUpdate?.result.resourceIds)).toEqual(sortedIds([c1, c2]));
     expect(b.lastQueryUpdate?.result.deniedNodes).toBeUndefined();
     // The user holds no row, so the commit sent it nothing. Mutation: register a denied caller and
     // treat every subscriber as a reader → the user is sent both ids → red.

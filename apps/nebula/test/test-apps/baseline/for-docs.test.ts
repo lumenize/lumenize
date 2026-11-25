@@ -534,15 +534,14 @@ describe('for-docs runtime examples (real Star)', () => {
       });
       expect(created.kind).toBe('committed');
       // @doc resources.md § Subscribe, or read once
-      const { snapshots, deniedNodes, more } = await client.resources.query({
+      const { snapshots, deniedNodes } = await client.resources.query({
         typeName: 'todo', nodeId: ROOT_NODE_ID, filter: { status: 'done' }, allowScan: true,
       });
-      const titles = snapshots.map(({ value }) => value.title);   // in the query's order
+      const titles = snapshots.map(({ value }) => value.title);   // by latest write, oldest first
       // @end-doc
       expect(titles).toEqual(['Shipped']);
       expect(snapshots[0].resourceId).toBe(doneId);
       expect(deniedNodes).toBeUndefined();
-      expect(more).toBeUndefined();
     }
 
     await bf.dispose();

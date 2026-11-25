@@ -39,7 +39,6 @@ import { stringify } from '@lumenize/structured-clone';
 import { PermissionDeniedError } from './errors';
 import { hasDominionOverHost } from './host-dominion';
 import { canonicalQueryHash } from './query-hash';
-import { END_OF_TIME } from './snapshots';
 import type { QueryDescriptor } from './query-hash';
 import type { Snapshots, Snapshot } from './snapshots';
 
@@ -116,6 +115,12 @@ const SUBSCRIPTIONS_MIGRATIONS: SQLSchemaMigration[] = [
       ALTER TABLE Subscriptions ADD COLUMN nodeId TEXT;
       CREATE INDEX IF NOT EXISTS idx_Subscriptions_queryNode ON Subscriptions(typeName, nodeId) WHERE kind = 'query'`,
   },
+  {
+    idMonotonicInc: 5,
+    description: "a query row records the host's latest moment when it was written, and each live query the moment of its last push",
+    sql: `ALTER TABLE Subscriptions ADD COLUMN momentAtSubscribe TEXT;
+      CREATE TABLE IF NOT EXISTS QueryMoments (queryHash TEXT PRIMARY KEY, moment TEXT NOT NULL) WITHOUT ROWID`,
+  },
 ];
 
 /** A subscriber to one Resource. */
@@ -157,7 +162,13 @@ export type QuerySubscriberRow = {
   /** The confined dominion verdict — see {@link SubscriberRow.dominionOverHostAtSubscribe}. */
   dominionOverHostAtSubscribe: number;
   subscribedAt: string;
+  /** The host's latest moment when the row was written, the moment its first read is as of;
+   *  `null` on a host nothing had written. A push names the later of this and the query's last. */
+  momentAtSubscribe: string | null;
 };
+
+/** One row an address held, which {@link Subscriptions.removeAddress} removed. */
+export type RemovedRow = { kind: SubscriptionKind; topic: string };
 
 /** A roster watcher or a tree subscriber: the delivery address alone. */
 export type AddressRow = {
@@ -269,21 +280,10 @@ export class Subscriptions {
     );
   }
 
-  /**
-   * Drop one resource row, on the host node's `ClientDisconnectedError` or an unsubscribe. Dropping is
-   * safe however soon the tab comes back: its host node tells its next connection
-   * `subscriptionRequired: true`, inside the grace period or past it, and closes a socket still open
-   * with 4408, so the tab re-subscribes either way.
-   *
-   * A reaper passes `sentAt`, the time its push was sent, and only a row subscribed at or before it
-   * goes. The tab's re-subscribe can land before the reaper does, and its row is newer than the push
-   * that failed, so it survives. An unsubscribe passes none and always deletes. Each `remove*` here
-   * takes `sentAt` the same way. PK-targeted: one billed write.
-   */
-  removeResource(resourceId: string, clientAddress: string, sentAt?: string): void {
+  /** Drop one resource row, on an unsubscribe. PK-targeted: one billed write. */
+  removeResource(resourceId: string, clientAddress: string): void {
     this.#ctx.storage.sql.exec(
-      `DELETE FROM Subscriptions WHERE kind = 'resource' AND topic = ? AND clientAddress = ? AND subscribedAt <= ?`,
-      resourceId, clientAddress, sentAt ?? END_OF_TIME,
+      `DELETE FROM Subscriptions WHERE kind = 'resource' AND topic = ? AND clientAddress = ?`, resourceId, clientAddress,
     );
   }
 
@@ -315,39 +315,91 @@ export class Subscriptions {
     const queryHash = canonicalQueryHash(query);
     const queryBlob = stringify(query);
     const subscribedAt = new Date().toISOString();
+    const momentAtSubscribe = this.#snapshots.latestMoment() ?? null;
     const isNewSub = !this.forQuery(queryHash).some((r) => r.sub === sub);
     this.#ctx.storage.sql.exec(
       `INSERT OR REPLACE INTO Subscriptions
-         (kind, topic, clientAddress, subscribedAt, sub, profileId, dominionOverHostAtSubscribe, query, typeName, nodeId)
-       VALUES ('query', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      queryHash, clientAddress, subscribedAt, sub, profileId, dominion, queryBlob, query.typeName, query.nodeId,
+         (kind, topic, clientAddress, subscribedAt, sub, profileId, dominionOverHostAtSubscribe, query, typeName, nodeId, momentAtSubscribe)
+       VALUES ('query', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      queryHash, clientAddress, subscribedAt, sub, profileId, dominion, queryBlob, query.typeName, query.nodeId, momentAtSubscribe,
     );
     return {
       queryHash,
-      row: { queryHash, query: queryBlob, clientAddress, sub, profileId, dominionOverHostAtSubscribe: dominion, subscribedAt },
+      row: { queryHash, query: queryBlob, clientAddress, sub, profileId, dominionOverHostAtSubscribe: dominion, subscribedAt, momentAtSubscribe },
       isNewSub,
     };
   }
 
-  /** Drop one query row. Returns `rowsWritten` (0 on a no-op) so the roster goes to watchers only
-   *  on an actual removal — the mass-disconnect-storm guard. */
-  removeQuery(queryHash: string, clientAddress: string, sentAt?: string): number {
-    return this.#ctx.storage.sql.exec(
-      `DELETE FROM Subscriptions WHERE kind = 'query' AND topic = ? AND clientAddress = ? AND subscribedAt <= ?`,
-      queryHash, clientAddress, sentAt ?? END_OF_TIME,
+  /** Drop one query row, and the query's last push moment with its last row. Returns
+   *  `rowsWritten` for the row (0 on a no-op), so the roster goes to watchers only on an actual
+   *  removal — the mass-disconnect-storm guard. */
+  removeQuery(queryHash: string, clientAddress: string): number {
+    const removed = this.#ctx.storage.sql.exec(
+      `DELETE FROM Subscriptions WHERE kind = 'query' AND topic = ? AND clientAddress = ?`, queryHash, clientAddress,
     ).rowsWritten;
+    if (removed > 0) this.#dropMomentIfUnused(queryHash);
+    return removed;
+  }
+
+  /**
+   * Drop every row `clientAddress` holds that is no newer than `sentAt`, of every kind, and answer
+   * what went: a send to it found its Client gone, and that Client subscribes to everything again
+   * when it returns. Dropping is safe however soon it comes back: its host node tells its next
+   * connection `subscriptionRequired: true`, inside the grace period or past it, and closes a
+   * socket still open with 4408. A re-subscribe that lands before the reaper writes a row newer
+   * than the failed send, so it survives. A query left with no row loses its last push moment.
+   */
+  removeAddress(clientAddress: string, sentAt: string): RemovedRow[] {
+    const removed = this.#ctx.storage.sql.exec<RemovedRow>(
+      `SELECT kind, topic FROM Subscriptions WHERE clientAddress = ? AND subscribedAt <= ?`, clientAddress, sentAt,
+    ).toArray();
+    if (removed.length === 0) return removed;
+    this.#ctx.storage.sql.exec(`DELETE FROM Subscriptions WHERE clientAddress = ? AND subscribedAt <= ?`, clientAddress, sentAt);
+    for (const { kind, topic } of removed) if (kind === 'query') this.#dropMomentIfUnused(topic);
+    return removed;
   }
 
   /** Every subscriber of one query. */
   forQuery(queryHash: string): QuerySubscriberRow[] {
     return this.#ctx.storage.sql.exec<QuerySubscriberRow>(
-      `SELECT topic AS queryHash, query, clientAddress, sub, profileId, dominionOverHostAtSubscribe, subscribedAt
+      `SELECT topic AS queryHash, query, clientAddress, sub, profileId, dominionOverHostAtSubscribe, subscribedAt, momentAtSubscribe
        FROM Subscriptions WHERE kind = 'query' AND topic = ?`,
       queryHash,
     ).toArray();
   }
 
-  /** Every live query row — the commit re-run groups these by `queryHash`. */
+  /** The query rows of `sub` whose node is one of `nodeIds`: the rows a grant there can change. */
+  queryRowsOf(sub: string, nodeIds: readonly string[]): QuerySubscriberRow[] {
+    return this.#ctx.storage.sql.exec<QuerySubscriberRow>(
+      `SELECT topic AS queryHash, query, clientAddress, sub, profileId, dominionOverHostAtSubscribe, subscribedAt, momentAtSubscribe
+       FROM Subscriptions WHERE kind = 'query' AND sub = ? AND nodeId IN (SELECT value FROM json_each(?))`,
+      sub, JSON.stringify(nodeIds),
+    ).toArray();
+  }
+
+  /** The moment of a live query's last push, or `undefined` before its first. */
+  lastPushMoment(queryHash: string): string | undefined {
+    return this.#ctx.storage.sql.exec<{ moment: string }>(
+      `SELECT moment FROM QueryMoments WHERE queryHash = ?`, queryHash,
+    ).toArray()[0]?.moment;
+  }
+
+  /** Record a live query's push at `moment`: one row written, the moment kept in storage so it
+   *  outlives the Durable Object's memory. */
+  setLastPushMoment(queryHash: string, moment: string): void {
+    this.#ctx.storage.sql.exec(
+      `INSERT INTO QueryMoments (queryHash, moment) VALUES (?, ?) ON CONFLICT(queryHash) DO UPDATE SET moment = excluded.moment`,
+      queryHash, moment,
+    );
+  }
+
+  #dropMomentIfUnused(queryHash: string): void {
+    const left = this.#ctx.storage.sql.exec(
+      `SELECT 1 FROM Subscriptions WHERE kind = 'query' AND topic = ? LIMIT 1`, queryHash,
+    ).toArray().length;
+    if (left === 0) this.#ctx.storage.sql.exec(`DELETE FROM QueryMoments WHERE queryHash = ?`, queryHash);
+  }
+
   /**
    * The query rows of `typeName` whose node is one of `nodeIds`, through `idx_Subscriptions_queryNode`,
    * so a commit reads the rows of the queries it can touch and no others. `rowsRead` is the
@@ -357,7 +409,7 @@ export class Subscriptions {
    */
   queriesAt(typeName: string, nodeIds: readonly string[]): { rows: QuerySubscriberRow[]; rowsRead: number } {
     const cursor = this.#ctx.storage.sql.exec<QuerySubscriberRow>(
-      `SELECT topic AS queryHash, query, clientAddress, sub, profileId, dominionOverHostAtSubscribe, subscribedAt
+      `SELECT topic AS queryHash, query, clientAddress, sub, profileId, dominionOverHostAtSubscribe, subscribedAt, momentAtSubscribe
        FROM Subscriptions INDEXED BY idx_Subscriptions_queryNode
        WHERE kind = 'query' AND typeName = ? AND nodeId IN (SELECT value FROM json_each(?))`,
       typeName, JSON.stringify(nodeIds),
@@ -388,10 +440,9 @@ export class Subscriptions {
 
   /** Drop one watcher row — from the roster rows only, so a client that is also a data subscriber
    *  of the query keeps that row. Returns `rowsWritten`. */
-  removeRoster(queryHash: string, clientAddress: string, sentAt?: string): number {
+  removeRoster(queryHash: string, clientAddress: string): number {
     return this.#ctx.storage.sql.exec(
-      `DELETE FROM Subscriptions WHERE kind = 'roster' AND topic = ? AND clientAddress = ? AND subscribedAt <= ?`,
-      queryHash, clientAddress, sentAt ?? END_OF_TIME,
+      `DELETE FROM Subscriptions WHERE kind = 'roster' AND topic = ? AND clientAddress = ?`, queryHash, clientAddress,
     ).rowsWritten;
   }
 
@@ -411,14 +462,6 @@ export class Subscriptions {
       `INSERT OR REPLACE INTO Subscriptions (kind, topic, clientAddress, subscribedAt)
        VALUES ('tree', '', ?, ?)`,
       clientAddress, new Date().toISOString(),
-    );
-  }
-
-  /** Drop one tree subscriber. */
-  removeTree(clientAddress: string, sentAt?: string): void {
-    this.#ctx.storage.sql.exec(
-      `DELETE FROM Subscriptions WHERE kind = 'tree' AND topic = '' AND clientAddress = ? AND subscribedAt <= ?`,
-      clientAddress, sentAt ?? END_OF_TIME,
     );
   }
 
@@ -449,6 +492,7 @@ export class Subscriptions {
       ...kinds,
     ).toArray();
     this.#ctx.storage.sql.exec(`DELETE FROM Subscriptions WHERE kind IN (${marks})`, ...kinds);
+    if (kinds.includes('query')) this.#ctx.storage.sql.exec(`DELETE FROM QueryMoments`);
     return dropped;
   }
 }

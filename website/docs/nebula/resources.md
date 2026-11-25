@@ -73,10 +73,10 @@ The factory pre-seeds `store.ui` and `store.app` as empty objects (conveniences,
 - **A list the page reads for a moment** — the rows of a report it prints, the history behind a finished order — is a [`query`](./api-reference.md#resourcesquery). It answers the snapshots this person may read, once, and subscribes to nothing.
 
 ```js @check-example('apps/nebula/test/test-apps/baseline/for-docs.test.ts')
-const { snapshots, deniedNodes, more } = await client.resources.query({
+const { snapshots, deniedNodes } = await client.resources.query({
   typeName: 'todo', nodeId: ROOT_NODE_ID, filter: { status: 'done' }, allowScan: true,
 });
-const titles = snapshots.map(({ value }) => value.title);   // in the query's order
+const titles = snapshots.map(({ value }) => value.title);   // by latest write, oldest first
 ```
 
 A query read once takes the same descriptor as a subscription, and is refused for the same reasons, all but one: the cap on how many live queries a type may hold, since a read holds none. Its snapshots do not enter `store.resources`, so nothing in the page updates when one of them changes later.

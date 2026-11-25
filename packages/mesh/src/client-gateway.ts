@@ -863,7 +863,8 @@ export class ClientGateway {
   /**
    * Send a node's call down to its Client and wait for the answer, up to the call timeout. A
    * Client that misses it is answered `ClientDisconnectedError` and its socket is closed with 4408,
-   * which tells it to re-subscribe: a reaper drops a row on that error.
+   * which tells it to re-subscribe: a reaper removes every row of the Client's address on that
+   * error, since the Client subscribes to everything again.
    */
   async #forwardToClient(ws: WebSocket, envelope: CallEnvelope, instanceName: string): Promise<any> {
     const callId = crypto.randomUUID();

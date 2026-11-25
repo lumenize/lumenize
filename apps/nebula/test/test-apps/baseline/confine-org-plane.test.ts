@@ -292,7 +292,8 @@ describe('the DAG permission plane is confined to its host', () => {
 
       // The host's admin: `aud` is the host, and no grant is held at the `messages` node.
       const own = await query(admin);
-      expect(own.snapshots.map((s) => s.resourceId)).toEqual(adminSub.resourceIds);
+      // A subscription's ids carry no order, so both sides are sorted.
+      expect(own.snapshots.map((s) => s.resourceId).sort()).toEqual([...adminSub.resourceIds].sort());
       expect(own.deniedNodes).toBeUndefined();
 
       // An admin of `{scope}.dev`, the co-minted membership, holding no grant.

@@ -20,14 +20,14 @@ import type {
   BuildStaleInfo, NebulaStoreAdapter, OntologyStaleInfo, ResourceDenied, SubscriberListSubscription,
 } from './client-resources';
 import type { Snapshot } from './snapshots';
-import type { QueryDescriptor, QueryUpdatePayload, SubscriberRosterPayload } from './query-hash';
+import type { PushMessage, QueryDescriptor, SubscriberRosterPayload } from './query-hash';
 import type { OrgTreeState } from './org-ops';
 
 // The resource types an app reads, from where they live, so every importer of this module keeps
 // its import.
 export type {
   TransactionOutcome, TransactionResourceResolution, ResourceHandler, ConflictResolverVerdict,
-  OperationDescriptor, ResourceSubscription, ResourceDenied, ResourceStoreEntry, SubscribeQueryOptions,
+  OperationDescriptor, ResourceSubscription, ResourceDenied, ResourceStoreEntry,
   QuerySubscription, SubscriberListSubscription, OntologyStaleInfo,
   BuildStaleInfo, TransactionOptions, ReadOptions, NebulaStoreAdapter,
 } from './client-resources';
@@ -175,6 +175,20 @@ export class NebulaClient extends MeshClient<AuthClaims> {
     this.#resources.setOrgTreeListener(handler);
   }
 
+  /**
+   * Register the store's listener for when a live query comes to hold a resource and when the
+   * last one lets it go, which the factory uses to subscribe to a resource exactly while a page
+   * reads its entry and no query holds it. Single-handler; replaces.
+   */
+  onQueryHoldChange(handler: ((typeName: string, resourceId: string, held: boolean) => void) | null): void {
+    this.#resources.setQueryHoldListener(handler);
+  }
+
+  /** Whether a live query on this page holds the resource, so its entry is kept current already. */
+  isHeldByQuery(resourceId: string): boolean {
+    return this.#resources.isHeldByQuery(resourceId);
+  }
+
 
   /**
    * Subscribe to the roster of `query`, who is subscribed to its data right now, without its data.
@@ -219,6 +233,8 @@ export class NebulaClient extends MeshClient<AuthClaims> {
    * re-subscribe does without forcing a lost subscription first.
    */
   _restoreSubscriptionsForTest(): void { this.#resources._restoreSubscriptionsForTest(); }
+  /** @internal Test-only — the server's copy of a resource a live query on this page holds. */
+  _heldForTest(resourceId: string): Snapshot | undefined { return this.#resources._heldForTest(resourceId); }
 
   /**
    * The ontology version this op pins, or a refusal naming why there is none — see
@@ -279,9 +295,17 @@ export class NebulaClient extends MeshClient<AuthClaims> {
   // Top-level methods, so the wire names them as it always has (`ctn<NebulaClient>()
   // .handleResourceUpdate(…)`); the bodies are `ClientResources`'.
 
-  /** A resource update from the host: the answer to a subscribe, or a later broadcast. */
+  /** A resource update the host sends on its own: the stale notice after an install or a wipe. */
   @mesh()
   handleResourceUpdate(resourceType: string, resourceId: string, result: Snapshot | ResourceDenied | null | Error): void {
+    this.applyResourceUpdate(resourceType, resourceId, result);
+  }
+
+  /**
+   * Apply one resource update to the store and the resource's handles: a subscribe's answer, a
+   * resource in a push, or a host's notice. The one path every resource update takes.
+   */
+  applyResourceUpdate(resourceType: string, resourceId: string, result: Snapshot | ResourceDenied | null | Error): void {
     this.#resources.handleResourceUpdate(resourceType, resourceId, result);
   }
 
@@ -291,10 +315,14 @@ export class NebulaClient extends MeshClient<AuthClaims> {
     this.#resources.handleOrgTreeUpdate(envelope);
   }
 
-  /** A query-membership push, correlated by the locally computed `queryHash`. */
+  /**
+   * One message from the host: an entry for each of this tab's live queries a commit touched or a
+   * grant change shut it out of, and each resource it subscribes to alone that was written. It is
+   * answered on receipt and applied after, as one step.
+   */
   @mesh()
-  handleQueryUpdate(queryHash: string, result: QueryUpdatePayload | Error): void {
-    this.#resources.handleQueryUpdate(queryHash, result);
+  handlePush(message: PushMessage): void {
+    this.#resources.handlePush(message);
   }
 
   /** A subscriber-list roster push for a watcher this client holds. */
@@ -312,14 +340,6 @@ export class NebulaClient extends MeshClient<AuthClaims> {
   // ─── A subscribe's result handlers, sent `onErrorOnly` ─────────────────────
   //
   // No `@mesh()`: each runs only as this client's own continuation, at the response door.
-
-  onResourceSubscribeRefused(resourceType: string, resourceId: string, result?: unknown): void {
-    this.#resources.onResourceSubscribeRefused(resourceType, resourceId, result);
-  }
-
-  onQuerySubscribeRefused(queryHash: string, result?: unknown): void {
-    this.#resources.onQuerySubscribeRefused(queryHash, result);
-  }
 
   onRosterSubscribeRefused(queryHash: string, result?: unknown): void {
     this.#resources.onRosterSubscribeRefused(queryHash, result);

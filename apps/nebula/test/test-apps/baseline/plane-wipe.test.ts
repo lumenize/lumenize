@@ -132,7 +132,7 @@ describe('a reset of the .dev Star', () => {
     // A send straight after the wipe goes through: the tree subscriber hears the notice.
     await vi.waitFor(() => expect(heardNotice(listener)).toBe(true));
     // Nothing the plane owned survives but the root the rebuilt tree seeds.
-    expect(await planeRows('STAR', dev)).toEqual({ Nodes: 1, Edges: 0, Permissions: 0, Snapshots: 0, Subscriptions: 0 });
+    expect(await planeRows('STAR', dev)).toEqual({ Nodes: 1, Edges: 0, Permissions: 0, Snapshots: 0, Subscriptions: 0, QueryMoments: 0 });
     a[Symbol.dispose](); listener[Symbol.dispose]();
   });
 

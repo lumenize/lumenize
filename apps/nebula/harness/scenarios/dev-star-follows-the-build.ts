@@ -636,14 +636,15 @@ export async function run(stack: DevStack): Promise<void> {
     });
     disposers.push(() => served[Symbol.dispose]());
     await within(30_000, served.ready);
-    /** The newest `ServedBuild`'s build: the window holds the newest row, as Studio's does, and
-     *  its value is read by id. Every row here is `.dev`'s, so the newest is `.dev`'s newest. */
+    /** The newest `ServedBuild`'s build: the one with the latest write, as Studio reads it, since a
+     *  query's ids carry no order. Every row here is `.dev`'s, so the newest is `.dev`'s newest. */
     const newestServed = async (): Promise<string | undefined> => {
-      const id = served.resourceIds.at(-1);
-      if (!id) return undefined;
-      served.setRenderWindow([id]);
-      const snap = await studio.client.resources.read('ServedBuild', id) as { value?: { buildVersion?: string } } | null;
-      return snap?.value?.buildVersion;
+      let newest: { validFrom: string; buildVersion?: string } | undefined;
+      for (const id of served.resourceIds) {
+        const snap = await studio.client.resources.read('ServedBuild', id) as { value?: { buildVersion?: string }; meta: { validFrom: string } } | null;
+        if (snap && (!newest || snap.meta.validFrom > newest.validFrom)) newest = { validFrom: snap.meta.validFrom, buildVersion: snap.value?.buildVersion };
+      }
+      return newest?.buildVersion;
     };
     /** The newest row once it names `want`, or what it named when the wait ran out. */
     const servedAfter = async (want: string | undefined): Promise<string | undefined> => {

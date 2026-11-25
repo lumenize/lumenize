@@ -407,8 +407,7 @@ const ORG_TREE_REASONS: Record<string, string> = {
 /** Every `results` member is refused on the request leg, because `resourcesResults` has no `@mesh()`. */
 const UNDECORATED = 'unreachable from a request: `resourcesResults` has no `@mesh()`';
 const RESULTS_REASONS: Record<string, string> = {
-  onBroadcastResult: UNDECORATED, onInviteResult: UNDECORATED, onOntologyPulled: UNDECORATED,
-  onQueryBroadcastResult: UNDECORATED, onQuerySubscriberListBroadcastResult: UNDECORATED, onTreeBroadcastResult: UNDECORATED,
+  onInviteResult: UNDECORATED, onOntologyPulled: UNDECORATED, onPushResult: UNDECORATED,
   onPushUndelivered: UNDECORATED,
 };
 
