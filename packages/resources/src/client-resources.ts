@@ -1367,13 +1367,27 @@ export class ClientResources {
         // A disconnect ends the wait for a page; the reconnect starts the read over.
         if (this.#client.connectionState !== 'connected') return;
         entry.read = undefined;
+        if (entry.ready.settled) { this.#refusedWhileReady(entry, error); return; }
         log.warn('a query read was refused', { typeName: entry.query.typeName, nodeId: entry.query.nodeId, error });
-        if (!entry.ready.settled) { entry.ready.settled = true; entry.ready.reject(error); }
+        entry.ready.settled = true;
+        entry.ready.reject(error);
       } finally {
         this.#holds.delete(read);
         void this.#drain();
       }
     })();
+  }
+
+  /**
+   * A list whose `ready` has resolved, refused by its host when it asked again: it keeps what it
+   * holds and stops updating, since the host keeps no row for it. Written to the page's console as
+   * an error, where a person whose list stopped looks, and which a `debug` line, written through
+   * `console.debug`, would not reach without the console's verbose level.
+   */
+  #refusedWhileReady(entry: QueryEntry, error: unknown): void {
+    const reason = error instanceof Error ? error.message : String(error);
+    console.error(`A live query of ${entry.query.typeName} under the node ${entry.query.nodeId} was refused by its host `
+      + `and no longer updates: ${reason}`);
   }
 
   /** The query's node is not this person's to read: it holds nothing, and asks again when the
@@ -1695,7 +1709,7 @@ export class ClientResources {
       if ('deniedNodes' in answer) { step.denials.set(entry, answer.deniedNodes); settled.add(entry); continue; }
       if ('readWhole' in answer) { step.readAgain.add(entry); settled.add(entry); continue; }
       if ('refused' in answer) {
-        log.warn('a query caught up was refused', { queryHash: entry.queryHash, error: answer.refused });
+        this.#refusedWhileReady(entry, answer.refused);
         settled.add(entry);
         continue;
       }

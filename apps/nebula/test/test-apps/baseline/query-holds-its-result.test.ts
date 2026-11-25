@@ -1059,6 +1059,31 @@ describe('a tab that missed writes catches up from the moment it holds', () => {
     tab[Symbol.dispose](); s.admin[Symbol.dispose]();
   });
 
+  // The host lost the tab's row, as a reaper leaves it, and another tab filled the cap since, so
+  // the catch-up that writes the row again is refused.
+  // MUTATION: only log the refusal at `warn`, through `debug`, and the page's console hears nothing.
+  it('a ready list whose catch-up is refused says so in the page\'s console, naming the type, the node and the reason', async () => {
+    const s = await star();
+    const tab = await adminTab(s.star);
+    using list = tab.resources.subscribeQuery(s.at(s.team)); await list.ready;
+    await (runInDurableObject as any)((env as any).STAR.getByName(s.star), (_i: unknown, c: DurableObjectState) => {
+      c.storage.sql.exec(`DELETE FROM Subscriptions WHERE kind = 'query' AND clientAddress = ?`, addressOfClient(tab));
+    });
+    const other = await adminTab(s.star);
+    const held = Array.from({ length: 200 }, (_, i) =>
+      other.resources.subscribeQuery({ typeName: 'Child', nodeId: s.team, filter: { parent: s.parent, label: `l${i}` } }));
+    await Promise.all(held.map((q) => q.ready));
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    tab._restoreSubscriptionsForTest();
+    await vi.waitFor(() => expect(answered(s.at(s.team)).at(-1)?.queries[canonicalQueryHash(s.at(s.team))]).toBe('refused'));
+    await vi.waitFor(() => expect(errors.mock.calls.map((args) => String(args[0]))).toEqual([
+      `A live query of Child under the node ${s.team} was refused by its host and no longer updates: `
+        + 'Child already has 200 different live queries at this node, which is the most a type may have at one node. Filter one of them further in the page',
+    ]));
+    for (const q of held) q[Symbol.dispose]();
+    other[Symbol.dispose](); tab[Symbol.dispose](); s.admin[Symbol.dispose]();
+  }, 60_000);
+
   // MUTATION: keep the hold of a read whose list was let go, and the other list applies nothing
   // until that read's answer, which here never comes.
   it('a list let go of mid-read holds back no message for another', async () => {
