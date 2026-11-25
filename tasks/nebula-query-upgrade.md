@@ -1030,6 +1030,17 @@ Each phase is one commit or a few, in this order, on the one branch. Each ends w
 - Criterion 717's grep prints at `ef6a8de` and nothing today, and `checkedTurnCallsOf`'s pattern matches each property's error and not TypeScript's *and 2 more*.
 - Regenerating the embed from the docs before this task was not run: whether the model then writes `setRenderWindow` is its choice, so the mutation could pass on a correct check.
 
+### Verification
+
+The panel (2026-11-25) passed Phases 2 and 6 and failed the rest. Its blocker and majors, with what each became; its minors are text and test-comment fixes, applied unless listed here. The full findings are in this session's workflow journal, `wf_05fb6027-e03`.
+
+- **Phase 7, blocker:** `first-app-built` wraps the turn read in a `.catch` that turns the new check's failure into a manifest line. To fix.
+- **Phase 1:** criterion 7's plan test for `{}` at a node was never written; `#thread()` keeps a blanket `catch` the phase said to narrow. To fix, or record why it stays.
+- **Phase 3:** the second pass has no size bound, so a cursor naming an early moment, honest or forged, returns everything rewritten since in one page. For Larry, with a proposed bound.
+- **Phase 4:** two overlapping first reads join the store before the held messages apply, so two lists disagree while the later read runs, and `ready` can resolve with a message unapplied. The store subscribes every row a list held when the list unmounts, since Vue runs `onBeforeUnmount` before stopping the scope. To fix.
+- **Phase 5:** the catch-up's find sorts every row since the earliest moment on every page, so its cost grows with the history; a run that replaces another mid-apply asks from the moment before that apply and can keep a deleted resource. To fix.
+- **Phase 7:** the kept grant's stated reason is false, since the example drops an accepted list from "Shared with me", and the grant outlives the edge, so "either can leave" is no longer true; for Larry. Nodes are not yet created under constant ids by `define-the-cast`, its step 4 looks up a slug its own tree does not use and names `ROOT_NODE_ID` where a run cannot see it, and several blocks this task rewrote are still `@skip-check`. To fix.
+
 ## Non-goals
 
 - **Anything on an edge change,** which the temporal org tree builds (D19).
