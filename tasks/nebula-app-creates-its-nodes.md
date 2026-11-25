@@ -1,6 +1,6 @@
 # An app's own code creates its nodes when a Star moves onto a new ontology version
 
-**Status:** Pass 1, split from [nebula-galaxy-builds-its-tree.md](archive/nebula-galaxy-builds-its-tree.md) on 2026-11-22; phases are not written. Its Stage 2 review can run: [nebula-query-upgrade.md](nebula-query-upgrade.md), which changes the `query` an app's hooks call, was built on 2026-11-25. An experiment measured C3 on 2026-11-24, so Stage 1 can run now. It builds the hook nebula-query-upgrade.md's D12 decided, delivers that task's DI22, and lands before the first invite (§ *Relationships*).
+**Status:** Pass 1, split from [nebula-galaxy-builds-its-tree.md](archive/nebula-galaxy-builds-its-tree.md) on 2026-11-22; phases are not written. Its Stage 2 review can run: [nebula-query-upgrade.md](archive/nebula-query-upgrade.md), which changed the `query` an app's hooks call, was built on 2026-11-25. An experiment measured C3 on 2026-11-24, so Stage 1 can run now. It builds the hook nebula-query-upgrade.md's D12 decided, delivers that task's DI22, and lands before the first invite (§ *Relationships*).
 
 ## Conventions
 
@@ -40,7 +40,7 @@ What happens when a page built against version `3f2a9c…` makes its first call 
 
 ## Context
 
-**An app has no way to create its own nodes.** [nebula-query-upgrade.md](nebula-query-upgrade.md)'s D9 has a page query at a node its source names as a constant, as our Galaxy's pages query at `MESSAGES_NODE_ID`. Something has to create that node in every Star, and nothing an app writes runs on a Star. A page can create one only for a viewer holding `write` at the parent. So the `define-the-cast` skill creates `lists` from the founder's tab with `crypto.randomUUID()`: `.dev` then holds a `lists` node whose id no page knows, and a tenant Star holds none until an admin opens the app.
+**An app has no way to create its own nodes.** [nebula-query-upgrade.md](archive/nebula-query-upgrade.md)'s D9 has a page query at a node its source names as a constant, as our Galaxy's pages query at `MESSAGES_NODE_ID`. Something has to create that node in every Star, and nothing an app writes runs on a Star. A page can create one only for a viewer holding `write` at the parent. So the `define-the-cast` skill creates `lists` from the founder's tab with `crypto.randomUUID()`: `.dev` then holds a `lists` node whose id no page knows, and a tenant Star holds none until an admin opens the app.
 
 **Our Galaxy does the same work first, in-process** (nebula-galaxy-builds-its-tree.md's D9 and D11). Its `onStart` creates `chat`, `messages` and `rounds` at every start through the idempotent `createNode`, inside `lmz.asSystemPrincipal`, which builds `system:acme.crm` from the node's name with dominion over its scope and no grant. This file gives an app the hooks, `onNewOntologyVersion` and `onStart`, defines the object each receives, and runs them across a facet.
 
@@ -64,7 +64,7 @@ The sections that follow say what the install step becomes for an app, the claim
 ## Relationships
 
 - **After [nebula-galaxy-builds-its-tree.md](archive/nebula-galaxy-builds-its-tree.md)**, whose D4, D6, D8, D9 and D17 this builds on: the principal and its dominion, the create, the restore at each start, and our Galaxy's in-process form of the same work.
-- **After [nebula-query-upgrade.md](nebula-query-upgrade.md)** (Larry, 2026-11-22). The `query` this file hands an app's code takes the descriptor that task changes. This file delivers that task's DI22, which has every Star create an app's nodes at install. Until it lands, a generated app has no node of its own to name in a query, which costs only our own scenarios, since nobody else builds apps before the first invite.
+- **After [nebula-query-upgrade.md](archive/nebula-query-upgrade.md)** (Larry, 2026-11-22). The `query` this file hands an app's code takes the descriptor that task changed. This file delivers that task's DI22, which has every Star create an app's nodes at install. Until it lands, a generated app has no node of its own to name in a query, which costs only our own scenarios, since nobody else builds apps before the first invite.
 - **Before the first invite in [nebula-pre-alpha.md](nebula-pre-alpha.md).** Moving `src/ontology.d.ts` into `src/ontology/` breaks every Workspace that holds it, and before the invite no Workspace belongs to anyone but us.
 
 ## Current state

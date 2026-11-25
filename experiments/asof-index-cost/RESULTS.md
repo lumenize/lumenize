@@ -1,6 +1,6 @@
 # asof-index-cost: what an index over every version costs a write, and what it buys a read as of a moment
 
-**Question.** `tasks/nebula-query-upgrade.md` pages a query's first read by scanning current rows through the filter's index, which is partial on current rows, and then reading by key the earlier version of any row written since the read began. Would an index over every version be better, so the scan itself can ask what matched at the moment the read began, `validFrom <= M0 AND validTo > M0`? The unknown was what such an index costs a write.
+**Question.** `tasks/archive/nebula-query-upgrade.md` pages a query's first read by scanning current rows through the filter's index, which is partial on current rows, and then reading by key the earlier version of any row written since the read began. Would an index over every version be better, so the scan itself can ask what matched at the moment the read began, `validFrom <= M0 AND validTo > M0`? The unknown was what such an index costs a write.
 
 **Answers.** Measured on a deployed Worker, 2026-11-24, in objects holding 4,000 resources at about 1, 10 and 100 versions each.
 

@@ -1,6 +1,6 @@
 # query-subtree-and-catchup: how a query reads its node's subtree, and how a catch-up finds what changed
 
-**Questions.** `tasks/nebula-query-upgrade.md` tabled Q2 and Q6 on one experiment.
+**Questions.** `tasks/archive/nebula-query-upgrade.md` tabled Q2 and Q6 on one experiment.
 
 - **Q2.** Every query will name a node and answer what sits at or beneath it. How should the statement read only that subtree: (a) the subtree bound as one JSON array, (b) the same plus an index on `Snapshots(nodeId, typeName)` over current rows, or (c) one statement per node with (b)'s index?
 - **Q6.** A catch-up names the moment a client holds. How does the plane find what was written since: (a) an index on `Snapshots(typeName, validFrom)` over every row, (b) no index and a scan, or (d) an index on `Snapshots(validFrom)` alone?
