@@ -1581,11 +1581,16 @@ export class Resources {
     );
     const rows: PageRead['rows'] = [];
     let bytes = 0;
+    // Every row the scan reads counts toward the page, carried or left to the second pass, so a
+    // page whose rows were all written since it began still fills, and its second pass carries
+    // only what fell in its stretch of the order.
+    let counted = 0;
     let last: Position | undefined;
     let full = false;
     for (const row of scan) {
       const size = (row.value as string).length;
-      if (rows.length > 0 && bytes + size > QUERY_PAGE_BYTES) { full = true; break; }
+      if (last !== undefined && counted + size > QUERY_PAGE_BYTES) { full = true; break; }
+      counted += size;
       const then = (row.validFrom as string) <= moment ? row
         : plan.keys.length === 0 ? this.#versionAt(row.resourceId as string, moment, query.typeName, filter, inSubtree)
         : undefined;

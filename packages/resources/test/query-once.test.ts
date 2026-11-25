@@ -380,6 +380,36 @@ describe('a query read in pages', { timeout: 120000 }, () => {
     expect(Object.fromEntries(answered.map((s) => [s.resourceId, s.value.stage]))).toEqual({ [wa]: 'won', [la]: 'lead', [lb]: 'lead', [o]: 'open', [wb]: 'won' });
   });
 
+  // Four Deals rewritten after the first page, keeping their stage, so the scan leaves each to the
+  // second pass. Two fit a page.
+  // MUTATION: count only the rows a page carries toward its budget, and the second page carries all
+  // four as they stood, past the budget, with no cursor.
+  it('through a range filter, a page whose rows were all rewritten since the read began still ends at its budget', async () => {
+    const universe = uniqueScope('q');
+    using client = await pageClient(await loginAt(universe));
+    const ids = sortedIds(6);
+    const at: Record<string, string> = {};
+    for (const id of ids) {
+      at[id] = await tx(client, universe, { [id]: { op: 'create', typeName: 'Deal', nodeId: ROOT_NODE_ID, value: { title: big(SEVEN_TENTHS, id), stage: 'lead' } } });
+    }
+    const range: QueryDescriptor = { typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { stage: { $gte: 'lead' } } };
+    const first = await pageOf(client, universe, range);
+    expect(first.snapshots.map((s) => s.resourceId)).toEqual(ids.slice(0, 2));
+    await tx(client, universe, Object.fromEntries(ids.slice(2).map((id) =>
+      [id, { op: 'put', ifValidFromMatches: at[id], value: { title: big(SEVEN_TENTHS, `now ${id}`), stage: 'lead' } }])));
+    const pages = [first];
+    let cursor = first.cursor;
+    while (cursor) {
+      const page = await pageOf(client, universe, range, cursor);
+      pages.push(page);
+      cursor = page.cursor;
+    }
+    expect(pages.map((page) => page.snapshots.length)).toEqual([2, 2, 2]);
+    const answered = pages.flatMap((page) => page.snapshots);
+    expect(answered.map((s) => s.resourceId).sort()).toEqual([...ids].sort());
+    expect(answered.every((s) => s.meta.validFrom === at[s.resourceId])).toBe(true);
+  });
+
   // MUTATION: drop the node from the cursor, and a result repeats or is missed across the nodes.
   it('with no filter index, pages by node and answers every result once across several nodes', async () => {
     const universe = uniqueScope('q');

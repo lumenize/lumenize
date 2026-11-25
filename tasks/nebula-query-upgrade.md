@@ -1050,7 +1050,7 @@ The panel (2026-11-25) passed Phases 2 and 6 and failed the rest. The full findi
 - **F11.** The query-node index was kept on rows read alone, without weighing the write it adds. Kept: a subscribe is rare beside the commits that read it.
 
 **Phase 3**
-- **F12, major.** The second pass has no size bound, so a cursor naming an early moment, honest or forged, returns everything rewritten since in one page. For Larry, with a proposed bound.
+- **F12, major.** The second pass has no size bound, so a cursor naming an early moment, honest or forged, returns everything rewritten since in one page. Done (Larry, 2026-11-25: count them): every row the scan reads counts toward the page, carried or left to the second pass, so the page fills and its second pass carries only what fell in its stretch of the order. A paged-read test rewrites four Deals after the first page, and counting only the carried rows reddens it. The bound is the stretch: results moved into it during the read, say a stage changed for many Deals at once, still add to one page.
 - **F13.** DI24's premise that a turn's rounds fit in one page is unchecked, and a heavy turn can end in `outgrew one page of a query`. For Larry, raised again.
 - **F14.** The check refusing a cursor whose node left the query's subtree protects nothing, since every read is held to today's subtree, and it fails an honest read when that node moves between pages. For Larry: delete it, against the phase criterion that asks for it.
 - **F15.** The `client.resources.query` JSDoc and `query-once.test.ts`'s header are stale, and some new tests cast wire shapes inline. Done: each reads the exported type.
@@ -1085,6 +1085,8 @@ The panel (2026-11-25) passed Phases 2 and 6 and failed the rest. The full findi
 - **F36.** These notes cite criteria by line number. Done.
 
 **Found while fixing F16:** a step set each list's result and fired its listeners one list at a time, so a listener reading two lists could see one moved and the other not, as `#applyMessage` already could. `#applyStep` now tells the listeners after every list has its result, and the overlapping-reads test reds without it.
+
+**Found while fixing F12:** `query-subscriptions.test.ts`'s first test sorted `expect.any(String)` among ids, which the sort places as `[object Object]`, ahead of an id beginning with a letter, so it failed for about one random id in three. It now waits for the push and checks the new id once it is known.
 
 **Mutations run after the panel**, each restored by `scripts/mutate.mjs`:
 - Empty the roster handle's `subscribers`: caught by `for-docs.test.ts`.

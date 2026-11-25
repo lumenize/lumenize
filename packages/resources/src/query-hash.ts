@@ -126,8 +126,10 @@ export interface QueryPage {
 }
 
 /** About how much of a result one page carries, counted in its values' stored size. A page's
- *  scan stops before the row that would carry it past this, or after one row, and a result a
- *  write moved during the read can add to it. */
+ *  scan stops before the row that would carry it past this, or after one row, and counts a row
+ *  written since the read began though the page carries that row's earlier version only if it
+ *  then fell in the page's stretch of the order. A result a write moved into that stretch during
+ *  the read can add to it. */
 export const QUERY_PAGE_BYTES = 2_000_000;
 
 /** A read once past this many bytes logs at `warn` on the host and in the page's console, which

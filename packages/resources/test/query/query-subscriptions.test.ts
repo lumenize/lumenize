@@ -103,10 +103,11 @@ describe('a query subscription takes a filter', { timeout: 120000 }, () => {
       expect(sorted(open.resourceIds)).toEqual(sorted(expected));
     };
 
-    // Entering: a new Deal that matches.
-    let wait = settled([acme, expect.any(String) as unknown as string]);
+    // Entering: a new Deal that matches. Its id is known only once it is written, so the push is
+    // waited for here and the ids checked after.
+    const beforeEntering = pushes;
     const initech = await deal(client, { title: 'Initech', stage: 'open', amount: 2000 });
-    await wait;
+    await vi.waitFor(() => expect(pushes).toBeGreaterThan(beforeEntering));
     expect(sorted(open.resourceIds)).toEqual(sorted([acme, initech]));
 
     // A write of the same type that matches neither before nor after sends nothing. The Deal that
@@ -119,7 +120,7 @@ describe('a query subscription takes a filter', { timeout: 120000 }, () => {
     expect(pushes).toBe(quiet + 1);
 
     // Staying: a matching Deal written again moves to the end of the order.
-    wait = settled([initech, umbrella, acme]);
+    let wait = settled([initech, umbrella, acme]);
     await put(client, acme, { title: 'Acme renewal', stage: 'open', amount: 1600 });
     await wait;
 
