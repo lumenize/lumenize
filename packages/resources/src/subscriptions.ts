@@ -19,7 +19,10 @@
  * every update, so it carries the subscriber's `sub`, `profileId` and the stored dominion verdict;
  * only a query row carries the stored `query` every re-run reads. The evaluation keys on the row's
  * `kind`, never on whether a `sub` happens to be present, and the table's `CHECK` constraints make
- * a row that breaks its kind unwritable.
+ * a row that breaks its kind unwritable. The columns added since, a query row's `typeName`, `nodeId`
+ * and `momentAtSubscribe`, carry none, since SQLite can add a column but not a constraint across
+ * columns: `registerQuery` is their one writer, and a query row without its type and node is one
+ * no commit and no cap would ever see.
  *
  * **Roster and tree rows carry no identity because seeing them changes nothing a caller can do.**
  * The org tree and a query's roster are visible to anyone with passage into the host, on every
@@ -299,9 +302,9 @@ export class Subscriptions {
   // ─── query ─────────────────────────────────────────────────────────
 
   /**
-   * Register a query subscriber. **Always registers** — authorization is at delivery, never here —
-   * so an authenticated caller always gets a row. `INSERT OR REPLACE` keyed by
-   * `(kind, queryHash, clientAddress)`: a re-subscribe reuses the row.
+   * Register a query subscriber. Every caller checks `read` at the query's node first and calls this
+   * only for a caller who has it, so a caller who cannot read the node holds no row. `INSERT OR
+   * REPLACE` keyed by `(kind, queryHash, clientAddress)`: a re-subscribe reuses the row.
    *
    * `isNewSub` says whether this `sub` was ABSENT from the query's subscribers before — a
    * distinct-by-`sub` gain. The roster goes to watchers only on one: `subscribeQuery` is

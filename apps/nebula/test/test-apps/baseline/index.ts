@@ -1597,9 +1597,9 @@ const withClientTestCaptures = <TBase extends new (...args: any[]) => NebulaClie
     }
   }
 
-  /** Capture STANDALONE subscriber-list roster pushes (tasks/nebula-subscriber-lists.md). Delegates to
-   *  base so the roster still lands via the factory listener, then records the latest roster/error +
-   *  counts pushes — the server-integration assertion surface (the initiator path bypasses the store). */
+  /** Capture roster pushes. Delegates to base so the roster still reaches its handle, then records
+   *  the latest roster or error and counts pushes, the surface a test reads when its subscribe came
+   *  from an initiator rather than a handle. */
   @mesh()
   override handleQuerySubscribersUpdate(queryHash: string, result: SubscriberRosterPayload | Error): void {
     super.handleQuerySubscribersUpdate(queryHash, result);

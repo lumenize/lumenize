@@ -87,7 +87,7 @@ Wraps a `NebulaClient` with a Vue-reactive store and a middleware chain. The fac
 | Field | Type | Description |
 | --- | --- | --- |
 | `client` | `NebulaClient` | Lower-level API. Use for explicit subscriptions, reads, transactions, resolver registration. |
-| `store` | `Record<string, any>` | Vue-reactive Proxy. Reads inside a component's `setup()` auto-subscribe to the resources they touch (refcounted, grace-period-aware). Writes under `store.resources.<rt>.<rid>.value.*` flow through the synced-state middleware → optimistic apply + debounced transaction submission. Seeded with `resources`, `lmz` (`connection`, `orgTree`, `profiles`, `querySubscribers`), and empty `ui` / `app` objects. |
+| `store` | `Record<string, any>` | Vue-reactive Proxy. Reads inside a component's `setup()` auto-subscribe to the resources they touch (refcounted, grace-period-aware). Writes under `store.resources.<rt>.<rid>.value.*` flow through the synced-state middleware → optimistic apply + debounced transaction submission. Seeded with `resources`, `lmz` (`connection`, `orgTree`, `profiles`), and empty `ui` / `app` objects. |
 | `ready` | `Promise<void>` | **Resolves** after the first successful connection — the initial token refresh has completed and `client.claims` is populated. Studio's bootstrap top-level-awaits it, so components in Studio-generated apps always render with claims present (see [client.claims](#clientclaims)). **Rejects** with a `LoginRequiredError` (mesh's existing terminal-auth signal, also delivered via the `onLoginRequired` hook — there is no separate `AuthRequiredError`) on *terminal* auth failure (no valid session — e.g. the refresh endpoint returns 401 for a logged-out visitor). By then the factory's default `onLoginRequired` has acted: a top-level page goes to the platform host's login with `return_to` naming it, and a framed page posts to its parent instead. It stays **pending** through *transient* failures (network blips, server restarts), which the client retries with backoff — so a flaky connection shows a loading state, not an error. The distinction matters: without it, a logged-out visitor's `ready` would hang forever and the top-level `await` would leave a blank page. |
 | `use(middleware)` | `(mw: Middleware) => () => void` | Register an additional middleware. Returns a deregistration function. Synced-state middleware is always-on; user-supplied middleware layers on top. |
 | `dispose()` | `() => void` | Same as [`client.dispose()`](#clientdispose): flush pending debounced writes, clear refcount + pending-unsubscribe timers, dispose internal scopes, and disconnect the underlying `MeshClient` WebSocket. |
@@ -228,13 +228,13 @@ Auto-subscribe handles the common case (component unmount → grace period → u
 
 **Tag**: `new-in-v3`
 
-```typescript @skip-check
-subscribeQuery(query: QueryDescriptor): QuerySubscription;
+```typescript @check-example('packages/resources/src/client-resources.ts')
+subscribeQuery: (query: QueryDescriptor): QuerySubscription
 ```
 
 Subscribe to a **live query**: the resources of one type, under one node of the [org tree](./access-control.md), that match a filter, kept current as resources are created, changed and deleted. The handle holds the whole result, each resource's value included, and a change reaches it as a patch of just what changed. It returns at once (the client computes the query's hash itself), so the result arrives asynchronously: `await handle.ready`.
 
-```typescript @skip-check
+```typescript @check-example('packages/resources/src/query-hash.ts')
 interface QueryDescriptor {
   typeName: string;      // the type being matched, e.g. 'Deal'
   nodeId: string;        // the node to read under, and every node beneath it
@@ -279,19 +279,19 @@ Two ways out, and which is right depends on how many resources the type will hol
 
 **Sort, count and total in the page.** The handle holds every result, so the order a list shows, how many it counts and what it adds up to are the page's own:
 
-```js @skip-check
+```typescript @check-example('apps/nebula/test/test-apps/baseline/for-docs.test.ts')
 const deals = client.resources.subscribeQuery({
   typeName: 'Deal', nodeId: DEALS_NODE_ID, filter: { stage: 'open' },
 });
 await deals.ready;
-const amountOf = (id) => store.resources.Deal[id].value.amount ?? 0;
+const amountOf = (id: string) => store.resources.Deal[id].value.amount ?? 0;
 const largestFirst = [...deals.resourceIds].sort((a, b) => amountOf(b) - amountOf(a));
 const pipeline = deals.resourceIds.reduce((sum, id) => sum + amountOf(id), 0);
 ```
 
 The handle is a `using`-compatible `QuerySubscription`:
 
-```typescript @skip-check
+```typescript @check-example('packages/resources/src/client-resources.ts')
 interface QuerySubscription extends Disposable {
   readonly ready: Promise<void>;          // resolves once the whole result has arrived; rejects if the query is refused
   readonly resourceIds: string[];         // every result, in no order; [] if you can't read the node
@@ -304,7 +304,7 @@ interface QuerySubscription extends Disposable {
 
 `deniedNodes` names the query's node when the subscriber can't read it; surface a "request access" affordance (climb the org tree to the nearest person holding `admin` — see [`OrgTreeState`](#orgtreestate)). **Everyone who reads the node gets the same list, and anyone else gets none.** A grant at a node reaches everything beneath it, so the one check at the query's node decides every result. A page whose viewers read different parts of a list queries at the node each viewer reads. A grant removed at or above the node empties the list at once. A grant given reaches it when the page's client sees it in the org tree, which every `createNebulaClient` client watches, and subscribes again. A node added, moved or removed beneath the query's node reaches the list when the page loads again. `[Symbol.dispose]()` is per-handle (refcounted); the server-side `unsubscribeQuery` fires when the last handle releases.
 
-**A page that was away catches up.** A tab whose connection dropped, or that missed a change, names the moment its lists hold when it comes back, and receives only what was written since, in parts of about 2 MB, applied as one step so two lists never disagree. A list reads again from the start only when the app's data was reset since that moment.
+**A page that was away catches up.** A tab whose connection dropped, or that missed a change, names the moment its lists hold when it comes back, and receives what was written since, in parts of about 2 MB, applied as one step so two lists never disagree. A list whose moment the host cannot answer from, as after the app's data was reset, reads again from the start.
 
 To watch **who is subscribed** to a query (its live roster) rather than its data, see [`client.subscribeQuerySubscribers`](#subscribequerysubscribers).
 
@@ -338,7 +338,7 @@ Returns `null` only if the resource was **never created**. A soft-deleted resour
 query: (query: QueryDescriptor): Promise<QueryReadResult>
 ```
 
-```typescript @skip-check
+```typescript @check-example('packages/resources/src/query-hash.ts')
 interface QueryReadResult {
   snapshots: Array<{ resourceId: string; value: any; meta: SnapshotMeta }>;  // every result, by latest write, oldest first; [] if you can't read the node
   deniedNodes?: string[];   // [nodeId] if you can't read the query's node
@@ -771,29 +771,31 @@ It rejects on any workspace but `dev`, so a tenant's data cannot be erased this 
 
 **Tag**: `new-in-v3`
 
-```typescript @skip-check
-subscribeQuerySubscribers(query: QueryDescriptor): SubscriberListSubscription;
+```typescript @check-example('packages/resources/src/nebula-client.ts')
+subscribeQuerySubscribers(query: QueryDescriptor): SubscriberListSubscription
 ```
 
 Subscribe to a query's **roster**: who is subscribed to that query's data right now, one entry a person, without subscribing to the data itself. "Who's here" for a shared view. The handle holds the roster as `subscribers`, kept current as people join and leave, and calls `onChange` on each change, as a live query's handle does.
 
-```typescript @skip-check
+```typescript @check-example('packages/resources/src/client-resources.ts')
 interface SubscriberListSubscription extends Disposable {
-  readonly ready: Promise<void>;                            // resolves on the first roster; rejects if the query is refused
-  readonly subscribers: { sub: string; profileId: string }[];  // everyone subscribed to the query's data
-  onChange(cb: () => void): void;                           // called on every change to subscribers
+  readonly ready: Promise<void>;              // resolves on the first roster; rejects if the query is refused
+  readonly subscribers: SubscriberEntry[];    // { sub, profileId } for everyone subscribed to the query's data
+  onChange(cb: () => void): void;             // called on every change to subscribers
 }
 ```
 
-```typescript @skip-check
+```typescript @check-example('apps/nebula/test/test-apps/baseline/for-docs.test.ts')
+// In a component's <script setup>
+const people = shallowRef<SubscriberEntry[]>([]);   // [{ sub, profileId }, …]
 const here = client.subscribeQuerySubscribers({
-  typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { chat: chatId },
+  typeName: 'Deal', nodeId: DEALS_NODE_ID, filter: { stage: 'open' },
 });
-await here.ready;
-here.subscribers;   // [{ sub, profileId }, …]
+here.onChange(() => { people.value = here.subscribers; });
+onBeforeUnmount(() => here[Symbol.dispose]());
 ```
 
-Resolve each entry's `profileId` to a name and picture by reading [`store.lmz.profiles[profileId]`](#lmzprofiles), for the rows you render. The roster is for display and carries no permission data. Hold the handle for as long as the page shows the roster.
+`subscribers` is a plain array, so a template redraws the roster from a ref that `onChange` sets, as above, and `onChange` fires for the first roster too. Resolve each entry's `profileId` to a name and picture by reading [`store.lmz.profiles[profileId]`](#lmzprofiles), for the rows you render. The roster is for display and carries no permission data. Hold the handle for as long as the page shows the roster.
 
 ## Reserved state paths
 

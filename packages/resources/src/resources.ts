@@ -91,6 +91,15 @@ export interface InstalledOntology {
  */
 export const MAX_LIVE_QUERIES_PER_TYPE = 200;
 
+/**
+ * A catch-up's find for one type: the ids and moments written after a moment, in write order, from
+ * `idx_Snapshots_written` alone. A catch-up runs one per type and merges them by moment, since a
+ * read of several types through `typeName IN` sorts every row since the moment before it returns
+ * its first, and so cannot stop at a page's budget.
+ */
+export const WRITTEN_SINCE = `SELECT resourceId, validFrom FROM Snapshots INDEXED BY idx_Snapshots_written
+  WHERE typeName = ? AND validFrom > ? ORDER BY validFrom`;
+
 /** A query's subtree clause: the row's node is one of the JSON array bound to it, one bound value
  *  however many nodes the subtree holds. */
 const IN_SUBTREE = 'nodeId IN (SELECT value FROM json_each(?))';
@@ -316,7 +325,7 @@ function encodingOf(row: Record<string, SqlStorageValue>): JsonValue {
   return { value: JSON.parse(row.value as string), meta: metaOfRow(row) } as unknown as JsonValue;
 }
 
-/** A message's query entries with each patch dropped to its moment, which tells a tab to read again. */
+/** A message's query entries with each patch dropped to its moment, which tells a tab to catch up. */
 function momentsOnly(pushes: Record<string, QueryPush>): Record<string, QueryPush> {
   return Object.fromEntries(Object.entries(pushes).map(([hash, entry]) =>
     [hash, 'patch' in entry ? { previousMoment: entry.previousMoment } : entry]));
@@ -443,9 +452,9 @@ export class Resources {
     const getCallContext = () => this.#lmz().callContext;
     const getHostName = () => this.#hostName();
     // Fires only AFTER construction — on a real tree mutation — so the registry, assigned below,
-    // exists by then. A tree change sends the tree and nothing else: the server re-runs no query
-    // on a permission change (a loss shows at the next update, and a client watching the tree
-    // re-subscribes what it was denied).
+    // exists by then. A tree change sends the tree, and a grant changed sends each subscriber who no
+    // longer reads its query's node the denial at once. A grant given re-runs nothing: a client
+    // watching the tree subscribes again to what it was denied.
     this.#orgTree = new OrgTree(this.#ctx, getCallContext, (grant) => {
       this.#broadcastTree();
       if (grant) this.#recheckGrant(grant);
@@ -1780,9 +1789,10 @@ export class Resources {
    * - **The first request writes a query's row** where it is absent, under the cap a subscribe
    *   meets, or where the caller's `sub` or dominion verdict differs from the row's. A follow-up
    *   writes none.
-   * - **The page reads what was written after the earliest moment named,** of the types named,
-   *   through `idx_Snapshots_written`, and ends at the end of the first moment past about
-   *   {@link QUERY_PAGE_BYTES} of what it read. Each query's patch comes from each resource written
+   * - **The page reads what was written after the earliest moment named,** one read of
+   *   `idx_Snapshots_written` per type named ({@link WRITTEN_SINCE}), merged by moment, and ends at
+   *   the end of the first moment past about {@link QUERY_PAGE_BYTES} of what it read, each
+   *   version's size read by its key. Each query's patch comes from each resource written
    *   in between, read by key at the query's moment and at the page's, and tested against its
    *   filter and its node through today's tree.
    */
@@ -1843,26 +1853,34 @@ export class Resources {
     const written = new Map<string, Array<{ resourceId: string; validFrom: string }>>();
     const earliest = behind.reduce<string | undefined>((least, q) => (least === undefined || q.moment < least ? q.moment : least), undefined);
     if (latest !== undefined && earliest !== undefined && earliest < latest) {
-      const scan = this.#ctx.storage.sql.exec<{ resourceId: string; typeName: string; validFrom: string; size: number }>(
-        `SELECT resourceId, typeName, validFrom, length(value) AS size
-           FROM Snapshots INDEXED BY idx_Snapshots_written
-          WHERE typeName IN (SELECT value FROM json_each(?)) AND validFrom > ?
-          ORDER BY validFrom`,
-        JSON.stringify([...new Set(behind.map((q) => q.query.typeName))]), earliest,
-      );
+      // One read of the index per type, each already in write order, merged here by moment: the
+      // page stops at its budget having opened no row past it, and sorts nothing.
+      const streams = [...new Set(behind.map((q) => q.query.typeName))].map((typeName) => {
+        const rows = this.#ctx.storage.sql.exec<{ resourceId: string; validFrom: string }>(WRITTEN_SINCE, typeName, earliest)[Symbol.iterator]();
+        return { typeName, rows, head: rows.next() };
+      });
       let bytes = 0;
       let current: string | undefined;
-      for (const row of scan) {
+      for (;;) {
+        let next: (typeof streams)[number] | undefined;
+        for (const stream of streams) {
+          if (!stream.head.done && (!next || stream.head.value.validFrom < next.head.value!.validFrom)) next = stream;
+        }
+        if (!next) break;
+        const row = next.head.value!;
         if (current !== undefined && row.validFrom !== current && bytes > QUERY_PAGE_BYTES) {
           moment = current;
           hasMore = true;
           break;
         }
         current = row.validFrom;
-        bytes += row.size;
-        const list = written.get(row.typeName) ?? [];
+        bytes += this.#ctx.storage.sql.exec<{ size: number }>(
+          'SELECT length(value) AS size FROM Snapshots WHERE resourceId = ? AND validFrom = ?', row.resourceId, row.validFrom,
+        ).one().size;
+        const list = written.get(next.typeName) ?? [];
         list.push({ resourceId: row.resourceId, validFrom: row.validFrom });
-        written.set(row.typeName, list);
+        written.set(next.typeName, list);
+        next.head = next.rows.next();
       }
     }
 
@@ -1940,8 +1958,8 @@ export class Resources {
    * After a commit, send each tab one message: an entry for each of its live queries the commit
    * touched, and each resource it subscribes to alone that was written, the writer's own tab
    * excepted, since it holds what it wrote. Every touched query's moment is written before any
-   * patch is built, so a patch that throws leaves its query's tabs told to read it again, and
-   * every other tab patched.
+   * patch is built, so a patch that throws leaves its query's tabs told to catch it up, and every
+   * other tab patched.
    */
   #fanOut(mutations: Map<string, Snapshot>, originatorAddress: string): void {
     const moment = mutations.values().next().value?.meta.validFrom;
@@ -1971,7 +1989,7 @@ export class Resources {
       try {
         if (changes) patch = this.patchOf(changes);
       } catch (error) {
-        debug('nebula.Resources.query').warn('a patch could not be built, so its subscribers read the query again', {
+        debug('nebula.Resources.query').warn('a patch could not be built, so its subscribers catch the query up', {
           instanceName: this.#lmz().instanceName, queryHash, moment, error,
         });
       }
@@ -1985,8 +2003,8 @@ export class Resources {
 
   /**
    * The live queries a commit touched, each with its rows and its changes, or `null` changes for a
-   * query the installed version no longer compiles, whose subscribers read it again and are told
-   * the refusal. A query can hold a resource only at a node at or above where one of its rows
+   * query the installed version no longer compiles, whose subscribers are told to catch it up and
+   * are answered the refusal. A query can hold a resource only at a node at or above where one of its rows
    * sits, the row the commit wrote or the one it replaced, which a move puts at two nodes, so only
    * the queries there are read.
    */

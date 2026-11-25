@@ -31,8 +31,9 @@ export async function checkedTurnCallsOf(
   const findings = (first?.result as { typeCheck?: { findings?: unknown[] } } | undefined)?.typeCheck?.findings ?? [];
   const shape = findings.map((f) => JSON.stringify(f)).filter((f) => /'(nodeId|setRenderWindow|more)'/.test(f));
   assert.deepEqual(shape, [], `the turn's first build named a query's shape: ${shape.join('; ').slice(0, 600)}`);
+  // `JSON.stringify` escapes a double quote, so the quote may follow a backslash.
   const constant = calls.some((c) => (c.name === 'write_file' || c.name === 'edit_file')
-    && /\b[A-Z][A-Z0-9_]*_NODE_ID\s*=\s*['"`]/.test(JSON.stringify(c.args)));
+    && /\b[A-Z][A-Z0-9_]*_NODE_ID\s*=\s*\\?['"`]/.test(JSON.stringify(c.args)));
   console.error(`  [observation] the turn wrote a node's id as a constant: ${constant}`);
   return calls;
 }

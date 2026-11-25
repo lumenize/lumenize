@@ -88,21 +88,31 @@ const big = (bytes: number) => 'x'.repeat(bytes);
 /** The messages `client` was sent after `from` of them. */
 const after = (client: NebulaClientTest, from: number): PushMessage[] => client.pushes.slice(from);
 
-/** Hold the second call `client` makes after this is armed, a read's second page, until `gate` resolves. */
-function holdSecondPage(client: NebulaClientTest): { release: () => void; reached: Promise<void> } {
-  let release!: () => void;
-  const gate = new Promise<void>((r) => { release = r; });
-  let reach!: () => void;
-  const reached = new Promise<void>((r) => { reach = r; });
+type HeldCall = { release: () => void; reached: Promise<void> };
+
+/** Hold each call `client` makes after this is armed whose place among them `which` names, until
+ *  that call's `release`: after a subscribe, call 2 is a read's second page. */
+function holdCalls(client: NebulaClientTest, ...which: number[]): (n: number) => HeldCall {
+  const held = new Map<number, HeldCall & { gate: Promise<void>; reach: () => void }>();
+  for (const n of which) {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => { release = r; });
+    let reach!: () => void;
+    const reached = new Promise<void>((r) => { reach = r; });
+    held.set(n, { release, gate, reach, reached });
+  }
   const original = client.lmz.callAsync.bind(client.lmz);
   let calls = 0;
   vi.spyOn(client.lmz, 'callAsync').mockImplementation((async (...args: Parameters<typeof original>) => {
-    calls++;
-    if (calls === 2) { reach(); await gate; }
+    const call = held.get(++calls);
+    if (call) { call.reach(); await call.gate; }
     return original(...args);
   }) as typeof original);
-  return { release, reached };
+  return (n) => held.get(n)!;
 }
+
+/** Hold the second call `client` makes after this is armed, a read's second page. */
+const holdSecondPage = (client: NebulaClientTest): HeldCall => holdCalls(client, 2)(2);
 
 /** Each row a client's address holds on the Star, by kind. */
 async function rowsOf(name: string, clientAddress: string, kind: string): Promise<number> {
@@ -252,8 +262,9 @@ describe('a grant or a path changes who is sent a query', () => {
 });
 
 describe('a tab in step stays in step', () => {
-  // MUTATION: name the host's previous moment as `previousMoment`, or drop the subscription row's
-  // moment from it, and a push looks lost, so the tab reads again.
+  // MUTATION: name the host's previous moment as `previousMoment`, and a push looks lost, so the tab
+  // catches up. Dropping the subscription row's moment from it changes nothing here, since a fresh
+  // row's moment is the moment its tab then holds.
   it('through commits to the query, to another type and outside its node, and a second subscriber joining, it reads nothing again', async () => {
     const s = await star();
     const tab = await adminTab(s.star);
@@ -382,9 +393,47 @@ describe('a first read', () => {
     return at;
   }
 
+  // A list of open deals, in step, and a list of won deals that joins while a third list still
+  // reads. The commit that won the deal reached the tab during that read, so it is held.
+  // MUTATION: join a read when its last page lands, whatever else is reading, and the won list
+  // holds the deal while the open list, its message held, holds it too, and `ready` resolves first.
+  it('two reads under way join together, with every message held while they ran, and `ready` waits for both', async () => {
+    const s = await star();
+    const tab = await adminTab(s.star);
+    const r = uuid();
+    const created = await write(s.admin, { [r]: child(s.parent, s.team, 'open') });
+    const open: QueryDescriptor = { typeName: 'Child', nodeId: s.team, filter: { parent: s.parent, label: 'open' } };
+    const won: QueryDescriptor = { typeName: 'Child', nodeId: s.team, filter: { parent: s.parent, label: 'won' } };
+    using listOpen = tab.resources.subscribeQuery(open); await listOpen.ready;
+    expect(listOpen.resourceIds).toEqual([r]);
+
+    const held = holdCalls(tab, 1)(1);
+    using reading = tab.resources.subscribeQuery(s.at(ROOT_NODE_ID));
+    await held.reached;
+    const seen = tab.pushes.length;
+    await write(s.admin, { [r]: { op: 'put', ifValidFromMatches: created, value: { parent: s.parent, label: 'won' } } });
+    await vi.waitFor(() => expect(tab.pushes.length).toBeGreaterThan(seen));
+    using listWon = tab.resources.subscribeQuery(won);
+    let bothHold = 0;
+    const check = () => { if (listOpen.resourceIds.includes(r) && listWon.resourceIds.includes(r)) bothHold++; };
+    listOpen.onChange(check);
+    listWon.onChange(check);
+    let wonReady = false;
+    void listWon.ready.then(() => { wonReady = true; });
+    // Waits as long as the defect takes to show: the won list holding the deal while the third reads.
+    await vi.waitFor(() => expect(listWon.resourceIds).toContain(r), { timeout: 1500 }).catch(() => {});
+    expect([wonReady, bothHold]).toEqual([false, 0]);
+
+    held.release();
+    await Promise.all([listWon.ready, reading.ready]);
+    expect([listOpen.resourceIds, listWon.resourceIds, bothHold]).toEqual([[], [r], 0]);
+    tab[Symbol.dispose](); s.admin[Symbol.dispose]();
+  });
+
   // MUTATION: discard the messages a read held before `ready`, and the change between the pages
-  // is lost; join the pages over an entry already at a later version, and it goes back; catch up
-  // after the read, and the count is one.
+  // is lost; catch up after the read, and the count is one. Joining the pages over an entry
+  // already at a later version changes nothing here, since nothing holds a later version as the
+  // read joins.
   it('with writes between its pages, ends equal to a fresh read, an entry already at a later version kept, and sends no catch-up', async () => {
     const s = await star();
     const at = await threeLarge(s);
@@ -567,9 +616,9 @@ describe('what a commit writes and what a subscribe answers', () => {
     const [one, two] = [await adminTab(s.star), await adminTab(s.star)];
     using q1 = one.resources.subscribeQuery(s.at(s.team)); await q1.ready;
     using q1again = two.resources.subscribeQuery(s.at(s.team)); await q1again.ready;
+    // One row more than a create at a quiet node, the query's moment, which with the written index
+    // is two more than a commit wrote before this task.
     expect(await rowsWritten(s.star, () => createAt(s.team))).toBe(baseCreate + 1);
-    // Two rows more than a commit wrote before this task: the query's moment and the written index.
-    expect(baseCreate + 1).toBe(unindexedCreate + 2);
     expect(await rowsWritten(s.star, () => update(seedTeam.id, seedTeam.at))).toBe(baseUpdate + 1);
 
     using q2 = one.resources.subscribeQuery({ typeName: 'Child', nodeId: s.team, filter: { parent: s.parent, label: 'c' } }); await q2.ready;
@@ -718,6 +767,33 @@ describe('a tab that missed writes catches up from the moment it holds', () => {
     tab[Symbol.dispose](); s.admin[Symbol.dispose]();
   });
 
+  // MUTATION: read one type's writes before the next's rather than merge them by moment, and the
+  // first page ends at the Parent's moment, short of the budget.
+  it('past 2 MB across two types, a page ends at the first moment past the budget in write order across both', async () => {
+    const s = await star();
+    const tab = await adminTab(s.star);
+    const children = s.at(s.team);
+    const parents: QueryDescriptor = { typeName: 'Parent', nodeId: ROOT_NODE_ID, filter: {}, allowScan: true };
+    using a = tab.resources.subscribeQuery(children); await a.ready;
+    using b = tab.resources.subscribeQuery(parents); await b.ready;
+    tab.dropPushes = 4;
+    const [c1, p2, c3, p4] = [uuid(), uuid(), uuid(), uuid()];
+    const parent = (name: string) => ({ op: 'create' as const, typeName: 'Parent', nodeId: ROOT_NODE_ID, value: { name } });
+    await write(s.admin, { [c1]: child(s.parent, s.team, `1:${big(900_000)}`) });
+    await write(s.admin, { [p2]: parent(`2:${big(900_000)}`) });
+    const third = await write(s.admin, { [c3]: child(s.parent, s.team, `3:${big(900_000)}`) });
+    await write(s.admin, { [p4]: parent(`4:${big(900_000)}`) });
+    await vi.waitFor(() => expect(tab.dropPushes).toBe(0));
+    tab._restoreSubscriptionsForTest();
+    await vi.waitFor(() => expect(b.resourceIds).toContain(p4));
+    const [first] = answered(children);
+    expect([first!.moment, first!.hasMore]).toEqual([third, true]);
+    expect([[...(first!.queries[canonicalQueryHash(children)] as string[])].sort(), first!.queries[canonicalQueryHash(parents)]])
+      .toEqual([[c1, c3].sort(), [p2]]);
+    expect(a.resourceIds.sort()).toEqual([c1, c3].sort());
+    tab[Symbol.dispose](); s.admin[Symbol.dispose]();
+  });
+
   // MUTATION: take writes landing between a catch-up's pages as written before it, and the tab ends
   // short of the fresh read.
   it('with commits between its pages and after its last, ends equal to a fresh read with no first read', async () => {
@@ -855,7 +931,8 @@ describe('a tab that missed writes catches up from the moment it holds', () => {
     tab[Symbol.dispose](); s.admin[Symbol.dispose]();
   }, 30_000);
 
-  // MUTATION: apply every patch whatever `previousValidFrom` says, and the removed key stays.
+  // The server copy is at each patch's base here, so nothing is read whole; the test after this is
+  // the one where a patch's base is not the copy the tab holds.
   it('a tab\'s own write and another\'s after it, both missed, are caught up to the host\'s snapshot from the server copy', async () => {
     const s = await star();
     const tab = await adminTab(s.star);
@@ -879,6 +956,125 @@ describe('a tab that missed writes catches up from the moment it holds', () => {
     tab[Symbol.dispose](); s.admin[Symbol.dispose]();
   });
 
+  /**
+   * Two lists holding X: `inTeam` at the team, and `all` at the root, which misses a write only it
+   * holds. The next write gives X a key, and `inTeam` applies it while `all` starts a catch-up from
+   * its moment before; `afterwards` runs once that catch-up's request is held, and the request is
+   * answered after it.
+   */
+  async function sharedAndBehind(
+    afterwards: (s: Awaited<ReturnType<typeof star>>, tab: NebulaClientTest, calls: (n: number) => HeldCall) => Promise<void>,
+    also: number[] = [],
+  ) {
+    const s = await star();
+    const tab = await adminTab(s.star);
+    const x = uuid();
+    const created = await write(s.admin, { [x]: child(s.parent, s.team, 'x') });
+    const inTeam = tab.resources.subscribeQuery(s.at(s.team)); await inTeam.ready;
+    const all = tab.resources.subscribeQuery(s.at(ROOT_NODE_ID)); await all.ready;
+    tab.dropPushes = 1;
+    await write(s.admin, { [uuid()]: child(s.parent, ROOT_NODE_ID, 'root only') });
+    await vi.waitFor(() => expect(tab.dropPushes).toBe(0));
+    const calls = holdCalls(tab, 1, ...also);
+    const keyed = await write(s.admin, { [x]: { op: 'put', ifValidFromMatches: created, value: { parent: s.parent, label: 'x', at: new Date('2026-11-25T00:00:00.000Z') } } });
+    await calls(1).reached;
+    await vi.waitFor(() => expect('at' in (tab._heldForTest(x)!.value as object)).toBe(true));
+    await write(s.admin, { [x]: { op: 'put', ifValidFromMatches: keyed, value: { parent: s.parent, label: 'x' } } });
+    await afterwards(s, tab, calls);
+    calls(1).release();
+    return {
+      s, tab, x, all, inTeam, calls,
+      [Symbol.dispose]() { all[Symbol.dispose](); inTeam[Symbol.dispose](); tab[Symbol.dispose](); s.admin[Symbol.dispose](); },
+    };
+  }
+
+  // MUTATION: apply every patch whatever `previousValidFrom` says, and `all`'s patch, cut from X
+  // before its key, leaves the key on the copy `inTeam` moved on.
+  it('a patch cut from a version the tab no longer holds is read whole, so a key removed since does not stay', async () => {
+    const reads = entries.filter((e) => e.message === 'read whole').length;
+    using run = await sharedAndBehind(async () => {});
+    const host = await run.s.admin.resources.read('Child', run.x);
+    await vi.waitFor(() => expect(run.tab._heldForTest(run.x)).toEqual(host));
+    expect('at' in (run.tab._heldForTest(run.x)!.value as object)).toBe(false);
+    expect(entries.filter((e) => e.message === 'read whole').length).toBe(reads + 1);
+  });
+
+  // Z is created at the root before run 1's page and deleted before run 2's, so only run 1's page
+  // names it, and a list that applied run 1's page and then run 2's, asked from before it, keeps Z.
+  // Run 1's page reads X whole. A restore replaces run 1 either while its request waits or while
+  // that read is held.
+  // MUTATION: apply a page answered after its run was replaced, and the first case keeps Z; build
+  // run 2's requests at once rather than after the step under way, and the second does.
+  it.each(['while its request waits', 'while its page is worked out'])('a catch-up replaced %s, and the run that replaces it, end where the host is', async (when) => {
+    const z = uuid();
+    const deleteZ = async (s: Awaited<ReturnType<typeof star>>) =>
+      write(s.admin, { [z]: { op: 'delete', ifValidFromMatches: (await s.admin.resources.read('Child', z))!.meta.validFrom } });
+    using run = await sharedAndBehind(async (s, tab, calls) => {
+      await write(s.admin, { [z]: child(s.parent, ROOT_NODE_ID, 'z') });
+      if (when !== 'while its request waits') return;
+      tab._restoreSubscriptionsForTest();
+      await calls(2).reached;   // run 2's request, asked from before Z
+      // Run 1's page is answered while Z exists, after run 2 has asked.
+      const pages = answered(s.at(ROOT_NODE_ID)).length;
+      calls(1).release();
+      await vi.waitFor(() => expect(answered(s.at(ROOT_NODE_ID))).toHaveLength(pages + 1));
+      await deleteZ(s);
+    }, [2, 3]);
+    if (when === 'while its page is worked out') {
+      await run.calls(2).reached;   // run 1's whole read of X
+      run.tab._restoreSubscriptionsForTest();
+      await deleteZ(run.s);
+    }
+    run.calls(2).release();
+    run.calls(3).release();
+    const fresh = await run.tab.resources.query(run.s.at(ROOT_NODE_ID));
+    await vi.waitFor(() => expect([...run.all.resourceIds].sort()).toEqual(fresh.snapshots.map((x) => x.resourceId).sort()));
+    expect(run.all.resourceIds).not.toContain(z);
+  });
+
+  // A catch-up's request lost as the socket closed, and a first read's: the reconnect is not
+  // reported as a loss, so only the client knows to ask again.
+  // MUTATION: do not restart a catch-up asking on a reconnect, or let a replaced run or read keep its
+  // hold, and the lists apply nothing again.
+  it('a reconnect sends again a catch-up and a first read whose answers never came, and the lists move on', async () => {
+    const s = await star();
+    const tab = await adminTab(s.star);
+    using list = tab.resources.subscribeQuery(s.at(s.team)); await list.ready;
+    tab.dropPushes = 1;
+    await write(s.admin, { [uuid()]: child(s.parent, s.team, 'missed') });
+    await vi.waitFor(() => expect(tab.dropPushes).toBe(0));
+    const lost = holdCalls(tab, 1, 2);
+    await write(s.admin, { [uuid()]: child(s.parent, s.team, 'next') });
+    await lost(1).reached;   // the catch-up, never answered
+    using reading = tab.resources.subscribeQuery(s.at(ROOT_NODE_ID));
+    await lost(2).reached;   // the first read, never answered
+    const told = vi.spyOn(tab, 'onSubscriptionRequired');
+    tab.disconnect();
+    await vi.waitFor(() => expect(tab.connectionState).toBe('disconnected'));
+    tab.connect();
+    await vi.waitFor(() => expect(list.resourceIds).toHaveLength(2));
+    await reading.ready;
+    expect(told).not.toHaveBeenCalled();
+    lost(1).release(); lost(2).release();
+    tab[Symbol.dispose](); s.admin[Symbol.dispose]();
+  });
+
+  // MUTATION: keep the hold of a read whose list was let go, and the other list applies nothing
+  // until that read's answer, which here never comes.
+  it('a list let go of mid-read holds back no message for another', async () => {
+    const s = await star();
+    const tab = await adminTab(s.star);
+    using list = tab.resources.subscribeQuery(s.at(s.team)); await list.ready;
+    const lost = holdCalls(tab, 1);
+    const gone = tab.resources.subscribeQuery(s.at(ROOT_NODE_ID));
+    await lost(1).reached;
+    gone[Symbol.dispose]();
+    await write(s.admin, { [uuid()]: child(s.parent, s.team, 'after') });
+    await vi.waitFor(() => expect(list.resourceIds).toHaveLength(1));
+    lost(1).release();
+    tab[Symbol.dispose](); s.admin[Symbol.dispose]();
+  });
+
   it('the non-JSON resource is caught up and deep-equals the host\'s snapshot, the alias kept', async () => {
     const s = await star();
     const tab = await adminTab(s.star);
@@ -898,18 +1094,6 @@ describe('a tab that missed writes catches up from the moment it holds', () => {
     expect(tab._heldForTest(id)).toEqual(host);
     expect(tab._heldForTest(id)!.value.same).toBe(tab._heldForTest(id)!.value.tags);
     tab[Symbol.dispose](); s.admin[Symbol.dispose]();
-  });
-
-  // The plane's own SQL, as `doCatchUp` runs it.
-  it('the find of what was written since names `idx_Snapshots_written`', async () => {
-    const s = await star();
-    const plan = await (runInDurableObject as any)((env as any).STAR.getByName(s.star), (_i: unknown, c: DurableObjectState) =>
-      c.storage.sql.exec(`EXPLAIN QUERY PLAN SELECT resourceId, typeName, validFrom, length(value) AS size
-           FROM Snapshots INDEXED BY idx_Snapshots_written
-          WHERE typeName IN (SELECT value FROM json_each(?)) AND validFrom > ?
-          ORDER BY validFrom`, '["Child"]', '').toArray().map((row) => String(row.detail)).join('\n')) as string;
-    expect(plan).toContain('idx_Snapshots_written');
-    s.admin[Symbol.dispose]();
   });
 });
 
@@ -1034,6 +1218,26 @@ describe('a cause every tab shares spreads the work it sets off', () => {
 
 // An edge change sends nothing today: the temporal org tree makes it a write with a moment.
 describe('an edge change', () => {
+  // A co-owner's list: the node sits under `team` and under `mine`, and the query reads at `mine`.
+  // MUTATION: walk only a node's first parent in `nodesAtOrAbove`, and the write beneath `shared`
+  // never reaches the query at its second parent.
+  it('a write beneath a node with two parents is pushed to a live query at the second', async () => {
+    const s = await star();
+    const [mine, shared] = [uuid(), uuid()];
+    await s.admin.orgTree.createNode(mine, ROOT_NODE_ID, 'mine', 'Mine');
+    await s.admin.orgTree.createNode(shared, s.team, 'shared', 'Shared');
+    await s.admin.orgTree.addEdge(mine, shared);
+    const tab = await adminTab(s.star);
+    using list = tab.resources.subscribeQuery(s.at(mine));
+    await list.ready;
+    expect(list.resourceIds).toEqual([]);
+    const seen = tab.pushes.length;
+    const id = uuid();
+    await write(s.admin, { [id]: child(s.parent, shared) });
+    await vi.waitFor(() => expect(list.resourceIds).toEqual([id]));
+    expect(after(tab, seen)).toHaveLength(1);
+  });
+
   it.skip('patches the result when a second parent is added beneath a live query\'s node — needs the temporal org tree', async () => {
     const s = await star();
     const elsewhere = uuid();

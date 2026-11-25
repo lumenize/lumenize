@@ -55,7 +55,7 @@ import { bootStudioVite, launchChromium, instrumentedPage, captureArtifacts } fr
 export const needsContainer = false;
 export const bootVars = {
   AUTH_ACCESS_TOKEN_TTL: String(RECOMMENDED_MIN_TTL_SECONDS),
-  DEBUG: 'nebula.Resources.subscribers,nebula.Resources.reap,nebula.Resources.catchUp,nebula-auth.Profile.reap',
+  DEBUG: 'nebula.Resources.subscribers,nebula.Resources.reap,nebula.Resources.catchUp,nebula.Resources.push,nebula-auth.Profile.reap',
 };
 
 /** A tab that counts the resource pushes it receives and keeps the last one. */
@@ -448,11 +448,22 @@ export async function run(stack: DevStack): Promise<void> {
         const studio = String(clientIdIn(reap.data));
         await waitForDebugLines(stack, (all) => all.some((l) => l.message === 'catch-up answered' && clientIdIn(l.data) === studio),
           'the woken page\'s catch-up').catch(() => {});
+        // Visible text only: a hidden transcript can quote the message.
+        const frozenShown = await page.getByText(first).filter({ visible: true }).first()
+          .waitFor({ state: 'visible', timeout: 20_000 }).then(() => true, () => false);
+        // The barrier for the absent read: a push to the woken page of a write made once its thread
+        // shows. A read from the start is answered before the thread can show, so its `subscribe` line
+        // is logged before this push's.
+        const pushesToStudio = (all: ReturnType<typeof debugLines>) => all.filter((l) => l.message === 'push sent'
+          && ((l.data.to as string[] | undefined) ?? []).some((to) => to.split('/').pop() === studio)).length;
+        const pushesBefore = pushesToStudio(debugLines(stack.logs()));
+        await writer.client.postUserMessage(`barrier-${Date.now()}`);
+        await waitForDebugLines(stack, (all) => pushesToStudio(all) > pushesBefore,
+          'a push to the woken page of a write made once its thread showed').catch(() => {});
+        await settleForAbsence();
         const since = debugLines(stack.logs()).filter((l) => clientIdIn(l.data) === studio && loggedAfter(l, reap));
         const caughtUp = since.some((l) => l.message === 'catch-up answered');
         const readAgain = since.filter((l) => l.message === 'subscribe' && l.data.event === 'subscribe').length;
-        // Visible text only: a hidden transcript can quote the message.
-        const frozenShown = (await page.getByText(first).filter({ visible: true }).count()) > 0;
         limb('limb 1b — the woken Studio caught its thread up', caughtUp && readAgain === 0 && frozenShown,
           `catch-up ${caughtUp ? 'answered' : 'NEVER answered'}; reads from the start after the wake ${readAgain}; `
             + `the message posted while frozen ${frozenShown ? 'shows' : 'is MISSING'}`);

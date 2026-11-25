@@ -435,8 +435,11 @@ export async function run(stack: DevStack): Promise<void> {
     // because a turn may end on a build held back for its type findings, which lands nothing:
     // then its reply must say so, and the build is previewed by hand before `.dev` is read.
     const owner = { accessToken: provisioned.accessToken, sub: provisioned.sub };
-    const turn = await latestAgentTurn(stack, galaxy, owner)
-      .catch((e: unknown) => ({ manifest: `manifest unavailable: ${e instanceof Error ? e.message : String(e)}`, reply: '', heldBack: false }));
+    // A manifest that cannot be read is printed, but a check of the turn's first build fails the run.
+    const turn = await latestAgentTurn(stack, galaxy, owner).catch((e: unknown) => {
+      if (e instanceof assert.AssertionError) throw e;
+      return { manifest: `manifest unavailable: ${e instanceof Error ? e.message : String(e)}`, reply: '', heldBack: false };
+    });
     const manifest = turn.manifest;
     console.error(`  · the build turn's reply: ${manifest}`);
     if (turn.heldBack) {

@@ -264,8 +264,8 @@ describe('a query reads under the node it names', { timeout: 120000 }, () => {
   const tested = (queryHash: string, touched: boolean) => entries.filter((e) =>
     e.namespace === 'nebula.Resources.query' && e.message === 'query tested' && e.data?.queryHash === queryHash && e.data?.touched === touched).length;
 
-  // MUTATION: drop the subtree clause from `#evaluateQuery`, and the query at `a` holds the Deal at
-  // `b`. Add no edge, and the query at `shared` misses the list's Deal.
+  // MUTATION: drop the subtree clause, `IN_SUBTREE`, from the read, and the query at `a` holds the
+  // Deal at `b`. Add no edge, and the query at `shared` misses the list's Deal.
   it('answers what sits at its node or beneath it, along every parent a node has', async () => {
     const universe = uniqueScope();
     using client = await pageClient(await loginAt(universe));
@@ -358,10 +358,12 @@ describe('a query reads under the node it names', { timeout: 120000 }, () => {
   });
 
   // MUTATION: leave the node out of `canonicalQueryHash`, and the two nodes share one live query.
+  // A second tab of the admin's, since a member who cannot read the root holds no row.
   it('is one live query per type, node and filter', async () => {
     const universe = uniqueScope();
-    using client = await pageClient(await loginAt(universe));
-    using two = await pageClient(await loginAt(universe), 'tab2');
+    const login = await loginAt(universe);
+    using client = await pageClient(login);
+    using two = await pageClient(login, 'tab2');
     const a = await nodeUnder(client, ROOT_NODE_ID, 'a');
     const atRoot = { typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { stage: 'open' } };
     using one = client.resources.subscribeQuery(atRoot);
@@ -369,11 +371,15 @@ describe('a query reads under the node it names', { timeout: 120000 }, () => {
     using atA = client.resources.subscribeQuery({ ...atRoot, nodeId: a });
     await Promise.all([one.ready, again.ready, atA.ready]);
     expect(await liveQueryHashes(universe)).toEqual([canonicalQueryHash(atRoot), canonicalQueryHash({ ...atRoot, nodeId: a })].sort());
+    const topics: string[] = await (runInDurableObject as any)(env.STAR.getByName(universe), (_i: unknown, ctx: DurableObjectState) =>
+      ctx.storage.sql.exec(`SELECT topic FROM Subscriptions WHERE kind = 'query'`).toArray().map((r) => r.topic as string));
+    expect(topics.filter((topic) => topic === canonicalQueryHash(atRoot))).toHaveLength(2);
   });
 
-  // MUTATION: skip the check at the node in `#broadcastQueries`, and the member whose grant went is
-  // still sent the Deal.
-  it('tells a subscriber whose grant went that it cannot read the node, at the next write beneath it', async () => {
+  // The recheck at the revoke and the check made when the next commit is pushed each end this
+  // denied, so only skipping both reddens it. The second alone is the edge-cut test's, in
+  // `query-holds-its-result.test.ts`, since cutting an edge rechecks nothing.
+  it('tells a subscriber whose grant went that it cannot read the node, and sends it nothing after', async () => {
     const universe = uniqueScope();
     using admin = await pageClient(await loginAt(universe));
     const member = await loginAt(universe);

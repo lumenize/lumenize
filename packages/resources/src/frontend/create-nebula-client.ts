@@ -47,13 +47,13 @@ import { deepEquals } from './deep-equals';
 import type { Middleware, NebulaStore, StoreClient, WriteContext } from './types';
 import { NebulaClient } from '../nebula-client';
 import { deploymentOriginOfPage, platformOriginOf } from '@lumenize/mesh/client';
-import type { NebulaStoreAdapter, ResourceSubscription, SubscriberListSubscription, OntologyStaleInfo, BuildStaleInfo, NebulaClientConfig } from '../nebula-client';
+import type { NebulaStoreAdapter, ResourceSubscription, OntologyStaleInfo, BuildStaleInfo, NebulaClientConfig } from '../nebula-client';
 import { decideReloadRequest } from './reload-request';
 import { guardFor, readReloadGuard, writeReloadGuard } from '../reload-guard';
 
-/** The common shape the factory holds + disposes: a `ResourceSubscription`/profile handle (error-surface
- *  via `.snapshot`) OR a subscriber-list roster handle (via `.ready`). Both are `Disposable`. */
-type HeldHandle = Disposable & { readonly snapshot?: Promise<unknown>; readonly ready?: Promise<void> };
+/** What the factory holds and disposes for a read: a resource's or a profile's subscription, whose
+ *  `.snapshot` rejects when the subscribe fails. */
+type HeldHandle = Disposable & { readonly snapshot: Promise<unknown> };
 import type { Snapshot } from '../snapshots';
 
 const log = debug('lumenize.nebula-frontend');
@@ -169,9 +169,8 @@ export function createNebulaStore(
   const pendingUnsubscribes = new Map<string, ReturnType<typeof setTimeout>>();
   // One held subscription handle per component-bound key. The factory's component-scope refcount collapses
   // N reads to this single handle; disposing it (after grace) releases the factory's contribution to the
-  // client's per-handle refcount (explicit `using` handles contribute independently). A HELD-HANDLE common
-  // shape covers resource/profile handles (error-surface via `.snapshot`) AND subscriber-list roster
-  // handles (via `.ready`) — the dispatcher holds them uniformly. tasks/nebula-subscriber-lists.md.
+  // client's per-handle refcount (explicit `using` handles contribute independently). A read of an
+  // entry a live query holds holds no handle, since the query keeps the entry current.
   const componentHandles = new Map<string, HeldHandle>();
 
   function resourceKey(rt: string, rid: string): string {
@@ -231,9 +230,15 @@ export function createNebulaStore(
     if (held) {
       componentHandles.get(key)?.[Symbol.dispose]();
       componentHandles.delete(key);
-    } else if ((refcount.get(key) ?? 0) > 0 && !componentHandles.has(key)) {
-      holdHandle(key, client.resources.subscribe(rt, rid));
+      return;
     }
+    // Decided a microtask later: a list that unmounts disposes its query in `onBeforeUnmount`, and Vue
+    // stops the component's scope, which releases its reads of every row, only after that hook returns.
+    queueMicrotask(() => {
+      if ((refcount.get(key) ?? 0) > 0 && !componentHandles.has(key) && !client.isHeldByQuery(rid)) {
+        holdHandle(key, client.resources.subscribe(rt, rid));
+      }
+    });
   });
 
   function trackProfileRead(profileId: string): void {
@@ -243,30 +248,33 @@ export function createNebulaStore(
   function incrementRefcount(key: string, subscribe: () => HeldHandle | null): void {
     const pending = pendingUnsubscribes.get(key);
     if (pending) {
-      // Grace-cancel: a new binding showed up before unsubscribe fired. The
-      // server-side subscription is still live — refcount-bump only, no
-      // re-subscribe RTT.
+      // Grace-cancel: a new binding showed up before unsubscribe fired, so a subscription still held
+      // stays, with no re-subscribe RTT. One is opened only where none is held: the entry was a
+      // query's when it was first read, and the query let go of it while nothing read it.
       clearTimeout(pending);
       pendingUnsubscribes.delete(key);
       refcount.set(key, (refcount.get(key) ?? 0) + 1);
+      if (!componentHandles.has(key)) {
+        const handle = subscribe();
+        if (handle) holdHandle(key, handle);
+      }
       return;
     }
     const prev = refcount.get(key) ?? 0;
     refcount.set(key, prev + 1);
     if (prev === 0) {
       // 0 → 1: issue subscribe and HOLD the handle. Fanout writes arrive via the engine's `applyFanout` /
-      // the profile / roster listeners (the bound adapter). A subscriber who cannot read the resource
-      // is not a failure: its entry carries `deniedNodes` (the adapter's `applyDenied`). A failed
-      // subscribe (bad rid / wrong type / rejected query) leaves the path `undefined`; surface it to
-      // the developer via the handle's error-surface (`.snapshot` for resource/profile, `.ready` for
-      // a roster) instead of swallowing silently.
+      // the profile listener (the bound adapter). A subscriber who cannot read the resource is not a
+      // failure: its entry carries `deniedNodes` (the adapter's `applyDenied`). A failed subscribe
+      // (bad rid / wrong type) leaves the path `undefined`; surface it to the developer through the
+      // handle's `.snapshot` instead of swallowing silently.
       const handle = subscribe();
       if (handle) holdHandle(key, handle);
     }
   }
 
   function holdHandle(key: string, handle: HeldHandle): void {
-    (handle.snapshot ?? handle.ready)?.catch((err: unknown) => {
+    handle.snapshot.catch((err: unknown) => {
       log.warn('auto-subscribe failed', {
         key,
         error: err,

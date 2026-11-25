@@ -1864,7 +1864,10 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
       return thread.sort((a, b) => (a.snap.meta.validFrom < b.snap.meta.validFrom ? -1 : a.snap.meta.validFrom > b.snap.meta.validFrom ? 1
         : a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
     } catch (error) {
-      log.warn('the thread could not be read', { instanceName: this.lmz.instanceName, error });
+      // Logged at `error`, so it raises a Workers Issue: an empty thread answers no post, a stall
+      // nobody would see at `warn`. It still returns, since the post-commit observer that reads it
+      // would otherwise fail the call of whoever wrote the commit.
+      log.error('the thread could not be read', { instanceName: this.lmz.instanceName, error });
       return [];
     }
   }

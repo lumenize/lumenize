@@ -177,8 +177,9 @@ export async function run(stack: DevStack): Promise<void> {
     await until(15_000, () => listAll.resourceIds.includes(big) && listKept.resourceIds.includes(big), 'the page\'s lists to hold the big chat');
     assert.deepEqual(sorted(listAll.resourceIds), sorted(secondAll.resourceIds), 'the first list must match the second tab\'s');
     assert.deepEqual(sorted(listKept.resourceIds), sorted(secondKept.resourceIds), 'the second list must match the second tab\'s');
-    const stripped = debugLines(stack.logs()).some((l) => sentToPage(l) && l.data.stripped === true);
-    assert.ok(stripped, 'the commit past 256 KiB must have reached the page as moments alone');
+    // Waited for, since a deployed capture can bring the send's line minutes after the lists match.
+    await waitForDebugLines(stack, (all) => all.some((l) => sentToPage(l) && l.data.stripped === true),
+      'the commit past 256 KiB sent to the page as moments alone');
     console.error('  ✓ limb 5 — the commit past 256 KiB landed, and both lists match a second tab\'s');
 
     // ── LIMB 6: a list's roster gains a person who opens it and loses them when they leave ───────

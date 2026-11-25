@@ -24,7 +24,7 @@ import { NEBULA_SUB, REGISTRY_INSTANCE_NAME } from '@lumenize/mesh/auth';
 import type { AuthFacade } from '@lumenize/mesh/auth/facade';
 import { CHAT_NODE_ID, MESSAGES_NODE_ID, COLLABORATOR_GRANTS, CHAT_MESSAGE_ONTOLOGY_VERSION, DEFAULT_CHAT_ID } from '@lumenize/nebula';
 import type { Galaxy } from '@lumenize/nebula';
-import type { Snapshot } from '@lumenize/resources';
+import type { Snapshot, TransactionResult } from '@lumenize/resources';
 import { universeAdminClient, createSubject, createInvitedClient, turnCallsOf } from '../../test-helpers';
 import type { TurnCall } from '../../../src/participants';
 import { StudioClientTest } from './index';
@@ -984,7 +984,7 @@ describe('the thread the agent reads', () => {
       for (let i = 0; i < 100; i++) {
         ops[crypto.randomUUID()] = { op: 'create', typeName: 'Message', nodeId: MESSAGES_NODE_ID, value: { chat: DEFAULT_CHAT_ID, content: `earlier ${batch * 100 + i}` } };
       }
-      const result = await c.j.lmz.callAsync('GALAXY', scope, c.j.ctn<GalaxyTest>().writeAsAgentForTest(ops)) as { ok: boolean };
+      const result = await c.j.lmz.callAsync('GALAXY', scope, c.j.ctn<GalaxyTest>().writeAsAgentForTest(ops)) as TransactionResult;
       expect(result.ok, JSON.stringify(result)).toBe(true);
     }
     await c.seed([say('Got it.')]);

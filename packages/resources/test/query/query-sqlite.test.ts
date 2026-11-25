@@ -12,6 +12,7 @@ import { env, runInDurableObject } from 'cloudflare:test';
 import { stringify } from '@lumenize/structured-clone';
 import { END_OF_TIME, ROOT_NODE_ID } from '../../src/index';
 import { compileIndex, compileQuery, compileWhere, findUnqueryable, MAX_BOUND_PARAMS, QUERY_INDEX_PREFIX } from '../../src/query';
+import { WRITTEN_SINCE } from '../../src/resources';
 import type { Filter } from '../../src/query';
 import { fields } from './fixture';
 
@@ -237,6 +238,36 @@ describe('every filter compileQuery accepts is looked up in an index', () => {
     expect(scans).toBe(false);
     expect(await planThrough(host, compileIndex(fields(), index!).name, where, params)).toContain('SEARCH Snapshots USING INDEX idx_Snapshots_q_Deal:');
     expect(await select(host, filter)).toEqual(expected);
+  });
+});
+
+// The statement a page read runs for a query that scans, as `#readPage` builds it: the node index,
+// named, with the subtree bound as one array.
+describe('a query that scans reads its node\'s subtree through the node index', () => {
+  const host = `node-${crypto.randomUUID().slice(0, 8)}`;
+  beforeAll(() => seed(host));
+
+  // MUTATION: drop `nodeId IN (…)` from the page read, or the index's `nodeId` column, and the plan scans.
+  it('`{}` at a node is a search of `idx_Snapshots_node`, not a scan', async () => {
+    const { where, params, scans } = compileQuery(fields(), 'Deal', {}, [], { allowScan: true });
+    expect(scans).toBe(true);
+    const detail = await plan(host,
+      `SELECT resourceId FROM Snapshots INDEXED BY "idx_Snapshots_node" WHERE ${where} AND nodeId IN (SELECT value FROM json_each(?))`,
+      ...params, JSON.stringify([ROOT_NODE_ID]));
+    expect(detail).toContain('SEARCH Snapshots USING INDEX idx_Snapshots_node (nodeId=?');
+  });
+});
+
+// The plane's own statement for a catch-up's find, run as `doCatchUp` runs it, once per type.
+describe('a catch-up finds what was written since from the index alone', () => {
+  const host = `written-${crypto.randomUUID().slice(0, 8)}`;
+  beforeAll(() => seed(host));
+
+  // MUTATION: read several types through `typeName IN`, or select `length(value)` in the find, and
+  // the plan sorts or opens each row.
+  it('one type is a search of `idx_Snapshots_written` that opens no row and sorts nothing', async () => {
+    const detail = await plan(host, WRITTEN_SINCE, 'Deal', '');
+    expect(detail).toBe('SEARCH Snapshots USING COVERING INDEX idx_Snapshots_written (typeName=? AND validFrom>?)');
   });
 });
 

@@ -1,13 +1,9 @@
 /**
- * Child 2 Phase 4 — query rerun on commit (Flow 3 trigger A): `#rerunQueriesForCommit`.
- *
- * The query channel re-delivers by RERUNNING live queries whose `typeName` was
- * touched, re-pushing the full membership (client replaces). Covered: create /
- * reparent-in / reparent-out / delete membership transitions (ordered); the
- * delivery split (readers of the query's node share one payload, and the rest are told they
- * cannot read it); an
- * unrelated typeName triggers NO push; a content-only edit reruns with unchanged
- * ids (idempotent); a read-denied resource stays absent.
+ * What a commit pushes to the live queries it touched, each as a patch of its result. Covered:
+ * create / reparent-in / reparent-out / delete membership transitions (ordered); the delivery
+ * split (readers of the query's node share one payload, and the rest are told they cannot read
+ * it); an unrelated typeName triggers NO push; a content-only edit leaves the ids unchanged; a
+ * read-denied resource stays absent.
  */
 import { describe, it, expect, vi } from 'vitest';
 import { Browser } from '@lumenize/testing';
@@ -47,7 +43,7 @@ async function nextPush(c: NebulaClientTest, prev: number) {
   await vi.waitFor(() => expect(c.queryUpdateCount).toBeGreaterThan(prev));
 }
 
-describe('child2 query rerun on commit (Phase 4)', () => {
+describe('a commit pushes to the live queries it touched', () => {
   it('create / reparent-in / reparent-out / delete each re-push the correct ordered membership', async () => {
     const star = uniqueStar();
     const { client: a } = await admin(star);

@@ -4,8 +4,9 @@
  *
  * vitest-plugin rather than `/live` for what each case must see that a running system does not
  * show: the host's `Subscriptions` rows before and after a read, the debug line the read check
- * writes, a thousand and one resources at one node, and a write landing between two pages of one
- * read, which only a test that asks for each page itself can place. `confine-org-plane.test.ts`
+ * writes, and a thousand and one resources at one node. A write landing between two pages of one
+ * read is placed by asking for each page through the plane's own `query` call, which a `/live`
+ * scenario could do as well; it stays here, beside the row counts. `confine-org-plane.test.ts`
  * drives the admin cases against the Galaxy's chat plane, beside the subscription's, and Studio's
  * tool-call marks read through this path in the `/live` scenarios that show them.
  */
@@ -15,7 +16,7 @@ import { Browser } from '@lumenize/testing';
 import { setDebugSink, clearDebugSink } from '@lumenize/debug';
 import { NebulaClient, ROOT_NODE_ID } from '@lumenize/resources/client';
 import { isOntologyStaleError, LARGE_QUERY_BYTES, QUERY_PAGE_BYTES } from '@lumenize/resources';
-import type { OntologyStaleInfo, BuildStaleInfo, QueryDescriptor, QueryPage, WireOperationDescriptor } from '@lumenize/resources';
+import type { OntologyStaleInfo, BuildStaleInfo, QueryDescriptor, QueryPage, TransactionResult, WireOperationDescriptor } from '@lumenize/resources';
 import { PLATFORM } from '../../mesh/test/auth/test-helpers';
 import { loginAt, uniqueScope, type Login } from '../../mesh/test/support/login';
 import { ONTOLOGY_VERSION } from './test-worker';
@@ -239,9 +240,9 @@ function pageOf(client: NebulaClient, universe: string, query: QueryDescriptor, 
 /** Write `ops` in one transaction on the wire, which must commit, and answer its moment. */
 async function tx(client: NebulaClient, universe: string, ops: Record<string, WireOperationDescriptor>): Promise<string> {
   const result = await client.lmz.callAsync('STAR', universe,
-    client.ctn<ResourcesHostDO>().resources.transaction(ONTOLOGY_VERSION, ops)) as { ok: boolean; validFrom?: string };
-  expect(result.ok, JSON.stringify(result)).toBe(true);
-  return result.validFrom!;
+    client.ctn<ResourcesHostDO>().resources.transaction(ONTOLOGY_VERSION, ops)) as TransactionResult;
+  if (!result.ok) throw new Error(`the transaction did not commit: ${JSON.stringify(result.errors)}`);
+  return result.validFrom;
 }
 
 /** `count` resource ids in the order a read by resource id returns them. */

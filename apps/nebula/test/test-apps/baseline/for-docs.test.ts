@@ -21,7 +21,7 @@
  */
 import { describe, it, expect, vi } from 'vitest';
 import { Browser } from '@lumenize/testing';
-import { ROOT_NODE_ID } from '@lumenize/resources';
+import { ROOT_NODE_ID, type SubscriberEntry } from '@lumenize/resources';
 import { createNebulaClient, isPersonSub, textMerge } from '@lumenize/resources/frontend';
 import { computed, shallowRef } from '@vue/reactivity';
 import { foundAndLogin, adminClientAt, browserLogin, createSubject, ORIGIN, ownerOf, pageOf } from '../../test-helpers';
@@ -607,6 +607,34 @@ describe('for-docs runtime examples (real Star)', () => {
 
     await query.ready;
     await vi.waitFor(() => { expect(openDeals.value).toEqual([large, small]); });
+
+    {
+      // @doc api-reference.md § Sort, count and total in the page
+      const deals = client.resources.subscribeQuery({
+        typeName: 'Deal', nodeId: DEALS_NODE_ID, filter: { stage: 'open' },
+      });
+      await deals.ready;
+      const amountOf = (id: string) => store.resources.Deal[id].value.amount ?? 0;
+      const largestFirst = [...deals.resourceIds].sort((a, b) => amountOf(b) - amountOf(a));
+      const pipeline = deals.resourceIds.reduce((sum, id) => sum + amountOf(id), 0);
+      // @end-doc
+      expect([largestFirst, pipeline]).toEqual([[large, small], 2500]);
+      deals[Symbol.dispose]();
+    }
+
+    // The page's own subscription above is the roster's one entry.
+    // @doc api-reference.md § client.subscribeQuerySubscribers
+    // In a component's <script setup>
+    const people = shallowRef<SubscriberEntry[]>([]);   // [{ sub, profileId }, …]
+    const here = client.subscribeQuerySubscribers({
+      typeName: 'Deal', nodeId: DEALS_NODE_ID, filter: { stage: 'open' },
+    });
+    here.onChange(() => { people.value = here.subscribers; });
+    onBeforeUnmount(() => here[Symbol.dispose]());
+    // @end-doc
+    await here.ready;
+    expect(people.value).toEqual([{ sub: client.claims.sub, profileId: client.claims.profileId }]);
+
     for (const fn of unmount) fn();
     await client.dispose();
     admin.client[Symbol.dispose]();

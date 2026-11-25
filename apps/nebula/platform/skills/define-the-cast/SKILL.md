@@ -20,7 +20,7 @@ Read `.platform/docs/access-control.md` — *Worked example: sharing in a todo-l
 4. **Record each decision.** In `docs/permissions.md`, one row per relationship in the Decisions table: the relationship, the shape chosen, the alternative rejected and why. For example: *the organizer and a participant's wishlist — a grant, participant `write` on their own list and organizer `read`; co-ownership rejected, because the organizer must never edit a wish.* Add the prose that explains the model above the table.
 5. **Write the cast and its steps.** In `docs/personas.md`, with `edit_file`. A data wipe keeps the cast's memberships and drops their grants and data, and these steps are what give both back:
    - Under *The cast*, one list line for each persona, opening with its slug in backticks: `` - `ollie` — Ollie Organizer. Runs the exchange and sees every list. `` Studio shows a tab for each such line.
-   - Under *Building the cast*, numbered steps in plain words: the nodes to create, and which persona is invited onto which node at which tier.
+   - Under *Building the cast*, numbered steps in plain words: the nodes to create, each node the app's code names by its constant in `src/nodes.ts`, and which persona is invited onto which node at which tier.
    - A limited share is a grant on a node, so each thing shared on its own needs its own node: one per list, not one per person holding every list. Say so in the steps, as "create a node for the list under `user-sally`".
    - Under *Sample data*, numbered steps in plain words, each naming the persona whose tab makes the record.
 6. **Build the cast and its data,** as the next section says, following the steps you wrote.
@@ -30,31 +30,38 @@ Read `.platform/docs/access-control.md` — *Worked example: sharing in a todo-l
 
 The preview has a tab for the person you are working for, `me`, and a tab for each persona *The cast* names. `run_in_tab` runs code in one of them, with the app's own `client` and `store` in scope, as that tab's member. The tabs are pages of the built app. An app that has been built and previewed before is ready; one that never has needs that first.
 
-1. **From `me`, create the nodes and invite each persona.** One run can do all of it:
+1. **From `me`, create the app's nodes, then each person's node, and invite each persona.** The app's nodes and each person's are made differently:
+   - **A node the app's code names**, such as `lists`, has its id written once as a constant in `src/nodes.ts`, `export const LISTS_NODE_ID = '…'`, and every page imports it, so a page queries it as soon as it loads. The id is a v4 UUID; `return crypto.randomUUID()` in any tab makes one. A run cannot import the app's source, so copy the id into the run from that file.
+   - **A node made for one person** is their data: give it a fresh id, and find it later by their grant on it.
+
+   `createNode` makes a node only where its id is absent, and answers `{ outcome: 'existing' }` otherwise. So running this again, after a wipe or a run that failed halfway, rebuilds the app's nodes under the ids the pages hold. One run can do all of it:
 
    ```js
    // run_in_tab tab: "me"
    const ROOT = '00000000-0000-4000-8000-000000000000'; // every workspace's root node
-   const lists = crypto.randomUUID();
-   await client.orgTree.createNode(lists, ROOT, 'lists', 'Lists');
-   const pats = crypto.randomUUID();
-   await client.orgTree.createNode(pats, lists, 'pat', "Pat's lists");
+   const LISTS = '3f6b2c1e-8a4d-4c7f-9e2a-5b1d0c8e7a64'; // LISTS_NODE_ID, copied from src/nodes.ts
+   await client.orgTree.createNode(LISTS, ROOT, 'lists', 'Lists');
+   const pats = crypto.randomUUID(); // Pat's own lists, found later by Pat's grant
+   await client.orgTree.createNode(pats, LISTS, 'pat', "Pat's lists");
    // One invite, each persona naming only the node that is theirs.
    const invited = await client.resources.invite([
-     { email: await client.personaAddress('ollie'), grants: [{ nodeId: lists, tier: 'admin' }] },
+     { email: await client.personaAddress('ollie'), grants: [{ nodeId: LISTS, tier: 'admin' }] },
      { email: await client.personaAddress('pat'), grants: [{ nodeId: pats, tier: 'admin' }] },
    ]);
-   return { lists, pats, invited };
+   return { pats, invited };
    ```
 
-   A grant reaches everything beneath its node. So a persona invited onto a node that holds other people's nodes can do the same to all of theirs: where each person has a space of their own, invite each onto their own node, never onto the parent they share. An invite makes the persona a member of the workspace and gives each grant it names. Inviting a persona who is already a member onto another node adds that grant. To find a node made in an earlier run, read the tree: `[...store.lmz.orgTree.value.nodes].find(([, node]) => node.slug === 'lists')[0]`.
+   A grant reaches everything beneath its node. So a persona invited onto a node that holds other people's nodes can do the same to all of theirs: where each person has a space of their own, invite each onto their own node, never onto the parent they share. An invite makes the persona a member of the workspace and gives each grant it names. Inviting a persona who is already a member onto another node adds that grant.
    - **A persona who administers the whole workspace**, as the app's owner does, is invited into the workspace itself with the admin bit: `await client.invite(client.claims.aud, [{ email: await client.personaAddress('manny'), scopeAdmin: true }])`.
 2. **From each persona's own tab, set their name.** `await client.patchMyProfile({ name: 'Ollie Organizer' }); return client.claims.sub;`, run with tab `ollie`. The patch changes only the field it names, so the nickname the invite gave them, their slug, stays. If the run says the persona is not a member yet, run it again.
-3. **Make each record from the tab of the persona who would have made it.** The record then names that persona, so what the others see of it is what the app's real users would see. A node is named by its id, never its slug, so find it in the tree first, and return the transaction's outcome:
+3. **Make each record from the tab of the persona who would have made it.** The record then names that persona, so what the others see of it is what the app's real users would see. A record names its node by id: an app node's constant, copied from `src/nodes.ts`, or a person's own node, the one in the tab's tree that grants them `admin`. Return the transaction's outcome:
 
    ```js
    // run_in_tab tab: "pat"
-   const node = [...store.lmz.orgTree.value.nodes].find(([, n]) => n.slug === 'example')[0];
+   const me = client.claims.sub;
+   // Pat's own node: the one that grants Pat `admin`
+   const node = [...store.lmz.orgTree.value.permissions].find(([, grants]) => grants.get(me) === 'admin')?.[0];
+   if (!node) return 'Pat holds no admin grant yet';
    const outcome = await client.resources.transaction({
      [crypto.randomUUID()]: { op: 'create', typeName: 'Wish', nodeId: node, value: { text: 'A kettle' } },
    });
@@ -62,20 +69,23 @@ The preview has a tab for the person you are working for, `me`, and a tab for ea
    ```
 
    - **Keep each run small, and return what it made.** A run is not one transaction: when its fifth line fails, the first four have already happened. So make the nodes in one run, the records in the next and the shares in a third, and return the ids each made so the next run names them.
-   - **Never retype an id.** A UUID copied by hand from an earlier result goes wrong by one character. Find the node or record again in the run that needs it, by slug or by a field's value, as the example above does.
+   - **Never retype an id from a result.** A UUID copied by hand from an earlier result goes wrong by one character. Find a person's node or a record again in the run that needs it, by the grant or by a field's value, as the example above does. An app node's id is copied from `src/nodes.ts`, never from a result.
    - **Several runs go in one step.** Setting each persona's name is one `run_in_tab` call per tab, and they can all be asked for together.
    - **After a run fails, look before running it again.** Return what the tab holds, `Object.keys(store.resources.Wish ?? {})` and the tree's slugs, and make only what is missing. A stray record is removed with `{ op: 'delete', typeName }` at its id. Wipe only when asked to: a wipe drops every grant too, and the whole cast has to be built again.
 
-4. **Look through another persona's tab.** Read what `ollie` sees, with one query at the node `docs/permissions.md` gives `ollie`, found by its slug as above, and compare it with the decisions there. A persona who sees what they should not, or cannot see what they should, is a grant to fix. A query answers only under the node it names, and nothing to a persona who cannot read that node, so it never rebuilds what a persona sees by querying node after node:
+4. **Look through another persona's tab.** Read what `ollie` sees, with one query at the node `docs/permissions.md` gives `ollie`, found by their grant on it, and compare it with the decisions there. A persona who sees what they should not, or cannot see what they should, is a grant to fix. A query answers only under the node it names, and nothing to a persona who cannot read that node, so it never rebuilds what a persona sees by querying node after node:
 
    ```js
    // run_in_tab tab: "ollie"
-   const node = [...store.lmz.orgTree.value.nodes].find(([, n]) => n.slug === 'ollie')[0];
+   const me = client.claims.sub;
+   // The node docs/permissions.md gives Ollie: the one that grants Ollie `admin`
+   const node = [...store.lmz.orgTree.value.permissions].find(([, grants]) => grants.get(me) === 'admin')?.[0];
+   if (!node) return 'Ollie holds no admin grant yet';
    const { snapshots, deniedNodes } = await client.resources.query({ typeName: 'Wish', nodeId: node, filter: {}, allowScan: true });
-   return { wishes: snapshots.map((s) => s.value), deniedNodes };
+   return { wishes: snapshots.map((s) => s.value.text), deniedNodes };
    ```
 
-   A persona who administers the whole workspace reads everything, so query at the root for them, `ROOT_NODE_ID`.
+   A persona who administers the whole workspace holds no grant and reads everything, so query at the root for them, `'00000000-0000-4000-8000-000000000000'`.
 
 The tool's own description says what a run returns and how to read it. `.platform/docs/api-reference.md` has every call the code may make.
 
@@ -92,5 +102,6 @@ Studio has no wipe button: a person who wants the workspace's test data gone ask
 - Do not choose a shape by default. A grant where an edge was decided, or the reverse, is the mistake the Decisions table exists to stop; if a later request would re-propose one, read the row first.
 - Do not invent a persona the app does not need. Two is a cast.
 - Do not write an email address, here or in code. `client.personaAddress('pat')` spells it from the page's own address, and one you compose is a different person: one address is one profile across the whole platform.
-- Do not write a `sub` or any other id into `docs/personas.md`. A wipe drops every node, and the steps must rebuild them by slug.
+- Do not write a `sub` or a person's node id into `docs/personas.md`. A wipe drops every node: the steps rebuild the app's nodes under their constants in `src/nodes.ts`, and each person's under a fresh id their grant finds.
+- Do not find a node by its slug. A slug can be renamed. An app node's id is its constant, and a person's node is found by their grant on it.
 - Do not make a persona's data from `me`. The record would name the person you are working for.

@@ -167,6 +167,29 @@ interface QuerySubscriberEntry {
 }
 
 /** Internal per-query state shared across handles of the same canonical query. */
+/**
+ * What one step changes, worked out before any of it is applied, and then applied at once: the
+ * first reads it joins, the messages or catch-up page it applies, and what each sends elsewhere.
+ */
+interface Step {
+  /** The server's copy of each resource as the step leaves it, which every later patch in the
+   *  step is cut against. */
+  latest: Map<string, Snapshot>;
+  snapshots: Array<[typeName: string, resourceId: string, snapshot: Snapshot]>;
+  /** Each entry's result and moment as the step leaves it. */
+  results: Map<QueryEntry, { moment: string; ids: Set<string> }>;
+  denials: Map<QueryEntry, string[]>;
+  readAgain: Set<QueryEntry>;
+  /** A push after one this tab missed: caught up at once. */
+  missed: Set<QueryEntry>;
+  /** Moments alone, which every tab of the query got: caught up after a random wait. */
+  momentsOnly: Set<QueryEntry>;
+  /** What each message carried for the resources subscribed alone, in order. */
+  resources: Array<PushMessage['resources']>;
+  /** The first reads it joins, whose `ready` resolves once it is applied. */
+  joined: Set<QueryEntry>;
+}
+
 interface QueryEntry {
   query: QueryDescriptor;
   queryHash: string;
@@ -179,6 +202,9 @@ interface QueryEntry {
   moment?: string;
   /** The read under way, if any; a newer read replaces it, and the older one's pages are discarded. */
   read?: object;
+  /** A first read finished and waiting to join, which it does in the next step that runs with no
+   *  read or catch-up under way, together with every message held meanwhile. */
+  joining?: { moment: string; snapshots: Map<string, Snapshot> } | { deniedNodes: string[] };
   refcount: number;
   ready: { promise: Promise<void>; resolve: () => void; reject: (e: unknown) => void; settled: boolean };
   listeners: Set<() => void>;
@@ -452,14 +478,18 @@ export class ClientResources {
   #onHoldChange: ((typeName: string, resourceId: string, held: boolean) => void) | null = null;
   /** Messages not yet applied, in the order they arrived. */
   #messages: PushMessage[] = [];
-  /** First reads, catch-ups and waits before them under way; while any runs, the tab applies no
-   *  message (it holds them). */
-  #readsUnderWay = 0;
+  /** First reads, catch-ups and waits before them under way, one token each; while any is here,
+   *  the tab applies no message (it holds them). A read or a catch-up replaced lets go of its token
+   *  at once, since the answer it waits for may never come. */
+  #holds = new Set<object>();
   /** The catch-up under way: the queries it brings forward, and whether its first request has
    *  gone. A newer one replaces it, and the older one's pages are dropped. */
   #catchUpRun: { entries: Set<QueryEntry>; started: boolean } | undefined;
   readonly #random: () => number;
-  #draining = false;
+  /** Every change to what the tab holds runs here, one at a time: a message applied, a catch-up
+   *  page applied with the first reads that joined, and a catch-up's requests built. None then
+   *  starts from a moment another is part way through changing. */
+  #steps: Promise<void> = Promise.resolve();
   /** The org tree this tab last received, which says whether a denied query may be asked again. */
   #tree: OrgTreeState | undefined;
 
@@ -790,11 +820,14 @@ export class ClientResources {
    * Send again every subscribe still awaiting its answer, and the tree's. One sent just as a socket
    * closed may never have reached its host, and nothing resends a call's frame. A resource subscribe
    * goes again and its first answer settles it; a query mid-read starts its read over, its pages
-   * so far dropped; a roster subscribe goes again until its first roster.
+   * so far dropped; a catch-up asking starts over; a roster subscribe goes again until its first
+   * roster.
    */
   #resendPendingSubscribes(): void {
     for (const attempt of this.#pendingSubscribes.values()) this.#sendSubscribe(attempt);
     for (const entry of this.#queryEntries.values()) if (entry.read) this.#firstRead(entry);
+    // A catch-up asking when the socket closed asks again, its entries carried to the new run.
+    if (this.#catchUpRun?.started) this.#catchUp([], false);
     this.#resendVersioned('pending');
     if (this.#treeSnapshotAwaited && (this.#orgTreeListener || this.#holdsDeniedQuery())) this.#subscribeTree();
   }
@@ -944,11 +977,12 @@ export class ClientResources {
     },
 
     /**
-     * Read a query's current result once: the snapshot of each result this person may read, in the
-     * query's order, and the nodes they may not. Nothing is subscribed, so nothing arrives later,
-     * and the snapshots do NOT enter the store. Subscribe to what stays on screen and can change
-     * (`subscribeQuery`); read once what will not change or will not stay. Rejects with the host's
-     * reason for a query a subscription would refuse.
+     * Read a query's current result once: every result's snapshot as it stood when the read began,
+     * by latest write, oldest first, or none and the query's node in `deniedNodes` for a person who
+     * cannot read it. A long result arrives in pages, and this resolves after the last. Nothing is
+     * subscribed, so nothing arrives later, and the snapshots do NOT enter the store. Subscribe to
+     * what stays on screen and can change (`subscribeQuery`); read once what will not change or will
+     * not stay. Rejects with the host's reason for a query a subscription would refuse.
      */
     query: (query: QueryDescriptor): Promise<QueryReadResult> => this.#queryOnce(query),
 
@@ -1235,8 +1269,11 @@ export class ClientResources {
     if (!entry) return;
     if (entry.refcount > 1) { entry.refcount--; return; }
     this.#queryEntries.delete(queryHash);
+    if (entry.read) this.#holds.delete(entry.read);
     entry.read = undefined;
+    entry.joining = undefined;
     this.#setResult(entry, new Set());
+    void this.#drain();
     this.#hostCall(this.#client.ctn<ResourcesHostNode>().resources.unsubscribeQuery(queryHash), this.#client.ctn<NebulaClient>().logRefusal('unsubscribeQuery'));
   }
 
@@ -1288,14 +1325,17 @@ export class ClientResources {
   /**
    * Read a query's whole result from the start, a page at a time, apart from the store, and then
    * hold it. Every page is as of the moment the subscribe's first page names, and the tab holds
-   * every message that arrives meanwhile. At the last page the result joins the store, an entry
-   * already at a later version kept, the held messages are applied, and `ready` resolves. A read
-   * started while one runs replaces it, and the older read's pages are dropped.
+   * every message that arrives meanwhile. After the last page the result waits to join until no
+   * other read or catch-up is under way; it then joins the store in one step with every held
+   * message, an entry already at a later version kept, and `ready` resolves. A read started while
+   * one runs replaces it, and the older read's pages are dropped.
    */
   #firstRead(entry: QueryEntry): void {
     const read = {};
+    if (entry.read) this.#holds.delete(entry.read);
     entry.read = read;
-    this.#readsUnderWay++;
+    entry.joining = undefined;
+    this.#holds.add(read);
     log.debug('first read', { queryHash: entry.queryHash, typeName: entry.query.typeName, nodeId: entry.query.nodeId });
     void (async () => {
       try {
@@ -1315,14 +1355,11 @@ export class ClientResources {
           cursor = page.cursor;
         } while (cursor);
         if (page?.deniedNodes) {
-          this.#deny(entry, page.deniedNodes);
+          entry.joining = { deniedNodes: page.deniedNodes };
         } else {
           const snapshots = new Map<string, Snapshot>();
           for (const each of pages) for (const { resourceId, value, meta } of each.snapshots) snapshots.set(resourceId, { value, meta });
-          for (const [resourceId, snapshot] of snapshots) this.#hold(entry.query.typeName, resourceId, snapshot);
-          entry.deniedNodes = [];
-          entry.moment = pages[0]?.moment ?? '';
-          this.#setResult(entry, new Set(snapshots.keys()));
+          entry.joining = { moment: pages[0]?.moment ?? '', snapshots };
         }
         entry.read = undefined;
       } catch (error) {
@@ -1333,22 +1370,18 @@ export class ClientResources {
         log.warn('a query read was refused', { typeName: entry.query.typeName, nodeId: entry.query.nodeId, error });
         if (!entry.ready.settled) { entry.ready.settled = true; entry.ready.reject(error); }
       } finally {
-        this.#readsUnderWay--;
-        void this.#drain().then(() => {
-          if (entry.read || entry.ready.settled) return;
-          entry.ready.settled = true;
-          entry.ready.resolve();
-        });
+        this.#holds.delete(read);
+        void this.#drain();
       }
     })();
   }
 
   /** The query's node is not this person's to read: it holds nothing, and asks again when the
    *  tree says it may. Holding a denied query subscribes the tab to the tree. */
-  #deny(entry: QueryEntry, deniedNodes: string[]): void {
+  #deny(entry: QueryEntry, deniedNodes: string[], notify = true): void {
     entry.moment = undefined;
     entry.deniedNodes = deniedNodes;
-    this.#setResult(entry, new Set(), true);
+    this.#setResult(entry, new Set(), notify);
     if (!this.#orgTreeListener && this.#tree === undefined && !this.#treeSnapshotAwaited) this.#subscribeTree();
   }
 
@@ -1415,76 +1448,150 @@ export class ClientResources {
   }
 
   /**
-   * Apply the messages that arrived, in order, each as one step, unless a read is under way, which
-   * holds them. A message that tells a query to read again starts that read, and the messages
-   * after it wait for it.
+   * Apply the messages that arrived, in order, each as one step, unless a read or a catch-up is under
+   * way, which holds them. A message that sends a query to catch up, or to read from the start,
+   * starts that work, and the messages after it wait for it.
    */
-  async #drain(): Promise<void> {
-    if (this.#draining) return;
-    this.#draining = true;
-    try {
-      while (this.#readsUnderWay === 0 && this.#messages.length > 0) {
-        await this.#applyMessage(this.#messages.shift()!);
+  #drain(): Promise<void> {
+    return this.#step(async () => {
+      while (this.#holds.size === 0) {
+        const joining = [...this.#queryEntries.values()].filter((entry) => entry.joining);
+        if (joining.length === 0 && this.#messages.length === 0) return;
+        const step = this.#newStep();
+        if (joining.length > 0) {
+          // The first reads that finished and every message held while they ran, as one step, so no
+          // list joins at a moment another has not reached.
+          for (const entry of joining) this.#planJoin(step, entry);
+          for (const message of this.#messages.splice(0)) await this.#planMessage(step, message);
+        } else {
+          await this.#planMessage(step, this.#messages.shift()!);
+        }
+        this.#applyStep(step);
       }
-    } finally {
-      this.#draining = false;
+    }).catch((error: unknown) => { log.warn('a step could not be applied', { error }); });
+  }
+
+  /** Run `work` after every step already queued, and before any queued after it. */
+  #step(work: () => Promise<void> | void): Promise<void> {
+    const run = this.#steps.then(work);
+    this.#steps = run.catch(() => {});
+    return run;
+  }
+
+  #newStep(): Step {
+    return {
+      latest: new Map(this.#held), snapshots: [], results: new Map(), denials: new Map(), readAgain: new Set(),
+      missed: new Set(), momentsOnly: new Set(), resources: [], joined: new Set(),
+    };
+  }
+
+  /** Whether `entry` has already been sent elsewhere in `step`, so a later push for it is not applied. */
+  #settledIn(step: Step, entry: QueryEntry): boolean {
+    return step.denials.has(entry) || step.readAgain.has(entry) || step.missed.has(entry) || step.momentsOnly.has(entry);
+  }
+
+  /** A finished first read in `step`: its snapshots, each kept only where no later version is held. */
+  #planJoin(step: Step, entry: QueryEntry): void {
+    const joining = entry.joining!;
+    entry.joining = undefined;
+    step.joined.add(entry);
+    if ('deniedNodes' in joining) { step.denials.set(entry, joining.deniedNodes); return; }
+    for (const [resourceId, snapshot] of joining.snapshots) {
+      const held = step.latest.get(resourceId);
+      if (held && held.meta.validFrom >= snapshot.meta.validFrom) continue;
+      step.latest.set(resourceId, snapshot);
+      step.snapshots.push([entry.query.typeName, resourceId, snapshot]);
     }
+    step.results.set(entry, { moment: joining.moment, ids: new Set(joining.snapshots.keys()) });
   }
 
   /**
-   * Apply one message as one step: work out every change first, reading a resource whole where a
-   * patch was cut from a version the tab does not hold, then make them all at once. An entry for a
-   * query this tab holds no moment for, a push after a lost one, and one carrying moments alone
-   * each start a read of that query from the start.
+   * One message in `step`, each entry against the result and moment the step has brought it to so
+   * far. A push after a lost one catches its query up at once, and one carrying moments alone,
+   * which every tab of the query got, catches it up after a random wait. An entry for a query this
+   * tab holds no moment for reads that query from the start.
    */
-  async #applyMessage(message: PushMessage): Promise<void> {
-    const results = new Map<QueryEntry, Set<string>>();
-    const snapshots: Array<[string, string, Snapshot]> = [];
-    const denials: Array<[QueryEntry, string[]]> = [];
-    const readAgain = new Set<QueryEntry>();
-    // A push this tab missed catches up at once; moments alone, which every tab of the query got,
-    // catch up after a random wait.
-    const missed = new Set<QueryEntry>();
-    const momentsOnly = new Set<QueryEntry>();
-    const latest = new Map<string, Snapshot>(this.#held);
+  async #planMessage(step: Step, message: PushMessage): Promise<void> {
     for (const [queryHash, push] of Object.entries(message.pushes)) {
       const entry = this.#queryEntries.get(queryHash);
-      if (!entry) continue;
-      if ('deniedNodes' in push) { denials.push([entry, push.deniedNodes]); continue; }
-      if (entry.moment === undefined) { readAgain.add(entry); continue; }
-      if (message.moment <= entry.moment) continue;
-      if (push.previousMoment > entry.moment) { missed.add(entry); continue; }
-      if (!('patch' in push)) { momentsOnly.add(entry); continue; }
-      const ids = new Set(entry.resourceIds);
-      for (const [resourceId, change] of Object.entries(push.patch)) {
-        if (change === null) { ids.delete(resourceId); continue; }
-        const now = await this.#resolveChange(entry.query.typeName, resourceId, change, push.previousValidFrom?.[resourceId], message.moment, latest);
-        if (now === 'read again') { readAgain.add(entry); break; }
-        if (now === null) { ids.delete(resourceId); continue; }
-        ids.add(resourceId);
-        if (now !== 'have') { latest.set(resourceId, now); snapshots.push([entry.query.typeName, resourceId, now]); }
+      if (!entry || this.#settledIn(step, entry)) continue;
+      if ('deniedNodes' in push) { step.results.delete(entry); step.denials.set(entry, push.deniedNodes); continue; }
+      const moment = step.results.get(entry)?.moment ?? entry.moment;
+      if (moment === undefined) { step.readAgain.add(entry); continue; }
+      if (message.moment <= moment) continue;
+      if (push.previousMoment > moment) { step.missed.add(entry); continue; }
+      if (!('patch' in push)) { step.momentsOnly.add(entry); continue; }
+      await this.#planPatch(step, entry, message.moment, push.patch, push.previousValidFrom);
+    }
+    step.resources.push(message.resources);
+  }
+
+  /**
+   * One query's patch in `step`: each resource that entered, changed or left, reading a resource
+   * whole where its patch was cut from a version the tab does not hold. A read refused sends the
+   * query to read from the start.
+   */
+  async #planPatch(
+    step: Step, entry: QueryEntry, moment: string, patch: Record<string, Snapshot | MergePatch[] | null>,
+    previousValidFrom: Record<string, string> | undefined,
+  ): Promise<void> {
+    const ids = new Set(step.results.get(entry)?.ids ?? entry.resourceIds);
+    for (const [resourceId, change] of Object.entries(patch)) {
+      if (change === null) { ids.delete(resourceId); continue; }
+      const now = await this.#resolveChange(entry.query.typeName, resourceId, change, previousValidFrom?.[resourceId], moment, step.latest);
+      if (now === 'read again') { step.results.delete(entry); step.readAgain.add(entry); return; }
+      if (now === null) { ids.delete(resourceId); continue; }
+      ids.add(resourceId);
+      if (now !== 'have') { step.latest.set(resourceId, now); step.snapshots.push([entry.query.typeName, resourceId, now]); }
+    }
+    step.results.set(entry, { moment, ids });
+  }
+
+  /**
+   * Make every change `step` worked out, at once, then start what it sent elsewhere. Each list's
+   * listeners are told only after every list has its new result, so a listener reading two lists
+   * never sees one moved and the other not.
+   */
+  #applyStep(step: Step): void {
+    const current = (entry: QueryEntry) => this.#queryEntries.get(entry.queryHash) === entry;
+    const changed = new Set<QueryEntry>();
+    for (const [typeName, resourceId, snapshot] of step.snapshots) this.#hold(typeName, resourceId, snapshot);
+    for (const [entry, { moment, ids }] of step.results) {
+      if (!current(entry)) continue;
+      if (step.joined.has(entry)) entry.deniedNodes = [];
+      entry.moment = moment;
+      this.#setResult(entry, ids, false);
+      changed.add(entry);
+    }
+    for (const [entry, deniedNodes] of step.denials) {
+      if (!current(entry)) continue;
+      this.#deny(entry, deniedNodes, false);
+      changed.add(entry);
+    }
+    for (const entry of changed) {
+      for (const cb of entry.listeners) {
+        try { cb(); } catch { /* a listener throw must not break the push channel */ }
       }
-      if (!readAgain.has(entry)) results.set(entry, ids);
     }
-    // The step: every list and every entry at once.
-    for (const [typeName, resourceId, snapshot] of snapshots) this.#hold(typeName, resourceId, snapshot);
-    for (const [entry, ids] of results) {
-      entry.moment = message.moment;
-      this.#setResult(entry, ids);
-    }
-    for (const [entry, deniedNodes] of denials) this.#deny(entry, deniedNodes);
     // Through the Client's own path for a resource update, the one every update takes.
-    for (const [resourceId, update] of Object.entries(message.resources)) {
-      if ('deniedNodes' in update && !('meta' in update)) {
-        this.#client.applyResourceUpdate(update.typeName, resourceId, { deniedNodes: update.deniedNodes });
-      } else {
-        const snapshot = update as Snapshot;
-        this.#client.applyResourceUpdate(snapshot.meta.typeName, resourceId, snapshot);
+    for (const resources of step.resources) {
+      for (const [resourceId, update] of Object.entries(resources)) {
+        if ('deniedNodes' in update && !('meta' in update)) {
+          this.#client.applyResourceUpdate(update.typeName, resourceId, { deniedNodes: update.deniedNodes });
+        } else {
+          const snapshot = update as Snapshot;
+          this.#client.applyResourceUpdate(snapshot.meta.typeName, resourceId, snapshot);
+        }
       }
     }
-    for (const entry of readAgain) if (this.#queryEntries.get(entry.queryHash) === entry) this.#firstRead(entry);
-    const behind = [...missed, ...momentsOnly].filter((entry) => this.#queryEntries.get(entry.queryHash) === entry);
-    if (behind.length > 0) this.#catchUp(behind, missed.size === 0);
+    for (const entry of step.readAgain) if (current(entry)) this.#firstRead(entry);
+    const behind = [...step.missed, ...step.momentsOnly].filter(current);
+    if (behind.length > 0) this.#catchUp(behind, step.missed.size === 0);
+    for (const entry of step.joined) {
+      if (entry.read || entry.ready.settled) continue;
+      entry.ready.settled = true;
+      entry.ready.resolve();
+    }
   }
 
   /** Run `work` after a random wait up to {@link SHARED_CAUSE_SPREAD_MS}, holding every message
@@ -1492,13 +1599,14 @@ export class ClientResources {
   #afterSpread(work: () => void, hold: boolean): void {
     const wait = this.#random() * SHARED_CAUSE_SPREAD_MS;
     if (wait <= 0) { work(); return; }
-    if (hold) this.#readsUnderWay++;
+    const token = {};
+    if (hold) this.#holds.add(token);
     setTimeout(() => {
       try {
         work();
       } finally {
         if (hold) {
-          this.#readsUnderWay--;
+          this.#holds.delete(token);
           void this.#drain();
         }
       }
@@ -1520,8 +1628,9 @@ export class ClientResources {
       return;
     }
     const run = { entries: new Set<QueryEntry>([...(current?.entries ?? []), ...entries]), started: false };
+    if (current) this.#holds.delete(current);
     this.#catchUpRun = run;
-    this.#readsUnderWay++;
+    this.#holds.add(run);
     void (async () => {
       try {
         const wait = spread ? this.#random() * SHARED_CAUSE_SPREAD_MS : 0;
@@ -1530,16 +1639,30 @@ export class ClientResources {
         run.started = true;
         const version = this.requireOntologyVersion('catchUp');
         for (let followUp = false; ; followUp = true) {
-          const asked = [...run.entries].filter((entry) =>
-            this.#queryEntries.get(entry.queryHash) === entry && !entry.read && entry.deniedNodes.length === 0 && entry.moment !== undefined);
+          // Built as a step, so each moment is read after any step already changing it has finished.
+          let asked: QueryEntry[] = [];
+          let requests: CatchUpRequest[] = [];
+          await this.#step(() => {
+            asked = [...run.entries].filter((entry) =>
+              this.#queryEntries.get(entry.queryHash) === entry && !entry.read && !entry.joining && entry.deniedNodes.length === 0 && entry.moment !== undefined);
+            requests = asked.map((entry) => ({ query: entry.query, moment: entry.moment }));
+          });
+          if (this.#catchUpRun !== run) return;
           if (asked.length === 0) break;
           log.debug('catch up', { queries: asked.map((entry) => entry.queryHash), followUp });
-          const requests: CatchUpRequest[] = asked.map((entry) => ({ query: entry.query, moment: entry.moment }));
           const outcome = await this.#versioned(() => this.#hostCallAsync<CatchUpPage>(
             this.#client.ctn<ResourcesHostNode>().resources.catchUp(version, requests, followUp), this.#subscribeTimeoutMs));
+          // A page answered after its run was replaced is dropped, since the replacement may have
+          // asked already, from the moments this page would move. One replaced while it is worked
+          // out is applied: the replacement asks in a later step, from the moments it moved.
           if (this.#catchUpRun !== run) return;
           if ('stale' in outcome) throw outcome.stale;
-          const settled = await this.#applyCatchUp(outcome.value, asked);
+          let settled = new Set<QueryEntry>();
+          await this.#step(async () => {
+            const step = this.#newStep();
+            settled = await this.#planCatchUp(step, outcome.value, asked);
+            this.#applyStep(step);
+          });
           if (this.#catchUpRun !== run) return;
           for (const entry of settled) run.entries.delete(entry);
           if (!outcome.value.hasMore) break;
@@ -1553,53 +1676,33 @@ export class ClientResources {
         log.warn('a catch-up was refused, so its queries read again', { error });
         for (const entry of run.entries) if (this.#queryEntries.get(entry.queryHash) === entry && !entry.read) this.#firstRead(entry);
       } finally {
-        this.#readsUnderWay--;
+        this.#holds.delete(run);
         void this.#drain();
       }
     })();
   }
 
   /**
-   * Apply one catch-up page as one step, as {@link #applyMessage} applies a message, and answer
-   * the entries it settled otherwise than by a patch: denied, refused, or sent to read again. An
-   * entry denied or reading since the request is left as it is.
+   * One catch-up page in `step`, as {@link #planMessage} plans a message, answering the entries
+   * it settled otherwise than by a patch: denied, refused, or sent to read again. An entry denied,
+   * reading or waiting to join since the request is left as it is.
    */
-  async #applyCatchUp(page: CatchUpPage, asked: QueryEntry[]): Promise<Set<QueryEntry>> {
-    const results = new Map<QueryEntry, Set<string>>();
-    const snapshots: Array<[string, string, Snapshot]> = [];
-    const denials: Array<[QueryEntry, string[]]> = [];
-    const readAgain = new Set<QueryEntry>();
+  async #planCatchUp(step: Step, page: CatchUpPage, asked: QueryEntry[]): Promise<Set<QueryEntry>> {
     const settled = new Set<QueryEntry>();
-    const latest = new Map<string, Snapshot>(this.#held);
     for (const entry of asked) {
       const answer = page.queries[entry.queryHash];
-      if (!answer || entry.read || entry.deniedNodes.length > 0) continue;
-      if ('deniedNodes' in answer) { denials.push([entry, answer.deniedNodes]); settled.add(entry); continue; }
-      if ('readWhole' in answer) { readAgain.add(entry); settled.add(entry); continue; }
+      if (!answer || entry.read || entry.joining || entry.deniedNodes.length > 0) continue;
+      if ('deniedNodes' in answer) { step.denials.set(entry, answer.deniedNodes); settled.add(entry); continue; }
+      if ('readWhole' in answer) { step.readAgain.add(entry); settled.add(entry); continue; }
       if ('refused' in answer) {
         log.warn('a query caught up was refused', { queryHash: entry.queryHash, error: answer.refused });
         settled.add(entry);
         continue;
       }
       if (entry.moment !== undefined && page.moment <= entry.moment) continue;
-      const ids = new Set(entry.resourceIds);
-      for (const [resourceId, change] of Object.entries(answer.patch)) {
-        if (change === null) { ids.delete(resourceId); continue; }
-        const now = await this.#resolveChange(entry.query.typeName, resourceId, change, answer.previousValidFrom?.[resourceId], page.moment, latest);
-        if (now === 'read again') { readAgain.add(entry); settled.add(entry); break; }
-        if (now === null) { ids.delete(resourceId); continue; }
-        ids.add(resourceId);
-        if (now !== 'have') { latest.set(resourceId, now); snapshots.push([entry.query.typeName, resourceId, now]); }
-      }
-      if (!readAgain.has(entry)) results.set(entry, ids);
+      await this.#planPatch(step, entry, page.moment, answer.patch, answer.previousValidFrom);
+      if (step.readAgain.has(entry)) settled.add(entry);
     }
-    for (const [typeName, resourceId, snapshot] of snapshots) this.#hold(typeName, resourceId, snapshot);
-    for (const [entry, ids] of results) {
-      entry.moment = page.moment;
-      this.#setResult(entry, ids);
-    }
-    for (const [entry, deniedNodes] of denials) this.#deny(entry, deniedNodes);
-    for (const entry of readAgain) if (this.#queryEntries.get(entry.queryHash) === entry) this.#firstRead(entry);
     return settled;
   }
 
@@ -1905,8 +2008,9 @@ export class ClientResources {
    * `store.lmz.orgTree.value`. The tree is delivered on a dedicated channel (not
    * a resource), so this is wholly separate from `handleResourceUpdate`.
    *
-   * Then asks again for whatever was denied, because a tree change is where a grant lands and the
-   * host re-runs nothing on a permission change (see {@link #askAgain}).
+   * Then asks again for whatever was denied, because a tree change is where a grant lands: the host
+   * tells a tab at once when a grant it read through goes, but never when one arrives (see
+   * {@link #askAgain}).
    */
   handleOrgTreeUpdate(envelope: { value: OrgTreeState }): void {
     this.#treeSnapshotAwaited = false;

@@ -24,7 +24,7 @@ import { setDebugSink, clearDebugSink } from '@lumenize/debug';
 import { ROOT_NODE_ID, canonicalQueryHash } from '@lumenize/resources';
 import { CHAT_MESSAGE_ONTOLOGY_VERSION } from '@lumenize/nebula';
 import type { Galaxy } from '@lumenize/nebula';
-import type { CatchUpPage, QueryDescriptor, Snapshot, TransactionResult, OntologyVersionConfig } from '@lumenize/resources';
+import type { CatchUpPage, QueryDescriptor, QueryPage, Snapshot, TransactionResult, OntologyVersionConfig } from '@lumenize/resources';
 import {
   adminClientAt, universeAdminClient, foundAndLogin, createSubject, createInvitedClient, addressOfClient } from '../../test-helpers';
 import { NebulaClientTest } from './index';
@@ -339,7 +339,7 @@ describe('a read in pages that a reset falls between', () => {
       expect((await a.lmz.callAsync('STAR', dev, door(a).transaction('v1', { [id]: op })) as TransactionResult).ok).toBe(true);
     }
     const children: QueryDescriptor = { typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { parent } };
-    const first = await a.lmz.callAsync('STAR', dev, door(a).query('v1', children)) as { snapshots: unknown[]; cursor?: string };
+    const first = await a.lmz.callAsync('STAR', dev, door(a).query('v1', children)) as QueryPage;
     expect([first.snapshots.length, typeof first.cursor]).toEqual([2, 'string']);
 
     await resetDev(a, dev);

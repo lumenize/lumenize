@@ -4,7 +4,7 @@
 
 ## Conventions
 
-Items carry IDs, numbered in the order they were raised and never reused: `B` is something in today's code that stands in the way, `DI` an item of design intent, `C` a claim the design rests on that someone can check, `D` a decision Larry made, and `Q` an open question. C4 is the fourth claim raised, wherever it sits. A gap is an item removed or answered.
+Items carry IDs, numbered in the order they were raised and never reused: `B` is something in today's code that stands in the way, `DI` an item of design intent, `C` a claim the design rests on that someone can check, `D` a decision Larry made, `Q` an open question, and `F` a finding of the build's verifier panel. C4 is the fourth claim raised, wherever it sits. A gap is an item removed or answered.
 
 ## Objective
 
@@ -797,7 +797,7 @@ Each phase is one commit or a few, in this order, on the one branch. Each ends w
 **What changed from the phase as written:**
 
 - **D35's server half landed here, as Phase 2 said:** a denied subscribe writes no row. Every test that took a denied subscriber's row for granted was rewritten. A subscriber who must hold a row and be denied is now granted, subscribes, then loses the grant: reaper-wiring limb 5, the chunk recheck in `child3-stream` and `child3-targets`, and the demote test. `subscriber-list`'s data-subscribers are now readers, since a caller who cannot read is on no roster.
-- **Phase 1's subtree test in `#touches` is deleted.** A commit asks only queries at or above a node a written row sits at, and a move keeps the value, so the filter alone decides. It was a second guard that could never change the answer (`calibration.md` §2).
+- **Phase 1's subtree test in `#touches` is deleted, and the per-row check in `#changes` does its job.** A commit asks only the queries at or above a node a written row sits at. In a commit writing several resources, one row under a query's node selects it, and another row outside the node can still match its filter, so each row is checked against the node's subtree where its change is built. The move-out test covers it.
 - **The query-row lookup is pinned with `INDEXED BY`.** Left to choose, SQLite took the primary key's `kind` prefix and read every query row on the host. The read-count test found it, and a comment at the site says why the hint is load-bearing.
 - **The "200 queries held only by a denied member" criterion is met structurally,** with three: a denied member's subscribes write no row, so none counts.
 - **"201 queries at 201 nodes" is met with 200 at the root and one at another node,** which shows the count is per node without creating 201 nodes.
@@ -893,7 +893,7 @@ Each phase is one commit or a few, in this order, on the one branch. Each ends w
 - **The first case of the own-write criterion cannot arise.** The client patches its server copy, which a person's own write never moves, so a held patch always finds its base. The read-whole fallback stays, as DI19 asks.
 - **The denial between pages cuts an edge, not a grant.** A revoke sends the tab its own denial, which the read holds and applies after its last page, so the list ended empty with the page's check deleted. A cut edge sends nothing, so only the page's denial can end the read denied.
 - **Studio's order is checked in `studio-chat-reload`.** Two posts go in through the API before the reload, the earlier with the higher id, and the reload's fresh read answers ids in id order, so only the sort lists them right.
-- **Criterion 629's grep prints only `lmz.broadcast`'s JSDoc.** `mesh.md`'s vocabulary sentence now names `onProfileBroadcastResult`, a handler that exists, in place of the retired one.
+- **The retired-reaper grep (`onBroadcastResult`) prints only `lmz.broadcast`'s JSDoc.** `mesh.md`'s vocabulary sentence now names `onProfileBroadcastResult`, a handler that exists, in place of the retired one.
 - **The client checks the tree it holds for results it no longer reads,** which DI8 names as the repair for a denial that failed to arrive. Before, it checked only denied queries.
 
 **Retro notes:**
@@ -903,7 +903,7 @@ Each phase is one commit or a few, in this order, on the one branch. Each ends w
 - **Splitting the send per query also dropped a message carrying only lone resources,** which is why limb 3 failed under that mutation before limb 2 could.
 - **A phase that moves which client method a push arrives on owes a grep of the harness for overrides of the old one.** No suite could see the four scenario counters this phase silenced, and the sweep found them.
 
-**Close-out notes:** `child2-query-window.test.ts` is deleted with the window, and criterion 613's grep prints nothing. `resources-door` no longer lists the retired reapers, names no code defines, and its absent-member check now names `onPushResult` at the host itself. The `reaper-wiring` header, `nebula-client-disconnect-cleanup`'s comments and the test client's initiator comment are rewritten for the one reaper.
+**Close-out notes:** `child2-query-window.test.ts` is deleted with the window, and the retired-member grep (`setRenderWindow`) prints nothing. `resources-door` no longer lists the retired reapers, names no code defines, and its absent-member check now names `onPushResult` at the host itself. The `reaper-wiring` header, `nebula-client-disconnect-cleanup`'s comments and the test client's initiator comment are rewritten for the one reaper.
 
 **Suites and scenarios:** `npm run type-check` passes. `packages/resources` holds 11 files and 282 tests, `packages/mesh` 85 files and 1,123 tests with 4 skipped, and `apps/nebula` 143 files and 1,369 tests with 3 skipped and one file skipped, all passing. The nebula run printed two `EnvironmentTeardownError` lines, the teardown kind `testing.md` describes. The suites ran again after the last source edits: `packages/resources` 282 tests and `apps/nebula` 1,370, all passing.
 
@@ -1018,28 +1018,85 @@ Each phase is one commit or a few, in this order, on the one branch. Each ends w
 - **`AGENTS.md` already said every query names its node,** from Phase 1.
 - **The four scenarios read a turn's calls through `checkedTurnCallsOf`,** which fails on a first build's type error naming `'nodeId'`, `'setRenderWindow'` or `'more'`, and logs whether the turn wrote a node's id as a constant.
 
-**Criterion 613's grep now prints two lines of `harness/lib/turn-calls.ts`,** the check this phase added, which names `setRenderWindow` to catch it in a build's findings; nothing else in `packages`, `apps` or `website/docs` names a retired member.
+**Phase 4's retired-member grep now prints two lines of `harness/lib/turn-calls.ts`,** the check this phase added, which names `setRenderWindow` to catch it in a build's findings; nothing else in `packages`, `apps` or `website/docs` names a retired member.
 
-**Criteria:** `npm run test:doc` verifies all 182 examples, and `gen-platform.mjs --check` reports the embed in sync. Both greps print nothing on today's tree; criterion 717's prints `api-reference.md`'s `setRenderWindow` lines at `ef6a8de`. The sharing example runs in `for-docs.test.ts` with Alice and Bob as two real people: the list granted at `admin` is the one offer, accepting adds the edge and takes it out of both lists, and the list granted at `read` stays shared with no offer.
+**Criteria:** `npm run test:doc` verifies all 182 examples, and `gen-platform.mjs --check` reports the embed in sync. Both greps print nothing on today's tree; the docs grep (`setRenderWindow|querySubscribers\.`) prints `api-reference.md`'s `setRenderWindow` lines at `ef6a8de`. The sharing example runs in `for-docs.test.ts` with Alice and Bob as two real people: the list granted at `admin` is the one offer, accepting adds the edge and takes it out of both lists, and the list granted at `read` stays shared with no offer.
 
 **Suites and scenarios:** `apps/nebula` holds 143 files and 1,391 tests with 3 skipped and one file skipped, all passing. `first-app-built`, `studio-guidance-loop`, `shared-lists-turn` and `cast-from-a-tab` passed, each turn's first build naming no query's shape. **Observation:** the model wrote a node's id as a constant in one turn of the seventeen those scenarios ran, `studio-guidance-loop`'s; the rest named no node of their own or found one by its slug.
 
 **Mutations run:**
 
 - Offer a list granted at `read`: the sharing example's test reds on two offers.
-- Criterion 717's grep prints at `ef6a8de` and nothing today, and `checkedTurnCallsOf`'s pattern matches each property's error and not TypeScript's *and 2 more*.
+- The docs grep prints at `ef6a8de` and nothing today, and `checkedTurnCallsOf`'s pattern matches each property's error and not TypeScript's *and 2 more*.
 - Regenerating the embed from the docs before this task was not run: whether the model then writes `setRenderWindow` is its choice, so the mutation could pass on a correct check.
 
 ### Verification
 
-The panel (2026-11-25) passed Phases 2 and 6 and failed the rest. Its blocker and majors, with what each became; its minors are text and test-comment fixes, applied unless listed here. The full findings are in this session's workflow journal, `wf_05fb6027-e03`.
+The panel (2026-11-25) passed Phases 2 and 6 and failed the rest. The full findings are in this session's workflow journal, `wf_05fb6027-e03`. Each is listed here with what became of it: **done**, **to fix**, **for Larry**, or **kept**, with the reason.
 
-- **Phase 7, blocker:** `first-app-built` wraps the turn read in a `.catch` that turns the new check's failure into a manifest line. To fix.
-- **Phase 1:** criterion 7's plan test for `{}` at a node was never written; `#thread()` keeps a blanket `catch` the phase said to narrow. To fix, or record why it stays.
-- **Phase 3:** the second pass has no size bound, so a cursor naming an early moment, honest or forged, returns everything rewritten since in one page. For Larry, with a proposed bound.
-- **Phase 4:** two overlapping first reads join the store before the held messages apply, so two lists disagree while the later read runs, and `ready` can resolve with a message unapplied. The store subscribes every row a list held when the list unmounts, since Vue runs `onBeforeUnmount` before stopping the scope. To fix.
-- **Phase 5:** the catch-up's find sorts every row since the earliest moment on every page, so its cost grows with the history; a run that replaces another mid-apply asks from the moment before that apply and can keep a deleted resource. To fix.
-- **Phase 7:** the kept grant's stated reason is false, since the example drops an accepted list from "Shared with me", and the grant outlives the edge, so "either can leave" is no longer true; for Larry. Nodes are not yet created under constant ids by `define-the-cast`, its step 4 looks up a slug its own tree does not use and names `ROOT_NODE_ID` where a run cannot see it, and several blocks this task rewrote are still `@skip-check`. To fix.
+**Phase 1**
+- **F1, major.** Criterion 7's plan test for `{}` at a node was never written. Done: `query-sqlite.test.ts` asserts a SEARCH of `idx_Snapshots_node`.
+- **F2, major.** `#thread()` kept a blanket `catch`, at `warn`. Done: it logs at `error`, so a Workers Issue records it, and still returns, because the post-commit observer that reads it would otherwise fail the writer's call.
+- **F3.** In `query-subscriptions.test.ts`, the second subscriber of 'is one live query per type, node and filter' is a plain member, who holds no row since Phase 2. Done: a second tab of the admin's, and the test counts two rows of one live query.
+- **F4.** MUTATION comments there and in `child2-query-rerun.test.ts` name methods that are gone. The test of a grant gone at the next write now ends denied through the recheck at the revoke. Done: the comments name what exists, and that test says only skipping both checks reddens it; the edge-cut test covers the check made at push time.
+- **F5.** Criterion 11 counts no model calls after the agent's grant goes. Kept: `#onChatCommitted` writes the grant back before it reads the thread.
+- **F6.** `query-by-filter` limb 1c has no mutation of its own. Kept, as disclosed in Phase 1's notes.
+
+**Phase 2**
+- **F7.** `registerQuery`'s JSDoc still says it always registers. Done.
+- **F8.** Nothing pushes to a live query at a node's second parent (D24's co-owner case). Done: an `edge change` test, which walking only the first parent reddens.
+- **F9.** Phase 2's notes call the per-row subtree check a guard that could never change the answer, which is false for a commit writing several resources. Done: the note says what the per-row check in `#changes` does.
+- **F10.** A query row can be written without `typeName` and `nodeId`, and the `Subscriptions` header says the CHECKs make such a row unwritable. Done: the header names the columns added since, which carry none, and their one writer.
+- **F11.** The query-node index was kept on rows read alone, without weighing the write it adds. Kept: a subscribe is rare beside the commits that read it.
+
+**Phase 3**
+- **F12, major.** The second pass has no size bound, so a cursor naming an early moment, honest or forged, returns everything rewritten since in one page. For Larry, with a proposed bound.
+- **F13.** DI24's premise that a turn's rounds fit in one page is unchecked, and a heavy turn can end in `outgrew one page of a query`. For Larry, raised again.
+- **F14.** The check refusing a cursor whose node left the query's subtree protects nothing, since every read is held to today's subtree, and it fails an honest read when that node moves between pages. For Larry: delete it, against the phase criterion that asks for it.
+- **F15.** The `client.resources.query` JSDoc and `query-once.test.ts`'s header are stale, and some new tests cast wire shapes inline. Done: each reads the exported type.
+
+**Phase 4**
+- **F16, major.** Two overlapping first reads join the store before the held messages apply, so two lists disagree while the later read runs, and `ready` can resolve with a message unapplied. Done: a finished read waits to join until no other read or catch-up is under way, and joins in one step with every message held meanwhile; `ready` resolves once that step is applied. A test overlaps two reads. The later-`validFrom` guard is kept in the join, though no fixture here makes it decide anything: two reads joining in one step at different moments is its case, and a later patch there reaches the same end by a read.
+- **F17, major.** The store subscribes every row a list held when the list unmounts, since Vue runs `onBeforeUnmount` before stopping the scope. Done: the store decides on a released row a microtask later, and a jsdom test unmounts a list. Kept: a long-lived component that read a row which left its list keeps a subscription to it until the component unmounts, since reads are tracked per scope, as before this task.
+- **F18.** A pane mounting again within the grace period after a query let go of its entry is left with no subscription. Done: the grace-cancel subscribes where no handle is held, with a jsdom test.
+- **F19.** Limb 5 of `query-holds-its-result` reads a log line without `LOG_WAIT_MS`. A comment in the lane test claims a mutation the notes record surviving. The `#build` comment and `handleOrgTreeUpdate`'s JSDoc say a permission change re-runs nothing. Done.
+- **F20.** The send-failure criterion's denied row is a resource row, since a denied query holds none. Recorded here.
+
+**Phase 5**
+- **F21, major.** The catch-up's find sorts every row since the earliest moment named, on every page. Done: `WRITTEN_SINCE`, one index-only read per type, merged by moment, with each version's size read by key up to the budget. The plan test EXPLAINs that statement and expects exactly a covering search, and a paging test across two types pins where a page ends.
+- **F22, major.** A run that replaces another mid-apply asks from the moment before that apply, and can keep a deleted resource. Done: one step chain, through which a message, a catch-up page and a run's requests each pass, and a run replaced while its page is worked out applies none of it.
+- **F23.** A catch-up whose answer is lost as the socket closes is never sent again after a reconnect told `false`. Done: the reconnect starts the run over, and a run or read replaced lets go of its hold at once; before, a first read restarted on a reconnect held every message until the lost call's 30 s ran out.
+- **F24.** The `previousValidFrom` guard has no test that can fail. Done, by the panel's path: two queries share X, B misses a commit, A applies X's later version, then B catches up and reads X whole.
+- **F25.** A catch-up entry answered `refused` freezes its list with only a debug line. For Larry: what the handle does with a refusal after `ready`.
+- **F26.** JSDocs and a warn still say a lost push reads again. `resubscribe-when-lost` limb 1b checks for an absent line with no barrier and no settle. An assertion in the lane test follows from the one before it. Done: the JSDocs say catch up, the limb waits for a push of a write made once the thread shows and then settles, and the assertion is gone.
+
+**Phase 6**
+- **F27.** `api-reference.md` lists `querySubscribers` on the store. Comments in `create-nebula-client.ts` and the baseline `index.ts` describe the deleted roster wiring. Done.
+- **F28.** The roster example showed `here.subscribers` with no `onChange`, which a template would not redraw. Done: the checked example wires `onChange` into a ref.
+- **F29.** A roster subscribe's refusal is matched by `queryHash` alone, so an old refusal can reject a new handle. Pre-existing; a backlog row at close-out.
+
+**Phase 7**
+- **F30, blocker.** `first-app-built`'s `.catch` turned the type-error check's failure into a manifest line. Done: it rethrows an `AssertionError`.
+- **F31, major.** The kept grant's stated reason is false, since the example drops an accepted list from "Shared with me", and the grant outlives the edge, so "either can leave" no longer holds. For Larry.
+- **F32, major.** `define-the-cast` created nodes under random ids, rebuilt them by slug after a wipe, and its step 4 looked up a slug its own tree does not use and named `ROOT_NODE_ID`, which a run cannot see. Done: app nodes under their constants in `src/nodes.ts`, a person's node found by their grant, the root as a literal.
+- **F33, major.** Blocks this task rewrote in `api-reference.md` were `@skip-check`. Done: each is `@check-example`, three of them broken on purpose to see the checker red.
+- **F34.** The catch-up paragraph said a list reads again "only" after a reset. Done.
+- **F35.** `checkedTurnCallsOf` misses a constant written in double quotes, which `JSON.stringify` escapes, and sees only what the type check reports. Done: the regex allows the backslash; the rest kept, as the instrument's stated reach.
+- **F36.** These notes cite criteria by line number. Done.
+
+**Found while fixing F16:** a step set each list's result and fired its listeners one list at a time, so a listener reading two lists could see one moved and the other not, as `#applyMessage` already could. `#applyStep` now tells the listeners after every list has its result, and the overlapping-reads test reds without it.
+
+**Mutations run after the panel**, each restored by `scripts/mutate.mjs`:
+- Empty the roster handle's `subscribers`: caught by `for-docs.test.ts`.
+- Decide on a released row in the hold handler itself, bump only the count on a grace-cancel, or drop the microtask's check that no query holds the row: each caught by its own test in `query-hold-reads.test.ts`.
+- Walk only a node's first parent: caught by the co-owner test.
+- Join a read when its last page lands whatever else reads, or notify each list as its result is set: caught by the overlapping-reads test.
+- Apply every patch whatever its base: caught by the shared-X test.
+- Skip a page whose run was replaced while it was worked out, and build the replacement's requests at once: each survived alone, since either one prevents the ghost. The in-step check was deleted. Then dropping the check made when a run's answer arrives, and building the replacement's requests at once, are each caught by their own case of the replaced-run test.
+- Leave a catch-up asking unrestarted on a reconnect told `false`, keep a replaced run's or read's hold, or keep the hold of a read whose list was let go: each caught.
+- Read one type's writes before the next's, select `length(value)` in the find, or order it by `resourceId`: caught by the two-type paging test and the plan test.
+- Lead the node index with `typeName`: caught by F1's plan test.
+- `checkedTurnCallsOf`'s regex was probed in node on a constant in double, single and back quotes, and on a use that is no assignment.
 
 ## Non-goals
 
