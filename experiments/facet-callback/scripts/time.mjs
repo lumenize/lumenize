@@ -2,7 +2,7 @@
 // Round-trip time, measured here, of a request whose run makes N calls back. Each rep uses a
 // fresh object, warmed by two n=0 requests (the second is the baseline), then one run whose
 // every call WRITES, then the same run again, whose every call only reads ('exists').
-//   node scripts/time.mjs [facet|entry] [plain|bcw]
+//   node scripts/time.mjs [facet|entry|direct] [plain|bcw] [together]
 const B = 'https://experiment-facet-callback.transformation.workers.dev';
 const kind = process.argv[2] ?? 'facet';
 const mode = process.argv[3] ?? 'plain';

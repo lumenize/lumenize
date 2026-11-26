@@ -34,6 +34,20 @@ Every answer below held for both the facet and the entrypoint.
 - **A first request to a new object, loading the module cold, took 380 to 530 ms** in all, over three objects.
 - An earlier run of 1,000 awaited writes passed the probe's own 8 s limit with about 500 written, which is the same 16 to 20 ms a call.
 
+## Called directly, 2026-11-25
+
+**The same install code called in-process, on the same `RpcTarget`, costs about 0.2 ms a write, against about 17 ms through the facet.** A third arm, `kind=direct`, calls the very function the loaded module runs: HOOK_SOURCE is written from `run`'s own source. The same script timed it, and the facet again for comparison, in one session (`results/time-direct.txt`).
+
+| Run | Facet, 100 calls | Direct, 100 calls |
+|---|---|---|
+| Each call awaited, every call writes | +1,701 ms | +25 ms |
+| All calls sent before any is awaited, every call writes | +96 ms | +18 ms |
+| Each call awaited, every call only reads | +13 ms | +2 ms |
+
+- **Below about 10 calls, both arms measure within the baseline's noise.**
+- **The facet's cost is the boundary, not the write.** Each answer the Star sends back to the facet waits for its write to be confirmed, while writes made in-process are confirmed once, with the response.
+- **A throw arrives differently.** Called directly, the caller catches the original `TypeError` with no `remote` field. Through the facet it catches a copy carrying `remote: true`.
+
 ## What it means for the task
 
 - C3 holds, for an install handed to `ctx.waitUntil` and for an app's `onStart` inside the constructor's block.

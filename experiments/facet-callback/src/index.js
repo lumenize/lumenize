@@ -1,12 +1,12 @@
 // experiment-facet-callback — see RESULTS.md. One Durable Object, `Probe`, stands in for a Star.
 // It loads HOOK_SOURCE through the Worker Loader, as a facet (`kind=facet`) or as a plain
-// entrypoint (`kind=entry`), hands it an RpcTarget, and the loaded code calls back on it.
+// entrypoint (`kind=entry`), hands it an RpcTarget, and the loaded code calls back on it. With
+// `kind=direct` it calls the same `run` in-process, on the same RpcTarget, with no loader at all.
 import { DurableObject, RpcTarget } from 'cloudflare:workers';
 
 // The stand-in for an app's install code. `run` calls back `n` times, waiting `gapMs` between
-// calls when asked, and throws after `throwAfter` calls when asked.
-const HOOK_SOURCE = `
-import { DurableObject, WorkerEntrypoint } from 'cloudflare:workers';
+// calls when asked, and throws after `throwAfter` calls when asked. Its source is written into
+// HOOK_SOURCE below, so the loaded code and the direct arm run the very same function.
 async function run(api, n, gapMs, throwAfter) {
   if (gapMs < 0) {
     // All at once: every call is sent before any answer is awaited.
@@ -21,6 +21,10 @@ async function run(api, n, gapMs, throwAfter) {
   }
   return { calls: n, first: answers[0] ?? null, last: answers[n - 1] ?? null };
 }
+
+const HOOK_SOURCE = `
+import { DurableObject, WorkerEntrypoint } from 'cloudflare:workers';
+${run.toString()}
 async function tryFetch() {
   try { const r = await fetch('https://example.com/'); return 'reached: ' + r.status; }
   catch (e) { return 'refused: ' + e.message; }
@@ -85,6 +89,7 @@ export class Probe extends DurableObject {
   }
 
   #hook(kind) {
+    if (kind === 'direct') return { run };
     if (kind === 'entry') return this.#worker().getEntrypoint('HookEntry');
     return this.ctx.facets.get(BUNDLE, async () => ({ class: this.#worker().getDurableObjectClass('HookFacet') }));
   }
