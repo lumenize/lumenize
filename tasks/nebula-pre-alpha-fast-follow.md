@@ -19,6 +19,7 @@
 | At the first invite | 19 The feedback loop · 20 Data-bound generation · 22 The model reports what misled it · 23 The preview's error channel |
 | When a user wants to show their app to someone | 4 The prod ontology install path · 5 The published tier |
 | When Jennifer's app needs a reader who never logs in | 24 Visitors read what anyone may |
+| When a platform type must drop, rename or retype a field | 27 Retiring old platform shapes |
 | When users ask, or a problem shows | 1 Media storage · 2 An app-branded assistant · 3 Outside-world connectivity · 6 Steering a turn mid-generation · 10 Studio drives the preview · 13 A person with no name · 14 Merge patches on the wire · 15 The wake check · 16 Replies, not edits · 18 The superuser join scenario · 25 The build checks templates · 26 A long chat is compacted |
 
 ## Item 1: User-app media storage (photos/blobs)
@@ -319,9 +320,9 @@ Every dependency here needs Larry's approval. Selector generation in the style o
 
 ## Item 14: A change travels as a merge patch, not a full value
 
-**Goal:** the org tree's fanout and a resource's reads send a patch from the version the client holds, where today they send the whole value. The stored format it needs was built on 2026-10-14 ([archive/structured-clone-patches-small-and-exact.md](archive/structured-clone-patches-small-and-exact.md)): Larry made the format a pre-alpha must-have and sending patches fast-follow. The plan, the version chain it keys on and its open questions are in [on-hold/wire-merge-patch-sync.md](on-hold/wire-merge-patch-sync.md), which becomes this item's task file when it goes active.
+**Goal:** a resource's reads send a patch from the version the client holds, where today they send the whole value. The org tree's push is a live query's patch since [nebula-org-tree-keeps-its-history.md](nebula-org-tree-keeps-its-history.md) (its D2), so this item no longer patches the tree. The stored format it needs was built on 2026-10-14 ([archive/structured-clone-patches-small-and-exact.md](archive/structured-clone-patches-small-and-exact.md)): Larry made the format a pre-alpha must-have and sending patches fast-follow. The plan, the version chain it keys on and its open questions are in [on-hold/wire-merge-patch-sync.md](on-hold/wire-merge-patch-sync.md), which becomes this item's task file when it goes active.
 
-**Trigger:** a full resend that costs something a user notices, such as a large org tree on every grant, or a resource read that usually comes back unchanged. A third consumer is the MCP Events prototype on [backlog.md](backlog.md)'s MCP Events row, which would deliver a resource change as one patch.
+**Trigger:** a full resend that costs something a user notices, such as a resource read that usually comes back unchanged. A third consumer is the MCP Events prototype on [backlog.md](backlog.md)'s MCP Events row, which would deliver a resource change as one patch.
 
 **The protocol carries `diff`'s answers** ([archive/structured-clone-patches-small-and-exact.md](archive/structured-clone-patches-small-and-exact.md) § *Design intent*, rule 8): nothing changed, a list of patches applied in order, or the full value, which goes out as the existing full-snapshot message. A patch does not keep a plain object's key order, so a patched copy and a fresh read can order its keys differently.
 
@@ -329,13 +330,9 @@ Every dependency here needs Larry's approval. Selector generation in the style o
 
 **A broadcast is encoded once, and every subscriber gets the same frame (Larry, 2026-10-14).** Resources already sends every reader of a resource one continuation (`#broadcast` in `packages/resources/src/resources.ts`). Mesh's `broadcastShared` then makes one `lmz.call` per target, and each call runs `preprocess` on its own chain, so the same snapshot is encoded once per subscriber. Encoding the chain once and handing every target the result is a Mesh change. A subscription assumes its client is current: a client whose version does not match the base of what arrives sends a read with its last version, and gets back a patch bridging the versions it missed. Every write is a snapshot, so the base a lagging client names is stored while it is in hot storage.
 
-**Consider: an order column, so the org tree rebuilds in creation order** (deferred here by Larry, 2026-10-14). `#buildState` in `packages/resources/src/org-tree.ts` reads `Nodes`, `Edges` and `Permissions` with no `ORDER BY`, so rows arrive in primary-key order and a new random `nodeId` lands mid-Map. A patch keeps a Map's order ([archive/structured-clone-patches-small-and-exact.md](archive/structured-clone-patches-small-and-exact.md) § *Decisions*), so each new node then sends the full tree. What was weighed:
+**Retired: an order column, so the org tree rebuilds in creation order** (2026-11-27). It weighed keeping a whole-tree `diff` small, and the tree now reaches a tab as a live query, keyed by node id, with no whole-tree `diff` ([nebula-org-tree-keeps-its-history.md](nebula-org-tree-keeps-its-history.md)'s D2).
 
-- **The column.** A monotonic ULID from `ulidFactory({ monotonic: true })`, which Larry approved adding to `packages/resources` as a dependency. It needs no read on insert and survives a Star being cloned or imported. `seq = MAX(seq) + 1` and ordering by `rowid` were weighed and rejected.
-- **The catch.** Ordering `Permissions` rows by their own column leaves the outer `permissions` Map following each node's earliest surviving grant, so revoking that grant can reorder it and resend the whole tree. The state wants reshaping too, for example one flat Map keyed by `nodeId:sub`, as edges already are.
-- **It may not be needed.** If the tree becomes one Resource row (Option A in [on-hold/wire-merge-patch-sync.md](on-hold/wire-merge-patch-sync.md)), the column is never read.
-
-**Consider: a page subscribes to the tree when it first reads it** (Larry, 2026-11-20, deferred until the tree's size gets noticed). Every page `createNebulaClient` builds subscribes on connect and gets the whole tree on every change, and one node per list per person makes the tree grow with an app's users. Most pages never read it: a page that queries a node its source names and renders `deniedNodes` needs none of it. Subscribing on the first read of `store.lmz.orgTree`, as a read of `store.resources` subscribes a resource, spares those pages and changes nothing a generated app writes. It waits on one thing: a denied subscription learns of a new grant only from the tree's push today, a resource subscription through `#askAgain` in `client-resources.ts` and a query when its tab sees that it reads the query's node. So the server would first have to tell each one a grant let in, as [nebula-query-upgrade.md](archive/nebula-query-upgrade.md) has it tell a query's subscriber a grant shut out.
+**Consider: a page opens the tree query when it first reads the tree** (Larry, 2026-11-20, deferred until the tree's size gets noticed; recast 2026-11-27). Every page `createNebulaClient` builds opens the tree's live query of `_OrgNode` on connect, and one node per list per person makes the tree grow with an app's users. Most pages never read it: a page that queries a node its source names and renders `deniedNodes` needs none of it. Opening the query on the first read of `store.resources._OrgNode`, as a read of `store.resources` subscribes a resource, spares those pages and changes nothing a generated app writes. `experiments/org-tree-server-view/RESULTS.md` § *Serving the tree to a tab* has what a first read costs. It waits on one thing: a denied subscription learns of a new grant from the tree, a resource subscription through `#askAgain` in `client-resources.ts` and a query when its tab sees that it reads the query's node. So the server would first have to tell each one a grant let in, as [nebula-query-upgrade.md](archive/nebula-query-upgrade.md) has it tell a query's subscriber a grant shut out.
 
 **Answered: SQLite's `json_patch` against our `applyMergePatch`** where the server applies a patch it receives (asked by Larry 2026-10-14, measured deployed 2026-11-15). `json_patch` applies a narrow patch about twice as cheaply, but the lead is gone once the write needs the merged value back in JavaScript to validate or broadcast it, and a wide patch is far slower in SQLite. `diff` stays in JavaScript. [on-hold/wire-merge-patch-sync.md](on-hold/wire-merge-patch-sync.md) § *Applying and building a patch* has the conclusions, and `experiments/merge-patch-sql/RESULTS.md` the tables.
 
@@ -464,6 +461,26 @@ On 2026-11-20 a copy of the scaffold got these mistakes: `{{ name.toUpperCas() }
 - **What a turn does today when the thread passes the model's context.** `codegen-loop.ts` has no history budget, and what the model call answers then has not been checked (2026-11-24).
 - **What it retires.** `#thread()` reads a page at a time once the summary stands in for older posts, and the exception goes.
 - **Whether Studio's thread still holds every post,** or shows the summary with older posts read on request.
+
+## Item 27: Retiring the code that writes an old platform shape
+
+**Goal:** the plane stops writing a platform type's old shape once no Star runs a version that declares it, and knows that no Star does.
+
+**Trigger:** the first change after pre-alpha's wipe that removes, renames or retypes a field of a platform type, `_OrgNode` or `_InviteStatus`, which a version some Star runs declares. A field added as optional needs none of this, and until the wipe a wipe resets every Star instead.
+
+**Why there is code to retire.** The platform's types are part of each app's ontology version, so an app keeps the shapes it was built against until its next build ([nebula-org-tree-keeps-its-history.md](nebula-org-tree-keeps-its-history.md) D9). The plane's code that writes them is ours and changes at each deploy, so it writes into each Star the shape that Star's version declares. After a rename of `_OrgNode.label` to `title`, the plane writes `label` into every Star still on a version that declares it, while each Star that moves onto `title` drops `label` in the migration that moves it. The branch that writes `label` can go only once no Star anywhere runs such a version. Larry, 2026-11-28: past four or five such migrations, the branching gets messy.
+
+**What must be true before a branch is deleted:**
+
+- **Someone knows which versions the Stars run, across every Galaxy.** A Star knows its own, and nothing knows them all. A sweep that asks every Star wakes each one, including Stars nobody has opened in months. A Star could instead tell its Galaxy each time it installs a version, so each Galaxy holds a count per version and the sweep asks only Galaxies. Either is an occasional sweep, never a path a request takes ([ADR-018](../docs/adr/018-singleton-is-the-scarce-resource.md)).
+- **No Star runs a version that declares the old shape.** A Star moves only when its app publishes, so an app nobody rebuilds holds the branch open for as long as it lives.
+- **Every snapshot written in the old shape has migrated,** which follows from the line above, since a Star migrates its snapshots as it moves.
+
+**Open:**
+
+- **What happens to an app that never rebuilds.** The branch can stay; the platform could rebuild and publish the app, acting on it without its user-developer's testing; or its owner could be told it must move by a date.
+- **Fewer breaking changes.** Several breaking changes batched into one deploy ride one migration and one branch, and a platform type designed so that it grows by optional fields rarely needs this item at all.
+- **Where a branch lives.** One place per platform type, choosing the shape from the field the Star's installed row declares, rather than a check at each site that writes.
 
 ## Item 20: Data-bound generation
 
