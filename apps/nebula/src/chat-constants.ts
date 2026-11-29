@@ -65,15 +65,25 @@ export const COLLABORATOR_GRANTS: Array<{ nodeId: string; tier: 'read' | 'write'
 ];
 
 /**
- * The platform chat ontology's version LABEL — the value a chat client sends on every
- * data op (the `ontologyVersion` the Galaxy host ENFORCES; a mismatch answers
- * `OntologyStaleError`). It changes on an ontology change, never a code build. The
- * platform's chat ontology lives in this (platform) repo and installs as one seeded
- * version — the same one-file-one-version convention the user app's ontology follows
- * in its Workspace repo. The chat loader's bundle id derives from it, so a changed seed
- * row MUST come with a new label (`scripts/gen-validator-seeds.ts`).
+ * The platform chat ontology's version — the value a chat client sends on every data op (the
+ * `ontologyVersion` the Galaxy host ENFORCES; a mismatch answers `OntologyStaleError`). It is
+ * generated with the chat seed row (`scripts/gen-validator-seeds.ts`), as the tree id over the
+ * platform's declarations, {@link CHAT_MESSAGE_TYPES} and the row's validator bundle, so it moves
+ * whenever the row does and the chat loader's bundle id, which derives from it, never names a
+ * stale bundle. The platform's chat ontology lives in this (platform) repo and installs as one
+ * seeded version.
  */
-export const CHAT_MESSAGE_ONTOLOGY_VERSION = 'chat-message-v7';
+export { CHAT_MESSAGE_ONTOLOGY_VERSION } from './chat-version';
+
+/**
+ * What the chat ontology's version covers, as the files its tree id is taken over: the
+ * platform's declarations, the chat types, and the seed row's validator bundle. The bundle is
+ * among them so that a new bundle from unchanged declarations, as a parser-validator bump makes,
+ * still moves the version a warm Worker Loader is keyed by.
+ */
+export function chatVersionFiles(platformTypes: string, chatTypes: string, validatorBundle: string): Record<string, string> {
+  return { '_platform.d.ts': platformTypes, 'ontology.d.ts': chatTypes, 'validator.mjs': validatorBundle };
+}
 
 /**
  * The Chat/Message ontology, in source (ADR-001 — TS types ARE the schema).
@@ -129,7 +139,7 @@ export const CHAT_MESSAGE_ONTOLOGY_VERSION = 'chat-message-v7';
  * subscribes to the first two by their chat, a Galaxy's Messages are the largest type it holds,
  * and a message's rounds are read by its id.
  *
- * A change here bumps {@link CHAT_MESSAGE_ONTOLOGY_VERSION}, never an in-place edit. An
+ * A change here moves {@link CHAT_MESSAGE_ONTOLOGY_VERSION} when the seed row is regenerated. An
  * already-seeded Galaxy then installs the new row the first time a client pinned to it asks,
  * since the plane installs its source's row on a mismatch (`Resources`' version rule), and it
  * tells each client on the old version to reload once. The 2026-08-29 in-place edit predates

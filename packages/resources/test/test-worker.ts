@@ -53,7 +53,7 @@ function compiledRow(): OntologyVersionRow {
     const md = extractTypeMetadata(TYPES);
     row = {
       version: ONTOLOGY_VERSION,
-      types: TYPES,
+      files: { 'ontology.d.ts': TYPES },
       validatorBundle: generateParseModule(md.writeShapeTypeDefinitions, md.relationships),
       relationships: md.relationships,
       fields: md.fields,
@@ -136,7 +136,7 @@ export class ResourcesHostDO extends ScopedMeshDO<Env> implements ResourcesHost 
   installTypesForTest(version: string, types: string, options: { fields?: boolean } = {}): void {
     const md = extractTypeMetadata(types);
     const row: OntologyVersionRow = {
-      version, types, validatorBundle: generateParseModule(md.writeShapeTypeDefinitions, md.relationships),
+      version, files: { 'ontology.d.ts': types }, validatorBundle: generateParseModule(md.writeShapeTypeDefinitions, md.relationships),
       relationships: md.relationships,
       ...(options.fields === false ? {} : { fields: md.fields, indexes: md.indexes }),
     };

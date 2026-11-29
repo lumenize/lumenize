@@ -31,7 +31,6 @@ import { Workspace } from '@cloudflare/computer';
 import { ContainerBackend, WorkspaceContainerAPI } from '@cloudflare/computer/backends/container';
 import type { ContainerLaunchSpec } from '@cloudflare/computer/backends/container';
 import { createGitClient } from '@cloudflare/computer/git';
-import git from 'isomorphic-git';
 import {
   getParserValidatorFacet,
   type ParserValidator,
@@ -45,6 +44,8 @@ import { GATEWAY_PREFIX, ScopedMeshDO, hasDominionOver, requireDominionHere, spl
 // stores, and does not build). No value import of the compile half may return here;
 // scripts/check-worker-graph.mjs is the tripwire.
 import type { OntologyVersionRow } from './ontology-compile';
+import { ontologyVersionOf } from '@lumenize/resources/ontology-version';
+import { ONTOLOGY_FILE, PLATFORM_FILE, PLATFORM_TYPES_DTS, PLATFORM_TYPES_PATH } from './platform-types';
 import { REPORT_MARKER, ROW_PATH, WS_ROOT, stepFailed, wsPath } from './build-report';
 import { withHeartbeat } from './turn-heartbeat';
 import { assembleStream } from './model-stream';
@@ -108,10 +109,9 @@ import {
   type CallPlace,
 } from './codegen-loop';
 
-// Type-only re-exports survive (erased — no value edge to the compile half); the old
-// VALUE re-exports (`compileOntologyVersion`, `PLATFORM_RESOURCE_TYPES`) are the
-// barrel edge that kept tsc in every consumer's bundle — import them from
-// `./ontology-compile` directly where a test lane genuinely compiles.
+// Type-only re-exports survive (erased — no value edge to the compile half); a VALUE re-export of
+// `compileOntologyVersion` is the barrel edge that kept tsc in every consumer's bundle — import it
+// from `./ontology-compile` directly where a test lane genuinely compiles.
 export type { OntologyVersionConfig, OntologyVersionRow } from './ontology-compile';
 
 // ─── Constants ───────────────────────────────────────────────────────
@@ -401,7 +401,11 @@ export function requireChatFloor(instance: Galaxy): void {
  * `.platform/` and `.universe/` are mounts, `.nebula/` is machine-owned (the build writes its
  * compiled row there), `.git/` is git's, `.env` is where
  * a secret would go. Reads of a dot path stay allowed (the build box reads `.git/index`
- * and the compiled row). Returns the normalised relative path. Pure; throws on reject.
+ * and the compiled row). A WRITE to `src/_platform.d.ts` is refused too, however the path spells
+ * it: the Galaxy writes that file from the platform's own types before each build, so an edit
+ * there would be overwritten. That refusal is a courtesy to the model; what holds the line is the
+ * rewrite before each hash and the landing's own hash of the row's files. Returns the normalised
+ * relative path. Pure; throws on reject.
  */
 export function assertModelPath(path: string, opts: { write: boolean }): string {
   if (typeof path !== 'string' || path.length === 0) {
@@ -414,6 +418,11 @@ export function assertModelPath(path: string, opts: { write: boolean }): string 
   const segments = rel.split(/[/\\]/);
   if (segments.includes('..')) {
     throw new Error(`'..' segment rejected in source path: ${path}`);
+  }
+  if (opts.write && segments.filter((segment) => segment !== '.' && segment !== '').join('/') === PLATFORM_TYPES_PATH) {
+    throw new Error(
+      `Reserved path rejected for write: ${path} — ${PLATFORM_TYPES_PATH} holds the platform's own types, which Lumenize writes before each build; declare the app's types in src/ontology.d.ts`,
+    );
   }
   if (opts.write && segments[0]!.startsWith('.') && segments[0] !== '.agents') {
     throw new Error(
@@ -828,13 +837,21 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
       : undefined;
   }
 
-  /** Read the ontology source + its content-addressed version (`hashBlob` of the
-   *  `.d.ts`). The SINGLE source of the version a build lands with, so a
-   *  Star's lazy-pull and the client's pinned version agree by construction. */
-  async #readOntology(): Promise<{ types: string; version: string }> {
-    const types = await (await this.#workspace()).fs.readFile(wsPath(ONTOLOGY_PATH), 'utf8');
-    const { oid: version } = await git.hashBlob({ object: types });
-    return { types, version };
+  /**
+   * The Workspace's ontology version: the tree id over the app's `src/ontology.d.ts` and the
+   * platform's declarations (ADR-024). It first writes `src/_platform.d.ts` from the types this
+   * deploy carries, whenever the file differs, so a build hashes the declarations it compiles
+   * with, whatever a box or a chat write left there. The SINGLE source of the version a build
+   * lands with, so a Star's lazy-pull and the client's pinned version agree by construction.
+   * Throws when the app has no ontology file yet.
+   */
+  async #readOntology(): Promise<{ version: string }> {
+    const fs = (await this.#workspace()).fs;
+    const types = await fs.readFile(wsPath(ONTOLOGY_PATH), 'utf8');
+    let platform: string | undefined;
+    try { platform = await fs.readFile(wsPath(PLATFORM_TYPES_PATH), 'utf8'); } catch { /* not written yet */ }
+    if (platform !== PLATFORM_TYPES_DTS) await fs.writeFile(wsPath(PLATFORM_TYPES_PATH), PLATFORM_TYPES_DTS);
+    return { version: await ontologyVersionOf({ [ONTOLOGY_FILE]: types, [PLATFORM_FILE]: PLATFORM_TYPES_DTS }) };
   }
 
   // ─── HTTP surface: the built app's serve + the build-box dial-back ──
@@ -916,11 +933,11 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
         // The row getCurrentOntology answers the `.dev` Star with — one definition of
         // "current", so the version a client pins here is the one its Star will install.
         //
-        // ⚠️ ABSENT rather than empty when no build has landed an ontology, and `JSON.stringify`
-        // drops it. An app with no resources never compiles one, and it is still an app: the
-        // client boots without a version and refuses only resource ops. A `?? ''` made that case
-        // indistinguishable from a real version to every reader, and the scaffold's
-        // `createNebulaClient` threw on it — a freshly generated preview blanked at mount.
+        // ⚠️ ABSENT rather than empty when no build has landed, and `JSON.stringify` drops it.
+        // Every landed build carries a row, an app whose types declare nothing included, since
+        // its version still covers the platform's declarations; only the page served before the
+        // first build holds none. A `?? ''` made that case indistinguishable from a real version
+        // to every reader, and the scaffold's `createNebulaClient` threw on it.
         ontologyVersion: this.#devOntologyRow()?.version,
         // The build version (ADR-024): the digest of the `index.html` this page was served, the
         // same digest the build job reported as `bundle.indexSha256`. Computed from the file
@@ -1012,9 +1029,9 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
   }
 
   /**
-   * The Workspace's pending ontology change, if any: the content-addressed version
-   * (`git.hashBlob` of `src/ontology.d.ts`) when it differs from the `.dev` Star's current
-   * row. A build that did not touch the file compiles nothing.
+   * The Workspace's pending ontology change, if any: its version ({@link #readOntology}) when it
+   * differs from the `.dev` Star's current row. A build that changed neither the app's types nor
+   * the platform's declarations compiles nothing.
    */
   async #pendingOntology(): Promise<{ version: string } | undefined> {
     let version: string;
@@ -1035,12 +1052,13 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
    * the old `index.html`, whose hashed assets are still there, or the new one, and the row follows
    * `index.html` immediately, so no page is served old code pinned at the new ontology version.
    *
-   * The row is stored only when its own types hash to the version the host asked for: a stale row
-   * file from an earlier build, or one a chat write changed between the host's hash and the job's
-   * compile, would otherwise land a validator under the wrong version, and the Star's Worker Loader
-   * cache keys on the version. The hash is the whole check, since a version IS the hash of its
-   * types, so the label the file carries is never read; the stored row is built from its named
-   * fields, never spread from the file. A refused step lands nothing and returns why.
+   * The row is stored only when its own files hash to the version the host asked for: a stale row
+   * file from an earlier build, or one whose types a chat write or the box changed between the
+   * host's hash and the job's compile, would otherwise land a validator under the wrong version,
+   * and the Star's Worker Loader cache keys on the version. The hash is the whole check, since a
+   * version IS the tree id of the files it was compiled from, so the label the file carries is
+   * never read; the stored row is built from its named fields, never spread from the file. A
+   * refused step lands nothing and returns why.
    */
   async #land(
     report: BuildReport, landed: BuildReport['preview'], ontologyVersion: string | undefined,
@@ -1051,7 +1069,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
     if (ontologyVersion !== undefined) {
       try {
         const file = JSON.parse(await (await this.#workspace()).fs.readFile(wsPath(ROW_PATH), 'utf8')) as OntologyVersionRow;
-        const { oid } = await git.hashBlob({ object: file.types });
+        const oid = await ontologyVersionOf(file.files);
         if (oid !== ontologyVersion) {
           log.warn('refused: the compiled row does not match the version asked for', {
             instanceName, expected: ontologyVersion, typesHash: oid,
@@ -1059,7 +1077,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
           return { refreshed: false, why: 'the compiled types do not match the version the build was asked for — build again' };
         }
         row = {
-          version: ontologyVersion, types: file.types, validatorBundle: file.validatorBundle,
+          version: ontologyVersion, files: file.files, validatorBundle: file.validatorBundle,
           relationships: file.relationships, fields: file.fields, indexes: file.indexes,
         };
       } catch (e) {

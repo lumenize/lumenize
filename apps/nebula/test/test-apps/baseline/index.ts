@@ -63,6 +63,7 @@ import { parse } from '@lumenize/structured-clone';
 // The compile fn left the barrel with the Worker's compilers — a test Worker may
 // still carry it (this app never deploys), imported from the leaf directly.
 import { compileOntologyVersion } from '../../../src/ontology-compile';
+import { PLATFORM_TYPES_DTS } from '../../../src/platform-types';
 import { fakeBuildJob } from '../fake-build';
 import type { BuildFaults } from '../fake-build';
 import type { ResourcesResults } from '@lumenize/resources';
@@ -268,7 +269,7 @@ export class StarTest extends Star {
    */
   @mesh(requireDominionHere)
   applyOntologyForTest(versionConfig: OntologyVersionConfig, holdParseMs?: number): void {
-    const row = compileOntologyVersion(versionConfig);
+    const row = compileOntologyVersion(versionConfig, PLATFORM_TYPES_DTS);
     super.resourcesResults.onOntologyPulled(holdParseMs ? holdingParse(row, holdParseMs) : row);
   }
 
@@ -881,7 +882,7 @@ export class GalaxyTest extends Galaxy {
    *  finds its pinned version differs. */
   @mesh(requireDominionHere)
   setChatSourceForTest(versionConfig?: OntologyVersionConfig): void {
-    this.#sourceRow = versionConfig ? compileOntologyVersion(versionConfig) : undefined;
+    this.#sourceRow = versionConfig ? compileOntologyVersion(versionConfig, PLATFORM_TYPES_DTS) : undefined;
   }
 
   /** Re-run `onStart` — a re-initialized DO, whose plane rebuilds every cache from storage. */

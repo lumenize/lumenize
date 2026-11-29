@@ -909,7 +909,7 @@ describe('integration — real Galaxy loop (probe replays a script)', () => {
       'build it', [aiResp([tc('build', {})]), aiResp([tc('mark_complete', {})])],
     ))) as any;
     expect(built.lastBuild?.ontology).toMatchObject({ ran: true, ok: true });
-    expect(await devRow()).toBe((await git.hashBlob({ object: VALID_ONTOLOGY })).oid);
+    expect(await devRow()).toBe(await ontologyVersionOf({ 'ontology.d.ts': VALID_ONTOLOGY, '_platform.d.ts': PLATFORM_TYPES_DTS }));
     // The landed row waits for the `.dev` Star to ask: no Star holds it yet, and none was wiped.
     expect(await inDO(env.STAR, `${dev}.dev`, (s) => s.inspectOntologyIndex())).toEqual([]);
   });
@@ -1063,4 +1063,5 @@ describe('Workers-AI REST envelope unwrap feeds parseModelTurn', () => {
 
 // The preview decision's table moved to `test/ontology-landing.test.ts`, beside `decideLanding`, which absorbed it.
 import { SKIPPED_FOR_ONTOLOGY } from '../../../src/build-report';
-import git from 'isomorphic-git';
+import { ontologyVersionOf } from '@lumenize/resources/ontology-version';
+import { PLATFORM_TYPES_DTS } from '../../../src/platform-types';

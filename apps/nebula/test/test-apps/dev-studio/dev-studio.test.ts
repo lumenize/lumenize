@@ -20,7 +20,8 @@ import { preprocess } from '@lumenize/structured-clone';
 import { requireDominionHere } from '@lumenize/mesh';
 import { ROOT_NODE_ID } from '@lumenize/resources/client';
 import { setDebugSink, clearDebugSink } from '@lumenize/debug';
-import git from 'isomorphic-git';
+import { ontologyVersionOf } from '@lumenize/resources/ontology-version';
+import { PLATFORM_TYPES_DTS, PLATFORM_TYPES_PATH } from '../../../src/platform-types';
 import { ROW_PATH, SKIPPED_FOR_ONTOLOGY } from '../../../src/build-report';
 
 const ONTOLOGY_PATH = 'src/ontology.d.ts';
@@ -35,8 +36,10 @@ type SinkEntry = { namespace: string; message: string; data?: Record<string, any
 // Star is the derived {u}.{g}.dev.
 const uniqueGalaxyScope = () => `u${crypto.randomUUID().slice(0, 8)}.app`;
 
-/** The version a source hashes to — the same `git.hashBlob` the Galaxy computes. */
-const versionOf = async (types: string) => (await git.hashBlob({ object: types })).oid;
+/** The version an app's types hash to: the tree id over them and the platform's declarations,
+ *  as the Galaxy computes it. `platform` stands for another deploy's declarations. */
+const versionOf = (types: string, platform = PLATFORM_TYPES_DTS) =>
+  ontologyVersionOf({ 'ontology.d.ts': types, '_platform.d.ts': platform });
 
 // Direct in-DO call, which returns the method's result where the mesh's early-ack path returns
 // only {$ack}. It runs under an admin's call context (`asCaller`): a loop tool runs only under
@@ -182,7 +185,78 @@ describe('the .dev Star runs the last landed build\'s row; nothing else moves it
     expect(await servedIndex(galaxy)).not.toBe(servedBefore); // the page lands with its row
     const stored = await inDO(env.GALAXY, galaxy, (s) => s.ctx.storage.kv.get(DEV_ROW_KEY)) as Record<string, unknown>;
     expect(stored.version).toBe(v3);
-    expect(Object.keys(stored).sort()).toEqual(['fields', 'indexes', 'relationships', 'types', 'validatorBundle', 'version']);
+    expect(Object.keys(stored).sort()).toEqual(['fields', 'files', 'indexes', 'relationships', 'validatorBundle', 'version']);
+  });
+
+  // A deploy that changed the platform's declarations: the Workspace holds the older file, and
+  // `.dev` runs a row built under it. Planted, since a test cannot deploy another constant.
+  // Mutations: hash the app's file alone → the build lands a version that is not the tree id of
+  // both files. Write `_platform.d.ts` after hashing → the job compiles the fresh file under the
+  // stale file's version, and the landing refuses it.
+  it('an unchanged app built after the platform\'s declarations changed lands a new version, compiled from them', async () => {
+    const galaxy = uniqueGalaxyScope();
+    const OLDER = 'export interface _OrgNode { platformReserved?: string }\n';
+    await inDO(env.GALAXY, galaxy, (s) => s.writeSource(ONTOLOGY_PATH, TODO_V1));
+    await build(galaxy);
+    const current = await versionOf(TODO_V1);
+    expect(await devRowVersion(galaxy)).toBe(current);
+    const older = await versionOf(TODO_V1, OLDER);
+    expect(older).not.toBe(current);
+    await inDO(env.GALAXY, galaxy, (s) => {
+      s.ctx.storage.kv.put(DEV_ROW_KEY, { ...s.ctx.storage.kv.get(DEV_ROW_KEY), version: older, files: { 'ontology.d.ts': TODO_V1, '_platform.d.ts': OLDER } });
+      return s.workspaceFs().writeFile(`/workspace/${PLATFORM_TYPES_PATH}`, OLDER);
+    });
+
+    const rebuilt = await build(galaxy);
+    expect(rebuilt.ontology).toMatchObject({ ran: true, ok: true });
+    expect(rebuilt.preview.refreshed).toBe(true);
+    const stored = await inDO(env.GALAXY, galaxy, (s) => s.ctx.storage.kv.get(DEV_ROW_KEY)) as
+      { version: string; files: Record<string, string>; fields: Record<string, Record<string, unknown>> };
+    expect(stored.version).toBe(current);
+    expect(stored.files).toEqual({ 'ontology.d.ts': TODO_V1, '_platform.d.ts': PLATFORM_TYPES_DTS });
+    expect(stored.version).toBe(await ontologyVersionOf(stored.files));
+    expect(Object.keys(stored.fields._OrgNode!).sort()).toEqual(['grants', 'label', 'parents', 'slug']);
+    expect(await inDO(env.GALAXY, galaxy, (s) => s.workspaceFs().readFile(`/workspace/${PLATFORM_TYPES_PATH}`, 'utf8'))).toBe(PLATFORM_TYPES_DTS);
+  });
+
+  // The box can write `/workspace` directly, so the Galaxy's rewrite before each hash and the
+  // landing's own hash are what hold the line; the path rule is a courtesy to the model.
+  // Mutations: drop the rewrite in `#readOntology` → the overwritten file is hashed and compiled,
+  // and the row carries it. Drop the hash check in `#land` → the job's other declarations land.
+  it('the platform\'s file overwritten in the Workspace is written back before the hash, and a job that compiled others is refused', async () => {
+    const galaxy = uniqueGalaxyScope();
+    await inDO(env.GALAXY, galaxy, (s) => s.writeSource(ONTOLOGY_PATH, TODO_V1));
+    await build(galaxy);
+    const TAMPERED = 'export interface _OrgNode { slug: string; owner: string }\n';
+    await inDO(env.GALAXY, galaxy, (s) => s.workspaceFs().writeFile(`/workspace/${PLATFORM_TYPES_PATH}`, TAMPERED));
+    await inDO(env.GALAXY, galaxy, (s) => s.writeSource(ONTOLOGY_PATH, TODO_V2));
+    const built = await build(galaxy);
+    expect(built.preview.refreshed).toBe(true);
+    const stored = await inDO(env.GALAXY, galaxy, (s) => s.ctx.storage.kv.get(DEV_ROW_KEY)) as { version: string; files: Record<string, string> };
+    expect(stored.files['_platform.d.ts']).toBe(PLATFORM_TYPES_DTS);
+    expect(stored.version).toBe(await versionOf(TODO_V2));
+
+    // A job that compiled other declarations than the host hashed, as a box that rewrote the file
+    // after the hash would: its row's files hash to another version.
+    await inDO(env.GALAXY, galaxy, (s) => s.writeSource(ONTOLOGY_PATH, TODO_V3));
+    const other = await build(galaxy, { compilePlatformTypes: TAMPERED });
+    expect(other.preview).toEqual({ refreshed: false, why: 'the compiled types do not match the version the build was asked for — build again' });
+    expect(await devRowVersion(galaxy)).toBe(await versionOf(TODO_V2));
+  });
+
+  // Mutation: compare the raw path in `assertModelPath` → `src/./_platform.d.ts` is written.
+  it('a write to the platform\'s file is refused by message however the path spells it, and a read answers it', async () => {
+    const galaxy = uniqueGalaxyScope();
+    await inDO(env.GALAXY, galaxy, (s) => s.writeSource(ONTOLOGY_PATH, TODO_V1));
+    await build(galaxy);
+    const refusal = (path: string) => inDO(env.GALAXY, galaxy, (s) => s.writeSource(path, 'export interface _OrgNode { mine: string }'))
+      .then(() => 'written', (e: Error) => e.message);
+    for (const path of ['src/_platform.d.ts', './src/_platform.d.ts', 'src/./_platform.d.ts', 'src//_platform.d.ts']) {
+      expect(await refusal(path), path).toContain("src/_platform.d.ts holds the platform's own types, which Lumenize writes before each build");
+    }
+    expect(await inDO(env.GALAXY, galaxy, (s) => s.readSource('src/_platform.d.ts'))).toBe(PLATFORM_TYPES_DTS);
+    // A sibling file is the app's own to write.
+    expect(await refusal('src/_platform.ts')).toBe('written');
   });
 
   // Mutation: compare the file with the row before the build ahead has landed (drop the queue

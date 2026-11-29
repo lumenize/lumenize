@@ -19,6 +19,9 @@ export interface BuildFaults {
   /** Compile these types under the version the host passed, as a file a chat write changed
    *  between the host's hash and the job's compile would. */
   compileTypes?: string;
+  /** Compile against these platform declarations in place of the Workspace's `src/_platform.d.ts`,
+   *  as a box that overwrote that file after the host's hash would. */
+  compilePlatformTypes?: string;
   /** Report the compile as succeeded without writing its row, as a lost pull would leave the
    *  mount: ROW_PATH keeps whatever an earlier build wrote there. */
   loseRow?: boolean;
@@ -49,7 +52,8 @@ export async function fakeBuildJob(
   if (opts.ontology) {
     try {
       const types = faults.compileTypes ?? await fs.readFile(wsPath('src/ontology.d.ts'), 'utf8');
-      const row = compileOntologyVersion({ version: opts.ontology.version, types });
+      const platformTypes = faults.compilePlatformTypes ?? await fs.readFile(wsPath('src/_platform.d.ts'), 'utf8');
+      const row = compileOntologyVersion({ version: opts.ontology.version, types }, platformTypes);
       if (!faults.loseRow) {
         await fs.mkdir(wsPath('.nebula'), { recursive: true });
         await fs.writeFile(wsPath(ROW_PATH), JSON.stringify({ ...row, ...faults.dressRow }));

@@ -12,7 +12,7 @@
 Each of the three holds a version:
 
 - **The page** carries the *ontology version* of the data types it was built against, and the *build version* of its own code, both written into it by the Galaxy that serves it.
-- **The Star** has one ontology version installed: the compiled form of `src/ontology.d.ts`, which it validates every write against.
+- **The Star** has one ontology version installed: the compiled form of `src/ontology.d.ts` and the platform's own declarations, which it validates every write against.
 - **Each resource** records the ontology version it was last written at, in its snapshot.
 
 **And there are two kinds of Star.** A Galaxy's `.dev` Star runs what is being developed, and its data is test data. A Star with real users runs what was published, and its data is the tenant's.
@@ -25,9 +25,11 @@ The rest of this ADR takes each version in turn: what it names, who chooses it f
 
 ### The ontology version decides whether a data-op runs
 
-**It is the content hash of `src/ontology.d.ts`, such as `3f2a9c…`, and it names one shape of data:** the types, and everything derived from them, which is the validator and the index columns a Star copies fields into so it can query them. Two builds that leave the ontology alone share an ontology version.
+**It is a content hash, such as `3f2a9c…`, of the files the types are compiled from, and it names one shape of data.** Those files are the app's `src/ontology.d.ts` and `src/_platform.d.ts`, the platform's declarations as the Galaxy wrote them for that build, and the hash is the id git gives a folder holding the two. The shape is the types and everything derived from them: the validator, and the index columns a Star copies fields into so it can query them. Two builds that leave both files alone share an ontology version.
 
 **A Star runs one ontology version at a time, the one its Galaxy calls current.** A Galaxy's `.dev` Star runs its last previewed build's, and a Star with real users the latest published one.
+
+**The platform's own types are part of every ontology version, and a host is always written a shape its version accepts.** `_OrgNode` and `_InviteStatus` are hashed with the app's types, so an app keeps the platform shapes it was built against until its next build. Our code, which changes at every deploy, adds a field to a platform type only as optional, which every older version's validator accepts. A removal, a rename or a retype waits for each host's migration: until a Star moves to a version without the old shape, the plane writes that Star the old shape. Renaming `_OrgNode.label` to `title`, a Star whose version declares `label` is written both, and its migration copies `label` into `title` and drops it. The plane's code stays in the Worker, so a fix to the tree's checks reaches every Star at its deploy, never at each app's next build.
 
 **Every data-op a page sends carries the page's ontology version, and runs only if it equals the Star's.** Otherwise the op does not run at either version: the Star moves itself to what its Galaxy calls current, and a page that still does not match reloads, bringing the app up to current.
 

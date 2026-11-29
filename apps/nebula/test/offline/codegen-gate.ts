@@ -27,6 +27,7 @@
  */
 import { fileURLToPath } from 'node:url';
 import { compileOntologyVersion } from '../../src/ontology-compile';
+import { PLATFORM_TYPES_DTS } from '../../src/platform-types';
 import { checkVueSfc } from '../../container/compiler/sfc-check';
 
 /** The scaffold app every Galaxy is seeded with, checked here as the build box checks
@@ -75,7 +76,9 @@ function normalizeRelPath(path: string): string {
  * blank-render trap — see `sfc-compile-needs-bindingmetadata`).
  */
 export function compileVueSfc(content: string, relPath = 'src/App.vue'): GateResult & { templateCode?: string } {
-  const { findings, templateCode } = checkVueSfc(SCAFFOLD_APP, relPath, content);
+  // The scaffold in the repo is no Workspace, so it holds no `src/_platform.d.ts`: the platform's
+  // declarations are handed in, as the Galaxy writes them into a Workspace before a build.
+  const { findings, templateCode } = checkVueSfc(SCAFFOLD_APP, relPath, content, undefined, PLATFORM_TYPES_DTS);
   return findings.length === 0
     ? { ok: true, templateCode }
     : { ok: false, errorTail: sanitizeErrorTail(findings.join('\n')), templateCode };
@@ -85,7 +88,7 @@ export function compileVueSfc(content: string, relPath = 'src/App.vue'): GateRes
  *  bundle, mapping throw/no-throw → `{ ok, errorTail }`. */
 function compileOntologyGate(content: string): GateResult {
   try {
-    compileOntologyVersion({ version: 'gate', types: content });
+    compileOntologyVersion({ version: 'gate', types: content }, PLATFORM_TYPES_DTS);
     return { ok: true };
   } catch (e) {
     return { ok: false, errorTail: sanitizeErrorTail(e instanceof Error ? e.message : String(e)) };

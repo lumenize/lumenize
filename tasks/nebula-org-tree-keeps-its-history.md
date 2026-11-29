@@ -767,6 +767,41 @@ Mutations run, against `packages/resources` unless it says otherwise:
 - Widen `Filter`'s keys to `string` → five unused `@ts-expect-error` in `filter-keys.types.ts`, and the gate's bare-key finding goes.
 - In `apps/nebula`: spell `#studioTabsOf`'s query by hand with `chat` → `TS2353` at that line; with the literal cast, four cases of `run-in-tab.test.ts` find no tab.
 
+### Phase 3 (2026-11-29)
+
+For the human:
+
+- **The platform's declarations live in a new module, `apps/nebula/src/platform-types.ts`,** with the text the Galaxy writes as `src/_platform.d.ts`. The compile takes that text as its second argument and holds no copy.
+- **Tests import the platform's text too.** DI23 says only the Galaxy's writer, `gen-validator-seeds.ts` and `fake-build.ts` import the constant. Nine test files import it as well, to hand to a compile they call directly or to hash a version they expect, since a test has no Workspace to read the file from. `fake-build.ts` reads the Workspace's file, as the job does, and so imports nothing. In `src/` and `scripts/` only the Galaxy and the seed generator import it.
+- **The chat version is in a generated file of its own, `src/chat-version.ts`.** Clients import the version, and `validator-seeds.ts` holds the validator bundle, which no client should load, so the generator writes the version beside it and `--check` reds on either file. It is now `46cfdb04…`, where it was `chat-message-v7`.
+- **The Galaxy no longer imports `isomorphic-git`,** whose `hashBlob` was its one use. `apps/nebula/package.json` still lists the dependency. Removing it changes the lockfile, so it is left for Larry's word.
+- **A row's `files` replaced its `types` everywhere,** the Resources test worker's hand-built rows included.
+- **ADR-024's body is 12.6 KB against its 13 KB budget** with the definition and DI26's paragraph in. `workflow.md`'s line for the ADR carries the rule as a tripwire.
+- **This phase ran five scenarios by name,** in place of a sweep: the two the phase names, `first-app-built`, `each-transaction-gets-one-moment` and `query-by-filter`. Phase 4 changes far more and sweeps `--fast`, as its criteria ask. All five passed, in a box image rebuilt from this phase's compile and type check.
+
+Retro notes:
+
+- **The tree id matched git on the first run,** for two files and for four with an empty one. A fifth probe with a non-ASCII file name did not match, and the name is the likely cause: macOS stores `é` decomposed, so git hashed another name than the test passed. It was not chased, since an ontology's file names are ASCII.
+- **Three tests hashed the app's types with `git.hashBlob` themselves** and would have failed at run time only. A grep for the old hash found them before the suite did.
+- **Every new test passed on first write here,** and every mutation the phase names reds its test.
+
+Close-out notes:
+
+- `tasks/nebula-pre-alpha-fast-follow.md` § *Item 27* now cites ADR-024 for the rule.
+- `nebula-app-creates-its-nodes.md`'s Phase 3 extends `ontologyVersionOf` and the row's `files` to `src/ontology/`, as § *Relationships* says.
+
+Mutations run:
+
+- Hash the app's file alone in `#readOntology` → the stale-file build lands a version that is not the tree id of both files, and seven other dev-studio cases red.
+- Hash the platform file as found, before writing it → the stale-file build reds, with seven other dev-studio cases.
+- Write the platform's file only when it is absent → the stale-file build and the overwritten-file build red.
+- Drop the hash check in `#land` → the job that compiled other declarations lands.
+- Compare the raw path in `assertModelPath` → `src/./_platform.d.ts` is written.
+- Have the compile union declarations of its own → `run-job.test.ts`'s row has the image's fields.
+- Leave the platform's names out of `LumenizeOntology` → `store.resources._OrgNode` is a finding.
+- Leave the bundle out of `chatVersionFiles` → the committed version is not the row's, and two bundles share a version.
+- Reverse the tree's entry order, then hash a blob without git's header → the literals from git red.
+
 ## Non-goals
 
 - **A person reading the tree's past,** who granted what and when, and undoing a change by writing an earlier snapshot back (§ *Beyond this task*).

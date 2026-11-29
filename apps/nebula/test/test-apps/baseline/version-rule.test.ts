@@ -26,7 +26,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { env, runInDurableObject } from 'cloudflare:test';
 import { Browser } from '@lumenize/testing';
-import git from 'isomorphic-git';
+import { ontologyVersionOf } from '@lumenize/resources/ontology-version';
+import { PLATFORM_TYPES_DTS } from '../../../src/platform-types';
 import { setDebugSink, clearDebugSink } from '@lumenize/debug';
 import { ROOT_NODE_ID, canonicalQueryHash } from '@lumenize/resources';
 import { MESSAGES_NODE_ID, CHAT_MESSAGE_ONTOLOGY_VERSION, CHAT_MESSAGE_TYPES, DEFAULT_CHAT_ID } from '@lumenize/nebula';
@@ -385,7 +386,7 @@ async function emptyStarUnderGalaxy(types?: string) {
 async function build(owner: NebulaClientTest, galaxy: string, types: string): Promise<string> {
   await owner.lmz.callAsync('GALAXY', galaxy, owner.ctn<Galaxy>().writeSource('src/ontology.d.ts', types));
   await owner.lmz.callAsync('GALAXY', galaxy, owner.ctn<Galaxy>().buildNow({}), { timeoutMs: COMPILE_TIMEOUT_MS });
-  return (await git.hashBlob({ object: types })).oid;
+  return ontologyVersionOf({ 'ontology.d.ts': types, '_platform.d.ts': PLATFORM_TYPES_DTS });
 }
 
 const CHILD = () => ({ typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { 'value.parent': uuid() } });

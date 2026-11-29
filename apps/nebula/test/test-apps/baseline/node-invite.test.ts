@@ -88,7 +88,7 @@ async function inviteStatuses(
   return out;
 }
 
-describe('PLATFORM_RESOURCE_TYPES — the reserved "_" namespace refuses loudly', () => {
+describe('the platform\'s types — the reserved "_" namespace refuses loudly', () => {
   it('an app ontology declaring any _-prefixed type name is refused at compile, never merged', async () => {
     // Pure function, no running system needed: the guard exists because TypeScript would MERGE a
     // duplicate interface silently (declaration merging), and the validator compiler emits despite
@@ -98,13 +98,14 @@ describe('PLATFORM_RESOURCE_TYPES — the reserved "_" namespace refuses loudly'
     // future platform type needs no guard edit. Reds against deleting the underscore check in
     // compileOntologyVersion (the compile then succeeds — the silent merge).
     const { compileOntologyVersion } = await import('../../../src/ontology-compile');
+    const { PLATFORM_TYPES_DTS } = await import('../../../src/platform-types');
     for (const name of ['_InviteStatus', '_AnyFutureName']) {
       expect(() => compileOntologyVersion({
         version: 'v-collide', types: `interface ${name} { anything: string }`,
-      })).toThrow(new RegExp(`"${name}" starts with "_"`));
+      }, PLATFORM_TYPES_DTS)).toThrow(new RegExp(`"${name}" starts with "_"`));
     }
     // Positive control: a non-colliding config still compiles (the guard refuses names, not apps).
-    expect(compileOntologyVersion({ version: 'v-ok', types: TEST_TYPES }).version).toBe('v-ok');
+    expect(compileOntologyVersion({ version: 'v-ok', types: TEST_TYPES }, PLATFORM_TYPES_DTS).version).toBe('v-ok');
   });
 });
 

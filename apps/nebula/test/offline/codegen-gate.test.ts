@@ -235,6 +235,21 @@ void list;`);
     expect(compileSource('src/App.vue', listing("{ 'value.pipeline': 'p1', 'meta.validFrom': { $gt: '2026-12-01T00:00:00.000Z' } }"))).toEqual({ ok: true });
   });
 
+  // A page's types know the platform's types as its version declares them, so the tree reads
+  // from the store like any list. Mutation: leave the platform's declarations unexported, or out
+  // of `LumenizeOntology` → `store.resources._OrgNode` is a finding on the first case.
+  it('the store types `_OrgNode` from the platform\'s declarations, and a misspelt field is a finding', () => {
+    const reading = (field: string) => setup(`import { store } from './nebula';
+const id = '00000000-0000-4000-8000-000000000000';
+const parents: string[] = store.resources._OrgNode[id].value.${field};
+const tier: 'admin' | 'write' | 'read' | undefined = store.resources._OrgNode[id].value.grants['some-sub'];
+void parents; void tier;`);
+    expect(compileSource('src/App.vue', reading('parents'))).toEqual({ ok: true });
+    const misspelt = compileSource('src/App.vue', reading('parent'));
+    expect(misspelt.ok).toBe(false);
+    expect(misspelt.errorTail).toContain("src/App.vue(4,62): error TS2551: Property 'parent' does not exist on type 'Stored<_OrgNode>'. Did you mean 'parents'?");
+  });
+
   it('a finding names its line in the .vue, wherever the <script setup> block sits', () => {
     // Mutation: drop the padding in `checkVueSfc` → the line counts from the block → red.
     const r = compileSource('src/App.vue', `<template>

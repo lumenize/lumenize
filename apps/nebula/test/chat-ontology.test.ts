@@ -22,12 +22,41 @@ import { CHAT_MESSAGE_TYPES, CHAT_MESSAGE_ONTOLOGY_VERSION } from '@lumenize/neb
 // The compile fn left the barrel with the Worker's compilers — imported from the leaf
 // (a test lane may compile; the deployed Worker never does).
 import { compileOntologyVersion } from '../src/ontology-compile';
+import { PLATFORM_TYPES_DTS } from '../src/platform-types';
+import { ontologyVersionOf } from '@lumenize/resources/ontology-version';
+import { chatVersionFiles } from '../src/chat-constants';
+import { chatOntologySeedRow } from '../src/chat-ontology';
+
+// The chat version is generated with the seed row, over everything the row holds. Pure functions
+// of their inputs, so these need no running system.
+describe('the chat ontology\'s version', () => {
+  const bundle = 'export const validators = {};';
+  const versionOf = (platform: string, types: string, validator: string) => ontologyVersionOf(chatVersionFiles(platform, types, validator));
+
+  // Mutation: regenerate the seed row and leave `src/chat-version.ts` as it was → the committed
+  // version is not the tree id of the committed row's inputs.
+  it('is the tree id over the platform\'s declarations, the chat types and the committed row\'s validator bundle', async () => {
+    const seed = chatOntologySeedRow();
+    expect(seed.version).toBe(CHAT_MESSAGE_ONTOLOGY_VERSION);
+    expect(seed.files).toEqual({ 'ontology.d.ts': CHAT_MESSAGE_TYPES, '_platform.d.ts': PLATFORM_TYPES_DTS });
+    expect(CHAT_MESSAGE_ONTOLOGY_VERSION).toBe(await versionOf(PLATFORM_TYPES_DTS, CHAT_MESSAGE_TYPES, seed.validatorBundle));
+  });
+
+  // Mutation: leave the bundle out of `chatVersionFiles` → a new bundle from the same
+  // declarations keeps the old version, under which a warm Worker Loader serves the old bundle.
+  it('differs for inputs that differ only in the validator bundle, or only in a declaration', async () => {
+    const base = await versionOf(PLATFORM_TYPES_DTS, CHAT_MESSAGE_TYPES, bundle);
+    expect(await versionOf(PLATFORM_TYPES_DTS, CHAT_MESSAGE_TYPES, `${bundle}\n`)).not.toBe(base);
+    expect(await versionOf(`${PLATFORM_TYPES_DTS}\n`, CHAT_MESSAGE_TYPES, bundle)).not.toBe(base);
+    expect(await versionOf(PLATFORM_TYPES_DTS, `${CHAT_MESSAGE_TYPES}\n`, bundle)).not.toBe(base);
+  });
+});
 
 describe('platform Chat/Message ontology', () => {
   const row = compileOntologyVersion({
     version: CHAT_MESSAGE_ONTOLOGY_VERSION,
     types: CHAT_MESSAGE_TYPES,
-  });
+  }, PLATFORM_TYPES_DTS);
 
   it('authors Message.chat as a to-one relationship to Chat (write-shape + ADR-006 embed-guard apply)', () => {
     // The relationships map is what threads into generateParseModule → the loud
@@ -53,7 +82,7 @@ describe('platform Chat/Message ontology', () => {
     // write shape would carry `codegen?: string`, flattening the corpus to a ref with
     // nothing to reference.
     expect(row.relationships.Message?.codegen).toBeUndefined();
-    const md = row.types;
+    const md = row.files['ontology.d.ts']!;
     expect(md).toContain('codegen?: {');
     expect(md).toContain('appliedPaths: string[]');
   });

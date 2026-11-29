@@ -17,6 +17,7 @@
  * This lane binds no assets, so a page the assets layer would serve (Studio, the auth app's
  * entries) answers 404 here; what the Worker itself decides is what this file asserts.
  */
+import { ontologyVersionOf } from '@lumenize/resources/ontology-version';
 import { describe, it, expect } from 'vitest';
 import { Browser } from '@lumenize/testing';
 import type { Galaxy } from '@lumenize/nebula';
@@ -77,6 +78,14 @@ describe('entrypoint routing contract — exhaustive + collision-free', () => {
     expect(body).toContain(`"parentOrigin":"${pageOf(scope)}"`);
     expect(body).toContain(`"buildVersion":"${built.indexSha256}"`);
     expect(body).toContain('name="lumenize-origin"');
+    // The ontology version the page pins is the tree id of the files the landed row was compiled
+    // from: the app's types and the platform's declarations, both read back from the Workspace.
+    const files = {
+      'ontology.d.ts': await client.lmz.callAsync('GALAXY', scope, client.ctn<Galaxy>().readSource('src/ontology.d.ts')) as string,
+      '_platform.d.ts': await client.lmz.callAsync('GALAXY', scope, client.ctn<Galaxy>().readSource('src/_platform.d.ts')) as string,
+    };
+    expect(files['_platform.d.ts']).toContain('export interface _OrgNode');
+    expect(body).toContain(`"ontologyVersion":"${await ontologyVersionOf(files)}"`);
 
     // A hashed asset serves as itself, immutable; a deep link SPA-falls-back to the shell.
     const asset = await new Browser().fetch(`${star}/assets/index-AbCdEf12.js`);

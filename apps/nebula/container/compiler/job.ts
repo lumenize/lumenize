@@ -72,7 +72,10 @@ export function runJob(workspace: string, opts: { ontologyVersion?: string }): J
   } else {
     try {
       const types = readFileSync(join(workspace, 'src/ontology.d.ts'), 'utf8');
-      const row = compileOntologyVersion({ version: opts.ontologyVersion, types });
+      // The platform's declarations come from the Workspace, where the Galaxy wrote them before it
+      // hashed this version, never from a copy in this image, which may be a deploy behind.
+      const platformTypes = readFileSync(join(workspace, 'src/_platform.d.ts'), 'utf8');
+      const row = compileOntologyVersion({ version: opts.ontologyVersion, types }, platformTypes);
       mkdirSync(join(workspace, '.nebula'), { recursive: true });
       writeFileSync(join(workspace, ROW_PATH), JSON.stringify(row));
       ontology = { ran: true, ok: true, rowPath: ROW_PATH };
