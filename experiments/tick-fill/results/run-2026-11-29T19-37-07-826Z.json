@@ -1,0 +1,377 @@
+{
+ "startedAt": "2026-11-29T19:37:07.826Z",
+ "url": "https://experiment-tick-fill.transformation.workers.dev",
+ "records": [
+  {
+   "kind": "fill",
+   "round": 0,
+   "object": "d10",
+   "n": 52,
+   "arm": "seek-current",
+   "seq": 1795981027826002,
+   "attempts": 1,
+   "cells": 65796,
+   "rows": 104000,
+   "rowsRead": 312000,
+   "adds": 104000,
+   "statements": 52,
+   "check": 1113372129,
+   "logs": {
+    "cpuMs": 2129,
+    "wallMs": 2357,
+    "outcome": "ok"
+   }
+  },
+  {
+   "kind": "fill",
+   "round": 0,
+   "object": "d100",
+   "n": 12,
+   "arm": "seek-current",
+   "seq": 1795981027826003,
+   "attempts": 1,
+   "cells": 15098,
+   "rows": 24000,
+   "rowsRead": 72000,
+   "adds": 24000,
+   "statements": 12,
+   "check": 597459951,
+   "logs": {
+    "cpuMs": 1217,
+    "wallMs": 1274,
+    "outcome": "ok"
+   }
+  },
+  {
+   "kind": "fill",
+   "round": 0,
+   "object": "d10",
+   "n": 12,
+   "arm": "seek-current",
+   "seq": 1795981027826004,
+   "attempts": 1,
+   "cells": 15230,
+   "rows": 24000,
+   "rowsRead": 72000,
+   "adds": 24000,
+   "statements": 12,
+   "check": 3128048342,
+   "logs": {
+    "cpuMs": 568,
+    "wallMs": 617,
+    "outcome": "ok"
+   }
+  },
+  {
+   "kind": "fill",
+   "round": 0,
+   "object": "d10",
+   "n": 365,
+   "arm": "seek-current",
+   "seq": 1795981027826005,
+   "attempts": 1,
+   "cells": 461995,
+   "rows": 730000,
+   "rowsRead": 2190000,
+   "adds": 730000,
+   "statements": 365,
+   "check": 1092054494,
+   "logs": {
+    "cpuMs": 16655,
+    "wallMs": 18253,
+    "outcome": "ok"
+   }
+  },
+  {
+   "kind": "fill",
+   "round": 0,
+   "object": "d100",
+   "n": 52,
+   "arm": "seek-current",
+   "seq": 1795981027826006,
+   "attempts": 1,
+   "cells": 65593,
+   "rows": 104000,
+   "rowsRead": 312000,
+   "adds": 104000,
+   "statements": 52,
+   "check": 1807355230,
+   "logs": {
+    "cpuMs": 4200,
+    "wallMs": 4636,
+    "outcome": "ok"
+   }
+  },
+  {
+   "kind": "fill",
+   "round": 0,
+   "object": "d100",
+   "n": 365,
+   "arm": "seek-current",
+   "seq": 1795981027826007,
+   "attempts": 1,
+   "cells": 459885,
+   "rows": 730000,
+   "rowsRead": 2190000,
+   "adds": 730000,
+   "statements": 365,
+   "check": 3327417192,
+   "logs": {
+    "cpuMs": 30079,
+    "wallMs": 33688,
+    "outcome": "ok"
+   }
+  },
+  {
+   "kind": "fill",
+   "round": 1,
+   "object": "d10",
+   "n": 12,
+   "arm": "seek-current",
+   "seq": 1795981027826008,
+   "attempts": 1,
+   "cells": 15230,
+   "rows": 24000,
+   "rowsRead": 72000,
+   "adds": 24000,
+   "statements": 12,
+   "check": 3128048342,
+   "logs": {
+    "cpuMs": 543,
+    "wallMs": 590,
+    "outcome": "ok"
+   }
+  },
+  {
+   "kind": "fill",
+   "round": 1,
+   "object": "d10",
+   "n": 52,
+   "arm": "seek-current",
+   "seq": 1795981027826009,
+   "attempts": 1,
+   "cells": 65796,
+   "rows": 104000,
+   "rowsRead": 312000,
+   "adds": 104000,
+   "statements": 52,
+   "check": 1113372129,
+   "logs": {
+    "cpuMs": 2170,
+    "wallMs": 2338,
+    "outcome": "ok"
+   }
+  },
+  {
+   "kind": "fill",
+   "round": 1,
+   "object": "d100",
+   "n": 52,
+   "arm": "seek-current",
+   "seq": 1795981027826010,
+   "attempts": 1,
+   "cells": 65593,
+   "rows": 104000,
+   "rowsRead": 312000,
+   "adds": 104000,
+   "statements": 52,
+   "check": 1807355230,
+   "logs": {
+    "cpuMs": 5367,
+    "wallMs": 9730,
+    "outcome": "ok"
+   }
+  },
+  {
+   "kind": "fill",
+   "round": 1,
+   "object": "d100",
+   "n": 12,
+   "arm": "seek-current",
+   "seq": 1795981027826011,
+   "attempts": 1,
+   "cells": 15098,
+   "rows": 24000,
+   "rowsRead": 72000,
+   "adds": 24000,
+   "statements": 12,
+   "check": 597459951,
+   "logs": {
+    "cpuMs": 2624,
+    "wallMs": 5222,
+    "outcome": "ok"
+   }
+  },
+  {
+   "kind": "fill",
+   "round": 1,
+   "object": "d10",
+   "n": 365,
+   "arm": "seek-current",
+   "seq": 1795981027826012,
+   "attempts": 1,
+   "cells": 461995,
+   "rows": 730000,
+   "rowsRead": 2190000,
+   "adds": 730000,
+   "statements": 365,
+   "check": 1092054494,
+   "logs": {
+    "cpuMs": 17211,
+    "wallMs": 18948,
+    "outcome": "ok"
+   }
+  },
+  {
+   "kind": "fill",
+   "round": 1,
+   "object": "d100",
+   "n": 365,
+   "arm": "seek-current",
+   "seq": 1795981027826013,
+   "attempts": 1,
+   "cells": 459885,
+   "rows": 730000,
+   "rowsRead": 2190000,
+   "adds": 730000,
+   "statements": 365,
+   "check": 3327417192,
+   "logs": {
+    "cpuMs": 28670,
+    "wallMs": 31968,
+    "outcome": "ok"
+   }
+  },
+  {
+   "kind": "fill",
+   "round": 2,
+   "object": "d100",
+   "n": 12,
+   "arm": "seek-current",
+   "seq": 1795981027826014,
+   "attempts": 1,
+   "cells": 15098,
+   "rows": 24000,
+   "rowsRead": 72000,
+   "adds": 24000,
+   "statements": 12,
+   "check": 597459951,
+   "logs": {
+    "cpuMs": 1134,
+    "wallMs": 1188,
+    "outcome": "ok"
+   }
+  },
+  {
+   "kind": "fill",
+   "round": 2,
+   "object": "d10",
+   "n": 52,
+   "arm": "seek-current",
+   "seq": 1795981027826015,
+   "attempts": 1,
+   "cells": 65796,
+   "rows": 104000,
+   "rowsRead": 312000,
+   "adds": 104000,
+   "statements": 52,
+   "check": 1113372129,
+   "logs": {
+    "cpuMs": 2273,
+    "wallMs": 2464,
+    "outcome": "ok"
+   }
+  },
+  {
+   "kind": "fill",
+   "round": 2,
+   "object": "d10",
+   "n": 12,
+   "arm": "seek-current",
+   "seq": 1795981027826016,
+   "attempts": 1,
+   "cells": 15230,
+   "rows": 24000,
+   "rowsRead": 72000,
+   "adds": 24000,
+   "statements": 12,
+   "check": 3128048342,
+   "logs": {
+    "cpuMs": 483,
+    "wallMs": 526,
+    "outcome": "ok"
+   }
+  },
+  {
+   "kind": "fill",
+   "round": 2,
+   "object": "d100",
+   "n": 52,
+   "arm": "seek-current",
+   "seq": 1795981027826017,
+   "attempts": 1,
+   "cells": 65593,
+   "rows": 104000,
+   "rowsRead": 312000,
+   "adds": 104000,
+   "statements": 52,
+   "check": 1807355230,
+   "logs": {
+    "cpuMs": 3811,
+    "wallMs": 4202,
+    "outcome": "ok"
+   }
+  },
+  {
+   "kind": "fill",
+   "round": 2,
+   "object": "d10",
+   "n": 365,
+   "arm": "seek-current",
+   "seq": 1795981027826018,
+   "attempts": 1,
+   "cells": 461995,
+   "rows": 730000,
+   "rowsRead": 2190000,
+   "adds": 730000,
+   "statements": 365,
+   "check": 1092054494,
+   "logs": {
+    "cpuMs": 16813,
+    "wallMs": 18509,
+    "outcome": "ok"
+   }
+  },
+  {
+   "kind": "fill",
+   "round": 2,
+   "object": "d100",
+   "n": 365,
+   "arm": "seek-current",
+   "seq": 1795981027826019,
+   "attempts": 1,
+   "cells": 459885,
+   "rows": 730000,
+   "rowsRead": 2190000,
+   "adds": 730000,
+   "statements": 365,
+   "check": 3327417192,
+   "logs": {
+    "cpuMs": 29468,
+    "wallMs": 32706,
+    "outcome": "ok"
+   }
+  }
+ ],
+ "plans": {
+  "seek-current": [
+   "SCAN c USING INDEX idx_S_q_Deal:stage",
+   "SEARCH s USING PRIMARY KEY (resourceId=? AND validFrom=?)",
+   "CORRELATED SCALAR SUBQUERY 1",
+   "  SEARCH S USING PRIMARY KEY (resourceId=? AND validFrom<?)"
+  ]
+ },
+ "errors": [],
+ "finishedAt": "2026-11-29T19:40:20.023Z",
+ "logsJoinedAt": "2026-11-29T19:48:39.062Z"
+}
