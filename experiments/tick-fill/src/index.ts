@@ -12,7 +12,7 @@
  * line to the invocation's cpuTimeMs in Workers Logs.
  */
 import { DurableObject } from 'cloudflare:workers';
-import { claimsOf, END_OF_TIME, momentOf, nodeId, resourceId, typeOf, valueOf, writeOf } from './fixture.js';
+import { claimsOf, END_OF_TIME, momentOf, nodeId, resourceId, typeOf, uuid, valueOf, writeOf } from './fixture.js';
 
 type Row = Record<string, SqlStorageValue>;
 type Cell = { count: number; sum: number; sumSq: number; min: number; max: number; buckets: Map<number, number> };
@@ -22,7 +22,10 @@ export type Op =
   | { kind: 'info' }
   | { kind: 'seed'; from: number; count: number }
   | { kind: 'fill'; arm: 'sweep-pk' | 'sweep-written' | 'sweep-two-pass' | 'seek' | 'seek-current' | 'asof'; ticks: string[]; explain?: boolean }
-  | { kind: 'store'; layout: 'cell' | 'tick'; def: string; ticks: string[] };
+  /** `groups` folds the fixture's 400 nodes into that many, so a node holds more Deals. */
+  | { kind: 'store'; layout: 'cell' | 'tick'; def: string; ticks: string[]; groups?: number }
+  /** Reads a definition's stored cells for some ticks and a set of nodes, and merges them per tick and stage, `reps` times. */
+  | { kind: 'rollup'; layout: 'cell' | 'tick'; via?: 'range' | 'in'; def: string; ticks: string[]; nodes: string[]; reps?: number };
 
 const FIELDS = `json_extract(value, '$.stage') AS stage, json_extract(value, '$.amount') AS amount`;
 const S_FIELDS = `json_extract(s.value, '$.stage') AS stage, json_extract(s.value, '$.amount') AS amount`;
@@ -63,6 +66,17 @@ function checksum(cells: Map<string, Cell>): number {
 }
 
 const plainCell = (c: Cell) => ({ c: c.count, s: c.sum, q: c.sumSq, mn: c.min, mx: c.max, b: [...c.buckets] });
+type Plain = ReturnType<typeof plainCell>;
+
+/** Merges one stored cell into the rollup's cell for a tick and stage. */
+function mergeInto(acc: Map<string, Cell>, key: string, c: Plain): void {
+  let a = acc.get(key);
+  if (!a) { a = { count: 0, sum: 0, sumSq: 0, min: Infinity, max: -Infinity, buckets: new Map() }; acc.set(key, a); }
+  a.count += c.c; a.sum += c.s; a.sumSq += c.q;
+  if (c.mn < a.min) a.min = c.mn;
+  if (c.mx > a.max) a.max = c.mx;
+  for (const [b, n] of c.b) a.buckets.set(b, (a.buckets.get(b) ?? 0) + n);
+}
 
 export class FillDO extends DurableObject<Env> {
   get #sql() { return this.ctx.storage.sql; }
@@ -94,8 +108,14 @@ export class FillDO extends DurableObject<Env> {
   }
 
   /** Every strategy, feeding `add`. Answers the cells and what the cursors counted. */
-  #fill(arm: Extract<Op, { kind: 'fill' }>['arm'], ticks: string[], explain = false) {
-    const cells = new Map<string, Cell>();
+  #fill(arm: Extract<Op, { kind: 'fill' }>['arm'], ticks: string[], explain = false, groups?: number) {
+    const groupOf = new Map<string, string>();
+    if (groups) for (let k = 0; k < 400; k++) groupOf.set(uuid(1, k), `g${k % groups}`);
+    const cells0 = new Map<string, Cell>();
+    // Every strategy adds through this, so a fold of nodes into groups applies to all of them.
+    const cells = { set: (k: string, c: Cell) => cells0.set(k, c), get: (k: string) => cells0.get(k) } as unknown as Map<string, Cell>;
+    const add0 = add;
+    const add_ = (m: Map<string, Cell>, t: number, node: string, stage: string, x: number) => add0(m, t, groupOf.get(node) ?? node, stage, x);
     const first = ticks[0];
     const last = ticks[ticks.length - 1];
     let rows = 0, rowsRead = 0, adds = 0, statements = 0;
@@ -103,7 +123,7 @@ export class FillDO extends DurableObject<Env> {
 
     // A snapshot counts at every tick t with validFrom <= t < validTo.
     const spread = (node: string, from: string, to: string, stage: string, amount: number) => {
-      for (let t = firstTickAtOrAfter(ticks, from); t < ticks.length && ticks[t] < to; t++) { add(cells, t, node, stage, amount); adds++; }
+      for (let t = firstTickAtOrAfter(ticks, from); t < ticks.length && ticks[t] < to; t++) { add_(cells, t, node, stage, amount); adds++; }
     };
 
     if (arm === 'sweep-pk' || arm === 'sweep-written') {
@@ -147,7 +167,7 @@ export class FillDO extends DurableObject<Env> {
       if (explain) plan = this.#plan(sql, [first, first]);
       for (let t = 0; t < ticks.length; t++) {
         const cursor = this.#sql.exec<Row>(sql, ticks[t], ticks[t]);
-        for (const row of cursor) { rows++; add(cells, t, row.nodeId as string, row.stage as string, row.amount as number); adds++; }
+        for (const row of cursor) { rows++; add_(cells, t, row.nodeId as string, row.stage as string, row.amount as number); adds++; }
         rowsRead += cursor.rowsRead; statements++;
       }
     } else {
@@ -156,11 +176,11 @@ export class FillDO extends DurableObject<Env> {
       if (explain) plan = this.#plan(sql, [first, first]);
       for (let t = 0; t < ticks.length; t++) {
         const cursor = this.#sql.exec<Row>(sql, ticks[t], ticks[t]);
-        for (const row of cursor) { rows++; add(cells, t, row.nodeId as string, row.stage as string, row.amount as number); adds++; }
+        for (const row of cursor) { rows++; add_(cells, t, row.nodeId as string, row.stage as string, row.amount as number); adds++; }
         rowsRead += cursor.rowsRead; statements++;
       }
     }
-    return { cells, rows, rowsRead, adds, statements, plan };
+    return { cells: cells0, rows, rowsRead, adds, statements, plan };
   }
 
   run(seq: number, op: Op): object {
@@ -211,7 +231,7 @@ export class FillDO extends DurableObject<Env> {
         return { cells: f.cells.size, rows: f.rows, rowsRead: f.rowsRead, adds: f.adds, statements: f.statements, check: checksum(f.cells), plan: f.plan };
       }
       case 'store': {
-        const { cells } = this.#fill('sweep-pk', op.ticks);
+        const { cells } = this.#fill('sweep-pk', op.ticks, false, op.groups);
         const before = this.#sql.databaseSize;
         let rowsWritten = 0, bytes = 0;
         this.ctx.storage.transactionSync(() => {
@@ -246,6 +266,43 @@ export class FillDO extends DurableObject<Env> {
           }
         });
         return { cells: cells.size, rowsWritten, bytes, grew: this.#sql.databaseSize - before };
+      }
+      case 'rollup': {
+        const want = new Set(op.nodes);
+        let out: object = {};
+        for (let rep = 0; rep < (op.reps ?? 1); rep++) {
+          const acc = new Map<string, Cell>();
+          let rowsRead = 0, merged = 0, bytes = 0;
+          for (const tick of op.ticks) {
+            if (op.layout === 'cell' && op.via === 'in') {
+              // One seek per node of the set.
+              const c = this.#sql.exec<Row>(`SELECT dims, cell FROM CellsByCell WHERE def = ? AND tick = ? AND nodeId IN (SELECT value FROM json_each(?))`, op.def, tick, JSON.stringify(op.nodes));
+              for (const row of c) { bytes += (row.cell as string).length; mergeInto(acc, `${tick}|${row.dims}`, JSON.parse(row.cell as string)); merged++; }
+              rowsRead += c.rowsRead;
+            } else if (op.layout === 'cell') {
+              // Every cell of the tick, kept or dropped in code.
+              const c = this.#sql.exec<Row>(`SELECT nodeId, dims, cell FROM CellsByCell WHERE def = ? AND tick = ?`, op.def, tick);
+              for (const row of c) {
+                if (!want.has(row.nodeId as string)) continue;
+                bytes += (row.cell as string).length; mergeInto(acc, `${tick}|${row.dims}`, JSON.parse(row.cell as string)); merged++;
+              }
+              rowsRead += c.rowsRead;
+            } else {
+              const c = this.#sql.exec<Row>(`SELECT body FROM CellsByTick WHERE def = ? AND tick = ? ORDER BY chunk`, op.def, tick);
+              let body = '';
+              for (const row of c) body += row.body as string;
+              rowsRead += c.rowsRead;
+              bytes += body.length;
+              if (!body) continue;
+              for (const [node, stage, cell] of JSON.parse(body) as [string, string, Plain][]) {
+                if (!want.has(node)) continue;
+                mergeInto(acc, `${tick}|${stage}`, cell); merged++;
+              }
+            }
+          }
+          if (rep === 0) out = { rollupCells: acc.size, merged, rowsRead, bytes, check: checksum(acc) };
+        }
+        return { ...out, reps: op.reps ?? 1 };
       }
     }
   }

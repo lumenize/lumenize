@@ -69,12 +69,41 @@ The CPU column includes the fill itself (`sweep-pk`), and each is one sample.
 - **One chart definition's cells for a year of daily ticks took 56 MB, on a host whose whole history of every type is 35.6 MB at depth 10.** With cells this small, cells per node are close to a copy of each Deal's value at each tick, at about 120 bytes of JSON each.
 - **One row per tick writes about a thousandth of the rows** of one row per cell, and grows storage by less, since a cell's key columns are not repeated in a primary key.
 
+## A 14-tick chart: filling it, storing it, and rolling it up
+
+A second run, the same day, at the size most charts will have. It is `results/rollup-2026-11-29T20-47-08-828Z.json`, from `scripts/rollup.mjs`, on `d100`. Each case ran three rounds, and the median is shown.
+
+`groups` folds the fixture's 400 nodes into fewer, so a node holds more Deals: 400 nodes hold about 5 Deals each, and 20 hold about 100 each.
+
+**Filling 14 ticks** took 1,080 ms of CPU by seek and 1,459 ms by sweep. The first round of each ran about twice as long in wall time as the others (4.7 s and 3.3 s), on storage not yet read.
+
+**Storing them:**
+
+| Nodes | Layout | Cells | Rows written | JSON bytes | Storage growth |
+|---|---|---|---|---|---|
+| 400 | one row per cell | 17,639 | 17,639 | 1.2 MB | 3.6 MB |
+| 400 | one row per tick | 17,639 | 14 | 2.1 MB | 2.2 MB |
+| 20 | one row per cell | 1,400 | 1,400 | 0.29 MB | 0.48 MB |
+| 20 | one row per tick | 1,400 | 14 | 0.31 MB | 0.35 MB |
+
+**Rolling them up.** A rollup reads the stored cells of all 14 ticks for a set of nodes and merges them into one cell per tick and stage. Each call did that five times, and the figures below are CPU for one rollup. `seek` reads a node set's cells with one seek per node, and `range` reads every cell of a tick and keeps the set's in code.
+
+| Nodes | Set | Row per cell, `seek` | Row per cell, `range` | Row per tick |
+|---|---|---|---|---|
+| 400 | all 400 | 84 ms, 34,410 rows read | 106 ms, 17,652 | 41 ms, 27 |
+| 400 | 40 of them | 11 ms, 3,434 | 67 ms, 17,652 | 41 ms, 27 |
+| 20 | all 20 | 11 ms, 2,240 | 19 ms, 1,414 | 11 ms, 28 |
+| 20 | 2 of them | 2 ms, 224 | 4 ms, 1,414 | 9 ms, 28 |
+
+- **No rollup of a 14-tick chart took more than about 110 ms of CPU,** with nothing cached.
+- **One row per tick is the cheapest to write by three orders of magnitude, and the fastest to roll up a whole host.** It always reads and parses every node's cells, so a rollup of a small part of a host costs what a rollup of all of it does: 41 ms here against 11 ms by seek.
+- **Every case gave the same checksum for the same set of nodes, in every layout.** Rolling up all 400 nodes gave the same cells as rolling up the 20 they fold into, so the merge gives the same answer however the resources are grouped.
+
 ## What was not measured
 
 - A fill split into bounded steps, which a live host needs so other requests are served in between.
 - Skipping a tick when nothing of the type was written since the tick before it.
 - Stepping forward from one tick to the next by the versions written between them.
 - A snapshot on an older ontology version, which needs migrating before it is aggregated. Every strategy needs the fields of the same snapshots, those that stood at some requested tick: at most 730,000 reads for 365 ticks here, of fewer distinct versions.
-- Reading stored cells back and rolling them up over a set of nodes.
-- Nodes that hold many resources each, where a cell holds many values and is far smaller than what it summarises.
+- Nodes that hold thousands of resources each, and hosts with thousands of nodes.
 - A compact form for a cell that holds one value.
