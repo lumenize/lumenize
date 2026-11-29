@@ -1,6 +1,6 @@
 # A time-series query aggregates a host's resources per tick and rolls them up through today's orgTree
 
-**Status:** Pass 1, the design intent, written 2026-11-29 and read by Larry that day. `/review-task` Stage 1 ran the same day and its gate is closed: D12 to D20 came from it, and this text was rewritten to match. Next is `/review-task` Stage 1 once more, since the rewrite changed the file's shape, and then phases. No phases are written before the build running in another session finishes. It is [nebula-pre-alpha-fast-follow.md](nebula-pre-alpha-fast-follow.md)'s Item 28.
+**Status:** Pass 1, the design intent, written 2026-11-29 and read by Larry that day. Q5 and Q7 are open. `/review-task` Stage 1 ran the same day and its gate is closed: D12 to D20 came from it, and this text was rewritten to match. Next is `/review-task` Stage 1 once more, since the rewrite changed the file's shape, and then phases. No phases are written before the build running in another session finishes. It is [nebula-pre-alpha-fast-follow.md](nebula-pre-alpha-fast-follow.md)'s Item 28.
 
 ## Conventions
 
@@ -139,7 +139,7 @@ Missing:
 **DI8. Everything runs and is kept on the host, in pieces that can each move off it later** (D9, D10). No host is near a limit today, so nothing is split out now. The pieces are kept apart so that splitting one out later is a contained change:
 
 - **Computing cells** reads snapshots through one function, given a definition and a list of ticks. That function is what changes if old snapshots ever leave the host.
-- **Keeping cells** is a store with two operations: read the cells for a definition, some ticks and a set of nodes, and write the cells one fill step produced. A stored cell is never updated. A Durable Object's SQLite caps a row at 2 MB, so a row holds a bounded piece. A companion Durable Object, Workers KV or R2 can later stand behind the same two operations.
+- **Keeping cells** is a store with two operations: read the cells for a definition, some ticks and a set of nodes, and write the cells one fill step produced. A stored cell is never updated. A stored row holds a tick's cells together, split to stay under the 2 MB that a Durable Object's SQLite allows a row. For a 14-tick chart that wrote 14 rows where a row per cell wrote 17,639, and it rolled up a whole host fastest. Its cost is that a rollup of a few nodes reads every node's cells, 41 ms where a seek per node took 11. A companion Durable Object, Workers KV or R2 can later stand behind the same two operations.
 - **A rollup** takes a set of nodes, reads their cells from the store, and merges them in code. No SQL statement joins the cells to `Snapshots` or to the tree's rows.
 
 The JSDoc on each piece says what would make it hard to move: a join across them, or a cell updated in place. [conditions-to-watch.md](conditions-to-watch.md)'s W4 says when a host's cells are large enough to move.
@@ -205,15 +205,13 @@ Blockers in today's code:
 
 ## Open questions
 
-**Q5. Is a cache of whole rollups in the first version?** A rollup merges one cell per node per tick, on the host. Merging cost about 10 µs for a 250-bucket cell and about 1 µs for a small one. At 14 ticks over 2,000 nodes that is 28,000 merges, between about 30 ms and about 300 ms.
+**Q5. Is a cache of whole rollups in the first version?** A rollup merges one cell per node per tick, on the host. [tick-fill](../experiments/tick-fill/RESULTS.md) measured it for a 14-tick chart over 2,000 Deals, read back from stored cells with nothing cached: 41 ms of CPU over 400 small nodes, 11 ms over 20 larger ones, and never more than about 110 ms in any layout.
 
-- **No cache.** Every view merges again. Simpler, and likely fast enough at this size.
+- **No cache.** Every view merges again, at the cost above.
 - **A cache keyed by definition, tick and a digest of the sorted node ids.** DI7 says its entries never go stale. It adds rows written on a first view.
-- Recommendation: no cache in the first version. A measurement of a 14-tick rollup, read back from stored cells, confirms or overturns that before phases are written.
+- Recommendation: no cache in the first version. [conditions-to-watch.md](conditions-to-watch.md)'s W7 says when to add one.
 
-**Q6. Is a stored row one cell, or a tick's cells together?** One row per cell wrote 65,796 rows for 52 ticks on the test host. One row per tick wrote 52 and grew storage by less. A tick's cells together can pass the 2 MB row cap on a large host, so that row would be split.
-
-- Recommendation: a tick's cells together, split to stay under the cap, which is also the shape a fill step's slice already has (DI9). The same measurement as Q5 prices reading them back.
+Q6, whether a stored row is one cell or a tick's cells together, was answered by the same measurement and is now in DI8.
 
 **Q7. How does a fill read a snapshot written under an older ontology version?** A snapshot records its `ontologyVersion`, and a field may have been renamed or retyped since. Larry's direction (2026-11-29) is that such a snapshot is migrated before it is aggregated, by a call to a facet and a write. Every fill strategy needs the fields of the same snapshots, those current at some requested tick, so migration does not favour one strategy. Migrating Stars is not built, so this waits on that design, in [nebula-pre-alpha-fast-follow.md](nebula-pre-alpha-fast-follow.md)'s Item 4. Its candidate mechanism saves a migrated resource as a new snapshot and keeps the old one, so a past tick would still meet the old version.
 
