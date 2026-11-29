@@ -1,0 +1,14 @@
+{
+  "name": "experiment-tombstone-listing",
+  "private": true,
+  "type": "module",
+  "//": "What it costs to list the resources of a type whose latest snapshot is a tombstone, with and without a partial index over tombstones. See RESULTS.md. Deploys with the wrangler another experiment installed, so it is not a workspace and needs no npm install.",
+  "scripts": {
+    "deploy": "../asof-index-cost/node_modules/.bin/wrangler deploy",
+    "types": "../asof-index-cost/node_modules/.bin/wrangler types",
+    "seed": "node scripts/seed.mjs",
+    "measure": "node scripts/measure.mjs",
+    "logs": "node scripts/logs.mjs",
+    "tables": "node scripts/tables.mjs"
+  }
+}

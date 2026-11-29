@@ -676,6 +676,19 @@ Each phase leaves every suite green. The phases run in this order, since each bu
 
 **Success criteria (capable of failing):** every scenario passes locally, every scenario this build wrote or edited passes deployed, and no new Workers Issue is unexplained.
 
+## Build notes
+
+Written by the build as it goes, one entry per phase.
+
+### Before the first phase (2026-11-29)
+
+- **C18 holds.** `extractTypeMetadata` and `generateParseModule` compile `_OrgNode { slug: string; label: string; parents: _OrgNode[]; grants: Record<string, 'admin' | 'write' | 'read'> }`. The write shape types `parents` as `string[]`, and the relationship is recorded as many `_OrgNode` in an array. The generated validator, run in Node, accepts a node's value and the root's, and refuses a tier outside the three, a missing `label` and an embedded parent. `compileQuery` answers a query of `_OrgNode` with `{}` as a scan of the type's current rows.
+- **C17's unchecked half holds.** A types file that is empty, or holds only a comment, compiles with the platform's declarations: the row's types are `_OrgNode` and `_InviteStatus` alone.
+- **C27 was seen on the way.** The validator accepted a node carrying a field its type does not declare.
+- **C34 is measured,** in [experiments/experiment-tombstone-listing/RESULTS.md](../experiments/experiment-tombstone-listing/RESULTS.md), deployed. Listing 100 deleted of 10,000 Deals reads 20,375 rows and takes 104 ms through `idx_Snapshots_written`, and 250 rows and 0.40 ms through a partial index over tombstones. The index adds one row written to a delete, 4 against 3, and none to any other write. Phase 7 takes the index: `Snapshots(typeName, resourceId) WHERE deleted = 1`.
+- **C20 was confirmed by the same run:** without the tombstone index, a tombstone's insert writes one row fewer than a create's.
+- **C21's grep prints 91 lines in 38 files, and C25's lists 55 files,** on the tree at `77fb120`.
+
 ## Non-goals
 
 - **A person reading the tree's past,** who granted what and when, and undoing a change by writing an earlier snapshot back (§ *Beyond this task*).
