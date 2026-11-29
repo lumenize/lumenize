@@ -42,7 +42,7 @@ What the numbers say:
 - **A sweep in primary-key order is the cheapest way to fill many ticks.** On `d100` it filled 365 ticks in 4.2 s, against 29 s for the best seek. Its read is about 3.4 µs a row and does not grow with the tick count.
 - **A seek per tick costs the same per tick whatever the history's depth in rows read, and about twice the CPU on the larger table:** 45 ms a tick on `d10` and 81 to 100 ms on `d100`, for 2,000 Deals. That is 20 to 40 µs per resource per tick.
 - **The two cross at about 4 ticks on `d10` and about 15 on `d100`.** Below that a seek is cheaper, above it the sweep is.
-- **The same seek statement with no index named is 35 to 45 times slower.** The planner takes `idx_S_written` for any statement that holds `typeName` to a value, as the comment on `Snapshots`' schema warns. At 365 ticks on `d100` it ran past the 300 s CPU limit and failed, three times of three.
+- **The same seek statement with no index named is 4 to 5 times slower on `d10` and 35 to 45 times slower on `d100`.** The planner takes `idx_S_written` for any statement that holds `typeName` to a value, as the comment on `Snapshots`' schema warns. At 365 ticks on `d100` it ran past the 300 s CPU limit and failed, three times of three.
 - **Reading through `idx_S_written` halves the rows read and costs more CPU than the plain scan,** since each entry is followed by a seek to its row.
 - **Reading fields in a second pass loses** once many versions span a tick. It helps only when few do.
 - **A scan per tick costs about 420 ms a tick on `d100`,** in line with what asof-index-cost measured.
