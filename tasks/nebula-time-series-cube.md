@@ -1,6 +1,6 @@
 # A time-series query aggregates a host's resources per tick and rolls them up through today's orgTree
 
-**Status:** Pass 1, the design intent, written 2026-11-29 and read by Larry that day. Q7 is open, and waits on the design for migrating Stars. `/review-task` Stage 1 ran the same day and its gate is closed: D12 to D20 came from it, and this text was rewritten to match. Next is `/review-task` Stage 1 once more, since the rewrite changed the file's shape, and then phases. No phases are written before the build running in another session finishes. It is [nebula-pre-alpha-fast-follow.md](nebula-pre-alpha-fast-follow.md)'s Item 28.
+**Status:** Pass 1, the design intent. `/review-task` Stage 1 ran twice on 2026-11-29, and every finding is applied, those Larry decided as D12 to D26. Q7 is open against the migration design. Phases are next, and none are written before the build in another session finishes. It is [nebula-pre-alpha-fast-follow.md](nebula-pre-alpha-fast-follow.md)'s Item 28.
 
 ## Conventions
 
@@ -8,45 +8,42 @@ Items carry IDs, numbered in the order they were raised and never reused: `B` is
 
 ## Objective
 
-**A page asks for a chart by sending a cube definition, a root node of the orgTree, and the ticks it wants. It gets back, for each tick, the aggregates over every resource attached to the root or to any node under it in the tree as it stands today.**
-
-A few words carry the design, and the example below shows each:
-
-- **A tick** is an instant. The chart shows what was true at that instant.
-- **A dimension** is a field whose values split the answer, such as a Deal's `stage`.
-- **A measure** is a numeric field that is aggregated, such as a Deal's `amount`.
-- **A cell** is the aggregate for one tick and one combination of dimension values: a count, and for each measure a few base aggregations.
+**A page asks for a chart by sending a type, a filter, a list of metrics, a root node of the orgTree, and the ticks it wants. It gets back one row per tick with a number for each metric, computed over every resource attached to the root or to any node under it in the tree as it stands today.**
 
 ```ts
-// A cube definition says what to count and measure. It names no node and no dates.
-const definition = {
-  typeName: 'Deal',
-  filter: {},                 // which Deals count, in the query engine's filter language
-  dimensions: ['stage'],
-  measures: ['amount'],
-};
-
-// A request adds the root and the ticks. Midnight in New York on the first of two months:
+// The request. `metrics` is the old TimeSeriesCalculator's form.
 const request = {
-  definition,
+  typeName: 'Deal',
+  filter: {},                              // which Deals count, in the query engine's filter language
+  metrics: [
+    { as: 'OpenCount', f: 'count', filterField: 'stage', filterValues: ['open'] },
+    { as: 'Pipeline', field: 'amount', f: 'sum' },
+    { field: 'amount', f: 'p90' },         // no `as`, so it is named amount_p90
+  ],
   root: platformDivisionNodeId,
-  ticks: ['2026-10-01T04:00:00.000Z', '2026-11-01T04:00:00.000Z'],   // or a Timeline
+  ticks: ['2026-10-01T04:00:00.000Z', '2026-11-01T04:00:00.000Z'],  // midnight in New York
 };
 
-// The answer has one entry per tick, with one cell per value of `stage`.
+// The answer, for five Deals with amounts 1, 2, 7, 7, 7, all open at the first tick.
 [
-  { tick: '2026-10-01T04:00:00.000Z', cells: [
-    { stage: 'open', count: 5,
-      amount: { sum: 24, sumSquares: 152, min: 1, max: 7, values: { 1: 1, 2: 1, 7: 3 } } },
-    // one cell for each other stage that had a Deal at this tick
-  ] },
-  // the same for the second tick
+  { tick: '2026-10-01T04:00:00.000Z', OpenCount: 5, Pipeline: 24, amount_p90: 7 },
+  { tick: '2026-11-01T04:00:00.000Z', OpenCount: 6, Pipeline: 31, amount_p90: 7 },
 ]
-// Five open Deals with amounts 1, 2, 7, 7, 7. Their average is sum / count = 4.8, and
-// a percentile reads `values`. Neither is stored.
+
+// What the host keeps to answer it: one cell per tick, node and value of `stage`.
+{ stage: 'open', count: 5,
+  amount: { sum: 24, sumSquares: 152, min: 1, max: 7, values: new Map([[1, 1], [2, 1], [7, 3]]) } }
 ```
 
-The names in the example are for illustration, and the phases pin them.
+The names in the example are for illustration, and the phases pin them. The words the rest of the file uses:
+
+- **A tick** is an instant. The chart shows what was true at that instant.
+- **A metric** is one named number per tick: a function `f`, such as `count`, `sum` or `p90`, over a field.
+- **A measure** is a numeric field a metric aggregates. Here it is `amount`.
+- **A dimension** is a field whose values split the cells, so a metric can filter or group by it. Here it is `stage`.
+- **A cell** is what the host keeps for one tick, one node and one combination of dimension values: a count, and for each measure a few base aggregations.
+- **The host** is the Star or Galaxy whose `Snapshots` are read. It is not the host of a URL.
+- **A fill** computes a tick's cells from history. **A rollup** merges the cells of the nodes under a root into the answer.
 
 "The tree as it stands today" is the part the old Lumenize could not do well. Say the Payments unit moved from the Retail division to the Platform division in October. Platform's chart for the year shows Payments in every month, including the months before the move, and Retail's chart shows it in none.
 
@@ -54,38 +51,38 @@ The names in the example are for illustration, and the phases pin them.
 
 **The original Lumenize was built around time-series charts, and [ADR-004](../docs/adr/004-snodgrass-temporal-resources.md) keeps every resource's history so that Nebula can draw them.** Larry built this before, as an OLAP cube and a set of calculators on top of it in [the old Lumenize](https://github.com/lmaccherone/Lumenize), with the ticks coming from [tzTime's Timeline](https://github.com/lmaccherone/tzTime). He decided on 2026-11-27 that reading the past in Nebula is a time-series query, with no separate "as of a moment" query.
 
-**The old Lumenize's calculators differ in shape, and this task delivers the first** (D12). `TimeSeriesCalculator` aggregates what was true at each tick: a burn-down, or a count of Deals in each stage at each month's end. `TimeInStateCalculator` answers one row per resource, and `TransitionsCalculator` counts events inside a period. Each of those needs a design of its own, on the cells and the merge this task builds. So this is built for that one calculator and is not a general OLAP cube: it has no hierarchy within a dimension and no totals across one. The cell, its merge and what holds a measure's values are the parts a later calculator would reuse (Larry, 2026-11-29).
+**The old Lumenize's calculators differ in shape, and this task delivers the first** (D12). `TimeSeriesCalculator` aggregates what was true at each tick: a burn-down, or a count of Deals in each stage at each month's end. It served about 90% of the old system's uses, and time in state nearly all the rest (Larry, 2026-11-29). `TimeInStateCalculator` answers one row per resource, and `TransitionsCalculator` counts events inside a period. So this is built for that one calculator and is not a general OLAP cube: it has no hierarchy within a dimension and stores no totals across one. The cell, its merge and what holds a measure's values are the parts a later calculator would reuse.
 
 **The cube's design changes in the rewrite, for reasons the old one taught.**
 
-- The old cube kept every value of a cell in an array that grew by one entry per value, and every percentile sorted it.
-- It stored each derived statistic beside the values, though each can be worked out from a few base aggregations.
-- It expanded the tree in memory from a path on each row, which assumed a node has one parent. Nebula's orgTree lets a node have several.
-- It fixed a row's ancestors when the row was aggregated. In production about 90% of requests wanted the past seen through the current tree.
+- The old cube kept every value of a cell in an array that grew by one entry per value. A cell here holds counts per bucket and stays small (DI2).
+- It stored each derived statistic beside the values. A cell here stores only what cannot be derived (DI1).
+- It expanded the tree in memory from a path on each row, which assumed a node has one parent. A rollup here merges a set of nodes, so a node with several parents counts once (DI4).
+- It fixed a row's ancestors when the row was aggregated, and in production about 90% of requests wanted the past seen through the current tree. Cells here are kept per node, and the tree is applied when the chart is asked for (DI3, DI4).
 
 **Most charts will have under 20 ticks** (Larry, 2026-11-29). Thirteen months and the current one is typical. A chart of several years drops to quarters, and weeks for a full year are rare. Costs below are judged at that size first.
 
-**He held the rewrite until Temporal was available, and it now is.** Cloudflare Workers has it behind the `temporal` compatibility flag, on by default from compatibility date `2026-12-01`. Our pinned toolchain is older than the workerd that added the flag (B1).
-
-The rest of this file says what a cell holds, how cells are filled from history without stalling the host, how cells for many nodes become one chart, and what is still to be decided.
+The rest of this file says what a page asks for, what a cell holds, how cells are filled from history without stalling the host, how cells for many nodes become one answer, and what is still to be decided.
 
 ## Goals
 
 - **A chart sees the past through today's tree.** A unit that moved brings its whole history to its new division.
 - **A node reachable by two paths is counted once.**
 - **A cell stays small however many values it has seen.**
-- **A tick is computed once.** Nothing recalculates it when a later tick is asked for or when the tree changes.
+- **A tick is computed once for as long as its cells are kept.** A later tick, or a change to the tree, recalculates nothing.
 - **The host keeps serving other requests while a chart is being filled.**
 - **A high percentile is accurate when there is enough data for it.** The p90 or p99 of the `amount` of open Deals at each tick is an example this task serves.
 - **What nobody reads is deleted.** A chart tried once and abandoned does not stay in the Star.
 
 ## Relationships
 
-- **[nebula-org-tree-keeps-its-history.md](nebula-org-tree-keeps-its-history.md) comes first.** It puts each orgTree node in the host's `Snapshots` as a resource, which is what lets the host read the tree and the resources under it from one store (C1).
-- **The order of the work is the toolchain bump, the Timeline port, then this task.** The bump clears B1, and Larry will do it right before the wipe. The port rewrites tzTime's `Timeline` on Temporal. It turns a granularity, a timezone, work days, holidays and work hours into ticks. It has no task file yet and gets one when it starts.
-- **This file owns what a time-series query reads.** [on-hold/nebula-resource-history-r2.md](on-hold/nebula-resource-history-r2.md) § *Reading the past: queries and time series* set out the same design on 2026-11-23, and the org-tree task's § *Beyond this task* points there. Both are repointed here when this file's phases are written.
+- **[nebula-org-tree-keeps-its-history.md](nebula-org-tree-keeps-its-history.md) comes first, for what it does to deletes.** After it, a delete writes a tombstone that covers no instant, so a read of what stood at a tick needs no condition on `deleted` (C1). A deleted node leaves today's tree and an undelete brings it back, where today `nodesAtOrBelow` still lists a deleted node (C7).
+- **The order of the work is Larry's: the toolchain bump, the Timeline port, migrations, then this task.** Nothing this task builds touches Temporal, since its host is sent instants. The port rewrites tzTime's `Timeline` on Temporal, to turn a granularity, a timezone, work days, holidays and work hours into instants. It has no task file yet, and it settles whether a Timeline becomes instants on the page or on the host. Migrations ship before this task (D25).
+- **This file owns the per-tick aggregate, and only that.** [on-hold/nebula-resource-history-r2.md](on-hold/nebula-resource-history-r2.md) § *Reading the past: queries and time series* set out the aggregate's design on 2026-11-23, and the org-tree task's § *Beyond this task* points there. Its bullets on today's tree, a moved resource, the timeline and what a tick reads move here. Its retention rule and its rule that a filter never names `validTo` stay, since other files cite them by that section's name. A read of the past that returns rows has no owner yet (§ *Beyond this task*).
 - **Anything that removes or folds old snapshots must first compute, or refuse, the ticks that read them.** That binds the R2 offload in the on-hold file above, and the backlog's rows *Compaction* and *Progressive snapshot compression*. A fill is lazy, so a tick nobody has asked for yet would otherwise change without a sign.
-- **Later tasks build on this one:** time in state, transitions, and the partial last tick (D16).
+- **The backlog's row *Current-state aggregations have no design* splits.** Its historical half is answered here, on the host and not on R2. Its live half goes to the task for the partial last tick (D16).
+- **The backlog's row *Bulk demo-data load* is what makes a chart demonstrable.** A new or wiped `.dev` Star has nothing to count before its first write, so a thirteen-month chart there is empty.
+- **Later tasks build on this one:** time in state, and transitions if asked for (D12).
 - **[conditions-to-watch.md](conditions-to-watch.md) has what to watch once this runs:** W4, W5 and W7.
 
 ## Current state
@@ -93,134 +90,186 @@ The rest of this file says what a cell holds, how cells are filled from history 
 Built already:
 
 - **`Snapshots`, with a row per version** carrying `validFrom` and `validTo`, keyed by `(resourceId, validFrom)`. Its index `idx_Snapshots_written` holds every version by `(typeName, validFrom)`, and each `@index` holds only current rows. Carried over unchanged.
-- **The query engine's filter language.** A cube definition's `filter` is written in it. Adapted: a fill applies the filter to past versions, where a query applies it to current rows (C5).
-- **`OrgTree.requirePermission`**, the orgTree's check. A rollup calls it. Carried over unchanged.
-- **The old Lumenize's cube, calculators and tests**, in CoffeeScript. Left behind as code, and kept as the reference answer (C4).
-- **Experiments, each deployed.** [values-sketch](../experiments/values-sketch/RESULTS.md) chose what holds a measure's values. [asof-index-cost](../experiments/asof-index-cost/RESULTS.md) found a read as of a far-past moment slow through any index on a field. [tick-fill](../experiments/tick-fill/RESULTS.md) priced the ways to fill ticks and to store cells.
+- **The query engine's filter language.** A request's `filter` is written in it. Adapted: a fill applies the filter to past versions, where a query applies it to current rows (C5).
+- **`OrgTree.requirePermission` and `nodesAtOrBelow`.** A rollup calls the first for its check and the second for the nodes under a root. Carried over unchanged.
+- **`Resources.#wipe()`,** which drops the tables named in `PLANE_TABLES`. Adapted: the cube's tables join that list (DI13).
+- **The old Lumenize's cube, calculators and tests**, in CoffeeScript. Left behind as code, and kept as the reference answer (C4). Its `metrics` form is carried over (DI15).
+- **Experiments, each deployed.** [values-sketch](../experiments/values-sketch/RESULTS.md) chose what holds a measure's values. [asof-index-cost](../experiments/asof-index-cost/RESULTS.md) found a read as of a far-past moment slow through any index on a field. [tick-fill](../experiments/tick-fill/RESULTS.md) priced the ways to fill ticks, to store cells and to roll them up.
 
 Missing:
 
-1. A Timeline on Temporal, which is its own effort (§ *Relationships*).
-2. A cell, with a merge operation.
-3. What holds a measure's values: exact counts that convert to a sketch, with a floor near zero.
-4. A row per cube definition, named by a digest, with a keep-until date.
-5. A fill that reads history by a seek or by a sweep, and runs in bounded steps.
-6. A store for cells, and a marker for each filled tick.
-7. A rollup over the nodes under a root, behind the orgTree's check.
-8. The statistics derived from a cell: average, variance, standard deviation and percentiles.
-9. The trigger for a measure whose percentiles cannot be told apart.
-10. Deleting the cells of a definition past its keep-until date.
+1. The client call and its answer (DI14).
+2. The `metrics` form and what the host derives from it (DI15).
+3. A cell and its merge (DI1), and what holds a measure's values (DI2).
+4. A row per cube definition, with its keep-until date (DI5, DI11).
+5. A fill, by seek or by sweep, in bounded steps (DI6, DI9).
+6. A store for cells and tick markers (DI8).
+7. A rollup behind the orgTree's check (DI4, DI10).
+8. The trigger for percentiles that cannot be told apart (DI12).
+9. The docs and guidance that teach a page to ask for a chart (§ *For the phases*).
 
 ## Design intent
 
-**DI1. A cell stores only what cannot be derived and what merges** (D1). That is a count, and for each measure `sum`, `sumSquares`, `min`, `max` and `values`. Average, variance, standard deviation and percentiles are computed from them on request. Merging two cells adds the counts and each measure's `sum` and `sumSquares`, takes the lesser `min` and the greater `max`, and merges `values`.
+**DI1. A cell stores only what cannot be derived and what merges** (D1). That is a count, and for each measure `sum`, `sumSquares`, `min`, `max` and `values`. Average, variance, standard deviation and percentiles are computed from them when a metric asks. Merging two cells adds the counts and each measure's `sum` and `sumSquares`, takes the lesser `min` and the greater `max`, and merges `values`.
 
 **DI2. `values` is a count per bucket, and merging adds the counts of matching buckets** (D2, D11, D19).
 
-- **While a cell has few distinct values, a bucket is one value** and the counts are exact, as in the cell above. Story points of 1, 2, 3, 5, 8, 13 and 21 stay exact for good, since there are only seven.
-- **An enum's counts are always exact,** since its values are declared.
-- **Past a threshold of distinct values, a numeric measure's counts convert to a DDSketch at 1%.** Its buckets are ranges whose width grows by a fixed ratio, so 41.7 hours and 42.1 hours share one, and any quantile read from it is within 1% of the true value. A value goes to the same bucket whether it arrives before or after the conversion, so a merge gives the same cell in any order. The experiment measured that for the sketch alone. The conversion is argued and is tested in a phase (C2).
-- **A magnitude below a floor counts as zero.** Without one, values near zero each take buckets of their own: data centred on zero took 1,186 buckets where cycle times took 536.
+- **While a cell has few distinct values, a bucket is one value** and the counts are exact, as in the cell above. Story points of 1, 2, 3, 5, 8, 13 and 21 stay exact for good.
+- **Past a threshold of distinct values, the counts convert to a DDSketch at 1%.** Its buckets are ranges whose width grows by a fixed ratio, so 41.7 hours and 42.1 hours share one, and any quantile read from it is within 1% of the true value. A value goes to the same bucket whether it arrives before or after the conversion, so a merge gives the same cell in any order. The experiment measured that for the sketch alone. The conversion is argued and is tested in a phase (C2).
+- **A magnitude below a floor counts as zero.** With a floor of 0.001, a value of 0.0004 counts as 0. Without a floor, values near zero each take buckets of their own: data centred on zero took 1,186 buckets where cycle times took 536.
 - **The threshold and the floor are constants of the cube's code, one value each for every host.** Changing either deletes every stored cell (DI13). The phases set both from a measurement.
 
 **DI3. Cells are kept per orgTree node, and a node's cells cover only the resources attached directly to it** (D4). A node with children holds nothing for them. A resource's node at a tick is the `nodeId` of the snapshot that was current then, so a Deal moved into a unit in June counts under its old node at every tick before June. No write to a resource touches a cell (D6).
 
-**DI4. A rollup is computed when asked, over a set of nodes** (D3). The request names a root. Today's tree gives every node under it as a set, so a node reached by two paths appears once. The answer for a tick is the merge of those nodes' cells for that tick.
+**DI4. A rollup is computed when asked, over a set of nodes** (D3). The request names a root. `nodesAtOrBelow` gives every node under it in today's tree as a set, so a node reached by two paths appears once. The answer for a tick is worked out from the merge of those nodes' cells for that tick.
 
-- **A deleted node is not in today's tree, so its cells are left out** (D5). Deleting the Payments node removes Payments from every past tick of Platform's chart, along with any node that was only reachable through it. An undelete puts the node back in the tree, and its kept cells count again.
+- **A deleted node is not in today's tree, so its cells are left out, and the answer does not say so** (D5, D26). Deleting the Payments node removes Payments from every past tick of Platform's chart, along with any node that was only reachable through it. Where a tree is made of people, teams and divisions, that is what "through today's tree" should show. Where it is made of types, deleting a node is a larger mistake than a changed chart. An undelete puts the node back, and its kept cells count again.
 - **A deleted resource still counts at every tick before its delete.** Its node is still in the tree.
 
-**DI5. A cube definition is named by a digest of its type, filter, dimensions and measures** (D7, D13). Ticks arrive with each request, as a Timeline or as a plain array of instants, and both come down to a list of instants. A cell depends on its instant and not on how the instant was chosen. So a monthly chart and a quarterly one of the same definition share every tick they have in common, and the same chart read in another timezone shares none.
+**DI5. A cube definition is what decides a cell's contents, and it is named by a digest** (D7, D13, D23). The digest covers the type, the filter, and the measures and dimensions the host derives from the metrics (DI15). It covers nothing about the ticks, and nothing about a metric's name or function. So `p90` and `p99` of `amount` read the same cells, and a monthly chart and a quarterly one share every tick they have in common. The same monthly chart drawn at another timezone's midnights shares none, since its instants differ.
 
-**DI6. A tick whose instant has passed is filled on the first request that needs it, kept, and never filled again** (D8). A request finds which of its ticks are missing and fills only those. A fill computes a tick for every node of the host at once, and marks the tick filled for that definition. Under a filled tick, a node with no cell had nothing to count. A tick whose instant has not passed is not answered by this task (D16).
+**DI6. A tick whose instant has passed is filled on the first request that needs it and kept** (D8). A request finds which of its ticks are missing and fills only those. A fill computes a tick for every node of the host, and writes the tick's marker, a row of the definition's digest and the tick, when all of it is stored. Under a marker, a node with no cell had nothing to count. The tick is not filled again while its definition's cells are kept, and a refill after they are deleted gives the same cells (DI7). A tick whose instant has not passed is not answered by this task (D16).
 
 **DI7. A rollup for one definition, one filled tick and one set of nodes never changes,** while no old snapshot is moved or folded (C3). A change to the tree gives a different set of nodes, not a different answer for the same set.
 
 **DI8. Everything runs and is kept on the host, in pieces that can each move off it later** (D9, D10). No host is near a limit today, so nothing is split out now. The pieces are kept apart so that splitting one out later is a contained change:
 
 - **Computing cells** reads snapshots through one function, given a definition and a list of ticks. That function is what changes if old snapshots ever leave the host.
-- **Keeping cells** is a store with two operations: read the cells for a definition, some ticks and a set of nodes, and write the cells one fill step produced. A stored cell is never updated. A stored row holds a tick's cells together, split to stay under the 2 MB that a Durable Object's SQLite allows a row. For a 14-tick chart that wrote 14 rows where a row per cell wrote 17,639, and it rolled up a whole host fastest. Its cost is that a rollup of a few nodes reads every node's cells, 41 ms where a seek per node took 11. A companion Durable Object, Workers KV or R2 can later stand behind the same two operations.
+- **Keeping cells** is a store with two operations: read the cells for a definition, some ticks and a set of nodes, and write the cells one fill step produced. A stored cell is never updated. A companion Durable Object, Workers KV or R2 can later stand behind the same two operations.
+- **A stored row holds a tick's cells together** (D27), split to stay under the 2 MB that a Durable Object's SQLite allows a row. For a 14-tick chart that wrote 14 rows where a row per cell wrote 17,639, and it rolled up a whole host fastest. A rollup of a few nodes still reads every node's cells for the tick, which took 41 ms where a seek per node took 11.
 - **A rollup** takes a set of nodes, reads their cells from the store, and merges them in code. No SQL statement joins the cells to `Snapshots` or to the tree's rows.
 
 The JSDoc on each piece says what would make it hard to move: a join across them, or a cell updated in place. [conditions-to-watch.md](conditions-to-watch.md)'s W4 says when a host's cells are large enough to move.
 
 **DI9. A fill runs in bounded steps, and reads history by a seek or by a sweep** (D14, D15).
 
-- **Each step is its own invocation.** It does a bounded amount of work, stores what it finished, schedules the next step and returns. Requests that arrived meanwhile run between steps. The request that started the fill is answered by continuation when its ticks are filled ([ADR-003](../docs/adr/003-continuation-messaging.md)).
+- **Each step is its own invocation.** It does a bounded amount of work, stores what it finished, schedules the next step and returns. Requests that arrived meanwhile run between steps (C9).
 - **A step holds nothing in memory for the next one.** It reads the definition from its row (DI11) and its progress from storage.
-- **When few ticks are missing, a step seeks.** For each resource of the type it reads the version at the tick through the primary key. That cost 45 to 100 ms a tick for 2,000 resources, whatever the depth of history. A chart read again a month later needs one new tick, and this is its case.
-- **When many ticks are missing, the fill sweeps.** It reads every version of the type once and adds each to every tick it spans, at about 3.4 µs a row, however many ticks. A step sweeps one slice of resources and stores that slice's cells as rows of their own. Cells merge, so slices need no rewriting, and the tick is marked filled when the last slice lands.
-- **The seek and the sweep crossed at about 4 ticks on a 40,000-row host and about 15 on a 400,000-row one.** The phases set the count that chooses.
-- **Every fill statement names the index it reads through.** Left to choose, SQLite found current rows through the index over every version, and the same seek ran 35 to 45 times slower.
+- **When few ticks are missing, a step seeks.** For each resource of the type it reads the version at the tick through the primary key. That cost 45 ms a tick for 2,000 resources on a 40,000-row host and 81 to 100 ms on a 400,000-row one, with the same rows read. A chart read again a month later needs one new tick, and this is its case.
+- **When many ticks are missing, the fill sweeps.** It reads every version of the type once and adds each to every tick it spans. The read cost about 3.4 µs a row however many ticks, and building cells added about 2.5 µs for each value at each tick. A step sweeps one slice of resources and stores that slice's cells as rows of their own. Cells merge, so slices need no rewriting.
+- **A seek and a sweep give the same cells** (C8). A seek therefore finds every resource of the type that stood at the tick, including one deleted since, which has no current row. The measured seek found resources through their current rows, on data with no deletes, so its cost above is a floor.
+- **The seek and the sweep crossed at about 4 ticks on the smaller host and about 15 on the larger.** The phases set the count that chooses.
+- **Every fill statement names the index it reads through.** Left to choose, SQLite found current rows through the index over every version, and the same seek ran 4 to 5 times slower on the smaller host and 35 to 45 times slower on the larger.
 
-**DI10. A rollup requires `read` at its root** (D17). The host calls the orgTree's check on every request, before any cell or kept rollup is read. A grant on a node reaches everything beneath it and a lower node can only grant more, so `read` at the root covers every node the rollup merges (C6). Cells are filled and kept without regard to who asked, as an index is. Someone granted `read` at a division today sees its history from before the grant, which is today's tree and today's grants applied to the past.
+**DI10. A rollup requires `read` at its root** (D17). The host calls `OrgTree.requirePermission` on every request, before any cell is read. A grant on a node reaches everything beneath it and a lower node can only grant more, so `read` at the root covers every node the rollup merges (C6). Cells are filled and kept without regard to who asked, as an index is. Someone granted `read` at a division today sees its history from before the grant, which is today's tree and today's grants applied to the past.
 
-**DI11. The host keeps one row per cube definition** (D18). The row holds the definition's full parameters and a keep-until date.
+**DI11. The host keeps one row per cube definition** (D18). The row holds the definition's full parameters, a keep-until date, and any fill in progress.
 
 - **The definition arrives with the request,** so a chart is made or changed with no build.
-- **The keep-until date is the read time plus twice the widest spacing between the ticks asked for.** A chart of monthly ticks is kept two months past its last read, and a weekly one two weeks.
-- **A read rewrites the date only when the stored one is more than about a day behind,** so recording reads costs at most one row written per definition per day.
-- **A definition past its date has its row, its cells and its tick markers deleted,** in bounded steps started from `onStart`. A later request for it fills again from history.
+- **The keep-until date is the read time plus twice the widest spacing between the ticks that request asked for.** A chart of monthly ticks is kept two months past its last read, and a weekly one two weeks. A floor covers a request of one tick or of hourly ticks, and a ceiling covers a request with one gap of years. Both are named constants the phases set.
+- **A read only moves the date later, and rewrites it only when the stored one is more than about a day behind.** Recording reads then costs at most one row written per definition per day.
+- **A definition past its date has its row, its cells and its tick markers deleted,** in bounded steps started from `onStart`. A later request for it fills again from history. A definition's daily ticks ride the lifetime of the widest chart that reads it, which is accepted, and W4 watches the size.
 
-**DI12. The host says when a measure's percentiles cannot be told apart** (D20). Values near 1000 that vary by 1 all land in one bucket of the sketch, so every percentile returns nearly the same number. When a rolled-up cell that has become a sketch occupies only a handful of buckets, the host logs it with the definition, the measure and the cell's mean, standard deviation, `min` and `max`, and the answer marks that cell's percentiles. The check runs once per tick on the rolled-up cell. Count, sum, average, `min` and `max` are unaffected.
+**DI12. The host says when a metric's percentiles cannot be told apart** (D20). Values near 1000 that vary by 1 all land in one bucket of the sketch, so every percentile returns nearly the same number. When a rolled-up cell that has become a sketch occupies only a handful of buckets, the host logs it with the definition, the measure and the cell's mean, standard deviation, `min` and `max`. The answer's row for that tick lists the metrics affected, as `lowResolution: ['amount_p90']`. The check runs once per tick on the rolled-up cell, and the phases set how few buckets trips it. Count, sum, average, `min` and `max` are unaffected.
 
-**DI13. Deleting every cell of a host is always safe.** Cells, tick markers and kept rollups are worked out from `Snapshots`, which D9 keeps whole, and the next request fills what it needs. So a change to the threshold, the floor or the cube's code deletes them all and needs no rule of its own for what to keep.
+**DI13. Deleting every cell of a host is always safe.** Cells, tick markers and definition rows are worked out from `Snapshots`, which D9 keeps whole, and the next request fills what it needs. So each of these deletes them all, and needs no rule of its own for what to keep:
+
+- a change to the threshold, the floor or the cube's code;
+- a wipe of a `.dev` Star, which drops `Snapshots` itself, so the cube's tables are in `PLANE_TABLES`;
+- a bulk load of past-dated snapshots, which would contradict ticks already filled (C3).
+
+**DI14. A page asks through one client call, and awaits its answer** (D24). The call sits beside `subscribeQuery` on the client's `resources`. It takes the request and resolves with one row per tick. When ticks are missing, the host fills them in steps and answers by continuation when the last one lands ([ADR-003](../docs/adr/003-continuation-messaging.md)), so the page waits on one promise the whole time. Drawing the chart is the page's own work.
+
+**DI15. A request names its statistics as `metrics`, in the old `TimeSeriesCalculator`'s form** (D22, D23).
+
+- **A metric is `{ as, field, f }`.** `f` is one of `count`, `sum`, `min`, `max`, `average`, `variance`, `standardDeviation`, `median`, or `p` and a number such as `p90` or `p99.9`. `count` takes no `field`. With no `as`, the metric is named `<field>_<f>`.
+- **`filterField` with `filterValues` narrows a metric** to the resources whose field holds one of those values, as the old `filteredCount` and `filteredSum` did.
+- **`groupByCount` and `groupBySum` give one metric per value,** with `groupByField`, `allowedValues` and `prefix`, as the old ones did.
+- **The host derives the rest.** Each `field` is a measure, and each `filterField` or `groupByField` is a dimension. A filtered or grouped metric is answered by merging the cells whose dimension value matches. That works for a percentile as well as for a sum, where the old calculator's way worked only for a sum or a count.
+- **A dimension with very many values makes about one cell per resource.** A group-by on an owner's id is the usual way to do it. The host logs a warning that names the field, and proceeds.
+
+**DI16. Paths that touch the same cells apply in a stated order.**
+
+- **A request for a tick that is being filled starts no second fill.** It is answered when the fill in progress finishes.
+- **A reader treats a tick as missing until its marker is written.** Slices stored before the marker are not read.
+- **Deleting a definition past its date skips one with a fill in progress.**
+- **A delete of every cell (DI13) ends any fill in progress.** Its stored slices go with the cells, and the requests waiting on it fill again.
+- **A fill cut off by a restart resumes from its stored progress** when the host next starts.
 
 Claims to check:
 
-- **C1.** Once the org-tree task lands, every resource of a host and every node of its orgTree is in that host's one `Snapshots`.
-- **C2.** Merging per-node cells gives quantiles within 1% of the exact answer, in any merge order, out to p99.999 where the data supports it. Measured for the DDSketch alone, at worst 0.97% off and identical across three merge orders. A cell that converts from exact counts partway through a merge is argued and not yet run.
-- **C3.** No snapshot is written with a `validFrom` earlier than an instant that has already passed. Only the server mints `validFrom`, each later than the last. The backlog's *Bulk demo-data load* row plans the one exception, a load of chosen `validFrom`s into an empty Star, which has no filled tick to contradict.
-- **C4.** On the old Lumenize's own test data, the new cell and rollup functions give the same `count`, `sum`, `min` and `max`, and the same derived statistics wherever `values` is exact. This is checked on those functions directly, since no path loads past-dated snapshots into a host. A scenario that writes over real time proves the host's path.
+- **C1.** Once the org-tree task lands, a deleted resource's tombstone has a `validFrom` equal to its `validTo`, so a read of what stood at a tick finds no tombstone and needs no condition on `deleted`.
+- **C2.** Merging per-node cells gives quantiles within 1% of the exact answer, in any merge order, out to p99.999 where the data supports it. Measured for the DDSketch alone, at worst 0.97% off and identical across the merge orders tried. A cell that converts from exact counts partway through a merge is argued and not yet run.
+- **C3.** No snapshot is written with a `validFrom` earlier than an instant that has already passed. Only the server mints `validFrom`, each later than the last. The backlog's *Bulk demo-data load* row plans the one exception, and such a load first deletes every cell, marker and definition row (DI13).
+- **C4.** On the old Lumenize's own test data, the new cell, rollup and metric functions give the same `count`, `sum`, `min` and `max`, and the same derived statistics wherever `values` is exact. This is checked on those functions directly, since no path loads past-dated snapshots into a host. A scenario that writes over real time proves the host's path.
 - **C5.** The query engine's compiled filter can be applied to a past version of a resource, and not only to current rows.
 - **C6.** A grant on a node applies to every node beneath it, and no lower node can hold less, as `access-control.md` states of the orgTree.
+- **C7.** Once the org-tree task lands, `nodesAtOrBelow` leaves out a deleted node and lists it again after an undelete.
+- **C8.** A seek and a sweep give the same cells for the same ticks on a host with deleted and moved resources. The experiment showed it only on data with neither.
+- **C9.** A fill step's CPU stays under a bound on the 400,000-row test host. The phases set the bound from a measurement. Bounded steps have not been measured.
 
 ## Constraints
 
 - **[ADR-004](../docs/adr/004-snodgrass-temporal-resources.md).** A fill reads history and writes none.
-- **[ADR-003](../docs/adr/003-continuation-messaging.md).** No node holds a reply open across a hop, and a fill's answer arrives by continuation.
+- **[ADR-003](../docs/adr/003-continuation-messaging.md)** binds DI9 and DI14.
 - **[ADR-025](../docs/adr/025-fine-grained-access-is-the-orgtree.md) and [ADR-008](../docs/adr/008-full-org-tree-visibility.md).** The orgTree's check is the one gate on a rollup, and nothing about the tree is hidden from a member.
-- **[ADR-011](../docs/adr/011-iso-timestamps.md).** A tick is keyed by the ISO string of its instant. Temporal types stay inside the Timeline.
-- **[ADR-002](../docs/adr/002-structured-clone-everywhere.md).** A cell travels and is stored whole, so `values` can be a `Map` with number keys. The experiment found no speed reason to prefer a `Map` or a plain object.
+- **[ADR-024](../docs/adr/024-two-versions-keep-an-app-in-step.md).** A `.dev` Star is wiped only when a person agrees, and its charts may be wrong between an ontology change and that wipe (D25).
+- **[ADR-011](../docs/adr/011-iso-timestamps.md).** A tick is keyed by the ISO string of its instant.
+- **[ADR-002](../docs/adr/002-structured-clone-everywhere.md).** A cell is stored whole, with `values` as a `Map` keyed by number. The experiment found no speed reason to prefer a plain object.
 - **[ADR-018](../docs/adr/018-singleton-is-the-scarce-resource.md)** does not bind: a host is per tenant, not global. A host's 10 GB still bounds what is kept on it.
-- **`durable-objects.md`.** No state is held on the instance between invocations, which is why a fill step reads its progress from storage.
+- **`durable-objects.md`** binds DI9: nothing is held on the instance between invocations.
 - **`workflow.md` § *Dependencies*.** The sketch is written here, and nothing is installed.
 - **The milestone.** This is fast-follow work. Its tables are new and change no stored shape, so nothing here rides the wipe.
 
 Blockers in today's code:
 
-- **B1.** The installed workerd is `1.20261001.1`, where `Temporal` is not defined and the `temporal` flag does not exist (probed 2026-11-29). Clearing B1 is a bump of the vitest-plugin triple (`workflow.md` § *Toolchain bumps*), and that bump's commit also says whether Temporal comes by the flag or by a later `compatibility_date`. B1 binds the Timeline port as well.
+- **B1.** The installed workerd is `1.20261001.1`, where `Temporal` is not defined and the `temporal` flag does not exist (probed 2026-11-29). It blocks the Timeline port and none of this task's own items. Clearing B1 is a bump of the vitest-plugin triple (`workflow.md` § *Toolchain bumps*).
 
 ## Beyond this task
 
 - ⚠️ Design consideration: **the partial last tick** (D16). The host subscribes to a query of its own and keeps the running value in a resource, and the page subscribes to that resource.
-- ⚠️ Design consideration: **time in state and transitions,** the other two calculators (D12). Cycle-time percentiles come from time in state.
-- ⚠️ Design consideration: **a cache of whole rollups** (D21), keyed by definition, tick and a digest of the sorted node ids. DI7 says its entries never go stale. [conditions-to-watch.md](conditions-to-watch.md)'s W7 says when to build it.
-- ⚠️ Design consideration: **the summary metrics and projections** the old `TimeSeriesCalculator` computed across ticks. They read this task's answer and need no new cells.
-- ⚠️ Design consideration: **"the past through the window of the past."** A rollup that uses the tree as it stood at each tick is the same computation with a set of nodes per tick. The set changes only when the tree does, so the ticks from one tree change to the next share one. Built only if asked for.
-- ⚠️ Design consideration: **a per-measure origin.** A cube definition could say "measure this relative to 1000", and the sketch would hold each value's distance from it. It waits for a real measure that trips DI12.
+- ⚠️ Design consideration: **the same answer as a subscription** (Larry, 2026-11-29), so a page is told when its chart changes, where this task answers one call.
+- ⚠️ Design consideration: **time in state and transitions,** the other calculators (D12). Cycle-time percentiles come from time in state.
+- ⚠️ Design consideration: **a read of the past that returns rows.** Listing the Deals behind a cell, and undoing a bad turn's writes, both read past versions as rows, which this task does not. Whatever builds it can share DI8's one function that reads snapshots.
+- ⚠️ Design consideration: **missing values** (Larry, 2026-11-29). A huge problem in the old Lumenize. Rally handled it by going over every row before it was aggregated and either dropping the row or filling in the missing field. The fill was a fixed value, often zero, or the mean or the median of the rows that had one. That code was Rally's and never reached the open-source project, so this bullet is the only record of it here.
+- ⚠️ Design consideration: **functions the page supplies.** The old calculator took a callback as a metric's `f`, and `deriveFieldsOnInput` computed a new field for each row. A function does not cross the wire, so each needs the user-developer's code run in a sandbox on the host.
+- ⚠️ Design consideration: **the old functions not carried over.** `values` and `uniqueValues` need the raw values, which a sketch no longer has. `firstValue` and `lastValue` depend on order, which a merge does not keep. `product` and `sumCubes` need base aggregations a cell does not store. A sum of cubes would give skewness, and merges by addition as the others do.
+- ⚠️ Design consideration: **the summary metrics, derived fields and projections** the old calculator computed across ticks, as `summaryMetricsConfig`, `deriveFieldsAfterSummary` and `projectionsConfig`. They read this task's answer and need nothing more from the host.
+- ⚠️ Design consideration: **a chart library that takes the answer as it is.** After Rally, Larry used one whose configuration mapped the calculator's output fields to series and axes with no code between, where Highcharts needed a translation step. It was probably amCharts, whose older serial chart takes an array of rows and names a `categoryField` and a `valueField` per graph. Larry has not confirmed the name. Its free tier puts a logo on every chart.
+- ⚠️ Design consideration: **"the past through the window of the past."** A rollup that uses the tree as it stood at each tick is the same computation with a set of nodes per tick, and a node deleted since would count at the ticks before its delete. It reads the tree's history, which the org-tree task puts in `Snapshots`. Built only if asked for.
+- ⚠️ Design consideration: **a cache of whole rollups** (D21), keyed by definition, tick and a digest of the sorted node ids. DI7 says its entries never go stale, and the check of DI10 still comes before any read of it. [conditions-to-watch.md](conditions-to-watch.md)'s W7 says when to build it.
+- ⚠️ Design consideration: **a per-measure origin.** A request could say "measure this relative to 1000", and the sketch would hold each value's distance from it. It waits for a real measure that trips DI12.
 - ⚠️ Design consideration: **a size cap on a sketch.** A capped DDSketch gives up its lowest buckets first or its highest, so a cap brings a setting for which end of the distribution matters. With no cap both ends keep full accuracy. The largest sketch measured was 1,186 buckets.
 - ⚠️ Design consideration: **skipping a tick when nothing changed.** One seek in `idx_Snapshots_written` says whether any version of the type was written between two ticks. If none was, the later tick's cells are the earlier one's.
 - ⚠️ Design consideration: **the same charts from R2** (was Q3). If resource history ever moves to R2, that history is a fact table, and a chart could be a query over it with no cube. Larry expects it not to be cheaper.
-- ⚠️ Design consideration: **guidance for the coding agent.** Prefer moving a node over moving its resources, so history follows. Prefer a state field over deleting a node for finished work, so its history stays in charts.
 
 ## Open questions
 
-Q5, a cache of whole rollups, became D21. Q6, whether a stored row is one cell or a tick's cells together, was answered by measurement and is in DI8.
+**Q7. How does a fill read a snapshot written under an older ontology version?** A snapshot records its `ontologyVersion`, and a field may have been renamed or retyped since. Migrations ship before this task (D25), so the answer belongs to their design, in [nebula-pre-alpha-fast-follow.md](nebula-pre-alpha-fast-follow.md)'s Item 4. That design should know:
 
-**Q7. How does a fill read a snapshot written under an older ontology version?** A snapshot records its `ontologyVersion`, and a field may have been renamed or retyped since. Larry's direction (2026-11-29) is that such a snapshot is migrated before it is aggregated, by a call to a facet and a write. Every fill strategy needs the fields of the same snapshots, those current at some requested tick, so migration does not favour one strategy. Migrating Stars is not built, so this waits on that design, in [nebula-pre-alpha-fast-follow.md](nebula-pre-alpha-fast-follow.md)'s Item 4. Its candidate mechanism saves a migrated resource as a new snapshot and keeps the old one, so a past tick would still meet the old version.
+- **Its candidate mechanism saves a migrated resource as a new snapshot and keeps the old one,** so a tick before the migration still meets the old version.
+- **Larry's direction (2026-11-29) is a call to a facet and a write** before such a snapshot is aggregated. Every way of filling needs the fields of the same snapshots, those current at some requested tick, so the cost does not favour a seek or a sweep.
 
 ## For the phases
 
-Not phases. A list of what the design has already promised a phase will carry, kept here so none is lost:
+Not phases. A list of what the design has already promised a phase will carry, kept here so none is lost.
 
-- A test that a cell converting from exact counts partway through a merge gives the same cell in any order (C2).
-- A check that every fill statement names its index, by its query plan (DI9).
+Tests and checks:
+
+- A cell converting from exact counts partway through a merge gives the same cell in any order (C2).
+- A seek and a sweep give the same cells on a host with deleted and moved resources (C8).
+- Other requests are answered while a long fill runs, and a step stays under its bound (C9).
+- Each order in DI16, including a fill cut off by a restart.
+- Every fill statement names its index, checked by its query plan (DI9).
 - A narrow audit that fails on a statement naming both the cells and `Snapshots`, or an update of a stored cell (DI8).
-- A scenario in which other requests are answered while a long fill runs (DI9).
+- The cube's tables in `PLANE_TABLES`, with the wipe's test (DI13).
 - The log lines that [conditions-to-watch.md](conditions-to-watch.md)'s W4, W5 and W7 read.
-- The edits to other files that § *Relationships* names: the on-hold R2 file's section, the org-tree task's pointer, and the backlog's rows *Current-state aggregations have no design*, *Compaction* and *Progressive snapshot compression*.
-- A sentence in `docs/vision/strategy.md` § *The substrate, in plain English* that kept history also answers how something changed over time.
+
+Docs and guidance, shipping with the call:
+
+- `website/docs/nebula/api-reference.md`, for the call and the `metrics` form.
+- `website/docs/nebula/coding-your-ui.md`, including its sentence that time-series analytics needs a future capability, which this task makes false.
+- `website/docs/nebula/access-control.md` § *Drawing the tree: a node for each audience*: prefer moving a node over moving its resources, so history follows, and prefer a state field over deleting a node for finished work, so its history stays in charts.
+- The platform layer the model reads every turn, placed as `studio-guidance.md` sets out. It says to group by an enum field, and that a chart on a new `.dev` Star is empty before its first write.
+
+Edits to other files:
+
+- [on-hold/nebula-resource-history-r2.md](on-hold/nebula-resource-history-r2.md) § *Reading the past: queries and time series*, and the org-tree task's pointer to it, as § *Relationships* says.
+- The backlog's rows *Current-state aggregations have no design*, *Compaction*, *Progressive snapshot compression* and *Bulk demo-data load*, as § *Relationships* says.
+- The backlog's row *Derived / denormalized-field invariants*, narrowed to aggregates stored on a current resource.
+- The backlog's row *Undo a bad turn's writes*, and `docs/vision/_ai-security.md`'s row that nothing reads a past snapshot, each pointed at the row-level read in § *Beyond this task*.
+- `docs/vision/strategy.md` § *The substrate, in plain English*: kept history also answers how something changed over time, seen through today's org tree.
+- [nebula-pre-alpha.md](nebula-pre-alpha.md) § *⑥ The wipe*: the toolchain bump that comes right before it.
 
 ## Decisions
 
@@ -230,20 +279,26 @@ Not phases. A list of what the design has already promised a phase will carry, k
 | D2 | The requirement on `values`: counts per bucket, in a structure whose merge is exact. D11 names the structure. | A v-optimal histogram: its boundaries fit one batch of data, so merging drifts and needs periodic recalculation from all the data. |
 | D3 | A rollup uses today's tree: the set of nodes under the root now, merged per tick. | The tree as it was at each tick, as the default: about 90% of the old system's requests wanted today's. |
 | D4 | A node's cells cover only resources attached directly to it. | A node also holding its children's totals: a move in the tree would then change stored cells. |
-| D5 | A deleted node's cells are left out of every rollup. | Counting them under the former parent: that needs the tree as it stood at each tick, which § *Beyond this task* holds as "the window of the past". |
+| D5 | A deleted node's cells are left out of every rollup. | Counting them under the former parent: a resource at a deleted node can no longer be read, so merging its cells would show what a read refuses. |
 | D6 | Nothing is pushed up to ancestors when a resource is written. | Each node updating its ancestors' totals on write: reads are instant, but a move forces history to be recomputed. |
-| D7 | The date range is not part of a cube definition's name; it arrives with each request. D13 extends this to everything about the ticks. | A cube per chart range: two charts over different ranges would share nothing. |
-| D8 | A tick whose instant has passed is filled on first request and never again. D16 sends the open tick to another task. | Recomputing a range on each request. |
+| D7 | The date range is not part of a cube definition's name; it arrives with each request. | A cube per chart range: two charts over different ranges would share nothing. |
+| D8 | A tick whose instant has passed is filled on first request and kept, and is not filled again while its definition's cells are kept. | Recomputing a range on each request. |
 | D9 | All history stays on the host, and a missing tick is always computed there (Larry, 2026-11-29; was Q4). | Moving old snapshots to R2 now, or computing every definition's ticks ahead of a move: no host is near a limit, and DI8 keeps the later split contained. |
 | D10 | The host computes cells from its own `Snapshots` and keeps them in a table of its own (Larry, 2026-11-29; was Q2). | A companion Durable Object per orgTree node: each would have to be sent the rows it aggregates. Workers KV or a companion per definition as the store: deferred behind DI8's two operations until a host's size calls for it. |
-| D11 | `values` is exact counts per distinct value while a cell is small, and a DDSketch at 1% past a threshold, with a floor near zero (Larry, 2026-11-29; was Q1). D19 says which fields stay exact, and D20 defers the origin per measure this row first included. | t-digest: its answer changed with merge order, by about 1% at its best setting, so a rollup would depend on the order of its nodes. The REQ sketch: not run. A sketch from the first value: a small cell is no smaller as a sketch than as its values, and exact counts agree with the old Lumenize (C4). |
+| D11 | `values` is exact counts per distinct value while a cell is small, and a DDSketch at 1% past a threshold, with a floor near zero (Larry, 2026-11-29; was Q1). | t-digest: its answer changed with merge order, by about 1% at its best setting, so a rollup would depend on the order of its nodes. The REQ sketch: not run. A sketch from the first value: a small cell is no smaller as a sketch than as its values, and exact counts agree with the old Lumenize (C4). |
 | D12 | This task delivers the per-tick calculator, the old `TimeSeriesCalculator`: what was true at each tick. Time in state and transitions are later tasks on the same cells and merge (Larry, 2026-11-29). | All three calculators here: time in state returns a row per resource and transitions count events in a period, so each needs design the per-tick cube does not give. |
-| D13 | Ticks arrive with each request, as a Timeline or a plain array of instants, and a cell is keyed by its instant. A cube definition's name covers the query, the measures and the dimensions (Larry, 2026-11-29). | The Timeline's granularity, timezone and work days in the name: a cell depends on its instant alone, so a daily and a weekly chart would share nothing for no reason. |
+| D13 | Ticks arrive with each request, as a Timeline or a plain array of instants, and a cell is keyed by its instant. A cube definition's name covers nothing about them (Larry, 2026-11-29). | The Timeline's granularity, timezone and work days in the name: a cell depends on its instant alone, so a daily and a weekly chart would share nothing for no reason. |
 | D14 | A fill runs in bounded steps, each its own invocation that stores complete pieces, so the host serves other requests between steps (Larry, 2026-11-29). | One long synchronous fill: nothing else reaches the host until it ends. Awaiting a timer inside one invocation: it holds the host awake and its CPU limit keeps counting. |
 | D15 | A fill seeks each resource's version per tick when few ticks are missing, and sweeps history once in slices when many are. Both name the index they read through (Larry, 2026-11-29). [experiments/tick-fill/RESULTS.md](../experiments/tick-fill/RESULTS.md) has the costs and where the two cross. | The sweep alone: a second or more of CPU to add one tick on a large host. A scan per tick, or an index over every version: both measured slower. |
-| D16 | The partial last tick is another task. There the host subscribes to a local query and keeps the value in a resource, and the page subscribes to that resource (Larry, 2026-11-29). This task answers closed ticks only. | Computing the open tick in this task. |
-| D17 | A rollup requires `read` at its root, checked through the orgTree check on every request before any cell or cached rollup is read. Cells are filled and kept without regard to who asked (Larry, 2026-11-29). | A check per node: a grant on a parent reaches every descendant and a lower node can only grant more, so `read` at the root already covers every node beneath it. |
+| D16 | The partial last tick is another task, and this one answers only ticks whose instant has passed (Larry, 2026-11-29). § *Beyond this task* has its design. | Computing the open tick in this task. |
+| D17 | A rollup requires `read` at its root, checked through the orgTree check on every request before any cell is read. Cells are filled and kept without regard to who asked (Larry, 2026-11-29). | A check per node: a grant on a parent reaches every descendant and a lower node can only grant more, so `read` at the root already covers every node beneath it. |
 | D18 | A cube definition arrives with the request. The host keeps one row per definition, holding its full parameters and a keep-until date: the read time plus twice the widest tick spacing asked for. A read rewrites that date only when the stored one is more than about a day behind, and a definition past its date has its cells deleted, in bounded steps from `onStart` (Larry, 2026-11-29). | Definitions declared in app source: every chart tweak would need a build. A last-read time written on every read: a row write costs about a thousand times a row read. |
-| D19 | For every numeric measure the threshold of distinct values alone decides when exact counts become a sketch. An enum's counts stay exact always, since its values are declared (Larry, 2026-11-29). This revises D11, which named an integer type. | Integer fields always exact: the ontology has one numeric kind, and a wide-range integer such as cents would grow the counts without bound. |
+| D19 | For every numeric measure the threshold of distinct values alone decides when exact counts become a sketch (Larry, 2026-11-29). | An integer type whose counts stay exact: the ontology has one numeric kind, and a wide-range integer such as cents would grow the counts without bound. |
 | D20 | When a rolled-up cell that has become a sketch occupies only a handful of buckets, the host logs it with the definition, the measure and the cell's mean, standard deviation, `min` and `max`, and the answer marks that cell's percentiles as not to be trusted. The check runs once per tick on the rolled-up cell (Larry, 2026-11-29). A per-measure origin waits in § *Beyond this task* for a real measure that trips this. | A test on standard deviation over mean: variance from sum and sum of squares loses its precision in exactly this case. The origin now: its only consumer is a synthetic distribution. |
 | D21 | The first version keeps no cache of whole rollups; every view merges its nodes' cells again (Larry, 2026-11-29; was Q5). | A cache keyed by definition, tick and node set: an uncached rollup of a 14-tick chart took 41 ms of CPU over 400 nodes and never more than about 110 ms, so the cache's table and writes buy little at the size most charts have. |
+| D22 | The request names the statistics it wants, in the old `TimeSeriesCalculator`'s `metrics` form: `{ as, field, f }`, with `f` a name such as `count`, `sum`, `average`, `standardDeviation`, `median` or `p90`, and `filterField` with `filterValues`, or `groupByField`, over a dimension. The host computes them from rolled-up cells and answers one row per tick with a number per metric. Raw cells stay on the host (Larry, 2026-11-29). | Raw cells on the wire, read by one exported function: once a cell is a sketch its `values` are bucket numbers, which a page the agent writes would misread. |
+| D23 | The page writes only `metrics`, and the host derives the rest: each `field` is a measure, and each `filterField` or `groupByField` is a dimension. A filtered or grouped metric is answered by merging the cells whose dimension value matches (Larry, 2026-11-29). | The page declaring dimensions and measures as well: a second list the agent could get wrong. The old calculator's way, a derived field that is the value or zero: it works for a sum or a count and not for a percentile. |
+| D24 | This task ends when a client call returns the calculator's output to the page: one row per tick, a number per metric. Drawing the chart is left to the agent (Larry, 2026-11-29). | A chart component in the generated app's scaffold: design work on a second surface, while design guidance is deferred. A subscription to the answer: later. |
+| D25 | Migrations ship before this task does, so how a fill reads a snapshot from an older ontology version is the migration design's to answer, and Q7 stays open against it. A `.dev` Star is wiped only when a person agrees, and until then its charts may be wrong after an ontology change, which is accepted (Larry, 2026-11-29). | A rule in this task for mixed versions, such as reading fields as stored and deleting all cells on a version change: moot once migrations exist. |
+| D26 | The answer does not name the deleted nodes it left out (Larry, 2026-11-29). | Listing them, as a subscription lists `deniedNodes`: in a tree of people and divisions, leaving a deleted node out is what "through today's tree" should show, and in a tree of types, deleting a node is a larger mistake than a changed chart. The other reading is "the window of the past". |
+| D27 | A stored row holds a tick's cells together, split to stay under the row limit (settled by measurement on 2026-11-29 and put to Larry that day; was Q6). | A row per cell: 17,639 rows written where this wrote 14. A seek per node is faster for a few nodes, 11 ms against 41, and slower for a whole host. |
