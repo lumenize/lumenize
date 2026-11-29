@@ -20,6 +20,7 @@
 | When a user wants to show their app to someone | 4 The prod ontology install path · 5 The published tier |
 | When Jennifer's app needs a reader who never logs in | 24 Visitors read what anyone may |
 | When a platform type must drop, rename or retype a field | 27 Retiring old platform shapes |
+| After the toolchain bump that comes right before the wipe | 28 Charts of how things changed over time |
 | When users ask, or a problem shows | 1 Media storage · 2 An app-branded assistant · 3 Outside-world connectivity · 6 Steering a turn mid-generation · 10 Studio drives the preview · 13 A person with no name · 14 Merge patches on the wire · 15 The wake check · 16 Replies, not edits · 18 The superuser join scenario · 25 The build checks templates · 26 A long chat is compacted |
 
 ## Item 1: User-app media storage (photos/blobs)
@@ -481,6 +482,14 @@ On 2026-11-20 a copy of the scaffold got these mistakes: `{{ name.toUpperCas() }
 - **What happens to an app that never rebuilds.** The branch can stay; the platform could rebuild and publish the app, acting on it without its user-developer's testing; or its owner could be told it must move by a date.
 - **Fewer breaking changes.** Several breaking changes batched into one deploy ride one migration and one branch, and a platform type designed so that it grows by optional fields rarely needs this item at all.
 - **Where a branch lives.** One place per platform type, choosing the shape from the field the Star's installed row declares, rather than a check at each site that writes.
+
+## Item 28: Charts of how things changed over time
+
+**Goal.** A page asks for a chart by naming what to count or measure, a node of the orgTree, and the moments it wants. It gets one aggregate per moment over every resource under that node in today's tree, so a unit that moved between divisions brings its history with it. This is the old Lumenize's `TimeSeriesCalculator` on Nebula's snapshots.
+
+**Where it stands.** Larry placed it here on 2026-11-29, the day its design intent was written and went through `/review-task` Stage 1. [nebula-time-series-cube.md](nebula-time-series-cube.md) is the task file. Its phases wait on the build then running in another session.
+
+**What comes first.** The toolchain bump that makes Temporal available, which Larry will do right before the wipe. Then a port of [tzTime's `Timeline`](https://github.com/lmaccherone/tzTime) to Temporal, which turns a granularity, a timezone, work days and holidays into the moments a chart asks for. The port has no task file yet and gets one when it starts. Then the cube.
 
 ## Item 20: Data-bound generation
 
