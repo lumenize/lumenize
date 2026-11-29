@@ -91,7 +91,9 @@ export type OperationDescriptor =
 export type TransactionError =
   | { type: 'conflict'; currentSnapshot: Snapshot }
   | { type: 'validation'; errors: ValidationError[] }
-  | { type: 'permission'; requiredTier: PermissionTier; nodeId: string };
+  | { type: 'permission'; requiredTier: PermissionTier; nodeId: string }
+  /** The resource is deleted. `tombstone` is its latest snapshot, and no retry can succeed. */
+  | { type: 'deleted'; tombstone: Snapshot };
 
 /**
  * A committed transaction answers its one moment, the `validFrom` of every snapshot it wrote; a
@@ -285,9 +287,9 @@ export class Snapshots {
   // ─── Private Helpers ──────────────────────────────────────────────
 
   /**
-   * The resource's current snapshot, a tombstone included. Read by primary key, latest moment
-   * first: every write closes the row before it and opens one at a later moment, so the last row
-   * is the current one. A `validTo = END_OF_TIME` filter would read no fewer rows, because with no
+   * The resource's latest snapshot, which is its current one, or its tombstone when it is deleted.
+   * Read by primary key, latest moment first: every write opens a row at a later moment than the
+   * one before it, so the last row is the latest. A `validTo = END_OF_TIME` filter would read no fewer rows, because with no
    * statistics SQLite searches the primary key's `resourceId` prefix rather than the partial index,
    * walking every past snapshot of the resource.
    */
@@ -360,12 +362,12 @@ export class Snapshots {
       case 'put':
         nodeId = current!.meta.nodeId;
         value = stringify(op.value);
-        deleted = current!.meta.deleted;
+        deleted = false;
         break;
       case 'move':
         nodeId = op.nodeId;
         value = stringify(current!.value);
-        deleted = current!.meta.deleted;
+        deleted = false;
         break;
       case 'delete':
         nodeId = current!.meta.nodeId;
@@ -378,7 +380,9 @@ export class Snapshots {
     // asserted `access`); the wire copies are projected at #getCurrentSnapshot.
     const recordedClaimsJson = JSON.stringify(recordedClaims);
 
-    // Every committed op is a snapshot: close the current one, then open one at this moment.
+    // Every committed op is a snapshot: close the current one, then open one at this moment. No
+    // op reaches here with a tombstone as `current`: a put, move or delete of a deleted resource
+    // is refused before any write.
     if (current) {
       this.#ctx.storage.sql.exec(
         `UPDATE Snapshots SET validTo = ? WHERE resourceId = ? AND validFrom = ?`,
@@ -386,24 +390,29 @@ export class Snapshots {
       );
     }
 
-    // Insert new snapshot
+    // A delete's snapshot is a tombstone: it opens and closes at the delete's moment, so it covers
+    // no time, no read as of a moment finds it, and the resource has no current snapshot.
     this.#ctx.storage.sql.exec(
       `INSERT INTO Snapshots (resourceId, nodeId, typeName, ontologyVersion, validFrom, validTo, recordedClaims, deleted, value)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      resourceId, nodeId, typeName, ontologyVersion, validFrom, END_OF_TIME, recordedClaimsJson, deleted ? 1 : 0, value,
+      resourceId, nodeId, typeName, ontologyVersion, validFrom, deleted ? validFrom : END_OF_TIME, recordedClaimsJson, deleted ? 1 : 0, value,
     );
   }
 
   /**
    * The snapshot that followed the one at `version`, with what that one held, or `null` when the
-   * resource never had `version` or it is still current. Two primary-key reads in one statement:
-   * the old row's `validTo` is its successor's `validFrom`.
+   * resource never had `version` or nothing was written after it. The successor is the row with
+   * the next `validFrom`, never the row that opens where this one closed: a tombstone closes at
+   * its own moment, and the snapshot that undeletes a resource opens after a gap. No op opens a
+   * snapshot across a gap yet; an undelete of a resource will be the first to be recognized
+   * through one.
    */
   #successorOf(resourceId: string, version: string): { before: StoredRow; after: StoredRow } | null {
     const row = this.#ctx.storage.sql.exec(
       `SELECT b.nodeId AS bNode, b.deleted AS bDeleted, b.value AS bValue,
               a.validFrom, a.nodeId, a.typeName, a.deleted, a.value, a.recordedClaims
-       FROM Snapshots b JOIN Snapshots a ON a.resourceId = b.resourceId AND a.validFrom = b.validTo
+       FROM Snapshots b JOIN Snapshots a ON a.resourceId = b.resourceId AND a.validFrom =
+         (SELECT MIN(n.validFrom) FROM Snapshots n WHERE n.resourceId = b.resourceId AND n.validFrom > b.validFrom)
        WHERE b.resourceId = ? AND b.validFrom = ?`,
       resourceId, version,
     ).toArray()[0];
@@ -455,9 +464,9 @@ export class Snapshots {
         written = pair?.after ?? null;
         const before = pair?.before;
         same = written !== null && before !== undefined && (
-          op.op === 'put' ? written.nodeId === before.nodeId && written.deleted === before.deleted
+          op.op === 'put' ? written.nodeId === before.nodeId && !written.deleted
             && written.value === stringify(op.value)
-          : op.op === 'move' ? written.nodeId === op.nodeId && written.deleted === before.deleted
+          : op.op === 'move' ? written.nodeId === op.nodeId && !written.deleted
             && written.value === before.value
           : written.nodeId === before.nodeId && written.deleted && written.value === before.value);
       }
@@ -506,7 +515,7 @@ export class Snapshots {
    */
   liveValues(limit: number): Array<{ resourceId: string; typeName: string; value: unknown }> {
     return this.#ctx.storage.sql.exec(
-      `SELECT resourceId, typeName, value FROM Snapshots WHERE validTo = ? AND deleted = 0 LIMIT ?`,
+      `SELECT resourceId, typeName, value FROM Snapshots WHERE validTo = ? LIMIT ?`,
       END_OF_TIME, limit,
     ).toArray().map((row) => ({
       resourceId: row.resourceId as string, typeName: row.typeName as string, value: parse(row.value as string),
@@ -750,7 +759,11 @@ export class Snapshots {
       for (const [resourceId, op] of entries) {
         if (op.op === 'create') continue;
         const current = authoritative.get(resourceId)!;
-        if (current.meta.validFrom !== op.ifValidFromMatches) {
+        if (current.meta.deleted) {
+          // Whatever version the op names, the resource is deleted. A conflict would hand the
+          // caller the tombstone to try again from, and no put, move or delete follows one.
+          errors[resourceId] = { type: 'deleted', tombstone: current };
+        } else if (current.meta.validFrom !== op.ifValidFromMatches) {
           errors[resourceId] = { type: 'conflict', currentSnapshot: current };
         }
       }
@@ -773,7 +786,7 @@ export class Snapshots {
 
         // Capture the post-write snapshot for fanout. Re-read inside the
         // transactionSync so the captured value matches what was actually
-        // committed. Soft-delete carries `meta.deleted: true` — we pass the
+        // committed. A delete's is its tombstone, with `meta.deleted: true` — we pass the
         // real Snapshot, never null, per the user-facing decision in 5.3.1.
         const written = this.#getCurrentSnapshot(resourceId);
         if (written) writtenSnapshots.set(resourceId, written);

@@ -24,7 +24,7 @@
  * `kind` is `'committed'` when every op landed (after any below-the-bucket
  * auto-resolution — an op may still show `'use-server'` in `resources`),
  * `'rejected'` (with a `retryable` verdict) when an op was permission-denied /
- * validation-failed / human-in-the-loop / conflict-retries-exhausted, and the
+ * validation-failed / human-in-the-loop / conflict-retries-exhausted, or named a deleted resource, and the
  * transaction-wide `'timeout'` / `'infrastructure-error'` / `'ontology-stale'`
  * for whole-transaction failures.
  */
@@ -55,7 +55,9 @@ export type TransactionResourceResolution =
   | { kind: 'human-in-the-loop'; snapshot: Snapshot }
   | { kind: 'retries-exhausted'; snapshot: Snapshot; attempts: number }
   | { kind: 'validation-failed'; errors: unknown }
-  | { kind: 'permission-denied' };
+  | { kind: 'permission-denied' }
+  /** The resource is deleted. `tombstone` is its latest snapshot, which the store now holds. */
+  | { kind: 'deleted'; tombstone: Snapshot };
 
 type ResourceMap = Record<string, TransactionResourceResolution>;
 
@@ -82,7 +84,8 @@ export type ServerResourceResult =
   | { result: 'committed'; validFrom: string }
   | { result: 'conflict'; snapshot: Snapshot }
   | { result: 'validation-failed'; errors: unknown }
-  | { result: 'permission-denied' };
+  | { result: 'permission-denied' }
+  | { result: 'deleted'; tombstone: Snapshot };
 
 export type ServerBatchResponse =
   | { resources: ServerResourceResult[] }
@@ -271,6 +274,18 @@ export function createConflictOutcomeEngine(config: ConflictOutcomeEngineConfig)
         conclude(ctx, s, resolution, 'apply-held');
         return;
       }
+      case 'deleted': {
+        // A refusal, never a conflict: no resolver runs and nothing is sent again. The store takes
+        // the tombstone, which is what a read by id answers.
+        const resolution: TransactionResourceResolution = { kind: 'deleted', tombstone: r.tombstone };
+        heldFanouts.delete(keyOf(s.rt, s.rid));
+        config.applyServer(s.rt, s.rid, r.tombstone);
+        config.flash(s.rt, s.rid, FLASH_REVERT);
+        await deliverTerminal(ctx, s, resolution);
+        api.fail();
+        conclude(ctx, s, resolution, 'drop-held');
+        return;
+      }
       case 'conflict':
         await handleConflict(r.snapshot, s, api, ctx);
         return;
@@ -409,13 +424,13 @@ export function createConflictOutcomeEngine(config: ConflictOutcomeEngineConfig)
    * Roll the per-resource resolutions up to the top-level outcome (round-4):
    * `'committed'` iff every op landed (committed / use-server); else `'rejected'`
    * with `retryable` true only for a pure exhausted-conflict rejection (a
-   * permission/validation/human-in-the-loop failure makes a blind resubmit
+   * permission/validation/human-in-the-loop/deleted failure makes a blind resubmit
    * pointless → false).
    */
   function computeTopLevel(resources: ResourceMap): TransactionOutcome {
     const kinds = Object.values(resources).map((r) => r.kind);
     const hardFail = kinds.some(
-      (k) => k === 'permission-denied' || k === 'validation-failed' || k === 'human-in-the-loop',
+      (k) => k === 'permission-denied' || k === 'validation-failed' || k === 'human-in-the-loop' || k === 'deleted',
     );
     const exhausted = kinds.some((k) => k === 'retries-exhausted');
     if (!hardFail && !exhausted) return { kind: 'committed', resources };

@@ -37,7 +37,9 @@ async function seed(name: string): Promise<void> {
   for (const [id, value] of Object.entries(DEALS)) rows.push([id, 'Deal', '2026-01-01T00:00:00.000Z', END_OF_TIME, 0, await stringify(value)]);
   // Rows a query for current Deals must never return: superseded, deleted, and another type.
   rows.push(['acme', 'Deal', '2025-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z', 0, await stringify({ ...DEALS.acme, stage: 'lead' })]);
-  rows.push(['gone', 'Deal', '2026-01-01T00:00:00.000Z', END_OF_TIME, 1, await stringify({ ...DEALS.acme })]);
+  // A deleted Deal: the version its delete closed, and the tombstone, which opened and closed there.
+  rows.push(['gone', 'Deal', '2025-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z', 0, await stringify({ ...DEALS.acme })]);
+  rows.push(['gone', 'Deal', '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z', 1, await stringify({ ...DEALS.acme })]);
   rows.push(['task', 'Task', '2026-01-01T00:00:00.000Z', END_OF_TIME, 0, await stringify({ title: 'Acme renewal', stage: 'open' })]);
   await inHost(name, (sql) => {
     for (const [id, typeName, validFrom, validTo, deleted, value] of rows) {
@@ -252,7 +254,9 @@ describe('a query that scans reads its node\'s subtree through the node index', 
     const { where, params, scans } = compileQuery(fields(), 'Deal', {}, [], { allowScan: true });
     expect(scans).toBe(true);
     const detail = await plan(host,
-      `SELECT resourceId FROM Snapshots INDEXED BY "idx_Snapshots_node" WHERE ${where} AND nodeId IN (SELECT value FROM json_each(?))`,
+      // It reads `value`, as a page read does. A statement that reads only what the index holds is
+      // answered from the index alone, now that no row condition names `deleted`.
+      `SELECT resourceId, value FROM Snapshots INDEXED BY "idx_Snapshots_node" WHERE ${where} AND nodeId IN (SELECT value FROM json_each(?))`,
       ...params, JSON.stringify([ROOT_NODE_ID]));
     expect(detail).toContain('SEARCH Snapshots USING INDEX idx_Snapshots_node (nodeId=?');
   });

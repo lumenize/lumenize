@@ -6,7 +6,7 @@ import { describe, it, expect } from 'vitest';
 import { compileIndex, compileQuery, compileWhere, MAX_INDEX_FIELDS, QUERY_INDEX_PREFIX } from '../../src/query';
 import { fields } from './fixture';
 
-const ROWS = `typeName = 'Deal' AND validTo = '9999-01-01T00:00:00.000Z' AND deleted = 0`;
+const ROWS = `typeName = 'Deal' AND validTo = '9999-01-01T00:00:00.000Z'`;
 const refusal = (spec: { type: string; fields: string[] }): string => {
   try { compileIndex(fields(), spec); } catch (e) { expect((e as Error).name).toBe('QueryError'); return (e as Error).message; }
   throw new Error('compiled, where a refusal was expected');

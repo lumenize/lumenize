@@ -308,6 +308,11 @@ interface TouchedQuery {
   changes: Change[] | null;
 }
 
+/** What an index covers, as its `CREATE INDEX` says it: the text from its table on, which `sqlite_master` keeps as written. */
+function indexBody(createSql: string): string {
+  return createSql.slice(createSql.indexOf(' ON Snapshots('));
+}
+
 function tabOf(tabs: Map<string, TabMessage>, address: string): TabMessage {
   let tab = tabs.get(address);
   if (!tab) tabs.set(address, tab = { pushes: {}, resources: {} });
@@ -738,8 +743,9 @@ export class Resources {
   }
 
   /**
-   * Make this host's query indexes exactly the ones `row` declares: create each it lacks, and drop
-   * each query index the row does not declare. A wipe needs no drop of its own, since it drops the
+   * Make this host's query indexes exactly the ones `row` declares: create each it lacks, drop each
+   * query index the row does not declare, and build again each whose statement is no longer the
+   * one the row compiles to. A wipe needs no drop of its own, since it drops the
    * `Snapshots` table and its indexes go with it. An index the engine refuses is logged and left
    * out, so one bad declaration cannot stop an install; the extractor refuses the same ones at
    * compile, so that is a row built by hand.
@@ -756,13 +762,18 @@ export class Resources {
         log.error('index declaration refused', { instanceName, version: row.version, spec, error: err });
       }
     }
-    const have = this.#ctx.storage.sql.exec<{ name: string }>(
-      `SELECT name FROM sqlite_master WHERE type = 'index' AND substr(name, 1, ?) = ?`,
+    const have = this.#ctx.storage.sql.exec<{ name: string; sql: string }>(
+      `SELECT name, sql FROM sqlite_master WHERE type = 'index' AND substr(name, 1, ?) = ?`,
       QUERY_INDEX_PREFIX.length, QUERY_INDEX_PREFIX,
-    ).toArray().map((r) => r.name);
-    const dropped = have.filter((name) => !wanted.has(name));
+    ).toArray();
+    // An index is kept only while its statement is the one the row compiles to. One built under a
+    // row condition that has since changed is dropped and built again.
+    const kept = new Set(have
+      .filter((r) => wanted.has(r.name) && indexBody(r.sql) === indexBody(wanted.get(r.name)!))
+      .map((r) => r.name));
+    const dropped = have.map((r) => r.name).filter((name) => !kept.has(name));
     for (const name of dropped) this.#ctx.storage.sql.exec(`DROP INDEX IF EXISTS "${name}"`);
-    const created = [...wanted.keys()].filter((name) => !have.includes(name));
+    const created = [...wanted.keys()].filter((name) => !kept.has(name));
     for (const name of created) this.#ctx.storage.sql.exec(wanted.get(name)!);
     if (created.length > 0 || dropped.length > 0) {
       log.info('indexes matched to the installed version', { instanceName, version: row.version, created, dropped });
@@ -1651,7 +1662,8 @@ export class Resources {
       }
     }
     const row = this.#ctx.storage.sql.exec(sql, ...params).toArray()[0];
-    if (!row || row.typeName !== typeName || row.deleted || !inSubtree.has(row.nodeId as string)) return undefined;
+    // A tombstone covers no time, so a read as of a moment never finds one.
+    if (!row || row.typeName !== typeName || !inSubtree.has(row.nodeId as string)) return undefined;
     return row;
   }
 
@@ -1895,7 +1907,7 @@ export class Resources {
         ...q.clause.params, resourceId, when, when,
       ).toArray()[0];
       const inResult = (row: Record<string, SqlStorageValue> | undefined): row is Record<string, SqlStorageValue> =>
-        row !== undefined && !row.deleted && row.typeName === q.query.typeName && q.under.has(row.nodeId as string) && Boolean(row.matches);
+        row !== undefined && row.typeName === q.query.typeName && q.under.has(row.nodeId as string) && Boolean(row.matches);
       const changes: Change[] = [];
       for (const resourceId of ids) {
         const before = at(resourceId, q.moment);
@@ -2048,7 +2060,7 @@ export class Resources {
    * How each of `resourceIds`, written at `moment`, changed `query`'s result: a resource whose new
    * row is in the result and whose replaced row was not entered it, one in both changed, and one
    * whose replaced row was in it and whose new row is not, a deletion among them, left it. A row is
-   * in the result when it is current, of the query's type, under its node, and matches its filter.
+   * in the result when it is no tombstone, of the query's type, under its node, and matches its filter.
    * `null` when the installed version no longer compiles the query.
    */
   #changes(query: QueryDescriptor, resourceIds: string[], moment: string): Change[] | null {
@@ -2069,7 +2081,9 @@ export class Resources {
       ).toArray();
       const inResult = (row: Record<string, SqlStorageValue> | undefined): row is Record<string, SqlStorageValue> =>
         row !== undefined && !row.deleted && row.typeName === query.typeName && under.has(row.nodeId as string) && Boolean(row.matches);
-      const before = rows.find((row) => row.validTo === moment);
+      // A delete leaves more than one row closed at its moment: the version it deleted, and the
+      // tombstone, which also opened there. The version before the write is the one that did not.
+      const before = rows.find((row) => row.validTo === moment && row.validFrom !== moment);
       const after = rows.find((row) => row.validFrom === moment);
       const was = inResult(before);
       const is = inResult(after);

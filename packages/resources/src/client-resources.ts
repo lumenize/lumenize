@@ -779,6 +779,7 @@ export class ClientResources {
           case 'conflict': return { result: 'conflict', snapshot: err.currentSnapshot as unknown as EngineSnapshot };
           case 'validation': return { result: 'validation-failed', errors: err.errors };
           case 'permission': return { result: 'permission-denied' };
+          case 'deleted': return { result: 'deleted', tombstone: err.tombstone as unknown as EngineSnapshot };
         }
       }),
     };

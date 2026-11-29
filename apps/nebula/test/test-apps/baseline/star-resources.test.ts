@@ -815,7 +815,7 @@ describe('star-resources', () => {
       client[Symbol.dispose]();
     });
 
-    it('put a deleted resource succeeds (deleted is informational)', async () => {
+    it('a put of a deleted resource is refused as deleted, and the tombstone stays the latest snapshot', async () => {
       const star = uniqueStar();
       const { client } = await adminClient(star);
       const resourceId = crypto.randomUUID();
@@ -838,18 +838,19 @@ describe('star-resources', () => {
         [resourceId]: { op: 'put', ifValidFromMatches: r2.validFrom, value: makeTestValue('Resurrected') },
       });
       const r3 = await waitForSuccess(client) as TransactionResult;
-      expect(r3.ok).toBe(true);
+      // Refused as deleted, carrying the tombstone the delete wrote, with nothing written.
+      expect(r3).toMatchObject({ ok: false, errors: { [resourceId]: { type: 'deleted', tombstone: { meta: { deleted: true, validFrom: r2.validFrom, validTo: r2.validFrom } } } } });
 
-      // Deleted flag should still be true (update doesn't clear it)
       client.callStarRead(star, ONTOLOGY_VERSION, resourceId);
       const snap = await waitForSuccess(client) as Snapshot;
       expect(snap.meta.deleted).toBe(true);
-      expect(snap.value.title).toBe('Resurrected');
+      expect(snap.meta.validFrom).toBe(r2.validFrom);
+      expect(snap.value.title).not.toBe('Resurrected');
 
       client[Symbol.dispose]();
     });
 
-    it('move a deleted resource succeeds', async () => {
+    it('a move of a deleted resource is refused as deleted, and it stays at its node', async () => {
       const star = uniqueStar();
       const { client } = await adminClient(star);
 
@@ -878,17 +879,18 @@ describe('star-resources', () => {
         [resourceId]: { op: 'move', ifValidFromMatches: r2.validFrom, nodeId: targetNode },
       });
       const r3 = await waitForSuccess(client) as TransactionResult;
-      expect(r3.ok).toBe(true);
+      // Refused as deleted, carrying the tombstone the delete wrote, with nothing written.
+      expect(r3).toMatchObject({ ok: false, errors: { [resourceId]: { type: 'deleted', tombstone: { meta: { deleted: true, validFrom: r2.validFrom, validTo: r2.validFrom } } } } });
 
       client.callStarRead(star, ONTOLOGY_VERSION, resourceId);
       const snap = await waitForSuccess(client) as Snapshot;
-      expect(snap.meta.nodeId).toBe(targetNode);
+      expect(snap.meta.nodeId).toBe(ROOT_NODE_ID);
       expect(snap.meta.deleted).toBe(true);
 
       client[Symbol.dispose]();
     });
 
-    it('delete already-deleted resource succeeds idempotently (new version)', async () => {
+    it('a delete naming the tombstone is refused as deleted, and writes no version', async () => {
       const star = uniqueStar();
       const { client } = await adminClient(star);
       const resourceId = crypto.randomUUID();
@@ -911,9 +913,8 @@ describe('star-resources', () => {
         [resourceId]: { op: 'delete', ifValidFromMatches: r2.validFrom },
       });
       const r3 = await waitForSuccess(client) as TransactionResult;
-      expect(r3.ok).toBe(true);
-      if (!r3.ok) throw new Error('Expected ok');
-      expect(r3.validFrom).not.toBe(r2.validFrom); // new version
+      // Refused as deleted, carrying the tombstone the delete wrote, with nothing written.
+      expect(r3).toMatchObject({ ok: false, errors: { [resourceId]: { type: 'deleted', tombstone: { meta: { deleted: true, validFrom: r2.validFrom, validTo: r2.validFrom } } } } });
 
       client[Symbol.dispose]();
     });

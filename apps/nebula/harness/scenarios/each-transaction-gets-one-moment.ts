@@ -233,6 +233,41 @@ export async function run(stack: DevStack): Promise<void> {
       committedAt(await putTitle(pageClient, i.id, undefined, 'i3'), i.id, 'the next put, naming no version');
     });
 
+    // Limb 8c. A delete writes a tombstone that covers no time. The collaborator creates the Chat
+    // and the page deletes it, so the tombstone's writer is not the resource's creator.
+    // Mutations: keep a tombstone in a push's result (`#changes`) → the open list keeps it. Leave
+    // the tombstone's `validTo` at the end of time → the fresh read holds it. Answer a read by id
+    // from current rows alone → it reads back nothing.
+    await limb('a page deletes a resource, its open list loses it, and a read by id says who deleted it', async () => {
+      const id = crypto.randomUUID();
+      const made = await collab.resources.transaction({ [id]: { op: 'create', typeName: 'Chat', nodeId: MESSAGES_NODE_ID, value: { title: 'to delete' } } });
+      const v0 = committedAt(made, id, "the collaborator's create");
+      const query = { typeName: 'Chat', nodeId: MESSAGES_NODE_ID, filter: {} };
+      using open = pageClient.resources.subscribeQuery(query);
+      await open.ready;
+      assert.ok(open.resourceIds.includes(id), 'fixture guard: the open list holds the Chat before the delete');
+      const deleted = committedAt(
+        await pageClient.resources.transaction({ [id]: { op: 'delete', typeName: 'Chat', ifValidFromMatches: v0 } }), id, "the page's delete");
+      const deadline = Date.now() + 15_000;
+      while (open.resourceIds.includes(id)) {
+        assert.ok(Date.now() < deadline, 'the open list still holds the deleted Chat');
+        await new Promise((r) => setTimeout(r, 50));
+      }
+      const fresh = await client.resources.query(query);
+      assert.ok(!fresh.snapshots.some((snap) => snap.resourceId === id), 'a fresh read of the list holds the deleted Chat');
+      const tombstone = await read(id);
+      assert.equal(tombstone.meta.deleted, true, 'a read by id answers the tombstone');
+      assert.equal(tombstone.meta.validFrom, deleted, 'the tombstone opens at the delete\'s moment');
+      assert.equal(tombstone.meta.validTo, deleted, 'the tombstone closes at the moment it opens');
+      assert.equal((tombstone.value as { title: string }).title, 'to delete', 'the tombstone holds the value it deleted');
+      assert.equal(tombstone.meta.recordedClaims.sub, driver.sub, 'the tombstone records the page\'s person, who deleted it');
+      assert.notEqual(tombstone.meta.recordedClaims.sub, collaborator!.sub, 'fixture guard: the creator is someone else');
+      // A put naming the tombstone is refused as deleted, and the page is not asked to resolve it.
+      const refused = await putTitle(client, id, deleted, 'back');
+      assert.equal(refused.kind, 'rejected', `a put on the deleted Chat: ${JSON.stringify(refused)}`);
+      assert.equal((refused as { resources: Record<string, { kind: string }> }).resources[id]?.kind, 'deleted');
+    });
+
     // Limb 9. Mutation: run recognition after the permission check → the resend is refused.
     await limb('a resend after a revoked grant', async () => {
       const k = await create('k0');

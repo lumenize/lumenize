@@ -689,6 +689,45 @@ Written by the build as it goes, one entry per phase.
 - **C20 was confirmed by the same run:** without the tombstone index, a tombstone's insert writes one row fewer than a create's.
 - **C21's grep prints 91 lines in 38 files, and C25's lists 55 files,** on the tree at `77fb120`.
 
+### Phase 1 (2026-11-29)
+
+For the human:
+
+- **Any put, move or delete of a deleted resource is refused as `deleted`, whatever version it names.** The phase asked this of a put, a move, and a write naming the tombstone's version. That left a delete naming an older version, by someone other than the deleter, answering `conflict` with the tombstone as its current snapshot. The client would then resolve it, name the tombstone and be refused as deleted one request later. Answering `deleted` at once reaches the same end, so `Snapshots.transaction` decides it from the latest snapshot alone. The deleter's own repeat of the delete is still recognized and answered its moment.
+- **A put on a deleted resource that carries an invalid value is answered `validation`, not `deleted`.** The validator runs before the transaction's synchronous step, where `deleted` is decided after the permission check, as DI27 asks. Nothing is written either way.
+- **A page's engine reports the refusal as `{ kind: 'deleted', tombstone }` on the resource, under a top-level `rejected` that is not retryable,** and puts the tombstone in the store, where a read by id would put it. The docs for it are Phase 8's.
+- **`#writeSnapshot` does not yet leave a tombstone closed when a snapshot opens after it.** The phase lists that change, and nothing can reach it until `undeleteNode` writes through `Snapshots` in Phase 4: a mutation removing it survived every test. It lands in Phase 4 with its caller and the mutation that phase names.
+
+- **`cast-from-a-tab` is a flake, and its cause is in the scenario.** The full local sweep passed 80 of 81, and `cast-from-a-tab` failed limb 3 with "limb 2's Deal must be gone after the wipe", then passed on `--rerun` with nothing changed. In the failed run the model wiped the data, then rebuilt the cast as `docs/personas.md` says and created a Deal with the title limb 2 used, which the limb finds by title. A follow-up outside this build: have the limb look for limb 2's Deal by its id.
+- **Sweeps from here are chosen per phase** (Larry, 2026-11-29: a full sweep takes about an hour, so not every phase needs one). Each phase's notes say which run it took.
+
+Retro notes:
+
+- **All seven new tests passed on first write, and mutation found one survivor.** Recognition's test that a repeated put or move wrote no tombstone had no case: the deleter's own put naming the version the delete closed, with the value it held, was answered as a repeat of the delete. The refusal test now sends that put and that move.
+- **The in-lane fixtures that seeded a deleted row as current were the only reds in `packages/resources`:** `query-sqlite.test.ts`'s `gone` row is now the version a delete closed and its tombstone.
+- **A statement that reads only what `idx_Snapshots_node` holds is now answered from the index alone,** since no row condition names `deleted`. The plan test for a scan at a node reads `value`, as a page read does.
+- **`apps/nebula` had four reds, each a test of the old behaviour:** three in `star-resources.test.ts` asserted that a put, a move and a second delete of a deleted resource succeed, and now assert the refusal. `moments.test.ts`'s helper read current rows to find a deleted resource's moment, and reads each resource's latest.
+- **The full `apps/nebula` run counted one error,** an `EnvironmentTeardownError` from `nebula-client-ontology-stale.test.ts`, the kind `testing.md` describes as an event landing after a file's last test.
+
+Close-out notes:
+
+- `api-reference.md` still says a soft-deleted resource "returns a real `Snapshot` with `meta.deleted: true`", which holds, and Phase 8 adds the tombstone's `validTo` and `{ type: 'deleted' }`.
+
+Mutations run, each against `packages/resources/test/tombstone.test.ts` unless it says otherwise:
+
+- End the tombstone 1 ms after its `validFrom` → the rows case reds, with four others.
+- Leave the tombstone's `validTo` at the end of time → the rows case and both queries red.
+- Take the version before a write as the last row closed at its moment → the live query keeps the resource.
+- Drop the tombstone test from `#changes` → the live query keeps the resource.
+- Skip the deleted check in the transaction → a row appears after the tombstone.
+- Answer `conflict` for it → the refusal case reds on the error's type.
+- Join `validTo` to `validFrom` in `#successorOf` → the seeded repeat is refused.
+- Put `deleted = 0` back in `currentRowsSql` → the index's statement holds it.
+- Keep an index by its name alone in `#matchIndexes` → the old statement stays.
+- Drop the engine's mapping of `deleted` → the client's transaction ends `timeout`.
+- Drop `!written.deleted` from recognition's put, then from its move → the deleter's own put, then move, is answered as a repeat.
+- In the `each-transaction-gets-one-moment` limb, each on a fresh stack: drop the tombstone test from `#changes` → "the open list still holds the deleted Chat"; leave `validTo` at the end of time → "a fresh read of the list holds the deleted Chat"; answer `null` for a deleted resource in `Snapshots.read` → the Chat does not read back; answer `conflict` → the put is reported `use-server`.
+
 ## Non-goals
 
 - **A person reading the tree's past,** who granted what and when, and undoing a change by writing an earlier snapshot back (§ *Beyond this task*).

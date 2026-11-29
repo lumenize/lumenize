@@ -50,10 +50,10 @@ const tx = (c: NebulaClientTest, star: string, ops: Record<string, unknown>, ver
   c.lmz.callAsync('STAR', star, door(c).transaction(version, ops), { timeoutMs: 30_000 }) as Promise<TransactionResult>;
 const createTest = (rid: string) => ({ [rid]: { op: 'create', typeName: 'TestResource', nodeId: ROOT_NODE_ID, value: { title: rid } } });
 const stub = (star: string) => (env as any).STAR.getByName(star);
-/** Each resource's current `validFrom`, read from storage. */
+/** Each resource's latest `validFrom`, read from storage: its current snapshot's, or its tombstone's. */
 async function currentMoments(star: string): Promise<Record<string, string>> {
   return (runInDurableObject as any)(stub(star), (_i: unknown, c: DurableObjectState) => Object.fromEntries(
-    c.storage.sql.exec(`SELECT resourceId, validFrom FROM Snapshots WHERE validTo = '9999-01-01T00:00:00.000Z'`)
+    c.storage.sql.exec(`SELECT resourceId, MAX(validFrom) AS validFrom FROM Snapshots GROUP BY resourceId`)
       .toArray().map((r) => [r.resourceId as string, r.validFrom as string])));
 }
 async function latestMoment(star: string): Promise<string | undefined> {
