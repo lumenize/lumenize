@@ -428,12 +428,11 @@ describe('star-resources', () => {
       const snap = await waitForSuccess(user) as Snapshot;
       expect(snap.value.title).toBe('v2');
       expect(snap.meta.recordedClaims.sub).toBe(userSub);
-      // Wire boundary: identity + display `profileId` ride the delivered snapshot; the asserted
-      // `access` NEVER leaves the DO — it lives only in the stored column (the payoff test asserts
-      // that half). Mutation: pass the parsed column through #getCurrentSnapshot unprojected → the
-      // key-presence check reds.
+      // A reader receives the record whole: identity, the display `profileId`, and the `access`
+      // the writer's token asserted. Mutation: hand a reader a pick of `sub`, `act` and
+      // `profileId` in `metaOfRow` → `access` is absent.
       expect(snap.meta.recordedClaims.profileId).toBeDefined();
-      expect('access' in snap.meta.recordedClaims).toBe(false);
+      expect(snap.meta.recordedClaims.access).toEqual({ authScope: star });
 
       admin[Symbol.dispose]();
       user[Symbol.dispose]();

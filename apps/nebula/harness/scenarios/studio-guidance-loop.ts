@@ -43,7 +43,7 @@ const SCOPE = `${testSlug('guidance')}.guidance`;
 const TURN_TIMEOUT_MS = 900_000; // tracks the server's 14 min generation deadline plus margin (32-round cap)
 const FURTHER_TURNS = Number(process.env.HARNESS_GUIDANCE_TURNS ?? '10');
 
-const chatQuery = { typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { chat: DEFAULT_CHAT_ID } };
+const chatQuery = { typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { 'value.chat': DEFAULT_CHAT_ID } };
 
 type Codegen = { appliedPaths?: string[]; stop?: string; rounds?: number };
 /** An agent reply, with its turn's calls read from the turn's rounds. */

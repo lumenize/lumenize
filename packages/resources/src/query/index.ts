@@ -9,7 +9,8 @@
  * storage; a host runs the SQL they return.
  */
 export { QueryError } from './errors';
-export { resolveField, fieldsOfType } from './fields';
+export { resolveField, resolveFilterPath, fieldsOfType } from './fields';
+export { writerNote, writerPathIn } from './writer-note';
 export type { FieldInfo, FieldsMap, ResolvedField, ScalarKind } from './fields';
 export { compileWhere, compileQuery, MAX_BOUND_PARAMS } from './where';
 export type { Filter, CompiledWhere, CompiledQuery, SqlParam } from './where';

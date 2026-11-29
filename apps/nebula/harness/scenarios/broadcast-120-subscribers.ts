@@ -81,7 +81,7 @@ export async function run(stack: DevStack): Promise<void> {
     assert.equal(seeded.kind, 'committed', `seed transaction should commit, got kind=${seeded.kind}`);
 
     const chatQuery = {
-      typeName: 'Message', nodeId: ROOT_NODE_ID, filter: { chat: chatId },
+      typeName: 'Message', nodeId: ROOT_NODE_ID, filter: { 'value.chat': chatId },
     };
 
     // ── SUBSCRIBERS: one person, many tabs, all held by the Galaxy ──

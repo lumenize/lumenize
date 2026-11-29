@@ -28,47 +28,47 @@ const TITLE_HOLDS = `json_type(value, '$.title') IN ('text')`;
 
 describe('compileWhere: the SQL and the bound values', () => {
   it.each<[string, Filter, string, Array<string | number>]>([
-    ['a bare value is equality', { stage: 'open' }, `${STAGE} = ?`, ['open']],
-    ['$eq', { amount: { $eq: 5 } }, `${AMOUNT} = ?`, [5]],
-    ['$ne matches a missing value too', { amount: { $ne: 5 } }, `${AMOUNT} IS NOT ?`, [5]],
-    ['a boolean binds as 1 or 0', { won: true }, `json_extract(value, '$.won') = ?`, [1]],
-    ['false binds as 0', { won: false }, `json_extract(value, '$.won') = ?`, [0]],
-    ['a Date is read at .iso and bound as its ISO string', { due: new Date('2026-12-01T00:00:00Z') },
+    ['a bare value is equality', { 'value.stage': 'open' }, `${STAGE} = ?`, ['open']],
+    ['$eq', { 'value.amount': { $eq: 5 } }, `${AMOUNT} = ?`, [5]],
+    ['$ne matches a missing value too', { 'value.amount': { $ne: 5 } }, `${AMOUNT} IS NOT ?`, [5]],
+    ['a boolean binds as 1 or 0', { 'value.won': true }, `json_extract(value, '$.won') = ?`, [1]],
+    ['false binds as 0', { 'value.won': false }, `json_extract(value, '$.won') = ?`, [0]],
+    ['a Date is read at .iso and bound as its ISO string', { 'value.due': new Date('2026-12-01T00:00:00Z') },
       `json_extract(value, '$.due.iso') = ?`, ['2026-12-01T00:00:00.000Z']],
-    ['a dotted path', { 'address.geo.lat': 3 }, `json_extract(value, '$.address.geo.lat') = ?`, [3]],
-    ['ordering on a number carries its type guard', { amount: { $gt: 1000 } }, `(${AMOUNT} > ? AND ${AMOUNT_HOLDS})`, [1000]],
-    ['ordering on a Date needs no guard', { due: { $lte: new Date('2026-01-01T00:00:00Z') } },
+    ['a dotted path', { 'value.address.geo.lat': 3 }, `json_extract(value, '$.address.geo.lat') = ?`, [3]],
+    ['ordering on a number carries its type guard', { 'value.amount': { $gt: 1000 } }, `(${AMOUNT} > ? AND ${AMOUNT_HOLDS})`, [1000]],
+    ['ordering on a Date needs no guard', { 'value.due': { $lte: new Date('2026-01-01T00:00:00Z') } },
       `json_extract(value, '$.due.iso') <= ?`, ['2026-01-01T00:00:00.000Z']],
-    ['two operators on one field are ANDed, in the order written', { amount: { $gte: 1, $lt: 9 } },
+    ['two operators on one field are ANDed, in the order written', { 'value.amount': { $gte: 1, $lt: 9 } },
       `((${AMOUNT} >= ? AND ${AMOUNT_HOLDS}) AND (${AMOUNT} < ? AND ${AMOUNT_HOLDS}))`, [1, 9]],
-    ['two fields are ANDed, in the order written', { stage: 'open', amount: 5 }, `(${STAGE} = ? AND ${AMOUNT} = ?)`, ['open', 5]],
-    ['$in', { stage: { $in: ['lead', 'won'] } }, `${STAGE} IN (?, ?)`, ['lead', 'won']],
-    ['$gt on a fixed list of values is the values declared after it', { priority: { $gt: 'low' } }, `${PRIORITY} IN (?, ?, ?)`, ['high', 'urgent', 'blocker']],
-    ['$gte includes the value named', { priority: { $gte: 'urgent' } }, `${PRIORITY} IN (?, ?)`, ['urgent', 'blocker']],
-    ['$lt is the values declared before it', { priority: { $lt: 'urgent' } }, `${PRIORITY} IN (?, ?)`, ['low', 'high']],
-    ['$lte includes the value named, a deprecated one too', { priority: { $lte: 'high' } }, `${PRIORITY} IN (?, ?)`, ['low', 'high']],
-    ['$gt on the last value matches nothing', { priority: { $gt: 'blocker' } }, '0 = 1', []],
-    ['$lt on the first value matches nothing', { priority: { $lt: 'low' } }, '0 = 1', []],
-    ['a range on a fixed list of values', { priority: { $gt: 'low', $lt: 'blocker' } }, `(${PRIORITY} IN (?, ?, ?) AND ${PRIORITY} IN (?, ?, ?))`, ['high', 'urgent', 'blocker', 'low', 'high', 'urgent']],
-    ['$in with no values', { stage: { $in: [] } }, '0 = 1', []],
-    ['$nin', { amount: { $nin: [1, 2] } }, `(${AMOUNT} IS NULL OR ${AMOUNT} NOT IN (?, ?))`, [1, 2]],
-    ['$nin with no values', { amount: { $nin: [] } }, '1 = 1', []],
-    ['$exists true', { amount: { $exists: true } }, AMOUNT_HOLDS, []],
-    ['$exists false', { amount: { $exists: false } }, `(${AMOUNT_HOLDS} IS NOT TRUE)`, []],
-    ['null is $exists false', { amount: null }, `(${AMOUNT_HOLDS} IS NOT TRUE)`, []],
-    ['$exists on an object tells a real one from a wrapped null', { address: { $exists: true } },
+    ['two fields are ANDed, in the order written', { 'value.stage': 'open', 'value.amount': 5 }, `(${STAGE} = ? AND ${AMOUNT} = ?)`, ['open', 5]],
+    ['$in', { 'value.stage': { $in: ['lead', 'won'] } }, `${STAGE} IN (?, ?)`, ['lead', 'won']],
+    ['$gt on a fixed list of values is the values declared after it', { 'value.priority': { $gt: 'low' } }, `${PRIORITY} IN (?, ?, ?)`, ['high', 'urgent', 'blocker']],
+    ['$gte includes the value named', { 'value.priority': { $gte: 'urgent' } }, `${PRIORITY} IN (?, ?)`, ['urgent', 'blocker']],
+    ['$lt is the values declared before it', { 'value.priority': { $lt: 'urgent' } }, `${PRIORITY} IN (?, ?)`, ['low', 'high']],
+    ['$lte includes the value named, a deprecated one too', { 'value.priority': { $lte: 'high' } }, `${PRIORITY} IN (?, ?)`, ['low', 'high']],
+    ['$gt on the last value matches nothing', { 'value.priority': { $gt: 'blocker' } }, '0 = 1', []],
+    ['$lt on the first value matches nothing', { 'value.priority': { $lt: 'low' } }, '0 = 1', []],
+    ['a range on a fixed list of values', { 'value.priority': { $gt: 'low', $lt: 'blocker' } }, `(${PRIORITY} IN (?, ?, ?) AND ${PRIORITY} IN (?, ?, ?))`, ['high', 'urgent', 'blocker', 'low', 'high', 'urgent']],
+    ['$in with no values', { 'value.stage': { $in: [] } }, '0 = 1', []],
+    ['$nin', { 'value.amount': { $nin: [1, 2] } }, `(${AMOUNT} IS NULL OR ${AMOUNT} NOT IN (?, ?))`, [1, 2]],
+    ['$nin with no values', { 'value.amount': { $nin: [] } }, '1 = 1', []],
+    ['$exists true', { 'value.amount': { $exists: true } }, AMOUNT_HOLDS, []],
+    ['$exists false', { 'value.amount': { $exists: false } }, `(${AMOUNT_HOLDS} IS NOT TRUE)`, []],
+    ['null is $exists false', { 'value.amount': null }, `(${AMOUNT_HOLDS} IS NOT TRUE)`, []],
+    ['$exists on an object tells a real one from a wrapped null', { 'value.address': { $exists: true } },
       `(json_type(value, '$.address') = 'object' AND json_type(value, '$.address."$type"') IS NULL)`, []],
-    ['$startsWith is a key range', { title: { $startsWith: 'Ac' } }, `(${TITLE} >= ? AND ${TITLE} < ? AND ${TITLE_HOLDS})`, ['Ac', 'Ad']],
-    ['$startsWith past the range form compares the prefix', { title: { $startsWith: 'A😀' } },
+    ['$startsWith is a key range', { 'value.title': { $startsWith: 'Ac' } }, `(${TITLE} >= ? AND ${TITLE} < ? AND ${TITLE_HOLDS})`, ['Ac', 'Ad']],
+    ['$startsWith past the range form compares the prefix', { 'value.title': { $startsWith: 'A😀' } },
       `(substr(${TITLE}, 1, ?) = ? AND ${TITLE_HOLDS})`, [2, 'A😀']],
-    ['$startsWith with nothing', { title: { $startsWith: '' } }, TITLE_HOLDS, []],
-    ['$endsWith counts characters', { title: { $endsWith: '😀x' } }, `(substr(${TITLE}, -?) = ? AND ${TITLE_HOLDS})`, [2, '😀x']],
-    ['$contains', { title: { $contains: 'cm' } }, `(instr(${TITLE}, ?) > 0 AND ${TITLE_HOLDS})`, ['cm']],
-    ['$or', { $or: [{ stage: 'won' }, { amount: 5 }] }, `(${STAGE} = ? OR ${AMOUNT} = ?)`, ['won', 5]],
-    ['$and', { $and: [{ stage: 'won' }, { amount: 5 }] }, `(${STAGE} = ? AND ${AMOUNT} = ?)`, ['won', 5]],
-    ['$nor', { $nor: [{ stage: 'won' }, { amount: 5 }] }, `((${STAGE} = ? OR ${AMOUNT} = ?) IS NOT TRUE)`, ['won', 5]],
-    ['$not', { $not: { stage: 'won' } }, `((${STAGE} = ?) IS NOT TRUE)`, ['won']],
-    ['$not on a field', { amount: { $not: { $gt: 5 } } }, `((${AMOUNT} > ? AND ${AMOUNT_HOLDS}) IS NOT TRUE)`, [5]],
+    ['$startsWith with nothing', { 'value.title': { $startsWith: '' } }, TITLE_HOLDS, []],
+    ['$endsWith counts characters', { 'value.title': { $endsWith: '😀x' } }, `(substr(${TITLE}, -?) = ? AND ${TITLE_HOLDS})`, [2, '😀x']],
+    ['$contains', { 'value.title': { $contains: 'cm' } }, `(instr(${TITLE}, ?) > 0 AND ${TITLE_HOLDS})`, ['cm']],
+    ['$or', { $or: [{ 'value.stage': 'won' }, { 'value.amount': 5 }] }, `(${STAGE} = ? OR ${AMOUNT} = ?)`, ['won', 5]],
+    ['$and', { $and: [{ 'value.stage': 'won' }, { 'value.amount': 5 }] }, `(${STAGE} = ? AND ${AMOUNT} = ?)`, ['won', 5]],
+    ['$nor', { $nor: [{ 'value.stage': 'won' }, { 'value.amount': 5 }] }, `((${STAGE} = ? OR ${AMOUNT} = ?) IS NOT TRUE)`, ['won', 5]],
+    ['$not', { $not: { 'value.stage': 'won' } }, `((${STAGE} = ?) IS NOT TRUE)`, ['won']],
+    ['$not on a field', { 'value.amount': { $not: { $gt: 5 } } }, `((${AMOUNT} > ? AND ${AMOUNT_HOLDS}) IS NOT TRUE)`, [5]],
     ['no conditions', {}, '', []],
   ])('%s', (_name, filter, sql, params) => {
     expect(where(filter)).toEqual({ sql, params });
@@ -77,7 +77,7 @@ describe('compileWhere: the SQL and the bound values', () => {
   it('compileQuery opens with the type\'s current rows, as literals', () => {
     const rows = `typeName = 'Deal' AND validTo = '9999-01-01T00:00:00.000Z'`;
     expect(compileQuery(fields(), 'Deal', {}, [])).toEqual({ where: rows, params: [], scans: true, fixed: [] });
-    expect(compileQuery(fields(), 'Deal', { stage: 'open' }, [{ type: 'Deal', fields: ['stage'] }]))
+    expect(compileQuery(fields(), 'Deal', { 'value.stage': 'open' }, [{ type: 'Deal', fields: ['stage'] }]))
       .toEqual({ where: `${rows} AND ${STAGE} = ?`, params: ['open'], scans: false, index: { type: 'Deal', fields: ['stage'] }, fixed: ['stage'] });
   });
 
@@ -90,15 +90,15 @@ describe('compileWhere: the SQL and the bound values', () => {
       const { index, fixed } = compileQuery(fields(), 'Deal', filter, two);
       return { index: index?.fields, fixed };
     };
-    expect(served({ owner: 'p1' })).toEqual({ index: ['owner'], fixed: ['owner'] });
-    expect(served({ stage: { $eq: 'open' }, amount: { $gt: 5 } })).toEqual({ index: ['stage', 'amount'], fixed: ['stage'] });
-    expect(served({ $and: [{ stage: 'open' }, { owner: 'p1' }] })).toEqual({ index: ['stage', 'amount'], fixed: ['stage', 'owner'] });
-    expect(served({ stage: { $in: ['lead', 'open'] } })).toEqual({ index: ['stage', 'amount'], fixed: [] });
-    expect(served({ stage: { $gte: 'open' }, owner: null })).toEqual({ index: ['stage', 'amount'], fixed: [] });
+    expect(served({ 'value.owner': 'p1' })).toEqual({ index: ['owner'], fixed: ['owner'] });
+    expect(served({ 'value.stage': { $eq: 'open' }, 'value.amount': { $gt: 5 } })).toEqual({ index: ['stage', 'amount'], fixed: ['stage'] });
+    expect(served({ $and: [{ 'value.stage': 'open' }, { 'value.owner': 'p1' }] })).toEqual({ index: ['stage', 'amount'], fixed: ['stage', 'owner'] });
+    expect(served({ 'value.stage': { $in: ['lead', 'open'] } })).toEqual({ index: ['stage', 'amount'], fixed: [] });
+    expect(served({ 'value.stage': { $gte: 'open' }, 'value.owner': null })).toEqual({ index: ['stage', 'amount'], fixed: [] });
   });
 
   it('is pure: the same filter compiles to the same text twice, and leaves the filter as it was', () => {
-    const filter = { stage: { $in: ['lead', 'open'] }, amount: { $gt: 1 } };
+    const filter = { 'value.stage': { $in: ['lead', 'open'] }, 'value.amount': { $gt: 1 } };
     const before = JSON.stringify(filter);
     expect(where(filter)).toEqual(where(filter));
     expect(JSON.stringify(filter)).toBe(before);
@@ -115,16 +115,16 @@ describe('compileQuery: a filter must give an index something to look up', () =>
   };
 
   it.each<[string, Filter]>([
-    ['equality on an index\'s first field', { stage: 'open' }],
-    ['$eq', { stage: { $eq: 'open' } }],
-    ['$in with values', { stage: { $in: ['open'] } }],
-    ['a range', { title: { $gte: 'A', $lt: 'B' } }],
-    ['one end of a range', { title: { $gt: 'A' } }],
-    ['a prefix', { title: { $startsWith: 'Ac' } }],
-    ['a lookup beside conditions no index can look up', { stage: 'open', owner: { $ne: 'p1' }, note: null, due: { $exists: false } }],
-    ['a lookup beside a negative on the same field', { title: { $gt: 'A', $ne: 'B' } }],
-    ['a lookup inside a top-level $and', { $and: [{ note: null }, { stage: 'open' }] }],
-    ['a lookup inside a nested $and', { $and: [{ $and: [{ stage: 'open' }] }] }],
+    ['equality on an index\'s first field', { 'value.stage': 'open' }],
+    ['$eq', { 'value.stage': { $eq: 'open' } }],
+    ['$in with values', { 'value.stage': { $in: ['open'] } }],
+    ['a range', { 'value.title': { $gte: 'A', $lt: 'B' } }],
+    ['one end of a range', { 'value.title': { $gt: 'A' } }],
+    ['a prefix', { 'value.title': { $startsWith: 'Ac' } }],
+    ['a lookup beside conditions no index can look up', { 'value.stage': 'open', 'value.owner': { $ne: 'p1' }, 'value.note': null, 'value.due': { $exists: false } }],
+    ['a lookup beside a negative on the same field', { 'value.title': { $gt: 'A', $ne: 'B' } }],
+    ['a lookup inside a top-level $and', { $and: [{ 'value.note': null }, { 'value.stage': 'open' }] }],
+    ['a lookup inside a nested $and', { $and: [{ $and: [{ 'value.stage': 'open' }] }] }],
     ['no conditions at all, which asks for every Deal', {}],
   ])('serves %s', (_name, filter) => {
     expect(served(filter)).toBe('served');
@@ -132,108 +132,167 @@ describe('compileQuery: a filter must give an index something to look up', () =>
 
   const REFUSED = 'This filter would read every current Deal. Give it a condition an index can look up';
   it.each<[string, Filter]>([
-    ['a field with no index', { owner: 'p1' }],
-    ['an index\'s second field alone', { amount: 5 }],
-    ['a field only another type indexes', { owner: { $in: ['p1'] } }],
-    ['null alone', { stage: null }],
-    ['$exists alone, true or false', { stage: { $exists: true } }],
-    ['$ne alone', { stage: { $ne: 'open' } }],
-    ['$nin alone', { stage: { $nin: ['open'] } }],
-    ['$in with no values', { stage: { $in: [] } }],
-    ['$not on the field', { title: { $not: { $gt: 'A' } } }],
-    ['$endsWith alone', { title: { $endsWith: 'x' } }],
-    ['$contains alone', { title: { $contains: 'x' } }],
-    ['a prefix of nothing', { title: { $startsWith: '' } }],
-    ['a prefix past the range form', { title: { $startsWith: 'A😀' } }],
-    ['a lookup only inside $or', { $or: [{ stage: 'open' }, { stage: 'won' }] }],
-    ['a lookup only inside $not', { $not: { stage: 'open' } }],
-    ['a lookup only inside $nor', { $nor: [{ stage: 'open' }] }],
-    ['a lookup inside an $or inside $and', { $and: [{ $or: [{ stage: 'open' }] }] }],
+    ['a field with no index', { 'value.owner': 'p1' }],
+    ['an index\'s second field alone', { 'value.amount': 5 }],
+    ['a field only another type indexes', { 'value.owner': { $in: ['p1'] } }],
+    ['null alone', { 'value.stage': null }],
+    ['$exists alone, true or false', { 'value.stage': { $exists: true } }],
+    ['$ne alone', { 'value.stage': { $ne: 'open' } }],
+    ['$nin alone', { 'value.stage': { $nin: ['open'] } }],
+    ['$in with no values', { 'value.stage': { $in: [] } }],
+    ['$not on the field', { 'value.title': { $not: { $gt: 'A' } } }],
+    ['$endsWith alone', { 'value.title': { $endsWith: 'x' } }],
+    ['$contains alone', { 'value.title': { $contains: 'x' } }],
+    ['a prefix of nothing', { 'value.title': { $startsWith: '' } }],
+    ['a prefix past the range form', { 'value.title': { $startsWith: 'A😀' } }],
+    ['a lookup only inside $or', { $or: [{ 'value.stage': 'open' }, { 'value.stage': 'won' }] }],
+    ['a lookup only inside $not', { $not: { 'value.stage': 'open' } }],
+    ['a lookup only inside $nor', { $nor: [{ 'value.stage': 'open' }] }],
+    ['a lookup inside an $or inside $and', { $and: [{ $or: [{ 'value.stage': 'open' }] }] }],
   ])('refuses %s', (_name, filter) => {
     expect(served(filter)).toContain(REFUSED);
   });
 
   it('says which fields the type\'s indexes start with, or that it has none', () => {
-    expect(served({ owner: 'p1' })).toContain(`Deal's indexes start with "stage", "title"`);
-    expect(served({ owner: 'p1' }, [{ type: 'Task', fields: ['owner'] }])).toContain('Deal has no index');
-    expect(served({ owner: 'p1' }, [])).toContain('Deal has no index');
+    expect(served({ 'value.owner': 'p1' })).toContain(`Deal's indexes start with "stage", "title"`);
+    expect(served({ 'value.owner': 'p1' }, [{ type: 'Task', fields: ['owner'] }])).toContain('Deal has no index');
+    expect(served({ 'value.owner': 'p1' }, [])).toContain('Deal has no index');
   });
 
   it('still refuses what compileWhere refuses, before it looks at the indexes', () => {
-    expect(served({ nope: 1 })).toBe('Deal has no field "nope"');
-    expect(() => compileQuery(fields(), 'Deal', { nope: 1 }, [], { allowScan: true })).toThrow('Deal has no field "nope"');
+    expect(served({ 'value.nope': 1 })).toBe('Deal has no field "nope"');
+    expect(() => compileQuery(fields(), 'Deal', { 'value.nope': 1 }, [], { allowScan: true })).toThrow('Deal has no field "nope"');
   });
 
   it('compiles a filter no index serves when the scan is allowed, and says it scans', () => {
     const rows = `typeName = 'Deal' AND validTo = '9999-01-01T00:00:00.000Z'`;
-    expect(compileQuery(fields(), 'Deal', { owner: 'p1' }, INDEXES, { allowScan: true }))
+    expect(compileQuery(fields(), 'Deal', { 'value.owner': 'p1' }, INDEXES, { allowScan: true }))
       .toEqual({ where: `${rows} AND json_extract(value, '$.owner') = ?`, params: ['p1'], scans: true, fixed: ['owner'] });
     // Only `true` allows it, and a filter an index serves is still reported as looked up.
-    expect(() => compileQuery(fields(), 'Deal', { owner: 'p1' }, INDEXES, { allowScan: false })).toThrow(REFUSED);
-    expect(() => compileQuery(fields(), 'Deal', { owner: 'p1' }, INDEXES, { allowScan: 'yes' as never })).toThrow(REFUSED);
-    expect(compileQuery(fields(), 'Deal', { stage: 'open' }, INDEXES, { allowScan: true }).scans).toBe(false);
-    expect(served({ owner: 'p1' })).toContain('For a type that will only ever hold a few resources, allow the scan instead');
+    expect(() => compileQuery(fields(), 'Deal', { 'value.owner': 'p1' }, INDEXES, { allowScan: false })).toThrow(REFUSED);
+    expect(() => compileQuery(fields(), 'Deal', { 'value.owner': 'p1' }, INDEXES, { allowScan: 'yes' as never })).toThrow(REFUSED);
+    expect(compileQuery(fields(), 'Deal', { 'value.stage': 'open' }, INDEXES, { allowScan: true }).scans).toBe(false);
+    expect(served({ 'value.owner': 'p1' })).toContain('For a type that will only ever hold a few resources, allow the scan instead');
   });
 });
 
 describe('compileWhere: what it refuses, by message', () => {
   it.each<[string, unknown, string]>([
-    ['a field the type does not declare', { nope: 1 }, 'Deal has no field "nope"'],
-    ['a path past a declared object', { 'address.zip': 1 }, 'Deal has no field "address.zip"'],
-    ['a path through a scalar', { 'title.length': 1 }, 'Deal.title has no fields of its own to reach into'],
-    ['an inherited name is no field', { constructor: 1 }, 'Deal has no field "constructor"'],
-    ['an array field', { tags: 'a' }, 'Deal.tags cannot be queried: it is an array'],
-    ['a Map field', { scores: 1 }, 'Deal.scores cannot be queried: it is a Map'],
-    ['a bigint field', { big: 1 }, 'Deal.big cannot be queried: it is a bigint'],
-    ['a string for a number', { amount: '5' }, '$eq on Deal.amount takes a finite number, and got "5"'],
-    ['Infinity', { amount: { $lt: Infinity } }, '$lt on Deal.amount takes a finite number, and got Infinity'],
-    ['NaN', { amount: NaN }, '$eq on Deal.amount takes a finite number, and got NaN'],
-    ['a number for a string', { title: 5 }, '$eq on Deal.title takes a string, and got 5'],
-    ['a string for a boolean', { won: 'true' }, '$eq on Deal.won takes true or false, and got "true"'],
-    ['a string for a Date', { due: '2026-01-01' }, '$eq on Deal.due takes a valid Date, and got "2026-01-01"'],
-    ['an invalid Date', { due: new Date('nope') }, '$eq on Deal.due takes a valid Date, and got Date(invalid)'],
-    ['a number for an id', { owner: 7 }, "$eq on Deal.owner takes a resource's id, and got 7"],
-    ['a value outside an enum', { stage: 'closed' }, '$eq on Deal.stage takes one of "lead", "open", "won", and got "closed"'],
-    ['a value outside an enum, in a list', { stage: { $in: ['open', 'x'] } }, '$in on Deal.stage takes one of "lead", "open", "won", and got "x"'],
-    ['ordering on an enum by a value outside it', { stage: { $gt: 'closed' } }, '$gt on Deal.stage takes one of "lead", "open", "won", and got "closed"'],
-    ['ordering on an enum by a number', { stage: { $lte: 2 } }, '$lte on Deal.stage takes one of "lead", "open", "won", and got 2'],
-    ['ordering on a boolean', { won: { $gt: false } }, '$gt on Deal.won: a boolean has no order to compare by'],
-    ['ordering on an id', { owner: { $lt: 'p2' } }, '$lt on Deal.owner: an id has no order to compare by'],
-    ['$in without a list', { stage: { $in: 'open' } }, '$in on Deal.stage takes a list of values, and got "open"'],
-    ['$exists without a boolean', { amount: { $exists: 1 } }, '$exists takes true or false, and Deal.amount got 1'],
-    ['$startsWith on a number', { amount: { $startsWith: '1' } }, '$startsWith on Deal.amount needs a string field, and Deal.amount is a number'],
-    ['$contains on an enum', { stage: { $contains: 'o' } }, '$contains on Deal.stage needs a string field, and Deal.stage is a fixed list of values'],
-    ['$endsWith without a string', { title: { $endsWith: 5 } }, '$endsWith on Deal.title takes a string, and got 5'],
-    ['$elemMatch', { title: { $elemMatch: {} } }, '$elemMatch on Deal.title: a query cannot look inside an array yet'],
-    ['$size', { title: { $size: 2 } }, '$size on Deal.title: a query cannot look inside an array yet'],
-    ['an operator nobody defined', { title: { $regex: 'a' } }, '$regex on Deal.title is not an operator this engine knows'],
-    ['an object compared whole', { address: { city: 'Raleigh' } }, 'Deal.address is compared with {"city":"Raleigh"}'],
-    ['an operator on an object', { address: { $eq: 1 } }, 'Deal.address holds an object, so it takes only $exists or null'],
-    ['operators mixed with plain keys', { amount: { $gt: 1, more: 2 } }, 'Deal.amount is compared with {"$gt":1,"more":2}'],
-    ['an empty condition', { amount: {} }, 'Deal.amount is compared with {}'],
-    ['an array as a value', { title: ['a'] }, '$eq on Deal.title takes a string, and got ["a"]'],
-    ['$and without a list', { $and: { stage: 'open' } }, '$and takes a list of filters, and got {"stage":"open"}'],
+    ['a field the type does not declare', { 'value.nope': 1 }, 'Deal has no field "nope"'],
+    ['a path past a declared object', { 'value.address.zip': 1 }, 'Deal has no field "address.zip"'],
+    ['a path through a scalar', { 'value.title.length': 1 }, 'Deal.title has no fields of its own to reach into'],
+    ['an inherited name is no field', { 'value.constructor': 1 }, 'Deal has no field "constructor"'],
+    ['an array field', { 'value.tags': 'a' }, 'Deal.tags cannot be queried: it is an array'],
+    ['a Map field', { 'value.scores': 1 }, 'Deal.scores cannot be queried: it is a Map'],
+    ['a bigint field', { 'value.big': 1 }, 'Deal.big cannot be queried: it is a bigint'],
+    ['a string for a number', { 'value.amount': '5' }, '$eq on Deal.amount takes a finite number, and got "5"'],
+    ['Infinity', { 'value.amount': { $lt: Infinity } }, '$lt on Deal.amount takes a finite number, and got Infinity'],
+    ['NaN', { 'value.amount': NaN }, '$eq on Deal.amount takes a finite number, and got NaN'],
+    ['a number for a string', { 'value.title': 5 }, '$eq on Deal.title takes a string, and got 5'],
+    ['a string for a boolean', { 'value.won': 'true' }, '$eq on Deal.won takes true or false, and got "true"'],
+    ['a string for a Date', { 'value.due': '2026-01-01' }, '$eq on Deal.due takes a valid Date, and got "2026-01-01"'],
+    ['an invalid Date', { 'value.due': new Date('nope') }, '$eq on Deal.due takes a valid Date, and got Date(invalid)'],
+    ['a number for an id', { 'value.owner': 7 }, "$eq on Deal.owner takes a resource's id, and got 7"],
+    ['a value outside an enum', { 'value.stage': 'closed' }, '$eq on Deal.stage takes one of "lead", "open", "won", and got "closed"'],
+    ['a value outside an enum, in a list', { 'value.stage': { $in: ['open', 'x'] } }, '$in on Deal.stage takes one of "lead", "open", "won", and got "x"'],
+    ['ordering on an enum by a value outside it', { 'value.stage': { $gt: 'closed' } }, '$gt on Deal.stage takes one of "lead", "open", "won", and got "closed"'],
+    ['ordering on an enum by a number', { 'value.stage': { $lte: 2 } }, '$lte on Deal.stage takes one of "lead", "open", "won", and got 2'],
+    ['ordering on a boolean', { 'value.won': { $gt: false } }, '$gt on Deal.won: a boolean has no order to compare by'],
+    ['ordering on an id', { 'value.owner': { $lt: 'p2' } }, '$lt on Deal.owner: an id has no order to compare by'],
+    ['$in without a list', { 'value.stage': { $in: 'open' } }, '$in on Deal.stage takes a list of values, and got "open"'],
+    ['$exists without a boolean', { 'value.amount': { $exists: 1 } }, '$exists takes true or false, and Deal.amount got 1'],
+    ['$startsWith on a number', { 'value.amount': { $startsWith: '1' } }, '$startsWith on Deal.amount needs a string field, and Deal.amount is a number'],
+    ['$contains on an enum', { 'value.stage': { $contains: 'o' } }, '$contains on Deal.stage needs a string field, and Deal.stage is a fixed list of values'],
+    ['$endsWith without a string', { 'value.title': { $endsWith: 5 } }, '$endsWith on Deal.title takes a string, and got 5'],
+    ['$elemMatch', { 'value.title': { $elemMatch: {} } }, '$elemMatch on Deal.title: a query cannot look inside an array yet'],
+    ['$size', { 'value.title': { $size: 2 } }, '$size on Deal.title: a query cannot look inside an array yet'],
+    ['an operator nobody defined', { 'value.title': { $regex: 'a' } }, '$regex on Deal.title is not an operator this engine knows'],
+    ['an object compared whole', { 'value.address': { city: 'Raleigh' } }, 'Deal.address is compared with {"city":"Raleigh"}'],
+    ['an operator on an object', { 'value.address': { $eq: 1 } }, 'Deal.address holds an object, so it takes only $exists or null'],
+    ['operators mixed with plain keys', { 'value.amount': { $gt: 1, more: 2 } }, 'Deal.amount is compared with {"$gt":1,"more":2}'],
+    ['an empty condition', { 'value.amount': {} }, 'Deal.amount is compared with {}'],
+    ['an array as a value', { 'value.title': ['a'] }, '$eq on Deal.title takes a string, and got ["a"]'],
+    ['$and without a list', { $and: { 'value.stage': 'open' } }, '$and takes a list of filters, and got {"value.stage":"open"}'],
     ['$or with an empty list', { $or: [] }, '$or takes a list of filters, and got []'],
     ['an empty filter in a list', { $or: [{}] }, '$or[0] is an empty filter'],
     ['a top-level operator nobody defined', { $where: 'x' }, '$where is not an operator a filter can open with'],
-    ['$not on a field without operators', { amount: { $not: 5 } }, '$not on Deal.amount takes operators'],
+    ['$not on a field without operators', { 'value.amount': { $not: 5 } }, '$not on Deal.amount takes operators'],
     ['a filter that is no object', 'stage = open', 'A filter is an object of fields and conditions; the filter is "stage = open"'],
     ['a filter that is a list', [{ stage: 'open' }], 'A filter is an object of fields and conditions'],
   ])('%s', (_name, filter, message) => {
     expect(refusal(filter)).toContain(message);
   });
 
+  // A filter names the paths a reader holds: `value.<field>` and `meta.<field>`.
+  // MUTATIONS: resolve a bare key as a value field → the first row compiles. Interpolate an
+  // unknown `meta.` path as a column → `meta.foo` compiles. Skip the check of each segment under
+  // `recordedClaims` → the quoted and the empty one compile, and the quote reaches the SQL.
+  it.each<[string, unknown, string]>([
+    ['a bare key, naming the path it meant', { stage: 'open' }, 'A filter names a snapshot\'s paths, so "stage" is written "value.stage"'],
+    ['a bare dotted key', { 'address.city': 'Cary' }, '"address.city" is written "value.address.city"'],
+    ['meta.validTo', { 'meta.validTo': '9999-01-01T00:00:00.000Z' }, 'A filter cannot name "meta.validTo": a query holds each resource at its current snapshot'],
+    ['meta.deleted', { 'meta.deleted': false }, 'A filter cannot name "meta.deleted": a query holds each resource at its current snapshot'],
+    ['a meta path the snapshot has none of', { 'meta.foo': 1 }, 'A snapshot\'s meta has no "meta.foo" a filter can name'],
+    ['a path past a meta column', { 'meta.validFrom.year': 1 }, 'A snapshot\'s meta has no "meta.validFrom.year" a filter can name'],
+    ['recordedClaims with no path', { 'meta.recordedClaims': 1 }, 'A snapshot\'s meta has no "meta.recordedClaims" a filter can name'],
+    ['a recordedClaims path holding a quote', { "meta.recordedClaims.a'b": 1 }, `"meta.recordedClaims.a'b" cannot be queried: "a'b" is not a plain name`],
+    ['a recordedClaims path with an empty segment', { 'meta.recordedClaims..sub': 'x' }, '"meta.recordedClaims..sub" cannot be queried: it has an empty segment'],
+    ['a moment that is no string', { 'meta.validFrom': { $gt: 5 } }, '$gt on Deal.meta.validFrom takes a string, and got 5'],
+    ['a claim compared with an object', { 'meta.recordedClaims.access': { $eq: {} } }, '$eq on Deal.meta.recordedClaims.access takes a string, a number or true or false'],
+  ])('%s', (_name, filter, message) => {
+    expect(refusal(filter)).toContain(message);
+  });
+
+  // MUTATION: bind a boolean compared with a claim as the text 'true' → the bound value is no
+  // longer 1, and in SQLite the query holds nothing (query-sqlite.test.ts).
+  it.each<[string, Filter, string, Array<string | number>]>([
+    ['a moment by its column', { 'meta.validFrom': { $gt: '2026-12-01T00:00:00.000Z' } }, '(validFrom > ? AND validFrom IS NOT NULL)', ['2026-12-01T00:00:00.000Z']],
+    ['a node by its column', { 'meta.nodeId': 'n1' }, 'nodeId = ?', ['n1']],
+    ['a version by its column', { 'meta.ontologyVersion': { $ne: '' } }, 'ontologyVersion IS NOT ?', ['']],
+    ['a claim that is a string', { 'meta.recordedClaims.aud': 'acme.crm' }, `json_extract(recordedClaims, '$.aud') = ?`, ['acme.crm']],
+    ['a claim that is a boolean binds as 1 or 0', { 'meta.recordedClaims.access.scopeAdmin': true }, `json_extract(recordedClaims, '$.access.scopeAdmin') = ?`, [1]],
+    ['a claim two actors deep', { 'meta.recordedClaims.act.act.sub': { $in: ['a', 'b'] } }, `json_extract(recordedClaims, '$.act.act.sub') IN (?, ?)`, ['a', 'b']],
+    ['a claim that is absent', { 'meta.recordedClaims.act': null }, `(json_type(recordedClaims, '$.act') NOT IN ('null') IS NOT TRUE)`, []],
+    ['a meta path beside a value field', { 'meta.validFrom': { $gt: 'm' }, 'value.stage': 'open' }, `((validFrom > ? AND validFrom IS NOT NULL) AND ${STAGE} = ?)`, ['m', 'open']],
+  ])('compiles %s', (_name, filter, sql, params) => {
+    expect(where(filter)).toEqual({ sql, params });
+  });
+
+  // A meta path gives no index anything to look up, so alone it needs the scan allowed, and a
+  // filter naming who wrote the snapshot is told what that answers.
+  // MUTATION: leave the writer's note out of the refusal → the last expectation reds.
+  it('a meta path alone is refused without the scan, and a writer path is told what it answers', () => {
+    const two = [{ type: 'Deal', fields: ['stage', 'amount'] }];
+    const refused = (filter: Filter): string => {
+      try { compileQuery(fields(), 'Deal', filter, two); } catch (e) { return (e as Error).message; }
+      return 'compiled';
+    };
+    expect(refused({ 'meta.validFrom': { $gt: 'm' } })).toContain('This filter would read every current Deal');
+    expect(refused({ 'meta.validFrom': { $gt: 'm' } })).not.toContain('who last changed');
+    // An index on a value's field of the same name serves `value.validFrom`, never the meta path.
+    const sameName = [{ type: 'Deal', fields: ['validFrom'] }];
+    expect((() => { try { compileQuery(fields(), 'Deal', { 'meta.validFrom': { $gt: 'm' } }, sameName); } catch (e) { return (e as Error).message; } return 'compiled'; })())
+      .toContain('This filter would read every current Deal');
+    expect(compileQuery(fields(), 'Deal', { 'meta.validFrom': { $gt: 'm' }, 'value.stage': 'open' }, two))
+      .toMatchObject({ scans: false, index: two[0], fixed: ['stage'] });
+    expect(refused({ 'meta.recordedClaims.sub': 's1' }))
+      .toContain('"meta.recordedClaims.sub" answers who last changed a resource, never whose it is');
+    expect(refused({ $and: [{ 'meta.recordedClaims.profileId': 'p1' }] })).toContain('"meta.recordedClaims.profileId" answers who last changed');
+    // Beside an index it compiles: the note is the client's to give, in the page's console.
+    expect(refused({ 'value.stage': 'open', 'meta.recordedClaims.sub': 's1' })).toBe('compiled');
+  });
+
   it('refuses a type the ontology does not declare, an inherited name among them', () => {
     expect(refusal({}, 'Nope')).toBe('The ontology has no type named "Nope"');
     expect(refusal({}, 'toString')).toBe('The ontology has no type named "toString"');
-    expect(refusal({ stage: 'open' }, `Deal' OR 1=1 --`)).toContain('has no type named');
+    expect(refusal({ 'value.stage': 'open' }, `Deal' OR 1=1 --`)).toContain('has no type named');
   });
 
   it(`binds ${MAX_BOUND_PARAMS} values and refuses one more`, () => {
     const numbers = (count: number) => Array.from({ length: count }, (_, i) => i);
-    expect(where({ amount: { $in: numbers(MAX_BOUND_PARAMS) } }).params).toHaveLength(MAX_BOUND_PARAMS);
-    expect(refusal({ amount: { $in: numbers(MAX_BOUND_PARAMS + 1) } })).toContain(`binds ${MAX_BOUND_PARAMS + 1} values, and one query may bind ${MAX_BOUND_PARAMS}`);
-    expect(refusal({ amount: { $in: numbers(MAX_BOUND_PARAMS) }, stage: 'open' })).toContain(`binds ${MAX_BOUND_PARAMS + 1} values`);
+    expect(where({ 'value.amount': { $in: numbers(MAX_BOUND_PARAMS) } }).params).toHaveLength(MAX_BOUND_PARAMS);
+    expect(refusal({ 'value.amount': { $in: numbers(MAX_BOUND_PARAMS + 1) } })).toContain(`binds ${MAX_BOUND_PARAMS + 1} values, and one query may bind ${MAX_BOUND_PARAMS}`);
+    expect(refusal({ 'value.amount': { $in: numbers(MAX_BOUND_PARAMS) }, 'value.stage': 'open' })).toContain(`binds ${MAX_BOUND_PARAMS + 1} values`);
   });
 
   // The extractor only lists plain identifiers, so these come from a hand-built map: the resolver
@@ -244,13 +303,13 @@ describe('compileWhere: what it refuses, by message', () => {
       try { compileWhere(odd as never, typeName, filter); } catch (e) { return (e as Error).message; }
       return 'compiled';
     };
-    expect(message('T', { "a'b": 'x' })).toBe(`T.a'b cannot be queried: its name is not a plain identifier`);
-    expect(message('Bad"Type', { a: 'x' })).toBe('The ontology has no type named "Bad"Type"');
+    expect(message('T', { "value.a'b": 'x' })).toBe(`T.a'b cannot be queried: its name is not a plain identifier`);
+    expect(message('Bad"Type', { 'value.a': 'x' })).toBe('The ontology has no type named "Bad"Type"');
   });
 
   it('puts nothing a caller sends into the SQL text', () => {
     const hostile = `x' OR '1'='1`;
-    const { sql, params } = where({ title: hostile, note: { $startsWith: hostile }, owner: { $in: [hostile] } });
+    const { sql, params } = where({ 'value.title': hostile, 'value.note': { $startsWith: hostile }, 'value.owner': { $in: [hostile] } });
     expect(sql).not.toContain(hostile);
     expect(sql).not.toContain(`OR '1'`);
     expect(params).toEqual([hostile, hostile, hostile.slice(0, -1) + '2', hostile]);

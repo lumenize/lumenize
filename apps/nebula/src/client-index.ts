@@ -28,7 +28,7 @@ export type { MessageSnapshot } from './chat-constants';
 
 // Participant derivation — display identity from the stamped `meta.recordedClaims`
 // (author from `sub`, kind from whether that subject is the agent). Pure.
-export { deriveKind, deriveParticipants, waitingPosts, toolCallMarks, roundsOf, turnCalls, postAnswered, messageByline } from './participants';
+export { deriveKind, deriveParticipants, waitingPosts, toolCallMarks, roundsOf, messagesOf, turnCalls, postAnswered, messageByline } from './participants';
 export type { ThreadMessage, ToolCallMark, TurnCall, StoredMessage } from './participants';
 export {
   startTurn, signalTurn, signalOtherTurn, settleTurn, evaluateTurn, deriveTurnDisplay, TURN_IDLE_MS, TURN_HEARTBEAT_MS,

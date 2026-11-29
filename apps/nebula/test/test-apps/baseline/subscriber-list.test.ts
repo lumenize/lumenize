@@ -33,7 +33,7 @@ const TYPES = [
 
 function uuid(): string { return crypto.randomUUID(); }
 const uniqueStar = () => `sublist-${uuid().slice(0, 8)}.app.tenant`;
-const mkQuery = (): QueryDescriptor => ({ typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { parent: uuid() } });
+const mkQuery = (): QueryDescriptor => ({ typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { 'value.parent': uuid() } });
 
 let clients: NebulaClientTest[] = [];
 /**
@@ -124,7 +124,7 @@ describe('subscriber-list — the STANDALONE roster of a query subscription', ()
   it('holds the roster on its handle, kept current with an onChange for each roster, for a filter of two fields', async () => {
     const star = uniqueStar();
     await admin(star);
-    const query: QueryDescriptor = { typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { parent: uuid(), label: 'c1' } };
+    const query: QueryDescriptor = { typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { 'value.parent': uuid(), 'value.label': 'c1' } };
     const w = await connect({ star });
     const here = w.subscribeQuerySubscribers(query);
     let changes = 0;
@@ -226,7 +226,7 @@ describe('subscriber-list — the STANDALONE roster of a query subscription', ()
     const star = uniqueStar();
     await admin(star);
     // A query the engine refuses, for a field `Child` does not declare, rejected under its queryHash.
-    const badQuery: QueryDescriptor = { typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { nope: uuid() } };
+    const badQuery: QueryDescriptor = { typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { 'value.nope': uuid() } };
 
     const w = await connect({ star });
     await expect(w.subscribeQuerySubscribers(badQuery).ready).rejects.toThrow();
@@ -285,7 +285,7 @@ describe('subscriber-list — the STANDALONE roster of a query subscription', ()
     // A galaxy's name, on its own host: a Client's Gateway sends `GALAXY` only to a galaxy scope.
     const galaxy = `sublist-ds-${uuid().slice(0, 8)}.app`;
     const query: QueryDescriptor = {
-      typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { chat: DEFAULT_CHAT_ID },
+      typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { 'value.chat': DEFAULT_CHAT_ID },
     };
     // A WATCHER on the Galaxy host (resourceHostBinding routes subscribeQuerySubscribers to GALAXY).
     const w = await connect({ star: galaxy, binding: 'GALAXY' });

@@ -55,7 +55,7 @@ async function star() {
   const team = uuid();
   await admin.orgTree.createNode(team, ROOT_NODE_ID, 'team', 'Team');
   await write(admin, { [parent]: { op: 'create', typeName: 'Parent', nodeId: ROOT_NODE_ID, value: { name: 'p' } } });
-  const at = (nodeId: string): QueryDescriptor => ({ typeName: 'Child', nodeId, filter: { parent } });
+  const at = (nodeId: string): QueryDescriptor => ({ typeName: 'Child', nodeId, filter: { 'value.parent': parent } });
   return { star: name, admin, accessToken, parent, team, at };
 }
 
@@ -402,8 +402,8 @@ describe('a first read', () => {
     const tab = await adminTab(s.star);
     const r = uuid();
     const created = await write(s.admin, { [r]: child(s.parent, s.team, 'open') });
-    const open: QueryDescriptor = { typeName: 'Child', nodeId: s.team, filter: { parent: s.parent, label: 'open' } };
-    const won: QueryDescriptor = { typeName: 'Child', nodeId: s.team, filter: { parent: s.parent, label: 'won' } };
+    const open: QueryDescriptor = { typeName: 'Child', nodeId: s.team, filter: { 'value.parent': s.parent, 'value.label': 'open' } };
+    const won: QueryDescriptor = { typeName: 'Child', nodeId: s.team, filter: { 'value.parent': s.parent, 'value.label': 'won' } };
     using listOpen = tab.resources.subscribeQuery(open); await listOpen.ready;
     expect(listOpen.resourceIds).toEqual([r]);
 
@@ -621,7 +621,7 @@ describe('what a commit writes and what a subscribe answers', () => {
     expect(await rowsWritten(s.star, () => createAt(s.team))).toBe(baseCreate + 1);
     expect(await rowsWritten(s.star, () => update(seedTeam.id, seedTeam.at))).toBe(baseUpdate + 1);
 
-    using q2 = one.resources.subscribeQuery({ typeName: 'Child', nodeId: s.team, filter: { parent: s.parent, label: 'c' } }); await q2.ready;
+    using q2 = one.resources.subscribeQuery({ typeName: 'Child', nodeId: s.team, filter: { 'value.parent': s.parent, 'value.label': 'c' } }); await q2.ready;
     expect(await rowsWritten(s.star, () => createAt(s.team))).toBe(baseCreate + 2);
     one[Symbol.dispose](); two[Symbol.dispose](); s.admin[Symbol.dispose]();
   });
@@ -643,11 +643,11 @@ describe('what a commit writes and what a subscribe answers', () => {
     const tab = await adminTab(s.star);
     const held: Array<{ [Symbol.dispose](): void }> = [];
     for (let i = 0; i < 200; i++) {
-      const q = tab.resources.subscribeQuery({ typeName: 'Child', nodeId: s.team, filter: { parent: s.parent, label: `l${i}` } });
+      const q = tab.resources.subscribeQuery({ typeName: 'Child', nodeId: s.team, filter: { 'value.parent': s.parent, 'value.label': `l${i}` } });
       held.push(q);
     }
     await Promise.all(held.map((q) => (q as unknown as { ready: Promise<void> }).ready));
-    const past = tab.resources.subscribeQuery({ typeName: 'Child', nodeId: s.team, filter: { parent: s.parent, label: 'one too many' } });
+    const past = tab.resources.subscribeQuery({ typeName: 'Child', nodeId: s.team, filter: { 'value.parent': s.parent, 'value.label': 'one too many' } });
     // The message api-reference § client.resources.subscribeQuery quotes, with `Child` for `Deal`.
     await expect(past.ready).rejects.toThrow('Child already has 200 different live queries at this node, which is the most a type may have at one node. Filter one of them further in the page');
     for (const q of held) q[Symbol.dispose]();
@@ -917,7 +917,7 @@ describe('a tab that missed writes catches up from the moment it holds', () => {
     const s = await star();
     const query = s.at(s.team);
     await write(s.admin, { [uuid()]: child(s.parent, s.team) });
-    const other: QueryDescriptor = { typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { parent: s.parent } };
+    const other: QueryDescriptor = { typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { 'value.parent': s.parent } };
     const page = await catchUpCall(s.admin, s.star, [{ query }, { query: other, moment: '2000-01-01T00:00:00.000Z' }]);
     expect(page.queries[canonicalQueryHash(query)]).toEqual({ readWhole: true });
     expect(page.queries[canonicalQueryHash(other)]).toEqual({ readWhole: true });
@@ -1097,7 +1097,7 @@ describe('a tab that missed writes catches up from the moment it holds', () => {
     });
     const other = await adminTab(s.star);
     const held = Array.from({ length: 200 }, (_, i) =>
-      other.resources.subscribeQuery({ typeName: 'Child', nodeId: s.team, filter: { parent: s.parent, label: `l${i}` } }));
+      other.resources.subscribeQuery({ typeName: 'Child', nodeId: s.team, filter: { 'value.parent': s.parent, 'value.label': `l${i}` } }));
     await Promise.all(held.map((q) => q.ready));
     const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
     tab._restoreSubscriptionsForTest();
@@ -1189,11 +1189,11 @@ describe('what a catch-up writes', () => {
     const s = await star();
     const tab = await adminTab(s.star);
     const held: Array<{ [Symbol.dispose](): void; ready: Promise<void> }> = [];
-    for (let i = 0; i < 200; i++) held.push(tab.resources.subscribeQuery({ typeName: 'Child', nodeId: s.team, filter: { parent: s.parent, label: `l${i}` } }) as never);
+    for (let i = 0; i < 200; i++) held.push(tab.resources.subscribeQuery({ typeName: 'Child', nodeId: s.team, filter: { 'value.parent': s.parent, 'value.label': `l${i}` } }) as never);
     await Promise.all(held.map((q) => q.ready));
     const moment = await write(s.admin, { [uuid()]: child(s.parent, s.team) });
-    const past: QueryDescriptor = { typeName: 'Child', nodeId: s.team, filter: { parent: s.parent, label: 'one too many' } };
-    const standing: QueryDescriptor = { typeName: 'Child', nodeId: s.team, filter: { parent: s.parent, label: 'l0' } };
+    const past: QueryDescriptor = { typeName: 'Child', nodeId: s.team, filter: { 'value.parent': s.parent, 'value.label': 'one too many' } };
+    const standing: QueryDescriptor = { typeName: 'Child', nodeId: s.team, filter: { 'value.parent': s.parent, 'value.label': 'l0' } };
     const page = await catchUpCall(tab, s.star, [{ query: past, moment }, { query: standing, moment }]);
     expect((page.queries[canonicalQueryHash(past)] as { refused: Error }).refused.message).toMatch(/already has 200 different live queries at this node/);
     expect(page.queries[canonicalQueryHash(standing)]).toEqual({ patch: {} });

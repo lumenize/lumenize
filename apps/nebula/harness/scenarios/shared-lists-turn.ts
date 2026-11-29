@@ -122,7 +122,7 @@ export async function run(stack: DevStack): Promise<void> {
     await p.page.close();
     const watcher: Driver<StudioClient> = await connectDriver(stack, { scope: galaxy, session: pToken, Client: StudioClient });
     disposers.push(() => watcher.dispose());
-    const thread = watcher.client.resources.subscribeQuery({ typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { chat: DEFAULT_CHAT_ID } });
+    const thread = watcher.client.resources.subscribeQuery({ typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { 'value.chat': DEFAULT_CHAT_ID } });
     disposers.push(() => thread[Symbol.dispose]());
     await thread.ready;
 

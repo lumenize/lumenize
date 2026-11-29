@@ -50,7 +50,7 @@ async function refusal(op: Promise<unknown>): Promise<string | null> {
 }
 
 const chatQuery = (chatId: string) =>
-  ({ typeName: 'Message', nodeId: ROOT_NODE_ID, filter: { chat: chatId } });
+  ({ typeName: 'Message', nodeId: ROOT_NODE_ID, filter: { 'value.chat': chatId } });
 
 export async function run(stack: DevStack): Promise<void> {
   const testToken = readDevVar('TEST_TOKEN');

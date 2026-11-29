@@ -20,7 +20,6 @@ export { END_OF_TIME } from './snapshots';
 export type {
   Snapshot,
   SnapshotMeta,
-  WireRecordedClaims,
   OperationDescriptor,
   TransactionResult,
   TransactionError,
@@ -58,3 +57,6 @@ export { canonicalQueryHash, LARGE_QUERY_BYTES } from './query-hash';
 
 // Ontology config types — the shape contract for a test lane's Star install initiators.
 export type { OntologyVersionConfig, OntologyVersionRow } from './ontology-version';
+
+// A query's filter, whose keys are the paths a reader holds: `value.<field>` and `meta.<field>`.
+export type { Filter } from './query/where';

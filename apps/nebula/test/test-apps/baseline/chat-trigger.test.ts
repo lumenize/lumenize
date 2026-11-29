@@ -34,7 +34,7 @@ import type { GalaxyTest } from './index';
 
 const uniqueChatScope = () => `ctr-${crypto.randomUUID().slice(0, 8)}.app`;
 const chatQuery = {
-  typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { chat: DEFAULT_CHAT_ID },
+  typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { 'value.chat': DEFAULT_CHAT_ID },
 };
 
 function devClient(scope: string, email = 'admin@example.com') {

@@ -41,6 +41,7 @@ import type { QueueSubmission } from './frontend/debounce';
 import type { OperationDescriptor as WireOp, TransactionResult, Snapshot } from './snapshots';
 import type { CatchUpPage, CatchUpRequest, PushMessage, QueryDescriptor, QueryPage, QueryReadResult, SubscriberEntry, SubscriberRosterPayload } from './query-hash';
 import { canonicalQueryHash, LARGE_QUERY_BYTES } from './query-hash';
+import { writerNote, writerPathIn } from './query/writer-note';
 import { applyMergePatch, postprocess, preprocess, stringify } from '@lumenize/structured-clone';
 import type { JsonValue, MergePatch } from '@lumenize/structured-clone';
 import { buildOrgTreeView, resolvePermission } from './org-ops';
@@ -985,7 +986,10 @@ export class ClientResources {
      * what stays on screen and can change (`subscribeQuery`); read once what will not change or will
      * not stay. Rejects with the host's reason for a query a subscription would refuse.
      */
-    query: (query: QueryDescriptor): Promise<QueryReadResult> => this.#queryOnce(query),
+    query: (query: QueryDescriptor): Promise<QueryReadResult> => {
+      this.#warnWriterFilter(query);
+      return this.#queryOnce(query);
+    },
 
     /**
      * Submit a transaction. **Always resolves** with a `TransactionOutcome`
@@ -1062,7 +1066,7 @@ export class ClientResources {
 
     /**
      * Subscribe to the resources of one type under one node that match a filter, such as
-     * `{ typeName: 'Deal', nodeId, filter: { stage: 'open' } }`. Returns a `using`-compatible
+     * `{ typeName: 'Deal', nodeId, filter: { 'value.stage': 'open' } }`. Returns a `using`-compatible
      * {@link QuerySubscription} synchronously, keyed by the canonical `queryHash` the client
      * computes itself. The whole result is read in pages and held, each snapshot in the store's
      * entry for its resource, and `ready` resolves once it is; a commit that touches it arrives as
@@ -1072,6 +1076,7 @@ export class ClientResources {
      */
     subscribeQuery: (query: QueryDescriptor): QuerySubscription => {
       this.requireOntologyVersion('subscribeQuery');
+      this.#warnWriterFilter(query);
       const queryHash = canonicalQueryHash(query);
       let entry = this.#queryEntries.get(queryHash);
       if (!entry) {
@@ -1127,6 +1132,23 @@ export class ClientResources {
    * by latest write, oldest first. Past {@link LARGE_QUERY_BYTES} received it warns in the page's
    * console, where the person whose page is slow looks, measuring each value as the host stores it.
    */
+  /** The queries already told that their filter names who last wrote a resource, by hash. */
+  readonly #writerWarned = new Set<string>();
+
+  /**
+   * Say in the page's console, once per query, that a filter naming `meta.recordedClaims.sub` or
+   * `.profileId` answers who last changed a resource and never whose it is. The host says the same
+   * when it refuses such a filter for want of an index; this reaches the one that compiles.
+   */
+  #warnWriterFilter(query: QueryDescriptor): void {
+    const path = writerPathIn(query?.filter);
+    if (path === undefined) return;
+    const queryHash = canonicalQueryHash(query);
+    if (this.#writerWarned.has(queryHash)) return;
+    this.#writerWarned.add(queryHash);
+    console.warn(`A query of ${query.typeName} filters by ${writerNote(path)}`);
+  }
+
   async #queryOnce(query: QueryDescriptor): Promise<QueryReadResult> {
     const version = this.requireOntologyVersion('query');
     const snapshots: QueryReadResult['snapshots'] = [];

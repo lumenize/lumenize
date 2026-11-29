@@ -20,7 +20,7 @@ import type { Snapshot, SnapshotMeta } from './snapshots';
  * A query: the resources of one type, at one node of the org tree or beneath it, that match a
  * filter.
  *
- * `{ typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { chat: chatId } }` is a chat's
+ * `{ typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { 'value.chat': chatId } }` is a chat's
  * Messages. "Beneath" follows every path of the tree, so a resource under a node with two parents
  * is under both. A caller is checked once, for `read` at `nodeId`, and reads every result or none.
  * `src/query/where.ts` says what a filter may hold and what each operator means. A query must give

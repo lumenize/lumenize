@@ -21,11 +21,18 @@ export type { FieldInfo, FieldsMap };
 /** The kinds a clause can compare, each read as one SQL scalar. */
 export type ScalarKind = 'string' | 'number' | 'boolean' | 'date' | 'id' | 'enum';
 
-/** One field of one type, resolved for SQL. */
+/** One field of one type, or one path into a snapshot's meta, resolved for SQL. */
 export interface ResolvedField {
-  /** The dotted path as the query wrote it, `address.city`. */
+  /** The dotted path as the query wrote it: `value.address.city` in a filter, `address.city` in an index. */
   path: string;
   info: FieldInfo;
+  /** A value field's path as an index names it, `address.city`. Absent for a `meta.` path. */
+  valuePath?: string;
+  /**
+   * True for a path under `meta.recordedClaims`, which no type declares: the kind it compares as
+   * is the kind of the value it is compared with.
+   */
+  untyped?: true;
   /** The SQL that reads the field's value: `json_extract(value, '$.address.city')`. */
   sql: string;
   /** SQL that is true only when the field holds a value of its declared type. */
@@ -54,8 +61,66 @@ export function fieldsOfType(fields: FieldsMap, typeName: string): Record<string
   return own;
 }
 
+/** The `meta.` columns a filter may name, each a column of `Snapshots` read as a string. */
+const META_COLUMNS: Record<string, ScalarKind> = { validFrom: 'string', nodeId: 'id', ontologyVersion: 'string', typeName: 'string' };
+
 /**
- * Resolve a dotted path against the ontology, refusing a name the type does not declare.
+ * Resolve a filter's key: `value.<field>` to the type's field, and `meta.<field>` to a column of
+ * the snapshot or a path into its recorded claims.
+ *
+ * A filter names the paths a reader holds, so a page that reads `entry.value.stage` and
+ * `entry.meta.validFrom` filters by `'value.stage'` and `'meta.validFrom'`. A query covers each
+ * resource at its current snapshot, where `validTo` is the end of time and `deleted` is false, so
+ * neither says anything and both are refused. A path under `recordedClaims` is passed through to
+ * that JSON column once each segment is checked to be a plain name, since it becomes SQL text.
+ */
+export function resolveFilterPath(fields: FieldsMap, typeName: string, path: string): ResolvedField {
+  if (path.startsWith('value.')) {
+    const valuePath = path.slice('value.'.length);
+    return { ...resolveField(fields, typeName, valuePath), path, valuePath };
+  }
+  if (!path.startsWith('meta.')) {
+    throw new QueryError(
+      `A filter names a snapshot's paths, so "${path}" is written "value.${path}". A field of the value is "value.<field>", ` +
+      'and the snapshot\'s meta is "meta.<field>"', path);
+  }
+  fieldsOfType(fields, typeName);
+  const [, name, ...rest] = path.split('.');
+  if (name === 'validTo' || name === 'deleted') {
+    throw new QueryError(
+      `A filter cannot name "${path}": a query holds each resource at its current snapshot, whose validTo is the end of ` +
+      'time and which is not deleted, so the condition says nothing', path);
+  }
+  if (name !== undefined && Object.hasOwn(META_COLUMNS, name) && rest.length === 0) {
+    return {
+      path, info: { kind: META_COLUMNS[name]!, optional: false } as FieldInfo,
+      sql: name, holdsValueSql: `${name} IS NOT NULL`,
+    };
+  }
+  if (name === 'recordedClaims' && rest.length > 0) {
+    const bad = rest.find((part) => !PLAIN_NAME.test(part));
+    if (bad !== undefined) {
+      throw new QueryError(
+        `"${path}" cannot be queried: ${bad === '' ? 'it has an empty segment' : `"${bad}" is not a plain name`}. ` +
+        'A path into the recorded claims is plain names joined by dots, "meta.recordedClaims.access.scopeAdmin"', path);
+    }
+    const jsonPath = `$.${rest.join('.')}`;
+    return {
+      path, info: { kind: 'string', optional: true } as FieldInfo, untyped: true,
+      sql: `json_extract(recordedClaims, '${jsonPath}')`,
+      // Any JSON value but `null` counts, an object among them: `act` is one.
+      holdsValueSql: `json_type(recordedClaims, '${jsonPath}') NOT IN ('null')`,
+    };
+  }
+  throw new QueryError(
+    `A snapshot's meta has no "${path}" a filter can name. It can name meta.validFrom, meta.nodeId, meta.ontologyVersion, ` +
+    'meta.typeName, and any path under meta.recordedClaims', path);
+}
+
+/**
+ * Resolve a dotted path into a type's value against the ontology, refusing a name the type does
+ * not declare. An index names its fields this way, `stage`, and a filter's `value.stage` resolves
+ * through it, so the two build the same SQL text.
  *
  * The ontology is the allow-list: a path reaches SQL only as text built here from names it
  * declares, so nothing a caller sends is ever interpolated.

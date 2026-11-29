@@ -83,7 +83,7 @@ export async function run(stack: DevStack): Promise<void> {
       [other]: { op: 'create', typeName: 'Chat', nodeId: MESSAGES_NODE_ID, value: { title: 'other' } },
     });
     const all: QueryDescriptor = { typeName: 'Chat', nodeId: MESSAGES_NODE_ID, filter: {} };
-    const kept: QueryDescriptor = { typeName: 'Chat', nodeId: MESSAGES_NODE_ID, filter: { title: { $startsWith: 'keep' } }, allowScan: true };
+    const kept: QueryDescriptor = { typeName: 'Chat', nodeId: MESSAGES_NODE_ID, filter: { 'value.title': { $startsWith: 'keep' } }, allowScan: true };
     const listAll = page.client.resources.subscribeQuery(all);
     const listKept = page.client.resources.subscribeQuery(kept);
     closers.push(() => listAll[Symbol.dispose](), () => listKept[Symbol.dispose]());

@@ -4,7 +4,7 @@
 import type { ConnectionState } from '@lumenize/mesh/client';
 import type { NebulaStoreAdapter, ResourceSubscription, ProfileChannelSnapshot, ProfileSubscription } from '../nebula-client';
 import type { QueryDescriptor } from '../query-hash';
-import type { WireRecordedClaims } from '../snapshots';
+import type { RecordedClaims } from '@lumenize/mesh/client';
 
 /**
  * Middleware fires on every write through the Proxy `set` trap (and wrapped
@@ -116,7 +116,7 @@ export interface StoreEntry<V> {
   value: V;
   /** `recordedClaims` is who wrote the snapshot, as the server stamped it; an entry the page has
    *  just created holds none until the server's snapshot arrives. */
-  meta: { validFrom: string; nodeId: string; typeName: string; deleted?: boolean; recordedClaims?: WireRecordedClaims; [key: string]: unknown };
+  meta: { validFrom: string; nodeId: string; typeName: string; deleted?: boolean; recordedClaims?: RecordedClaims; [key: string]: unknown };
   deniedNodes: string[];
 }
 

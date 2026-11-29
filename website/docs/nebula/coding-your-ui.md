@@ -407,7 +407,7 @@ import { DEALS_NODE_ID } from './nodes';
 
 const openDeals = shallowRef<string[]>([]);
 const query = client.resources.subscribeQuery({
-  typeName: 'Deal', nodeId: DEALS_NODE_ID, filter: { stage: 'open' },
+  typeName: 'Deal', nodeId: DEALS_NODE_ID, filter: { 'value.stage': 'open' },
 });
 const amountOf = (id: string) => store.resources.Deal[id].value.amount ?? 0;
 const largestFirst = () => [...query.resourceIds].sort((a, b) => amountOf(b) - amountOf(a));
@@ -424,6 +424,7 @@ onBeforeUnmount(() => query[Symbol.dispose]());
 - **Query at the node the list's resources are created under.** Deals are created at the `deals` node, so the query reads there. `DEALS_NODE_ID` is a constant in the app's source, the id the node was created with, so the page can query as soon as it loads. A node made for one record, such as a list's own node, is that record's `meta.nodeId`.
 - **Everyone who reads the `deals` node gets every open Deal, and anyone else gets none,** with `query.deniedNodes` naming `deals`. A page whose viewers read different parts of a list queries at the node each viewer's grant is on ([Access control § Drawing the tree](./access-control.md#drawing-the-tree-a-node-for-each-audience) has the rule).
 - **Sort, count and total in the page.** The page holds every open Deal's value, so it orders them largest first itself, and a total or a count is a `reduce` over `query.resourceIds`.
+- **A filter names a field as the page reads it, `'value.stage'`,** and a bare `stage` is a type error at build.
 - **A filter needs an `@index` on a field it looks up by,** or `allowScan: true` for a type that will only ever hold a few resources. [`subscribeQuery`](./api-reference.md#resourcessubscribequery) has the operators and the rule, and [Ontology § Indexes](./ontology.md#indexes) how to declare one.
 - **Create a shared resource under a node the team can read,** not under a node only its author holds.
 

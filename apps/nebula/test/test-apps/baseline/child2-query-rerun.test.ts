@@ -49,7 +49,7 @@ describe('a commit pushes to the live queries it touched', () => {
     const { client: a } = await admin(star);
     const { client: b } = await adminClientAt(NebulaClientTest, new Browser(), star, star, 'admin@example.com');
     const P = crypto.randomUUID(), Q = crypto.randomUUID();
-    const query = { typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { parent: P } };
+    const query = { typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { 'value.parent': P } };
 
     b.callStarSubscribeQuery(star, query);
     await nextPush(b, 0);
@@ -97,7 +97,7 @@ describe('a commit pushes to the live queries it touched', () => {
     const { client: a } = await admin(star);
     const { client: b } = await adminClientAt(NebulaClientTest, new Browser(), star, star, 'admin@example.com');
     const P = crypto.randomUUID();
-    b.callStarSubscribeQuery(star, { typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { parent: P } });
+    b.callStarSubscribeQuery(star, { typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { 'value.parent': P } });
     await nextPush(b, 0);
 
     const baseline = b.queryUpdateCount;
@@ -122,7 +122,7 @@ describe('a commit pushes to the live queries it touched', () => {
     const P = crypto.randomUUID();
     const c1 = crypto.randomUUID();
     const e = await commit(a, star, { [c1]: { op: 'create', typeName: 'Child', nodeId: ROOT_NODE_ID, value: { parent: P, label: 'c1' } } });
-    b.callStarSubscribeQuery(star, { typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { parent: P } });
+    b.callStarSubscribeQuery(star, { typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { 'value.parent': P } });
     await nextPush(b, 0);
     expect(b.lastQueryUpdate?.result.resourceIds).toEqual([c1]);
 
@@ -155,7 +155,7 @@ describe('a commit pushes to the live queries it touched', () => {
 
     // The admin, who reads the root, and the user, who reads `pub` alone, on one query.
     const { client: b } = await adminClientAt(NebulaClientTest, new Browser(), star, star, 'admin@example.com');
-    const query = { typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { parent: P } };
+    const query = { typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { 'value.parent': P } };
     b.callStarSubscribeQuery(star, query); await nextPush(b, 0);
     user.callStarSubscribeQuery(star, query); await nextPush(user, 0);
     // The user is told at subscribe that it cannot read the root, and holds no row after it.

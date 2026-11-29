@@ -41,7 +41,7 @@ const TYPES_V1 = 'interface TestResource { title: string }\ninterface Parent { n
 const TYPES_V2 = 'interface TestResource { title: string; note?: string }\ninterface Parent { name: string }\ninterface Child {\n/** @index */\nparent: Parent; label: string }';
 const CHAT_V2 = { version: 'chat-v2', types: `${CHAT_MESSAGE_TYPES}\ninterface Extra { note: string }` };
 const GALAXY_PAIR = (scope: string) => ({ resourceHostBinding: 'GALAXY' });
-const CHAT_QUERY: QueryDescriptor = { typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { chat: DEFAULT_CHAT_ID } };
+const CHAT_QUERY: QueryDescriptor = { typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { 'value.chat': DEFAULT_CHAT_ID } };
 /** The Galaxy's install and the faked build's compile run in place (typia); a hang still reds. */
 const COMPILE_TIMEOUT_MS = 60_000;
 
@@ -201,7 +201,7 @@ describe('the source is asked only on a mismatch', () => {
     await answer(admin.lmz.callAsync('STAR', star, door(admin).read('v-other', uuid())));
     expect(asks(star)).toBe(1);
     // A subscribe pinned to the installed version proceeds: no ask either.
-    await admin.lmz.callAsync('STAR', star, door(admin).subscribeQuery('v1', { typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { parent: uuid() } }));
+    await admin.lmz.callAsync('STAR', star, door(admin).subscribeQuery('v1', { typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { 'value.parent': uuid() } }));
     expect(asks(star)).toBe(1);
     admin[Symbol.dispose]();
   });
@@ -218,7 +218,7 @@ describe('the source is asked only on a mismatch', () => {
     const read = await answer(admin.lmz.callAsync('STAR', star, door(admin).read(undefined, uuid())));
     const invite = await answer(admin.lmz.callAsync('STAR', star, door(admin).invite(undefined, [{ email: 'x@example.com', grants: [{ nodeId: ROOT_NODE_ID, tier: 'read' }] }])));
     // A query subscribe answers its first page, or its refusal, as its call's result.
-    const query = { typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { parent: uuid() } };
+    const query = { typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { 'value.parent': uuid() } };
     const subscribed = await answer(admin.lmz.callAsync('STAR', star, door(admin).subscribeQuery(undefined, query)));
     for (const e of [read, invite, subscribed]) {
       expect(e?.name).toBe('OntologyStaleError');
@@ -322,7 +322,7 @@ describe('every op on an empty host takes the same path', () => {
   it('each op on an empty Star is first told `checking`', async () => {
     const star = newStar();
     const admin = await starAdmin(star);
-    const query: QueryDescriptor = { typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { parent: uuid() } };
+    const query: QueryDescriptor = { typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { 'value.parent': uuid() } };
     const hash = canonicalQueryHash(query);
 
     const txn = await answer(admin.lmz.callAsync('STAR', star, door(admin).transaction('v1', {
@@ -388,7 +388,7 @@ async function build(owner: NebulaClientTest, galaxy: string, types: string): Pr
   return (await git.hashBlob({ object: types })).oid;
 }
 
-const CHILD = () => ({ typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { parent: uuid() } });
+const CHILD = () => ({ typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { 'value.parent': uuid() } });
 const EMPTY_STAR_KINDS = [
   { kind: 'query', land: (c: NebulaClientTest) => c.resources.subscribeQuery(CHILD()).ready },
   { kind: 'roster', land: (c: NebulaClientTest) => c.subscribeQuerySubscribers(CHILD()).ready },

@@ -156,7 +156,7 @@ describe('a reset of the .dev Star', () => {
     const a = await admin(galaxy, dev);
     await install(a, dev, { version: 'v1', types: V1 });
     const { rid } = await create(a, dev, 'v1');
-    const query: QueryDescriptor = { typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { parent: uuid() } };
+    const query: QueryDescriptor = { typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { 'value.parent': uuid() } };
     // One client per kind, each subscribed to that kind only: the capture dedups by client, so one
     // client holding several kinds would hide a kind the capture dropped.
     const resource = await admin(galaxy, dev);
@@ -338,7 +338,7 @@ describe('a read in pages that a reset falls between', () => {
     for (const [id, op] of Object.entries(ops)) {
       expect((await a.lmz.callAsync('STAR', dev, door(a).transaction('v1', { [id]: op })) as TransactionResult).ok).toBe(true);
     }
-    const children: QueryDescriptor = { typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { parent } };
+    const children: QueryDescriptor = { typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { 'value.parent': parent } };
     const first = await a.lmz.callAsync('STAR', dev, door(a).query('v1', children)) as QueryPage;
     expect([first.snapshots.length, typeof first.cursor]).toEqual([2, 'string']);
 
@@ -408,7 +408,7 @@ describe('an answer that installs nothing new changes nothing', () => {
     const resource = listener.resources.subscribe('TestResource', rid);
     await resource.snapshot;
     const parent = uuid();
-    const query = listener.resources.subscribeQuery({ typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { parent: parent } });
+    const query = listener.resources.subscribeQuery({ typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { 'value.parent': parent } });
     await query.ready;
 
     await a.lmz.callAsync('STAR', star, a.ctn<StarTest>().deliverOntologyAnswerForTest(kind));

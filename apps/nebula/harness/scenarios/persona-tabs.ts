@@ -258,7 +258,7 @@ export async function run(stack: DevStack): Promise<void> {
     assert.equal(new URL(sallyFrame.origin).hostname, personaHost('sally'), "Sally's frame must be on her own host");
     // Sally holds read at the deals node alone, so she queries there.
     const found = await askTab(o.page, 'sally', `
-      const q = client.resources.subscribeQuery({ typeName: 'Deal', nodeId: ${JSON.stringify(dealsNode)}, filter: { stage: 'open' } });
+      const q = client.resources.subscribeQuery({ typeName: 'Deal', nodeId: ${JSON.stringify(dealsNode)}, filter: { 'value.stage': 'open' } });
       await q.ready;
       const ids = [...q.resourceIds];
       q[Symbol.dispose]();

@@ -66,7 +66,7 @@ import type { CertificateApi, CertificateState } from './certificate';
 import { PUBLIC_PREFIX, PUBLIC_SCOPE_HEADER } from './page-forward';
 import { LUMENIZE_ORIGIN_META } from '@lumenize/mesh/client';
 import { deploymentOrigin, hostOrigin, personaMailDomain } from '@lumenize/mesh/client';
-import { deriveKind, waitingPosts, roundsOf } from './participants';
+import { deriveKind, waitingPosts, roundsOf, messagesOf } from './participants';
 import { SCAFFOLD_FILES } from './scaffold-seed';
 import { PLATFORM_FILES, PLATFORM_AGENTS_MD } from './platform-embed';
 import type { Snapshot } from '@lumenize/resources/client';
@@ -1676,7 +1676,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
   /** The Studio tabs this Galaxy hosts whose chat subscription was made under `sub`, in the order
    *  the plane lists them. */
   #studioTabsOf(sub: string): string[] {
-    const chat: QueryDescriptor = { typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { chat: DEFAULT_CHAT_ID } };
+    const chat = messagesOf(DEFAULT_CHAT_ID);
     const hosted = `${this.lmz.bindingName}/${this.lmz.instanceName}/`;
     return this.#resources.subscriberAddresses(chat, sub).filter((address) => address.startsWith(hosted));
   }
@@ -1852,8 +1852,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
       const thread: Array<{ id: string; snap: Snapshot }> = [];
       let cursor: string | undefined;
       do {
-        const page = this.lmz.asAgentPrincipal(NEBULA_SUB, () => this.#resources.doQuery(
-          { typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { chat: DEFAULT_CHAT_ID } }, cursor));
+        const page = this.lmz.asAgentPrincipal(NEBULA_SUB, () => this.#resources.doQuery(messagesOf(DEFAULT_CHAT_ID), cursor));
         if (page.deniedNodes) {
           log.warn('the agent cannot read the thread', { instanceName: this.lmz.instanceName, nodeId: MESSAGES_NODE_ID });
           return [];
@@ -2422,8 +2421,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
    * whose turn it is.
    */
   #chatProgress(agentMessageId: string, progress: string, userMessageId: string): void {
-    const chatQuery: QueryDescriptor = { typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { chat: DEFAULT_CHAT_ID } };
-    this.#resources.streamProgress(chatQuery, agentMessageId, progress, MESSAGES_NODE_ID, userMessageId);
+    this.#resources.streamProgress(messagesOf(DEFAULT_CHAT_ID), agentMessageId, progress, MESSAGES_NODE_ID, userMessageId);
   }
 
   /**

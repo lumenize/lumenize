@@ -18,7 +18,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { Browser } from '@lumenize/testing';
 import { setDebugSink, clearDebugSink } from '@lumenize/debug';
 import { NEBULA_SUB } from '@lumenize/mesh/auth';
-import { MESSAGES_NODE_ID, CHAT_MESSAGE_ONTOLOGY_VERSION, DEFAULT_CHAT_ID, ROUNDS_NODE_ID } from '@lumenize/nebula';
+import { MESSAGES_NODE_ID, CHAT_MESSAGE_ONTOLOGY_VERSION, DEFAULT_CHAT_ID, ROUNDS_NODE_ID, messagesOf } from '@lumenize/nebula';
 import type { Galaxy } from '@lumenize/nebula';
 import type { Snapshot } from '@lumenize/resources';
 import type { RunAnswer } from '@lumenize/resources/frontend';
@@ -30,7 +30,8 @@ import type { GalaxyTest } from './index';
 
 const uniqueScope = () => `rit-${crypto.randomUUID().slice(0, 8)}.app`;
 const PAIR = (scope: string) => ({ resourceHostBinding: 'GALAXY', chatHostBinding: 'GALAXY', chatScope: scope });
-const chatQuery = { typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { chat: DEFAULT_CHAT_ID } };
+// The query Studio subscribes with, from the builder the Galaxy finds a tab's subscription by.
+const chatQuery = messagesOf(DEFAULT_CHAT_ID);
 
 type SinkEntry = { namespace: string; level: string; message: string; data?: Record<string, unknown> };
 let entries: SinkEntry[] = [];
@@ -132,7 +133,7 @@ describe('run_in_tab runs in a Studio tab of the person the turn is working for'
       if ((snap?.value as { content?: string } | undefined)?.content === 'Ran for Austen.') ausMessage = id;
     }
     const ausTurn = (await c.j.lmz.callAsync('GALAXY', scope, c.j.ctn<Galaxy>().resources.query(CHAT_MESSAGE_ONTOLOGY_VERSION,
-      { typeName: 'Round', nodeId: ROUNDS_NODE_ID, filter: { message: ausMessage } }))) as { snapshots: Array<{ resourceId: string; value: { calls: Array<{ raw: { function: { name: string } } }> } }> };
+      { typeName: 'Round', nodeId: ROUNDS_NODE_ID, filter: { 'value.message': ausMessage } }))) as { snapshots: Array<{ resourceId: string; value: { calls: Array<{ raw: { function: { name: string } } }> } }> };
     const tabRound = ausTurn.snapshots.find((s) => s.value.calls.some((cl) => cl.raw.function.name === 'run_in_tab'))!;
     const history = await c.j.lmz.callAsync('GALAXY', scope, c.j.ctn<GalaxyTest>().snapshotRowsForTest(tabRound.resourceId)) as Array<{ validFrom: string; sub: string }>;
     expect(history.sort((x, y) => (x.validFrom < y.validFrom ? -1 : 1)).at(-1)!.sub).toBe(NEBULA_SUB);

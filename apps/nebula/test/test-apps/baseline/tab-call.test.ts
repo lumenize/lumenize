@@ -27,7 +27,7 @@ import type { GalaxyTest } from './index';
 const V = CHAT_MESSAGE_ONTOLOGY_VERSION;
 const uniqueScope = () => `tc-${crypto.randomUUID().slice(0, 8)}.app`;
 const PAIR = (scope: string) => ({ resourceHostBinding: 'GALAXY', chatHostBinding: 'GALAXY', chatScope: scope });
-const chatQuery = { typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { chat: DEFAULT_CHAT_ID } };
+const chatQuery = { typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { 'value.chat': DEFAULT_CHAT_ID } };
 const POST_MOVED = 'The post I was working on was changed while I worked, so I stopped. I will take it up again as it reads now.';
 const ROUND_CONFLICT = 'Someone else changed my record of this turn while I worked, so I stopped. Ask again and I will start over.';
 const DEADLINE = 'This ran past the time I am allowed, so I stopped. What I saved is kept: ask again and I will carry on from it.';

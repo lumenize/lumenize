@@ -8,9 +8,10 @@ import ConfirmDelete from "./ConfirmDelete.vue";
 import HostWait from "./HostWait.vue";
 import { needsFreshLogin } from "./auth/home-logic";
 import { createNebulaClient } from "@lumenize/resources/frontend";
-import { StudioClient, CHAT_MESSAGE_ONTOLOGY_VERSION, DEFAULT_CHAT_ID, MESSAGES_NODE_ID, deriveParticipants, deriveKind, toolCallMarks, roundsOf, postAnswered, messageByline, startTurn, signalTurn, signalOtherTurn, settleTurn, evaluateTurn, deriveTurnDisplay, previewLocked, streamSteps, formatElapsed, decidePreviewFrame, LANDING_ECHO_MS, BUTTON_ECHO_MS, LOAD_SILENCE_MS, TabRunner, ME_TAB } from "@lumenize/nebula/client";
+import { StudioClient, CHAT_MESSAGE_ONTOLOGY_VERSION, DEFAULT_CHAT_ID, MESSAGES_NODE_ID, deriveParticipants, deriveKind, toolCallMarks, roundsOf, messagesOf, postAnswered, messageByline, startTurn, signalTurn, signalOtherTurn, settleTurn, evaluateTurn, deriveTurnDisplay, previewLocked, streamSteps, formatElapsed, decidePreviewFrame, LANDING_ECHO_MS, BUTTON_ECHO_MS, LOAD_SILENCE_MS, TabRunner, ME_TAB } from "@lumenize/nebula/client";
 import type { StoredMessage, ToolCallMark } from "@lumenize/nebula/client";
 import type { FactoryResult, StoreEntry } from "@lumenize/resources/frontend";
+import type { QueryDescriptor } from "@lumenize/resources/client";
 import type { TurnLiveness, PreviewFrameState, PreviewFrameEvent, PreviewFrameAction, CastEntry, TabMessage } from "@lumenize/nebula/client";
 // Type-only (erased at build — does NOT pull cloudflare:workers into the browser bundle).
 
@@ -86,11 +87,9 @@ const lastPostedId = ref<string | null>(null);
  *  reply is truth, `failed` means re-send by hand — nothing retries automatically. */
 const turn = ref<TurnLiveness | null>(null);
 
-function openChatThread(client: { resources: { subscribeQuery(q: unknown): unknown } }) {
+function openChatThread(client: { resources: { subscribeQuery(q: QueryDescriptor): unknown } }) {
   closeChatThread();
-  const sub = client.resources.subscribeQuery({
-    typeName: "Message", nodeId: MESSAGES_NODE_ID, filter: { chat: DEFAULT_CHAT_ID },
-  }) as QuerySub;
+  const sub = client.resources.subscribeQuery(messagesOf(DEFAULT_CHAT_ID)) as QuerySub;
   const sync = () => {
     messageIds.value = byLatestWrite("Message", sub.resourceIds);
     // A durable message supersedes its transient stream.
@@ -121,10 +120,10 @@ function closeChatThread() {
 // still arrives.
 let servedSub: QuerySub | null = null;
 const servedIds = ref<string[]>([]);
-function openServedBuilds(client: { resources: { subscribeQuery(q: unknown): unknown } }) {
+function openServedBuilds(client: { resources: { subscribeQuery(q: QueryDescriptor): unknown } }) {
   closeServedBuilds();
   const sub = client.resources.subscribeQuery({
-    typeName: "ServedBuild", nodeId: MESSAGES_NODE_ID, filter: { chat: DEFAULT_CHAT_ID },
+    typeName: "ServedBuild", nodeId: MESSAGES_NODE_ID, filter: { 'value.chat': DEFAULT_CHAT_ID },
   }) as QuerySub;
   const sync = () => {
     // By latest write, so the last is the landed build.

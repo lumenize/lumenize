@@ -87,7 +87,7 @@ export async function run(stack: DevStack): Promise<void> {
   try {
     // Every subscription is opened before the deploy, so nothing after it calls the Galaxy. Each
     // goes with its client, which the limbs below dispose.
-    const thread = studio.resources.subscribeQuery({ typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { chat: DEFAULT_CHAT_ID } });
+    const thread = studio.resources.subscribeQuery({ typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { 'value.chat': DEFAULT_CHAT_ID } });
     await thread.ready;
     let chunked = false;
     const firstChunk = new Promise<string>((resolve) => { studio.setOnStreamChunk((id) => { chunked = true; resolve(id); }); });

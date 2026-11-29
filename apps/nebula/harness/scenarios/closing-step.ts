@@ -33,7 +33,7 @@ export const needsContainer = false;
 const SCOPE = `${testSlug('close')}.app`;
 /** A real generation fits well inside this; silence past it is the failure. */
 const TURN_TIMEOUT_MS = 240_000;
-const chatQuery = { typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { chat: DEFAULT_CHAT_ID } };
+const chatQuery = { typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { 'value.chat': DEFAULT_CHAT_ID } };
 type Value = { content?: string; replyTo?: string; answers?: string[] };
 
 export async function run(stack: DevStack): Promise<void> {

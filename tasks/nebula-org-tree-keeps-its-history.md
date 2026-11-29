@@ -728,6 +728,45 @@ Mutations run, each against `packages/resources/test/tombstone.test.ts` unless i
 - Drop `!written.deleted` from recognition's put, then from its move → the deleter's own put, then move, is answered as a repeat.
 - In the `each-transaction-gets-one-moment` limb, each on a fresh stack: drop the tombstone test from `#changes` → "the open list still holds the deleted Chat"; leave `validTo` at the end of time → "a fresh read of the list holds the deleted Chat"; answer `null` for a deleted resource in `Snapshots.read` → the Chat does not read back; answer `conflict` → the put is reported `use-server`.
 
+### Phase 2 (2026-11-29)
+
+For the human:
+
+- **The Galaxy keeps an allow-list of its own, `wireClaims` in `galaxy.ts`, and this phase left it.** It writes onto a turn's round the claims each tool call ran under, as `sub`, `profileId` and `act`, with a JSDoc saying "Never `access` or `aud`". D6 removed the allow-list from a snapshot's `meta.recordedClaims`, and its reasoning reaches this one, but the phase names only `WireRecordedClaims`. A reader of a round now sees the round's own `meta.recordedClaims` whole and each call's claims cut down. Dropping `wireClaims` is a few lines. It needs Larry's word, since it puts a poster's `access` into a stored value.
+- **A message names a value's field as `Deal.stage` and a meta path as `Deal.meta.validFrom`.** A filter writes `'value.stage'`, and every refusal that named `Deal.stage` before still does, so the text reads as the ontology declares the field.
+- **A path under `meta.recordedClaims` compares as the kind of the value it is compared with,** a string, a number or a boolean, since no type declares it. It holds a value when it is any JSON value but `null`, an object included, so `{ 'meta.recordedClaims.act': null }` selects what a person wrote themselves.
+- **A `meta.` path never counts as something an index can look up,** so a filter of meta paths alone needs `allowScan`, as DI20 says. `idx_Snapshots_written` could serve `meta.validFrom` alone. Nothing asks for that yet.
+- **`Filter` is now exported from `@lumenize/resources` and its client entry,** so a page and the type test can name it.
+- **`platform/AGENTS.md` teaches no filter, so it did not change.** `ontology.md` had two filter examples the phase did not list, and they are respelled with the rest.
+- **The gate criterion's second half rests on an existing table.** `codegen-gate.test.ts` runs in Node and cannot load the Galaxy's module, so it asserts the finding and its line, and `ontology-landing.test.ts` already holds `decideLanding` to "a build with type findings is held unless the model previews it" for any finding.
+- **`shared-lists-turn` is a flake of its time budget.** It failed in the named run with a timeout after 905 s, and passed alone with nothing changed, in 843 s. In the failed run the model answered the first post with a question and wrote nothing, so the scenario posted its answer and a second turn ran, which the run's bound cut off. Each passing run's one turn took 14 minutes, against the model's own 14-minute backstop, so the scenario has no room for the question it allows. The run that passed built its lists with `'value.'` filters and verified them. A follow-up outside this build: give the scenario room for both turns, or count the first turn's question as its answer.
+- **This phase ran `drive.ts all --fast`, 66 of 66, and then the nine container scenarios it edited by name,** in place of the full registry: every scenario that spells a filter was edited, and the Docker-free ones are in `--fast`.
+
+Retro notes:
+
+- **Phase 1 committed `tombstone.test.ts` with type errors.** The package's `tsc` was last run before the test file was written, and vitest strips types. This phase's type check found them: an override whose parameter was typed `never`, and an op type imported from the wrong entry. Both are fixed here. The package's `tsc` now runs after every test file is written.
+- **Typed keys did most of the sweep.** A script read each `TS2353` the type check reported for `Filter` and respelled the key at that position, 126 in `packages/resources`. A second script walked each object after `filter:` in source text, for the literals no type reaches: scenario code inside template strings, untyped test descriptors and the docs. It respelled 168 more, and twice it reached into an error message that quotes `filter: { typeName, nodeId, filter }`, which was put back by hand.
+- **Four tests asserted the allow-list and now assert the whole record:** `query-once.test.ts`, `act-under-claims-of.test.ts`, `star-resources.test.ts` and `mint-narrower-token-payoff.test.ts`.
+
+Close-out notes:
+
+- ADR-016's Corollary still names `WireRecordedClaims`, which Phase 8 rewrites.
+
+Mutations run, against `packages/resources` unless it says otherwise:
+
+- Resolve a bare key as a value's field → the bare-key rows of `where.test.ts` red.
+- Take any unknown `meta.` name as a column → `meta.foo` compiles.
+- Skip the check of each segment under `recordedClaims` → the quoted path and the empty segment compile.
+- Bind a boolean compared with a claim as text → "what an admin wrote" holds nothing, in SQLite and through real clients.
+- Allow `meta.validTo`, then `meta.deleted` → each one's row reds.
+- Count only a scalar as a held claim → "what a person wrote themselves" holds the agent's write too.
+- Hand a reader a pick of `sub`, `act` and `profileId` → the two whole-record tests red.
+- Leave the writer's note out of the refusal → the refusal test and the real-client test red.
+- Warn on every subscribe, then never → the count of warnings is 2, then 0.
+- Let a `meta.` path match an index by its last name → survived, so the same-named index case was added, and it reds.
+- Widen `Filter`'s keys to `string` → five unused `@ts-expect-error` in `filter-keys.types.ts`, and the gate's bare-key finding goes.
+- In `apps/nebula`: spell `#studioTabsOf`'s query by hand with `chat` → `TS2353` at that line; with the literal cast, four cases of `run-in-tab.test.ts` find no tab.
+
 ## Non-goals
 
 - **A person reading the tree's past,** who granted what and when, and undoing a change by writing an earlier snapshot back (§ *Beyond this task*).

@@ -41,7 +41,7 @@ describe('child2 query subscription e2e (Galaxy, public client.resources.subscri
     const S = crypto.randomUUID();
     const Other = crypto.randomUUID();
 
-    using sub = a.resources.subscribeQuery({ typeName: 'Message', nodeId: ROOT_NODE_ID, filter: { chat: S } });
+    using sub = a.resources.subscribeQuery({ typeName: 'Message', nodeId: ROOT_NODE_ID, filter: { 'value.chat': S } });
     await sub.ready;
     expect(sub.resourceIds).toEqual([]);
 
@@ -86,7 +86,7 @@ describe('child2 query subscription e2e (Galaxy, public client.resources.subscri
     const { client: b } = await devClient(scope);
     const S = crypto.randomUUID();
 
-    using sub = a.resources.subscribeQuery({ typeName: 'Message', nodeId: ROOT_NODE_ID, filter: { chat: S } });
+    using sub = a.resources.subscribeQuery({ typeName: 'Message', nodeId: ROOT_NODE_ID, filter: { 'value.chat': S } });
     await sub.ready;
     const t1 = crypto.randomUUID(), t2 = crypto.randomUUID();
     await b.resources.transaction({
@@ -136,10 +136,10 @@ describe('child2 query subscription e2e (Galaxy, public client.resources.subscri
     await admin.orgTree.setPermission(nodeA, payload.sub, 'read');
     await admin.orgTree.setPermission(nodeB, payload.sub, 'read');
 
-    using atRoot = user.resources.subscribeQuery({ typeName: 'Message', nodeId: ROOT_NODE_ID, filter: { chat: S } });
+    using atRoot = user.resources.subscribeQuery({ typeName: 'Message', nodeId: ROOT_NODE_ID, filter: { 'value.chat': S } });
     await atRoot.ready;
     expect([atRoot.resourceIds, atRoot.deniedNodes]).toEqual([[], [ROOT_NODE_ID]]);
-    using sub = user.resources.subscribeQuery({ typeName: 'Message', nodeId: nodeB, filter: { chat: S } });
+    using sub = user.resources.subscribeQuery({ typeName: 'Message', nodeId: nodeB, filter: { 'value.chat': S } });
     await sub.ready;
     await vi.waitFor(() => expect(sub.resourceIds).toEqual([tB]));
     expect(sub.deniedNodes).toEqual([]);

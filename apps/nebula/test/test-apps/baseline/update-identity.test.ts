@@ -97,8 +97,8 @@ describe('no subscription update carries the identity of the caller whose call c
     await createSubject(new Browser(), star, accessToken, 'probe@example.com');
     const { client: probe, payload: probeP } = await createInvitedClient(NebulaClientTest, new Browser(), star, star, 'probe@example.com');
     await admin.orgTree.setPermission(nodeA, probeP.sub, 'read');
-    const qReadable: QueryDescriptor = { typeName: 'Child', nodeId: nodeA, filter: { parent: readable } };
-    const qPartial: QueryDescriptor = { typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { parent: partial } };
+    const qReadable: QueryDescriptor = { typeName: 'Child', nodeId: nodeA, filter: { 'value.parent': readable } };
+    const qPartial: QueryDescriptor = { typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { 'value.parent': partial } };
 
     // The probe's own subscribes — each initial answer is a kind.
     await probe.resources.subscribe('Parent', readable).snapshot;               // initial resource snapshot
@@ -152,10 +152,10 @@ describe('no subscription update carries the identity of the caller whose call c
     const { client: gProbe, payload: gProbeP } = await createInvitedClient(
       NebulaClientTest, new Browser(), scope, scope, 'probe@example.com', CHAT_MESSAGE_ONTOLOGY_VERSION, resourcePair);
     await gAdmin.orgTree.setPermission(MESSAGES_NODE_ID, gProbeP.sub, 'read');
-    using chat = gProbe.resources.subscribeQuery({ typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { chat: DEFAULT_CHAT_ID } });
+    using chat = gProbe.resources.subscribeQuery({ typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { 'value.chat': DEFAULT_CHAT_ID } });
     await chat.ready;
     // The landing's `ServedBuild` reaches every subscriber, the probe included, as a query update.
-    using served = gProbe.resources.subscribeQuery({ typeName: 'ServedBuild', nodeId: MESSAGES_NODE_ID, filter: { chat: DEFAULT_CHAT_ID } });
+    using served = gProbe.resources.subscribeQuery({ typeName: 'ServedBuild', nodeId: MESSAGES_NODE_ID, filter: { 'value.chat': DEFAULT_CHAT_ID } });
     await served.ready;
     gAdmin.callGalaxyChatScripted(scope, 'build it', [
       { choices: [{ message: { content: '', reasoning_content: '', tool_calls: [

@@ -20,8 +20,9 @@
  */
 
 import { NEBULA_SUB } from '@lumenize/mesh/client';
-import type { WireRecordedClaims } from '@lumenize/resources/client';
-import { ROUNDS_NODE_ID, type MessageSnapshot } from './chat-constants';
+import type { RecordedClaims } from '@lumenize/mesh/client';
+import type { QueryDescriptor } from '@lumenize/resources/client';
+import { MESSAGES_NODE_ID, ROUNDS_NODE_ID, type MessageSnapshot } from './chat-constants';
 
 /** A message participant's kind: `agent` when the agent wrote the message, else `human`. */
 export type ParticipantKind = 'agent' | 'human';
@@ -41,7 +42,7 @@ export interface ParticipantRef {
  * as subject and the agent as `act`, and is that person's. No client can write the agent as a
  * subject: only the Galaxy's own code runs under the agent's claims.
  */
-export function deriveKind(recordedClaims: Pick<WireRecordedClaims, 'sub'>): ParticipantKind {
+export function deriveKind(recordedClaims: Pick<RecordedClaims, 'sub'>): ParticipantKind {
   return recordedClaims.sub === NEBULA_SUB ? 'agent' : 'human';
 }
 
@@ -53,7 +54,7 @@ export function deriveKind(recordedClaims: Pick<WireRecordedClaims, 'sub'>): Par
  * name (resolved via its `profileId`) joined with " for " — *{coach} for {user}* on an
  * impersonated post, no parentheses.
  */
-export function deriveParticipants(recordedClaims: WireRecordedClaims): ParticipantRef[] {
+export function deriveParticipants(recordedClaims: RecordedClaims): ParticipantRef[] {
   const party = (p: { sub: string; profileId?: string }): ParticipantRef => ({
     sub: p.sub,
     kind: p.sub === NEBULA_SUB ? 'agent' : 'human',
@@ -106,8 +107,18 @@ export interface ToolCallMark {
  * `rounds` node and nowhere else. Studio's marks and every other reader of a turn's calls ask it,
  * and it is built only here.
  */
-export function roundsOf(messageId: string): { typeName: 'Round'; nodeId: typeof ROUNDS_NODE_ID; filter: { message: string } } {
-  return { typeName: 'Round', nodeId: ROUNDS_NODE_ID, filter: { message: messageId } };
+export function roundsOf(messageId: string): { typeName: 'Round'; nodeId: typeof ROUNDS_NODE_ID; filter: { 'value.message': string } } {
+  return { typeName: 'Round', nodeId: ROUNDS_NODE_ID, filter: { 'value.message': messageId } };
+}
+
+/**
+ * The query that reads one chat's thread: `Message where chat == id`, under the `messages` node.
+ * A Studio tab subscribes with it, and the Galaxy finds that tab's subscription by the query's
+ * hash, to send it a reply's chunks and a turn's code. Both build the query here, so the query a
+ * tab subscribes with and the one the Galaxy looks it up by cannot differ.
+ */
+export function messagesOf(chatId: string): QueryDescriptor {
+  return { typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { 'value.chat': chatId } };
 }
 
 /** One call of a turn, read from its round: where it sits, what the model asked for, and what
@@ -123,12 +134,12 @@ export interface TurnCall {
   result?: unknown;
   error?: string;
   messageSnapshot?: MessageSnapshot;
-  claims?: WireRecordedClaims;
+  claims?: RecordedClaims;
 }
 
 /** A round as a query answers it. */
 type RoundSnapshot = { value: unknown };
-type StoredCallValue = { raw?: { function?: { name?: string; arguments?: string } }; messageSnapshot?: MessageSnapshot; claims?: WireRecordedClaims; result?: unknown; error?: string };
+type StoredCallValue = { raw?: { function?: { name?: string; arguments?: string } }; messageSnapshot?: MessageSnapshot; claims?: RecordedClaims; result?: unknown; error?: string };
 
 /** Every call of a turn, in order, from its rounds as {@link roundsOf} answers them. */
 export function turnCalls(rounds: ReadonlyArray<RoundSnapshot>): TurnCall[] {
@@ -205,11 +216,11 @@ export function postAnswered(postId: string, ids: readonly string[], message: (i
  * is read only when the message's recorded subject is the agent.
  */
 export function messageByline(
-  recordedClaims: WireRecordedClaims,
-  answered: readonly WireRecordedClaims[],
+  recordedClaims: RecordedClaims,
+  answered: readonly RecordedClaims[],
   nameOf: (party: ParticipantRef) => string,
 ): string {
-  const chain = (claims: WireRecordedClaims): string => deriveParticipants(claims).map(nameOf).join(' for ');
+  const chain = (claims: RecordedClaims): string => deriveParticipants(claims).map(nameOf).join(' for ');
   const own = chain(recordedClaims);
   if (recordedClaims.sub !== NEBULA_SUB) return own;
   // One entry per person, by `sub`: two people who share a display name are both named.

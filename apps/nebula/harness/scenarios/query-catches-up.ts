@@ -85,7 +85,7 @@ export async function run(stack: DevStack): Promise<void> {
       [two]: { op: 'create', typeName: 'Chat', nodeId: MESSAGES_NODE_ID, value: { title: 'keep two' } },
     });
     const all: QueryDescriptor = { typeName: 'Chat', nodeId: MESSAGES_NODE_ID, filter: {} };
-    const kept: QueryDescriptor = { typeName: 'Chat', nodeId: MESSAGES_NODE_ID, filter: { title: { $startsWith: 'keep' } }, allowScan: true };
+    const kept: QueryDescriptor = { typeName: 'Chat', nodeId: MESSAGES_NODE_ID, filter: { 'value.title': { $startsWith: 'keep' } }, allowScan: true };
     const told: boolean[] = [];
     const away = await open(told);
     const steady = await open();

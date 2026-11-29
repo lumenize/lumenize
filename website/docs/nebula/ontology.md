@@ -109,7 +109,7 @@ export interface Deal {
 }
 ```
 
-- **On a field,** `@index` takes no text and indexes that field. `{ owner: personId }` can now be looked up.
+- **On a field,** `@index` takes no text and indexes that field. `{ 'value.owner': personId }` can now be looked up.
 - **On the interface,** `@index stage, amount` indexes several fields together, in that order. It serves a filter on `stage`, or on `stage` and `amount`, and not one on `amount` alone.
 - **Put each JSDoc block on a line of its own,** directly above what it belongs to. `{ /** @index */ owner: Person }` on one line is refused at build, because TypeScript attaches that comment to nothing.
 - **A field inside an inline object** takes `@index` on itself, or a dotted path on the interface: `@index address.city`.
@@ -132,7 +132,7 @@ export interface Deal {
 }
 ```
 
-- **A query compares by that order.** `{ stage: { $gt: 'open' } }` selects `stalled` and `won`, and `{ stage: { $lt: 'open' } }` selects `lead` and `qualified`. An index on the field serves it.
+- **A query compares by that order.** `{ 'value.stage': { $gt: 'open' } }` selects `stalled` and `won`, and `{ 'value.stage': { $lt: 'open' } }` selects `lead` and `qualified`. An index on the field serves it.
 - **Never remove a value that a resource has held.** History keeps every value ever written, and a removed value fails validation when an old resource is next saved. Add new values where they belong in the order.
 - **Mark a value nobody should pick any more with `@deprecatedValues`.** It stays valid to store and to query, and keeps its place in the order.
 - **A dropdown offers the values that are not deprecated, plus the one the resource holds now.** A Deal still at `stalled` shows `stalled` selected, and a Deal at `open` is not offered it.

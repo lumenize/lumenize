@@ -18,7 +18,7 @@ export type { OntologyVersionConfig, OntologyVersionRow } from './ontology-versi
 
 // Snapshots — the temporal storage engine
 export { Snapshots, END_OF_TIME } from './snapshots';
-export type { SnapshotMeta, Snapshot, WireRecordedClaims, TransactionResult, TransactionError } from './snapshots';
+export type { SnapshotMeta, Snapshot, TransactionResult, TransactionError } from './snapshots';
 // The server-internal wire op shape (`ifValidFromMatches` required on put/move/delete, no typeName
 // on those — the server reads it from the current snapshot). Distinct from the public client
 // `OperationDescriptor` (typeName on every op, `ifValidFromMatches` auto-derived). Exposed for harnesses and tests
@@ -80,3 +80,6 @@ export type {
   ResourceStoreEntry,
   QuerySubscription,
 } from './nebula-client';
+
+// A query's filter, whose keys are the paths a reader holds: `value.<field>` and `meta.<field>`.
+export type { Filter } from './query/where';

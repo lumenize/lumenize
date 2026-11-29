@@ -44,9 +44,9 @@ async function boardBy(client: NebulaClient): Promise<string> {
 const hostOf = (universe: string) => env.STAR.getByName(universe) as unknown as DurableObjectStub<ResourcesHostDO>;
 
 describe('Resources.actUnderClaimsOf', { timeout: 60000 }, () => {
-  // MUTATIONS: build the claims from the wire projection, and `access` and `aud` are missing;
-  // build from the call the probe runs in, and there is none, so the block reads no claims.
-  it('runs the block under the writer\'s full record, which no Client\'s read shows', async () => {
+  // MUTATION: build the claims from the call the probe runs in, and there is none, so the block
+  // reads no claims.
+  it('runs the block under the writer\'s full record, the record a Client\'s read of the snapshot shows', async () => {
     const universe = uniqueScope('a');
     const admin = await loginAt(universe);
     using client = await pageClient(admin);
@@ -63,11 +63,12 @@ describe('Resources.actUnderClaimsOf', { timeout: 60000 }, () => {
       act: { sub: PRINCIPAL, profileId: PRINCIPAL },
     });
 
-    // What a Client reads of the same snapshot: who wrote it, and nothing of their authority.
+    // A Client's read of the same snapshot carries the same record, whole.
     const read = await client.lmz.callAsync('STAR', universe, (client.ctn() as any).resources.read(ONTOLOGY_VERSION, boardId)) as
       { meta: { validFrom: string; recordedClaims: Record<string, unknown> } };
     expect(read.meta.validFrom).toBe(validFrom);
-    expect(Object.keys(read.meta.recordedClaims).sort()).toEqual(['profileId', 'sub']);
+    expect(read.meta.recordedClaims).toMatchObject({ sub: admin.sub, aud: universe, access: { authScope: universe, scopeAdmin: true } });
+    expect(read.meta.recordedClaims.act).toBeUndefined();
   });
 
   // MUTATION: skip the comparison with the current `validFrom`, and the block runs under the

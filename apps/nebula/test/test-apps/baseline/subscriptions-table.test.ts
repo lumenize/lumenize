@@ -118,7 +118,7 @@ describe('each kind hears only its own updates', () => {
     const star = uniqueStar();
     const admin = await starAdmin(star);
     const P = uuid();
-    const query: QueryDescriptor = { typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { parent: P } };
+    const query: QueryDescriptor = { typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { 'value.parent': P } };
     const topic = canonicalQueryHash(query); // the resource shares the query's topic, so a missing kind filter shows
     await commit(admin, star, {
       [P]: { op: 'create', typeName: 'Parent', nodeId: ROOT_NODE_ID, value: { name: 'p' } },
@@ -182,7 +182,7 @@ describe('each kind hears only its own updates', () => {
 async function holdEveryKind() {
   const star = uniqueStar();
   const admin = await starAdmin(star);
-  const query: QueryDescriptor = { typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { parent: uuid() } };
+  const query: QueryDescriptor = { typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { 'value.parent': uuid() } };
   const topic = canonicalQueryHash(query);
   await commit(admin, star, { [topic]: { op: 'create', typeName: 'Parent', nodeId: ROOT_NODE_ID, value: { name: 'h' } } });
 

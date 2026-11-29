@@ -90,7 +90,7 @@ describe('child2 query subscriptions (Phase 3)', () => {
 
     // A second admin (no-denial) subscribes the query.
     const { client: b } = await adminClientAt(NebulaClientTest, new Browser(), star, star, 'admin@example.com');
-    const query = { typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { parent: P } };
+    const query = { typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { 'value.parent': P } };
     b.callStarSubscribeQuery(star, query);
     await awaitQueryPush(b);
 
@@ -120,8 +120,8 @@ describe('child2 query subscriptions (Phase 3)', () => {
 
     // Two forms that mean the same: the filter's keys in another order, and the scan
     // explicitly not allowed.
-    const formA = { typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { parent: P, label: 'c1' } };
-    const formB = { filter: { label: 'c1', parent: P }, nodeId: ROOT_NODE_ID, typeName: 'Child', allowScan: false };
+    const formA = { typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { 'value.parent': P, 'value.label': 'c1' } };
+    const formB = { filter: { 'value.label': 'c1', 'value.parent': P }, nodeId: ROOT_NODE_ID, typeName: 'Child', allowScan: false };
     expect(canonicalQueryHash(formA)).toBe(canonicalQueryHash(formB));
 
     a.callStarSubscribeQuery(star, formA);
@@ -143,11 +143,11 @@ describe('child2 query subscriptions (Phase 3)', () => {
     const { client: a } = await admin(star);
 
     // A field the type does not declare.
-    a.callStarSubscribeQuery(star, { typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { nope: 'P' } });
+    a.callStarSubscribeQuery(star, { typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { 'value.nope': 'P' } });
     await vi.waitFor(() => expect(a.lastQueryError?.message).toBe('Child has no field "nope"'));
 
     // `label` has no index, so a filter on it alone would read every Child.
-    a.callStarSubscribeQuery(star, { typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { label: 'x' } });
+    a.callStarSubscribeQuery(star, { typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { 'value.label': 'x' } });
     await vi.waitFor(() => expect(a.lastQueryError?.message).toContain('This filter would read every current Child'));
 
     // Nothing registered (fail closed).
@@ -193,7 +193,7 @@ describe('child2 query subscriptions (Phase 3)', () => {
       [ROOT_NODE_ID, { resourceIds: [], deniedNodes: [ROOT_NODE_ID] }],
       [privNode, { resourceIds: [], deniedNodes: [privNode] }],
     ] as const) {
-      user.callStarSubscribeQuery(star, { typeName: 'Child', nodeId, filter: { parent: P } });
+      user.callStarSubscribeQuery(star, { typeName: 'Child', nodeId, filter: { 'value.parent': P } });
       await awaitQueryPush(user);
       expect(user.lastQueryUpdate?.result).toEqual(expected);
     }
@@ -219,7 +219,7 @@ describe('child2 query subscriptions (Phase 3)', () => {
     const { client: user } =
       await createInvitedClient(NebulaClientTest, new Browser(), star, star, 'nope@example.com');
 
-    user.callStarSubscribeQuery(star, { typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { parent: P } });
+    user.callStarSubscribeQuery(star, { typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { 'value.parent': P } });
     await awaitQueryPush(user);
     // Registration succeeded (no error), the push is deniedNodes-only (allow + empty readable).
     expect(user.lastQueryError).toBeUndefined();
@@ -245,7 +245,7 @@ describe('child2 query subscriptions (Phase 3)', () => {
 
     // A second client with ONLY a query sub (no single-resource sub).
     const { client: b } = await adminClientAt(NebulaClientTest, new Browser(), star, star, 'admin@example.com');
-    b.callStarSubscribeQuery(star, { typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { parent: P } });
+    b.callStarSubscribeQuery(star, { typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { 'value.parent': P } });
     await awaitQueryPush(b);
     b.resetResults(); // clear lastErrorObject before the install
 

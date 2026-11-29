@@ -126,7 +126,7 @@ describe('toolCallMarks and turnCalls, read from a turn\'s rounds', () => {
       [1, 1, 'mark_complete', '{ not json', 'malformed tool arguments'],
       [2, 0, 'write_file', { path: 'a.vue', content: 'x' }, undefined],
     ]);
-    expect(roundsOf('m1')).toEqual({ typeName: 'Round', nodeId: ROUNDS_NODE_ID, filter: { message: 'm1' } });
+    expect(roundsOf('m1')).toEqual({ typeName: 'Round', nodeId: ROUNDS_NODE_ID, filter: { 'value.message': 'm1' } });
   });
 });
 

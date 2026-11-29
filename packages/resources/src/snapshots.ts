@@ -47,28 +47,18 @@ export const OLDEST_MOMENT_KEY = 'resources:oldestMoment';
 
 // ─── Types ─────────────────────────────────────────────────────────
 
-/**
- * The CLIENT-BOUND attribution projection of the stored ADR-016 record — an ALLOW-LIST (pick, never
- * subtract): identity (`sub` + the complete `act` chain, actor `profileId`s included — display-only,
- * public per ADR-012/013) plus the subject's `profileId`, and nothing else. The column stores the full
- * `RecordedClaims` including the asserted `access`; `access` never rides a snapshot off the DO —
- * a reader has no claim to the writer's asserted authority. Allow-list so a field later added to the record stays withheld without
- * anyone deciding (the same shape as ADR-012's private-by-default).
- */
-export interface WireRecordedClaims {
-  /** The token's SUBJECT. ⚠️ Under impersonation this is the person acted UPON; the actor is `act.sub`. */
-  sub: string;
-  act?: AuthClaims['act'];
-  profileId: string;
-}
-
 export interface SnapshotMeta {
   nodeId: string;
   typeName: string;
   ontologyVersion: string;
   validFrom: string;
   validTo: string;
-  recordedClaims: WireRecordedClaims;
+  /**
+   * The claims the snapshot was written under, as stored: `sub`, the `act` chain, `profileId`,
+   * `access` and `aud`. ⚠️ Under impersonation `sub` is the person acted upon, and the actor is
+   * `act.sub`. It holds no token and no expiry, so nothing in it lets a reader act.
+   */
+  recordedClaims: RecordedClaims;
   deleted: boolean;
 }
 
@@ -126,23 +116,13 @@ export interface TransactionOpts {
   fields?: FieldsMap;
 }
 
-/** Allow-list pick for the wire — see {@link WireRecordedClaims}. */
-function toWireRecordedClaims(rec: RecordedClaims): WireRecordedClaims {
-  return {
-    sub: rec.sub,
-    ...(rec.act && { act: rec.act }),
-    profileId: rec.profileId,
-  };
-}
-
 /** The columns a snapshot is built from, in a row read from `Snapshots`. */
 export const SNAPSHOT_COLUMNS = 'resourceId, nodeId, typeName, ontologyVersion, validFrom, validTo, recordedClaims, deleted, value';
 
 /**
- * A stored row of {@link SNAPSHOT_COLUMNS} as the snapshot every reader receives. The ONE wire choke
- * point: every outbound Snapshot — `read()`, a conflict's `currentSnapshot`, the post-write fanout
- * capture, a query's page — is built here, so the allow-list projection here is what keeps the
- * stored `access` inside the column.
+ * A stored row of {@link SNAPSHOT_COLUMNS} as the snapshot every reader receives: `read()`, a
+ * conflict's `currentSnapshot`, the post-write fanout capture, a query's page. Every reader
+ * receives the recorded claims whole, as the column stores them.
  */
 export function snapshotOfRow(row: Record<string, SqlStorageValue>): Snapshot {
   return { value: parse(row.value as string), meta: metaOfRow(row) };
@@ -156,12 +136,12 @@ export function metaOfRow(row: Record<string, SqlStorageValue>): Snapshot['meta'
     ontologyVersion: row.ontologyVersion as string,
     validFrom: row.validFrom as string,
     validTo: row.validTo as string,
-    recordedClaims: toWireRecordedClaims(JSON.parse(row.recordedClaims as string) as RecordedClaims),
+    recordedClaims: JSON.parse(row.recordedClaims as string) as RecordedClaims,
     deleted: Boolean(row.deleted),
   };
 }
 
-/** Structural walk shape for {@link identityKey} — both the stored record and the wire projection fit. */
+/** Structural walk shape for {@link identityKey}. */
 type ActChainLike = { sub: string; act?: ActChainLike };
 
 /**
@@ -377,7 +357,7 @@ export class Snapshots {
     }
 
     // The FULL record goes into the column (ADR-016: `sub` + complete `act` chain + `profileId` +
-    // asserted `access`); the wire copies are projected at #getCurrentSnapshot.
+    // asserted `access` and `aud`), and every reader receives it as stored.
     const recordedClaimsJson = JSON.stringify(recordedClaims);
 
     // Every committed op is a snapshot: close the current one, then open one at this moment. No
@@ -480,9 +460,9 @@ export class Snapshots {
   // ─── Public API ───────────────────────────────────────────────────
 
   /**
-   * The full record of a resource's current snapshot, `access` and `aud` included, with the moment
-   * it was written at. No permission check, and never handed to a Client as a snapshot: every
-   * read a Client can reach goes through {@link read}'s allow-list instead. Its one caller is
+   * The record of a resource's latest snapshot, with the moment it was written at and whether it
+   * is a tombstone. No permission check, so nothing hands its answer to a Client: a Client reads
+   * the same record through {@link read}, which checks. Its one caller is
    * `Resources.actUnderClaimsOf`, which runs a block under the record, so the claims then ride
    * that block's calls as any caller's do.
    */

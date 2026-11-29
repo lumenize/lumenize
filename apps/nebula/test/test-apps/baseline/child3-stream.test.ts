@@ -33,7 +33,7 @@ import { NebulaClientTest } from './index';
 
 const uniqueChatScope = () => `c3st-${crypto.randomUUID().slice(0, 8)}.app`;
 const chatQuery = {
-  typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { chat: DEFAULT_CHAT_ID },
+  typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { 'value.chat': DEFAULT_CHAT_ID },
 };
 
   // ⚠️ `universeAdminClient`, not `adminClientAt`: chat lives at the GALAXY tier ({u}.{g})

@@ -12,7 +12,8 @@ import { Browser } from '@lumenize/testing';
 import { setDebugSink, clearDebugSink } from '@lumenize/debug';
 import { NebulaClient, ROOT_NODE_ID, END_OF_TIME } from '@lumenize/resources/client';
 import { canonicalQueryHash } from '@lumenize/resources';
-import type { QueryDescriptor, Snapshot, CatchUpPage, TransactionResult, OperationDescriptor } from '@lumenize/resources';
+import type { QueryDescriptor, Snapshot, CatchUpPage, TransactionResult } from '@lumenize/resources';
+import type { OperationDescriptor } from '../src/snapshots';
 import { PLATFORM } from '../../mesh/test/auth/test-helpers';
 import { loginAt, uniqueScope, type Login } from '../../mesh/test/support/login';
 import { ONTOLOGY_VERSION, TYPES } from './test-worker';
@@ -21,7 +22,7 @@ import type { ResourcesHostDO } from './test-worker';
 /** A page's client that keeps every resource update it is sent, in order. */
 class RecordingClient extends NebulaClient {
   readonly updates: Array<{ resourceId: string; result: unknown }> = [];
-  override applyResourceUpdate(resourceType: string, resourceId: string, result: never): void {
+  override applyResourceUpdate(resourceType: string, resourceId: string, result: Parameters<NebulaClient['applyResourceUpdate']>[2]): void {
     this.updates.push({ resourceId, result });
     super.applyResourceUpdate(resourceType, resourceId, result);
   }
@@ -125,7 +126,7 @@ describe('a delete writes a tombstone that covers no time', { timeout: 120000 },
     await remove(client, gone);
 
     expect(sorted((await client.resources.query({ typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: {} })).snapshots.map((s) => s.resourceId))).toEqual([kept]);
-    expect(sorted((await client.resources.query({ typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { stage: 'open' } })).snapshots.map((s) => s.resourceId))).toEqual([kept]);
+    expect(sorted((await client.resources.query({ typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { 'value.stage': 'open' } })).snapshots.map((s) => s.resourceId))).toEqual([kept]);
 
     const { indexSql, plan, held } = await inHost(universe, (ctx) => ({
       indexSql: ctx.storage.sql.exec(`SELECT sql FROM sqlite_master WHERE name = 'idx_Snapshots_q_Deal:stage,amount'`).one().sql as string,
@@ -259,7 +260,7 @@ describe('a delete writes a tombstone that covers no time', { timeout: 120000 },
     using client = await pageClient(await loginAt(universe));
     const kept = await deal(client, { title: 'Kept', stage: 'open' });
     const gone = await deal(client, { title: 'Gone', stage: 'open' });
-    const query: QueryDescriptor = { typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { stage: 'open' } };
+    const query: QueryDescriptor = { typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { 'value.stage': 'open' } };
     using open = client.resources.subscribeQuery(query);
     await open.ready;
     expect(sorted(open.resourceIds)).toEqual(sorted([kept, gone]));

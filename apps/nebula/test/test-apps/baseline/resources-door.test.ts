@@ -43,7 +43,7 @@ import { NebulaClientTest, StudioClientTest } from './index';
 const uuid = () => crypto.randomUUID();
 const TYPES = 'interface TestResource { title: string }\ninterface Parent { name: string }\ninterface Child {\n/** @index */\nparent: Parent; label: string }';
 const GALAXY_PAIR = (_scope: string) => ({ resourceHostBinding: 'GALAXY' });
-const CHAT_QUERY: QueryDescriptor = { typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { chat: DEFAULT_CHAT_ID } };
+const CHAT_QUERY: QueryDescriptor = { typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { 'value.chat': DEFAULT_CHAT_ID } };
 
 type SinkEntry = { namespace: string; level: string; message: string; data?: Record<string, unknown> };
 let sink: SinkEntry[] = [];
@@ -82,7 +82,7 @@ async function starHost(): Promise<Host> {
     binding: 'STAR', scope, version: 'v1', client, resourceType: 'TestResource',
     createOp: () => ({ op: 'create', typeName: 'TestResource', nodeId: ROOT_NODE_ID, value: { title: 'made' } }),
     putOp: (_rid, version) => ({ op: 'put', ifValidFromMatches: version, value: { title: `edit-${uuid().slice(0, 4)}` } }),
-    query: { typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { parent: uuid() } },
+    query: { typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { 'value.parent': uuid() } },
   };
 }
 

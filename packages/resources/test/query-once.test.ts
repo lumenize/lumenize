@@ -47,7 +47,7 @@ async function deal(client: NebulaClient, nodeId: string, title: string): Promis
   return id;
 }
 
-const OPEN: QueryDescriptor = { typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { stage: 'open' } };
+const OPEN: QueryDescriptor = { typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { 'value.stage': 'open' } };
 
 /**
  * A universe whose admin has made two nodes under the root, `a` and `b`, with `perNode` open Deals
@@ -154,14 +154,17 @@ describe('a query read once', { timeout: 60000 }, () => {
     admin[Symbol.dispose]();
   });
 
-  // MUTATION: build `meta` from the raw `recordedClaims` column, and `access` and `aud` arrive.
-  it('records who wrote each snapshot as `read` does, with no `access` and no `aud`', async () => {
+  // MUTATION: hand a reader a pick of `sub`, `act` and `profileId` in `metaOfRow` → `access` and
+  // `aud` are absent.
+  it('records who wrote each snapshot as `read` does, whole: the writer\'s `access` and `aud` among it', async () => {
     const { admin, atA } = await twoNodes();
     const { snapshots } = await admin.resources.query(OPEN);
     const queried = snapshots.find((s) => s.resourceId === atA[0])!;
     const read = await admin.resources.read('Deal', atA[0]);
     expect(queried.meta.recordedClaims).toEqual(read!.meta.recordedClaims);
-    expect(Object.keys(queried.meta.recordedClaims).sort()).toEqual(['profileId', 'sub']);
+    expect(Object.keys(queried.meta.recordedClaims).sort()).toEqual(['access', 'aud', 'profileId', 'sub']);
+    expect(queried.meta.recordedClaims.access).toEqual(admin.claims.access);
+    expect(queried.meta.recordedClaims.aud).toBe(admin.claims.aud);
     expect(queried.meta).toEqual(read!.meta);
     admin[Symbol.dispose]();
   });
@@ -220,8 +223,8 @@ describe('a query read once', { timeout: 60000 }, () => {
   });
 
   it.each([
-    ['a filter the engine refuses', { typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { nope: 1 } }, 'Deal has no field "nope"'],
-    ['a filter no index can look up', { typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { owner: 'p1' } }, 'This filter would read every current Deal'],
+    ['a filter the engine refuses', { typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { 'value.nope': 1 } }, 'Deal has no field "nope"'],
+    ['a filter no index can look up', { typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { 'value.owner': 'p1' } }, 'This filter would read every current Deal'],
     ['a descriptor that is not an object', 'Deal', 'A query names a type, a node and a filter: { typeName, nodeId, filter }'],
   ])('refuses %s, by the message a subscription is refused with', async (_what, query, expected) => {
     const universe = uniqueScope('q');
@@ -274,7 +277,7 @@ describe('a query read in pages', { timeout: 120000 }, () => {
         [id]: { op: 'create', typeName: 'Note', nodeId: ROOT_NODE_ID, value: { title: big(SEVEN_TENTHS, id), board: onBoard } },
       });
     }
-    const notes: QueryDescriptor = { typeName: 'Note', nodeId: ROOT_NODE_ID, filter: { board } };
+    const notes: QueryDescriptor = { typeName: 'Note', nodeId: ROOT_NODE_ID, filter: { 'value.board': board } };
 
     const first = await pageOf(client, universe, notes);
     expect(first.snapshots.map((s) => s.resourceId)).toEqual([n0, n1]);
@@ -316,7 +319,7 @@ describe('a query read in pages', { timeout: 120000 }, () => {
         await tx(client, universe, { [id]: { op: 'create', typeName: 'Note', nodeId: ROOT_NODE_ID, value: { title: big(SEVEN_TENTHS, id), board } } });
       }
       entries.length = 0;
-      const result = await client.resources.query({ typeName: 'Note', nodeId: ROOT_NODE_ID, filter: { board } });
+      const result = await client.resources.query({ typeName: 'Note', nodeId: ROOT_NODE_ID, filter: { 'value.board': board } });
       expect(result.snapshots.map((s) => s.resourceId)).toEqual(ids);
       const checks = entries.filter((e) => e.message === 'read checked' && e.data?.sub === login.sub);
       expect(checks).toHaveLength(2);
@@ -358,7 +361,7 @@ describe('a query read in pages', { timeout: 120000 }, () => {
         [id]: { op: 'create', typeName: 'Deal', nodeId: ROOT_NODE_ID, value: { title: big(SEVEN_TENTHS, id), stage } },
       });
     }
-    const range: QueryDescriptor = { typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { stage: { $gte: 'lead' } } };
+    const range: QueryDescriptor = { typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { 'value.stage': { $gte: 'lead' } } };
     const first = await pageOf(client, universe, range);
     expect(first.snapshots.map((s) => s.resourceId)).toEqual([la, lb]);
 
@@ -392,7 +395,7 @@ describe('a query read in pages', { timeout: 120000 }, () => {
     for (const id of ids) {
       at[id] = await tx(client, universe, { [id]: { op: 'create', typeName: 'Deal', nodeId: ROOT_NODE_ID, value: { title: big(SEVEN_TENTHS, id), stage: 'lead' } } });
     }
-    const range: QueryDescriptor = { typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { stage: { $gte: 'lead' } } };
+    const range: QueryDescriptor = { typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { 'value.stage': { $gte: 'lead' } } };
     const first = await pageOf(client, universe, range);
     expect(first.snapshots.map((s) => s.resourceId)).toEqual(ids.slice(0, 2));
     await tx(client, universe, Object.fromEntries(ids.slice(2).map((id) =>

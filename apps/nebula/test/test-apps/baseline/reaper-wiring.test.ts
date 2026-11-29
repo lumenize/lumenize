@@ -93,7 +93,7 @@ async function starWithParent() {
   expect(admin.lastError).toBeUndefined();
   const parent = uuid();
   await commit(admin, star, { [parent]: { op: 'create', typeName: 'Parent', nodeId: ROOT_NODE_ID, value: { name: 'p' } } });
-  const query: QueryDescriptor = { typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { parent: parent } };
+  const query: QueryDescriptor = { typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { 'value.parent': parent } };
   return { star, admin, accessToken, parent, query };
 }
 
@@ -133,7 +133,7 @@ describe('a send that finds a tab gone removes every row of its address', () => 
     // denied resource subscription still holds a row, which the reap must take with the rest.
     const team = uuid();
     await admin.orgTree.createNode(team, ROOT_NODE_ID, 'team', 'Team');
-    const query: QueryDescriptor = { typeName: 'Child', nodeId: team, filter: { parent } };
+    const query: QueryDescriptor = { typeName: 'Child', nodeId: team, filter: { 'value.parent': parent } };
     await createSubject(new Browser(), star, accessToken, 'member@example.com');
     const { client: doomed, payload } = await createInvitedClient(NebulaClientTest, new Browser(), star, star, 'member@example.com');
     await admin.orgTree.setPermission(team, payload.sub, 'read');
@@ -284,7 +284,7 @@ describe('a re-subscribe that lands before its reaper keeps its row', () => {
     setDebugSink((e) => entries.push(e));
     const { star, parent } = await starWithParent();
     const tab = await adminTab(star);
-    const query: QueryDescriptor = { typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { parent } };
+    const query: QueryDescriptor = { typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { 'value.parent': parent } };
     using list = tab.resources.subscribeQuery(query); await list.ready;
     const id = addressOfClient(tab);
     // A send to the tab failed, and its reaper took the row.

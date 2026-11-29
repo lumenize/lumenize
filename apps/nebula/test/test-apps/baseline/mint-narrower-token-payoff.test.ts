@@ -95,7 +95,7 @@ describe('the impersonation mint — the DAG verdict', () => {
   // **Principal, pinned:** the subject is granted an explicit `write` tier on the node FIRST. Without
   // it a narrower token for a non-admin subject holds no DAG grant in a fresh Star and the write is
   // denied for an unrelated reason (the very denial the test above asserts).
-  it('persists recordedClaims = the FULL claims record, and the wire copy carries the act chain', async () => {
+  it('persists recordedClaims = the FULL claims record, and a reader receives it whole', async () => {
     const universe = `mnt-${crypto.randomUUID().slice(0, 8)}`;
     const star = `${universe}.app.tenant`;
     const browser = new Browser();
@@ -149,14 +149,14 @@ describe('the impersonation mint — the DAG verdict', () => {
       aud: star, // the page the write came from (ADR-016)
     });
 
-    // The WIRE copy carries the chain for display — actor `sub` + actor `profileId` ride; the
-    // asserted `access` does not. Direct coverage of act-chain INCLUSION on the wire (not only via
-    // the coalesce compare). Mutation: drop `act` from `toWireRecordedClaims` → this reds.
+    // A reader receives the record whole, as the column stores it: the chain, and the `access`
+    // and `aud` of the writer's token. Mutation: hand a reader a pick of `sub`, `act` and
+    // `profileId` in `metaOfRow` → `access` and `aud` are absent, and this reds.
     const wire = await impersonating.lmz.callAsync('STAR', star,
       impersonating.ctn<Star>().resources.read(VERSION, rid)) as Snapshot;
-    expect(wire.meta.recordedClaims.act).toEqual({ sub: adminPayload.sub, profileId: adminPayload.profileId });
-    expect('access' in wire.meta.recordedClaims).toBe(false);
-    expect('aud' in wire.meta.recordedClaims).toBe(false);
+    expect(wire.meta.recordedClaims).toEqual(JSON.parse(after1[0].recordedClaims));
+    expect(wire.meta.recordedClaims.access).toEqual({ authScope: star });
+    expect(wire.meta.recordedClaims.aud).toBe(star);
 
     // ── The chain is part of who wrote it ──
     // A put made under impersonation, resent from the member's own session, is another writer's

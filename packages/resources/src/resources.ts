@@ -1104,7 +1104,7 @@ export class Resources {
 
   /** The CURRENT `_InviteStatus` row for (email, node), or null — the convergence lookup. */
   #findInviteStatus(nodeId: string, email: string): (Snapshot & { resourceId: string }) | null {
-    for (const { resourceId } of this.findCurrent({ typeName: '_InviteStatus', nodeId, filter: { node: nodeId } })) {
+    for (const { resourceId } of this.findCurrent({ typeName: '_InviteStatus', nodeId, filter: { 'value.node': nodeId } })) {
       const snapshot = this.doRead(resourceId);
       if (snapshot && (snapshot.value as { email?: string }).email === email) {
         return { ...snapshot, resourceId };

@@ -163,7 +163,7 @@ describe('a subscriber who cannot read a resource is told, not refused — the c
     const { admin, member, pub, priv, open, closed } = await starWithMember();
     const clientAddress = addressOfClient(member.client);
     // A query at the node the member reads, so it is not denied.
-    const query: QueryDescriptor = { typeName: 'Child', nodeId: pub, filter: { parent: uuid() } };
+    const query: QueryDescriptor = { typeName: 'Child', nodeId: pub, filter: { 'value.parent': uuid() } };
 
     using readable = member.client.resources.subscribe('TestResource', open);
     await readable.snapshot;

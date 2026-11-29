@@ -224,7 +224,7 @@ export async function run(stack: DevStack): Promise<void> {
     assert.notEqual(pToken.sub, oToken.sub);
     const watcher: Driver<StudioClient> = await connectDriver(stack, { scope: galaxy, session: pToken, Client: StudioClient });
     disposers.push(() => watcher.dispose());
-    const thread = watcher.client.resources.subscribeQuery({ typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { chat: DEFAULT_CHAT_ID } });
+    const thread = watcher.client.resources.subscribeQuery({ typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { 'value.chat': DEFAULT_CHAT_ID } });
     disposers.push(() => thread[Symbol.dispose]());
     await thread.ready;
     const messages = async (): Promise<Array<{ id: string; snap: Snapshot }>> => {
@@ -324,7 +324,7 @@ export async function run(stack: DevStack): Promise<void> {
     record('turn 2', made);
     assert.ok(runsOf(made).every((tc) => tc.claims?.sub === oToken.sub), "every run_in_tab call must run under O's claims");
     const found = await askTab(o.page, 'me', `
-      const q = client.resources.subscribeQuery({ typeName: 'Deal', nodeId: ${JSON.stringify(ROOT_NODE_ID)}, filter: { stage: 'lead' } });
+      const q = client.resources.subscribeQuery({ typeName: 'Deal', nodeId: ${JSON.stringify(ROOT_NODE_ID)}, filter: { 'value.stage': 'lead' } });
       await q.ready;
       const out = [];
       for (const id of q.resourceIds) {

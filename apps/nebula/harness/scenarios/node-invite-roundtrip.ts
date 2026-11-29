@@ -157,7 +157,7 @@ export async function run(stack: DevStack): Promise<void> {
 
     // ── LIMB 5: the _InviteStatus row reached `sent` (the public query + read path) ─────────────
     const sub = invitee.resources.subscribeQuery({
-      typeName: '_InviteStatus', nodeId: ROOT_NODE_ID, filter: { node: ROOT_NODE_ID },
+      typeName: '_InviteStatus', nodeId: ROOT_NODE_ID, filter: { 'value.node': ROOT_NODE_ID },
     });
     await sub.ready;
     assert.ok(sub.resourceIds.length >= 1, 'no _InviteStatus row visible at the node');

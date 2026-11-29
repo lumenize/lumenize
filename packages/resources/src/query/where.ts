@@ -1,7 +1,7 @@
 /**
  * Compile a MongoDB-style filter to a SQLite WHERE clause over a type's stored resources.
  *
- * `{ stage: 'open', amount: { $gt: 1000 } }` on `Deal` becomes
+ * `{ 'value.stage': 'open', 'value.amount': { $gt: 1000 } }` on `Deal` becomes
  * `(json_extract(value, '$.stage') = ? AND (json_extract(value, '$.amount') > ? AND …))` with the
  * values bound, never interpolated. The operator set and the filter's shape follow Larry
  * Maccherone's sql-from-mongo (https://github.com/lmaccherone/sql-from-mongo), which targeted
@@ -11,7 +11,7 @@
  * What a clause means, where SQL and a document store differ:
  *
  * - **A field "holds a value" when it is present with a value of its declared type.** Absent,
- *   `null` and `undefined` all count as no value. `{ f: null }` and `{ f: { $exists: false } }`
+ *   `null` and `undefined` all count as no value. `{ 'value.f': null }` and `{ 'value.f': { $exists: false } }`
  *   both select those, and `$exists: true` the rest.
  * - **`$ne`, `$nin`, `$not` and `$nor` also match a resource whose field holds no value,** as they
  *   do in MongoDB. In plain SQL a comparison with NULL is unknown and drops the row.
@@ -36,12 +36,23 @@
  * type, and a write costs a thousand times a read. The answer's `scans` says which queries did.
  */
 import { QueryError } from './errors';
-import { currentRowsSql, resolveField } from './fields';
+import { currentRowsSql, resolveFilterPath } from './fields';
+import { writerNote, writerPathIn } from './writer-note';
 import type { FieldsMap, ResolvedField, ScalarKind } from './fields';
 import type { IndexSpec } from './indexes';
 
-/** A filter: field paths and `$and` / `$or` / `$nor` / `$not`, each mapped to a condition. */
-export type Filter = { [pathOrOperator: string]: unknown };
+/** The columns of a snapshot's meta a filter may name. `validTo` and `deleted` are not among them. */
+type MetaColumn = 'validFrom' | 'nodeId' | 'ontologyVersion' | 'typeName';
+
+/**
+ * A filter: paths into the snapshot a reader holds, each mapped to a condition, and `$and`, `$or`,
+ * `$nor` and `$not`. A field of the value is `'value.stage'`, a column of the meta is
+ * `'meta.validFrom'`, and a path into the recorded claims is `'meta.recordedClaims.sub'`. The keys
+ * are typed, so a bare `stage` or a `'meta.deleted'` in an object literal fails the type check.
+ */
+export type Filter = {
+  [path in `value.${string}` | `meta.${MetaColumn}` | `meta.recordedClaims.${string}`]?: unknown;
+} & { $and?: Filter[]; $or?: Filter[]; $nor?: Filter[]; $not?: Filter };
 
 /** A bound value. SQLite has no boolean, so a boolean is bound as 1 or 0. */
 export type SqlParam = string | number;
@@ -62,7 +73,7 @@ export interface CompiledQuery {
    *  the filter looks up. Absent when the query scans. */
   index?: IndexSpec;
   /** The fields the filter holds to one value by equality, so every result has the same value
-   *  there: `stage` in `{ stage: 'open' }`. A read's order can leave them out. */
+   *  there, each as an index names it: `stage` in `{ 'value.stage': 'open' }`. A read's order can leave them out. */
   fixed: string[];
 }
 
@@ -123,14 +134,14 @@ class Compilation {
   }
 
   field(path: string, condition: unknown): string {
-    const field = resolveField(this.fields, this.typeName, path);
+    const field = resolveFilterPath(this.fields, this.typeName, path);
     if (condition === null) return `(${field.holdsValueSql} IS NOT TRUE)`;
     if (!isPlainObject(condition)) return this.operator(field, '$eq', condition);
     const keys = Object.keys(condition);
     const operators = keys.filter((key) => key.startsWith('$'));
     if (keys.length === 0 || operators.length !== keys.length) {
       throw new QueryError(
-        `${this.typeName}.${path} is compared with ${show(condition)}. Compare a field with a value or with ` +
+        `${this.named(field)} is compared with ${show(condition)}. Compare a field with a value or with ` +
         `operators such as { $gt: 5 }, and reach a field inside it by a dotted path, "${path}.name"`, path);
     }
     const parts = keys.map((key) => this.operator(field, key, condition[key]));
@@ -138,7 +149,7 @@ class Compilation {
   }
 
   operator(field: ResolvedField, operator: string, operand: unknown): string {
-    const named = `${this.typeName}.${field.path}`;
+    const named = `${this.named(field)}`;
     if (operator === '$exists') {
       if (typeof operand !== 'boolean') throw new QueryError(`$exists takes true or false, and ${named} got ${show(operand)}`, field.path);
       return operand ? field.holdsValueSql : `(${field.holdsValueSql} IS NOT TRUE)`;
@@ -155,7 +166,8 @@ class Compilation {
     if (!FIELD_OPERATORS.includes(operator)) {
       throw new QueryError(`${operator} on ${named} is not an operator this engine knows. It knows ${FIELD_OPERATORS.join(', ')}`, field.path);
     }
-    const kind = field.info.kind;
+    // A path into the recorded claims has no declared type, so it compares as its operand's kind.
+    const kind = field.untyped ? this.kindOfOperand(field, operator, operand) : field.info.kind;
     if (kind === 'object' || kind === 'unsupported') {
       throw new QueryError(
         `${named} holds an object, so it takes only $exists or null. Compare one of its fields by a dotted path, "${field.path}.name"`,
@@ -207,9 +219,20 @@ class Compilation {
     return `(substr(${field.sql}, 1, ${this.push(length)}) = ${this.push(operand)} AND ${field.holdsValueSql})`;
   }
 
+  /** The kind an untyped path compares as: its operand's, or a list's first value's. */
+  kindOfOperand(field: ResolvedField, operator: string, operand: unknown): ScalarKind {
+    const sample = Array.isArray(operand) ? operand[0] : operand;
+    if (typeof sample === 'string') return 'string';
+    if (typeof sample === 'number') return 'number';
+    if (typeof sample === 'boolean') return 'boolean';
+    if (Array.isArray(operand) && operand.length === 0) return 'string';
+    throw new QueryError(
+      `${operator} on ${this.named(field)} takes a string, a number or true or false, and got ${show(operand)}`, field.path);
+  }
+
   /** Check `value` against the field's kind, bind it, and answer its placeholder. */
   bind(field: ResolvedField, kind: ScalarKind, operator: string, value: unknown): string {
-    const named = `${this.typeName}.${field.path}`;
+    const named = `${this.named(field)}`;
     const wrong = (expected: string) => new QueryError(`${operator} on ${named} takes ${expected}, and got ${show(value)}`, field.path);
     switch (kind) {
       case 'string':
@@ -236,10 +259,15 @@ class Compilation {
     const values = (field.info as { values: string[] }).values;
     if (typeof value !== 'string' || !values.includes(value)) {
       throw new QueryError(
-        `${operator} on ${this.typeName}.${field.path} takes one of ${values.map((v) => JSON.stringify(v)).join(', ')}, and got ${show(value)}`,
+        `${operator} on ${this.named(field)} takes one of ${values.map((v) => JSON.stringify(v)).join(', ')}, and got ${show(value)}`,
         field.path);
     }
     return values;
+  }
+
+  /** A field as a message names it: `Deal.stage` for `value.stage`, `Deal.meta.validFrom` for a meta path. */
+  named(field: ResolvedField): string {
+    return `${this.typeName}.${field.valuePath ?? field.path}`;
   }
 
   push(value: SqlParam): string {
@@ -260,7 +288,8 @@ class Compilation {
  * Compile `filter` for resources of `typeName`. Pure: the same inputs give the same SQL text,
  * which is what an index compiled from the same ontology matches.
  *
- * The clause reads the `value` column alone, so a caller adds what selects the rows: a type's
+ * The clause tests one row, by its `value` and, for a `meta.` path, its own columns, so a caller
+ * adds what selects the rows: a type's
  * current ones through {@link compileQuery}, or one snapshot by its `resourceId` and `validFrom`, to
  * ask whether a write just entered or left a query's results.
  *
@@ -295,13 +324,17 @@ function fixesValue(condition: unknown): boolean {
   return condition.$eq !== undefined && condition.$eq !== null;
 }
 
-/** The fields of `filter` whose condition passes `test`: its top level, and through `$and`. */
+/**
+ * The value fields of `filter` whose condition passes `test`, each as an index names it, `stage`
+ * for the key `value.stage`: the filter's top level, and through `$and`. A `meta.` path is never
+ * among them, since an index is declared on a type's fields.
+ */
 function topLevelFields(filter: Filter, test: (condition: unknown) => boolean, into = new Set<string>()): Set<string> {
   for (const [key, condition] of Object.entries(filter)) {
     if (key === '$and' && Array.isArray(condition)) {
-      for (const each of condition) if (isPlainObject(each)) topLevelFields(each, test, into);
-    } else if (!key.startsWith('$') && test(condition)) {
-      into.add(key);
+      for (const each of condition) if (isPlainObject(each)) topLevelFields(each as Filter, test, into);
+    } else if (key.startsWith('value.') && test(condition)) {
+      into.add(key.slice('value.'.length));
     }
   }
   return into;
@@ -335,13 +368,14 @@ export function compileQuery(
   const index = ofType.find((each) => lookedUp.has(each.fields[0]!));
   if (!index) {
     if (options.allowScan === true) return { where: `${rows} AND ${sql}`, params, scans: true, fixed };
+    const writer = writerPathIn(filter);
     const have = leading.length > 0
       ? `${typeName}'s indexes start with ${leading.map((field) => `"${field}"`).join(', ')}`
       : `${typeName} has no index`;
     throw new QueryError(
       `This filter would read every current ${typeName}. Give it a condition an index can look up, which is equality, $in, ` +
       `a range or $startsWith on the first field of an index, at the filter's top level or inside a top-level $and. ${have}. ` +
-      `For a type that will only ever hold a few resources, allow the scan instead`);
+      `For a type that will only ever hold a few resources, allow the scan instead${writer ? `. ${writerNote(writer)}` : ''}`);
   }
   return { where: `${rows} AND ${sql}`, params, scans: false, index, fixed };
 }

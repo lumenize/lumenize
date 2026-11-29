@@ -541,7 +541,7 @@ describe('for-docs runtime examples (real Star)', () => {
       expect(created.kind).toBe('committed');
       // @doc resources.md § Subscribe, or read once
       const { snapshots, deniedNodes } = await client.resources.query({
-        typeName: 'todo', nodeId: ROOT_NODE_ID, filter: { status: 'done' }, allowScan: true,
+        typeName: 'todo', nodeId: ROOT_NODE_ID, filter: { 'value.status': 'done' }, allowScan: true,
       });
       const titles = snapshots.map(({ value }) => value.title);   // by latest write, oldest first
       // @end-doc
@@ -596,7 +596,7 @@ describe('for-docs runtime examples (real Star)', () => {
     // In a component's <script setup>
     const openDeals = shallowRef<string[]>([]);
     const query = client.resources.subscribeQuery({
-      typeName: 'Deal', nodeId: DEALS_NODE_ID, filter: { stage: 'open' },
+      typeName: 'Deal', nodeId: DEALS_NODE_ID, filter: { 'value.stage': 'open' },
     });
     const amountOf = (id: string) => store.resources.Deal[id].value.amount ?? 0;
     const largestFirst = () => [...query.resourceIds].sort((a, b) => amountOf(b) - amountOf(a));
@@ -611,7 +611,7 @@ describe('for-docs runtime examples (real Star)', () => {
     {
       // @doc api-reference.md § Sort, count and total in the page
       const deals = client.resources.subscribeQuery({
-        typeName: 'Deal', nodeId: DEALS_NODE_ID, filter: { stage: 'open' },
+        typeName: 'Deal', nodeId: DEALS_NODE_ID, filter: { 'value.stage': 'open' },
       });
       await deals.ready;
       const amountOf = (id: string) => store.resources.Deal[id].value.amount ?? 0;
@@ -627,7 +627,7 @@ describe('for-docs runtime examples (real Star)', () => {
     // In a component's <script setup>
     const people = shallowRef<SubscriberEntry[]>([]);   // [{ sub, profileId }, …]
     const here = client.subscribeQuerySubscribers({
-      typeName: 'Deal', nodeId: DEALS_NODE_ID, filter: { stage: 'open' },
+      typeName: 'Deal', nodeId: DEALS_NODE_ID, filter: { 'value.stage': 'open' },
     });
     here.onChange(() => { people.value = here.subscribers; });
     onBeforeUnmount(() => here[Symbol.dispose]());

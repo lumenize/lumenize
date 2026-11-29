@@ -238,7 +238,7 @@ Subscribe to a **live query**: the resources of one type, under one node of the 
 interface QueryDescriptor {
   typeName: string;      // the type being matched, e.g. 'Deal'
   nodeId: string;        // the node to read under, and every node beneath it
-  filter: Filter;        // which of them, e.g. { stage: 'open', amount: { $gt: 1000 } }
+  filter: Filter;        // which of them, e.g. { 'value.stage': 'open', 'value.amount': { $gt: 1000 } }
   allowScan?: boolean;   // read every resource of the type under the node; see "A query needs an index" below
 }
 ```
@@ -247,19 +247,29 @@ interface QueryDescriptor {
 
 **A type holds at most 200 different live queries at one node.** Every page subscribed to the same descriptor counts once, and a 201st is refused with *Deal already has 200 different live queries at this node, which is the most a type may have at one node. Filter one of them further in the page*. Filtering in the page, over a list the query already holds, keeps the count down.
 
-**The filter** is an object of field names and conditions, MongoDB-style. Several fields are ANDed.
+**The filter** is an object of paths and conditions, MongoDB-style. Several paths are ANDed.
+
+**A path is where the page reads the same thing in a snapshot.** A page reads a Deal's stage at `entry.value.stage` and the moment it was last written at `entry.meta.validFrom`, so a filter names them `'value.stage'` and `'meta.validFrom'`. Every key starts `value.` or `meta.`, or is an operator. A bare `stage` is refused, by the type check when the app is built and by the host, with a message that says to write `'value.stage'`.
 
 | Condition | Meaning |
 |---|---|
-| `{ stage: 'open' }` | equals. A relationship field compares to the related resource's id: `{ owner: personId }`. |
-| `{ amount: { $gt: 1000, $lte: 5000 } }` | `$gt`, `$gte`, `$lt`, `$lte` on a number, a string or a `Date`. |
-| `{ stage: { $gte: 'open' } }` | the same four on a union of string literals, by the order the ontology declares its values in. With `stage: 'lead' \| 'open' \| 'won'` this selects `open` and `won`. |
-| `{ stage: { $in: ['open', 'won'] } }` | any of a list; `$nin` is none of it. |
-| `{ stage: { $ne: 'won' } }` | not equal. |
-| `{ due: { $exists: true } }` | the field holds a value. `{ due: null }` and `$exists: false` select resources where it does not. |
-| `{ title: { $startsWith: 'Ac' } }` | also `$endsWith` and `$contains`, on a string field. Case-sensitive. |
-| `{ 'address.city': 'Raleigh' }` | a field inside an inline object, by a dotted path. |
+| `{ 'value.stage': 'open' }` | equals. A relationship field compares to the related resource's id: `{ 'value.owner': personId }`. |
+| `{ 'value.amount': { $gt: 1000, $lte: 5000 } }` | `$gt`, `$gte`, `$lt`, `$lte` on a number, a string or a `Date`. |
+| `{ 'value.stage': { $gte: 'open' } }` | the same four on a union of string literals, by the order the ontology declares its values in. With `stage: 'lead' \| 'open' \| 'won'` this selects `open` and `won`. |
+| `{ 'value.stage': { $in: ['open', 'won'] } }` | any of a list; `$nin` is none of it. |
+| `{ 'value.stage': { $ne: 'won' } }` | not equal. |
+| `{ 'value.due': { $exists: true } }` | the field holds a value. `{ 'value.due': null }` and `$exists: false` select resources where it does not. |
+| `{ 'value.title': { $startsWith: 'Ac' } }` | also `$endsWith` and `$contains`, on a string field. Case-sensitive. |
+| `{ 'value.address.city': 'Raleigh' }` | a field inside an inline object, by a dotted path. |
+| `{ 'meta.validFrom': { $gt: since } }` | what was written after a moment, an ISO string such as `'2026-12-01T00:00:00.000Z'`. |
+| `{ 'meta.recordedClaims.act.sub': 'agent:lumenize' }` | a claim the write was recorded under: here, what the agent wrote for a person. |
 | `{ $or: [f1, f2] }` | also `$and`, `$nor`, and `$not: f`. |
+
+**A snapshot's meta, by path.** A filter can name `meta.validFrom`, `meta.nodeId`, `meta.typeName` and `meta.ontologyVersion`, and any path under `meta.recordedClaims`, which holds who wrote the snapshot: `sub`, `profileId`, `aud`, `access` and the `act` chain.
+
+- **A query holds each resource at its current snapshot, and a deleted resource has none,** so a list needs no condition to leave deleted resources out. `meta.validTo` and `meta.deleted` are refused, since neither says anything about a current snapshot.
+- **A meta path gives no index anything to look up.** Put it beside a condition on an indexed field, as in `{ 'meta.validFrom': { $gt: since }, 'value.stage': 'open' }`, or pass `allowScan: true`.
+- **`meta.recordedClaims.sub` answers who last changed a resource, never whose it is.** `{ 'value.stage': 'open', 'meta.recordedClaims.sub': me }` loses a Deal from "my open deals" as soon as a colleague edits it, and the page's console says so when it runs. To list what is someone's, give each person a node of their own and query at it ([Access control § Drawing the tree](./access-control.md#drawing-the-tree-a-node-for-each-audience)).
 
 - A `Date` field compares to a `Date`, a boolean to `true` or `false`, and a union of string literals to one of its values. A value of the wrong type is refused, by a message naming the field.
 - `$ne`, `$nin`, `$not` and `$nor` also match a resource whose field holds no value.
@@ -281,7 +291,7 @@ Two ways out, and which is right depends on how many resources the type will hol
 
 ```typescript @check-example('apps/nebula/test/test-apps/baseline/for-docs.test.ts')
 const deals = client.resources.subscribeQuery({
-  typeName: 'Deal', nodeId: DEALS_NODE_ID, filter: { stage: 'open' },
+  typeName: 'Deal', nodeId: DEALS_NODE_ID, filter: { 'value.stage': 'open' },
 });
 await deals.ready;
 const amountOf = (id: string) => store.resources.Deal[id].value.amount ?? 0;
@@ -789,7 +799,7 @@ interface SubscriberListSubscription extends Disposable {
 // In a component's <script setup>
 const people = shallowRef<SubscriberEntry[]>([]);   // [{ sub, profileId }, …]
 const here = client.subscribeQuerySubscribers({
-  typeName: 'Deal', nodeId: DEALS_NODE_ID, filter: { stage: 'open' },
+  typeName: 'Deal', nodeId: DEALS_NODE_ID, filter: { 'value.stage': 'open' },
 });
 here.onChange(() => { people.value = here.subscribers; });
 onBeforeUnmount(() => here[Symbol.dispose]());
