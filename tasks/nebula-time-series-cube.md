@@ -1,6 +1,6 @@
 # A time-series query aggregates a host's resources per tick and rolls them up through today's orgTree
 
-**Status:** Pass 1, the design intent, written 2026-11-29 and read by Larry that day. Q5 and Q7 are open. `/review-task` Stage 1 ran the same day and its gate is closed: D12 to D20 came from it, and this text was rewritten to match. Next is `/review-task` Stage 1 once more, since the rewrite changed the file's shape, and then phases. No phases are written before the build running in another session finishes. It is [nebula-pre-alpha-fast-follow.md](nebula-pre-alpha-fast-follow.md)'s Item 28.
+**Status:** Pass 1, the design intent, written 2026-11-29 and read by Larry that day. Q7 is open, and waits on the design for migrating Stars. `/review-task` Stage 1 ran the same day and its gate is closed: D12 to D20 came from it, and this text was rewritten to match. Next is `/review-task` Stage 1 once more, since the rewrite changed the file's shape, and then phases. No phases are written before the build running in another session finishes. It is [nebula-pre-alpha-fast-follow.md](nebula-pre-alpha-fast-follow.md)'s Item 28.
 
 ## Conventions
 
@@ -195,6 +195,7 @@ Blockers in today's code:
 
 - ⚠️ Design consideration: **the partial last tick** (D16). The host subscribes to a query of its own and keeps the running value in a resource, and the page subscribes to that resource.
 - ⚠️ Design consideration: **time in state and transitions,** the other two calculators (D12). Cycle-time percentiles come from time in state.
+- ⚠️ Design consideration: **a cache of whole rollups** (D21), keyed by definition, tick and a digest of the sorted node ids. DI7 says its entries never go stale. [conditions-to-watch.md](conditions-to-watch.md)'s W7 says when to build it.
 - ⚠️ Design consideration: **the summary metrics and projections** the old `TimeSeriesCalculator` computed across ticks. They read this task's answer and need no new cells.
 - ⚠️ Design consideration: **"the past through the window of the past."** A rollup that uses the tree as it stood at each tick is the same computation with a set of nodes per tick. The set changes only when the tree does, so the ticks from one tree change to the next share one. Built only if asked for.
 - ⚠️ Design consideration: **a per-measure origin.** A cube definition could say "measure this relative to 1000", and the sketch would hold each value's distance from it. It waits for a real measure that trips DI12.
@@ -205,13 +206,7 @@ Blockers in today's code:
 
 ## Open questions
 
-**Q5. Is a cache of whole rollups in the first version?** A rollup merges one cell per node per tick, on the host. [tick-fill](../experiments/tick-fill/RESULTS.md) measured it for a 14-tick chart over 2,000 Deals, read back from stored cells with nothing cached: 41 ms of CPU over 400 small nodes, 11 ms over 20 larger ones, and never more than about 110 ms in any layout.
-
-- **No cache.** Every view merges again, at the cost above.
-- **A cache keyed by definition, tick and a digest of the sorted node ids.** DI7 says its entries never go stale. It adds rows written on a first view.
-- Recommendation: no cache in the first version. [conditions-to-watch.md](conditions-to-watch.md)'s W7 says when to add one.
-
-Q6, whether a stored row is one cell or a tick's cells together, was answered by the same measurement and is now in DI8.
+Q5, a cache of whole rollups, became D21. Q6, whether a stored row is one cell or a tick's cells together, was answered by measurement and is in DI8.
 
 **Q7. How does a fill read a snapshot written under an older ontology version?** A snapshot records its `ontologyVersion`, and a field may have been renamed or retyped since. Larry's direction (2026-11-29) is that such a snapshot is migrated before it is aggregated, by a call to a facet and a write. Every fill strategy needs the fields of the same snapshots, those current at some requested tick, so migration does not favour one strategy. Migrating Stars is not built, so this waits on that design, in [nebula-pre-alpha-fast-follow.md](nebula-pre-alpha-fast-follow.md)'s Item 4. Its candidate mechanism saves a migrated resource as a new snapshot and keeps the old one, so a past tick would still meet the old version.
 
@@ -251,3 +246,4 @@ Not phases. A list of what the design has already promised a phase will carry, k
 | D18 | A cube definition arrives with the request. The host keeps one row per definition, holding its full parameters and a keep-until date: the read time plus twice the widest tick spacing asked for. A read rewrites that date only when the stored one is more than about a day behind, and a definition past its date has its cells deleted, in bounded steps from `onStart` (Larry, 2026-11-29). | Definitions declared in app source: every chart tweak would need a build. A last-read time written on every read: a row write costs about a thousand times a row read. |
 | D19 | For every numeric measure the threshold of distinct values alone decides when exact counts become a sketch. An enum's counts stay exact always, since its values are declared (Larry, 2026-11-29). This revises D11, which named an integer type. | Integer fields always exact: the ontology has one numeric kind, and a wide-range integer such as cents would grow the counts without bound. |
 | D20 | When a rolled-up cell that has become a sketch occupies only a handful of buckets, the host logs it with the definition, the measure and the cell's mean, standard deviation, `min` and `max`, and the answer marks that cell's percentiles as not to be trusted. The check runs once per tick on the rolled-up cell (Larry, 2026-11-29). A per-measure origin waits in § *Beyond this task* for a real measure that trips this. | A test on standard deviation over mean: variance from sum and sum of squares loses its precision in exactly this case. The origin now: its only consumer is a synthetic distribution. |
+| D21 | The first version keeps no cache of whole rollups; every view merges its nodes' cells again (Larry, 2026-11-29; was Q5). | A cache keyed by definition, tick and node set: an uncached rollup of a 14-tick chart took 41 ms of CPU over 400 nodes and never more than about 110 ms, so the cache's table and writes buy little at the size most charts have. |
