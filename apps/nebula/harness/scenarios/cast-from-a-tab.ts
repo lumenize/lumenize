@@ -328,13 +328,13 @@ export async function run(stack: DevStack): Promise<void> {
       const out = [];
       for (const id of q.resourceIds) {
         const snap = await client.resources.read('Deal', id);
-        out.push({ title: snap.value.title, recordedClaims: JSON.parse(JSON.stringify(snap.meta.recordedClaims)) });
+        out.push({ id, title: snap.value.title, recordedClaims: JSON.parse(JSON.stringify(snap.meta.recordedClaims)) });
       }
       q[Symbol.dispose]();
       return out;
     `);
     assert.equal(found.ok, true, `O's page could not read the Deals: ${found.error}`);
-    const deal = (found.value as Array<{ title: string; recordedClaims: { sub: string; act?: { sub?: string; act?: unknown } } }>)
+    const deal = (found.value as Array<{ id: string; title: string; recordedClaims: { sub: string; act?: { sub?: string; act?: unknown } } }>)
       .find((d) => d.title === DEAL_TITLE);
     assert.ok(deal, `the turn made no Deal titled "${DEAL_TITLE}" at stage lead: ${JSON.stringify(found.value)} after ${describe(made)}`);
     assert.equal(deal.recordedClaims.sub, gerry!.sub, "the Deal's record must name Gerry, in whose tab it was made");
@@ -352,7 +352,7 @@ export async function run(stack: DevStack): Promise<void> {
     assert.ok(runsOf(wiped).length > 0 && runsOf(wiped).every((tc) => tc.claims?.sub === pToken.sub),
       `every run_in_tab call must run under P's claims, whose post the turn took up: ${describe(wiped)}`);
     assert.equal((await heard(o.page)).length, oHeardBefore, "O's Studio must have been asked to run nothing for P's turn");
-    type After = { denied: string[]; deals?: string; tier?: string; titles: Array<{ title: string; sub: string; actSub?: string }> };
+    type After = { denied: string[]; deals?: string; tier?: string; titles: Array<{ id: string; title: string; sub: string; actSub?: string }> };
     const readAfter = async (): Promise<After | undefined> => {
       const read = await askTab(p.page, 'me', `
         const deals = Object.entries(store.resources._OrgNode).find(([, n]) => n.value && n.value.slug === 'deals');
@@ -361,7 +361,7 @@ export async function run(stack: DevStack): Promise<void> {
         const titles = [];
         for (const id of q.resourceIds) {
           const snap = await client.resources.read('Deal', id);
-          if (snap) titles.push({ title: snap.value.title, sub: snap.meta.recordedClaims.sub, actSub: snap.meta.recordedClaims.act && snap.meta.recordedClaims.act.sub });
+          if (snap) titles.push({ id, title: snap.value.title, sub: snap.meta.recordedClaims.sub, actSub: snap.meta.recordedClaims.act && snap.meta.recordedClaims.act.sub });
         }
         q[Symbol.dispose]();
         return { denied: [...q.deniedNodes], deals: deals && deals[0], tier: deals && deals[1].value.grants[${JSON.stringify(gerry!.sub)}], titles };
@@ -372,7 +372,9 @@ export async function run(stack: DevStack): Promise<void> {
     let after = await readAfter();
     assert.ok(after, "P's page could not read the tree and the Deals after the wipe");
     assert.deepEqual(after.denied, [], "P must read the root, or an empty list proves nothing about the wipe");
-    assert.equal(after.titles.some((d) => d.title === DEAL_TITLE), false, `limb 2's Deal must be gone after the wipe: ${JSON.stringify(after.titles)}`);
+    // By id, never by title: a turn that added the Deal to the cast's steps makes one of the same
+    // title again when it builds the cast after the wipe, under a fresh id.
+    assert.equal(after.titles.some((d) => d.id === deal.id), false, `limb 2's Deal must be gone after the wipe: ${JSON.stringify(after.titles)}`);
     assert.notEqual(after.deals, tree.value.deals, 'the first `deals` node must be gone, since the wipe drops every node');
     // Recorded, never gated: whether the turn built the cast again, which nothing but the skill asks of it.
     if (wipeRuns > 1) {

@@ -1075,6 +1075,34 @@ Mutations run on the fixes:
 - **`drive.ts all`, locally, Docker scenarios included:** 81 of 82 passed in 53.9 minutes, with `redeploy-strands-no-client` and `deploy-cuts-a-turn` parked as deployed only. The one failure was `dev-star-follows-the-build`, on the count above. With its expectation corrected, `--rerun` ran it alone and it passed. That is a wrong expectation fixed, not a flake.
 - **An earlier sweep, stopped when the panel reported,** had failed `message-roundtrip` on its first scenario, which is the stale assertion above.
 
+### Phase 9 (2026-11-30): the deployed half
+
+`deploy-test.sh` printed that the test Worker matched `HEAD`, then at `acd729f`. `/_version` also answers `dirty: true`, because other sessions' uncommitted files sat in the checkout at the deploy. For the same reason the harness kept no verdict, so `--rerun` ran the whole list again.
+
+- **The first run of the build's scenarios passed 32 of 33** in 75.7 minutes at two at a time. `studio-codegen-rest` failed its count of `delivered in place` lines: 1065 logged for 1141 chunks.
+- **The second run passed 29 of 33.** `studio-codegen-rest` failed the same count, 315 for 494. `tree-change-moves-lists`, `waiting-posts-answered` and `cast-from-a-tab` had passed the first run and failed this one, with nothing changed.
+- **`tree-change-moves-lists` is a flake.** Its limb 2 counted one `subscribe` line for the tree and none for the list, where each query logs one. It passed the first run and a third, and failed the second. A dropped log line would explain it, and I did not confirm that.
+- **`studio-codegen-rest` never passed deployed.** `tasks/backlog.md` already holds this limb as one that deployed log delivery drops lines under, since 2026-10-14. The turn completed in both runs. This build changed one line of the scenario, in Phase 2, and not this limb.
+- **`cast-from-a-tab` failed twice running, and its limb was wrong.** Limb 3 asserted that no Deal titled `Initech pilot` remained after the wipe. The turn had added that Deal to the cast's steps, as the skill asks, so the rebuild after the wipe made one of the same title under a new id. The limb now compares the Deal's id.
+- **`waiting-posts-answered` failed twice running on the order of its `took up` lines.** The scenario read the first one in the capture's order, and a deployed capture holds lines in the order they arrived. The scenario now orders a turn's lines by their timestamp. I inferred the cause from the code and did not see the capture's order, since the run keeps only its last 400 lines.
+- **Both repaired scenarios then passed deployed and locally.** Neither repair has a mutation shown red: each failure needs a model's choice or a late log line that I cannot arrange.
+- **`redeploy-strands-no-client` and `deploy-cuts-a-turn` passed,** run alone with `HARNESS_REDEPLOY=1`. `/_version` matched `HEAD` afterwards.
+- **A certificate pack was left behind in more than one run,** which the harness reports as a failed cleanup. The standing `certificate pack delete failed` issue is the same failure.
+
+**Workers Issues since the deploy began (06:25Z) hold new ones, and all come from Galaxies that October's runs left behind.** A scanner fetches a page on `www.first.test-1014-…` or `www.g18.test-1015-…`, the Galaxy wakes, and its `onStart` builds the plane over tables in the shape they had then:
+
+- `the root could not be written`, 94 times: `Snapshots` there has no `recordedClaims` column.
+- `tree setup failed`, 94 times: the root node is absent, which follows from the line above.
+- `no such column: typeName` in `new Subscriptions`, 4 times, uncaught, so that Galaxy does not start.
+
+`durable-objects.md` says an object that predates an edit keeps its old shape, which no run reads. That holds for runs. A scanner does read them, and each read raises issues until the wipe.
+
+**For the human, from this half:**
+
+- Whether the left-behind test Galaxies should be deleted, or their issues listed as standing in `scripts/issues.mjs`.
+- `studio-codegen-rest` cannot pass the wipe gate's deployed pass in its present form. The backlog row names two forms that survive a dropped line.
+- `tree-change-moves-lists` limb 2 counts log lines the same way, and can fail deployed for the same reason.
+
 ## Non-goals
 
 - **A person reading the tree's past,** who granted what and when, and undoing a change by writing an earlier snapshot back (§ *Beyond this task*).

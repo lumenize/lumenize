@@ -130,7 +130,10 @@ export async function run(stack: DevStack): Promise<void> {
     };
     const here = (line: DebugLine): boolean => line.data.instanceName === SCOPE;
     const turnLines = (all: DebugLine[], message: string): DebugLine[] =>
-      all.filter((l) => l.namespace === 'nebula.Galaxy.turn' && l.message === message && here(l));
+      // Ordered by when each was logged: a deployed capture holds its lines in the order they
+      // arrived, and a line read back from Workers Logs arrives after later ones from the tail.
+      all.filter((l) => l.namespace === 'nebula.Galaxy.turn' && l.message === message && here(l))
+        .sort((a, b) => a.at.localeCompare(b.at));
 
     // ── The two posts: Austen's lands while Jennifer's turn is running ──
     const j1 = await jennifer.client.postUserMessage('Read AGENTS.md with read_file, then reply with the one word READY and nothing else. Do not change any code.');
