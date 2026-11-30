@@ -22,7 +22,7 @@ import { Browser } from '@lumenize/testing';
 import { ontologyVersionOf } from '@lumenize/resources/ontology-version';
 import { PLATFORM_TYPES_DTS } from '../../../src/platform-types';
 import { setDebugSink, clearDebugSink } from '@lumenize/debug';
-import { ROOT_NODE_ID, canonicalQueryHash } from '@lumenize/resources';
+import { ROOT_NODE_ID, canonicalQueryHash, ORG_TREE_QUERY } from '@lumenize/resources';
 import { CHAT_MESSAGE_ONTOLOGY_VERSION } from '@lumenize/nebula';
 import type { Galaxy } from '@lumenize/nebula';
 import type { CatchUpPage, QueryDescriptor, QueryPage, Snapshot, TransactionResult, OntologyVersionConfig } from '@lumenize/resources';
@@ -133,7 +133,7 @@ describe('a reset of the .dev Star', () => {
     const { out } = await create(a, dev, 'v1');
     expect(out.ok).toBe(true);
     const listener = await admin(galaxy, dev);
-    await listener.lmz.callAsync('STAR', dev, door(listener).subscribeTree());
+    await listener.lmz.callAsync('STAR', dev, door(listener).subscribeQuery('v1', ORG_TREE_QUERY));
     // The installed version's indexes: the app's, and the platform's own on an invite's node.
     const declared = ['idx_Snapshots_q_Child:parent', 'idx_Snapshots_q__InviteStatus:node'];
     expect(await queryIndexes(dev)).toEqual(declared);
@@ -147,7 +147,7 @@ describe('a reset of the .dev Star', () => {
     expect(await queryIndexes(dev)).toEqual([]);
     await install(a, dev, { version: 'v1', types: V1 });
     expect(await queryIndexes(dev)).toEqual(declared);
-    // A send straight after the wipe goes through: the tree subscriber hears the notice.
+    // A send straight after the wipe goes through: the tab holding the tree hears the notice.
     await vi.waitFor(() => expect(heardNotice(listener)).toBe(true));
     // Nothing the plane owned survives but the root the rebuilt tree writes, its one snapshot.
     expect(await planeRows('STAR', dev)).toEqual({ Snapshots: 1, Subscriptions: 0, QueryMoments: 0, nodes: 1 });
@@ -176,7 +176,7 @@ describe('a reset of the .dev Star', () => {
     await resource.lmz.callAsync('STAR', dev, door(resource).subscribe('v1', 'TestResource', rid));
     await q.lmz.callAsync('STAR', dev, door(q).subscribeQuery('v1', query));
     await roster.lmz.callAsync('STAR', dev, door(roster).subscribeQuerySubscribers('v1', query));
-    await tree.lmz.callAsync('STAR', dev, door(tree).subscribeTree());
+    await tree.lmz.callAsync('STAR', dev, door(tree).subscribeQuery('v1', ORG_TREE_QUERY));
 
     await resetDev(a, dev);
     await vi.waitFor(() => expect({
@@ -209,9 +209,9 @@ describe('a reset of the .dev Star', () => {
     await install(a, dev, { version: 'v2', types: V2 });
     const { rid, out } = await create(b, dev, 'v2');
     expect(out).toEqual({ ok: false, errors: { [rid]: { type: 'permission', requiredTier: 'write', nodeId: ROOT_NODE_ID } } });
-    const state = await a.lmz.callAsync('STAR', dev, door(a).orgTree.getState()) as { nodes: Map<string, unknown>; permissions: Map<string, unknown> };
-    expect([...state.nodes.keys()]).toEqual([ROOT_NODE_ID]);
-    expect(state.permissions.size).toBe(0);
+    const state = await a.lmz.callAsync('STAR', dev, door(a).orgTree.getState()) as Record<string, { value: { grants: object } }>;
+    expect(Object.keys(state)).toEqual([ROOT_NODE_ID]);
+    expect(state[ROOT_NODE_ID]!.value.grants).toEqual({});
     a[Symbol.dispose](); b[Symbol.dispose]();
   });
 });
@@ -239,8 +239,8 @@ describe('installing a version never wipes', () => {
     const kept = uuid();
     await a.orgTree.createNode(kept, ROOT_NODE_ID, 'kept', 'Kept');
     await install(a, dev, { version: 'v1', types: V1 });
-    const state = await a.lmz.callAsync('STAR', dev, door(a).orgTree.getState()) as { nodes: Map<string, unknown> };
-    expect(state.nodes.has(kept)).toBe(true);
+    const state = await a.lmz.callAsync('STAR', dev, door(a).orgTree.getState()) as Record<string, unknown>;
+    expect(Object.hasOwn(state, kept)).toBe(true);
     expect(wipes(dev)).toEqual([]);
     a[Symbol.dispose]();
   });
@@ -364,7 +364,7 @@ describe('a read in pages that a reset falls between', () => {
 });
 
 describe('a reset records no ontology, so the next op installs once and wipes nothing', () => {
-  it('the index is empty, the next op is first told `checking`, it installs without a second wipe, and a tree row made after the reset survives', async () => {
+  it('the index is empty, the next op is first told `checking`, and it installs without a second wipe', async () => {
     const { galaxy, dev } = newDev();
     const owner = await admin(galaxy, galaxy, CHAT_MESSAGE_ONTOLOGY_VERSION, GALAXY_PAIR(galaxy));
     // A real build over the faked job lands V1 as the `.dev` Star's current row.
@@ -377,17 +377,11 @@ describe('a reset records no ontology, so the next op installs once and wipes no
 
     await resetDev(a, dev);
     expect(await ontologyKv(a, dev)).toEqual({ index: [], rowVersions: [] });
-    const watcher = await admin(galaxy, dev, version);
-    await watcher.lmz.callAsync('STAR', dev, door(watcher).subscribeTree());
-
     const first = await answer(a.lmz.callAsync('STAR', dev, door(a).read(version, uuid())));
     expect((first as any)?.checking).toBe(true);
     await vi.waitFor(async () => expect((await ontologyKv(a, dev)).index).toEqual([version]));
     expect(wipes(dev).map((e) => e.data!.cause)).toEqual(['reset']);
-    const treeRows = await (runInDurableObject as any)((env as any).STAR.getByName(dev), (_i: any, c: any) =>
-      c.storage.sql.exec(`SELECT COUNT(*) AS n FROM Subscriptions WHERE kind = 'tree' AND clientAddress = ?`, addressOfClient(watcher)).toArray()[0].n);
-    expect(treeRows).toBe(1);
-    for (const c of [owner, a, watcher]) c[Symbol.dispose]();
+    for (const c of [owner, a]) c[Symbol.dispose]();
   }, 120_000);
 });
 

@@ -187,8 +187,8 @@ export interface NodeInviteOutcome { sent: string[]; failed: InviteeError[] }
  * TypeScript `private` field would be walked like any other property.
  *
  * Every op on data the ontology types takes the version its page was built against, and runs only
- * at that version (ADR-024). The org tree, `subscribeTree` and every `unsubscribe` take none,
- * because nothing in them is typed by the ontology.
+ * at that version (ADR-024), a query of the tree's own nodes included. The org tree's methods
+ * and every `unsubscribe` take none, because nothing in them is typed by the ontology.
  */
 export interface ResourcesRequests {
   /** Returns a stale version's `OntologyStaleError` as a VALUE, as it always has. */
@@ -233,7 +233,6 @@ export interface ResourcesRequests {
   invite(ontologyVersion: string, invitees: NodeInvitee[]): Promise<NodeInviteAck>;
   /** The org tree, whose own methods check each op; a getter, so the chain reads `resources.orgTree.setPermission(…)`. */
   readonly orgTree: OrgTree;
-  subscribeTree(): void;
   /**
    * Erase a `.dev` Star's test data, for a caller holding dominion over it: every Resource, node,
    * grant and subscription, and the installed ontology. It throws on any other host, and before
@@ -450,14 +449,13 @@ export class Resources {
     const getCallContext = () => this.#lmz().callContext;
     const getHostName = () => this.#hostName();
     // Fires only AFTER construction — on a real tree mutation — so the registry, assigned below,
-    // exists by then. A tree change sends the tree, and a grant changed sends each subscriber who no
-    // longer reads its query's node the denial at once. A grant given re-runs nothing: a client
-    // watching the tree subscribes again to what it was denied.
+    // exists by then. A node's write goes to the tabs holding the tree's query, and a grant changed
+    // sends each subscriber who no longer reads its query's node the denial at once. A grant given
+    // re-runs nothing: a client holding the tree subscribes again to what it was denied.
     // The tree's nodes are stored in `Snapshots`, so it is built first and reaches the tree
     // through a thunk; the tree holds its storage as closures, since the wire holds the tree.
     this.#snapshots = new Snapshots(this.#ctx, getCallContext, () => this.#orgTree, () => this.#installedVersion());
     this.#orgTree = new OrgTree(getCallContext, (change) => {
-      this.#broadcastTree();
       // A node's write is a commit like any other. Its snapshot goes to whatever subscribes to
       // it, the writer's tab included, which made the change through the tree and holds no copy;
       // and a change to the tree's shape moves results through the lists over it, in that message.
@@ -611,9 +609,6 @@ export class Resources {
         return this.invite(invitees);
       },
       get orgTree() { return tree(); },
-      subscribeTree: () => {
-        this.doSubscribeTree(this.#caller());
-      },
       resetDevData: () => {
         requireDominionHere({ lmz: this.#lmz() });
         this.#notifyStale(this.#wipe(), '');
@@ -921,7 +916,7 @@ export class Resources {
     debug('nebula.Resources.wipe').info('wipe', {
       instanceName: host, cause: 'reset', recordedClaims: claims ? toRecordedClaims(claims) : null,
     });
-    const tell = this.#subscriptions.clear(['resource', 'query', 'roster', 'tree']);
+    const tell = this.#subscriptions.clear(['resource', 'query', 'roster']);
     this.#ctx.storage.transactionSync(() => {
       for (const table of PLANE_TABLES) this.#ctx.storage.sql.exec(`DROP TABLE IF EXISTS ${table}`);
       for (const key of PLANE_KEYS) this.#ctx.storage.kv.delete(key);
@@ -1375,40 +1370,6 @@ export class Resources {
       event: 'remove', queryHash, clientAddress, mode: removed > 0 ? 'broadcast' : 'noop',
     });
     if (removed > 0) this.#broadcastRoster(queryHash);
-  }
-
-  // ─── The org tree, on its own channel ──────────────────────────────
-
-  /**
-   * Register a subscriber to the org/permission tree and push it the current tree. The tree is
-   * a per-host singleton on its own channel — never a resource, and never in `Snapshots`.
-   * `getState()` is the value source and the auth gate: it requires an authenticated caller, and
-   * there is deliberately NO node-level read check — the tree is visible to anyone with passage into
-   * the host, a tenant reaching its Galaxy included, for the reason `subscriptions.ts` gives at the
-   * tree kind. The initial tree takes the same reaper as every later change, so a tab gone by then
-   * loses its row at once.
-   */
-  doSubscribeTree(clientAddress: string): void {
-    const state = this.#orgTree.getState();
-    this.#subscriptions.registerTree(clientAddress);
-    this.#send([splitAddress(clientAddress)],
-      this.#ctn<NebulaClient>().handleOrgTreeUpdate({ value: state }),
-      this.#ctn<ResourcesHost>().resourcesResults.onPushResult(new Date().toISOString()));
-  }
-
-  /**
-   * Push the fresh tree to ALL tree subscribers — **including the originator** (unlike a resource
-   * update): `client.orgTree.*` has no optimistic local write-through, so this push is the only
-   * way the actor's own `store.lmz.orgTree` updates. `getState()` reads the mutating caller's auth;
-   * the mutation that triggered this is always authenticated.
-   */
-  #broadcastTree(): void {
-    const subscribers = this.#subscriptions.treeSubscribers();
-    if (subscribers.length === 0) return;
-    const state = this.#orgTree.getState();
-    const targets = subscribers.map((t) => (splitAddress(t.clientAddress)));
-    this.#send(targets, this.#ctn<NebulaClient>().handleOrgTreeUpdate({ value: state }),
-      this.#ctn<ResourcesHost>().resourcesResults.onPushResult(new Date().toISOString()));
   }
 
   /**

@@ -149,6 +149,20 @@ describe('nebula-client ontology-stale signal (5.3.3d)', () => {
     client[Symbol.dispose]();
   });
 
+  // The tree's query names the page's version, as every query does.
+  // MUTATION: answer the tree's query whatever version it names, and a stale page keeps its tree
+  // and is never asked to reload for it.
+  it('the tree\'s query: stale-v1 → its ready rejects + fires onShouldRefreshUI, as a list\'s does', async () => {
+    const { client, refreshHookSpy } = await setupStaleScenario();
+
+    const thrown = await client.holdTree().then(() => undefined, (err: unknown) => err);
+    expect(isOntologyStaleError(thrown), `expected OntologyStaleError, got ${thrown}`).toBe(true);
+    if (isOntologyStaleError(thrown)) expect([thrown.clientVersion, thrown.currentVersion]).toEqual(['v1', 'v2']);
+    expect(refreshHookSpy).toHaveBeenCalledWith({ reason: 'ontology-stale', clientVersion: 'v1', currentVersion: 'v2' });
+
+    client[Symbol.dispose]();
+  });
+
   it('no onShouldRefreshUI registered: stale signal still resolves the Promise variant', async () => {
     // Same setup but no hook
     const star = uniqueStar();

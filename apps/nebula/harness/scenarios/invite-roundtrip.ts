@@ -23,8 +23,7 @@
  *     (Mesh's auth-invite.test.ts drives the same mint); what only this tier can add is that the
  *     DELIVERED link carries them.*
  *  4. **The invited star admin acts on its tree through the bypass, holding no grant there** —
- *     the tree arrives on the orgTree channel with no grant for the invitee, and their own
- *     `createNode` lands in it. *Reds if the scope-admin bypass in `requirePermission` stops
+ *     the Star's tree holds no grant for the invitee, and their own `createNode` lands in it. *Reds if the scope-admin bypass in `requirePermission` stops
  *     admitting an admin whose dominion is exactly this Star, while limbs 1–3 stay green.*
  *
  * `needsContainer = false` — auth + orgTree only, never a build, so the boot skips Docker.
@@ -32,10 +31,10 @@
 import assert from 'node:assert/strict';
 import { Browser } from '@lumenize/testing';
 import { waitForEmail, uniqueTestEmail } from '@lumenize/email-test/client';
-import { NebulaClient, ROOT_NODE_ID, type OrgTreeState } from '@lumenize/resources/client';
+import { NebulaClient, ROOT_NODE_ID, type OrgNodes } from '@lumenize/resources/client';
 import { CHAT_MESSAGE_ONTOLOGY_VERSION } from '@lumenize/nebula/client';
 import type { DevStack, Driver } from '../lib/harness';
-import { connectDriver, readDevVar, scopeUrlOf } from '../lib/harness';
+import { connectDriver, readDevVar, scopeUrlOf, treeOf } from '../lib/harness';
 import {
   provisionAndLogin, refreshAccessToken, acceptInviteAndLogin,
 } from '../../test/lib/email-login';
@@ -104,15 +103,14 @@ export async function run(stack: DevStack): Promise<void> {
     assert.equal(claims.sub, summary.results[0]!.sub, 'the login must resolve to the SAME membership the mint returned');
 
     // ── LIMB 4: the invited star admin acts on its tree through the bypass ──────────────────────────
-    // Constructed by hand (not connectDriver) so the orgTree listener registers BEFORE the client
-    // reaches 'connected' — the tree subscription only fires at connect when a listener exists.
+    // Constructed by hand, on the invitee's own session. The Star has installed no version, so the
+    // tree is read through the wire's `getState()`, which names none.
     // `resourceHostBinding` is left to its default ('STAR'): the orgTree lives on the Star.
     const ctx = inviteeBrowser.context(scopeUrlOf(stack, star));
-    let tree: OrgTreeState | undefined;
     invitee = new NebulaClient({
       baseUrl: scopeUrlOf(stack, star),
       platformOrigin: stack.baseUrl,
-      // Inert — the invitee only watches orgTree here, never a resource op.
+      // Inert — the invitee only reads and changes the org tree here, never a resource.
       ontologyVersion: CHAT_MESSAGE_ONTOLOGY_VERSION,
       accessToken: inviteeSession.accessToken,
       instanceName: `${inviteeSession.sub}.${crypto.randomUUID().slice(0, 8)}`,
@@ -120,19 +118,15 @@ export async function run(stack: DevStack): Promise<void> {
       sessionStorage: ctx.sessionStorage,
       BroadcastChannel: ctx.BroadcastChannel,
     });
-    invitee.onOrgTreeUpdate((state) => { tree = state; });
-
-    const treeDeadline = Date.now() + 30_000;
-    while (!tree && Date.now() < treeDeadline) await new Promise((r) => setTimeout(r, 200));
-    assert.ok(tree, 'the invitee\'s orgTree was never delivered');
-    assert.equal(tree.permissions?.get(ROOT_NODE_ID)?.get(inviteeSession.sub), undefined,
+    const connected = Date.now() + 30_000;
+    while (invitee.connectionState !== 'connected' && Date.now() < connected) await new Promise((r) => setTimeout(r, 200));
+    const tree = await treeOf(invitee, 'STAR', star);
+    assert.equal(tree[ROOT_NODE_ID]?.value.grants[inviteeSession.sub], undefined,
       'a star admin holds no grant in its tree — it acts through the bypass');
 
     const nodeId = crypto.randomUUID();
     await invitee.orgTree.createNode(nodeId, ROOT_NODE_ID, 'first', 'First');
-    const nodeDeadline = Date.now() + 30_000;
-    while (!tree.nodes?.has(nodeId) && Date.now() < nodeDeadline) await new Promise((r) => setTimeout(r, 200));
-    assert.ok(tree.nodes?.has(nodeId), 'the invited star admin\'s own createNode never reached its tree');
+    assert.equal((await treeOf(invitee, 'STAR', star))[nodeId]?.value.slug, 'first', 'the invited star admin\'s own createNode is not in its tree');
   } finally {
     waiter.cleanup(); // a leaked waiter's WebSocket keeps Node's event loop alive past the verdict
     try { invitee?.[Symbol.dispose](); } catch { /* already disposed */ }

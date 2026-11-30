@@ -27,8 +27,8 @@ export type {
 
 // Org/permission-tree types + helpers — the same `OrgTree*` names the server entry exports. The
 // underlying structure is a DAG (hence `detectCycle`), but no `dag`-flavored name is exported.
-// org-ops.ts is pure logic with no Cloudflare Workers runtime dependency. `PermissionTier` and
-// `EdgeKey` take an `OrgTree` prefix here, since a client imports them beside its own types.
+// org-ops.ts is pure logic with no Cloudflare Workers runtime dependency. `PermissionTier`
+// takes an `OrgTree` prefix here, since a client imports it beside its own types.
 export {
   ROOT_NODE_ID,
   validateSlug,
@@ -39,17 +39,16 @@ export {
   getNodeAncestors,
   getNodeDescendants,
   buildOrgTreeView,
-  makeEdgeKey,
+  tierAt,
+  ORG_NODE_TYPE,
+  ORG_TREE_QUERY,
 } from './org-ops';
 export type {
   PermissionTier as OrgTreePermissionTier,
-  OrgTreeState,
   OrgTreeView,
   OrgNodeValue,
   OrgNodeEntry,
   OrgNodes,
-  OrgTreeNodeData,
-  EdgeKey as OrgTreeEdgeKey,
   NodeGrant,
   CreateNodeResult,
 } from './org-ops';

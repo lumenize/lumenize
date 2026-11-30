@@ -60,7 +60,7 @@ The preview has a tab for the person you are working for, `me`, and a tab for ea
    // run_in_tab tab: "pat"
    const me = client.claims.sub;
    // Pat's own node: the one that grants Pat `admin`
-   const node = [...store.lmz.orgTree.value.permissions].find(([, grants]) => grants.get(me) === 'admin')?.[0];
+   const node = Object.entries(store.resources._OrgNode).find(([, n]) => n.value?.grants[me] === 'admin')?.[0];
    if (!node) return 'Pat holds no admin grant yet';
    const outcome = await client.resources.transaction({
      [crypto.randomUUID()]: { op: 'create', typeName: 'Wish', nodeId: node, value: { text: 'A kettle' } },
@@ -79,7 +79,7 @@ The preview has a tab for the person you are working for, `me`, and a tab for ea
    // run_in_tab tab: "ollie"
    const me = client.claims.sub;
    // The node docs/permissions.md gives Ollie: the one that grants Ollie `admin`
-   const node = [...store.lmz.orgTree.value.permissions].find(([, grants]) => grants.get(me) === 'admin')?.[0];
+   const node = Object.entries(store.resources._OrgNode).find(([, n]) => n.value?.grants[me] === 'admin')?.[0];
    if (!node) return 'Ollie holds no admin grant yet';
    const { snapshots, deniedNodes } = await client.resources.query({ typeName: 'Wish', nodeId: node, filter: {}, allowScan: true });
    return { wishes: snapshots.map((s) => s.value.text), deniedNodes };

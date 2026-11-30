@@ -21,7 +21,7 @@
  */
 import { describe, it, expect, vi } from 'vitest';
 import { Browser } from '@lumenize/testing';
-import { ROOT_NODE_ID, type SubscriberEntry } from '@lumenize/resources';
+import { ROOT_NODE_ID, buildOrgTreeView, tierAt, type SubscriberEntry } from '@lumenize/resources';
 import { createNebulaClient, isPersonSub, textMerge } from '@lumenize/resources/frontend';
 import { computed, shallowRef } from '@vue/reactivity';
 import { foundAndLogin, adminClientAt, browserLogin, createSubject, ORIGIN, ownerOf, pageOf } from '../../test-helpers';
@@ -84,10 +84,8 @@ describe('for-docs runtime examples (real Star)', () => {
     const client = bf.client;
     const store = bf.store;
 
-    // The factory auto-subscribes the org tree on connect.
-    await vi.waitFor(() => {
-      expect((store.lmz.orgTree.value as { nodes?: Map<string, unknown> } | undefined)?.nodes).toBeInstanceOf(Map);
-    });
+    // The factory holds the tree's query from its start.
+    await client.orgTree.open();
 
     // ── coding-your-ui § Mutating the org/permission tree ──
     const userAliceNodeId = crypto.randomUUID();
@@ -152,15 +150,15 @@ describe('for-docs runtime examples (real Star)', () => {
     // Who the list is shared with is read back from the tree, never kept in the list's value.
     // A grant's key is a person's `sub`, or names what holds it, as `agent:lumenize` does.
     const sharedWith = computed(() =>
-      [...(store.lmz.orgTree.value.permissions.get(listNodeId)?.keys() ?? [])].filter(isPersonSub));
+      Object.keys(store.resources._OrgNode[listNodeId]?.value.grants ?? {}).filter(isPersonSub));
     // @end-doc
     expect(listNodeId).toBe(listWorkNodeId);
     // The node holds a person's grant and the agent's, and the roster lists the person alone.
     await client.orgTree.setPermission(listNodeId, 'agent:lumenize', 'read');
     await vi.waitFor(() => {
-      const grants = store.lmz.orgTree.value.permissions.get(listNodeId);
-      expect(grants?.get(bobsSub)).toBe('read');
-      expect(grants?.get('agent:lumenize')).toBe('read');
+      const grants = store.resources._OrgNode[listNodeId]?.value.grants;
+      expect(grants?.[bobsSub]).toBe('read');
+      expect(grants?.['agent:lumenize']).toBe('read');
     });
     expect(sharedWith.value).toEqual([bobsSub]);
 
@@ -349,11 +347,8 @@ describe('for-docs runtime examples (real Star)', () => {
 
     // ── coding-your-ui § Gating admin-only UI ──
     // @doc coding-your-ui.md § Gating admin-only UI
-    const isAppAdmin = computed(() =>
-      client.claims.access.scopeAdmin ||                                     // Galaxy/Universe scope admin
-      store.lmz.orgTree?.value?.permissions
-        .get(ROOT_NODE_ID)?.get(client.claims.sub) === 'admin'          // app admin (grant on root)
-    );
+    const tree = computed(() => buildOrgTreeView(store.resources._OrgNode));
+    const isAppAdmin = computed(() => tierAt(tree.value, client.claims, ROOT_NODE_ID) === 'admin');
     // @end-doc
     expect(isAppAdmin.value).toBe(true);
 
@@ -673,22 +668,23 @@ describe('for-docs runtime examples (real Star)', () => {
       [packId]: { op: 'create', typeName: 'todo', nodeId: listTripsId, value: { title: 'Pack' } },
     });
     await vi.waitFor(() => {
-      expect(store.lmz.orgTree.value.permissions.get(listTripsId)?.get(bobsSub)).toBe('read');
-      expect(store.lmz.orgTree.value.permissions.get(userBobNodeId)?.get(bobsSub)).toBe('admin');
+      expect(store.resources._OrgNode[listTripsId]?.value.grants[bobsSub]).toBe('read');
+      expect(store.resources._OrgNode[userBobNodeId]?.value.grants[bobsSub]).toBe('admin');
     });
 
     // @doc access-control.md § What a share looks like from Bob's page
     const me = client.claims.sub;
-    const tree = () => store.lmz.orgTree.value;   // the whole tree, kept current
+    const tree = computed(() => buildOrgTreeView(store.resources._OrgNode));   // the tree, kept current
+    const nodes = () => Object.entries(tree.value.nodes);
     // Bob's own node: the one beneath the root that grants him `admin`
-    const myNodeId = computed(() => [...tree().permissions].find(([nodeId, grants]) =>
-      grants.get(me) === 'admin' && tree().edges.has(`${ROOT_NODE_ID}:${nodeId}`))?.[0]);
+    const myNodeId = computed(() => nodes().find(([, node]) =>
+      node.value.grants[me] === 'admin' && node.value.parents.includes(ROOT_NODE_ID))?.[0]);
 
     // Every node someone granted Bob that is not yet among his own, with the tier they chose
-    const sharedWithMe = computed(() => [...tree().permissions]
-      .filter(([nodeId, grants]) => grants.has(me) && nodeId !== myNodeId.value
-        && !tree().edges.has(`${myNodeId.value}:${nodeId}`))
-      .map(([nodeId, grants]) => ({ nodeId, tier: grants.get(me), label: tree().nodes.get(nodeId).label })));
+    const sharedWithMe = computed(() => nodes()
+      .filter(([nodeId, node]) => node.value.grants[me] && nodeId !== myNodeId.value
+        && !node.value.parents.includes(myNodeId.value))
+      .map(([nodeId, node]) => ({ nodeId, tier: node.value.grants[me], label: node.value.label })));
     const offers = computed(() => sharedWithMe.value.filter((shared) => shared.tier === 'admin'));
 
     // "Alice made you a co-owner of Shopping. Add it to your lists?"   [Add]  [Not now]
@@ -709,8 +705,8 @@ describe('for-docs runtime examples (real Star)', () => {
     // Accepting adds the edge, and the list leaves both lists for Bob's own.
     await accept(offers.value[0]);
     await vi.waitFor(() => { expect(offers.value).toEqual([]); });
-    expect(store.lmz.orgTree.value.edges.has(`${userBobNodeId}:${listShoppingId}`)).toBe(true);
-    await vi.waitFor(() => { expect(store.lmz.orgTree.value.permissions.get(listShoppingId)?.has(bobsSub) ?? false).toBe(false); });
+    await vi.waitFor(() => { expect(store.resources._OrgNode[listShoppingId].value.parents).toContain(userBobNodeId); });
+    await vi.waitFor(() => { expect(Object.hasOwn(store.resources._OrgNode[listShoppingId].value.grants, bobsSub)).toBe(false); });
     expect(sharedWithMe.value.map((shared) => shared.label)).toEqual(['Trips']);
     // Opening the shared list reads its todos at its node.
     const todos = open(sharedWithMe.value[0]);
@@ -719,7 +715,7 @@ describe('for-docs runtime examples (real Star)', () => {
     todos[Symbol.dispose]();
     // Bob leaves by removing his edge, and the list does not come back to him as an offer.
     await client.orgTree.removeEdge(userBobNodeId, listShoppingId);
-    await vi.waitFor(() => { expect(store.lmz.orgTree.value.edges.has(`${userBobNodeId}:${listShoppingId}`)).toBe(false); });
+    await vi.waitFor(() => { expect(store.resources._OrgNode[listShoppingId].value.parents).not.toContain(userBobNodeId); });
     expect([offers.value, sharedWithMe.value.map((shared) => shared.label)]).toEqual([[], ['Trips']]);
 
     // The refusals api-reference § client.resources.subscribeQuery quotes, as the code throws them.

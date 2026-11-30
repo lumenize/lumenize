@@ -56,7 +56,11 @@ export class MockClient implements StoreClient {
   #adapter: NebulaStoreAdapter | null = null;
   #engine: ConflictOutcomeEngine;
   #connHandler: ((state: ConnectionState) => void) | null = null;
-  #orgTreeHandler: ((state: unknown) => void) | null = null;
+  /** How many times the factory opened the tree's query, and the `ready` a test has it answer. */
+  treeOpens = 0;
+  treeReady: Promise<void> | undefined = Promise.resolve();
+  /** The reader the factory handed over for its store's `_OrgNode` entries. */
+  treeSource: (() => unknown) | null = null;
   #profileHandler: ((profileId: string, snapshot: ProfileChannelSnapshot) => void) | null = null;
   #holdHandler: ((typeName: string, resourceId: string, held: boolean) => void) | null = null;
   /** The ids a simulated live query holds. */
@@ -93,8 +97,10 @@ export class MockClient implements StoreClient {
     this.#connHandler = handler;
   }
 
-  onOrgTreeUpdate(handler: (state: unknown) => void): void {
-    this.#orgTreeHandler = handler;
+  readonly orgTree = { open: (): Promise<void> | undefined => { this.treeOpens++; return this.treeReady; } };
+
+  setTreeSource(source: (() => unknown) | null): void {
+    this.treeSource = source;
   }
 
   onQueryHoldChange(handler: (typeName: string, resourceId: string, held: boolean) => void): void {
@@ -179,11 +185,6 @@ export class MockClient implements StoreClient {
     this.connectionState = state;
     this.#engine.setConnectionState(state);
     this.#connHandler?.(state);
-  }
-
-  /** Test helper: simulate an org-tree delivery (subscribeTree snapshot / broadcast). */
-  simulateOrgTree(state: unknown): void {
-    this.#orgTreeHandler?.(state);
   }
 
   /** Test helper: simulate a global-Profile delivery (subscribeProfile snapshot / fanout). */

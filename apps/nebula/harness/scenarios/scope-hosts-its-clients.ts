@@ -48,7 +48,8 @@ import assert from 'node:assert/strict';
 import { request as httpRequest } from 'node:http';
 import { request as httpsRequest } from 'node:https';
 import { Browser } from '@lumenize/testing';
-import { NebulaClient, ROOT_NODE_ID } from '@lumenize/resources/client';
+import { NebulaClient, ORG_TREE_QUERY, ROOT_NODE_ID, canonicalQueryHash } from '@lumenize/resources/client';
+import type { PushMessage } from '@lumenize/resources';
 import { personaAddress } from '@lumenize/mesh/client';
 import { CHAT_MESSAGE_ONTOLOGY_VERSION } from '@lumenize/nebula/client';
 import type { Galaxy, Star } from '@lumenize/nebula';
@@ -107,9 +108,9 @@ class HostedTab extends NebulaClient {
     return super.handleProfileUpdate(profileId, result);
   }
 
-  override handleOrgTreeUpdate(envelope: any): void {
-    this.treePushes += 1;
-    return super.handleOrgTreeUpdate(envelope);
+  override handlePush(message: PushMessage): void {
+    if (message.pushes[canonicalQueryHash(ORG_TREE_QUERY)] !== undefined) this.treePushes += 1;
+    return super.handlePush(message);
   }
 
   override onSubscriptionRequired(): void {
@@ -123,7 +124,7 @@ class HostedTab extends NebulaClient {
  * inherit.** Production spells the decorator; this file runs under `tsx`, which does not transform
  * TC39 decorators, so it sets the same flag the decorator sets on the two push handlers.
  */
-for (const name of ['handleProfileUpdate', 'handleOrgTreeUpdate'] as const) {
+for (const name of ['handleProfileUpdate', 'handlePush'] as const) {
   (HostedTab.prototype[name] as any)[Symbol.for('lumenize.mesh.callable')] = true;
 }
 
@@ -262,8 +263,8 @@ export async function run(stack: DevStack): Promise<void> {
     limb('limb 3 — a Profile\'s push reaches the hosted tab', await eventually(() => tab.nicknames.includes(nickname)),
       `the tab heard ${JSON.stringify(tab.nicknames)}`);
 
-    await tab.lmz.callAsync('GALAXY', app.galaxy, tab.ctn<Galaxy>().resources.subscribeTree());
-    assert.ok(await eventually(() => tab.treePushes > 0), 'the Galaxy\'s tree never reached the tab on subscribe');
+    // The tab holds the Galaxy's tree, a query of its nodes at the Galaxy's own chat version.
+    await tab.lmz.callAsync('GALAXY', app.galaxy, tab.ctn<Galaxy>().resources.subscribeQuery(CHAT_MESSAGE_ONTOLOGY_VERSION, ORG_TREE_QUERY));
     const before = tab.treePushes;
     const galaxyOwner = await connectDriver(stack, { scope: app.galaxy, session: { accessToken: owner.accessToken, sub: owner.sub } });
     drivers.push(galaxyOwner);
@@ -315,23 +316,26 @@ export async function run(stack: DevStack): Promise<void> {
     const dana = await hostedTab(starHost, star, onStar.accessToken, onStar.sub, danaLog);
     const aliceId = `${onStar.sub}.alice-${crypto.randomUUID().slice(0, 6)}`;
     const alice1 = await hostedTab(starHost, star, onStar.accessToken, onStar.sub, socketLog(), aliceId);
-    for (const t of [dana, alice1]) await t.lmz.callAsync('STAR', star, t.ctn<Star>().resources.subscribeTree());
+    // This Star has installed no version, so nothing of its own is pushed to a tab. Each tab
+    // watches the person's Profile instead, whose push reaches a tab through its host's socket.
+    const heard = (t: HostedTab) => t.nicknames.length;
+    for (const t of [dana, alice1]) await t.subscribeProfile(profileId).snapshot;
     // Alice reloads: her page's client goes, and a new one comes back under the same id.
     alice1[Symbol.dispose]();
     const alice2Log = socketLog();
     const alice2 = await hostedTab(starHost, star, onStar.accessToken, onStar.sub, alice2Log, aliceId);
-    await alice2.lmz.callAsync('STAR', star, alice2.ctn<Star>().resources.subscribeTree());
-    const [danaBefore, aliceBefore] = [dana.treePushes, alice2.treePushes];
-    await tab.orgTree.createNode(crypto.randomUUID(), ROOT_NODE_ID, testSlug('n'), 'After a reload');
-    const bothHeard = await eventually(() => dana.treePushes > danaBefore && alice2.treePushes > aliceBefore);
+    await alice2.subscribeProfile(profileId).snapshot;
+    const [danaBefore, aliceBefore] = [heard(dana), heard(alice2)];
+    await tab.patchMyProfile({ nickname: `after-a-reload-${crypto.randomUUID().slice(0, 6)}` });
+    const bothHeard = await eventually(() => heard(dana) > danaBefore && heard(alice2) > aliceBefore);
     limb('limb 6 — a reload under one tab\'s id leaves the other tab\'s socket open, and both hear the next push',
       bothHeard && danaLog.codes.length === 0,
-      `Dana's socket closed with ${JSON.stringify(danaLog.codes)}; pushes after the reload: Dana ${dana.treePushes - danaBefore}, Alice ${alice2.treePushes - aliceBefore}`);
+      `Dana's socket closed with ${JSON.stringify(danaLog.codes)}; pushes after the reload: Dana ${heard(dana) - danaBefore}, Alice ${heard(alice2) - aliceBefore}`);
 
     // Dana stops answering, and Alice comes back again while a push to Dana waits for its answer.
     danaLog.paused = true;
     const danaSeen = danaLog.callIds.length;
-    await tab.orgTree.createNode(crypto.randomUUID(), ROOT_NODE_ID, testSlug('n'), 'While Dana is paused');
+    await tab.patchMyProfile({ nickname: `while-dana-is-paused-${crypto.randomUUID().slice(0, 6)}` });
     assert.ok(await eventually(() => danaLog.callIds.length > danaSeen), 'the push never reached the paused tab');
     const waitingOnDana = danaLog.callIds.slice(danaSeen);
     const alice3Log = socketLog();

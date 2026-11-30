@@ -44,8 +44,8 @@ import { canonicalQueryHash, LARGE_QUERY_BYTES } from './query-hash';
 import { writerNote, writerPathIn } from './query/writer-note';
 import { applyMergePatch, postprocess, preprocess, stringify } from '@lumenize/structured-clone';
 import type { JsonValue, MergePatch } from '@lumenize/structured-clone';
-import { buildOrgTreeView, resolvePermission } from './org-ops';
-import type { OrgTreeState, PermissionTier, NodeGrant, CreateNodeResult } from './org-ops';
+import { buildOrgTreeView, ORG_NODE_TYPE, ORG_TREE_QUERY, resolvePermission } from './org-ops';
+import type { OrgNodes, OrgNodeValue, PermissionTier, NodeGrant, CreateNodeResult } from './org-ops';
 import type { NodeInvitee, NodeInviteAck, ResourcesRequests } from './resources';
 // Type-only: the Client this composes into, whose forwarders every result handler is rooted at.
 import type { NebulaClient } from './nebula-client';
@@ -168,6 +168,9 @@ interface QuerySubscriberEntry {
 }
 
 /** Internal per-query state shared across handles of the same canonical query. */
+/** The hash of the tree's query, the key of the entry a tab holds the tree under. */
+const TREE_HASH = canonicalQueryHash(ORG_TREE_QUERY);
+
 /**
  * What one step changes, worked out before any of it is applied, and then applied at once: the
  * first reads it joins, the messages or catch-up page it applies, and what each sends elsewhere.
@@ -420,21 +423,12 @@ export class ClientResources {
   #restoredOnThisConnection = false;
   /** How many times the Client has connected, its first connection included. */
   #connections = 0;
-  /** The org tree's subscribe went out and its first snapshot has not arrived. */
-  #treeSnapshotAwaited = false;
 
   /**
    * Runtime connection-state listener registered by the factory — it mirrors state into
    * `store.lmz.connection.*`. Single-handler; a later call replaces it.
    */
   #connectionStateListener: ((state: ConnectionState) => void) | null = null;
-
-  /**
-   * Runtime org-tree listener registered by the factory — it mirrors the tree state into
-   * `store.lmz.orgTree.value`. Single-handler; a later call replaces it. Fed by the
-   * `handleOrgTreeUpdate` push (initial `subscribeTree` snapshot + every tree-change broadcast).
-   */
-  #orgTreeListener: ((state: OrgTreeState) => void) | null = null;
 
   /**
    * Active subscriptions registry. Used by the re-subscribe walk when the host node reports a loss
@@ -491,8 +485,8 @@ export class ClientResources {
    *  page applied with the first reads that joined, and a catch-up's requests built. None then
    *  starts from a moment another is part way through changing. */
   #steps: Promise<void> = Promise.resolve();
-  /** The org tree this tab last received, which says whether a denied query may be asked again. */
-  #tree: OrgTreeState | undefined;
+  /** This Client's own handle on the tree's query, once it has needed the tree. */
+  #treeHandle: QuerySubscription | undefined;
 
   /**
    * Active roster subscriptions, keyed by canonical `queryHash` (refcounted, reconnect-walked). Each
@@ -615,7 +609,7 @@ export class ClientResources {
 
   /**
    * A one-way call to this page's resource host; one made before the first token waits for it.
-   * Every one is a roster or tree subscribe or an unsubscribe, so `onRefused` hears only an Error:
+   * Every one is a roster subscribe or an unsubscribe, so `onRefused` hears only an Error:
    * a roster subscribe's goes to the push handler a host-reported error uses, and the rest are
    * logged.
    */
@@ -661,17 +655,6 @@ export class ClientResources {
    */
   setConnectionStateListener(handler: ((state: ConnectionState) => void) | null): void {
     this.#connectionStateListener = handler;
-  }
-
-  /**
-   * The factory's org-tree listener, which mirrors the tree into `store.lmz.orgTree.value`.
-   * Single-handler; a later call replaces it. Registering one also opts this Client into
-   * subscribing the tree on every restore, and subscribes at once when the Client is already
-   * connected, so the listener hears the current tree whenever it is set.
-   */
-  setOrgTreeListener(handler: ((state: OrgTreeState) => void) | null): void {
-    this.#orgTreeListener = handler;
-    if (handler && this.#client.connectionState === 'connected') this.#subscribeTree();
   }
 
   /**
@@ -811,11 +794,8 @@ export class ClientResources {
    */
   #restoreSubscriptions(): void {
     this.#resendVersioned('all');
-    // The org tree, gated on a registered listener so headless clients (admin scripts, tests) that
-    // don't render it don't register or broadcast needlessly. It is typed by no ontology, so it goes
-    // whether or not the page has a version: an early return here once stopped it, and the profiles
-    // the walk restored then, from re-firing on reconnect (caught by `first-app-built`, 2026-09-25).
-    if (this.#orgTreeListener) this.#subscribeTree();
+    // The tree is one of the queries, so it is restored with them. A Client with no version holds
+    // no query and so no tree: it restores nothing here, and its profiles are the Client's own.
   }
 
   /**
@@ -831,7 +811,6 @@ export class ClientResources {
     // A catch-up asking when the socket closed asks again, its entries carried to the new run.
     if (this.#catchUpRun?.started) this.#catchUp([], false);
     this.#resendVersioned('pending');
-    if (this.#treeSnapshotAwaited && (this.#orgTreeListener || this.#holdsDeniedQuery())) this.#subscribeTree();
   }
 
   /**
@@ -859,6 +838,10 @@ export class ClientResources {
       const behind: QueryEntry[] = [];
       for (const entry of this.#queryEntries.values()) {
         if (entry.deniedNodes.length > 0) continue;
+        // On the first connection a read already under way was asked for before the socket opened,
+        // and its call goes out on this connection: starting it again would read the list twice,
+        // as it would the tree a page's factory opens at its start.
+        if (entry.read && this.#connections === 1) continue;
         if (entry.read || entry.moment === undefined) this.#firstRead(entry);
         else behind.push(entry);
       }
@@ -872,11 +855,6 @@ export class ClientResources {
         this.#client.ctn<ResourcesHostNode>().resources.subscribeQuerySubscribers(version, entry.query),
         this.#client.ctn<NebulaClient>().onRosterSubscribeRefused(queryHash));
     }
-  }
-
-  #subscribeTree(): void {
-    this.#treeSnapshotAwaited = true;
-    this.#hostCall(this.#client.ctn<ResourcesHostNode>().resources.subscribeTree(), this.#client.ctn<NebulaClient>().logRefusal('subscribeTree'));
   }
 
   /**
@@ -1186,17 +1164,17 @@ export class ClientResources {
   }
 
   /**
-   * Org/permission-tree MUTATIONS (api-reference § client.orgTree). Reads are
-   * NOT here — the tree is delivered on its own channel to `store.lmz.orgTree`
-   * (auto-subscribed on connect). Each mutator fires a resilient `call()`
+   * Org/permission-tree MUTATIONS (api-reference § client.orgTree), and `getState()`. A page reads
+   * the tree as the `_OrgNode` resources of the tree's query, which its store holds read-only.
+   * Each mutator fires a resilient `call()`
    * ({@link #orgTreeMutate} → `callAsync`) through the host's `resources` door and returns a
-   * resilient Promise — reject-on-failure, NO optimistic local write-through (the
-   * broadcast echo, originator included, is the only store update path). `callAsync`
+   * resilient Promise — reject-on-failure, NO optimistic local write-through (the node's own
+   * push, sent to the writer's tab too, is the only store update path). `callAsync`
    * holds the Promise in-heap keyed by callId and its delivery re-resolves to the
    * current socket, so a WS reconnect or tab freeze no longer strands it (a
    * local Promise over one-way fire + re-resolvable fire-back, NOT a socket-bound
    * awaited RPC); a lost RESULT rejects on `callAsync`'s default timeout rather
-   * than hanging, and a full reload/discard triggers orgTree-resync. Idempotent/retry-safe.
+   * than hanging, and a reload reads the tree again. Idempotent/retry-safe.
    * `createNode` takes a **client-supplied** nodeId (a v4 UUID) and creates the node only where
    * that id is absent, so a dropped or repeated call is safe: its answer says what it found.
    */
@@ -1221,7 +1199,35 @@ export class ClientResources {
       this.#orgTreeMutate(this.#client.ctn<ResourcesHostNode>().resources.orgTree.setPermission(nodeId, targetSub, level)),
     revokePermission: (nodeId: string, targetSub: string): Promise<void> =>
       this.#orgTreeMutate(this.#client.ctn<ResourcesHostNode>().resources.orgTree.revokePermission(nodeId, targetSub)),
+    /**
+     * The tree's nodes, keyed by node id, each as its `_OrgNode` resource: what a page's
+     * `store.resources._OrgNode` holds, and what the host's own `getState()` answers, so code
+     * written for either reads one shape. On a page it resolves once the tree's query is ready,
+     * with the store's own object where a store is bound. A Client built with no ontology version
+     * holds no query, and asks the host.
+     */
+    getState: async (): Promise<OrgNodes> => {
+      const ready = this.#openTree();
+      if (!ready) return this.#hostCallAsync(this.#client.ctn<ResourcesHostNode>().resources.orgTree.getState()) as Promise<OrgNodes>;
+      await ready;
+      return this.#treeSource?.() ?? this.#treeNodes() ?? {};
+    },
+    /**
+     * Hold the tree's query and answer its `ready`, or `undefined` for a Client with no ontology
+     * version. A page's factory calls it at its start; anything that must wait for the tree
+     * awaits what it answers.
+     */
+    open: (): Promise<void> | undefined => this.#openTree(),
   };
+
+  /** Where a bound store keeps the tree's nodes, set by the factory, so `getState` answers the
+   *  page's own reactive object. */
+  #treeSource: (() => OrgNodes | undefined) | undefined;
+
+  /** The factory's reader of its store's `_OrgNode` entries, which `orgTree.getState()` answers. */
+  setTreeSource(source: (() => OrgNodes | undefined) | null): void {
+    this.#treeSource = source ?? undefined;
+  }
 
   /** Count one more handle on `(rt, rid)`, creating the key's read-access state with the first. */
   #holdResource(resourceType: string, resourceId: string): void {
@@ -1414,12 +1420,12 @@ export class ClientResources {
   }
 
   /** The query's node is not this person's to read: it holds nothing, and asks again when the
-   *  tree says it may. Holding a denied query subscribes the tab to the tree. */
+   *  tree says it may. Holding a denied query has the tab hold the tree. */
   #deny(entry: QueryEntry, deniedNodes: string[], notify = true): void {
     entry.moment = undefined;
     entry.deniedNodes = deniedNodes;
     this.#setResult(entry, new Set(), notify);
-    if (!this.#orgTreeListener && this.#tree === undefined && !this.#treeSnapshotAwaited) this.#subscribeTree();
+    this.#openTree();
   }
 
   /**
@@ -1478,10 +1484,28 @@ export class ClientResources {
   /** @internal Test-only — the server's copy of a resource a live query holds. */
   _heldForTest(resourceId: string): Snapshot | undefined { return this.#held.get(resourceId); }
 
-  /** Whether any query this tab holds is denied, which keeps it subscribed to the tree. */
-  #holdsDeniedQuery(): boolean {
-    for (const entry of this.#queryEntries.values()) if (entry.deniedNodes.length > 0) return true;
-    return false;
+  /**
+   * Hold the tree's query, as a page's factory does at its start and a denied query does when it
+   * first needs the tree, and answer its `ready`. `undefined` for a Client built with no ontology
+   * version, which opens no query and reads the tree through `orgTree.getState()`. The handle is
+   * this Client's own and is kept for its life, so the tree stays held while lists come and go.
+   */
+  #openTree(): Promise<void> | undefined {
+    if (!this.#ontologyVersion) return undefined;
+    this.#treeHandle ??= this.api.subscribeQuery(ORG_TREE_QUERY);
+    return this.#treeHandle.ready;
+  }
+
+  /** The tree's nodes this tab holds, keyed by node id, or `undefined` until its query has read. */
+  #treeNodes(): OrgNodes | undefined {
+    const entry = this.#queryEntries.get(TREE_HASH);
+    if (!entry || entry.moment === undefined) return undefined;
+    const nodes: OrgNodes = {};
+    for (const nodeId of entry.resourceIds) {
+      const held = this.#held.get(nodeId);
+      if (held) nodes[nodeId] = { value: held.value as OrgNodeValue, meta: held.meta as never };
+    }
+    return nodes;
   }
 
   /**
@@ -1629,6 +1653,9 @@ export class ClientResources {
       entry.ready.settled = true;
       entry.ready.resolve();
     }
+    // The tree's patch and the lists' patches were applied above as one step, so what was denied
+    // is asked again on the tree as the step leaves it.
+    for (const entry of changed) if (entry.query.typeName === ORG_NODE_TYPE) { this.#askAgain(); break; }
   }
 
   /** Run `work` after a random wait up to {@link SHARED_CAUSE_SPREAD_MS}, holding every message
@@ -2039,26 +2066,10 @@ export class ClientResources {
   }
 
   /**
-   * Receive an org-tree snapshot from Star — the initial `subscribeTree`
-   * snapshot or the plane's tree-change broadcast (originator included). Forwards the
-   * tree state to the factory's registered listener, which mirrors it to
-   * `store.lmz.orgTree.value`. The tree is delivered on a dedicated channel (not
-   * a resource), so this is wholly separate from `handleResourceUpdate`.
-   *
-   * Then asks again for whatever was denied, because a tree change is where a grant lands: the host
-   * tells a tab at once when a grant it read through goes, but never when one arrives (see
-   * {@link #askAgain}).
-   */
-  handleOrgTreeUpdate(envelope: { value: OrgTreeState }): void {
-    this.#treeSnapshotAwaited = false;
-    this.#tree = envelope.value;
-    this.#orgTreeListener?.(envelope.value);
-    this.#askAgain();
-  }
-
-  /**
    * Follow the tree for what was denied, so a grant reaches this client at the tree change that
-   * carries it rather than at the next write. A resource subscription whose last update named
+   * carries it rather than at the next write. It runs at the end of each step that changed the
+   * tree this tab holds, on the tree as that step left it: a tree change is where a grant lands,
+   * and the host tells a tab at once when a grant it read through goes, never when one arrives. A resource subscription whose last update named
    * `deniedNodes` is sent again, and the host answers it through its ordinary subscribe path. A
    * denied query subscribes only when the tree this tab holds says its person now reads the
    * query's node, by the check the host makes, since each subscribe the host takes writes a row.
@@ -2077,11 +2088,14 @@ export class ClientResources {
     }
     const claims = this.#client.claims as Readonly<AuthClaims> | null;
     const host = this.#client.activeScope;
-    if (this.#queryEntries.size === 0 || !this.#tree || !claims?.sub) return;
+    const nodes = this.#treeNodes();
+    // A tree not yet held holds no node, and says nothing of who reads what.
+    if (!nodes || !claims?.sub) return;
     if (host !== undefined && host !== '' && hasDominionOver(claims as AuthClaims, host)) return;
-    const view = buildOrgTreeView(this.#tree);
+    const view = buildOrgTreeView(nodes);
     for (const entry of this.#queryEntries.values()) {
-      if (entry.read) continue;
+      // The tree's own query asks no grant, so nothing in the tree denies it.
+      if (entry.read || entry.query.typeName === ORG_NODE_TYPE) continue;
       const reads = resolvePermission(view, claims.sub, entry.query.nodeId, 'read');
       if (entry.deniedNodes.length > 0 && reads) {
         entry.deniedNodes = [];

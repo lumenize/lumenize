@@ -190,31 +190,34 @@ describe('re-entrancy guard', () => {
 });
 
 // ──────────────────────────────────────────────────────────────────────────
-// P8b: orgTree surfacing — the factory mirrors the tree to store.lmz.orgTree.value.
+// The org tree: the factory opens the tree's query, and its nodes are `_OrgNode` resources.
 // ──────────────────────────────────────────────────────────────────────────
-describe('orgTree surfacing', () => {
-  it('pre-seeds store.lmz.orgTree and mirrors tree deliveries to store.lmz.orgTree.value', () => {
+describe('the org tree in the store', () => {
+  const node = (label: string) => ({
+    value: { slug: 'root', label, parents: [], grants: {} },
+    meta: { validFrom: '2026-12-02T09:00:00.000Z', nodeId: 'n1', typeName: '_OrgNode' },
+  }) as never;
+
+  // MUTATION: open no tree query in the factory, and the count stays 0.
+  it('the factory opens the tree\'s query once at its start, and hands the client its own `_OrgNode` entries', () => {
     const { store, client } = setup({});
-    // Seeded so first-paint reads are defined; no value until first delivery.
-    expect(store.lmz.orgTree).toEqual({});
-    expect(store.lmz.orgTree.value).toBeUndefined();
-
-    const tree = {
-      nodes: new Map([[1, { slug: 'root', label: 'Root' }]]),
-      edges: new Set<string>(),
-      permissions: new Map(),
-    };
-    client.simulateOrgTree(tree);
-
-    expect(store.lmz.orgTree.value.nodes.get(1).slug).toBe('root');
-    expect(store.lmz.orgTree.value.nodes).toBeInstanceOf(Map);
+    expect(client.treeOpens).toBe(1);
+    expect('orgTree' in store.lmz).toBe(false);
+    client.simulateFanout('_OrgNode', 'n1', node('Root'));
+    expect(store.resources._OrgNode.n1.value.label).toBe('Root');
+    expect(client.treeSource!()).toBe(store.resources._OrgNode);
   });
 
-  it('a write under lmz.orgTree never reaches the synced-state middleware (no transaction)', async () => {
+  // MUTATION: let a local write under a `_` type through, and the label changes and a transaction goes.
+  it('a write under a type whose name starts with `_` throws, naming client.orgTree, and sends nothing', async () => {
     const { store, client } = setup({});
-    store.lmz.orgTree.value = { nodes: new Map(), edges: new Set(), permissions: new Map() };
+    client.simulateFanout('_OrgNode', 'n1', node('Root'));
+    expect(() => { store.resources._OrgNode.n1.value.label = 'Mine'; }).toThrow(/read-only.*client\.orgTree/);
+    expect(() => { client.simulateFanout('_InviteStatus', 's1', node('Root')); store.resources._InviteStatus.s1.value.label = 'accepted'; })
+      .toThrow(/read-only/);
     await flushMicrotasks();
-    expect(client.txns).toHaveLength(0); // lmz.* structurally never matches the resources regex
+    expect(store.resources._OrgNode.n1.value.label).toBe('Root');
+    expect(client.txns).toHaveLength(0);
   });
 });
 

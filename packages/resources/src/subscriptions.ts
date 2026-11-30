@@ -10,7 +10,6 @@
  *   | `resource` | a subscriber to one Resource          | its `resourceId`       |
  *   | `query`    | a subscriber to a query's data        | the query's `queryHash` |
  *   | `roster`   | a WATCHER of a query's subscriber list | the query's `queryHash` |
- *   | `tree`     | a subscriber to the host's org tree   | `''` — one tree per host |
  *
  * A chat participant is a query subscriber AND a roster watcher of the same query, so two kinds
  * share a topic, which is why `kind` is part of the key.
@@ -22,14 +21,15 @@
  * a row that breaks its kind unwritable, a query row without its `typeName` and `nodeId` among
  * them, which no commit and no cap would ever see.
  *
- * **Roster and tree rows carry no identity because seeing them changes nothing a caller can do.**
- * The org tree and a query's roster are visible to anyone with passage into the host, on every
+ * **A roster row carries no identity because seeing a roster changes nothing a caller can do.**
+ * A query's roster, like the org tree, is visible to anyone with passage into the host, on every
  * host — a tenant reaching its Galaxy included. Every action is checked where it is taken, so
  * seeing who is on the tree or watching a query buys a caller nothing to act on, and what they
  * name leads only to profiles ADR-012 already opens by id. What a stranger learns is who is on an
  * app's team and when they are present, which is low-sensitivity. That is ADR-008's visibility ≠
- * capability carried up the hierarchy (ADR-015's *Deliberately open*), and it is why neither kind
- * has a guard of its own: its subscribe needs authentication and passage, nothing else.
+ * capability carried up the hierarchy (ADR-015's *Deliberately open*), and it is why the kind
+ * has no guard of its own: its subscribe needs authentication and passage, nothing else. The tree
+ * itself is held as a query of `_OrgNode`, a `query` row, which the plane reads with no grant.
  */
 
 import type { CallContext } from '@lumenize/mesh';
@@ -41,7 +41,7 @@ import { canonicalQueryHash } from './query-hash';
 import type { QueryDescriptor } from './query-hash';
 import type { Snapshots, Snapshot } from './snapshots';
 
-export type SubscriptionKind = 'resource' | 'query' | 'roster' | 'tree';
+export type SubscriptionKind = 'resource' | 'query' | 'roster';
 
 /**
  * The plane's subscription tables, in their final shape, created at every start: `Subscriptions`
@@ -64,7 +64,7 @@ const SUBSCRIPTIONS_SCHEMA = `
     typeName TEXT,
     nodeId TEXT,
     PRIMARY KEY (kind, topic, clientAddress),
-    CHECK (kind IN ('resource', 'query', 'roster', 'tree')),
+    CHECK (kind IN ('resource', 'query', 'roster')),
     CHECK ((kind IN ('resource', 'query')) = (sub IS NOT NULL)),
     CHECK ((kind IN ('resource', 'query')) = (profileId IS NOT NULL)),
     CHECK (CASE WHEN kind IN ('resource', 'query')
@@ -72,8 +72,7 @@ const SUBSCRIPTIONS_SCHEMA = `
                 ELSE dominionOverHostAtSubscribe IS NULL END),
     CHECK ((kind = 'query') = (query IS NOT NULL)),
     CHECK ((kind = 'query') = (typeName IS NOT NULL)),
-    CHECK ((kind = 'query') = (nodeId IS NOT NULL)),
-    CHECK (kind <> 'tree' OR topic = '')
+    CHECK ((kind = 'query') = (nodeId IS NOT NULL))
   ) WITHOUT ROWID;
   CREATE INDEX IF NOT EXISTS idx_Subscriptions_queryNode ON Subscriptions(typeName, nodeId) WHERE kind = 'query';
   CREATE TABLE IF NOT EXISTS QueryMoments (queryHash TEXT PRIMARY KEY, moment TEXT NOT NULL) WITHOUT ROWID`;
@@ -122,7 +121,7 @@ export type QuerySubscriberRow = {
 /** One row an address held, which {@link Subscriptions.removeAddress} removed. */
 export type RemovedRow = { kind: SubscriptionKind; topic: string };
 
-/** A roster watcher or a tree subscriber: the delivery address alone. */
+/** A roster watcher: the delivery address alone. */
 export type AddressRow = {
   clientAddress: string;
   subscribedAt: string;
@@ -424,24 +423,6 @@ export class Subscriptions {
     return this.#ctx.storage.sql.exec<AddressRow>(
       `SELECT clientAddress, subscribedAt FROM Subscriptions WHERE kind = 'roster' AND topic = ?`,
       queryHash,
-    ).toArray();
-  }
-
-  // ─── tree ──────────────────────────────────────────────────────────
-
-  /** Register a tree subscriber. Idempotent per `clientAddress` (the topic is always `''`). */
-  registerTree(clientAddress: string): void {
-    this.#ctx.storage.sql.exec(
-      `INSERT OR REPLACE INTO Subscriptions (kind, topic, clientAddress, subscribedAt)
-       VALUES ('tree', '', ?, ?)`,
-      clientAddress, new Date().toISOString(),
-    );
-  }
-
-  /** Every tree subscriber — the tree update's audience. */
-  treeSubscribers(): AddressRow[] {
-    return this.#ctx.storage.sql.exec<AddressRow>(
-      `SELECT clientAddress, subscribedAt FROM Subscriptions WHERE kind = 'tree'`,
     ).toArray();
   }
 

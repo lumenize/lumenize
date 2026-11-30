@@ -27,9 +27,8 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { Browser } from '@lumenize/testing';
-import { NebulaClient, ROOT_NODE_ID } from '@lumenize/resources/client';
+import { NebulaClient } from '@lumenize/resources/client';
 import { CHAT_MESSAGE_ONTOLOGY_VERSION } from '@lumenize/nebula/client';
-import type { Star } from '@lumenize/nebula';
 import type { DevStack } from '../lib/harness';
 import { constructionPairs, readDevVar, scopeUrlOf } from '../lib/harness';
 import { provisionAndLogin, refreshAccessToken } from '../../test/lib/email-login';
@@ -41,10 +40,10 @@ export const needsContainer = false;
 /** Parked in every sweep: its redeploy would restart the objects other scenarios are using. */
 export const skip = 'run it directly, deployed, with HARNESS_REDEPLOY=1: it redeploys the test Worker';
 
-/** A tab that counts its re-subscribe reports and the tree pushes that reach it. */
+/** A tab that counts its re-subscribe reports and the Profile pushes that reach it. */
 class CountingTab extends NebulaClient {
   required = 0;
-  treePushes = 0;
+  profilePushes = 0;
   /** Every connection state the tab passed through, so a failure says whether its socket dropped. */
   states: string[] = [];
 
@@ -53,14 +52,14 @@ class CountingTab extends NebulaClient {
     super.onSubscriptionRequired();
   }
 
-  override handleOrgTreeUpdate(envelope: any): void {
-    this.treePushes += 1;
-    return super.handleOrgTreeUpdate(envelope);
+  override handleProfileUpdate(profileId: string, result: any): void {
+    this.profilePushes += 1;
+    return super.handleProfileUpdate(profileId, result);
   }
 }
 
 /** `tsx` does not transform TC39 decorators, so the push handler gets the flag `@mesh()` sets. */
-(CountingTab.prototype.handleOrgTreeUpdate as any)[Symbol.for('lumenize.mesh.callable')] = true;
+(CountingTab.prototype.handleProfileUpdate as any)[Symbol.for('lumenize.mesh.callable')] = true;
 
 /** Poll `check` until it holds or `ms` passes; answers whether it held. */
 async function eventually(check: () => boolean, ms: number): Promise<boolean> {
@@ -105,7 +104,11 @@ export async function run(stack: DevStack): Promise<void> {
     });
     tabs.push(t);
     assert.ok(await eventually(() => t.connectionState === 'connected', 30_000), `${name}'s tab never connected`);
-    await t.lmz.callAsync('STAR', star, t.ctn<Star>().resources.subscribeTree());
+    // The Star has installed no version, so nothing of its own is pushed to a tab. Each tab watches
+    // the person's Profile, whose push reaches a tab through its host's socket. It is written
+    // first, since a Profile nobody has written keeps no subscriber.
+    await t.patchMyProfile({ nickname: `${name}-before` });
+    await t.subscribeProfile(t.claims.profileId).snapshot;
     return t;
   };
 
@@ -132,9 +135,9 @@ export async function run(stack: DevStack): Promise<void> {
       `after the redeploy Alice is ${alice.connectionState} and Dana ${dana.connectionState}`);
 
     // ── A later push reaches both ───────────────────────────────────────────────────────────
-    const pushes = [alice.treePushes, dana.treePushes];
-    await alice.orgTree.createNode(crypto.randomUUID(), ROOT_NODE_ID, testSlug('n'), 'After the redeploy');
-    assert.ok(await eventually(() => alice.treePushes > pushes[0] && dana.treePushes > pushes[1], 30_000),
+    const pushes = [alice.profilePushes, dana.profilePushes];
+    await alice.patchMyProfile({ nickname: `after-the-redeploy-${crypto.randomUUID().slice(0, 6)}` });
+    assert.ok(await eventually(() => alice.profilePushes > pushes[0] && dana.profilePushes > pushes[1], 30_000),
       'a change after the redeploy did not reach both tabs');
     console.log('  ✓ a later push reached both tabs');
   } finally {

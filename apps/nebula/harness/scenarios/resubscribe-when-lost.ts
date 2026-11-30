@@ -157,7 +157,7 @@ export async function run(stack: DevStack): Promise<void> {
 
   /** A tab on `scope`'s host, renewing through `browser`'s cookie jar as a page does. */
   const openTab = async (browser: Browser, scope: string, session: { accessToken: string; sub: string },
-    extra: { WebSocket?: typeof WebSocket; instanceName?: string; onTree?: () => void } = {}): Promise<TabClient> => {
+    extra: { WebSocket?: typeof WebSocket; instanceName?: string; onProfile?: () => void } = {}): Promise<TabClient> => {
     await waitForHost(scopeUrlOf(stack, scope));
     const ctx = browser.context(scopeUrlOf(stack, scope));
     const client = new TabClient({
@@ -172,8 +172,7 @@ export async function run(stack: DevStack): Promise<void> {
       BroadcastChannel: ctx.BroadcastChannel,
       ...(extra.WebSocket ? { WebSocket: extra.WebSocket } : {}),
     });
-    // Registered before the first connection, as a page's store does, so its first restore subscribes the tree.
-    if (extra.onTree) client.onOrgTreeUpdate(extra.onTree);
+    if (extra.onProfile) client.onProfileUpdate(extra.onProfile);
     disposers.push(() => { try { client[Symbol.dispose](); } catch { /* already */ } ctx.close(); });
     await until(() => client.connectionState === 'connected', 30_000, `a tab on ${scope} never connected`);
     ours.add(client.lmz.instanceName!);
@@ -260,15 +259,22 @@ export async function run(stack: DevStack): Promise<void> {
     const deniedFirst = (tab6.last as { deniedNodes?: string[] } | null)?.deniedNodes !== undefined;
     void sub6.snapshot.catch(() => { /* a denied first answer may reject it; the push is what counts */ });
 
-    // Limb 7: a plain member of a tenant Star, on the Star's host, watching its tree.
+    // Limb 7: a plain member of a tenant Star, on the Star's host, watching their own Profile. The
+    // Star has installed no version, so it pushes a tab nothing of its own, and a Profile's push
+    // reaches a tab through its host's socket. It is written first, since a Profile nobody has
+    // written keeps no subscriber.
     const star = `${galaxy}.${testSlug('resub')}`;
     assert.notEqual(await foundTenantStar({ baseUrl: origin, star, testToken }), null, `claim-star found ${star} already claimed`);
     const browser7 = new Browser();
     const email7 = uniqueTestEmail();
     const member7 = await invitedMember(owner, browser7, star, email7);
-    let trees7 = 0;
-    const tab7 = await openTab(browser7, star, member7, { onTree: () => { trees7 += 1; } });
-    await until(() => trees7 > 0, 15_000, 'the tenant tab never received its tree');
+    let heard7 = 0;
+    const tab7 = await openTab(browser7, star, member7, { onProfile: () => { heard7 += 1; } });
+    await tab7.patchMyProfile({ nickname: 'before the move' });
+    const profile7 = tab7.subscribeProfile(tab7.claims.profileId);
+    disposers.push(() => { try { profile7[Symbol.dispose](); } catch { /* already */ } });
+    await profile7.snapshot;
+    await until(() => heard7 > 0, 15_000, 'the tenant tab never received its Profile');
 
     // The changes limbs 6 and 7 wait to see: a promotion, and a broader membership accepted in
     // another tab of the same browser.
@@ -521,12 +527,11 @@ export async function run(stack: DevStack): Promise<void> {
       await tab7.lmz.callAsync('STAR', star, (tab7.ctn() as any).resources.orgTree.getState()).catch(() => {});
       await until(() => tab7.connectionState === 'connected' && tab7.lmz.instanceName !== before, 20_000, '').catch(() => {});
       const moved = tab7.lmz.instanceName !== before;
-      const treesBefore = trees7;
-      await owner.client.lmz.callAsync('STAR', star,
-        (owner.client.ctn() as any).resources.orgTree.createNode(crypto.randomUUID(), ROOT_NODE_ID, 'later', 'Later'));
-      await until(() => trees7 > treesBefore, 15_000, '').catch(() => {});
-      limb('limb 7 — a broader membership accepted in another tab', moved && trees7 > treesBefore,
-        `the tab ${moved ? `moved to ${tab7.lmz.instanceName}` : 'kept its first name'}; the next tree change ${trees7 > treesBefore ? 'arrived' : 'never arrived'}`);
+      const heardBefore = heard7;
+      await tab7.patchMyProfile({ nickname: 'after the move' });
+      await until(() => heard7 > heardBefore, 15_000, '').catch(() => {});
+      limb('limb 7 — a broader membership accepted in another tab', moved && heard7 > heardBefore,
+        `the tab ${moved ? `moved to ${tab7.lmz.instanceName}` : 'kept its first name'}; the next Profile change ${heard7 > heardBefore ? 'arrived' : 'never arrived'}`);
     }
   } finally {
     for (const dispose of disposers.reverse()) { try { dispose(); } catch { /* already */ } }

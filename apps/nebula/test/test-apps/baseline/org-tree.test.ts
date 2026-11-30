@@ -7,7 +7,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { Browser } from '@lumenize/testing';
 import { ROOT_NODE_ID } from '@lumenize/resources';
-import type { OrgTreeState } from '@lumenize/resources';
+import type { OrgNodes } from '@lumenize/resources';
 import type { Star } from '@lumenize/nebula';
 import {
   adminClientAt, universeAdminClient, createInvitedClient, foundAndLogin, createSubject, uniqueGalaxyScope, ownerOf,
@@ -53,23 +53,12 @@ describe('org-tree', () => {
         expect(client.lastResult).toBeDefined();
       });
 
-      const state = client.lastResult as OrgTreeState;
-      expect(state.nodes).toBeInstanceOf(Map);
-      expect(state.nodes.size).toBe(1);
-
-      const root = state.nodes.get(ROOT_NODE_ID);
-      expect(root).toBeDefined();
-      expect(root!.slug).toBe('root');
-      expect(root!.label).toBe('Root');
-      expect(root!.deleted).toBe(false);
-
-      expect(state.edges).toBeInstanceOf(Set);
-      expect(state.edges.size).toBe(0);
-
-      // The connecting admin acts through the scope-admin bypass and holds no grant in the tree.
-      expect(state.permissions).toBeInstanceOf(Map);
-      expect(state.permissions.size).toBe(0);
-      expect(state.permissions.get(ROOT_NODE_ID)?.get(payload.sub)).toBeUndefined();
+      const state = client.lastResult as OrgNodes;
+      // The tree is its `_OrgNode` resources keyed by node id, and a new host's holds the root
+      // alone, with no parent. The connecting admin acts through the scope-admin bypass and holds
+      // no grant in it.
+      expect(state).toEqual({ [ROOT_NODE_ID]: { value: { slug: 'root', label: 'Root', parents: [], grants: {} } } });
+      expect(payload.sub).toBeTruthy();
 
       client[Symbol.dispose]();
     });
@@ -110,8 +99,8 @@ describe('org-tree', () => {
 
       client.callStarOrgTreeGetState(star);
       await vi.waitFor(() => {
-        const state = client.lastResult as OrgTreeState;
-        expect(state.nodes.get(ROOT_NODE_ID)!.label).toBe('My Root');
+        const state = client.lastResult as OrgNodes;
+        expect(state[ROOT_NODE_ID]!.value.label).toBe('My Root');
       });
 
       client[Symbol.dispose]();
@@ -134,7 +123,7 @@ describe('org-tree', () => {
       expect(payload.access).toEqual({ authScope: dev, scopeAdmin: true });
 
       devAdmin.callStarOrgTreeGetState(dev);
-      await vi.waitFor(() => expect((devAdmin.lastResult as OrgTreeState).permissions.size).toBe(0));
+      await vi.waitFor(() => expect(Object.values(devAdmin.lastResult as OrgNodes).map((node) => node.value.grants)).toEqual([{}]));
 
       // Mutation: confine the bypass to an admin strictly above the host, and this is refused by
       // the DAG's message.
@@ -169,13 +158,12 @@ describe('org-tree', () => {
       // Verify via getState
       client.callStarOrgTreeGetState(star);
       await vi.waitFor(() => {
-        const state = client.lastResult as OrgTreeState;
-        const eng = state.nodes.get(engId);
+        const state = client.lastResult as OrgNodes;
+        const eng = state[engId]?.value;
         expect(eng).toBeDefined();
         expect(eng!.slug).toBe('engineering');
         expect(eng!.label).toBe('Engineering');
-        expect(eng!.deleted).toBe(false);
-        expect(state.edges.has(`${ROOT_NODE_ID}:${engId}`)).toBe(true);
+        expect((state[engId]?.value.parents.includes(ROOT_NODE_ID) ?? false)).toBe(true);
       });
 
       client[Symbol.dispose]();
@@ -208,11 +196,11 @@ describe('org-tree', () => {
       // Verify structure
       client.callStarOrgTreeGetState(star);
       await vi.waitFor(() => {
-        const state = client.lastResult as OrgTreeState;
-        expect(state.edges.has(`${ROOT_NODE_ID}:${aId}`)).toBe(true);
-        expect(state.edges.has(`${ROOT_NODE_ID}:${bId}`)).toBe(true);
-        expect(state.edges.has(`${aId}:${cId}`)).toBe(true);
-        expect(state.edges.has(`${bId}:${cId}`)).toBe(true);
+        const state = client.lastResult as OrgNodes;
+        expect((state[aId]?.value.parents.includes(ROOT_NODE_ID) ?? false)).toBe(true);
+        expect((state[bId]?.value.parents.includes(ROOT_NODE_ID) ?? false)).toBe(true);
+        expect((state[cId]?.value.parents.includes(aId) ?? false)).toBe(true);
+        expect((state[cId]?.value.parents.includes(bId) ?? false)).toBe(true);
       });
 
       client[Symbol.dispose]();
@@ -241,9 +229,9 @@ describe('org-tree', () => {
       // Exactly ONE node with that slug — the replay created no duplicate.
       client.callStarOrgTreeGetState(star);
       await vi.waitFor(() => {
-        const state = client.lastResult as OrgTreeState;
-        expect(state.nodes.has(nodeId)).toBe(true);
-        expect([...state.nodes.values()].filter((n) => n.slug === 'eng')).toHaveLength(1);
+        const state = client.lastResult as OrgNodes;
+        expect(Object.hasOwn(state, nodeId)).toBe(true);
+        expect(Object.values(state).filter((n) => n.value.slug === 'eng')).toHaveLength(1);
       });
 
       client[Symbol.dispose]();
@@ -322,10 +310,10 @@ describe('org-tree', () => {
       await vi.waitFor(() => expect(client.callCompleted).toBe(true));
       expect(client.lastError).toBeUndefined();
     }
-    async function treeOf(client: NebulaClientTest, star: string): Promise<OrgTreeState> {
+    async function treeOf(client: NebulaClientTest, star: string): Promise<OrgNodes> {
       client.callStarOrgTreeGetState(star);
       await vi.waitFor(() => expect(client.lastResult).toBeDefined());
-      return client.lastResult as OrgTreeState;
+      return client.lastResult as OrgNodes;
     }
 
     // MUTATIONS: answer 'existing' for every id found, and the rename, move and delete cases red.
@@ -345,7 +333,7 @@ describe('org-tree', () => {
       client.callStarRelabelNode(star, node, 'The Team');
       await settle(client);
       const relabeled = await treeOf(client, star);
-      expect(relabeled.nodes.get(node)?.label).toBe('The Team');
+      expect(relabeled[node]?.value.label).toBe('The Team');
       expect((await create(client, star, node, ROOT_NODE_ID, 'team')).outcome).toBe('existing');
       expect(await treeOf(client, star)).toEqual(relabeled);
 
@@ -384,7 +372,7 @@ describe('org-tree', () => {
       const second = crypto.randomUUID();
       const taken = await create(client, star, second, ROOT_NODE_ID, 'sales');
       expect(taken.name).toBe('SlugTakenError');
-      expect((await treeOf(client, star)).nodes.has(second)).toBe(false);
+      expect(Object.hasOwn((await treeOf(client, star)), second)).toBe(false);
 
       expect((await create(client, star, second, ROOT_NODE_ID, 'support')).outcome).toBe('created');
       client.callStarRenameNode(star, second, 'sales');
@@ -423,18 +411,18 @@ describe('org-tree', () => {
         expect(refused.name).toBe('PermissionDeniedError');
         expect(refused.error).toContain('admin permission required');
       }
-      expect((await treeOf(admin, star)).nodes.has(withGrant)).toBe(false);
+      expect(Object.hasOwn((await treeOf(admin, star)), withGrant)).toBe(false);
       expect((await create(user, star, crypto.randomUUID(), parent, 'plain', [])).outcome).toBe('created');
 
       admin.callStarSetPermission(star, parent, payload.sub, 'admin');
       await settle(admin);
       expect((await create(user, star, withGrant, parent, 'granted', [{ sub: GRANTEE, tier: 'read' }])).outcome).toBe('created');
-      expect((await treeOf(admin, star)).permissions.get(withGrant)?.get(GRANTEE)).toBe('read');
+      expect((await treeOf(admin, star))[withGrant]?.value.grants[GRANTEE]).toBe('read');
 
       admin.callStarRevokePermission(star, withGrant, GRANTEE);
       await settle(admin);
       expect((await create(user, star, withGrant, parent, 'granted', [{ sub: GRANTEE, tier: 'read' }])).outcome).toBe('existing');
-      expect((await treeOf(admin, star)).permissions.get(withGrant)?.get(GRANTEE)).toBeUndefined();
+      expect((await treeOf(admin, star))[withGrant]?.value.grants[GRANTEE]).toBeUndefined();
 
       admin[Symbol.dispose]();
       user[Symbol.dispose]();
@@ -452,7 +440,7 @@ describe('org-tree', () => {
       const node = crypto.randomUUID();
       const refused = await create(client, star, node, ROOT_NODE_ID, 'team', grants as any);
       expect(refused.error).toMatch(message);
-      expect((await treeOf(client, star)).nodes.has(node)).toBe(false);
+      expect(Object.hasOwn((await treeOf(client, star)), node)).toBe(false);
       client[Symbol.dispose]();
     });
 
@@ -465,8 +453,7 @@ describe('org-tree', () => {
         [{ sub: 'agent:helper', tier: 'read' }, { sub: 'agent:helper', tier: 'write' }]);
       expect(refused.error).toContain('name "agent:helper" twice');
       const tree = await treeOf(client, star);
-      expect(tree.nodes.has(node)).toBe(false);
-      expect(tree.permissions.has(node)).toBe(false);
+      expect(Object.hasOwn(tree, node)).toBe(false);
       client[Symbol.dispose]();
     });
   });
@@ -709,9 +696,9 @@ describe('org-tree', () => {
       // Verify: child now under newId, not oldId
       client.callStarOrgTreeGetState(star);
       await vi.waitFor(() => {
-        const state = client.lastResult as OrgTreeState;
-        expect(state.edges.has(`${newId}:${childId}`)).toBe(true);
-        expect(state.edges.has(`${oldId}:${childId}`)).toBe(false);
+        const state = client.lastResult as OrgNodes;
+        expect((state[childId]?.value.parents.includes(newId) ?? false)).toBe(true);
+        expect((state[childId]?.value.parents.includes(oldId) ?? false)).toBe(false);
       });
 
       client[Symbol.dispose]();
@@ -760,9 +747,9 @@ describe('org-tree', () => {
 
       client.callStarOrgTreeGetState(star);
       await vi.waitFor(() => {
-        const state = client.lastResult as OrgTreeState;
-        expect(state.nodes.has(ROOT_NODE_ID)).toBe(true);
-        expect(state.nodes.has(tempId)).toBe(false);
+        const state = client.lastResult as OrgNodes;
+        expect(Object.hasOwn(state, ROOT_NODE_ID)).toBe(true);
+        expect(Object.hasOwn(state, tempId)).toBe(false);
       });
 
       // Undelete
@@ -774,8 +761,8 @@ describe('org-tree', () => {
 
       client.callStarOrgTreeGetState(star);
       await vi.waitFor(() => {
-        const state = client.lastResult as OrgTreeState;
-        expect(state.nodes.get(tempId)!.deleted).toBe(false);
+        const state = client.lastResult as OrgNodes;
+        expect(Object.hasOwn(state, tempId)).toBe(true);
       });
 
       client[Symbol.dispose]();
@@ -1081,8 +1068,8 @@ describe('org-tree', () => {
 
   // ─── getState permissions ─────────────────────────────────────────
 
-  describe('getState includes permissions', () => {
-    it('permissions map contains all direct grants for all subjects', async () => {
+  describe('getState includes grants', () => {
+    it('a node\'s grants hold every direct grant there, for every subject', async () => {
       const star = uniqueStar();
       const { client, payload } = await adminClient(star);
 
@@ -1098,11 +1085,8 @@ describe('org-tree', () => {
 
       client.callStarOrgTreeGetState(star);
       await vi.waitFor(() => {
-        const state = client.lastResult as OrgTreeState;
-        const nodePerms = state.permissions.get(nodeId);
-        expect(nodePerms).toBeInstanceOf(Map);
-        expect(nodePerms!.get(payload.sub)).toBe('write');
-        expect(nodePerms!.get('other-sub')).toBe('read');
+        const state = client.lastResult as OrgNodes;
+        expect(state[nodeId]?.value.grants).toEqual({ [payload.sub]: 'write', 'other-sub': 'read' });
       });
 
       client[Symbol.dispose]();
@@ -1110,23 +1094,30 @@ describe('org-tree', () => {
 
     it('returns a COPY — editing what it hands back changes no permission decision', async () => {
       // `getState` is reachable from the wire past the `resources` door, and the walk past a gate runs any
-      // method the returned value carries, `Map.prototype.set` included. Returned by reference, the
-      // state IS the cache every permission decision reads, so a member could grant themselves admin
-      // at the root inside one chain — and then pass `setPermission`'s own check to make it durable.
+      // method the returned value carries, an array's `push` included. Returned by reference, the
+      // nodes ARE what every permission decision reads, so a member holding `admin` at one node could
+      // make it the root's parent inside one chain — and then pass `setPermission`'s own check at
+      // the root to make it durable.
       const star = uniqueStar();
       const { client: admin } = await adminClient(star);
       admin.callStarCreateNode(star, ROOT_NODE_ID, 'seed', 'Seed'); // the tree exists before the member arrives
       await vi.waitFor(() => expect(admin.lastResult).toBeDefined());
-      admin[Symbol.dispose]();
+      const seed = admin.lastResult as string;
 
       const { client: user, payload } = await userClient(star, '');
+      admin.callStarSetPermission(star, seed, payload.sub, 'admin');
+      await vi.waitFor(() => expect(admin.callCompleted).toBe(true));
+      expect(admin.lastError).toBeUndefined();
       user.resetResults();
-      const edit = ((user.ctn<Star>() as any).resources.orgTree.getState().permissions as any)
-        .set(ROOT_NODE_ID, new Map([[payload.sub, 'admin']]));
+      const edit = (user.ctn<Star>() as any).resources.orgTree.getState()[ROOT_NODE_ID].value.parents.push(seed);
       user.lmz.call('STAR', star, edit, user.ctn().handleResult(edit));
       await vi.waitFor(() => expect(user.callCompleted).toBe(true));
-      // The chain RAN — so the refusal below is the copy at work, not a walk rule refusing `set`.
+      // The chain RAN — so the refusal below is the copy at work, not a walk rule refusing `push`.
       expect(user.lastError).toBeUndefined();
+      // A node's next write is built from what the tree holds, so a parent pushed onto that would
+      // be written with it: the root would sit under the member's own node.
+      await admin.orgTree.relabelNode(ROOT_NODE_ID, 'Root, relabelled');
+      admin[Symbol.dispose]();
 
       user.callStarSetPermission(star, ROOT_NODE_ID, payload.sub, 'admin');
       await vi.waitFor(() => expect(user.callCompleted).toBe(true));

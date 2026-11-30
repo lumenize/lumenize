@@ -26,6 +26,7 @@ import type {
 import { stringify, parse } from '@lumenize/structured-clone';
 import type { OrgTree } from './org-tree';
 import type { PermissionTier } from './org-ops';
+import { ORG_NODE_TYPE } from './org-ops';
 
 // ─── Constants ─────────────────────────────────────────────────────
 
@@ -211,8 +212,7 @@ function assertOpFields(resourceId: string, op: OperationDescriptor): void {
   }
 }
 
-/** The type of an org tree node's resource, which only the tree writes. */
-export const ORG_NODE_TYPE = '_OrgNode';
+export { ORG_NODE_TYPE };
 
 export class Snapshots {
   #ctx: DurableObjectState;

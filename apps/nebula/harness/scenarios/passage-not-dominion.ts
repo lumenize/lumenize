@@ -38,7 +38,7 @@
 import assert from 'node:assert/strict';
 import { waitForEmail, uniqueTestEmail } from '@lumenize/email-test/client';
 import type { DevStack } from '../lib/harness';
-import { connectDriver, readDevVar } from '../lib/harness';
+import { connectDriver, readDevVar, treeOf } from '../lib/harness';
 import { testSlug } from '../lib/test-scopes';
 import {
   provisionStarAdmin, provisionAndLogin, refreshAccessToken, acceptInviteAndLogin, refreshFromPage, refreshCookie,
@@ -64,7 +64,6 @@ interface GalaxyMethods {
   /** The one bare `@mesh()` door onto the resource plane; each op behind it checks itself. */
   resources: {
     transaction(ontologyVersion: string, ops: Record<string, unknown>): unknown;
-    subscribeTree(): void;
     subscribeQuerySubscribers(ontologyVersion: string, query: unknown): void;
     orgTree: { createNode(nodeId: string, parentNodeId: string, slug: string, label: string): { outcome: string } };
   };
@@ -181,23 +180,16 @@ export async function run(stack: DevStack): Promise<void> {
       `the per-op entry must be ABSENT, not refused for passage. Got: ${absent}`);
 
     // ── LIMB 1d: the Galaxy's tree and roster are visible with passage alone ───────────────────
-    // The owner creates a node first, and the tree half asserts the snapshot CONTAINS it: the client
-    // has one org-tree slot and an update names no host, so the member's own Star tree would
-    // otherwise satisfy it. Each half has its own mutation — guard that kind's subscribe with
+    // The owner creates a node first, and the tree half asserts the Galaxy's tree CONTAINS it, so
+    // no other host's tree satisfies it. Each half has its own mutation — guard that read with
     // dominion, and exactly that half reds.
     const galaxyNode = crypto.randomUUID();
     await owner.client.lmz.callAsync('GALAXY', galaxy,
       owner.client.ctn<GalaxyMethods>().resources.orgTree.createNode(galaxyNode, ROOT_NODE_ID, 'visible', 'Visible'));
-    let galaxyTree: { nodes?: Map<string, unknown> } | undefined;
-    member.client.onOrgTreeUpdate((state) => {
-      if ((state as { nodes?: Map<string, unknown> }).nodes?.has(galaxyNode)) galaxyTree = state as never;
-    });
-    const treeRefusal = await refusal(member.client.lmz.callAsync('GALAXY', galaxy,
-      member.client.ctn<GalaxyMethods>().resources.subscribeTree()));
+    let galaxyTree: Awaited<ReturnType<typeof treeOf>> | undefined;
+    const treeRefusal = await refusal(treeOf(member.client, 'GALAXY', galaxy).then((tree) => { galaxyTree = tree; }));
     assert.equal(treeRefusal, null, `a Star member was refused the Galaxy's tree: ${treeRefusal}`);
-    const treeDeadline = Date.now() + 15_000;
-    while (!galaxyTree && Date.now() < treeDeadline) await new Promise((r) => setTimeout(r, 100));
-    assert.ok(galaxyTree, 'the Galaxy\'s tree snapshot, with the owner\'s node in it, never arrived');
+    assert.equal(galaxyTree?.[galaxyNode]?.value.slug, 'visible', 'the Galaxy\'s tree must hold the owner\'s node');
     // The roster half waits for the initial roster itself, not only an un-refused call: a narrowing
     // in the plane's own idiom would push an Error roster and still return. The member watches no
     // other query, so the one roster push it receives is this watch's. The capture is an own

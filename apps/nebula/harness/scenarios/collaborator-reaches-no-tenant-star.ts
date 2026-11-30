@@ -29,7 +29,7 @@ import assert from 'node:assert/strict';
 import { waitForEmail, uniqueTestEmail } from '@lumenize/email-test/client';
 import { parseJwtUnsafe } from '@lumenize/crypto';
 import { ROOT_NODE_ID } from '@lumenize/resources/client';
-import type { NodeInviteAck, OrgTreeState } from '@lumenize/resources';
+import type { NodeInviteAck, OrgNodes } from '@lumenize/resources';
 import { CHAT_MESSAGE_ONTOLOGY_VERSION, MESSAGES_NODE_ID, COLLABORATOR_GRANTS } from '@lumenize/nebula/client';
 import type { Galaxy, Star } from '@lumenize/nebula';
 import type { DevStack, Driver } from '../lib/harness';
@@ -62,7 +62,7 @@ export async function run(stack: DevStack): Promise<void> {
     drivers.push(driver);
     return driver;
   };
-  const treeOf = (driver: Driver, star: string): Promise<OrgTreeState> =>
+  const treeOf = (driver: Driver, star: string): Promise<OrgNodes> =>
     driver.client.lmz.callAsync('STAR', star, driver.client.ctn<Star>().resources.orgTree.getState());
 
   try {
@@ -100,7 +100,7 @@ export async function run(stack: DevStack): Promise<void> {
     {
       const collaborator = await connect(DEV, onDev);
       const own = await treeOf(collaborator, DEV);
-      assert.ok(own.nodes.has(ROOT_NODE_ID), 'the collaborator must read the tree of the Star they administer');
+      assert.ok(Object.hasOwn(own, ROOT_NODE_ID), 'the collaborator must read the tree of the Star they administer');
       const refused = await refusal(treeOf(collaborator, TENANT), 'a read of the tenant Star from .dev\'s host');
       assert.match(refused.message, new RegExp(`No passage from "${DEV}" into "${TENANT}"`), `refused as: ${refused.message}`);
       console.error('  ✓ limb 1 — from .dev\'s host the collaborator reads .dev\'s tree and has no passage into the tenant Star');
@@ -109,7 +109,7 @@ export async function run(stack: DevStack): Promise<void> {
     // ── LIMB 2: from the app's page, where the collaborator is a plain member ──
     {
       const tenantTree = await treeOf(ownerOnApp, TENANT);
-      assert.ok(tenantTree.nodes.has(ROOT_NODE_ID), 'the owner must read the tenant Star\'s tree from the app\'s page');
+      assert.ok(Object.hasOwn(tenantTree, ROOT_NODE_ID), 'the owner must read the tenant Star\'s tree from the app\'s page');
       const collaborator = await connect(APP, onApp);
       const refused = await refusal(treeOf(collaborator, TENANT), 'a read of the tenant Star from the app\'s page');
       assert.match(refused.message, new RegExp(`No passage from "${APP}" into "${TENANT}"`), `refused as: ${refused.message}`);

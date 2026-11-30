@@ -25,7 +25,8 @@ import { spawnWranglerDev } from '@lumenize/testing/wrangler';
 import { Browser } from '@lumenize/testing';
 import { NebulaClient } from '@lumenize/resources/client';
 import { StudioClient, CHAT_MESSAGE_ONTOLOGY_VERSION } from '@lumenize/nebula/client';
-import type { NebulaClientConfig, OrgTreeState } from '@lumenize/resources/client';
+import { ORG_TREE_QUERY } from '@lumenize/resources/client';
+import type { NebulaClientConfig, OrgNodes } from '@lumenize/resources/client';
 import type { InviteSummary, AuthClaims } from '@lumenize/mesh/auth/testing';
 import { hostOrigin, platformOrigin } from '@lumenize/mesh/client';
 import { provisionAndLogin } from '../../test/lib/email-login';
@@ -307,6 +308,15 @@ async function waitForConnected(client: NebulaClient, timeoutMs: number): Promis
 }
 
 /**
+ * The org tree of `scope`'s host as its wire `getState()` answers it: the `_OrgNode` resources
+ * keyed by node id. It names no ontology version, so it reads a host that has installed none.
+ */
+export function treeOf(client: NebulaClient, binding: 'UNIVERSE' | 'GALAXY' | 'STAR', scope: string): Promise<OrgNodes> {
+  return client.lmz.callAsync(binding, scope,
+    (client.ctn() as unknown as { resources: { orgTree: { getState(): never } } }).resources.orgTree.getState()) as Promise<OrgNodes>;
+}
+
+/**
  * Connect a real-WS `NebulaClient` for `scope`, with the post-collapse construction pairs derived
  * from the scope's tier (see {@link constructionPairs}). Resolves once connected.
  *
@@ -360,10 +370,12 @@ export async function connectDriver<C extends NebulaClient = NebulaClient>(
      */
     session?: { accessToken: string; sub: string };
     /**
-     * Hears every org tree the host pushes, from the first connection's own tree on. It is
-     * registered before that connection, as a page's store registers its own.
+     * Hears the org tree each time it changes for this client, from its first read on. The client
+     * holds the tree's query, as a page's does, opened before its first connection, so the host
+     * must run the version the client names. A client on a host with no version reads the tree
+     * with {@link treeOf} instead.
      */
-    onTree?: (tree: OrgTreeState) => void;
+    onTree?: (tree: OrgNodes) => void;
   },
 ): Promise<Driver<C>> {
   const scope = opts.scope;
@@ -410,7 +422,13 @@ export async function connectDriver<C extends NebulaClient = NebulaClient>(
     sessionStorage: ctx.sessionStorage,
     BroadcastChannel: ctx.BroadcastChannel,
   });
-  if (opts.onTree) client.onOrgTreeUpdate(opts.onTree);
+  if (opts.onTree) {
+    const onTree = opts.onTree;
+    const tree = client.resources.subscribeQuery(ORG_TREE_QUERY);
+    const tell = () => { void client.orgTree.getState().then(onTree, () => { /* a tree not readable yet tells nothing */ }); };
+    tree.onChange(tell);
+    void tree.ready.then(tell, () => { /* its refusal is the scenario's to find */ });
+  }
 
   await waitForConnected(client, opts.connectTimeoutMs ?? 30_000);
 

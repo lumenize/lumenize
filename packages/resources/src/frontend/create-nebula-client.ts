@@ -126,7 +126,7 @@ export function createNebulaStore(
   // no init (api-reference § Reserved state paths).
   const seed: Record<string, any> = {
     resources: {},
-    lmz: { connection: { state: 'disconnected', connected: false }, orgTree: {}, profiles: {} },
+    lmz: { connection: { state: 'disconnected', connected: false }, profiles: {} },
     ui: {},
     app: {},
   };
@@ -235,9 +235,21 @@ export function createNebulaStore(
     // Decided a microtask later: a list that unmounts disposes its query in `onBeforeUnmount`, and Vue
     // stops the component's scope, which releases its reads of every row, only after that hook returns.
     queueMicrotask(() => {
-      if ((refcount.get(key) ?? 0) > 0 && !componentHandles.has(key) && !client.isHeldByQuery(rid)) {
-        holdHandle(key, client.resources.subscribe(rt, rid));
-      }
+      if (componentHandles.has(key) || client.isHeldByQuery(rid)) return;
+      // Nothing keeps the entry current now. An entry nobody reads leaves the store, so a page
+      // that walks a type's entries, as it walks the tree's nodes, never meets one that went
+      // stale: a node deleted, or everything a wipe dropped. An entry a component still reads is
+      // subscribed alone, and leaves when that subscribe finds no such resource.
+      const drop = () => {
+        if (componentHandles.get(key) === held || !componentHandles.has(key)) {
+          if (!client.isHeldByQuery(rid)) delete (root as { resources: Record<string, Record<string, unknown>> }).resources[rt]?.[rid];
+        }
+      };
+      let held: HeldHandle | undefined;
+      if ((refcount.get(key) ?? 0) === 0) { drop(); return; }
+      held = client.resources.subscribe(rt, rid);
+      holdHandle(key, held);
+      held.snapshot.catch(drop);
     });
   });
 
@@ -560,6 +572,13 @@ export function createNebulaStore(
     if (!match) return undefined;
     const rt = match[1];
     const rid = match[2];
+    // A platform type is written only by the host: the tree's nodes through `client.orgTree`, an
+    // invite's status through `client.resources.invite`. The throw stops the write before it
+    // lands in the store, so nothing is shown and nothing is sent.
+    if (rt.startsWith('_')) {
+      throw new Error(`store.resources.${rt} is read-only: a page changes the org tree through client.orgTree `
+        + `(createNode, renameNode, relabelNode, addEdge, setPermission and the rest), and invites through client.resources.invite`);
+    }
     const validFrom = (root as any)?.resources?.[rt]?.[rid]?.meta?.validFrom as string | undefined;
     if (!validFrom) {
       // No version to submit against, so no transaction: the resource was never subscribed,
@@ -734,23 +753,19 @@ export function createNebulaStore(
   writeConnectionState(client.connectionState);
   client.onConnectionStateChange(writeConnectionState);
 
-  // ─── OrgTree surfacing ────────────────────────────────────────────────────
-  // Mirror the org/permission tree into store.lmz.orgTree.value. Registering
-  // this listener also opts the client into auto-subscribing the tree on connect
-  // (NebulaClient gates the subscribe on a registered listener). The synced-state
-  // middleware's `^resources\.` matcher structurally never sees lmz.*, so this is
-  // never mistaken for a transaction.
-  client.onOrgTreeUpdate((state) => {
-    withContext({ source: 'remote' }, () => {
-      internalDeepWrite(['lmz', 'orgTree', 'value'], state);
-    });
-  });
+  // ─── The org tree ─────────────────────────────────────────────────────────
+  // A page holds the tree as one live query of `_OrgNode`, opened here, so its nodes sit at
+  // `store.resources._OrgNode` like any list's and a tree change is a patch. A client with no
+  // ontology version opens nothing. Its `ready` rejects with the page's lists', on a stale
+  // version, which the client's own notice handles.
+  client.orgTree.open()?.catch(() => { /* handled where every query's refusal is */ });
+  client.setTreeSource(() => (store as { resources?: Record<string, unknown> }).resources?._OrgNode);
 
   // ─── Profile surfacing ────────────────────────────────────────────────────
   // Mirror each pushed global-Profile snapshot into store.lmz.profiles[profileId].value/meta — the
   // DEDICATED profile channel (never handleResourceUpdate, so a dev-user `Profile` type can't collide).
   // Reads of store.lmz.profiles[id] auto-subscribe via `subscribeProfile` (the read-matcher above); this
-  // is the write-back. Like orgTree, lmz.* is invisible to the `^resources\.` transaction matcher.
+  // is the write-back. lmz.* is invisible to the `^resources\.` transaction matcher.
   client.onProfileUpdate((profileId, snapshot) => {
     withContext({ source: 'remote' }, () => {
       internalDeepWrite(['lmz', 'profiles', profileId, 'value'], snapshot.value);
@@ -892,7 +907,9 @@ function inFrame(): boolean {
  * resource plane refuses per operation with `NoOntologyInstalledError` instead, which is the
  * difference between a counter app that works and a blank page. Requiring it here is what blanked
  * a freshly generated Studio preview until 2026-09-25: the serving layer injects the version the
- * page was built against, and before a build lands an ontology there is none.
+ * page was built against, and before a build lands an ontology there is none. Such a client opens
+ * no tree query either, since a query names a version: its store holds no `_OrgNode`, and its
+ * `client.orgTree.getState()` asks the host.
  */
 export function resolveNebulaClientConfig(config: CreateNebulaClientConfig): {
   baseUrl?: string;
@@ -1033,8 +1050,9 @@ export const TREE_WAIT_MS = 5_000;
  * The code waits for the client's `ready` first, so it runs connected. A page that never connects,
  * for want of a session, answers `noSession: true` beside the reason and runs nothing, which tells
  * Studio to load it again later: a persona's page is like that until its invite is accepted. It
- * then waits for the org tree to reach the store, up to {@link TREE_WAIT_MS}, since code looks a
- * node up there and the tree arrives a moment after the connection.
+ * then waits for the tree's query to be ready, up to {@link TREE_WAIT_MS}, since code looks a
+ * node up in the store and the tree arrives a moment after the connection. A client holding no
+ * tree query, or one whose query is never ready, runs the code after that bound with no tree.
  *
  * The code's value goes back whole, in the encoding of `@lumenize/structured-clone` (ADR-002): a
  * `Map`, a `Date` or a cycle arrives in Studio as itself. It is encoded here because a store value
@@ -1052,10 +1070,14 @@ export function answerRunRequests(opts: {
   const AsyncFunction = Object.getPrototypeOf(async function () { /* its constructor is all that is wanted */ }).constructor as
     new (...args: string[]) => (...args: unknown[]) => Promise<unknown>;
   const describe = (err: unknown) => err instanceof Error ? `${err.name}: ${err.message}` : String(err);
-  const hasTree = () => (store as { lmz?: { orgTree?: { value?: unknown } } } | null)?.lmz?.orgTree?.value !== undefined;
   const treeArrived = async (): Promise<void> => {
-    for (const deadline = Date.now() + TREE_WAIT_MS; !hasTree() && Date.now() < deadline;) {
-      await new Promise((resolve) => setTimeout(resolve, 50));
+    let bound: ReturnType<typeof setTimeout> | undefined;
+    const waited = new Promise<void>((resolve) => { bound = setTimeout(resolve, TREE_WAIT_MS); });
+    const tree = (client as { orgTree?: { open?: () => Promise<void> | undefined } } | null)?.orgTree?.open?.();
+    try {
+      await Promise.race([waited, ...(tree ? [tree.catch(() => waited)] : [])]);
+    } finally {
+      clearTimeout(bound);
     }
   };
   const listener = (e: MessageEvent) => {

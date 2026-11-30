@@ -10,7 +10,8 @@ import { describe, it, expect, vi } from 'vitest';
 import { env, runInDurableObject } from 'cloudflare:test';
 import { Browser } from '@lumenize/testing';
 import { REGISTRY_INSTANCE_NAME } from '@lumenize/mesh/auth';
-import { ROOT_NODE_ID } from '@lumenize/resources';
+import { ROOT_NODE_ID, canonicalQueryHash, ORG_TREE_QUERY } from '@lumenize/resources';
+import { setDebugSink, clearDebugSink } from '@lumenize/debug';
 import type { TransactionResult } from '@lumenize/resources';
 import { adminClientAt, pageOf, addressOfClient } from '../../test-helpers';
 import { NebulaClientTest } from './index';
@@ -169,34 +170,42 @@ describe('NebulaClient re-subscribes when something was lost', () => {
     b[Symbol.dispose]();
   }, 60_000);
 
-  it('the org tree is re-subscribed when the host node reports a loss, and not on a token rotation', async () => {
+  // The tree is one of a tab's queries, so it comes back as they do: a catch-up from its moment.
+  it('the tree a tab holds is caught up when the host node reports a loss, and not on a token rotation', async () => {
     const star = uniqueStar();
     const { client } = await adminClientAt(NebulaClientTest, new Browser(), star, star, 'admin@example.com');
-    let trees = 0;
-    client.onOrgTreeUpdate(() => { trees += 1; });
-    // A listener set on a connected client is sent the tree at once. MUTATION: only store the
-    // handler, and no tree arrives until the reconnect below.
-    await vi.waitFor(() => expect(trees).toBe(1));
-
-    // This project's grace period is 100 ms, so a reconnect after the 1 s backoff is told
-    // `subscriptionRequired: true`. MUTATION: leave the tree out of the walk, and none arrives.
-    await closeFromHost(client, 4000);
-    await vi.waitFor(() => expect(client.connectionState).toBe('reconnecting'));
-    await vi.waitFor(() => expect(client.connectionState).toBe('connected'), { timeout: 10_000 });
-    await vi.waitFor(() => expect(trees).toBe(2));
-
-    // A rotation opens a new socket that supersedes the old one, and is told `false`.
-    vi.useFakeTimers({ shouldAdvanceTime: true });
+    client.callStarInstallOntology(star, { version: ONTOLOGY_VERSION, types: TEST_TYPES });
+    await vi.waitFor(() => expect(client.callCompleted).toBe(true));
+    await client.holdTree();
+    const answered: Array<Record<string, unknown>> = [];
+    setDebugSink((e) => {
+      if (e.message === 'catch-up answered' && String(e.data?.clientAddress).endsWith(`/${client.lmz.instanceName}`)) answered.push(e.data!.queries as Record<string, unknown>);
+    });
     try {
-      vi.setSystemTime(Date.now() + 20 * 60_000);
-      await client.lmz.callAsync('STAR', star, (client.ctn() as any).resources.orgTree.getState());
-      // A second round trip on the new socket, so a tree subscribe the rotation sent has answered.
-      await client.lmz.callAsync('STAR', star, (client.ctn() as any).resources.orgTree.getState());
+      const forTree = () => answered.filter((queries) => Object.hasOwn(queries, canonicalQueryHash(ORG_TREE_QUERY))).length;
+
+      // This project's grace period is 100 ms, so a reconnect after the 1 s backoff is told
+      // `subscriptionRequired: true`. MUTATION: leave the queries out of the walk, and no catch-up goes.
+      await closeFromHost(client, 4000);
+      await vi.waitFor(() => expect(client.connectionState).toBe('reconnecting'));
+      await vi.waitFor(() => expect(client.connectionState).toBe('connected'), { timeout: 10_000 });
+      await vi.waitFor(() => expect(forTree()).toBe(1));
+
+      // A rotation opens a new socket that supersedes the old one, and is told `false`.
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      try {
+        vi.setSystemTime(Date.now() + 20 * 60_000);
+        await client.lmz.callAsync('STAR', star, (client.ctn() as any).resources.orgTree.getState());
+        // A second round trip on the new socket, so a catch-up the rotation sent has answered.
+        await client.lmz.callAsync('STAR', star, (client.ctn() as any).resources.orgTree.getState());
+      } finally {
+        vi.useRealTimers();
+      }
+      // MUTATION: restore the blanket re-subscribe on reconnect, and the rotation brings a second.
+      expect(forTree()).toBe(1);
     } finally {
-      vi.useRealTimers();
+      clearDebugSink();
     }
-    // MUTATION: restore the blanket re-subscribe on reconnect, and the rotation brings a third tree.
-    expect(trees).toBe(2);
     client[Symbol.dispose]();
   }, 60_000);
 });

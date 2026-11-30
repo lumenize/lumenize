@@ -21,7 +21,6 @@ import type {
 } from './client-resources';
 import type { Snapshot } from './snapshots';
 import type { PushMessage, QueryDescriptor, SubscriberRosterPayload } from './query-hash';
-import type { OrgTreeState } from './org-ops';
 
 // The resource types an app reads, from where they live, so every importer of this module keeps
 // its import.
@@ -65,7 +64,7 @@ export interface NebulaClientConfig extends Omit<MeshClientConfig, 'refresh' | '
   onShouldRefreshUI?: (info: OntologyStaleInfo | BuildStaleInfo) => void;
   /**
    * Which mesh binding hosts this client's Resources — every `client.resources.*` op,
-   * `client.orgTree.*`, and the org-tree channel. Default `'STAR'`. Every host serves the
+   * `client.orgTree.*`, and the tree's query. Default `'STAR'`. Every host serves the
    * same surface through its one `resources` door, so a client pointed at the Galaxy reads its
    * tree the same way. Studio's posts route by `StudioClient`'s chat pair, never this field.
    */
@@ -145,7 +144,7 @@ export class NebulaClient extends MeshClient<AuthClaims> {
 
   /**
    * Org/permission-tree mutations, each a resilient `callAsync` through the host's `resources`
-   * door. Reads arrive on their own channel, at `onOrgTreeUpdate`'s listener.
+   * door, and `getState()`. A page reads the tree as the `_OrgNode` resources its store holds.
    */
   get orgTree(): ClientResources['orgTree'] {
     return this.#resources.orgTree;
@@ -166,14 +165,9 @@ export class NebulaClient extends MeshClient<AuthClaims> {
     this.#resources.setConnectionStateListener(handler);
   }
 
-  /**
-   * Register a runtime listener for org-tree updates, which the factory mirrors into
-   * `store.lmz.orgTree.value`. Single-handler; replaces. Registering one also opts this client
-   * into subscribing the tree on connect, and one set on a connected client is sent the current
-   * tree at once.
-   */
-  onOrgTreeUpdate(handler: ((state: OrgTreeState) => void) | null): void {
-    this.#resources.setOrgTreeListener(handler);
+  /** The factory's reader of its store's `_OrgNode` entries, which `orgTree.getState()` answers. */
+  setTreeSource(source: (() => import('./org-ops').OrgNodes | undefined) | null): void {
+    this.#resources.setTreeSource(source);
   }
 
   /**
@@ -308,12 +302,6 @@ export class NebulaClient extends MeshClient<AuthClaims> {
    */
   applyResourceUpdate(resourceType: string, resourceId: string, result: Snapshot | ResourceDenied | null | Error): void {
     this.#resources.handleResourceUpdate(resourceType, resourceId, result);
-  }
-
-  /** An org-tree snapshot from the host: the answer to `subscribeTree`, or a tree change. */
-  @mesh()
-  handleOrgTreeUpdate(envelope: { value: OrgTreeState }): void {
-    this.#resources.handleOrgTreeUpdate(envelope);
   }
 
   /**

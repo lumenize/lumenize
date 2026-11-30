@@ -33,10 +33,10 @@ node.permissions = new Map([
 Three properties follow:
 
 - **Permissions cascade additively.** A grant on a parent applies to every descendant. Lower nodes can grant more, never less. To narrow access, attach the resource to a deeper node where only the right users have grants on the ancestors.
-- **The whole tree — structure *and* the full permissions table — is universally visible.** Every connected client gets the entire tree at `store.lmz.orgTree.value`, including every node's grants (`sub → tier`). Visibility isn't restricted because the permission UX wants every client to resolve, locally, *who to ask*: climb from a node you can't reach to the nearest ancestor where a person holds an `admin` grant and request access from them — no server round-trip. Resource **values** are still gated by permission at every read and write; the **structure and the grant table** are universal.
+- **The whole tree — structure *and* the full permissions table — is universally visible.** Every connected client holds every node at `store.resources._OrgNode`, each one's parents and its grants (`sub → tier`) in its value. Visibility isn't restricted because the permission UX wants every client to resolve, locally, *who to ask*: climb from a node you can't reach to the nearest ancestor where a person holds an `admin` grant and request access from them — no server round-trip. Resource **values** are still gated by permission at every read and write; the **structure and the grant table** are universal.
   - **A person's grant key is an opaque user ID** — their `sub` is a bare UUID, not a name or email — so the table exposes *who-can-do-what by ID*, not by identity. Mapping a `sub` to a person needs a separate lookup the tree doesn't carry. A key that is not a person's says what it is, as `agent:lumenize` does.
   - **Every node's `label`/`slug` is visible to every client** — the whole node set ships to everyone, not just nodes you can reach (it has to: requesting access to a node you *can't* reach means seeing what it is). So labels, not the opaque grant keys, are the real identity surface — a node labeled `user-alice` whose admin grant is some `sub` lets anyone deduce who that `sub` is. **Accepted known risk:** higher-permissioned users are discoverable, and the protection relied upon is **tenant segmentation** (members already share an organization). Apps that want to reduce it further can use opaque per-person slugs and render human names only to those who should see them — but that's optional hardening, not required.
-  - **The `permissions` map shows DAG grants only — it is not the complete admin picture.** Galaxy- and Universe-level scope admins have effective admin on the whole tree, but that's a property of their JWT (`claims.access.scopeAdmin`), not a node grant, so they do **not** appear in the map. Treat the map as "who was explicitly granted what," and check `claims.access.scopeAdmin` separately for scope admins (see [Coding your UI § Gating admin-only UI](./coding-your-ui.md#gating-admin-only-ui)).
+  - **A node's `grants` hold DAG grants only — they are not the complete admin picture.** An admin of the page's scope has effective admin on the whole tree, but that's a property of their token, not a node grant, so they do **not** appear in any node's `grants`. Treat `grants` as "who was explicitly granted what," and ask [`tierAt`](./api-reference.md#tierat) what the person on the page can do at a node, which counts both (see [Coding your UI § Gating admin-only UI](./coding-your-ui.md#gating-admin-only-ui)).
 - **Permission checks run on every transaction.** The server resolves the effective permission for the calling user against each affected resource's attached node before applying any op. A failed check returns `{ kind: 'permission-denied' }` for that resource in the per-type [`onTransactionResourceResolution`](./resources.md#per-resource-behavior--the-ontransactionresourceresolution-handler) handler. Tier by op: `create` needs `write` on the target `nodeId`; `put` / `delete` need `write` on the resource's attached node; `move` needs `write` on **both** the source and destination nodes; `read` needs `read` on the attached node. A subscription is the exception: it is told what it cannot read rather than refused (next bullet).
 - **A subscriber is checked on every update, and told what it cannot read rather than refused.** A subscribe never fails for permission. Each update carries what the subscriber can read, and `deniedNodes` names the nodes it cannot.
   - **A resource subscriber** whose `read` goes has its `.snapshot` resolve `null`, and its store entry holds `deniedNodes` with no `value`. It sees a revoked grant at the resource's next update, with nothing from the resource in it.
@@ -92,7 +92,7 @@ await client.orgTree.setPermission(listNodeId, bobsSub, 'read');
 // Who the list is shared with is read back from the tree, never kept in the list's value.
 // A grant's key is a person's `sub`, or names what holds it, as `agent:lumenize` does.
 const sharedWith = computed(() =>
-  [...(store.lmz.orgTree.value.permissions.get(listNodeId)?.keys() ?? [])].filter(isPersonSub));
+  Object.keys(store.resources._OrgNode[listNodeId]?.value.grants ?? {}).filter(isPersonSub));
 ```
 
 - **The tree is the only record of who has access.** Keep no `members` or `sharedWith` field in a resource's value. A second copy drifts from the grants, and it is the grants that are enforced.
@@ -198,20 +198,21 @@ graph TD
 
 ### What a share looks like from Bob's page
 
-A query answers only what sits under the node it names, so a list shared with Bob does not appear in a query at `user-bob` until he adds it there. His page finds what is shared with him in the tree it already holds: the nodes granted to him, each with the tier its owner chose. A grant at `admin` is an offer to co-own, and accepting it is Approach 2's steps 2 and 3. Nothing is stored for the offer: it is waiting while the grant is `admin` and the edge is absent, and declining is leaving it so.
+A query answers only what sits under the node it names, so a list shared with Bob does not appear in a query at `user-bob` until he adds it there. Once he does, its todos enter his open query at once, with no reload. His page finds what is shared with him in the tree it already holds: the nodes granted to him, each with the tier its owner chose. A grant at `admin` is an offer to co-own, and accepting it is Approach 2's steps 2 and 3. Nothing is stored for the offer: it is waiting while the grant is `admin` and the edge is absent, and declining is leaving it so.
 
 ```typescript @check-example('apps/nebula/test/test-apps/baseline/for-docs.test.ts')
 const me = client.claims.sub;
-const tree = () => store.lmz.orgTree.value;   // the whole tree, kept current
+const tree = computed(() => buildOrgTreeView(store.resources._OrgNode));   // the tree, kept current
+const nodes = () => Object.entries(tree.value.nodes);
 // Bob's own node: the one beneath the root that grants him `admin`
-const myNodeId = computed(() => [...tree().permissions].find(([nodeId, grants]) =>
-  grants.get(me) === 'admin' && tree().edges.has(`${ROOT_NODE_ID}:${nodeId}`))?.[0]);
+const myNodeId = computed(() => nodes().find(([, node]) =>
+  node.value.grants[me] === 'admin' && node.value.parents.includes(ROOT_NODE_ID))?.[0]);
 
 // Every node someone granted Bob that is not yet among his own, with the tier they chose
-const sharedWithMe = computed(() => [...tree().permissions]
-  .filter(([nodeId, grants]) => grants.has(me) && nodeId !== myNodeId.value
-    && !tree().edges.has(`${myNodeId.value}:${nodeId}`))
-  .map(([nodeId, grants]) => ({ nodeId, tier: grants.get(me), label: tree().nodes.get(nodeId).label })));
+const sharedWithMe = computed(() => nodes()
+  .filter(([nodeId, node]) => node.value.grants[me] && nodeId !== myNodeId.value
+    && !node.value.parents.includes(myNodeId.value))
+  .map(([nodeId, node]) => ({ nodeId, tier: node.value.grants[me], label: node.value.label })));
 const offers = computed(() => sharedWithMe.value.filter((shared) => shared.tier === 'admin'));
 
 // "Alice made you a co-owner of Shopping. Add it to your lists?"   [Add]  [Not now]

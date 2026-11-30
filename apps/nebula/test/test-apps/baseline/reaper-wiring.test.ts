@@ -109,7 +109,7 @@ const child = (parent: string, nodeId: string = ROOT_NODE_ID) =>
 async function everyRow(binding: 'STAR' | 'GALAXY', instance: string, clientAddress: string): Promise<Record<string, number>> {
   const stub: any = (env as any)[binding].getByName(instance);
   return (runInDurableObject as any)(stub, (_i: any, c: any) => {
-    const out: Record<string, number> = { resource: 0, query: 0, roster: 0, tree: 0 };
+    const out: Record<string, number> = { resource: 0, query: 0, roster: 0 };
     for (const r of c.storage.sql.exec('SELECT kind, COUNT(*) AS n FROM Subscriptions WHERE clientAddress = ? GROUP BY kind', clientAddress).toArray()) out[r.kind] = r.n;
     return out;
   });
@@ -147,11 +147,11 @@ describe('a send that finds a tab gone removes every row of its address', () => 
     expect(list.deniedNodes).toEqual([]);
     using watch = doomed.subscribeQuerySubscribers(query);
     await watch.ready;
-    doomed.callStarSubscribeTree(star);
-    await vi.waitFor(() => expect(doomed.orgTreeUpdateCount).toBeGreaterThanOrEqual(1));
+    await doomed.holdTree();
     const id = addressOfClient(doomed);
     await vi.waitFor(() => expect(roster.subscribers.map((s) => s.sub)).toContain(payload.sub));
-    expect(await everyRow('STAR', star, id)).toEqual({ resource: 1, query: 1, roster: 1, tree: 1 });
+    // Two query rows: the list, and the tree, which a tab holds as a query of its nodes.
+    expect(await everyRow('STAR', star, id)).toEqual({ resource: 1, query: 2, roster: 1 });
 
     await close(doomed);
     if (send === 'the message') await commit(admin, star, { [uuid()]: child(parent, team) });
@@ -162,7 +162,7 @@ describe('a send that finds a tab gone removes every row of its address', () => 
       await joined.ready;
     }
 
-    await vi.waitFor(async () => expect(await everyRow('STAR', star, id)).toEqual({ resource: 0, query: 0, roster: 0, tree: 0 }));
+    await vi.waitFor(async () => expect(await everyRow('STAR', star, id)).toEqual({ resource: 0, query: 0, roster: 0 }));
     await vi.waitFor(() => expect(roster.subscribers.map((s) => s.sub)).not.toContain(payload.sub));
     expect(await momentRows(star, canonicalQueryHash(query))).toBe(0);
     admin[Symbol.dispose](); watcher[Symbol.dispose]();
@@ -205,14 +205,14 @@ describe('the first answer to a new subscriber reaps a tab that is already gone'
   const reaped = (entries: DebugLogOutput[], tab: string) =>
     entries.some((e) => e.message === 'update not delivered' && e.data?.clientAddress === tab);
 
-  it('the tree\'s first snapshot (onPushResult)', async () => {
+  it('a roster\'s first answer (onPushResult)', async () => {
     const entries: DebugLogOutput[] = [];
     setDebugSink((e) => entries.push(e));
     try {
-      const { star, accessToken } = await starWithParent();
-      const tab = await subscribeAsAbsentTab('STAR', star, star, accessToken, through('resources', 'subscribeTree')());
+      const { star, accessToken, query } = await starWithParent();
+      const tab = await subscribeAsAbsentTab('STAR', star, star, accessToken, through('resources', 'subscribeQuerySubscribers')(VERSION, query));
       await vi.waitFor(() => expect(reaped(entries, tab)).toBe(true));
-      await vi.waitFor(async () => expect(await rows('STAR', star, 'tree', tab)).toBe(0));
+      await vi.waitFor(async () => expect(await rows('STAR', star, 'roster', tab)).toBe(0));
     } finally {
       clearDebugSink();
     }

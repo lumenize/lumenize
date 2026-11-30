@@ -46,7 +46,7 @@ export {
 
 // The org tree
 export { OrgTree } from './org-tree';
-export type { PermissionTier, OrgTreeState, OrgTreeView, OrgTreeNodeData, OrgNodeValue, OrgNodeEntry, OrgNodes, EdgeKey, NodeGrant, CreateNodeResult } from './org-ops';
+export type { PermissionTier, OrgTreeView, OrgNodeValue, OrgNodeEntry, OrgNodes, NodeGrant, CreateNodeResult } from './org-ops';
 export type { NodeInviteOutcome } from './resources';
 export {
   ROOT_NODE_ID,
@@ -58,7 +58,9 @@ export {
   getNodeAncestors,
   getNodeDescendants,
   buildOrgTreeView,
-  makeEdgeKey,
+  tierAt,
+  ORG_NODE_TYPE,
+  ORG_TREE_QUERY,
 } from './org-ops';
 
 // The client, for a node's continuation types and a test's construction

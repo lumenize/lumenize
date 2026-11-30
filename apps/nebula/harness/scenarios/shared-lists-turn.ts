@@ -176,11 +176,11 @@ export async function run(stack: DevStack): Promise<void> {
     const lastWrite = Math.max(names.lastIndexOf('write_file'), names.lastIndexOf('edit_file'));
     const lastBuildAt = names.lastIndexOf('build');
     const tree = await askFrame(o.page, 'Preview', `
-      const t = store.lmz.orgTree.value;
+      const t = Object.entries(store.resources._OrgNode).filter(([, n]) => n.value);
       return {
-        nodes: [...t.nodes].map(([id, n]) => ({ id, slug: n.slug })),
-        edges: [...t.edges].map(String),
-        grants: [...t.permissions].flatMap(([nodeId, m]) => [...m].map(([sub, tier]) => ({ slug: t.nodes.get(nodeId) && t.nodes.get(nodeId).slug, sub, tier }))),
+        nodes: t.map(([id, n]) => ({ id, slug: n.value.slug })),
+        edges: t.flatMap(([id, n]) => n.value.parents.map((parent) => parent + ':' + id)),
+        grants: t.flatMap(([, n]) => Object.entries(n.value.grants).map(([sub, tier]) => ({ slug: n.value.slug, sub, tier }))),
       };
     `).catch(() => undefined);
 

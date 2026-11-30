@@ -63,10 +63,10 @@ describe('no subscription update carries the identity of the caller whose call c
     const { client: probe, payload: probeP } = await createInvitedClient(NebulaClientTest, new Browser(), star, star, 'probe@example.com');
 
     await admin.lmz.callAsync('STAR', star,
-      admin.ctn<StarTest>().callClient(addressOfClient(probe), 'handleOrgTreeUpdate', { value: {} }));
-    await vi.waitFor(() => expect(probe.pushOrigins.some((p) => p.handler === 'handleOrgTreeUpdate')).toBe(true));
+      admin.ctn<StarTest>().callClient(addressOfClient(probe), 'handlePush', { moment: '', pushes: {}, resources: {} }));
+    await vi.waitFor(() => expect(probe.pushOrigins.some((p) => p.handler === 'handlePush')).toBe(true));
 
-    const arrived = probe.pushOrigins.find((p) => p.handler === 'handleOrgTreeUpdate')!;
+    const arrived = probe.pushOrigins.find((p) => p.handler === 'handlePush')!;
     expect(arrived.originSub).toBe(payload.sub);    // the CALLER's claims rode the plain call…
     expect(arrived.originSub).not.toBe(probeP.sub); // …not the probe's own
   });
@@ -107,8 +107,7 @@ describe('no subscription update carries the identity of the caller whose call c
     using hPartial = probe.resources.subscribeQuery(qPartial); await hPartial.ready;      // denied initial query update
     expect(hPartial.deniedNodes).toEqual([ROOT_NODE_ID]); // precondition: the denied path ran, since the probe reads `a` alone
     using watch = probe.subscribeQuerySubscribers(qReadable); await watch.ready;        // initial roster
-    probe.callStarSubscribeTree(star);
-    await vi.waitFor(() => expect(count(probe, 'handleOrgTreeUpdate')).toBeGreaterThanOrEqual(1)); // initial tree
+    await probe.holdTree();                                                               // the tree's first read
 
     // The admin's calls — each update they cause is a kind.
     const versionOf = async (id: string) => {
@@ -120,7 +119,7 @@ describe('no subscription update carries the identity of the caller whose call c
     const hiddenVersion = await versionOf(hidden);
     const before = {
       push: count(probe, 'handlePush'),
-      roster: count(probe, 'handleQuerySubscribersUpdate'), tree: count(probe, 'handleOrgTreeUpdate'),
+      roster: count(probe, 'handleQuerySubscribersUpdate'), tree: probe.treeUpdateCount,
     };
     await commit(admin, star, { [readable]: { op: 'put', ifValidFromMatches: version, value: { name: 'r2' } } });                         // resource update
     await commit(admin, star, { [hidden]: { op: 'put', ifValidFromMatches: hiddenVersion, value: { name: 'h2' } } });              // denied resource update
@@ -132,7 +131,7 @@ describe('no subscription update carries the identity of the caller whose call c
       // A subscriber denied a query's node holds no row, so it is sent nothing.
       expect(count(probe, 'handlePush')).toBeGreaterThanOrEqual(before.push + 3);
       expect(count(probe, 'handleQuerySubscribersUpdate')).toBeGreaterThan(before.roster);
-      expect(count(probe, 'handleOrgTreeUpdate')).toBeGreaterThan(before.tree);
+      expect(probe.treeUpdateCount).toBeGreaterThan(before.tree);
     });
     // The send the version rule makes through the plane's broadcast: the install's notice to every
     // subscriber. A subscribe pinned to another version is answered stale as its call's result.

@@ -20,11 +20,10 @@ import {
   getNodeAncestors as getNodeAncestorsPure,
   getNodeDescendants as getNodeDescendantsPure,
   buildOrgTreeView,
-  orgTreeStateOf,
   nodeOf,
   isPermissionTier,
 } from './org-ops';
-import type { PermissionTier, OrgTreeState, OrgTreeView, OrgNodes, OrgNodeValue, NodeGrant, CreateNodeResult } from './org-ops';
+import type { PermissionTier, OrgTreeView, OrgNodes, OrgNodeValue, NodeGrant, CreateNodeResult } from './org-ops';
 import { PermissionDeniedError, NodeNotFoundError, SlugTakenError } from './errors';
 import { hasDominionOverHost } from './host-dominion';
 
@@ -555,12 +554,16 @@ export class OrgTree {
    * grant themselves admin at the root inside one chain, then pass `setPermission`'s own check to
    * make it durable. Nothing reachable from a gate may hand back state the node decides with.
    *
-   * TEMP → target = the `_OrgNode` record. It answers today's `OrgTreeState`, derived from the
-   * nodes, until a tab holds the tree as a live query.
+   * It answers the `_OrgNode` resources keyed by node id, the shape a page's
+   * `store.resources._OrgNode` holds, each value copied.
    */
-  getState(): OrgTreeState {
+  getState(): OrgNodes {
     this.#requireAuth()
-    return orgTreeStateOf(this.#view.nodes)
+    const nodes: OrgNodes = {}
+    for (const [nodeId, { value }] of Object.entries(this.#view.nodes)) {
+      nodes[nodeId] = { value: { ...value, parents: [...value.parents], grants: { ...value.grants } } }
+    }
+    return nodes
   }
 
   getNodeAncestors(nodeId: string): Set<string> {

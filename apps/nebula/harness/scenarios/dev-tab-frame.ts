@@ -63,10 +63,11 @@ const APP_VUE = `<script setup lang="ts">
 import { computed } from 'vue';
 import { client, store } from './nebula';
 (window as unknown as Record<string, unknown>).__devTabClient = client;
-// The tree is Maps and Sets, which JSON drops, so the tab renders its nodes' slugs.
+// The tab renders the slugs of the tree's nodes, which its store holds as _OrgNode resources.
 const tree = computed(() => {
-  const state = (store as unknown as { lmz: { orgTree: { value?: { nodes?: Map<string, { slug?: string }> } } } }).lmz.orgTree.value;
-  return state?.nodes ? \`slugs: \${[...state.nodes.values()].map((n) => n.slug ?? '?').join(',')}\` : 'no tree';
+  const nodes = Object.values((store as unknown as { resources: { _OrgNode?: Record<string, { value?: { slug?: string } }> } }).resources._OrgNode ?? {})
+    .filter((n) => n.value);
+  return nodes.length > 0 ? \`slugs: \${nodes.map((n) => n.value!.slug ?? '?').join(',')}\` : 'no tree';
 });
 </script>
 

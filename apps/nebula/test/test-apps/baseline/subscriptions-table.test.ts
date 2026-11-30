@@ -63,7 +63,6 @@ const WELL_FORMED: Record<SubscriptionKind, Row> = {
   resource: { kind: 'resource', topic: 'r1', sub: 's', profileId: 'p', dominionOverHostAtSubscribe: 0, query: null, typeName: null, nodeId: null },
   query: { kind: 'query', topic: 'h1', sub: 's', profileId: 'p', dominionOverHostAtSubscribe: 1, query: '{}', typeName: 'T', nodeId: 'n' },
   roster: { kind: 'roster', topic: 'h1', sub: null, profileId: null, dominionOverHostAtSubscribe: null, query: null, typeName: null, nodeId: null },
-  tree: { kind: 'tree', topic: '', sub: null, profileId: null, dominionOverHostAtSubscribe: null, query: null, typeName: null, nodeId: null },
 };
 
 function insert(state: DurableObjectState, row: Row, clientAddress: string): void {
@@ -83,7 +82,7 @@ describe('the Subscriptions table refuses a row that breaks its kind', () => {
       for (const row of Object.values(WELL_FORMED)) insert(s, row, `ok-${row.kind}`);
       return s.storage.sql.exec(`SELECT kind FROM Subscriptions WHERE clientAddress LIKE 'ok-%' ORDER BY kind`).toArray().map((r) => r.kind);
     });
-    expect(written).toEqual(['query', 'resource', 'roster', 'tree']);
+    expect(written).toEqual(['query', 'resource', 'roster']);
   });
 
   // One case per (kind, column) pair a rule names, plus a dominion bit of 2 and a kind outside the
@@ -95,11 +94,9 @@ describe('the Subscriptions table refuses a row that breaks its kind', () => {
     ['query', 'dominionOverHostAtSubscribe', 2],
     ['query', 'typeName', null], ['query', 'nodeId', null],
     ['resource', 'typeName', 'T'], ['resource', 'nodeId', 'n'], ['roster', 'typeName', 'T'], ['roster', 'nodeId', 'n'],
-    ['tree', 'typeName', 'T'], ['tree', 'nodeId', 'n'],
     ['roster', 'sub', 's'], ['roster', 'profileId', 'p'], ['roster', 'dominionOverHostAtSubscribe', 0], ['roster', 'query', '{}'],
-    ['tree', 'sub', 's'], ['tree', 'profileId', 'p'], ['tree', 'dominionOverHostAtSubscribe', 0], ['tree', 'query', '{}'],
-    ['tree', 'topic', 'x'],
-    ['roster', 'kind', 'bogus'],
+    // The tree is held as a query of its nodes, so `tree` is no kind of row.
+    ['roster', 'kind', 'bogus'], ['roster', 'kind', 'tree'],
   ] as Array<[SubscriptionKind, keyof Row, string | number | null]>)('a %s row with %s = %s is refused', async (kind, column, value) => {
     const star = uniqueStar();
     await starAdmin(star);
@@ -114,7 +111,7 @@ describe('the Subscriptions table refuses a row that breaks its kind', () => {
 // ── Each kind hears only its own updates ───────────────────────────────────────────────────────
 
 describe('each kind hears only its own updates', () => {
-  it('a resource, a query, a roster and a tree subscriber on one topic each receive their own kind and no other', async () => {
+  it('a resource, a query and a roster subscriber on one topic each receive their own kind and no other', async () => {
     const star = uniqueStar();
     const admin = await starAdmin(star);
     const P = uuid();
@@ -133,14 +130,10 @@ describe('each kind hears only its own updates', () => {
     const data = q.resources.subscribeQuery(query);
     await data.ready;
     await vi.waitFor(() => expect(w.lastQuerySubscribersUpdate?.roster).toHaveLength(1)); // q's join
-    const t = await tab();
-    t.callStarSubscribeTree(star);
-    await vi.waitFor(() => expect(t.orgTreeUpdateCount).toBe(1));
-
     const counts = (c: NebulaClientTest) => ({
-      resource: c.resourceUpdateCount, query: c.queryUpdateCount, roster: c.querySubscribersUpdateCount, tree: c.orgTreeUpdateCount,
+      resource: c.resourceUpdateCount, query: c.queryUpdateCount, roster: c.querySubscribersUpdateCount,
     });
-    const before = { r: counts(r), q: counts(q), w: counts(w), t: counts(t) };
+    const before = { r: counts(r), q: counts(q), w: counts(w) };
 
     // One update of each kind: a resource put, a query member, a tree change, and q's leave (a roster change).
     admin.callStarRead(star, VERSION, topic);
@@ -149,26 +142,23 @@ describe('each kind hears only its own updates', () => {
     await commit(admin, star, { [topic]: { op: 'put', ifValidFromMatches: version, value: { name: 't2' } } });
     await commit(admin, star, { [uuid()]: { op: 'create', typeName: 'Child', nodeId: ROOT_NODE_ID, value: { parent: P, label: 'c' } } });
     await vi.waitFor(() => expect(q.queryUpdateCount).toBe(before.q.query + 1));
-    await admin.orgTree.createNode(uuid(), ROOT_NODE_ID, 'hear', 'Hear');
     data[Symbol.dispose]();
     await vi.waitFor(() => {
       expect(r.resourceUpdateCount).toBe(before.r.resource + 1);
       expect(w.querySubscribersUpdateCount).toBe(before.w.roster + 1);
-      expect(t.orgTreeUpdateCount).toBe(before.t.tree + 1);
     });
     // A round trip on each socket, so a wrong-kind push sent during those updates has landed.
-    for (const c of [r, q, w, t]) await c.resources.read('Parent', P);
+    for (const c of [r, q, w]) await c.resources.read('Parent', P);
 
-    // Mutations: drop the kind filter from the resource, roster or tree audience → a row of
-    // another kind on the same topic (or any row, for the tree) receives it → red.
+    // Mutations: drop the kind filter from the resource or roster audience → a row of
+    // another kind on the same topic receives it → red.
     const delta = (c: NebulaClientTest, b: ReturnType<typeof counts>) => {
       const now = counts(c);
-      return { resource: now.resource - b.resource, query: now.query - b.query, roster: now.roster - b.roster, tree: now.tree - b.tree };
+      return { resource: now.resource - b.resource, query: now.query - b.query, roster: now.roster - b.roster };
     };
-    expect(delta(r, before.r)).toEqual({ resource: 1, query: 0, roster: 0, tree: 0 });
-    expect(delta(q, before.q)).toEqual({ resource: 0, query: 1, roster: 0, tree: 0 });
-    expect(delta(w, before.w)).toEqual({ resource: 0, query: 0, roster: 1, tree: 0 });
-    expect(delta(t, before.t)).toEqual({ resource: 0, query: 0, roster: 0, tree: 1 });
+    expect(delta(r, before.r)).toEqual({ resource: 1, query: 0, roster: 0 });
+    expect(delta(q, before.q)).toEqual({ resource: 0, query: 1, roster: 0 });
+    expect(delta(w, before.w)).toEqual({ resource: 0, query: 0, roster: 1 });
   });
 });
 
@@ -193,19 +183,17 @@ async function holdEveryKind() {
   await data.ready;
   const watch = client.subscribeQuerySubscribers(query);
   await watch.ready;
-  client.callStarSubscribeTree(star);
   const id = addressOfClient(client);
-  await vi.waitFor(async () => expect(await rows(star, 'tree', id)).toBe(1));
   const held = await inStar(star, (_i, s) => s.storage.sql.exec(
     'SELECT kind, topic FROM Subscriptions WHERE clientAddress = ? ORDER BY kind', id).toArray());
   expect(held).toEqual([
-    { kind: 'query', topic }, { kind: 'resource', topic }, { kind: 'roster', topic }, { kind: 'tree', topic: '' },
+    { kind: 'query', topic }, { kind: 'resource', topic }, { kind: 'roster', topic },
   ]);
   return { star, admin, client, id, resource, data, watch };
 }
 
 const surviving = async (star: string, id: string) => Object.fromEntries(await Promise.all(
-  (['resource', 'query', 'roster', 'tree'] as const).map(async (k) => [k, await rows(star, k, id)])));
+  (['resource', 'query', 'roster'] as const).map(async (k) => [k, await rows(star, k, id)])));
 
 describe('each remover takes only its own kind', () => {
   it('unsubscribing the resource drops the resource row alone', async () => {
@@ -213,7 +201,7 @@ describe('each remover takes only its own kind', () => {
     resource[Symbol.dispose]();
     // Mutation: drop `kind = 'resource'` from its remover → the query and roster rows go too → red.
     await vi.waitFor(async () => expect(await rows(star, 'resource', id)).toBe(0));
-    expect(await surviving(star, id)).toEqual({ resource: 0, query: 1, roster: 1, tree: 1 });
+    expect(await surviving(star, id)).toEqual({ resource: 0, query: 1, roster: 1 });
   });
 
   it('unsubscribing the data drops the query row alone, and the client, still watching, gets the shrunk roster', async () => {
@@ -223,7 +211,7 @@ describe('each remover takes only its own kind', () => {
     // Mutation: drop `kind = 'query'` from its remover → the roster row goes too, so no shrunk
     // roster arrives, and the resource row with it → red.
     await vi.waitFor(() => expect(client.lastQuerySubscribersUpdate?.roster).toEqual([]));
-    expect(await surviving(star, id)).toEqual({ resource: 1, query: 0, roster: 1, tree: 1 });
+    expect(await surviving(star, id)).toEqual({ resource: 1, query: 0, roster: 1 });
   });
 
   it('unsubscribing the roster drops the roster row alone', async () => {
@@ -231,19 +219,20 @@ describe('each remover takes only its own kind', () => {
     watch[Symbol.dispose]();
     // Mutation: drop `kind = 'roster'` from its remover → the resource and query rows go too → red.
     await vi.waitFor(async () => expect(await rows(star, 'roster', id)).toBe(0));
-    expect(await surviving(star, id)).toEqual({ resource: 1, query: 1, roster: 0, tree: 1 });
+    expect(await surviving(star, id)).toEqual({ resource: 1, query: 1, roster: 0 });
   });
 
-  it('reaping a closed tab from the tree drops every row of its address', async () => {
+  it('reaping a closed tab from one failed send drops every row of its address', async () => {
     const { star, admin, client, id } = await holdEveryKind();
+    await client.holdTree();
     client.disconnect();
     await vi.waitFor(() => expect(client.connectionState).toBe('disconnected'));
-    // A tree change is the one update this client's other rows do not receive, so only the tree's
+    // A tree change reaches this client through the row of its tree query alone, so only that
     // send finds it gone. Its Client subscribes to everything again when it returns.
     await admin.orgTree.createNode(uuid(), ROOT_NODE_ID, 'reap', 'Reap');
-    // Mutation: remove only the tree row on the reaper → the other kinds survive → red.
-    await vi.waitFor(async () => expect(await rows(star, 'tree', id)).toBe(0));
-    expect(await surviving(star, id)).toEqual({ resource: 0, query: 0, roster: 0, tree: 0 });
+    // Mutation: remove only the row the failed send went to → the other kinds survive → red.
+    await vi.waitFor(async () => expect(await rows(star, 'query', id)).toBe(0));
+    expect(await surviving(star, id)).toEqual({ resource: 0, query: 0, roster: 0 });
   });
 });
 

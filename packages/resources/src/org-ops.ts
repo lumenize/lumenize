@@ -5,7 +5,7 @@
  * No storage, no CallContext dependency: each works on a view built from the `_OrgNode` resources.
  */
 
-import { isValidSlug, MAX_SLUG_LENGTH } from '@lumenize/mesh/client'
+import { hasDominionOver, isValidSlug, MAX_SLUG_LENGTH } from '@lumenize/mesh/client'
 import { SlugTakenError } from './errors'
 
 /**
@@ -20,24 +20,15 @@ export const ROOT_NODE_ID = '00000000-0000-4000-8000-000000000000'
 
 export type PermissionTier = 'admin' | 'write' | 'read'
 
-/** Canonical edge key form for `OrgTreeState.edges`. nodeIds are UUIDs (no `:`), so `:` is an unambiguous separator. */
-export type EdgeKey = `${string}:${string}`
+/** The type every org tree node's resource has. A platform type, declared for every app. */
+export const ORG_NODE_TYPE = '_OrgNode'
 
-export function makeEdgeKey(parentNodeId: string, childNodeId: string): EdgeKey {
-  return `${parentNodeId}:${childNodeId}` as EdgeKey
-}
-
-export interface OrgTreeNodeData {
-  slug: string;
-  label: string;
-  deleted: boolean;
-}
-
-export interface OrgTreeState {
-  nodes: Map<string, OrgTreeNodeData>;
-  edges: Set<EdgeKey>;
-  permissions: Map<string, Map<string, PermissionTier>>; // nodeId → { sub → tier }
-}
+/**
+ * The tree's query: every current node of a host, wherever it sits, one with no path to the root
+ * included, since a read of the tree's nodes applies no subtree. A tab holds the tree as this one
+ * live query, and every client names it the same way, so they share one row's hash.
+ */
+export const ORG_TREE_QUERY = { typeName: ORG_NODE_TYPE, nodeId: ROOT_NODE_ID, filter: {} } as const
 
 /**
  * What a node's `_OrgNode` resource holds. An edge is a member of its child's `parents`, and a
@@ -87,16 +78,12 @@ export function nodeOf(view: OrgTreeView, nodeId: string): OrgNodeValue | undefi
 /**
  * Build an `OrgTreeView` from the tree's nodes. A snapshot marked deleted is skipped, so a
  * tombstone a page read by id stays out of its view, and so is each edge to a node the view does
- * not hold. O(E) over edges.
- *
- * TEMP → target = the `_OrgNode` record alone. Until a tab holds the tree as a live query, the
- * wire still carries today's `OrgTreeState`, and a client's view is built from it here.
+ * not hold. `undefined`, a page's tree not yet held, builds a view of no node. O(E) over edges.
  */
-export function buildOrgTreeView(input: OrgNodes | OrgTreeState): OrgTreeView {
-  const given: OrgNodes = (input as OrgTreeState).nodes instanceof Map ? orgNodesOfState(input as OrgTreeState) : input as OrgNodes
+export function buildOrgTreeView(given: OrgNodes | undefined): OrgTreeView {
   const nodes: OrgNodes = {}
-  for (const [nodeId, entry] of Object.entries(given)) {
-    if (!entry.meta?.deleted) nodes[nodeId] = entry
+  for (const [nodeId, entry] of Object.entries(given ?? {})) {
+    if (entry?.value && !entry.meta?.deleted) nodes[nodeId] = entry
   }
   const parentsByChild = new Map<string, Set<string>>()
   const childrenByParent = new Map<string, Set<string>>()
@@ -112,39 +99,6 @@ export function buildOrgTreeView(input: OrgNodes | OrgTreeState): OrgTreeView {
     }
   }
   return { nodes, parentsByChild, childrenByParent }
-}
-
-/** TEMP → target = the `_OrgNode` record. Today's wire shape, as nodes: gone when the tree's channel goes. */
-function orgNodesOfState(state: OrgTreeState): OrgNodes {
-  const nodes: OrgNodes = {}
-  for (const [nodeId, node] of state.nodes) {
-    nodes[nodeId] = { value: { slug: node.slug, label: node.label, parents: [], grants: {} }, ...(node.deleted ? { meta: { deleted: true } } : {}) }
-  }
-  for (const edge of state.edges) {
-    const colon = edge.indexOf(':')
-    const child = nodes[edge.slice(colon + 1)]
-    if (child) child.value.parents.push(edge.slice(0, colon))
-  }
-  for (const [nodeId, grants] of state.permissions) {
-    const node = nodes[nodeId]
-    if (node) for (const [sub, tier] of grants) node.value.grants[sub] = tier
-  }
-  return nodes
-}
-
-/**
- * TEMP → target = the `_OrgNode` record. The tree's nodes in today's wire shape, which the tree's
- * channel and the wire's `getState()` still answer until a tab holds the tree as a live query.
- */
-export function orgTreeStateOf(nodes: OrgNodes): OrgTreeState {
-  const state: OrgTreeState = { nodes: new Map(), edges: new Set(), permissions: new Map() }
-  for (const [nodeId, { value }] of Object.entries(nodes)) {
-    state.nodes.set(nodeId, { slug: value.slug, label: value.label, deleted: false })
-    for (const parentId of value.parents) if (Object.hasOwn(nodes, parentId)) state.edges.add(makeEdgeKey(parentId, nodeId))
-    const grants = Object.entries(value.grants)
-    if (grants.length > 0) state.permissions.set(nodeId, new Map(grants))
-  }
-  return state
 }
 
 /** v4 UUID shape (what `crypto.randomUUID()` produces). */
@@ -275,6 +229,24 @@ export function getEffectivePermission(
   }
 
   return best
+}
+
+/**
+ * The tier the person `claims` names holds at `nodeId`, worked out in the tab with no call:
+ * `'admin'` everywhere for one who holds dominion over the page's host, which is the token's
+ * `aud`, as the host lets such an admin act with no grant; otherwise their best grant at the node
+ * or above it. `null` where they hold nothing, where the view does not hold the node, and where
+ * there are no claims. The host still checks every call, so this decides what a page offers and
+ * never what a call may do.
+ */
+export function tierAt(
+  view: OrgTreeView,
+  claims: { sub?: string; aud?: string } | null | undefined,
+  nodeId: string,
+): PermissionTier | null {
+  if (!claims?.sub || !nodeOf(view, nodeId)) return null
+  if (typeof claims.aud === 'string' && claims.aud !== '' && hasDominionOver(claims as never, claims.aud)) return 'admin'
+  return getEffectivePermission(view, claims.sub, nodeId) ?? null
 }
 
 // ─── Traversal ──────────────────────────────────────────────────────

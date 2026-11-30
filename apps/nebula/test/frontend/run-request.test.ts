@@ -31,9 +31,13 @@ function answers() {
   return { ran, spy };
 }
 
-const client = { claims: { sub: 'gerry-sub' }, double: (n: number) => n * 2 };
-/** A store the org tree has reached, as a connected page's is a moment after it connects. */
-const store = { resources: { Deal: {} }, lmz: { orgTree: { value: { nodes: new Map([['n1', { slug: 'deals', label: 'Deals' }]]), edges: new Set(['root:n1']) } } } };
+/** A client whose tree query is ready, as a connected page's is a moment after it connects. */
+const client = { claims: { sub: 'gerry-sub' }, double: (n: number) => n * 2, orgTree: { open: () => Promise.resolve() } };
+/** A store holding a node, and a Map and a Set of the app's own. */
+const store = {
+  resources: { Deal: {}, _OrgNode: { n1: { value: { slug: 'deals', label: 'Deals', parents: ['root'], grants: {} } } } },
+  app: { seen: new Map([['n1', { slug: 'deals', label: 'Deals' }]]), tags: new Set(['root:n1']) },
+};
 
 describe('answerRunRequests', () => {
   afterEach(() => { vi.restoreAllMocks(); });
@@ -49,7 +53,7 @@ describe('answerRunRequests', () => {
         code: "await new Promise((r) => setTimeout(r, 5)); return { sub: client.claims.sub, four: client.double(2), types: Object.keys(store.resources) }",
       });
       await vi.waitFor(() => expect(ran).toHaveLength(1));
-      expect(ran[0]).toEqual({ id: 'r1', ok: true, value: { sub: 'gerry-sub', four: 4, types: ['Deal'] }, error: undefined, noSession: undefined, to: STUDIO, sentValue: false });
+      expect(ran[0]).toEqual({ id: 'r1', ok: true, value: { sub: 'gerry-sub', four: 4, types: ['Deal', '_OrgNode'] }, error: undefined, noSession: undefined, to: STUDIO, sentValue: false });
     } finally {
       remove();
     }
@@ -76,7 +80,7 @@ describe('answerRunRequests', () => {
     let connect!: () => void;
     const order: string[] = [];
     const ready = new Promise<void>((resolve) => { connect = () => { order.push('ready'); resolve(); }; });
-    const remove = answerRunRequests({ parentOrigin: STUDIO, client: { ran: () => { order.push('ran'); return 1; } }, store, ready });
+    const remove = answerRunRequests({ parentOrigin: STUDIO, client: { ...client, ran: () => { order.push('ran'); return 1; } }, store, ready });
     try {
       post(STUDIO, { type: 'lumenize:run', id: 'w1', code: 'return client.ran()' });
       await Promise.resolve();
@@ -105,17 +109,18 @@ describe('answerRunRequests', () => {
     const { ran } = answers();
     const remove = answerRunRequests({ parentOrigin: STUDIO, client, store: reactive(store), ready: Promise.resolve() });
     try {
-      post(STUDIO, { type: 'lumenize:run', id: 'c1', code: 'return { tree: store.lmz.orgTree.value, big: 10n, when: new Date(0), nothing: undefined, nan: NaN, failed: Object.assign(new TypeError("no such deal"), { retryable: true }) }' });
+      post(STUDIO, { type: 'lumenize:run', id: 'c1', code: 'return { tree: store.resources._OrgNode, held: store.app, big: 10n, when: new Date(0), nothing: undefined, nan: NaN, failed: Object.assign(new TypeError("no such deal"), { retryable: true }) }' });
       post(STUDIO, { type: 'lumenize:run', id: 'c2', code: 'const a = { name: "a" }; a.self = a; return a' });
       post(STUDIO, { type: 'lumenize:run', id: 'c3', code: 'return' });
       await vi.waitFor(() => expect(ran).toHaveLength(3));
       const whole = ran.find((a) => a.id === 'c1')!;
       expect([whole.ok, whole.sentValue]).toEqual([true, false]);
-      const value = whole.value as { tree: { nodes: Map<string, unknown>; edges: Set<string> }; big: bigint; when: Date; nan: number; failed: Error & { retryable?: boolean } };
-      expect(value.tree.nodes).toBeInstanceOf(Map);
-      expect([...value.tree.nodes]).toEqual([['n1', { slug: 'deals', label: 'Deals' }]]);
-      expect(value.tree.edges).toBeInstanceOf(Set);
-      expect([...value.tree.edges]).toEqual(['root:n1']);
+      const value = whole.value as { tree: Record<string, { value: { slug: string } }>; held: { seen: Map<string, unknown>; tags: Set<string> }; big: bigint; when: Date; nan: number; failed: Error & { retryable?: boolean } };
+      expect(value.tree.n1!.value.slug).toBe('deals');
+      expect(value.held.seen).toBeInstanceOf(Map);
+      expect([...value.held.seen]).toEqual([['n1', { slug: 'deals', label: 'Deals' }]]);
+      expect(value.held.tags).toBeInstanceOf(Set);
+      expect([...value.held.tags]).toEqual(['root:n1']);
       expect(value.big).toBe(10n);
       expect(value.when).toBeInstanceOf(Date);
       expect(value.when.getTime()).toBe(0);
@@ -148,33 +153,43 @@ describe('answerRunRequests', () => {
     }
   });
 
-  it('waits for the org tree to reach the store before it runs, and no longer than its bound', async () => {
+  it('waits for the tree\'s query to be ready before it runs, and no longer than its bound', async () => {
     // The tree arrives a moment after the connection, and code looks a node up in it. Mutations:
-    // drop the wait → the first run reads no tree → red; wait with no bound → the second never runs.
+    // drop the wait → the first run reads no tree → red; wait on something other than the tree's
+    // query → the ready case waits out the bound; wait with no bound → the second never runs.
     vi.useFakeTimers();
     try {
       const { ran } = answers();
-      const late: { lmz: { orgTree: { value?: unknown } } } = { lmz: { orgTree: {} } };
-      const remove = answerRunRequests({ parentOrigin: STUDIO, client, store: late, ready: Promise.resolve() });
+      let arrive!: () => void;
+      const tree = new Promise<void>((resolve) => { arrive = resolve; });
+      const late: { resources: { _OrgNode: Record<string, unknown> } } = { resources: { _OrgNode: {} } };
+      const waiting = { ...client, orgTree: { open: () => tree } };
+      const remove = answerRunRequests({ parentOrigin: STUDIO, client: waiting, store: late, ready: Promise.resolve() });
       try {
-        post(STUDIO, { type: 'lumenize:run', id: 't1', code: 'return store.lmz.orgTree.value.root' });
+        post(STUDIO, { type: 'lumenize:run', id: 't1', code: 'return store.resources._OrgNode.root' });
         await vi.advanceTimersByTimeAsync(200);
         expect(ran).toEqual([]);
-        late.lmz.orgTree.value = { root: 'r' };
-        await vi.advanceTimersByTimeAsync(100);
+        late.resources._OrgNode.root = 'r';
+        arrive();
+        // Answered at once, well inside the bound.
+        await vi.advanceTimersByTimeAsync(1);
         expect(ran).toMatchObject([{ id: 't1', ok: true, value: 'r' }]);
       } finally {
         remove();
       }
-      const never = answerRunRequests({ parentOrigin: STUDIO, client, store: { lmz: { orgTree: {} } }, ready: Promise.resolve() });
-      try {
-        post(STUDIO, { type: 'lumenize:run', id: 't2', code: 'return typeof store.lmz.orgTree.value' });
-        await vi.advanceTimersByTimeAsync(TREE_WAIT_MS - 200);
-        expect(ran).toHaveLength(1);
-        await vi.advanceTimersByTimeAsync(400);
-        expect(ran[1]).toMatchObject({ id: 't2', ok: true, value: 'undefined' });
-      } finally {
-        never();
+      // A tree query that is never ready, and a client that holds none: each waits the bound.
+      for (const [id, orgTree] of [['t2', { open: () => new Promise<void>(() => {}) }], ['t3', { open: () => undefined }]] as const) {
+        const before = ran.length;
+        const never = answerRunRequests({ parentOrigin: STUDIO, client: { ...client, orgTree }, store: { resources: {} }, ready: Promise.resolve() });
+        try {
+          post(STUDIO, { type: 'lumenize:run', id, code: 'return typeof store.resources._OrgNode' });
+          await vi.advanceTimersByTimeAsync(TREE_WAIT_MS - 200);
+          expect(ran).toHaveLength(before);
+          await vi.advanceTimersByTimeAsync(400);
+          expect(ran[before]).toMatchObject({ id, ok: true, value: 'undefined' });
+        } finally {
+          never();
+        }
       }
     } finally {
       vi.useRealTimers();
@@ -191,7 +206,7 @@ describe('answerRunRequests', () => {
   ])('runs nothing for a request %s', async (_name, refusedRequest) => {
     const { ran } = answers();
     const ranCode = vi.fn(() => 1);
-    const remove = answerRunRequests({ parentOrigin: STUDIO, client: { ranCode }, store, ready: Promise.resolve() });
+    const remove = answerRunRequests({ parentOrigin: STUDIO, client: { ...client, ranCode }, store, ready: Promise.resolve() });
     try {
       refusedRequest();
       post(STUDIO, { type: 'lumenize:run', id: 'p', code: 'return client.ranCode()' });

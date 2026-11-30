@@ -10,6 +10,7 @@
  * halves of that split — the client boots, and the resource plane refuses by name.
  */
 import { describe, it, expect, vi } from 'vitest';
+import { env, runInDurableObject } from 'cloudflare:test';
 import { Browser } from '@lumenize/testing';
 import { ROOT_NODE_ID, isNoOntologyInstalledError } from '@lumenize/resources';
 import type { TransactionResult } from '@lumenize/resources';
@@ -42,6 +43,22 @@ describe('a client with no ontology version', () => {
     const client = await versionlessClientAt(uniqueStar());
     expect(client.connectionState).toBe('connected');
     expect(client.claims?.sub, 'a versionless client still authenticates').toBeTruthy();
+    client[Symbol.dispose]();
+  });
+
+  // A page's factory opens the tree's query at its start. A client with no version has none to
+  // name, so it opens nothing and throws nothing, and reads the tree by asking the host.
+  // MUTATION: throw for a client with no version where the tree's query is opened, and `open()` throws.
+  it('opens no tree query, and reads the tree through getState', async () => {
+    const star = uniqueStar();
+    const client = await versionlessClientAt(star);
+    expect(client.orgTree.open()).toBeUndefined();
+    const tree = await client.orgTree.getState();
+    expect(Object.keys(tree)).toEqual([ROOT_NODE_ID]);
+    expect(tree[ROOT_NODE_ID]!.value.slug).toBe('root');
+    const rows = await (runInDurableObject as any)((env as any).STAR.getByName(star), (_i: unknown, c: DurableObjectState) =>
+      c.storage.sql.exec(`SELECT COUNT(*) AS n FROM Subscriptions`).toArray()[0].n);
+    expect(rows).toBe(0);
     client[Symbol.dispose]();
   });
 

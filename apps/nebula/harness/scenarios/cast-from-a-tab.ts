@@ -310,9 +310,8 @@ export async function run(stack: DevStack): Promise<void> {
     assert.equal(gerry!.actSub, oToken.sub, 'the opener rides in act');
     await o.page.getByTestId('tab-me').click();
     const tree = await askTab(o.page, 'me', `
-      const t = store.lmz.orgTree.value;
-      const deals = [...t.nodes].find(([, n]) => n.slug === 'deals');
-      return { deals: deals && deals[0], tier: deals && t.permissions.get(deals[0]) && t.permissions.get(deals[0]).get(${JSON.stringify(gerry!.sub)}) };
+      const deals = Object.entries(store.resources._OrgNode).find(([, n]) => n.value && n.value.slug === 'deals');
+      return { deals: deals && deals[0], tier: deals && deals[1].value.grants[${JSON.stringify(gerry!.sub)}] };
     `);
     assert.equal(tree.ok, true, `O's page could not read the tree: ${tree.error}`);
     assert.ok(tree.value.deals, 'the turn must have created the node `deals`');
@@ -356,8 +355,7 @@ export async function run(stack: DevStack): Promise<void> {
     type After = { denied: string[]; deals?: string; tier?: string; titles: Array<{ title: string; sub: string; actSub?: string }> };
     const readAfter = async (): Promise<After | undefined> => {
       const read = await askTab(p.page, 'me', `
-        const t = store.lmz.orgTree.value;
-        const deals = [...t.nodes].find(([, n]) => n.slug === 'deals');
+        const deals = Object.entries(store.resources._OrgNode).find(([, n]) => n.value && n.value.slug === 'deals');
         const q = client.resources.subscribeQuery({ typeName: 'Deal', nodeId: ${JSON.stringify(ROOT_NODE_ID)}, filter: {}, allowScan: true });
         await q.ready;
         const titles = [];
@@ -366,7 +364,7 @@ export async function run(stack: DevStack): Promise<void> {
           if (snap) titles.push({ title: snap.value.title, sub: snap.meta.recordedClaims.sub, actSub: snap.meta.recordedClaims.act && snap.meta.recordedClaims.act.sub });
         }
         q[Symbol.dispose]();
-        return { denied: [...q.deniedNodes], deals: deals && deals[0], tier: deals && t.permissions.get(deals[0]) && t.permissions.get(deals[0]).get(${JSON.stringify(gerry!.sub)}), titles };
+        return { denied: [...q.deniedNodes], deals: deals && deals[0], tier: deals && deals[1].value.grants[${JSON.stringify(gerry!.sub)}], titles };
       `);
       return read.ok ? read.value as After : undefined;
     };

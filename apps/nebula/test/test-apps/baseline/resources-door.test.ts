@@ -162,7 +162,7 @@ describe('each host has one door, and the per-op entries are gone', () => {
     const { names, toPlane } = await surfaceOf(host, 'resources');
     // Equality, not a subset: no member beyond the row is what the check exists for.
     expect(names).toEqual([
-      'catchUp', 'invite', 'orgTree', 'query', 'read', 'resetDevData', 'subscribe', 'subscribeQuery', 'subscribeQuerySubscribers', 'subscribeTree',
+      'catchUp', 'invite', 'orgTree', 'query', 'read', 'resetDevData', 'subscribe', 'subscribeQuery', 'subscribeQuerySubscribers',
       'transaction', 'unsubscribe', 'unsubscribeQuery', 'unsubscribeQuerySubscribers',
     ]);
     expect(toPlane).toEqual([]);
@@ -289,17 +289,15 @@ describe('the door derives the caller\'s own address — a trailing one is ignor
     expect(answer.meta).toBeDefined();
     await a.lmz.callAsync(host.binding, host.scope, door().subscribeQuery(host.version, host.query, ...forged));
     await a.lmz.callAsync(host.binding, host.scope, door().subscribeQuerySubscribers(host.version, host.query, ...forged));
-    await a.lmz.callAsync(host.binding, host.scope, door().subscribeTree(...forged));
 
     // Every kind's row carries the address A's server-side half stamped — never the forged one.
-    for (const kind of ['resource', 'query', 'roster', 'tree']) {
+    for (const kind of ['resource', 'query', 'roster']) {
       expect(await rowsOf(host, kind, idA)).toEqual([{ clientAddress: idA }]);
       expect(await rowsOf(host, kind, idB)).toEqual([]);
     }
-    // A's tree arrives, which is the barrier for B's silence.
-    await vi.waitFor(() => expect(a.orgTreeUpdateCount).toBeGreaterThan(0));
+    // A's roster arrives, which is the barrier for B's silence.
+    await vi.waitFor(() => expect(a.querySubscribersUpdateCount).toBeGreaterThan(0));
     expect(b.resourceUpdateCount).toBe(0);
-    expect(b.orgTreeUpdateCount).toBe(0);
     expect(b.queryUpdateCount).toBe(0);
     expect(b.querySubscribersUpdateCount).toBe(0);
 
@@ -321,7 +319,7 @@ describe('the door derives the caller\'s own address — a trailing one is ignor
     await stub.__executeOperation({
       version: 1,
       chain: preprocess([
-        { type: 'get', key: 'resources' }, { type: 'get', key: 'subscribeTree' }, { type: 'apply', args: [] },
+        { type: 'get', key: 'resources' }, { type: 'get', key: 'subscribeQuerySubscribers' }, { type: 'apply', args: [host.version, host.query] },
       ]),
       callContext: {
         callChain: [{ type: 'LumenizeDO', bindingName: 'GALAXY', instanceName: host.scope.split('.').slice(0, 2).join('.') }],
@@ -332,7 +330,7 @@ describe('the door derives the caller\'s own address — a trailing one is ignor
     await vi.waitFor(() => expect(sink.some((e) => String(e.data?.error)
       .includes('Resources requests need a client origin: callChain[0] must be a LumenizeClient'))).toBe(true));
     const rows = await (runInDurableObject as any)(stub, (_i: any, c: any) =>
-      c.storage.sql.exec(`SELECT COUNT(*) AS n FROM Subscriptions WHERE kind = 'tree'`).toArray()[0].n);
+      c.storage.sql.exec(`SELECT COUNT(*) AS n FROM Subscriptions WHERE kind = 'roster'`).toArray()[0].n);
     expect(rows).toBe(0);
   });
 
@@ -354,7 +352,7 @@ describe('the door derives the caller\'s own address — a trailing one is ignor
       expect(await stub.__executeOperation({
         version: 1,
         chain: preprocess([
-          { type: 'get', key: 'resources' }, { type: 'get', key: 'subscribeTree' }, { type: 'apply', args: [] },
+          { type: 'get', key: 'resources' }, { type: 'get', key: 'subscribeQuerySubscribers' }, { type: 'apply', args: [host.version, host.query] },
         ]),
         callContext: {
           callChain: [client, { type: 'LumenizeDO', bindingName: 'GALAXY', instanceName: galaxy }],

@@ -24,6 +24,15 @@
  *  5. **Alice deletes a node holding a todo, and each open list over it loses the todo; her
  *     undelete brings it back.** *Reds if a deleted node's resources stay in a list above it, or
  *     if an undelete patches nothing.*
+ *  6. **The message that brings Bob's list the todos also gives his tree `user-bob` among the
+ *     list's parents, and nothing watching both sees one without the other.** *Reds if the tree's
+ *     patch and the lists' patches are applied in steps of their own.*
+ *  7. **An orphan stays in every page's tree.** Alice removes a node's last edge, and the node is
+ *     still at `store.resources._OrgNode` in her page and in Bob's. *Reds if the tree's query
+ *     reads only what sits under its node.*
+ *  8. **A relabel in a tree of 500 nodes reaches Bob's page as a frame naming that one node, and
+ *     the other entries of his store are the objects they were.** *Reds if a change sends the
+ *     whole tree.*
  *
  * Each limb's failure is collected by its name, and the run fails naming every one.
  *
@@ -34,7 +43,8 @@
 import assert from 'node:assert/strict';
 import { Browser } from '@lumenize/testing';
 import { waitForEmail, uniqueTestEmail } from '@lumenize/email-test/client';
-import { ROOT_NODE_ID, canonicalQueryHash } from '@lumenize/resources/client';
+import { ORG_TREE_QUERY, ROOT_NODE_ID, canonicalQueryHash } from '@lumenize/resources/client';
+import type { OrgNodes } from '@lumenize/resources';
 import { createNebulaClient } from '@lumenize/resources/frontend';
 import type { Galaxy, Star } from '@lumenize/nebula';
 import type { NodeInviteAck, QueryDescriptor } from '@lumenize/resources';
@@ -241,12 +251,26 @@ export async function run(stack: DevStack): Promise<void> {
       };
     };
 
+    /** The tree a page's store holds: its `_OrgNode` resources, keyed by node id. */
+    const treeIn = (page: Page) => ((page.store as { resources: Record<string, unknown> }).resources._OrgNode ?? {}) as OrgNodes;
+    // What anything watching Bob's page saw, at each change to his list and to his tree: whether
+    // the list held the todos, and whether his tree held his edge to the shopping list.
+    const bobTreeQuery = bob.client.resources.subscribeQuery(ORG_TREE_QUERY);
+    closers.push(() => bobTreeQuery[Symbol.dispose]());
+    await bobTreeQuery.ready;
+    const sawTogether: Array<{ todos: boolean; edge: boolean }> = [];
+    const look = () => sawTogether.push({
+      todos: bobList.resourceIds.length > 0,
+      edge: treeIn(bob)[shopping]?.value?.parents.includes(userBob) === true,
+    });
+    bobTreeQuery.onChange(look);
+
     // ── LIMBS 1 and 2: Bob accepts Alice's offer, in a tab that is awake and one that is not ────
     let wake = await sleep();
     const seenAtChange: string[][] = [];
     let watching = true;
     let bobChanges = 0;
-    bobList.onChange(() => { if (watching) seenAtChange.push([...bobList.resourceIds]); else bobChanges++; });
+    bobList.onChange(() => { look(); if (watching) seenAtChange.push([...bobList.resourceIds]); else bobChanges++; });
     await alice.client.orgTree.setPermission(shopping, bobSub, 'admin');
     await bob.client.orgTree.addEdge(userBob, shopping);
     await limb('limb 1 — Bob\'s edge brought the shopping list\'s todos into his open list in one message', async () => {
@@ -257,6 +281,11 @@ export async function run(stack: DevStack): Promise<void> {
         `both todos must arrive in one change to the list he holds: ${JSON.stringify(seenAtChange)}`);
     });
     watching = false;
+    await limb('limb 6 — the todos and the edge reached Bob\'s page together, and nothing saw one without the other', async () => {
+      assert.ok(sawTogether.some((seen) => seen.todos && seen.edge), `Bob's page never held the todos and the edge together: ${JSON.stringify(sawTogether)}`);
+      assert.deepEqual(sawTogether.filter((seen) => seen.todos !== seen.edge), [],
+        'a change to the list or to the tree must find the other already there, since one message brings both');
+    });
     // The edge now carries Bob's own `admin` down from `user-bob`, so he revokes the offer.
     await bob.client.orgTree.revokePermission(shopping, bobSub);
 
@@ -269,8 +298,12 @@ export async function run(stack: DevStack): Promise<void> {
       const answered = caughtUp(lines).flatMap((l) => Object.entries(l.data.queries as Record<string, string[] | string>));
       const ids = answered.filter(([hash, value]) => hash === canonicalQueryHash(todosAt(userBob)) && Array.isArray(value)).flatMap(([, value]) => value as string[]);
       assert.deepEqual(sorted(ids), sorted([milk, eggs]), 'the catch-up must answer his list with the two todos the edge brought');
-      const reads = lines.filter((l) => l.message === 'subscribe' && l.data.event === 'subscribe' && clientIdIn(l.data) === asleepId);
-      assert.equal(reads.length, 1, `the tab must read its list from the start once, before it slept: ${reads.length}`);
+      // Each of the tab's queries, counted by its own hash: its list at `user-bob`, and the tree,
+      // which the page holds as a query too.
+      const reads = (query: QueryDescriptor) => new Set(lines.filter((l) => l.message === 'subscribe' && l.data.event === 'subscribe'
+        && clientIdIn(l.data) === asleepId && l.data.queryHash === canonicalQueryHash(query)).map((l) => l.at)).size;
+      assert.deepEqual([reads(todosAt(userBob)), reads(ORG_TREE_QUERY)], [1, 1],
+        `the tab must read its list and its tree from the start once each, before it slept: ${JSON.stringify(caughtUp(lines).map((l) => l.data.queries))}`);
     });
 
     // ── LIMB 3: Alice removes her own edge while the tab sleeps again ───────────────────────────
@@ -314,6 +347,38 @@ export async function run(stack: DevStack): Promise<void> {
       await alice.client.orgTree.undeleteNode(errands);
       assert.ok(await until(15_000, () => aliceList.resourceIds.includes(post) && bobShared.resourceIds.includes(post)),
         `the undelete must bring the errand back to each list: ${JSON.stringify([aliceList.resourceIds, bobShared.resourceIds])}`);
+    });
+
+    // ── LIMB 7: an orphan stays in every page's tree ────────────────────────────────────────────
+    const stray = crypto.randomUUID();
+    await alice.client.orgTree.createNode(stray, userAlice, 'stray', 'Stray');
+    await limb('limb 7 — a node whose last edge was removed stayed in Alice\'s tree and in Bob\'s', async () => {
+      assert.ok(await until(15_000, () => treeIn(alice)[stray]?.value !== undefined && treeIn(bob)[stray]?.value !== undefined), 'the new node never reached both pages');
+      await alice.client.orgTree.removeEdge(userAlice, stray);
+      assert.ok(await until(15_000, () => treeIn(bob)[stray]?.value?.parents.length === 0 && treeIn(alice)[stray]?.value?.parents.length === 0),
+        `the orphan must stay in each page's tree, with no parent: ${JSON.stringify([treeIn(alice)[stray], treeIn(bob)[stray]])}`);
+      await settleForAbsence();
+      assert.ok(treeIn(bob)[stray]?.value && treeIn(alice)[stray]?.value, 'the orphan left a page\'s tree after its edge was removed');
+    });
+
+    // ── LIMB 8: a relabel in a tree of 500 nodes names one node ────────────────────────────────
+    const many = Array.from({ length: 500 }, () => crypto.randomUUID());
+    for (let i = 0; i < many.length; i += 25) {
+      await Promise.all(many.slice(i, i + 25).map((id, j) => owner!.client.orgTree.createNode(id, ROOT_NODE_ID, `n-${i + j}`, `Node ${i + j}`)));
+    }
+    await limb('limb 8 — a relabel in a tree of 500 nodes reached Bob\'s page as a frame naming one node, the other entries untouched', async () => {
+      assert.ok(await until(60_000, () => many.every((id) => treeIn(bob)[id]?.value !== undefined)), 'Bob\'s page never held the 500 nodes');
+      const before = new Map(many.map((id) => [id, treeIn(bob)[id]]));
+      const treeHash = canonicalQueryHash(ORG_TREE_QUERY);
+      const framesAt = bobFrames.length;
+      const relabelled = many[250]!;
+      await owner!.client.orgTree.relabelNode(relabelled, 'Relabelled');
+      assert.ok(await until(15_000, () => treeIn(bob)[relabelled]?.value?.label === 'Relabelled'), 'the relabel never reached Bob\'s page');
+      const carrying = bobFrames.slice(framesAt).filter((frame) => frame.includes('handlePush') && frame.includes(treeHash));
+      assert.equal(carrying.length, 1, `one frame must carry the tree's change: ${carrying.length}`);
+      assert.deepEqual(many.filter((id) => carrying[0]!.includes(id)), [relabelled], 'the frame must name the relabelled node and no other');
+      const moved = many.filter((id) => id !== relabelled && treeIn(bob)[id] !== before.get(id));
+      assert.deepEqual(moved, [], `every other entry of Bob's store must be the object it was: ${moved.length} changed`);
     });
 
     assert.deepEqual(failures, [], `${failures.length ? 'limbs failed' : ''}:\n  ${failures.join('\n  ')}`);

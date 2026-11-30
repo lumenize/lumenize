@@ -145,6 +145,21 @@ describe('a member with no grant anywhere reads the tree', { timeout: 120000 }, 
     admin[Symbol.dispose](); member[Symbol.dispose]();
   });
 
+  // A write to a resource leaves its writer's tab out, since that tab holds what it wrote. A tree
+  // call writes nothing in the tab, so its node goes to the writer's own subscription too.
+  // MUTATION: leave the writer's tab out of a node's push, and the relabel never reaches it.
+  it('a node\'s writer receives the node on their own subscription to it', async () => {
+    const { admin, member, team } = await hostWithMember();
+    using held = admin.resources.subscribe('_OrgNode', team);
+    await held.snapshot;
+    await admin.orgTree.relabelNode(team, 'Mine to relabel');
+    await vi.waitFor(() => {
+      const last = admin.updates.filter((u) => u.resourceId === team).at(-1)?.result as Snapshot | undefined;
+      expect((last?.value as { label?: string } | undefined)?.label).toBe('Mine to relabel');
+    });
+    admin[Symbol.dispose](); member[Symbol.dispose]();
+  });
+
   // MUTATION: read every type whose name starts with `_` as the tree is read, and the member reads
   // an invite's status row, which names an address.
   it('is refused a Board at the same node, and an invite\'s status by query, by subscribe, by read and by catch-up', async () => {

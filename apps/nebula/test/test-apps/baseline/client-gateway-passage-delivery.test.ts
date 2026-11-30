@@ -33,31 +33,37 @@ describe('passage decides what reaches a tab', () => {
     const tab = addressOfClient(member);
 
     // The Galaxy above the tab's Star: upward, so the tab has passage into the sender.
-    const before = member.orgTreeUpdateCount;
+    // Any mesh-callable member of the Client serves as the call: an empty message, which changes nothing.
+    const EMPTY = { moment: '', pushes: {}, resources: {} };
+    const arrived = () => member.pushOrigins.filter((p) => p.handler === 'handlePush').length;
+    const before = arrived();
     await admin.lmz.callAsync('GALAXY', galaxy,
-      admin.ctn<GalaxyTest>().callClientReporting(tab, 'handleOrgTreeUpdate', { value: {} }));
-    await vi.waitFor(() => expect(member.orgTreeUpdateCount).toBe(before + 1));
+      admin.ctn<GalaxyTest>().callClientReporting(tab, 'handlePush', EMPTY));
+    await vi.waitFor(() => expect(arrived()).toBe(before + 1));
     expect(await admin.lmz.callAsync('GALAXY', galaxy, admin.ctn<GalaxyTest>().clientCallOutcome()))
       .toBeUndefined(); // no refusal came back
 
     // A sibling Star: lateral, refused at the Star hosting the tab with the passage message, which
     // that Star fires back to the sender's handler after its ack.
     await admin.lmz.callAsync('STAR', starB,
-      admin.ctn<StarTest>().callClientReporting(tab, 'handleOrgTreeUpdate', { value: {} }));
+      admin.ctn<StarTest>().callClientReporting(tab, 'handlePush', EMPTY));
     await vi.waitFor(async () => expect(await admin.lmz.callAsync('STAR', starB,
       admin.ctn<StarTest>().clientCallOutcome())).toBe(`No passage from "${starA}" into "${starB}"`));
-    expect(member.orgTreeUpdateCount).toBe(before + 1);
+    expect(arrived()).toBe(before + 1);
 
     // A subscription update starts a fresh chain and carries no claims, and still arrives.
-    // Through `callAsync`, since the test initiator's `resetResults()` would zero the count.
-    await member.lmz.callAsync('STAR', starA, member.ctn<StarTest>().resources.subscribeTree());
-    await vi.waitFor(() => expect(member.orgTreeUpdateCount).toBe(before + 2)); // the initial tree
+    // The tab holds the tree's query, which needs a version on its Star, as every page's Star has.
+    admin.callStarInstallOntology(starA, { version: 'v1', types: 'interface Thing { title: string }' });
+    await vi.waitFor(() => expect(admin.callCompleted).toBe(true));
+    expect(admin.lastError).toBeUndefined();
+    await member.holdTree();
+    const beforeUpdate = member.treeUpdateCount;
     // Star A's tree, which the tab watches — the admin's page is the galaxy's, so it names the Star.
     await admin.lmz.callAsync('STAR', starA,
       admin.ctn<StarTest>().resources.orgTree.createNode(crypto.randomUUID(), ROOT_NODE_ID, 'pushed', 'Pushed'));
-    await vi.waitFor(() => expect(member.orgTreeUpdateCount).toBe(before + 3));
-    const update = member.pushOrigins.filter((p) => p.handler === 'handleOrgTreeUpdate').at(-1)!;
-    expect(update).toEqual({ handler: 'handleOrgTreeUpdate', originSub: undefined, chain: ['STAR'] });
+    await vi.waitFor(() => expect(member.treeUpdateCount).toBe(beforeUpdate + 1));
+    const update = member.pushOrigins.filter((p) => p.handler === 'handlePush').at(-1)!;
+    expect(update).toEqual({ handler: 'handlePush', originSub: undefined, chain: ['STAR'] });
 
     admin[Symbol.dispose]();
     member[Symbol.dispose]();

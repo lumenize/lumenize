@@ -128,7 +128,10 @@ export async function run(stack: DevStack): Promise<void> {
       .filter(([queryHash, ids]) => queryHash === canonicalQueryHash(query) && Array.isArray(ids)).flatMap(([, ids]) => ids as string[]);
     assert.deepEqual(sorted(idsFor(all)), sorted([one, two, three, four]), 'the catch-up must answer the list of every Chat with each one written');
     assert.deepEqual(sorted(idsFor(kept)), sorted([one, two, three]), 'the catch-up must answer the kept list with each kept Chat written');
-    const reads = lines.filter((l) => l.message === 'subscribe' && l.data.event === 'subscribe' && clientIdIn(l.data) === awayId);
+    // The page's own lists, by their hashes: it also holds the tree, a query of its own.
+    const listHashes = [canonicalQueryHash(all), canonicalQueryHash(kept)];
+    const reads = lines.filter((l) => l.message === 'subscribe' && l.data.event === 'subscribe' && clientIdIn(l.data) === awayId
+      && listHashes.includes(l.data.queryHash as string));
     assert.equal(reads.length, 2, `the page must read each list from the start once, before it went away: ${reads.length}`);
     console.error('  ✓ limb 2 — the catch-up answered with the Chats written while away, and nothing was read from the start');
   } finally {

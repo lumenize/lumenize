@@ -69,6 +69,36 @@ describe('the store and a live query that holds what a component reads', () => {
     app.unmount();
   });
 
+  // A page walks a type's entries, as it walks the tree's nodes, so one nothing keeps current must go.
+  // MUTATIONS: keep an entry no query holds and nothing reads, and the row a query let go of stays
+  // in the store; keep one whose own subscribe found no such resource, and the pane's row stays.
+  it('a row its query let go of leaves the store when nothing reads it, and when the pane reading it finds it gone', async () => {
+    const { store, client } = setupVueStore({ unsubscribeGraceMs: 1000 });
+    const { createApp, nextTick } = await loadVue();
+    const [unread, read, kept] = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()];
+    rowsHeldByAQuery(client, [unread, read, kept]);
+    // The pane reads two rows. One's own subscribe finds it gone, as after a wipe; the other's answers.
+    client.subscribeResponder = async (_rt: string, rid: string) => {
+      if (rid === read) throw new Error(`Resource '${rid}' not found — cannot subscribe before create`);
+      return { value: { title: 'kept' }, meta: { validFrom: 'e2' } } as never;
+    };
+    document.body.innerHTML = `<div id="app"><span>{{ store.resources.Deal['${read}']?.value?.title }}{{ store.resources.Deal['${kept}']?.value?.title }}</span></div>`;
+    const app = createApp({ setup: () => ({ store }) });
+    app.mount('#app');
+    await nextTick();
+    expect(Object.keys(store.resources.Deal).sort()).toEqual([unread, read, kept].sort());
+
+    for (const rid of [unread, read, kept]) client.simulateQueryHold('Deal', rid, false);
+    // The pane's template reads its row again as it re-renders, which leaves an entry with no
+    // value where the row was, as a read of any resource not yet held does.
+    const withValue = () => Object.entries(store.resources.Deal as Record<string, { value?: unknown }>)
+      .filter(([, entry]) => entry?.value !== undefined).map(([rid]) => rid);
+    await vi.waitFor(() => expect(withValue()).toEqual([kept]));
+    expect(unread in store.resources.Deal).toBe(false);
+    expect(client.subscribes.map((s) => s.rid).sort()).toEqual([read, kept].sort());
+    app.unmount();
+  });
+
   // MUTATION: drop the microtask's check that no query holds the row now, and the pane subscribes
   // to a row a query keeps current.
   it('a row one query lets go of and another takes up in the same step opens no subscription', async () => {

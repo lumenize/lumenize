@@ -43,8 +43,8 @@
 import assert from 'node:assert/strict';
 import { uniqueTestEmail, waitForEmail } from '@lumenize/email-test/client';
 import { NEBULA_SUB } from '@lumenize/mesh/client';
-import { ROOT_NODE_ID, makeEdgeKey } from '@lumenize/resources/client';
-import type { NodeInviteAck, OrgTreeState } from '@lumenize/resources';
+import { ROOT_NODE_ID } from '@lumenize/resources/client';
+import type { NodeInviteAck, OrgNodes } from '@lumenize/resources';
 import { CHAT_MESSAGE_ONTOLOGY_VERSION, CHAT_NODE_ID, MESSAGES_NODE_ID, ROUNDS_NODE_ID, COLLABORATOR_GRANTS, DEFAULT_CHAT_ID } from '@lumenize/nebula/client';
 import type { Galaxy, Star } from '@lumenize/nebula';
 import type { DevStack, Driver } from '../lib/harness';
@@ -85,7 +85,7 @@ export async function run(stack: DevStack): Promise<void> {
   // page comes from that page's own refresh.
   const login = await provisionAndLogin({ baseUrl: origin, scope: tenant, testToken });
   const drivers: Driver[] = [];
-  const on = async (scope: string, onTree?: (tree: OrgTreeState) => void): Promise<Driver> => {
+  const on = async (scope: string, onTree?: (tree: OrgNodes) => void): Promise<Driver> => {
     const session = await refreshAccessToken(origin, login.session, scope);
     const driver = await connectDriver(stack, { scope, session, ontologyVersion: CHAT_MESSAGE_ONTOLOGY_VERSION, ...(onTree ? { onTree } : {}) });
     drivers.push(driver);
@@ -98,33 +98,33 @@ export async function run(stack: DevStack): Promise<void> {
   let owner: Driver | undefined;
   try {
     // Every tree the Galaxy pushes the owner's tab, in the order they arrived.
-    const pushed: OrgTreeState[] = [];
+    const pushed: OrgNodes[] = [];
     owner = await on(galaxy, (tree) => { pushed.push(tree); });
-    const agentTierIn = (tree: OrgTreeState) => tree.permissions.get(CHAT_NODE_ID)?.get(NEBULA_SUB);
-    const galaxyTree = (): Promise<OrgTreeState> => owner!.client.lmz.callAsync('GALAXY', galaxy,
+    const agentTierIn = (tree: OrgNodes) => tree[CHAT_NODE_ID]?.value.grants[NEBULA_SUB];
+    const galaxyTree = (): Promise<OrgNodes> => owner!.client.lmz.callAsync('GALAXY', galaxy,
       owner!.client.ctn<Galaxy>().resources.orgTree.getState());
-    const agentTier = async () => (await galaxyTree()).permissions.get(CHAT_NODE_ID)?.get(NEBULA_SUB);
+    const agentTier = async () => (await galaxyTree())[CHAT_NODE_ID]?.value.grants[NEBULA_SUB];
 
     // ── LIMB 1: the Galaxy's tree has `chat`, its children and the agent's grant; a Star's has none ──
     {
       const tree = await galaxyTree();
-      assert.equal(tree.nodes.get(CHAT_NODE_ID)?.slug, 'chat', 'the Galaxy\'s tree must hold its chat node');
-      assert.ok(tree.edges.has(makeEdgeKey(ROOT_NODE_ID, CHAT_NODE_ID)), 'the chat node must hang under the root');
+      assert.equal(tree[CHAT_NODE_ID]?.value.slug, 'chat', 'the Galaxy\'s tree must hold its chat node');
+      assert.ok((tree[CHAT_NODE_ID]?.value.parents.includes(ROOT_NODE_ID) ?? false), 'the chat node must hang under the root');
       for (const [child, slug] of [[MESSAGES_NODE_ID, 'messages'], [ROUNDS_NODE_ID, 'rounds']] as const) {
-        assert.equal(tree.nodes.get(child)?.slug, slug, `the Galaxy's tree must hold its ${slug} node`);
-        assert.ok(tree.edges.has(makeEdgeKey(CHAT_NODE_ID, child)), `the ${slug} node must hang under chat`);
+        assert.equal(tree[child]?.value.slug, slug, `the Galaxy's tree must hold its ${slug} node`);
+        assert.ok((tree[child]?.value.parents.includes(CHAT_NODE_ID) ?? false), `the ${slug} node must hang under chat`);
       }
-      assert.equal(tree.permissions.get(CHAT_NODE_ID)?.get(NEBULA_SUB), 'write', 'the agent must hold write on chat');
-      assert.equal(tree.permissions.get(ROOT_NODE_ID)?.get(NEBULA_SUB), undefined, 'the agent holds nothing on the root');
-      const grantees = [...tree.permissions.values()].flatMap((held) => [...held.keys()]);
+      assert.equal(tree[CHAT_NODE_ID]?.value.grants[NEBULA_SUB], 'write', 'the agent must hold write on chat');
+      assert.equal(tree[ROOT_NODE_ID]?.value.grants[NEBULA_SUB], undefined, 'the agent holds nothing on the root');
+      const grantees = Object.values(tree).flatMap((node) => Object.keys(node.value.grants));
       assert.deepEqual(grantees.filter((sub) => sub.startsWith('system:')), [], 'the Galaxy\'s own principal holds no grant: it acts through dominion');
 
       for (const star of [dev, tenant]) {
         const atStar = await on(star);
         const starTree = await atStar.client.lmz.callAsync('STAR', star,
           atStar.client.ctn<Star>().resources.orgTree.getState());
-        assert.deepEqual([...starTree.nodes.keys()], [ROOT_NODE_ID], `${star}'s tree must hold only its root`);
-        assert.equal([...starTree.permissions.values()].filter((held) => held.size > 0).length, 0, `${star}'s tree must hold no grant`);
+        assert.deepEqual(Object.keys(starTree), [ROOT_NODE_ID], `${star}'s tree must hold only its root`);
+        assert.deepEqual(starTree[ROOT_NODE_ID]!.value.grants, {}, `${star}'s tree must hold no grant`);
       }
 
       // The Galaxy started before this read, so a failed step is logged by now. The restore the
@@ -156,7 +156,7 @@ export async function run(stack: DevStack): Promise<void> {
       drivers.push(collaborator);
       // Two grants, one mail: Resend reports each send it made to this address under an id of
       // its own, and by now both grants are written, so a second send would have been made.
-      await until(galaxyTree, (tree) => tree.permissions.get(CHAT_NODE_ID)?.has(session.sub) === true, 'the collaborator\'s read at chat');
+      await until(galaxyTree, (tree) => Object.hasOwn(tree[CHAT_NODE_ID]?.value.grants ?? {}, session.sub) === true, 'the collaborator\'s read at chat');
       await new Promise((resolve) => setTimeout(resolve, 3_000));
       const sends = new Set(waiter.deliveryEvents.map((event) => event.emailId));
       assert.equal(sends.size, 1, `one invite must send one mail, and Resend reports ${sends.size} sends to this address`);
@@ -166,8 +166,8 @@ export async function run(stack: DevStack): Promise<void> {
     const collaboratorSub = collaborator.client.claims.sub;
     {
       const granted = await galaxyTree();
-      assert.equal(granted.permissions.get(MESSAGES_NODE_ID)?.get(collaboratorSub), 'write', 'the invite must grant write at messages');
-      assert.equal(granted.permissions.get(CHAT_NODE_ID)?.get(collaboratorSub), 'read', 'the invite must grant read at chat, which it names');
+      assert.equal(granted[MESSAGES_NODE_ID]?.value.grants[collaboratorSub], 'write', 'the invite must grant write at messages');
+      assert.equal(granted[CHAT_NODE_ID]?.value.grants[collaboratorSub], 'read', 'the invite must grant read at chat, which it names');
       console.error('  ✓ limb 2 — one invite brought the collaborator write at messages and read at chat, with one mail');
     }
 
@@ -196,10 +196,10 @@ export async function run(stack: DevStack): Promise<void> {
       // A revoke at `messages` takes posting away and leaves the reading, which a revoke at `chat` ends.
       await owner.client.orgTree.revokePermission(MESSAGES_NODE_ID, collaboratorSub);
       const afterMessages = await galaxyTree();
-      assert.equal(afterMessages.permissions.get(MESSAGES_NODE_ID)?.get(collaboratorSub), undefined, 'a collaborator\'s grant on messages must be revocable');
-      assert.equal(afterMessages.permissions.get(CHAT_NODE_ID)?.get(collaboratorSub), 'read', 'a revoke at messages must leave the read at chat');
+      assert.equal(afterMessages[MESSAGES_NODE_ID]?.value.grants[collaboratorSub], undefined, 'a collaborator\'s grant on messages must be revocable');
+      assert.equal(afterMessages[CHAT_NODE_ID]?.value.grants[collaboratorSub], 'read', 'a revoke at messages must leave the read at chat');
       await owner.client.orgTree.revokePermission(CHAT_NODE_ID, collaboratorSub);
-      assert.equal((await galaxyTree()).permissions.get(CHAT_NODE_ID)?.get(collaboratorSub), undefined, 'a collaborator\'s read at chat must be revocable');
+      assert.equal((await galaxyTree())[CHAT_NODE_ID]?.value.grants[collaboratorSub], undefined, 'a collaborator\'s read at chat must be revocable');
       console.error('  ✓ limb 3 — a member\'s changes to the agent\'s grant and their invite past their own nodes were refused, and the owner revoked both of their grants');
     }
 

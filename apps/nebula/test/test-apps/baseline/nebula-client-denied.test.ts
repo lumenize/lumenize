@@ -85,8 +85,8 @@ async function starWithMember() {
     onShouldRefreshUI: () => {},
   });
   await member.ready;
-  // The factory's tree subscription has answered, so a later tree update is a real change.
-  await vi.waitFor(() => expect((member.store.lmz.orgTree.value as { nodes?: unknown })?.nodes).toBeInstanceOf(Map));
+  // The tree's query, which the factory opened, has read, so a later tree update is a real change.
+  await member.client.orgTree.open();
   return { star, admin, member, memberSub: payload.sub, pub, priv, open, closed, committedAt };
 }
 

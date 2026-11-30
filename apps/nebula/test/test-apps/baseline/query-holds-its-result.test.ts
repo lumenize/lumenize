@@ -13,7 +13,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { env, runInDurableObject } from 'cloudflare:test';
 import { Browser } from '@lumenize/testing';
 import { setDebugSink, clearDebugSink, type DebugLogOutput } from '@lumenize/debug';
-import { ROOT_NODE_ID, canonicalQueryHash, Resources } from '@lumenize/resources';
+import { ROOT_NODE_ID, canonicalQueryHash, ORG_TREE_QUERY, Resources } from '@lumenize/resources';
 import type { CatchUpPage, QueryDescriptor, PushMessage, WireOperationDescriptor } from '@lumenize/resources';
 import { adminClientAt, createInvitedClient, createSubject, uniqueStar, addressOfClient } from '../../test-helpers';
 import { NebulaClientTest } from './index';
@@ -122,10 +122,12 @@ function holdCalls(client: NebulaClientTest, ...which: number[]): (n: number) =>
 /** Hold the second call `client` makes after this is armed, a read's second page. */
 const holdSecondPage = (client: NebulaClientTest): HeldCall => holdCalls(client, 2)(2);
 
-/** Each row a client's address holds on the Star, by kind. */
+/** Each row a client's address holds on the Star, by kind, the tree's own query left out: a tab
+ *  denied a list holds the tree, so it can ask again, and that row is not what these cases count. */
 async function rowsOf(name: string, clientAddress: string, kind: string): Promise<number> {
   return (runInDurableObject as any)((env as any).STAR.getByName(name), (_i: unknown, c: DurableObjectState) =>
-    c.storage.sql.exec('SELECT COUNT(*) AS n FROM Subscriptions WHERE clientAddress = ? AND kind = ?', clientAddress, kind).toArray()[0].n as number);
+    c.storage.sql.exec('SELECT COUNT(*) AS n FROM Subscriptions WHERE clientAddress = ? AND kind = ? AND topic != ?',
+      clientAddress, kind, canonicalQueryHash(ORG_TREE_QUERY)).toArray()[0].n as number);
 }
 
 describe('a message carries a commit to a tab as one step', () => {
@@ -254,19 +256,23 @@ describe('a grant or a path changes who is sent a query', () => {
     tab[Symbol.dispose](); s.admin[Symbol.dispose]();
   });
 
-  // MUTATION: leave the tree to the server's denial alone, and a dropped denial leaves the result.
-  it('a denial dropped before delivery leaves the tab holding nothing once the tree change reaches it', async () => {
+  // The revoke's one message carries the denial and the tree's patch, and the tab loses both. The
+  // next tree change finds the tab's tree a push behind, so the tree catches up, and the tab works
+  // the denial out from the tree it then holds.
+  // MUTATION: leave a denial to the host's message alone, and a dropped one leaves the result.
+  it('a denial dropped before delivery leaves the tab holding nothing once a later tree change reaches it', async () => {
     const s = await star();
     const { client: tab, sub } = await member(s, s.team);
     const query = s.at(s.team);
     await write(s.admin, { [uuid()]: child(s.parent, s.team) });
     using list = tab.resources.subscribeQuery(query);
     await list.ready;
-    tab.callStarSubscribeTree(s.star);
-    await vi.waitFor(() => expect(tab.orgTreeUpdateCount).toBeGreaterThanOrEqual(1));
+    await tab.holdTree();
     tab.dropPushes = 1;
     await s.admin.orgTree.revokePermission(s.team, sub);
     await vi.waitFor(() => expect(tab.dropPushes).toBe(0)); // the denial was sent, and dropped
+    expect(list.deniedNodes).toEqual([]);
+    await s.admin.orgTree.relabelNode(s.team, 'Team, relabelled');
     await vi.waitFor(() => expect(list.deniedNodes).toEqual([s.team]));
     expect(list.resourceIds).toEqual([]);
     tab[Symbol.dispose](); s.admin[Symbol.dispose]();

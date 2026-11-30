@@ -11,24 +11,28 @@
 import { describe, it, expect, vi } from 'vitest';
 import { env, runInDurableObject } from 'cloudflare:test';
 import { Browser } from '@lumenize/testing';
-import { NebulaClient, ROOT_NODE_ID, END_OF_TIME } from '@lumenize/resources/client';
-import type { OrgTreeState, TransactionResult } from '@lumenize/resources';
+import { mesh } from '@lumenize/mesh/client';
+import { NebulaClient, ROOT_NODE_ID, END_OF_TIME, buildOrgTreeView, canonicalQueryHash, ORG_TREE_QUERY } from '@lumenize/resources/client';
+import type { OrgNodes, OrgTreeView, PushMessage, TransactionResult } from '@lumenize/resources';
 import type { OperationDescriptor } from '../src/snapshots';
 import { PLATFORM } from '../../mesh/test/auth/test-helpers';
 import { loginAt, uniqueScope, type Login } from '../../mesh/test/support/login';
 import { ONTOLOGY_VERSION } from './test-worker';
 import type { ResourcesHostDO } from './test-worker';
 
-/** A page's client that counts the tree updates it is sent. */
+/** A page's client that holds the tree's query and counts the messages that carry it a change. */
 class TreeClient extends NebulaClient {
   treeUpdates = 0;
-  constructor(config: ConstructorParameters<typeof NebulaClient>[0]) {
-    super(config);
-    this.onOrgTreeUpdate(() => { this.treeUpdates++; });
+  @mesh()
+  override handlePush(message: PushMessage): void {
+    if (message.pushes[canonicalQueryHash(ORG_TREE_QUERY)] !== undefined) this.treeUpdates++;
+    super.handlePush(message);
   }
 }
 
-async function pageClient(login: Login, tab = 'tab1'): Promise<TreeClient> {
+/** A page's client, holding the tree's query unless `holdsTree` is false: holding it is the
+ *  page's first op naming the version, and each node's write then touches a live query. */
+async function pageClient(login: Login, tab = 'tab1', holdsTree = true): Promise<TreeClient> {
   const browser = new Browser();
   browser.setCookie(login.cookie.name, login.cookie.value, { domain: new URL(PLATFORM).hostname, path: '/' });
   const page = browser.context(login.baseUrl);
@@ -37,6 +41,7 @@ async function pageClient(login: Login, tab = 'tab1'): Promise<TreeClient> {
     ontologyVersion: ONTOLOGY_VERSION, fetch: page.fetch, WebSocket: page.WebSocket,
   });
   await vi.waitFor(() => expect(client.connectionState).toBe('connected'), { timeout: 10000 });
+  if (holdsTree) await client.orgTree.open();
   return client;
 }
 
@@ -58,7 +63,11 @@ const rowsOf = (universe: string, nodeId: string): Promise<NodeRow[]> => inHost(
 const rowCount = (universe: string): Promise<number> => inHost(universe, (ctx) => ctx.storage.sql.exec('SELECT COUNT(*) AS n FROM Snapshots').one().n as number);
 
 const tree = (client: NebulaClient) => (client.ctn() as any).resources.orgTree;
-const state = (client: NebulaClient, universe: string) => client.lmz.callAsync('STAR', universe, tree(client).getState()) as Promise<OrgTreeState>;
+const state = (client: NebulaClient, universe: string) => client.lmz.callAsync('STAR', universe, tree(client).getState()) as Promise<OrgNodes>;
+/** The host's tree as a view, which leaves out an edge to a node the tree does not hold. */
+const viewOf = async (client: NebulaClient, universe: string): Promise<OrgTreeView> => buildOrgTreeView(await state(client, universe));
+const hasEdge = (view: OrgTreeView, parent: string, child: string): boolean => view.childrenByParent.get(parent)?.has(child) === true;
+const parentsOf = (view: OrgTreeView, child: string): string[] => [...(view.parentsByChild.get(child) ?? [])];
 const refusal = (run: Promise<unknown>): Promise<string> => run.then(() => 'done', (e: Error) => `${e.name}: ${e.message}`);
 const wireTransaction = (client: NebulaClient, universe: string, ops: Record<string, OperationDescriptor>) =>
   client.lmz.callAsync('STAR', universe, client.ctn<ResourcesHostDO>().resources.transaction(ONTOLOGY_VERSION, ops)) as Promise<TransactionResult>;
@@ -101,8 +110,8 @@ describe('each node is one _OrgNode resource the host writes and reads', { timeo
     expect(rows.map((r) => [r.value.slug, r.value.label])).toEqual(Array(4).fill(['shopping', 'Shopping']));
     // The tree answers what the last snapshot holds.
     const now = await state(c.admin, c.universe);
-    expect(now.edges.has(`${c.userBob}:${list}`) && now.edges.has(`${c.userAlice}:${list}`)).toBe(true);
-    expect(now.permissions.has(list)).toBe(false);
+    expect([...now[list]!.value.parents].sort()).toEqual([c.userAlice, c.userBob].sort());
+    expect(now[list]!.value.grants).toEqual({});
     c.dispose();
   });
 
@@ -141,7 +150,7 @@ describe('each node is one _OrgNode resource the host writes and reads', { timeo
     const a = uuid();
     await admin.orgTree.createNode(a, ROOT_NODE_ID, 'a', 'A');
     await admin.orgTree.setPermission(a, watcher.claims.sub, 'read');
-    await vi.waitFor(async () => expect((await state(watcher, universe)).permissions.get(a)?.get(watcher.claims.sub)).toBe('read'));
+    await vi.waitFor(async () => expect((await state(watcher, universe))[a]?.value.grants[watcher.claims.sub]).toBe('read'));
     await vi.waitFor(() => expect(watcher.treeUpdates).toBeGreaterThan(0));
     const [rows, heard] = [await rowCount(universe), watcher.treeUpdates];
 
@@ -163,7 +172,9 @@ describe('each node is one _OrgNode resource the host writes and reads', { timeo
   // MUTATION: drop the partial index over current nodes → each count is one lower.
   it('writes 4 rows for a create, 5 for a change, and none for a call that changes nothing', async () => {
     const universe = uniqueScope('t');
-    using admin = await pageClient(await loginAt(universe));
+    // No tab holds the tree here: a node's write that touches a live query also writes that
+    // query's moment, which is the query's cost and is counted where queries are.
+    using admin = await pageClient(await loginAt(universe), 'tab1', false);
     await admin.orgTree.relabelNode(ROOT_NODE_ID, 'Root, touched'); // the host is built and stamped
     const counts = await env.STAR.getByName(universe).rowsWrittenByTreeCallsForTest();
     expect(counts).toEqual({
@@ -180,7 +191,8 @@ describe('each node is one _OrgNode resource the host writes and reads', { timeo
   // node with a fixed version → the node written after the install carries it too.
   it('every snapshot passes the _OrgNode validator, and each is stamped with the version its host ran when it was written', async () => {
     const universe = uniqueScope('t');
-    using admin = await pageClient(await loginAt(universe));
+    // No tree query here, since opening one would install the host's version before the first node.
+    using admin = await pageClient(await loginAt(universe), 'tab1', false);
     const [before, after] = [uuid(), uuid()];
     await admin.orgTree.createNode(before, ROOT_NODE_ID, 'before', 'Before', [{ sub: 'someone', tier: 'write' }]);
     expect((await rowsOf(universe, before)).map((r) => r.ontologyVersion)).toEqual(['']);
@@ -222,16 +234,22 @@ describe('each node is one _OrgNode resource the host writes and reads', { timeo
   });
 
   // The tree is handed to the wire, so what it holds to write with must not be a call.
-  // MUTATIONS: answer the view's own objects from `getState()` → the chained `clear()` empties the
-  // tree every check reads. Make the store a public member → the chained write lands.
+  // MUTATIONS: answer the view's own objects from `getState()` → the chained `splice` cuts the
+  // root's grants and a node's parents out of the tree every check reads. Make the store a public member → the chained write lands.
   it('what getState answers is a copy, and nothing the tree writes with is callable through it', async () => {
     const universe = uniqueScope('t');
     using admin = await pageClient(await loginAt(universe));
     using member = await pageClient(await loginAt(universe));
     await admin.orgTree.setPermission(ROOT_NODE_ID, member.claims.sub, 'read');
-    await member.lmz.callAsync('STAR', universe, tree(member).getState().permissions.clear());
-    await member.lmz.callAsync('STAR', universe, tree(member).getState().nodes.clear());
-    expect(await member.lmz.callAsync('STAR', universe, tree(member).checkPermission(ROOT_NODE_ID, 'read'))).toBe(true);
+    const kid = uuid();
+    await admin.orgTree.createNode(kid, ROOT_NODE_ID, 'kid', 'Kid');
+    // A value holds no method to call, but a node's `parents` is an array, and an array's are.
+    await member.lmz.callAsync('STAR', universe, tree(member).getState()[kid].value.parents.splice(0));
+    // The node's next write is built from what the tree holds, so a parent cut out of that would be
+    // written as cut, and the node would lose its place for good.
+    await admin.orgTree.relabelNode(kid, 'Kid, relabelled');
+    expect((await state(admin, universe))[kid]!.value.parents).toEqual([ROOT_NODE_ID]);
+    expect(await member.lmz.callAsync('STAR', universe, tree(member).checkPermission(kid, 'read'))).toBe(true);
     const rows = await rowCount(universe);
     for (const chain of [
       tree(member).writeNode(ROOT_NODE_ID, { slug: 'root', label: 'Mine', parents: [], grants: { [member.claims.sub]: 'admin' } }, false),
@@ -258,7 +276,8 @@ describe('a tree call and a transaction issued together', { timeout: 120000 }, (
   const HOLD_MS = 1500;
   async function held() {
     const universe = uniqueScope('t');
-    const admin = await pageClient(await loginAt(universe));
+    // No tree query: the host is about to install another version, which would leave one stale.
+    const admin = await pageClient(await loginAt(universe), 'tab1', false);
     await admin.orgTree.relabelNode(ROOT_NODE_ID, 'Root'); // build and stamp the host
     await env.STAR.getByName(universe).installHeldTypesForTest(HELD, HOLD_MS);
     const transaction = (ops: Record<string, OperationDescriptor>) =>
@@ -283,7 +302,7 @@ describe('a tree call and a transaction issued together', { timeout: 120000 }, (
     const y = uuid();
     expect(await h.transaction({ [y]: { op: 'create', typeName: 'Board', nodeId: ROOT_NODE_ID, value: { title: 'Y' } } })).toBe('done');
     expect(await h.admin.orgTree.createNode(y, ROOT_NODE_ID, 'y', 'Y')).toEqual({ outcome: 'differs' });
-    expect((await state(h.admin, h.universe)).nodes.has(y)).toBe(false);
+    expect(Object.hasOwn(await state(h.admin, h.universe), y)).toBe(false);
     h.admin[Symbol.dispose]();
   });
 
@@ -315,8 +334,8 @@ describe('a tree call and a transaction issued together', { timeout: 120000 }, (
     const outcomes = await Promise.all([refusal(one.orgTree.reparentNode(a, ROOT_NODE_ID, b)), refusal(two.orgTree.reparentNode(b, ROOT_NODE_ID, a))]);
     expect(outcomes.filter((o) => o === 'done')).toHaveLength(1);
     expect(outcomes.find((o) => o !== 'done')).toContain('Adding this edge would create a cycle');
-    const now = await state(one, universe);
-    expect(now.edges.has(`${a}:${b}`) && now.edges.has(`${b}:${a}`)).toBe(false);
+    const now = await viewOf(one, universe);
+    expect(hasEdge(now, a, b) && hasEdge(now, b, a)).toBe(false);
     expect(await one.lmz.callAsync('STAR', universe, tree(one).getNodeAncestors(a))).toContain(ROOT_NODE_ID);
     expect(await one.lmz.callAsync('STAR', universe, tree(one).getNodeAncestors(b))).toContain(ROOT_NODE_ID);
   });
@@ -380,8 +399,8 @@ describe('a deleted node leaves the tree until it is undeleted', { timeout: 1200
     expect(await admin.orgTree.createNode(b, a, 'b', 'B')).toEqual({ outcome: 'differs' });
     expect(await rowCount(universe)).toBe(rows);
     // It is absent from the tree, and C, whose only parent it was, has no parent there.
-    const now = await state(admin, universe);
-    expect([now.nodes.has(b), now.nodes.has(c), [...now.edges].some((edge) => edge.endsWith(`:${c}`))]).toEqual([false, true, false]);
+    const now = await viewOf(admin, universe);
+    expect([Object.hasOwn(now.nodes, b), Object.hasOwn(now.nodes, c), parentsOf(now, c)]).toEqual([false, true, []]);
     t.dispose();
   });
 
@@ -432,7 +451,7 @@ describe('a deleted node leaves the tree until it is undeleted', { timeout: 1200
     // The grant, the edge to C and the resource at B are all back, with no other write.
     expect(await memberReads(c)).toBe(true);
     expect(((await member.resources.read('Board', board))!.value as { title: string }).title).toBe('at B');
-    expect((await state(admin, universe)).edges.has(`${b}:${c}`)).toBe(true);
+    expect(hasEdge(await viewOf(admin, universe), b, c)).toBe(true);
     t.dispose();
   });
 
@@ -451,7 +470,7 @@ describe('a deleted node leaves the tree until it is undeleted', { timeout: 1200
     expect(await rowCount(universe)).toBe(rows);
     await admin.orgTree.renameNode(sibling, 'another-b');
     await admin.orgTree.undeleteNode(b);
-    expect((await state(admin, universe)).nodes.has(b)).toBe(true);
+    expect(Object.hasOwn(await state(admin, universe), b)).toBe(true);
 
     // A loop: with B deleted, C is cut off, so C may become A's parent. B back would close A→B→C→A.
     await admin.orgTree.deleteNode(b);
@@ -493,9 +512,9 @@ describe('a deleted node leaves the tree until it is undeleted', { timeout: 1200
     expect((await rowsOf(universe, b)).length).toBe(rowsB); // only the child is written
 
     await admin.orgTree.undeleteNode(b);
-    const now = await state(admin, universe);
-    expect([...now.edges].filter((edge) => edge.endsWith(`:${c}`))).toEqual([`${x}:${c}`]);
-    expect([...now.edges].some((edge) => edge.endsWith(`:${orphan2}`))).toBe(false);
+    const now = await viewOf(admin, universe);
+    expect(parentsOf(now, c)).toEqual([x]);
+    expect(parentsOf(now, orphan2)).toEqual([]);
     t.dispose();
   });
 
@@ -542,7 +561,7 @@ describe('a deleted node leaves the tree until it is undeleted', { timeout: 1200
     await admin.orgTree.createNode(gone, x, 'gone', 'Gone');
     await admin.orgTree.deleteNode(gone);
     const before = await state(admin, universe);
-    expect([before.nodes.get(a)!.slug, before.nodes.has(gone), before.permissions.has(x)]).toEqual(['a-renamed', false, false]);
+    expect([before[a]!.value.slug, Object.hasOwn(before, gone), before[x]!.value.grants]).toEqual(['a-renamed', false, {}]);
 
     await inHost(universe, (ctx) => { ctx.abort('an eviction, in a test'); }).catch(() => { /* the abort rejects the call that made it */ });
     await vi.waitFor(async () => expect(await state(admin, universe)).toEqual(before), { timeout: 15000 });

@@ -58,7 +58,7 @@ import {
   Galaxy,
   StudioClient,
 } from '@lumenize/nebula';
-import { NebulaClient, ROOT_NODE_ID, END_OF_TIME, canonicalQueryHash } from '@lumenize/resources';
+import { NebulaClient, ROOT_NODE_ID, END_OF_TIME, canonicalQueryHash, ORG_TREE_QUERY } from '@lumenize/resources';
 import { parse } from '@lumenize/structured-clone';
 // The compile fn left the barrel with the Worker's compilers — a test Worker may
 // still carry it (this app never deploys), imported from the leaf directly.
@@ -67,7 +67,7 @@ import { PLATFORM_TYPES_DTS } from '../../../src/platform-types';
 import { fakeBuildJob } from '../fake-build';
 import type { BuildFaults } from '../fake-build';
 import type { ResourcesResults } from '@lumenize/resources';
-import type { NebulaClientConfig, OrgTreeState, PermissionTier, WireOperationDescriptor as OperationDescriptor, TransactionResult, Snapshot, OntologyVersionConfig, OntologyVersionRow, SubscriberRow, QueryDescriptor, QuerySubscriberRow, PushMessage, QueryPage, SubscriberEntry, SubscriberRosterPayload, ResourceDenied } from '@lumenize/resources';
+import type { NebulaClientConfig, OrgNodes, OrgNodeValue, PermissionTier, WireOperationDescriptor as OperationDescriptor, TransactionResult, Snapshot, OntologyVersionConfig, OntologyVersionRow, SubscriberRow, QueryDescriptor, QuerySubscriberRow, PushMessage, QueryPage, SubscriberEntry, SubscriberRosterPayload, ResourceDenied } from '@lumenize/resources';
 import type { StudioClientConfig, MessageSnapshot } from '@lumenize/nebula';
 import { MESSAGES_NODE_ID, CHAT_MESSAGE_ONTOLOGY_VERSION, DEFAULT_CHAT_ID } from '../../../src/chat-constants';
 import type { ChatMessage, ModelParams, BuildReport, LoopToolDeps } from '../../../src/codegen-loop';
@@ -338,11 +338,12 @@ export class StarTest extends Star {
     ).toArray();
   }
 
-  /** Test-only: dump the tree rows (the dedicated org-tree channel). */
+  /** Test-only: the rows of the tabs holding the tree, each a query row of the tree's query. */
   @mesh(requireDominionHere)
   inspectTreeSubscribers(): Array<{ clientAddress: string; subscribedAt: string }> {
     const rows = this.ctx.storage.sql.exec(
-      `SELECT clientAddress, subscribedAt FROM Subscriptions WHERE kind = 'tree' ORDER BY clientAddress`,
+      `SELECT clientAddress, subscribedAt FROM Subscriptions WHERE kind = 'query' AND topic = ? ORDER BY clientAddress`,
+      canonicalQueryHash(ORG_TREE_QUERY),
     ).toArray();
     return rows as unknown as Array<{ clientAddress: string; subscribedAt: string }>;
   }
@@ -1057,9 +1058,28 @@ const withClientTestCaptures = <TBase extends new (...args: any[]) => NebulaClie
   lastProfileUpdate: { profileId: string; snapshot: ProfileChannelSnapshot } | undefined = undefined;
   profileUpdateCount = 0;
 
-  // --- handleOrgTreeUpdate capture (the dedicated org-tree channel) ---
-  lastOrgTree: unknown = undefined;
-  orgTreeUpdateCount = 0;
+  // --- the tree, which a tab holds as the query of its nodes ---
+  /** The messages that carried the tree's query an entry. CUMULATIVE until `resetResults`. */
+  treeUpdateCount = 0;
+  #treeHandle: ReturnType<NebulaClient['resources']['subscribeQuery']> | undefined;
+
+  /** Hold the tree's query, as a page's factory does at its start. Resolves once its first read
+   *  is in. It resets nothing, so a count taken before it stands. */
+  holdTree(): Promise<void> {
+    this.#treeHandle ??= this.resources.subscribeQuery(ORG_TREE_QUERY);
+    return this.#treeHandle.ready;
+  }
+
+  /** The tree this client holds, keyed by node id, or `undefined` before {@link holdTree}. */
+  get tree(): OrgNodes | undefined {
+    if (!this.#treeHandle) return undefined;
+    const nodes: OrgNodes = {};
+    for (const nodeId of this.#treeHandle.resourceIds) {
+      const held = this._heldForTest(nodeId);
+      if (held) nodes[nodeId] = { value: held.value as OrgNodeValue };
+    }
+    return nodes;
+  }
 
   // --- The query channel: a raw `callStarSubscribeQuery`'s first page, then each push for its
   //     query. A raw subscribe bypasses the client's own query state, so this keeps the result its
@@ -1119,8 +1139,7 @@ const withClientTestCaptures = <TBase extends new (...args: any[]) => NebulaClie
     this.lastResourceUpdate = undefined;
     this.lastResourceResult = undefined;
     this.resourceUpdateCount = 0;
-    this.lastOrgTree = undefined;
-    this.orgTreeUpdateCount = 0;
+    this.treeUpdateCount = 0;
   }
 
   // --- Mesh-callable methods (DOs call these through the client's host node) ---
@@ -1457,12 +1476,6 @@ const withClientTestCaptures = <TBase extends new (...args: any[]) => NebulaClie
     this.lmz.call('STAR', starName, remote, this.ctn().handleResult(remote));
   }
 
-  callStarSubscribeTree(starName: string): void {
-    this.resetResults();
-    this.lmz.call('STAR', starName, this.ctn<Star>().resources.subscribeTree(),
-      this.ctn<this>().recordCallFailure(), { onErrorOnly: true });
-  }
-
   callStarInspectTreeSubscribers(starName: string): void {
     this.resetResults();
     const remote = this.ctn<StarTest>().inspectTreeSubscribers();
@@ -1563,16 +1576,6 @@ const withClientTestCaptures = <TBase extends new (...args: any[]) => NebulaClie
     this.callCompleted = true;
   }
 
-  @mesh()
-  override handleOrgTreeUpdate(envelope: { value: OrgTreeState }): void {
-    // Delegate to base so the factory's listener fires (a no-op headless), then
-    // capture the tree state for assertion on the dedicated org-tree channel.
-    super.handleOrgTreeUpdate(envelope);
-    this.recordPush('handleOrgTreeUpdate');
-    this.orgTreeUpdateCount++;
-    this.lastOrgTree = envelope.value;
-  }
-
   /** Capture each message. Delegates to the base, which applies it to the client's own queries and
    *  store; this override keeps every message, records each resource update as one, and keeps each
    *  raw query subscription's result from the patches it names. */
@@ -1585,6 +1588,7 @@ const withClientTestCaptures = <TBase extends new (...args: any[]) => NebulaClie
     super.handlePush(message);
     this.recordPush('handlePush');
     this.pushes.push(message);
+    if (message.pushes[TREE_HASH] !== undefined) this.treeUpdateCount++;
     // A message's resources reach `handleResourceUpdate`, whose override records them.
     for (const [queryHash, entry] of Object.entries(message.pushes)) {
       this.queryUpdateCount++;
@@ -1671,6 +1675,9 @@ const withClientTestCaptures = <TBase extends new (...args: any[]) => NebulaClie
   }
 
 };
+
+/** The hash of the tree's query, the key a message carries the tree's entry under. */
+const TREE_HASH = canonicalQueryHash(ORG_TREE_QUERY);
 
 /** The Resources suites' client: the class a generated app builds, plus the test captures. */
 export class NebulaClientTest extends withClientTestCaptures(NebulaClient) {

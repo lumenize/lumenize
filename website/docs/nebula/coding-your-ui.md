@@ -211,28 +211,25 @@ The same `client.claims.sub` keying works in script too — the [Forms](#forms-e
 
 "Admin" has **two** independent sources, and admin-only UI checks both:
 
-- **App admin** — a user holding `admin` on the relevant org-tree node. App-wide admin is `admin` on the root node; per-area admin is `admin` (directly or cascaded) on that area's node. This lives in the reactive tree at `store.lmz.orgTree`, so the UI tracks grants as they change.
-- **Scope admin** — a Galaxy- or Universe-level operator, carried in the JWT as `client.claims.access.scopeAdmin`. They have effective admin over this page's scope and everything beneath it, but — being a scope property, not a node grant — they do **not** appear in the org-tree's `permissions` map (see [the note in Resources](./access-control.md)). So you can't discover them from the tree; you read the claim.
+- **App admin** — a user holding `admin` on the relevant org-tree node. App-wide admin is `admin` on the root node; per-area admin is `admin` (directly or cascaded) on that area's node. The grants live on the nodes at `store.resources._OrgNode`, so the UI tracks them as they change.
+- **Scope admin** — an admin of this page's scope, which the token carries. They have effective admin over the scope and everything beneath it, but — being a scope property, not a node grant — they appear in no node's `grants` (see [the note in Resources](./access-control.md)). So you can't discover them from the tree.
 
-A `computed` that covers both:
+[`tierAt`](./api-reference.md#tierat) answers the tier the person on the page holds at a node, `'admin'`, `'write'`, `'read'` or `null`, counting both. It runs in the page with no call, so a template can ask it for every node it draws:
 
 ```typescript @check-example('apps/nebula/test/test-apps/baseline/for-docs.test.ts')
 import { computed } from 'vue';
-import { ROOT_NODE_ID } from '@lumenize/resources/frontend';
+import { ROOT_NODE_ID, buildOrgTreeView, tierAt } from '@lumenize/resources/frontend';
 import { store, client } from './nebula';
 
-const isAppAdmin = computed(() =>
-  client.claims.access.scopeAdmin ||                                     // Galaxy/Universe scope admin
-  store.lmz.orgTree?.value?.permissions
-    .get(ROOT_NODE_ID)?.get(client.claims.sub) === 'admin'          // app admin (grant on root)
-);
+const tree = computed(() => buildOrgTreeView(store.resources._OrgNode));
+const isAppAdmin = computed(() => tierAt(tree.value, client.claims, ROOT_NODE_ID) === 'admin');
 ```
 
 ```html @skip-check
 <button v-if="isAppAdmin" class="btn">Admin settings</button>
 ```
 
-`isAppAdmin` is a **UI gate, not an authorization boundary.** It reads `store.lmz.orgTree` (client-held, freely mutable in the browser) and `client.claims`, so it only decides what *renders* — it is not a security check. Every privileged operation behind it is re-authorized server-side (`requirePermission` / the org-tree cascade on each transaction; passage and dominion, read from the page's host, on each mesh call). Never let a generated app treat a passing `isAppAdmin` as sufficient to expose an action whose server endpoint lacks its own permission check.
+`isAppAdmin` is a **UI gate, not an authorization boundary.** It reads the tree the page holds and `client.claims`, both in the browser, so it only decides what *renders* — it is not a security check. Every privileged operation behind it is re-authorized server-side (`requirePermission` / the org-tree cascade on each transaction; passage and dominion, read from the page's host, on each mesh call). Never let a generated app treat a passing `isAppAdmin` as sufficient to expose an action whose server endpoint lacks its own permission check.
 
 `client.claims` is the client-side counterpart of `originAuth.claims` server-side. See [mesh: the Client](/docs/mesh/lumenize-client#client-identity-clientclaims) for the surface and [Nebula auth flows](./auth-flows.md) for how the JWT is issued.
 
@@ -580,50 +577,49 @@ The full surface (`reparentNode`, `deleteNode`, `undeleteNode`, `renameNode`, `r
 
 ## Worked example: rendering the built-in tree
 
-**Every Nebula app receives the same built-in org/permission tree** — the structure that resources are attached to for permissions and tenancy. Every connected client gets the full tree at `store.lmz.orgTree.value` — structure *and* the full permissions table (opaque-ID-keyed; see [Resources § Access control](./access-control.md) for what that exposes and why). Visibility is intentionally not restricted — the sub-second-RTT permission UX wants every client to know the full shape locally, to grey out inaccessible nodes and resolve who to ask for access. Most apps will surface it somewhere in their UI; rendering it as a tree view is the most common form (others: a flat list of accessible nodes, a breadcrumb selector for the current scope, a permission-grant dialog).
+**Every Nebula app receives the same built-in org/permission tree** — the structure that resources are attached to for permissions and tenancy. Every connected client holds the full tree at `store.resources._OrgNode` — structure *and* the full permissions table (opaque-ID-keyed; see [Resources § Access control](./access-control.md) for what that exposes and why). Visibility is intentionally not restricted — the sub-second-RTT permission UX wants every client to know the full shape locally, to grey out inaccessible nodes and resolve who to ask for access. Most apps will surface it somewhere in their UI; rendering it as a tree view is the most common form (others: a flat list of accessible nodes, a breadcrumb selector for the current scope, a permission-grant dialog).
 
-The example pulls together: reading the built-in org tree (delivered on its own channel to `store.lmz.orgTree`), walking the embedded `Map<string, ...>` in a `computed`, recursive Vue components, per-instance state, and `provide` / `inject` to broadcast a derived signal down the tree. It includes multi-parent rendering (the tree allows a node to have more than one parent — see [Resources § Access control](./access-control.md) for why and the tradeoffs), virtual "Deleted" / "Orphaned" branches, and search with match highlighting + auto-expand of ancestors of matches.
+The example pulls together: reading the built-in org tree from the store, walking it in a `computed`, recursive Vue components, per-instance state, a context menu built from the person's tier at each node, and `provide` / `inject` to broadcast a derived signal down the tree. It includes multi-parent rendering (the tree allows a node to have more than one parent — see [Resources § Access control](./access-control.md) for why and the tradeoffs), a virtual "Orphaned" branch, and search with match highlighting + auto-expand of ancestors of matches.
 
 ### The tree shape
 
-`store.lmz.orgTree.value` is an [`OrgTreeState`](./api-reference.md#orgtreestate) — `nodes` (a `Map<string, { slug, label, deleted }>`, keyed by the node's UUID), `edges` (a `Set` of `"parentId:childId"` keys — adjacency lives here, not on the nodes), and `permissions`. For O(1) parent/child lookups while walking, build an `OrgTreeView` with `buildOrgTreeView(orgTree)` (exported from `@lumenize/resources/frontend`); the `tree.ts` helpers below use it.
+`store.resources._OrgNode` holds one entry for each node of the tree, keyed by the node's UUID, like any list of resources. An entry's `value` is `{ slug, label, parents, grants }`: `parents` is the ids of the node's parents, so adjacency lives on the child, and `grants` is `sub → tier`. For O(1) parent/child lookups while walking, build an `OrgTreeView` with `buildOrgTreeView(store.resources._OrgNode)` (exported from `@lumenize/resources/frontend`); the `tree.ts` helpers below use it.
 
-The tree is subscribed once on connect and kept current at `store.lmz.orgTree`; every server-side mutation broadcasts a fresh snapshot to all connected clients (the actor included — `client.orgTree.*` has no optimistic local write, so the broadcast echo is what updates your own store). The delivery is tagged `new-in-v3` — see [API reference § OrgTreeState](./api-reference.md#orgtreestate).
+The page holds the tree as one live query from the moment it connects, so a change is a patch to the one node it wrote: the other entries keep their identity, and a `computed` over one node does not re-run for another's change. Every member of the app holds the same tree, the person who made the change included. `client.orgTree.*` has no optimistic local write, so the host's answer is what updates your own store. A tree change and the lists it moves arrive together, so a template never sees a list under a node without its rows.
 
-The framework reserves the `lmz` resourceType for its own resources (mirrors the `lmz.*` reserved prefix used for non-resource paths like `lmz.connection.*` — anything under `lmz` in either reserved namespace is framework territory).
+`store.resources._OrgNode` is **read-only**, like every type whose name starts with `_`: a write there throws in the page. Change the tree through [`client.orgTree`](./api-reference.md#clientorgtree).
 
 **Multi-parent rendering**: a node with parents `[A, B]` renders once under each. The derivation walks every parent edge; each rendered position is its own `OrgTreeNode` instance with independent per-instance state automatically.
 
-**Virtual branches**: `__deleted__` and `__orphaned__` are IDs in the derived `TreeNodeData` tree. Real tree nodes have a UUID `nodeId`, so the derived `TreeNodeData.id` — `String(nodeId)` — is a hyphenated hex UUID for every real node; the underscore-prefixed virtual IDs can't collide with a UUID.
+**A deleted node is not in the tree.** `deleteNode` takes a node out of `store.resources._OrgNode`, and `undeleteNode` brings it back. A node whose every parent is gone has no path to the root, and the tree still holds it: those are the orphans.
+
+**Virtual branches**: `__orphaned__` is an id in the derived `TreeNodeData` tree. Real tree nodes have a UUID `nodeId`, so the derived `TreeNodeData.id` is a hyphenated hex UUID for every real node; the underscore-prefixed virtual id can't collide with a UUID.
 
 ### Derivation helpers (`tree.ts`)
 
 ```typescript @skip-check
 // tree.ts — shape + derivation helpers used by App.vue and OrgTreeNode.vue.
-import { ROOT_NODE_ID, buildOrgTreeView, type OrgTreeState } from '@lumenize/resources/frontend';
+import { ROOT_NODE_ID, buildOrgTreeView, type OrgNodes } from '@lumenize/resources/frontend';
 
 export interface TreeNodeData {
-  id: string;                                       // String(nodeId) for real nodes; '__deleted__' / '__orphaned__' for virtuals
+  id: string;                                       // the node's id for real nodes; '__orphaned__' for the virtual branch
   label: string;
   labelRuns?: { text: string; match: boolean }[];   // populated when query is non-empty
-  deleted?: boolean;
   children: TreeNodeData[];
 }
 
-// Walks from ROOT_NODE_ID through `orgTree.nodes`, rendering a node under each of
-// its parents. Skips deleted nodes during the main walk; collects them into a
-// __deleted__ subtree. Computes orphaned (nodes not reachable from root via
-// undeleted edges) into __orphaned__. When `query` is non-empty, splits each
-// label into labelRuns = [{text, match: boolean}, ...] so the template can
-// render match highlighting safely without v-html.
+// Walks from ROOT_NODE_ID, rendering a node under each of its parents. Collects
+// the nodes not reachable from the root into __orphaned__. When `query` is
+// non-empty, splits each label into labelRuns = [{text, match: boolean}, ...]
+// so the template can render match highlighting safely without v-html.
 export function deriveTreeWithVirtuals(
-  orgTree: OrgTreeState,
+  nodes: OrgNodes,
   query: string,
 ): TreeNodeData {
-  // Build the adjacency view once (childrenByParent / parentsByChild from
-  // orgTree.edges), then walk from ROOT_NODE_ID: view.childrenByParent.get(id)
-  // for each node's children, orgTree.nodes.get(id) for its {slug, label, deleted}.
-  const view = buildOrgTreeView(orgTree);
+  // Build the adjacency view once (childrenByParent / parentsByChild, from each
+  // node's `parents`), then walk from ROOT_NODE_ID: view.childrenByParent.get(id)
+  // for each node's children, nodes[id].value for its { slug, label }.
+  const view = buildOrgTreeView(nodes);
   return { /* root TreeNodeData */ } as TreeNodeData;
 }
 
@@ -639,10 +635,24 @@ export function walkAndCollectAncestorsOfMatches(
 ```vue @skip-check
 <!-- OrgTreeNode.vue — recursive tree row + child list. -->
 <script setup lang="ts">
-import { ref, inject, watch, type Ref } from 'vue';
+import { computed, ref, inject, watch, type Ref } from 'vue';
+import { tierAt, type OrgTreeView } from '@lumenize/resources/frontend';
+import { client } from './nebula';
 import type { TreeNodeData } from './tree';
 
 const props = defineProps<{ node: TreeNodeData }>();
+
+// What the person on this page may do at this node, worked out here with no call,
+// and only for a node that is drawn. `write` renames, relabels, adds a child or
+// deletes; `admin` also grants, invites and moves the node.
+const view = inject<Ref<OrgTreeView>>('orgTreeView')!;
+const tier = computed(() => tierAt(view.value, client.claims, props.node.id));
+const menu = computed(() => [
+  ...(tier.value === 'admin' || tier.value === 'write' ? ['Rename', 'Add a child', 'Delete'] : []),
+  ...(tier.value === 'admin' ? ['Share', 'Move'] : []),
+  ...(tier.value === 'read' ? ['Request write'] : []),
+  ...(tier.value === null ? ['Request read'] : []),
+]);
 
 // Per-instance state: each OrgTreeNode instance has its own isOpen.
 const isOpen = ref(false);
@@ -671,6 +681,12 @@ watch(
             :class="{ 'bg-warning': run.match }">{{ run.text }}</span>
     </span>
 
+    <!-- No "…" where the menu would be empty, as on the virtual branch. -->
+    <details v-if="menu.length" class="dropdown">
+      <summary class="btn btn-ghost btn-xs">…</summary>
+      <ul class="menu dropdown-content"><li v-for="action in menu" :key="action"><a>{{ action }}</a></li></ul>
+    </details>
+
     <ul v-if="isOpen">
       <OrgTreeNode v-for="child in node.children" :key="child.id" :node="child" />
     </ul>
@@ -684,7 +700,7 @@ watch(
 <!-- App.vue — search input + tree derivation + provide auto-expand set. -->
 <script setup lang="ts">
 import { computed, provide, onMounted } from 'vue';
-import type { OrgTreeState } from '@lumenize/resources/frontend';
+import { buildOrgTreeView } from '@lumenize/resources/frontend';
 import { store } from './nebula';
 import OrgTreeNode from './OrgTreeNode.vue';
 import { deriveTreeWithVirtuals, walkAndCollectAncestorsOfMatches,
@@ -692,15 +708,15 @@ import { deriveTreeWithVirtuals, walkAndCollectAncestorsOfMatches,
 
 onMounted(() => { if (!store.ui.search) store.ui.search = { query: '' }; });
 
-// The org tree is delivered on a dedicated channel (subscribed on connect) and
-// kept current at store.lmz.orgTree — read it reactively here.
-// Re-runs when the server pushes a new OrgTreeState or the query changes.
-// Vue 3's reactivity tracks Map.get / Map iteration natively.
+// The page holds the tree's nodes at store.resources._OrgNode from the moment it
+// connects — read them reactively here. Re-runs when a node changes or the query does.
 const tree = computed<TreeNodeData | null>(() => {
-  const orgTree = store.lmz.orgTree?.value as OrgTreeState | undefined;
-  if (!orgTree) return null;
-  return deriveTreeWithVirtuals(orgTree, (store.ui.search?.query ?? '').toLowerCase());
+  const nodes = store.resources._OrgNode;
+  if (!nodes || Object.keys(nodes).length === 0) return null;
+  return deriveTreeWithVirtuals(nodes, (store.ui.search?.query ?? '').toLowerCase());
 });
+// One view for every row's `tierAt`, rebuilt only when the tree changes.
+provide('orgTreeView', computed(() => buildOrgTreeView(store.resources._OrgNode)));
 
 // Pure derivation (returns a Set, doesn't mutate component state) — every
 // OrgTreeNode instance rendered at the same id (multi-parent positions) sees

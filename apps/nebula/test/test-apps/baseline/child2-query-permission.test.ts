@@ -15,7 +15,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { env, runInDurableObject } from 'cloudflare:test';
 import { setDebugSink, clearDebugSink } from '@lumenize/debug';
 import { Browser } from '@lumenize/testing';
-import { ROOT_NODE_ID, canonicalQueryHash } from '@lumenize/resources';
+import { ROOT_NODE_ID, canonicalQueryHash, ORG_TREE_QUERY } from '@lumenize/resources';
 import { MESSAGES_NODE_ID, CHAT_MESSAGE_ONTOLOGY_VERSION, DEFAULT_CHAT_ID } from '@lumenize/nebula';
 import type { TransactionResult, QuerySubscriberRow, QueryDescriptor, Snapshot } from '@lumenize/resources';
 import { createNebulaClient } from '@lumenize/resources/frontend';
@@ -78,7 +78,7 @@ describe('a permission change and a query subscriber', () => {
       onShouldRefreshUI: () => {},
     });
     await member.ready;
-    await vi.waitFor(() => expect((member.store.lmz.orgTree.value as { nodes?: unknown })?.nodes).toBeInstanceOf(Map));
+    await member.client.orgTree.open(); // the tree's query, which the factory opened, has read
 
     using q = member.client.resources.subscribeQuery(query);
     await q.ready;
@@ -126,7 +126,7 @@ describe('a permission change and a query subscriber', () => {
       onShouldRefreshUI: () => {},
     });
     await member.ready;
-    await vi.waitFor(() => expect((member.store.lmz.orgTree.value as { nodes?: unknown })?.nodes).toBeInstanceOf(Map));
+    await member.client.orgTree.open(); // the tree's query, which the factory opened, has read
 
     using chat = member.client.resources.subscribeQuery(CHAT_QUERY);
     await chat.ready;
@@ -159,14 +159,20 @@ describe('a permission change and a query subscriber', () => {
       await q.ready;
       expect(q.deniedNodes).toEqual([priv]);
       const rows = await (runInDurableObject as any)((env as any).STAR.getByName(star), (_i: unknown, c: DurableObjectState) =>
-        c.storage.sql.exec(`SELECT COUNT(*) AS n FROM Subscriptions WHERE kind = 'query' AND clientAddress = ?`, addressOfClient(user)).toArray()[0].n);
+        c.storage.sql.exec(`SELECT COUNT(*) AS n FROM Subscriptions WHERE kind = 'query' AND topic = ? AND clientAddress = ?`,
+          canonicalQueryHash(query), addressOfClient(user)).toArray()[0].n);
       expect(rows).toBe(0);
-      await vi.waitFor(() => expect(user.orgTreeUpdateCount).toBeGreaterThanOrEqual(1)); // it watches the tree now
+      // A denied list has its tab hold the tree: wait for that query's first read.
+      const holdsTree = () => (runInDurableObject as any)((env as any).STAR.getByName(star), (_i: unknown, c: DurableObjectState) =>
+        c.storage.sql.exec(`SELECT COUNT(*) AS n FROM Subscriptions WHERE kind = 'query' AND topic = ? AND clientAddress = ?`,
+          canonicalQueryHash(ORG_TREE_QUERY), addressOfClient(user)).toArray()[0].n);
+      await vi.waitFor(async () => expect(await holdsTree()).toBe(1));
+      await user.orgTree.open();
       arrivals.length = 0;
 
-      const before = user.orgTreeUpdateCount;
+      const before = user.treeUpdateCount;
       for (const slug of ['one', 'two', 'three']) await a.orgTree.createNode(crypto.randomUUID(), ROOT_NODE_ID, slug, slug);
-      await vi.waitFor(() => expect(user.orgTreeUpdateCount).toBe(before + 3));
+      await vi.waitFor(() => expect(user.treeUpdateCount).toBe(before + 3));
       expect(arrivals).toEqual([]);
 
       await a.orgTree.setPermission(priv, payload.sub, 'read');

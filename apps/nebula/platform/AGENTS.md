@@ -17,7 +17,7 @@ You are building a user-developer app inside Nebula Studio. This file is the pla
 - Plain objects and arrays nested inside one resource's value are fine: a todo's `checklist: { text, done }[]` is part of the todo. Give a thing its own resource type when it is shared, edited on its own or permissioned on its own, and nest it when it only ever lives and dies with its parent.
 - Do not copy one resource's data into another, since the copy goes stale when the original changes. A query cannot join yet, so a view that shows a field of a referenced resource reads that resource by its id, and each such read subscribes on its own. Copy a field across only when it must NOT follow the original, as an order keeps the price it was placed at.
 - A list is a container resource whose value holds an array of ids, rendered with `v-for` over those ids; each read inside the loop subscribes its own resource.
-- `client.claims.sub` is the current user's id. The org tree is at `store.lmz.orgTree.value`; permissions are DAG grants on its nodes (`client.orgTree.setPermission`), and a grant cascades to every descendant node.
+- `client.claims.sub` is the current user's id. The org tree's nodes are at `store.resources._OrgNode`, read-only, each with its `parents` and its `grants` in its value; permissions are DAG grants on its nodes (`client.orgTree.setPermission`), and a grant cascades to every descendant node. `tierAt` answers what the current user may do at a node.
 
 ## Skills
 

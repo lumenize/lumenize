@@ -24,7 +24,7 @@ import { deriveKind, deriveParticipants, StudioClient } from '@lumenize/nebula/c
 import { NEBULA_SUB } from '@lumenize/mesh/client';
 import { waitForEmail } from '@lumenize/email-test/client';
 import type { DevStack, Driver } from '../lib/harness';
-import { connectDriver, readDevVar, superuserEmail } from '../lib/harness';
+import { connectDriver, readDevVar, superuserEmail, treeOf } from '../lib/harness';
 import { testSlug } from '../lib/test-scopes';
 import {
   refreshAccessToken, acceptMembership, refreshTokenForScope, setCookieHeaders, consumeLink,
@@ -207,13 +207,8 @@ export async function run(stack: DevStack): Promise<void> {
     });
     disposables.push(austenDev);
     // A real read of `.dev` Star data: the org tree (ADR-008 — visible to every member).
-    let tree: unknown;
-    austenDev.client.onOrgTreeUpdate((state: unknown) => { tree = state; });
-    await austenDev.client.lmz.callAsync('STAR', `${SCOPE}.dev`,
-      austenDev.client.ctn<{ resources: { subscribeTree(): void } }>().resources.subscribeTree());
-    const treeDeadline = Date.now() + 15_000;
-    while (tree === undefined && Date.now() < treeDeadline) await new Promise((r) => setTimeout(r, 250));
-    assert.ok(tree !== undefined, 'Austen READ .dev Star data (the org tree arrived on her own dev session)');
+    const tree = await treeOf(austenDev.client, 'STAR', `${SCOPE}.dev`);
+    assert.ok(Object.keys(tree).length > 0, 'Austen READ .dev Star data (the org tree, on her own dev session)');
 
     // ── The chat floor on the SOURCE entries (`security.md`'s design-floor line) ──
     // The sub whose turn already writes and builds — Austen's GALAXY session, write at the

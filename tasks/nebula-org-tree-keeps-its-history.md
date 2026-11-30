@@ -903,6 +903,55 @@ Against the `/live` scenario `tree-change-moves-lists`, which collects each limb
 - Skip the re-check → limb 4 alone reds, once it read the socket's frames; before that it passed.
 - Find the changed node's ancestors in today's tree alone, then count every node as leaving → limbs 3 and 5 red, each time.
 
+### Phase 6 (2026-11-30)
+
+For the human:
+
+- **A Star with no version pushes a tab nothing of its own any more.** The tree's old channel named no version, and some scenarios used a tree push as "a push from this Star" on a tenant Star that has installed none: `scope-hosts-its-clients`, `redeploy-strands-no-client`, `resubscribe-when-lost` and `forged-continuation`. They now use a Profile's push, which reaches a tab through its host's socket, or a roster's first answer, which a stale subscribe is still pushed. `redeploy-strands-no-client` runs deployed only and was changed without a run.
+- **A denied list has its tab hold the tree, as before, and that is now a query row.** A test counting a tab's query rows sees one more, and the tests that counted say so.
+- **`client.orgTree` gained `getState()` and `open()`.** The phase names a page's `getState()`; `open()` is how the factory holds the tree's query and how `answerRunRequests` waits for it, and it answers `undefined` for a client with no version. `NebulaClient.setTreeSource` hands the client the store's `_OrgNode` object, so `getState()` answers the page's own.
+- **The first connection no longer restarts a read already under way.** The factory opens the tree's query before the page connects, and the first connection's restore then read the tree a second time, as it does any list opened before connecting. Found by the scenario's count of reads. The fix covers every query, so a list a page opens before it connects is read once too.
+- **A store entry no query holds and nothing reads now leaves the store.** The store kept every entry a query had ever held, with its last value. That was harmless while pages walked a list by its handle's ids, and wrong once a page walks `store.resources._OrgNode`: a deleted node stayed, and after a `.dev` wipe so did every old node, which `cast-from-a-tab` found. An entry a component still reads is subscribed alone, as before, and leaves when that subscribe finds no such resource. The change covers every type.
+- **A page walks the tree through `buildOrgTreeView`, and the docs say so.** An entry of `store.resources._OrgNode` can hold no value, after a read of an id the tree does not hold, or be a tombstone a page read by id. The view leaves both out. DI22's own example walks `Object.entries(store.resources._OrgNode)` and reads `n.value.grants`, which throws on the first kind.
+- **`tierAt` reads `claims.aud` for dominion,** as the design says, so a caller passes the page's own claims. A token whose `aud` is absent holds no dominion there.
+- **The docs' tree example draws no "Deleted" branch in this phase.** A deleted node is no longer in the tree, and the listing that shows deleted nodes is Phase 7's, which adds the branch back.
+- **The API reference's sentence that an `orgTree` call hangs on a dropped socket was false and is gone:** the call is a `callAsync`, which survives a reconnect and rejects on its timeout.
+- **`T-local-skip` in `scope-isolation.test.ts` failed once in the full run and passed alone three times.** `testing.md` § *Asserting on `@lumenize/debug` log output* names it as sensitive to load. A flake, and not from this phase.
+- **`packages/resources/test/org-tree.test.ts`'s create-against-a-held-transaction case failed once under the whole suite,** before its fixture stopped holding a tree query on a host about to change version. It has passed in every run since.
+
+Retro notes:
+
+- **Most of the phase was readers.** The host and client changes were small, and about forty test, scenario and doc files read the old channel or its shape.
+- **A scenario the build did not write counted a page's subscribes, and each page now holds one more query, the tree.** `query-catches-up` counts its own lists by hash now. The phase's `--fast` sweep found it.
+- **Mutation found tests that could not fail:** `getState()` answering the view's own objects passed, since a chained edit of a node's `parents` changes no index the checks read. It is the node's next write that would persist it, so both copy cases now make that write. And nothing covered a node's writer hearing it on a one-node subscription.
+- **A page reading `store.resources._OrgNode[id]` before the tree's query holds it subscribes that one node,** as any store read does, and is answered. A test waits on `client.orgTree.open()` instead.
+
+Close-out notes:
+
+- The `TEMP` bridge from Phase 4 is gone: `orgTreeStateOf`, `OrgTreeState`, `OrgTreeNodeData`, `EdgeKey` and `makeEdgeKey`, and `buildOrgTreeView` takes the node record alone.
+- The tree half of fast-follow's Item 14 is closed by the channel going. The item's own text is Phase 8's.
+- `orgtree-factory-autosubscribe.test.ts` became `tree-in-the-store.test.ts`, and `nebula-orgtree.test.ts` lost the cases about a channel of its own.
+
+Mutations run:
+
+- Open no tree query in the factory → the store never holds a node, and the frontend count stays 0.
+- Let a local write under a `_` type through → the label changes and a transaction is sent, in both lanes.
+- `tierAt` reading grants alone → the admin with no grant holds nothing. Reading the node's own grants alone → nothing beneath a grant.
+- Answer `getState()` from the client's copies → it is not the store's object. Answer the view's own objects from the host's → survived twice, until both copy cases made the node's next write.
+- Skip the ask-again after a step that changed the tree → a path added and a grant given reveal nothing. Open no tree for a denied list → the same cases red.
+- Let the ask-again deny the tree's own query → a member with one grant loses the tree.
+- Run a tab's code without waiting on the tree's query → every run waits the bound. Wait with no bound → the never-ready run never runs.
+- Throw where a client with no version opens the tree → `open()` throws. Answer the tree's query whatever version it names → the stale page is never told.
+- Leave the writer's tab out of a node's push → survived, since a query's push goes to its writer anyway. A one-node subscription's case was added, and it reds.
+- Start every read again on the first connection → each page reads its tree twice.
+- Keep an entry no query holds and nothing reads → the deleted node stays in each page's tree, and the unread row stays. Keep one whose own subscribe found no such resource → the pane's row keeps its value.
+
+Against the `/live` scenario `tree-change-moves-lists`:
+
+- Send the tree's entry in a message of its own → limb 6 alone reds: a change found the edge with no todos.
+- Test a node's write against the tree query's subtree → limb 7 alone reds: the orphan leaves each page.
+- Send every node at each tree change → limb 8 alone reds: the frame names every node.
+
 ## Non-goals
 
 - **A person reading the tree's past,** who granted what and when, and undoing a change by writing an earlier snapshot back (§ *Beyond this task*).

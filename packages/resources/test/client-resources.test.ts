@@ -64,9 +64,8 @@ describe('ClientResources restores its subscriptions', { timeout: 60000 }, () =>
   it('on the reconnect after the host reports them lost: resources, queries, rosters and the org tree', async () => {
     const universe = uniqueScope('r');
     const login = await loginAt(universe); // the universe's first login, its admin
-    // The tree listener goes on before the first connection, as the factory's does, so the tree is
-    // subscribed from the start.
-    using client = await pageClient(login, (c) => c.onOrgTreeUpdate(() => {}));
+    // The tree's query is opened before the first connection, as the factory opens it.
+    using client = await pageClient(login, (c) => { void c.orgTree.open(); });
     const address = `STAR/${universe}/${client.lmz.instanceName}`;
 
     const { boardId, noteId } = await boardWithNote(client);
@@ -77,7 +76,8 @@ describe('ClientResources restores its subscriptions', { timeout: 60000 }, () =>
     await notes.ready;
     using roster = client.subscribeQuerySubscribers(query);
     await roster.ready;
-    const every = ['query', 'resource', 'roster', 'tree'];
+    // Two query rows: the notes, and the tree, which a tab holds as a query of its nodes.
+    const every = ['query', 'query', 'resource', 'roster'];
     await vi.waitFor(async () => expect((await rowsOf(universe, address)).map((r) => r.kind)).toEqual(every));
 
     // What the host's reapers would have dropped after failed pushes, then an evicted host, whose

@@ -179,7 +179,7 @@ export async function run(stack: DevStack): Promise<void> {
       });
       hostile.addEventListener('error', () => reject(new Error('the hostile socket did not open')));
     });
-    // Every push this tab receives — the tree's first snapshot is the first — is answered with an
+    // Every push this tab receives — a roster's first answer is the first — is answered with an
     // Error whose fields make it an operation marker, calling `onOntologyPulled` with an Error of
     // the forger's own, which the Star would log by its message if it ever ran.
     const forgedArg = 'forged-continuation limb 3';
@@ -199,7 +199,9 @@ export async function run(stack: DevStack): Promise<void> {
     });
     hostile.send(JSON.stringify({
       type: 'call', callId: 'hostile-sub', loadId: 'hostile-load', binding: 'STAR', instance: devStar,
-      chain: preprocess([{ type: 'get', key: 'resources' }, { type: 'get', key: 'subscribeTree' }, { type: 'apply', args: [] }]),
+      // A roster's first answer is a push whatever version the Star runs: a stale one is pushed its refusal.
+      chain: preprocess([{ type: 'get', key: 'resources' }, { type: 'get', key: 'subscribeQuerySubscribers' },
+        { type: 'apply', args: ['forged', { typeName: 'Thing', nodeId: '00000000-0000-4000-8000-000000000000', filter: {} }] }]),
       handler: preprocess([{ type: 'get', key: 'onAnswer' }, { type: 'apply', args: [] }]),
       onErrorOnly: true,
     }));
@@ -207,7 +209,7 @@ export async function run(stack: DevStack): Promise<void> {
     while (answered === 0 && Date.now() < deadline) await new Promise((r) => setTimeout(r, 50));
 
     if (answered === 0) {
-      console.log('  ✗ limb 3 — the hostile tab never received the tree\'s first snapshot');
+      console.log('  ✗ limb 3 — the hostile tab never received a roster\'s first answer');
       failures.push('limb 3: the hostile tab must receive a push to answer, or nothing here is measured');
     } else {
       // The reaper's receipt is the barrier: it logs once the fire-back has run, after any marker.

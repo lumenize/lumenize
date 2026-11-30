@@ -32,8 +32,9 @@ Each surface below carries one tag describing its provenance. The tags captured 
 | `client.dispose()` | new-in-v3 | [client.dispose](#clientdispose) |
 | `client.logout()` | new-in-v3 | [client.logout](#clientlogout) |
 | `client.orgTree.*` (org/permission tree mutations) | new-in-v3 | [client.orgTree](#clientorgtree) |
-| org/permission tree at `store.lmz.orgTree` (dedicated channel, not a resource) | new-in-v3 | [OrgTreeState](#orgtreestate) |
-| `ROOT_NODE_ID` (sentinel UUID) constant | new-in-v3 | [OrgTreeState](#orgtreestate) |
+| org/permission tree at `store.resources._OrgNode` (read-only resources) | new-in-v3 | [The tree's nodes](#orgnode) |
+| `tierAt` (the tier a person holds at a node) | new-in-v3 | [tierAt](#tierat) |
+| `ROOT_NODE_ID` (sentinel UUID) constant | new-in-v3 | [The tree's nodes](#orgnode) |
 | Reserved state paths (`store.resources.*`, `store.lmz.*`) | implemented-in-spike | [Reserved state paths](#reserved-state-paths) |
 | `store.lmz.connection.{state, connected, lastConnectedAt}` | implemented-in-spike | [lmz.connection](#lmzconnection) |
 | `client.resources.invite(invitees)` (a person onto one node or several, at a tier each) | new-in-v3 | [resources.invite](#resourcesinvite) |
@@ -87,7 +88,7 @@ Wraps a `NebulaClient` with a Vue-reactive store and a middleware chain. The fac
 | Field | Type | Description |
 | --- | --- | --- |
 | `client` | `NebulaClient` | Lower-level API. Use for explicit subscriptions, reads, transactions, resolver registration. |
-| `store` | `Record<string, any>` | Vue-reactive Proxy. Reads inside a component's `setup()` auto-subscribe to the resources they touch (refcounted, grace-period-aware). Writes under `store.resources.<rt>.<rid>.value.*` flow through the synced-state middleware → optimistic apply + debounced transaction submission. Seeded with `resources`, `lmz` (`connection`, `orgTree`, `profiles`), and empty `ui` / `app` objects. |
+| `store` | `Record<string, any>` | Vue-reactive Proxy. Reads inside a component's `setup()` auto-subscribe to the resources they touch (refcounted, grace-period-aware). Writes under `store.resources.<rt>.<rid>.value.*` flow through the synced-state middleware → optimistic apply + debounced transaction submission. Seeded with `resources`, `lmz` (`connection`, `profiles`), and empty `ui` / `app` objects. |
 | `ready` | `Promise<void>` | **Resolves** after the first successful connection — the initial token refresh has completed and `client.claims` is populated. Studio's bootstrap top-level-awaits it, so components in Studio-generated apps always render with claims present (see [client.claims](#clientclaims)). **Rejects** with a `LoginRequiredError` (mesh's existing terminal-auth signal, also delivered via the `onLoginRequired` hook — there is no separate `AuthRequiredError`) on *terminal* auth failure (no valid session — e.g. the refresh endpoint returns 401 for a logged-out visitor). By then the factory's default `onLoginRequired` has acted: a top-level page goes to the platform host's login with `return_to` naming it, and a framed page posts to its parent instead. It stays **pending** through *transient* failures (network blips, server restarts), which the client retries with backoff — so a flaky connection shows a loading state, not an error. The distinction matters: without it, a logged-out visitor's `ready` would hang forever and the top-level `await` would leave a blank page. |
 | `use(middleware)` | `(mw: Middleware) => () => void` | Register an additional middleware. Returns a deregistration function. Synced-state middleware is always-on; user-supplied middleware layers on top. |
 | `dispose()` | `() => void` | Same as [`client.dispose()`](#clientdispose): flush pending debounced writes, clear refcount + pending-unsubscribe timers, dispose internal scopes, and disconnect the underlying `MeshClient` WebSocket. |
@@ -312,7 +313,7 @@ interface QuerySubscription extends Disposable {
 
 **The query delivers each result's value too.** Read it the normal way, `store.resources.<typeName>[id].value.*`: the store already holds it, so reading it opens nothing more, however long the list. `resourceIds` carries no order. Sort on `store.resources.<typeName>[id].meta.validFrom` for the order of each resource's latest write, in which an edited resource moves; a list whose order a person sets by hand, by dragging, is a container resource's array of ids (see [Coding your UI § Lists](./coding-your-ui.md)).
 
-`deniedNodes` names the query's node when the subscriber can't read it; surface a "request access" affordance (climb the org tree to the nearest person holding `admin` — see [`OrgTreeState`](#orgtreestate)). **Everyone who reads the node gets the same list, and anyone else gets none.** A grant at a node reaches everything beneath it, so the one check at the query's node decides every result. A page whose viewers read different parts of a list queries at the node each viewer reads. A grant removed at or above the node empties the list at once. A grant given reaches it when the page's client sees it in the org tree, which every `createNebulaClient` client watches, and subscribes again. A node added, moved or removed beneath the query's node reaches the list when the page loads again. `[Symbol.dispose]()` is per-handle (refcounted); the server-side `unsubscribeQuery` fires when the last handle releases.
+`deniedNodes` names the query's node when the subscriber can't read it; surface a "request access" affordance (climb the org tree to the nearest person holding `admin` — see [The tree's nodes](#orgnode)). **Everyone who reads the node gets the same list, and anyone else gets none.** A grant at a node reaches everything beneath it, so the one check at the query's node decides every result. A page whose viewers read different parts of a list queries at the node each viewer reads. A grant removed at or above the node empties the list at once. A grant given reaches it when the page's client sees it in the org tree, which every `createNebulaClient` client watches, and subscribes again. A node added, moved or removed beneath the query's node reaches the list when the page loads again. `[Symbol.dispose]()` is per-handle (refcounted); the server-side `unsubscribeQuery` fires when the last handle releases.
 
 **A page that was away catches up.** A tab whose connection dropped, or that missed a change, names the moment its lists hold when it comes back, and receives what was written since, in parts of about 2 MB, applied as one step so two lists never disagree. A list whose moment the host cannot answer from, as after the app's data was reset, reads again from the start.
 
@@ -570,7 +571,7 @@ Distinct from [`client.dispose()`](#clientdispose), which tears down the client/
 
 Mutations to the app's **org/permission tree** (the DAG that resources attach to for tenancy and access control). The conceptual model — cascading permissions, the two sharing approaches — is in [Resources § Access control](./access-control.md); the usage patterns and worked examples are in [Coding your UI § Mutating the org/permission tree](./coding-your-ui.md#mutating-the-orgpermission-tree).
 
-**Reads do not go through this namespace.** The full tree is delivered on a dedicated channel to `store.lmz.orgTree.value` (an [`OrgTreeState`](#orgtreestate)) — under the framework-reserved `store.lmz.*` prefix, not `store.resources.*` (the tree isn't a resource). Bind to it reactively rather than polling a query method. `client.orgTree.*` is mutations only.
+**A page reads the tree from its store.** Every node is a resource at [`store.resources._OrgNode`](#orgnode), held from the moment the page connects and kept current. Bind to it reactively rather than asking for it. `client.orgTree.getState()` answers that same object once the tree is ready, for code written to run where there is no store; everything else in this namespace changes the tree.
 
 **Unlike [`transaction()`](#resourcestransaction), these reject the returned Promise on failure.** Each method is a request/response mesh call, Promise-correlated client-side: a permission failure, cycle violation, slug collision, or unknown node rejects the returned Promise. There is no `TransactionOutcome` wrapper — `try`/`catch` (or `.catch`) at the call site. (Tree mutations are infrequent and individually meaningful, so a plain reject is the right ergonomics here; the always-resolve `TransactionOutcome` is for the high-frequency resource-write path.)
 
@@ -629,7 +630,7 @@ relabelNode(nodeId: string, newLabel: string): Promise<void>;
 
 The `write` permission is checked on the node being changed — for `createNode`/`removeEdge` that's the parent; for the node-targeting methods it's the node itself. Both edge-*adding* operations also require **`admin` on the child** because they widen who has cascaded access to it: `addEdge` checks `write` on the new parent **plus `admin` on the child**, and `reparentNode` checks `write` on **both** parents **plus `admin` on the child** (see the comments above).
 
-**`createNode` is safe to repeat** — the caller supplies the node's id, so a repeat with the same id answers `'existing'` rather than creating a duplicate, and code can call it every time it starts. Because the client already holds the id it minted, it can always address the node it may have created, even if the response was lost. A node an admin has since renamed, moved or deleted answers `'differs'` and is left as it stands: the id names the node's role in your code, and its slug and label are what people see and may change. A slug another node under the same parent already holds rejects with an error named `SlugTakenError`, on a create, a rename or a move. One boundary remains: the client call is still an awaited request whose pending Promise is bound to the WebSocket, so an **in-session** WS drop leaves it hanging until timeout — that delivery strand is handled separately by the mesh continuation layer; interim recovery is reload → `store.lmz.orgTree` re-sync.
+**`createNode` is safe to repeat** — the caller supplies the node's id, so a repeat with the same id answers `'existing'` rather than creating a duplicate, and code can call it every time it starts. Because the client already holds the id it minted, it can always address the node it may have created, even if the response was lost. A node an admin has since renamed, moved or deleted answers `'differs'` and is left as it stands: the id names the node's role in your code, and its slug and label are what people see and may change. A slug another node under the same parent already holds rejects with an error named `SlugTakenError`, on a create, a rename or a move. A call whose answer never arrives rejects when its wait times out, and the page calls again with the same id.
 
 ### Permission management (require `admin`)
 
@@ -644,23 +645,41 @@ revokePermission(nodeId: string, sub: string): Promise<void>;
 
 `setPermission` only manages grants attached directly to `nodeId`; a user can still hold an effective permission via a grant on an ancestor. To narrow effective access, attach the resource deeper rather than revoking ancestor grants.
 
-### `OrgTreeState` {#orgtreestate}
+### The tree's nodes: `_OrgNode` {#orgnode}
 
-**Tag**: `new-in-v3` — both the type export and the tree delivery. The tree is **not a resource**: it's delivered on a dedicated channel — a tree change makes the host's resource plane send `orgTree.getState()` to every tree subscriber it holds — to `store.lmz.orgTree`, and mutated via [`client.orgTree.*`](#clientorgtree) — never `transaction()`. It's visible by design to anyone with passage into the host (every client `createNebulaClient` builds subscribes on connect; see M7). Authoritative spec: the "Org/permission tree delivery (design B)" item in [tasks/archive/nebula-frontend.md § Phase 5.3.7-v3](https://github.com/lumenize/lumenize/blob/main/tasks/archive/nebula-frontend.md); the superseded design-space record is § DAG-tree-as-special-resource.
-
-The shape of the tree at `store.lmz.orgTree.value`. Exported from `@lumenize/resources/frontend`.
+**Tag**: `new-in-v3`. Each node of the tree is a resource of the platform type `_OrgNode`, and a page holds them all at `store.resources._OrgNode`, keyed by node id. Every client `createNebulaClient` builds holds the tree as one live query from the moment it connects, so a change arrives as a patch to the one node it wrote. The tree is visible by design to anyone with passage into the host, whatever they hold in it (see [Access control](./access-control.md)).
 
 ```typescript @skip-check
-interface OrgTreeState {
-  nodes: Map<string, { slug: string; label: string; deleted: boolean }>;
-  edges: Set<`${string}:${string}`>;   // "parentId:childId" edge keys (UUIDs)
-  permissions: Map<string, Map<string, 'admin' | 'write' | 'read'>>;
+// store.resources._OrgNode[nodeId].value
+interface _OrgNode {
+  slug: string;
+  label: string;
+  parents: string[];                                // the ids of this node's parents
+  grants: Record<string, 'admin' | 'write' | 'read'>;   // sub → tier, the direct grants here
 }
 ```
 
-`edges` is the canonical, wire-shippable adjacency form. For O(1) parent/child lookups during a tree walk, build an `OrgTreeView` with `buildOrgTreeView(state)` (also exported from `@lumenize/resources/frontend`) — it derives `childrenByParent` and `parentsByChild` indexes from `edges`. See [Coding your UI § Worked example: rendering the built-in tree](./coding-your-ui.md#worked-example-rendering-the-built-in-tree).
+- **Read-only.** A write to `store.resources._OrgNode`, or to any type whose name starts with `_`, throws in the page before anything is sent. Change the tree with [`client.orgTree.*`](#clientorgtree), never with `transaction()`, which refuses those types too.
+- **A deleted node is not there.** `deleteNode` takes the node out, and `undeleteNode` brings it back. An edge to a deleted parent stays in the child's `parents`, and a view leaves it out.
+- **Every node is held, wherever it sits,** one with no path to the root included.
+- **Walk the tree through a view.** An entry is not always a live node: a read of an id the tree does not hold leaves an entry with no `value`, and a deleted node a page has read by id is its tombstone, with `meta.deleted`. `buildOrgTreeView` leaves both out, so `view.nodes` holds the live nodes alone.
+- **A query can filter it** like any type: `client.resources.subscribeQuery({ typeName: '_OrgNode', nodeId: ROOT_NODE_ID, filter: { 'value.slug': 'lists' } })`.
+
+For O(1) parent/child lookups during a tree walk, build an `OrgTreeView` with `buildOrgTreeView(store.resources._OrgNode)` (exported from `@lumenize/resources/frontend`) — it derives `childrenByParent` and `parentsByChild` from each node's `parents`, and holds the nodes as `view.nodes`. See [Coding your UI § Worked example: rendering the built-in tree](./coding-your-ui.md#worked-example-rendering-the-built-in-tree).
 
 `ROOT_NODE_ID` (a reserved sentinel UUID, the root node every Star is provisioned with) is also exported from `@lumenize/resources/frontend` — the bootstrap and admin-gating examples in Coding your UI import it.
+
+### `tierAt` {#tierat}
+
+**Tag**: `new-in-v3`
+
+```typescript @skip-check
+tierAt(view: OrgTreeView, claims: typeof client.claims, nodeId: string): 'admin' | 'write' | 'read' | null;
+```
+
+The tier a person holds at a node, worked out in the page with no call. It answers `'admin'` at every node for an admin of the page's scope, who holds no grant and acts through their token, and otherwise the person's best grant at the node or above it. `null` means they hold nothing there, or the tree is not yet held.
+
+Build a node's menu from it: `write` renames, relabels, adds a child or deletes, and `admin` also grants, invites and moves the node. It decides what a page offers and never what a call may do: the host checks every call, so after a demotion a menu can offer an action until the token's next refresh, and the call is refused. `resolvePermission` and `getEffectivePermission`, exported beside it, read grants alone, for a view of who was granted what.
 
 ## `client.resources.invite` {#resourcesinvite}
 
@@ -811,10 +830,10 @@ onBeforeUnmount(() => here[Symbol.dispose]());
 
 **Tag**: `implemented-in-spike`
 
-Two top-level prefixes on the store are framework-reserved — but "reserved" doesn't mean read-only. `store.resources.<rt>.<rid>.value.*` is the **primary write surface**: `v-model` and assignments there flow through the synced-state middleware → optimistic apply + transaction (see the `set`-trap note below). What's restricted is narrower: `meta.*` is server-owned (writes pass through but are warned in debug builds), and `store.lmz.*` is framework-written only (user writes dropped) — this prefix holds `store.lmz.connection.*` (connection state) and `store.lmz.orgTree` (the org/permission tree, delivered on its own channel and mutated via [`client.orgTree.*`](#clientorgtree), never by writing the store). For when to read off `store` vs when to call methods on `client`, see [Coding your UI § `store` vs `client`](./coding-your-ui.md#store-vs-client--what-goes-where).
+Two top-level prefixes on the store are framework-reserved — but "reserved" doesn't mean read-only. `store.resources.<rt>.<rid>.value.*` is the **primary write surface**: `v-model` and assignments there flow through the synced-state middleware → optimistic apply + transaction (see the `set`-trap note below). What's restricted is narrower: `meta.*` is server-owned (writes pass through but are warned in debug builds), a type whose name starts with `_` is the platform's and read-only, so a write under `store.resources._OrgNode` throws (the org tree is changed via [`client.orgTree.*`](#clientorgtree)), and `store.lmz.*` is framework-written only (user writes dropped) — this prefix holds `store.lmz.connection.*` (connection state) and `store.lmz.profiles`. For when to read off `store` vs when to call methods on `client`, see [Coding your UI § `store` vs `client`](./coding-your-ui.md#store-vs-client--what-goes-where).
 
 - **`store.resources.*`** — Synced resource snapshots, written by the framework on every server push. `store.resources.{type}.{id}.value` holds the resource value; `store.resources.{type}.{id}.meta` holds the version (`validFrom`), change metadata, etc.
-- **`store.lmz.*`** — Other framework-owned state, each on its own dedicated channel: `store.lmz.connection.*` (connection state — see [below](#lmzconnection)), `store.lmz.orgTree` (the org/permission tree — see [OrgTreeState](#orgtreestate)), `store.lmz.profiles[profileId]` (public profiles — see [store.lmz.profiles](#lmzprofiles)). Future framework-meta paths land under this prefix too.
+- **`store.lmz.*`** — Other framework-owned state, each on its own dedicated channel: `store.lmz.connection.*` (connection state — see [below](#lmzconnection)), `store.lmz.profiles[profileId]` (public profiles — see [store.lmz.profiles](#lmzprofiles)). Future framework-meta paths land under this prefix too.
 
 Every other top-level segment is yours. Common conventions:
 

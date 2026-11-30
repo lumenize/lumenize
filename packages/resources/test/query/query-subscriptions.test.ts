@@ -11,7 +11,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { env, runInDurableObject } from 'cloudflare:test';
 import { Browser } from '@lumenize/testing';
 import { setDebugSink, clearDebugSink } from '@lumenize/debug';
-import { NebulaClient, ROOT_NODE_ID } from '@lumenize/resources/client';
+import { NebulaClient, ROOT_NODE_ID, ORG_TREE_QUERY } from '@lumenize/resources/client';
 import { canonicalQueryHash, MAX_LIVE_QUERIES_PER_TYPE } from '@lumenize/resources';
 import type { QueryDescriptor } from '@lumenize/resources';
 import { stringify } from '@lumenize/structured-clone';
@@ -354,7 +354,11 @@ describe('a query reads under the node it names', { timeout: 120000 }, () => {
     expect(denied.map((h) => h.deniedNodes)).toEqual([[b], [b], [b]]);
     using reads = page.resources.subscribeQuery({ typeName: 'Deal', nodeId: a, filter: { 'value.stage': 'open' } });
     await reads.ready;
-    expect(await liveQueryHashes(universe)).toEqual([canonicalQueryHash({ typeName: 'Deal', nodeId: a, filter: { 'value.stage': 'open' } })]);
+    // A denied list has its tab hold the tree, so it can ask again when the tree says it may:
+    // that is the one other row, a query of the tree's nodes, which fills no cap of `Deal`.
+    expect(sorted(await liveQueryHashes(universe))).toEqual(sorted([
+      canonicalQueryHash({ typeName: 'Deal', nodeId: a, filter: { 'value.stage': 'open' } }), canonicalQueryHash(ORG_TREE_QUERY),
+    ]));
     for (const h of denied) h[Symbol.dispose]();
   });
 

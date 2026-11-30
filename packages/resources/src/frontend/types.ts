@@ -47,9 +47,11 @@ export interface StoreClient {
   readonly connectionState: ConnectionState;
   /** Register the factory's connection-state listener (mirrors to lmz.connection.*). */
   onConnectionStateChange(handler: (state: ConnectionState) => void): void;
-  /** Register the factory's org-tree listener (mirrors to lmz.orgTree.value).
-   *  Registering it also opts the client into auto-subscribing the tree on connect. */
-  onOrgTreeUpdate(handler: (state: unknown) => void): void;
+  /** The tree: `open()` holds the tree's query, whose nodes reach the store as `_OrgNode`
+   *  resources, and answers its `ready`, or `undefined` for a client with no ontology version. */
+  readonly orgTree: { open(): Promise<void> | undefined };
+  /** Hand the client the store's `_OrgNode` entries, which its `orgTree.getState()` answers. */
+  setTreeSource(source: (() => unknown) | null): void;
   /** Register the factory's listener for when a live query comes to hold a resource and when the
    *  last one lets it go: the store subscribes to a resource only while no query holds it. */
   onQueryHoldChange(handler: (typeName: string, resourceId: string, held: boolean) => void): void;

@@ -125,7 +125,7 @@ export async function run(stack: DevStack): Promise<void> {
     // ── LIMB 1: a tab with passage into the Galaxy reaches a tab there, which refuses it ─────────
     limb(`limb 1 — a tab on ${starA} reached a tab on ${galaxy}'s host and was refused there`,
       await refusal(tabA.client.lmz.callAsync('GALAXY', tabGName,
-        (tabA.client.ctn() as any).handleOrgTreeUpdate({ value: {} }))),
+        (tabA.client.ctn() as any).handlePush({ moment: '', pushes: {}, resources: {} }))),
       'a tab with passage into the receiving host did not meet the receiving Client\'s refusal.');
 
 
@@ -154,7 +154,7 @@ export async function run(stack: DevStack): Promise<void> {
       garble.armed = true;
       const garbled = await refusal(garbler.lmz.callAsync(
         'STAR', tabAName,
-        (garbler.ctn() as any).handleOrgTreeUpdate({ value: {} })));
+        (garbler.ctn() as any).handlePush({ moment: '', pushes: {}, resources: {} })));
       garble.armed = false;
       assert.ok(garble.rewritten > 0, 'the garbling socket sent no CALL frame, so limb 2 tested nothing');
       limb('limb 2 — an undecodable chain from a tab is refused by the caller check, before decoding',

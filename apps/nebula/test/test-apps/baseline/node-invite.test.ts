@@ -22,7 +22,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { Browser } from '@lumenize/testing';
 import { ROOT_NODE_ID } from '@lumenize/resources';
 import type { Star } from '@lumenize/nebula';
-import type { NodeInviteAck, NebulaClient, OrgTreeState } from '@lumenize/resources';
+import type { NodeInviteAck, NebulaClient, OrgNodes } from '@lumenize/resources';
 import { setDebugSink, clearDebugSink } from '@lumenize/debug';
 import { adminClientAt, createPlatformAdminClient, createInvitedClient, createSubject, uniqueStar } from '../../test-helpers';
 import { NebulaClientTest } from './index';
@@ -343,7 +343,7 @@ describe('Star.resources.invite — one invite names every grant it gives', () =
   beforeEach(() => { warned.length = 0; setDebugSink((entry) => { warned.push(entry as never); }); });
   afterEach(() => clearDebugSink());
 
-  const treeOf = (client: NebulaClient): Promise<OrgTreeState> =>
+  const treeOf = (client: NebulaClient): Promise<OrgNodes> =>
     client.lmz.callAsync('STAR', client.claims.aud, client.ctn<Star>().resources.orgTree.getState());
   /** A node under the root, created by `admin`. */
   async function node(admin: NebulaClient, slug: string, parent: string = ROOT_NODE_ID): Promise<string> {
@@ -354,12 +354,12 @@ describe('Star.resources.invite — one invite names every grant it gives', () =
   /** Every grant `sub` holds in the tree, as `nodeId → tier`. */
   async function grantsOf(admin: NebulaClient, sub: string): Promise<Record<string, string>> {
     const tree = await treeOf(admin);
-    return Object.fromEntries([...tree.permissions].flatMap(([nodeId, held]) => held.has(sub) ? [[nodeId, held.get(sub)!]] : []));
+    return Object.fromEntries(Object.entries(tree).flatMap(([nodeId, { value }]) => Object.hasOwn(value.grants, sub) ? [[nodeId, value.grants[sub]!]] : []));
   }
   /** The `sub` the invite minted for `address`, read from the one grantee at `nodeId` the tree gained. */
   async function mintedAt(admin: NebulaClient, nodeId: string, known: string[] = []): Promise<string> {
     return vi.waitFor(async () => {
-      const subs = [...((await treeOf(admin)).permissions.get(nodeId)?.keys() ?? [])].filter((sub) => !known.includes(sub));
+      const subs = Object.keys((await treeOf(admin))[nodeId]?.value.grants ?? {}).filter((sub) => !known.includes(sub));
       expect(subs).toHaveLength(1);
       return subs[0]!;
     });

@@ -1,17 +1,14 @@
 /**
- * OrgTree dedicated channel (Phase 5.3.7-v3 / P8 server side).
+ * The tree reaches a tab as the query of its nodes, on a real Star.
  *
- * The org/permission tree is NOT a resource — it's a per-Star singleton on its
- * own channel: `subscribeTree` registers a `tree` row (keyed by clientAddress
- * alone), and every tree mutation broadcasts the synthesized `getState()` to ALL
- * subscribers INCLUDING the originator (no optimistic local write, so the echo is
- * the only update path). Delivery is `handleOrgTreeUpdate` — wholly separate from
- * the resource `handleResourceUpdate` path.
+ * A tab holds the tree as one live query of `_OrgNode`, a `query` row like any list's. A node's
+ * write goes to every tab holding it, the writer's included, since `client.orgTree.*` writes
+ * nothing locally and the push is the only way the writer's own tree changes. The plane's own
+ * cases are in `packages/resources/test/tree-change.test.ts`.
  */
 import { describe, it, expect, vi } from 'vitest';
 import { Browser } from '@lumenize/testing';
 import { ROOT_NODE_ID } from '@lumenize/resources';
-import type { TransactionResult } from '@lumenize/resources';
 import { adminClientAt } from '../../test-helpers';
 import { NebulaClientTest } from './index';
 
@@ -40,115 +37,25 @@ async function twoAdminClients(star: string) {
   return { a, b, galaxyName };
 }
 
-async function createResource(client: NebulaClientTest, star: string, resourceId: string, title = 'Test'): Promise<string> {
-  client.callStarTransaction(star, ONTOLOGY_VERSION, {
-    [resourceId]: { op: 'create', typeName: 'TestResource', nodeId: ROOT_NODE_ID, value: { title } },
-  });
-  const result = await waitForSuccess(client) as TransactionResult;
-  if (!result.ok) throw new Error('Expected create ok');
-  return result.validFrom;
-}
-
-type TreeState = { nodes: Map<string, { slug: string; label: string }>; edges: Set<string>; permissions: Map<string, unknown> };
-
-describe('orgTree dedicated channel (P8 server)', () => {
-  it('subscribeTree registers a tree row and pushes the initial snapshot', async () => {
-    const star = uniqueStar();
-    const { a } = await twoAdminClients(star);
-
-    a.client.callStarSubscribeTree(star);
-    await vi.waitFor(() => expect(a.client.orgTreeUpdateCount).toBeGreaterThan(0));
-    // Wire fidelity: nodes Map + edges Set survive the structured-clone hop.
-    const tree = a.client.lastOrgTree as TreeState;
-    expect(tree.nodes).toBeInstanceOf(Map);
-    expect(tree.edges).toBeInstanceOf(Set);
-    expect(tree.nodes.has(ROOT_NODE_ID)).toBe(true);
-
-    a.client.callStarInspectTreeSubscribers(star);
-    expect(await waitForSuccess(a.client)).toHaveLength(1);
-
-    a.client[Symbol.dispose]();
-  });
-
-  it('a tree mutation broadcasts to all subscribers INCLUDING the originator', async () => {
+describe('the tree is held as the query of its nodes', () => {
+  // MUTATION: leave the writer's tab out of a node's push, as a resource write leaves its writer's
+  // out, and the tab that made the node never holds it.
+  it('a tab holding the tree has a query row and the root, and a node made by one tab reaches both, the writer\'s included', async () => {
     const star = uniqueStar();
     const { a, b } = await twoAdminClients(star);
-
-    a.client.callStarSubscribeTree(star);
-    await vi.waitFor(() => expect(a.client.orgTreeUpdateCount).toBeGreaterThan(0));
-    b.client.callStarSubscribeTree(star);
-    await vi.waitFor(() => expect(b.client.orgTreeUpdateCount).toBeGreaterThan(0));
-    const bBaseline = b.client.orgTreeUpdateCount;
-
-    // A mutates the tree. A is the ORIGINATOR and still receives the echo
-    // (unlike resource fanout, which excludes the originator).
-    a.client.callStarCreateNode(star, ROOT_NODE_ID, 'team', 'Team'); // resets a's captures
-    await waitForSuccess(a.client); // createNode result
-
-    await vi.waitFor(() => {
-      expect(a.client.orgTreeUpdateCount).toBeGreaterThan(0); // originator got the echo
-      const tA = a.client.lastOrgTree as TreeState;
-      expect([...tA.nodes.values()].some((n) => n.slug === 'team')).toBe(true);
-    });
-    await vi.waitFor(() => {
-      expect(b.client.orgTreeUpdateCount).toBeGreaterThan(bBaseline); // 2nd subscriber got it too
-      const tB = b.client.lastOrgTree as TreeState;
-      expect([...tB.nodes.values()].some((n) => n.slug === 'team')).toBe(true);
-    });
-
-    a.client[Symbol.dispose]();
-    b.client[Symbol.dispose]();
-  });
-
-  it('the tree subscription survives an ontology install (resource rows cleared, tree rows not)', async () => {
-    const star = uniqueStar();
-    const { a, galaxyName } = await twoAdminClients(star);
-
-    // Install v1 (a real op) so the v2 install below is a genuine version change.
-    await createResource(a.client, star, crypto.randomUUID(), 'v1-seed');
-    a.client.callStarSubscribeTree(star);
-    await vi.waitFor(() => expect(a.client.orgTreeUpdateCount).toBeGreaterThan(0));
-
-    // Install v2: the plane's install drains the resource rows; it must NOT touch the tree rows.
-    a.client.callStarInstallOntology(star, { version: 'v2', types: TEST_TYPES });
-    await waitForSuccess(a.client);
-    a.client.callStarTransaction(star, 'v2', {
-      [crypto.randomUUID()]: { op: 'create', typeName: 'TestResource', nodeId: ROOT_NODE_ID, value: { title: 'v2' } },
-    });
-    await waitForResult(a.client);
-
+    await a.client.holdTree();
+    await b.client.holdTree();
+    expect(Object.keys(a.client.tree!)).toEqual([ROOT_NODE_ID]);
     a.client.callStarInspectTreeSubscribers(star);
-    expect(await waitForSuccess(a.client)).toHaveLength(1); // survived the install
+    expect(await waitForSuccess(a.client)).toHaveLength(2);
 
-    a.client[Symbol.dispose]();
-  });
-
-  it('no cross-channel leak: resource fanout and tree broadcast are fully isolated (+ positive control)', async () => {
-    const star = uniqueStar();
-    const { a, b } = await twoAdminClients(star);
-
-    // A real resource whose resourceId collides with the tree's conceptual name.
-    const rid = 'orgTree';
-    const version = await createResource(a.client, star, rid, 'a real resource');
-
-    // A subscribes BOTH the resource and the tree.
-    a.client.callStarSubscribe(star, ONTOLOGY_VERSION, 'TestResource', rid);
-    await vi.waitFor(() => expect(a.client.resourceUpdateCount).toBeGreaterThan(0));
-    a.client.callStarSubscribeTree(star); // resets A's captures → resourceUpdateCount=0, orgTreeUpdateCount→1
-    await vi.waitFor(() => expect(a.client.orgTreeUpdateCount).toBe(1));
-    expect(a.client.resourceUpdateCount).toBe(0); // reset by the subscribeTree initiator
-
-    // B mutates the RESOURCE (B originator → A gets the resource fanout).
-    b.client.callStarTransaction(star, ONTOLOGY_VERSION, {
-      [rid]: { op: 'put', ifValidFromMatches: version, value: { title: 'mutated' } },
-    });
-    await vi.waitFor(() => expect(a.client.resourceUpdateCount).toBe(1)); // POSITIVE: resource delivered
-    expect(a.client.orgTreeUpdateCount).toBe(1); // NO LEAK: tree channel untouched by the resource mutation
-
-    // B mutates the TREE (broadcast → A, the only tree subscriber).
-    b.client.callStarCreateNode(star, ROOT_NODE_ID, 'leak-check', 'Leak Check');
-    await vi.waitFor(() => expect(a.client.orgTreeUpdateCount).toBe(2)); // POSITIVE: tree delivered
-    expect(a.client.resourceUpdateCount).toBe(1); // NO LEAK: resource channel untouched by the tree mutation
+    const [seenA, seenB] = [a.client.treeUpdateCount, b.client.treeUpdateCount];
+    const nodeId = crypto.randomUUID();
+    await a.client.orgTree.createNode(nodeId, ROOT_NODE_ID, 'team', 'Team');
+    await vi.waitFor(() => expect(a.client.tree![nodeId]?.value.slug).toBe('team'));
+    await vi.waitFor(() => expect(b.client.tree![nodeId]?.value.slug).toBe('team'));
+    expect([a.client.treeUpdateCount, b.client.treeUpdateCount]).toEqual([seenA + 1, seenB + 1]);
+    expect(a.client.tree![nodeId]!.value.parents).toEqual([ROOT_NODE_ID]);
 
     a.client[Symbol.dispose]();
     b.client[Symbol.dispose]();
@@ -189,27 +96,6 @@ describe('orgTree dedicated channel (P8 server)', () => {
     const reason = await a.client.callAsyncStarDelay(star, 300, 30).catch((e) => e);
     expect(reason).toBeInstanceOf(DOMException);
     expect(reason.name).toBe('TimeoutError');
-
-    a.client[Symbol.dispose]();
-  });
-
-  it('a client.orgTree mutation broadcasts the updated tree back to a subscriber (originator)', async () => {
-    const star = uniqueStar();
-    const { a } = await twoAdminClients(star);
-
-    a.client.callStarSubscribeTree(star); // resets captures → initial snapshot lands
-    await vi.waitFor(() => expect(a.client.orgTreeUpdateCount).toBeGreaterThan(0));
-    const before = a.client.orgTreeUpdateCount; // orgTree.* is a public 4-arg call (NOT a resetting initiator)
-
-    const nodeId = crypto.randomUUID();
-
-    await a.client.orgTree.createNode(nodeId, ROOT_NODE_ID, 'team2', 'Team2');
-    await vi.waitFor(() => {
-      expect(a.client.orgTreeUpdateCount).toBeGreaterThan(before);
-      const tree = a.client.lastOrgTree as TreeState;
-      expect(tree.nodes.has(nodeId)).toBe(true);
-      expect([...tree.nodes.values()].some((n) => n.slug === 'team2')).toBe(true);
-    });
 
     a.client[Symbol.dispose]();
   });
