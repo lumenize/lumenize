@@ -24,8 +24,10 @@
  *
  * It also asserts where the turn's stream chunks go: the poster's tab is hosted by the Galaxy
  * running the turn, so each chunk reaches it in place, as the Galaxy's `delivered in place` line
- * says, and never by a Workers RPC to the Galaxy itself. Mutation: route a push to a Client this
- * node hosts through a stub; the line is missing though the chunks still arrive.
+ * says, and never by a Workers RPC to the Galaxy itself. A tab cannot tell the two apart, since the
+ * frame it receives is the same, so the log line is the only witness; the limb asks for one such
+ * line, not one per chunk, because a deployed target's log channels drop lines. Mutation: route a
+ * push to a Client this node hosts through a stub; no line is logged though the chunks still arrive.
  *
  * Requires the `env.AI`-free REST lane: `WORKERS_AI_TOKEN` + `CLOUDFLARE_ACCOUNT_ID` in
  * `.dev.vars` (`runModel` prefers REST whenever the token is present). `CF_AI_GATEWAY` is
@@ -115,15 +117,19 @@ export async function run(stack: DevStack): Promise<void> {
     assert.ok(chunks > 0, 'no stream chunk of the turn reached the poster\'s tab');
     const address = `${SCOPE}/${driver.client.lmz.instanceName}`;
     {
-      // The stdio reaches this process late and in bursts, so the count waits for it to catch up.
+      // One line is the assertion, and the count is only reported. A deployed target's log channels
+      // drop lines, so a line for every chunk cannot be asked there, while one branch decides how
+      // every chunk to this address travels: sent through a stub, none of them logs the line.
       const inPlaceCount = () => debugLines(stack.logs()).filter((e) => e.message === 'delivered in place'
         && e.data.bindingName === 'GALAXY' && e.data.instanceName === address
         && e.data.method === 'handleStreamChunk').length;
-      const caughtUp = Date.now() + 15_000;
-      while (inPlaceCount() < chunks && Date.now() < caughtUp) await new Promise((r) => setTimeout(r, 200));
+      // The lines reach this process late and in bursts, so the read waits for the first.
+      const waitedOut = Date.now() + 60_000;
+      while (inPlaceCount() === 0 && Date.now() < waitedOut) await new Promise((r) => setTimeout(r, 200));
       const inPlace = inPlaceCount();
-      assert.ok(inPlace >= chunks,
-        `${chunks} chunk(s) reached the tab, but the Galaxy logged ${inPlace} in-place delivery(ies) to ${address}`);
+      assert.ok(inPlace > 0,
+        `${chunks} chunk(s) reached the tab, but the Galaxy logged no in-place delivery to ${address}`);
+      console.error(`[studio-codegen-rest] ${chunks} chunk(s) reached the tab; ${inPlace} in-place delivery line(s) read`);
     }
 
     console.error(`[studio-codegen-rest] turn completed in ${elapsed}s`);

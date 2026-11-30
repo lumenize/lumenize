@@ -1146,6 +1146,16 @@ Larry first said to delete the Galaxies that raise the new Workers Issues, and t
 - **`tasks/backlog.md` § *Other Nebula backlog* has the row** for a page request that builds tables for an app nobody registered. It is outside this task.
 - **Nothing was deleted, and nothing can be from outside:** a scope's deletion goes through its Registry row.
 
+### After the hand-off: `studio-codegen-rest` asks for one in-place line (2026-11-30)
+
+Larry chose to give the limb a form that survives dropped log lines, counting from the tab's side. That form does not exist, and the recommendation that offered it was not checked first.
+
+- **A tab cannot tell how a chunk reached it.** `dispatchEnvelope` hands the same envelope to the Galaxy's own door or to a stub of it, and the tab receives the same frame either way. The Galaxy's `delivered in place` line is the only witness.
+- **The limb now asks for at least one such line** for `handleStreamChunk` at the tab's address, waits up to a minute for it, and prints the count beside the chunk count. One branch decides how every chunk to an address travels, so one line shows which way it went.
+- **Mutation:** sending `handleStreamChunk` through a stub fails the limb, with 651 chunks at the tab and no line. As is, a local run read 424 lines for 424 chunks.
+- **Not yet run deployed in this form.** `tasks/backlog.md`'s row on the two log-counting limbs says so, and `delete-from-its-own-page`'s limb is unchanged.
+- **`tree-change-moves-lists` limb 2 reads log lines too** and failed one deployed run of three. It is not changed here.
+
 ## Non-goals
 
 - **A person reading the tree's past,** who granted what and when, and undoing a change by writing an earlier snapshot back (§ *Beyond this task*).
