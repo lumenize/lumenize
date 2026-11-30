@@ -166,8 +166,7 @@ class Compilation {
     if (!FIELD_OPERATORS.includes(operator)) {
       throw new QueryError(`${operator} on ${named} is not an operator this engine knows. It knows ${FIELD_OPERATORS.join(', ')}`, field.path);
     }
-    // A path into the recorded claims has no declared type, so it compares as its operand's kind.
-    const kind = field.untyped ? this.kindOfOperand(field, operator, operand) : field.info.kind;
+    const kind = field.info.kind;
     if (kind === 'object' || kind === 'unsupported') {
       throw new QueryError(
         `${named} holds an object, so it takes only $exists or null. Compare one of its fields by a dotted path, "${field.path}.name"`,
@@ -217,17 +216,6 @@ class Compilation {
       return `(${field.sql} >= ${this.push(operand)} AND ${field.sql} < ${this.push(upper)} AND ${field.holdsValueSql})`;
     }
     return `(substr(${field.sql}, 1, ${this.push(length)}) = ${this.push(operand)} AND ${field.holdsValueSql})`;
-  }
-
-  /** The kind an untyped path compares as: its operand's, or a list's first value's. */
-  kindOfOperand(field: ResolvedField, operator: string, operand: unknown): ScalarKind {
-    const sample = Array.isArray(operand) ? operand[0] : operand;
-    if (typeof sample === 'string') return 'string';
-    if (typeof sample === 'number') return 'number';
-    if (typeof sample === 'boolean') return 'boolean';
-    if (Array.isArray(operand) && operand.length === 0) return 'string';
-    throw new QueryError(
-      `${operator} on ${this.named(field)} takes a string, a number or true or false, and got ${show(operand)}`, field.path);
   }
 
   /** Check `value` against the field's kind, bind it, and answer its placeholder. */

@@ -13,6 +13,7 @@
  * each shape against the serializer, so a change to how a value is stored reds here first.
  */
 import type { FieldInfo, FieldsMap } from '@lumenize/ts-runtime-parser-validator/compile';
+import type { RecordedClaims } from '@lumenize/mesh/auth';
 import { END_OF_TIME } from '../snapshots';
 import { QueryError } from './errors';
 
@@ -28,11 +29,6 @@ export interface ResolvedField {
   info: FieldInfo;
   /** A value field's path as an index names it, `address.city`. Absent for a `meta.` path. */
   valuePath?: string;
-  /**
-   * True for a path under `meta.recordedClaims`, which no type declares: the kind it compares as
-   * is the kind of the value it is compared with.
-   */
-  untyped?: true;
   /** The SQL that reads the field's value: `json_extract(value, '$.address.city')`. */
   sql: string;
   /** SQL that is true only when the field holds a value of its declared type. */
@@ -64,6 +60,37 @@ export function fieldsOfType(fields: FieldsMap, typeName: string): Record<string
 /** The `meta.` columns a filter may name, each a column of `Snapshots` read as a string. */
 const META_COLUMNS: Record<string, ScalarKind> = { validFrom: 'string', nodeId: 'id', ontologyVersion: 'string', typeName: 'string' };
 
+/** A claims type's fields as a filter resolves them, each kind and `?` taken from the type itself. */
+type ClaimFields<T> = { [K in keyof Required<T>]: { optional: undefined extends T[K] ? true : false } & (
+  NonNullable<T[K]> extends string ? { kind: 'string' }
+  : NonNullable<T[K]> extends boolean ? { kind: 'boolean' }
+  : { kind: 'object'; fields: ClaimFields<NonNullable<T[K]>> }
+) };
+
+type ActChain = NonNullable<RecordedClaims['act']>;
+
+/** One link of the `act` chain. Its own `act` is the same table, so a path reaches any depth. */
+const ACT_FIELDS = {
+  sub: { kind: 'string', optional: false },
+  profileId: { kind: 'string', optional: false },
+} as ClaimFields<ActChain>;
+ACT_FIELDS.act = { kind: 'object', optional: true, fields: ACT_FIELDS };
+
+/**
+ * The recorded claims' fields, which no ontology declares. Typed against {@link RecordedClaims},
+ * so a field added there, renamed, or given another kind fails to compile here.
+ */
+const CLAIM_FIELDS: ClaimFields<RecordedClaims> = {
+  sub: { kind: 'string', optional: false },
+  profileId: { kind: 'string', optional: false },
+  aud: { kind: 'string', optional: true },
+  access: { kind: 'object', optional: true, fields: {
+    authScope: { kind: 'string', optional: false },
+    scopeAdmin: { kind: 'boolean', optional: true },
+  } },
+  act: { kind: 'object', optional: true, fields: ACT_FIELDS },
+};
+
 /**
  * Resolve a filter's key: `value.<field>` to the type's field, and `meta.<field>` to a column of
  * the snapshot or a path into its recorded claims.
@@ -71,8 +98,9 @@ const META_COLUMNS: Record<string, ScalarKind> = { validFrom: 'string', nodeId: 
  * A filter names the paths a reader holds, so a page that reads `entry.value.stage` and
  * `entry.meta.validFrom` filters by `'value.stage'` and `'meta.validFrom'`. A query covers each
  * resource at its current snapshot, where `validTo` is the end of time and `deleted` is false, so
- * neither says anything and both are refused. A path under `recordedClaims` is passed through to
- * that JSON column once each segment is checked to be a plain name, since it becomes SQL text.
+ * neither says anything and both are refused. A path under `recordedClaims` resolves against the
+ * claims' own fields, as a value's path does against its type, so only a name they declare
+ * reaches SQL.
  */
 export function resolveFilterPath(fields: FieldsMap, typeName: string, path: string): ResolvedField {
   if (path.startsWith('value.')) {
@@ -98,23 +126,31 @@ export function resolveFilterPath(fields: FieldsMap, typeName: string, path: str
     };
   }
   if (name === 'recordedClaims' && rest.length > 0) {
-    const bad = rest.find((part) => !PLAIN_NAME.test(part));
-    if (bad !== undefined) {
-      throw new QueryError(
-        `"${path}" cannot be queried: ${bad === '' ? 'it has an empty segment' : `"${bad}" is not a plain name`}. ` +
-        'A path into the recorded claims is plain names joined by dots, "meta.recordedClaims.access.scopeAdmin"', path);
+    let level = CLAIM_FIELDS as Record<string, FieldInfo>;
+    let info: FieldInfo | undefined;
+    for (const [i, part] of rest.entries()) {
+      info = Object.hasOwn(level, part) ? level[part] : undefined;
+      const soFar = `meta.recordedClaims.${rest.slice(0, i + 1).join('.')}`;
+      if (!info) throw new QueryError(`${typeName}.${soFar} is no field of a snapshot's recorded claims`, path);
+      if (i < rest.length - 1) {
+        if (info.kind !== 'object') throw new QueryError(`${typeName}.${soFar} has no fields of its own to reach into`, path);
+        level = info.fields;
+      }
     }
+    // The column is plain JSON, written by `JSON.stringify`, so no value in it is wrapped.
     const jsonPath = `$.${rest.join('.')}`;
+    const kind = info!.kind as ScalarKind | 'object';
     return {
-      path, info: { kind: 'string', optional: true } as FieldInfo, untyped: true,
+      path, info: info!,
       sql: `json_extract(recordedClaims, '${jsonPath}')`,
-      // Any JSON value but `null` counts, an object among them: `act` is one.
-      holdsValueSql: `json_type(recordedClaims, '${jsonPath}') NOT IN ('null')`,
+      holdsValueSql: kind === 'object'
+        ? `json_type(recordedClaims, '${jsonPath}') = 'object'`
+        : `json_type(recordedClaims, '${jsonPath}') IN (${JSON_TYPES[kind]})`,
     };
   }
   throw new QueryError(
     `A snapshot's meta has no "${path}" a filter can name. It can name meta.validFrom, meta.nodeId, meta.ontologyVersion, ` +
-    'meta.typeName, and any path under meta.recordedClaims', path);
+    'meta.typeName, and the fields of meta.recordedClaims', path);
 }
 
 /**

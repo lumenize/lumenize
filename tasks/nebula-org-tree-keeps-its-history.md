@@ -1053,7 +1053,7 @@ For the human:
 - **No test type-checks a component that names `_OrgNode` on the build box's disk path.** The codegen gate test passes the platform's types in, so the box's own read of that file is exercised only by a real build.
 - **`edit_file`'s own refusal of the platform's file has no test.** Both write tools go through `writeSource`, which the test drives.
 - **The tree's snapshots are validated in tests against a copy of `_OrgNode`'s declaration** in `packages/resources/test/test-worker.ts`. Nothing compares it with `apps/nebula/src/platform-types.ts`.
-- **A filter on `meta.recordedClaims` compares by the operand's kind,** so `{ 'meta.recordedClaims.access.scopeAdmin': 1 }` matches a stored `true`.
+- **A filter on `meta.recordedClaims` compares by the operand's kind,** so `{ 'meta.recordedClaims.access.scopeAdmin': 1 }` matches a stored `true`. Decided 2026-11-30: a claims path is typed (§ *After the hand-off: a filter on recorded claims compares by the claims' own types*).
 - **`redeploy-strands-no-client` now witnesses a Profile push, where it witnessed the plane's own push.** No scenario shows the plane's subscription rows surviving a redeploy, and it runs only deployed with `HARNESS_REDEPLOY=1`.
 - **Stale text in files this build does not own:** `tasks/reference/nebula-dev-flows.md` describes a version as a blob hash, and `tasks/on-hold/wire-merge-patch-sync.md` places `PLATFORM_RESOURCE_TYPES` in `ontology-compile.ts`.
 
@@ -1155,6 +1155,19 @@ Larry chose to give the limb a form that survives dropped log lines, counting fr
 - **Mutation:** sending `handleStreamChunk` through a stub fails the limb, with 651 chunks at the tab and no line. As is, a local run read 424 lines for 424 chunks.
 - **Not yet run deployed in this form.** `tasks/backlog.md`'s row on the two log-counting limbs says so, and `delete-from-its-own-page`'s limb is unchanged.
 - **`tree-change-moves-lists` limb 2 reads log lines too** and failed one deployed run of three. It is not changed here.
+
+### After the hand-off: a filter on recorded claims compares by the claims' own types (2026-11-30)
+
+Larry asked that a filter on `meta.recordedClaims` behave as one on a value field does, and it now does.
+
+- **`fields.ts` holds a table of the claims' fields:** `sub`, `profileId`, `aud`, `access.authScope`, `access.scopeAdmin`, and the `act` chain, whose own `act` is the same table, so `act.act.sub` resolves at any depth. The table's type is derived from `RecordedClaims`, so a field added, dropped or given another kind there fails to compile here.
+- **The untyped comparison is gone:** `ResolvedField.untyped`, `kindOfOperand`, and the check that each segment is a plain name, since only a name the table declares now reaches SQL.
+- **What a filter is now refused for:** a field the claims do not have, a path past a string, `scopeAdmin: 1`, `aud: 5`, and an order comparison on a boolean. `{ …scopeAdmin: true }` compiles to the SQL it did before.
+- **`$exists` asks for the field's own JSON type** in place of "anything but null", as a value field's does.
+- **`{ …scopeAdmin: false }` matches no row,** because the claim is left out when it is not true. An optional value field behaves the same way, since both compile `$eq` to the same comparison, and the docs now say to write `{ $exists: false }`.
+- **Mutations, each caught by `where.test.ts`:** `scopeAdmin` typed as a string; an unknown name passed through as a string; a path allowed past a string; any JSON value counted as present. Two more were caught by the type-check: `aud` typed as a boolean, and `aud` left out of the table.
+- **`website/docs/nebula/api-reference.md` names the fields** and the refusals, and `platform-embed.ts` was generated again from it.
+- **Runs on this tree:** `packages/resources` passed 362, `apps/nebula` passed 1438 with 2 skipped, and `drive.ts all` passed all 82 it runs locally in 61.8 minutes. It is not deployed.
 
 ## Non-goals
 

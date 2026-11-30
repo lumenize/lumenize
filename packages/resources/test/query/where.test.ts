@@ -225,8 +225,10 @@ describe('compileWhere: what it refuses, by message', () => {
 
   // A filter names the paths a reader holds: `value.<field>` and `meta.<field>`.
   // MUTATIONS: resolve a bare key as a value field → the first row compiles. Interpolate an
-  // unknown `meta.` path as a column → `meta.foo` compiles. Skip the check of each segment under
-  // `recordedClaims` → the quoted and the empty one compile, and the quote reaches the SQL.
+  // unknown `meta.` path as a column → `meta.foo` compiles. Pass a path under
+  // `recordedClaims` through without resolving it → the quoted, the empty and the misspelled one
+  // compile, and the quote reaches the SQL. Compare a claim as its operand's kind → `scopeAdmin: 1`
+  // and `aud: 5` compile. Change a kind in the claims' table → it no longer type-checks.
   it.each<[string, unknown, string]>([
     ['a bare key, naming the path it meant', { stage: 'open' }, 'A filter names a snapshot\'s paths, so "stage" is written "value.stage"'],
     ['a bare dotted key', { 'address.city': 'Cary' }, '"address.city" is written "value.address.city"'],
@@ -235,10 +237,16 @@ describe('compileWhere: what it refuses, by message', () => {
     ['a meta path the snapshot has none of', { 'meta.foo': 1 }, 'A snapshot\'s meta has no "meta.foo" a filter can name'],
     ['a path past a meta column', { 'meta.validFrom.year': 1 }, 'A snapshot\'s meta has no "meta.validFrom.year" a filter can name'],
     ['recordedClaims with no path', { 'meta.recordedClaims': 1 }, 'A snapshot\'s meta has no "meta.recordedClaims" a filter can name'],
-    ['a recordedClaims path holding a quote', { "meta.recordedClaims.a'b": 1 }, `"meta.recordedClaims.a'b" cannot be queried: "a'b" is not a plain name`],
-    ['a recordedClaims path with an empty segment', { 'meta.recordedClaims..sub': 'x' }, '"meta.recordedClaims..sub" cannot be queried: it has an empty segment'],
+    ['a recordedClaims path holding a quote', { "meta.recordedClaims.a'b": 1 }, `Deal.meta.recordedClaims.a'b is no field of a snapshot's recorded claims`],
+    ['a recordedClaims path with an empty segment', { 'meta.recordedClaims..sub': 'x' }, `Deal.meta.recordedClaims. is no field of a snapshot's recorded claims`],
+    ['a claim the record does not have', { 'meta.recordedClaims.acess.scopeAdmin': true }, `Deal.meta.recordedClaims.acess is no field of a snapshot's recorded claims`],
+    ['a claim one link too deep', { 'meta.recordedClaims.act.email': 'a' }, `Deal.meta.recordedClaims.act.email is no field of a snapshot's recorded claims`],
+    ['a path past a claim that is a string', { 'meta.recordedClaims.sub.x': 'a' }, 'Deal.meta.recordedClaims.sub has no fields of its own to reach into'],
+    ['a boolean claim compared with a number', { 'meta.recordedClaims.access.scopeAdmin': 1 }, '$eq on Deal.meta.recordedClaims.access.scopeAdmin takes true or false, and got 1'],
+    ['a string claim compared with a number', { 'meta.recordedClaims.aud': 5 }, '$eq on Deal.meta.recordedClaims.aud takes a string, and got 5'],
+    ['a boolean claim compared by order', { 'meta.recordedClaims.access.scopeAdmin': { $gt: false } }, '$gt on Deal.meta.recordedClaims.access.scopeAdmin: a boolean has no order to compare by'],
     ['a moment that is no string', { 'meta.validFrom': { $gt: 5 } }, '$gt on Deal.meta.validFrom takes a string, and got 5'],
-    ['a claim compared with an object', { 'meta.recordedClaims.access': { $eq: {} } }, '$eq on Deal.meta.recordedClaims.access takes a string, a number or true or false'],
+    ['a claim compared with an object', { 'meta.recordedClaims.access': { $eq: {} } }, 'Deal.meta.recordedClaims.access holds an object, so it takes only $exists or null'],
   ])('%s', (_name, filter, message) => {
     expect(refusal(filter)).toContain(message);
   });
@@ -252,7 +260,8 @@ describe('compileWhere: what it refuses, by message', () => {
     ['a claim that is a string', { 'meta.recordedClaims.aud': 'acme.crm' }, `json_extract(recordedClaims, '$.aud') = ?`, ['acme.crm']],
     ['a claim that is a boolean binds as 1 or 0', { 'meta.recordedClaims.access.scopeAdmin': true }, `json_extract(recordedClaims, '$.access.scopeAdmin') = ?`, [1]],
     ['a claim two actors deep', { 'meta.recordedClaims.act.act.sub': { $in: ['a', 'b'] } }, `json_extract(recordedClaims, '$.act.act.sub') IN (?, ?)`, ['a', 'b']],
-    ['a claim that is absent', { 'meta.recordedClaims.act': null }, `(json_type(recordedClaims, '$.act') NOT IN ('null') IS NOT TRUE)`, []],
+    ['a claim that is absent', { 'meta.recordedClaims.act': null }, `(json_type(recordedClaims, '$.act') = 'object' IS NOT TRUE)`, []],
+    ['a boolean claim that is present', { 'meta.recordedClaims.access.scopeAdmin': { $exists: true } }, `json_type(recordedClaims, '$.access.scopeAdmin') IN ('true', 'false')`, []],
     ['a meta path beside a value field', { 'meta.validFrom': { $gt: 'm' }, 'value.stage': 'open' }, `((validFrom > ? AND validFrom IS NOT NULL) AND ${STAGE} = ?)`, ['m', 'open']],
   ])('compiles %s', (_name, filter, sql, params) => {
     expect(where(filter)).toEqual({ sql, params });
