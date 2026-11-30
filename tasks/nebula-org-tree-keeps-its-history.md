@@ -1103,6 +1103,17 @@ Mutations run on the fixes:
 - `studio-codegen-rest` cannot pass the wipe gate's deployed pass in its present form. The backlog row names two forms that survive a dropped line.
 - `tree-change-moves-lists` limb 2 counts log lines the same way, and can fail deployed for the same reason.
 
+### After the hand-off: a host matches its indexes at its first read (2026-11-30)
+
+Larry decided the first item teed up: a host that keeps its version must not wait for the wipe, since the wipe removes today's stale hosts and not the gap. How an index's statement is compiled changes with a deploy, which installs nothing.
+
+- **`#ensureFacet` matches the host's indexes when it loads the installed row from storage,** once each time the constructor has run, before any read can name an index. It costs one read of `sqlite_master` and writes nothing unless an index differs.
+- **It is not in the constructor,** because matching needs the row, and the row carries the validator bundle. A host that starts for a page fetch would load it for nothing.
+- **The install keeps its own match.** Without it three tests red, each asserting a host's indexes right after an install, before any read.
+- **Mutation:** drop the match from `#ensureFacet` → the new test in `tombstone.test.ts` reds alone, with `no query solution`.
+- **This closes the panel's note above on Phase 1's third criterion.**
+- **Runs on this tree:** `packages/resources` passed 354, `apps/nebula` passed 1438 with 2 skipped, and `drive.ts all` passed all 82 it runs locally in 44.2 minutes. It is not deployed: `test-nebula` still runs the commit before it.
+
 ## Non-goals
 
 - **A person reading the tree's past,** who granted what and when, and undoing a change by writing an earlier snapshot back (§ *Beyond this task*).

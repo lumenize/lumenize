@@ -723,7 +723,12 @@ export class Resources {
     return { version: row.version, facet, relationships: row.relationships, fields: row.fields };
   }
 
-  /** Populate `#row`/`#facet` from storage — a same-isolate cache lookup once warm. */
+  /**
+   * Populate `#row`/`#facet` from storage — a same-isolate cache lookup once warm. The load from
+   * storage also matches the host's indexes to the row, once each time the constructor has run:
+   * how an index's statement is compiled changes with a deploy, which installs nothing on a host
+   * that keeps its version, and a read naming an index built the old way finds no plan.
+   */
   #ensureFacet(): { row: OntologyVersionRow; facet: ParserValidator } {
     if (this.#row && this.#facet) return { row: this.#row, facet: this.#facet };
     const version = this.#installedVersion();
@@ -735,6 +740,7 @@ export class Resources {
       debug('nebula.Resources.ontology').info('facet cold load', { bundleId, version: row.version });
       return row.validatorBundle;
     });
+    this.#matchIndexes(row);
     this.#row = row;
     this.#facet = facet;
     return { row, facet };

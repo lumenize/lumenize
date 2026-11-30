@@ -157,11 +157,33 @@ describe('a delete writes a tombstone that covers no time', { timeout: 120000 },
     });
     expect(await indexSql()).toContain('AND deleted = 0');
 
-    // An install of another version matches the host's indexes to its row. A host that keeps its
-    // version installs nothing, so its indexes stay as they were built.
+    // An install of another version matches the host's indexes to its row.
     const host = env.STAR.getByName(universe);
     await host.installTypesForTest('v2', TYPES);
     expect(await indexSql()).not.toContain('deleted');
+    expect(await indexSql()).toBe(current);
+  });
+
+  // A deploy changes how an index is compiled and installs nothing on a host that keeps its version.
+  // MUTATION: drop the match from `#ensureFacet` → the old statement stays, and the read finds no plan.
+  it('a host that keeps its version builds such an index again at its first read after the constructor runs', async () => {
+    const universe = uniqueScope();
+    using client = await pageClient(await loginAt(universe));
+    const id = await deal(client, { title: 'Acme', stage: 'open' });
+    const name = 'idx_Snapshots_q_Deal:stage,amount';
+    const indexSql = () => inHost(universe, (ctx) => ctx.storage.sql.exec('SELECT sql FROM sqlite_master WHERE name = ?', name).one().sql as string);
+    const current = await indexSql();
+    await inHost(universe, (ctx) => {
+      ctx.storage.sql.exec(`DROP INDEX "${name}"`);
+      ctx.storage.sql.exec(`${current.replace('CREATE INDEX', 'CREATE INDEX IF NOT EXISTS')} AND deleted = 0`);
+    });
+    expect(await indexSql()).toContain('AND deleted = 0');
+
+    await inHost(universe, (ctx) => { ctx.abort('an eviction, in a test'); }).catch(() => { /* the abort rejects the call that made it */ });
+    await vi.waitFor(async () => {
+      const read = await client.resources.query({ typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { 'value.stage': 'open' } });
+      expect(read.snapshots.map((s) => s.resourceId)).toEqual([id]);
+    }, { timeout: 15000 });
     expect(await indexSql()).toBe(current);
   });
 
