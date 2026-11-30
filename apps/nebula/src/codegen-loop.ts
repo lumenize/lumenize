@@ -22,6 +22,7 @@
  *
  * @see tasks/archive/nebula-codegen-loop.md
  */
+import type { RecordedClaims } from '@lumenize/mesh/auth';
 import type { MessageSnapshot } from './chat-constants';
 import { stepFailed } from './build-report';
 import { stepLine } from './turn-liveness';
@@ -43,13 +44,13 @@ export interface ToolCall {
   error?: string;
   /** The person's message a loop tool acted for, the one its turn took up, by its whole key. */
   messageSnapshot?: MessageSnapshot;
-  /** The claims that call ran under, in the form a client may be sent: who, and for whom. */
+  /** The claims that call ran under, whole. */
   claims?: CallClaims;
 }
 
-/** Whose claims a tool call ran under: `sub`, `act` and `profileId`, never `access` or `aud`,
- *  since the record reaches every subscriber of the chat (ADR-016). */
-export interface CallClaims { sub: string; profileId?: string; act?: unknown }
+/** The claims a tool call ran under, whole, as a snapshot's `meta.recordedClaims` holds them
+ *  (ADR-016). Every subscriber of the chat reads them. */
+export type CallClaims = RecordedClaims;
 
 // ─── Tool surface (read_file + write_file + edit_file + build + mark_complete) ───
 // The tool-args TYPES + bundle id live in the Node-safe leaf `./tool-args-constants`,
@@ -833,7 +834,7 @@ export interface StoredCall {
   raw: unknown;
   /** The person's message the call acted for, the one its turn took up, by its whole key. */
   messageSnapshot?: MessageSnapshot;
-  /** The claims the call ran under, in the form a client may be sent. */
+  /** The claims the call ran under, whole. */
   claims?: CallClaims;
   result?: unknown;
   error?: string;

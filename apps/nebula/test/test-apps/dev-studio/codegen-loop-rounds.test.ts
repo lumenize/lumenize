@@ -301,7 +301,7 @@ describe('an invocation continues the turn the one before it left', () => {
     for (const r of stored) await store.create(r);
     return store;
   }
-  const done = (raw: unknown, result: unknown) => ({ raw, messageSnapshot: POST_1, claims: { sub: 'austen' }, result });
+  const done = (raw: unknown, result: unknown) => ({ raw, messageSnapshot: POST_1, claims: { sub: 'austen', profileId: 'p-austen' }, result });
 
   // MUTATION: look for the first call with no outcome before looking for a recorded stop, and
   // `build` is dispatched.

@@ -35,7 +35,7 @@ import {
   getParserValidatorFacet,
   type ParserValidator,
 } from '@lumenize/ts-runtime-parser-validator/runtime';
-import { NEBULA_SUB, toRecordedClaims } from '@lumenize/mesh/auth';
+import { NEBULA_SUB, toRecordedClaims, type RecordedClaims } from '@lumenize/mesh/auth';
 import type { AuthClaims, InviteSummary } from '@lumenize/mesh/auth';
 import type { AuthFacade } from '@lumenize/mesh/auth/facade';
 import { GATEWAY_PREFIX, ScopedMeshDO, hasDominionOver, requireDominionHere, splitAddress } from '@lumenize/mesh';
@@ -1813,7 +1813,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
     try {
       return this.actUnder(row.messageSnapshot, () => {
         const claims = this.#claimsIfAny();
-        const acted = wireClaims(claims);
+        const acted = claims ? toRecordedClaims(claims) : null;
         const by = { messageSnapshot: row.messageSnapshot, ...(acted ? { claims: acted } : {}) };
         if (passedOver) {
           debug('nebula.Galaxy.runInTab').debug('passed over a tab that ran nothing', { instanceName: this.lmz.instanceName, address, why: (answer as Error).name });
@@ -2233,7 +2233,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
     // Whose claims this turn's tools run under: the poster's as recorded, with the agent as
     // actor. A post that moved on before this line logs none, and the first tool call stops.
     let claims: CallClaims | null = null;
-    try { claims = this.actUnder(post, () => wireClaims(this.#claimsIfAny())) ?? null; } catch { /* moved on, or no person's record */ }
+    try { claims = this.actUnder(post, () => this.#recordedClaimsIfAny()) ?? null; } catch { /* moved on, or no person's record */ }
     debug('nebula.Galaxy.turn').info('took up', {
       instanceName: this.lmz.instanceName, step: 'turn', postId: userMessageId, claims,
     });
@@ -2862,7 +2862,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
     // The claims on the snapshot taken up, copied now so a call answered after the message moves
     // on still names them. One that has moved on already copies none, and its first call stops.
     let claims: CallClaims | undefined;
-    try { claims = this.actUnder(opts.tookUp, () => wireClaims(this.#claimsIfAny())) ?? undefined; } catch { /* moved on, or no person's record */ }
+    try { claims = this.actUnder(opts.tookUp, () => this.#recordedClaimsIfAny()) ?? undefined; } catch { /* moved on, or no person's record */ }
     const row: TurnRow = {
       prompt: [initial.system, initial.user],
       messageSnapshot: opts.tookUp,
@@ -2907,7 +2907,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
       acted = undefined;
       const snapshot = row.messageSnapshot;
       return this.actUnder(snapshot, () => {
-        const claims = wireClaims(this.#claimsIfAny());
+        const claims = this.#recordedClaimsIfAny();
         if (claims) acted = { messageSnapshot: snapshot, claims };
         return run();
       });
@@ -3151,6 +3151,13 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
     try { return this.lmz.callContext.originAuth?.claims as AuthClaims | undefined; } catch { return undefined; }
   }
 
+  /** Those claims as a record keeps them, whole (ADR-016), or `null` outside a call. A tool call's
+   *  record on a turn's round holds them as a snapshot's `meta.recordedClaims` does. */
+  #recordedClaimsIfAny(): RecordedClaims | null {
+    const claims = this.#claimsIfAny();
+    return claims ? toRecordedClaims(claims) : null;
+  }
+
   /**
    * The guidance tree's stable layers, in order: the tool contract, the platform layer (the
    * embed), and the app's own `AGENTS.md` when the Workspace holds one. It is read at every
@@ -3349,13 +3356,6 @@ type GitIdentity = { name: string; email: string };
 
 /** A set of tool definitions one model request offers. */
 type OfferedTools = ReadonlyArray<{ function: { name: string } }>;
-
-/** The part of a call's claims a client may be sent: who, and for whom. Never `access` or `aud`. */
-function wireClaims(claims: AuthClaims | undefined): { sub: string; profileId?: string; act?: unknown } | null {
-  if (!claims) return null;
-  const { sub, profileId, act } = toRecordedClaims(claims);
-  return { sub, ...(profileId ? { profileId } : {}), ...(act ? { act } : {}) };
-}
 
 /** The shape `#clientOrigin` reads off a call context. */
 type CallContextLike = { callChain: Array<{ type?: string; bindingName: string; instanceName?: string }>; originAuth?: { claims?: unknown } };

@@ -111,8 +111,8 @@ export function chatVersionFiles(platformTypes: string, chatTypes: string, valid
  * value objects are a parser-validator feature gap — tracked as package feedback.)
  *
  * `codegen` is the turn's summary. Its calls are on its rounds (`Round`, below), each naming the
- * snapshot of the person's message it acted for and the wire form of the claims it ran under: `sub`, `act` and `profileId`,
- * never `access` or `aud`, which stay off anything a client is sent (ADR-016).
+ * snapshot of the person's message it acted for and the claims it ran under, whole, as a
+ * snapshot's `meta.recordedClaims` holds them (ADR-016).
  *
  * `codegen.build` replaced the per-write `gate` when the compilers left the Worker
  * (tasks/archive/nebula-move-compilers-out-of-the-worker.md): a write does no work at all now,
@@ -179,7 +179,7 @@ export const CHAT_MESSAGE_TYPES = [
     calls: Array<{
       raw: unknown;
       messageSnapshot?: { id: string; validFrom: string };
-      claims?: { sub: string; profileId?: string; act?: unknown };
+      claims?: { sub: string; profileId?: string; act?: unknown; access?: unknown; aud?: string };
       result?: unknown;
       error?: string;
     }>;

@@ -246,7 +246,7 @@ export async function run(stack: DevStack): Promise<void> {
       assert.ok(call.messageSnapshot && call.claims, `a ${call.name} that ran must record the post it acted for and the claims it ran under, and recorded ${JSON.stringify({ messageSnapshot: call.messageSnapshot, claims: call.claims })}`);
       assert.equal(call.claims!.sub, writerOf(call.messageSnapshot!.id), `a ${call.name} for post ${call.messageSnapshot!.id} must record its poster's claims`);
       assert.equal(call.claims!.act?.sub, NEBULA_SUB, 'with the agent as actor');
-      assert.deepEqual(Object.keys(call.claims!).filter((k) => k === 'access' || k === 'aud'), [], 'and nothing a client must not be sent');
+      assert.deepEqual(Object.keys(call.claims!).filter((k) => k === 'access' || k === 'aud').sort(), ['access', 'aud'], "and whole, as a snapshot's recorded claims are (ADR-016)");
     }
     const marksLocator = page.getByTestId('tool-call-mark');
     if (recorded.length > 0) await marksLocator.first().waitFor({ state: 'attached', timeout: 30_000 });

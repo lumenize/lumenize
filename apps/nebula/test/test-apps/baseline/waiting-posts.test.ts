@@ -160,8 +160,8 @@ describe('a waiting post is worked under its own poster\'s recorded claims, and 
 
     // Each turn's tools run under the poster of the post it took up, with the agent as actor.
     expect(turnLines(scope, 'took up').map((l) => [l.postId, l.claims])).toEqual([
-      [j1, { sub: c.jSub, profileId: c.jProfile, act: AGENT }],
-      [a1, { sub: c.aSub, profileId: c.aProfile, act: AGENT }],
+      [j1, { sub: c.jSub, profileId: c.jProfile, act: AGENT, access: { authScope: scope.split('.')[0], scopeAdmin: true }, aud: scope }],
+      [a1, { sub: c.aSub, profileId: c.aProfile, act: AGENT, access: { authScope: scope }, aud: scope }],
     ]);
     // The first decision picked Austen's post; the second only answered, naming Jennifer's.
     expect(turnLines(scope, 'decision').map((l) => [l.postId, l.answers])).toEqual([[a1, undefined], [null, [j2]]]);
@@ -699,12 +699,12 @@ describe('each source commit names whose authority it used', () => {
     await post(c.a, a1, 'Write me a file.');
     await vi.waitFor(async () => expect((await agentMessages(c.j, sub.resourceIds)).size).toBe(1), { timeout: 15_000 });
 
-    // The record on the agent's message: which post the call acted for, and whose claims it ran
-    // under, with nothing a client must not be sent.
+    // The record on the agent's message: which post the call acted for, and the claims it ran
+    // under, whole, as a snapshot's `meta.recordedClaims` holds them (ADR-016).
     const reply = (await agentMessages(c.j, sub.resourceIds)).get('Done, Austen.')!;
     const [write] = (await callsOf(c.j, scope, reply)) as Array<{ name: string; messageSnapshot?: { id: string; validFrom: string }; claims?: object; result?: { oid?: string } }>;
     expect(write!.messageSnapshot?.id).toBe(a1);
-    expect(write!.claims).toEqual({ sub: c.aSub, profileId: c.aProfile, act: AGENT });
+    expect(write!.claims).toEqual({ sub: c.aSub, profileId: c.aProfile, act: AGENT, access: { authScope: scope }, aud: scope });
     // The commit that call made: Austen's authority, the agent's hand.
     const turnCommit = await head();
     expect(turnCommit.oid).toBe(write!.result!.oid);
@@ -747,7 +747,7 @@ describe('a post whose turn an eviction cut off', () => {
 
     // The one turn was taken up before the reset, and the wake went on with it.
     expect(turnLines(scope, 'took up').map((l) => [l.postId, l.claims])).toEqual([
-      [j1, { sub: c.jSub, profileId: c.jProfile, act: AGENT }],
+      [j1, { sub: c.jSub, profileId: c.jProfile, act: AGENT, access: { authScope: scope.split('.')[0], scopeAdmin: true }, aud: scope }],
     ]);
     const built = (await agentMessages(c.j, sub.resourceIds)).get('Jennifer, your wishlist is built.')!;
     const value = built.value as { replyTo?: string; answers?: string[] };

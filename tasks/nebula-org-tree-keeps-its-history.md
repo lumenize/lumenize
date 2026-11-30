@@ -1114,6 +1114,16 @@ Larry decided the first item teed up: a host that keeps its version must not wai
 - **This closes the panel's note above on Phase 1's third criterion.**
 - **Runs on this tree:** `packages/resources` passed 354, `apps/nebula` passed 1438 with 2 skipped, and `drive.ts all` passed all 82 it runs locally in 44.2 minutes. It is not deployed: `test-nebula` still runs the commit before it.
 
+### After the hand-off: a tool call's claims are stored whole (2026-11-30)
+
+Larry decided the Phase 2 item on `wireClaims`: each tool call's claims go onto its round whole, as a snapshot's `meta.recordedClaims` holds them.
+
+- **`wireClaims` is gone from `galaxy.ts`.** `CallClaims` is now `RecordedClaims`, and `Round`'s declared `claims` gained `access` and `aud` as optional fields, so the chat ontology's version changed and its seed was generated again.
+- **The `took up` log line carries them too,** `access` and `aud` included. Neither is a secret under `critical.md`.
+- **The tests that asserted the cut-down shape were the reds:** three in `waiting-posts.test.ts`, which now assert `access` and `aud`. Jennifer's `access` names her Universe with the admin bit, and Austen's the Galaxy alone. That stands as the mutation: the old code fails those three.
+- **`waiting-posts-answered` limb 6 asserted the old rule** and now asserts that both fields are present.
+- **Runs on this tree:** `apps/nebula` passed 1438 with 2 skipped, and `drive.ts all` passed all 82 it runs locally in 52.4 minutes. It is not deployed.
+
 ## Non-goals
 
 - **A person reading the tree's past,** who granted what and when, and undoing a change by writing an earlier snapshot back (§ *Beyond this task*).
