@@ -24,15 +24,34 @@ const request = {
   ticks: ['2026-10-01T04:00:00.000Z', '2026-11-01T04:00:00.000Z'],  // midnight in New York
 };
 
-// The answer, for five Deals with amounts 1, 2, 7, 7, 7, all open at the first tick.
+// The Deals. Two sit on the Platform division itself, with amounts 1 and 2. Three sit on the
+// Payments unit under it, each with amount 7, and a fourth is opened there in October.
+// All are open.
+
+// What the host keeps: one cell per tick, node and value of `stage`, filled once.
+// First tick
+{ node: platformDivisionNodeId, stage: 'open', count: 2,
+  amount: { sum: 3, sumSquares: 5, min: 1, max: 2, values: new Map([[1, 1], [2, 1]]) } }
+{ node: paymentsUnitNodeId, stage: 'open', count: 3,
+  amount: { sum: 21, sumSquares: 147, min: 7, max: 7, values: new Map([[7, 3]]) } }
+// Second tick
+{ node: platformDivisionNodeId, stage: 'open', count: 2,
+  amount: { sum: 3, sumSquares: 5, min: 1, max: 2, values: new Map([[1, 1], [2, 1]]) } }
+{ node: paymentsUnitNodeId, stage: 'open', count: 4,
+  amount: { sum: 28, sumSquares: 196, min: 7, max: 7, values: new Map([[7, 4]]) } }
+
+// What the host computes on each request and does not keep: the rollup. For each tick it
+// merges the cells of every node under the root in today's tree.
+{ tick: '2026-10-01T04:00:00.000Z', stage: 'open', count: 5,
+  amount: { sum: 24, sumSquares: 152, min: 1, max: 7, values: new Map([[1, 1], [2, 1], [7, 3]]) } }
+{ tick: '2026-11-01T04:00:00.000Z', stage: 'open', count: 6,
+  amount: { sum: 31, sumSquares: 201, min: 1, max: 7, values: new Map([[1, 1], [2, 1], [7, 4]]) } }
+
+// The answer, which is each metric read off the rolled-up cells.
 [
   { tick: '2026-10-01T04:00:00.000Z', OpenCount: 5, Pipeline: 24, amount_p90: 7 },
   { tick: '2026-11-01T04:00:00.000Z', OpenCount: 6, Pipeline: 31, amount_p90: 7 },
 ]
-
-// What the host keeps to answer it: one cell per tick, node and value of `stage`.
-{ stage: 'open', count: 5,
-  amount: { sum: 24, sumSquares: 152, min: 1, max: 7, values: new Map([[1, 1], [2, 1], [7, 3]]) } }
 ```
 
 The names in the example are for illustration, and the phases pin them. The words the rest of the file uses:
@@ -77,7 +96,7 @@ The rest of this file says what a page asks for, what a cell holds, how cells ar
 ## Relationships
 
 - **[nebula-org-tree-keeps-its-history.md](nebula-org-tree-keeps-its-history.md) comes first, for what it does to deletes.** After it, a delete writes a tombstone that covers no instant, so a read of what stood at a tick needs no condition on `deleted` (C1). A deleted node leaves today's tree and an undelete brings it back, where today `nodesAtOrBelow` still lists a deleted node (C7).
-- **The order of the work is Larry's: the toolchain bump, the Timeline port, migrations, then this task.** Nothing this task builds touches Temporal, since its host is sent instants. The port rewrites tzTime's `Timeline` on Temporal, to turn a granularity, a timezone, work days, holidays and work hours into instants. It has no task file yet, and it settles whether a Timeline becomes instants on the page or on the host. Migrations ship before this task (D25).
+- **The order of the work is Larry's: the toolchain bump, the Timeline port, migrations, then this task.** Nothing this task builds touches Temporal, since its host is sent instants. The port rewrites tzTime's `Timeline` on Temporal, to turn a granularity, a timezone, work days, holidays and work hours into instants. The port is written and parked in `packages/timeline/` until the bump lets it join Resources, and DI17 says how a request uses it. Migrations ship before this task (D25).
 - **This file owns the per-tick aggregate, and only that.** [on-hold/nebula-resource-history-r2.md](on-hold/nebula-resource-history-r2.md) § *Reading the past: queries and time series* set out the aggregate's design on 2026-11-23, and the org-tree task's § *Beyond this task* points there. Its bullets on today's tree, a moved resource, the timeline and what a tick reads move here. Its retention rule and its rule that a filter never names `validTo` stay, since other files cite them by that section's name. A read of the past that returns rows has no owner yet (§ *Beyond this task*).
 - **Anything that removes or folds old snapshots must first compute, or refuse, the ticks that read them.** That binds the R2 offload in the on-hold file above, and the backlog's rows *Compaction* and *Progressive snapshot compression*. A fill is lazy, so a tick nobody has asked for yet would otherwise change without a sign.
 - **The backlog's row *Current-state aggregations have no design* splits.** Its historical half is answered here, on the host and not on R2. Its live half goes to the task for the partial last tick (D16).
@@ -94,6 +113,7 @@ Built already:
 - **`OrgTree.requirePermission` and `nodesAtOrBelow`.** A rollup calls the first for its check and the second for the nodes under a root. Carried over unchanged.
 - **`Resources.#wipe()`,** which drops the tables named in `PLANE_TABLES`. Adapted: the cube's tables join that list (DI13).
 - **The old Lumenize's cube, calculators and tests**, in CoffeeScript. Left behind as code, and kept as the reference answer (C4). Its `metrics` form is carried over (DI15).
+- **The Timeline port**, in `packages/timeline/`, with tzTime's tests ported. Adapted: it moves into Resources after the toolchain bump, and a request may name its ticks through it (DI17).
 - **Experiments, each deployed.** [values-sketch](../experiments/values-sketch/RESULTS.md) chose what holds a measure's values. [asof-index-cost](../experiments/asof-index-cost/RESULTS.md) found a read as of a far-past moment slow through any index on a field. [tick-fill](../experiments/tick-fill/RESULTS.md) priced the ways to fill ticks, to store cells and to roll them up.
 
 Missing:
@@ -198,6 +218,38 @@ Claims to check:
 - **C8.** A seek and a sweep give the same cells for the same ticks on a host with deleted and moved resources. The experiment showed it only on data with neither.
 - **C9.** A fill step's CPU stays under a bound on the 400,000-row test host. The phases set the bound from a measurement. Bounded steps have not been measured.
 
+**DI17. A request may name its ticks as a Timeline, and the answer then carries each tick's label** (D28, D29). This is a sketch, added after the second review pass and not yet reviewed.
+
+A Timeline turns a granularity, work days, holidays and a timezone into periods. Each period has a label and the instant it ends. The old calculator read its data at that instant and showed the label, so the row labelled October says what was true once October was over. The request below asks for the same two ticks as the one in § *Objective*:
+
+```ts
+const request = {
+  typeName: 'Deal',
+  filter: {},
+  metrics: [{ as: 'Pipeline', field: 'amount', f: 'sum' }],
+  root: platformDivisionNodeId,
+  timeline: { startOn: '2026-09', endBefore: '2026-11', tz: 'America/New_York' },
+};
+
+// The periods the Timeline gives for it.
+[
+  { label: '2026-09', startOn: '2026-09-01T04:00:00.000Z', endBefore: '2026-10-01T04:00:00.000Z' },
+  { label: '2026-10', startOn: '2026-10-01T04:00:00.000Z', endBefore: '2026-11-01T04:00:00.000Z' },
+]
+
+// The ticks the host fills and rolls up are each period's `endBefore`. The answer adds the label.
+[
+  { tick: '2026-10-01T04:00:00.000Z', label: '2026-09', Pipeline: 24 },
+  { tick: '2026-11-01T04:00:00.000Z', label: '2026-10', Pipeline: 31 },
+]
+```
+
+- **A request carries `ticks` or `timeline`, never both.** `ticks` is the plain array of instants, and its answer has no labels. `timeline` is a Timeline's configuration and a `tz`.
+- **The host turns the Timeline into instants, before anything else reads the request.** A page sends the configuration and needs no Temporal of its own. From there the request is the same as one that sent those instants: a cell is keyed by its instant (DI5), and the definition's digest covers nothing about the Timeline. A monthly chart and a quarterly one share the cells of the instants they have in common.
+- **A period that has not ended is left out of the answer** (D16). A Timeline that runs through the current month returns the months before it.
+- **Work days and holidays choose which days are ticks.** They do not change what is counted at a tick.
+- **The Timeline is the port in `packages/timeline/`,** which moves into Resources after the toolchain bump. Its `periods(tz)` returns the labels and instants above.
+
 ## Constraints
 
 - **[ADR-004](../docs/adr/004-snodgrass-temporal-resources.md).** A fill reads history and writes none.
@@ -217,8 +269,14 @@ Blockers in today's code:
 
 ## Beyond this task
 
-- ⚠️ Design consideration: **the partial last tick** (D16). The host subscribes to a query of its own and keeps the running value in a resource, and the page subscribes to that resource.
-- ⚠️ Design consideration: **the same answer as a subscription** (Larry, 2026-11-29), so a page is told when its chart changes, where this task answers one call.
+- ⚠️ Design consideration: **the chart as a subscription, with the current period filling in** (Larry, 2026-11-29; D16). The call that retrieves a chart can also subscribe to it, as one object.
+  - **The first answer holds the ticks already calculated.** Patches then add each missing tick as its fill finishes, so a page draws what exists and watches the rest arrive. This is the same wait as DI14's, told to the page as it goes.
+  - **The current period is optional, and labelled as itself.** In November a monthly chart's last finished row is labelled `2026-10`, read at the instant November began. With the option on, a further row is labelled `2026-11`, holds what is true now, and is marked `partial: true`. The old calculator did this with its "to date" cell and no mark, and gave every later period a row of nulls. A chart library needs the mark to draw that point differently.
+  - **The partial row follows the data.** The host holds a subscription of its own to the request's filter over current rows, recomputes the current period's cells when a matching resource changes, and patches the row. Current rows are indexed, so this never reads history.
+  - **When the period ends, the partial row becomes a filled tick** and the next period becomes the partial one. Something has to fire at that instant, or the change waits for the next read or write.
+  - **Patches are merge patches, so the chart is keyed by tick, not an array of rows.** A merge patch replaces an array whole, which would resend every row for one changed number. A patch does not keep key order ([ADR-002](../docs/adr/002-structured-clone-everywhere.md)), and the keys are instants, which sort as strings.
+  - **The chart is not stored as a resource.** A resource keeps a snapshot per change, and a chart changes with every matching write. It is derived from cells that are already stored, as a query's result is derived from rows.
+  - **The check of DI10 runs before every push,** as a query subscription's does. [conditions-to-watch.md](conditions-to-watch.md)'s W6 applies to a chart many people watch.
 - ⚠️ Design consideration: **time in state and transitions,** the other calculators (D12). Cycle-time percentiles come from time in state.
 - ⚠️ Design consideration: **a read of the past that returns rows.** Listing the Deals behind a cell, and undoing a bad turn's writes, both read past versions as rows, which this task does not. Whatever builds it can share DI8's one function that reads snapshots.
 - ⚠️ Design consideration: **missing values** (Larry, 2026-11-29). A huge problem in the old Lumenize. Rally handled it by going over every row before it was aggregated and either dropping the row or filling in the missing field. The fill was a fixed value, often zero, or the mean or the median of the rows that had one. That code was Rally's and never reached the open-source project, so this bullet is the only record of it here.
@@ -226,6 +284,8 @@ Blockers in today's code:
 - ⚠️ Design consideration: **the old functions not carried over.** `values` and `uniqueValues` need the raw values, which a sketch no longer has. `firstValue` and `lastValue` depend on order, which a merge does not keep. `product` and `sumCubes` need base aggregations a cell does not store. A sum of cubes would give skewness, and merges by addition as the others do.
 - ⚠️ Design consideration: **the summary metrics, derived fields and projections** the old calculator computed across ticks, as `summaryMetricsConfig`, `deriveFieldsAfterSummary` and `projectionsConfig`. They read this task's answer and need nothing more from the host.
 - ⚠️ Design consideration: **a chart library that takes the answer as it is.** After Rally, Larry used one whose configuration mapped the calculator's output fields to series and axes with no code between, where Highcharts needed a translation step. It was probably amCharts, whose older serial chart takes an array of rows and names a `categoryField` and a `valueField` per graph. Larry has not confirmed the name. Its free tier puts a logo on every chart.
+- **A demo in amCharts, once the subscription exists** (Larry, 2026-11-29): a chart that draws the finished ticks, shows the current period as a partial point, and moves as data comes in.
+- **Test the answer with amCharts.** Draw a chart from the client call's answer in amCharts 5, the current version, with no code that reshapes the rows, and note what it still needed. Every version takes an array of row objects and names which field feeds each series and axis, so the answer should fit. What changed is how a chart is configured: version 3 was one JSON object and is deprecated, and versions 4 and 5 build the chart in code, with a JSON config as an option. In version 5 each series is handed the rows itself, so check that every series can take the same array. These version details are from memory and are unchecked against today's docs, so the test starts by reading them.
 - ⚠️ Design consideration: **"the past through the window of the past."** A rollup that uses the tree as it stood at each tick is the same computation with a set of nodes per tick, and a node deleted since would count at the ticks before its delete. It reads the tree's history, which the org-tree task puts in `Snapshots`. Built only if asked for.
 - ⚠️ Design consideration: **a cache of whole rollups** (D21), keyed by definition, tick and a digest of the sorted node ids. DI7 says its entries never go stale, and the check of DI10 still comes before any read of it. [conditions-to-watch.md](conditions-to-watch.md)'s W7 says when to build it.
 - ⚠️ Design consideration: **a per-measure origin.** A request could say "measure this relative to 1000", and the sketch would hold each value's distance from it. It waits for a real measure that trips DI12.
@@ -302,3 +362,5 @@ Edits to other files:
 | D25 | Migrations ship before this task does, so how a fill reads a snapshot from an older ontology version is the migration design's to answer, and Q7 stays open against it. A `.dev` Star is wiped only when a person agrees, and until then its charts may be wrong after an ontology change, which is accepted (Larry, 2026-11-29). | A rule in this task for mixed versions, such as reading fields as stored and deleting all cells on a version change: moot once migrations exist. |
 | D26 | The answer does not name the deleted nodes it left out (Larry, 2026-11-29). | Listing them, as a subscription lists `deniedNodes`: in a tree of people and divisions, leaving a deleted node out is what "through today's tree" should show, and in a tree of types, deleting a node is a larger mistake than a changed chart. The other reading is "the window of the past". |
 | D27 | A stored row holds a tick's cells together, split to stay under the row limit (settled by measurement on 2026-11-29 and put to Larry that day; was Q6). | A row per cell: 17,639 rows written where this wrote 14. A seek per node is faster for a few nodes, 11 ms against 41, and slower for a whole host. |
+| D28 | A tick's label comes from a Timeline, as the old calculator's did: the period's own string, with the data read at the instant the period ends. Cells and the definition's digest know nothing of labels or Timelines (Larry, 2026-11-29). | A label format of the cube's own; and reading at the instant a period starts, which would label October with what was true before it began. |
+| D29 | The host turns a request's Timeline into instants and labels the rows (Larry, 2026-11-29; was Q8). | The page building the Timeline and matching labels to rows: it needs Temporal in every browser a tenant's users have, and it is more code for an agent to write per chart. |
