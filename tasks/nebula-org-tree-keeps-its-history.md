@@ -1099,7 +1099,7 @@ Mutations run on the fixes:
 
 **For the human, from this half:**
 
-- Whether the left-behind test Galaxies should be deleted, or their issues listed as standing in `scripts/issues.mjs`.
+- Whether the left-behind test Galaxies should be deleted, or their issues listed as standing in `scripts/issues.mjs`. Decided 2026-11-30: listed as standing (§ *After the hand-off: the issues from old test hosts are standing*).
 - `studio-codegen-rest` cannot pass the wipe gate's deployed pass in its present form. The backlog row names two forms that survive a dropped line.
 - `tree-change-moves-lists` limb 2 counts log lines the same way, and can fail deployed for the same reason.
 
@@ -1134,6 +1134,17 @@ Larry decided the panel's item on the two `getState()` shapes: the host answers 
 - **Mutation:** answering `{ value }` alone from the host reds the new test in `packages/resources/test/org-tree.test.ts`, alone. That test compares the host's answer with the row's `validFrom` and writer, and then with the page's own `getState()`.
 - **One test asserted the old shape and went red:** the root-node case in `apps/nebula/test/test-apps/baseline/org-tree.test.ts`. It now also asserts that the root's `meta` records the Star's system principal.
 - **Runs on this tree:** `packages/resources` passed 355. `apps/nebula` passed 1437 with 2 skipped and that one red, and the file passed 56 of 56 after its fix. `drive.ts all` passed all 82 it runs locally in 57.3 minutes. It is not deployed.
+
+### After the hand-off: the issues from old test hosts are standing (2026-11-30)
+
+Larry first said to delete the Galaxies that raise the new Workers Issues, and there turned out to be none to delete. He then agreed to list the issues as standing and to put the cause in the backlog.
+
+- **§ *Phase 9: the deployed half* calls them Galaxies that October's runs left behind, and that is wrong.** The test Worker's Registry held 9 universes, all from 2026-11-30. The issues come from Galaxy Durable Objects with storage and no Registry row.
+- **A scanner's request builds them.** The Worker's page step forwards any Star-tier host to its app's Galaxy without checking that the app exists, and `onStart` builds the plane. Workers Logs named 155 distinct old test hosts in nine hours, all over plain `http`, some under labels a scanner made up.
+- **Inferred, not observed:** a teardown deletes all of a Galaxy's storage, so the old-shape tables were most likely built by such a request after each teardown, by October's code.
+- **`scripts/issues.mjs` lists the issues as standing on `test-nebula`,** and says which occurrence would still be a finding.
+- **`tasks/backlog.md` § *Other Nebula backlog* has the row** for a page request that builds tables for an app nobody registered. It is outside this task.
+- **Nothing was deleted, and nothing can be from outside:** a scope's deletion goes through its Registry row.
 
 ## Non-goals
 

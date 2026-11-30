@@ -16,12 +16,20 @@
 // .dev.vars and never prints the token. Exits 0 whatever it finds: whether an issue is a finding
 // is the reader's judgment, and the rule says how to make it.
 //
-// Three issues are standing, and none of them is a finding on its own (2026-10-14):
+// A few issues are standing, and none of them is a finding on its own (2026-10-14):
 //   - `scope-deleted` is every teardown's ordered abort.
 //   - The vulnerability-scan issues are bots probing public hosts.
 //   - `Network connection lost.` is those bots hanging up mid-request. Every occurrence so far
 //     probed a path like `/.env.save` on a test app's host. One on a path a real page loads IS a
 //     finding.
+//
+// On `test-nebula`, these are standing too while old test hosts hold storage (2026-11-30):
+// `the root could not be written`, `tree setup failed`, and `no such column: typeName` in
+// `new Subscriptions`. A scanner requests a host an old run named, such as
+// `www.crm.test-1007-….lumenize-test.dev`, the Worker forwards it to that app's Galaxy though no
+// such app is registered, and its `onStart` meets tables in the shape October's code built. One
+// whose request names a host a run of the last two days created IS a finding, and so is any on
+// another Worker. `tasks/backlog.md` § *Other Nebula backlog* has the row for the request path.
 
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
