@@ -37,11 +37,11 @@ import { getParserValidatorFacet } from '@lumenize/ts-runtime-parser-validator/r
 import type { ParserValidator } from '@lumenize/ts-runtime-parser-validator/runtime';
 import type { InviteSummary, InviteeError, AuthClaims } from '@lumenize/mesh/auth';
 import { toRecordedClaims } from '@lumenize/mesh/client';
-import type { OrgNodeValue, PermissionTier } from './org-ops';
-import { isPermissionTier, ROOT_NODE_ID } from './org-ops';
+import type { OrgNodes, OrgNodeValue, OrgTreeView, PermissionTier } from './org-ops';
+import { buildOrgTreeView, getNodeAncestors, getNodeDescendants, isPermissionTier, nodeOf, ROOT_NODE_ID } from './org-ops';
 import { OrgTree } from './org-tree';
 import type { TreeChange } from './org-tree';
-import { END_OF_TIME, metaOfRow, OLDEST_MOMENT_KEY, SNAPSHOT_COLUMNS, Snapshots, snapshotOfRow } from './snapshots';
+import { END_OF_TIME, metaOfRow, OLDEST_MOMENT_KEY, ORG_NODE_TYPE, SNAPSHOT_COLUMNS, Snapshots, snapshotOfRow } from './snapshots';
 import { Subscriptions } from './subscriptions';
 import type { DroppedAddress, QuerySubscriberRow } from './subscriptions';
 import { compileIndex, compileQuery, compileWhere, QUERY_INDEX_PREFIX, resolveField } from './query';
@@ -458,11 +458,15 @@ export class Resources {
     this.#snapshots = new Snapshots(this.#ctx, getCallContext, () => this.#orgTree, () => this.#installedVersion());
     this.#orgTree = new OrgTree(getCallContext, (change) => {
       this.#broadcastTree();
-      if (change.grant !== undefined) this.#recheckGrant({ nodeId: change.nodeId, sub: change.grant });
-      // A node's write is a commit like any other, so the host hears of it: a Galaxy brings back
-      // one of its own nodes that someone deleted.
+      // A node's write is a commit like any other. Its snapshot goes to whatever subscribes to
+      // it, the writer's tab included, which made the change through the tree and holds no copy;
+      // and a change to the tree's shape moves results through the lists over it, in that message.
       const written = this.#snapshots.latestSnapshot(change.nodeId);
-      if (written) this.#onCommitted?.(new Map([[change.nodeId, written]]));
+      const mutations = written ? new Map([[change.nodeId, written]]) : undefined;
+      if (mutations) this.#fanOut(mutations, '', change.moved ? change.nodeId : undefined);
+      if (change.grant !== undefined) this.#recheckGrant({ nodeId: change.nodeId, sub: change.grant });
+      // The host hears of it too: a Galaxy brings back one of its own nodes that someone deleted.
+      if (mutations) this.#onCommitted?.(mutations);
     }, getHostName, {
       current: () => this.#snapshots.currentNodes() as Array<{ nodeId: string; value: OrgNodeValue }>,
       latest: (resourceId) => this.#snapshots.latestRow(resourceId),
@@ -1566,8 +1570,9 @@ export class Resources {
    * {@link hasDominionOverHost}, computed now, where a subscription stores it. A caller with no
    * claims is refused. A caller without `read` at the query's node is answered no snapshots and
    * that node in `deniedNodes`: a grant reaches everything beneath its node, so the one check
-   * decides every result. Each page is its own request, checked again, with its subtree read again
-   * from the descriptor.
+   * decides every result. Each page is its own request, checked again, and reads the subtree as
+   * it stood when the read began, less what has since left it. A read of the tree's own nodes
+   * asks for no grant ({@link #readsQuery}).
    */
   doQuery(query: QueryDescriptor, cursor?: string): QueryPage {
     const auth = this.#lmz().callContext.originAuth;
@@ -1580,7 +1585,7 @@ export class Resources {
         allowScan: query.allowScan === true, once: true,
       });
     }
-    if (!this.#readsNode(query.nodeId, auth.sub, dominion)) return { snapshots: [], deniedNodes: [query.nodeId] };
+    if (!this.#readsQuery(query, auth.sub, dominion)) return { snapshots: [], deniedNodes: [query.nodeId] };
     return this.#pageOf(this.#readPage(query, compiled, cursor));
   }
 
@@ -1609,21 +1614,33 @@ export class Resources {
    *   order, so a resource moved behind or ahead of the read arrives once. It runs only once
    *   something has been written since the read began.
    *
+   * - **Every page reads the subtree as it stood when the read began,** less whatever has since
+   *   left it, so a change to the tree's shape between two pages reaches the reader once, by its
+   *   own push. The earlier tree is built only when a node was written since.
+   * - **A read of the tree's own nodes applies no subtree,** and goes by node id through
+   *   `idx_Snapshots_orgNodes`.
+   *
    * A result that left while the read ran, deleted or no longer matching, may be missed.
    */
   #readPage(query: QueryDescriptor, compiled: CompiledQuery, cursorText?: unknown): PageRead {
     const fields = this.#ensureFacetOrGate().row.fields!;
     const plan = this.#readPlan(query, compiled, fields);
-    const subtree = this.#orgTree.nodesAtOrBelow(query.nodeId) ?? [query.nodeId];
-    const inSubtree = new Set(subtree);
+    const ofTree = query.typeName === ORG_NODE_TYPE;
     const latest = this.#snapshots.latestMoment();
     const from = cursorText == null ? undefined : this.#parseCursor(cursorText, plan, latest);
+    let subtree = this.#orgTree.nodesAtOrBelow(query.nodeId) ?? [query.nodeId];
+    const began = from && !ofTree ? this.#treeAt(from.moment) : undefined;
+    if (began) {
+      const then = this.#subtreeIn(began, query.nodeId);
+      subtree = subtree.filter((node) => then.has(node));
+    }
+    const inSubtree = ofTree ? undefined : new Set(subtree);
     // A host nothing has written holds no rows, so the end of time reads them all as they are.
     const moment = from?.moment ?? latest ?? END_OF_TIME;
     const filter = compileWhere(fields, query.typeName, query.filter);
 
     const nodesFrom = plan.byNode && from ? ' WHERE value >= ?' : '';
-    const params: unknown[] = [...compiled.params, JSON.stringify(subtree), ...(nodesFrom ? [from!.at.keys[0]] : [])];
+    const params: unknown[] = [...compiled.params, ...(ofTree ? [] : [JSON.stringify(subtree)]), ...(nodesFrom ? [from!.at.keys[0]] : [])];
     let resume = '';
     if (from) {
       if (!plan.byNode && plan.keys.length > 0 && from.at.keys[0] !== null) {
@@ -1637,7 +1654,7 @@ export class Resources {
     const scan = this.#ctx.storage.sql.exec(
       `SELECT ${SNAPSHOT_COLUMNS}${plan.keys.map((key, i) => `, ${key} AS k${i}`).join('')}
          FROM Snapshots INDEXED BY "${plan.index}"
-        WHERE ${compiled.where} AND nodeId IN (SELECT value FROM json_each(?)${nodesFrom})${resume}
+        WHERE ${compiled.where}${ofTree ? '' : ` AND nodeId IN (SELECT value FROM json_each(?)${nodesFrom})`}${resume}
         ORDER BY ${[...plan.keys, 'resourceId'].join(', ')}`,
       ...params,
     );
@@ -1686,8 +1703,10 @@ export class Resources {
     };
   }
 
-  /** The order a query's pages take: its filter's index, or the node index when it scans. */
+  /** The order a query's pages take: its filter's index, or the node index when it scans; and for
+   *  the tree's own nodes, their node id, through the index that holds the current ones. */
   #readPlan(query: QueryDescriptor, compiled: CompiledQuery, fields: NonNullable<OntologyVersionRow['fields']>): ReadPlan {
+    if (query.typeName === ORG_NODE_TYPE) return { index: 'idx_Snapshots_orgNodes', keys: [], byNode: false };
     if (!compiled.index) return { index: 'idx_Snapshots_node', keys: ['nodeId'], byNode: true };
     const { name } = compileIndex(fields, compiled.index);
     const keys = compiled.index.fields
@@ -1698,11 +1717,11 @@ export class Resources {
 
   /**
    * A resource as it stood at `moment`, read by its key, when it then matched `filter` under the
-   * query's node; and, given `stretch`, only when its place in the read's order then fell after
+   * query's node, or anywhere when `inSubtree` is absent; and, given `stretch`, only when its place in the read's order then fell after
    * `stretch.after` and no later than `stretch.upTo`.
    */
   #versionAt(
-    resourceId: string, moment: string, typeName: string, filter: CompiledWhere, inSubtree: Set<string>,
+    resourceId: string, moment: string, typeName: string, filter: CompiledWhere, inSubtree: Set<string> | undefined,
     stretch?: { keys: string[]; after: Position; upTo?: Position },
   ): Record<string, SqlStorageValue> | undefined {
     let sql = `SELECT ${SNAPSHOT_COLUMNS} FROM Snapshots WHERE resourceId = ? AND validFrom <= ? AND validTo > ?`;
@@ -1720,16 +1739,16 @@ export class Resources {
     }
     const row = this.#ctx.storage.sql.exec(sql, ...params).toArray()[0];
     // A tombstone covers no time, so a read as of a moment never finds one.
-    if (!row || row.typeName !== typeName || !inSubtree.has(row.nodeId as string)) return undefined;
+    if (!row || row.typeName !== typeName || (inSubtree && !inSubtree.has(row.nodeId as string))) return undefined;
     return row;
   }
 
   /**
    * A cursor this host made for this read, or a refusal naming why it cannot be continued: it is
    * not one the host made; the read's index changed; or it names a moment after the host's latest,
-   * or one before a wipe. Its node is only where the read goes on from: every page reads the
-   * query's subtree as it stands, so a node that has since left it changes nothing the read can
-   * reach.
+   * or one before a wipe. Its node is only where the read goes on from: every page reads no
+   * further than the query's subtree as it stands, so a node that has since left it changes
+   * nothing the read can reach.
    */
   #parseCursor(text: unknown, plan: ReadPlan, latest: string | undefined): CursorState {
     const refuse = (why: string): never => { throw new Error(`${why}. Read the query again from its start`); };
@@ -1761,6 +1780,56 @@ export class Resources {
   #readsNode(nodeId: string, sub: string, dominion: boolean): boolean {
     debug('nebula.Resources.query').debug('read checked', { instanceName: this.#lmz().instanceName, sub, nodeId });
     return this.#orgTree.evaluatePermissions([nodeId], 'read', sub, dominion).allowed.size > 0;
+  }
+
+  /**
+   * Whether `sub` reads a query's result. A query of the tree's own nodes is read by anyone the
+   * host admits (ADR-008), with no grant and at whatever node it names: the tree is how a member
+   * finds where they hold anything. That is `_OrgNode` alone, never every platform type, so an
+   * `_InviteStatus` asks `read` at its node like an app's own types.
+   */
+  #readsQuery(query: QueryDescriptor, sub: string, dominion: boolean): boolean {
+    return query.typeName === ORG_NODE_TYPE || this.#readsNode(query.nodeId, sub, dominion);
+  }
+
+  /**
+   * The tree as it stood at `moment`, or, with `justBefore`, ahead of a change made at `moment`:
+   * today's nodes with each node written since put back as it was, read by its key, so the cost
+   * follows the nodes changed and never the tree's size in history. Built from copies; the tree's
+   * own view is untouched. `undefined` when no node was written since, and today's tree serves.
+   */
+  #treeAt(moment: string, justBefore = false): OrgTreeView | undefined {
+    const written = this.#snapshots.nodesWrittenSince(moment, justBefore);
+    if (written.length === 0) return undefined;
+    const nodes: OrgNodes = {};
+    for (const { nodeId, value } of this.#snapshots.currentNodes()) nodes[nodeId] = { value: value as OrgNodeValue };
+    for (const nodeId of written) {
+      const value = this.#snapshots.nodeValueAt(nodeId, moment, justBefore);
+      if (value === undefined) delete nodes[nodeId];
+      else nodes[nodeId] = { value: value as OrgNodeValue };
+    }
+    return buildOrgTreeView(nodes);
+  }
+
+  /** `nodeId` and every node beneath it in `view`, or in today's tree when `view` is absent;
+   *  empty when that tree does not hold `nodeId`. */
+  #subtreeIn(view: OrgTreeView | undefined, nodeId: string): Set<string> {
+    if (!view) return new Set(this.#orgTree.nodesAtOrBelow(nodeId) ?? []);
+    return nodeOf(view, nodeId) ? new Set([nodeId, ...getNodeDescendants(view, nodeId)]) : new Set();
+  }
+
+  /**
+   * The current rows of `query`'s type that sit at `nodes`, each with whether it matches the
+   * query's filter, through `idx_Snapshots_node`: what a change to the tree's shape moves.
+   */
+  #rowsAt(query: QueryDescriptor, clause: CompiledWhere, nodes: readonly string[]): Array<Record<string, SqlStorageValue>> {
+    if (nodes.length === 0) return [];
+    return this.#ctx.storage.sql.exec(
+      `SELECT ${SNAPSHOT_COLUMNS}, ${clause.sql ? `(${clause.sql})` : '1'} AS matches
+         FROM Snapshots INDEXED BY idx_Snapshots_node
+        WHERE ${IN_SUBTREE} AND typeName = ? AND validTo = '${END_OF_TIME}'`,
+      ...clause.params, JSON.stringify(nodes), query.typeName,
+    ).toArray();
   }
 
   /**
@@ -1813,7 +1882,7 @@ export class Resources {
       queryHash = canonicalQueryHash(query);
       const auth = this.#lmz().callContext.originAuth;
       if (!auth?.sub) throw new Error('Authentication required');
-      if (!this.#readsNode(query.nodeId, auth.sub, hasDominionOverHost(auth.claims as unknown as AuthClaims, this.#hostName()))) {
+      if (!this.#readsQuery(query, auth.sub, hasDominionOverHost(auth.claims as unknown as AuthClaims, this.#hostName()))) {
         return { snapshots: [], deniedNodes: [query.nodeId] };
       }
       const pastCap = this.#pastCap(query, queryHash);
@@ -1863,7 +1932,10 @@ export class Resources {
    *   the end of the first moment past about {@link QUERY_PAGE_BYTES} of what it read, each
    *   version's size read by its key. Each query's patch comes from each resource written
    *   in between, read by key at the query's moment and at the page's, and tested against its
-   *   filter and its node through today's tree.
+   *   filter and its node through the tree as it stood at each.
+   * - **A change to the tree's shape in the gap moves results nobody wrote:** what sits at a node
+   *   that came under a query's node enters, and what sits at one that left leaves. Past a page's
+   *   size of them, the query is answered `readWhole`.
    */
   doCatchUp(requests: CatchUpRequest[], clientAddress: string): CatchUpPage {
     const auth = this.#lmz().callContext.originAuth;
@@ -1874,7 +1946,7 @@ export class Resources {
     const latest = this.#snapshots.latestMoment();
     const oldest = this.#snapshots.oldestMoment();
     const queries: Record<string, CatchUpEntry> = {};
-    const behind: Array<{ queryHash: string; query: QueryDescriptor; moment: string; clause: CompiledWhere; under: Set<string> }> = [];
+    const behind: Array<{ queryHash: string; query: QueryDescriptor; moment: string; clause: CompiledWhere }> = [];
     for (const request of requests) {
       const query = request?.query;
       let queryHash: string;
@@ -1889,10 +1961,17 @@ export class Resources {
         this.#compile(query);
         clause = compileWhere(this.#ensureFacet().row.fields ?? {}, query.typeName, query.filter);
       } catch (error) {
+        // A query at a node deleted while its tab was away is denied, as the delete's own push
+        // tells a tab that was there, so the tab asks again once the node is back.
+        if (typeof query?.nodeId === 'string' && this.#snapshots.latestRow(query.nodeId)?.deleted) {
+          queries[queryHash] = { deniedNodes: [query.nodeId] };
+          this.removeQuerySubscriber(queryHash, clientAddress);
+          continue;
+        }
         queries[queryHash] = { refused: error instanceof Error ? error : new Error(String(error)) };
         continue;
       }
-      if (!this.#readsNode(query.nodeId, auth.sub, dominion)) {
+      if (!this.#readsQuery(query, auth.sub, dominion)) {
         queries[queryHash] = { deniedNodes: [query.nodeId] };
         this.removeQuerySubscriber(queryHash, clientAddress);
         continue;
@@ -1912,7 +1991,7 @@ export class Resources {
         const { isNewSub } = this.#subscriptions.registerQuery(query, clientAddress);
         if (isNewSub) this.#broadcastRoster(queryHash);
       }
-      behind.push({ queryHash, query, moment, clause, under: new Set(this.#orgTree.nodesAtOrBelow(query.nodeId) ?? [query.nodeId]) });
+      behind.push({ queryHash, query, moment, clause });
     }
 
     let moment = latest ?? '';
@@ -1951,11 +2030,28 @@ export class Resources {
       }
     }
 
+    // The tree as it stood at each moment a query names and at the page's, built once each, and
+    // only where a node was written since; where none was, today's tree serves.
+    const trees = new Map<string, OrgTreeView | undefined>();
+    const treeAt = (when: string) => {
+      if (!trees.has(when)) trees.set(when, this.#treeAt(when));
+      return trees.get(when);
+    };
     for (const q of behind) {
       if (q.moment >= moment) {
         queries[q.queryHash] = { patch: {} };
         continue;
       }
+      // A read of the tree's own nodes applies no subtree. For every other type a result was in
+      // the query's result where its node sat under the query's node at the query's moment, and is
+      // in it where its node sits there at the page's moment and in today's tree as well, so a
+      // caller is sent nothing at a node that has since left.
+      const ofTree = q.query.typeName === ORG_NODE_TYPE;
+      const today = this.#subtreeIn(undefined, q.query.nodeId);
+      const then = ofTree ? today : this.#subtreeIn(treeAt(q.moment), q.query.nodeId);
+      const now = ofTree ? today : this.#subtreeIn(treeAt(moment), q.query.nodeId);
+      const wasUnder = (node: string) => ofTree || then.has(node);
+      const isUnder = (node: string) => ofTree || (now.has(node) && today.has(node));
       const ids = new Set<string>();
       for (const w of written.get(q.query.typeName) ?? []) if (w.validFrom > q.moment && w.validFrom <= moment) ids.add(w.resourceId);
       const at = (resourceId: string, when: string) => this.#ctx.storage.sql.exec(
@@ -1963,17 +2059,45 @@ export class Resources {
            FROM Snapshots WHERE resourceId = ? AND validFrom <= ? AND validTo > ?`,
         ...q.clause.params, resourceId, when, when,
       ).toArray()[0];
-      const inResult = (row: Record<string, SqlStorageValue> | undefined): row is Record<string, SqlStorageValue> =>
-        row !== undefined && row.typeName === q.query.typeName && q.under.has(row.nodeId as string) && Boolean(row.matches);
+      const inResult = (row: Record<string, SqlStorageValue> | undefined, under: (node: string) => boolean): row is Record<string, SqlStorageValue> =>
+        row !== undefined && row.typeName === q.query.typeName && under(row.nodeId as string) && Boolean(row.matches);
       const changes: Change[] = [];
       for (const resourceId of ids) {
         const before = at(resourceId, q.moment);
         const after = at(resourceId, moment);
-        const was = inResult(before);
-        const is = inResult(after);
+        const was = inResult(before, wasUnder);
+        const is = inResult(after, isUnder);
         if (is && was) changes.push({ resourceId, kind: 'changed', before, after });
         else if (is) changes.push({ resourceId, kind: 'entered', after });
         else if (was) changes.push({ resourceId, kind: 'left' });
+      }
+      // What sits at a node that came under the query's node, or left it, moved though nothing
+      // wrote it. Each is read as it stood at the page's moment, or at the query's for one that
+      // left, by its key where it has been written since.
+      let movedBytes = 0;
+      if (!ofTree) {
+        const entered = [...now].filter((node) => today.has(node) && !then.has(node));
+        const left = [...then].filter((node) => !isUnder(node));
+        for (const current of this.#rowsAt(q.query, q.clause, entered)) {
+          const resourceId = current.resourceId as string;
+          // One written in the gap was placed above, as changed where it moved here from a node
+          // already under the query's node, which a second entry would send whole.
+          if (ids.has(resourceId)) continue;
+          const row = (current.validFrom as string) <= moment ? current : at(resourceId, moment);
+          if (!inResult(row, isUnder)) continue;
+          changes.push({ resourceId, kind: 'entered', after: row });
+          movedBytes += (row.value as string).length;
+        }
+        for (const current of this.#rowsAt(q.query, q.clause, left)) {
+          const resourceId = current.resourceId as string;
+          const row = (current.validFrom as string) <= q.moment ? current : at(resourceId, q.moment);
+          if (inResult(row, wasUnder)) changes.push({ resourceId, kind: 'left' });
+        }
+      }
+      // A subtree too large for one page is read from the start, in pages, as a first read is.
+      if (movedBytes > QUERY_PAGE_BYTES) {
+        queries[q.queryHash] = { readWhole: true };
+        continue;
       }
       try {
         queries[q.queryHash] = this.patchOf(changes);
@@ -2010,7 +2134,9 @@ export class Resources {
     if (!row.fields) {
       throw new Error('This app was built before queries could filter. Build it again, and its queries will run');
     }
-    return compileQuery(row.fields, query.typeName, query.filter, row.indexes ?? [], { allowScan: query.allowScan === true });
+    // A tree is small and read whole through its own index, so a filter over its nodes scans it.
+    return compileQuery(row.fields, query.typeName, query.filter, row.indexes ?? [],
+      { allowScan: query.allowScan === true || query.typeName === ORG_NODE_TYPE });
   }
 
   /** The installed row, by the version rule's path when nothing is installed yet. */
@@ -2027,15 +2153,19 @@ export class Resources {
    * excepted, since it holds what it wrote. Every touched query's moment is written before any
    * patch is built, so a patch that throws leaves its query's tabs told to catch it up, and every
    * other tab patched.
+   *
+   * `movedNodeId` names the node a change to the tree's shape wrote: an edge added or removed, a
+   * delete or an undelete. The message then also patches each live query whose subtree the change
+   * altered, and tells each subscriber at or below the node whom the change shut out.
    */
-  #fanOut(mutations: Map<string, Snapshot>, originatorAddress: string): void {
+  #fanOut(mutations: Map<string, Snapshot>, originatorAddress: string, movedNodeId?: string): void {
     const moment = mutations.values().next().value?.meta.validFrom;
     if (!moment) return;
     const tabs = new Map<string, TabMessage>();
     for (const [resourceId, snapshot] of mutations) {
       for (const row of this.#subscriptions.forResource(resourceId)) {
         if (row.clientAddress === originatorAddress) continue;
-        const reads = this.#orgTree.evaluatePermissions(
+        const reads = snapshot.meta.typeName === ORG_NODE_TYPE || this.#orgTree.evaluatePermissions(
           [snapshot.meta.nodeId], 'read', row.sub, Boolean(row.dominionOverHostAtSubscribe),
         ).allowed.size > 0;
         tabOf(tabs, row.clientAddress).resources[resourceId] = reads
@@ -2043,6 +2173,8 @@ export class Resources {
       }
     }
     const touched = this.#touchedQueries(mutations, moment);
+    const moved = movedNodeId === undefined ? undefined : this.#movedQueries(movedNodeId, moment);
+    if (moved) touched.push(...moved.patched);
     const lastPush = new Map<string, string | undefined>();
     for (const { queryHash } of touched) {
       lastPush.set(queryHash, this.#subscriptions.lastPushMoment(queryHash));
@@ -2066,7 +2198,70 @@ export class Resources {
         tabOf(tabs, row.clientAddress).pushes[queryHash] = patch ? { previousMoment, ...patch } : { previousMoment };
       }
     }
+    // A query the change left as it was sends its readers nothing, and still loses whoever the
+    // change shut out. One it patched ran this check above.
+    const patched = new Set(touched.map((each) => each.queryHash));
+    for (const { queryHash, query, rows } of moved?.rechecked ?? []) {
+      if (patched.has(queryHash)) continue;
+      for (const row of this.#whoReads(query, rows).shutOut) {
+        tabOf(tabs, row.clientAddress).pushes[queryHash] = { deniedNodes: [query.nodeId] };
+      }
+    }
     this.#sendMessages(moment, tabs);
+  }
+
+  /**
+   * What a change to the tree's shape at `nodeId`, written at `moment`, does to the live queries
+   * of every type but the tree's own.
+   *
+   * - **`patched`: each query whose subtree the change altered and whose result it moved.** Only a
+   *   query at the node or above it, in the tree before or after, can gain or lose a node. What
+   *   sits at a node that came under the query's node enters whole, and what sits at one that left
+   *   leaves, with no write to any of it. A node still under the query's node by another path
+   *   neither enters nor leaves.
+   * - **`rechecked`: each query at the node or below it,** whose subscribers the change can shut
+   *   out, since a grant reaches down an edge and stops applying at a deleted node.
+   */
+  #movedQueries(nodeId: string, moment: string): { patched: TouchedQuery[]; rechecked: Array<{ queryHash: string; query: QueryDescriptor; rows: QuerySubscriberRow[] }> } {
+    const before = this.#treeAt(moment, true);
+    const above = new Set(this.#orgTree.nodesAtOrAbove(nodeId) ?? []);
+    const below = this.#subtreeIn(undefined, nodeId);
+    if (before && nodeOf(before, nodeId)) {
+      for (const node of [nodeId, ...getNodeAncestors(before, nodeId)]) above.add(node);
+      for (const node of this.#subtreeIn(before, nodeId)) below.add(node);
+    }
+    const groups = new Map<string, { query: QueryDescriptor; rows: QuerySubscriberRow[] }>();
+    for (const row of this.#subscriptions.queryRowsAtNodes([...new Set([...above, ...below])], ORG_NODE_TYPE)) {
+      let group = groups.get(row.queryHash);
+      if (!group) groups.set(row.queryHash, group = { query: parse(row.query) as QueryDescriptor, rows: [] });
+      group.rows.push(row);
+    }
+    const patched: TouchedQuery[] = [];
+    const rechecked: Array<{ queryHash: string; query: QueryDescriptor; rows: QuerySubscriberRow[] }> = [];
+    for (const [queryHash, { query, rows }] of groups) {
+      if (below.has(query.nodeId)) rechecked.push({ queryHash, query, rows });
+      if (!above.has(query.nodeId)) continue;
+      const was = this.#subtreeIn(before, query.nodeId);
+      const is = this.#subtreeIn(undefined, query.nodeId);
+      const entered = [...is].filter((node) => !was.has(node));
+      const left = [...was].filter((node) => !is.has(node));
+      if (entered.length === 0 && left.length === 0) continue;
+      let changes: Change[] | null = null;
+      try {
+        const clause = compileWhere(this.#ensureFacet().row.fields ?? {}, query.typeName, query.filter);
+        changes = [];
+        for (const row of this.#rowsAt(query, clause, entered)) {
+          if (row.matches) changes.push({ resourceId: row.resourceId as string, kind: 'entered', after: row });
+        }
+        for (const row of this.#rowsAt(query, clause, left)) {
+          if (row.matches) changes.push({ resourceId: row.resourceId as string, kind: 'left' });
+        }
+      } catch (err) {
+        debug('nebula.Resources.query').warn('a live query no longer compiles', { typeName: query.typeName, error: err });
+      }
+      if (changes === null || changes.length > 0) patched.push({ queryHash, query, rows, changes });
+    }
+    return { patched, rechecked };
   }
 
   /**
@@ -2094,7 +2289,9 @@ export class Resources {
           for (const node of this.#orgTree.nodesAtOrAbove(nodeId) ?? [nodeId]) nodes.add(node);
         }
       }
-      const { rows, rowsRead } = this.#subscriptions.queriesAt(typeName, [...nodes]);
+      // The tree's nodes are read with no subtree, so a node's write reaches every query of them.
+      const { rows, rowsRead } = typeName === ORG_NODE_TYPE
+        ? this.#subscriptions.queriesOfType(typeName) : this.#subscriptions.queriesAt(typeName, [...nodes]);
       log.debug('queries selected', { instanceName: this.#lmz().instanceName, typeName, moment, rowsRead });
       const groups = new Map<string, { query: QueryDescriptor; rows: QuerySubscriberRow[] }>();
       for (const row of rows) {
@@ -2128,7 +2325,8 @@ export class Resources {
       debug('nebula.Resources.query').warn('a live query no longer compiles', { typeName: query.typeName, error: err });
       return null;
     }
-    const under = new Set(this.#orgTree.nodesAtOrBelow(query.nodeId) ?? []);
+    const ofTree = query.typeName === ORG_NODE_TYPE;
+    const under = ofTree ? undefined : new Set(this.#orgTree.nodesAtOrBelow(query.nodeId) ?? []);
     const changes: Change[] = [];
     for (const resourceId of resourceIds) {
       const rows = this.#ctx.storage.sql.exec(
@@ -2137,7 +2335,7 @@ export class Resources {
         ...clause.params, resourceId, moment, moment,
       ).toArray();
       const inResult = (row: Record<string, SqlStorageValue> | undefined): row is Record<string, SqlStorageValue> =>
-        row !== undefined && !row.deleted && row.typeName === query.typeName && under.has(row.nodeId as string) && Boolean(row.matches);
+        row !== undefined && !row.deleted && row.typeName === query.typeName && (!under || under.has(row.nodeId as string)) && Boolean(row.matches);
       // A delete leaves more than one row closed at its moment: the version it deleted, and the
       // tombstone, which also opened there. The version before the write is the one that did not.
       const before = rows.find((row) => row.validTo === moment && row.validFrom !== moment);
@@ -2176,15 +2374,15 @@ export class Resources {
   }
 
   /**
-   * Who of a query's subscribers reads its node: the one check, at a grant change and at each
-   * push. A subscriber it finds shut out loses its row here, so nothing has to remember what it
+   * Who of a query's subscribers reads its node: the one check, at a grant change, at a change to
+   * the tree's shape and at each push. A subscriber it finds shut out loses its row here, so nothing has to remember what it
    * was told, and its caller sends it the node in `deniedNodes`.
    */
   #whoReads(query: QueryDescriptor, rows: QuerySubscriberRow[]): { readers: QuerySubscriberRow[]; shutOut: QuerySubscriberRow[] } {
     const readers: QuerySubscriberRow[] = [];
     const shutOut: QuerySubscriberRow[] = [];
     for (const row of rows) {
-      (this.#readsNode(query.nodeId, row.sub, Boolean(row.dominionOverHostAtSubscribe)) ? readers : shutOut).push(row);
+      (this.#readsQuery(query, row.sub, Boolean(row.dominionOverHostAtSubscribe)) ? readers : shutOut).push(row);
     }
     for (const row of shutOut) this.removeQuerySubscriber(row.queryHash, row.clientAddress);
     return { readers, shutOut };

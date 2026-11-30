@@ -846,6 +846,63 @@ Mutations run, against `packages/resources/test/org-tree.test.ts` unless it says
 - Drop `undeleteNode`'s permission check → survived, so the outsider's refused undelete was added, and it reds.
 - In `apps/nebula`: write the root outside `asSystemPrincipal` → `plane-wipe.test.ts` reds. Drop the restore from the Galaxy's post-commit hook → the collaborator's delete leaves `messages` deleted. Drop the undelete from the start's create → a tombstone left in storage is not restored.
 
+### Phase 5 (2026-11-29)
+
+For the human:
+
+- **A catch-up can send a tab `null` for a resource it never held.** A resource that sat under the query's node at the moment the catch-up names, and no longer does, leaves as `null`, since a tab that was there needs it. A caller naming a moment by hand, from before a grant it now holds, is sent those ids with no value. The criterion says such a member "is sent nothing" at the node that left: no snapshot is sent, which the cursor case and the catch-up case each assert. An id is random and reads nothing by itself.
+- **The mutation note for "a node created with resources" has no case that reds on it, and the undelete case carries it.** Whatever sits at a node created in the gap was written in the gap, so it enters by its own write however the earlier tree is built. A node with no row at the earlier moment matters when the tab's moment falls while the node was deleted, and `a node undeleted in the gap brings back what sat at it` reds when such a node is read as it is today.
+- **A subtree entering that is past one page of values is answered `readWhole`.** The phase says a subtree of 2,000 todos "arrives as a message of moments and then pages". The 2,000 arrive as a message of moments and one catch-up page, and a subtree past 2 MB has the tab read the list again in pages, as a first read does. A catch-up's pages are cut by what was written, and nothing was.
+- **A query at a node deleted while its tab was away is answered a denial in the catch-up,** where the query's compile would have refused it for naming a node the tree does not hold. The delete's own push denies a tab that was there, so both end the same, and the tab asks again once the node is back. The phase does not name this case.
+- **Nothing a Client can do now reaches the check a commit's push makes of who still reads a query.** Every change that shuts a subscriber out, a grant, an edge, a delete, tells them itself and drops their row. The check stays, as the last guard before values are sent, and its test plants a row whose subscriber holds nothing, in SQL. Whether to keep a guard nothing reaches is Larry's call (`calibration.md` §2).
+- **Three existing tests said an edge cut sends nothing, and now say what it sends.** `an edge cut sends the denial at once…` was `an edge cut sends nothing; the next commit sends the denial…`. The page-denial case reads the second page's own answer, since the cut's message would end the list denied either way. `.claude/rules/testing.md`'s canonical for a self-healing end state describes that test as it was, and Phase 8 corrects it.
+- **The read check a streamed chunk makes is in the same place:** a row it would exclude has already been dropped. `child3-stream.test.ts` and `child3-targets.test.ts` cut an edge to leave such a row, and now hold the turn after its first commit and plant the row there. Planted before the turn, the row was dropped by the post's own commit ahead of any chunk, and the cases passed with the chunk's check removed.
+- **The re-check reads every query row at a tree change,** in `Subscriptions.queryRowsAtNodes`, since no index leads with the node. A tree change is rare beside a write, and reads cost a thousandth of writes.
+- **`tree-change-moves-lists` limb 4 reads the frames Bob's socket was sent.** His page holds the tree and works a denial out for itself, so the list's own state passed with the re-check removed.
+- **This phase ran `tree-change-moves-lists` alone and under its mutations, `drive.ts all --fast`, 66 of 66, and `query-by-filter`, `persona-tabs` and `node-invite-roundtrip` by name, each passing.** The other container scenarios wait for Phase 9's full sweep.
+
+Retro notes:
+
+- **Every new in-lane case passed on first write, and the mutations then found some that could not fail.** No case put a list beneath a deleted node, and the live limb above. Both were fixed by adding the dangerous shape, not by changing the code.
+- **One line was deleted on a mutation's evidence:** a catch-up skipped a resource already placed by its own write when it looked at nodes that left, which changed no answer. The same skip for nodes that entered is kept, with a case: without it a resource moved to an entering node is sent whole beside the version its patch was cut from.
+- **The scenario's first run failed in its own setup:** an invite was the Star's first call naming the version, and needs the retry a first write gets while the install lands.
+- **`resources.query` on a client answers no `moment`,** so a catch-up asked by hand takes its moment from a write or a read.
+
+Close-out notes:
+
+- The `it.skip` in `query-holds-its-result.test.ts` runs, and asserts the removal as well.
+- Phase 4's deferred criterion is asserted: an admin's open list at a deleted node is sent `deniedNodes`, in `a delete takes a node's resources out of a list above it…`.
+- `.claude/rules/testing.md` § *Tests must be capable of failing*, the self-healing canonical dated 2026-11-24, says a cut edge "sends the tab nothing". Phase 8 owes it.
+
+Mutations run. Against `packages/resources/test/tree-change.test.ts`:
+
+- Ask `read` at the query's node for a tree query → the query, the subscribe and the revoked member's case red. Read every `_` type as the tree is read → the `_InviteStatus` case reds, for the query and, separately, for the read by id.
+- Ask `read` in `Snapshots.read` for a node → the read of a node and of a deleted node red.
+- Read the tree's page through `idx_Snapshots_node` → the plan case reds. Apply the subtree to the page → the orphan is missing.
+- Select a node's queries by the node, then test a node's write against the query's subtree → the orphan's relabel is not sent, each time.
+- Check `read` before sending a node to its subscriber → the member is sent a denial.
+- Require `allowScan` for a filter over the tree → the filtered read is refused. Apply the subtree in the catch-up → the orphan is not caught up.
+
+Against `apps/nebula/test/test-apps/baseline/query-holds-its-result.test.ts`:
+
+- Send a tree change no patch → the edge, the delete and the 2,000 cases red. Skip the re-check → the edge cut sends nothing.
+- Count a node as entering, then as leaving, whatever it was before → the second path sends the list, each time.
+- Find the changed node's ancestors in today's tree alone → an edge removed and a delete patch nothing. Find the nodes beneath it in today's tree alone → survived, so a member's list beneath a deleted node was added, and it reds.
+- Read the tree before the change as it is after → no change patches anything.
+- Skip the filter on what enters, then on what leaves → the stray Child is sent, each time.
+- In a catch-up: take the earlier tree for today's → an edge removed and a node deleted send nothing. Take the page's tree for today's → the first of two pages brings what the second should. Drop the test against today's tree → the member is sent what was written at a node that left. Keep a node with no earlier row as it is today → the undelete brings nothing back. Send what entered as it is now → the first page carries a later version. Pass over one written since at a node that left → it is never taken out. Place a moved resource twice → it is sent whole. Count every node under the query as entering → older catch-up cases red. Skip the filter on what left → a stray Child is sent `null`.
+- Read later pages through today's tree → the second page carries the row the edge brought. Read them through the earlier tree alone → the hand-built cursor is sent the Child at the node that left.
+- Never answer `readWhole` → the list past one page is not read again. Refuse a query at a deleted node → the catch-up refuses.
+- Send a chunk to every row of the query, checked or not → the two `child3` cases red, once the row was planted after the turn's first commit; planted before it, both passed.
+- Skip the page's own denial → the page-denial case reds on the page's answer. Skip the push's own check → the planted row is sent values. Strip no message → no catch-up follows the 2,000.
+
+Against the `/live` scenario `tree-change-moves-lists`, which collects each limb's failure:
+
+- Send a tree change no patch → limbs 1, 3 and 5 red, 2 and 4 pass.
+- Take a catch-up's earlier tree for today's → limbs 2 and 3 red, the rest pass.
+- Skip the re-check → limb 4 alone reds, once it read the socket's frames; before that it passed.
+- Find the changed node's ancestors in today's tree alone, then count every node as leaving → limbs 3 and 5 red, each time.
+
 ## Non-goals
 
 - **A person reading the tree's past,** who granted what and when, and undoing a change by writing an earlier snapshot back (§ *Beyond this task*).

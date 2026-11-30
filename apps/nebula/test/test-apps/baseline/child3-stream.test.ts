@@ -23,13 +23,25 @@
  * plane's read filter) → M1's denied count goes >0.
  */
 import { describe, it, expect, vi } from 'vitest';
+import { env, runInDurableObject } from 'cloudflare:test';
 import { Browser } from '@lumenize/testing';
 import { DEFAULT_CHAT_ID, CHAT_MESSAGE_ONTOLOGY_VERSION, MESSAGES_NODE_ID } from '@lumenize/nebula';
-import { ROOT_NODE_ID } from '@lumenize/resources';
 import type { Snapshot } from '@lumenize/resources';
-import { universeAdminClient, createInvitedClient, createSubject } from '../../test-helpers';
+import { universeAdminClient, createInvitedClient, createSubject, addressOfClient } from '../../test-helpers';
 import { deriveKind, stepLine } from '@lumenize/nebula';
 import { NebulaClientTest } from './index';
+
+/**
+ * Leave `client`'s query rows naming a subscriber who holds nothing. Every change that shuts a
+ * subscriber out, a grant revoked or an edge cut, drops their row as it tells them, and so does
+ * the next commit, so a row whose subscriber no longer reads is one no Client can leave behind
+ * for a chunk to meet: it is planted here, in storage.
+ */
+function plantRowThatReadsNothing(scope: string, client: NebulaClientTest): Promise<void> {
+  return (runInDurableObject as any)((env as any).GALAXY.getByName(scope), (_i: unknown, c: DurableObjectState) => {
+    c.storage.sql.exec(`UPDATE Subscriptions SET sub = ? WHERE kind = 'query' AND clientAddress = ?`, crypto.randomUUID(), addressOfClient(client));
+  });
+}
 
 const uniqueChatScope = () => `c3st-${crypto.randomUUID().slice(0, 8)}.app`;
 const chatQuery = {
@@ -84,31 +96,34 @@ describe('child3 — transient progress stream + durable Message', () => {
   });
 
   // MUTATION: skip the per-target read check on a chunk, and the subscriber whose path was cut gets one.
-  it('a subscriber whose path to the `messages` node was cut receives ZERO chunks (M1 transient recheck)', async () => {
+  it('a row whose subscriber no longer reads the `messages` node receives ZERO chunks (M1 transient recheck)', async () => {
     const scope = uniqueChatScope();
     const { client: admin, accessToken } = await devClient(scope);
 
-    // A non-admin who reads MESSAGES_NODE_ID through a second parent when it subscribes, and that
-    // edge is cut before the turn. An edge change sends nothing and leaves its row, so it WOULD
-    // receive chunks if the transient push skipped the recheck. A revoked grant, or a caller denied
-    // at subscribe, holds no row and could receive nothing either way.
+    // A non-admin who reads MESSAGES_NODE_ID when it subscribes, whose row is then left naming a
+    // subscriber who holds nothing. It WOULD receive chunks if the transient push skipped the
+    // recheck. A caller denied at subscribe holds no row and could receive nothing either way.
     const adminBrowser = new Browser();
     await createSubject(adminBrowser, scope, accessToken, 'denied@example.com');
     const { client: denied, payload: deniedP } = await createInvitedClient(
       NebulaClientTest, new Browser(), scope, scope, 'denied@example.com', CHAT_MESSAGE_ONTOLOGY_VERSION, { resourceHostBinding: 'GALAXY' });
-    const side = crypto.randomUUID();
-    await admin.orgTree.createNode(side, ROOT_NODE_ID, 'side', 'Side');
-    await admin.orgTree.addEdge(side, MESSAGES_NODE_ID);
-    await admin.orgTree.setPermission(side, deniedP.sub, 'read');
+    await admin.orgTree.setPermission(MESSAGES_NODE_ID, deniedP.sub, 'read');
 
     using sa = admin.resources.subscribeQuery(chatQuery); await sa.ready;
     using sd = denied.resources.subscribeQuery(chatQuery); await sd.ready;
     expect(sd.deniedNodes).toEqual([]);
-    await admin.orgTree.removeEdge(side, MESSAGES_NODE_ID);
-    const deniedUpdates = denied.queryUpdateCount;
 
     // The turn streams to MESSAGES_NODE_ID's readers: admin (access.scopeAdmin bypass) is one; denied is not.
+    // The turn's first commit is the post, which would drop a planted row before any chunk is
+    // sent. So the turn is held at its first model call, after that commit, and the row is
+    // planted there: the chunks that follow are the first thing to meet it.
+    const galaxy = (remote: (g: any) => unknown) => admin.lmz.callAsync('GALAXY', scope, remote(admin.ctn()) as never) as Promise<any>;
+    await galaxy((g) => g.holdModelCallForTest(1));
     admin.callGalaxyChatScripted(scope, 'build it', [BUILD_ROUND, COMPLETE_ROUND]);
+    await vi.waitFor(async () => expect(await galaxy((g) => g.modelCallsForTest())).toBe(1));
+    await plantRowThatReadsNothing(scope, denied);
+    const deniedUpdates = denied.queryUpdateCount;
+    await galaxy((g) => g.releaseForTest());
     await vi.waitFor(() => expect(admin.streamChunkCount).toBeGreaterThanOrEqual(1));
     // A same-connection barrier: the turn's commit reaches `denied` as its denial, and the chunks
     // were sent before it, so any chunk that leaked would have landed by now.

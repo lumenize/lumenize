@@ -17,12 +17,24 @@
  *   - force `Boolean(r.dominionOverHostAtSubscribe)` → false → `admin` receives none → red
  */
 import { describe, it, expect, vi } from 'vitest';
+import { env, runInDurableObject } from 'cloudflare:test';
 import { Browser } from '@lumenize/testing';
 import { MESSAGES_NODE_ID, DEFAULT_CHAT_ID, CHAT_MESSAGE_ONTOLOGY_VERSION } from '@lumenize/nebula';
-import { ROOT_NODE_ID } from '@lumenize/resources';
 import type { QueryDescriptor } from '@lumenize/resources';
-import { universeAdminClient, createInvitedClient, createSubject } from '../../test-helpers';
+import { universeAdminClient, createInvitedClient, createSubject, addressOfClient } from '../../test-helpers';
 import { NebulaClientTest } from './index';
+
+/**
+ * Leave `client`'s query rows naming a subscriber who holds nothing. Every change that shuts a
+ * subscriber out, a grant revoked or an edge cut, drops their row as it tells them, and so does
+ * the next commit, so a row whose subscriber no longer reads is one no Client can leave behind
+ * for a chunk to meet: it is planted here, in storage.
+ */
+function plantRowThatReadsNothing(scope: string, client: NebulaClientTest): Promise<void> {
+  return (runInDurableObject as any)((env as any).GALAXY.getByName(scope), (_i: unknown, c: DurableObjectState) => {
+    c.storage.sql.exec(`UPDATE Subscriptions SET sub = ? WHERE kind = 'query' AND clientAddress = ?`, crypto.randomUUID(), addressOfClient(client));
+  });
+}
 
 const uniqueChatScope = () => `c3t-${crypto.randomUUID().slice(0, 8)}.app`;
 
@@ -60,16 +72,12 @@ describe('child3 — a turn\'s chunks reach the readers of the `messages` node, 
       NebulaClientTest, new Browser(), scope, scope, 'granted@example.com', CHAT_MESSAGE_ONTOLOGY_VERSION, resourcePair);
     await admin.orgTree.setPermission(MESSAGES_NODE_ID, grantedP.sub, 'read');
 
-    // Non-admin "denied": reads MESSAGES_NODE_ID through a second parent when it subscribes, and
-    // that edge is cut before the turn. An edge change sends nothing and leaves its row, so it holds
-    // a row the chunk's recheck has to exclude. (A revoked grant would delete the row at once.)
+    // Non-admin "denied": reads MESSAGES_NODE_ID when it subscribes, and its row is then left
+    // naming a subscriber who holds nothing, a row the chunk's recheck has to exclude.
     await createSubject(adminBrowser, scope, accessToken, 'denied@example.com');
     const { client: denied, payload: deniedP } = await createInvitedClient(
       NebulaClientTest, new Browser(), scope, scope, 'denied@example.com', CHAT_MESSAGE_ONTOLOGY_VERSION, resourcePair);
-    const side = crypto.randomUUID();
-    await admin.orgTree.createNode(side, ROOT_NODE_ID, 'side', 'Side');
-    await admin.orgTree.addEdge(side, MESSAGES_NODE_ID);
-    await admin.orgTree.setPermission(side, deniedP.sub, 'read');
+    await admin.orgTree.setPermission(MESSAGES_NODE_ID, deniedP.sub, 'read');
 
     // All three subscribe the chat query → three query rows, each carrying its own sub +
     // dominionOverHostAtSubscribe flag. Permission is enforced per push, per target.
@@ -77,10 +85,17 @@ describe('child3 — a turn\'s chunks reach the readers of the `messages` node, 
     using sg = granted.resources.subscribeQuery(query); await sg.ready;
     using sd = denied.resources.subscribeQuery(query); await sd.ready;
     expect(sd.deniedNodes).toEqual([]);
-    await admin.orgTree.removeEdge(side, MESSAGES_NODE_ID);
-    const deniedUpdates = denied.queryUpdateCount;
 
+    // The turn's first commit is the post, which would drop a planted row before any chunk is
+    // sent. So the turn is held at its first model call, after that commit, and the row is
+    // planted there: the chunks that follow are the first thing to meet it.
+    const galaxy = (remote: (g: any) => unknown) => admin.lmz.callAsync('GALAXY', scope, remote(admin.ctn()) as never) as Promise<any>;
+    await galaxy((g) => g.holdModelCallForTest(1));
     admin.callGalaxyChatScripted(scope, 'build it', BUILD_THEN_COMPLETE);
+    await vi.waitFor(async () => expect(await galaxy((g) => g.modelCallsForTest())).toBe(1));
+    await plantRowThatReadsNothing(scope, denied);
+    const deniedUpdates = denied.queryUpdateCount;
+    await galaxy((g) => g.releaseForTest());
     await vi.waitFor(() => expect(admin.streamChunkCount).toBeGreaterThanOrEqual(1));    // dominionOverHostAtSubscribe operand
     await vi.waitFor(() => expect(granted.streamChunkCount).toBeGreaterThanOrEqual(1));  // resolvePermission operand
     // A same-connection barrier before the negative: the turn's commit reaches `denied` as its

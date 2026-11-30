@@ -496,6 +496,32 @@ export class Snapshots {
     ).toArray().map((row) => ({ nodeId: row.resourceId as string, value: parse(row.value as string) }));
   }
 
+  /**
+   * The ids of the org tree nodes written after `moment`, or at or after it when `fromMoment` is
+   * set: the nodes to put back to read the tree as it stood. One read of `idx_Snapshots_written`.
+   */
+  nodesWrittenSince(moment: string, fromMoment = false): string[] {
+    return this.#ctx.storage.sql.exec<{ resourceId: string }>(
+      `SELECT DISTINCT resourceId FROM Snapshots INDEXED BY idx_Snapshots_written
+       WHERE typeName = '${ORG_NODE_TYPE}' AND validFrom ${fromMoment ? '>=' : '>'} ?`,
+      moment,
+    ).toArray().map((row) => row.resourceId);
+  }
+
+  /**
+   * An org tree node's value as it stood at `moment`, or, with `justBefore`, ahead of a write made
+   * at `moment`. `undefined` when the tree did not then hold the node: before it was created, or
+   * while it was deleted, since a tombstone covers no time. A fresh copy, read by key.
+   */
+  nodeValueAt(nodeId: string, moment: string, justBefore = false): unknown {
+    const row = this.#ctx.storage.sql.exec<{ value: string }>(
+      `SELECT value FROM Snapshots WHERE resourceId = ? AND typeName = '${ORG_NODE_TYPE}'
+         AND ${justBefore ? 'validFrom < ? AND validTo >= ?' : 'validFrom <= ? AND validTo > ?'}`,
+      nodeId, moment, moment,
+    ).toArray()[0];
+    return row ? parse(row.value) : undefined;
+  }
+
   /** The latest snapshot of any resource, by its id, a tombstone included: its type, whether it is
    *  deleted, and its value. `null` when no resource has the id. No permission check. */
   latestRow(resourceId: string): { typeName: string; deleted: boolean; value: unknown } | null {
@@ -576,8 +602,9 @@ export class Snapshots {
     const snapshot = this.#getCurrentSnapshot(resourceId);
     if (!snapshot) return null;
 
-    // Permission check — throws on failure
-    this.#orgTree().requirePermission(snapshot.meta.nodeId, 'read');
+    // A tree node is read by anyone the host admits (ADR-008), a deleted one included, whose
+    // node the tree no longer holds. Every other type asks `read` at its node, and throws.
+    if (snapshot.meta.typeName !== ORG_NODE_TYPE) this.#orgTree().requirePermission(snapshot.meta.nodeId, 'read');
     return snapshot;
   }
 

@@ -82,6 +82,14 @@ async function write(client: NebulaClientTest, ops: Record<string, WireOperation
   return result.validFrom;
 }
 
+/** A Child of a Parent no query in this file names, at `nodeId`: one a filter must leave out. */
+async function strayChild(s: { admin: NebulaClientTest }, nodeId: string): Promise<string> {
+  const [stray, id] = [uuid(), uuid()];
+  await write(s.admin, { [stray]: { op: 'create', typeName: 'Parent', nodeId: ROOT_NODE_ID, value: { name: 'stray' } } });
+  await write(s.admin, { [id]: child(stray, nodeId, 'stray') });
+  return id;
+}
+
 const child = (parent: string, nodeId: string, label = 'c') => ({ op: 'create' as const, typeName: 'Child', nodeId, value: { parent, label } });
 const big = (bytes: number) => 'x'.repeat(bytes);
 
@@ -195,8 +203,12 @@ describe('a message carries a commit to a tab as one step', () => {
       using tabB = tab.resources.subscribeQuery(b); await tabB.ready;
       using watchA = watcher.resources.subscribeQuery(a); await watchA.ready;
       using watchB = watcher.resources.subscribeQuery(b); await watchB.ready;
-      // The member reads `team` only through `side`; cutting the edge sends nothing and leaves its row.
-      await s.admin.orgTree.removeEdge(side, s.team);
+      // Every change that shuts a subscriber out tells them itself, so a commit's own check is
+      // reached only by a row that outlived one. This plants it: the tab's row for `a` names a
+      // subscriber holding nothing.
+      await (runInDurableObject as any)((env as any).STAR.getByName(s.star), (_i: unknown, c: DurableObjectState) =>
+        c.storage.sql.exec(`UPDATE Subscriptions SET sub = ? WHERE kind = 'query' AND topic = ? AND clientAddress = ?`,
+          uuid(), canonicalQueryHash(a), addressOfClient(tab)));
       const [seenTab, seenWatcher] = [tab.pushes.length, watcher.pushes.length];
       await write(s.admin, { [uuid()]: child(s.parent, s.team, big(bytes)), [uuid()]: child(s.parent, other, big(bytes)) });
       await vi.waitFor(() => expect(after(tab, seenTab)).toHaveLength(1));
@@ -211,9 +223,9 @@ describe('a message carries a commit to a tab as one step', () => {
 });
 
 describe('a grant or a path changes who is sent a query', () => {
-  // MUTATION: call the who-reads check only at a grant change, and the cut edge sends no denial;
+  // MUTATION: re-check no list at a change to the tree's shape, and the cut edge sends no denial;
   // ask again at no tree change, and the path added fills nothing.
-  it('an edge cut sends nothing; the next commit sends the denial and no patch and leaves no row; a path added reaches the tab in the tree, and it subscribes', async () => {
+  it('an edge cut sends the denial at once, with no patch, and leaves no row; a path added reaches the tab in the tree, and it subscribes', async () => {
     const s = await star();
     const side = uuid();
     await s.admin.orgTree.createNode(side, ROOT_NODE_ID, 'side', 'Side');
@@ -227,14 +239,14 @@ describe('a grant or a path changes who is sent a query', () => {
     const id = addressOfClient(tab);
 
     const seen = tab.pushes.length;
+    // Nothing is written after the cut, so only the cut itself can tell the tab.
     await s.admin.orgTree.removeEdge(side, s.team);
-    expect(await rowsOf(s.star, id, 'query')).toBe(1);
-    await write(s.admin, { [uuid()]: child(s.parent, s.team) });
     await vi.waitFor(() => expect(after(tab, seen)).toHaveLength(1));
     expect(after(tab, seen)[0]!.pushes[canonicalQueryHash(query)]).toEqual({ deniedNodes: [s.team] });
     expect(await rowsOf(s.star, id, 'query')).toBe(0);
     await vi.waitFor(() => expect(list.deniedNodes).toEqual([s.team]));
     expect(list.resourceIds).toEqual([]);
+    await write(s.admin, { [uuid()]: child(s.parent, s.team) });
 
     await s.admin.orgTree.addEdge(side, s.team);
     await vi.waitFor(() => expect(list.resourceIds).toHaveLength(2));
@@ -476,10 +488,9 @@ describe('a first read', () => {
   });
 
   // MUTATION: catch up for every stripped message held, and the count is above one; join a read
-  // whose later page was denied, and the list holds the first page. The path is cut rather than the
-  // grant revoked: a revoke sends the tab its denial, which the read holds and applies after it, so
-  // the list would end empty either way, while a cut edge sends nothing (an edge change re-checks
-  // no subscriber), so only the page's own denial can end the read denied.
+  // whose later page was denied, and the list holds the first page. A cut edge and a revoke each
+  // send the tab its denial, which the read holds and applies after it, so the list would end
+  // empty either way; the page's own answer is what the page's check is read from.
   it('a stripped message held during it leads to exactly one catch-up, and a path cut between its pages ends it denied with nothing held', async () => {
     const s = await star();
     await threeLarge(s);
@@ -506,6 +517,9 @@ describe('a first read', () => {
     await s.admin.orgTree.removeEdge(side, s.team);
     heldDenied.release();
     await deniedList.ready;
+    // The cut's own message also denies the tab, once the read ends, so the list ends denied
+    // either way: what shows the page's check is the page's own answer.
+    expect(await vi.mocked(denied.lmz.callAsync).mock.results[1]!.value).toEqual({ snapshots: [], deniedNodes: [s.team] });
     expect(deniedList.deniedNodes).toEqual([s.team]);
     expect(deniedList.resourceIds).toEqual([]);
     for (const id of list.resourceIds) expect(denied._heldForTest(id)).toBeUndefined();
@@ -1267,7 +1281,7 @@ describe('a cause every tab shares spreads the work it sets off', () => {
   });
 });
 
-// An edge change sends nothing today: the temporal org tree makes it a write with a moment.
+// An edge change is a write of the child's node, with a moment, so it patches the lists it moves.
 describe('an edge change', () => {
   // A co-owner's list: the node sits under `team` and under `mine`, and the query reads at `mine`.
   // MUTATION: walk only a node's first parent in `nodesAtOrAbove`, and the write beneath `shared`
@@ -1289,7 +1303,9 @@ describe('an edge change', () => {
     expect(after(tab, seen)).toHaveLength(1);
   });
 
-  it.skip('patches the result when a second parent is added beneath a live query\'s node — needs the temporal org tree', async () => {
+  // MUTATION: send a tree change no patch for the lists whose subtree it altered, and the Child
+  // nobody wrote waits for a reload; skip the filter on what enters, and the stray Child joins it.
+  it('patches the result when a second parent is added beneath a live query\'s node, and again when it is removed', async () => {
     const s = await star();
     const elsewhere = uuid();
     await s.admin.orgTree.createNode(elsewhere, ROOT_NODE_ID, 'elsewhere', 'Elsewhere');
@@ -1299,7 +1315,344 @@ describe('an edge change', () => {
     using list = tab.resources.subscribeQuery(s.at(s.team));
     await list.ready;
     expect(list.resourceIds).toEqual([]);
+    await strayChild(s, elsewhere);
+    const seen = tab.pushes.length;
     await s.admin.orgTree.addEdge(s.team, elsewhere);
     await vi.waitFor(() => expect(list.resourceIds).toEqual([id]));
+    expect(Object.keys((after(tab, seen)[0]!.pushes[canonicalQueryHash(s.at(s.team))] as { patch: object }).patch)).toEqual([id]);
+    await s.admin.orgTree.removeEdge(s.team, elsewhere);
+    await vi.waitFor(() => expect(list.resourceIds).toEqual([]));
+    tab[Symbol.dispose](); s.admin[Symbol.dispose]();
+  });
+
+  // MUTATION: count a node as entering whether or not it was already under the query's node, and
+  // the second path sends the list every Child it already holds.
+  it('a second path to a node already under the query\'s node sends that query nothing', async () => {
+    const s = await star();
+    const [kid, mid] = [uuid(), uuid()];
+    await s.admin.orgTree.createNode(kid, s.team, 'kid', 'Kid');
+    await s.admin.orgTree.createNode(mid, s.team, 'mid', 'Mid');
+    const id = uuid();
+    await write(s.admin, { [id]: child(s.parent, kid) });
+    const tab = await adminTab(s.star);
+    const query = s.at(s.team);
+    using list = tab.resources.subscribeQuery(query);
+    await list.ready;
+    const seen = tab.pushes.length;
+    await s.admin.orgTree.addEdge(mid, kid);
+    // The barrier: a write the list does hear, after the edge.
+    const next = uuid();
+    await write(s.admin, { [next]: child(s.parent, s.team) });
+    await vi.waitFor(() => expect(list.resourceIds).toContain(next));
+    expect(after(tab, seen).filter((m) => m.pushes[canonicalQueryHash(query)] !== undefined)).toHaveLength(1);
+    tab[Symbol.dispose](); s.admin[Symbol.dispose]();
+  });
+
+  // MUTATION: leave a deleted node's resources in the lists above it, and the delete sends nothing;
+  // skip the re-check at a delete, and the admin's list at the node is told nothing.
+  it('a delete takes a node\'s resources out of a list above it and denies a list at it, an admin\'s included, and the undelete brings them back', async () => {
+    const s = await star();
+    const kid = uuid();
+    await s.admin.orgTree.createNode(kid, s.team, 'kid', 'Kid');
+    const id = uuid();
+    await write(s.admin, { [id]: child(s.parent, kid) });
+    await strayChild(s, kid);
+    const tab = await adminTab(s.star);
+    using above = tab.resources.subscribeQuery(s.at(s.team));
+    using atNode = tab.resources.subscribeQuery(s.at(kid));
+    await Promise.all([above.ready, atNode.ready]);
+    expect([above.resourceIds, atNode.resourceIds]).toEqual([[id], [id]]);
+    const seen = tab.pushes.length;
+    await s.admin.orgTree.deleteNode(kid);
+    await vi.waitFor(() => expect(after(tab, seen)).toHaveLength(1));
+    const sent = after(tab, seen)[0]!.pushes;
+    expect((sent[canonicalQueryHash(s.at(s.team))] as { patch: unknown }).patch).toEqual({ [id]: null });
+    expect(sent[canonicalQueryHash(s.at(kid))]).toEqual({ deniedNodes: [kid] });
+    await vi.waitFor(() => expect(above.resourceIds).toEqual([]));
+    await s.admin.orgTree.undeleteNode(kid);
+    await vi.waitFor(() => expect(above.resourceIds).toEqual([id]));
+    tab[Symbol.dispose](); s.admin[Symbol.dispose]();
+  });
+
+  // The member reads `below` through a grant at `team`, by way of `kid`. Deleting `kid` leaves
+  // `below` with no path up, and nothing is written afterwards.
+  // MUTATION: re-check only the lists at the node as the tree now holds it, and a list beneath a
+  // deleted node, which the tree no longer reaches from it, is told nothing.
+  it('a delete denies a member\'s list at a node beneath the deleted one, at the delete', async () => {
+    const s = await star();
+    const [kid, below] = [uuid(), uuid()];
+    await s.admin.orgTree.createNode(kid, s.team, 'kid', 'Kid');
+    await s.admin.orgTree.createNode(below, kid, 'below', 'Below');
+    await write(s.admin, { [uuid()]: child(s.parent, below) });
+    const { client: tab } = await member(s, s.team);
+    const query = s.at(below);
+    using list = tab.resources.subscribeQuery(query);
+    await list.ready;
+    expect(list.resourceIds).toHaveLength(1);
+    const seen = tab.pushes.length;
+    await s.admin.orgTree.deleteNode(kid);
+    await vi.waitFor(() => expect(after(tab, seen)).toHaveLength(1));
+    expect(after(tab, seen)[0]!.pushes[canonicalQueryHash(query)]).toEqual({ deniedNodes: [below] });
+    tab[Symbol.dispose](); s.admin[Symbol.dispose]();
+  });
+
+  // Two thousand small Children sit at a node that an edge then brings under the list's node.
+  // MUTATION: send a message past 256 KiB whole, and no catch-up follows it.
+  it('a subtree of 2,000 resources entering arrives as a message of moments, then a catch-up, and the tab ends holding them all', async () => {
+    const s = await star();
+    const elsewhere = uuid();
+    await s.admin.orgTree.createNode(elsewhere, ROOT_NODE_ID, 'elsewhere', 'Elsewhere');
+    for (let batch = 0; batch < 4; batch++) {
+      await write(s.admin, Object.fromEntries(Array.from({ length: 500 }, () => [uuid(), child(s.parent, elsewhere, big(100))])));
+    }
+    const tab = await adminTab(s.star);
+    const query = s.at(s.team);
+    using list = tab.resources.subscribeQuery(query);
+    await list.ready;
+    const [seen, reads] = [tab.pushes.length, firstReads(query)];
+    await s.admin.orgTree.addEdge(s.team, elsewhere);
+    await vi.waitFor(() => expect(list.resourceIds).toHaveLength(2000), { timeout: 30_000 });
+    expect(Object.keys(after(tab, seen)[0]!.pushes[canonicalQueryHash(query)]!)).toEqual(['previousMoment']);
+    expect(catchUps(query)).toBe(1);
+    expect(firstReads(query)).toBe(reads);
+    tab[Symbol.dispose](); s.admin[Symbol.dispose]();
+  });
+
+  // MUTATION: build a catch-up's patch however large the subtree that entered, and the tab reads
+  // nothing again.
+  it('a subtree past one page entering has the tab read the list again from its start', async () => {
+    const s = await star();
+    const elsewhere = uuid();
+    await s.admin.orgTree.createNode(elsewhere, ROOT_NODE_ID, 'elsewhere', 'Elsewhere');
+    for (let i = 0; i < 3; i++) await write(s.admin, { [uuid()]: child(s.parent, elsewhere, big(700_000)) });
+    const tab = await adminTab(s.star);
+    const query = s.at(s.team);
+    using list = tab.resources.subscribeQuery(query);
+    await list.ready;
+    const reads = firstReads(query);
+    await s.admin.orgTree.addEdge(s.team, elsewhere);
+    await vi.waitFor(() => expect(list.resourceIds).toHaveLength(3), { timeout: 30_000 });
+    expect(firstReads(query)).toBe(reads + 1);
+    tab[Symbol.dispose](); s.admin[Symbol.dispose]();
+  });
+
+  // The ids are chosen so the read's order is known: the large rows first, then the row at the
+  // node the edge brings in, which a page reading today's tree would carry.
+  // MUTATION: read every page through today's tree, and the second page carries the row the edge
+  // brought, which then arrives twice.
+  it('a first read paging across an edge change reads each page through the tree as it stood when it began, and the change arrives once, by its own push', async () => {
+    const s = await star();
+    const elsewhere = uuid();
+    await s.admin.orgTree.createNode(elsewhere, ROOT_NODE_ID, 'elsewhere', 'Elsewhere');
+    const stamp = uuid().slice(0, 8);
+    const large = [1, 2, 3].map((n) => `${stamp}-0000-4000-8000-00000000000${n}`);
+    for (const id of large) await write(s.admin, { [id]: child(s.parent, s.team, big(700_000)) });
+    const brought = `${stamp}-ffff-4fff-8fff-ffffffffffff`;
+    await write(s.admin, { [brought]: child(s.parent, elsewhere) });
+    const tab = await adminTab(s.star);
+    const query = s.at(s.team);
+    const held = holdSecondPage(tab);
+    using list = tab.resources.subscribeQuery(query);
+    await held.reached;
+    const seen = tab.pushes.length;
+    await s.admin.orgTree.addEdge(s.team, elsewhere);
+    held.release();
+    await list.ready;
+    const second = await vi.mocked(tab.lmz.callAsync).mock.results[1]!.value as { snapshots: Array<{ resourceId: string }> };
+    expect(second.snapshots.map((x) => x.resourceId)).toEqual([large[2]]);
+    await vi.waitFor(() => expect([...list.resourceIds].sort()).toEqual([...large, brought].sort()));
+    const carrying = after(tab, seen).filter((m) => brought in ((m.pushes[canonicalQueryHash(query)] as { patch?: object } | undefined)?.patch ?? {}));
+    expect(carrying).toHaveLength(1);
+    tab[Symbol.dispose](); s.admin[Symbol.dispose]();
+  });
+});
+
+describe('a catch-up reads through the tree as it stood', () => {
+  /** One page of a catch-up for `query` from `moment`, asked on the wire as `client`. */
+  const catchUp = async (s: Awaited<ReturnType<typeof star>>, client: NebulaClientTest, query: QueryDescriptor, moment: string) => {
+    const page = await client.lmz.callAsync('STAR', s.star,
+      (client.ctn<StarTest>() as any).resources.catchUp(VERSION, [{ query, moment }])) as CatchUpPage;
+    return { page, entry: page.queries[canonicalQueryHash(query)] as { patch: Record<string, unknown> } };
+  };
+
+  /** A Star with `kid` under `team` holding one Child, and the moment after it was written. */
+  async function withKid() {
+    const s = await star();
+    const kid = uuid();
+    await s.admin.orgTree.createNode(kid, s.team, 'kid', 'Kid');
+    const id = uuid();
+    await write(s.admin, { [id]: child(s.parent, kid) });
+    const moment = (await strayChild(s, kid), await write(s.admin, { [uuid()]: child(s.parent, ROOT_NODE_ID) }));
+    return { s, kid, id, moment, query: s.at(s.team) };
+  }
+
+  // MUTATION: read a catch-up through today's tree alone, and nothing is sent for a Child nobody
+  // wrote: neither the edge removed nor the node deleted takes it out of the tab's list.
+  it.each(['an edge removed', 'a node deleted'])('%s in the gap takes out what sat beneath it', async (what) => {
+    const { s, kid, id, moment, query } = await withKid();
+    if (what === 'an edge removed') await s.admin.orgTree.removeEdge(s.team, kid);
+    else await s.admin.orgTree.deleteNode(kid);
+    expect((await catchUp(s, s.admin, query, moment)).entry).toEqual({ patch: { [id]: null } });
+    s.admin[Symbol.dispose]();
+  });
+
+  it('a node created in the gap with a resource brings the resource whole', async () => {
+    const s = await star();
+    const moment = await write(s.admin, { [uuid()]: child(s.parent, ROOT_NODE_ID) });
+    const kid = uuid();
+    await s.admin.orgTree.createNode(kid, s.team, 'kid', 'Kid');
+    const id = uuid();
+    await write(s.admin, { [id]: child(s.parent, kid, 'new') });
+    const { entry } = await catchUp(s, s.admin, s.at(s.team), moment);
+    expect(Object.keys(entry.patch)).toEqual([id]);
+    expect((entry.patch[id] as { value: { label: string } }).value.label).toBe('new');
+    s.admin[Symbol.dispose]();
+  });
+
+  // The tab's moment falls while the node is deleted, when the tree held no such node.
+  // MUTATION: treat a node with no row at the earlier moment as it is today, and the undelete
+  // brings nothing back.
+  it('a node undeleted in the gap brings back what sat at it, though nothing wrote it', async () => {
+    const { s, kid, id, query } = await withKid();
+    await s.admin.orgTree.deleteNode(kid);
+    const moment = await write(s.admin, { [uuid()]: child(s.parent, ROOT_NODE_ID) });
+    await s.admin.orgTree.undeleteNode(kid);
+    const { entry } = await catchUp(s, s.admin, query, moment);
+    expect(Object.keys(entry.patch)).toEqual([id]);
+    expect((entry.patch[id] as { meta: { nodeId: string } }).meta.nodeId).toBe(kid);
+    s.admin[Symbol.dispose]();
+  });
+
+  // MUTATION: patch from each tree change in the gap rather than from the two ends, and a change
+  // undone inside the gap is sent.
+  it.each(['a delete and its undelete', 'an edge added and removed'])('%s, both in the gap, send nothing', async (what) => {
+    const { s, kid, moment, query } = await withKid();
+    if (what === 'a delete and its undelete') {
+      await s.admin.orgTree.deleteNode(kid);
+      await s.admin.orgTree.undeleteNode(kid);
+    } else {
+      const elsewhere = uuid();
+      await s.admin.orgTree.createNode(elsewhere, ROOT_NODE_ID, 'elsewhere', 'Elsewhere');
+      const far = uuid();
+      await s.admin.orgTree.createNode(far, elsewhere, 'far', 'Far');
+      await write(s.admin, { [uuid()]: child(s.parent, far) });
+      // The gap begins once the far node and its Child exist, so only the edge moves them.
+      const from = await write(s.admin, { [uuid()]: child(s.parent, ROOT_NODE_ID) });
+      await s.admin.orgTree.addEdge(s.team, far);
+      await s.admin.orgTree.removeEdge(s.team, far);
+      expect((await catchUp(s, s.admin, query, from)).entry).toEqual({ patch: {} });
+    }
+    expect((await catchUp(s, s.admin, query, moment)).entry).toEqual({ patch: {} });
+    s.admin[Symbol.dispose]();
+  });
+
+  // Past 2 MB of writes ends the first page at their moment, before the edge was added.
+  // MUTATION: compare against today's tree where the page's own moment belongs, and the first page
+  // brings the Child the edge moved, which the second page then brings again.
+  it('a tree change between two pages moves its results on the page whose moment it falls in', async () => {
+    const s = await star();
+    const elsewhere = uuid();
+    await s.admin.orgTree.createNode(elsewhere, ROOT_NODE_ID, 'elsewhere', 'Elsewhere');
+    const moved = uuid();
+    const moment = await write(s.admin, { [moved]: child(s.parent, elsewhere) });
+    const query = s.at(s.team);
+    const together = [uuid(), uuid(), uuid()];
+    await write(s.admin, Object.fromEntries(together.map((id) => [id, child(s.parent, s.team, big(900_000))])));
+    await write(s.admin, { [uuid()]: child(s.parent, s.team, 'after') });
+    await s.admin.orgTree.addEdge(s.team, elsewhere);
+    const first = await catchUp(s, s.admin, query, moment);
+    expect(first.page.hasMore).toBe(true);
+    expect(Object.keys(first.entry.patch).sort()).toEqual([...together].sort());
+    const second = await catchUp(s, s.admin, query, first.page.moment);
+    expect(second.page.hasMore).toBeUndefined();
+    expect(Object.keys(second.entry.patch)).toContain(moved);
+    s.admin[Symbol.dispose]();
+  });
+
+  // The member's grant at `team` came after `kid` moved out from under it. The first page ends
+  // before the move, when `kid` still sat under `team`, and what was written at `kid` is in its gap.
+  // MUTATION: test a result's node against the tree at the page's moment alone, and the member is
+  // sent what was written at a node that has left.
+  it('a member granted read after a node moved out is sent nothing at that node, from a catch-up naming a moment when it sat there', async () => {
+    const s = await star();
+    const kid = uuid();
+    await s.admin.orgTree.createNode(kid, s.team, 'kid', 'Kid');
+    const moment = await write(s.admin, { [uuid()]: child(s.parent, ROOT_NODE_ID) });
+    const secret = [uuid(), uuid(), uuid()];
+    await write(s.admin, Object.fromEntries(secret.map((id) => [id, child(s.parent, kid, big(900_000))])));
+    await write(s.admin, { [uuid()]: child(s.parent, ROOT_NODE_ID, 'after') });
+    await s.admin.orgTree.removeEdge(s.team, kid);
+    const { client: tab } = await member(s, s.team);
+    const first = await catchUp(s, tab, s.at(s.team), moment);
+    expect(first.page.hasMore).toBe(true);
+    expect(first.entry).toEqual({ patch: {} });
+    tab[Symbol.dispose](); s.admin[Symbol.dispose]();
+  });
+
+  // The cursor is built by hand: a read of every Child under `team`, begun when `kid` sat there.
+  // MUTATION: read a later page through the tree as it stood alone, and the member is sent the
+  // Child at the node that has since left.
+  it('a member granted read after a node moved out is sent nothing at that node, from a cursor naming a moment when it sat there', async () => {
+    const s = await star();
+    const kid = uuid();
+    await s.admin.orgTree.createNode(kid, s.team, 'kid', 'Kid');
+    const [here, there] = [uuid(), uuid()];
+    const moment = await write(s.admin, { [here]: child(s.parent, s.team), [there]: child(s.parent, kid) });
+    await s.admin.orgTree.removeEdge(s.team, kid);
+    const { client: tab } = await member(s, s.team);
+    const every: QueryDescriptor = { typeName: 'Child', nodeId: s.team, filter: {} };
+    const cursor = JSON.stringify({ moment, index: 'idx_Snapshots_node', at: { keys: [''], id: ' ' }, bytes: 0 });
+    const page = await tab.lmz.callAsync('STAR', s.star, (tab.ctn<StarTest>() as any).resources.query(VERSION, every, cursor)) as { snapshots: Array<{ resourceId: string }> };
+    expect(page.snapshots.map((x) => x.resourceId)).toEqual([here]);
+    tab[Symbol.dispose](); s.admin[Symbol.dispose]();
+  });
+
+  // Past 2 MB of writes ends the first page before the Child at the moved node was last written,
+  // so the page reads it as it then stood, by its key.
+  // MUTATION: send what sits at a node that entered as it is now, and the first page carries a
+  // version from after its own moment; pass over one written since at a node that left, and the
+  // tab keeps it for good.
+  it.each(['came under', 'left'])('a resource at a node that %s the query\'s node, written after the page\'s moment, is read as it stood', async (way) => {
+    const s = await star();
+    const elsewhere = uuid();
+    await s.admin.orgTree.createNode(elsewhere, way === 'left' ? s.team : ROOT_NODE_ID, 'elsewhere', 'Elsewhere');
+    const id = uuid();
+    const first = await write(s.admin, { [id]: child(s.parent, elsewhere, 'old') });
+    const moment = await write(s.admin, { [uuid()]: child(s.parent, ROOT_NODE_ID) });
+    if (way === 'left') await s.admin.orgTree.removeEdge(s.team, elsewhere);
+    else await s.admin.orgTree.addEdge(s.team, elsewhere);
+    await write(s.admin, Object.fromEntries([uuid(), uuid(), uuid()].map((big3) => [big3, child(s.parent, ROOT_NODE_ID, big(900_000))])));
+    await write(s.admin, { [id]: { op: 'put', ifValidFromMatches: first, value: { parent: s.parent, label: 'new' } } as never });
+    const { page, entry } = await catchUp(s, s.admin, s.at(s.team), moment);
+    expect(page.hasMore).toBe(true);
+    if (way === 'left') expect(entry).toEqual({ patch: { [id]: null } });
+    else expect((entry.patch[id] as { value: { label: string } }).value.label).toBe('old');
+    s.admin[Symbol.dispose]();
+  });
+
+  // The Child moved, in the gap, from the query's node to a node the gap also brought under it.
+  // MUTATION: place it again with what sits at a node that entered, and it is sent whole beside the
+  // version its patch was cut from.
+  it('a resource moved in the gap to a node that came under the query\'s node is patched from the version the tab holds', async () => {
+    const s = await star();
+    const elsewhere = uuid();
+    await s.admin.orgTree.createNode(elsewhere, ROOT_NODE_ID, 'elsewhere', 'Elsewhere');
+    const id = uuid();
+    const moment = await write(s.admin, { [id]: child(s.parent, s.team) });
+    await s.admin.orgTree.addEdge(s.team, elsewhere);
+    await write(s.admin, { [id]: { op: 'move', ifValidFromMatches: moment, nodeId: elsewhere } as never });
+    const { entry } = await catchUp(s, s.admin, s.at(s.team), moment);
+    expect(Array.isArray(entry.patch[id])).toBe(true);
+    expect((entry as unknown as { previousValidFrom: Record<string, string> }).previousValidFrom).toEqual({ [id]: moment });
+    s.admin[Symbol.dispose]();
+  });
+
+  // MUTATION: refuse a catch-up whose query's node the tree no longer holds, and the tab's list
+  // ends refused where a tab that was there ends denied.
+  it('a query at a node deleted in the gap is answered a denial', async () => {
+    const { s, kid, moment } = await withKid();
+    await s.admin.orgTree.deleteNode(kid);
+    expect((await catchUp(s, s.admin, s.at(kid), moment)).page.queries[canonicalQueryHash(s.at(kid))]).toEqual({ deniedNodes: [kid] });
+    s.admin[Symbol.dispose]();
   });
 });

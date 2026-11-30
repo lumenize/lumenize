@@ -106,6 +106,42 @@ export class ResourcesHostDO extends ScopedMeshDO<Env> implements ResourcesHost 
     return this.#resources.results;
   }
 
+  /** Create an `_InviteStatus` at the root as the host's own system principal, through the plane's
+   *  write path, as an invite writes its row: no Client can write the type. */
+  seedInviteStatusForTest(resourceId: string): Promise<TransactionResult> {
+    return this.lmz.asSystemPrincipal(() => this.plane.doTransaction({
+      [resourceId]: { op: 'create', typeName: '_InviteStatus', nodeId: ROOT_NODE_ID, value: { node: ROOT_NODE_ID, email: 'x@example.com', tier: 'read', state: 'sent' } },
+    }, ''));
+  }
+
+  /**
+   * SQLite's plan for each statement a page read of the tree's nodes runs against `Snapshots`:
+   * the plane is built again over a `sql.exec` that keeps every statement, the read is made
+   * through `findCurrent`, which checks no caller, and each kept statement is explained.
+   */
+  treePagePlanForTest(): string[] {
+    const statements: Array<{ query: string; bindings: unknown[] }> = [];
+    const bound = (target: object, prop: string | symbol): unknown => {
+      const value = Reflect.get(target, prop);
+      return typeof value === 'function' ? value.bind(target) : value;
+    };
+    const sql = new Proxy(this.ctx.storage.sql, {
+      get: (target, prop) => prop !== 'exec' ? bound(target, prop) : (query: string, ...bindings: unknown[]) => {
+        statements.push({ query, bindings });
+        return target.exec(query, ...bindings);
+      },
+    });
+    const storage = new Proxy(this.ctx.storage, { get: (target, prop) => prop === 'sql' ? sql : bound(target, prop) });
+    const ctx = new Proxy(this.ctx, { get: (target, prop) => prop === 'storage' ? storage : bound(target, prop) });
+    const plane = new Resources(ctx, () => this.lmz, this.ontologySource());
+    statements.length = 0;
+    const found = plane.findCurrent({ typeName: '_OrgNode', nodeId: ROOT_NODE_ID, filter: {} });
+    if (found.length === 0) throw new Error('the tree read found no node');
+    return statements
+      .filter(({ query }) => /FROM Snapshots/.test(query) && /ORDER BY/.test(query))
+      .flatMap(({ query, bindings }) => this.ctx.storage.sql.exec(`EXPLAIN QUERY PLAN ${query}`, ...bindings).toArray().map((row) => row.detail as string));
+  }
+
   // ── Probes for `actUnderClaimsOf`, which only a host's own code calls (act-under-claims-of.test.ts).
   // A test calls them on the stub, so no call context is running: whatever the block reads came
   // from the stored record.

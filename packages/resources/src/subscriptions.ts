@@ -365,6 +365,32 @@ export class Subscriptions {
     return { rows, rowsRead: cursor.rowsRead };
   }
 
+  /** Every query row of `typeName`, at whatever node: the rows a write of a type read with no
+   *  subtree can change. Through `idx_Subscriptions_queryNode`, by its first column. */
+  queriesOfType(typeName: string): { rows: QuerySubscriberRow[]; rowsRead: number } {
+    const cursor = this.#ctx.storage.sql.exec<QuerySubscriberRow>(
+      `SELECT topic AS queryHash, query, clientAddress, sub, profileId, dominionOverHostAtSubscribe, subscribedAt
+       FROM Subscriptions INDEXED BY idx_Subscriptions_queryNode
+       WHERE kind = 'query' AND typeName = ?`,
+      typeName,
+    );
+    const rows = cursor.toArray();
+    return { rows, rowsRead: cursor.rowsRead };
+  }
+
+  /**
+   * The query rows of every type but `exceptType` whose node is one of `nodeIds`: the rows a
+   * change to the tree's shape there can change. It reads every query row, since no index leads
+   * with the node, which a tree change, rare beside a write, can afford.
+   */
+  queryRowsAtNodes(nodeIds: readonly string[], exceptType: string): QuerySubscriberRow[] {
+    return this.#ctx.storage.sql.exec<QuerySubscriberRow>(
+      `SELECT topic AS queryHash, query, clientAddress, sub, profileId, dominionOverHostAtSubscribe, subscribedAt
+       FROM Subscriptions WHERE kind = 'query' AND typeName != ? AND nodeId IN (SELECT value FROM json_each(?))`,
+      exceptType, JSON.stringify(nodeIds),
+    ).toArray();
+  }
+
   /** How many distinct live queries of `typeName` read under `nodeId`: what the cap counts. */
   distinctQueriesAt(typeName: string, nodeId: string): number {
     return this.#ctx.storage.sql.exec<{ n: number }>(
