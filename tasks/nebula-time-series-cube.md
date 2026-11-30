@@ -321,6 +321,12 @@ Docs and guidance, shipping with the call:
 - `website/docs/nebula/coding-your-ui.md`, including its sentence that time-series analytics needs a future capability, which this task makes false.
 - `website/docs/nebula/access-control.md` § *Drawing the tree: a node for each audience*: prefer moving a node over moving its resources, so history follows, and prefer a state field over deleting a node for finished work, so its history stays in charts.
 - The platform layer the model reads every turn, placed as `studio-guidance.md` sets out. It says to group by an enum field, and that a chart on a new `.dev` Star is empty before its first write.
+- **amCharts' own skill, so Studio's agent can draw the chart** (Larry, 2026-11-29): [amcharts/amcharts5-skill](https://github.com/amcharts/amcharts5-skill), MIT-licensed, read on 2026-11-29.
+  - **The agent has no tool that fetches a URL,** so a link is not enough. It reads `.platform/skills/<name>/SKILL.md` with `read_file`, so the skill's files are copied into `apps/nebula/platform/skills/`, with an entry in `ATTRIBUTIONS.md`.
+  - **It is large.** Its `SKILL.md` is about 121 KB, with a reference file per chart family beside it, where the whole platform layer today is about 31 KB. The agent reads a skill only when a request calls for it, so the size costs the bundle and not each turn. Copy `SKILL.md` and the references a time-series chart needs, `xy.md` first, and leave the rest until asked for.
+  - **A short skill of our own sits in front of it.** It says how the chart call's answer feeds a chart: the rows in tick order, `label` as the category, one series per metric, and the `partial` row drawn differently once that exists.
+  - **The library itself is a dependency of the generated app,** `@amcharts/amcharts5`, which the scaffold does not have. It ships with the free version, which puts amCharts' logo on every chart. Hiding the logo breaks the free licence.
+  - **The licence is not settled for our case** (Larry, 2026-11-29). amCharts licenses by developer seat. Larry is one developer, each user-developer is a developer of sorts, and only some of their apps will have charts. Larry will ask amCharts, starting with whether we can be paid a share when a user-developer upgrades. Until that is answered we use the version with the logo. If no arrangement fits, we find a different library, and the short skill of our own is what keeps that change small.
 
 Edits to other files:
 
