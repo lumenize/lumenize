@@ -237,10 +237,11 @@ describe('compileWhere: what it refuses, by message', () => {
     ['a meta path the snapshot has none of', { 'meta.foo': 1 }, 'A snapshot\'s meta has no "meta.foo" a filter can name'],
     ['a path past a meta column', { 'meta.validFrom.year': 1 }, 'A snapshot\'s meta has no "meta.validFrom.year" a filter can name'],
     ['recordedClaims with no path', { 'meta.recordedClaims': 1 }, 'A snapshot\'s meta has no "meta.recordedClaims" a filter can name'],
-    ['a recordedClaims path holding a quote', { "meta.recordedClaims.a'b": 1 }, `Deal.meta.recordedClaims.a'b is no field of a snapshot's recorded claims`],
-    ['a recordedClaims path with an empty segment', { 'meta.recordedClaims..sub': 'x' }, `Deal.meta.recordedClaims. is no field of a snapshot's recorded claims`],
-    ['a claim the record does not have', { 'meta.recordedClaims.acess.scopeAdmin': true }, `Deal.meta.recordedClaims.acess is no field of a snapshot's recorded claims`],
-    ['a claim one link too deep', { 'meta.recordedClaims.act.email': 'a' }, `Deal.meta.recordedClaims.act.email is no field of a snapshot's recorded claims`],
+    ['a recordedClaims path holding a quote', { "meta.recordedClaims.a'b": 1 }, `Deal.meta has no field "recordedClaims.a'b"`],
+    ['a recordedClaims path with an empty segment', { 'meta.recordedClaims..sub': 'x' }, 'Deal.meta has no field "recordedClaims."'],
+    ['a claim the record does not have', { 'meta.recordedClaims.acess.scopeAdmin': true }, 'Deal.meta has no field "recordedClaims.acess"'],
+    ['a claim one link too deep', { 'meta.recordedClaims.act.email': 'a' }, 'Deal.meta has no field "recordedClaims.act.email"'],
+    ['an act chain deeper than the ontology follows', { [`meta.recordedClaims.${'act.'.repeat(9)}sub`]: 'a' }, 'has no fields of its own to reach into'],
     ['a path past a claim that is a string', { 'meta.recordedClaims.sub.x': 'a' }, 'Deal.meta.recordedClaims.sub has no fields of its own to reach into'],
     ['a boolean claim compared with a number', { 'meta.recordedClaims.access.scopeAdmin': 1 }, '$eq on Deal.meta.recordedClaims.access.scopeAdmin takes true or false, and got 1'],
     ['a string claim compared with a number', { 'meta.recordedClaims.aud': 5 }, '$eq on Deal.meta.recordedClaims.aud takes a string, and got 5'],
@@ -322,5 +323,25 @@ describe('compileWhere: what it refuses, by message', () => {
     expect(sql).not.toContain(hostile);
     expect(sql).not.toContain(`OR '1'`);
     expect(params).toEqual([hostile, hostile, hostile.slice(0, -1) + '2', hostile]);
+  });
+});
+
+describe("a meta path's kinds come from the ontology's _SnapshotMeta", () => {
+  // Mutation: resolve a meta path from a table in the engine again → a kind the ontology changes
+  // is not seen, and an ontology with no `_SnapshotMeta` compiles.
+  it('follows the kind the ontology declares, not one the engine holds', () => {
+    const changed = structuredClone(fields());
+    (changed._SnapshotMeta!.recordedClaims as { fields: Record<string, unknown> }).fields.aud = { kind: 'number', optional: true };
+    expect(compileWhere(changed, 'Deal', { 'meta.recordedClaims.aud': 5 }).params).toEqual([5]);
+    expect(() => compileWhere(changed, 'Deal', { 'meta.recordedClaims.aud': 'acme' })).toThrow('takes a finite number');
+    changed._SnapshotMeta!.validFrom = { kind: 'number', optional: false };
+    expect(() => compileWhere(changed, 'Deal', { 'meta.validFrom': '2026-01-01T00:00:00.000Z' })).toThrow('takes a finite number');
+  });
+
+  it('refuses a meta path on an ontology compiled before meta joined it, and still resolves a value', () => {
+    const { _SnapshotMeta: _gone, ...older } = fields();
+    expect(() => compileWhere(older, 'Deal', { 'meta.recordedClaims.sub': 's1' })).toThrow('compiled before a snapshot\'s meta joined it');
+    expect(() => compileWhere(older, 'Deal', { 'meta.validFrom': 'x' })).toThrow('Build the app again');
+    expect(compileWhere(older, 'Deal', { 'value.stage': 'open' }).params).toEqual(['open']);
   });
 });

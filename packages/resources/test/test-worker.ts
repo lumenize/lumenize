@@ -12,6 +12,7 @@ import type {
   OntologySource, ResourcesHost, ResourcesRequests, ResourcesResults, TransactionResult,
 } from '@lumenize/resources';
 import type { OntologyVersionRow } from '@lumenize/resources/ontology-version';
+import { PLATFORM_RESOURCE_TYPES } from '@lumenize/resources/platform-types';
 import { extractTypeMetadata, generateParseModule } from '@lumenize/ts-runtime-parser-validator/compile';
 // Mesh's own test auth, so a login here runs the Registry, its routes and the hosted upgrade exactly
 // as Mesh's suites do.
@@ -23,22 +24,12 @@ export { AuthRegistry, Profile } from '../../mesh/test/support/test-auth';
 export const ONTOLOGY_VERSION = 'v1';
 
 /**
- * Its types: the platform's own two, as `apps/nebula/src/platform-types.ts` declares them, which
- * this package cannot import; then a `Note` belongs to a `Board`, so a Board's Notes are a query, and a `Deal` has what a
+ * Its types: the platform's own, from `src/platform-types.ts`; then a `Note` belongs to a `Board`, so a Board's Notes are a query, and a `Deal` has what a
  * filter needs: an index over two fields, a field with none, and a `Map` no query reaches. A Deal's
  * `at`, `big` and `also` carry what JSON cannot: a `Date`, a `BigInt`, and a second field that can
  * name the same `Map` as `scores`.
  */
-export const TYPES = `interface _OrgNode {
-  slug: string;
-  label: string;
-  parents: _OrgNode[];
-  grants: Record<string, 'admin' | 'write' | 'read'>;
-}
-interface _InviteStatus {
-  /** @index */
-  node: _OrgNode;
-  email: string; tier: string; state: string; error?: string }
+export const TYPES = `${PLATFORM_RESOURCE_TYPES.join('\n')}
 interface Board { title: string; }
 interface Note {
   title: string;

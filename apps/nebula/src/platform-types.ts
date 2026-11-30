@@ -1,6 +1,9 @@
+import { PLATFORM_RESOURCE_TYPES } from '@lumenize/resources/platform-types';
+
 /**
  * The platform's own Resource types: what the platform writes on every host's data plane, whatever
- * the app defines. A leaf module with no imports, so the Worker may take it: the Galaxy writes
+ * the app defines. The declarations themselves live in `@lumenize/resources/platform-types`, beside
+ * the plane that writes them. Both are leaf modules, so the Worker may take them: the Galaxy writes
  * {@link PLATFORM_TYPES_DTS} into each Workspace as `src/_platform.d.ts`, and the build compiles
  * an app's ontology from that file beside the app's own types. The compile module itself stays out
  * of the Worker's graph (`scripts/check-worker-graph.mjs`), which is why these live here.
@@ -29,6 +32,11 @@
  *   writer, never keyed on. `state`/`tier` stay `string` in the schema — the enum lives in the
  *   writing code, not a second schema language (the `Message.status` precedent).
  *
+ * - `_SnapshotMeta` — the meta every snapshot carries: its node, type, version and moments, and the
+ *   claims it was written under. No resource has this type. It is declared so a filter on a
+ *   `meta.` path reads its kinds from the ontology, and so a change to meta is a new ontology
+ *   version.
+ *
  * ⚠️ Type names beginning with `_` are RESERVED for the platform (the GraphQL-`__` / `sqlite_`
  * convention), and the compile's guard is EXPLICIT because TypeScript would not refuse a collision
  * for us: duplicate interfaces MERGE (declaration merging — an error only on member conflicts,
@@ -42,19 +50,7 @@
  * reaches an app at its next build, which hashes to a new version. A field is added only as
  * optional, which every older version's validator accepts; the ADR has the rule for the rest.
  */
-export const PLATFORM_RESOURCE_TYPES: readonly string[] = [
-  `export interface _OrgNode {
-  slug: string;
-  label: string;
-  parents: _OrgNode[];
-  grants: Record<string, 'admin' | 'write' | 'read'>;
-}`,
-  // The members panel subscribes to a node's invites, so `node` declares its index.
-  `export interface _InviteStatus {
-  /** @index */
-  node: _OrgNode;
-  email: string; tier: string; state: string; error?: string }`,
-];
+export { PLATFORM_RESOURCE_TYPES };
 
 // Every platform type must live in the reserved `_` namespace — the prefix guard in the compile
 // protects nothing outside it, so an entry without the prefix would silently reopen the

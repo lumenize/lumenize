@@ -4,8 +4,10 @@
  */
 import { extractTypeMetadata } from '@lumenize/ts-runtime-parser-validator/compile';
 import type { FieldsMap } from '../../src/query';
+import { PLATFORM_RESOURCE_TYPES } from '../../src/platform-types';
 
-export const TYPES = `
+/** The platform's declarations lead, as a host's compile puts them, so a `meta.` path resolves. */
+export const TYPES = `${PLATFORM_RESOURCE_TYPES.join('\n')}
 type Stage = 'lead' | 'open' | 'won';
 interface Person { name: string; }
 interface Deal {

@@ -1052,7 +1052,7 @@ For the human:
 - **`client.resources.querySnapshots` throws at the call for a bad selector, though it returns a Promise for a good one.** `subscribeSnapshots` throws the same way, as `subscribeQuery`'s version check does.
 - **No test type-checks a component that names `_OrgNode` on the build box's disk path.** The codegen gate test passes the platform's types in, so the box's own read of that file is exercised only by a real build.
 - **`edit_file`'s own refusal of the platform's file has no test.** Both write tools go through `writeSource`, which the test drives.
-- **The tree's snapshots are validated in tests against a copy of `_OrgNode`'s declaration** in `packages/resources/test/test-worker.ts`. Nothing compares it with `apps/nebula/src/platform-types.ts`.
+- **The tree's snapshots are validated in tests against a copy of `_OrgNode`'s declaration** in `packages/resources/test/test-worker.ts`. Nothing compares it with `apps/nebula/src/platform-types.ts`. Closed 2026-11-30: the test Worker compiles the real declarations (§ *After the hand-off: a snapshot's meta is a platform type*).
 - **A filter on `meta.recordedClaims` compares by the operand's kind,** so `{ 'meta.recordedClaims.access.scopeAdmin': 1 }` matches a stored `true`. Decided 2026-11-30: a claims path is typed (§ *After the hand-off: a filter on recorded claims compares by the claims' own types*).
 - **`redeploy-strands-no-client` now witnesses a Profile push, where it witnessed the plane's own push.** No scenario shows the plane's subscription rows surviving a redeploy, and it runs only deployed with `HARNESS_REDEPLOY=1`.
 - **Stale text in files this build does not own:** `tasks/reference/nebula-dev-flows.md` describes a version as a blob hash, and `tasks/on-hold/wire-merge-patch-sync.md` places `PLATFORM_RESOURCE_TYPES` in `ontology-compile.ts`.
@@ -1168,6 +1168,22 @@ Larry asked that a filter on `meta.recordedClaims` behave as one on a value fiel
 - **Mutations, each caught by `where.test.ts`:** `scopeAdmin` typed as a string; an unknown name passed through as a string; a path allowed past a string; any JSON value counted as present. Two more were caught by the type-check: `aud` typed as a boolean, and `aud` left out of the table.
 - **`website/docs/nebula/api-reference.md` names the fields** and the refusals, and `platform-embed.ts` was generated again from it.
 - **Runs on this tree:** `packages/resources` passed 362, `apps/nebula` passed 1438 with 2 skipped, and `drive.ts all` passed all 82 it runs locally in 61.8 minutes. It is not deployed.
+
+### After the hand-off: a snapshot's meta is a platform type (2026-11-30)
+
+Larry asked why meta's types were held in a table in the query engine when the platform's other types are compiled into the ontology, and said one way is wanted unless there is a reason for two. There was none, so the section above is superseded in mechanism: its refusals stand, and its table is gone.
+
+- **`_SnapshotMeta` is declared with the platform's types,** beside `_OrgNode` and `_InviteStatus`: a snapshot's node, type, version and moments, and its recorded claims. It is compiled into every ontology and hashed into every ontology version (ADR-024), so a later change to meta is a new version, and each snapshot already records the version it was written under.
+- **The `act` chain is a type alias that names itself, `_ActLink`.** An interface named in a field is read as a reference by id, and the chain is nested. The compiler follows an alias eight levels, so a filter reaches about that far down the chain and refuses a deeper path. The compiler did not change.
+- **`fields.ts` keeps no types for meta.** `CLAIM_FIELDS`, its mapped type and the kinds in `META_COLUMNS` are deleted. A `meta.` path walks `_SnapshotMeta` with the walker a `value.` path uses, and the engine keeps only where each field is stored: the columns, and `recordedClaims` as plain JSON.
+- **The declarations moved to `packages/resources/src/platform-types.ts`,** exported as `@lumenize/resources/platform-types`, a module with no imports. `apps/nebula/src/platform-types.ts` re-exports them and still builds a Workspace's `src/_platform.d.ts`. The plane's test Worker and its query fixture compile the real text, so the hand-kept copy of `_OrgNode` this file listed as uncompared is gone.
+- **`test/platform-types.test.ts` ties the text to `SnapshotMeta`.** A table typed from that interface fails to compile when it gains or retypes a field, and the test fails when the declaration disagrees with the table.
+- **An ontology compiled before this refuses a `meta.` filter** by a message saying to build the app again. A `value.` filter on it still compiles.
+- **A refusal reads differently:** `Deal.meta has no field "recordedClaims.acess"`, the walker's wording for a value's field.
+- **`_SnapshotMeta` is an interface, so an ontology lists it as a type** though no resource is written under it. A query naming it compiles and finds nothing. Nothing in `apps/nebula/src`, the container or Studio's UI lists an ontology's type names.
+- **Every ontology version changed.** The chat ontology's seed and `chat-version.ts` were generated again.
+- **Mutations, each caught:** the check for a missing `_SnapshotMeta` removed; an unknown name passed through as a string; a path allowed past a scalar; any JSON value counted as present; a column's kind taken from the engine. In the declaration: `aud` dropped, `scopeAdmin` a string, `act` required. `SnapshotMeta` given a field the table lacks was caught by the type-check.
+- **Runs on this tree:** `packages/resources` passed 367, `apps/nebula` passed 1438 with 2 skipped, and `drive.ts all` passed all 82 it runs locally in 59.0 minutes. It is not deployed.
 
 ## Non-goals
 
