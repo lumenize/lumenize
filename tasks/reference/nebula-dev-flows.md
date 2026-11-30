@@ -42,7 +42,7 @@
     - ***Later*, lazy migration** lands on **both** Stars (lockstep), demoting the wipe to a rare clean-slate; it rides the existing per-resource ontology-version stamp + version-on-request (`OntologyStaleError`); the runner/transforms are deferred.
 
 12. **Live dev-loop version contract — the preview speaks the *prod* contract, not a `.dev` shortcut** (2026-06-21; resolves the Phase-4 `appVersion:'dev'` gap — Flow 1d). The serving layer injects the **real, content-hashed** current version into the `nebula-scope` meta (dev: `DevContainer.fetch()` reads it from its DO `kv`, set by DevStudio's `setAppVersion`; prod: the static-serve injects the published app-version — **same meta, same client code**). The client sends it on every op; Handler-1 gates on it. **No new `@mesh` surface, no `.dev` branch in any hot path** (Decision 11 holds).
-    - **Version = `hashBlob(ontology source)`** — *idempotent* (re-applying unchanged source is a no-op — no Worker-Loader recompile) and **dev/prod label-pinned** (same source → same label in DevStudio and Galaxy); a GUID would lose both. The Worker Loader does **not** content-address — the id is caller-chosen and the loaded-worker cache is *ephemeral*, so the validator bundle lives on the Star, fed to `loader.get`'s callback on cold isolates (verified against the CF Worker Loader API ref). Hence we supply the content-addressing by hashing.
+    - **Version = `ontologyVersionOf` the app's types and the platform's declarations** (ADR-024) — *idempotent* (re-applying unchanged source is a no-op — no Worker-Loader recompile) and **dev/prod label-pinned** (same source → same label in DevStudio and Galaxy); a GUID would lose both. The Worker Loader does **not** content-address — the id is caller-chosen and the loaded-worker cache is *ephemeral*, so the validator bundle lives on the Star, fed to `loader.get`'s callback on cold isolates (verified against the CF Worker Loader API ref). Hence we supply the content-addressing by hashing.
     - **An ontology change re-syncs the live preview without a reload channel** (the channel this decision first named was deleted 2026-09-28, [nebula-data-plane-owns-its-guards.md](../archive/nebula-data-plane-owns-its-guards.md) D17). The preview's next op at the old version is answered `OntologyStaleError`, which fires the client's `onShouldRefreshUI` — whose default reloads the page once per version — and every Studio on the app hears a landed build through `.dev`'s `ServedBuild` and asks its frame to reload ([nebula-build-reaches-every-studio.md](../archive/nebula-build-reaches-every-studio.md)).
     - **Ordering invariant:** `setAppVersion` (+ the source push) run **before** the install, so the reloaded preview reads the new version. **No client lock needed** — `OntologyStaleError` (Handler-1) is a forward-only interlock: a version-skewed op is rejected *before* any validator runs (ADR-005), so the worst case mid-swap is a transient reload, never corruption.
     - **Method rename:** DevStudio's `installOntology` → **`compileAndInstallOntology`** (reads the `.d.ts`, compiles the validator, optionally wipes, installs on the `.dev` Star).
@@ -202,7 +202,7 @@ sequenceDiagram
     participant DC as DevContainer (vite + meta)
     participant ST as Star (dev instance {u}.{g}.dev)
 
-    Note over DC,ST: both carry version = hashBlob(ontology source)<br/>DevStudio set both — see 1d-ii
+    Note over DC,ST: both carry version = hash of the app's types and the platform's declarations<br/>DevStudio set both — see 1d-ii
     PV->>DC: GET /dev-container/{u}.{g}.dev/
     Note over DC: fetch() injects appVersion = kv.get(version)<br/>server-derived — NOT 'dev'
     DC-->>PV: shell + meta nebula-scope (appVersion H)
@@ -223,7 +223,7 @@ sequenceDiagram
     participant PV as Preview (loaded at OLD version)
 
     UI->>STU: save (ontology .d.ts changed)
-    Note over STU: writeSource + git commit<br/>Hnew = hashBlob(new source)
+    Note over STU: writeSource + git commit<br/>Hnew = hash of the new types and the platform's declarations
     Note over STU,PV: container + Star get Hnew<br/>BEFORE the preview reloads
     STU->>DC: setAppVersion(Hnew)
     STU->>DC: syncToDevContainer(source)

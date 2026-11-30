@@ -10,10 +10,11 @@
  * sockets did. A host reset is `scope-hosts-its-clients` limb 7's: founding a Star resets it, and
  * its tab is told to re-subscribe.
  *
- * One limb. Alice and Dana, two tabs of one login, hold sockets on a tenant Star and watch its
- * tree. The test Worker is redeployed with `npm run deploy:test`, a minute passes for a rollout to
- * drop sockets if it will, and then both tabs are connected and a later change to the tree reaches
- * both. Mutation, deployed: a host that finds a Client's socket only among those it accepted in
+ * One limb. Alice and Dana, two tabs of one login, hold sockets on a tenant Star and watch the
+ * person's Profile, whose push reaches a tab through its host's socket. The test Worker is
+ * redeployed with `npm run deploy:test`, a minute passes for a rollout to drop sockets if it will,
+ * and then both tabs are connected and a later change to the Profile reaches both. It does not show
+ * the Resources plane's own subscription rows surviving: the Star has installed no version. Mutation, deployed: a host that finds a Client's socket only among those it accepted in
  * this isolate, so the redeployed host cannot deliver.
  *
  * Deployed only, and only when asked. A local stack has no redeploy, and a redeploy in the middle of
