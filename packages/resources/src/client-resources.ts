@@ -39,8 +39,8 @@ import {
 import type { ConflictResolverVerdict } from './frontend/text-merge';
 import type { QueueSubmission } from './frontend/debounce';
 import type { OperationDescriptor as WireOp, TransactionResult, Snapshot } from './snapshots';
-import type { CatchUpPage, CatchUpRequest, PushMessage, QueryDescriptor, QueryPage, QueryReadResult, SubscriberEntry, SubscriberRosterPayload } from './query-hash';
-import { canonicalQueryHash, LARGE_QUERY_BYTES } from './query-hash';
+import type { CatchUpPage, CatchUpRequest, PushMessage, QueryDescriptor, QueryPage, QueryReadResult, SnapshotsSelector, SubscriberEntry, SubscriberRosterPayload } from './query-hash';
+import { canonicalQueryHash, LARGE_QUERY_BYTES, listingOf } from './query-hash';
 import { writerNote, writerPathIn } from './query/writer-note';
 import { applyMergePatch, postprocess, preprocess, stringify } from '@lumenize/structured-clone';
 import type { JsonValue, MergePatch } from '@lumenize/structured-clone';
@@ -1052,6 +1052,22 @@ export class ClientResources {
      * cannot read the query's node gets it in `deniedNodes`. Refcounted: `[Symbol.dispose]()`
      * releases `unsubscribeQuery` on the last handle.
      */
+    /**
+     * Read once the deleted resources of a type under a node, each as its tombstone: the value it
+     * deleted, and who deleted it and when in `meta`. What {@link query} is to current resources,
+     * under the same check, `read` at the node. `{ typeName, nodeId, deleted: true }` is the one
+     * selector, and any other is refused by message.
+     */
+    querySnapshots: (selector: SnapshotsSelector): Promise<QueryReadResult> => this.#queryOnce(listingOf(selector)),
+
+    /**
+     * Hold that listing live, as {@link subscribeQuery} holds a query: a delete enters it and an
+     * undelete leaves it, with the change that caused it. Each tombstone sits in the store at its
+     * type and id, where a read of a deleted resource by id puts one. Dispose the handle when
+     * nobody is looking, as a page does when its "Deleted" branch is collapsed.
+     */
+    subscribeSnapshots: (selector: SnapshotsSelector): QuerySubscription => this.api.subscribeQuery(listingOf(selector)),
+
     subscribeQuery: (query: QueryDescriptor): QuerySubscription => {
       this.requireOntologyVersion('subscribeQuery');
       this.#warnWriterFilter(query);
@@ -1134,8 +1150,10 @@ export class ClientResources {
     let bytes = 0;
     do {
       const page = cursor;
-      const outcome = await this.#versioned(() => this.#hostCallAsync<QueryPage>(
-        this.#client.ctn<ResourcesHostNode>().resources.query(version, query, page)));
+      const door = this.#client.ctn<ResourcesHostNode>().resources;
+      const outcome = await this.#versioned(() => this.#hostCallAsync<QueryPage>(query.deleted
+        ? door.querySnapshots(version, { typeName: query.typeName, nodeId: query.nodeId, deleted: true }, page)
+        : door.query(version, query, page)));
       if ('stale' in outcome) throw outcome.stale;
       if (outcome.value.deniedNodes) return { snapshots: [], deniedNodes: outcome.value.deniedNodes };
       const before = bytes;
@@ -1373,9 +1391,12 @@ export class ClientResources {
         let page: QueryPage | undefined;
         let cursor: string | undefined;
         do {
+          const door = this.#client.ctn<ResourcesHostNode>().resources;
+          // A listing of the deleted goes through the snapshots read, by its selector.
+          const listing = entry.query.deleted ? { typeName: entry.query.typeName, nodeId: entry.query.nodeId, deleted: true as const } : undefined;
           const outcome = await this.#versioned(() => this.#hostCallAsync<QueryPage>(cursor === undefined
-            ? this.#client.ctn<ResourcesHostNode>().resources.subscribeQuery(version, entry.query)
-            : this.#client.ctn<ResourcesHostNode>().resources.query(version, entry.query, cursor), this.#subscribeTimeoutMs));
+            ? (listing ? door.subscribeSnapshots(version, listing) : door.subscribeQuery(version, entry.query))
+            : (listing ? door.querySnapshots(version, listing, cursor) : door.query(version, entry.query, cursor)), this.#subscribeTimeoutMs));
           if (entry.read !== read) return;
           if ('stale' in outcome) throw outcome.stale;
           page = outcome.value;

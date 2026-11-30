@@ -579,7 +579,7 @@ The full surface (`reparentNode`, `deleteNode`, `undeleteNode`, `renameNode`, `r
 
 **Every Nebula app receives the same built-in org/permission tree** — the structure that resources are attached to for permissions and tenancy. Every connected client holds the full tree at `store.resources._OrgNode` — structure *and* the full permissions table (opaque-ID-keyed; see [Resources § Access control](./access-control.md) for what that exposes and why). Visibility is intentionally not restricted — the sub-second-RTT permission UX wants every client to know the full shape locally, to grey out inaccessible nodes and resolve who to ask for access. Most apps will surface it somewhere in their UI; rendering it as a tree view is the most common form (others: a flat list of accessible nodes, a breadcrumb selector for the current scope, a permission-grant dialog).
 
-The example pulls together: reading the built-in org tree from the store, walking it in a `computed`, recursive Vue components, per-instance state, a context menu built from the person's tier at each node, and `provide` / `inject` to broadcast a derived signal down the tree. It includes multi-parent rendering (the tree allows a node to have more than one parent — see [Resources § Access control](./access-control.md) for why and the tradeoffs), a virtual "Orphaned" branch, and search with match highlighting + auto-expand of ancestors of matches.
+The example pulls together: reading the built-in org tree from the store, walking it in a `computed`, recursive Vue components, per-instance state, a context menu built from the person's tier at each node, and `provide` / `inject` to broadcast a derived signal down the tree. It includes multi-parent rendering (the tree allows a node to have more than one parent — see [Resources § Access control](./access-control.md) for why and the tradeoffs), virtual "Deleted" and "Orphaned" branches, and search with match highlighting + auto-expand of ancestors of matches.
 
 ### The tree shape
 
@@ -593,7 +593,7 @@ The page holds the tree as one live query from the moment it connects, so a chan
 
 **A deleted node is not in the tree.** `deleteNode` takes a node out of `store.resources._OrgNode`, and `undeleteNode` brings it back. A node whose every parent is gone has no path to the root, and the tree still holds it: those are the orphans.
 
-**Virtual branches**: `__orphaned__` is an id in the derived `TreeNodeData` tree. Real tree nodes have a UUID `nodeId`, so the derived `TreeNodeData.id` is a hyphenated hex UUID for every real node; the underscore-prefixed virtual id can't collide with a UUID.
+**Virtual branches**: "Orphaned" is derived from the tree, under the id `__orphaned__` in the derived `TreeNodeData` tree. Real tree nodes have a UUID `nodeId`, so the derived `TreeNodeData.id` is a hyphenated hex UUID for every real node; the underscore-prefixed virtual id can't collide with a UUID. "Deleted" is a branch of its own, below: it starts closed, lists the deleted nodes only while it is open, and offers each one's undelete.
 
 ### Derivation helpers (`tree.ts`)
 
@@ -694,6 +694,53 @@ watch(
 </template>
 ```
 
+### The "Deleted" branch (`DeletedBranch.vue`)
+
+```vue @skip-check
+<!-- DeletedBranch.vue — the tree's deleted nodes, listed only while the branch is open. -->
+<script setup lang="ts">
+import { ref, watch, onBeforeUnmount } from 'vue';
+import { ROOT_NODE_ID } from '@lumenize/resources/frontend';
+import { client, store } from './nebula';
+
+// Starts closed, so no page pays for deleted nodes until someone looks.
+const isOpen = ref(false);
+const ids = ref<string[]>([]);
+let listing: ReturnType<typeof client.resources.subscribeSnapshots> | undefined;
+
+watch(isOpen, (open) => {
+  if (open) {
+    // The deleted nodes, wherever they sat, each as its tombstone. A delete enters
+    // the listing and an undelete leaves it, with the tree change that caused it.
+    listing = client.resources.subscribeSnapshots({ typeName: '_OrgNode', nodeId: ROOT_NODE_ID, deleted: true });
+    const show = () => { ids.value = listing!.resourceIds; };
+    listing.onChange(show);
+    void listing.ready.then(show);
+  } else {
+    listing?.[Symbol.dispose]();
+    listing = undefined;
+    ids.value = [];
+  }
+});
+onBeforeUnmount(() => listing?.[Symbol.dispose]());
+</script>
+
+<template>
+  <li>
+    <button @click="isOpen = !isOpen">{{ isOpen ? '▼' : '▶' }}</button> Deleted
+    <ul v-if="isOpen">
+      <!-- Each tombstone is in the store at its id, with the value it deleted. -->
+      <li v-for="id in ids" :key="id">
+        {{ store.resources._OrgNode[id]?.value?.label }}
+        <button class="btn btn-ghost btn-xs" @click="client.orgTree.undeleteNode(id)">Undelete</button>
+      </li>
+    </ul>
+  </li>
+</template>
+```
+
+`undeleteNode` asks `write` at the node as it would stand once back, which a grant kept on its tombstone gives. It is refused where bringing the node back would close a loop or put two nodes of one slug under a parent, and the message says which.
+
 ### Root component (`App.vue`)
 
 ```vue @skip-check
@@ -703,6 +750,7 @@ import { computed, provide, onMounted } from 'vue';
 import { buildOrgTreeView } from '@lumenize/resources/frontend';
 import { store } from './nebula';
 import OrgTreeNode from './OrgTreeNode.vue';
+import DeletedBranch from './DeletedBranch.vue';
 import { deriveTreeWithVirtuals, walkAndCollectAncestorsOfMatches,
   type TreeNodeData } from './tree';
 
@@ -734,6 +782,6 @@ provide('expansionsForQuery', expansionsForQuery);
 
 <template>
   <input v-if="store.ui.search" v-model="store.ui.search.query" placeholder="Search…" />
-  <ul v-if="tree"><OrgTreeNode :node="tree" /></ul>
+  <ul v-if="tree"><OrgTreeNode :node="tree" /><DeletedBranch /></ul>
 </template>
 ```

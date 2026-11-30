@@ -26,6 +26,7 @@ Each surface below carries one tag describing its provenance. The tags captured 
 | `client.resources.subscribeQuery(query)` | new-in-v3 | [resources.subscribeQuery](#resourcessubscribequery) |
 | `client.resources.read(rt, rid, options?)` | implemented-in-spike | [resources.read](#resourcesread) |
 | `client.resources.query(query)` (a query's current result, read once) | new-in-v3 | [resources.query](#resourcesquery) |
+| `client.resources.subscribeSnapshots` / `querySnapshots` (the deleted resources of a type under a node) | new-in-v3 | [resources.subscribeSnapshots](#resourcessubscribesnapshots) |
 | `client.resources.transaction(ops, options?)` | implemented-in-spike (single-resource happy path); new-in-v3 (per-resource outcomes, infrastructure-error, multi-resource) | [resources.transaction](#resourcestransaction) |
 | `client.resources.onTransactionResourceResolution(rt, handler, options?)` | new-in-v3 (replaces shipped `onETagConflict`) | [resources.onTransactionResourceResolution](#resourcesontransactionresourceresolution) |
 | `client.resources.transactionDebounce(rt, opts)` (runtime override) | new-in-v3 | [resources.transactionDebounce](#resourcestransactiondebounce) |
@@ -241,6 +242,7 @@ interface QueryDescriptor {
   nodeId: string;        // the node to read under, and every node beneath it
   filter: Filter;        // which of them, e.g. { 'value.stage': 'open', 'value.amount': { $gt: 1000 } }
   allowScan?: boolean;   // read every resource of the type under the node; see "A query needs an index" below
+  deleted?: true;        // set only by a snapshots read, which lists the deleted; see subscribeSnapshots
 }
 ```
 
@@ -361,6 +363,32 @@ A query's current result, **read once**. It takes the same [`QueryDescriptor`](#
 **What a read once promises:** each result as it stood when the read began. A result written while the read runs arrives as it stood then, and one that left while it ran, deleted or no longer matching, may be missing. A list that has to be exact as it changes is a subscription.
 
 Subscribe to what stays on screen and can change, and read once what will not change or will not stay. A query a subscription would refuse — a filter the engine refuses, or one no index can look up — rejects the Promise with the same message. A page on an old build is answered stale, as [`read`](#resourcesread) is.
+
+## `client.resources.subscribeSnapshots` and `querySnapshots` {#resourcessubscribesnapshots}
+
+**Tag**: `new-in-v3`
+
+```typescript @skip-check
+client.resources.subscribeSnapshots(selector: { typeName: string; nodeId: string; deleted: true }): QuerySubscription;
+client.resources.querySnapshots(selector: { typeName: string; nodeId: string; deleted: true }): Promise<QueryReadResult>;
+```
+
+The **deleted** resources of a type under a node. A query holds resources at their current snapshot, and a deleted resource has none, so this is where a page asks for them. Each comes as its tombstone: the `value` it deleted, with `meta.deleted` set and `meta.recordedClaims` naming who deleted it at `meta.validFrom`.
+
+```typescript @skip-check
+// The tree's deleted nodes, held while a "Deleted" branch is open
+const deleted = client.resources.subscribeSnapshots({ typeName: '_OrgNode', nodeId: ROOT_NODE_ID, deleted: true });
+await deleted.ready;
+for (const id of deleted.resourceIds) console.log(store.resources._OrgNode[id].value.label);
+deleted[Symbol.dispose]();   // when the branch is collapsed
+```
+
+- **`subscribeSnapshots` is live, as `subscribeQuery` is.** A delete enters the listing and an undelete leaves it, each with the change that caused it. It answers the same handle, with `resourceIds`, `deniedNodes`, `ready` and `onChange`. `querySnapshots` reads the listing once.
+- **Each tombstone sits in the store at its type and id,** `store.resources[typeName][id]`, where a read of a deleted resource by id puts one.
+- **It asks what a query asks:** `read` at the node, and nothing for the tree's own nodes, which it lists wherever they sat. A caller who cannot read the node is answered `deniedNodes`.
+- **"Under a node" is today's tree.** A deleted resource is listed where the node it was deleted from sits under the selector's node now. So one at a deleted node is listed again once that node is undeleted, and an edge removed above it takes it out.
+- **`{ typeName, nodeId, deleted: true }` is the one selector.** Any other is refused by message, a selector with no `deleted` among them, and `query` and `subscribeQuery` refuse a query that names `deleted`.
+- **Open it when someone looks.** A page holds the listing while its "Deleted" branch is expanded and disposes the handle when it is collapsed, so no page pays for deleted resources until someone asks.
 
 ## `client.resources.transaction` {#resourcestransaction}
 
@@ -660,7 +688,7 @@ interface _OrgNode {
 ```
 
 - **Read-only.** A write to `store.resources._OrgNode`, or to any type whose name starts with `_`, throws in the page before anything is sent. Change the tree with [`client.orgTree.*`](#clientorgtree), never with `transaction()`, which refuses those types too.
-- **A deleted node is not there.** `deleteNode` takes the node out, and `undeleteNode` brings it back. An edge to a deleted parent stays in the child's `parents`, and a view leaves it out.
+- **A deleted node is not there.** `deleteNode` takes the node out, and `undeleteNode` brings it back. The deleted ones are listed by [`subscribeSnapshots`](#resourcessubscribesnapshots). An edge to a deleted parent stays in the child's `parents`, and a view leaves it out.
 - **Every node is held, wherever it sits,** one with no path to the root included.
 - **Walk the tree through a view.** An entry is not always a live node: a read of an id the tree does not hold leaves an entry with no `value`, and a deleted node a page has read by id is its tombstone, with `meta.deleted`. `buildOrgTreeView` leaves both out, so `view.nodes` holds the live nodes alone.
 - **A query can filter it** like any type: `client.resources.subscribeQuery({ typeName: '_OrgNode', nodeId: ROOT_NODE_ID, filter: { 'value.slug': 'lists' } })`.

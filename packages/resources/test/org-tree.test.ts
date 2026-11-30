@@ -183,7 +183,8 @@ describe('each node is one _OrgNode resource the host writes and reads', { timeo
       renameNode: 5, 'renameNode, the slug held': 0,
       relabelNode: 5, 'relabelNode, the label held': 0,
       addEdge: 5, removeEdge: 5, reparentNode: 5,
-      deleteNode: 3, 'deleteNode, already deleted': 0, undeleteNode: 4,
+      // A delete's tombstone enters the index of tombstones, which a listing of the deleted reads.
+      deleteNode: 4, 'deleteNode, already deleted': 0, undeleteNode: 4,
     });
   });
 

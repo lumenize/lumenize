@@ -253,6 +253,10 @@ export class Snapshots {
    * `idx_Snapshots_orgNodes` holds the current snapshot of every org tree node, by node id, so
    * the tree's view is rebuilt without reading a node's past versions or knowing any node's id.
    * It is partial too, and costs a tree write one more row.
+   * `idx_Snapshots_deleted` holds every tombstone by type and resource, so a listing of a type's
+   * deleted resources reads the tombstones alone and none of the type's history: 250 rows where
+   * `idx_Snapshots_written` read 20,375 (`experiments/experiment-tombstone-listing/RESULTS.md`).
+   * It costs a delete one more row, and a type with nothing deleted nothing.
    *
    * `nodeId` names an org tree node, and no foreign key says so: a node is a resource in this
    * table, and every write already passes the tree's own check that the node exists.
@@ -282,6 +286,10 @@ export class Snapshots {
       CREATE INDEX IF NOT EXISTS idx_Snapshots_orgNodes
         ON Snapshots(resourceId)
         WHERE typeName = '${ORG_NODE_TYPE}' AND validTo = '${END_OF_TIME}';
+
+      CREATE INDEX IF NOT EXISTS idx_Snapshots_deleted
+        ON Snapshots(typeName, resourceId)
+        WHERE deleted = 1;
     `);
   }
 

@@ -32,6 +32,36 @@ export interface QueryDescriptor {
   nodeId: string;
   filter: Filter;
   allowScan?: boolean;
+  /**
+   * Set only by a snapshots read ({@link SnapshotsSelector}): the query then holds the deleted
+   * resources of the type under the node, each as its tombstone, where a query holds current ones.
+   */
+  deleted?: true;
+}
+
+/**
+ * What a snapshots read asks for, where a query asks for resources at their current snapshot.
+ * Its one form is the deleted resources of a type under a node: each resource whose latest
+ * snapshot is a tombstone, as that tombstone, with the value it deleted and who deleted it.
+ */
+export interface SnapshotsSelector {
+  typeName: string;
+  nodeId: string;
+  deleted: true;
+}
+
+/**
+ * The query a snapshots read runs as, or a refusal by message for anything but the one selector:
+ * a type, a node, and `deleted: true`.
+ */
+export function listingOf(selector: SnapshotsSelector): QueryDescriptor {
+  const given = selector as unknown as Record<string, unknown> | null;
+  const keys = typeof given === 'object' && given !== null ? Object.keys(given).sort().join() : '';
+  if (keys !== 'deleted,nodeId,typeName' || typeof given!.typeName !== 'string' || typeof given!.nodeId !== 'string' || given!.deleted !== true) {
+    throw new Error('A snapshots read takes { typeName, nodeId, deleted: true }: the deleted resources of a type under a node. '
+      + 'For the resources that are not deleted, use query or subscribeQuery');
+  }
+  return { typeName: selector.typeName, nodeId: selector.nodeId, filter: {}, deleted: true };
 }
 
 /**
@@ -188,10 +218,15 @@ function sortedKeys(value: unknown): unknown {
 
 /**
  * The canonical `queryHash` for a query: its content key, as `resourceId` is a single resource's.
- * It hashes the type, the node, the filter with its keys sorted, and whether the scan is allowed,
+ * It hashes the type, the node, the filter with its keys sorted, whether the scan is allowed, and
+ * whether it lists the deleted,
  * through the shared `stringify` (so a `Date` in a filter hashes as itself) and the synchronous
  * `fnv1a64`. Stable across clients and across re-subscribes.
  */
 export function canonicalQueryHash(query: QueryDescriptor): string {
-  return fnv1a64(stringify([query.typeName, query.nodeId, sortedKeys(query.filter), query.allowScan === true]));
+  return fnv1a64(stringify([
+    query.typeName, query.nodeId, sortedKeys(query.filter), query.allowScan === true,
+    // A listing of the deleted is a query of its own, and a query's hash is what it was.
+    ...(query.deleted === true ? ['deleted'] : []),
+  ]));
 }

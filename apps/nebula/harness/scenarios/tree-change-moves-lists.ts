@@ -33,6 +33,11 @@
  *  8. **A relabel in a tree of 500 nodes reaches Bob's page as a frame naming that one node, and
  *     the other entries of his store are the objects they were.** *Reds if a change sends the
  *     whole tree.*
+ *  9. **Alice deletes a list Bob holds a grant on, and it enters the deleted listing Bob's page
+ *     has open, with her as its deleter, while a page that never opened the listing is sent
+ *     nothing of it. Bob undeletes it from that entry, and it leaves the listing and enters his
+ *     tree in one message.** *Reds if a delete reaches no listing, if a listing's entry goes to
+ *     tabs that do not hold it, or if an undelete leaves the listing as it was.*
  *
  * Each limb's failure is collected by its name, and the run fails naming every one.
  *
@@ -347,6 +352,44 @@ export async function run(stack: DevStack): Promise<void> {
       await alice.client.orgTree.undeleteNode(errands);
       assert.ok(await until(15_000, () => aliceList.resourceIds.includes(post) && bobShared.resourceIds.includes(post)),
         `the undelete must bring the errand back to each list: ${JSON.stringify([aliceList.resourceIds, bobShared.resourceIds])}`);
+    });
+
+    // ── LIMB 9: a delete enters the deleted listing a page has open, and an undelete leaves it ──
+    const work = crypto.randomUUID();
+    await alice.client.orgTree.createNode(work, userAlice, 'list-work', 'Work');
+    // Bob's grant sits on the node itself, so it stays on the node's tombstone.
+    await alice.client.orgTree.setPermission(work, bobSub, 'admin');
+    const deletedNodes = { typeName: '_OrgNode', nodeId: ROOT_NODE_ID, deleted: true } as const;
+    const listingHash = canonicalQueryHash({ typeName: '_OrgNode', nodeId: ROOT_NODE_ID, filter: {}, deleted: true });
+    const treeHash9 = canonicalQueryHash(ORG_TREE_QUERY);
+    const bobDeleted = bob.client.resources.subscribeSnapshots(deletedNodes);
+    closers.push(() => bobDeleted[Symbol.dispose]());
+    await bobDeleted.ready;
+    // A page of Alice's that never opens the listing, whose socket's frames are kept.
+    const bystanderFrames: string[] = [];
+    const bystander = await aliceLogin.open(bystanderFrames);
+    await bystander.client.orgTree.open();
+    await limb('limb 9 — Alice\'s delete entered Bob\'s open listing with her as deleter, reached no page without it, and Bob\'s undelete took it out', async () => {
+      assert.ok(await until(15_000, () => treeIn(bystander)[work]?.value !== undefined && treeIn(bob)[work]?.value !== undefined), 'the new list never reached both pages\' trees');
+      const bystanderAt = bystanderFrames.length;
+      await alice.client.orgTree.deleteNode(work);
+      assert.ok(await until(15_000, () => bobDeleted.resourceIds.includes(work)), 'the deleted list never entered the listing Bob\'s page holds open');
+      const tombstone = treeIn(bob)[work] as { value?: { label: string }; meta?: { deleted?: boolean; recordedClaims?: { sub: string } } };
+      assert.deepEqual([tombstone.value?.label, tombstone.meta?.deleted, tombstone.meta?.recordedClaims?.sub], ['Work', true, (alice.client.claims as { sub: string }).sub],
+        'Bob\'s store must hold the list\'s tombstone, with what it deleted and Alice as its deleter');
+      // The barrier for the bystander's silence: the delete's own frame reached it, for the tree.
+      assert.ok(await until(15_000, () => bystanderFrames.slice(bystanderAt).some((frame) => frame.includes('handlePush') && frame.includes(treeHash9))),
+        'the delete never reached the page that holds only the tree');
+      await settleForAbsence();
+      assert.deepEqual(bystanderFrames.slice(bystanderAt).filter((frame) => frame.includes(listingHash)).length, 0,
+        'a page that never opened the listing must be sent nothing of it');
+
+      const undeleteAt = bobFrames.length;
+      await bob.client.orgTree.undeleteNode(work);
+      assert.ok(await until(15_000, () => !bobDeleted.resourceIds.includes(work) && treeIn(bob)[work]?.value?.label === 'Work'
+        && (treeIn(bob)[work] as { meta?: { deleted?: boolean } }).meta?.deleted !== true), 'Bob\'s undelete must take the list out of the listing and put it back in his tree');
+      const together = bobFrames.slice(undeleteAt).filter((frame) => frame.includes('handlePush') && frame.includes(listingHash) && frame.includes(treeHash9));
+      assert.equal(together.length, 1, `one message must carry the listing's change and the tree's: ${together.length}`);
     });
 
     // ── LIMB 7: an orphan stays in every page's tree ────────────────────────────────────────────

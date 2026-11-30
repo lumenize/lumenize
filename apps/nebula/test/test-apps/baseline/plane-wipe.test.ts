@@ -177,12 +177,15 @@ describe('a reset of the .dev Star', () => {
     await q.lmz.callAsync('STAR', dev, door(q).subscribeQuery('v1', query));
     await roster.lmz.callAsync('STAR', dev, door(roster).subscribeQuerySubscribers('v1', query));
     await tree.lmz.callAsync('STAR', dev, door(tree).subscribeQuery('v1', ORG_TREE_QUERY));
+    // A listing of the deleted is a query's row, so the wipe ends it as it ends a query.
+    const listing = await admin(galaxy, dev);
+    await listing.lmz.callAsync('STAR', dev, door(listing).subscribeSnapshots('v1', { typeName: 'TestResource', nodeId: ROOT_NODE_ID, deleted: true }));
 
     await resetDev(a, dev);
     await vi.waitFor(() => expect({
-      resource: heardNotice(resource), query: heardNotice(q), roster: heardNotice(roster), tree: heardNotice(tree),
-    }).toEqual({ resource: true, query: true, roster: true, tree: true }));
-    for (const c of [a, resource, q, roster, tree]) c[Symbol.dispose]();
+      resource: heardNotice(resource), query: heardNotice(q), roster: heardNotice(roster), tree: heardNotice(tree), listing: heardNotice(listing),
+    }).toEqual({ resource: true, query: true, roster: true, tree: true, listing: true }));
+    for (const c of [a, resource, q, roster, tree, listing]) c[Symbol.dispose]();
   });
 
   it('its ADR-016 record names who asked for it', async () => {

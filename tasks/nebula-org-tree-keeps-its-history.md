@@ -952,6 +952,52 @@ Against the `/live` scenario `tree-change-moves-lists`:
 - Test a node's write against the tree query's subtree → limb 7 alone reds: the orphan leaves each page.
 - Send every node at each tree change → limb 8 alone reds: the frame names every node.
 
+### Phase 7 (2026-11-30)
+
+For the human:
+
+- **An app's own resources cannot be undeleted yet, so the undelete criteria are shown with tree nodes.** A transaction has `create`, `put`, `move` and `delete`, and every one of them answers `deleted` for a deleted resource. Only `undeleteNode` brings anything back. "A resource deleted and then undeleted is in no listing, one deleted twice is listed once" is asserted on nodes, through a listing of deleted `_OrgNode`. A `Deal`'s cases cover its delete, its node's edge and its node's delete and undelete.
+- **The criterion's mutation "skip the push-time check, and the revoked member receives the next delete" cannot red.** A revoke re-checks the listing's row at once and drops it, as it does a query's, so no row is left for the next delete to reach. The case asserts the denial at the revoke and silence at the next delete, and the mutation that reds it is skipping the grant's re-check.
+- **A listing's rows are a query's, so no code of their own drains them.** A version change and a `.dev` wipe each end a listing through the lines that end a query, and both are asserted. The mutation "leave the new rows out of the wipe's drain" has nothing of its own to remove.
+- **A catch-up of a listing reads it from its start where the tree's shape changed in the gap.** A listing follows today's tree, so working out which tombstones moved under or out of its node across a gap is the tree-as-it-stood logic again, for a read a page holds only while a branch is open. `readWhole` costs one page of tombstones.
+- **A later page of a listing can carry a resource deleted after the read began,** which a subscriber's push then brings again as the same tombstone. A line that left those out changed no answer and was removed on its mutation.
+- **`QueryDescriptor` gained `deleted?: true`,** set only by a snapshots read, so that a listing's row, hash, catch-up and re-checks are a query's. `query` and `subscribeQuery` refuse a descriptor that names it.
+- **A delete now writes 4 rows where it wrote 3:** its tombstone enters `idx_Snapshots_deleted`, as the measurement before the first phase chose.
+- **The mutation tool exits 1 when its table fails to load,** which reads as a survivor. Two mutations were recorded as surviving on a table with a broken string, and reran caught.
+
+Retro notes:
+
+- **The whole suite found what the narrow runs missed:** surface inventories in `resources-door.test.ts`, `scope-isolation.test.ts` and `galaxy-resource-surface.test.ts` list the door's members by name, and each needed the new ones, the second with a written reason a Star may reach it.
+- **Every case but one passed on first write, and the mutations held:** each reds its own case. The one that did not pass assumed a host's version change would leave a `v1` client stale, where this lane's test host answers the version its source names.
+- **The listing reuses a query's whole life,** so the phase's code is the read, the delete's and undelete's effect on it, and the door's two members.
+
+Close-out notes:
+
+- The docs' tree example draws "Deleted" again, as a branch that opens the listing when expanded.
+- `experiments/experiment-tombstone-listing` has done its work: its index is in `Snapshots`' schema.
+
+Mutations run, against `packages/resources/test/deleted-listing.test.ts`:
+
+- Hold every tombstone whatever node it sits at → the Deal deleted elsewhere is listed, and an edge removed takes nothing out.
+- Ask no `read` for a listing → the member with no grant lists the Deal.
+- Accept any selector, then accept `deleted: false` → the refusal case reds each time. Let a query name `deleted` → `query` answers the listing.
+- Drop a delete's push → the open listing never gains the Deal. Drop an undelete's → it keeps the node.
+- Skip a grant's re-check → the revoked member is sent no denial.
+- List every tombstone, latest or not → the undeleted node is listed, and the one deleted twice is listed twice.
+- Catch up from any tombstone written in the gap → the node deleted and undeleted comes back.
+- Leave a tree change out of the listings, then leave out only what left → the edge case reds each time.
+- Start each later page from the first resource → the 3,000 never finish.
+- Answer a listing whatever version it names → the stale page reads it. Hash a listing as its query → the two share a row.
+- Carry no tombstone written after a read began → survived, and the line went.
+
+Against the `/live` scenario `tree-change-moves-lists`, limb 9, the other limbs passing each time:
+
+- Drop a delete's push → the deleted list never enters Bob's open listing.
+- Send a listing's entry to every tab holding the tree → the page that never opened it is sent it.
+- Drop an undelete's push → Bob's undelete leaves the listing as it was.
+
+This phase ran that scenario and both suites. The sweep is Phase 9's, which follows a phase of prose.
+
 ## Non-goals
 
 - **A person reading the tree's past,** who granted what and when, and undoing a change by writing an earlier snapshot back (§ *Beyond this task*).

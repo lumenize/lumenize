@@ -388,6 +388,8 @@ const REQUESTS_REASONS: Record<string, string> = {
   catchUp: 'checks `read` at each query\'s node before it reads; a denied query is told only its node',
   unsubscribeQuery: 'drops only the caller\'s own row, by the id the door derives',
   subscribeQuerySubscribers: 'the roster is visible to anyone with passage (ADR-008, up the hierarchy)',
+  querySnapshots: 'checks `read` at the listing\'s node, as `query` does; a denied caller is told only which node',
+  subscribeSnapshots: 'checks `read` per update, as `subscribeQuery` does; a denied subscriber is told only which node',
   unsubscribeQuerySubscribers: 'drops only the caller\'s own row, by the id the door derives',
   invite: 'requires `admin` at the node',
   resetDevData: 'requires dominion over the host, and refuses any host but a `.dev` Star',

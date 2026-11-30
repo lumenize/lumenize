@@ -208,6 +208,21 @@ export class ResourcesHostDO extends ScopedMeshDO<Env> implements ResourcesHost 
     }
   }
 
+  /** Write `count` deleted Deals at `nodeId` straight to storage, each a current row closed at a
+   *  delete's moment and the tombstone that delete wrote, whose title is `bytes` long. */
+  seedDeletedDealsForTest(count: number, nodeId: string, bytes: number): void {
+    const [made, deleted] = ['2026-01-01T00:00:00.000Z', '2026-01-02T00:00:00.000Z'];
+    for (let i = 0; i < count; i++) {
+      const id = `gone-${String(i).padStart(5, '0')}`;
+      const value = JSON.stringify({ title: `${i}:${'x'.repeat(bytes)}`, stage: 'open' });
+      this.ctx.storage.sql.exec(
+        `INSERT INTO Snapshots (resourceId, nodeId, typeName, ontologyVersion, validFrom, validTo, recordedClaims, deleted, value)
+         VALUES (?, ?, 'Deal', ?, ?, ?, '{"sub":"seed","profileId":"seed"}', 0, ?), (?, ?, 'Deal', ?, ?, ?, '{"sub":"seed","profileId":"seed"}', 1, ?)`,
+        id, nodeId, ONTOLOGY_VERSION, made, deleted, value, id, nodeId, ONTOLOGY_VERSION, deleted, deleted, value,
+      );
+    }
+  }
+
   /** Install `version` over the host's types with a validator whose `parseBatch` waits `ms` first:
    *  the seam that holds a transaction at the validator's await, so a tree call can land inside it. */
   installHeldTypesForTest(version: string, ms: number): void {
