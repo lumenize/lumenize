@@ -13,7 +13,7 @@ import { SlugTakenError } from './errors'
  * `DEFAULT_CHAT_ID`'s convention in `chat-constants.ts`) so it lives in the
  * same id space as every client-supplied nodeId — distinct from the virtual
  * `__deleted__`/`__orphaned__` tree sentinels (those are underscore-prefixed,
- * a UUID can never equal them). Created server-side by `OrgTree.#ensureRoot`,
+ * a UUID can never equal them). Created server-side by `Resources.#ensureRoot`,
  * never via `createNode`.
  */
 export const ROOT_NODE_ID = '00000000-0000-4000-8000-000000000000'

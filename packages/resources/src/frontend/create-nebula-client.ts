@@ -246,7 +246,9 @@ export function createNebulaStore(
         }
       };
       let held: HeldHandle | undefined;
-      if ((refcount.get(key) ?? 0) === 0) { drop(); return; }
+      // One the page subscribed to itself, outside any component, is kept current by that
+      // subscription, so its entry stays.
+      if ((refcount.get(key) ?? 0) === 0) { if (!client.isSubscribed(rt, rid)) drop(); return; }
       held = client.resources.subscribe(rt, rid);
       holdHandle(key, held);
       held.snapshot.catch(drop);

@@ -583,7 +583,7 @@ The example pulls together: reading the built-in org tree from the store, walkin
 
 ### The tree shape
 
-`store.resources._OrgNode` holds one entry for each node of the tree, keyed by the node's UUID, like any list of resources. An entry's `value` is `{ slug, label, parents, grants }`: `parents` is the ids of the node's parents, so adjacency lives on the child, and `grants` is `sub → tier`. For O(1) parent/child lookups while walking, build an `OrgTreeView` with `buildOrgTreeView(store.resources._OrgNode)` (exported from `@lumenize/resources/frontend`); the `tree.ts` helpers below use it.
+`store.resources._OrgNode` holds an entry for each node of the tree, keyed by the node's UUID, like any list of resources. An entry's `value` is `{ slug, label, parents, grants }`: `parents` is the ids of the node's parents, so adjacency lives on the child, and `grants` is `sub → tier`. For O(1) parent/child lookups while walking, build an `OrgTreeView` with `buildOrgTreeView(store.resources._OrgNode)` (exported from `@lumenize/resources/frontend`); the `tree.ts` helpers below use it.
 
 The page holds the tree as one live query from the moment it connects, so a change is a patch to the one node it wrote: the other entries keep their identity, and a `computed` over one node does not re-run for another's change. Every member of the app holds the same tree, the person who made the change included. `client.orgTree.*` has no optimistic local write, so the host's answer is what updates your own store. A tree change and the lists it moves arrive together, so a template never sees a list under a node without its rows.
 
@@ -591,7 +591,7 @@ The page holds the tree as one live query from the moment it connects, so a chan
 
 **Multi-parent rendering**: a node with parents `[A, B]` renders once under each. The derivation walks every parent edge; each rendered position is its own `OrgTreeNode` instance with independent per-instance state automatically.
 
-**A deleted node is not in the tree.** `deleteNode` takes a node out of `store.resources._OrgNode`, and `undeleteNode` brings it back. A node whose every parent is gone has no path to the root, and the tree still holds it: those are the orphans.
+**A deleted node is not in the tree.** `deleteNode` takes a node out of the tree, and `undeleteNode` brings it back. While a page holds a listing of the deleted, each one's tombstone sits in `store.resources._OrgNode` beside the live nodes, with `meta.deleted: true`, as a deleted resource of any type does in its type's slice. So walk the tree through `buildOrgTreeView`, which leaves tombstones out, and check `meta.deleted` when walking any slice directly. A node whose every parent is gone has no path to the root, and the tree still holds it: those are the orphans.
 
 **Virtual branches**: "Orphaned" is derived from the tree, under the id `__orphaned__` in the derived `TreeNodeData` tree. Real tree nodes have a UUID `nodeId`, so the derived `TreeNodeData.id` is a hyphenated hex UUID for every real node; the underscore-prefixed virtual id can't collide with a UUID. "Deleted" is a branch of its own, below: it starts closed, lists the deleted nodes only while it is open, and offers each one's undelete.
 

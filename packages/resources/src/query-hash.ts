@@ -65,6 +65,25 @@ export function listingOf(selector: SnapshotsSelector): QueryDescriptor {
 }
 
 /**
+ * Refuse a query that names `deleted`, whatever its value: `query` and `subscribeQuery` hold
+ * resources at their current snapshot, and only a snapshots read builds a listing, through
+ * {@link listingOf}.
+ */
+export function refuseListing(query: QueryDescriptor): void {
+  if ((query as { deleted?: unknown } | null)?.deleted !== undefined) {
+    throw new Error('A query holds resources at their current snapshot. Read the deleted ones with querySnapshots or subscribeSnapshots');
+  }
+}
+
+/**
+ * Whether a descriptor is a listing as {@link listingOf} builds one: `deleted: true` and no
+ * filter. A catch-up names its queries itself, so the host checks the shape there.
+ */
+export function isListing(query: QueryDescriptor): boolean {
+  return query.deleted === true && Object.keys(query.filter ?? {}).length === 0;
+}
+
+/**
  * One of a tab's live queries in a push. In step, the patch from the query's last push to this
  * one: each result that entered whole, each that changed as the merge patches over its
  * snapshot's encoding `{ value, meta }` that `diff` answered, and `null` for each that left, with

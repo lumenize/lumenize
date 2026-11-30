@@ -1,7 +1,7 @@
 /**
  * Subscriptions — every subscription a host's plane holds, in one table.
  *
- * Four kinds share one delivery address — `clientAddress` · `subscribedAt` — and one key,
+ * Each kind shares one delivery address — `clientAddress` · `subscribedAt` — and one key,
  * `(kind, topic, clientAddress)`. A client's address is one string, its host node plus its id,
  * such as `STAR/acme.crm.tenant1/alice.9f2c41aa`, which `addressOf` builds from `callChain[0]`:
  *

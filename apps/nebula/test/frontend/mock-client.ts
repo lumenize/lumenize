@@ -111,6 +111,12 @@ export class MockClient implements StoreClient {
     return this.heldByQuery.has(resourceId);
   }
 
+  /** The resources a test says the page subscribed to itself, outside any component. */
+  readonly subscribedByPage = new Set<string>();
+  isSubscribed(_resourceType: string, resourceId: string): boolean {
+    return this.subscribedByPage.has(resourceId);
+  }
+
   /** Test helper: simulate a live query coming to hold a resource, or the last one letting it go. */
   simulateQueryHold(typeName: string, resourceId: string, held: boolean): void {
     if (held) this.heldByQuery.add(resourceId); else this.heldByQuery.delete(resourceId);

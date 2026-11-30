@@ -47,7 +47,7 @@ import type { DroppedAddress, QuerySubscriberRow } from './subscriptions';
 import { compileIndex, compileQuery, compileWhere, QUERY_INDEX_PREFIX, resolveField } from './query';
 import { currentRowsSql } from './query/fields';
 import type { CompiledQuery, CompiledWhere, Filter } from './query';
-import { canonicalQueryHash, LARGE_QUERY_BYTES, listingOf, PUSH_BYTES, QUERY_PAGE_BYTES } from './query-hash';
+import { canonicalQueryHash, isListing, LARGE_QUERY_BYTES, listingOf, PUSH_BYTES, QUERY_PAGE_BYTES, refuseListing } from './query-hash';
 import type { SnapshotsSelector } from './query-hash';
 import type { CatchUpEntry, CatchUpPage, CatchUpRequest, PushMessage, QueryDescriptor, QueryPage, QueryPush, ResourceDeniedPush, SubscriberEntry } from './query-hash';
 import { hasDominionOverHost } from './host-dominion';
@@ -181,13 +181,6 @@ export interface NodeInviteAck { accepted: number; errors: InviteeError[] }
  *  grant now exist, and those something failed for, each with why. An invite can span nodes, so
  *  the outcome names none. */
 export interface NodeInviteOutcome { sent: string[]; failed: InviteeError[] }
-
-/** Refuse a query that asks for the deleted: `query` and `subscribeQuery` hold current resources. */
-function refuseListing(query: QueryDescriptor): void {
-  if ((query as { deleted?: unknown } | null)?.deleted !== undefined) {
-    throw new Error('A query holds resources at their current snapshot. Read the deleted ones with querySnapshots or subscribeSnapshots');
-  }
-}
 
 /**
  * The request-leg surface — the whole of what a host's `@mesh() get resources` hands the wire.
@@ -2007,7 +2000,8 @@ export class Resources {
    * One page of a catch-up for the caller's queries, as `ResourcesRequests.catchUp` describes it.
    *
    * - **Each query is checked before anything is read.** It must compile, the caller must hold
-   *   `read` at its node, and the host must answer from its moment: one absent, earlier than the
+   *   `read` at its node unless it asks for the tree's own nodes, which every caller the host
+   *   admits reads, and the host must answer from its moment: one absent, earlier than the
    *   host's oldest, or later than its latest is answered `readWhole`. A request whose queries all
    *   fail reads no row of `Snapshots`.
    * - **Each request writes a query's row** where it is absent, under the cap a subscribe meets,
@@ -2044,6 +2038,12 @@ export class Resources {
       }
       let clause: CompiledWhere;
       try {
+        // A catch-up names its queries itself, so one that names `deleted` must be the listing a
+        // snapshots read builds. Any other value would hash as the plain query and be stored
+        // under its hash, where the row is read as a listing for every tab holding that query.
+        if (query.deleted !== undefined && !isListing(query)) {
+          throw new Error('A catch-up names `deleted` only as a snapshots read does: { typeName, nodeId, deleted: true }, with no filter');
+        }
         this.#compile(query);
         clause = query.deleted ? { sql: '', params: [] } : compileWhere(this.#ensureFacet().row.fields ?? {}, query.typeName, query.filter);
       } catch (error) {
@@ -2182,6 +2182,21 @@ export class Resources {
           const resourceId = current.resourceId as string;
           const row = (current.validFrom as string) <= q.moment ? current : at(resourceId, q.moment);
           if (inResult(row, wasUnder)) changes.push({ resourceId, kind: 'left' });
+        }
+        // One that sat at such a node and was deleted or moved away after this page's moment has
+        // no current row there, and a later page reads it through a tree the node has already
+        // left. So it leaves here, found among what was written since the page's moment.
+        if (left.length > 0) {
+          const leftNodes = new Set(left);
+          const gone = new Set(changes.map((c) => c.resourceId));
+          for (const { resourceId } of this.#ctx.storage.sql.exec<{ resourceId: string }>(
+            `SELECT DISTINCT resourceId FROM Snapshots INDEXED BY idx_Snapshots_written WHERE typeName = ? AND validFrom > ?`,
+            q.query.typeName, moment,
+          )) {
+            if (gone.has(resourceId)) continue;
+            const row = at(resourceId, q.moment);
+            if (inResult(row, wasUnder) && leftNodes.has(row.nodeId as string)) changes.push({ resourceId, kind: 'left' });
+          }
         }
       }
       // A subtree too large for one page is read from the start, in pages, as a first read is.

@@ -375,7 +375,7 @@ client.resources.querySnapshots(selector: { typeName: string; nodeId: string; de
 
 The **deleted** resources of a type under a node. A query holds resources at their current snapshot, and a deleted resource has none, so this is where a page asks for them. Each comes as its tombstone: the `value` it deleted, with `meta.deleted` set and `meta.recordedClaims` naming who deleted it at `meta.validFrom`.
 
-```typescript @skip-check
+```typescript @check-example('apps/nebula/test/test-apps/baseline/for-docs.test.ts')
 // The tree's deleted nodes, held while a "Deleted" branch is open
 const deleted = client.resources.subscribeSnapshots({ typeName: '_OrgNode', nodeId: ROOT_NODE_ID, deleted: true });
 await deleted.ready;
@@ -642,10 +642,12 @@ removeEdge(parentNodeId: string, childNodeId: string): Promise<void>;
 // Cycle- and slug-uniqueness-checked.
 reparentNode(childNodeId: string, oldParentId: string, newParentId: string): Promise<void>;
 
-// Soft-delete (sets the node's `deleted` flag; the row survives). Idempotent.
+// Delete the node: it leaves the tree, and its tombstone is listed by subscribeSnapshots.
+// Its children keep their edge to it. Idempotent.
 deleteNode(nodeId: string): Promise<void>;
 
-// Reverse a soft-delete. Idempotent.
+// Bring a deleted node back as it was. Refused where that would make a loop, or put two
+// nodes with one slug under a parent. Idempotent.
 undeleteNode(nodeId: string): Promise<void>;
 
 // Change the slug (the URL/path segment). Validated and re-checked for
@@ -956,7 +958,7 @@ interface SnapshotMeta {
 - **Tombstones are real snapshots.** A deleted resource keeps its last `value`; `meta.deleted: true` is the only deletion signal — check it *before* any `value` truthiness test (see [Coding your UI § Loading and first paint](./coding-your-ui.md#loading-and-first-paint)). A `null` from `read` means "never created", not "deleted".
 - `meta.nodeId` and `meta.typeName` are on a resource the page has just created too: the store writes them from the create's own op, before any push arrives.
 - `meta.nodeId` is how UI code attaches new resources next to existing ones — [Coding your UI § Atomic append](./coding-your-ui.md#atomic-append--adding-to-a-collection) creates a todo at the list's `meta.nodeId`.
-- Additional framework-owned fields (`validTo`, `recordedClaims`, `ontologyVersion`) exist server-side and may appear; treat `meta` as an open, read-only shape.
+- `meta.recordedClaims` is on every snapshot a page receives: who wrote it, as `sub`, `profileId`, `aud`, `access` and any `act` chain, whole. `meta.validTo` and `meta.ontologyVersion` ride with it. Treat `meta` as an open, read-only shape.
 
 ## `textMerge` {#textmerge}
 

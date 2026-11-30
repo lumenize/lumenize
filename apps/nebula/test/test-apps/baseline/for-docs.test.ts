@@ -162,6 +162,21 @@ describe('for-docs runtime examples (real Star)', () => {
     });
     expect(sharedWith.value).toEqual([bobsSub]);
 
+    // ── api-reference § subscribeSnapshots ──
+    const scratchNodeId = crypto.randomUUID();
+    await client.orgTree.createNode(scratchNodeId, ROOT_NODE_ID, 'scratch', 'Scratch');
+    await client.orgTree.deleteNode(scratchNodeId);
+    const logged = vi.spyOn(console, 'log').mockImplementation(() => {});
+    {
+      // The tree's deleted nodes, held while a "Deleted" branch is open
+      const deleted = client.resources.subscribeSnapshots({ typeName: '_OrgNode', nodeId: ROOT_NODE_ID, deleted: true });
+      await deleted.ready;
+      for (const id of deleted.resourceIds) console.log(store.resources._OrgNode[id].value.label);
+      deleted[Symbol.dispose]();   // when the branch is collapsed
+    }
+    expect(logged.mock.calls).toEqual([['Scratch']]);
+    logged.mockRestore();
+
     // ── Setup a 'task-42' todo so the put / subscribe examples have a target ──
     const seed = await client.resources.transaction({
       'task-42': { op: 'create', typeName: 'todo', nodeId: ROOT_NODE_ID,

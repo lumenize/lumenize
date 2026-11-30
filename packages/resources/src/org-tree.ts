@@ -347,6 +347,8 @@ export class OrgTree {
     // Slug uniqueness under new parent
     checkSlugUniqueness(this.#view, newParentId, child.slug, childNodeId)
 
+    // A move to the parent it already has leaves the node as it stands, and writes nothing.
+    if (oldParentId === newParentId) return
     const parents = child.parents.filter((id) => id !== oldParentId && id !== newParentId)
     this.#commit(childNodeId, { ...child, parents: [...parents, newParentId] }, { moved: true })
   }

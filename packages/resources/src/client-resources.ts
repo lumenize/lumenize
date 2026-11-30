@@ -40,7 +40,7 @@ import type { ConflictResolverVerdict } from './frontend/text-merge';
 import type { QueueSubmission } from './frontend/debounce';
 import type { OperationDescriptor as WireOp, TransactionResult, Snapshot } from './snapshots';
 import type { CatchUpPage, CatchUpRequest, PushMessage, QueryDescriptor, QueryPage, QueryReadResult, SnapshotsSelector, SubscriberEntry, SubscriberRosterPayload } from './query-hash';
-import { canonicalQueryHash, LARGE_QUERY_BYTES, listingOf } from './query-hash';
+import { canonicalQueryHash, LARGE_QUERY_BYTES, listingOf, refuseListing } from './query-hash';
 import { writerNote, writerPathIn } from './query/writer-note';
 import { applyMergePatch, postprocess, preprocess, stringify } from '@lumenize/structured-clone';
 import type { JsonValue, MergePatch } from '@lumenize/structured-clone';
@@ -581,7 +581,7 @@ export class ClientResources {
     // Every tab a host dropped hears this on its reconnect at once, so each waits a random while
     // first. A first connection has nothing to send again, and a read it starts must not restart.
     if (this.#connections > 1) this.#afterSpread(() => this.#restoreSubscriptions(), true);
-    else this.#restoreSubscriptions();
+    else this.#restoreSubscriptions(true);
   }
 
   /**
@@ -792,8 +792,8 @@ export class ClientResources {
    * server's `INSERT OR REPLACE` makes a second arrival idempotent, and a second initial snapshot
    * deep-equals-dedups in `handleResourceUpdate`.
    */
-  #restoreSubscriptions(): void {
-    this.#resendVersioned('all');
+  #restoreSubscriptions(firstConnection = false): void {
+    this.#resendVersioned('all', firstConnection);
     // The tree is one of the queries, so it is restored with them. A Client with no version holds
     // no query and so no tree: it restores nothing here, and its profiles are the Client's own.
   }
@@ -819,7 +819,7 @@ export class ClientResources {
    * `pending`, only the rosters still awaiting their first answer. Without a version nothing can
    * have subscribed.
    */
-  #resendVersioned(which: 'all' | 'pending'): void {
+  #resendVersioned(which: 'all' | 'pending', firstConnection = false): void {
     const version = this.#ontologyVersion;
     if (!version) return;
     const all = which === 'all';
@@ -838,10 +838,11 @@ export class ClientResources {
       const behind: QueryEntry[] = [];
       for (const entry of this.#queryEntries.values()) {
         if (entry.deniedNodes.length > 0) continue;
-        // On the first connection a read already under way was asked for before the socket opened,
-        // and its call goes out on this connection: starting it again would read the list twice,
-        // as it would the tree a page's factory opens at its start.
-        if (entry.read && this.#connections === 1) continue;
+        // At the first connection's own notice a read already under way was asked for before the
+        // socket opened, and its call goes out on this connection: starting it again would read
+        // the list twice, as it would the tree a page's factory opens at its start. Any later
+        // restore, after a wipe or an install say, starts it over, since the host may hold no row.
+        if (entry.read && firstConnection) continue;
         if (entry.read || entry.moment === undefined) this.#firstRead(entry);
         else behind.push(entry);
       }
@@ -965,6 +966,7 @@ export class ClientResources {
      * not stay. Rejects with the host's reason for a query a subscription would refuse.
      */
     query: (query: QueryDescriptor): Promise<QueryReadResult> => {
+      refuseListing(query);
       this.#warnWriterFilter(query);
       return this.#queryOnce(query);
     },
@@ -1043,16 +1045,6 @@ export class ClientResources {
     },
 
     /**
-     * Subscribe to the resources of one type under one node that match a filter, such as
-     * `{ typeName: 'Deal', nodeId, filter: { 'value.stage': 'open' } }`. Returns a `using`-compatible
-     * {@link QuerySubscription} synchronously, keyed by the canonical `queryHash` the client
-     * computes itself. The whole result is read in pages and held, each snapshot in the store's
-     * entry for its resource, and `ready` resolves once it is; a commit that touches it arrives as
-     * a patch. A query the host refuses rejects `ready` with the host's message, and a person who
-     * cannot read the query's node gets it in `deniedNodes`. Refcounted: `[Symbol.dispose]()`
-     * releases `unsubscribeQuery` on the last handle.
-     */
-    /**
      * Read once the deleted resources of a type under a node, each as its tombstone: the value it
      * deleted, and who deleted it and when in `meta`. What {@link query} is to current resources,
      * under the same check, `read` at the node. `{ typeName, nodeId, deleted: true }` is the one
@@ -1066,38 +1058,22 @@ export class ClientResources {
      * type and id, where a read of a deleted resource by id puts one. Dispose the handle when
      * nobody is looking, as a page does when its "Deleted" branch is collapsed.
      */
-    subscribeSnapshots: (selector: SnapshotsSelector): QuerySubscription => this.api.subscribeQuery(listingOf(selector)),
+    subscribeSnapshots: (selector: SnapshotsSelector): QuerySubscription => this.#subscribeQuery(listingOf(selector)),
 
+    /**
+     * Subscribe to the resources of one type under one node that match a filter, such as
+     * `{ typeName: 'Deal', nodeId, filter: { 'value.stage': 'open' } }`. Returns a `using`-compatible
+     * {@link QuerySubscription} synchronously, keyed by the canonical `queryHash` the client
+     * computes itself. The whole result is read in pages and held, each snapshot in the store's
+     * entry for its resource, and `ready` resolves once it is; a commit that touches it arrives as
+     * a patch. A query the host refuses rejects `ready` with the host's message, and a person who
+     * cannot read the query's node gets it in `deniedNodes`. Refcounted: `[Symbol.dispose]()`
+     * releases `unsubscribeQuery` on the last handle.
+     */
     subscribeQuery: (query: QueryDescriptor): QuerySubscription => {
-      this.requireOntologyVersion('subscribeQuery');
+      refuseListing(query);
       this.#warnWriterFilter(query);
-      const queryHash = canonicalQueryHash(query);
-      let entry = this.#queryEntries.get(queryHash);
-      if (!entry) {
-        let resolve!: () => void;
-        let reject!: (e: unknown) => void;
-        const promise = new Promise<void>((res, rej) => { resolve = res; reject = rej; });
-        entry = {
-          query, queryHash, resourceIds: new Set(), deniedNodes: [], refcount: 0,
-          ready: { promise, resolve, reject, settled: false }, listeners: new Set(),
-        };
-        this.#queryEntries.set(queryHash, entry);
-        this.#firstRead(entry);
-      }
-      entry.refcount++;
-      const e = entry;
-      let disposed = false;
-      return {
-        ready: e.ready.promise,
-        get resourceIds() { return [...e.resourceIds]; },
-        get deniedNodes() { return e.deniedNodes; },
-        onChange: (cb: () => void): void => { e.listeners.add(cb); },
-        [Symbol.dispose]: (): void => {
-          if (disposed) return; // per-handle idempotent
-          disposed = true;
-          this.#disposeQuerySubscription(queryHash);
-        },
-      };
+      return this.#subscribeQuery(query);
     },
 
     /**
@@ -1121,11 +1097,6 @@ export class ClientResources {
       this.#hostCallAsync<void>(this.#client.ctn<ResourcesHostNode>().resources.resetDevData()),
   };
 
-  /**
-   * Read a query once, a page at a time, until a page carries no cursor, and answer every result
-   * by latest write, oldest first. Past {@link LARGE_QUERY_BYTES} received it warns in the page's
-   * console, where the person whose page is slow looks, measuring each value as the host stores it.
-   */
   /** The queries already told that their filter names who last wrote a resource, by hash. */
   readonly #writerWarned = new Set<string>();
 
@@ -1143,6 +1114,43 @@ export class ClientResources {
     console.warn(`A query of ${query.typeName} filters by ${writerNote(path)}`);
   }
 
+  /** Hold a query or a listing live: the body `subscribeQuery` and `subscribeSnapshots` share. */
+  #subscribeQuery(query: QueryDescriptor): QuerySubscription {
+    this.requireOntologyVersion('subscribeQuery');
+    const queryHash = canonicalQueryHash(query);
+    let entry = this.#queryEntries.get(queryHash);
+    if (!entry) {
+      let resolve!: () => void;
+      let reject!: (e: unknown) => void;
+      const promise = new Promise<void>((res, rej) => { resolve = res; reject = rej; });
+      entry = {
+        query, queryHash, resourceIds: new Set(), deniedNodes: [], refcount: 0,
+        ready: { promise, resolve, reject, settled: false }, listeners: new Set(),
+      };
+      this.#queryEntries.set(queryHash, entry);
+      this.#firstRead(entry);
+    }
+    entry.refcount++;
+    const e = entry;
+    let disposed = false;
+    return {
+      ready: e.ready.promise,
+      get resourceIds() { return [...e.resourceIds]; },
+      get deniedNodes() { return e.deniedNodes; },
+      onChange: (cb: () => void): void => { e.listeners.add(cb); },
+      [Symbol.dispose]: (): void => {
+        if (disposed) return; // per-handle idempotent
+        disposed = true;
+        this.#disposeQuerySubscription(queryHash);
+      },
+    };
+  }
+
+  /**
+   * Read a query once, a page at a time, until a page carries no cursor, and answer every result
+   * by latest write, oldest first. Past {@link LARGE_QUERY_BYTES} received it warns in the page's
+   * console, where the person whose page is slow looks, measuring each value as the host stores it.
+   */
   async #queryOnce(query: QueryDescriptor): Promise<QueryReadResult> {
     const version = this.requireOntologyVersion('query');
     const snapshots: QueryReadResult['snapshots'] = [];
@@ -1491,6 +1499,11 @@ export class ClientResources {
   /** Whether a live query holds the resource, so a read of its entry needs no subscription of its own. */
   isHeldByQuery(resourceId: string): boolean {
     return this.#holdCount.has(resourceId);
+  }
+
+  /** Whether the page holds a subscription to the one resource, its own or the store's. */
+  isSubscribed(resourceType: string, resourceId: string): boolean {
+    return this.#subscriptionRegistry.has(`${resourceType}:${resourceId}`);
   }
 
   /**

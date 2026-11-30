@@ -214,6 +214,13 @@ function assertOpFields(resourceId: string, op: OperationDescriptor): void {
 
 export { ORG_NODE_TYPE };
 
+/**
+ * The statement a tree's rebuild reads every current node by. It names the index that holds
+ * exactly those rows, since `idx_Snapshots_written` also fits and holds every version.
+ */
+export const CURRENT_NODES_SQL = `SELECT resourceId, value FROM Snapshots INDEXED BY idx_Snapshots_orgNodes
+       WHERE typeName = '${ORG_NODE_TYPE}' AND validTo = '${END_OF_TIME}'`;
+
 export class Snapshots {
   #ctx: DurableObjectState;
   #getCallContext: () => CallContext;
@@ -498,10 +505,7 @@ export class Snapshots {
    * tombstone, read through the index that holds exactly those rows.
    */
   currentNodes(): Array<{ nodeId: string; value: unknown }> {
-    return this.#ctx.storage.sql.exec(
-      `SELECT resourceId, value FROM Snapshots INDEXED BY idx_Snapshots_orgNodes
-       WHERE typeName = '${ORG_NODE_TYPE}' AND validTo = '${END_OF_TIME}'`,
-    ).toArray().map((row) => ({ nodeId: row.resourceId as string, value: parse(row.value as string) }));
+    return this.#ctx.storage.sql.exec(CURRENT_NODES_SQL).toArray().map((row) => ({ nodeId: row.resourceId as string, value: parse(row.value as string) }));
   }
 
   /**

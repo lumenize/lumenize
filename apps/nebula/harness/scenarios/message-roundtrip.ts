@@ -64,12 +64,11 @@ export async function run(stack: DevStack): Promise<void> {
       'read-back Message.chat must equal the FK (ADR-006 by-id relationship preserved)',
     );
 
-    // ── ATTRIBUTION rides the read-back (ADR-016 record → wire projection): the server stamped the
-    // writer's identity from the VERIFIED token — subject `sub` + display `profileId` — and the
-    // asserted `access` never leaves the DO. Real-login claims (rung 1), so the `profileId` here is
-    // the one the registry actually minted for this fresh address — no fixture to build wrong.
-    // (Each assert is backed by an in-lane mutation: narrowed projection reds the profileId limb;
-    // wire pass-through reds the access limb — mint-narrower-token-payoff / star-resources.)
+    // ── ATTRIBUTION rides the read-back whole (ADR-016): the server stamped the writer's record
+    // from the VERIFIED token, and a reader is sent all of it: subject `sub`, display `profileId`,
+    // and the `access` and `aud` the token asserted. Real-login claims (rung 1), so the `profileId`
+    // here is the one the registry actually minted for this fresh address, with no fixture to
+    // build wrong. In-lane, `query-once.test.ts` pins the record's whole key set.
     {
       const at = readBack.meta.recordedClaims;
       const claims = driver.client.claims;
@@ -77,7 +76,8 @@ export async function run(stack: DevStack): Promise<void> {
       assert.equal(at.sub, claims.sub, 'recordedClaims.sub must be the logged-in writer');
       assert.equal(at.profileId, claims.profileId,
         'recordedClaims.profileId must ride for display (the ADR-013 write-time stamp)');
-      assert.ok(!('access' in at), 'the asserted access must NOT ride a client-bound snapshot');
+      assert.deepEqual(at.access, claims.access, 'the access the writer\'s token asserted rides the snapshot');
+      assert.equal(at.aud, claims.aud, 'and so does the host the writer wrote from');
     }
 
     // ── SUBSCRIBE it back: the marker also arrives on the live subscription's initial snapshot ──

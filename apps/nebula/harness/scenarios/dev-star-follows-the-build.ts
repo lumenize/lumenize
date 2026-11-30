@@ -29,8 +29,9 @@
  *     the owner made reads back before the run and is gone after it. *Reds when Studio shows a
  *     Wipe button, and when the reset leaves the Star's rows.*
  *  5. **A version change on `.dev` counts the rows its validator refuses.** On the wiped Star, five
- *     `Deal`s, two with a `stage`; a build adding an optional field counts 0 of 5, and a build
- *     retyping `stage` counts exactly 2 of 5 (locally, from the Star's log line). *Reds when the
+ *     `Deal`s, two with a `stage`, beside the tree's root node, which is a row like any other; a
+ *     build adding an optional field counts 0 of 6, and a build retyping `stage` counts exactly 2
+ *     of 6 (locally, from the Star's log line). *Reds when the
  *     count covers every row or every type.*
  *  6. **A page current at the new version waits out the change without reloading.** A build adds
  *     `Pipeline`; the first page on the new version sends a list subscription while the Star still
@@ -469,8 +470,8 @@ export async function run(stack: DevStack): Promise<void> {
     };
     const control = await countAfter(DEAL_OWNER);
     const retyped = await countAfter(DEAL_STAGE_NUMBER);
-    await logHalf('limb 5 — an added optional field counts 0 of 5, and retyping stage counts 2 of 5', async () => [
-      control.line === '0 of 5' && retyped.line === '2 of 5',
+    await logHalf('limb 5 — an added optional field counts 0 of 6, and retyping stage counts 2 of 6', async () => [
+      control.line === '0 of 6' && retyped.line === '2 of 6',
       `adding owner: ${control.line}; retyping stage: ${retyped.line}`,
     ]);
 

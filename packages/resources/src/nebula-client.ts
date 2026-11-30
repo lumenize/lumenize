@@ -184,6 +184,11 @@ export class NebulaClient extends MeshClient<AuthClaims> {
     return this.#resources.isHeldByQuery(resourceId);
   }
 
+  /** Whether this page holds a subscription to the one resource, so pushes keep its entry current. */
+  isSubscribed(resourceType: string, resourceId: string): boolean {
+    return this.#resources.isSubscribed(resourceType, resourceId);
+  }
+
 
   /**
    * Subscribe to the roster of `query`, who is subscribed to its data right now, without its data.

@@ -1028,6 +1028,53 @@ Checks run:
 - Mutation: `tombstone` renamed in the docs' resolution block fails `check-examples`.
 - `npm run test:doc` passes with 191 examples, `platform-embed-drift.test.ts` passes on the regenerated embed, and `studio-guidance-loop` passed 6 of 6 limbs locally.
 
+### After the last phase: the verifier panel (2026-11-30)
+
+One read-only verifier per phase read Phases 1 to 8. Each finding below was checked against the code before anything changed.
+
+Fixed, each with a test and a mutation that reds it:
+
+- **A paged catch-up never removed a resource at a node that left the query's node, where the resource was deleted or moved away after the first page's moment** (Phase 5). The first page looked only among current rows at such a node, and a later page read the resource through a tree the node had already left, so the tab kept it. The page now also looks among what was written after its moment. `query-holds-its-result.test.ts` holds both cases.
+- **A restore after a `.dev` wipe or an install skipped a query whose read was under way,** on any tab that had never reconnected (Phase 6). Phase 6 had made the first connection's notice skip such a read, by counting connections. A host that had dropped the query's row then never pushed that list again. The skip now applies only to the first connection's own notice.
+- **A catch-up could register a query naming `deleted` as anything but `true`** (Phase 7). `deleted: 1` hashed as the plain query and was stored under its hash, where the row was read as a listing for every tab holding that query. The door now refuses a catch-up whose query names `deleted` in any form but a snapshots read's, and the client's own `query` and `subscribeQuery` refuse one before sending.
+- **The rebuild's `EXPLAIN` ran on a copy of the statement** (Phase 4). The source now exports `CURRENT_NODES_SQL`, and the test explains that.
+- **`reparentNode(child, P, P)` wrote a snapshot identical to the last** (Phase 4). It now writes nothing, as a grant at the tier held does.
+- **The store dropped an entry the page had subscribed to itself,** outside any component, when a query let go of it (Phase 6). The entry now stays while that subscription holds.
+- **`message-roundtrip` asserted that `access` does not ride a snapshot.** Phase 2 made it ride, and the scenario is a container one that no `--fast` sweep ran. It now asserts `access` and `aud` equal the writer's token's.
+- **Text left false:** `chat-ontology.ts`'s header on bumping a label by hand, `subscriptions.ts`'s count of kinds, `ROOT_NODE_ID`'s JSDoc, `doCatchUp`'s JSDoc, two orphaned JSDoc blocks in `client-resources.ts`, the docs' `deleteNode` and `undeleteNode` lines and `meta.recordedClaims` line, `coding-your-ui.md` on tombstones in a slice, `security.md` on what the factory refuses, ADR-004's "tile time", the backlog row's `childIds`, and fast-follow's `git.hashBlob`.
+- **The docs' deleted-nodes example is now run by `for-docs.test.ts`** and checked against it.
+
+For the human:
+
+- **A host that keeps its version never rebuilds an index built under the old `deleted = 0` condition** (Phase 1's third criterion). An install of the version a host already runs returns before it matches indexes, and the test installs another version. A page read names its index, so on such a host an indexed read would fail with `no query solution` until the next build installs a new version. Every Star a test or scenario reads is created fresh, and `durable-objects.md` § *Initialization* says an object that predates an edit keeps its old shape until the wipe. The test's name and comment now say what it shows. A fix would be to match indexes when the constructor runs, which costs one read of `sqlite_master` per start.
+- **Seven doc blocks this build added or edited are still `@skip-check`,** against Phase 8's criterion: the signatures of `subscribeSnapshots`, `querySnapshots` and `tierAt`, the `_OrgNode` shape, and the Vue examples `tree.ts`, `DeletedBranch.vue` and two beside them. The page's other signatures and Vue examples are `@skip-check` too, and only a person may approve one. The grep for retired names is the only check on them.
+- **`OrgTree.getState()` on the host answers each node as `{ value }`, and a page's answers its store entries, which also carry `meta`.** Code shared by an app's hook and a page that reads `meta` would see it only on a page.
+- **`client.resources.querySnapshots` throws at the call for a bad selector, though it returns a Promise for a good one.** `subscribeSnapshots` throws the same way, as `subscribeQuery`'s version check does.
+- **No test type-checks a component that names `_OrgNode` on the build box's disk path.** The codegen gate test passes the platform's types in, so the box's own read of that file is exercised only by a real build.
+- **`edit_file`'s own refusal of the platform's file has no test.** Both write tools go through `writeSource`, which the test drives.
+- **The tree's snapshots are validated in tests against a copy of `_OrgNode`'s declaration** in `packages/resources/test/test-worker.ts`. Nothing compares it with `apps/nebula/src/platform-types.ts`.
+- **A filter on `meta.recordedClaims` compares by the operand's kind,** so `{ 'meta.recordedClaims.access.scopeAdmin': 1 }` matches a stored `true`.
+- **`redeploy-strands-no-client` now witnesses a Profile push, where it witnessed the plane's own push.** No scenario shows the plane's subscription rows surviving a redeploy, and it runs only deployed with `HARNESS_REDEPLOY=1`.
+- **Stale text in files this build does not own:** `tasks/reference/nebula-dev-flows.md` describes a version as a blob hash, and `tasks/on-hold/wire-merge-patch-sync.md` places `PLATFORM_RESOURCE_TYPES` in `ontology-compile.ts`.
+
+- **`dev-star-follows-the-build` counted 5 rows where a `.dev` Star now holds 6.** The count of rows a new version's validator refuses covers every live row, and the tree's root node is one since Phase 4. It is a container scenario, so no `--fast` sweep had run it. Its limb now expects 0 of 6 and 2 of 6.
+
+Mutations run on the fixes:
+
+- Look only among current rows at a node that left → both new catch-up cases answer an empty patch.
+- Skip a read under way at any restore → no read is sent again.
+- Accept any `deleted` in a catch-up, then accept a listing with a filter → the forged case reds each time.
+- Let the client's `query`, then its `subscribeQuery`, name `deleted` → neither throws.
+- Name `idx_Snapshots_written` in the rebuild's statement → the hint's assertion reds.
+- Let a move to the parent held write → a fourth row.
+- Drop an entry the page subscribed to itself → the store loses it.
+
+### Phase 9 (2026-11-30): the local half
+
+- **Suites on the fixed tree:** `packages/resources` passed whole, and `apps/nebula` passed 1438 with 2 skipped, up from 1436 by the two catch-up cases the panel's fix added.
+- **`drive.ts all`, locally, Docker scenarios included:** 81 of 82 passed in 53.9 minutes, with `redeploy-strands-no-client` and `deploy-cuts-a-turn` parked as deployed only. The one failure was `dev-star-follows-the-build`, on the count above. With its expectation corrected, `--rerun` ran it alone and it passed. That is a wrong expectation fixed, not a flake.
+- **An earlier sweep, stopped when the panel reported,** had failed `message-roundtrip` on its first scenario, which is the stale assertion above.
+
 ## Non-goals
 
 - **A person reading the tree's past,** who granted what and when, and undoing a change by writing an earlier snapshot back (§ *Beyond this task*).

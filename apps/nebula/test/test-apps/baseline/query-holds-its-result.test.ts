@@ -475,7 +475,9 @@ describe('a first read', () => {
     tab[Symbol.dispose](); s.admin[Symbol.dispose]();
   });
 
-  // MUTATION: keep the moment before `ready`, and the restarted read ends short.
+  // MUTATION: keep the moment before `ready`, and the restarted read ends short. Pass over a read
+  // under way at any restore, as the first connection's own notice does, and no read is sent
+  // again, so a host that dropped the row in a wipe or an install never pushes this list.
   it('interrupted by a reconnect told to subscribe again, starts over and ends equal to a fresh read', async () => {
     const s = await star();
     await threeLarge(s);
@@ -485,7 +487,10 @@ describe('a first read', () => {
     using list = tab.resources.subscribeQuery(query);
     await held.reached;
     vi.mocked(tab.lmz.callAsync).mockRestore();
+    const sent = vi.spyOn(tab.lmz, 'callAsync');
     tab._restoreSubscriptionsForTest();
+    expect(sent).toHaveBeenCalled();
+    sent.mockRestore();
     held.release();
     await list.ready;
     const fresh = await tab.resources.query(query);
@@ -1633,6 +1638,27 @@ describe('a catch-up reads through the tree as it stood', () => {
     expect(page.hasMore).toBe(true);
     if (way === 'left') expect(entry).toEqual({ patch: { [id]: null } });
     else expect((entry.patch[id] as { value: { label: string } }).value.label).toBe('old');
+    s.admin[Symbol.dispose]();
+  });
+
+  // The Child at the node that left has no current row there by the time the first page is read,
+  // and a later page reads it through a tree the node has already left.
+  // MUTATION: look only among current rows at a node that left, and the tab keeps the Child for good.
+  it.each(['deleted', 'moved away'])('a resource at a node that left the query\'s node, %s after the page\'s moment, leaves on that page', async (how) => {
+    const s = await star();
+    const elsewhere = uuid();
+    await s.admin.orgTree.createNode(elsewhere, s.team, 'elsewhere', 'Elsewhere');
+    const id = uuid();
+    const first = await write(s.admin, { [id]: child(s.parent, elsewhere, 'old') });
+    const moment = await write(s.admin, { [uuid()]: child(s.parent, ROOT_NODE_ID) });
+    await s.admin.orgTree.removeEdge(s.team, elsewhere);
+    await write(s.admin, Object.fromEntries([uuid(), uuid(), uuid()].map((big3) => [big3, child(s.parent, ROOT_NODE_ID, big(900_000))])));
+    await write(s.admin, { [id]: (how === 'deleted'
+      ? { op: 'delete', ifValidFromMatches: first }
+      : { op: 'move', ifValidFromMatches: first, nodeId: ROOT_NODE_ID }) as never });
+    const { page, entry } = await catchUp(s, s.admin, s.at(s.team), moment);
+    expect(page.hasMore).toBe(true);
+    expect(entry).toEqual({ patch: { [id]: null } });
     s.admin[Symbol.dispose]();
   });
 

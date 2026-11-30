@@ -133,6 +133,18 @@ describe('a snapshots read lists what is deleted', { timeout: 120000 }, () => {
     const asQuery: QueryDescriptor = { typeName: 'Deal', nodeId: team, filter: {}, deleted: true };
     expect(await rejection(admin.lmz.callAsync('STAR', universe, door().query(ONTOLOGY_VERSION, asQuery)))).toMatch(/querySnapshots or subscribeSnapshots/);
     expect(await rejection(admin.lmz.callAsync('STAR', universe, door().subscribeQuery(ONTOLOGY_VERSION, asQuery)))).toMatch(/querySnapshots or subscribeSnapshots/);
+    // The client's own `query` and `subscribeQuery` refuse it before anything is sent.
+    expect(() => admin.resources.query(asQuery)).toThrow(/querySnapshots or subscribeSnapshots/);
+    expect(() => admin.resources.subscribeQuery(asQuery)).toThrow(/querySnapshots or subscribeSnapshots/);
+    // A catch-up names its queries itself. One naming `deleted` as anything but a snapshots read
+    // does would hash as the plain query and be stored under its hash, so each is refused there.
+    const moment = (await admin.resources.read('_OrgNode', team))!.meta.validFrom;
+    for (const forged of [{ typeName: 'Deal', nodeId: team, filter: {}, deleted: 1 }, { typeName: 'Deal', nodeId: team, filter: {}, deleted: false },
+      { typeName: 'Deal', nodeId: team, filter: { 'value.stage': 'open' }, deleted: true }]) {
+      const page = await admin.lmz.callAsync('STAR', universe, door().catchUp(ONTOLOGY_VERSION, [{ query: forged, moment }])) as CatchUpPage;
+      const [entry] = Object.values(page.queries) as Array<{ refused?: Error }>;
+      expect(entry?.refused?.message).toMatch(/A catch-up names `deleted` only as a snapshots read does/);
+    }
     admin[Symbol.dispose](); member[Symbol.dispose]();
   });
 

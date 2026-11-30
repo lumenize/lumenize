@@ -57,6 +57,8 @@ export interface StoreClient {
   onQueryHoldChange(handler: (typeName: string, resourceId: string, held: boolean) => void): void;
   /** Whether a live query on the page holds the resource. */
   isHeldByQuery(resourceId: string): boolean;
+  /** Whether the page holds a subscription to the one resource. */
+  isSubscribed(resourceType: string, resourceId: string): boolean;
   /** Register the factory's global-Profile listener (mirrors each pushed snapshot to
    *  store.lmz.profiles[id].value/meta — the DEDICATED profile channel, never resources.*). */
   onProfileUpdate(handler: (profileId: string, snapshot: ProfileChannelSnapshot) => void): void;

@@ -20,7 +20,7 @@ The storage model had to decide whether history is an add-on or the substrate.
 
 **Resources are sequences of snapshots, in the style of Snodgrass's temporal databases — history is the substrate, not a feature.**
 
-- Every write closes the current snapshot and opens a new one; `[validFrom, validTo)` intervals tile time, and a resource that is not deleted has exactly one current snapshot (`validTo = END_OF_TIME` sentinel).
+- Every write closes the current snapshot and opens a new one; `[validFrom, validTo)` intervals tile the time a resource exists, and a resource that is not deleted has exactly one current snapshot (`validTo = END_OF_TIME` sentinel).
 - Committed history is immutable: ordinary writes never mutate or delete past snapshots, and "delete" is itself a snapshot transition (soft delete). A delete closes the current snapshot and writes a tombstone, a snapshot whose `validFrom` and `validTo` are both the delete's moment. So a deleted resource has no current snapshot, and an undelete opens one after the gap.
 - An org tree node is a resource too: one `_OrgNode` snapshot sequence per node, holding its slug, label, parents and grants. The tree's own past is read the way any resource's is.
 - Reads default to current; any committed version remains addressable — state-as-of-T reads (the substrate for time-series and trend analytics) and audit. (The conflict-resolution `base` is **not** sourced from history; see Consequences.)

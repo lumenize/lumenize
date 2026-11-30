@@ -143,7 +143,7 @@ describe('a delete writes a tombstone that covers no time', { timeout: 120000 },
   });
 
   // MUTATION: keep an index by its name alone in `#matchIndexes` → the old statement stays.
-  it('a host that built an index under the old condition builds it again at its next install', async () => {
+  it('a host that built an index under the old condition builds it again when it installs another version', async () => {
     const universe = uniqueScope();
     using client = await pageClient(await loginAt(universe));
     await deal(client, { title: 'Acme', stage: 'open' }); // the first op installs the version
@@ -157,7 +157,8 @@ describe('a delete writes a tombstone that covers no time', { timeout: 120000 },
     });
     expect(await indexSql()).toContain('AND deleted = 0');
 
-    // Another version, then this one again: an install matches the host's indexes to its row.
+    // An install of another version matches the host's indexes to its row. A host that keeps its
+    // version installs nothing, so its indexes stay as they were built.
     const host = env.STAR.getByName(universe);
     await host.installTypesForTest('v2', TYPES);
     expect(await indexSql()).not.toContain('deleted');

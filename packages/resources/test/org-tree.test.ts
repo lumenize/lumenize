@@ -14,6 +14,7 @@ import { Browser } from '@lumenize/testing';
 import { mesh } from '@lumenize/mesh/client';
 import { NebulaClient, ROOT_NODE_ID, END_OF_TIME, buildOrgTreeView, canonicalQueryHash, ORG_TREE_QUERY } from '@lumenize/resources/client';
 import type { OrgNodes, OrgTreeView, PushMessage, TransactionResult } from '@lumenize/resources';
+import { CURRENT_NODES_SQL } from '../src/snapshots';
 import type { OperationDescriptor } from '../src/snapshots';
 import { PLATFORM } from '../../mesh/test/auth/test-helpers';
 import { loginAt, uniqueScope, type Login } from '../../mesh/test/support/login';
@@ -143,7 +144,7 @@ describe('each node is one _OrgNode resource the host writes and reads', { timeo
 
   // MUTATION: skip the comparison with what the node holds → each repeat writes a snapshot and
   // sends the tree.
-  it('a grant at the tier held, a rename to the slug held and a relabel to the label held write nothing and tell no tab', async () => {
+  it('a grant at the tier held, a rename to the slug held, a relabel to the label held and a move to the parent held write nothing and tell no tab', async () => {
     const universe = uniqueScope('t');
     using admin = await pageClient(await loginAt(universe));
     using watcher = await pageClient(await loginAt(universe));
@@ -157,8 +158,9 @@ describe('each node is one _OrgNode resource the host writes and reads', { timeo
     await admin.orgTree.setPermission(a, watcher.claims.sub, 'read');
     await admin.orgTree.renameNode(a, 'a');
     await admin.orgTree.relabelNode(a, 'A');
+    await admin.orgTree.reparentNode(a, ROOT_NODE_ID, ROOT_NODE_ID);
     expect(await rowCount(universe)).toBe(rows);
-    // The real change that follows is the barrier: exactly one update arrives for the four calls.
+    // The real change that follows is the barrier: exactly one update arrives for the five calls.
     await admin.orgTree.relabelNode(a, 'A, relabelled');
     await vi.waitFor(() => expect(watcher.treeUpdates).toBe(heard + 1));
     expect(await rowCount(universe)).toBe(rows + 1);
@@ -549,7 +551,7 @@ describe('a deleted node leaves the tree until it is undeleted', { timeout: 1200
   });
 
   // The view is rebuilt from the current node snapshots, through the index that holds exactly them.
-  // MUTATION: read the rebuild through `idx_Snapshots_written` → the plan names that index.
+  // MUTATION: name `idx_Snapshots_written` in the rebuild's statement → the plan names that index.
   it('a host given history and then evicted answers as before, and rebuilds through the index over current nodes', async () => {
     const t = await chain();
     const { admin, member, universe, a, b, c, x } = t;
@@ -568,9 +570,10 @@ describe('a deleted node leaves the tree until it is undeleted', { timeout: 1200
     await vi.waitFor(async () => expect(await state(admin, universe)).toEqual(before), { timeout: 15000 });
     expect(await member.lmz.callAsync('STAR', universe, tree(member).checkPermission(c, 'write'))).toBe(true);
     expect(await member.lmz.callAsync('STAR', universe, tree(member).checkPermission(x, 'read'))).toBe(false);
-    const plan = await inHost(universe, (ctx) => ctx.storage.sql.exec(
-      `EXPLAIN QUERY PLAN SELECT resourceId, value FROM Snapshots INDEXED BY idx_Snapshots_orgNodes WHERE typeName = '_OrgNode' AND validTo = '${END_OF_TIME}'`,
-    ).toArray().map((r) => r.detail as string).join(' | '));
+    // The rebuild's own statement, as the source runs it.
+    expect(CURRENT_NODES_SQL).toContain('INDEXED BY idx_Snapshots_orgNodes');
+    const plan = await inHost(universe, (ctx) => ctx.storage.sql.exec(`EXPLAIN QUERY PLAN ${CURRENT_NODES_SQL}`)
+      .toArray().map((r) => r.detail as string).join(' | '));
     expect(plan).toContain('idx_Snapshots_orgNodes');
     expect(await inHost(universe, (ctx) => ctx.storage.sql.exec(`SELECT sql FROM sqlite_master WHERE name = 'idx_Snapshots_orgNodes'`).one().sql as string))
       .toContain(`WHERE typeName = '_OrgNode' AND validTo = '${END_OF_TIME}'`);
