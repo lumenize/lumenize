@@ -1048,7 +1048,7 @@ For the human:
 
 - **A host that keeps its version never rebuilds an index built under the old `deleted = 0` condition** (Phase 1's third criterion). An install of the version a host already runs returns before it matches indexes, and the test installs another version. A page read names its index, so on such a host an indexed read would fail with `no query solution` until the next build installs a new version. Every Star a test or scenario reads is created fresh, and `durable-objects.md` § *Initialization* says an object that predates an edit keeps its old shape until the wipe. The test's name and comment now say what it shows. A fix would be to match indexes when the constructor runs, which costs one read of `sqlite_master` per start.
 - **Seven doc blocks this build added or edited are still `@skip-check`,** against Phase 8's criterion: the signatures of `subscribeSnapshots`, `querySnapshots` and `tierAt`, the `_OrgNode` shape, and the Vue examples `tree.ts`, `DeletedBranch.vue` and two beside them. The page's other signatures and Vue examples are `@skip-check` too, and only a person may approve one. The grep for retired names is the only check on them.
-- **`OrgTree.getState()` on the host answers each node as `{ value }`, and a page's answers its store entries, which also carry `meta`.** Code shared by an app's hook and a page that reads `meta` would see it only on a page.
+- **`OrgTree.getState()` on the host answers each node as `{ value }`, and a page's answers its store entries, which also carry `meta`.** Code shared by an app's hook and a page that reads `meta` would see it only on a page. Decided 2026-11-30: the host answers `meta` too (§ *After the hand-off: the host's `getState()` carries each node's `meta`*).
 - **`client.resources.querySnapshots` throws at the call for a bad selector, though it returns a Promise for a good one.** `subscribeSnapshots` throws the same way, as `subscribeQuery`'s version check does.
 - **No test type-checks a component that names `_OrgNode` on the build box's disk path.** The codegen gate test passes the platform's types in, so the box's own read of that file is exercised only by a real build.
 - **`edit_file`'s own refusal of the platform's file has no test.** Both write tools go through `writeSource`, which the test drives.
@@ -1123,6 +1123,17 @@ Larry decided the Phase 2 item on `wireClaims`: each tool call's claims go onto 
 - **The tests that asserted the cut-down shape were the reds:** three in `waiting-posts.test.ts`, which now assert `access` and `aud`. Jennifer's `access` names her Universe with the admin bit, and Austen's the Galaxy alone. That stands as the mutation: the old code fails those three.
 - **`waiting-posts-answered` limb 6 asserted the old rule** and now asserts that both fields are present.
 - **Runs on this tree:** `apps/nebula` passed 1438 with 2 skipped, and `drive.ts all` passed all 82 it runs locally in 52.4 minutes. It is not deployed.
+
+### After the hand-off: the host's `getState()` carries each node's `meta` (2026-11-30)
+
+Larry decided the panel's item on the two `getState()` shapes: the host answers `{ value, meta }` for each node, as a page's store does.
+
+- **The host reads it from storage at each call.** `Snapshots.currentNodeSnapshots()` reads the current `_OrgNode` rows through `idx_Snapshots_orgNodes` and builds each with `snapshotOfRow`, the projection every other reader uses. The view that permission checks read still holds values alone, so no check pays for `meta`.
+- **The copy the old `getState()` made is gone with its reason.** Nothing answered is the view's own object, since each call parses its own rows. The test that chains `splice` onto an answered node's `parents` still passes.
+- **`OrgNodeEntry.meta` is typed `SnapshotMeta`** in place of an open record, and a cast in `client-resources.ts` went with it.
+- **Mutation:** answering `{ value }` alone from the host reds the new test in `packages/resources/test/org-tree.test.ts`, alone. That test compares the host's answer with the row's `validFrom` and writer, and then with the page's own `getState()`.
+- **One test asserted the old shape and went red:** the root-node case in `apps/nebula/test/test-apps/baseline/org-tree.test.ts`. It now also asserts that the root's `meta` records the Star's system principal.
+- **Runs on this tree:** `packages/resources` passed 355. `apps/nebula` passed 1437 with 2 skipped and that one red, and the file passed 56 of 56 after its fix. `drive.ts all` passed all 82 it runs locally in 57.3 minutes. It is not deployed.
 
 ## Non-goals
 

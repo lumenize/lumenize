@@ -57,7 +57,11 @@ describe('org-tree', () => {
       // The tree is its `_OrgNode` resources keyed by node id, and a new host's holds the root
       // alone, with no parent. The connecting admin acts through the scope-admin bypass and holds
       // no grant in it.
-      expect(state).toEqual({ [ROOT_NODE_ID]: { value: { slug: 'root', label: 'Root', parents: [], grants: {} } } });
+      expect(Object.keys(state)).toEqual([ROOT_NODE_ID]);
+      expect(state[ROOT_NODE_ID]!.value).toEqual({ slug: 'root', label: 'Root', parents: [], grants: {} });
+      // Each node comes with its snapshot's `meta`, and the root's records the Star's own system principal.
+      expect(state[ROOT_NODE_ID]!.meta).toMatchObject({ nodeId: ROOT_NODE_ID, typeName: '_OrgNode', deleted: false });
+      expect(state[ROOT_NODE_ID]!.meta!.recordedClaims.sub).toBe(`system:${star}`);
       expect(payload.sub).toBeTruthy();
 
       client[Symbol.dispose]();

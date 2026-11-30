@@ -236,6 +236,21 @@ describe('each node is one _OrgNode resource the host writes and reads', { timeo
     expect((await rowsOf(universe, node)).map((r) => r.value.slug)).toEqual(['node']);
   });
 
+  // Code shared by an app's hook and a page reads one shape from either `getState()`.
+  // MUTATION: answer each node as `{ value }` alone from the host → the two differ by `meta`.
+  it('the host\'s getState answers each node with its snapshot\'s meta, as a page\'s does', async () => {
+    const universe = uniqueScope('t');
+    using admin = await pageClient(await loginAt(universe));
+    const kid = uuid();
+    await admin.orgTree.createNode(kid, ROOT_NODE_ID, 'kid', 'Kid');
+    await admin.orgTree.relabelNode(kid, 'Kid, relabelled');
+    const host = await state(admin, universe);
+    const current = (await rowsOf(universe, kid)).at(-1)!;
+    expect(host[kid]!.meta).toMatchObject({ nodeId: kid, typeName: '_OrgNode', validFrom: current.validFrom, validTo: END_OF_TIME, deleted: false });
+    expect(host[kid]!.meta!.recordedClaims.sub).toBe(admin.claims.sub);
+    await vi.waitFor(async () => expect(await admin.orgTree.getState()).toEqual(host), { timeout: 10000 });
+  });
+
   // The tree is handed to the wire, so what it holds to write with must not be a call.
   // MUTATIONS: answer the view's own objects from `getState()` → the chained `splice` cuts the
   // root's grants and a node's parents out of the tree every check reads. Make the store a public member → the chained write lands.

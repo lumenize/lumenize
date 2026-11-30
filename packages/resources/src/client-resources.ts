@@ -1537,7 +1537,7 @@ export class ClientResources {
     const nodes: OrgNodes = {};
     for (const nodeId of entry.resourceIds) {
       const held = this.#held.get(nodeId);
-      if (held) nodes[nodeId] = { value: held.value as OrgNodeValue, meta: held.meta as never };
+      if (held) nodes[nodeId] = { value: held.value as OrgNodeValue, meta: held.meta };
     }
     return nodes;
   }

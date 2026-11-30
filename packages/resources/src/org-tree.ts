@@ -56,6 +56,8 @@ export interface TreeChange { nodeId: string; moment: string; grant?: string; mo
 export interface NodeStore {
   /** Every current node: each `_OrgNode` resource whose latest snapshot is no tombstone. */
   current(): Array<{ nodeId: string; value: OrgNodeValue }>
+  /** Every current node as a reader receives it, value and `meta`, keyed by node id, parsed fresh. */
+  currentSnapshots(): OrgNodes
   /** The latest snapshot of any resource, read by its id, or `null` when the id is unused. */
   latest(resourceId: string): { typeName: string; deleted: boolean; value: unknown } | null
   /**
@@ -550,22 +552,16 @@ export class OrgTree {
   // ─── State & Traversal Queries ────────────────────────────────────
 
   /**
-   * The whole tree, as a COPY. The view is what every permission decision reads, and this method
-   * is reachable from the wire past the `resources` door, where the walk runs any method the
-   * returned value carries — `Map.prototype.set` included. Returned by reference, a member could
-   * grant themselves admin at the root inside one chain, then pass `setPermission`'s own check to
-   * make it durable. Nothing reachable from a gate may hand back state the node decides with.
-   *
-   * It answers the `_OrgNode` resources keyed by node id, the shape a page's
-   * `store.resources._OrgNode` holds, each value copied.
+   * The whole tree: the `_OrgNode` resources keyed by node id, each with its value and its
+   * snapshot's `meta`, the shape a page's `store.resources._OrgNode` holds. It is read from
+   * storage and parsed at each call, never handed out of the view. The view is what every
+   * permission decision reads, and this method is reachable from the wire past the `resources`
+   * door, where the walk runs any method the returned value carries, `Array.prototype.splice`
+   * included, so nothing reachable from a gate may hand back state the node decides with.
    */
   getState(): OrgNodes {
     this.#requireAuth()
-    const nodes: OrgNodes = {}
-    for (const [nodeId, { value }] of Object.entries(this.#view.nodes)) {
-      nodes[nodeId] = { value: { ...value, parents: [...value.parents], grants: { ...value.grants } } }
-    }
-    return nodes
+    return this.#store.currentSnapshots()
   }
 
   getNodeAncestors(nodeId: string): Set<string> {

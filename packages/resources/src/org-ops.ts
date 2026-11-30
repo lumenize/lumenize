@@ -7,6 +7,7 @@
 
 import { hasDominionOver, isValidSlug, MAX_SLUG_LENGTH } from '@lumenize/mesh/client'
 import { SlugTakenError } from './errors'
+import type { SnapshotMeta } from './snapshots'
 
 /**
  * Reserved sentinel id for the root orgTree node. A v4-shaped UUID (matching
@@ -42,10 +43,13 @@ export interface OrgNodeValue {
   grants: Record<string, PermissionTier>;
 }
 
-/** One node as a reader holds it: its value, and its snapshot's `meta` where the reader has one. */
+/**
+ * One node as a reader holds it: its value and its snapshot's `meta`. A host's `getState()` and a
+ * page's store both carry `meta`; only a view built from bare values, to decide with, leaves it out.
+ */
 export interface OrgNodeEntry {
   value: OrgNodeValue;
-  meta?: { deleted?: boolean; [key: string]: unknown };
+  meta?: SnapshotMeta;
 }
 
 /** The tree's nodes, keyed by node id: the `_OrgNode` resources, as `store.resources._OrgNode` holds them. */

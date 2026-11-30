@@ -67,6 +67,7 @@ async function onNonLeafHost<T>(
     const snapshots: Snapshots = new Snapshots(inst.ctx, getCallContext, () => tree, () => '');
     const tree: OrgTree = new OrgTree(getCallContext, () => {}, getHostName, {
       current: () => snapshots.currentNodes() as never,
+      currentSnapshots: () => snapshots.currentNodeSnapshots(),
       latest: (resourceId) => snapshots.latestRow(resourceId),
       write: (nodeId, value, deleted) => snapshots.writeNode(nodeId, value, deleted),
     });

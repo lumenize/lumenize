@@ -483,6 +483,7 @@ export class Resources {
       if (mutations) this.#onCommitted?.(mutations);
     }, getHostName, {
       current: () => this.#snapshots.currentNodes() as Array<{ nodeId: string; value: OrgNodeValue }>,
+      currentSnapshots: () => this.#snapshots.currentNodeSnapshots(),
       latest: (resourceId) => this.#snapshots.latestRow(resourceId),
       write: (nodeId, value, deleted) => this.#snapshots.writeNode(nodeId, value, deleted),
     });
