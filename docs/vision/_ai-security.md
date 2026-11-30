@@ -401,7 +401,7 @@ at knowing within seconds when something has gone sideways and exactly who did i
 | An injection's read blast radius is capped at the asking user | ReBAC/DAG substrate ([`auth.md`](auth.md) § *The data plane*) | **Built** |
 | Every resource change names who made it | `Snapshots.recordedClaims` | **Built** — the full ADR-016 record |
 | A record names the agent that acted for a human | server-composed actor, [ADR-016](../adr/016-record-the-acting-principal.md) | **Designed, not built** |
-| Destructive and authority-changing acts record the caller's full claims | one shared projection, ADR-016 | **Partially built**; durable sink absent |
+| Destructive and authority-changing acts record the caller's full claims | one shared projection, ADR-016 | **Partially built**: an org tree's changes ride their node's snapshot; the Registry's records have no durable sink |
 | A shared answer is the permission-holder's disclosure decision | the consent loop (§ *A worked scenario*); ADR-019 withdrawn 2026-08-26 | **Model settled; brokered ask planned** (`tasks/archive/nebula-agent-posts-as-itself.md`) |
 | The inference layer is recorded, not just the message | the agent `Message`'s `codegen` value object, and its turn's `Round`s | **Built**, but for the scaffold's id |
 | Every outbound call is recorded and cannot be bypassed | the egress broker as `globalOutbound` | **Designed**; the record itself unspecified |
@@ -505,9 +505,10 @@ everything appended downstream is framework-stamped. `originAuth` carries no suc
 attachment. Neither is an authorization input.
 
 ⚠️ **Neither of these is persisted anywhere durable except the `recordedClaims` column.** `callChain` lives for the duration of
-a call. The recorded claims that ADR-016 requires today go to the debug log and nowhere durable
-([`auth.md`](auth.md) § *Attribution*). So the "know within seconds exactly who did it" half of the
-position is, right now, a design and a log line — not a capability. **That gap is the single largest distance
+a call. That column now covers an org tree's changes too, since each node is a resource. The claims ADR-016
+requires of the Registry's actions, a membership invited or a session established, still go to the debug
+log and nowhere durable ([`auth.md`](auth.md) § *Attribution*). So for those the "know within seconds
+exactly who did it" half of the position is, right now, a design and a log line — not a capability. **That gap is the single largest distance
 between this document and the system.**
 
 **What the agent read.** ADR-019 committed the read-side mirror — record what an artifact read, re-check

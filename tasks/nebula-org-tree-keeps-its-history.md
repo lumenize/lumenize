@@ -998,6 +998,36 @@ Against the `/live` scenario `tree-change-moves-lists`, limb 9, the other limbs 
 
 This phase ran that scenario and both suites. The sweep is Phase 9's, which follows a phase of prose.
 
+### Phase 8 (2026-11-30)
+
+For the human:
+
+- **The ADR and vision edits want your hand.** `git diff ef9e9bd -- docs/adr docs/vision` shows them: ADR-004's Decision (a deleted resource has no current snapshot, the tombstone, a node is a resource), ADR-016's Corollary (a reader is sent the record whole), `auth.md` § *Attribution* with its *Today's code differs* note, and the row and paragraph of `_ai-security.md` that said no record had a durable home.
+- **What the vision's note still calls missing:** a query over a resource's earlier versions, a durable home and a reader for the Registry's records (a membership invited, a session established), and the call's path, which is written nowhere.
+- **The rule edits, one line each.** `security.md`: the `asSystemPrincipal` proof names today's calls by file, the client door's `transaction` refuses a type whose name starts with `_`, and a read of `_OrgNode` asks passage alone while every other type asks `read`. `mesh.md`: a Client's operations gain `querySnapshots` and `subscribeSnapshots`. `durable-objects.md`: `Snapshots` alone is the model of a table edited in place. `testing.md`: the self-healing canonical now says its test asserts the second page's own answer, since an edge cut sends the tab a denial.
+- **The docs' `TransactionResourceResolution` block is now checked against source.** It had been `@skip-check` and lacked the `deleted` branch, which the code has had since the first phase. A changed name in the block reds the checker.
+- **fast-follow's Item 14 had lost its tree half before this phase,** in the edit that planned this build. Its line on visitors named `subscribeTree`, which is gone, and now names the read rule.
+- **Not touched:** `tasks/nebula-app-creates-its-nodes.md` still names `store.lmz.orgTree` or `OrgTreeState` on three lines, left to that file's own reread as § *Constraints* says.
+
+Retro notes:
+
+- **Most of this phase's docs had landed with their code.** Phases 6 and 7 changed `api-reference.md`, `coding-your-ui.md` and the platform guidance as they went, so the docs' work here was the tombstone a read answers and the `deleted` resolution.
+- **A grep for the retired names over standing guidance** found the fast-follow line above and nothing else outside the file this build leaves alone.
+
+Close-out notes:
+
+- `tasks/backlog.md`: the rows on typed relationships, the cross-DO sweep, the bulk demo-data load, client-side DAG display and the queryable ADR-016 trail describe nodes as `_OrgNode` resources.
+- fast-follow's Item 4 gains our own migrations of platform types, and a tenant Star's tree holding only its root until a publish.
+
+Checks run:
+
+- The handle pattern printed `DI27` and `Phase 3` from a scratch file, then printed nothing but test data (`'D2'`, `'B2'`, `C2`) over the lines this build added to source.
+- `grep -rnE "store\.lmz\.orgTree|OrgTreeState" website/docs/nebula apps/nebula/platform` prints nothing; the same pattern prints three lines in `tasks/nebula-app-creates-its-nodes.md`.
+- `grep -rnE '\.asSystemPrincipal\(' apps/nebula/src packages/resources/src` prints the calls `security.md` names: three in `galaxy.ts`, two in `resources.ts`.
+- `node scripts/check-prose.mjs` passes on each changed ADR, rule and vision file, after one bullet of `security.md` this phase lengthened past 185 words was split. NUL and NBSP counts are zero.
+- Mutation: `tombstone` renamed in the docs' resolution block fails `check-examples`.
+- `npm run test:doc` passes with 191 examples, `platform-embed-drift.test.ts` passes on the regenerated embed, and `studio-guidance-loop` passed 6 of 6 limbs locally.
+
 ## Non-goals
 
 - **A person reading the tree's past,** who granted what and when, and undoing a change by writing an earlier snapshot back (§ *Beyond this task*).

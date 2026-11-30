@@ -341,7 +341,7 @@ Ad-hoc read of a resource. Each call gets its own `requestId`; concurrent reads 
 
 **Does NOT write to the store.** `read` is for scripting and ad-hoc inspection. For reactive UI, use the store + auto-subscribe (or `subscribe` explicitly).
 
-Returns `null` only if the resource was **never created**. A soft-deleted resource returns a real `Snapshot` with `meta.deleted: true` (see [Snapshot](#snapshot)) — `null` never means "deleted."
+Returns `null` only if the resource was **never created**. A deleted resource returns its tombstone, a real `Snapshot` with `meta.deleted: true` whose `meta.validFrom` is the moment of the delete and whose `value` is the last one it held (see [Snapshot](#snapshot)) — `null` never means "deleted."
 
 ## `client.resources.query` {#resourcesquery}
 
@@ -1044,7 +1044,7 @@ The `'timeout'` and `'infrastructure-error'` outcomes fire only for failures tha
 
 What the per-type handler receives for each resource in a transaction. The handler fires once per resource per transaction for terminal branches; for the non-terminal `'conflict-pending'` branch, it may fire multiple times across a `'use-this'` chain before the resource reaches a terminal resolution.
 
-```typescript @skip-check
+```typescript @check-example('packages/resources/src/frontend/conflict-outcome.ts')
 type TransactionResourceResolution =
   // Non-terminal — handler MAY return a ConflictResolverVerdict to drive the chain.
   // Undefined return falls through to the framework default ({ kind: 'use-server' }).
@@ -1062,7 +1062,8 @@ type TransactionResourceResolution =
   | { kind: 'human-in-the-loop'; snapshot: Snapshot }
   | { kind: 'retries-exhausted'; snapshot: Snapshot; attempts: number }
   | { kind: 'validation-failed'; errors: unknown }
-  | { kind: 'permission-denied' };
+  | { kind: 'permission-denied' }
+  | { kind: 'deleted';           tombstone: Snapshot };
 ```
 
 Effect on the optimistic store, per branch:
@@ -1076,6 +1077,7 @@ Effect on the optimistic store, per branch:
 | `'retries-exhausted'` | Roll back to the baseline (the value at the version the failed submission named; for a `use-this` chain, the last conflict's server snapshot). Framework adds default `lumenize-conflict-revert` flash. `snapshot` is the latest server snapshot; `attempts` is how many `'use-this'` re-submits ran. | Surface to user. |
 | `'validation-failed'` | Roll back to the baseline (the value at the version the failed submission named; for a `use-this` chain, the last conflict's server snapshot). Framework adds default `lumenize-conflict-revert` flash. `errors` carries the server's per-field messages. | Surface validation messages. |
 | `'permission-denied'` | Roll back to the baseline (the value at the version the failed submission named; for a `use-this` chain, the last conflict's server snapshot). Framework adds default `lumenize-conflict-revert` flash. | Surface "not authorized" message. |
+| `'deleted'` | The tombstone is written through, so `meta.deleted` is `true`. Framework adds default `lumenize-conflict-revert` flash. No resolver runs and nothing is sent again. | The resource was deleted before the write arrived. Tell the user it is gone. |
 
 The `'use-this'` verdict from the handler is intermediate — never appears as a `TransactionResourceResolution` branch — it triggers a recursive re-submission with the handler-returned value at the server's current version. A successful chain terminates in `'committed'`; a failed one terminates in `'retries-exhausted'`.
 

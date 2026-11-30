@@ -33,7 +33,7 @@ Scoping the rule to *irreversible* actions is a loophole. Reversibility is a pro
 
 A record that doubles as a **same-actor comparison key** keys on identity only, the `sub` plus the complete `act` chain, and never on a stringification of the record.
 
-`snapshots.ts`'s recognition of a repeat is the live instance (ADR-005). The column stores the full record through the projection, and `identityKey` decides whether a resend is the same writer's. An access token lives 15 minutes, so a resend can carry a re-minted token, and a key built from the whole record would refuse a person's own resend after a refresh. `profileId`, `access` and `aud` stay out of the key: `profileId` is derived from `sub`, and a resend must not become another writer's because someone's admin bit or page changed. A wire allow-list, `WireRecordedClaims`, keeps the asserted `access` and `aud` in the column, so a snapshot delivered to a client carries identity and display `profileId`s only.
+`snapshots.ts`'s recognition of a repeat is the live instance (ADR-005). The column stores the full record through the projection, and `identityKey` decides whether a resend is the same writer's. An access token lives 15 minutes, so a resend can carry a re-minted token, and a key built from the whole record would refuse a person's own resend after a refresh. `profileId`, `access` and `aud` stay out of the key: `profileId` is derived from `sub`, and a resend must not become another writer's because someone's admin bit or page changed. A reader of a snapshot is sent its record whole, `access` and `aud` included: whoever may read the resource may read who wrote it and from where.
 
 ### `act` is recorded, and never decides what a call may do
 

@@ -92,6 +92,8 @@ The server uses it twice:
 - **Concurrency check** — if the resource's current `validFrom` is the one you named, your write commits at a new moment. If it isn't, another client wrote first — your transaction conflicts and the resolver fires.
 - **Recognizing a retry** — if your prior transaction landed but you didn't get the response (network drop mid-flight, etc.) and the same write is sent again, the server recognizes it from the snapshots it wrote and answers `committed` at the moment it landed, rather than a conflict with your own write. Nothing commits twice either way.
 
+A delete is a write like any other. It leaves a tombstone, a snapshot with `meta.deleted: true` whose `meta.validFrom` is the moment of the delete, and that is what a read of the id answers afterward. A put, move or delete that names a deleted resource is refused with the `deleted` resolution, which carries the tombstone, and is never treated as a conflict: no resolver fires, since no retry could land.
+
 You never construct or compare versions yourself. The framework reads the cached `validFrom` from state when emitting a transaction, and adopts the moment the server answers with.
 
 ### Per-resource behavior — the `onTransactionResourceResolution` handler
