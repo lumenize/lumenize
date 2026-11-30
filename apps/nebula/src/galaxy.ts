@@ -432,6 +432,9 @@ export function assertModelPath(path: string, opts: { write: boolean }): string 
   return rel;
 }
 
+/** The chat's own nodes: the ones this Galaxy creates at its start and never leaves deleted. */
+const OWN_NODE_IDS: readonly string[] = [CHAT_NODE_ID, MESSAGES_NODE_ID, ROUNDS_NODE_ID];
+
 /** A loop tool → the Galaxy entries it reaches. `runCodegenTurn` builds the tool deps from
  *  this table ({@link Galaxy.loopToolDeps}), so a tool cannot reach an entry the table does
  *  not name, and the resource-surface test reads it to assert every `@mesh()`-decorated entry
@@ -579,16 +582,23 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
       (mutations) => this.#onChatCommitted(mutations),
       { onInviteOutcome: (outcome) => this.#onNodeInviteOutcome(outcome) },
     );
+    // The chat seed is installed before the tree is built, so the chat's nodes carry the version of
+    // the deploy that wrote them. The root, written when the plane was built, carries none.
+    try { this.#resources.installedOntology(); } catch (error) {
+      debug('nebula.Galaxy.onStart').error('chat ontology install failed', { name: this.ctx.id.name, error });
+    }
     this.#buildTree();
     // Outside the block above, so a turn it continues runs as the agent.
     this.#wake();
   }
 
   /**
-   * Create the chat's nodes and restore the agent's grant, on every start, as this Galaxy's own
-   * system principal (`system:acme.crm`, with dominion over the app). Each node is created through
-   * the call a page makes, and only where it is absent, so a start after the first writes nothing
-   * and an admin's rename, move or delete stands.
+   * Create the chat's nodes, bring back any of them someone deleted, and restore the agent's
+   * grant, on every start, as this Galaxy's own system principal (`system:acme.crm`, with dominion
+   * over the app). Each node is created through the call a page makes, and only where it is
+   * absent, so a start after the first writes nothing and an admin's rename or move stands. A
+   * delete does not stand: without these nodes every post, source read and landing would throw,
+   * the owner's included ({@link #restoreOwnNode}).
    *
    * Each step is caught by itself and logged at `error`, so one that throws leaves the rest to
    * run: a slug an admin has since given another node refuses that node's create at every start
@@ -603,11 +613,31 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
     };
     step(() => this.lmz.asSystemPrincipal(() => {
       const tree = this.#resources.requests.orgTree;
-      step(() => tree.createNode(CHAT_NODE_ID, ROOT_NODE_ID, 'chat', 'Chat'));
-      step(() => tree.createNode(MESSAGES_NODE_ID, CHAT_NODE_ID, 'messages', 'Messages'));
-      step(() => tree.createNode(ROUNDS_NODE_ID, CHAT_NODE_ID, 'rounds', 'Rounds'));
+      // A create that answers `'differs'` found the node renamed, moved or deleted. An undelete
+      // brings a deleted one back and leaves a renamed or moved one as it stands.
+      const own = (nodeId: string, parentId: string, slug: string, label: string) => step(() => {
+        if (tree.createNode(nodeId, parentId, slug, label).outcome === 'differs') tree.undeleteNode(nodeId);
+      });
+      own(CHAT_NODE_ID, ROOT_NODE_ID, 'chat', 'Chat');
+      own(MESSAGES_NODE_ID, CHAT_NODE_ID, 'messages', 'Messages');
+      own(ROUNDS_NODE_ID, CHAT_NODE_ID, 'rounds', 'Rounds');
       step(() => this.#writeAgentGrantBack(tree));
     }));
+  }
+
+  /**
+   * Bring back one of the chat's own nodes, `chat`, `messages` or `rounds`, that someone deleted.
+   * A collaborator holds `write` at `messages` and may delete it, as `deleteNode` asks no more,
+   * and nothing in a tree is closed to an admin. So the Galaxy writes the node back, at once when
+   * it is deleted ({@link #onChatCommitted}) and at each start, and each restore is one snapshot
+   * recorded as this Galaxy's system principal.
+   */
+  #restoreOwnNode(nodeId: string): void {
+    try {
+      this.lmz.asSystemPrincipal(() => this.#resources.requests.orgTree.undeleteNode(nodeId));
+    } catch (error) {
+      debug('nebula.Galaxy.onStart').error('tree restore failed', { name: this.ctx.id.name, nodeId, error });
+    }
   }
 
   /**
@@ -661,8 +691,8 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
 
   /**
    * The Galaxy's chat-ontology source for its plane. It answers at once, so a Galaxy's op is never
-   * told `checking`. The loader `bundleId` embeds the version label, which is bumped by hand
-   * whenever the seed row changes (`scripts/gen-validator-seeds.ts` says so), so a new version
+   * told `checking`. The loader `bundleId` embeds the chat version, which is generated with the
+   * seed row and moves whenever it does (`scripts/gen-validator-seeds.ts`), so a new version
    * never reuses a warm bundle. Its `{u}.{g}/chat/{label}` form has two slashes, so it collides
    * neither with a Star's app bundle (`{u}.{g}/{version}`, or `{u}.{g}.dev/{version}` on `.dev`)
    * nor with the slash-less tool-args id.
@@ -1925,6 +1955,10 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
    * turn took up: that turn's next tool call finds the post moved on and stops.
    */
   #onChatCommitted(mutations: Map<string, Snapshot>): void {
+    // One of the chat's own nodes deleted: bring it back at once, so the next post finds it.
+    for (const [resourceId, snap] of mutations) {
+      if (snap.meta.typeName === '_OrgNode' && snap.meta.deleted && OWN_NODE_IDS.includes(resourceId)) this.#restoreOwnNode(resourceId);
+    }
     let grantChecked = false;
     // Read once for the whole commit, after the grant is written back, since a read of the thread
     // reads every Message in the chat.

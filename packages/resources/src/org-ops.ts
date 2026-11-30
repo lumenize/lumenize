@@ -1,8 +1,8 @@
 /**
- * org-ops — Pure functions on OrgTreeState
+ * org-ops — pure functions over a view of the org tree's nodes
  *
  * Shared between server (OrgTree class) and client (pre-validation, permission checks, traversal).
- * No storage, no CallContext dependency — operates entirely on the in-memory OrgTreeState.
+ * No storage, no CallContext dependency: each works on a view built from the `_OrgNode` resources.
  */
 
 import { isValidSlug, MAX_SLUG_LENGTH } from '@lumenize/mesh/client'
@@ -40,40 +40,111 @@ export interface OrgTreeState {
 }
 
 /**
- * Read-only adjacency-indexed view of an `OrgTreeState`.
+ * What a node's `_OrgNode` resource holds. An edge is a member of its child's `parents`, and a
+ * grant an entry of its node's `grants`, keyed by `sub`, so a node has each parent once and a
+ * person one tier at a node, by construction.
+ */
+export interface OrgNodeValue {
+  slug: string;
+  label: string;
+  parents: string[];
+  grants: Record<string, PermissionTier>;
+}
+
+/** One node as a reader holds it: its value, and its snapshot's `meta` where the reader has one. */
+export interface OrgNodeEntry {
+  value: OrgNodeValue;
+  meta?: { deleted?: boolean; [key: string]: unknown };
+}
+
+/** The tree's nodes, keyed by node id: the `_OrgNode` resources, as `store.resources._OrgNode` holds them. */
+export type OrgNodes = Record<string, OrgNodeEntry>;
+
+/**
+ * Read-only adjacency-indexed view of the tree's nodes.
  *
- * `state` is the canonical, wire-shippable form. `parentsByChild` and
- * `childrenByParent` are O(1) lookup indexes derived from `state.edges`,
- * built once per state rebuild so traversal/permission/cycle queries stay
- * fast.
+ * `nodes` is the record the view was built from. `parentsByChild` and `childrenByParent` are O(1)
+ * lookup indexes derived from each node's `parents`, built once per view so traversal, permission
+ * and cycle queries stay fast. They hold only edges between nodes the view holds: an edge to a
+ * deleted parent is left out, so a child whose parents were all deleted has no parent here.
  *
- * Build a fresh view from a state via `buildOrgTreeView(state)`; consumers
- * that mutate state must rebuild the view (or invalidate it) afterward.
+ * Build a fresh view with `buildOrgTreeView(nodes)`; a consumer that changes the nodes builds
+ * another.
  */
 export interface OrgTreeView {
-  readonly state: OrgTreeState;
+  readonly nodes: OrgNodes;
   readonly parentsByChild: ReadonlyMap<string, ReadonlySet<string>>;
   readonly childrenByParent: ReadonlyMap<string, ReadonlySet<string>>;
 }
 
 const EMPTY_SET: ReadonlySet<string> = new Set<string>()
 
-/** Build an `OrgTreeView` from an `OrgTreeState`. O(E) over edges. */
-export function buildOrgTreeView(state: OrgTreeState): OrgTreeView {
+/** The node `nodeId` in `view`, or `undefined`. By own key, so no id reads an inherited member. */
+export function nodeOf(view: OrgTreeView, nodeId: string): OrgNodeValue | undefined {
+  return Object.hasOwn(view.nodes, nodeId) ? view.nodes[nodeId]!.value : undefined
+}
+
+/**
+ * Build an `OrgTreeView` from the tree's nodes. A snapshot marked deleted is skipped, so a
+ * tombstone a page read by id stays out of its view, and so is each edge to a node the view does
+ * not hold. O(E) over edges.
+ *
+ * TEMP → target = the `_OrgNode` record alone. Until a tab holds the tree as a live query, the
+ * wire still carries today's `OrgTreeState`, and a client's view is built from it here.
+ */
+export function buildOrgTreeView(input: OrgNodes | OrgTreeState): OrgTreeView {
+  const given: OrgNodes = (input as OrgTreeState).nodes instanceof Map ? orgNodesOfState(input as OrgTreeState) : input as OrgNodes
+  const nodes: OrgNodes = {}
+  for (const [nodeId, entry] of Object.entries(given)) {
+    if (!entry.meta?.deleted) nodes[nodeId] = entry
+  }
   const parentsByChild = new Map<string, Set<string>>()
   const childrenByParent = new Map<string, Set<string>>()
+  for (const [childId, entry] of Object.entries(nodes)) {
+    for (const parentId of entry.value.parents) {
+      if (!Object.hasOwn(nodes, parentId)) continue
+      let kids = childrenByParent.get(parentId)
+      if (!kids) { kids = new Set(); childrenByParent.set(parentId, kids) }
+      kids.add(childId)
+      let pars = parentsByChild.get(childId)
+      if (!pars) { pars = new Set(); parentsByChild.set(childId, pars) }
+      pars.add(parentId)
+    }
+  }
+  return { nodes, parentsByChild, childrenByParent }
+}
+
+/** TEMP → target = the `_OrgNode` record. Today's wire shape, as nodes: gone when the tree's channel goes. */
+function orgNodesOfState(state: OrgTreeState): OrgNodes {
+  const nodes: OrgNodes = {}
+  for (const [nodeId, node] of state.nodes) {
+    nodes[nodeId] = { value: { slug: node.slug, label: node.label, parents: [], grants: {} }, ...(node.deleted ? { meta: { deleted: true } } : {}) }
+  }
   for (const edge of state.edges) {
     const colon = edge.indexOf(':')
-    const parentId = edge.slice(0, colon)
-    const childId = edge.slice(colon + 1)
-    let kids = childrenByParent.get(parentId)
-    if (!kids) { kids = new Set(); childrenByParent.set(parentId, kids) }
-    kids.add(childId)
-    let pars = parentsByChild.get(childId)
-    if (!pars) { pars = new Set(); parentsByChild.set(childId, pars) }
-    pars.add(parentId)
+    const child = nodes[edge.slice(colon + 1)]
+    if (child) child.value.parents.push(edge.slice(0, colon))
   }
-  return { state, parentsByChild, childrenByParent }
+  for (const [nodeId, grants] of state.permissions) {
+    const node = nodes[nodeId]
+    if (node) for (const [sub, tier] of grants) node.value.grants[sub] = tier
+  }
+  return nodes
+}
+
+/**
+ * TEMP → target = the `_OrgNode` record. The tree's nodes in today's wire shape, which the tree's
+ * channel and the wire's `getState()` still answer until a tab holds the tree as a live query.
+ */
+export function orgTreeStateOf(nodes: OrgNodes): OrgTreeState {
+  const state: OrgTreeState = { nodes: new Map(), edges: new Set(), permissions: new Map() }
+  for (const [nodeId, { value }] of Object.entries(nodes)) {
+    state.nodes.set(nodeId, { slug: value.slug, label: value.label, deleted: false })
+    for (const parentId of value.parents) if (Object.hasOwn(nodes, parentId)) state.edges.add(makeEdgeKey(parentId, nodeId))
+    const grants = Object.entries(value.grants)
+    if (grants.length > 0) state.permissions.set(nodeId, new Map(grants))
+  }
+  return state
 }
 
 /** v4 UUID shape (what `crypto.randomUUID()` produces). */
@@ -118,13 +189,11 @@ export function validateSlug(slug: string): void {
 }
 
 export function checkSlugUniqueness(view: OrgTreeView, parentNodeId: string, slug: string, excludeNodeId?: string): void {
-  const parent = view.state.nodes.get(parentNodeId)
-  if (!parent) throw new Error(`Node ${parentNodeId} not found`)
+  if (!nodeOf(view, parentNodeId)) throw new Error(`Node ${parentNodeId} not found`)
   const children = view.childrenByParent.get(parentNodeId) ?? EMPTY_SET
   for (const childId of children) {
     if (excludeNodeId !== undefined && childId === excludeNodeId) continue
-    const child = view.state.nodes.get(childId)
-    if (child && child.slug === slug) {
+    if (nodeOf(view, childId)?.slug === slug) {
       throw new SlugTakenError(slug, parentNodeId)
     }
   }
@@ -154,7 +223,7 @@ export function detectCycle(view: OrgTreeView, parentNodeId: string, childNodeId
 /**
  * Check if `sub` has at least `requiredTier` on `nodeId` via ancestor rolldown.
  * Climbs all ancestor paths; returns true if any path grants sufficient permission.
- * Deleted nodes are climbed through and their grants are considered normally.
+ * A deleted node is not in the view, so no path climbs through one and its grants do not apply.
  */
 export function resolvePermission(
   view: OrgTreeView,
@@ -186,9 +255,9 @@ export function getEffectivePermission(
     visited.add(current)
 
     // Check direct grant on this node
-    const nodePerms = view.state.permissions.get(current)
-    if (nodePerms) {
-      const grant = nodePerms.get(sub)
+    const grants = nodeOf(view, current)?.grants
+    if (grants) {
+      const grant = Object.hasOwn(grants, sub) ? grants[sub] : undefined
       if (grant) {
         if (!best || TIER_RANK[grant] > TIER_RANK[best]) {
           best = grant

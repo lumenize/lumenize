@@ -211,19 +211,31 @@ function assertOpFields(resourceId: string, op: OperationDescriptor): void {
   }
 }
 
+/** The type of an org tree node's resource, which only the tree writes. */
+export const ORG_NODE_TYPE = '_OrgNode';
+
 export class Snapshots {
   #ctx: DurableObjectState;
   #getCallContext: () => CallContext;
-  #orgTree: OrgTree;
+  #orgTree: () => OrgTree;
+  #installedVersion: () => string;
 
+  /**
+   * @param orgTree - The tree, as a thunk: the tree's nodes are stored here, so the plane builds
+   *   this first and the tree after it.
+   * @param installedVersion - The ontology version the host runs now, `''` before any install,
+   *   which a node's snapshot is stamped with.
+   */
   constructor(
     ctx: DurableObjectState,
     getCallContext: () => CallContext,
-    orgTree: OrgTree,
+    orgTree: () => OrgTree,
+    installedVersion: () => string,
   ) {
     this.#ctx = ctx;
     this.#getCallContext = getCallContext;
     this.#orgTree = orgTree;
+    this.#installedVersion = installedVersion;
     this.#createSchema();
   }
 
@@ -238,6 +250,12 @@ export class Snapshots {
    * write per row written and none per row closed. ⚠️ SQLite takes it for any statement that holds
    * `typeName` to a value and names no index, and it holds every version, so a read by type names
    * the index it reads through, as the page read and the catch-up do.
+   * `idx_Snapshots_orgNodes` holds the current snapshot of every org tree node, by node id, so
+   * the tree's view is rebuilt without reading a node's past versions or knowing any node's id.
+   * It is partial too, and costs a tree write one more row.
+   *
+   * `nodeId` names an org tree node, and no foreign key says so: a node is a resource in this
+   * table, and every write already passes the tree's own check that the node exists.
    */
   #createSchema() {
     this.#ctx.storage.sql.exec(`
@@ -251,8 +269,7 @@ export class Snapshots {
         recordedClaims TEXT NOT NULL,
         deleted INTEGER NOT NULL DEFAULT 0 CHECK (deleted IN (0, 1)),
         value TEXT NOT NULL,
-        PRIMARY KEY (resourceId, validFrom),
-        FOREIGN KEY (nodeId) REFERENCES Nodes(nodeId)
+        PRIMARY KEY (resourceId, validFrom)
       ) WITHOUT ROWID;
 
       CREATE INDEX IF NOT EXISTS idx_Snapshots_node
@@ -261,6 +278,10 @@ export class Snapshots {
 
       CREATE INDEX IF NOT EXISTS idx_Snapshots_written
         ON Snapshots(typeName, validFrom);
+
+      CREATE INDEX IF NOT EXISTS idx_Snapshots_orgNodes
+        ON Snapshots(resourceId)
+        WHERE typeName = '${ORG_NODE_TYPE}' AND validTo = '${END_OF_TIME}';
     `);
   }
 
@@ -457,6 +478,78 @@ export class Snapshots {
     return moment ?? null;
   }
 
+  // ─── The org tree's nodes ─────────────────────────────────────────
+  //
+  // Each node of the host's org tree is one resource here, of type `_OrgNode`, at itself. The tree
+  // writes them, never a transaction: a tree call checks against its view and writes in one
+  // synchronous step, where a transaction awaits the app's validator between its checks and its
+  // commit, and two admins' moves could each pass the cycle check and both commit a loop.
+
+  /**
+   * Every current node: the value of each `_OrgNode` resource whose latest snapshot is no
+   * tombstone, read through the index that holds exactly those rows.
+   */
+  currentNodes(): Array<{ nodeId: string; value: unknown }> {
+    return this.#ctx.storage.sql.exec(
+      `SELECT resourceId, value FROM Snapshots INDEXED BY idx_Snapshots_orgNodes
+       WHERE typeName = '${ORG_NODE_TYPE}' AND validTo = '${END_OF_TIME}'`,
+    ).toArray().map((row) => ({ nodeId: row.resourceId as string, value: parse(row.value as string) }));
+  }
+
+  /** The latest snapshot of any resource, by its id, a tombstone included: its type, whether it is
+   *  deleted, and its value. `null` when no resource has the id. No permission check. */
+  latestRow(resourceId: string): { typeName: string; deleted: boolean; value: unknown } | null {
+    const row = this.#ctx.storage.sql.exec(
+      `SELECT typeName, deleted, value FROM Snapshots WHERE resourceId = ? ORDER BY validFrom DESC LIMIT 1`,
+      resourceId,
+    ).toArray()[0];
+    return row ? { typeName: row.typeName as string, deleted: Boolean(row.deleted), value: parse(row.value as string) } : null;
+  }
+
+  /** A resource's latest snapshot, a tombstone included, with NO permission check. For the plane's
+   *  own post-commit steps, which hand a written node to the host; nothing reaches it from the wire. */
+  latestSnapshot(resourceId: string): Snapshot | null {
+    return this.#getCurrentSnapshot(resourceId);
+  }
+
+  /**
+   * Write an org tree node's next snapshot, in one synchronous step: mint the moment every write
+   * takes, close the node's current snapshot, and open the next at itself, stamped with the
+   * version the host runs and the full claims of the call in context (ADR-016). `deleted` writes a
+   * tombstone, closed at its own moment. A snapshot that follows a tombstone leaves the tombstone
+   * as it is, so the gap between them is the time the node was deleted. Answers the moment.
+   *
+   * It runs no validator and no permission check: the tree has made its own checks, and its only
+   * caller is the tree.
+   */
+  writeNode(nodeId: string, value: unknown, deleted: boolean): string {
+    const recordedClaims = JSON.stringify(this.#buildRecordedClaims());
+    const stored = stringify(value);
+    let moment = '';
+    this.#ctx.storage.transactionSync(() => {
+      moment = this.#nextMoment();
+      const latest = this.#ctx.storage.sql.exec(
+        `SELECT validFrom, deleted FROM Snapshots WHERE resourceId = ? ORDER BY validFrom DESC LIMIT 1`, nodeId,
+      ).toArray()[0];
+      if (latest && !latest.deleted) {
+        this.#ctx.storage.sql.exec(
+          `UPDATE Snapshots SET validTo = ? WHERE resourceId = ? AND validFrom = ?`, moment, nodeId, latest.validFrom,
+        );
+      }
+      this.#ctx.storage.sql.exec(
+        `INSERT INTO Snapshots (resourceId, nodeId, typeName, ontologyVersion, validFrom, validTo, recordedClaims, deleted, value)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        nodeId, nodeId, ORG_NODE_TYPE, this.#installedVersion(), moment, deleted ? moment : END_OF_TIME,
+        recordedClaims, deleted ? 1 : 0, stored,
+      );
+      this.#ctx.storage.kv.put(LATEST_MOMENT_KEY, moment);
+      if (this.#ctx.storage.kv.get<string>(OLDEST_MOMENT_KEY) === undefined) {
+        this.#ctx.storage.kv.put(OLDEST_MOMENT_KEY, moment);
+      }
+    });
+    return moment;
+  }
+
   // ─── Public API ───────────────────────────────────────────────────
 
   /**
@@ -484,7 +577,7 @@ export class Snapshots {
     if (!snapshot) return null;
 
     // Permission check — throws on failure
-    this.#orgTree.requirePermission(snapshot.meta.nodeId, 'read');
+    this.#orgTree().requirePermission(snapshot.meta.nodeId, 'read');
     return snapshot;
   }
 
@@ -696,15 +789,15 @@ export class Snapshots {
         try {
           switch (op.op) {
             case 'create':
-              this.#orgTree.requirePermission(op.nodeId, 'write');
+              this.#orgTree().requirePermission(op.nodeId, 'write');
               break;
             case 'put':
             case 'delete':
-              this.#orgTree.requirePermission(current!.meta.nodeId, 'write');
+              this.#orgTree().requirePermission(current!.meta.nodeId, 'write');
               break;
             case 'move':
-              this.#orgTree.requirePermission(current!.meta.nodeId, 'write');
-              this.#orgTree.requirePermission(op.nodeId, 'write');
+              this.#orgTree().requirePermission(current!.meta.nodeId, 'write');
+              this.#orgTree().requirePermission(op.nodeId, 'write');
               break;
           }
         } catch (e) {

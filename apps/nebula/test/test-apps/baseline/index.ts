@@ -442,10 +442,12 @@ export class StarTest extends Star {
     const one = (sql: string): number =>
       (this.ctx.storage.sql.exec(sql).toArray()[0] as { c: number }).c;
     return {
-      snapshotCount: one(`SELECT COUNT(*) AS c FROM Snapshots`),
-      nodeCount: one(`SELECT COUNT(*) AS c FROM Nodes`),
+      // The tree's nodes are snapshots too, counted apart: `snapshotCount` is every other resource's.
+      snapshotCount: one(`SELECT COUNT(*) AS c FROM Snapshots WHERE typeName != '_OrgNode'`),
+      nodeCount: one(`SELECT COUNT(*) AS c FROM Snapshots WHERE typeName = '_OrgNode' AND validTo = '9999-01-01T00:00:00.000Z'`),
       orphanCount: one(
-        `SELECT COUNT(*) AS c FROM Snapshots s LEFT JOIN Nodes n ON s.nodeId = n.nodeId WHERE n.nodeId IS NULL`,
+        `SELECT COUNT(*) AS c FROM Snapshots s WHERE s.typeName != '_OrgNode' AND NOT EXISTS (
+           SELECT 1 FROM Snapshots n WHERE n.resourceId = s.nodeId AND n.typeName = '_OrgNode' AND n.validTo = '9999-01-01T00:00:00.000Z')`,
       ),
     };
   }
@@ -873,7 +875,8 @@ export class GalaxyTest extends Galaxy {
   #sourceRow: OntologyVersionRow | undefined;
   protected override ontologySource(): OntologyVersionRow {
     const row = this.#sourceRow ?? super.ontologySource();
-    const holdMs = heldGalaxyParses.get(this.lmz.instanceName ?? '');
+    // The name the object was addressed by, where none is stamped yet: `onStart` asks for the row.
+    const holdMs = heldGalaxyParses.get(this.lmz.instanceName ?? this.ctx.id.name ?? '');
     return holdMs ? holdingParse(row, holdMs) : row;
   }
 
@@ -950,9 +953,12 @@ export class GalaxyTest extends Galaxy {
   /** The grants `sub` holds in this Galaxy's tree, by node id. */
   @mesh(requireDominionHere)
   grantsForTest(sub: string): Array<{ nodeId: string; permission: string }> {
-    return this.ctx.storage.sql.exec<{ nodeId: string; permission: string }>(
-      'SELECT nodeId, permission FROM Permissions WHERE sub = ? ORDER BY nodeId', sub,
-    ).toArray().map((r) => ({ nodeId: r.nodeId, permission: r.permission }));
+    return this.ctx.storage.sql.exec<{ resourceId: string; value: string }>(
+      `SELECT resourceId, value FROM Snapshots WHERE typeName = '_OrgNode' AND validTo = '9999-01-01T00:00:00.000Z' ORDER BY resourceId`,
+    ).toArray().flatMap((r) => {
+      const grants = (JSON.parse(r.value) as { grants: Record<string, string> }).grants;
+      return Object.hasOwn(grants, sub) ? [{ nodeId: r.resourceId, permission: grants[sub]! }] : [];
+    });
   }
 
   /** The `state` of each `_InviteStatus` row at `nodeId`, read from storage. */

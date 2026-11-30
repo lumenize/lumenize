@@ -15,10 +15,10 @@ import { Browser } from '@lumenize/testing';
 import { setDebugSink, clearDebugSink } from '@lumenize/debug';
 import { ROOT_NODE_ID } from '@lumenize/resources';
 import type { TransactionResult } from '@lumenize/resources';
-import { CHAT_MESSAGE_ONTOLOGY_VERSION, CHAT_NODE_ID, MESSAGES_NODE_ID, ROUNDS_NODE_ID, DEFAULT_CHAT_ID } from '@lumenize/nebula';
+import { CHAT_MESSAGE_ONTOLOGY_VERSION, CHAT_NODE_ID, MESSAGES_NODE_ID, ROUNDS_NODE_ID, DEFAULT_CHAT_ID, COLLABORATOR_GRANTS } from '@lumenize/nebula';
 import { NEBULA_SUB } from '@lumenize/mesh';
-import { universeAdminClient } from '../../test-helpers';
-import { StudioClientTest } from './index';
+import { universeAdminClient, createInvitedClient } from '../../test-helpers';
+import { NebulaClientTest, StudioClientTest } from './index';
 import type { GalaxyTest } from './index';
 
 const V = CHAT_MESSAGE_ONTOLOGY_VERSION;
@@ -45,30 +45,31 @@ const reset = (scope: string): Promise<void> => (runInDurableObject as any)(env.
 }).catch(() => { /* the abort rejects the call that made it */ });
 
 /**
- * Count every row the tree's three tables are written, from here on, with triggers in the
- * Galaxy's own storage. An `INSERT OR IGNORE` that finds its row there fires none.
+ * Record every snapshot of a node that is written, from here on, with triggers in the Galaxy's own
+ * storage: an insert is a node's new snapshot, and an update is the close of the one before it.
  */
 const watchTree = (scope: string) => inStorage(scope, (sql) => {
   sql.exec('CREATE TABLE IF NOT EXISTS TreeWrites (tableName TEXT NOT NULL, op TEXT NOT NULL, key TEXT NOT NULL)');
-  for (const [table, key] of [['Nodes', 'nodeId'], ['Edges', 'childNodeId'], ['Permissions', `nodeId || ':' || NEW.sub`]] as const) {
-    const named = table === 'Permissions' ? `NEW.${key}` : `NEW.${key}`;
-    for (const op of ['INSERT', 'UPDATE']) {
-      sql.exec(`CREATE TRIGGER IF NOT EXISTS watch_${table}_${op} AFTER ${op} ON ${table} BEGIN INSERT INTO TreeWrites VALUES ('${table}', '${op}', ${named}); END`);
-    }
-    sql.exec(`CREATE TRIGGER IF NOT EXISTS watch_${table}_DELETE AFTER DELETE ON ${table} BEGIN INSERT INTO TreeWrites VALUES ('${table}', 'DELETE', OLD.${table === 'Permissions' ? 'nodeId' : key}); END`);
-  }
+  sql.exec(`CREATE TRIGGER IF NOT EXISTS watch_nodes_INSERT AFTER INSERT ON Snapshots WHEN NEW.typeName = '_OrgNode' BEGIN INSERT INTO TreeWrites VALUES ('Snapshots', 'INSERT', NEW.resourceId); END`);
+  sql.exec(`CREATE TRIGGER IF NOT EXISTS watch_nodes_UPDATE AFTER UPDATE ON Snapshots WHEN NEW.typeName = '_OrgNode' BEGIN INSERT INTO TreeWrites VALUES ('Snapshots', 'UPDATE', NEW.resourceId); END`);
   sql.exec('DELETE FROM TreeWrites');
 });
-/** What the tree's tables were written since the last read, as `Table OP key`, then cleared. */
+/** The node snapshots written since the last read, as `Snapshots OP id`, then cleared. */
 const treeWrites = (scope: string): Promise<string[]> => inStorage(scope, (sql) => {
   const rows = sql.exec('SELECT tableName, op, key FROM TreeWrites').toArray().map((r) => `${r.tableName as string} ${r.op as string} ${r.key as string}`);
   sql.exec('DELETE FROM TreeWrites');
   return rows.sort();
 });
+/** Each current node as stored: its id, and its value. */
+const storedNodes = (sql: SqlStorage): Array<[string, { slug: string; parents: string[]; grants: Record<string, string> }]> =>
+  sql.exec(`SELECT resourceId, value FROM Snapshots WHERE typeName = '_OrgNode' AND validTo = '9999-01-01T00:00:00.000Z'`).toArray()
+    .map((r) => [r.resourceId as string, JSON.parse(r.value as string)]);
 const slugs = (scope: string): Promise<Record<string, string>> => inStorage(scope, (sql) =>
-  Object.fromEntries(sql.exec('SELECT nodeId, slug FROM Nodes WHERE deleted = 0').toArray().map((r) => [r.nodeId as string, r.slug as string])));
+  Object.fromEntries(storedNodes(sql).map(([nodeId, value]) => [nodeId, value.slug])));
 const agentGrants = (scope: string): Promise<Record<string, string>> => inStorage(scope, (sql) =>
-  Object.fromEntries(sql.exec('SELECT nodeId, permission FROM Permissions WHERE sub = ?', NEBULA_SUB).toArray().map((r) => [r.nodeId as string, r.permission as string])));
+  Object.fromEntries(storedNodes(sql).filter(([, value]) => NEBULA_SUB in value.grants).map(([nodeId, value]) => [nodeId, value.grants[NEBULA_SUB]!])));
+/** Remove every snapshot of a node from storage, which stands for a Galaxy that never had it. */
+const forgetNode = (scope: string, nodeId: string) => inStorage(scope, (sql) => { sql.exec('DELETE FROM Snapshots WHERE resourceId = ?', nodeId); });
 
 /** An app's admin in Studio on its Galaxy's page, with the chat ontology installed. */
 async function app() {
@@ -164,17 +165,14 @@ describe('a Galaxy builds its tree at every start', { timeout: 60_000 }, () => {
   });
 
   // The owner renames `rounds` away and gives its slug to a node of their own. The `rounds` node's
-  // rows are then deleted from storage, which stands for a deploy that adds it later: its create
+  // snapshots are then deleted from storage, which stands for a deploy that adds it later: its create
   // meets the taken slug at every start. MUTATIONS: put the steps back under one `try`, and the
   // grant stays missing. Remove the catch, and the Galaxy fails every call.
   it('logs a create a taken slug refuses, at each start, and still restores the grant and answers calls', async () => {
     const a = await app();
     await a.admin.orgTree.renameNode(ROUNDS_NODE_ID, 'old-rounds');
     expect(await a.admin.orgTree.createNode(crypto.randomUUID(), CHAT_NODE_ID, 'rounds', 'Mine')).toEqual({ outcome: 'created' });
-    await inStorage(a.scope, (sql) => {
-      sql.exec('DELETE FROM Edges WHERE childNodeId = ?', ROUNDS_NODE_ID);
-      sql.exec('DELETE FROM Nodes WHERE nodeId = ?', ROUNDS_NODE_ID);
-    });
+    await forgetNode(a.scope, ROUNDS_NODE_ID);
     await a.admin.orgTree.revokePermission(CHAT_NODE_ID, NEBULA_SUB);
 
     for (const start of ['the start after', 'the one after that']) {
@@ -190,13 +188,10 @@ describe('a Galaxy builds its tree at every start', { timeout: 60_000 }, () => {
   // MUTATION: create the nodes only when the tree has none of them, and the node stays missing.
   it('creates a node a later deploy adds, at the next start, and writes only its rows', async () => {
     const a = await app();
-    await inStorage(a.scope, (sql) => {
-      sql.exec('DELETE FROM Edges WHERE childNodeId = ?', ROUNDS_NODE_ID);
-      sql.exec('DELETE FROM Nodes WHERE nodeId = ?', ROUNDS_NODE_ID);
-    });
+    await forgetNode(a.scope, ROUNDS_NODE_ID);
     await watchTree(a.scope);
     await reset(a.scope);
-    expect(await treeWrites(a.scope)).toEqual([`Edges INSERT ${ROUNDS_NODE_ID}`, `Nodes INSERT ${ROUNDS_NODE_ID}`]);
+    expect(await treeWrites(a.scope)).toEqual([`Snapshots INSERT ${ROUNDS_NODE_ID}`]);
     expect((await slugs(a.scope))[ROUNDS_NODE_ID]).toBe('rounds');
     a.admin[Symbol.dispose]();
   });
@@ -221,6 +216,69 @@ describe('a post finds the agent\'s grant revoked', { timeout: 60_000 }, () => {
     expect(await a.probe((g) => g.waitingPostsForTest())).toEqual([posted]);
     expect(entries.filter((e) => e.namespace === 'nebula.Resources.doRead' && e.message === 'handler threw')).toEqual([]);
     await a.probe((g) => g.releaseForTest());
+    a.admin[Symbol.dispose]();
+  });
+});
+
+/** Every stored snapshot of one node, oldest first: who wrote it, whether it is a tombstone, and its stamp. */
+const nodeRows = (scope: string, nodeId: string) => inStorage(scope, (sql) =>
+  sql.exec('SELECT recordedClaims, deleted, validFrom, validTo, ontologyVersion FROM Snapshots WHERE resourceId = ? ORDER BY validFrom, validTo DESC', nodeId).toArray()
+    .map((r) => ({ sub: JSON.parse(r.recordedClaims as string).sub as string, deleted: Boolean(r.deleted), covers: r.validFrom !== r.validTo, version: r.ontologyVersion as string })));
+
+describe('one of the chat\'s own nodes is deleted', { timeout: 60_000 }, () => {
+  // A collaborator holds `write` at `messages`, which is all `deleteNode` asks. Without the node
+  // every post would throw, the owner's included, so the Galaxy brings it back at the delete.
+  // MUTATION: drop the restore from the Galaxy's post-commit hook → `messages` stays deleted, and
+  // the post is refused with "Node … not found".
+  it('by a collaborator: the Galaxy brings it back at once as its system principal, and the next post lands', async () => {
+    const a = await app();
+    const address = email('collab');
+    expect(await a.admin.lmz.callAsync('GALAXY', a.scope, a.admin.ctn<GalaxyTest>().resources.invite(V, [{ email: address, grants: COLLABORATOR_GRANTS }])))
+      .toEqual({ accepted: 1, errors: [] });
+    const { client: collaborator, payload } = await createInvitedClient(
+      NebulaClientTest, new Browser(), a.scope, a.scope, address, V, { resourceHostBinding: 'GALAXY' },
+    );
+    await vi.waitFor(async () => expect((await a.probe((g) => g.grantsForTest(payload.sub))).length).toBeGreaterThan(0));
+    const before = await nodeRows(a.scope, MESSAGES_NODE_ID);
+    expect(before.at(-1)!.deleted).toBe(false);
+
+    await collaborator.orgTree.deleteNode(MESSAGES_NODE_ID);
+
+    const after = await nodeRows(a.scope, MESSAGES_NODE_ID);
+    expect(after.slice(before.length)).toEqual([
+      { sub: payload.sub, deleted: true, covers: false, version: V },      // the collaborator's tombstone
+      { sub: `system:${a.scope}`, deleted: false, covers: true, version: V }, // the one restore
+    ]);
+    await a.probe((g) => g.seedChatScriptForTest([reply([{ id: 'c1', type: 'function', function: { name: 'mark_complete', arguments: '{}' } }], 'Hello.')]));
+    const posted = await a.admin.postUserMessage('Still here?');
+    expect((await a.admin.resources.read('Message', posted))?.meta.nodeId).toBe(MESSAGES_NODE_ID);
+    expect(await a.probe((g) => g.grantsForTest(payload.sub))).toEqual(expect.arrayContaining([{ nodeId: MESSAGES_NODE_ID, permission: 'write' }]));
+    collaborator[Symbol.dispose](); a.admin[Symbol.dispose]();
+  });
+
+  // The start's own path: a tombstone left with no restore after it, as a restore that threw
+  // would leave one. Written into storage, since the Galaxy never leaves one itself.
+  // MUTATION: drop the undelete from the start's create → `rounds` stays deleted.
+  it('and never restored: the next start brings it back, and its nodes carry the chat\'s version', async () => {
+    const a = await app();
+    await inStorage(a.scope, (sql) => {
+      const row = sql.exec('SELECT * FROM Snapshots WHERE resourceId = ?', ROUNDS_NODE_ID).toArray()[0]!;
+      // A millisecond after the node's own last write, so every later moment the host mints follows it.
+      const moment = new Date(Date.parse(row.validFrom as string) + 1).toISOString();
+      sql.exec('UPDATE Snapshots SET validTo = ? WHERE resourceId = ?', moment, ROUNDS_NODE_ID);
+      sql.exec(
+        `INSERT INTO Snapshots (resourceId, nodeId, typeName, ontologyVersion, validFrom, validTo, recordedClaims, deleted, value) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)`,
+        ROUNDS_NODE_ID, ROUNDS_NODE_ID, '_OrgNode', row.ontologyVersion, moment, moment, row.recordedClaims, row.value);
+    });
+    expect((await slugs(a.scope))[ROUNDS_NODE_ID]).toBeUndefined();
+
+    await reset(a.scope);
+    expect(await a.probe((g) => g.resources.read(V, crypto.randomUUID()))).toBeNull();
+    expect((await slugs(a.scope))[ROUNDS_NODE_ID]).toBe('rounds');
+    expect((await nodeRows(a.scope, ROUNDS_NODE_ID)).at(-1)).toMatchObject({ sub: `system:${a.scope}`, deleted: false });
+    // The chat's nodes were written after the seed's install; the root, when the plane was built.
+    expect((await nodeRows(a.scope, CHAT_NODE_ID))[0]!.version).toBe(CHAT_MESSAGE_ONTOLOGY_VERSION);
+    expect((await nodeRows(a.scope, ROOT_NODE_ID))[0]!.version).toBe('');
     a.admin[Symbol.dispose]();
   });
 });

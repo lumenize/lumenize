@@ -452,12 +452,12 @@ describe('a host\'s indexes match the version it installs', { timeout: 60000 }, 
     using client = await pageClient(login);
     await deal(client, { title: 'Acme', stage: 'open' }); // the first op installs the version
     const host = env.STAR.getByName(universe);
-    expect(await host.queryIndexesForTest()).toEqual(['idx_Snapshots_q_Deal:stage,amount', 'idx_Snapshots_q_Note:board']);
+    expect(await host.queryIndexesForTest()).toEqual(['idx_Snapshots_q_Deal:stage,amount', 'idx_Snapshots_q_Note:board', 'idx_Snapshots_q__InviteStatus:node']);
 
     // The next version keeps one index, drops one and adds one.
     const next = TYPES.replace('/** @index stage, amount */', '/** @index owner */');
     await host.installTypesForTest('v2', next);
-    expect(await host.queryIndexesForTest()).toEqual(['idx_Snapshots_q_Deal:owner', 'idx_Snapshots_q_Note:board']);
+    expect(await host.queryIndexesForTest()).toEqual(['idx_Snapshots_q_Deal:owner', 'idx_Snapshots_q_Note:board', 'idx_Snapshots_q__InviteStatus:node']);
 
     // A query the new index serves now runs, and one only the dropped index served is refused.
     using v2 = await pageClient(login, 'tab2', 'v2');

@@ -63,8 +63,13 @@ async function onNonLeafHost<T>(
     let cc = ctxFor('nobody');
     const getCallContext = () => cc;
     const getHostName = () => hostName;
-    const tree = new OrgTree(inst.ctx, getCallContext, () => {}, getHostName);
-    const snapshots = new Snapshots(inst.ctx, getCallContext, tree);
+    // The parts as the plane builds them: `Snapshots` first, holding the tree's nodes.
+    const snapshots: Snapshots = new Snapshots(inst.ctx, getCallContext, () => tree, () => '');
+    const tree: OrgTree = new OrgTree(getCallContext, () => {}, getHostName, {
+      current: () => snapshots.currentNodes() as never,
+      latest: (resourceId) => snapshots.latestRow(resourceId),
+      write: (nodeId, value, deleted) => snapshots.writeNode(nodeId, value, deleted),
+    });
     const subs = new Subscriptions(inst.ctx, getCallContext, snapshots, getHostName);
     const as = (sub: string, access?: { admin?: boolean; authScope?: string }) => {
       cc = ctxFor(sub, access);

@@ -23,12 +23,23 @@ export { AuthRegistry, Profile } from '../../mesh/test/support/test-auth';
 export const ONTOLOGY_VERSION = 'v1';
 
 /**
- * Its types: a `Note` belongs to a `Board`, so a Board's Notes are a query, and a `Deal` has what a
+ * Its types: the platform's own two, as `apps/nebula/src/platform-types.ts` declares them, which
+ * this package cannot import; then a `Note` belongs to a `Board`, so a Board's Notes are a query, and a `Deal` has what a
  * filter needs: an index over two fields, a field with none, and a `Map` no query reaches. A Deal's
  * `at`, `big` and `also` carry what JSON cannot: a `Date`, a `BigInt`, and a second field that can
  * name the same `Map` as `scores`.
  */
-export const TYPES = `interface Board { title: string; }
+export const TYPES = `interface _OrgNode {
+  slug: string;
+  label: string;
+  parents: _OrgNode[];
+  grants: Record<string, 'admin' | 'write' | 'read'>;
+}
+interface _InviteStatus {
+  /** @index */
+  node: _OrgNode;
+  email: string; tier: string; state: string; error?: string }
+interface Board { title: string; }
 interface Note {
   title: string;
   /** @index */
@@ -161,6 +172,74 @@ export class ResourcesHostDO extends ScopedMeshDO<Env> implements ResourcesHost 
     }
   }
 
+  /** Install `version` over the host's types with a validator whose `parseBatch` waits `ms` first:
+   *  the seam that holds a transaction at the validator's await, so a tree call can land inside it. */
+  installHeldTypesForTest(version: string, ms: number): void {
+    const md = extractTypeMetadata(TYPES);
+    const bundle = generateParseModule(md.writeShapeTypeDefinitions, md.relationships);
+    const declaration = 'export class ParserValidator extends DurableObject';
+    if (bundle.split(declaration).length !== 2) throw new Error('the generated validator changed shape');
+    this.#resources.results.onOntologyPulled({
+      version, files: { 'ontology.d.ts': TYPES }, relationships: md.relationships, fields: md.fields, indexes: md.indexes,
+      validatorBundle: `${bundle.replace(declaration, 'class HeldParserValidator extends DurableObject')}
+export class ParserValidator extends HeldParserValidator {
+  async parseBatch(items) { await new Promise((r) => setTimeout(r, ${ms})); return super.parseBatch(items); }
+}
+`,
+    });
+  }
+
+  /** Whether the installed validator accepts `value` as a `typeName`. */
+  async validForTest(typeName: string, value: unknown): Promise<boolean> {
+    const { facet } = this.#resources.installedOntology();
+    return (await facet.parseBatch(new Map([['probe', { typeName, value }]]))).get('probe')!.valid;
+  }
+
+  /**
+   * Run each kind of tree call once, as this host's system principal, through a plane built over
+   * this object's storage with a counter on `sql.exec`, the one way the plane's parts write.
+   * Answers the rows each call wrote, by the call's name.
+   */
+  rowsWrittenByTreeCallsForTest(): Record<string, number> {
+    let written = 0;
+    const bound = (target: object, prop: string | symbol): unknown => {
+      const value = Reflect.get(target, prop);
+      return typeof value === 'function' ? value.bind(target) : value;
+    };
+    const sql = new Proxy(this.ctx.storage.sql, {
+      get: (target, prop) => prop !== 'exec' ? bound(target, prop) : (query: string, ...bindings: unknown[]) => {
+        const cursor = target.exec(query, ...bindings);
+        written += cursor.rowsWritten;
+        return cursor;
+      },
+    });
+    const storage = new Proxy(this.ctx.storage, { get: (target, prop) => prop === 'sql' ? sql : bound(target, prop) });
+    const ctx = new Proxy(this.ctx, { get: (target, prop) => prop === 'storage' ? storage : bound(target, prop) });
+    const out: Record<string, number> = {};
+    this.lmz.asSystemPrincipal(() => {
+      const tree = new Resources(ctx, () => this.lmz, this.ontologySource()).requests.orgTree;
+      const count = (name: string, run: () => unknown) => { written = 0; run(); out[name] = written; };
+      const [a, b, c] = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()];
+      count('createNode', () => tree.createNode(a, ROOT_NODE_ID, 'counted-a', 'A'));
+      tree.createNode(b, ROOT_NODE_ID, 'counted-b', 'B');
+      tree.createNode(c, a, 'counted-c', 'C');
+      count('setPermission', () => tree.setPermission(a, 'someone', 'read'));
+      count('setPermission, the tier held', () => tree.setPermission(a, 'someone', 'read'));
+      count('revokePermission', () => tree.revokePermission(a, 'someone'));
+      count('renameNode', () => tree.renameNode(a, 'counted-a2'));
+      count('renameNode, the slug held', () => tree.renameNode(a, 'counted-a2'));
+      count('relabelNode', () => tree.relabelNode(a, 'A2'));
+      count('relabelNode, the label held', () => tree.relabelNode(a, 'A2'));
+      count('addEdge', () => tree.addEdge(b, c));
+      count('removeEdge', () => tree.removeEdge(b, c));
+      count('reparentNode', () => tree.reparentNode(c, a, b));
+      count('deleteNode', () => tree.deleteNode(c));
+      count('deleteNode, already deleted', () => tree.deleteNode(c));
+      count('undeleteNode', () => tree.undeleteNode(c));
+    });
+    return out;
+  }
+
   /** Whether the surface the `@mesh()`-decorated `resources` getter hands the wire has `member`. */
   requestsHas(member: string): boolean {
     return member in this.#resources.requests;
@@ -235,33 +314,36 @@ export class SelfBuildingHostDO extends ResourcesHostDO {
     return written;
   }
 
-  /** Delete the agent principal's grant at `granted` from storage, as an admin's revoke leaves it. */
+  /** Revoke the agent principal's grant at `granted`, as an admin's revoke does. */
   dropStartingGrant(): void {
-    this.ctx.storage.sql.exec('DELETE FROM Permissions WHERE nodeId = ? AND sub = ?', GRANTED_NODE_ID, HOST_PRINCIPAL);
+    this.lmz.asSystemPrincipal(() => this.plane.requests.orgTree.revokePermission(GRANTED_NODE_ID, HOST_PRINCIPAL));
   }
 
-  /** Move the `granted` node from under the root to under `bare`, as an admin's move
-   *  would leave the tree, and answer every edge as stored. */
+  /** Move the `granted` node from under the root to under `bare`, as an admin's move does, and
+   *  answer every edge as stored. */
   moveGrantedUnderBare(): string[] {
-    const sql = this.ctx.storage.sql;
-    sql.exec('DELETE FROM Edges WHERE childNodeId = ?', GRANTED_NODE_ID);
-    sql.exec('INSERT INTO Edges (parentNodeId, childNodeId) VALUES (?, ?)', BARE_NODE_ID, GRANTED_NODE_ID);
+    this.lmz.asSystemPrincipal(() => this.plane.requests.orgTree.reparentNode(GRANTED_NODE_ID, ROOT_NODE_ID, BARE_NODE_ID));
     return this.edges();
+  }
+
+  /** Each node's current snapshot as stored: its id and its value. */
+  #storedNodes(): Array<{ nodeId: string; value: { slug: string; parents: string[]; grants: Record<string, string> } }> {
+    return this.ctx.storage.sql.exec(
+      `SELECT resourceId, value FROM Snapshots WHERE typeName = '_OrgNode' AND validTo = '9999-01-01T00:00:00.000Z' ORDER BY resourceId`,
+    ).toArray().map((r) => ({ nodeId: r.resourceId as string, value: JSON.parse(r.value as string) }));
   }
 
   /** Every edge as stored, `parent>child`, sorted. */
   edges(): string[] {
-    return this.ctx.storage.sql.exec('SELECT parentNodeId, childNodeId FROM Edges').toArray()
-      .map((r) => `${r.parentNodeId as string}>${r.childNodeId as string}`).sort();
+    return this.#storedNodes().flatMap(({ nodeId, value }) => value.parents.map((parent) => `${parent}>${nodeId}`)).sort();
   }
 
-  /** The tree's rows as stored: each node's slug, and each grant. */
+  /** The tree as stored: each node's slug, and each grant. */
   treeRows(): { slugs: string[]; grants: Array<{ nodeId: string; sub: string; permission: string }> } {
-    const sql = this.ctx.storage.sql;
+    const nodes = this.#storedNodes();
     return {
-      slugs: sql.exec('SELECT slug FROM Nodes ORDER BY slug').toArray().map((r) => r.slug as string),
-      grants: sql.exec('SELECT nodeId, sub, permission FROM Permissions ORDER BY nodeId').toArray() as
-        Array<{ nodeId: string; sub: string; permission: string }>,
+      slugs: nodes.map(({ value }) => value.slug).sort(),
+      grants: nodes.flatMap(({ nodeId, value }) => Object.entries(value.grants).map(([sub, permission]) => ({ nodeId, sub, permission }))),
     };
   }
 

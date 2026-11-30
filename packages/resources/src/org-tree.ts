@@ -1,9 +1,10 @@
 /**
  * OrgTree — DAG tree with permission-based access control, inside every host's resource plane
  *
- * Encapsulates all DAG tree operations: node CRUD, edge management,
- * permission grants, and permission resolution. Uses Star's SQLite storage
- * and a lazy in-memory cache for reads.
+ * Encapsulates all DAG tree operations: node CRUD, edge management, permission grants, and
+ * permission resolution. Each node is one `_OrgNode` resource in the host's `Snapshots`, whose
+ * value holds its parents and its grants, so a change to the tree is that node's next snapshot.
+ * Every read answers from an in-memory view built from the current node snapshots.
  */
 
 import type { CallContext } from '@lumenize/mesh';
@@ -19,11 +20,12 @@ import {
   getNodeAncestors as getNodeAncestorsPure,
   getNodeDescendants as getNodeDescendantsPure,
   buildOrgTreeView,
-  makeEdgeKey,
+  orgTreeStateOf,
+  nodeOf,
   isPermissionTier,
 } from './org-ops';
-import type { PermissionTier, OrgTreeState, OrgTreeView, EdgeKey, OrgTreeNodeData, NodeGrant, CreateNodeResult } from './org-ops';
-import { PermissionDeniedError, NodeNotFoundError } from './errors';
+import type { PermissionTier, OrgTreeState, OrgTreeView, OrgNodes, OrgNodeValue, NodeGrant, CreateNodeResult } from './org-ops';
+import { PermissionDeniedError, NodeNotFoundError, SlugTakenError } from './errors';
 import { hasDominionOverHost } from './host-dominion';
 
 /** Refuse `grants` that are not an array of `{ sub, tier }`, before anything is written. */
@@ -41,144 +43,99 @@ function requireNodeGrants(grants: unknown): asserts grants is NodeGrant[] {
   }
 }
 
-/** A grant set or revoked: the node it sits at, and whose it is. */
-export interface GrantChange { nodeId: string; sub: string }
+/**
+ * A change to the tree, as its one node's new snapshot: the node, and the moment it was written
+ * at. `grant` names whose grant was set or revoked. `moved` is true when the change can move what
+ * sits beneath a node: an edge added or removed, a delete or an undelete.
+ */
+export interface TreeChange { nodeId: string; moment: string; grant?: string; moved: boolean }
+
+/**
+ * Where the tree's nodes are stored: the host's `Snapshots`, handed over as closures so nothing
+ * here is a method a caller could reach through the tree.
+ */
+export interface NodeStore {
+  /** Every current node: each `_OrgNode` resource whose latest snapshot is no tombstone. */
+  current(): Array<{ nodeId: string; value: OrgNodeValue }>
+  /** The latest snapshot of any resource, read by its id, or `null` when the id is unused. */
+  latest(resourceId: string): { typeName: string; deleted: boolean; value: unknown } | null
+  /**
+   * Write a node's next snapshot in one synchronous step, at a moment of its own, recording the
+   * claims of the call in context. `deleted` writes a tombstone. Answers the moment.
+   */
+  write(nodeId: string, value: OrgNodeValue, deleted: boolean): string
+}
+
+const NODE_TYPE = '_OrgNode'
 
 export class OrgTree {
-  #ctx: DurableObjectState
-  #_cached: OrgTreeState | null = null
   #_view: OrgTreeView | null = null
   #getCallContext: () => CallContext
-  #onChanged: (grant?: GrantChange) => void
+  #onChanged: (change: TreeChange) => void
   #getHostName: () => string | undefined
+  #store: NodeStore
 
   /**
-   * @param onChanged - Called after every change to the tree. A grant set or revoked passes its
-   *   node and `sub`, the only change that can shut a subscriber out at once.
+   * @param onChanged - Called after every change to the tree that wrote a snapshot.
    * @param getHostName - The host DO's instance name as a **thunk** (never a captured value — the
    *   host builds this in `onStart()`, before its identity is stamped). It is the scope the
    *   `access.scopeAdmin` bypass is confined to in {@link requirePermission}.
+   * @param store - The nodes' storage. Held in a `#` field: this object is handed to the wire
+   *   behind the host's gate, where every public member is a call a page may make.
    */
   constructor(
-    ctx: DurableObjectState,
     getCallContext: () => CallContext,
-    onChanged: (grant?: GrantChange) => void,
+    onChanged: (change: TreeChange) => void,
     getHostName: () => string | undefined,
+    store: NodeStore,
   ) {
-    this.#ctx = ctx
     this.#getCallContext = getCallContext
     this.#onChanged = onChanged
     this.#getHostName = getHostName
-    this.#createSchema()
-    this.#ensureRoot()
+    this.#store = store
   }
 
-  // ─── Schema & Initialization ──────────────────────────────────────
-
-  #createSchema() {
-    this.#ctx.storage.sql.exec(`
-      CREATE TABLE IF NOT EXISTS Nodes (
-        nodeId TEXT PRIMARY KEY,
-        slug TEXT NOT NULL,
-        label TEXT NOT NULL DEFAULT '',
-        deleted INTEGER NOT NULL DEFAULT 0 CHECK (deleted IN (0, 1))
-      ) WITHOUT ROWID;
-
-      CREATE TABLE IF NOT EXISTS Edges (
-        parentNodeId TEXT NOT NULL,
-        childNodeId TEXT NOT NULL,
-        PRIMARY KEY (parentNodeId, childNodeId),
-        FOREIGN KEY (parentNodeId) REFERENCES Nodes(nodeId),
-        FOREIGN KEY (childNodeId) REFERENCES Nodes(nodeId)
-      ) WITHOUT ROWID;
-
-      CREATE INDEX IF NOT EXISTS idx_Edges_child ON Edges(childNodeId);
-
-      CREATE TABLE IF NOT EXISTS Permissions (
-        nodeId TEXT NOT NULL,
-        sub TEXT NOT NULL,
-        permission TEXT NOT NULL CHECK(permission IN ('admin', 'write', 'read')),
-        PRIMARY KEY (nodeId, sub),
-        FOREIGN KEY (nodeId) REFERENCES Nodes(nodeId)
-      ) WITHOUT ROWID;
-
-      CREATE INDEX IF NOT EXISTS idx_Permissions_sub ON Permissions(sub);
-    `)
-  }
+  // ─── The view ─────────────────────────────────────────────────────
 
   /**
-   * Create the root, which every tree has and nothing can delete. It passes no permission check:
-   * creating a tree is bookkeeping no one person asked for (ADR-025). Every other node is created
-   * through {@link createNode}, by a caller the tree admits, a host's own `onStart` included. A
-   * construction after the first writes nothing.
+   * The tree as every check reads it: the current nodes, indexed by parent and by child. Built
+   * from storage on the first read after a change. A deleted node has no current snapshot, so it
+   * is not here, and neither is an edge to one.
    */
-  #ensureRoot() {
-    this.#ctx.storage.sql.exec(
-      `INSERT OR IGNORE INTO Nodes (nodeId, slug, label, deleted) VALUES (?, 'root', 'Root', 0)`,
-      ROOT_NODE_ID,
-    )
-  }
-
-  // ─── Cache ────────────────────────────────────────────────────────
-
-  get #cached(): OrgTreeState {
-    if (!this.#_cached) {
-      this.#_cached = this.#buildState()
-      this.#_view = null
-    }
-    return this.#_cached
-  }
-
-  /** Adjacency-indexed view of `#cached`; rebuilt lazily on next read after a state change. */
   get #view(): OrgTreeView {
     if (!this.#_view) {
-      this.#_view = buildOrgTreeView(this.#cached)
+      const nodes: OrgNodes = {}
+      for (const { nodeId, value } of this.#store.current()) nodes[nodeId] = { value }
+      this.#_view = buildOrgTreeView(nodes)
     }
     return this.#_view
   }
 
-  /** Invalidate both the state cache and its derived view. Call after any SQL mutation. */
+  /** Forget the view. Call after any write of a node. */
   #invalidate(): void {
-    this.#_cached = null
     this.#_view = null
   }
 
-  #buildState(): OrgTreeState {
-    const nodes = new Map<string, OrgTreeNodeData>()
-    const edges = new Set<EdgeKey>()
-    const permissions = new Map<string, Map<string, PermissionTier>>()
+  /**
+   * The tree as it would stand with the deleted node `nodeId` back, holding `value`: a view built
+   * from copies, which no check on the live tree ever reads.
+   */
+  #viewWith(nodeId: string, value: OrgNodeValue): OrgTreeView {
+    return buildOrgTreeView({ ...this.#view.nodes, [nodeId]: { value } })
+  }
 
-    // Load all nodes
-    const nodeRows = this.#ctx.storage.sql.exec('SELECT nodeId, slug, label, deleted FROM Nodes').toArray()
-    for (const row of nodeRows) {
-      nodes.set(row.nodeId as string, {
-        slug: row.slug as string,
-        label: row.label as string,
-        deleted: Boolean(row.deleted),
-      })
-    }
+  /** The deleted node `nodeId`'s value, from its tombstone, or `undefined` when it is no deleted node. */
+  #deletedNode(nodeId: string): OrgNodeValue | undefined {
+    if (typeof nodeId !== 'string' || nodeId === '') return undefined
+    const latest = this.#store.latest(nodeId)
+    return latest && latest.typeName === NODE_TYPE && latest.deleted ? latest.value as OrgNodeValue : undefined
+  }
 
-    // Load all edges
-    const edgeRows = this.#ctx.storage.sql.exec('SELECT parentNodeId, childNodeId FROM Edges').toArray()
-    for (const row of edgeRows) {
-      edges.add(makeEdgeKey(row.parentNodeId as string, row.childNodeId as string))
-    }
-
-    // Load all permissions
-    const permRows = this.#ctx.storage.sql.exec('SELECT nodeId, sub, permission FROM Permissions').toArray()
-    for (const row of permRows) {
-      const nodeId = row.nodeId as string
-      const sub = row.sub as string
-      const tier = row.permission as PermissionTier
-      let nodePerms = permissions.get(nodeId)
-      if (!nodePerms) {
-        nodePerms = new Map()
-        permissions.set(nodeId, nodePerms)
-      }
-      nodePerms.set(sub, tier)
-    }
-
-    return { nodes, edges, permissions }
+  /** Write `nodeId`'s next snapshot, forget the view, and tell the plane. */
+  #commit(nodeId: string, value: OrgNodeValue, change: { grant?: string; moved?: boolean; deleted?: boolean } = {}): void {
+    const moment = this.#store.write(nodeId, value, change.deleted === true)
+    this.#invalidate()
+    this.#onChanged({ nodeId, moment, moved: change.moved === true, ...(change.grant !== undefined ? { grant: change.grant } : {}) })
   }
 
   // ─── Auth Helpers ─────────────────────────────────────────────────
@@ -191,7 +148,16 @@ export class OrgTree {
   }
 
   requirePermission(nodeId: string, tier: PermissionTier): string {
-    this.#requireNodeExists(nodeId)
+    return this.#requireIn(this.#view, nodeId, tier)
+  }
+
+  /**
+   * {@link requirePermission} read through `view`: the live tree, or the tree as it would stand
+   * with a deleted node back. A node the view does not hold is refused before dominion is read,
+   * so a deleted node is no node for an admin either.
+   */
+  #requireIn(view: OrgTreeView, nodeId: string, tier: PermissionTier): string {
+    this.#requireNodeIn(view, nodeId)
     const cc = this.#getCallContext()
     const sub = cc.originAuth?.sub
     if (!sub) throw new Error('Authentication required')
@@ -213,18 +179,22 @@ export class OrgTree {
     // lookup and needs a real grant. Never coerce it to a sentinel: it would flow into
     // `isAtOrAbove`, where a superuser's root scope covers any string.
     if (hasDominionOverHost(claims, this.#getHostName())) return sub
-    if (!resolvePermission(this.#view, sub, nodeId, tier)) {
+    if (!resolvePermission(view, sub, nodeId, tier)) {
       throw new PermissionDeniedError(tier, nodeId)
     }
     return sub
   }
 
   #requireNodeExists(nodeId: string): void {
+    this.#requireNodeIn(this.#view, nodeId)
+  }
+
+  #requireNodeIn(view: OrgTreeView, nodeId: string): void {
     // A caller that read an id off something missing passes `undefined`, which is no node's id.
     if (typeof nodeId !== 'string' || nodeId === '') {
       throw new Error('A node id is required, and none was given')
     }
-    if (!this.#cached.nodes.has(nodeId)) {
+    if (!nodeOf(view, nodeId)) {
       throw new NodeNotFoundError(nodeId)
     }
   }
@@ -232,12 +202,15 @@ export class OrgTree {
   // ─── Tree Structure Mutations ─────────────────────────────────────
 
   /**
-   * Create the node `nodeId` under `parentNodeId`, only where that id is absent, and say what was
+   * Create the node `nodeId` under `parentNodeId`, only where that id is unused, and say what was
    * found ({@link CreateNodeResult}). The caller mints the id, a constant in source for a node its
    * code names, so the same call can run at every start: a node that exists is left as it stands,
    * whatever an admin has since renamed, moved or revoked.
    *
-   * `grants` are written with the node, in its transaction, and never for a node that exists.
+   * A node's id is its resource's id, so the id is read by key: one a deleted node holds, or a
+   * resource of another type, answers `'differs'` and writes nothing.
+   *
+   * `grants` are written with the node, in its one snapshot, and never for a node that exists.
    * Granting takes more than creating does, so a caller that passes any is checked as
    * `setPermission` checks, at the parent, whether or not the node exists.
    *
@@ -256,32 +229,24 @@ export class OrgTree {
     requireNodeGrants(grants)
     if (grants.length > 0) this.#requireMayGrant(parentNodeId)
 
-    const existing = this.#cached.nodes.get(nodeId)
+    const existing = nodeOf(this.#view, nodeId)
     if (existing) {
-      const asAsked = !existing.deleted && existing.slug === slug
-        && this.#cached.edges.has(makeEdgeKey(parentNodeId, nodeId))
+      const asAsked = existing.slug === slug && this.#view.childrenByParent.get(parentNodeId)?.has(nodeId) === true
       return { outcome: asAsked ? 'existing' : 'differs' }
     }
+    // Read by key, in the synchronous step that writes: a deleted node, or any other resource.
+    if (this.#store.latest(nodeId)) return { outcome: 'differs' }
 
     validateSlug(slug)
     checkSlugUniqueness(this.#view, parentNodeId, slug)
 
-    this.#ctx.storage.transactionSync(() => {
-      this.#invalidate()
-      this.#ctx.storage.sql.exec(
-        'INSERT INTO Nodes (nodeId, slug, label, deleted) VALUES (?, ?, ?, 0)', nodeId, slug, label)
-      this.#ctx.storage.sql.exec(
-        'INSERT INTO Edges (parentNodeId, childNodeId) VALUES (?, ?)', parentNodeId, nodeId)
-      const granted = new Set<string>()
-      for (const { sub, tier } of grants) {
-        // A plain insert: a `sub` named twice would otherwise keep whichever tier came last.
-        if (granted.has(sub)) throw new Error(`createNode's grants name "${sub}" twice`)
-        granted.add(sub)
-        this.#ctx.storage.sql.exec(
-          'INSERT INTO Permissions (nodeId, sub, permission) VALUES (?, ?, ?)', nodeId, sub, tier)
-      }
-    })
-    this.#onChanged()
+    const granted: Record<string, PermissionTier> = {}
+    for (const { sub, tier } of grants) {
+      // A `sub` named twice would otherwise keep whichever tier came last.
+      if (Object.hasOwn(granted, sub)) throw new Error(`createNode's grants name "${sub}" twice`)
+      granted[sub] = tier
+    }
+    this.#commit(nodeId, { slug, label, parents: [parentNodeId], grants: granted }, { moved: true })
     return { outcome: 'created' }
   }
 
@@ -294,6 +259,7 @@ export class OrgTree {
   addEdge(parentNodeId: string, childNodeId: string): void {
     this.#requireNodeExists(parentNodeId)
     this.#requireNodeExists(childNodeId)
+    const child = nodeOf(this.#view, childNodeId)!
 
     // Idempotent: if edge already exists, no-op (skip permission check).
     // NOTE: short-circuiting BEFORE requirePermission is non-disclosing ONLY
@@ -302,7 +268,7 @@ export class OrgTree {
     // every such short-circuit (here + removeEdge, deleteNode, undeleteNode,
     // revokePermission) must move AFTER requirePermission, or it leaks existence
     // to unauthorized callers.
-    if (this.#cached.edges.has(makeEdgeKey(parentNodeId, childNodeId))) return
+    if (child.parents.includes(parentNodeId)) return
 
     this.requirePermission(parentNodeId, 'write')
     // Adding a parent edge is an access grant in structural clothing: everyone
@@ -312,50 +278,61 @@ export class OrgTree {
     // by grafting the node under a subtree they control.
     this.requirePermission(childNodeId, 'admin')
     detectCycle(this.#view, parentNodeId, childNodeId)
-    const child = this.#cached.nodes.get(childNodeId)!
     checkSlugUniqueness(this.#view, parentNodeId, child.slug)
 
-    this.#ctx.storage.transactionSync(() => {
-      this.#ctx.storage.sql.exec(
-        'INSERT OR IGNORE INTO Edges (parentNodeId, childNodeId) VALUES (?, ?)',
-        parentNodeId, childNodeId,
-      )
-      this.#invalidate()
-    })
-    this.#onChanged()
+    this.#commit(childNodeId, { ...child, parents: [...child.parents, parentNodeId] }, { moved: true })
   }
 
+  /**
+   * Cut the edge from `parentNodeId` to `childNodeId`, writing only the child. A deleted parent is
+   * accepted, so an orphan can be cut loose from it for good: the check then reads the tree as it
+   * would stand with that parent back.
+   */
   removeEdge(parentNodeId: string, childNodeId: string): void {
-    this.#requireNodeExists(parentNodeId)
+    const view = this.#viewWithParent(parentNodeId)
     this.#requireNodeExists(childNodeId)
+    const child = nodeOf(this.#view, childNodeId)!
 
     // Idempotent: if edge doesn't exist, no-op (skip permission check)
-    if (!this.#cached.edges.has(makeEdgeKey(parentNodeId, childNodeId))) return
+    if (!child.parents.includes(parentNodeId)) return
 
-    this.requirePermission(parentNodeId, 'write')
+    this.#requireIn(view, parentNodeId, 'write')
 
-    this.#ctx.storage.transactionSync(() => {
-      this.#ctx.storage.sql.exec(
-        'DELETE FROM Edges WHERE parentNodeId = ? AND childNodeId = ?',
-        parentNodeId, childNodeId,
-      )
-      this.#invalidate()
-    })
-    this.#onChanged()
+    this.#commit(childNodeId, { ...child, parents: child.parents.filter((id) => id !== parentNodeId) }, { moved: true })
   }
 
+  /**
+   * The view a call reads an OLD parent through: the live tree when it holds `parentNodeId`, and
+   * otherwise the tree with that deleted node back. A node the tree never held is refused.
+   */
+  #viewWithParent(parentNodeId: string): OrgTreeView {
+    if (nodeOf(this.#view, parentNodeId)) return this.#view
+    const deleted = this.#deletedNode(parentNodeId)
+    if (!deleted) {
+      this.#requireNodeExists(parentNodeId)
+      throw new NodeNotFoundError(parentNodeId)
+    }
+    return this.#viewWith(parentNodeId, deleted)
+  }
+
+  /**
+   * Move `childNodeId` from `oldParentId` to `newParentId`, writing only the child. A deleted old
+   * parent is accepted, so a page moves an orphan with the call that moves any node: every check
+   * of who may then reads the tree as it would stand with that parent back.
+   */
   reparentNode(childNodeId: string, oldParentId: string, newParentId: string): void {
     this.#requireNodeExists(childNodeId)
-    this.#requireNodeExists(oldParentId)
+    const view = this.#viewWithParent(oldParentId)
     this.#requireNodeExists(newParentId)
+    const child = nodeOf(this.#view, childNodeId)!
 
     // Verify old edge exists
-    if (!this.#cached.edges.has(makeEdgeKey(oldParentId, childNodeId))) {
+    if (!child.parents.includes(oldParentId)) {
       throw new Error(`Edge from ${oldParentId} to ${childNodeId} does not exist`)
     }
 
-    this.requirePermission(oldParentId, 'write')
-    this.requirePermission(newParentId, 'write')
+    this.#requireIn(view, oldParentId, 'write')
+    this.#requireIn(view, newParentId, 'write')
     // Re-parenting adds a parent edge (newParent→child), so it carries addEdge's
     // access-widening property: everyone holding grants on/above newParent gains
     // cascaded access to the child's subtree. Like addEdge, it therefore demands
@@ -363,65 +340,76 @@ export class OrgTree {
     // write-tier collaborator graft the node under a subtree they control and
     // self-promote to admin. Removing the old edge is net-neutral for the actor
     // but doesn't undo the grant handed to newParent's other grantees.
-    this.requirePermission(childNodeId, 'admin')
+    this.#requireIn(view, childNodeId, 'admin')
 
     // Cycle detection: would newParent→child create a cycle?
     detectCycle(this.#view, newParentId, childNodeId)
 
     // Slug uniqueness under new parent
-    const child = this.#cached.nodes.get(childNodeId)!
-    checkSlugUniqueness(this.#view, newParentId, child.slug)
+    checkSlugUniqueness(this.#view, newParentId, child.slug, childNodeId)
 
-    this.#ctx.storage.transactionSync(() => {
-      this.#ctx.storage.sql.exec(
-        'DELETE FROM Edges WHERE parentNodeId = ? AND childNodeId = ?',
-        oldParentId, childNodeId,
-      )
-      this.#ctx.storage.sql.exec(
-        'INSERT INTO Edges (parentNodeId, childNodeId) VALUES (?, ?)',
-        newParentId, childNodeId,
-      )
-      this.#invalidate()
-    })
-    this.#onChanged()
+    const parents = child.parents.filter((id) => id !== oldParentId && id !== newParentId)
+    this.#commit(childNodeId, { ...child, parents: [...parents, newParentId] }, { moved: true })
   }
 
   /**
-   * Sets the node's `deleted` flag, which {@link undeleteNode} clears. Nothing else reads the flag:
-   * a deleted node still carries its grants and still answers a permission check.
+   * Delete the node: its tombstone is written, and it leaves the tree until {@link undeleteNode}.
+   * Its grants stop applying, a resource at it can be neither read nor written, and each child
+   * keeps naming it as a parent, so a child whose parents are all deleted is cut off from the
+   * root. Nothing beneath it is deleted. A node already deleted is left as it stands.
    */
   deleteNode(nodeId: string): void {
-    this.#requireNodeExists(nodeId)
     if (nodeId === ROOT_NODE_ID) throw new Error('Cannot delete root node')
-
-    // Idempotent: if already deleted, no-op (skip permission check)
-    const node = this.#cached.nodes.get(nodeId)!
-    if (node.deleted) return
+    const node = nodeOf(this.#view, nodeId)
+    if (!node) {
+      // Idempotent: if already deleted, no-op (skip permission check)
+      if (this.#deletedNode(nodeId)) return
+      this.#requireNodeExists(nodeId)
+      return
+    }
 
     this.requirePermission(nodeId, 'write')
 
-    this.#ctx.storage.transactionSync(() => {
-      this.#ctx.storage.sql.exec('UPDATE Nodes SET deleted = 1 WHERE nodeId = ?', nodeId)
-      this.#invalidate()
-    })
-    this.#onChanged()
+    this.#commit(nodeId, node, { moved: true, deleted: true })
   }
 
+  /**
+   * Bring a deleted node back, with the grants its tombstone holds, under the parents it named.
+   * It writes the node's one snapshot and nothing else: the resources at it were never touched and
+   * each child still names it. Whoever could delete it can bring it back, so it asks `write`
+   * through the tree as it would stand with the node back.
+   *
+   * It refuses, writing nothing, when that tree would hold a loop through the node, or a slug
+   * shared by two children of one of its parents or by two of its own children: a clash that came
+   * in while the node was deleted, where no check could see it. Rename or move what stands in the
+   * way, and undelete again. A node that is not deleted is left as it stands.
+   *
+   * @throws SlugTakenError for a shared slug, and `addEdge`'s cycle error for a loop.
+   */
   undeleteNode(nodeId: string): void {
-    this.#requireNodeExists(nodeId)
     if (nodeId === ROOT_NODE_ID) throw new Error('Cannot undelete root node')
-
     // Idempotent: if not deleted, no-op (skip permission check)
-    const node = this.#cached.nodes.get(nodeId)!
-    if (!node.deleted) return
+    if (nodeOf(this.#view, nodeId)) return
+    const node = this.#deletedNode(nodeId)
+    if (!node) {
+      this.#requireNodeExists(nodeId)
+      return
+    }
+    const view = this.#viewWith(nodeId, node)
 
-    this.requirePermission(nodeId, 'write')
+    this.#requireIn(view, nodeId, 'write')
+    for (const parentId of view.parentsByChild.get(nodeId) ?? []) {
+      detectCycle(view, parentId, nodeId)
+      checkSlugUniqueness(view, parentId, node.slug, nodeId)
+    }
+    const slugs = new Set<string>()
+    for (const childId of view.childrenByParent.get(nodeId) ?? []) {
+      const slug = nodeOf(view, childId)!.slug
+      if (slugs.has(slug)) throw new SlugTakenError(slug, nodeId)
+      slugs.add(slug)
+    }
 
-    this.#ctx.storage.transactionSync(() => {
-      this.#ctx.storage.sql.exec('UPDATE Nodes SET deleted = 0 WHERE nodeId = ?', nodeId)
-      this.#invalidate()
-    })
-    this.#onChanged()
+    this.#commit(nodeId, node, { moved: true })
   }
 
   renameNode(nodeId: string, newSlug: string): void {
@@ -429,6 +417,7 @@ export class OrgTree {
     if (nodeId === ROOT_NODE_ID) throw new Error('Cannot rename root node')
     this.requirePermission(nodeId, 'write')
     validateSlug(newSlug)
+    const node = nodeOf(this.#view, nodeId)!
 
     // Check uniqueness under every parent of this node
     const parents = this.#view.parentsByChild.get(nodeId) ?? new Set<string>()
@@ -436,11 +425,9 @@ export class OrgTree {
       checkSlugUniqueness(this.#view, parentId, newSlug, nodeId)
     }
 
-    this.#ctx.storage.transactionSync(() => {
-      this.#ctx.storage.sql.exec('UPDATE Nodes SET slug = ? WHERE nodeId = ?', newSlug, nodeId)
-      this.#invalidate()
-    })
-    this.#onChanged()
+    // A call that would leave the node as it stands writes nothing and tells no tab.
+    if (node.slug === newSlug) return
+    this.#commit(nodeId, { ...node, slug: newSlug })
   }
 
   relabelNode(nodeId: string, newLabel: string): void {
@@ -448,12 +435,10 @@ export class OrgTree {
     this.requirePermission(nodeId, 'write')
     if (!newLabel) throw new Error('Label must not be empty')
     if (newLabel.length > 500) throw new Error('Label must be 500 characters or fewer')
+    const node = nodeOf(this.#view, nodeId)!
 
-    this.#ctx.storage.transactionSync(() => {
-      this.#ctx.storage.sql.exec('UPDATE Nodes SET label = ? WHERE nodeId = ?', newLabel, nodeId)
-      this.#invalidate()
-    })
-    this.#onChanged()
+    if (node.label === newLabel) return
+    this.#commit(nodeId, { ...node, label: newLabel })
   }
 
   // ─── Permission Management ────────────────────────────────────────
@@ -461,34 +446,30 @@ export class OrgTree {
   setPermission(nodeId: string, targetSub: string, level: PermissionTier): void {
     this.#requireNodeExists(nodeId)
     this.#requireMayGrant(nodeId)
+    if (typeof targetSub !== 'string' || targetSub === '') {
+      throw new Error('A grant names who holds it, as a non-empty `sub`')
+    }
+    if (!isPermissionTier(level)) {
+      throw new Error(`A grant's tier is 'read', 'write' or 'admin', and ${JSON.stringify(level)} is none of them`)
+    }
+    const node = nodeOf(this.#view, nodeId)!
 
-    this.#ctx.storage.transactionSync(() => {
-      this.#ctx.storage.sql.exec(
-        'INSERT INTO Permissions (nodeId, sub, permission) VALUES (?, ?, ?) ON CONFLICT(nodeId, sub) DO UPDATE SET permission = excluded.permission',
-        nodeId, targetSub, level,
-      )
-      this.#invalidate()
-    })
-    this.#onChanged({ nodeId, sub: targetSub })
+    // The tier the person already holds here: nothing to write, and no tab to tell.
+    if (Object.hasOwn(node.grants, targetSub) && node.grants[targetSub] === level) return
+    this.#commit(nodeId, { ...node, grants: { ...node.grants, [targetSub]: level } }, { grant: targetSub })
   }
 
   revokePermission(nodeId: string, targetSub: string): void {
     this.#requireNodeExists(nodeId)
+    const node = nodeOf(this.#view, nodeId)!
 
     // Idempotent: if no grant exists, no-op (skip permission check)
-    const nodePerms = this.#cached.permissions.get(nodeId)
-    if (!nodePerms || !nodePerms.has(targetSub)) return
+    if (!Object.hasOwn(node.grants, targetSub)) return
 
     this.requirePermission(nodeId, 'admin')
 
-    this.#ctx.storage.transactionSync(() => {
-      this.#ctx.storage.sql.exec(
-        'DELETE FROM Permissions WHERE nodeId = ? AND sub = ?',
-        nodeId, targetSub,
-      )
-      this.#invalidate()
-    })
-    this.#onChanged({ nodeId, sub: targetSub })
+    const { [targetSub]: _revoked, ...grants } = node.grants
+    this.#commit(nodeId, { ...node, grants }, { grant: targetSub })
   }
 
   // ─── Permission Queries ───────────────────────────────────────────
@@ -548,7 +529,9 @@ export class OrgTree {
     const allowed = new Set<string>()
     const denied = new Set<string>()
     for (const nodeId of nodeIds) {
-      if (holdsDominion || resolvePermission(this.#view, sub, nodeId, tier)) {
+      // A node the tree does not hold is denied whatever the verdict: a deleted node is no node
+      // for a dominion holder either.
+      if (nodeOf(this.#view, nodeId) && (holdsDominion || resolvePermission(this.#view, sub, nodeId, tier))) {
         allowed.add(nodeId)
       } else {
         denied.add(nodeId)
@@ -566,15 +549,18 @@ export class OrgTree {
   // ─── State & Traversal Queries ────────────────────────────────────
 
   /**
-   * The whole tree, as a COPY. `#cached` is what every permission decision reads (`#view` is built
-   * over it), and this method is reachable from the wire past the `resources` door, where the walk
-   * runs any method the returned value carries — `Map.prototype.set` included. Returned by reference, a member
-   * could grant themselves admin at the root inside one chain, then pass `setPermission`'s own check
-   * to make it durable. Nothing reachable from a gate may hand back state the node decides with.
+   * The whole tree, as a COPY. The view is what every permission decision reads, and this method
+   * is reachable from the wire past the `resources` door, where the walk runs any method the
+   * returned value carries — `Map.prototype.set` included. Returned by reference, a member could
+   * grant themselves admin at the root inside one chain, then pass `setPermission`'s own check to
+   * make it durable. Nothing reachable from a gate may hand back state the node decides with.
+   *
+   * TEMP → target = the `_OrgNode` record. It answers today's `OrgTreeState`, derived from the
+   * nodes, until a tab holds the tree as a live query.
    */
   getState(): OrgTreeState {
     this.#requireAuth()
-    return structuredClone(this.#cached)
+    return orgTreeStateOf(this.#view.nodes)
   }
 
   getNodeAncestors(nodeId: string): Set<string> {
@@ -591,13 +577,14 @@ export class OrgTree {
 
   /**
    * `nodeId` and every node beneath it along every path, or null when the tree does not hold
-   * `nodeId`. A deleted node is included, since a query reads through one as a grant reaches
-   * through one. It asks for no caller, as {@link evaluatePermissions} does: every member sees the
-   * whole tree (ADR-008), so a subtree reveals nothing, and the plane asks it on paths that may run
-   * with no claims. A fresh array, so nothing the tree decides with leaves it.
+   * `nodeId`. A deleted node is not in the tree, so it is in no subtree, and what sits beneath it
+   * only through it is not either. It asks for no caller, as {@link evaluatePermissions} does:
+   * every member sees the whole tree (ADR-008), so a subtree reveals nothing, and the plane asks
+   * it on paths that may run with no claims. A fresh array, so nothing the tree decides with
+   * leaves it.
    */
   nodesAtOrBelow(nodeId: string): string[] | null {
-    if (!this.#cached.nodes.has(nodeId)) return null
+    if (!nodeOf(this.#view, nodeId)) return null
     return [nodeId, ...getNodeDescendantsPure(this.#view, nodeId)]
   }
 
@@ -607,7 +594,7 @@ export class OrgTree {
    * reason {@link nodesAtOrBelow} gives.
    */
   nodesAtOrAbove(nodeId: string): string[] | null {
-    if (!this.#cached.nodes.has(nodeId)) return null
+    if (!nodeOf(this.#view, nodeId)) return null
     return [nodeId, ...getNodeAncestorsPure(this.#view, nodeId)]
   }
 }

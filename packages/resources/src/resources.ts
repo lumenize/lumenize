@@ -37,10 +37,10 @@ import { getParserValidatorFacet } from '@lumenize/ts-runtime-parser-validator/r
 import type { ParserValidator } from '@lumenize/ts-runtime-parser-validator/runtime';
 import type { InviteSummary, InviteeError, AuthClaims } from '@lumenize/mesh/auth';
 import { toRecordedClaims } from '@lumenize/mesh/client';
-import type { PermissionTier } from './org-ops';
-import { isPermissionTier } from './org-ops';
+import type { OrgNodeValue, PermissionTier } from './org-ops';
+import { isPermissionTier, ROOT_NODE_ID } from './org-ops';
 import { OrgTree } from './org-tree';
-import type { GrantChange } from './org-tree';
+import type { TreeChange } from './org-tree';
 import { END_OF_TIME, metaOfRow, OLDEST_MOMENT_KEY, SNAPSHOT_COLUMNS, Snapshots, snapshotOfRow } from './snapshots';
 import { Subscriptions } from './subscriptions';
 import type { DroppedAddress, QuerySubscriberRow } from './subscriptions';
@@ -274,18 +274,17 @@ const rowKey = (version: string) => `ontology:${version}`;
 
 /**
  * Every table and storage key the plane's parts own, which a wipe drops before rebuilding them:
- * `OrgTree`'s three tables, `Snapshots`', and `Subscriptions` with each live query's last push
- * moment. The ontology keys go by their `ontology:` prefix. Anything a host keeps outside the
+ * `Snapshots`, which holds the org tree's nodes with every other resource, and `Subscriptions`
+ * with each live query's last push moment. The ontology keys go by their `ontology:` prefix. Anything a host keeps outside the
  * plane — the Star's `config` — survives, and so does mesh's identity, which is why the same call
  * can send straight after a wipe. One plane key survives too, `resources:latestMoment`, and must:
  * moments can run ahead of the clock, so only the stored key keeps a moment minted after a wipe
  * later than every moment a client saw before it. `resources:oldestMoment` goes, so a read that
- * began before the wipe is refused rather than finishing on what came after. Listed in drop order: a table goes before the one it references,
- * since dropping `Nodes` under a `Snapshots` row that points at it fails its foreign key. A list and
+ * began before the wipe is refused rather than finishing on what came after. A list and
  * not a derivation, so `plane-wipe.test.ts` reads every table from `sqlite_master` after a wipe and
  * matches the set exactly: a table a part adds reds it until someone decides whether it goes here.
  */
-const PLANE_TABLES = ['Subscriptions', 'QueryMoments', 'Snapshots', 'Permissions', 'Edges', 'Nodes'] as const;
+const PLANE_TABLES = ['Subscriptions', 'QueryMoments', 'Snapshots'] as const;
 const PLANE_KEYS = [OLDEST_MOMENT_KEY] as const;
 
 /** What one tab is sent for one commit or grant change, before its message is built. */
@@ -402,8 +401,8 @@ export class Resources {
    * @param lmz - The host's `lmz`, as a **thunk**. The plane sends every subscription update
    *   through it and derives its call context and host name from it.
    * @param source - Where this host's ontology comes from; the plane asks it only on a mismatch.
-   * @param onCommitted - The host's post-commit hook, fired once per successful transaction
-   *   AFTER the updates it causes, with the committed snapshots. It runs the other way from
+   * @param onCommitted - The host's post-commit hook, fired once per successful transaction, and
+   *   once per write of an org tree node, AFTER the updates it causes, with the committed snapshots. It runs the other way from
    *   everything else here — the plane telling the host — and fires on every commit path
    *   (client transactions and server-internal ensures alike); the host's own predicate decides
    *   what reacts. The Galaxy's codegen trigger hangs here.
@@ -454,12 +453,45 @@ export class Resources {
     // exists by then. A tree change sends the tree, and a grant changed sends each subscriber who no
     // longer reads its query's node the denial at once. A grant given re-runs nothing: a client
     // watching the tree subscribes again to what it was denied.
-    this.#orgTree = new OrgTree(this.#ctx, getCallContext, (grant) => {
+    // The tree's nodes are stored in `Snapshots`, so it is built first and reaches the tree
+    // through a thunk; the tree holds its storage as closures, since the wire holds the tree.
+    this.#snapshots = new Snapshots(this.#ctx, getCallContext, () => this.#orgTree, () => this.#installedVersion());
+    this.#orgTree = new OrgTree(getCallContext, (change) => {
       this.#broadcastTree();
-      if (grant) this.#recheckGrant(grant);
-    }, getHostName);
-    this.#snapshots = new Snapshots(this.#ctx, getCallContext, this.#orgTree);
+      if (change.grant !== undefined) this.#recheckGrant({ nodeId: change.nodeId, sub: change.grant });
+      // A node's write is a commit like any other, so the host hears of it: a Galaxy brings back
+      // one of its own nodes that someone deleted.
+      const written = this.#snapshots.latestSnapshot(change.nodeId);
+      if (written) this.#onCommitted?.(new Map([[change.nodeId, written]]));
+    }, getHostName, {
+      current: () => this.#snapshots.currentNodes() as Array<{ nodeId: string; value: OrgNodeValue }>,
+      latest: (resourceId) => this.#snapshots.latestRow(resourceId),
+      write: (nodeId, value, deleted) => this.#snapshots.writeNode(nodeId, value, deleted),
+    });
     this.#subscriptions = new Subscriptions(this.#ctx, getCallContext, this.#snapshots, getHostName);
+    this.#ensureRoot();
+  }
+
+  /**
+   * Write the root's first snapshot, which every tree has and nothing can delete, the first time
+   * the plane builds a host's tree and again at the rebuild after a wipe. Creating a tree is
+   * bookkeeping no one person asked for (ADR-025), so it is recorded as the host's own system
+   * principal: the rebuild after a wipe runs inside the resetter's request, and would otherwise
+   * record the resetter. Every other node is created through `createNode`, by a caller the tree
+   * admits. A later construction finds the root and writes nothing. No tab is told: nothing can
+   * subscribe before the plane is built.
+   */
+  #ensureRoot(): void {
+    if (this.#snapshots.latestRow(ROOT_NODE_ID)) return;
+    try {
+      this.#lmz().asSystemPrincipal(() => {
+        this.#snapshots.writeNode(ROOT_NODE_ID, { slug: 'root', label: 'Root', parents: [], grants: {} } satisfies OrgNodeValue, false);
+      });
+    } catch (error) {
+      // A host whose name spells no scope has no system principal, so it holds no tree: every tree
+      // call then finds no root. Nothing may escape, since a throw here fails every call to the host.
+      debug('nebula.Resources.tree').error('the root could not be written', { instanceName: this.#hostName(), error });
+    }
   }
 
   /**
@@ -517,7 +549,10 @@ export class Resources {
     return {
       transaction: (ontologyVersion, ops) => {
         const clientAddress = this.#caller();
-        return this.#gateClientOp(ontologyVersion) ?? this.#transaction(ontologyVersion, ops, clientAddress);
+        const stale = this.#gateClientOp(ontologyVersion);
+        if (stale) return stale;
+        this.#refusePlatformTypes(ops);
+        return this.#transaction(ontologyVersion, ops, clientAddress);
       },
       read: (ontologyVersion, resourceId) => {
         const stale = this.#gateClientOp(ontologyVersion);
@@ -611,6 +646,28 @@ export class Resources {
         });
       },
     };
+  }
+
+  /**
+   * Refuse a Client's transaction that names a resource of a platform type, one whose name starts
+   * with `_`. Only the plane writes those: the tree its `_OrgNode` nodes, and the invite its
+   * `_InviteStatus` rows, neither through this door. Without the refusal a member holding `write`
+   * at a node could `put` that node's resource with a grant of their own in it, since a `put`
+   * asks only `write` at the resource's node, and so turn `write` into `admin` past every check
+   * the tree makes. Only a `create` names its type, so a `put`, a `move` and a `delete` are judged
+   * by the stored type of the id they name: a `delete` of a node's id would otherwise write its
+   * tombstone past `deleteNode`'s checks, the root's included.
+   */
+  #refusePlatformTypes(ops: Record<string, OperationDescriptor>): void {
+    if (typeof ops !== 'object' || ops === null) return;
+    for (const [resourceId, op] of Object.entries(ops)) {
+      const typeName = op?.op === 'create' ? op.typeName : this.#snapshots.currentTypeName(resourceId);
+      if (typeof typeName === 'string' && typeName.startsWith('_')) {
+        throw new Error(
+          `${typeName} is a platform type, which only the platform writes, so no transaction may name '${resourceId}'. ` +
+          'Change the org tree through client.orgTree, and invite through client.resources.invite');
+      }
+    }
   }
 
   // ─── The ontology: one version rule for every host ──────────────────
@@ -2138,7 +2195,7 @@ export class Resources {
    * the only rows it can change, and tell each one it shut out. One it let in learns from the tree,
    * where its client sees that it reads the node and subscribes.
    */
-  #recheckGrant(grant: GrantChange): void {
+  #recheckGrant(grant: { nodeId: string; sub: string }): void {
     const under = this.#orgTree.nodesAtOrBelow(grant.nodeId);
     if (!under) return;
     const rows = this.#subscriptions.queryRowsOf(grant.sub, under);

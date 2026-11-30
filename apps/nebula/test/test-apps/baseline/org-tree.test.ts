@@ -742,7 +742,8 @@ describe('org-tree', () => {
   // ─── Soft Delete ──────────────────────────────────────────────────
 
   describe('soft delete', () => {
-    it('deleteNode sets flag, undeleteNode restores, getState shows deleted: true', async () => {
+    // MUTATION: keep a deleted node in the tree's view → the node is still in the state.
+    it('deleteNode takes the node out of the tree, and undeleteNode brings it back', async () => {
       const star = uniqueStar();
       const { client } = await adminClient(star);
 
@@ -760,7 +761,8 @@ describe('org-tree', () => {
       client.callStarOrgTreeGetState(star);
       await vi.waitFor(() => {
         const state = client.lastResult as OrgTreeState;
-        expect(state.nodes.get(tempId)!.deleted).toBe(true);
+        expect(state.nodes.has(ROOT_NODE_ID)).toBe(true);
+        expect(state.nodes.has(tempId)).toBe(false);
       });
 
       // Undelete
@@ -830,7 +832,10 @@ describe('org-tree', () => {
       client[Symbol.dispose]();
     });
 
-    it('mutations on deleted nodes succeed', async () => {
+    // A deleted node is no node of the tree until it is undeleted, so a call naming it is told
+    // what a call naming a node the tree never held is told.
+    // MUTATION: keep a deleted node in the tree's view → each call succeeds.
+    it('a create under a deleted node, and a rename and a relabel of one, answer that the node was not found', async () => {
       const star = uniqueStar();
       const { client } = await adminClient(star);
 
@@ -840,36 +845,26 @@ describe('org-tree', () => {
 
       client.callStarDeleteNode(star, parentId);
       await vi.waitFor(() => expect(client.callCompleted).toBe(true));
+      expect(client.lastError).toBeUndefined();
 
-      // Create child under deleted parent → succeeds
       client.callStarCreateNode(star, parentId, 'child-of-del', 'Child');
-      await vi.waitFor(() => {
-        expect(client.lastResult).toBeDefined();
-        expect(client.lastError).toBeUndefined();
-      });
-      const childId = client.lastResult as string;
+      await vi.waitFor(() => expect(client.lastError).toContain(`Node ${parentId} not found`));
 
-      // Rename deleted node → succeeds
       client.callStarRenameNode(star, parentId, 'renamed-del');
-      await vi.waitFor(() => {
-        expect(client.callCompleted).toBe(true);
-        expect(client.lastError).toBeUndefined();
-      });
+      await vi.waitFor(() => expect(client.lastError).toContain(`Node ${parentId} not found`));
 
-      // Relabel deleted node → succeeds
       client.callStarRelabelNode(star, parentId, 'Renamed Label');
-      await vi.waitFor(() => {
-        expect(client.callCompleted).toBe(true);
-        expect(client.lastError).toBeUndefined();
-      });
+      await vi.waitFor(() => expect(client.lastError).toContain(`Node ${parentId} not found`));
 
       client[Symbol.dispose]();
     });
 
-    it('permission climbing continues through deleted nodes', async () => {
+    // MUTATION: climb through a deleted node → the grant at A still reaches B.
+    it('a grant on a deleted node stops applying beneath it, and applies again once the node is back', async () => {
       const star = uniqueStar();
-      const { client, payload } = await adminClient(star);
-      const adminSub = payload.sub;
+      const { client } = await adminClient(star);
+      // Someone who holds nothing but the grant: an admin of the Star reads everything regardless.
+      const member = `member-${crypto.randomUUID()}`;
 
       // Build: root → A → B
       client.callStarCreateNode(star, ROOT_NODE_ID, 'node-a', 'A');
@@ -880,18 +875,17 @@ describe('org-tree', () => {
       await vi.waitFor(() => expect(client.lastResult).toBeDefined());
       const bId = client.lastResult as string;
 
-      // Grant write on A, then delete A
-      client.callStarSetPermission(star, aId, adminSub, 'write');
-      await vi.waitFor(() => expect(client.callCompleted).toBe(true));
+      const holdsWriteAtB = async (): Promise<boolean> =>
+        await client.lmz.callAsync('STAR', star, (client.ctn() as any).resources.orgTree.checkPermission(bId, 'write', member)) as boolean;
 
-      client.callStarDeleteNode(star, aId);
-      await vi.waitFor(() => expect(client.callCompleted).toBe(true));
+      await client.orgTree.setPermission(aId, member, 'write');
+      expect(await holdsWriteAtB()).toBe(true);
 
-      // Check permission on B — should still resolve write via deleted A
-      client.callStarCheckPermission(star, bId, 'write');
-      await vi.waitFor(() => {
-        expect(client.lastResult).toBe(true);
-      });
+      await client.orgTree.deleteNode(aId);
+      expect(await holdsWriteAtB()).toBe(false);
+
+      await client.orgTree.undeleteNode(aId);
+      expect(await holdsWriteAtB()).toBe(true);
 
       client[Symbol.dispose]();
     });

@@ -89,6 +89,8 @@ async function planeRows(binding: 'STAR' | 'GALAXY', instance: string): Promise<
       if (/^(__|_cf_|sqlite_)/.test(name)) continue;
       out[name] = (c.storage.sql.exec(`SELECT COUNT(*) AS n FROM ${name}`).toArray()[0] as { n: number }).n;
     }
+    // The org tree's nodes are rows of `Snapshots`; counted apart, so a test can say which rows are which.
+    out.nodes = (c.storage.sql.exec(`SELECT COUNT(*) AS n FROM Snapshots WHERE typeName = '_OrgNode' AND validTo = '9999-01-01T00:00:00.000Z'`).toArray()[0] as { n: number }).n;
     return out;
   });
 }
@@ -147,8 +149,15 @@ describe('a reset of the .dev Star', () => {
     expect(await queryIndexes(dev)).toEqual(declared);
     // A send straight after the wipe goes through: the tree subscriber hears the notice.
     await vi.waitFor(() => expect(heardNotice(listener)).toBe(true));
-    // Nothing the plane owned survives but the root the rebuilt tree seeds.
-    expect(await planeRows('STAR', dev)).toEqual({ Nodes: 1, Edges: 0, Permissions: 0, Snapshots: 0, Subscriptions: 0, QueryMoments: 0 });
+    // Nothing the plane owned survives but the root the rebuilt tree writes, its one snapshot.
+    expect(await planeRows('STAR', dev)).toEqual({ Snapshots: 1, Subscriptions: 0, QueryMoments: 0, nodes: 1 });
+    // The rebuild ran inside the resetter's request, and the root is still the host's own
+    // bookkeeping. Mutation: write the root under the call in context → it records the resetter.
+    const root = await (runInDurableObject as any)((env as any).STAR.getByName(dev), (_i: any, c: any) =>
+      c.storage.sql.exec('SELECT recordedClaims, ontologyVersion, value FROM Snapshots WHERE resourceId = ?', ROOT_NODE_ID).toArray()[0]);
+    expect(JSON.parse(root.recordedClaims)).toMatchObject({ sub: `system:${dev}`, aud: dev, access: { authScope: dev, scopeAdmin: true } });
+    expect(JSON.parse(root.recordedClaims).sub).not.toBe(a.claims.sub);
+    expect([root.ontologyVersion, JSON.parse(root.value)]).toEqual(['', { slug: 'root', label: 'Root', parents: [], grants: {} }]);
     a[Symbol.dispose](); listener[Symbol.dispose]();
   });
 
@@ -215,7 +224,7 @@ describe('the reset behind a Galaxy\'s `resources` door', () => {
     const { galaxy } = newDev();
     const owner = await admin(galaxy, galaxy, CHAT_MESSAGE_ONTOLOGY_VERSION, GALAXY_PAIR(galaxy));
     const before = await planeRows('GALAXY', galaxy);
-    expect(before.Nodes).toBe(4); // the root, `chat`, and `messages` and `rounds` under it
+    expect(before.nodes).toBe(4); // the root, `chat`, and `messages` and `rounds` under it
     await expect(owner.lmz.callAsync('GALAXY', galaxy, owner.ctn<Galaxy>().resources.resetDevData()))
       .rejects.toThrow(/only permitted on the \.dev sandbox Star/);
     expect(await planeRows('GALAXY', galaxy)).toEqual(before);
@@ -271,7 +280,7 @@ describe('a transaction or invite held at the validator across a wipe writes not
     await vi.waitFor(() => expect(marks('nebula.Resources.ontology', 'facet cold load').some((e) => e.data?.version === held)).toBe(true));
     await resetDev(a, dev);
     expect((await pending)?.name).toBe('OntologyStaleError');
-    expect((await planeRows('STAR', dev)).Snapshots).toBe(0);
+    expect((await planeRows('STAR', dev)).Snapshots).toBe(1); // the rebuilt tree's root, and nothing else
     a[Symbol.dispose](); holder[Symbol.dispose]();
   }, 60_000);
 
@@ -286,7 +295,7 @@ describe('a transaction or invite held at the validator across a wipe writes not
     await vi.waitFor(() => expect(marks('nebula.Resources.ontology', 'facet cold load').some((e) => e.data?.version === held)).toBe(true));
     await resetDev(a, dev);
     expect((await pending)?.name).toBe('OntologyStaleError');
-    expect((await planeRows('STAR', dev)).Snapshots).toBe(0);
+    expect((await planeRows('STAR', dev)).Snapshots).toBe(1); // the rebuilt tree's root, and nothing else
     a[Symbol.dispose](); holder[Symbol.dispose]();
   }, 60_000);
 });
@@ -308,14 +317,15 @@ describe('the latest moment survives a reset', () => {
       expect((await create(a, dev, 'v1')).out.ok).toBe(true);
       vi.setSystemTime(ahead - 5 * 60_000); // the clock goes back five minutes
       await resetDev(a, dev);
-      expect(await storage((c) => c.storage.kv.get('resources:latestMoment'))).toBe(new Date(ahead).toISOString());
+      // The rebuilt tree's root is the first write after the wipe, and takes the next moment.
+      expect(await storage((c) => c.storage.kv.get('resources:latestMoment'))).toBe(new Date(ahead + 1).toISOString());
 
       await install(a, dev, { version: 'v1', types: V1 });
       const { rid, out } = await create(a, dev, 'v1');
       expect(out.ok).toBe(true);
       const moment = await storage((c) => c.storage.sql.exec('SELECT validFrom FROM Snapshots WHERE resourceId = ?', rid)
         .toArray()[0].validFrom) as string;
-      expect(moment).toBe(new Date(ahead + 1).toISOString());
+      expect(moment).toBe(new Date(ahead + 2).toISOString());
     } finally {
       vi.useRealTimers();
       a[Symbol.dispose]();

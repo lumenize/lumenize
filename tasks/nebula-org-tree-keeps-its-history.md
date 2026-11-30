@@ -802,6 +802,50 @@ Mutations run:
 - Leave the bundle out of `chatVersionFiles` → the committed version is not the row's, and two bundles share a version.
 - Reverse the tree's entry order, then hash a blob without git's header → the literals from git red.
 
+### Phase 4 (2026-11-29)
+
+For the human:
+
+- **The Galaxy brings back a deleted node of its own at the delete, where the phase says "before a post".** A post is a Message created at `messages`, and a create at a deleted node is refused before it commits, so a restore that ran when a post committed would never run. The plane now tells its host of a node's write through the post-commit hook it already had, and the Galaxy undeletes `chat`, `messages` or `rounds` as soon as it hears one was deleted. The start still restores one left deleted. The criterion holds as written: a collaborator's `deleteNode(messages)` is followed by a post that lands, and `messages` gains one snapshot recorded as `system:<galaxy>`. The mutation that reds it is dropping the hook's restore, where the phase names `#buildTree`'s.
+- **The client door's refusal is a thrown Error, not a resolved `TransactionError`.** The criterion says "resolve a refusal". The door throws before any op is read, with a message naming `client.orgTree` and `client.resources.invite`, since the call is a misuse and no per-resource answer fits it.
+- **A delete writes 3 rows and an undelete 4.** The criterion says 4 for a create and 5 otherwise. A tombstone enters no index of current rows, and an undelete closes nothing, so those two differ, as the experiment's write table shows for a resource.
+- **A host whose name spells no scope gets no root, and logs it at `error`.** `lmz.asSystemPrincipal` refuses such a name, and two existing tests construct hosts named `_platform` and `a.b.c.d.e` to exercise the response-leg gate. A throw from the plane's build would fail every call to the host, so `#ensureRoot` catches it. No page reaches such a host.
+- **`setPermission` now refuses a tier that is none of the three, and an empty `sub`.** The `Permissions` table's `CHECK` did the first, and a grant keyed by `''` would be a key nobody holds.
+- **The re-check of live queries at a delete is Phase 5's,** so the criterion that an admin's open query at a deleted node is sent `deniedNodes` is asserted there. Here the verdict itself is asserted: `evaluatePermissions` denies the deleted node to a dominion holder.
+- **The two-admins case asserts the outcome, and its named mutation was not run.** Writing the tree through `Snapshots.transaction` is a rewrite, not an edit. The case sends both moves at once and requires one refusal and no loop.
+- **The resources test host's ontology now declares `_OrgNode` and `_InviteStatus`,** as a copy of the platform's declarations, since `packages/resources` cannot import `apps/nebula`.
+- **The foreign key from `Snapshots.nodeId` to `Nodes` is gone from the table's `CREATE`, and an object created before this build keeps it.** `Snapshots` changes in place until the wipe. On `test-nebula`, a long-lived object such as the sweep's shared app would refuse a node's insert, which Phase 9's deployed pass will show.
+
+- **This phase ran `drive.ts all --fast`, 66 of 66, and `persona-tabs`, `node-invite-roundtrip` and `cast-from-a-tab` by name.** `cast-from-a-tab` failed once on the flake Phase 1's notes describe, with the same message, and passed alone.
+
+Retro notes:
+
+- **Only twelve of 1,422 nebula tests and three of 322 resources tests failed once the storage moved,** each a fixture reading the old tables, an expectation of the table set, or a case asserting a deleted node stays in the tree. The tree's checks and answers carried over unchanged.
+- **A wiped host's first moment is now the root's.** The rebuild writes the root, which takes the first moment after the wipe, so `plane-wipe.test.ts`'s moment expectations moved by one.
+- **A fixture keyed by `lmz.instanceName` broke when `onStart` began asking the plane for its ontology,** since no name is stamped then. It now reads the name the object was addressed by, as the Galaxy's own bundle id does.
+- **Mutation found one survivor:** `undeleteNode`'s own permission check had no case, since every undelete in the tests was made by someone who held `write`. An outsider's refused undelete was added.
+
+Close-out notes:
+
+- `OrgTree`'s JSDoc for `nodesAtOrBelow` and `resolvePermission`'s, which said a deleted node is included and climbed through, are corrected.
+- The wire's `getState()` and the tree's channel still answer `OrgTreeState`, derived by `orgTreeStateOf`, and `buildOrgTreeView` still accepts it. Both are labelled `TEMP` and go in Phase 6.
+
+Mutations run, against `packages/resources/test/org-tree.test.ts` unless it says otherwise:
+
+- Skip the comparison in `setPermission`, then `renameNode`, then `relabelNode` → the no-op case and the row counts red, each time.
+- Leave `resources:oldestMoment` unset in the node's write → the catch-up on a host with only tree writes answers `readWhole`.
+- Omit `label` from the root → the validator case reds.
+- Close the latest row again at an undelete → the tombstone's `validTo` moves, and the row count for an undelete is 5.
+- Write a live snapshot where a delete writes a tombstone → seven cases red, the write at a deleted node among them.
+- Let `evaluatePermissions` admit a dominion holder anywhere → the admin's verdict at the deleted node is allowed.
+- Drop the parent's slug check from `undeleteNode`, then the children's, then the cycle check → the clash case reds each time.
+- Judge an op at the door by `op.typeName` alone → a `put`, `move` and `delete` of a node pass it.
+- Skip `createNode`'s read of its id by key → a node is written over a Board's id, and two other cases red.
+- Refuse a deleted old parent → the orphan cannot be moved.
+- Stamp every node `''` → the node written after the install carries no version.
+- Drop `undeleteNode`'s permission check → survived, so the outsider's refused undelete was added, and it reds.
+- In `apps/nebula`: write the root outside `asSystemPrincipal` → `plane-wipe.test.ts` reds. Drop the restore from the Galaxy's post-commit hook → the collaborator's delete leaves `messages` deleted. Drop the undelete from the start's create → a tombstone left in storage is not restored.
+
 ## Non-goals
 
 - **A person reading the tree's past,** who granted what and when, and undoing a change by writing an earlier snapshot back (§ *Beyond this task*).

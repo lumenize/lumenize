@@ -46,7 +46,7 @@ export {
 
 // The org tree
 export { OrgTree } from './org-tree';
-export type { PermissionTier, OrgTreeState, OrgTreeView, OrgTreeNodeData, EdgeKey, NodeGrant, CreateNodeResult } from './org-ops';
+export type { PermissionTier, OrgTreeState, OrgTreeView, OrgTreeNodeData, OrgNodeValue, OrgNodeEntry, OrgNodes, EdgeKey, NodeGrant, CreateNodeResult } from './org-ops';
 export type { NodeInviteOutcome } from './resources';
 export {
   ROOT_NODE_ID,
