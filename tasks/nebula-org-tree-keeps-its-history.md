@@ -1239,11 +1239,11 @@ Written 2026-12-01 at the close-out, from each phase's retro notes and what the 
 
 ### Process changes
 
-- **`/build-task` § *Hand off*:** an answer that changes source is committed with its package suites, and the sweep runs once after the last such answer.
-- **`workflow.md` § *Teeing up decisions for Larry*:** each alternative offered is checked to be possible before it is offered.
-- **`live-scenarios.md` § *Reading the Worker's logs*:** a check that a line is absent counts only lines carrying the scenario's own id, on a Worker other runs share.
-- **`coding-style.md`, the type-system bullet:** a platform shape is declared with the platform's types and read from the ontology's field map, never from a table an engine keeps.
-- **`/write-task`:** a Decisions row names Larry only for what he said, and a new file's relative links are resolved before it is handed over.
+Proposed five, and Larry kept two on 2026-12-01:
+
+- **Applied, `/build-task` § *Hand off*:** an answer that changes source is committed with its package suites, and its sweep is the closing one. The skill already said the closing sweep comes after the last answer; the added clause stops a per-phase sweep being read into each answer.
+- **Applied, `live-scenarios.md` § *Reading the Worker's logs*:** a check that a line is absent counts only lines carrying an id its own run minted.
+- **Declined:** checking each alternative is possible before offering it, since it is rare and caught at once; reading a platform shape from the ontology's field map, as fitted to one case; and a `/write-task` line on Decisions rows and links, since it is rare and review rounds catch it.
 
 ## Non-goals
 

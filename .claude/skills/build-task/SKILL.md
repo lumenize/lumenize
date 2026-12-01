@@ -143,7 +143,7 @@ return {
 ### 4. Hand off: report, retro, decisions
 1. **Report** which phases conformed and which failed verification, with their issues, and fix the blockers.
 2. **Post-process § *Build notes*:** merge duplicates, drop what a later phase settled, and order what remains by dependency, then risk.
-3. **Tee up every open decision** per `workflow.md` § *Teeing up decisions for Larry*, one per turn, and apply each answer as it lands.
+3. **Tee up every open decision** per `workflow.md` § *Teeing up decisions for Larry*, one per turn, and apply each answer as it lands. An answer that changes source is committed with its package suites, and its sweep is item 4's: 2d's per-phase sweep does not apply to it. Bit 2026-11-30: each of several answers took a sweep of its own, about an hour apiece.
 4. **Run the closing suites and the closing sweep after the last edit**, every fix the panel prompted and every answer from item 3 included. A result is true only of the tree that produced it. Report the number that run printed, and check the totals moved by the number of tests you added (`testing.md`, the paragraph on a suite baseline). Bit 2026-08-28: a criterion carried a count from before the panel's fixes added nine tests. Do not edit source or kill workerd under a running suite; its output then belongs to no tree.
 5. **End with a deployed pass of the build's own scenarios when its change can only show deployed** (`live.md` § *Two venues, one registry*): `apps/nebula/scripts/deploy-test.sh`, the scenarios the build wrote or touched, then the target's Workers Issues since the pass began.
 6. **Close out** (step 5) once those pass. The retro comes last, inside it.

@@ -68,6 +68,11 @@ required: a scenario MUST NOT branch on the capture being absent.
   settle waits 30 s there. Where the barrier comes from the same invocation as the absent line, as
   the Gateway's per-frame `route` line does for what the frame woke, no settle is needed:
   `forged-continuation`'s `frameDone` is the example.
+- **A check that a line is ABSENT MUST count only lines carrying an id its own run minted,**
+  such as the `operationId` of the call it made. The deployed Worker is shared, so another run's
+  line of the same kind can land in the window and fail a scenario whose own call was clean. Bit
+  2026-11-30: `scope-teardown` counted every `teardown failed` line, and failed on one that
+  another scenario's deletion wrote half an hour after the deploy.
 - **A limb reading a WebSocket upgrade's own lines, the node's start and its accept, MUST read
   them after the socket closes.** Deployed, an upgrade's invocation ends only then, and so do its
   lines. `scope-hosts-its-clients` limbs 2 and 4 are the example.
