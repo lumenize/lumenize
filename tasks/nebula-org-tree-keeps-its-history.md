@@ -1196,7 +1196,7 @@ Larry asked why meta's types were held in a table in the query engine when the p
   - `resubscribe-when-lost` limb 2, `rounds-as-they-land` and `cast-from-a-tab` each failed an assertion about the order of what happened, and are flakes. I did not find the cause of any of the three.
   - `scope-teardown` counted a `teardown failed` line that belonged to another scenario's deletion. It now counts only its own operation's. It then passed deployed. The repair has no mutation shown red, since it needs another run's deletion to fail inside its window.
 - **That `teardown failed` line is the standing one the backlog has held since 2026-10-15:** *Durable Object reset because its code was updated*, here 31 minutes after the deploy, on a Galaxy `first-app-built` had made after it.
-- **Workers Issues since the pass began hold no new issue.** Two recurred, both first seen in October: `scope-deleted`, every teardown's ordered abort, and the `teardown failed` above.
+- **Workers Issues since the pass began hold no new issue.** Two recurred, both first seen in October: `scope-deleted`, every teardown's ordered abort, and the `teardown failed` above. The redeploy scenarios then raised a further pair, each seen twice and first on 2026-11-20: `Durable Object reset` and `fire-back transport to __handleResponse failed`, at 00:24Z, when `deploy-cuts-a-turn` cut a turn by deploying. That is the cut the scenario makes, and it passed.
 - **`redeploy-strands-no-client` and `deploy-cuts-a-turn` passed,** run alone with `HARNESS_REDEPLOY=1`, and each redeploy printed that the Worker matched `HEAD`. In the first, one tab's socket stayed open and the other reconnected and was told to subscribe again.
 
 ## Non-goals
