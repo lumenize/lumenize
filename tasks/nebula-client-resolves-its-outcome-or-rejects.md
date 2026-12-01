@@ -1,10 +1,10 @@
 # Every Client method resolves only when it did what its name says, and rejects for anything else
 
-**Status:** Pass 1, 2026-12-01, aligned with [ADR-026](../docs/adr/026-a-client-method-resolves-its-outcome-or-rejects.md) as Larry reviewed it over two pen rounds. Phases are not written, and `/review-task` Stage 1 is next. It lands before `nebula-app-creates-its-nodes.md` and before the wipe, and nothing gates it.
+**Status:** Pass 1, aligned with [ADR-026](../docs/adr/026-a-client-method-resolves-its-outcome-or-rejects.md) as Larry reviewed it. `/review-task` Stage 1 ran on 2026-12-01 and opened the questions in § *Open questions*. Phases are written once those are answered. It lands before `nebula-app-creates-its-nodes.md` and before the wipe, and nothing gates it.
 
 ## Conventions
 
-`B` is a blocker in today's code, `DI` an item of design intent, `C` a checkable claim, `Q` an open question and `D` a decision. Each is numbered in the order it was raised and never reused, so D3 is the third decision made, wherever its row sits.
+`B` is a blocker in today's code, `DI` an item of design intent, `C` a checkable claim, `Q` an open question and `D` a decision. Each is numbered in the order it was raised and never reused, so D4 is the fourth decision made, wherever its row sits. A gap in a series is an item removed or answered.
 
 ## Objective
 
@@ -23,17 +23,22 @@ try {
 
 ## Context
 
-A hand-off item of `tasks/nebula-org-tree-keeps-its-history.md` found that `client.resources.querySnapshots` throws at the call for a bad selector and returns a Promise for a good one. Reading the other methods showed each family of methods answering the same question its own way, and Larry asked for one rule and an ADR to hold it. [ADR-026](../docs/adr/026-a-client-method-resolves-its-outcome-or-rejects.md) § *Context* tells that history, and its § *The rule* is the rule.
+A hand-off item of `tasks/nebula-org-tree-keeps-its-history.md` found that `client.resources.querySnapshots` throws at the call for a bad selector and returns a Promise for a good one. Reading the other methods showed each family of methods telling its caller that a call failed in its own way, and Larry asked for one rule and an ADR to hold it. [ADR-026](../docs/adr/026-a-client-method-resolves-its-outcome-or-rejects.md) § *Context* tells that history, and its § *The rule* is the rule.
 
-These stand in the way, all in `packages/resources/src` but the last:
+These stand in the way, in `packages/resources/src` unless the item names another place:
 
-- **B1: `transaction` never rejects.** `TransactionOutcome` (`frontend/conflict-outcome.ts`) has the kinds `rejected`, `timeout`, `infrastructure-error` and `ontology-stale` beside `committed`, so the line after `await transaction(ops)` runs whether or not the write landed. The engine also resolves `infrastructure-error` for an op with no local baseline to name, which is a bad argument.
+- **B1: `transaction` never rejects.** `TransactionOutcome` (`frontend/conflict-outcome.ts`) has the kinds `rejected`, `timeout`, `infrastructure-error` and `ontology-stale` beside `committed`, so the line after `await transaction(ops)` runs whether or not the write landed.
 - **B2: `query` and `querySnapshots` throw at the call.** `refuseListing` and `listingOf` (`query-hash.ts`) throw before `#queryOnce` builds its Promise.
-- **B3: the subscribe methods throw at the call.** `subscribeQuery` and `subscribeSnapshots` run the same two checks, and `#subscribeQuery` throws from `requireOntologyVersion` for a Client built with no ontology version.
+- **B3: the subscribe methods throw at the call.** `subscribeQuery` and `subscribeSnapshots` run the same two checks, and `#subscribeQuery` throws from `requireOntologyVersion` for a Client built with no ontology version. `subscribe` and `subscribeQuerySubscribers` throw from it too, and `subscribe` has taken its hold on the resource by then, so the throw leaves a hold nobody releases.
 - **B4: `query` and `querySnapshots` resolve for a caller who cannot read the node,** with no results and the node in `deniedNodes` (`QueryReadResult`), where `read` rejects for the same caller. A page that does not check `deniedNodes` renders an empty list.
-- **B6: the kind `rejected` holds a refusal and something that is not one.** Most of what it covers is a refusal: a permission the writer lacks, a failed validation, a conflict past its retries. It also covers `human-in-the-loop`, where nothing failed and a person is merging.
-- **B5: an Error says nothing about trying again.** `OntologyStaleError`, `PermissionDeniedError`, `NodeNotFoundError` and `SlugTakenError` (`errors.ts`) carry a name, and `callAsync`'s timeout rejects with a `DOMException` named `TimeoutError`. None carries `retryable`, which a `TransactionOutcome` does.
+- **B6: the kind `rejected` holds a refusal and something that is not one.** Most of what it covers is a refusal: a permission the writer lacks, a failed validation, a conflict past its retries, a write to a deleted resource. It also covers `human-in-the-loop`, where nothing failed and a person is merging.
+- **B5: an Error says nothing about trying again.** `OntologyStaleError`, `PermissionDeniedError`, `NodeNotFoundError`, `SlugTakenError` and `NoOntologyInstalledError` (`errors.ts`) carry a name, a check in `resources.ts` or `org-tree.ts` that throws a plain `Error` arrives named `Error`, and `callAsync`'s timeout rejects with a `DOMException` named `TimeoutError`. None carries `retryable`, which a `TransactionOutcome` does.
 - **B7: `callAsync` accepts `onErrorOnly`.** Its options are `call`'s (`ClientCallOptions`, `packages/mesh/src/mesh-client.ts`), so `callAsync(…, { onErrorOnly: true })` compiles and the send forwards the flag. The host then sends no answer on success, and the Promise settles only when its 30 s timeout rejects it: a call that worked, reported as a failure. Nothing in the repo calls it that way.
+- **B8: `transaction` throws at the call** for a put, a move or a delete that names no version and has no baseline in the local store. The engine has the same check and resolves `infrastructure-error` with `retryable: true`, which a caller of `transaction(ops)` never meets, since the Client throws first. `coding-your-ui.md` teaches the throw.
+- **B9: `committed` covers a conflict settled for the server's value.** `computeTopLevel` (`frontend/conflict-outcome.ts`) resolves `committed` when an op ended `use-server`, which is also what an op gets when no handler answers its conflict. The caller's value was not written, and the line after the `await` runs.
+- **B10: two tree and invite calls resolve with a value that says no.** `orgTree.createNode` resolves `'differs'` when its id is held by a node unlike the one asked for, and writes nothing. `resources.invite` resolves a `NodeInviteAck` whose `errors` lists each invitee something failed for.
+- **B11: the store catches a refused subscribe and logs it.** A page that reads `store.resources.Deal[id]` subscribes through `holdHandle` (`frontend/create-nebula-client.ts`), which catches the handle's `snapshot` and logs at `warn`. Once a subscribe refuses through its handle, a refusal the Client makes for a store read reaches only that log.
+- **B12: Client methods outside `packages/resources` break the rule too.** In `packages/mesh/src/mesh-client.ts`, `callAsync` throws at the call for an invalid continuation, a disconnect rejects pending calls with a plain `Error`, a full send queue rejects with a `DOMException` named `QuotaExceededError`, and `patchMyProfile` rejects with a plain `Error`. `StudioClient.postUserMessage` (`apps/nebula/src/studio-client.ts`) calls the host's `transaction` itself and throws a plain `Error` holding the refusal.
 
 The sections below say what each method resolves with once the rule holds, what is already right, and what is still to decide.
 
@@ -47,16 +52,18 @@ The sections below say what each method resolves with once the rule holds, what 
 ## Relationships
 
 - **`tasks/nebula-org-tree-keeps-its-history.md`** raised it, and its build note on `querySnapshots` is answered here.
-- **`tasks/nebula-app-creates-its-nodes.md`** writes app code and platform guidance against `client.resources`. This lands first, so that file's work is written against these shapes once.
+- **`tasks/nebula-app-creates-its-nodes.md`** writes app code and platform guidance against `client.resources`. This lands first, so that file's work is written against these shapes once. That file specifies its install hook's `transaction` as resolving the kind `ontology-stale`, in its design intent and in a phase's test criterion. This task's phases change those lines to a rejection with `OntologyStaleError` (Q15).
+- **`tasks/mesh-1-alpha.md` § *Item 12: What a call between nodes returns, and what it throws*** owns what a node returns, and waits on this. This task changes only what the Client makes of a node's answer.
 
 ## Current state
 
 **Built already:**
 
-- **`client.lmz.callAsync`** resolves with the node's value and rejects with its Error or a timeout. Adapted: it is the rule already, and its options lose `onErrorOnly` (B7).
-- **`orgTree.*`, `resources.invite` and `resetDevData`** reject for every refusal and check nothing in the page. Carried over unchanged.
+- **`client.lmz.callAsync`** resolves with the node's value and rejects with its Error or a timeout. Adapted: its options lose `onErrorOnly` (B7), and Q10 decides what becomes of B12.
+- **`orgTree.*`, `resources.invite` and `resetDevData`** reject when the host refuses the call, and check nothing in the page. Carried over unchanged, but for B10's two values (Q13).
 - **A subscription's handle carries a denial as live state:** `subscribeQuery`'s `ready` and `subscribe`'s `snapshot` resolve for a caller who cannot read the node, and `deniedNodes` names it. Carried over unchanged (D9).
 - **`read` rejects for a caller who cannot read the resource,** and resolves `null` for an id nothing holds. Carried over unchanged (D9).
+- **`createAndSubscribe`** returns a handle whose `snapshot` rejects with a plain `Error` when its create did not commit, which it learns by reading `outcome.kind`. Adapted: that check goes, and the transaction's own Error rejects `snapshot`.
 - **The conflict-outcome engine** rolls a write back and reports per-op resolutions through `onTransactionResourceResolution`. Adapted: its roll-back and its handler calls stay, and what it reports at the top for anything but a commit becomes a rejection.
 - **The typed Errors in `errors.ts`** and their `is…Error` guards, detected by name. Adapted: each gains `retryable`.
 - **A repeat of a write that landed is told it committed** (ADR-005), so its transaction resolves. Carried over unchanged: it is the rule's "a repeat never rejects for having been done before".
@@ -65,23 +72,23 @@ The sections below say what each method resolves with once the rule holds, what 
 
 ## Design intent
 
-- **DI1: `transaction` resolves only when it committed, and rejects otherwise** (D7). A timeout, a failure to reach the host, a stale version and an op the host refused each reject, after the engine has rolled the optimistic write back as it does today.
-- **DI2: the Error for a refused transaction is `TransactionRefusedError`, and it carries each op's fate** (D11). It holds the `resources` map today's `rejected` outcome holds, and `retryable`: true for a conflict past its retries, false for a permission or a validation. The per-type handler still hears each op first, as it does today.
+- **DI1: `transaction` resolves only when it committed, and rejects otherwise** (D7). A timeout, a failure to reach the host, a stale version and an op the host refused each reject, once the engine has done to the store and the handlers what it does today (C2).
+- **DI2: the Error for a refused transaction is `TransactionRefusedError`, and it carries each op's fate** (D11). It holds the `resources` map today's `rejected` outcome holds, and `retryable`: true for a conflict past its retries, false for a permission, a validation or a write to a deleted resource. The per-type handler still hears each op first, as it does today.
 - **DI9: a conflict a person is merging resolves, as `{ kind: 'human-in-the-loop' }`** (D10). Nothing failed and nothing committed, and the optimistic value stays painted. It is the one outcome of a transaction that is no commit.
-- **DI3: no method throws at the call.** `query` and `querySnapshots` reject for what the page catches. A subscribe method returns a handle whose `ready` or `snapshot` has already rejected. That handle holds no entry, sends nothing to the host, never fires `onChange`, and disposes as a no-op.
+- **DI3: no method throws at the call.** No public method of `ClientResources`, and no method of a handle it returns, has a path that throws before it returns. `query`, `querySnapshots` and `transaction` reject for what the page catches. A subscribe method returns a handle whose `ready` or `snapshot` has already rejected. That handle holds no entry and no hold on a resource, sends nothing to the host, never fires `onChange`, and disposes as a no-op.
 - **DI4: every rejection is a typed Error with a name and `retryable`.** An Error from the node keeps its name. The Client wraps what has none of ours: `callAsync`'s timeout and abort, and a refusal the page itself makes.
-- **DI5: `retryable` means the same call may succeed later with nothing changed by the caller.** A timeout is `true`. A bad argument, a missing permission and a stale version are `false`. An op with no local baseline to name is a bad argument, so `false`, where the engine reports it `retryable: true` today.
-- **DI7: a one-time read rejects for a caller who cannot read the node, and a subscription resolves** (D9). `query` and `querySnapshots` reject with `PermissionDeniedError` carrying the node's id, as `read` does today, and `QueryReadResult` loses `deniedNodes`. `subscribeQuery`, `subscribeSnapshots` and `subscribe` are unchanged: the handle holds the denial, and fills when a grant arrives. The host's one-time query answers the denial as a value today, and whether it throws instead or the Client turns it into the Error is a phase's choice, since `mesh-1-alpha.md` Item 12 owns what a node returns.
+- **DI5: `retryable` means the same call may succeed later with nothing changed by the caller.** A timeout is `true`, and safe to repeat even when the host did commit, since a repeat is told so (ADR-005). A bad argument, a missing permission and a stale version are `false`. An op with no local baseline to name is a bad argument, so `false`.
+- **DI7: a one-time read rejects for a caller who cannot read the node, and a subscription resolves** (D9). `query` and `querySnapshots` reject with `PermissionDeniedError` carrying the node's id, as `read` does today, and `QueryReadResult` loses `deniedNodes`. `subscribeQuery`, `subscribeSnapshots` and `subscribe` are unchanged: the handle holds the denial, and fills when a grant arrives. The host's one-time query keeps answering the denial as a value, and `#queryOnce` turns it into the Error: Galaxy and the plane's own paged reads call `doQuery` in-process, and `mesh-1-alpha.md` Item 12 owns what a node returns.
 - **DI8: the kind `rejected` is gone** (D7), from the type, the engine, the docs, the platform guidance and the tests. What it held splits between DI2's Error and DI9's kind. The per-op resolutions keep their names.
 - **DI10: `callAsync`'s type leaves `onErrorOnly` out,** so the call that could never resolve does not compile. It is the one change here outside `packages/resources`, and it belongs here because it is the same promise: an awaited call resolves when it worked. A line with `@ts-expect-error` in Mesh's tests holds it.
-- **DI6: one section of the API reference says how a method fails**, and each method's own section lists only its outcomes and the Errors particular to it. The platform guidance the model reads gets the same section.
+- **DI6: one section of the API reference says how a method fails**, and each method's own section lists only its outcomes and the Errors particular to it. The platform guidance the model reads gets the same section. The old shapes are taught in `api-reference.md`, `resources.md`, `coding-your-ui.md` and `access-control.md` under `website/docs/nebula/`, and in `apps/nebula/platform/skills/define-the-cast/SKILL.md`. `apps/nebula/src/platform-embed.ts` is generated from those by `scripts/gen-platform.mjs`, whose `--check` runs in `apps/nebula`'s `npm test`.
 
 **Checkable claims:**
 
-- **C1: every Promise a Client method returns or puts on a handle is settled from `#hostCallAsync`, the engine's `submitBatch`, a subscription's first read, or the result handler of a plain `lmz.call`,** as the subscription to a query's subscribers is. If a fifth source exists, DI4 misses it.
-- **C2: the engine rolls a write back, and calls each op's handler, before it reports anything but a commit at the top**, so rejecting in place of resolving changes no store state and no handler call.
-- **C3: no code in `apps/nebula/src` or Studio's UI reads a transaction's `outcome.kind`.** A grep found it read only in the engine, the Client, tests, docs, a few harness scenarios, and the apps the model wrote in `shared-lists-turn`'s kept artifacts, each of which checks it. If Studio reads one, it moves to a `catch`.
-- **C4: a rejected `ready` on a handle nobody awaits surfaces as an unhandled rejection in a browser**, as a host refusal's does today.
+- **C1: every Promise a Client method returns or puts on a handle either settles from the host's answer or is made by the Client itself.** The host's answer arrives through `#hostCallAsync`, the engine, a subscription's first read, or the result handler of a plain `lmz.call`. The Client makes the empty transaction's `Promise.resolve`, `createAndSubscribe`'s `snapshot`, and the rejection of an `async` method whose own `requireOntologyVersion` throws. DI4 owes each of those an Error with a name.
+- **C2: the engine finishes its store changes and its handler calls before it settles the top-level Promise**, so rejecting in place of resolving changes neither. What it does differs by kind. A refused validation, a refused permission and a conflict past its retries roll back and call the handler. A write to a deleted resource puts the tombstone in the store and calls the handler. A timeout and a failure to reach the host roll back and call no handler. A stale version rolls nothing back and calls no handler, since a reload follows.
+- **C3: no hand-written code in `apps/nebula/src` or Studio's UI reads a transaction's `outcome.kind`.** A grep finds it in the engine, the Client, tests, docs, the generated `platform-embed.ts`, the harness scenarios that write a resource, and the apps the model wrote in `shared-lists-turn`'s kept artifacts, each of which checks it. `StudioClient.postUserMessage` reads the host's answer itself (B12).
+- **C4: a rejected `ready` on a handle a page holds and nobody awaits surfaces as an unhandled rejection in a browser**, as a host refusal's does today. A handle the store holds does not (B11).
 
 ## Constraints
 
@@ -94,27 +101,35 @@ The sections below say what each method resolves with once the rule holds, what 
 
 ## Beyond this task
 
-- ⚠️ Design consideration: `@lumenize/mesh`'s own docs teach `callAsync` to people building without Nebula. Whether its timeout should reject with a typed Error of Mesh's own, carrying `retryable`, is theirs to gain later, and DI4's wrapper must not make that harder.
+- ⚠️ Design consideration: `@lumenize/mesh`'s own docs teach `callAsync` to people building without Nebula. Whether its timeout should reject with a typed Error of Mesh's own, carrying `retryable`, is theirs to gain later unless Q10 brings it in, and DI4's wrapper must not make that harder. `tasks/backlog.md` § *Lumenize Mesh* has the row on `.retryable` for an `lmz.call()` Error.
 - ⚠️ Design consideration: `doRead` logs a permission refusal at `error`, so each one becomes a Workers Issue. D9 keeps that throw, and makes a denied query throw or answer the same way, so the line wants `warn`: a refusal is expected (`coding-style.md` § *Logging*).
+- ⚠️ Design consideration: a throw in a commit's fan-out fails the writer's call although the write is stored (`tasks/backlog.md` § *Other Nebula backlog*). After DI1 that call rejects and the engine rolls the paint back. The rejection must be `retryable: true`, so the repeat is told it committed.
 
 ## Open questions
 
-None are open. Each one raised is a row of § *Decisions*.
+`/review-task` Stage 1 raised these on 2026-12-01, and each is Larry's to answer. They are listed in the order they depend on each other.
+
+- **Q8: where does a conflict settled for the server's value go?** (B9) It rejects as a refusal, or resolves with a kind of its own, or stays `committed` with the rule's test reworded to "the resource holds a committed value". The answer rewords the Objective's comment, DI1 and the second Goal, which say "committed" and leave no room for DI9's kind either.
+- **Q9: what does a transaction do when one op is being merged by a person and another is refused, and what does DI9's outcome carry?** Today both fold into `rejected` with every op's fate. The same answer says what `createAndSubscribe` does with DI9's kind, and what fate an op gets when only a sibling was refused, which `#mapTransactionResult` reports as `permission-denied` today.
+- **Q10: does this task bring B12's methods under the rule, or name them as left for later?** ADR-026 says every Client method.
+- **Q11: what are the Errors the Client makes called, and what is `retryable` on an Error that arrives without one?** A timeout, a call cut off by a disconnect or an abort, and an argument the page refuses each need a name, and each name is public surface.
+- **Q12: what does a write's Promise do while the Client is offline?** The queue holds the write and its timeout until the connection returns, so the Promise stays pending. ADR-026 lists "a connection that never came back" among what rejects.
+- **Q13: are `'differs'` and an invite's `errors` outcomes?** (B10)
+- **Q14: where does a refusal of a store read's subscribe show?** (B11)
+- **Q15: does the install hook's object in `nebula-app-creates-its-nodes.md` follow ADR-026?** It is typed from `client.resources` and runs in a facet, so it is neither a Client nor a `@mesh()`-decorated method.
 
 ## Decisions
 
-Started during the Pass 1 gate, with only what Larry has settled: D1 to D6 on 2026-11-30, and the rest the next day.
+Each row is Larry's, settled on 2026-11-30 or 2026-12-01.
 
 | ID | Decision | Rejected alternative, and why |
 |---|---|---|
-| D1 | A Client method resolves with its outcome and rejects with an Error for anything else. D7 and D9 then said what counts as an outcome. | Never reject, and resolve with a value that says what failed, as `transaction` does: the larger change, and a page that forgets `outcome.kind` fails silently. |
+| D1 | A Client method resolves with its outcome and rejects with an Error for anything else. D7 and D9 say what counts as an outcome. | Never reject, and resolve with a value that says what failed, as `transaction` does: the larger change, and a page that forgets `outcome.kind` fails silently. |
 | D2 | A subscribe method refuses a bad argument through its handle's `ready` or `snapshot`. | Keep throwing at the call: the rule then needs an exception, and a caller cannot know which checks run in the page. |
-| D3 | Superseded by D9 the next day, which leaves `read` as it is. It read: `read` resolves `{ snapshot, deniedNodes }` (was Q1). | Resolve `null` for a caller who cannot read: no type changes, but "not there" and "not yours" read the same, which ADR-008 says a caller may tell apart. |
-| D4 | A single write the caller may not make on the tree rejects, with `PermissionDeniedError` (was Q2). Since D7 a transaction does the same, so this is no longer a special case. | Resolve with a value that says it was refused: that is D1's rejected alternative for one family. |
+| D4 | A single write the caller may not make on the tree rejects, with `PermissionDeniedError` (was Q2). A transaction does the same (D7). | Resolve with a value that says it was refused: that is D1's rejected alternative for one family. |
 | D5 | The word is "outcome": what a method resolves with (was Q3). ADR-026 defines it, and `TransactionOutcome` keeps its name. | "Answer" in the ADR with the type unchanged: two words for one thing. "Answer" throughout with the type renamed: reads oddly for a write, and `outcome.kind` is already what the docs teach. |
-| D6 | Superseded by D7 the next day, which removes the kind. It read: the kind `rejected` becomes `refused` (was Q4). | Keep `rejected`: the docs would need the sentence "a `rejected` transaction does not reject", and explaining a name once is the signal to change it (`calibration.md` §5). |
-| D7 | Resolving means it committed (Larry, 2026-12-01): a write resolves only when it committed, and everything else rejects. For a read, D9 draws the line. A transaction the host refused rejects, with an Error carrying each op's fate. | A transaction resolves `committed` or `refused` with each op's fate, this file's first DI1: `await transaction(ops)` then runs its next line after a refused write, and the line between resolve and reject was drawn by whether a return type had room to say no. Larry's pen round asked which it was. |
+| D7 | Resolving means it committed (Larry, 2026-12-01; was Q4): a write resolves only when it committed, and everything else rejects. For a read, D9 draws the line. A transaction the host refused rejects, with an Error carrying each op's fate. | A transaction resolves `committed` or `refused` with each op's fate: `await transaction(ops)` then runs its next line after a refused write, and the line between resolve and reject was drawn by whether a return type had room to say no. |
 | D8 | A Client's methods may be built on `callAsync` or on a plain `lmz.call` with a result handler, and no rule picks one (Larry, 2026-12-01; was Q7). ADR-026 is about what a page's code sees. | Only `callAsync` on a Client: a clean rule, but a send whose answer nobody awaits, such as an unsubscribe, would hold a Promise and a timer for nothing, and `onErrorOnly` is the form made for it. |
-| D9 | A one-time read rejects for a caller who cannot read the node, and a subscription resolves with the denial as its handle's state (Larry, 2026-12-01). `query` asked for a list and has none to give; `subscribeQuery` asked to be kept informed and is. | Every read resolves with `deniedNodes`, "told, not refused", as `nebula-query-upgrade`'s design had it: a page that does not check renders "no Deals" for someone with no access, and ADR-008 asks only that the node be disclosed, which the Error does. Reject on a subscription's Promise too: one rule, but a rejected Promise on a handle that is still working. |
+| D9 | A one-time read rejects for a caller who cannot read the node, and a subscription resolves with the denial as its handle's state (Larry, 2026-12-01; was Q1). `query` asked for a list and has none to give; `subscribeQuery` asked to be kept informed and is. | Every read resolves with `deniedNodes`, "told, not refused", as `nebula-query-upgrade`'s design had it: a page that does not check renders "no Deals" for someone with no access, and ADR-008 asks only that the node be disclosed, which the Error does. Reject on a subscription's Promise too: one rule, but a rejected Promise on a handle that is still working. `read` resolves `null` for a caller who cannot read: "not there" and "not yours" then read the same. |
 | D10 | The kind for a conflict a person is merging is `human-in-the-loop` (Larry, 2026-12-01; was Q5), the name the per-op resolution and the docs already use. | `held`: a new word for a thing that has a name. |
 | D11 | The Error for a transaction the host refused is `TransactionRefusedError` (Larry, 2026-12-01; was Q6). | `TransactionNotCommittedError`: a timeout is also not committed, and is a different Error. |
