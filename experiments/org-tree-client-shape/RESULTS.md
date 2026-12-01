@@ -1,6 +1,6 @@
 # org-tree-client-shape: what a tab is sent for the org tree, and what it costs the tab to use it
 
-**Question.** `tasks/nebula-org-tree-keeps-its-history.md` makes each node, edge and grant a resource in `Snapshots`. Should a tab then keep receiving the whole tree as one object, as today, or hold the tree as live queries of those resources and build the tree it crawls itself? Larry asked on 2026-11-27, weighting reuse of the query machinery above the cost of rare tree changes.
+**Question.** `tasks/archive/nebula-org-tree-keeps-its-history.md` makes each node, edge and grant a resource in `Snapshots`. Should a tab then keep receiving the whole tree as one object, as today, or hold the tree as live queries of those resources and build the tree it crawls itself? Larry asked on 2026-11-27, weighting reuse of the query machinery above the cost of rare tree changes.
 
 **Answers.** Measured in Node 24 on 2026-11-27, with `@lumenize/structured-clone`'s `stringify` and `diff`, the encoding and the patch the wire uses. Byte figures are raw / `deflateRaw` of one message, the lower bound of what `permessage-deflate` saves.
 

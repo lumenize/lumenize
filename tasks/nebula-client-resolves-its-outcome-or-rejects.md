@@ -23,7 +23,7 @@ try {
 
 ## Context
 
-A hand-off item of `tasks/nebula-org-tree-keeps-its-history.md` found that `client.resources.querySnapshots` throws at the call for a bad selector and returns a Promise for a good one. Reading the other methods showed each family of methods telling its caller that a call failed in its own way, and Larry asked for one rule and an ADR to hold it. [ADR-026](../docs/adr/026-a-client-method-resolves-its-outcome-or-rejects.md) § *Context* tells that history, and its § *The rule* is the rule.
+A hand-off item of `tasks/archive/nebula-org-tree-keeps-its-history.md` found that `client.resources.querySnapshots` throws at the call for a bad selector and returns a Promise for a good one. Reading the other methods showed each family of methods telling its caller that a call failed in its own way, and Larry asked for one rule and an ADR to hold it. [ADR-026](../docs/adr/026-a-client-method-resolves-its-outcome-or-rejects.md) § *Context* tells that history, and its § *The rule* is the rule.
 
 These stand in the way, in `packages/resources/src` unless the item names another place:
 
@@ -51,7 +51,7 @@ The sections below say what each method resolves with once the rule holds, what 
 
 ## Relationships
 
-- **`tasks/nebula-org-tree-keeps-its-history.md`** raised it, and its build note on `querySnapshots` is answered here.
+- **`tasks/archive/nebula-org-tree-keeps-its-history.md`** raised it, and its build note on `querySnapshots` is answered here.
 - **`tasks/nebula-app-creates-its-nodes.md`** writes app code and platform guidance against `client.resources`. This lands first, so that file's work is written against these shapes once. That file specifies its install hook's `transaction` as resolving the kind `ontology-stale`, in its design intent and in a phase's test criterion. This task's phases change those lines to a rejection with `OntologyStaleError` (D23). That file also calls `createNode` throughout, and its D34 keeps `'differs'` and lists the ids that answered it. This task's phases rename the call there and reword D34 to what DI15 gives: the hook's object compares what it asked for with the node it got back, and logs a mismatch.
 - **`tasks/mesh-1-alpha.md` § *Item 12: What a call between nodes returns, and what it throws*** owns what a node returns, and waits on this. This task changes only what the Client makes of a node's answer.
 - **`tasks/nebula-pre-alpha.md`** lists this ahead of the app's nodes. Its row is edited when this archives.

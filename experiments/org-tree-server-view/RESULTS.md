@@ -1,6 +1,6 @@
 # org-tree-server-view: what the plane's in-memory view of the org tree buys, and what rebuilding it costs
 
-**Question.** `OrgTree` keeps the whole tree in memory, rebuilt from storage after every write and on every start, and every permission check and every query's subtree reads it. Once the tree lives in `Snapshots` (`tasks/nebula-org-tree-keeps-its-history.md`), is that view still worth keeping, or should those reads go to SQL? And what does rebuilding it cost from each storage shape? Larry asked on 2026-11-27.
+**Question.** `OrgTree` keeps the whole tree in memory, rebuilt from storage after every write and on every start, and every permission check and every query's subtree reads it. Once the tree lives in `Snapshots` (`tasks/archive/nebula-org-tree-keeps-its-history.md`), is that view still worth keeping, or should those reads go to SQL? And what does rebuilding it cost from each storage shape? Larry asked on 2026-11-27.
 
 **Answers.** Measured deployed on 2026-11-27, at 10,000 nodes (10,441 edges, 3,708 grants), in two objects (ORD, EWR), with 20,000 app resources and 10,000 tree changes of history beside the tree.
 

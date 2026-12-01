@@ -1,6 +1,6 @@
 # tombstone-listing: what it costs to list the resources of a type whose latest snapshot is a tombstone
 
-**Question.** `tasks/nebula-org-tree-keeps-its-history.md` adds a snapshots read that lists the deleted resources of a type: each resource whose latest snapshot is a tombstone, as that tombstone. No index names `deleted`, and `idx_Snapshots_written` holds every version of the type. Does the listing need a partial index over tombstones, and what does that index cost a write? The task file left this unmeasured as its claim C34.
+**Question.** `tasks/archive/nebula-org-tree-keeps-its-history.md` adds a snapshots read that lists the deleted resources of a type: each resource whose latest snapshot is a tombstone, as that tombstone. No index names `deleted`, and `idx_Snapshots_written` holds every version of the type. Does the listing need a partial index over tombstones, and what does that index cost a write? The task file left this unmeasured as its claim C34.
 
 **Answers.** Measured on a deployed Worker, 2026-11-29, in one object holding 10,000 `Deal` and 10,000 `Contact` resources, 10,000 changes of history on each type, and 100 Deals deleted.
 

@@ -3,7 +3,7 @@
 **Date**: 2026-11-30
 **Status**: Proposed
 **Deciders**: Larry
-**Evidence**: `client.lmz.callAsync` (`packages/mesh/src/mesh-client.ts`), the one awaitable a Client has; the methods built on it in `packages/resources/src/client-resources.ts`, each of which reported a failure its own way; `TransactionOutcome` (`packages/resources/src/frontend/conflict-outcome.ts`), whose kinds held a timeout beside a commit. Decided 2026-11-30 from a hand-off item of `tasks/nebula-org-tree-keeps-its-history.md`: `querySnapshots` threw at the call for a bad selector and returned a Promise for a good one.
+**Evidence**: `client.lmz.callAsync` (`packages/mesh/src/mesh-client.ts`), the one awaitable a Client has; the methods built on it in `packages/resources/src/client-resources.ts`, each of which reported a failure its own way; `TransactionOutcome` (`packages/resources/src/frontend/conflict-outcome.ts`), whose kinds held a timeout beside a commit. Decided 2026-11-30 from a hand-off item of `tasks/archive/nebula-org-tree-keeps-its-history.md`: `querySnapshots` threw at the call for a bad selector and returned a Promise for a good one.
 
 ## Context
 
