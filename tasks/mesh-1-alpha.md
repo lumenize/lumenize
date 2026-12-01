@@ -107,7 +107,7 @@ After `mesh-is-built-on-the-scope-tree.md`, Nebula runs on Mesh 1.0, but an adop
 - **A node's result handler already receives the same split,** the value or the Error. So the rule carried down would read: a `@mesh()` method returns a value only when it did what was asked, and throws otherwise.
 - **Today some return a value that says no.** The plane's `transaction` returns `permission-denied` for an op, and the Client turns that into its own answer. The Client's half is `tasks/nebula-client-resolves-its-outcome-or-rejects.md`, and this item waits until that is built and has been used.
 - **`raw-comm.md` § *Errors over raw Workers RPC* advises the opposite for raw RPC:** a typed result for an expected refusal. Its reason was that a throw lost detail on the way back, which is much less true since `enhanced_error_serialization`, so that advice is worth reading again with this item.
-- **`callAsync` accepts `onErrorOnly`, and should not.** Its options are `call`'s, so `callAsync(…, { onErrorOnly: true })` compiles. The host then sends no answer on success, and the Promise settles only when its 30 s timeout rejects it. The fix is to leave the option out of `callAsync`'s type.
+- **`callAsync` accepting `onErrorOnly` is not this item's.** `tasks/nebula-client-resolves-its-outcome-or-rejects.md` takes that option out of its type, since a `callAsync` sent with it can never resolve.
 
 ## Docs ideas
 
