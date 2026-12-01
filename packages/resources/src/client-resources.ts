@@ -46,7 +46,7 @@ import { writerNote, writerPathIn } from './query/writer-note';
 import { applyMergePatch, postprocess, preprocess, stringify } from '@lumenize/structured-clone';
 import type { JsonValue, MergePatch } from '@lumenize/structured-clone';
 import { buildOrgTreeView, ORG_NODE_TYPE, ORG_TREE_QUERY, resolvePermission } from './org-ops';
-import type { OrgNodes, OrgNodeValue, PermissionTier, NodeGrant, CreateNodeResult } from './org-ops';
+import type { OrgNodes, OrgNodeValue, PermissionTier, NodeGrant, EnsureNodeResult } from './org-ops';
 import type { NodeInvitee, NodeInviteAck, ResourcesRequests } from './resources';
 // Type-only: the Client this composes into, whose forwarders every result handler is rooted at.
 import type { NebulaClient } from './nebula-client';
@@ -1264,12 +1264,13 @@ export class ClientResources {
    * local Promise over one-way fire + re-resolvable fire-back, NOT a socket-bound
    * awaited RPC); a lost RESULT rejects on `callAsync`'s default timeout rather
    * than hanging, and a reload reads the tree again. Idempotent/retry-safe.
-   * `createNode` takes a **client-supplied** nodeId (a v4 UUID) and creates the node only where
-   * that id is absent, so a dropped or repeated call is safe: its answer says what it found.
+   * `ensureNode` takes a **client-supplied** nodeId (a v4 UUID) and creates the node only where
+   * that id is absent, so a dropped or repeated call is safe: it resolves with the node as it
+   * stands, and rejects only where no node can be there (ADR-026).
    */
   readonly orgTree = {
-    createNode: (nodeId: string, parentNodeId: string, slug: string, label: string, grants?: NodeGrant[]): Promise<CreateNodeResult> =>
-      this.#orgTreeMutate(this.#client.ctn<ResourcesHostNode>().resources.orgTree.createNode(nodeId, parentNodeId, slug, label, grants)),
+    ensureNode: (nodeId: string, parentNodeId: string, slug: string, label: string, grants?: NodeGrant[]): Promise<EnsureNodeResult> =>
+      this.#orgTreeMutate(this.#client.ctn<ResourcesHostNode>().resources.orgTree.ensureNode(nodeId, parentNodeId, slug, label, grants)),
     addEdge: (parentNodeId: string, childNodeId: string): Promise<void> =>
       this.#orgTreeMutate(this.#client.ctn<ResourcesHostNode>().resources.orgTree.addEdge(parentNodeId, childNodeId)),
     removeEdge: (parentNodeId: string, childNodeId: string): Promise<void> =>
@@ -2100,7 +2101,7 @@ export class ClientResources {
 
   /**
    * Fire an `orgTree.*` mutation via `callAsync` — the Mesh client primitive that returns a Promise
-   * settled by the re-resolvable RESULT: resolves with the mutation's value (`createNode`
+   * settled by the re-resolvable RESULT: resolves with the mutation's value (`ensureNode`
    * → `{ outcome }`; other mutators → undefined) or rejects with its Error (e.g. permission denied). Resilient
    * by construction (survives WS reconnect + tab freeze) and bounded by `callAsync`'s default timeout,
    * so a lost RESULT rejects rather than hanging. No per-call `requestId` / settler handler — the

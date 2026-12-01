@@ -113,9 +113,9 @@ export async function run(stack: DevStack): Promise<void> {
     const write = (ops: Record<string, unknown>) => whileInstalling(() =>
       sally!.client.lmz.callAsync('STAR', star, sally!.client.ctn<Star>().resources.transaction(version, ops as never)) as Promise<TransactionResult>);
     const acmeTeam = crypto.randomUUID();
-    await sally.client.orgTree.createNode(acmeTeam, ROOT_NODE_ID, 'acme-team', 'Acme team');
+    await sally.client.orgTree.ensureNode(acmeTeam, ROOT_NODE_ID, 'acme-team', 'Acme team');
     const globexTeam = crypto.randomUUID();
-    await sally.client.orgTree.createNode(globexTeam, ROOT_NODE_ID, 'globex-team', 'Globex team');
+    await sally.client.orgTree.ensureNode(globexTeam, ROOT_NODE_ID, 'globex-team', 'Globex team');
     const acme = crypto.randomUUID();
     const globex = crypto.randomUUID();
     const lead = crypto.randomUUID();

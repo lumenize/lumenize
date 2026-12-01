@@ -262,9 +262,9 @@ export class ParserValidator extends HeldParserValidator {
       const tree = new Resources(ctx, () => this.lmz, this.ontologySource()).requests.orgTree;
       const count = (name: string, run: () => unknown) => { written = 0; run(); out[name] = written; };
       const [a, b, c] = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()];
-      count('createNode', () => tree.createNode(a, ROOT_NODE_ID, 'counted-a', 'A'));
-      tree.createNode(b, ROOT_NODE_ID, 'counted-b', 'B');
-      tree.createNode(c, a, 'counted-c', 'C');
+      count('ensureNode', () => tree.ensureNode(a, ROOT_NODE_ID, 'counted-a', 'A'));
+      tree.ensureNode(b, ROOT_NODE_ID, 'counted-b', 'B');
+      tree.ensureNode(c, a, 'counted-c', 'C');
       count('setPermission', () => tree.setPermission(a, 'someone', 'read'));
       count('setPermission, the tier held', () => tree.setPermission(a, 'someone', 'read'));
       count('revokePermission', () => tree.revokePermission(a, 'someone'));
@@ -316,8 +316,9 @@ export class SelfBuildingHostDO extends ResourcesHostDO {
     };
     this.lmz.asSystemPrincipal(() => {
       const tree = plane.requests.orgTree;
-      keep('start_granted', () => tree.createNode(GRANTED_NODE_ID, ROOT_NODE_ID, 'granted', 'Granted', [{ sub: HOST_PRINCIPAL, tier: 'write' }]));
-      keep('start_bare', () => tree.createNode(BARE_NODE_ID, ROOT_NODE_ID, 'bare', 'Bare'));
+      const ensured = (r: { created: boolean; node: { value: { parents: string[] } } }) => ({ created: r.created, parents: r.node.value.parents });
+      keep('start_granted', () => ensured(tree.ensureNode(GRANTED_NODE_ID, ROOT_NODE_ID, 'granted', 'Granted', [{ sub: HOST_PRINCIPAL, tier: 'write' }])));
+      keep('start_bare', () => ensured(tree.ensureNode(BARE_NODE_ID, ROOT_NODE_ID, 'bare', 'Bare')));
       keep('start_query', () => plane.doQuery({ typeName: 'Board', nodeId: ROOT_NODE_ID, filter: {}, allowScan: true }).snapshots.length);
     });
   }

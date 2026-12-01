@@ -349,7 +349,7 @@ describe('Star.resources.invite — one invite names every grant it gives', () =
   /** A node under the root, created by `admin`. */
   async function node(admin: NebulaClient, slug: string, parent: string = ROOT_NODE_ID): Promise<string> {
     const id = crypto.randomUUID();
-    expect(await admin.orgTree.createNode(id, parent, slug, slug)).toEqual({ outcome: 'created' });
+    expect((await admin.orgTree.ensureNode(id, parent, slug, slug)).created).toBe(true);
     return id;
   }
   /** Every grant `sub` holds in the tree, as `nodeId → tier`. */

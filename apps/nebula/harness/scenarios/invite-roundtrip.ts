@@ -23,7 +23,7 @@
  *     (Mesh's auth-invite.test.ts drives the same mint); what only this tier can add is that the
  *     DELIVERED link carries them.*
  *  4. **The invited star admin acts on its tree through the bypass, holding no grant there** —
- *     the Star's tree holds no grant for the invitee, and their own `createNode` lands in it. *Reds if the scope-admin bypass in `requirePermission` stops
+ *     the Star's tree holds no grant for the invitee, and their own `ensureNode` lands in it. *Reds if the scope-admin bypass in `requirePermission` stops
  *     admitting an admin whose dominion is exactly this Star, while limbs 1–3 stay green.*
  *
  * `needsContainer = false` — auth + orgTree only, never a build, so the boot skips Docker.
@@ -125,8 +125,8 @@ export async function run(stack: DevStack): Promise<void> {
       'a star admin holds no grant in its tree — it acts through the bypass');
 
     const nodeId = crypto.randomUUID();
-    await invitee.orgTree.createNode(nodeId, ROOT_NODE_ID, 'first', 'First');
-    assert.equal((await treeOf(invitee, 'STAR', star))[nodeId]?.value.slug, 'first', 'the invited star admin\'s own createNode is not in its tree');
+    await invitee.orgTree.ensureNode(nodeId, ROOT_NODE_ID, 'first', 'First');
+    assert.equal((await treeOf(invitee, 'STAR', star))[nodeId]?.value.slug, 'first', 'the invited star admin\'s own ensureNode is not in its tree');
   } finally {
     waiter.cleanup(); // a leaked waiter's WebSocket keeps Node's event loop alive past the verdict
     try { invitee?.[Symbol.dispose](); } catch { /* already disposed */ }

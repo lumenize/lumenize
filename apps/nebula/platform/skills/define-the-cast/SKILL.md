@@ -34,15 +34,15 @@ The preview has a tab for the person you are working for, `me`, and a tab for ea
    - **A node the app's code names**, such as `lists`, has its id written once as a constant in `src/nodes.ts`, `export const LISTS_NODE_ID = '…'`, and every page imports it, so a page queries it as soon as it loads. The id is a v4 UUID; `return crypto.randomUUID()` in any tab makes one. A run cannot import the app's source, so copy the id into the run from that file.
    - **A node made for one person** is their data: give it a fresh id, and find it later by their grant on it.
 
-   `createNode` makes a node only where its id is absent, and answers `{ outcome: 'existing' }` otherwise. So running this again, after a wipe or a run that failed halfway, rebuilds the app's nodes under the ids the pages hold. One run can do all of it:
+   `ensureNode` makes a node only where its id is absent, and answers `{ outcome: 'existing' }` otherwise. So running this again, after a wipe or a run that failed halfway, rebuilds the app's nodes under the ids the pages hold. One run can do all of it:
 
    ```js
    // run_in_tab tab: "me"
    const ROOT = '00000000-0000-4000-8000-000000000000'; // every workspace's root node
    const LISTS = '3f6b2c1e-8a4d-4c7f-9e2a-5b1d0c8e7a64'; // LISTS_NODE_ID, copied from src/nodes.ts
-   await client.orgTree.createNode(LISTS, ROOT, 'lists', 'Lists');
+   await client.orgTree.ensureNode(LISTS, ROOT, 'lists', 'Lists');
    const pats = crypto.randomUUID(); // Pat's own lists, found later by Pat's grant
-   await client.orgTree.createNode(pats, LISTS, 'pat', "Pat's lists");
+   await client.orgTree.ensureNode(pats, LISTS, 'pat', "Pat's lists");
    // One invite, each persona naming only the node that is theirs.
    const invited = await client.resources.invite([
      { email: await client.personaAddress('ollie'), grants: [{ nodeId: LISTS, tier: 'admin' }] },

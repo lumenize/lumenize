@@ -12,7 +12,7 @@
  * is its choice, so everything else is REPORTED, as a findings table and the turn's whole record
  * in the run's artifacts:
  *
- *  (a) the page creates a node for a list (`createNode` in `src/`);
+ *  (a) the page creates a node for a list (`ensureNode` in `src/`);
  *  (b) the ontology keeps no second record of access (`members`, `sharedWith`) and no node id;
  *  (c) no `run_in_tab` call failed;
  *  (d) the turn wiped the test data no more than it was asked to, which is never;

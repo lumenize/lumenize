@@ -524,6 +524,19 @@ export class Snapshots {
   }
 
   /**
+   * One current node as the snapshot a reader of it receives, value and `meta`, parsed for this
+   * call, or `null` when no current node holds the id. What the tree's `getState()` answers for it.
+   */
+  currentNodeSnapshot(nodeId: string): Snapshot | null {
+    const row = this.#ctx.storage.sql.exec(
+      `SELECT ${SNAPSHOT_COLUMNS} FROM Snapshots INDEXED BY idx_Snapshots_orgNodes
+       WHERE typeName = '${ORG_NODE_TYPE}' AND validTo = '${END_OF_TIME}' AND resourceId = ?`,
+      nodeId,
+    ).toArray()[0];
+    return row ? snapshotOfRow(row) : null;
+  }
+
+  /**
    * The ids of the org tree nodes written after `moment`, or at or after it when `fromMoment` is
    * set: the nodes to put back to read the tree as it stood. One read of `idx_Snapshots_written`.
    */

@@ -487,3 +487,33 @@ Written as each phase lands; the panel reads the mutations recorded here and run
 **Suites:** `packages/resources` 17 files, 370 tests, all passing once five tests moved to the rejections. `apps/nebula` `npm test`: `no-ontology-still-boots.test.ts` still caught a throw at the call, rewritten to read the handle and rerun (5 passed), and every other file passed. `frontend` project 28 files, 301 passed; the chromium refused-handle case passed.
 
 **Sweep:** by name, the container-free scenarios that subscribe and read: `subscribe-refusal-arrives`, `resubscribe-when-lost`, `query-holds-its-result` and `query-catches-up`, 4 of 4 in 2.4 min, and `client-outcome` with its new limbs.
+
+### Phase 4: `ensureNode` makes sure a node is there, and resolves with it
+
+**For Larry:**
+
+- **`ensureNode`'s `node` is read through a new one-row read, `Snapshots.currentNodeSnapshot`**, reached by the tree as `NodeStore.snapshotOf`, beside `currentSnapshots`, which `getState()` uses.
+- **The baseline harness's `lastCreateOutcome` became `lastEnsured`**, holding what the call resolved with. Its helper names, `callStarCreateNode` and `callStarCreateNodeWithId`, kept theirs.
+- **Kept as history, as the phase allows:** `tasks/nebula-pre-alpha.md`'s 2026-11-23 log line, `tasks/backlog.md`'s 2026-11-23 `resubscribe-when-lost` entry, and the 2026-11-16 trace in `tasks/nebula-pre-alpha-fast-follow.md`. The backlog's repeat-safety row now says `ensureNode` and what a repeat resolves with, and the nightly backlog's row 20 says `ensureNode (was createNode)`.
+- Docs and platform guidance carry the new name only; their prose still describes `'existing'` and `'differs'` until Phase 6.
+
+**Retro notes:**
+
+- The Galaxy writes a node back as soon as someone deletes it, so a test of its start-up has to leave a tombstone in storage, as the existing never-restored case does. The case where the parent cannot come back needed its squatter written into storage too: the Galaxy's view still held `chat` until the restart, so the page's own create of the slug was refused.
+
+**Close-out notes:** none.
+
+**Mutations run:**
+
+- Writing the asked slug and label over a node that exists → *a second call with another slug and label finds the first*.
+- Answering an existing id above the permission checks → two baseline `org-tree.test.ts` cases (the B1 replay and the starting-grants case); this lane has no member.
+- Answering the view's own entry → *a node it answers can be changed by a chain*.
+- Resolving for a deleted node → *rejects at an id a deleted node holds*, and the delete-exceptions case.
+- Another type's id answered as a deleted node → the three cases that name `InvalidArgumentError`.
+- The Galaxy undeleting on any `NodeNotFoundError` → *a chat that cannot come back … leaves messages deleted*.
+- The Galaxy's undelete dropped → *the messages node alone*, *chat and messages both*, and the never-restored case.
+- Live, on `client-outcome`'s `ensureNode` limb: the asked label written over a node that exists → its rename check; an existing id answered above every check → its first member call; an existing id answered after the `write` check and before the grants check → its second member call.
+
+**Suites:** `packages/resources` 17 files, 374 tests: `host-builds-its-tree.test.ts` still expected the old verdicts, its test host now keeps `created` and the node's parents. `apps/nebula` `npm test`: the dev-studio surface freeze pins the tree's members sorted, so `ensureNode` moved after `deleteNode`; every other file passed. `node scripts/gen-platform.mjs --check` in sync. The criterion's grep prints nothing; it printed 195 lines at the commit before this task.
+
+**Sweep:** by name, `client-outcome` and the container-free scenarios that call `ensureNode`: `galaxy-builds-its-tree`, `scope-teardown`, `scope-hosts-its-clients`, `resubscribe-when-lost`, `passage-not-dominion` and `invite-roundtrip`, all passing. The Docker scenarios renamed (`tree-change-moves-lists`, `shared-lists-turn`, `query-by-filter`, `persona-tabs`, `grant-reveals-denied`, `dev-tab-frame`) wait for Phase 7's full sweep.

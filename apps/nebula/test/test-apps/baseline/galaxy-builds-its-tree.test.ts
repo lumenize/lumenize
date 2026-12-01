@@ -171,7 +171,7 @@ describe('a Galaxy builds its tree at every start', { timeout: 60_000 }, () => {
   it('logs a create a taken slug refuses, at each start, and still restores the grant and answers calls', async () => {
     const a = await app();
     await a.admin.orgTree.renameNode(ROUNDS_NODE_ID, 'old-rounds');
-    expect(await a.admin.orgTree.createNode(crypto.randomUUID(), CHAT_NODE_ID, 'rounds', 'Mine')).toEqual({ outcome: 'created' });
+    expect((await a.admin.orgTree.ensureNode(crypto.randomUUID(), CHAT_NODE_ID, 'rounds', 'Mine')).created).toBe(true);
     await forgetNode(a.scope, ROUNDS_NODE_ID);
     await a.admin.orgTree.revokePermission(CHAT_NODE_ID, NEBULA_SUB);
 
@@ -279,6 +279,68 @@ describe('one of the chat\'s own nodes is deleted', { timeout: 60_000 }, () => {
     // The chat's nodes were written after the seed's install; the root, when the plane was built.
     expect((await nodeRows(a.scope, CHAT_NODE_ID))[0]!.version).toBe(CHAT_MESSAGE_ONTOLOGY_VERSION);
     expect((await nodeRows(a.scope, ROOT_NODE_ID))[0]!.version).toBe('');
+    a.admin[Symbol.dispose]();
+  });
+});
+
+/** Leave `nodeId` deleted in storage with no restore after it, as a restore that threw would. */
+const tombstone = (scope: string, nodeId: string) => inStorage(scope, (sql) => {
+  const row = sql.exec('SELECT * FROM Snapshots WHERE resourceId = ? AND validTo = ?', nodeId, '9999-01-01T00:00:00.000Z').toArray()[0]!;
+  const moment = new Date(Date.parse(row.validFrom as string) + 1).toISOString();
+  sql.exec('UPDATE Snapshots SET validTo = ? WHERE resourceId = ? AND validTo = ?', moment, nodeId, '9999-01-01T00:00:00.000Z');
+  sql.exec(
+    `INSERT INTO Snapshots (resourceId, nodeId, typeName, ontologyVersion, validFrom, validTo, recordedClaims, deleted, value) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)`,
+    nodeId, nodeId, '_OrgNode', row.ontologyVersion, moment, moment, row.recordedClaims, row.value);
+});
+const parentsOf = (scope: string): Promise<Record<string, string[]>> => inStorage(scope, (sql) =>
+  Object.fromEntries(storedNodes(sql).map(([nodeId, value]) => [nodeId, value.parents])));
+
+// `ensureNode` rejects with `NodeNotFoundError` naming a deleted node, and the start undeletes the
+// node it named only when it is the one being ensured.
+describe('a Galaxy whose own nodes were deleted has them back at its next start', { timeout: 60_000 }, () => {
+  // MUTATION: drop the undelete from the start's catch → `messages` stays deleted.
+  it('the messages node alone', async () => {
+    const a = await app();
+    await tombstone(a.scope, MESSAGES_NODE_ID);
+    expect((await slugs(a.scope))[MESSAGES_NODE_ID]).toBeUndefined();
+    await reset(a.scope);
+    expect(await a.probe((g) => g.resources.read(V, crypto.randomUUID()))).toBeNull();
+    expect((await slugs(a.scope))[MESSAGES_NODE_ID]).toBe('messages');
+    a.admin[Symbol.dispose]();
+  });
+
+  it('chat and messages both, messages under chat', async () => {
+    const a = await app();
+    await tombstone(a.scope, CHAT_NODE_ID);
+    await tombstone(a.scope, MESSAGES_NODE_ID);
+    await reset(a.scope);
+    expect(await a.probe((g) => g.resources.read(V, crypto.randomUUID()))).toBeNull();
+    const back = await slugs(a.scope);
+    expect([back[CHAT_NODE_ID], back[MESSAGES_NODE_ID]]).toEqual(['chat', 'messages']);
+    expect((await parentsOf(a.scope))[MESSAGES_NODE_ID]).toEqual([CHAT_NODE_ID]);
+    a.admin[Symbol.dispose]();
+  });
+
+  // MUTATION: undelete on any `NodeNotFoundError`, the parent's included → `messages` comes back
+  // under a `chat` that could not.
+  it('a chat that cannot come back, its slug taken, leaves messages deleted rather than undeleting it beneath', async () => {
+    const a = await app();
+    await tombstone(a.scope, CHAT_NODE_ID);
+    await tombstone(a.scope, MESSAGES_NODE_ID);
+    // Another node under the root takes the slug, written into storage as the tombstones are, so
+    // the start meets it when it reads the tree again.
+    await inStorage(a.scope, (sql) => {
+      const row = sql.exec('SELECT * FROM Snapshots WHERE resourceId = ? ORDER BY validFrom DESC LIMIT 1', CHAT_NODE_ID).toArray()[0]!;
+      const squatter = crypto.randomUUID();
+      sql.exec(
+        `INSERT INTO Snapshots (resourceId, nodeId, typeName, ontologyVersion, validFrom, validTo, recordedClaims, deleted, value) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?)`,
+        squatter, squatter, '_OrgNode', row.ontologyVersion, row.validFrom, '9999-01-01T00:00:00.000Z', row.recordedClaims,
+        JSON.stringify({ slug: 'chat', label: 'Squatter', parents: [ROOT_NODE_ID], grants: {} }));
+    });
+    await reset(a.scope);
+    expect(await a.probe((g) => g.resources.read(V, crypto.randomUUID()))).toBeNull();
+    const now = await slugs(a.scope);
+    expect([now[CHAT_NODE_ID], now[MESSAGES_NODE_ID]]).toEqual([undefined, undefined]);
     a.admin[Symbol.dispose]();
   });
 });

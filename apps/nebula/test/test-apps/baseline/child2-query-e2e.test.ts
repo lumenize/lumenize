@@ -118,9 +118,9 @@ describe('child2 query subscription e2e (Galaxy, public client.resources.subscri
 
     // Two SIBLING nodes under ROOT (no inheritance between them), a Message of S on each.
     const nodeA = crypto.randomUUID();
-    await admin.orgTree.createNode(nodeA, ROOT_NODE_ID, 'a', 'A');
+    await admin.orgTree.ensureNode(nodeA, ROOT_NODE_ID, 'a', 'A');
     const nodeB = crypto.randomUUID();
-    await admin.orgTree.createNode(nodeB, ROOT_NODE_ID, 'b', 'B');
+    await admin.orgTree.ensureNode(nodeB, ROOT_NODE_ID, 'b', 'B');
     const tA = crypto.randomUUID(), tB = crypto.randomUUID();
     await admin.resources.transaction({
       [tA]: { op: 'create', typeName: 'Message', nodeId: nodeA, value: { chat: S, content: 'a' } },

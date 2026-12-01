@@ -236,7 +236,7 @@ describe('a delete writes a tombstone that covers no time', { timeout: 120000 },
       const rows = await rowsOf(universe, id);
       const tombstone = rows.at(-1)!.validFrom;
       const target = crypto.randomUUID();
-      await client.orgTree.createNode(target, ROOT_NODE_ID, 'second', 'Second');
+      await client.orgTree.ensureNode(target, ROOT_NODE_ID, 'second', 'Second');
 
       const refused = (result: TransactionResult) => {
         expect(result.ok).toBe(false);

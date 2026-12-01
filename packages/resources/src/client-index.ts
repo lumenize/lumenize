@@ -53,7 +53,7 @@ export type {
   OrgNodeEntry,
   OrgNodes,
   NodeGrant,
-  CreateNodeResult,
+  EnsureNodeResult,
 } from './org-ops';
 
 // A query, and what a one-time read of one answers (`client.resources.query`).

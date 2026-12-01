@@ -57,7 +57,7 @@ async function hostWithMember() {
   const universe = uniqueScope();
   const admin = await pageClient(await loginAt(universe));
   const team = uuid();
-  await admin.orgTree.createNode(team, ROOT_NODE_ID, 'team', 'Team');
+  await admin.orgTree.ensureNode(team, ROOT_NODE_ID, 'team', 'Team');
   const member = await pageClient(await loginAt(universe));
   return { universe, admin, member, team };
 }
@@ -85,7 +85,7 @@ describe('a member with no grant anywhere reads the tree', { timeout: 120000 }, 
 
     // The catch-up brings a node with no path to the root, which no subtree holds.
     const orphan = uuid();
-    await admin.orgTree.createNode(orphan, team, 'orphan', 'Orphan');
+    await admin.orgTree.ensureNode(orphan, team, 'orphan', 'Orphan');
     await admin.orgTree.removeEdge(team, orphan);
     const caught = await member.lmz.callAsync('STAR', universe,
       (member.ctn() as any).resources.catchUp(ONTOLOGY_VERSION, [{ query: TREE, moment: node.meta.validFrom }])) as CatchUpPage;
@@ -108,7 +108,7 @@ describe('a member with no grant anywhere reads the tree', { timeout: 120000 }, 
   it('holds the tree\'s query across two pushes, receiving an orphan\'s relabel and a delete\'s null', async () => {
     const { admin, member, team } = await hostWithMember();
     const orphan = uuid();
-    await admin.orgTree.createNode(orphan, team, 'orphan', 'Orphan');
+    await admin.orgTree.ensureNode(orphan, team, 'orphan', 'Orphan');
     await admin.orgTree.removeEdge(team, orphan);
     using tree = member.resources.subscribeQuery(TREE);
     await tree.ready;

@@ -151,8 +151,8 @@ export async function run(stack: DevStack): Promise<void> {
 
     const userAlice = crypto.randomUUID();
     const userBob = crypto.randomUUID();
-    await owner.client.orgTree.createNode(userAlice, ROOT_NODE_ID, 'user-alice', 'Alice');
-    await owner.client.orgTree.createNode(userBob, ROOT_NODE_ID, 'user-bob', 'Bob');
+    await owner.client.orgTree.ensureNode(userAlice, ROOT_NODE_ID, 'user-alice', 'Alice');
+    await owner.client.orgTree.ensureNode(userBob, ROOT_NODE_ID, 'user-bob', 'Bob');
 
     /** Invite a member as `admin` of one node, accept from the email that arrives, and log in. */
     const join = async (nodeId: string) => {
@@ -208,7 +208,7 @@ export async function run(stack: DevStack): Promise<void> {
 
     // Alice's shopping list, with two todos, and the nodes the later limbs move.
     const shopping = crypto.randomUUID();
-    await alice.client.orgTree.createNode(shopping, userAlice, 'list-shopping', 'Shopping');
+    await alice.client.orgTree.ensureNode(shopping, userAlice, 'list-shopping', 'Shopping');
     const [milk, eggs] = [crypto.randomUUID(), crypto.randomUUID()];
     await commit(alice, {
       [milk]: { op: 'create', typeName: 'Todo', nodeId: shopping, value: { title: 'Milk' } },
@@ -217,11 +217,11 @@ export async function run(stack: DevStack): Promise<void> {
     // `shared` is a node of Alice's that Bob reads by a grant. Chores sits under it and under
     // `user-alice`, so Bob reads chores only through the edge from `shared`. Errands sits under it.
     const [shared, chores, errands] = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()];
-    await alice.client.orgTree.createNode(shared, userAlice, 'shared', 'Shared with Bob');
+    await alice.client.orgTree.ensureNode(shared, userAlice, 'shared', 'Shared with Bob');
     await alice.client.orgTree.setPermission(shared, bobSub, 'read');
-    await alice.client.orgTree.createNode(chores, shared, 'list-chores', 'Chores');
+    await alice.client.orgTree.ensureNode(chores, shared, 'list-chores', 'Chores');
     await alice.client.orgTree.addEdge(userAlice, chores);
-    await alice.client.orgTree.createNode(errands, shared, 'list-errands', 'Errands');
+    await alice.client.orgTree.ensureNode(errands, shared, 'list-errands', 'Errands');
     const [dishes, post] = [crypto.randomUUID(), crypto.randomUUID()];
     await commit(alice, {
       [dishes]: { op: 'create', typeName: 'Todo', nodeId: chores, value: { title: 'Dishes' } },
@@ -356,7 +356,7 @@ export async function run(stack: DevStack): Promise<void> {
 
     // ── LIMB 9: a delete enters the deleted listing a page has open, and an undelete leaves it ──
     const work = crypto.randomUUID();
-    await alice.client.orgTree.createNode(work, userAlice, 'list-work', 'Work');
+    await alice.client.orgTree.ensureNode(work, userAlice, 'list-work', 'Work');
     // Bob's grant sits on the node itself, so it stays on the node's tombstone.
     await alice.client.orgTree.setPermission(work, bobSub, 'admin');
     const deletedNodes = { typeName: '_OrgNode', nodeId: ROOT_NODE_ID, deleted: true } as const;
@@ -394,7 +394,7 @@ export async function run(stack: DevStack): Promise<void> {
 
     // ── LIMB 7: an orphan stays in every page's tree ────────────────────────────────────────────
     const stray = crypto.randomUUID();
-    await alice.client.orgTree.createNode(stray, userAlice, 'stray', 'Stray');
+    await alice.client.orgTree.ensureNode(stray, userAlice, 'stray', 'Stray');
     await limb('limb 7 — a node whose last edge was removed stayed in Alice\'s tree and in Bob\'s', async () => {
       assert.ok(await until(15_000, () => treeIn(alice)[stray]?.value !== undefined && treeIn(bob)[stray]?.value !== undefined), 'the new node never reached both pages');
       await alice.client.orgTree.removeEdge(userAlice, stray);
@@ -407,7 +407,7 @@ export async function run(stack: DevStack): Promise<void> {
     // ── LIMB 8: a relabel in a tree of 500 nodes names one node ────────────────────────────────
     const many = Array.from({ length: 500 }, () => crypto.randomUUID());
     for (let i = 0; i < many.length; i += 25) {
-      await Promise.all(many.slice(i, i + 25).map((id, j) => owner!.client.orgTree.createNode(id, ROOT_NODE_ID, `n-${i + j}`, `Node ${i + j}`)));
+      await Promise.all(many.slice(i, i + 25).map((id, j) => owner!.client.orgTree.ensureNode(id, ROOT_NODE_ID, `n-${i + j}`, `Node ${i + j}`)));
     }
     await limb('limb 8 — a relabel in a tree of 500 nodes reached Bob\'s page as a frame naming one node, the other entries untouched', async () => {
       assert.ok(await until(60_000, () => many.every((id) => treeIn(bob)[id]?.value !== undefined)), 'Bob\'s page never held the 500 nodes');

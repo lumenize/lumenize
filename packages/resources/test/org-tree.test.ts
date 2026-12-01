@@ -81,8 +81,8 @@ async function cast() {
   const alice = await pageClient(await loginAt(universe));
   const bob = await pageClient(await loginAt(universe));
   const [userAlice, userBob] = [uuid(), uuid()];
-  await admin.orgTree.createNode(userAlice, ROOT_NODE_ID, 'user-alice', 'Alice', [{ sub: alice.claims.sub, tier: 'admin' }]);
-  await admin.orgTree.createNode(userBob, ROOT_NODE_ID, 'user-bob', 'Bob', [{ sub: bob.claims.sub, tier: 'admin' }]);
+  await admin.orgTree.ensureNode(userAlice, ROOT_NODE_ID, 'user-alice', 'Alice', [{ sub: alice.claims.sub, tier: 'admin' }]);
+  await admin.orgTree.ensureNode(userBob, ROOT_NODE_ID, 'user-bob', 'Bob', [{ sub: bob.claims.sub, tier: 'admin' }]);
   const dispose = () => { for (const c of [admin, alice, bob]) c[Symbol.dispose](); };
   return { universe, admin, alice, bob, userAlice, userBob, dispose };
 }
@@ -95,7 +95,7 @@ describe('each node is one _OrgNode resource the host writes and reads', { timeo
   it('a create, a grant, an edge and a revoke leave a snapshot each, recording who made it', async () => {
     const c = await cast();
     const list = uuid();
-    expect(await c.alice.orgTree.createNode(list, c.userAlice, 'shopping', 'Shopping')).toEqual({ outcome: 'created' });
+    expect((await c.alice.orgTree.ensureNode(list, c.userAlice, 'shopping', 'Shopping')).created).toBe(true);
     await c.alice.orgTree.setPermission(list, c.bob.claims.sub, 'admin');
     await c.bob.orgTree.addEdge(c.userBob, list);
     await c.bob.orgTree.revokePermission(list, c.bob.claims.sub);
@@ -123,7 +123,7 @@ describe('each node is one _OrgNode resource the host writes and reads', { timeo
     const universe = uniqueScope('t');
     using admin = await pageClient(await loginAt(universe));
     const a = uuid();
-    await admin.orgTree.createNode(a, ROOT_NODE_ID, 'a', 'A');
+    await admin.orgTree.ensureNode(a, ROOT_NODE_ID, 'a', 'A');
     // Only tree writes so far: the root's and this node's.
     const query = { typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: {} };
     const latest = (await rowsOf(universe, a)).at(-1)!.validFrom;
@@ -149,7 +149,7 @@ describe('each node is one _OrgNode resource the host writes and reads', { timeo
     using admin = await pageClient(await loginAt(universe));
     using watcher = await pageClient(await loginAt(universe));
     const a = uuid();
-    await admin.orgTree.createNode(a, ROOT_NODE_ID, 'a', 'A');
+    await admin.orgTree.ensureNode(a, ROOT_NODE_ID, 'a', 'A');
     await admin.orgTree.setPermission(a, watcher.claims.sub, 'read');
     await vi.waitFor(async () => expect((await state(watcher, universe))[a]?.value.grants[watcher.claims.sub]).toBe('read'));
     await vi.waitFor(() => expect(watcher.treeUpdates).toBeGreaterThan(0));
@@ -180,7 +180,7 @@ describe('each node is one _OrgNode resource the host writes and reads', { timeo
     await admin.orgTree.relabelNode(ROOT_NODE_ID, 'Root, touched'); // the host is built and stamped
     const counts = await env.STAR.getByName(universe).rowsWrittenByTreeCallsForTest();
     expect(counts).toEqual({
-      createNode: 4,
+      ensureNode: 4,
       setPermission: 5, 'setPermission, the tier held': 0, revokePermission: 5,
       renameNode: 5, 'renameNode, the slug held': 0,
       relabelNode: 5, 'relabelNode, the label held': 0,
@@ -197,12 +197,12 @@ describe('each node is one _OrgNode resource the host writes and reads', { timeo
     // No tree query here, since opening one would install the host's version before the first node.
     using admin = await pageClient(await loginAt(universe), 'tab1', false);
     const [before, after] = [uuid(), uuid()];
-    await admin.orgTree.createNode(before, ROOT_NODE_ID, 'before', 'Before', [{ sub: 'someone', tier: 'write' }]);
+    await admin.orgTree.ensureNode(before, ROOT_NODE_ID, 'before', 'Before', [{ sub: 'someone', tier: 'write' }]);
     expect((await rowsOf(universe, before)).map((r) => r.ontologyVersion)).toEqual(['']);
     // The first data op installs the host's version.
     const made = await wireTransaction(admin, universe, { [uuid()]: { op: 'create', typeName: 'Deal', nodeId: ROOT_NODE_ID, value: { title: 'D', stage: 'open' } } });
     expect(made.ok).toBe(true);
-    await admin.orgTree.createNode(after, before, 'after', 'After');
+    await admin.orgTree.ensureNode(after, before, 'after', 'After');
     await admin.orgTree.relabelNode(before, 'Before, relabelled');
     await admin.orgTree.deleteNode(after);
     await admin.orgTree.undeleteNode(after);
@@ -221,15 +221,15 @@ describe('each node is one _OrgNode resource the host writes and reads', { timeo
 
   // A node's id is its resource's id, so the two share one key.
   // MUTATION: look a new node's id up in the tree alone → the create over a Board's id writes a node.
-  it('a createNode at a resource\'s id answers that it differs, and a transaction\'s create at a node\'s id is refused', async () => {
+  it('an ensureNode at a resource\'s id is refused, and a transaction\'s create at a node\'s id is refused', async () => {
     const universe = uniqueScope('t');
     using admin = await pageClient(await loginAt(universe));
     const board = uuid();
     expect((await wireTransaction(admin, universe, { [board]: { op: 'create', typeName: 'Board', nodeId: ROOT_NODE_ID, value: { title: 'B' } } })).ok).toBe(true);
     const rows = await rowCount(universe);
-    expect(await admin.orgTree.createNode(board, ROOT_NODE_ID, 'squat', 'Squat')).toEqual({ outcome: 'differs' });
+    expect(await refusal(admin.orgTree.ensureNode(board, ROOT_NODE_ID, 'squat', 'Squat'))).toMatch(/^InvalidArgumentError: /);
     const node = uuid();
-    await admin.orgTree.createNode(node, ROOT_NODE_ID, 'node', 'Node');
+    await admin.orgTree.ensureNode(node, ROOT_NODE_ID, 'node', 'Node');
     expect(await refusal(wireTransaction(admin, universe, { [node]: { op: 'create', typeName: 'Board', nodeId: ROOT_NODE_ID, value: { title: 'over a node' } } })))
       .toContain(`Resource '${node}' already exists`);
     expect(await rowCount(universe)).toBe(rows + 1);
@@ -242,7 +242,7 @@ describe('each node is one _OrgNode resource the host writes and reads', { timeo
     const universe = uniqueScope('t');
     using admin = await pageClient(await loginAt(universe));
     const kid = uuid();
-    await admin.orgTree.createNode(kid, ROOT_NODE_ID, 'kid', 'Kid');
+    await admin.orgTree.ensureNode(kid, ROOT_NODE_ID, 'kid', 'Kid');
     await admin.orgTree.relabelNode(kid, 'Kid, relabelled');
     const host = await state(admin, universe);
     const current = (await rowsOf(universe, kid)).at(-1)!;
@@ -260,7 +260,7 @@ describe('each node is one _OrgNode resource the host writes and reads', { timeo
     using member = await pageClient(await loginAt(universe));
     await admin.orgTree.setPermission(ROOT_NODE_ID, member.claims.sub, 'read');
     const kid = uuid();
-    await admin.orgTree.createNode(kid, ROOT_NODE_ID, 'kid', 'Kid');
+    await admin.orgTree.ensureNode(kid, ROOT_NODE_ID, 'kid', 'Kid');
     // A value holds no method to call, but a node's `parents` is an array, and an array's are.
     await member.lmz.callAsync('STAR', universe, tree(member).getState()[kid].value.parents.splice(0));
     // The node's next write is built from what the tree holds, so a parent cut out of that would be
@@ -307,19 +307,19 @@ describe('a tree call and a transaction issued together', { timeout: 120000 }, (
   /** Wait until the held transaction is at its validator: its checks have run and its commit has not. */
   const settle = () => new Promise((r) => setTimeout(r, 400));
 
-  // MUTATION: have `createNode` skip the read of its id by key → both land under one id.
-  it('a create of X in a transaction and a createNode of X: exactly one wins, in either order', async () => {
+  // MUTATION: have `ensureNode` skip the read of its id by key → both land under one id.
+  it('a create of X in a transaction and an ensureNode of X: exactly one wins, in either order', async () => {
     const h = await held();
     const x = uuid();
     const pending = h.transaction({ [x]: { op: 'create', typeName: 'Board', nodeId: ROOT_NODE_ID, value: { title: 'X' } } });
     await settle();
-    expect(await h.admin.orgTree.createNode(x, ROOT_NODE_ID, 'x', 'X')).toEqual({ outcome: 'created' });
+    expect((await h.admin.orgTree.ensureNode(x, ROOT_NODE_ID, 'x', 'X')).created).toBe(true);
     expect(await pending).toContain(`Resource '${x}' already exists`);
     expect((await rowsOf(h.universe, x)).length).toBe(1);
 
     const y = uuid();
     expect(await h.transaction({ [y]: { op: 'create', typeName: 'Board', nodeId: ROOT_NODE_ID, value: { title: 'Y' } } })).toBe('done');
-    expect(await h.admin.orgTree.createNode(y, ROOT_NODE_ID, 'y', 'Y')).toEqual({ outcome: 'differs' });
+    expect(await refusal(h.admin.orgTree.ensureNode(y, ROOT_NODE_ID, 'y', 'Y'))).toMatch(/^InvalidArgumentError: The id .* is held by a Board resource/);
     expect(Object.hasOwn(await state(h.admin, h.universe), y)).toBe(false);
     h.admin[Symbol.dispose]();
   });
@@ -328,7 +328,7 @@ describe('a tree call and a transaction issued together', { timeout: 120000 }, (
   it('a write at N and a deleteNode of N: the write is refused when the delete commits first', async () => {
     const h = await held();
     const n = uuid();
-    await h.admin.orgTree.createNode(n, ROOT_NODE_ID, 'n', 'N');
+    await h.admin.orgTree.ensureNode(n, ROOT_NODE_ID, 'n', 'N');
     const board = uuid();
     const pending = h.transaction({ [board]: { op: 'create', typeName: 'Board', nodeId: n, value: { title: 'at N' } } });
     await settle();
@@ -347,8 +347,8 @@ describe('a tree call and a transaction issued together', { timeout: 120000 }, (
     using one = await pageClient(login);
     using two = await pageClient(login, 'tab2');
     const [a, b] = [uuid(), uuid()];
-    await one.orgTree.createNode(a, ROOT_NODE_ID, 'a', 'A');
-    await one.orgTree.createNode(b, ROOT_NODE_ID, 'b', 'B');
+    await one.orgTree.ensureNode(a, ROOT_NODE_ID, 'a', 'A');
+    await one.orgTree.ensureNode(b, ROOT_NODE_ID, 'b', 'B');
     const outcomes = await Promise.all([refusal(one.orgTree.reparentNode(a, ROOT_NODE_ID, b)), refusal(two.orgTree.reparentNode(b, ROOT_NODE_ID, a))]);
     expect(outcomes.filter((o) => o === 'done')).toHaveLength(1);
     expect(outcomes.find((o) => o !== 'done')).toContain('Adding this edge would create a cycle');
@@ -366,10 +366,10 @@ describe('a deleted node leaves the tree until it is undeleted', { timeout: 1200
     const admin = await pageClient(await loginAt(universe));
     const member = await pageClient(await loginAt(universe));
     const [a, b, c, x] = [uuid(), uuid(), uuid(), uuid()];
-    await admin.orgTree.createNode(a, ROOT_NODE_ID, 'a', 'A');
-    await admin.orgTree.createNode(b, a, 'b', 'B', [{ sub: member.claims.sub, tier: 'write' }]);
-    await admin.orgTree.createNode(c, b, 'c', 'C');
-    await admin.orgTree.createNode(x, ROOT_NODE_ID, 'x', 'X');
+    await admin.orgTree.ensureNode(a, ROOT_NODE_ID, 'a', 'A');
+    await admin.orgTree.ensureNode(b, a, 'b', 'B', [{ sub: member.claims.sub, tier: 'write' }]);
+    await admin.orgTree.ensureNode(c, b, 'c', 'C');
+    await admin.orgTree.ensureNode(x, ROOT_NODE_ID, 'x', 'X');
     // The first data op installs the host's version.
     const board = uuid();
     expect((await wireTransaction(admin, universe, { [board]: { op: 'create', typeName: 'Board', nodeId: b, value: { title: 'at B' } } })).ok).toBe(true);
@@ -389,7 +389,7 @@ describe('a deleted node leaves the tree until it is undeleted', { timeout: 1200
     const notFound = `NodeNotFoundError: Node ${b} not found`;
     const rows = await rowCount(universe);
     const refused: Array<[string, unknown]> = [
-      ['createNode under it', tree(admin).createNode(uuid(), b, 'new', 'New')],
+      ['ensureNode under it', tree(admin).ensureNode(uuid(), b, 'new', 'New')],
       ['addEdge with it as the parent', tree(admin).addEdge(b, x)],
       ['addEdge with it as the child', tree(admin).addEdge(x, b)],
       ['removeEdge with it as the child', tree(admin).removeEdge(a, b)],
@@ -412,9 +412,10 @@ describe('a deleted node leaves the tree until it is undeleted', { timeout: 1200
     expect(await call(admin, universe, tree(admin).undeleteNode(never))).toBe(`NodeNotFoundError: Node ${never} not found`);
     expect(await call(admin, universe, tree(admin).removeEdge(never, c))).toBe(`NodeNotFoundError: Node ${never} not found`);
 
-    // The exceptions. A repeat of the delete leaves it as it stands, and a create at its id differs.
+    // The exceptions. A repeat of the delete leaves it as it stands, and no node can be ensured at
+    // its id while it is deleted.
     expect(await call(admin, universe, tree(admin).deleteNode(b))).toBe('done');
-    expect(await admin.orgTree.createNode(b, a, 'b', 'B')).toEqual({ outcome: 'differs' });
+    expect(await refusal(admin.orgTree.ensureNode(b, a, 'b', 'B'))).toBe(`NodeNotFoundError: Node ${b} not found`);
     expect(await rowCount(universe)).toBe(rows);
     // It is absent from the tree, and C, whose only parent it was, has no parent there.
     const now = await viewOf(admin, universe);
@@ -482,7 +483,7 @@ describe('a deleted node leaves the tree until it is undeleted', { timeout: 1200
     // A sibling takes B's slug under B's parent while B is deleted.
     await admin.orgTree.deleteNode(b);
     const sibling = uuid();
-    await admin.orgTree.createNode(sibling, a, 'b', 'Another B');
+    await admin.orgTree.ensureNode(sibling, a, 'b', 'Another B');
     let rows = await rowCount(universe);
     expect(await call(admin, universe, tree(admin).undeleteNode(b))).toBe(`SlugTakenError: Slug 'b' already exists under parent ${a}`);
     expect(await rowCount(universe)).toBe(rows);
@@ -501,9 +502,9 @@ describe('a deleted node leaves the tree until it is undeleted', { timeout: 1200
 
     // Two of its own children given one slug while it is deleted: P holds c1 `one` and c2 `two`.
     const [p, c1, c2] = [uuid(), uuid(), uuid()];
-    await admin.orgTree.createNode(p, ROOT_NODE_ID, 'p', 'P');
-    await admin.orgTree.createNode(c1, p, 'one', 'One');
-    await admin.orgTree.createNode(c2, p, 'two', 'Two');
+    await admin.orgTree.ensureNode(p, ROOT_NODE_ID, 'p', 'P');
+    await admin.orgTree.ensureNode(c1, p, 'one', 'One');
+    await admin.orgTree.ensureNode(c2, p, 'two', 'Two');
     await admin.orgTree.deleteNode(p);
     await admin.orgTree.renameNode(c2, 'one'); // C2 sits under no parent the tree holds
     expect(await call(admin, universe, tree(admin).undeleteNode(p))).toBe(`SlugTakenError: Slug 'one' already exists under parent ${p}`);
@@ -517,7 +518,7 @@ describe('a deleted node leaves the tree until it is undeleted', { timeout: 1200
     const t = await chain();
     const { admin, member, universe, b, c, x } = t;
     const orphan2 = uuid();
-    await admin.orgTree.createNode(orphan2, b, 'c-two', 'C2');
+    await admin.orgTree.ensureNode(orphan2, b, 'c-two', 'C2');
     await admin.orgTree.deleteNode(b);
     // The member holds `write` at B through the grant its tombstone holds, and nothing at X, so
     // the move is refused at X: the check read the tree with B back.
@@ -576,7 +577,7 @@ describe('a deleted node leaves the tree until it is undeleted', { timeout: 1200
     await admin.orgTree.removeEdge(x, c);
     await admin.orgTree.renameNode(a, 'a-renamed');
     const gone = uuid();
-    await admin.orgTree.createNode(gone, x, 'gone', 'Gone');
+    await admin.orgTree.ensureNode(gone, x, 'gone', 'Gone');
     await admin.orgTree.deleteNode(gone);
     const before = await state(admin, universe);
     expect([before[a]!.value.slug, Object.hasOwn(before, gone), before[x]!.value.grants]).toEqual(['a-renamed', false, {}]);
@@ -594,5 +595,71 @@ describe('a deleted node leaves the tree until it is undeleted', { timeout: 1200
       .toContain(`WHERE typeName = '_OrgNode' AND validTo = '${END_OF_TIME}'`);
     expect(await inHost(universe, (ctx) => ctx.storage.sql.exec(`SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('Nodes', 'Edges', 'Permissions')`).toArray())).toEqual([]);
     t.dispose();
+  });
+});
+
+// In this lane because a deleted node and an id held by another type's resource are states of one
+// tree, and what a chain does to the node a call answers is reachable only through the host's own
+// surface.
+describe('ensureNode makes sure a node is there, and resolves with it (ADR-026)', { timeout: 120000 }, () => {
+  // MUTATION: write the asked slug and label over a node that exists → the second call's node, and
+  // the row count, change.
+  it('creates at a fresh id, and a second call with another slug and label finds the first, writing nothing', async () => {
+    const universe = uniqueScope('t');
+    using admin = await pageClient(await loginAt(universe));
+    const parent = uuid();
+    await admin.orgTree.ensureNode(parent, ROOT_NODE_ID, 'parent', 'Parent');
+    const id = uuid();
+    const first = await admin.orgTree.ensureNode(id, parent, 'team', 'Team');
+    expect(first.created).toBe(true);
+    expect([first.node.value.slug, first.node.value.label, first.node.value.parents]).toEqual(['team', 'Team', [parent]]);
+    const again = await admin.orgTree.ensureNode(id, parent, 'crew', 'Crew');
+    expect(again.created).toBe(false);
+    expect([again.node.value.slug, again.node.value.label]).toEqual(['team', 'Team']);
+    expect(again.node.meta?.validFrom).toBe(first.node.meta?.validFrom);
+    expect((await rowsOf(universe, id)).length).toBe(1);
+  });
+
+  // MUTATION: resolve `created: false` for a deleted node → it resolves.
+  it('rejects at an id a deleted node holds, and the node stays deleted', async () => {
+    const universe = uniqueScope('t');
+    using admin = await pageClient(await loginAt(universe));
+    const id = uuid();
+    await admin.orgTree.ensureNode(id, ROOT_NODE_ID, 'gone', 'Gone');
+    await admin.orgTree.deleteNode(id);
+    const rows = await rowCount(universe);
+    expect(await refusal(admin.orgTree.ensureNode(id, ROOT_NODE_ID, 'gone', 'Gone'))).toBe(`NodeNotFoundError: Node ${id} not found`);
+    expect(Object.hasOwn(await state(admin, universe), id)).toBe(false);
+    expect(await rowCount(universe)).toBe(rows);
+  });
+
+  // MUTATION: answer the other type's id as a deleted node → the name reds.
+  it('rejects at the id of another type\'s resource, which stays as it was', async () => {
+    const universe = uniqueScope('t');
+    using admin = await pageClient(await loginAt(universe));
+    const board = uuid();
+    expect((await wireTransaction(admin, universe, { [board]: { op: 'create', typeName: 'Board', nodeId: ROOT_NODE_ID, value: { title: 'B' } } })).ok).toBe(true);
+    const before = await rowCount(universe);
+    expect(await refusal(admin.orgTree.ensureNode(board, ROOT_NODE_ID, 'squat', 'Squat'))).toMatch(/^InvalidArgumentError: The id .* is held by a Board resource/);
+    expect(await rowCount(universe)).toBe(before);
+    expect(((await admin.resources.read('Board', board))?.value as { title: string }).title).toBe('B');
+  });
+
+  // The tree is reachable from the wire, so what a call answers must not be what it decides with.
+  // MUTATION: answer the view's own entry → the chained `splice` cuts the node's parents out of the
+  // tree every check reads.
+  it('a node it answers can be changed by a chain, and the tree it decides with stays as it was', async () => {
+    const universe = uniqueScope('t');
+    using admin = await pageClient(await loginAt(universe));
+    using member = await pageClient(await loginAt(universe));
+    const kid = uuid();
+    await admin.orgTree.ensureNode(kid, ROOT_NODE_ID, 'kid', 'Kid');
+    await admin.orgTree.setPermission(ROOT_NODE_ID, member.claims.sub, 'read');
+    await admin.lmz.callAsync('STAR', universe, tree(admin).ensureNode(kid, ROOT_NODE_ID, 'kid', 'Kid').node.value.parents.splice(0));
+    expect((await state(admin, universe))[kid]!.value.parents).toEqual([ROOT_NODE_ID]);
+    expect(await member.lmz.callAsync('STAR', universe, tree(member).checkPermission(kid, 'read'))).toBe(true);
+    // The node's next write is built from what the tree holds, so a cut there would be written.
+    await admin.orgTree.relabelNode(kid, 'Kid, relabelled');
+    expect((await state(admin, universe))[kid]!.value.parents).toEqual([ROOT_NODE_ID]);
   });
 });

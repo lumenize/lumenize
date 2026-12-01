@@ -53,7 +53,7 @@ async function star() {
   expect(admin.lastError).toBeUndefined();
   const parent = uuid();
   const team = uuid();
-  await admin.orgTree.createNode(team, ROOT_NODE_ID, 'team', 'Team');
+  await admin.orgTree.ensureNode(team, ROOT_NODE_ID, 'team', 'Team');
   await write(admin, { [parent]: { op: 'create', typeName: 'Parent', nodeId: ROOT_NODE_ID, value: { name: 'p' } } });
   const at = (nodeId: string): QueryDescriptor => ({ typeName: 'Child', nodeId, filter: { 'value.parent': parent } });
   return { star: name, admin, accessToken, parent, team, at };
@@ -193,9 +193,9 @@ describe('a message carries a commit to a tab as one step', () => {
     async ({ bytes }) => {
       const s = await star();
       const other = uuid();
-      await s.admin.orgTree.createNode(other, ROOT_NODE_ID, 'other', 'Other');
+      await s.admin.orgTree.ensureNode(other, ROOT_NODE_ID, 'other', 'Other');
       const side = uuid();
-      await s.admin.orgTree.createNode(side, ROOT_NODE_ID, 'side', 'Side');
+      await s.admin.orgTree.ensureNode(side, ROOT_NODE_ID, 'side', 'Side');
       await s.admin.orgTree.addEdge(side, s.team);
       const { client: tab, sub } = await member(s, side);
       await s.admin.orgTree.setPermission(other, sub, 'read');
@@ -230,7 +230,7 @@ describe('a grant or a path changes who is sent a query', () => {
   it('an edge cut sends the denial at once, with no patch, and leaves no row; a path added reaches the tab in the tree, and it subscribes', async () => {
     const s = await star();
     const side = uuid();
-    await s.admin.orgTree.createNode(side, ROOT_NODE_ID, 'side', 'Side');
+    await s.admin.orgTree.ensureNode(side, ROOT_NODE_ID, 'side', 'Side');
     await s.admin.orgTree.addEdge(side, s.team);
     const { client: tab } = await member(s, side);
     const query = s.at(s.team);
@@ -348,7 +348,7 @@ describe('a tab in step stays in step', () => {
   it('a patch that throws leaves its query\'s tabs reading again, and every other tab patched', async () => {
     const s = await star();
     const other = uuid();
-    await s.admin.orgTree.createNode(other, ROOT_NODE_ID, 'other', 'Other');
+    await s.admin.orgTree.ensureNode(other, ROOT_NODE_ID, 'other', 'Other');
     const [a, b] = [s.at(s.team), s.at(other)];
     const tabA = await adminTab(s.star);
     const tabB = await adminTab(s.star);
@@ -519,7 +519,7 @@ describe('a first read', () => {
     expect(catchUps(query)).toBe(1);
 
     const side = uuid();
-    await s.admin.orgTree.createNode(side, ROOT_NODE_ID, 'side', 'Side');
+    await s.admin.orgTree.ensureNode(side, ROOT_NODE_ID, 'side', 'Side');
     await s.admin.orgTree.addEdge(side, s.team);
     const { client: denied } = await member(s, side);
     const heldDenied = holdSecondPage(denied);
@@ -616,7 +616,7 @@ describe('what a commit writes and what a subscribe answers', () => {
   it('a commit touching one live query writes one row more, for a create and for an update, and two queries at one node two more', async () => {
     const s = await star();
     const quiet = uuid();
-    await s.admin.orgTree.createNode(quiet, ROOT_NODE_ID, 'quiet', 'Quiet');
+    await s.admin.orgTree.ensureNode(quiet, ROOT_NODE_ID, 'quiet', 'Quiet');
     const createAt = async (nodeId: string) => { const id = uuid(); return { id, at: await write(s.admin, { [id]: child(s.parent, nodeId) }) }; };
     const update = (id: string, at: string) => write(s.admin, { [id]: { op: 'put', ifValidFromMatches: at, value: { parent: s.parent, label: 'u' } } });
     const seedQuiet = await createAt(quiet);
@@ -874,7 +874,7 @@ describe('a tab that missed writes catches up from the moment it holds', () => {
   it('past 2 MB of writes no query holds sends a page with `hasMore` and nothing to apply, and the tab ends at the host\'s latest', async () => {
     const s = await star();
     const other = uuid();
-    await s.admin.orgTree.createNode(other, ROOT_NODE_ID, 'other', 'Other');
+    await s.admin.orgTree.ensureNode(other, ROOT_NODE_ID, 'other', 'Other');
     const tab = await adminTab(s.star);
     const query = s.at(s.team);
     using list = tab.resources.subscribeQuery(query); await list.ready;
@@ -971,7 +971,7 @@ describe('a tab that missed writes catches up from the moment it holds', () => {
     }).catch(() => { /* the abort rejects the call that made it */ });
     s.admin.callStarInstallOntology(s.star, { version: VERSION, types: TYPES });
     await vi.waitFor(() => expect(s.admin.callCompleted).toBe(true));
-    await s.admin.orgTree.createNode(s.team, ROOT_NODE_ID, 'team', 'Team');
+    await s.admin.orgTree.ensureNode(s.team, ROOT_NODE_ID, 'team', 'Team');
     await write(s.admin, { [s.parent]: { op: 'create', typeName: 'Parent', nodeId: ROOT_NODE_ID, value: { name: 'p' } } });
     const after = uuid();
     await write(s.admin, { [after]: child(s.parent, s.team, 'after') });
@@ -1300,8 +1300,8 @@ describe('an edge change', () => {
   it('a write beneath a node with two parents is pushed to a live query at the second', async () => {
     const s = await star();
     const [mine, shared] = [uuid(), uuid()];
-    await s.admin.orgTree.createNode(mine, ROOT_NODE_ID, 'mine', 'Mine');
-    await s.admin.orgTree.createNode(shared, s.team, 'shared', 'Shared');
+    await s.admin.orgTree.ensureNode(mine, ROOT_NODE_ID, 'mine', 'Mine');
+    await s.admin.orgTree.ensureNode(shared, s.team, 'shared', 'Shared');
     await s.admin.orgTree.addEdge(mine, shared);
     const tab = await adminTab(s.star);
     using list = tab.resources.subscribeQuery(s.at(mine));
@@ -1319,7 +1319,7 @@ describe('an edge change', () => {
   it('patches the result when a second parent is added beneath a live query\'s node, and again when it is removed', async () => {
     const s = await star();
     const elsewhere = uuid();
-    await s.admin.orgTree.createNode(elsewhere, ROOT_NODE_ID, 'elsewhere', 'Elsewhere');
+    await s.admin.orgTree.ensureNode(elsewhere, ROOT_NODE_ID, 'elsewhere', 'Elsewhere');
     const id = uuid();
     await write(s.admin, { [id]: child(s.parent, elsewhere) });
     const tab = await adminTab(s.star);
@@ -1341,8 +1341,8 @@ describe('an edge change', () => {
   it('a second path to a node already under the query\'s node sends that query nothing', async () => {
     const s = await star();
     const [kid, mid] = [uuid(), uuid()];
-    await s.admin.orgTree.createNode(kid, s.team, 'kid', 'Kid');
-    await s.admin.orgTree.createNode(mid, s.team, 'mid', 'Mid');
+    await s.admin.orgTree.ensureNode(kid, s.team, 'kid', 'Kid');
+    await s.admin.orgTree.ensureNode(mid, s.team, 'mid', 'Mid');
     const id = uuid();
     await write(s.admin, { [id]: child(s.parent, kid) });
     const tab = await adminTab(s.star);
@@ -1364,7 +1364,7 @@ describe('an edge change', () => {
   it('a delete takes a node\'s resources out of a list above it and denies a list at it, an admin\'s included, and the undelete brings them back', async () => {
     const s = await star();
     const kid = uuid();
-    await s.admin.orgTree.createNode(kid, s.team, 'kid', 'Kid');
+    await s.admin.orgTree.ensureNode(kid, s.team, 'kid', 'Kid');
     const id = uuid();
     await write(s.admin, { [id]: child(s.parent, kid) });
     await strayChild(s, kid);
@@ -1392,8 +1392,8 @@ describe('an edge change', () => {
   it('a delete denies a member\'s list at a node beneath the deleted one, at the delete', async () => {
     const s = await star();
     const [kid, below] = [uuid(), uuid()];
-    await s.admin.orgTree.createNode(kid, s.team, 'kid', 'Kid');
-    await s.admin.orgTree.createNode(below, kid, 'below', 'Below');
+    await s.admin.orgTree.ensureNode(kid, s.team, 'kid', 'Kid');
+    await s.admin.orgTree.ensureNode(below, kid, 'below', 'Below');
     await write(s.admin, { [uuid()]: child(s.parent, below) });
     const { client: tab } = await member(s, s.team);
     const query = s.at(below);
@@ -1412,7 +1412,7 @@ describe('an edge change', () => {
   it('a subtree of 2,000 resources entering arrives as a message of moments, then a catch-up, and the tab ends holding them all', async () => {
     const s = await star();
     const elsewhere = uuid();
-    await s.admin.orgTree.createNode(elsewhere, ROOT_NODE_ID, 'elsewhere', 'Elsewhere');
+    await s.admin.orgTree.ensureNode(elsewhere, ROOT_NODE_ID, 'elsewhere', 'Elsewhere');
     for (let batch = 0; batch < 4; batch++) {
       await write(s.admin, Object.fromEntries(Array.from({ length: 500 }, () => [uuid(), child(s.parent, elsewhere, big(100))])));
     }
@@ -1434,7 +1434,7 @@ describe('an edge change', () => {
   it('a subtree past one page entering has the tab read the list again from its start', async () => {
     const s = await star();
     const elsewhere = uuid();
-    await s.admin.orgTree.createNode(elsewhere, ROOT_NODE_ID, 'elsewhere', 'Elsewhere');
+    await s.admin.orgTree.ensureNode(elsewhere, ROOT_NODE_ID, 'elsewhere', 'Elsewhere');
     for (let i = 0; i < 3; i++) await write(s.admin, { [uuid()]: child(s.parent, elsewhere, big(700_000)) });
     const tab = await adminTab(s.star);
     const query = s.at(s.team);
@@ -1454,7 +1454,7 @@ describe('an edge change', () => {
   it('a first read paging across an edge change reads each page through the tree as it stood when it began, and the change arrives once, by its own push', async () => {
     const s = await star();
     const elsewhere = uuid();
-    await s.admin.orgTree.createNode(elsewhere, ROOT_NODE_ID, 'elsewhere', 'Elsewhere');
+    await s.admin.orgTree.ensureNode(elsewhere, ROOT_NODE_ID, 'elsewhere', 'Elsewhere');
     const stamp = uuid().slice(0, 8);
     const large = [1, 2, 3].map((n) => `${stamp}-0000-4000-8000-00000000000${n}`);
     for (const id of large) await write(s.admin, { [id]: child(s.parent, s.team, big(700_000)) });
@@ -1490,7 +1490,7 @@ describe('a catch-up reads through the tree as it stood', () => {
   async function withKid() {
     const s = await star();
     const kid = uuid();
-    await s.admin.orgTree.createNode(kid, s.team, 'kid', 'Kid');
+    await s.admin.orgTree.ensureNode(kid, s.team, 'kid', 'Kid');
     const id = uuid();
     await write(s.admin, { [id]: child(s.parent, kid) });
     const moment = (await strayChild(s, kid), await write(s.admin, { [uuid()]: child(s.parent, ROOT_NODE_ID) }));
@@ -1511,7 +1511,7 @@ describe('a catch-up reads through the tree as it stood', () => {
     const s = await star();
     const moment = await write(s.admin, { [uuid()]: child(s.parent, ROOT_NODE_ID) });
     const kid = uuid();
-    await s.admin.orgTree.createNode(kid, s.team, 'kid', 'Kid');
+    await s.admin.orgTree.ensureNode(kid, s.team, 'kid', 'Kid');
     const id = uuid();
     await write(s.admin, { [id]: child(s.parent, kid, 'new') });
     const { entry } = await catchUp(s, s.admin, s.at(s.team), moment);
@@ -1543,9 +1543,9 @@ describe('a catch-up reads through the tree as it stood', () => {
       await s.admin.orgTree.undeleteNode(kid);
     } else {
       const elsewhere = uuid();
-      await s.admin.orgTree.createNode(elsewhere, ROOT_NODE_ID, 'elsewhere', 'Elsewhere');
+      await s.admin.orgTree.ensureNode(elsewhere, ROOT_NODE_ID, 'elsewhere', 'Elsewhere');
       const far = uuid();
-      await s.admin.orgTree.createNode(far, elsewhere, 'far', 'Far');
+      await s.admin.orgTree.ensureNode(far, elsewhere, 'far', 'Far');
       await write(s.admin, { [uuid()]: child(s.parent, far) });
       // The gap begins once the far node and its Child exist, so only the edge moves them.
       const from = await write(s.admin, { [uuid()]: child(s.parent, ROOT_NODE_ID) });
@@ -1563,7 +1563,7 @@ describe('a catch-up reads through the tree as it stood', () => {
   it('a tree change between two pages moves its results on the page whose moment it falls in', async () => {
     const s = await star();
     const elsewhere = uuid();
-    await s.admin.orgTree.createNode(elsewhere, ROOT_NODE_ID, 'elsewhere', 'Elsewhere');
+    await s.admin.orgTree.ensureNode(elsewhere, ROOT_NODE_ID, 'elsewhere', 'Elsewhere');
     const moved = uuid();
     const moment = await write(s.admin, { [moved]: child(s.parent, elsewhere) });
     const query = s.at(s.team);
@@ -1587,7 +1587,7 @@ describe('a catch-up reads through the tree as it stood', () => {
   it('a member granted read after a node moved out is sent nothing at that node, from a catch-up naming a moment when it sat there', async () => {
     const s = await star();
     const kid = uuid();
-    await s.admin.orgTree.createNode(kid, s.team, 'kid', 'Kid');
+    await s.admin.orgTree.ensureNode(kid, s.team, 'kid', 'Kid');
     const moment = await write(s.admin, { [uuid()]: child(s.parent, ROOT_NODE_ID) });
     const secret = [uuid(), uuid(), uuid()];
     await write(s.admin, Object.fromEntries(secret.map((id) => [id, child(s.parent, kid, big(900_000))])));
@@ -1606,7 +1606,7 @@ describe('a catch-up reads through the tree as it stood', () => {
   it('a member granted read after a node moved out is sent nothing at that node, from a cursor naming a moment when it sat there', async () => {
     const s = await star();
     const kid = uuid();
-    await s.admin.orgTree.createNode(kid, s.team, 'kid', 'Kid');
+    await s.admin.orgTree.ensureNode(kid, s.team, 'kid', 'Kid');
     const [here, there] = [uuid(), uuid()];
     const moment = await write(s.admin, { [here]: child(s.parent, s.team), [there]: child(s.parent, kid) });
     await s.admin.orgTree.removeEdge(s.team, kid);
@@ -1626,7 +1626,7 @@ describe('a catch-up reads through the tree as it stood', () => {
   it.each(['came under', 'left'])('a resource at a node that %s the query\'s node, written after the page\'s moment, is read as it stood', async (way) => {
     const s = await star();
     const elsewhere = uuid();
-    await s.admin.orgTree.createNode(elsewhere, way === 'left' ? s.team : ROOT_NODE_ID, 'elsewhere', 'Elsewhere');
+    await s.admin.orgTree.ensureNode(elsewhere, way === 'left' ? s.team : ROOT_NODE_ID, 'elsewhere', 'Elsewhere');
     const id = uuid();
     const first = await write(s.admin, { [id]: child(s.parent, elsewhere, 'old') });
     const moment = await write(s.admin, { [uuid()]: child(s.parent, ROOT_NODE_ID) });
@@ -1647,7 +1647,7 @@ describe('a catch-up reads through the tree as it stood', () => {
   it.each(['deleted', 'moved away'])('a resource at a node that left the query\'s node, %s after the page\'s moment, leaves on that page', async (how) => {
     const s = await star();
     const elsewhere = uuid();
-    await s.admin.orgTree.createNode(elsewhere, s.team, 'elsewhere', 'Elsewhere');
+    await s.admin.orgTree.ensureNode(elsewhere, s.team, 'elsewhere', 'Elsewhere');
     const id = uuid();
     const first = await write(s.admin, { [id]: child(s.parent, elsewhere, 'old') });
     const moment = await write(s.admin, { [uuid()]: child(s.parent, ROOT_NODE_ID) });
@@ -1668,7 +1668,7 @@ describe('a catch-up reads through the tree as it stood', () => {
   it('a resource moved in the gap to a node that came under the query\'s node is patched from the version the tab holds', async () => {
     const s = await star();
     const elsewhere = uuid();
-    await s.admin.orgTree.createNode(elsewhere, ROOT_NODE_ID, 'elsewhere', 'Elsewhere');
+    await s.admin.orgTree.ensureNode(elsewhere, ROOT_NODE_ID, 'elsewhere', 'Elsewhere');
     const id = uuid();
     const moment = await write(s.admin, { [id]: child(s.parent, s.team) });
     await s.admin.orgTree.addEdge(s.team, elsewhere);

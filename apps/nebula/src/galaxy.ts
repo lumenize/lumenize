@@ -613,10 +613,17 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
     };
     step(() => this.lmz.asSystemPrincipal(() => {
       const tree = this.#resources.requests.orgTree;
-      // A create that answers `'differs'` found the node renamed, moved or deleted. An undelete
-      // brings a deleted one back and leaves a renamed or moved one as it stands.
+      // A node renamed or moved stands as it is. One someone deleted makes `ensureNode` reject
+      // naming it, and an undelete brings it back; a deleted parent names the parent, which the
+      // step before brought back already, so that is rethrown.
       const own = (nodeId: string, parentId: string, slug: string, label: string) => step(() => {
-        if (tree.createNode(nodeId, parentId, slug, label).outcome === 'differs') tree.undeleteNode(nodeId);
+        try {
+          tree.ensureNode(nodeId, parentId, slug, label);
+        } catch (err) {
+          if ((err as { name?: string; nodeId?: string }).name !== 'NodeNotFoundError'
+            || (err as { nodeId?: string }).nodeId !== nodeId) throw err;
+          tree.undeleteNode(nodeId);
+        }
       });
       own(CHAT_NODE_ID, ROOT_NODE_ID, 'chat', 'Chat');
       own(MESSAGES_NODE_ID, CHAT_NODE_ID, 'messages', 'Messages');

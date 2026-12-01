@@ -15,7 +15,7 @@ import type { SnapshotMeta } from './snapshots'
  * same id space as every client-supplied nodeId — distinct from the virtual
  * `__deleted__`/`__orphaned__` tree sentinels (those are underscore-prefixed,
  * a UUID can never equal them). Created server-side by `Resources.#ensureRoot`,
- * never via `createNode`.
+ * never via `ensureNode`.
  */
 export const ROOT_NODE_ID = '00000000-0000-4000-8000-000000000000'
 
@@ -115,15 +115,16 @@ export function isPermissionTier(tier: unknown): tier is PermissionTier {
   return typeof tier === 'string' && Object.hasOwn(TIER_RANK, tier)
 }
 
-/** A grant written with its node when `createNode` creates it: who holds it, and at which tier. */
+/** A grant written with its node when `ensureNode` creates it: who holds it, and at which tier. */
 export interface NodeGrant { sub: string; tier: PermissionTier }
 
 /**
- * What `createNode` found. `'created'`: the id was absent and the node now exists. `'existing'`:
- * the node is there, under the slug and the parent asked for. `'differs'`: the node is there
- * renamed, moved or deleted, and the call changed nothing.
+ * What `ensureNode` resolves with: whether this call created the node, and the node as it stands,
+ * value and `meta`, the entry `getState()` answers for its id. A node that was already there keeps
+ * the slug, label and parent it had, whatever the call asked for, so a caller compares what it
+ * asked for with `node.value` to see an admin's rename or move.
  */
-export interface CreateNodeResult { outcome: 'created' | 'existing' | 'differs' }
+export interface EnsureNodeResult { created: boolean; node: OrgNodeEntry }
 
 // ─── Validation ────────────────────────────────────────────────────
 

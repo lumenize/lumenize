@@ -89,9 +89,9 @@ describe('for-docs runtime examples (real Star)', () => {
 
     // ── coding-your-ui § Mutating the org/permission tree ──
     const userAliceNodeId = crypto.randomUUID();
-    await client.orgTree.createNode(userAliceNodeId, ROOT_NODE_ID, 'user-alice', 'Alice');
+    await client.orgTree.ensureNode(userAliceNodeId, ROOT_NODE_ID, 'user-alice', 'Alice');
     const userBobNodeId = crypto.randomUUID();
-    await client.orgTree.createNode(userBobNodeId, ROOT_NODE_ID, 'user-bob', 'Bob');
+    await client.orgTree.ensureNode(userBobNodeId, ROOT_NODE_ID, 'user-bob', 'Bob');
     const bobsSub = crypto.randomUUID();
     const nodeId = userAliceNodeId;
 
@@ -110,7 +110,7 @@ describe('for-docs runtime examples (real Star)', () => {
     // (no round-trip) and a retry with the same id is idempotent. Caller must hold
     // `write` on `parentNodeId`.
     const listShoppingId = crypto.randomUUID();
-    await client.orgTree.createNode(listShoppingId, userAliceNodeId, 'list-shopping', 'Shopping');
+    await client.orgTree.ensureNode(listShoppingId, userAliceNodeId, 'list-shopping', 'Shopping');
 
     // Co-ownership sharing — the two-party share-accept flow from Resources §
     // Access control. Step 1, owner offers (runs as Alice): grant Bob admin on
@@ -135,7 +135,7 @@ describe('for-docs runtime examples (real Star)', () => {
     // @doc access-control.md § Every box in that tree is a node
     // A list someone may share on its own gets a node of its own, under its owner's.
     const listWorkNodeId = crypto.randomUUID();
-    await client.orgTree.createNode(listWorkNodeId, userAliceNodeId, 'list-work', 'Work');
+    await client.orgTree.ensureNode(listWorkNodeId, userAliceNodeId, 'list-work', 'Work');
 
     // The list, and everything in it, attaches to that node.
     const listWorkId = crypto.randomUUID();
@@ -164,7 +164,7 @@ describe('for-docs runtime examples (real Star)', () => {
 
     // ── api-reference § subscribeSnapshots ──
     const scratchNodeId = crypto.randomUUID();
-    await client.orgTree.createNode(scratchNodeId, ROOT_NODE_ID, 'scratch', 'Scratch');
+    await client.orgTree.ensureNode(scratchNodeId, ROOT_NODE_ID, 'scratch', 'Scratch');
     await client.orgTree.deleteNode(scratchNodeId);
     const logged = vi.spyOn(console, 'log').mockImplementation(() => {});
     {
@@ -592,7 +592,7 @@ describe('for-docs runtime examples (real Star)', () => {
     const client = page.client;
     const store = page.store;
     const DEALS_NODE_ID = crypto.randomUUID();
-    await client.orgTree.createNode(DEALS_NODE_ID, ROOT_NODE_ID, 'deals', 'Deals');
+    await client.orgTree.ensureNode(DEALS_NODE_ID, ROOT_NODE_ID, 'deals', 'Deals');
     const [small, large, won] = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()];
     await client.resources.transaction({
       [small]: { op: 'create', typeName: 'Deal', nodeId: DEALS_NODE_ID, value: { title: 'Small', stage: 'open', amount: 500 } },
@@ -658,8 +658,8 @@ describe('for-docs runtime examples (real Star)', () => {
     await vi.waitFor(() => { expect(alice.client.callCompleted).toBe(true); });
     const userAliceNodeId = crypto.randomUUID();
     const userBobNodeId = crypto.randomUUID();
-    await alice.client.orgTree.createNode(userAliceNodeId, ROOT_NODE_ID, 'user-alice', 'Alice');
-    await alice.client.orgTree.createNode(userBobNodeId, ROOT_NODE_ID, 'user-bob', 'Bob');
+    await alice.client.orgTree.ensureNode(userAliceNodeId, ROOT_NODE_ID, 'user-alice', 'Alice');
+    await alice.client.orgTree.ensureNode(userBobNodeId, ROOT_NODE_ID, 'user-bob', 'Bob');
 
     const bobBrowser = new Browser();
     await createSubject(new Browser(), star, alice.accessToken, 'bob@example.com');
@@ -674,8 +674,8 @@ describe('for-docs runtime examples (real Star)', () => {
     // Alice offers one list to co-own and shares another to read, with a todo in it.
     const listShoppingId = crypto.randomUUID();
     const listTripsId = crypto.randomUUID();
-    await alice.client.orgTree.createNode(listShoppingId, userAliceNodeId, 'list-shopping', 'Shopping');
-    await alice.client.orgTree.createNode(listTripsId, userAliceNodeId, 'list-trips', 'Trips');
+    await alice.client.orgTree.ensureNode(listShoppingId, userAliceNodeId, 'list-shopping', 'Shopping');
+    await alice.client.orgTree.ensureNode(listTripsId, userAliceNodeId, 'list-trips', 'Trips');
     await alice.client.orgTree.setPermission(listShoppingId, bobsSub, 'admin');
     await alice.client.orgTree.setPermission(listTripsId, bobsSub, 'read');
     const packId = crypto.randomUUID();

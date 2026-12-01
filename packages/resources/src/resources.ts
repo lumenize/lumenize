@@ -484,6 +484,7 @@ export class Resources {
     }, getHostName, {
       current: () => this.#snapshots.currentNodes() as Array<{ nodeId: string; value: OrgNodeValue }>,
       currentSnapshots: () => this.#snapshots.currentNodeSnapshots(),
+      snapshotOf: (nodeId) => this.#snapshots.currentNodeSnapshot(nodeId),
       latest: (resourceId) => this.#snapshots.latestRow(resourceId),
       write: (nodeId, value, deleted) => this.#snapshots.writeNode(nodeId, value, deleted),
     });
@@ -496,7 +497,7 @@ export class Resources {
    * the plane builds a host's tree and again at the rebuild after a wipe. Creating a tree is
    * bookkeeping no one person asked for (ADR-025), so it is recorded as the host's own system
    * principal: the rebuild after a wipe runs inside the resetter's request, and would otherwise
-   * record the resetter. Every other node is created through `createNode`, by a caller the tree
+   * record the resetter. Every other node is created through `ensureNode`, by a caller the tree
    * admits. A later construction finds the root and writes nothing. No tab is told: nothing can
    * subscribe before the plane is built.
    */

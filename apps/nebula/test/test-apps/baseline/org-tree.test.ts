@@ -143,7 +143,7 @@ describe('org-tree', () => {
   // ─── Tree Construction ────────────────────────────────────────────
 
   describe('tree construction', () => {
-    it('createNode stores the node under the id the caller minted, with its slug and label', async () => {
+    it('ensureNode stores the node under the id the caller minted, with its slug and label', async () => {
       const star = uniqueStar();
       const { client } = await adminClient(star);
 
@@ -211,22 +211,22 @@ describe('org-tree', () => {
     });
   });
 
-  // ─── createNode idempotency & client-supplied ids ────────────────
+  // ─── ensureNode idempotency & client-supplied ids ────────────────
 
-  describe('createNode idempotency & id-supply', () => {
+  describe('ensureNode idempotency & id-supply', () => {
     it('replays a client-supplied id: same id twice → one node, second returns it (idempotent)', async () => {
       const star = uniqueStar();
       const { client } = await adminClient(star);
       const nodeId = crypto.randomUUID();
 
       client.callStarCreateNodeWithId(star, nodeId, ROOT_NODE_ID, 'eng', 'Engineering');
-      await vi.waitFor(() => expect(client.lastCreateOutcome).toBe('created'));
+      await vi.waitFor(() => expect(client.lastEnsured?.created).toBe(true));
 
-      // The same create again answers 'existing', with no error. An implementation that inserted
-      // again would fail on the slug or the primary key.
+      // The same call again resolves with the node it finds, with no error. An implementation that
+      // inserted again would fail on the slug or the primary key.
       client.callStarCreateNodeWithId(star, nodeId, ROOT_NODE_ID, 'eng', 'Engineering');
       await vi.waitFor(() => {
-        expect(client.lastCreateOutcome).toBe('existing');
+        expect(client.lastEnsured?.created).toBe(false);
         expect(client.lastError).toBeUndefined();
       });
 
@@ -269,7 +269,7 @@ describe('org-tree', () => {
       admin.callStarRevokePermission(star, parentId, writerPayload.sub);
       await vi.waitFor(() => expect(admin.callCompleted).toBe(true));
 
-      // Writer RETRIES the identical create (same childId). Because createNode runs
+      // Writer RETRIES the identical create (same childId). Because ensureNode runs
       // requirePermission BEFORE the id-presence replay short-circuit, this must FAIL
       // with PermissionDenied — NOT return the existing node (which would leak its
       // slug/label content to a now-unauthorized caller). Mutation: move the
@@ -298,9 +298,9 @@ describe('org-tree', () => {
     });
   });
 
-  // ─── createNode says what it found ────────────────────────────────
+  // ─── ensureNode says what it found ────────────────────────────────
 
-  describe('createNode answers created, existing or differs, and writes only when the id is absent', () => {
+  describe('ensureNode resolves with the node as it stands, and writes only when the id is absent', () => {
     /** Run one create and answer what came back, once the call has completed. */
     async function create(
       client: NebulaClientTest, star: string, nodeId: string, parentId: string, slug: string,
@@ -308,7 +308,7 @@ describe('org-tree', () => {
     ) {
       client.callStarCreateNodeWithId(star, nodeId, parentId, slug, slug.toUpperCase(), grants);
       await vi.waitFor(() => expect(client.callCompleted).toBe(true));
-      return { outcome: client.lastCreateOutcome, error: client.lastError, name: client.lastErrorObject?.name };
+      return { created: client.lastEnsured?.created, node: client.lastEnsured?.node, error: client.lastError, name: client.lastErrorObject?.name };
     }
     async function settle(client: NebulaClientTest) {
       await vi.waitFor(() => expect(client.callCompleted).toBe(true));
@@ -320,31 +320,32 @@ describe('org-tree', () => {
       return client.lastResult as OrgNodes;
     }
 
-    // MUTATIONS: answer 'existing' for every id found, and the rename, move and delete cases red.
-    // Compare the label too, and the relabel case answers 'differs'.
+    // MUTATIONS: write the asked slug over a node that exists, and the rename case's tree changes;
+    // resolve for a deleted node, and the delete case resolves.
     it('a repeat leaves the tree as it stands, whatever an admin has done to the node since', async () => {
       const star = uniqueStar();
       const { client } = await adminClient(star);
       const other = crypto.randomUUID();
-      expect((await create(client, star, other, ROOT_NODE_ID, 'other')).outcome).toBe('created');
+      expect((await create(client, star, other, ROOT_NODE_ID, 'other')).created).toBe(true);
 
       const node = crypto.randomUUID();
-      expect((await create(client, star, node, ROOT_NODE_ID, 'team')).outcome).toBe('created');
+      expect((await create(client, star, node, ROOT_NODE_ID, 'team')).created).toBe(true);
       const asCreated = await treeOf(client, star);
-      expect((await create(client, star, node, ROOT_NODE_ID, 'team')).outcome).toBe('existing');
+      expect((await create(client, star, node, ROOT_NODE_ID, 'team')).created).toBe(false);
       expect(await treeOf(client, star)).toEqual(asCreated);
 
       client.callStarRelabelNode(star, node, 'The Team');
       await settle(client);
       const relabeled = await treeOf(client, star);
       expect(relabeled[node]?.value.label).toBe('The Team');
-      expect((await create(client, star, node, ROOT_NODE_ID, 'team')).outcome).toBe('existing');
+      expect((await create(client, star, node, ROOT_NODE_ID, 'team')).created).toBe(false);
       expect(await treeOf(client, star)).toEqual(relabeled);
 
       client.callStarRenameNode(star, node, 'crew');
       await settle(client);
       const renamed = await treeOf(client, star);
-      expect((await create(client, star, node, ROOT_NODE_ID, 'team')).outcome).toBe('differs');
+      const afterRename = await create(client, star, node, ROOT_NODE_ID, 'team');
+      expect([afterRename.created, afterRename.node?.value.slug]).toEqual([false, 'crew']);
       expect(await treeOf(client, star)).toEqual(renamed);
 
       // Named as it was again, then moved under another parent.
@@ -353,14 +354,16 @@ describe('org-tree', () => {
       client.callStarReparentNode(star, node, ROOT_NODE_ID, other);
       await settle(client);
       const moved = await treeOf(client, star);
-      expect((await create(client, star, node, ROOT_NODE_ID, 'team')).outcome).toBe('differs');
+      const afterMove = await create(client, star, node, ROOT_NODE_ID, 'team');
+      expect([afterMove.created, afterMove.node?.value.parents]).toEqual([false, [other]]);
       expect(await treeOf(client, star)).toEqual(moved);
-      expect((await create(client, star, node, other, 'team')).outcome).toBe('existing');
+      expect((await create(client, star, node, other, 'team')).created).toBe(false);
 
       client.callStarDeleteNode(star, node);
       await settle(client);
       const deleted = await treeOf(client, star);
-      expect((await create(client, star, node, other, 'team')).outcome).toBe('differs');
+      // No node can be there while a deleted one holds the id: only an undelete brings it back.
+      expect((await create(client, star, node, other, 'team')).name).toBe('NodeNotFoundError');
       expect(await treeOf(client, star)).toEqual(deleted);
 
       client[Symbol.dispose]();
@@ -371,14 +374,14 @@ describe('org-tree', () => {
       const star = uniqueStar();
       const { client } = await adminClient(star);
       const first = crypto.randomUUID();
-      expect((await create(client, star, first, ROOT_NODE_ID, 'sales')).outcome).toBe('created');
+      expect((await create(client, star, first, ROOT_NODE_ID, 'sales')).created).toBe(true);
 
       const second = crypto.randomUUID();
       const taken = await create(client, star, second, ROOT_NODE_ID, 'sales');
       expect(taken.name).toBe('SlugTakenError');
       expect(Object.hasOwn((await treeOf(client, star)), second)).toBe(false);
 
-      expect((await create(client, star, second, ROOT_NODE_ID, 'support')).outcome).toBe('created');
+      expect((await create(client, star, second, ROOT_NODE_ID, 'support')).created).toBe(true);
       client.callStarRenameNode(star, second, 'sales');
       await vi.waitFor(() => expect(client.callCompleted).toBe(true));
       expect(client.lastErrorObject?.name).toBe('SlugTakenError');
@@ -388,7 +391,7 @@ describe('org-tree', () => {
 
     // MUTATIONS: ask only `write` when grants are given, and the writer's node lands with its
     // grant. Ask for `admin` only once the node is found absent, and the refusal for a node that
-    // exists turns into 'existing'. Write `grants` for a node that exists, and the revoked grant
+    // exists turns into `created: false`. Write `grants` for a node that exists, and the revoked grant
     // comes back.
     it('starting grants take admin at the parent, and are written only with the node', async () => {
       const star = uniqueStar();
@@ -396,9 +399,9 @@ describe('org-tree', () => {
       const { client: user, payload } = await userClient(star, '', 'grantor@example.com');
       const GRANTEE = 'agent:helper';
       const parent = crypto.randomUUID();
-      expect((await create(admin, star, parent, ROOT_NODE_ID, 'dept')).outcome).toBe('created');
+      expect((await create(admin, star, parent, ROOT_NODE_ID, 'dept')).created).toBe(true);
       const there = crypto.randomUUID();
-      expect((await create(admin, star, there, parent, 'there')).outcome).toBe('created');
+      expect((await create(admin, star, there, parent, 'there')).created).toBe(true);
 
       // No grant at all: refused whether or not the id exists.
       for (const id of [there, crypto.randomUUID()]) {
@@ -416,16 +419,16 @@ describe('org-tree', () => {
         expect(refused.error).toContain('admin permission required');
       }
       expect(Object.hasOwn((await treeOf(admin, star)), withGrant)).toBe(false);
-      expect((await create(user, star, crypto.randomUUID(), parent, 'plain', [])).outcome).toBe('created');
+      expect((await create(user, star, crypto.randomUUID(), parent, 'plain', [])).created).toBe(true);
 
       admin.callStarSetPermission(star, parent, payload.sub, 'admin');
       await settle(admin);
-      expect((await create(user, star, withGrant, parent, 'granted', [{ sub: GRANTEE, tier: 'read' }])).outcome).toBe('created');
+      expect((await create(user, star, withGrant, parent, 'granted', [{ sub: GRANTEE, tier: 'read' }])).created).toBe(true);
       expect((await treeOf(admin, star))[withGrant]?.value.grants[GRANTEE]).toBe('read');
 
       admin.callStarRevokePermission(star, withGrant, GRANTEE);
       await settle(admin);
-      expect((await create(user, star, withGrant, parent, 'granted', [{ sub: GRANTEE, tier: 'read' }])).outcome).toBe('existing');
+      expect((await create(user, star, withGrant, parent, 'granted', [{ sub: GRANTEE, tier: 'read' }])).created).toBe(false);
       expect((await treeOf(admin, star))[withGrant]?.value.grants[GRANTEE]).toBeUndefined();
 
       admin[Symbol.dispose]();
@@ -1144,13 +1147,13 @@ describe('org-tree', () => {
       const star = uniqueStar();
       const { client: admin, accessToken } = await adminClient(star);
       const a = crypto.randomUUID();
-      await admin.orgTree.createNode(a, ROOT_NODE_ID, 'a', 'A');
+      await admin.orgTree.ensureNode(a, ROOT_NODE_ID, 'a', 'A');
       const b = crypto.randomUUID();
-      await admin.orgTree.createNode(b, ROOT_NODE_ID, 'b', 'B');
+      await admin.orgTree.ensureNode(b, ROOT_NODE_ID, 'b', 'B');
       // A child under A, so A's descendants are a set the tree keeps — an empty answer would be
       // built fresh whatever the read returned, and could not show an edit landing.
       const c = crypto.randomUUID();
-      await admin.orgTree.createNode(c, a, 'c', 'C');
+      await admin.orgTree.ensureNode(c, a, 'c', 'C');
       const { client: user, payload } = await userClient(star, accessToken);
       await admin.orgTree.setPermission(a, payload.sub, 'admin');
 

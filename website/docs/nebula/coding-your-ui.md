@@ -552,7 +552,7 @@ await client.orgTree.revokePermission(nodeId, bobsSub);
 // (no round-trip) and a retry with the same id is idempotent. Caller must hold
 // `write` on `parentNodeId`.
 const listShoppingId = crypto.randomUUID();
-await client.orgTree.createNode(listShoppingId, userAliceNodeId, 'list-shopping', 'Shopping');
+await client.orgTree.ensureNode(listShoppingId, userAliceNodeId, 'list-shopping', 'Shopping');
 
 // Co-ownership sharing — the two-party share-accept flow from Resources §
 // Access control. Step 1, owner offers (runs as Alice): grant Bob admin on

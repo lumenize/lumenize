@@ -132,7 +132,7 @@ describe('a send that finds a tab gone removes every row of its address', () => 
     // The member reads one node, so its subscription to the Parent at the root is denied, and a
     // denied resource subscription still holds a row, which the reap must take with the rest.
     const team = uuid();
-    await admin.orgTree.createNode(team, ROOT_NODE_ID, 'team', 'Team');
+    await admin.orgTree.ensureNode(team, ROOT_NODE_ID, 'team', 'Team');
     const query: QueryDescriptor = { typeName: 'Child', nodeId: team, filter: { 'value.parent': parent } };
     await createSubject(new Browser(), star, accessToken, 'member@example.com');
     const { client: doomed, payload } = await createInvitedClient(NebulaClientTest, new Browser(), star, star, 'member@example.com');
@@ -155,7 +155,7 @@ describe('a send that finds a tab gone removes every row of its address', () => 
 
     await close(doomed);
     if (send === 'the message') await commit(admin, star, { [uuid()]: child(parent, team) });
-    else if (send === 'the tree\'s push') await admin.orgTree.createNode(uuid(), ROOT_NODE_ID, 'n', 'Node');
+    else if (send === 'the tree\'s push') await admin.orgTree.ensureNode(uuid(), ROOT_NODE_ID, 'n', 'Node');
     else {
       // A new data-subscriber's join grows the roster, which goes to every watcher, the gone tab among them.
       using joined = admin.resources.subscribeQuery(query);

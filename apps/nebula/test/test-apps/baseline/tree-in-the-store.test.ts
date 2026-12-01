@@ -66,7 +66,7 @@ describe('a page holds the tree in its store', () => {
     expect(reads.sort()).toEqual([a, b].map((p) => `STAR/${s.name}/${p.client.lmz.instanceName}`).sort());
 
     const team = uuid();
-    await a.client.orgTree.createNode(team, ROOT_NODE_ID, 'team', 'Engineering');
+    await a.client.orgTree.ensureNode(team, ROOT_NODE_ID, 'team', 'Engineering');
     await vi.waitFor(() => expect(nodesOf(a.store)![team]?.value.label).toBe('Engineering'));
     await vi.waitFor(() => expect(nodesOf(b.store)![team]?.value.label).toBe('Engineering'));
     expect(nodesOf(b.store)![team]!.value.parents).toEqual([ROOT_NODE_ID]);
@@ -109,10 +109,10 @@ describe('tierAt answers what a person holds at a node, in the tab', () => {
   it('admin everywhere for the host\'s admin with no grant; a member\'s best grant at the node or above; null elsewhere and with no tree', async () => {
     const s = await star();
     const [granted, beneath, elsewhere, above] = [uuid(), uuid(), uuid(), uuid()];
-    await s.admin.orgTree.createNode(granted, ROOT_NODE_ID, 'granted', 'Granted');
-    await s.admin.orgTree.createNode(beneath, granted, 'beneath', 'Beneath');
-    await s.admin.orgTree.createNode(elsewhere, ROOT_NODE_ID, 'elsewhere', 'Elsewhere');
-    await s.admin.orgTree.createNode(above, ROOT_NODE_ID, 'above', 'Above');
+    await s.admin.orgTree.ensureNode(granted, ROOT_NODE_ID, 'granted', 'Granted');
+    await s.admin.orgTree.ensureNode(beneath, granted, 'beneath', 'Beneath');
+    await s.admin.orgTree.ensureNode(elsewhere, ROOT_NODE_ID, 'elsewhere', 'Elsewhere');
+    await s.admin.orgTree.ensureNode(above, ROOT_NODE_ID, 'above', 'Above');
     await createSubject(new Browser(), s.name, s.accessToken, 'member@example.com');
     const { client: member, payload } = await createInvitedClient(NebulaClientTest, new Browser(), s.name, s.name, 'member@example.com', VERSION);
     await s.admin.orgTree.setPermission(granted, payload.sub, 'write');

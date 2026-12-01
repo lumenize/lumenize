@@ -77,7 +77,7 @@ So creating a list is two steps: make the list's node under its owner's, then at
 ```typescript @check-example('apps/nebula/test/test-apps/baseline/for-docs.test.ts')
 // A list someone may share on its own gets a node of its own, under its owner's.
 const listWorkNodeId = crypto.randomUUID();
-await client.orgTree.createNode(listWorkNodeId, userAliceNodeId, 'list-work', 'Work');
+await client.orgTree.ensureNode(listWorkNodeId, userAliceNodeId, 'list-work', 'Work');
 
 // The list, and everything in it, attaches to that node.
 const listWorkId = crypto.randomUUID();

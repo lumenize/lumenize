@@ -55,7 +55,7 @@ async function privateChild() {
   const { client: a, accessToken } = await admin(star);
   const P = crypto.randomUUID();
   const priv = crypto.randomUUID();
-  await a.orgTree.createNode(priv, ROOT_NODE_ID, 'priv', 'Priv');
+  await a.orgTree.ensureNode(priv, ROOT_NODE_ID, 'priv', 'Priv');
   const c1 = crypto.randomUUID();
   await commit(a, star, { [c1]: { op: 'create', typeName: 'Child', nodeId: priv, value: { parent: P, label: 'c1' } } });
   const adminBrowser = new Browser();
@@ -171,7 +171,7 @@ describe('a permission change and a query subscriber', () => {
       arrivals.length = 0;
 
       const before = user.treeUpdateCount;
-      for (const slug of ['one', 'two', 'three']) await a.orgTree.createNode(crypto.randomUUID(), ROOT_NODE_ID, slug, slug);
+      for (const slug of ['one', 'two', 'three']) await a.orgTree.ensureNode(crypto.randomUUID(), ROOT_NODE_ID, slug, slug);
       await vi.waitFor(() => expect(user.treeUpdateCount).toBe(before + 3));
       expect(arrivals).toEqual([]);
 

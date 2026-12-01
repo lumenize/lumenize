@@ -58,9 +58,9 @@ async function twoNodes(perNode = 1) {
   const adminLogin = await loginAt(universe);
   const admin = await pageClient(adminLogin);
   const a = crypto.randomUUID();
-  await admin.orgTree.createNode(a, ROOT_NODE_ID, 'a', 'A');
+  await admin.orgTree.ensureNode(a, ROOT_NODE_ID, 'a', 'A');
   const b = crypto.randomUUID();
-  await admin.orgTree.createNode(b, ROOT_NODE_ID, 'b', 'B');
+  await admin.orgTree.ensureNode(b, ROOT_NODE_ID, 'b', 'B');
   const atA: string[] = [];
   const atB: string[] = [];
   for (let i = 0; i < perNode; i++) {
@@ -430,7 +430,7 @@ describe('a query read in pages', { timeout: 120000 }, () => {
     const universe = uniqueScope('q');
     using client = await pageClient(await loginAt(universe));
     const nodes = sortedIds(3);
-    for (const [i, node] of nodes.entries()) await client.orgTree.createNode(node, ROOT_NODE_ID, `n${i}`, `N${i}`);
+    for (const [i, node] of nodes.entries()) await client.orgTree.ensureNode(node, ROOT_NODE_ID, `n${i}`, `N${i}`);
     const expected: string[] = [];
     for (const node of [nodes[0], nodes[0], nodes[1], nodes[2], nodes[2]]) {
       expected.push(await deal(client, node, big(SEVEN_TENTHS, node)));
@@ -481,8 +481,8 @@ describe('a query read in pages', { timeout: 120000 }, () => {
       const universe = uniqueScope('q');
       const client = await pageClient(await loginAt(universe));
       const [a, b] = sortedIds(2);
-      await client.orgTree.createNode(a, ROOT_NODE_ID, 'a', 'A');
-      await client.orgTree.createNode(b, ROOT_NODE_ID, 'b', 'B');
+      await client.orgTree.ensureNode(a, ROOT_NODE_ID, 'a', 'A');
+      await client.orgTree.ensureNode(b, ROOT_NODE_ID, 'b', 'B');
       for (let i = 0; i < 3; i++) await deal(client, a, big(SEVEN_TENTHS, `a${i}`));
       const query: QueryDescriptor = { typeName: 'Deal', nodeId: a, filter: {} };
       const first = await pageOf(client, universe, query);
@@ -516,9 +516,9 @@ describe('a query read in pages', { timeout: 120000 }, () => {
       const universe = uniqueScope('q');
       using client = await pageClient(await loginAt(universe));
       const [p, c1, c2] = sortedIds(3);
-      await client.orgTree.createNode(p, ROOT_NODE_ID, 'p', 'P');
-      await client.orgTree.createNode(c1, p, 'c1', 'C1');
-      await client.orgTree.createNode(c2, p, 'c2', 'C2');
+      await client.orgTree.ensureNode(p, ROOT_NODE_ID, 'p', 'P');
+      await client.orgTree.ensureNode(c1, p, 'c1', 'C1');
+      await client.orgTree.ensureNode(c2, p, 'c2', 'C2');
       const atC1 = [await deal(client, c1, big(SEVEN_TENTHS, 'c1a')), await deal(client, c1, big(SEVEN_TENTHS, 'c1b'))];
       const atC2 = [await deal(client, c2, big(SEVEN_TENTHS, 'c2a')), await deal(client, c2, big(SEVEN_TENTHS, 'c2b'))];
       const query: QueryDescriptor = { typeName: 'Deal', nodeId: p, filter: {} };

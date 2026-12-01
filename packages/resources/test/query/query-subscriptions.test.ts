@@ -81,7 +81,7 @@ function liveQueryHashes(universe: string): Promise<string[]> {
 /** A node under the root, made by `client`, which needs `write` at the root. */
 async function nodeUnder(client: NebulaClient, parent: string, slug: string): Promise<string> {
   const id = crypto.randomUUID();
-  await client.orgTree.createNode(id, parent, slug, slug);
+  await client.orgTree.ensureNode(id, parent, slug, slug);
   return id;
 }
 

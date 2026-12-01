@@ -62,9 +62,9 @@ async function starWithMember() {
   admin.callStarInstallOntology(star, { version: VERSION, types: TYPES });
   await vi.waitFor(() => expect(admin.callCompleted).toBe(true));
   const pub = uuid();
-  await admin.orgTree.createNode(pub, ROOT_NODE_ID, 'pub', 'Pub');
+  await admin.orgTree.ensureNode(pub, ROOT_NODE_ID, 'pub', 'Pub');
   const priv = uuid();
-  await admin.orgTree.createNode(priv, ROOT_NODE_ID, 'priv', 'Priv');
+  await admin.orgTree.ensureNode(priv, ROOT_NODE_ID, 'priv', 'Priv');
   const open = uuid();
   const closed = uuid();
   const committedAt = await commit(admin, star, {
@@ -177,7 +177,7 @@ describe('a subscriber who cannot read a resource is told, not refused — the c
     const subscribes = () => sink.filter((e) => e.namespace === 'nebula.Resources.subscribers'
       && (e.data?.event === 'subscribe-resource' || e.data?.event === 'subscribe') && e.data?.clientAddress === clientAddress);
     sink.length = 0;
-    await admin.orgTree.createNode(uuid(), ROOT_NODE_ID, 'unrelated', 'Unrelated');
+    await admin.orgTree.ensureNode(uuid(), ROOT_NODE_ID, 'unrelated', 'Unrelated');
     await vi.waitFor(() => expect(subscribes().length).toBeGreaterThanOrEqual(1));
     // A round trip on the same socket, so every re-subscribe the tree change caused has landed.
     await member.client.resources.read('TestResource', open);
@@ -214,7 +214,7 @@ describe('a subscriber who cannot read a resource is told, not refused — the c
       NebulaClientTest, new Browser(), scope, scope, 'admin@example.com', CHAT_MESSAGE_ONTOLOGY_VERSION, resourcePair);
     const chat = uuid();
     const nodeB = uuid();
-    await admin.orgTree.createNode(nodeB, ROOT_NODE_ID, 'b', 'B');
+    await admin.orgTree.ensureNode(nodeB, ROOT_NODE_ID, 'b', 'B');
     const m = uuid();
     expect((await admin.resources.transaction({
       [m]: { op: 'create', typeName: 'Message', nodeId: nodeB, value: { chat, content: 'm' } },

@@ -155,7 +155,7 @@ export async function run(stack: DevStack): Promise<void> {
     });
     assert.equal(posted.kind, 'committed', `the chat post must commit, got ${posted.kind}`);
     const nodeId = crypto.randomUUID();
-    await atTenant.client.orgTree.createNode(nodeId, ROOT_NODE_ID, 'probe', 'Probe');
+    await atTenant.client.orgTree.ensureNode(nodeId, ROOT_NODE_ID, 'probe', 'Probe');
     const tenantHasNode = () => atTenant.client.lmz.callAsync('STAR', tenant,
       atTenant.client.ctn<Star>().resources.orgTree.getState()).then((s) => Object.hasOwn(s, nodeId));
     // Positive controls: before the delete, the chat holds the message and the Star holds the node.

@@ -585,7 +585,7 @@ export function createNebulaStore(
     // lands in the store, so nothing is shown and nothing is sent.
     if (rt.startsWith('_')) {
       throw new Error(`store.resources.${rt} is read-only: a page changes the org tree through client.orgTree `
-        + `(createNode, renameNode, relabelNode, addEdge, setPermission and the rest), and invites through client.resources.invite`);
+        + `(ensureNode, renameNode, relabelNode, addEdge, setPermission and the rest), and invites through client.resources.invite`);
     }
     const validFrom = (root as any)?.resources?.[rt]?.[rid]?.meta?.validFrom as string | undefined;
     if (!validFrom) {

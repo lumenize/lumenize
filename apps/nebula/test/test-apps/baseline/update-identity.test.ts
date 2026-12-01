@@ -78,9 +78,9 @@ describe('no subscription update carries the identity of the caller whose call c
     admin.callStarInstallOntology(star, { version: VERSION, types: TYPES });
     await vi.waitFor(() => expect(admin.callCompleted).toBe(true));
     const nodeA = uuid();
-    await admin.orgTree.createNode(nodeA, ROOT_NODE_ID, 'a', 'A');
+    await admin.orgTree.ensureNode(nodeA, ROOT_NODE_ID, 'a', 'A');
     const nodeB = uuid();
-    await admin.orgTree.createNode(nodeB, ROOT_NODE_ID, 'b', 'B');
+    await admin.orgTree.ensureNode(nodeB, ROOT_NODE_ID, 'b', 'B');
     const readable = uuid(); // a Parent every child of which the probe can read
     const partial = uuid();  // a Parent with one child the probe cannot read
     const hidden = uuid();   // a Parent the probe cannot read at all
@@ -125,7 +125,7 @@ describe('no subscription update carries the identity of the caller whose call c
     await commit(admin, star, { [hidden]: { op: 'put', ifValidFromMatches: hiddenVersion, value: { name: 'h2' } } });              // denied resource update
     await commit(admin, star, { [uuid()]: { op: 'create', typeName: 'Child', nodeId: nodeA, value: { parent: readable, label: 'x' } } }); // reader's query update
     using joined = admin.resources.subscribeQuery(qReadable); await joined.ready;                                 // roster update
-    await admin.orgTree.createNode(uuid(), ROOT_NODE_ID, 'c', 'C');                                               // tree update
+    await admin.orgTree.ensureNode(uuid(), ROOT_NODE_ID, 'c', 'C');                                               // tree update
     await vi.waitFor(() => {
       // The resource update, the denied one and the reader's query update: one message a commit.
       // A subscriber denied a query's node holds no row, so it is sent nothing.

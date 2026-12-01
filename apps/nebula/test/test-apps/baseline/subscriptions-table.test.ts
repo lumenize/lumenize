@@ -229,7 +229,7 @@ describe('each remover takes only its own kind', () => {
     await vi.waitFor(() => expect(client.connectionState).toBe('disconnected'));
     // A tree change reaches this client through the row of its tree query alone, so only that
     // send finds it gone. Its Client subscribes to everything again when it returns.
-    await admin.orgTree.createNode(uuid(), ROOT_NODE_ID, 'reap', 'Reap');
+    await admin.orgTree.ensureNode(uuid(), ROOT_NODE_ID, 'reap', 'Reap');
     // Mutation: remove only the row the failed send went to → the other kinds survive → red.
     await vi.waitFor(async () => expect(await rows(star, 'query', id)).toBe(0));
     expect(await surviving(star, id)).toEqual({ resource: 0, query: 0, roster: 0 });

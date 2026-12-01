@@ -453,7 +453,7 @@ describe('the commit IS the codegen trigger (Phase 4)', () => {
 
     const nodeId = crypto.randomUUID();
 
-    await client.orgTree.createNode(nodeId, ROOT_NODE_ID, 'side', 'Side');
+    await client.orgTree.ensureNode(nodeId, ROOT_NODE_ID, 'side', 'Side');
     entries = [];
     const out = await client.resources.transaction({
       [crypto.randomUUID()]: {

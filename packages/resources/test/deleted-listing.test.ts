@@ -69,7 +69,7 @@ async function hostWithMember() {
   const universe = uniqueScope();
   const admin = await pageClient(await loginAt(universe));
   const team = uuid();
-  await admin.orgTree.createNode(team, ROOT_NODE_ID, 'team', 'Team');
+  await admin.orgTree.ensureNode(team, ROOT_NODE_ID, 'team', 'Team');
   const member = await pageClient(await loginAt(universe));
   return { universe, admin, member, team };
 }
@@ -204,8 +204,8 @@ describe('a snapshots read lists what is deleted', { timeout: 120000 }, () => {
   it('a node deleted and undeleted is in no listing, one deleted twice is listed once, and an open listing follows each', async () => {
     const { admin, member, team } = await hostWithMember();
     const [back, twice] = [uuid(), uuid()];
-    await admin.orgTree.createNode(back, team, 'back', 'Back');
-    await admin.orgTree.createNode(twice, team, 'twice', 'Twice');
+    await admin.orgTree.ensureNode(back, team, 'back', 'Back');
+    await admin.orgTree.ensureNode(twice, team, 'twice', 'Twice');
     const nodes = deletedAt(ROOT_NODE_ID, '_OrgNode');
     // A member with no grant holds the listing: the tree's deleted nodes are read as the tree is.
     using listing = member.resources.subscribeSnapshots(nodes);
@@ -231,8 +231,8 @@ describe('a snapshots read lists what is deleted', { timeout: 120000 }, () => {
   it('a catch-up across a delete and its undelete brings nothing, and across a delete brings the tombstone', async () => {
     const { universe, admin, member, team } = await hostWithMember();
     const [back, gone] = [uuid(), uuid()];
-    await admin.orgTree.createNode(back, team, 'back', 'Back');
-    await admin.orgTree.createNode(gone, team, 'gone', 'Gone');
+    await admin.orgTree.ensureNode(back, team, 'back', 'Back');
+    await admin.orgTree.ensureNode(gone, team, 'gone', 'Gone');
     const nodes = deletedAt(ROOT_NODE_ID, '_OrgNode');
     const from = (await member.resources.read('_OrgNode', gone))!.meta.validFrom;
     await admin.orgTree.deleteNode(back);
@@ -251,7 +251,7 @@ describe('a snapshots read lists what is deleted', { timeout: 120000 }, () => {
   it('an edge removed above a deleted Deal\'s node takes it out of a listing above, and a deleted node\'s Deal is listed again once the node is back', async () => {
     const { admin, member, team } = await hostWithMember();
     const kid = uuid();
-    await admin.orgTree.createNode(kid, team, 'kid', 'Kid');
+    await admin.orgTree.ensureNode(kid, team, 'kid', 'Kid');
     const id = await deal(admin, kid, 'Deleted at kid');
     await remove(admin, id);
     using listing = admin.resources.subscribeSnapshots(deletedAt(team));

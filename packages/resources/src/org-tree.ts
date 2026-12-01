@@ -23,18 +23,19 @@ import {
   nodeOf,
   isPermissionTier,
 } from './org-ops';
-import type { PermissionTier, OrgTreeView, OrgNodes, OrgNodeValue, NodeGrant, CreateNodeResult } from './org-ops';
+import type { PermissionTier, OrgTreeView, OrgNodes, OrgNodeEntry, OrgNodeValue, NodeGrant, EnsureNodeResult } from './org-ops';
 import { PermissionDeniedError, NodeNotFoundError, SlugTakenError } from './errors';
+import { InvalidArgumentError } from '@lumenize/mesh/client';
 import { hasDominionOverHost } from './host-dominion';
 
 /** Refuse `grants` that are not an array of `{ sub, tier }`, before anything is written. */
 function requireNodeGrants(grants: unknown): asserts grants is NodeGrant[] {
   if (!Array.isArray(grants)) {
-    throw new Error('createNode\'s grants are an array of { sub, tier }, and this is no array')
+    throw new Error('ensureNode\'s grants are an array of { sub, tier }, and this is no array')
   }
   for (const grant of grants) {
     if (typeof grant?.sub !== 'string' || grant.sub === '') {
-      throw new Error('Each of createNode\'s grants names who holds it, as a non-empty `sub`')
+      throw new Error('Each of ensureNode\'s grants names who holds it, as a non-empty `sub`')
     }
     if (!isPermissionTier(grant.tier)) {
       throw new Error(`A grant's tier is 'read', 'write' or 'admin', and ${JSON.stringify(grant.tier)} is none of them`)
@@ -58,6 +59,8 @@ export interface NodeStore {
   current(): Array<{ nodeId: string; value: OrgNodeValue }>
   /** Every current node as a reader receives it, value and `meta`, keyed by node id, parsed fresh. */
   currentSnapshots(): OrgNodes
+  /** One current node as a reader receives it, value and `meta`, parsed fresh, or `null`. */
+  snapshotOf(nodeId: string): OrgNodeEntry | null
   /** The latest snapshot of any resource, read by its id, or `null` when the id is unused. */
   latest(resourceId: string): { typeName: string; deleted: boolean; value: unknown } | null
   /**
@@ -203,22 +206,27 @@ export class OrgTree {
   // ─── Tree Structure Mutations ─────────────────────────────────────
 
   /**
-   * Create the node `nodeId` under `parentNodeId`, only where that id is unused, and say what was
-   * found ({@link CreateNodeResult}). The caller mints the id, a constant in source for a node its
-   * code names, so the same call can run at every start: a node that exists is left as it stands,
-   * whatever an admin has since renamed, moved or revoked.
+   * Make sure a node exists under the id `nodeId`, creating it under `parentNodeId` with the slug,
+   * label and grants given only where the id is unused, and answer the node as it stands
+   * ({@link EnsureNodeResult}). The caller mints the id, a constant in source for a node its code
+   * names, so the same call can run at every start: a node that exists is left as it stands,
+   * whatever an admin has since renamed, moved or revoked, and a repeat is told it is there
+   * (ADR-026).
    *
-   * A node's id is its resource's id, so the id is read by key: one a deleted node holds, or a
-   * resource of another type, answers `'differs'` and writes nothing.
+   * A node's id is its resource's id, so the id is read by key. `node` is read from storage and
+   * parsed for this call, never taken from the view: the tree is reachable from the wire, and what
+   * it answers must not be what every permission check reads.
    *
    * `grants` are written with the node, in its one snapshot, and never for a node that exists.
    * Granting takes more than creating does, so a caller that passes any is checked as
    * `setPermission` checks, at the parent, whether or not the node exists.
    *
    * @throws PermissionDeniedError without `write` at the parent, or without `admin` there when
-   *   `grants` is non-empty; SlugTakenError when another node under the parent holds the slug.
+   *   `grants` is non-empty; SlugTakenError when another node under the parent holds the slug;
+   *   NodeNotFoundError for an id a deleted node holds, which only an undelete brings back;
+   *   InvalidArgumentError for an id another type's resource holds. Neither writes anything.
    */
-  createNode(nodeId: string, parentNodeId: string, slug: string, label: string, grants: NodeGrant[] = []): CreateNodeResult {
+  ensureNode(nodeId: string, parentNodeId: string, slug: string, label: string, grants: NodeGrant[] = []): EnsureNodeResult {
     // Every check runs before the id is looked up, so a caller who may not create here learns
     // nothing from the answer, and a repeat by a caller who has since lost `write` is refused.
     this.#requireNodeExists(parentNodeId)
@@ -230,13 +238,13 @@ export class OrgTree {
     requireNodeGrants(grants)
     if (grants.length > 0) this.#requireMayGrant(parentNodeId)
 
-    const existing = nodeOf(this.#view, nodeId)
-    if (existing) {
-      const asAsked = existing.slug === slug && this.#view.childrenByParent.get(parentNodeId)?.has(nodeId) === true
-      return { outcome: asAsked ? 'existing' : 'differs' }
-    }
+    if (nodeOf(this.#view, nodeId)) return { created: false, node: this.#entryOf(nodeId) }
     // Read by key, in the synchronous step that writes: a deleted node, or any other resource.
-    if (this.#store.latest(nodeId)) return { outcome: 'differs' }
+    const taken = this.#store.latest(nodeId)
+    if (taken) {
+      if (taken.typeName === NODE_TYPE) throw new NodeNotFoundError(nodeId)
+      throw new InvalidArgumentError(`The id ${nodeId} is held by a ${taken.typeName} resource, so no node can be there`)
+    }
 
     validateSlug(slug)
     checkSlugUniqueness(this.#view, parentNodeId, slug)
@@ -244,11 +252,18 @@ export class OrgTree {
     const granted: Record<string, PermissionTier> = {}
     for (const { sub, tier } of grants) {
       // A `sub` named twice would otherwise keep whichever tier came last.
-      if (Object.hasOwn(granted, sub)) throw new Error(`createNode's grants name "${sub}" twice`)
+      if (Object.hasOwn(granted, sub)) throw new Error(`ensureNode's grants name "${sub}" twice`)
       granted[sub] = tier
     }
     this.#commit(nodeId, { slug, label, parents: [parentNodeId], grants: granted }, { moved: true })
-    return { outcome: 'created' }
+    return { created: true, node: this.#entryOf(nodeId) }
+  }
+
+  /** The node as `getState()` answers it for its id, read from storage for this call. */
+  #entryOf(nodeId: string): OrgNodeEntry {
+    const entry = this.#store.snapshotOf(nodeId)
+    if (!entry) throw new Error(`Node ${nodeId} is in the tree but has no current snapshot`)
+    return entry
   }
 
   /** What a caller must hold to write a grant at `nodeId`: one check, for `setPermission` and for

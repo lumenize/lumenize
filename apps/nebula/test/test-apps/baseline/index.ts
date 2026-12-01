@@ -1243,23 +1243,23 @@ const withClientTestCaptures = <TBase extends new (...args: any[]) => NebulaClie
     this.callStarCreateNodeWithId(starName, crypto.randomUUID(), parentId, slug, label);
   }
 
-  /** What the last `createNode` answered: `'created'`, `'existing'` or `'differs'`. */
-  lastCreateOutcome: string | undefined = undefined;
+  /** What the last `ensureNode` resolved with: whether it created the node, and the node. */
+  lastEnsured: { created: boolean; node: { value: OrgNodeValue } } | undefined = undefined;
 
   callStarCreateNodeWithId(
     starName: string, nodeId: string, parentId: string, slug: string, label: string,
     grants?: Array<{ sub: string; tier: 'read' | 'write' | 'admin' }>,
   ): void {
     this.resetResults();
-    this.lastCreateOutcome = undefined;
-    const remote = this.ctn<Star>().resources.orgTree.createNode(nodeId, parentId, slug, label, grants);
+    this.lastEnsured = undefined;
+    const remote = this.ctn<Star>().resources.orgTree.ensureNode(nodeId, parentId, slug, label, grants);
     this.lmz.call('STAR', starName, remote, this.ctn().handleCreateNode(nodeId, remote));
   }
 
   /** Keeps the id this client minted as `lastResult`, as the tests read it, and the answer beside it. */
   handleCreateNode(nodeId: string, value: any): void {
     this.handleResult(value instanceof Error ? value : nodeId);
-    this.lastCreateOutcome = value instanceof Error ? undefined : value?.outcome;
+    this.lastEnsured = value instanceof Error ? undefined : value;
   }
 
   /**

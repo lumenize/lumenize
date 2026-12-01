@@ -11,8 +11,8 @@ import { env } from 'cloudflare:test';
 import type { SelfBuildingHostDO } from './test-worker';
 import { BARE_NODE_ID, GRANTED_NODE_ID, HOST_PRINCIPAL } from './test-worker';
 
-const CREATED = '{"outcome":"created"}';
-const EXISTING = '{"outcome":"existing"}';
+const CREATED = JSON.stringify({ created: true, parents: ['00000000-0000-4000-8000-000000000000'] });
+const EXISTING = JSON.stringify({ created: false, parents: ['00000000-0000-4000-8000-000000000000'] });
 
 /** A host under a name of its own. Its first call constructs it, so `onStart` has run by then. */
 function unstamped(): DurableObjectStub<SelfBuildingHostDO> {
@@ -55,13 +55,13 @@ describe('a host that creates its nodes in onStart, as its own system principal'
 
   // Mutation: have a create put a node it finds back under the parent it names → the start after
   // a move adds the old edge again, and writes a row.
-  it('leaves a node an admin has moved where it is, and says it differs', async () => {
+  it('leaves a node an admin has moved where it is, and resolves with it there', async () => {
     const host = unstamped();
     const moved = await host.moveGrantedUnderBare();
     expect(moved).toContain(`${BARE_NODE_ID}>${GRANTED_NODE_ID}`);
     expect(await host.rowsWrittenBySecondConstruction()).toBe(0);
     expect(await host.edges()).toEqual(moved);
-    expect(await host.startOutcome('start_granted')).toBe('{"outcome":"differs"}');
+    expect(await host.startOutcome('start_granted')).toBe(JSON.stringify({ created: false, parents: [BARE_NODE_ID] }));
   });
 
   // A starting grant is written once, with its node. Mutation: write a create's grants for a node

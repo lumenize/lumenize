@@ -51,7 +51,7 @@ describe('the tree is held as the query of its nodes', () => {
 
     const [seenA, seenB] = [a.client.treeUpdateCount, b.client.treeUpdateCount];
     const nodeId = crypto.randomUUID();
-    await a.client.orgTree.createNode(nodeId, ROOT_NODE_ID, 'team', 'Team');
+    await a.client.orgTree.ensureNode(nodeId, ROOT_NODE_ID, 'team', 'Team');
     await vi.waitFor(() => expect(a.client.tree![nodeId]?.value.slug).toBe('team'));
     await vi.waitFor(() => expect(b.client.tree![nodeId]?.value.slug).toBe('team'));
     expect([a.client.treeUpdateCount, b.client.treeUpdateCount]).toEqual([seenA + 1, seenB + 1]);
@@ -69,7 +69,7 @@ describe('the tree is held as the query of its nodes', () => {
 
     const nodeId = crypto.randomUUID();
 
-    await a.client.orgTree.createNode(nodeId, ROOT_NODE_ID, 'team', 'Team');
+    await a.client.orgTree.ensureNode(nodeId, ROOT_NODE_ID, 'team', 'Team');
     expect(typeof nodeId).toBe('string'); // client-supplied UUID, echoed back
     expect(nodeId).not.toBe(ROOT_NODE_ID);
 

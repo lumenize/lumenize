@@ -268,7 +268,7 @@ export async function run(stack: DevStack): Promise<void> {
     const before = tab.treePushes;
     const galaxyOwner = await connectDriver(stack, { scope: app.galaxy, session: { accessToken: owner.accessToken, sub: owner.sub } });
     drivers.push(galaxyOwner);
-    await galaxyOwner.client.orgTree.createNode(crypto.randomUUID(), '00000000-0000-4000-8000-000000000000', testSlug('n'), 'Pushed');
+    await galaxyOwner.client.orgTree.ensureNode(crypto.randomUUID(), '00000000-0000-4000-8000-000000000000', testSlug('n'), 'Pushed');
     limb('limb 3 — the Galaxy\'s push reaches the hosted tab', await eventually(() => tab.treePushes > before),
       `the tab heard ${tab.treePushes - before} tree push(es) after the change`);
 
@@ -303,7 +303,7 @@ export async function run(stack: DevStack): Promise<void> {
 
     // ── LIMB 5: a save runs in place on the tab's own Star; its read of the Galaxy is relayed ──
     beforeSave = new Date().toISOString();
-    await tab.orgTree.createNode(crypto.randomUUID(), ROOT_NODE_ID, testSlug('n'), 'Saved in place');
+    await tab.orgTree.ensureNode(crypto.randomUUID(), ROOT_NODE_ID, testSlug('n'), 'Saved in place');
     const config = await tab.lmz.callAsync('GALAXY', app.galaxy, tab.ctn<Galaxy>().getGalaxyConfig());
     limb('limb 5 — the save and the Galaxy read both answer', typeof config === 'object' && config !== null,
       `the Galaxy answered ${JSON.stringify(config)}`);

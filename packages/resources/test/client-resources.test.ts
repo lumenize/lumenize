@@ -164,7 +164,7 @@ describe('a method refuses through what it returns, never by throwing', { timeou
     resetDevData: ['promise', []],
   };
   const ORG_TREE: Record<string, ['promise' | 'maybe-promise', unknown[]]> = {
-    createNode: ['promise', ['', ROOT_NODE_ID, '', '']],
+    ensureNode: ['promise', ['', ROOT_NODE_ID, '', '']],
     addEdge: ['promise', [crypto.randomUUID(), crypto.randomUUID()]],
     removeEdge: ['promise', [crypto.randomUUID(), crypto.randomUUID()]],
     reparentNode: ['promise', [crypto.randomUUID(), ROOT_NODE_ID, crypto.randomUUID()]],

@@ -66,8 +66,8 @@ export async function run(stack: DevStack): Promise<void> {
     const tag = crypto.randomUUID().slice(0, 8);
     const writable = crypto.randomUUID();
     const readable = crypto.randomUUID();
-    await owner.client.orgTree.createNode(writable, ROOT_NODE_ID, `co-w-${tag}`, 'Writable');
-    await owner.client.orgTree.createNode(readable, ROOT_NODE_ID, `co-r-${tag}`, 'Readable');
+    await owner.client.orgTree.ensureNode(writable, ROOT_NODE_ID, `co-w-${tag}`, 'Writable');
+    await owner.client.orgTree.ensureNode(readable, ROOT_NODE_ID, `co-r-${tag}`, 'Readable');
     const memberEmail = uniqueTestEmail();
     const waiter = waitForEmail({ testToken, instance: app.galaxy, to: memberEmail, timeout: 60_000 });
     try {
@@ -191,7 +191,7 @@ export async function run(stack: DevStack): Promise<void> {
     // Mutation: reject a subscription's `ready` for a denial → its half reds.
     await limb('a reader with no access: the read rejects naming the node, the subscription holds the denial', async () => {
       const hidden = crypto.randomUUID();
-      await owner.client.orgTree.createNode(hidden, ROOT_NODE_ID, `co-h-${tag}`, 'Hidden');
+      await owner.client.orgTree.ensureNode(hidden, ROOT_NODE_ID, `co-h-${tag}`, 'Hidden');
       const kept = create(hidden, 'behind the grant');
       await owner.client.resources.transaction(kept.op);
       const query = { typeName: 'Chat', nodeId: hidden, filter: {} };
@@ -225,6 +225,26 @@ export async function run(stack: DevStack): Promise<void> {
       const ready = await rejectionOf(handle.ready, 'a refused snapshots subscription');
       assert.equal(ready.name, 'QueryError');
       assert.doesNotThrow(() => handle[Symbol.dispose]());
+    });
+
+    // ── ensureNode makes sure a node is there, and resolves with it ──────────────────────────
+
+    // Mutation: write the asked label over a node that exists → the third call's label is Team.
+    // Mutation: answer an existing id above the permission checks → both member calls resolve.
+    await limb('ensureNode finds a node it made, leaves an admin\'s change, and checks before it looks', async () => {
+      const x = crypto.randomUUID();
+      const first = await owner.client.orgTree.ensureNode(x, writable, `co-x-${tag}`, 'Team');
+      assert.equal(first.created, true);
+      const second = await owner.client.orgTree.ensureNode(x, writable, `co-x-${tag}`, 'Team');
+      assert.equal(second.created, false, 'a repeat must find the node there');
+      await owner.client.orgTree.relabelNode(x, 'Renamed by an admin');
+      const third = await owner.client.orgTree.ensureNode(x, writable, `co-x-${tag}`, 'Team');
+      assert.deepEqual([third.created, third.node.value.label], [false, 'Renamed by an admin']);
+      const noWrite = await rejectionOf(m.client.orgTree.ensureNode(x, ROOT_NODE_ID, `co-x-${tag}`, 'Team'), 'the member\'s call at a parent it cannot write');
+      assert.equal(noWrite.name, 'PermissionDeniedError', `rejected with ${noWrite.name}: ${noWrite.message}`);
+      const noAdmin = await rejectionOf(m.client.orgTree.ensureNode(x, writable, `co-x-${tag}`, 'Team', [{ sub: m.sub, tier: 'read' }]),
+        'the member\'s call passing grants where it holds no admin');
+      assert.equal(noAdmin.name, 'PermissionDeniedError', `rejected with ${noAdmin.name}: ${noAdmin.message}`);
     });
 
     if (failures.length > 0) {

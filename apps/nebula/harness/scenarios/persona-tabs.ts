@@ -181,7 +181,7 @@ export async function run(stack: DevStack): Promise<void> {
     // ── LIMB 2: the me tab builds the cast ────────────────────────────────────────────────────
     const built = await askTab(o.page, 'me', `
       const node = crypto.randomUUID();
-      await client.orgTree.createNode(node, ${JSON.stringify(ROOT_NODE_ID)}, 'deals', 'Deals');
+      await client.orgTree.ensureNode(node, ${JSON.stringify(ROOT_NODE_ID)}, 'deals', 'Deals');
       const gerry = await client.personaAddress('gerry');
       const sally = await client.personaAddress('sally');
       const ack = await client.resources.invite([

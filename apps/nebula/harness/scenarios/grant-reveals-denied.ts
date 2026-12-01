@@ -86,9 +86,9 @@ export async function run(stack: DevStack): Promise<void> {
 
     const pub = crypto.randomUUID();
 
-    await admin.client.orgTree.createNode(pub, ROOT_NODE_ID, 'pub', 'Pub');
+    await admin.client.orgTree.ensureNode(pub, ROOT_NODE_ID, 'pub', 'Pub');
     const priv = crypto.randomUUID();
-    await admin.client.orgTree.createNode(priv, ROOT_NODE_ID, 'priv', 'Priv');
+    await admin.client.orgTree.ensureNode(priv, ROOT_NODE_ID, 'priv', 'Priv');
     const item = crypto.randomUUID();
     const created = await whileInstalling(() => admin!.client.lmz.callAsync('STAR', star, admin!.client.ctn<Star>().resources.transaction(
       version,

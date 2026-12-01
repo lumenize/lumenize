@@ -397,7 +397,7 @@ const REQUESTS_REASONS: Record<string, string> = {
 };
 const ORG_TREE_REASONS: Record<string, string> = {
   requirePermission: 'answers only about the caller\'s own grants',
-  createNode: 'requires `write` at the parent', addEdge: 'requires `write` at the parent and `admin` at the child',
+  ensureNode: 'requires `write` at the parent', addEdge: 'requires `write` at the parent and `admin` at the child',
   removeEdge: 'requires `write` at the parent', reparentNode: 'requires `write` at both parents and `admin` at the child',
   deleteNode: 'requires `write`', undeleteNode: 'requires `write`', renameNode: 'requires `write`',
   relabelNode: 'requires `write`', setPermission: 'requires `admin`', revokePermission: 'requires `admin`',
@@ -545,7 +545,7 @@ describe('the upward arm is bounded by the callee, not by the barrier (the host 
       expect(JSON.stringify(tx)).toContain('"permission"');
       expect(await call('GALAXY', galaxy, g().resources.invite(CHAT_MESSAGE_ONTOLOGY_VERSION, [{ email: 'x@example.com', grants: [{ nodeId: ROOT_NODE_ID, tier: 'read' }] }])))
         .toBe(`admin permission required on node ${ROOT_NODE_ID}`);
-      expect(await call('GALAXY', galaxy, g().resources.orgTree.createNode(crypto.randomUUID(), ROOT_NODE_ID, 'n', 'N')))
+      expect(await call('GALAXY', galaxy, g().resources.orgTree.ensureNode(crypto.randomUUID(), ROOT_NODE_ID, 'n', 'N')))
         .toBe(`write permission required on node ${ROOT_NODE_ID}`);
       // The response leg's door is unreachable from a request at all.
       for (const name of Object.keys(RESULTS_REASONS)) {

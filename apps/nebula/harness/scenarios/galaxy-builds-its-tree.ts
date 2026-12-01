@@ -35,10 +35,11 @@
  *     the Galaxy logged one restore naming its system principal, and no read was refused the agent.
  *     Mutations: drop the restore from the post's trigger, and the grant never comes back; restore
  *     after the trigger reads the thread, and the agent's refused read is logged.
- *  6. **A create says what it found.** In the tenant Star the owner's create answers `'created'`,
- *     its repeat `'existing'`, and the same create after a rename `'differs'`, and a create under a
- *     slug a sibling holds is refused as `SlugTakenError`. Mutations: answer `'existing'` for every
- *     id found, and the rename case reds; throw a plain error for a taken slug, and its name reds.
+ *  6. **`ensureNode` resolves with the node as it stands.** In the tenant Star the owner's first
+ *     call creates the node, its repeat finds it, and the same call after a rename finds the node
+ *     renamed and leaves it so; a create under a slug a sibling holds is refused as
+ *     `SlugTakenError`. Mutations: write the asked slug over a node that exists, and the rename case
+ *     reds; throw a plain error for a taken slug, and its name reds.
  */
 import assert from 'node:assert/strict';
 import { uniqueTestEmail, waitForEmail } from '@lumenize/email-test/client';
@@ -246,21 +247,23 @@ export async function run(stack: DevStack): Promise<void> {
       console.error('  ✓ limb 5 — the owner\'s next post wrote the agent\'s grant back, as the Galaxy\'s system principal, before the agent read the thread');
     }
 
-    // ── LIMB 6: a create says what it found ───────────────────────────────────────────────────
+    // ── LIMB 6: ensureNode resolves with the node as it stands ───────────────────────────────
     {
       // In the tenant Star, so the nodes sit apart from the chat's.
       const atTenant = await on(tenant);
       const tree = atTenant.client.orgTree;
       const node = crypto.randomUUID();
-      assert.deepEqual(await tree.createNode(node, ROOT_NODE_ID, 'team', 'Team'), { outcome: 'created' });
-      assert.deepEqual(await tree.createNode(node, ROOT_NODE_ID, 'team', 'Team'), { outcome: 'existing' },
-        'a repeat of the same create must find the node there');
+      const ensure = async () => {
+        const { created, node: found } = await tree.ensureNode(node, ROOT_NODE_ID, 'team', 'Team');
+        return [created, found.value.slug];
+      };
+      assert.deepEqual(await ensure(), [true, 'team']);
+      assert.deepEqual(await ensure(), [false, 'team'], 'a repeat must find the node there');
       await tree.renameNode(node, 'crew');
-      assert.deepEqual(await tree.createNode(node, ROOT_NODE_ID, 'team', 'Team'), { outcome: 'differs' },
-        'a create of a node an admin renamed must say it differs');
-      const error = await refusal(tree.createNode(crypto.randomUUID(), ROOT_NODE_ID, 'crew', 'Crew'), 'a create under a taken slug');
+      assert.deepEqual(await ensure(), [false, 'crew'], 'a node an admin renamed must stand as renamed');
+      const error = await refusal(tree.ensureNode(crypto.randomUUID(), ROOT_NODE_ID, 'crew', 'Crew'), 'a create under a taken slug');
       assert.equal(error.name, 'SlugTakenError', `the create was refused as ${error.name}: ${error.message}`);
-      console.error('  ✓ limb 6 — a create answered created, then existing, then differs after a rename, and a taken slug was refused by name');
+      console.error('  ✓ limb 6 — ensureNode created the node, then found it, then found it renamed, and a taken slug was refused by name');
     }
   } finally {
     // Leave the app as the next reader expects it, whatever limb stopped the run.
