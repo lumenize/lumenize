@@ -200,7 +200,10 @@ export async function run(stack: DevStack): Promise<void> {
         [[galaxy, 'GALAXY', 'deletion'], [`${galaxy}.dev`, 'STAR', 'deletion'], [tenant, 'STAR', 'deletion']].sort(),
         'a deletion must log one marker per Durable Object it names');
       // Mutation: count the abort's rejection a failure → a teardown error is logged → reds.
-      assert.equal(all.filter((l) => l.namespace === 'nebula.scope.teardown' && l.message === 'teardown failed').length, 0,
+      // Its own operation's lines only: the deployed Worker is shared, and another run's deletion can
+      // log a failure in this window.
+      assert.equal(all.filter((l) => l.namespace === 'nebula.scope.teardown' && l.message === 'teardown failed'
+        && l.data.operationId === op).length, 0,
         'a deletion must log no teardown error');
       const record = all.find((l) => l.namespace === 'nebula-auth.Registry.executeScopeDeletion' && l.data.operationId === op);
       assert.equal(record?.data.recordedClaims?.aud, galaxy, "a deletion from the galaxy's page must record that page");

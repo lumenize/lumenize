@@ -1185,6 +1185,20 @@ Larry asked why meta's types were held in a table in the query engine when the p
 - **Mutations, each caught:** the check for a missing `_SnapshotMeta` removed; an unknown name passed through as a string; a path allowed past a scalar; any JSON value counted as present; a column's kind taken from the engine. In the declaration: `aud` dropped, `scopeAdmin` a string, `act` required. `SnapshotMeta` given a field the table lacks was caught by the type-check.
 - **Runs on this tree:** `packages/resources` passed 367, `apps/nebula` passed 1438 with 2 skipped, and `drive.ts all` passed all 82 it runs locally in 59.0 minutes. It is not deployed.
 
+### After the hand-off: the deployed pass for the commits since `acd729f` (2026-11-30)
+
+`deploy-test.sh` printed that the test Worker matched `HEAD`, then at `6bc33ca`, at 22:21Z. It was the first deployed contact for everything in the sections above, a new ontology version on every host among them. The harness kept no verdict, since other sessions' uncommitted files sat in the checkout.
+
+- **The first run of the build's scenarios passed 23 of 33** in 73.2 minutes, two at a time. `studio-codegen-rest` passed in its one-line form, its first deployed pass, and `tree-change-moves-lists` passed.
+- **All ten that failed passed a second run against the same deploy, with nothing changed,** in 34.1 minutes. Each is therefore a flake or a failure to start, and none is counted as a pass that cancels its failure:
+  - `dev-tab-frame`, `persona-tabs`, `node-invite-roundtrip` and `query-by-filter` never started: `wrangler tail test-nebula never showed an event`, within 15 seconds.
+  - `claim-lifecycle` died on `TypeError: fetch failed`, and `dev-star-follows-the-build` on a timeout with no assertion reached.
+  - `resubscribe-when-lost` limb 2, `rounds-as-they-land` and `cast-from-a-tab` each failed an assertion about the order of what happened, and are flakes. I did not find the cause of any of the three.
+  - `scope-teardown` counted a `teardown failed` line that belonged to another scenario's deletion. It now counts only its own operation's. It then passed deployed. The repair has no mutation shown red, since it needs another run's deletion to fail inside its window.
+- **That `teardown failed` line is the standing one the backlog has held since 2026-10-15:** *Durable Object reset because its code was updated*, here 31 minutes after the deploy, on a Galaxy `first-app-built` had made after it.
+- **Workers Issues since the pass began hold no new issue.** Two recurred, both first seen in October: `scope-deleted`, every teardown's ordered abort, and the `teardown failed` above.
+- **`redeploy-strands-no-client` and `deploy-cuts-a-turn` passed,** run alone with `HARNESS_REDEPLOY=1`, and each redeploy printed that the Worker matched `HEAD`. In the first, one tab's socket stayed open and the other reconnected and was told to subscribe again.
+
 ## Non-goals
 
 - **A person reading the tree's past,** who granted what and when, and undoing a change by writing an earlier snapshot back (§ *Beyond this task*).
