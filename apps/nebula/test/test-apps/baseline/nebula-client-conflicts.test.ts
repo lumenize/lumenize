@@ -8,16 +8,16 @@
  * Drives a REAL Star — this is the no-mock backing for the engine's unit suite
  * (the test-fidelity obligation in tasks/nebula-frontend.md).
  *
- * Two-level outcome (v3): the await-site sees the transaction-wide
- * `TransactionOutcome.kind` (`committed` whenever every op landed — even via
- * `use-server`; `rejected` for a per-op failure / human-in-the-loop /
- * retries-exhausted); per-resource detail is delivered to the handler and
- * mirrored on `outcome.resources[rid]`.
+ * Two levels (ADR-026): the await-site's Promise resolves `committed` only when
+ * every op landed with the caller's value, a merge included, and rejects with
+ * `TransactionRefusedError` for anything else (`use-server`, human-in-the-loop,
+ * retries-exhausted, a refusal); per-resource detail is delivered to the handler
+ * and carried on the outcome's or the Error's `resources[rid]`.
  */
 import { describe, it, expect, vi } from 'vitest';
 import { Browser } from '@lumenize/testing';
 import { ROOT_NODE_ID } from '@lumenize/resources';
-import type { Snapshot, TransactionOutcome, ResourceHandler } from '@lumenize/resources';
+import type { Snapshot, TransactionOutcome, TransactionResourceResolution, ResourceHandler } from '@lumenize/resources';
 import { adminClientAt, createInvitedClient, createSubject } from '../../test-helpers';
 import { NebulaClientTest } from './index';
 
@@ -38,12 +38,20 @@ function committedMoment(outcome: TransactionOutcome, rid: string): string {
   return r.validFrom;
 }
 
-/** Server snapshot from a per-resource `use-server` / `human-in-the-loop` resolution. */
-function resolutionSnapshot(outcome: TransactionOutcome, rid: string): Snapshot {
-  if (outcome.kind !== 'committed' && outcome.kind !== 'rejected') {
-    throw new Error(`Expected committed/rejected, got ${outcome.kind}`);
+/** The `TransactionRefusedError` a transaction rejects with; a commit fails the test. */
+async function refusalOf(p: Promise<TransactionOutcome>): Promise<{ name: string; retryable?: true; resources: Record<string, TransactionResourceResolution> }> {
+  try {
+    const outcome = await p;
+    throw new Error(`Expected a refusal, got ${JSON.stringify(outcome)}`);
+  } catch (err) {
+    if ((err as Error).name !== 'TransactionRefusedError') throw err;
+    return err as { name: string; retryable?: true; resources: Record<string, TransactionResourceResolution> };
   }
-  const r = outcome.resources[rid];
+}
+
+/** Server snapshot from a per-resource `use-server` / `human-in-the-loop` resolution. */
+function resolutionSnapshot(refusal: { resources: Record<string, TransactionResourceResolution> }, rid: string): Snapshot {
+  const r = refusal.resources[rid];
   if (r?.kind !== 'use-server' && r?.kind !== 'human-in-the-loop') {
     throw new Error(`Expected use-server/human-in-the-loop, got ${r?.kind}`);
   }
@@ -107,7 +115,7 @@ async function setupConflict(star: string, a: { client: NebulaClientTest }, b: {
 
 describe('nebula-client.resources.onTransactionResourceResolution (v3)', () => {
 
-  it('per-type "use-server" handler: top-level committed, per-resource use-server writes server.value', async () => {
+  it('per-type "use-server" handler: the server value stands, and the transaction rejects with that fate', async () => {
     const star = uniqueStar();
     const { a, b } = await twoAdminClients(star);
     const { resourceId, staleVersion } = await setupConflict(star, a, b);
@@ -119,14 +127,15 @@ describe('nebula-client.resources.onTransactionResourceResolution (v3)', () => {
       return { kind: 'use-server' };
     });
 
-    const outcome = await b.client.resources.transaction({
+    const refusal = await refusalOf(b.client.resources.transaction({
       [resourceId]: { op: 'put', typeName: 'TestResource', ifValidFromMatches: staleVersion, value: { title: 'V2-by-B' } },
-    });
+    }));
 
     expect(conflictCalls).toBe(1);
-    expect(outcome.kind).toBe('committed'); // use-server is below the bucket
-    expect(outcome.kind === 'committed' && outcome.resources[resourceId]?.kind).toBe('use-server');
-    expect((resolutionSnapshot(outcome, resourceId).value as { title: string }).title).toBe('V2-by-A');
+    // The caller's value was not written, so the next line must not assume it (ADR-026).
+    expect(refusal.resources[resourceId]?.kind).toBe('use-server');
+    expect('retryable' in refusal).toBe(false);
+    expect((resolutionSnapshot(refusal, resourceId).value as { title: string }).title).toBe('V2-by-A');
 
     a.client[Symbol.dispose]();
     b.client[Symbol.dispose]();
@@ -152,6 +161,8 @@ describe('nebula-client.resources.onTransactionResourceResolution (v3)', () => {
 
     expect(conflictCalls).toBe(1);
     expect(outcome.kind).toBe('committed');
+    // The committed op says what landed: the merge.
+    expect(outcome.resources[resourceId]).toMatchObject({ kind: 'committed', value: { title: 'merged(V2-by-B | V2-by-A)' } });
 
     const final = await b.client.resources.read('TestResource', resourceId);
     expect((final!.value as { title: string }).title).toBe('merged(V2-by-B | V2-by-A)');
@@ -181,18 +192,17 @@ describe('nebula-client.resources.onTransactionResourceResolution (v3)', () => {
       return { kind: 'use-this', value: { title: `B-attempt-${conflictCalls}` } };
     }, { maxRetries: 3 });
 
-    const outcome = await b.client.resources.transaction({
+    const refusal = await refusalOf(b.client.resources.transaction({
       [resourceId]: { op: 'put', typeName: 'TestResource', ifValidFromMatches: staleVersion, value: { title: 'V2-by-B' } },
-    });
+    }));
 
     // v3 maxRetries semantics: `maxRetries: 3` permits 3 RETRIES after the
     // initial submission → 4 submissions, 4 conflict-pending firings (the 4th's
     // use-this verdict is discarded when the cap is hit), `attempts: 3`. (The
     // engine fires the handler to learn the verdict before it can know whether
     // to honor it — so the exhausting attempt still fires the handler once.)
-    expect(outcome.kind).toBe('rejected');
-    expect(outcome.kind === 'rejected' && outcome.retryable).toBe(true);
-    const r = outcome.kind === 'rejected' ? outcome.resources[resourceId] : undefined;
+    expect(refusal.retryable).toBe(true);
+    const r = refusal.resources[resourceId];
     expect(r?.kind).toBe('retries-exhausted');
     expect(r?.kind === 'retries-exhausted' && r.attempts).toBe(3);
     expect(conflictCalls).toBe(4);
@@ -201,7 +211,7 @@ describe('nebula-client.resources.onTransactionResourceResolution (v3)', () => {
     b.client[Symbol.dispose]();
   });
 
-  it('human-in-the-loop: top-level rejected; optimistic state stays painted (no write-through)', async () => {
+  it('human-in-the-loop: rejects with that fate and no retryable; optimistic state stays painted (no write-through)', async () => {
     const star = uniqueStar();
     const { a, b } = await twoAdminClients(star);
     const { resourceId, staleVersion } = await setupConflict(star, a, b);
@@ -211,13 +221,13 @@ describe('nebula-client.resources.onTransactionResourceResolution (v3)', () => {
       return { kind: 'human-in-the-loop' };
     });
 
-    const outcome = await b.client.resources.transaction({
+    const refusal = await refusalOf(b.client.resources.transaction({
       [resourceId]: { op: 'put', typeName: 'TestResource', ifValidFromMatches: staleVersion, value: { title: 'V2-by-B' } },
-    });
+    }));
 
-    expect(outcome.kind).toBe('rejected');
-    expect(outcome.kind === 'rejected' && outcome.resources[resourceId]?.kind).toBe('human-in-the-loop');
-    expect((resolutionSnapshot(outcome, resourceId).value as { title: string }).title).toBe('V2-by-A');
+    expect(refusal.resources[resourceId]?.kind).toBe('human-in-the-loop');
+    expect('retryable' in refusal).toBe(false);
+    expect((resolutionSnapshot(refusal, resourceId).value as { title: string }).title).toBe('V2-by-A');
 
     a.client[Symbol.dispose]();
     b.client[Symbol.dispose]();
@@ -242,15 +252,14 @@ describe('nebula-client.resources.onTransactionResourceResolution (v3)', () => {
       return { kind: 'human-in-the-loop' };
     };
 
-    const outcome = await b.client.resources.transaction(
+    const refusal = await refusalOf(b.client.resources.transaction(
       { [resourceId]: { op: 'put', typeName: 'TestResource', ifValidFromMatches: staleVersion, value: { title: 'V2-by-B' } } },
       { onTransactionResourceResolution: { [resourceId]: perCallHandler } },
-    );
+    ));
 
     expect(perTypeCalls).toBe(0); // the keyed per-call entry handled this rid; per-type never saw conflict-pending
     expect(perCallCalls).toBe(1);
-    expect(outcome.kind).toBe('rejected');
-    expect(outcome.kind === 'rejected' && outcome.resources[resourceId]?.kind).toBe('human-in-the-loop');
+    expect(refusal.resources[resourceId]?.kind).toBe('human-in-the-loop');
 
     a.client[Symbol.dispose]();
     b.client[Symbol.dispose]();
@@ -270,15 +279,14 @@ describe('nebula-client.resources.onTransactionResourceResolution (v3)', () => {
     });
 
     const start = Date.now();
-    const outcome = await b.client.resources.transaction({
+    const refusal = await refusalOf(b.client.resources.transaction({
       [resourceId]: { op: 'put', typeName: 'TestResource', ifValidFromMatches: staleVersion, value: { title: 'V2-by-B' } },
-    });
+    }));
     const elapsed = Date.now() - start;
 
     expect(resolverCompleted).toBe(true);
     expect(elapsed).toBeGreaterThanOrEqual(200);
-    expect(outcome.kind).toBe('committed');
-    expect(outcome.kind === 'committed' && outcome.resources[resourceId]?.kind).toBe('use-server');
+    expect(refusal.resources[resourceId]?.kind).toBe('use-server');
 
     a.client[Symbol.dispose]();
     b.client[Symbol.dispose]();
@@ -289,13 +297,12 @@ describe('nebula-client.resources.onTransactionResourceResolution (v3)', () => {
     const { a, b } = await twoAdminClients(star);
     const { resourceId, staleVersion } = await setupConflict(star, a, b);
 
-    const outcome = await b.client.resources.transaction({
+    const refusal = await refusalOf(b.client.resources.transaction({
       [resourceId]: { op: 'put', typeName: 'TestResource', ifValidFromMatches: staleVersion, value: { title: 'V2-by-B' } },
-    });
+    }));
 
-    expect(outcome.kind).toBe('committed');
-    expect(outcome.kind === 'committed' && outcome.resources[resourceId]?.kind).toBe('use-server');
-    expect((resolutionSnapshot(outcome, resourceId).value as { title: string }).title).toBe('V2-by-A');
+    expect(refusal.resources[resourceId]?.kind).toBe('use-server');
+    expect((resolutionSnapshot(refusal, resourceId).value as { title: string }).title).toBe('V2-by-A');
 
     a.client[Symbol.dispose]();
     b.client[Symbol.dispose]();
@@ -315,9 +322,9 @@ describe('nebula-client.resources.onTransactionResourceResolution (v3)', () => {
       return { kind: 'use-server' };
     });
 
-    await b.client.resources.transaction({
+    await refusalOf(b.client.resources.transaction({
       [resourceId]: { op: 'put', typeName: 'TestResource', ifValidFromMatches: staleVersion, value: { title: 'V2-by-B' } },
-    });
+    }));
 
     expect(capturedLocal).toBeDefined();
     expect((capturedLocal!.value as { title: string }).title).toBe('V2-by-B');
@@ -387,7 +394,7 @@ describe('nebula-client.resources.onTransactionResourceResolution (v3)', () => {
     });
 
     let perCallCalls = 0;
-    const outcome = await b.client.resources.transaction(
+    const refusal = await refusalOf(b.client.resources.transaction(
       { [resourceId]: { op: 'put', typeName: 'TestResource', ifValidFromMatches: staleVersion, value: { title: 'V2-by-B' } } },
       {
         onTransactionResourceResolution: {
@@ -398,12 +405,11 @@ describe('nebula-client.resources.onTransactionResourceResolution (v3)', () => {
           },
         },
       },
-    );
+    ));
 
     expect(perCallCalls).toBe(1); // per-call fired...
     expect(perTypeCalls).toBe(1); // ...returned undefined, so per-type resolved it
-    expect(outcome.kind).toBe('committed');
-    expect(outcome.kind === 'committed' && outcome.resources[resourceId]?.kind).toBe('use-server');
+    expect(refusal.resources[resourceId]?.kind).toBe('use-server');
 
     a.client[Symbol.dispose]();
     b.client[Symbol.dispose]();
@@ -449,7 +455,7 @@ describe('nebula-client.resources.onTransactionResourceResolution (v3)', () => {
     });
 
     let todoPerCallCalls = 0;
-    const outcome = await b.client.resources.transaction(
+    const refusal = await refusalOf(b.client.resources.transaction(
       {
         [todoId]: { op: 'put', typeName: 'TestResource', ifValidFromMatches: todoStale, value: { title: 'T2-by-B' } },
         [noteId]: { op: 'put', typeName: 'Note', ifValidFromMatches: noteStale, value: { body: 'N2-by-B' } },
@@ -463,19 +469,20 @@ describe('nebula-client.resources.onTransactionResourceResolution (v3)', () => {
           },
         },
       },
-    );
+    ));
 
     // The Note (unlisted in the per-call map) resolved via its per-type handler,
     // NOT the TestResource per-call handler and NOT the framework default.
     expect(todoPerCallCalls).toBe(1);
     expect(notePerTypeCalls).toBe(1);
-    expect(outcome.kind).toBe('committed');
-    expect(outcome.kind === 'committed' && outcome.resources[todoId]?.kind).toBe('committed'); // use-this landed
-    expect(outcome.kind === 'committed' && outcome.resources[noteId]?.kind).toBe('use-server');
+    // The Note kept the server's value, so the batch could not commit whole: the Todo's merge was
+    // never sent, and its fate is the Note's doing.
+    expect(refusal.resources[noteId]?.kind).toBe('use-server');
+    expect(refusal.resources[todoId]?.kind).toBe('sibling-refused');
     const finalNote = await b.client.resources.read('Note', noteId);
     expect((finalNote!.value as { body: string }).body).toBe('N2-by-A'); // server value, via per-type
     const finalTodo = await b.client.resources.read('TestResource', todoId);
-    expect((finalTodo!.value as { title: string }).title).toBe('T2-merged-by-B');
+    expect((finalTodo!.value as { title: string }).title).toBe('T2-by-A');
 
     a.client[Symbol.dispose]();
     b.client[Symbol.dispose]();
@@ -525,22 +532,18 @@ describe('nebula-client.resources.onTransactionResourceResolution (v3)', () => {
       return { kind: 'use-server' };
     });
 
-    const outcome = await user.client.resources.transaction({
+    const refusal = await refusalOf(user.client.resources.transaction({
       [ridA]: { op: 'put', typeName: 'TestResource', ifValidFromMatches: ridAStale, value: { title: 'A-by-user' } },
       [ridB]: { op: 'put', typeName: 'TestResource', ifValidFromMatches: ridBVersion, value: { title: 'B-by-user' } },
-    });
+    }));
 
-    // Whole batch rejected on permission (non-retryable); ridB is permission-denied.
-    expect(outcome.kind).toBe('rejected');
-    expect(outcome.kind === 'rejected' && outcome.retryable).toBe(false);
-    expect(outcome.kind === 'rejected' && outcome.resources[ridB]?.kind).toBe('permission-denied');
-    // ridA's conflict was NEVER disclosed: the handler never fired, and ridA is
-    // not surfaced as a resolvable conflict (use-server / conflict-pending).
+    // Whole batch refused on permission (nothing says to retry); ridB names the node and tier.
+    expect('retryable' in refusal).toBe(false);
+    expect(refusal.resources[ridB]).toEqual({ kind: 'permission-denied', nodeId: n2, tier: 'write' });
+    // ridA's conflict was NEVER disclosed: the handler never fired, and ridA is only the sibling
+    // the refusal sank, never a resolvable conflict.
     expect(conflictCalls).toBe(0);
-    const ridAResolution = outcome.kind === 'rejected' ? outcome.resources[ridA] : undefined;
-    expect(ridAResolution?.kind).not.toBe('use-server');
-    expect(ridAResolution?.kind).not.toBe('conflict-pending');
-    expect(ridAResolution?.kind).not.toBe('committed');
+    expect(refusal.resources[ridA]).toEqual({ kind: 'sibling-refused' });
 
     // Nothing landed (atomic): ridA still A-v2, ridB still B-v1.
     const finalA = await admin.client.resources.read('TestResource', ridA);

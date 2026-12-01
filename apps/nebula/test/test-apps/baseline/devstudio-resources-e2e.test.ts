@@ -124,9 +124,10 @@ describe('Galaxy resources e2e (real NebulaClient, resourceHostBinding: GALAXY)'
     // DENIED: write a new Message on the node → per-resource permission-denied.
     const denied = await user.resources.transaction({
       [crypto.randomUUID()]: { op: 'create', typeName: 'Message', nodeId, value: { chat: 'chat-x', content: 'nope' } },
-    });
-    expect(denied.kind).toBe('rejected');
-    expect(denied.kind === 'rejected' && denied.resources[Object.keys(denied.resources)[0]]?.kind).toBe('permission-denied');
+    }).catch((e: Error & { resources: Record<string, { kind: string }> }) => e);
+    expect((denied as Error).name).toBe('TransactionRefusedError');
+    const fates = (denied as unknown as { resources: Record<string, { kind: string }> }).resources;
+    expect(fates[Object.keys(fates)[0]!]?.kind).toBe('permission-denied');
 
     // GRANT write to the user, then they CAN create + read on the node.
     await admin.orgTree.setPermission(nodeId, payload.sub, 'write');

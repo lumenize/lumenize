@@ -94,8 +94,10 @@ describe('the tree is held as the query of its nodes', () => {
     // gut callAsync's timeout and the call waits for the 300ms RESULT and RESOLVES with 300 (a number),
     // failing both assertions.
     const reason = await a.client.callAsyncStarDelay(star, 300, 30).catch((e) => e);
-    expect(reason).toBeInstanceOf(DOMException);
+    expect(reason).toBeInstanceOf(Error);
     expect(reason.name).toBe('TimeoutError');
+    // A page decides whether to try again by this alone (ADR-026).
+    expect(reason.retryable).toBe(true);
 
     a.client[Symbol.dispose]();
   });

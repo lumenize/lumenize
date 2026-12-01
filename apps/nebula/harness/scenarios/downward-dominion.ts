@@ -90,19 +90,23 @@ export async function run(stack: DevStack): Promise<void> {
       `access.scopeAdmin bypass, got kind=${adminOut.kind}`,
     );
 
+    const controlId = crypto.randomUUID();
     const controlOut = await control.client.resources.transaction({
-      [crypto.randomUUID()]: {
+      [controlId]: {
         op: 'create',
         typeName: 'Chat',
         nodeId: ROOT_NODE_ID,
         value: { title: 'should be denied' },
       },
-    });
-    assert.equal(
-      controlOut.kind,
-      'rejected',
+    }).then(
+      (out) => ({ name: 'committed', fate: JSON.stringify(out) }),
+      (e: Error & { resources?: Record<string, { kind: string }> }) => ({ name: e.name, fate: e.resources?.[controlId]?.kind }),
+    );
+    assert.deepEqual(
+      controlOut,
+      { name: 'TransactionRefusedError', fate: 'permission-denied' },
       `a non-admin must be denied on an ungranted scope (this is what proves the admin's success ` +
-      `is the dominion bypass, not an open scope), got kind=${controlOut.kind}`,
+      `is the dominion bypass, not an open scope), got ${JSON.stringify(controlOut)}`,
     );
   } finally {
     admin.dispose();

@@ -150,8 +150,8 @@ export async function run(stack: DevStack): Promise<void> {
   /**
    * Create one resource, retrying while the Star installs. The first op a Star sees for a version
    * it lacks answers `checking` while its pull is in flight, and the client's own retries are
-   * shorter than a pull can take — so this waits, but only on that answer. A rejection or a
-   * conflict is final and returns at once.
+   * shorter than a pull can take — so this waits, but only on a stale answer or one a retry can
+   * help. A refusal is final and returns at once.
    */
   const create = async (
     tab: Tab<NebulaClient>, typeName: string, value: Record<string, unknown>,
@@ -160,11 +160,16 @@ export async function run(stack: DevStack): Promise<void> {
     const deadline = Date.now() + waitMs;
     let last = '';
     while (Date.now() < deadline) {
-      const outcome = await tab.client.resources.transaction({
-        [id]: { op: 'create', typeName, nodeId: ROOT_NODE_ID, value },
-      });
-      last = outcome.kind;
-      if (last === 'committed' || last === 'rejected' || last === 'conflict') return last;
+      try {
+        await tab.client.resources.transaction({
+          [id]: { op: 'create', typeName, nodeId: ROOT_NODE_ID, value },
+        });
+        return 'committed';
+      } catch (err) {
+        const e = err as Error & { retryable?: boolean };
+        last = e.name;
+        if (e.name !== 'OntologyStaleError' && !e.retryable) return last;
+      }
       await sleep(500);
     }
     return last;
@@ -203,10 +208,10 @@ export async function run(stack: DevStack): Promise<void> {
       () => openTab(tenant, tenantSession, v1, NebulaClient));
     const tenantOutcome = await step('the tenant tab writes', 45_000, () => tenantTab.client.resources.transaction({
       [crypto.randomUUID()]: { op: 'create', typeName: 'Item', nodeId: ROOT_NODE_ID, value: { title: 'never lands' } },
-    }));
+    }).then(() => 'committed', (e: Error) => e.name));
     record('a tenant Star installs nothing a build compiled',
-      tenantOutcome.kind === 'ontology-stale',
-      `a tenant tab pinned to the built version was answered ${tenantOutcome.kind}`);
+      tenantOutcome === 'OntologyStaleError',
+      `a tenant tab pinned to the built version was answered ${tenantOutcome}`);
 
     const devOld = await step('v1 tab on .dev', 45_000, () => openTab(dev, devSession, v1, NebulaClient));
     const xId = crypto.randomUUID();

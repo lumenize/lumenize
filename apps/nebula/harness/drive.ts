@@ -129,6 +129,7 @@ import * as sharedListsTurn from './scenarios/shared-lists-turn';
 import * as certificateWake from './scenarios/certificate-wake';
 import * as deletedOnCloudflare from './scenarios/deleted-on-cloudflare';
 import * as eachTransactionGetsOneMoment from './scenarios/each-transaction-gets-one-moment';
+import * as clientOutcome from './scenarios/client-outcome';
 // @ts-expect-error — plain JS with JSDoc types (no build in dev, workflow.md); shared with deploy-test.sh.
 import { TEST_ORIGIN, TEST_PERSONA_MAIL_DOMAIN } from '../scripts/test-deploy-config.mjs';
 
@@ -179,6 +180,7 @@ interface Scenario {
 const SCENARIOS: Record<string, Scenario> = {
   'message-roundtrip': messageRoundtrip,   // API driver round-trip + negative control
   'each-transaction-gets-one-moment': eachTransactionGetsOneMoment, // one moment per transaction, every op a snapshot, repeats recognized (no Docker)
+  'client-outcome': clientOutcome, // a Client's method resolves only when it did what its name says, and rejects with a named Error otherwise (ADR-026) (no Docker, ~1 min)
   'downward-dominion': downwardDominion,        // real-login covering admin acts in a Star beneath; non-admin denied
   'superuser-end-to-end': superuserEndToEnd,    // real bootstrap login: verify → refresh → enumerate → Profile gate
   'passage-not-dominion': passageNotDominion,   // upward read RETURNS while upward write REFUSES; sibling Star refused

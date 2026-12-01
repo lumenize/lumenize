@@ -260,13 +260,13 @@ describe('a delete writes a tombstone that covers no time', { timeout: 120000 },
 
       // Through the client's engine, with a resolver that would keep its own value on a conflict.
       const before = framesTo(universe);
-      const outcome = await client.resources.transaction(
+      const refusal = await client.resources.transaction(
         { [id]: { op: 'put', typeName: 'Deal', ifValidFromMatches: tombstone, value: { title: 'Back', stage: 'open' } } },
         { onTransactionResourceResolution: (_rid: string, r: { kind: string; local?: { value: unknown } }) => (r.kind === 'conflict-pending' ? { kind: 'use-this', value: r.local!.value } : undefined) } as never,
-      );
-      expect(outcome.kind).toBe('rejected');
-      expect((outcome as { retryable: boolean }).retryable).toBe(false);
-      const resolution = (outcome as { resources: Record<string, { kind: string; tombstone?: Snapshot }> }).resources[id]!;
+      ).catch((e: Error) => e);
+      expect((refusal as Error).name).toBe('TransactionRefusedError');
+      expect('retryable' in (refusal as object)).toBe(false);
+      const resolution = (refusal as unknown as { resources: Record<string, { kind: string; tombstone?: Snapshot }> }).resources[id]!;
       expect(resolution.kind).toBe('deleted');
       expect(resolution.tombstone?.meta.validFrom).toBe(tombstone);
       expect(framesTo(universe) - before).toBe(1);

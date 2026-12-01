@@ -19,7 +19,7 @@ import { ClientResources } from './client-resources';
 import type {
   BuildStaleInfo, NebulaStoreAdapter, OntologyStaleInfo, ResourceDenied, SubscriberListSubscription,
 } from './client-resources';
-import type { Snapshot } from './snapshots';
+import type { OperationDescriptor, Snapshot } from './snapshots';
 import type { PushMessage, QueryDescriptor, SubscriberRosterPayload } from './query-hash';
 
 // The resource types an app reads, from where they live, so every importer of this module keeps
@@ -242,6 +242,16 @@ export class NebulaClient extends MeshClient<AuthClaims> {
    */
   protected requireOntologyVersion(operation: string): string {
     return this.#resources.requireOntologyVersion(operation);
+  }
+
+  /**
+   * Send one transaction to another host's plane through the path `client.resources.transaction`
+   * takes: a stale answer is decided once for the page, a `checking` one is sent again, and a
+   * refusal rejects with `TransactionRefusedError` carrying each op's fate (ADR-026). Protected, for
+   * a subclass whose own resources live on another host, as Studio's chat does on its Galaxy.
+   */
+  protected transactionAt(binding: string, instance: string, ops: Record<string, OperationDescriptor>, operation: string): Promise<{ validFrom: string }> {
+    return this.#resources.transactionAt(binding, instance, ops, operation);
   }
 
   /** A child from `impersonate()` reads the same app version on the same resource host. */

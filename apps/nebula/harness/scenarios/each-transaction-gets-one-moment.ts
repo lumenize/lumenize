@@ -34,15 +34,14 @@ export async function run(stack: DevStack): Promise<void> {
     assert.ok(snap, `Chat ${id} should read back`);
     return snap;
   };
-  /** Every op told `committed`, not only the top level: a `use-server` verdict rolls up to a
-   *  top-level `committed` while writing nothing. */
+  /** Every op told `committed`. A transaction resolves only when every op committed (ADR-026), so
+   *  this reads the moment each was told. */
   const commit = async (ops: Parameters<typeof client.resources.transaction>[0], what: string) => {
     const out = await client.resources.transaction(ops);
     for (const id of Object.keys(ops)) committedAt(out, id, what);
     return out;
   };
-  /** What one resource was told: `committed` at a moment, or `use-server`, which rolls up to a
-   *  top-level `committed` while writing nothing. */
+  /** What one resource was told by a transaction that committed: `committed` at a moment. */
   const toldOf = (out: TransactionOutcome, id: string, what: string): { kind: string; validFrom?: string } => {
     assert.equal(out.kind, 'committed', `${what}: top-level kind=${out.kind}`);
     const told = (out as { resources: Record<string, { kind: string; validFrom?: string }> }).resources[id];
@@ -62,6 +61,21 @@ export async function run(stack: DevStack): Promise<void> {
   };
   const putTitle = (who: Driver['client'], id: string, version: string | undefined, title: string) =>
     who.resources.transaction({ [id]: { op: 'put', typeName: 'Chat', ...(version ? { ifValidFromMatches: version } : {}), value: { title } } });
+  /** What one resource was told by a transaction that did NOT commit: it rejects with
+   *  `TransactionRefusedError` carrying each op's fate (ADR-026), here a `use-server` or `deleted`. */
+  const refusedFates = async (p: Promise<TransactionOutcome>, what: string): Promise<Record<string, { kind: string }>> => {
+    const err = await p.then(
+      (out) => { throw new Error(`${what}: committed when it should not have: ${JSON.stringify(out)}`); },
+      (e: Error & { resources?: Record<string, { kind: string }> }) => e,
+    );
+    assert.equal(err.name, 'TransactionRefusedError', `${what}: rejected with ${err.name}: ${err.message}`);
+    return err.resources ?? {};
+  };
+  const refusedFate = async (p: Promise<TransactionOutcome>, id: string, what: string): Promise<{ kind: string }> => {
+    const fate = (await refusedFates(p, what))[id];
+    assert.ok(fate, `${what}: no fate for ${id}`);
+    return fate;
+  };
   const failures: string[] = [];
   const limb = async (name: string, body: () => Promise<void>) => {
     try {
@@ -172,9 +186,9 @@ export async function run(stack: DevStack): Promise<void> {
     // with nothing written; drop the value comparison → the different title is.
     await limb('a different write is not a repeat', async () => {
       assert.ok(e1, 'needs limb 4\'s put');
-      assert.equal(toldOf(await putTitle(collab, e.id, e.v0, 'e1'), e.id, "the collaborator's put").kind, 'use-server',
+      assert.equal((await refusedFate(putTitle(collab, e.id, e.v0, 'e1'), e.id, "the collaborator's put")).kind, 'use-server',
         "the collaborator's identical put is another writer's, so it conflicts");
-      assert.equal(toldOf(await putTitle(client, e.id, e.v0, 'e-other'), e.id, 'the different put').kind, 'use-server',
+      assert.equal((await refusedFate(putTitle(client, e.id, e.v0, 'e-other'), e.id, 'the different put')).kind, 'use-server',
         'a put naming the same version with a different title conflicts');
     });
 
@@ -263,9 +277,7 @@ export async function run(stack: DevStack): Promise<void> {
       assert.equal(tombstone.meta.recordedClaims.sub, driver.sub, 'the tombstone records the page\'s person, who deleted it');
       assert.notEqual(tombstone.meta.recordedClaims.sub, collaborator!.sub, 'fixture guard: the creator is someone else');
       // A put naming the tombstone is refused as deleted, and the page is not asked to resolve it.
-      const refused = await putTitle(client, id, deleted, 'back');
-      assert.equal(refused.kind, 'rejected', `a put on the deleted Chat: ${JSON.stringify(refused)}`);
-      assert.equal((refused as { resources: Record<string, { kind: string }> }).resources[id]?.kind, 'deleted');
+      assert.equal((await refusedFate(putTitle(client, id, deleted, 'back'), id, 'a put on the deleted Chat')).kind, 'deleted');
     });
 
     // Limb 9. Mutation: run recognition after the permission check → the resend is refused.
@@ -291,12 +303,12 @@ export async function run(stack: DevStack): Promise<void> {
       const [p, q] = [await create('p0'), await create('q0')];
       committedAt(await putTitle(client, p.id, p.v0, 'p1'), p.id, 'put p');
       committedAt(await putTitle(client, q.id, q.v0, 'q1'), q.id, 'put q');
-      const pair = await client.resources.transaction({
+      const pair = await refusedFates(client.resources.transaction({
         [p.id]: { op: 'put', typeName: 'Chat', ifValidFromMatches: p.v0, value: { title: 'p1' } },
         [q.id]: { op: 'put', typeName: 'Chat', ifValidFromMatches: q.v0, value: { title: 'q1' } },
-      });
-      assert.equal(toldOf(pair, p.id, 'the pair').kind, 'use-server');
-      assert.equal(toldOf(pair, q.id, 'the pair').kind, 'use-server');
+      }), 'the pair');
+      assert.equal(pair[p.id]?.kind, 'use-server');
+      assert.equal(pair[q.id]?.kind, 'use-server');
     });
 
     if (failures.length > 0) {

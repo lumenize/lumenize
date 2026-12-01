@@ -14,14 +14,17 @@
  */
 import { describe, it, expect, vi } from 'vitest';
 import { Browser } from '@lumenize/testing';
+import { setDebugSink, clearDebugSink } from '@lumenize/debug';
+import { ROOT_NODE_ID } from '@lumenize/resources';
 import { DEFAULT_CHAT_ID, MESSAGES_NODE_ID, CHAT_MESSAGE_ONTOLOGY_VERSION, deriveKind, deriveParticipants } from '@lumenize/nebula';
 import type { Snapshot } from '@lumenize/resources';
 import { env } from 'cloudflare:test';
 import { deploymentOrigin, platformOrigin } from '@lumenize/mesh/client';
 import { NEBULA_SUB } from '@lumenize/mesh/auth';
 import { createTestToken } from '@lumenize/mesh/auth/testing';
-import { universeAdminClient, ORIGIN, pageOf } from '../../test-helpers';
-import { StudioClientTest, GalaxyTest } from './index';
+import { adminClientAt, universeAdminClient, ORIGIN, pageOf } from '../../test-helpers';
+import { NebulaClientTest, StudioClientTest, GalaxyTest } from './index';
+import type { StarTest } from './index';
 
 const uniqueChatScope = () => `c3p-${crypto.randomUUID().slice(0, 8)}.app`;
 const chatQuery = {
@@ -87,6 +90,48 @@ describe('child3 Phase 4 — client posts the user Message', () => {
     expect(observer.streamChunkCount).toBe(0);
 
     sender[Symbol.dispose](); observer[Symbol.dispose]();
+  });
+
+  // In this lane because a host that answers `checking` and then current cannot be asked of the
+  // real stack on demand: a Star stands in as the chat host, moved off the Client's version with
+  // its Galaxy's answer held. Mutation: send `postUserMessage` past the Client's versioned path →
+  // the `checking` answer rejects the post.
+  it('a post answered `checking` is sent again, and resolves once the host is current', async () => {
+    const star = `c3p-${crypto.randomUUID().slice(0, 8)}.app.tenant-a`;
+    const email = 'checking@example.com';
+    const types = 'interface Message { chat: string; content: string }';
+    const asks: Array<Record<string, unknown> | undefined> = [];
+    setDebugSink((e) => {
+      const entry = e as unknown as { namespace: string; message: string; data?: Record<string, unknown> };
+      if (entry.namespace === 'nebula.Resources.source' && entry.message === 'ask' && entry.data?.instanceName === star) asks.push(entry.data);
+    });
+    const { client: admin } = await adminClientAt(NebulaClientTest, new Browser(), star, star, email, 'v1');
+    const install = async (version: string) => {
+      admin.callStarInstallOntology(star, { version, types });
+      await vi.waitFor(() => expect(admin.callCompleted).toBe(true));
+      expect(admin.lastError).toBeUndefined();
+    };
+    await install('v1');
+    admin.callStarCreateNodeWithId(star, MESSAGES_NODE_ID, ROOT_NODE_ID, 'messages', 'Messages');
+    await vi.waitFor(() => expect(admin.callCompleted).toBe(true));
+    const reloads: unknown[] = [];
+    const { client: poster } = await adminClientAt(StudioClientTest, new Browser(), star, star, email, 'v1',
+      { chatHostBinding: 'STAR', chatScope: star, onShouldRefreshUI: (info: unknown) => { reloads.push(info); } });
+    await install('v0');
+    await admin.lmz.callAsync('STAR', star, admin.ctn<StarTest>().holdOntologyAnswersForTest(true));
+
+    try {
+      const posted = poster.postUserMessage('sent again');
+      await vi.waitFor(() => expect(asks.some((a) => a?.pinned === 'v1')).toBe(true));
+      await install('v1');
+      const messageId = await posted;
+      const snap = await admin.resources.read('Message', messageId) as Snapshot;
+      expect((snap.value as { content?: string }).content).toBe('sent again');
+      expect(reloads).toEqual([]);
+    } finally {
+      clearDebugSink();
+      admin[Symbol.dispose](); poster[Symbol.dispose]();
+    }
   });
 
   it('CHAT PAIR: no pair → loud throw on postUserMessage; a MIXED-pair client writes to the CHAT host, never the resource pair', async () => {

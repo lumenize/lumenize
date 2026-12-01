@@ -143,15 +143,20 @@ export async function run(stack: DevStack): Promise<void> {
     let committed = false;
     let lastKind = '';
     while (Date.now() < deadline && !committed) {
-      const outcome = await invitee.resources.transaction({
-        [crypto.randomUUID()]: {
-          op: 'create', typeName: 'Item', nodeId: ROOT_NODE_ID,
-          value: { title: 'written under the invite-time grant' },
-        },
-      });
-      lastKind = outcome.kind;
-      if (outcome.kind === 'committed') { committed = true; break; }
-      await new Promise((r) => setTimeout(r, 500)); // the traveling handler may still be landing
+      try {
+        await invitee.resources.transaction({
+          [crypto.randomUUID()]: {
+            op: 'create', typeName: 'Item', nodeId: ROOT_NODE_ID,
+            value: { title: 'written under the invite-time grant' },
+          },
+        });
+        committed = true;
+        break;
+      } catch (err) {
+        // A refusal until the grant lands; the traveling handler may still be landing it.
+        lastKind = (err as Error).name;
+      }
+      await new Promise((r) => setTimeout(r, 500));
     }
     assert.ok(committed, `the invitee's write never committed (last outcome: ${lastKind}) — the invite-time grant is missing`);
 
@@ -201,14 +206,18 @@ export async function run(stack: DevStack): Promise<void> {
       BroadcastChannel: octx.BroadcastChannel,
     });
     try {
+      const refusedId = crypto.randomUUID();
       const refused = await outsider.resources.transaction({
-        [crypto.randomUUID()]: {
+        [refusedId]: {
           op: 'create', typeName: 'Item', nodeId: ROOT_NODE_ID, value: { title: 'should be denied' },
         },
-      });
+      }).then(
+        () => 'committed',
+        (e: Error & { resources?: Record<string, { kind: string }> }) => `${e.name}:${e.resources?.[refusedId]?.kind}`,
+      );
       assert.equal(
-        refused.kind, 'rejected',
-        `a scope member with NO node invite wrote at the node (${refused.kind}) — limb 4 would be ` +
+        refused, 'TransactionRefusedError:permission-denied',
+        `a scope member with NO node invite wrote at the node (${refused}) — limb 4 would be ` +
         'proving an open node, not the grant',
       );
     } finally {

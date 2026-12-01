@@ -1,0 +1,195 @@
+/**
+ * **A Client's method resolves only when it did what its name says, and rejects for anything else**
+ * (ADR-026), driven on a real Galaxy by a real owner and a member the owner invites.
+ *
+ * Real logins throughout (ADR-009 rung 1): the owner signs in on the run's shared app, the member
+ * accepts a real invite email. The writes ride the Galaxy's chat plane, whose `Chat` type every
+ * Galaxy installs at its start, so no build is needed. Each limb runs whether or not an earlier one
+ * failed, and the scenario fails at the end naming every limb that did, so a red on one limb never
+ * hides another. Each limb names the change that reds it.
+ *
+ * The member holds `write` at one node and `read` at a sibling, by the invite's grants, and nothing
+ * at the chat's `messages` node.
+ */
+import assert from 'node:assert/strict';
+import { waitForEmail, uniqueTestEmail } from '@lumenize/email-test/client';
+import { ROOT_NODE_ID } from '@lumenize/resources/client';
+import type { Snapshot } from '@lumenize/resources/client';
+import type { TransactionOutcome } from '@lumenize/resources/frontend';
+import { StudioClient } from '@lumenize/nebula/client';
+import type { DevStack, Driver } from '../lib/harness';
+import { connectDriver, readDevVar } from '../lib/harness';
+import { sharedApp } from '../lib/shared-app';
+import { acceptInviteAndLogin, refreshAccessToken } from '../../test/lib/email-login';
+
+export const needsContainer = false;
+
+/** How long `callAsync` waits by default before its own timeout, which an offline write outlasts. */
+const CALLASYNC_DEFAULT_TIMEOUT_MS = 30_000;
+
+type Refusal = Error & { retryable?: true; resources?: Record<string, { kind: string; [k: string]: unknown }> };
+
+/** What `p` rejects with; a resolve fails the limb. */
+async function rejectionOf(p: Promise<unknown>, what: string): Promise<Refusal> {
+  return p.then(
+    (value) => { throw new Error(`${what} resolved, and should have rejected: ${JSON.stringify(value)}`); },
+    (err: Refusal) => err,
+  );
+}
+
+export async function run(stack: DevStack): Promise<void> {
+  const testToken = readDevVar('TEST_TOKEN');
+  const app = await sharedApp(stack, testToken);
+  const owner = await connectDriver(stack, { scope: app.galaxy, email: app.ownerEmail });
+  let member: Driver | undefined;
+  let memberStudio: Driver<StudioClient> | undefined;
+  const failures: string[] = [];
+  const limb = async (name: string, body: () => Promise<void>) => {
+    try {
+      await body();
+      console.log(`  ✓ ${name}`);
+    } catch (err) {
+      failures.push(`${name}: ${(err as Error).message}`);
+      console.log(`  ✗ ${name}: ${(err as Error).message}`);
+    }
+  };
+  const read = async (driver: Driver, id: string): Promise<Snapshot> => {
+    const snap = (await driver.client.resources.read('Chat', id)) as Snapshot | null;
+    assert.ok(snap, `Chat ${id} should read back`);
+    return snap;
+  };
+  const listed = async (nodeId: string): Promise<string[]> =>
+    (await owner.client.resources.query({ typeName: 'Chat', nodeId, filter: {} })).snapshots.map((s) => s.resourceId);
+
+  try {
+    // ── Setup: two sibling nodes, and a member who may write at one and read the other ────────
+    const tag = crypto.randomUUID().slice(0, 8);
+    const writable = crypto.randomUUID();
+    const readable = crypto.randomUUID();
+    await owner.client.orgTree.createNode(writable, ROOT_NODE_ID, `co-w-${tag}`, 'Writable');
+    await owner.client.orgTree.createNode(readable, ROOT_NODE_ID, `co-r-${tag}`, 'Readable');
+    const memberEmail = uniqueTestEmail();
+    const waiter = waitForEmail({ testToken, instance: app.galaxy, to: memberEmail, timeout: 60_000 });
+    try {
+      const ack = await owner.client.resources.invite([{ email: memberEmail, grants: [
+        { nodeId: writable, tier: 'write' }, { nodeId: readable, tier: 'read' },
+      ] }]);
+      assert.deepEqual(ack, { accepted: 1, errors: [] }, `invite ack: ${JSON.stringify(ack)}`);
+      const mail = await waiter.emailPromise;
+      const href = /href="([^"]*\/auth\/magic-link\?token=[^"]*)"/.exec(mail.html ?? '')?.[1];
+      assert.ok(href, 'the invite email carried no accept link');
+      const { refreshToken } = await acceptInviteAndLogin({
+        baseUrl: stack.baseUrl, inviteLink: href.replace(/&amp;/g, '&'), scope: app.galaxy,
+      });
+      const session = await refreshAccessToken(stack.baseUrl, { refreshToken, authScope: app.galaxy }, app.galaxy);
+      member = await connectDriver(stack, { scope: app.galaxy, session });
+      memberStudio = await connectDriver(stack, { scope: app.galaxy, session, Client: StudioClient });
+    } finally {
+      waiter.cleanup();
+    }
+    const m = member;
+    const create = (nodeId: string, title: string) => {
+      const id = crypto.randomUUID();
+      return { id, op: { [id]: { op: 'create' as const, typeName: 'Chat', nodeId, value: { title } } } };
+    };
+
+    // ── A transaction resolves only `committed` ────────────────────────────────────────────
+
+    // Mutation: resolve in place of rejecting in the engine's refused branch → this resolves.
+    // Mutation: map the op the host named no error for as `permission-denied` again → the
+    // `sibling-refused` assertion reds.
+    await limb('a refused batch rejects, each op with its fate', async () => {
+      const ok = create(writable, 'sound');
+      const no = create(readable, 'refused');
+      const err = await rejectionOf(m.client.resources.transaction({ ...ok.op, ...no.op }), 'the member\'s batch');
+      assert.equal(err.name, 'TransactionRefusedError', `rejected with ${err.name}: ${err.message}`);
+      assert.deepEqual(err.resources?.[no.id], { kind: 'permission-denied', nodeId: readable, tier: 'write' });
+      assert.deepEqual(err.resources?.[ok.id], { kind: 'sibling-refused' });
+      assert.equal('retryable' in err, false, 'a refusal for a permission carries no retryable');
+      assert.ok(!(await listed(writable)).includes(ok.id), 'the sound op must not have landed');
+      assert.ok(!(await listed(readable)).includes(no.id), 'the refused op must not have landed');
+    });
+
+    // Mutation: leave `use-server` out of what the top level counts as not committed → resolves.
+    await limb('a conflict lost with no handler rejects with the server\'s value', async () => {
+      const c = create(writable, 'v0');
+      await owner.client.resources.transaction(c.op);
+      const v0 = (await read(owner, c.id)).meta.validFrom;
+      assert.equal((await read(m, c.id)).meta.validFrom, v0, 'fixture guard: both Clients hold v0');
+      await m.client.resources.transaction({ [c.id]: { op: 'put', typeName: 'Chat', ifValidFromMatches: v0, value: { title: 'first' } } });
+      const err = await rejectionOf(owner.client.resources.transaction({
+        [c.id]: { op: 'put', typeName: 'Chat', ifValidFromMatches: v0, value: { title: 'second' } },
+      }), 'the second write');
+      assert.equal(err.name, 'TransactionRefusedError', `rejected with ${err.name}: ${err.message}`);
+      const fate = err.resources?.[c.id] as { kind: string; snapshot?: { value?: { title?: string } } } | undefined;
+      assert.equal(fate?.kind, 'use-server');
+      assert.equal(fate?.snapshot?.value?.title, 'first', 'the fate carries the first write\'s value');
+      assert.equal(((await read(owner, c.id)).value as { title: string }).title, 'first');
+    });
+
+    // Positive control for the limbs around it: a sound transaction resolves.
+    await limb('a commit resolves', async () => {
+      const c = create(writable, 'landed');
+      const outcome: TransactionOutcome = await m.client.resources.transaction(c.op);
+      assert.equal(outcome.kind, 'committed');
+      assert.equal(((await read(m, c.id)).value as { title: string }).title, 'landed');
+    });
+
+    // Mutation: resend only the merged op → B is never created, and the batch rejects or B reads null.
+    await limb('a merge in a batch resends the whole batch and commits', async () => {
+      const a = create(writable, 'a0');
+      await owner.client.resources.transaction(a.op);
+      const v0 = (await read(owner, a.id)).meta.validFrom;
+      await m.client.resources.transaction({ [a.id]: { op: 'put', typeName: 'Chat', ifValidFromMatches: v0, value: { title: 'theirs' } } });
+      const b = create(writable, 'b0');
+      const outcome = await owner.client.resources.transaction(
+        { [a.id]: { op: 'put', typeName: 'Chat', ifValidFromMatches: v0, value: { title: 'mine' } }, ...b.op },
+        { onTransactionResourceResolution: { [a.id]: (_rid, res) => res.kind === 'conflict-pending'
+          ? { kind: 'use-this', value: { title: `merged(mine | ${(res.server.value as { title: string }).title})` } }
+          : undefined } },
+      );
+      assert.equal(outcome.kind, 'committed');
+      assert.deepEqual((outcome.resources[a.id] as { value?: unknown }).value, { title: 'merged(mine | theirs)' });
+      assert.equal(((await read(owner, a.id)).value as { title: string }).title, 'merged(mine | theirs)');
+      assert.equal(((await read(owner, b.id)).value as { title: string }).title, 'b0');
+    });
+
+    // Mutation: arm the queue's timeout while the Client is offline → the write rejects offline.
+    await limb('a write made offline waits, and commits once the Client is back', async () => {
+      const c = create(writable, 'made offline');
+      m.client.disconnect();
+      let settled: string | undefined;
+      // Held, so a rejection while offline fails this limb by its assertion and nothing else.
+      const pending = m.client.resources.transaction(c.op).then(
+        (o) => { settled = o.kind; return o; },
+        (e: Error) => { settled = e.name; return e; },
+      );
+      try {
+        await new Promise((r) => setTimeout(r, CALLASYNC_DEFAULT_TIMEOUT_MS + 2_000));
+        assert.equal(settled, undefined, `a write made offline settled while offline: ${settled}`);
+      } finally {
+        m.client.connect();
+      }
+      const outcome = await pending;
+      assert.ok(!(outcome instanceof Error), `the write rejected once back: ${(outcome as Error).name}`);
+      assert.equal(outcome.kind, 'committed');
+      assert.equal(((await read(m, c.id)).value as { title: string }).title, 'made offline');
+    });
+
+    // Mutation: throw a plain `Error` holding the host's answer from `postUserMessage` → red.
+    await limb('a post the host refuses rejects with TransactionRefusedError', async () => {
+      const err = await rejectionOf(memberStudio!.client.postUserMessage('no write at messages'), 'the member\'s post');
+      assert.equal(err.name, 'TransactionRefusedError', `rejected with ${err.name}: ${err.message}`);
+      const fates = Object.values(err.resources ?? {});
+      assert.equal(fates[0]?.kind, 'permission-denied', `fates: ${JSON.stringify(err.resources)}`);
+    });
+
+    if (failures.length > 0) {
+      throw new Error(`${failures.length} limb(s) failed:\n  - ${failures.join('\n  - ')}`);
+    }
+  } finally {
+    memberStudio?.dispose();
+    member?.dispose();
+    owner.dispose();
+  }
+}

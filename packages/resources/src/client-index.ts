@@ -12,6 +12,9 @@ export { ClientResources } from './client-resources';
 export type { ClientResourcesOptions } from './client-resources';
 // What `impersonate()` throws, for a caller that tells its refusals apart.
 export { ImpersonationChainError, ImpersonationAlreadyOpenError, ImpersonationMintError } from '@lumenize/mesh/client';
+// What a transaction the host refused rejects with, each op's fate on it (ADR-026). Detected by
+// `name` across the wire; the guard reads it.
+export { TransactionRefusedError, isTransactionRefusedError } from './errors';
 
 // Resource types and the END_OF_TIME constant — used when constructing transactions and reading
 // snapshots. These types reference @lumenize/mesh and @lumenize/crypto through type-only imports,

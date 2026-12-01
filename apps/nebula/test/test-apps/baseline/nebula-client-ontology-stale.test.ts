@@ -7,7 +7,7 @@
  *
  * Client-side: detects via `isOntologyStaleError(err)` and:
  *   - fires the constructor-registered `onShouldRefreshUI({ clientVersion, currentVersion, reason: 'ontology-stale' })`
- *   - on `transaction()` → resolves the Promise with `{ resolution: 'ontology-stale', clientVersion, currentVersion }`
+ *   - on `transaction()` → rejects the Promise with the structured Error, once the hook has run
  *   - on `read()` → rejects the Promise with the structured Error
  *   - on `subscribe()` → rejects the Promise with the structured Error
  *
@@ -77,18 +77,23 @@ async function setupStaleScenario() {
 
 describe('nebula-client ontology-stale signal (5.3.3d)', () => {
 
-  it('transaction: stale-v1 → resolves with ontology-stale + fires onShouldRefreshUI', async () => {
+  it('transaction: stale-v1 → rejects with OntologyStaleError after onShouldRefreshUI fires', async () => {
     const { client, resourceId, version, refreshHookSpy } = await setupStaleScenario();
 
-    // Constructor-pinned v1 transaction — Star has v2 cached, mismatch fires
-    const outcome = await client.resources.transaction({
+    // Constructor-pinned v1 transaction — Star has v2 cached, mismatch fires. The stale answer is
+    // decided before the Promise settles (ADR-024), so the hook has run when the rejection lands.
+    let hookCallsAtRejection = -1;
+    const stale = await client.resources.transaction({
       [resourceId]: { op: 'put', typeName: 'TestResource', ifValidFromMatches: version, value: { title: 'V1-write-attempt' } },
-    });
+    }).then(
+      () => { throw new Error('Expected the transaction to reject'); },
+      (e: Error & { clientVersion?: string; currentVersion?: string }) => { hookCallsAtRejection = refreshHookSpy.mock.calls.length; return e; },
+    );
 
-    expect(outcome.kind).toBe('ontology-stale');
-    if (outcome.kind !== 'ontology-stale') throw new Error('Expected ontology-stale');
-    expect(outcome.clientVersion).toBe('v1');
-    expect(outcome.currentVersion).toBe('v2');
+    expect(stale.name).toBe('OntologyStaleError');
+    expect(stale.clientVersion).toBe('v1');
+    expect(stale.currentVersion).toBe('v2');
+    expect(hookCallsAtRejection).toBe(1);
 
     expect(refreshHookSpy).toHaveBeenCalledTimes(1);
     expect(refreshHookSpy).toHaveBeenCalledWith({
@@ -163,7 +168,7 @@ describe('nebula-client ontology-stale signal (5.3.3d)', () => {
     client[Symbol.dispose]();
   });
 
-  it('no onShouldRefreshUI registered: stale signal still resolves the Promise variant', async () => {
+  it('no onShouldRefreshUI registered: the stale signal still rejects with its structured Error', async () => {
     // Same setup but no hook
     const star = uniqueStar();
 
@@ -185,12 +190,11 @@ describe('nebula-client ontology-stale signal (5.3.3d)', () => {
     a.client.callStarInstallOntology(star, { version: 'v2', types: TEST_TYPES });
     await vi.waitFor(() => { expect(a.client.callCompleted).toBe(true); });
 
-    // No hook registered — should still get the structured outcome without
-    // any error from the framework
-    const outcome = await a.client.resources.transaction({
+    // No hook registered — the structured Error still arrives, and nothing else throws
+    const stale = await a.client.resources.transaction({
       [resourceId]: { op: 'put', typeName: 'TestResource', ifValidFromMatches: version, value: { title: 'V1-write' } },
-    });
-    expect(outcome.kind).toBe('ontology-stale');
+    }).catch((e: Error) => e);
+    expect((stale as Error).name).toBe('OntologyStaleError');
 
     a.client[Symbol.dispose]();
   });

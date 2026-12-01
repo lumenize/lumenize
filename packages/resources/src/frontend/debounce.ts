@@ -34,7 +34,9 @@
  * - connection gate: while not `'connected'`, flush + all timers (quiet,
  *   maxWait, in-flight timeout) suspend; a disconnect never rolls back; on
  *   reconnect an in-flight submission's own `callAsync` re-resolves (it is
- *   never re-fired) and held writes flush;
+ *   never re-fired) and held writes flush. A write made offline therefore stays
+ *   pending by design, with no timeout running (ADR-026 § *A write waits while the
+ *   Client is offline*);
  * - multi-resource explicit batches (m9) occupy all their keys, fold pending
  *   debounced writes for those keys in, and park until every key is free.
  */
@@ -79,7 +81,23 @@ export interface NonCommitApi {
   /** Terminal local failure (validation/permission/timeout after rollback): pending+buffered edits for the key are dropped. */
   fail(): void;
   /** Conflict re-submission (use-this): new attempt at the server's current version with a re-anchored base. */
-  resubmit(args: { ifValidFromMatches: string; value: unknown; base: unknown }): void;
+  resubmit(args: ResubmitArgs): void;
+}
+
+/** What a re-submission carries: the version it names, its value and base, and the op when it is not a put. */
+export interface ResubmitArgs {
+  ifValidFromMatches: string;
+  value: unknown;
+  base: unknown;
+  /** The explicit op to send again; absent, the re-submission is a `put` of `value`. */
+  op?: unknown;
+}
+
+/** One submission of a batch that did not commit, as {@link DebounceQueueConfig.onNonCommitBatch} hears it. */
+export interface NonCommitEntry {
+  outcome: unknown;
+  submission: QueueSubmission;
+  api: NonCommitApi;
 }
 
 export interface DebounceQueueConfig {
@@ -96,7 +114,14 @@ export interface DebounceQueueConfig {
    *  `context` is the opaque value passed to `explicitBatch` (undefined for debounced writes). */
   onCommitted?: (submission: QueueSubmission, validFrom: string, context?: unknown) => void;
   /** Every non-committed outcome (incl. QueueSignal). The key stays occupied until the api concludes. */
-  onNonCommit: (outcome: unknown, submission: QueueSubmission, api: NonCommitApi, context?: unknown) => void;
+  onNonCommit?: (outcome: unknown, submission: QueueSubmission, api: NonCommitApi, context?: unknown) => void;
+  /**
+   * Every non-committed outcome of one settled batch, together, in place of `onNonCommit`: a
+   * consumer that decides a batch as a whole, such as resending all of it after a merge, needs
+   * every op's outcome at once. Each entry's key stays occupied until its api concludes, or until
+   * {@link resubmitTogether} sends it again.
+   */
+  onNonCommitBatch?: (entries: NonCommitEntry[], context?: unknown) => void;
   quietMs?: number;
   maxWaitMs?: number;
   /** In-flight infra timeout; suspended while disconnected. */
@@ -145,9 +170,13 @@ interface Batch {
 
 const DEFAULT_QUIET_MS = 1000;
 const DEFAULT_MAX_WAIT_MS = 3000;
-const DEFAULT_TIMEOUT_MS = 10_000;
+/** The in-flight timeout a submission waits before it is rolled back, while connected. */
+export const DEFAULT_TIMEOUT_MS = 10_000;
 
 export function createDebounceQueue(config: DebounceQueueConfig) {
+  if (!config.onNonCommit && !config.onNonCommitBatch) {
+    throw new Error('createDebounceQueue: pass onNonCommit or onNonCommitBatch');
+  }
   const quietDefault = config.quietMs ?? DEFAULT_QUIET_MS;
   const maxWaitDefault = config.maxWaitMs ?? DEFAULT_MAX_WAIT_MS;
   const timeoutMs = config.timeoutMs ?? DEFAULT_TIMEOUT_MS;
@@ -408,6 +437,7 @@ export function createDebounceQueue(config: DebounceQueueConfig) {
       clearTimeout(batch.timeoutTimer);
       batch.timeoutTimer = undefined;
     }
+    const nonCommits: NonCommitEntry[] = [];
     batch.keys.forEach((ks, i) => {
       const submission = batch.submissions[i]!;
       const outcome = outcomes[i] ?? { queueSignal: 'timeout' as const };
@@ -421,19 +451,77 @@ export function createDebounceQueue(config: DebounceQueueConfig) {
       } else {
         // Key stays occupied until the handler concludes — async resolver
         // deliberation parks this resource; others proceed.
-        config.onNonCommit(outcome, submission, makeApi(batch, ks), batch.context);
+        nonCommits.push({ outcome, submission, api: makeApi(batch, ks) });
       }
     });
+    if (nonCommits.length === 0) return;
+    if (config.onNonCommitBatch) {
+      config.onNonCommitBatch(nonCommits, batch.context);
+    } else {
+      for (const e of nonCommits) config.onNonCommit!(e.outcome, e.submission, e.api, batch.context);
+    }
+  }
+
+  /** The key and batch behind each api `makeApi` handed out, and whether it has concluded. */
+  const apiStates = new WeakMap<NonCommitApi, { batch: Batch; ks: KeyState; concluded: boolean }>();
+
+  /**
+   * Send the keys behind `entries` again, as ONE new batch in the context of the first entry's
+   * batch: each with the version, value, base and op its args name. Each entry's api concludes
+   * here. An api that has already concluded is skipped.
+   */
+  function resubmitTogether(entries: Array<{ api: NonCommitApi } & ResubmitArgs>): void {
+    const live = entries.filter((e) => {
+      const state = apiStates.get(e.api);
+      if (!state || state.concluded) return false;
+      state.concluded = true;
+      return true;
+    });
+    if (live.length === 0) return;
+    const followUps = live.map((e) => {
+      const { batch, ks } = apiStates.get(e.api)!;
+      ks.baselineValidFrom = e.ifValidFromMatches;
+      ks.baseValue = clone(e.base);
+      countOutcome(batch);
+      const followUp: QueueSubmission = {
+        rt: ks.rt,
+        rid: ks.rid,
+        ifValidFromMatches: e.ifValidFromMatches,
+        value: clone(e.value),
+        base: ks.baseValue,
+        attempt: 1,
+        ...(e.op !== undefined ? { op: e.op } : {}),
+      };
+      return { ks, followUp };
+    });
+    const re: Batch = {
+      keys: followUps.map((f) => f.ks),
+      submissions: followUps.map((f) => f.followUp),
+      attempt: 1,
+      settled: false,
+      suspendedByDisconnect: false,
+      // A use-this chain stays in its transaction's context.
+      context: apiStates.get(live[0]!.api)!.batch.context,
+      openOutcomes: followUps.length,
+      done: undefined as unknown as Promise<void>,
+      resolveDone: () => {},
+    };
+    re.done = new Promise<void>((r) => {
+      re.resolveDone = r;
+    });
+    for (const { ks } of followUps) ks.inFlight = re;
+    openBatches.add(re);
+    send(re, false);
   }
 
   function makeApi(batch: Batch, ks: KeyState): NonCommitApi {
-    let concluded = false;
+    const state = { batch, ks, concluded: false };
     const once = (fn: () => void) => {
-      if (concluded) return;
-      concluded = true;
+      if (state.concluded) return;
+      state.concluded = true;
       fn();
     };
-    return {
+    const api: NonCommitApi = {
       accept(snapshot) {
         once(() => {
           ks.baselineValidFrom = snapshot.meta.validFrom;
@@ -449,39 +537,12 @@ export function createDebounceQueue(config: DebounceQueueConfig) {
           releaseKey(batch, ks);
         });
       },
-      resubmit({ ifValidFromMatches, value, base }) {
-        once(() => {
-          ks.baselineValidFrom = ifValidFromMatches;
-          ks.baseValue = clone(base);
-          const followUp: QueueSubmission = {
-            rt: ks.rt,
-            rid: ks.rid,
-            ifValidFromMatches,
-            value: clone(value),
-            base: ks.baseValue,
-            attempt: 1,
-          };
-          countOutcome(batch);
-          const re: Batch = {
-            keys: [ks],
-            submissions: [followUp],
-            attempt: 1,
-            settled: false,
-            suspendedByDisconnect: false,
-            context: batch.context, // a use-this chain stays in its transaction's context
-            openOutcomes: 1,
-            done: undefined as unknown as Promise<void>,
-            resolveDone: () => {},
-          };
-          re.done = new Promise<void>((r) => {
-            re.resolveDone = r;
-          });
-          ks.inFlight = re;
-          openBatches.add(re);
-          send(re, false);
-        });
+      resubmit(args) {
+        resubmitTogether([{ api, ...args }]);
       },
     };
+    apiStates.set(api, state);
+    return api;
   }
 
   function countOutcome(batch: Batch): void {
@@ -548,6 +609,8 @@ export function createDebounceQueue(config: DebounceQueueConfig) {
     // RESULT re-resolves on the new socket; just re-arm the in-flight timeout (cleared on disconnect)
     // as the backstop for a genuinely-lost RESULT (→ timeout → rolled back, reported `retryable` to
     // the app). Then flush held writes.
+    // Nothing above armed a timer for a write made while offline: it waited, pending by design
+    // (ADR-026 § *A write waits while the Client is offline*), and its timeout starts now.
     for (const batch of [...openBatches]) {
       if (batch.suspendedByDisconnect && !batch.settled) {
         batch.suspendedByDisconnect = false;
@@ -586,6 +649,7 @@ export function createDebounceQueue(config: DebounceQueueConfig) {
     write,
     flush,
     explicitBatch,
+    resubmitTogether,
     setConnectionState,
     noteRemoteSnapshot,
     transactionDebounce,

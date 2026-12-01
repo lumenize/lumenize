@@ -91,6 +91,40 @@ export class ResourceMovedOnError extends Error {
 }
 
 import type { PermissionTier } from './org-ops';
+import type { TransactionResourceResolution } from './frontend/conflict-outcome';
+
+/**
+ * A transaction that ended without committing, though the host answered it: an op was refused, a
+ * conflict was settled for the server's value or left for a person to merge, or a conflict's
+ * retries ran out (ADR-026). `resources` holds each op's fate by resource id, the same map a
+ * committed transaction resolves with, so a page shows why: a `permission-denied` fate names the
+ * node and tier to ask for. It carries `retryable: true` only when every op that did not commit
+ * ran out of retries or was sunk by one that did, since the same batch may then commit; otherwise
+ * it carries none.
+ */
+export class TransactionRefusedError extends Error {
+  override name = 'TransactionRefusedError';
+  // `declare`, so a refusal a retry cannot help carries no `retryable` key at all.
+  declare readonly retryable?: true;
+
+  constructor(
+    public readonly resources: Record<string, TransactionResourceResolution>,
+    opts: { retryable?: boolean } = {},
+  ) {
+    super(`Transaction refused: ${Object.entries(resources).map(([id, r]) => `${id} ${r.kind}`).join(', ')}`);
+    if (opts.retryable) (this as { retryable?: true }).retryable = true;
+  }
+}
+
+/** For code across the wire, where `instanceof` fails: a transaction refused with each op's fate. */
+export function isTransactionRefusedError(err: unknown): err is TransactionRefusedError {
+  return (
+    err instanceof Error &&
+    err.name === 'TransactionRefusedError' &&
+    typeof (err as { resources?: unknown }).resources === 'object' &&
+    (err as { resources?: unknown }).resources !== null
+  );
+}
 
 /**
  * Thrown by `OrgTree.requirePermission` when the caller lacks the required

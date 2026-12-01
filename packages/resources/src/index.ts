@@ -36,6 +36,7 @@ export type { CatchUpEntry, CatchUpPage, CatchUpRequest, PushMessage, QueryDescr
 // Errors
 export {
   OntologyStaleError, isOntologyStaleError,
+  TransactionRefusedError, isTransactionRefusedError,
   WipedMidTransactionError,
   PermissionDeniedError, isPermissionDeniedError,
   NodeNotFoundError, isNodeNotFoundError,

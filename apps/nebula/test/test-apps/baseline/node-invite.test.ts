@@ -160,8 +160,9 @@ describe('Star.resources.invite — scenario 5 end to end', () => {
           [crypto.randomUUID()]: {
             op: 'create', typeName: 'TestResource', nodeId: ROOT_NODE_ID, value: { title: 'x' },
           },
-        });
-        expect(denied.kind).toBe('rejected'); // fixture guard: membership exists, grant does not
+        }).catch((e: Error) => e);
+        // Fixture guard: membership exists, grant does not.
+        expect((denied as Error).name).toBe('TransactionRefusedError');
 
         // Node-invite the SAME address: the summary outcome is `already-member`, and the grant is
         // still written — reds against skipping the grant for already-member outcomes.

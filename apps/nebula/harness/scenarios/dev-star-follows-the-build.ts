@@ -294,16 +294,22 @@ export async function run(stack: DevStack): Promise<void> {
     };
     /** Every `Deal` a page created, in order, so a later limb can subscribe to rows that exist. */
     const createdDeals: string[] = [];
-    /** Create one `Deal`, waiting out the Star's first-touch install; a final answer returns at once. */
+    /** Create one `Deal`, waiting out the Star's first-touch install, which answers stale while its
+     *  pull is out; a refusal, or any Error a retry cannot help, returns at once. */
     const createDeal = async (client: NebulaClient, value: Record<string, unknown>, waitMs = 30_000): Promise<string> => {
       const deadline = Date.now() + waitMs;
       const id = crypto.randomUUID();
       let last = '';
       while (Date.now() < deadline) {
-        const outcome = await client.resources.transaction({ [id]: { op: 'create', typeName: 'Deal', nodeId: ROOT_NODE_ID, value } });
-        last = outcome.kind;
-        if (last === 'committed') createdDeals.push(id);
-        if (last === 'committed' || last === 'rejected' || last === 'conflict') return last;
+        try {
+          await client.resources.transaction({ [id]: { op: 'create', typeName: 'Deal', nodeId: ROOT_NODE_ID, value } });
+          createdDeals.push(id);
+          return 'committed';
+        } catch (err) {
+          const e = err as Error & { retryable?: boolean };
+          last = e.name;
+          if (e.name !== 'OntologyStaleError' && !e.retryable) return last;
+        }
         await sleep(500);
       }
       return last;
@@ -375,9 +381,9 @@ export async function run(stack: DevStack): Promise<void> {
     const founded = await foundTenantStar({ baseUrl: stack.baseUrl, star: tenant, testToken });
     assert.ok(founded, `${tenant} could not be founded`);
     const tenantPage = await openPage(tenant, v3!);
-    const tenantOutcome = (await tenantPage.resources.transaction({
+    const tenantOutcome = await tenantPage.resources.transaction({
       [crypto.randomUUID()]: { op: 'create', typeName: 'Deal', nodeId: ROOT_NODE_ID, value: { title: 'never lands' } },
-    })).kind;
+    }).then(() => 'committed', staleOrNot);
     record('limb 3 — a tenant page pinned to the built version is answered ontology-stale',
       tenantOutcome === 'ontology-stale', `the tenant's op ended ${tenantOutcome}`);
     await logHalf('limb 3 — the tenant asked its Galaxy, got no row, and installed nothing', async () => {
@@ -484,8 +490,8 @@ export async function run(stack: DevStack): Promise<void> {
       const outcome = await client.resources.transaction({
         [pipeline]: { op: 'create', typeName: 'Pipeline', nodeId: ROOT_NODE_ID, value: { name: 'Sales' } },
         [deal]: { op: 'create', typeName: 'Deal', nodeId: ROOT_NODE_ID, value: { title: 'piped', pipeline } },
-      });
-      return [deal, outcome.kind];
+      }).then(() => 'committed', (e: Error) => `${e.name}: ${e.message}`.slice(0, 160));
+      return [deal, outcome];
     };
     await write('src/ontology.d.ts', seed + DEAL_PIPELINE);
     await build();
@@ -602,7 +608,7 @@ export async function run(stack: DevStack): Promise<void> {
     const tenantList = quiet.resources.subscribeQuery(pipelineQuery).ready.then(() => 'answered', staleOrNot);
     const tenantWrite = quiet.resources.transaction({
       [crypto.randomUUID()]: { op: 'create', typeName: 'Deal', nodeId: ROOT_NODE_ID, value: { title: 'never lands' } },
-    }).then((o) => o.kind, staleOrNot);
+    }).then(() => 'committed', staleOrNot);
     const tenantRead = quiet.resources.read('Deal', crypto.randomUUID()).then(() => 'read', staleOrNot);
     const ended: string[] = [];
     const settled9 = await within(20_000, Promise.all([tenantWrite, tenantRead, tenantList]).then((all) => { ended.push(...all); }));

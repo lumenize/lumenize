@@ -19,7 +19,7 @@ import { debug } from '@lumenize/debug';
 import { hasDominionOver } from '@lumenize/mesh/client';
 import type { ClientContinuation, ConnectionState } from '@lumenize/mesh/client';
 import type { AuthClaims } from '@lumenize/mesh/client';
-import { isOntologyStaleError, NoOntologyInstalledError } from './errors';
+import { isOntologyStaleError, NoOntologyInstalledError, TransactionRefusedError } from './errors';
 import type { OntologyStaleError } from './errors';
 import { decideStale } from './stale-decision';
 import { guardFor, readReloadGuard, writeReloadGuard } from './reload-guard';
@@ -38,7 +38,7 @@ import {
 } from './frontend/conflict-outcome';
 import type { ConflictResolverVerdict } from './frontend/text-merge';
 import type { QueueSubmission } from './frontend/debounce';
-import type { OperationDescriptor as WireOp, TransactionResult, Snapshot } from './snapshots';
+import type { OperationDescriptor as WireOp, TransactionError, TransactionResult, Snapshot } from './snapshots';
 import type { CatchUpPage, CatchUpRequest, PushMessage, QueryDescriptor, QueryPage, QueryReadResult, SnapshotsSelector, SubscriberEntry, SubscriberRosterPayload } from './query-hash';
 import { canonicalQueryHash, LARGE_QUERY_BYTES, listingOf, refuseListing } from './query-hash';
 import { writerNote, writerPathIn } from './query/writer-note';
@@ -233,11 +233,10 @@ export interface BuildStaleInfo {
 }
 
 /**
- * Per-call options for `client.resources.transaction()`. The transaction-wide
- * `TransactionOutcome` it resolves with + the per-resource
- * `TransactionResourceResolution`s delivered to handlers are the
- * conflict-outcome engine's vocabulary (re-exported above; api-reference is the
- * contract).
+ * Per-call options for `client.resources.transaction()`. The `TransactionOutcome` it resolves with
+ * when every op committed, and the per-resource `TransactionResourceResolution`s delivered to
+ * handlers and carried by a `TransactionRefusedError`, are the conflict-outcome engine's
+ * vocabulary (re-exported above; api-reference is the contract).
  */
 export interface TransactionOptions {
   /** Override the constructor's `ontologyVersion` for this call (admin/scripting only). */
@@ -387,6 +386,32 @@ function pageSessionStorage(): Storage | undefined {
  * The Client's half of the Resources plane. Built by `NebulaClient`, which hands it the Client it
  * talks through; see the module header for what it holds and what the Client hands it.
  */
+/**
+ * One op of a refused atomic batch, as the engine reads it. The host discloses one class of
+ * refusal (step precedence), so an op it names no error for was sound and sunk by another.
+ */
+function resultOfOp(err: TransactionError | undefined): ServerResourceResult {
+  if (!err) return { result: 'sibling-refused' };
+  switch (err.type) {
+    case 'conflict': return { result: 'conflict', snapshot: err.currentSnapshot as unknown as EngineSnapshot };
+    case 'validation': return { result: 'validation-failed', errors: err.errors };
+    case 'permission': return { result: 'permission-denied', nodeId: err.nodeId, tier: err.requiredTier };
+    case 'deleted': return { result: 'deleted', tombstone: err.tombstone as unknown as EngineSnapshot };
+  }
+}
+
+/** An op's fate where no handler ran: a conflict ends as the framework default, `use-server`. */
+function fateWithNoHandler(r: ServerResourceResult): TransactionResourceResolution {
+  switch (r.result) {
+    case 'committed': return { kind: 'committed', validFrom: r.validFrom, value: undefined };
+    case 'conflict': return { kind: 'use-server', snapshot: r.snapshot };
+    case 'validation-failed': return { kind: 'validation-failed', errors: r.errors };
+    case 'permission-denied': return { kind: 'permission-denied', nodeId: r.nodeId, tier: r.tier };
+    case 'sibling-refused': return { kind: 'sibling-refused' };
+    case 'deleted': return { kind: 'deleted', tombstone: r.tombstone };
+  }
+}
+
 export class ClientResources {
   readonly #client: NebulaClient;
   /** Absent until a build lands an ontology — see `NebulaClientConfig.ontologyVersion`. */
@@ -743,30 +768,34 @@ export class ClientResources {
 
   /** Map the server's atomic `TransactionResult` to the engine's per-resource
    *  `ServerBatchResponse` (same order as the submitted batch). A non-stale
-   *  thrown Error rejects the submit promise → the engine's infrastructure-error. */
+   *  thrown Error rejects the submit promise, and with it the transaction. */
   #mapTransactionResult(result: TransactionResult, subs: QueueSubmission[]): ServerBatchResponse {
     if (result.ok) {
       // One moment for the whole transaction: every resource in it committed there.
       return { resources: subs.map(() => ({ result: 'committed', validFrom: result.validFrom })) };
     }
-    return {
-      resources: subs.map((s): ServerResourceResult => {
-        const err = result.errors[s.rid];
-        if (!err) {
-          // Atomic batch: a sibling failed (step precedence discloses one
-          // class), so this op didn't commit and carries no detail of its own.
-          // Roll it back as a permission-denied placeholder — the precise
-          // multi-resource atomic-batch shape is a §5.3.8 real-Star probe (P10).
-          return { result: 'permission-denied' };
-        }
-        switch (err.type) {
-          case 'conflict': return { result: 'conflict', snapshot: err.currentSnapshot as unknown as EngineSnapshot };
-          case 'validation': return { result: 'validation-failed', errors: err.errors };
-          case 'permission': return { result: 'permission-denied' };
-          case 'deleted': return { result: 'deleted', tombstone: err.tombstone as unknown as EngineSnapshot };
-        }
-      }),
-    };
+    return { resources: subs.map((s) => resultOfOp(result.errors[s.rid])) };
+  }
+
+  /**
+   * Send one transaction to the plane of a host this Client does not write to by default, such as
+   * the Galaxy's chat, through the path `transaction` takes: a stale answer is decided in
+   * {@link #handleStale}, and a `checking` one is sent again. The ops go as given, with no store
+   * paint and no handler. Resolves the moment it committed at; rejects with `TransactionRefusedError`
+   * carrying each op's fate, mapped as `transaction`'s are, a conflict ending `use-server` as no
+   * handler answered it; with `OntologyStaleError` once the stale answer is decided; or with the
+   * send's own Error.
+   */
+  async transactionAt(binding: string, instance: string, ops: Record<string, WireOp>, operation: string): Promise<{ validFrom: string }> {
+    const version = this.requireOntologyVersion(operation);
+    const outcome = await this.#versioned(() => this.#client.lmz.callAsync<TransactionResult>(binding, instance,
+      this.#client.ctn<ResourcesHostNode>().resources.transaction(version, ops) as never));
+    if ('stale' in outcome) throw outcome.stale;
+    const result = outcome.value;
+    if (result.ok) return { validFrom: result.validFrom };
+    const fates: Record<string, TransactionResourceResolution> = {};
+    for (const rid of Object.keys(ops)) fates[rid] = fateWithNoHandler(resultOfOp(result.errors[rid]));
+    throw new TransactionRefusedError(fates);
   }
 
   /** What a reconnect the host node does not report as a loss still restores. */
@@ -915,13 +944,14 @@ export class ClientResources {
      * `Star.resources.subscribe` is deferred until the `create` transaction commits, so
      * `.snapshot` resolves with the freshly-created snapshot. If the create does
      * NOT commit (already exists, permission, validation), `.snapshot` **rejects**
-     * — use plain `subscribe` for a resource that already exists.
+     * with the transaction's Error — use plain `subscribe` for a resource that already exists.
      *
      * Pure client-side sequencing over the two existing primitives (`transaction`
      * then `subscribe`); no special server path, and it routes to the active
      * scope's Star binding like every other resource call. Disposing before the
      * create lands cancels the pending subscription (the already-submitted create
-     * is not unwound).
+     * is not unwound). A create that does not commit rejects `.snapshot` with the
+     * transaction's own Error.
      */
     createAndSubscribe: (
       resourceType: string,
@@ -932,15 +962,10 @@ export class ClientResources {
       this.#holdResource(resourceType, resourceId);
       let disposed = false;
       const snapshot = (async (): Promise<Snapshot | null> => {
-        const outcome = await this.api.transaction({
+        // A create that did not commit rejects `snapshot` with the transaction's own Error.
+        await this.api.transaction({
           [resourceId]: { op: 'create', typeName: resourceType, nodeId, value },
         });
-        if (outcome.kind !== 'committed') {
-          throw new Error(
-            `createAndSubscribe: create of (${resourceType}, ${resourceId}) did not commit ` +
-            `— outcome '${outcome.kind}'; use subscribe() for a resource that already exists`,
-          );
-        }
         if (disposed) return null; // disposed before the create landed — don't arm the subscription
         return this.#subscribeResource(resourceType, resourceId);
       })();
@@ -972,11 +997,16 @@ export class ClientResources {
     },
 
     /**
-     * Submit a transaction. **Always resolves** with a `TransactionOutcome`
-     * (never rejects); the await-site switches on `outcome.kind`. Per-resource
-     * detail is delivered to the per-type `onTransactionResourceResolution`
-     * handler (or the per-call override) and mirrored on `outcome.resources`.
-     * `ops` is keyed by `resourceId`.
+     * Submit a transaction. Resolves `{ kind: 'committed', resources }` only when every op
+     * committed, and rejects otherwise (ADR-026): with `TransactionRefusedError` carrying each op's
+     * fate when the host refused one or a conflict did not end with the caller's value written, a
+     * `TimeoutError`, the send's own Error, an `OntologyStaleError`, or an `InvalidArgumentError` for
+     * a put, move or delete that names no version and has none in the local store. Per-resource
+     * detail is delivered first to the per-type `onTransactionResourceResolution` handler (or the
+     * per-call override). `ops` is keyed by `resourceId`.
+     *
+     * A write made while offline stays pending by design, with no timeout running, and settles
+     * after the connection returns (ADR-026 § *A write waits while the Client is offline*).
      */
     transaction: (
       ops: Record<string, OperationDescriptor>,
@@ -987,18 +1017,8 @@ export class ClientResources {
       if (Object.keys(ops).length === 0) return Promise.resolve({ kind: 'committed', resources: {} });
       const engineOps: Record<string, { rt: string } & EngineOp> = {};
       for (const [rid, op] of Object.entries(ops)) {
-        // Auto-derive the version: a put/move/delete with no explicit version and no
-        // baseline in the local store is a programming error (forgot to
-        // subscribe / pass `ifValidFromMatches`) — throw synchronously at the call site rather
-        // than letting it surface as an opaque outcome (api-reference
-        // § resources.transaction). `create` asserts non-existence and names no version.
-        if (op.op !== 'create' && op.ifValidFromMatches === undefined &&
-            this.#storeAdapter.readResource(op.typeName, rid).validFrom === undefined) {
-          throw new Error(
-            `can't auto-derive ifValidFromMatches for (${op.typeName}, ${rid}) — not in local store; pass ifValidFromMatches explicitly or subscribe first`,
-          );
-        }
-        // resourceType === typeName (the store path is resources.{typeName}.{rid}).
+        // resourceType === typeName (the store path is resources.{typeName}.{rid}). The engine
+        // derives each version and rejects an op with none before anything paints.
         engineOps[rid] = { rt: op.typeName, ...op } as { rt: string } & EngineOp;
       }
       return this.#engine.transactionOps(engineOps, {

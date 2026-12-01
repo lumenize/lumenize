@@ -181,16 +181,17 @@ onBeforeUnmount(() => sub[Symbol.dispose]());
 
 async function save() {
   saving.value = true;
-  const outcome = await client.resources.transaction({
-    d2: { op: 'create', typeName: 'Deal', nodeId: ROOT_NODE_ID, value: { title: 'x' } },
-  });
-  switch (outcome.kind) {
-    case 'committed': message.value = 'saved'; break;
-    case 'timeout': message.value = outcome.retryable ? 'try again' : ''; break;
-    case 'ontology-stale': message.value = outcome.currentVersion; break;
-    default: message.value = 'failed';
+  try {
+    await client.resources.transaction({
+      d2: { op: 'create', typeName: 'Deal', nodeId: ROOT_NODE_ID, value: { title: 'x' } },
+    });
+    message.value = 'saved';
+  } catch (err) {
+    const e = err as Error & { retryable?: boolean };
+    message.value = e.retryable ? 'try again' : e.name;
+  } finally {
+    saving.value = false;
   }
-  saving.value = false;
 }
 </script>
 

@@ -185,11 +185,11 @@ describe('a query subscription takes a filter', { timeout: 120000 }, () => {
   it('a write holding a value a query would read wrongly is refused, and writes nothing', async () => {
     using client = await pageClient(await loginAt(uniqueScope()));
     const id = crypto.randomUUID();
-    const outcome = await client.resources.transaction({
+    const refusal = await client.resources.transaction({
       [id]: { op: 'create', typeName: 'Deal', nodeId: ROOT_NODE_ID, value: { title: 'Infinite', stage: 'open', amount: Infinity } },
-    });
-    expect(outcome.kind).not.toBe('committed');
-    expect(JSON.stringify(outcome)).toContain('Deal.amount is Infinity, which a query cannot compare');
+    }).catch((e: Error & { resources?: unknown }) => e);
+    expect((refusal as Error).name).toBe('TransactionRefusedError');
+    expect(JSON.stringify((refusal as { resources?: unknown }).resources)).toContain('Deal.amount is Infinity, which a query cannot compare');
     using all = client.resources.subscribeQuery({ typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: {} });
     await all.ready;
     expect(sorted(all.resourceIds)).toEqual(sorted([]));

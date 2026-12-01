@@ -3,10 +3,10 @@
  *
  * Covers:
  *   - `client.resources.read(rt, rid)` Promise correlation via requestId
- *   - `client.resources.transaction(ops, options?)` always-resolve contract
- *     with the two-level `TransactionOutcome` (top-level `committed` / `rejected`
- *     + per-resource `committed` / `validation-failed` / `permission-denied` /
- *     `use-server`)
+ *   - `client.resources.transaction(ops, options?)`: resolves `committed` only when
+ *     every op landed, and otherwise rejects (ADR-026) with `TransactionRefusedError`
+ *     carrying each op's fate (`validation-failed` / `permission-denied` /
+ *     `use-server`), or `InvalidArgumentError` for an op that names no version
  *   - Sequential transactions chain versions in order
  *
  * Drives a REAL Star (the no-mock backing for the engine's unit suite).
@@ -18,7 +18,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { Browser } from '@lumenize/testing';
 import { ROOT_NODE_ID } from '@lumenize/resources';
-import type { Snapshot, TransactionOutcome } from '@lumenize/resources';
+import type { Snapshot, TransactionOutcome, TransactionResourceResolution } from '@lumenize/resources';
 import { adminClientAt, createInvitedClient, foundAndLogin, createSubject, ownerOf } from '../../test-helpers';
 import { NebulaClientTest } from './index';
 
@@ -37,10 +37,22 @@ function committedMoment(outcome: TransactionOutcome, rid: string): string {
   return r.validFrom;
 }
 
+type Refusal = { name: string; retryable?: true; resources: Record<string, TransactionResourceResolution> };
+
+/** The `TransactionRefusedError` a transaction rejects with; a commit fails the test. */
+async function refusalOf(p: Promise<TransactionOutcome>): Promise<Refusal> {
+  try {
+    const outcome = await p;
+    throw new Error(`Expected a refusal, got ${JSON.stringify(outcome)}`);
+  } catch (err) {
+    if ((err as Error).name !== 'TransactionRefusedError') throw err;
+    return err as Refusal;
+  }
+}
+
 /** Server snapshot from a per-resource `use-server` resolution. */
-function useServerSnapshot(outcome: TransactionOutcome, rid: string): Snapshot {
-  if (outcome.kind !== 'committed') throw new Error(`Expected committed, got ${outcome.kind}`);
-  const r = outcome.resources[rid];
+function useServerSnapshot(refusal: Refusal, rid: string): Snapshot {
+  const r = refusal.resources[rid];
   if (r?.kind !== 'use-server') throw new Error(`Expected use-server, got ${r?.kind}`);
   return r.snapshot as unknown as Snapshot;
 }
@@ -181,24 +193,24 @@ describe('nebula-client.resources.transaction (v3)', () => {
     client[Symbol.dispose]();
   });
 
-  it('validation-failed: bad value resolves rejected + per-resource validation-failed', async () => {
+  it('validation-failed: bad value rejects with a per-resource validation-failed', async () => {
     const star = uniqueStar();
     const { client } = await setupAdminClient(star);
     const resourceId = crypto.randomUUID();
 
     // title must be string per TEST_TYPES; pass a number instead
-    const outcome = await client.resources.transaction({
+    const refusal = await refusalOf(client.resources.transaction({
       [resourceId]: { op: 'create', typeName: 'TestResource', nodeId: ROOT_NODE_ID, value: { title: 42 as unknown as string } },
-    });
-    expect(outcome.kind).toBe('rejected');
-    expect(outcome.kind === 'rejected' && outcome.resources[resourceId]?.kind).toBe('validation-failed');
-    const r = outcome.kind === 'rejected' ? outcome.resources[resourceId] : undefined;
+    }));
+    expect(refusal.resources[resourceId]?.kind).toBe('validation-failed');
+    const r = refusal.resources[resourceId];
     expect(r?.kind === 'validation-failed' && r.errors).toBeDefined();
+    expect('retryable' in refusal).toBe(false);
 
     client[Symbol.dispose]();
   });
 
-  it('validation-failed: bad value on put resolves rejected + validation-failed', async () => {
+  it('validation-failed: bad value on put rejects with validation-failed', async () => {
     const star = uniqueStar();
     const { client } = await setupAdminClient(star);
     const resourceId = crypto.randomUUID();
@@ -208,16 +220,15 @@ describe('nebula-client.resources.transaction (v3)', () => {
     });
     const version = committedMoment(created, resourceId);
 
-    const outcome = await client.resources.transaction({
+    const refusal = await refusalOf(client.resources.transaction({
       [resourceId]: { op: 'put', typeName: 'TestResource', ifValidFromMatches: version, value: { title: 42 as unknown as string } },
-    });
-    expect(outcome.kind).toBe('rejected');
-    expect(outcome.kind === 'rejected' && outcome.resources[resourceId]?.kind).toBe('validation-failed');
+    }));
+    expect(refusal.resources[resourceId]?.kind).toBe('validation-failed');
 
     client[Symbol.dispose]();
   });
 
-  it('permission-denied: non-admin user write resolves rejected + permission-denied', async () => {
+  it('permission-denied: non-admin user write rejects with permission-denied', async () => {
     const star = uniqueStar();
     const { client: admin, accessToken } = await setupAdminClient(star);
     const resourceId = crypto.randomUUID();
@@ -232,17 +243,16 @@ describe('nebula-client.resources.transaction (v3)', () => {
     const version = committedMoment(createOutcome, resourceId);
 
     const { client: user } = await setupUserClient(star, accessToken);
-    const outcome = await user.resources.transaction({
+    const refusal = await refusalOf(user.resources.transaction({
       [resourceId]: { op: 'put', typeName: 'TestResource', ifValidFromMatches: version, value: { title: 'Hacked' } },
-    });
-    expect(outcome.kind).toBe('rejected');
-    expect(outcome.kind === 'rejected' && outcome.resources[resourceId]?.kind).toBe('permission-denied');
+    }));
+    expect(refusal.resources[resourceId]?.kind).toBe('permission-denied');
 
     admin[Symbol.dispose]();
     user[Symbol.dispose]();
   });
 
-  it('no-disclosure: unauthorized put with a WRONG version resolves permission-denied — never a snapshot', async () => {
+  it('no-disclosure: unauthorized put with a WRONG version rejects permission-denied — never a snapshot', async () => {
     const star = uniqueStar();
     const { client: admin, accessToken } = await setupAdminClient(star);
     const resourceId = crypto.randomUUID();
@@ -261,12 +271,11 @@ describe('nebula-client.resources.transaction (v3)', () => {
     // back the full currentSnapshot — a permission-free read. Correct behavior:
     // permission wins (Step 8 precedes Step 9) and the outcome carries no value.
     const { client: user } = await setupUserClient(star, accessToken);
-    const outcome = await user.resources.transaction({
+    const refusal = await refusalOf(user.resources.transaction({
       [resourceId]: { op: 'put', typeName: 'TestResource', ifValidFromMatches: crypto.randomUUID(), value: { title: 'probe' } },
-    });
-    expect(outcome.kind).toBe('rejected');
-    expect(outcome.kind === 'rejected' && outcome.resources[resourceId]?.kind).toBe('permission-denied');
-    expect(JSON.stringify(outcome)).not.toContain('Secret-v1');
+    }));
+    expect(refusal.resources[resourceId]?.kind).toBe('permission-denied');
+    expect(JSON.stringify(refusal.resources)).not.toContain('Secret-v1');
 
     admin[Symbol.dispose]();
     user[Symbol.dispose]();
@@ -292,12 +301,11 @@ describe('nebula-client.resources.transaction (v3)', () => {
     // a repeat: the Step-4.5 hint keeps it out of the validator, the conflict surfaces at Step 9,
     // and the default resolver (use-server) decides. Mutation: validate every suspect → this reads
     // validation-failed.
-    const outcome = await client.resources.transaction({
+    const refusal = await refusalOf(client.resources.transaction({
       [resourceId]: { op: 'put', typeName: 'TestResource', ifValidFromMatches: v1, value: { title: 42 as unknown as string } },
-    });
-    expect(outcome.kind).toBe('committed'); // use-server is below the bucket
-    expect(outcome.kind === 'committed' && outcome.resources[resourceId]?.kind).toBe('use-server');
-    expect((useServerSnapshot(outcome, resourceId).value as { title: string }).title).toBe('V2');
+    }));
+    expect(refusal.resources[resourceId]?.kind).toBe('use-server');
+    expect((useServerSnapshot(refusal, resourceId).value as { title: string }).title).toBe('V2');
 
     client[Symbol.dispose](); other[Symbol.dispose]();
   });
@@ -319,28 +327,30 @@ describe('nebula-client.resources.transaction (v3)', () => {
     // The same writer wrote what followed v1, so this might be a repeat of that write, whose value
     // recognition compares after the validator fills it: it reaches the validator, and the invalid
     // value answers first. Mutation: let Step 4.5 skip every suspect → this resolves use-server.
-    const outcome = await client.resources.transaction({
+    const refusal = await refusalOf(client.resources.transaction({
       [resourceId]: { op: 'put', typeName: 'TestResource', ifValidFromMatches: v1, value: { title: 42 as unknown as string } },
-    });
-    expect(outcome.kind).toBe('rejected');
-    expect(outcome.kind === 'rejected' && outcome.resources[resourceId]?.kind).toBe('validation-failed');
+    }));
+    expect(refusal.resources[resourceId]?.kind).toBe('validation-failed');
 
     client[Symbol.dispose]();
   });
 
 
-  it('throws synchronously when the version cannot be auto-derived (resource not in local store)', async () => {
+  it('rejects, never throws, when the version cannot be auto-derived (resource not in local store)', async () => {
     const star = uniqueStar();
     const { client } = await setupAdminClient(star);
 
-    // A put naming no version, for a resource the client never created/subscribed —
-    // a programming error surfaced as a synchronous throw, NOT a server reject
-    // or an opaque outcome.
-    expect(() =>
-      client.resources.transaction({
+    // A put naming no version, for a resource the client never created/subscribed — a programming
+    // error the page refuses, through the Promise like every other (ADR-026).
+    let p!: Promise<TransactionOutcome>;
+    expect(() => {
+      p = client.resources.transaction({
         [crypto.randomUUID()]: { op: 'put', typeName: 'TestResource', value: { title: 'orphan' } },
-      }),
-    ).toThrow(/can't auto-derive ifValidFromMatches/);
+      });
+    }).not.toThrow();
+    const refusal = await p.catch((e: Error) => e) as Error;
+    expect(refusal.name).toBe('InvalidArgumentError');
+    expect(refusal.message).toMatch(/can't auto-derive ifValidFromMatches/);
 
     client[Symbol.dispose]();
   });

@@ -4,7 +4,6 @@ import type { RunAnswer } from '@lumenize/resources/frontend';
 import type { CastEntry } from './cast';
 import type { NebulaClientConfig } from '@lumenize/resources/client';
 import { DEFAULT_CHAT_ID, MESSAGES_NODE_ID } from './chat-constants';
-import type { TransactionResult } from '@lumenize/resources/client';
 import type { Galaxy } from './galaxy';
 
 export interface StudioClientConfig extends NebulaClientConfig {
@@ -144,26 +143,21 @@ export class StudioClient extends NebulaClient {
    * author spoofing impossible — a client-written `author`/`role` would be a second, forgeable
    * source of truth. Returns the client-minted message id (idempotency, ADR-010); the agent reply
    * links back to it via `replyTo`. Rides the `Message where chat==DEFAULT_CHAT_ID` query, so the
-   * sender AND every other subscriber see it via the fanout (no optimistic echo).
+   * sender AND every other subscriber see it via the fanout (no optimistic echo). A post the host
+   * refuses, such as one by a person with no `write` at the messages node, rejects with
+   * `TransactionRefusedError` carrying the op's fate.
    */
   async postUserMessage(content: string): Promise<string> {
     const { binding, scope } = this.#chatHost();
     const messageId = crypto.randomUUID();
-    // The door's `transaction` returns an OntologyStaleError as a VALUE on a version
-    // mismatch; everything else is the ordinary TransactionResult.
-    const result = await this.lmz.callAsync(
-      binding, scope,
-      this.ctn<Galaxy>().resources.transaction(this.requireOntologyVersion('postUserMessage'), {
-        [messageId]: {
-          op: 'create', typeName: 'Message', nodeId: MESSAGES_NODE_ID,
-          value: { chat: DEFAULT_CHAT_ID, content },
-        },
-      }),
-    ) as TransactionResult | Error;
-    if (result instanceof Error) throw result;
-    if (!result.ok) {
-      throw new Error(`postUserMessage failed: ${JSON.stringify(result.errors)}`);
-    }
+    // The Client's versioned send: a stale answer is decided where every write's is (ADR-024),
+    // and a refusal rejects with the `TransactionRefusedError` a transaction's would (ADR-026).
+    await this.transactionAt(binding, scope, {
+      [messageId]: {
+        op: 'create', typeName: 'Message', nodeId: MESSAGES_NODE_ID,
+        value: { chat: DEFAULT_CHAT_ID, content },
+      },
+    }, 'postUserMessage');
     return messageId;
   }
 }

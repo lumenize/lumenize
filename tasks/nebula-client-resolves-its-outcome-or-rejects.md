@@ -415,3 +415,45 @@ Written as each phase lands; the panel reads the mutations recorded here and run
 **Suites:** `packages/mesh` 85 files, 1133 passed, 4 skipped; `packages/resources` 17 files, 367 passed; `impersonate-lifetime.test.ts` 15 passed. `npm run type-check` for both packages clean.
 
 **Sweep:** none for this phase. A grep of `apps/nebula/harness` for the shapes it changed (`disconnected before`, `DOMException`, `QuotaExceededError`, `TimeoutError`) finds nothing, and Phase 2, which edits the scenarios, runs `drive.ts all --fast` over both.
+
+### Phase 2: a transaction resolves only `committed`
+
+**For Larry:**
+
+- **A write already sent when the socket drops is still bounded by `callAsync`'s own 30 s timer, which runs while the Client is offline.** A drop longer than that rejects the write with a `TimeoutError` and rolls its paint back, although ADR-026 § *A write waits while the Client is offline* and the queue's invariant ("NOTHING rolls back from a disconnect") say a disconnect never does. A write made while offline is parked and waits as designed, which the `client-outcome` limb shows. Pre-existing: before this task it resolved `infrastructure-error`. The narrow fix is `timeoutMs: 0` on the engine's send, leaving the queue's own timeout, suspended while offline, as the bound; it costs a `callAsync` entry kept until disconnect when a result is lost while connected. Not changed here.
+- **A batch decides as one.** The queue now hands the engine every non-commit of a settled batch together (`onNonCommitBatch`), and can send a batch again whole (`resubmitTogether`). A merge resends only when every conflict's verdict is `use-this`, no op was refused, and the retry budget allows. When another op's verdict sinks a merge, the merged op takes the server's value and its fate is `sibling-refused`: nothing of it was written. DI20 does not say what a merge sunk this way shows; this is my call.
+- **The retry budget is the batch's**: the call's `maxRetries`, else the smallest per-type value among its conflicts, else 5, as `tasks/archive/factory-conflict-outcome.md` specified. It was per op before.
+- **`ClientResources.transactionAt`, reached as `NebulaClient`'s protected `transactionAt`, is new**: one versioned send to another host's plane, which `postUserMessage` now uses. A conflict there ends `use-server`, since no handler runs.
+- **The engine's two checks for an op naming no version became one**, in `transactionOps`, which now finds every op's version before any op paints. The old order painted earlier ops of the batch and left them painted when a later op had none.
+
+**Retro notes:**
+
+- The `handler fall-through (M9)` lane test and two real-Star tests (`shadow-impossibility`, the mixed-type batch) asserted a batch half-committing: one op merged and landed while its sibling ended `use-server`. That is the drift D26 names, and those tests now assert the whole batch failing together.
+- A two-round merge in the lane needs more microtask turns than one `flushMicrotasks()`, since a round now gathers every verdict before it resends.
+- The C2 lane test first survived the mutation that settles the transaction before its handler hears the fate: the test's handler recorded synchronously, which always runs before a rejection's microtask. It now records after an `await`, as a handler that shows something does.
+- `nebula-orgtree.test.ts` still asserted Phase 1's timeout was a `DOMException`; Phase 1 had run only Mesh's and Resources' suites, so `apps/nebula`'s caught it here.
+
+**Close-out notes:** none.
+
+**Mutations run** (lane tests in `test/frontend/conflict-outcome.test.ts` unless named):
+
+- A sound op rolled back as its sibling's conflict arrives → *a sound op of the batch stays painted*.
+- The resend carrying only the merged op → that test and *a conflict past its retries rejects retryable*.
+- `use-server` counted as committed → the four `use-server` cases.
+- `retryable: true` on every refusal → every case that asserts none, the sunk merge among them.
+- `sibling-refused` counted as a refusal of its own → *a conflict past its retries rejects retryable*.
+- Settling before the handler hears its fate → the C2 table's validation and permission rows.
+- The `permission-denied` fate without `nodeId` → the cases that assert it.
+- The queue timeout's Error without `retryable` → *a timeout while connected*.
+- A stale version as a plain `Error` → both stale cases.
+- Painting an op before every op's version is known → *put with no local baseline*.
+- A store write rejecting a Promise nobody holds → every row of `chromium/store-write-rejects-nothing-browser.test.ts`.
+- A second kind on `TransactionOutcome` → `transaction-outcome.types.ts` fails to compile, twice.
+- `transactionAt` sending past `#versioned` → `child3-post.test.ts`'s `checking` case.
+- An op the host named no error for mapped to `permission-denied` → `nebula-client-conflicts.test.ts`'s atomic-batch case.
+
+**`/live`:** `client-outcome` passed, and each of its limbs reddened under its own mutation run live: resolving in place of rejecting (refused batch, lost conflict), the sibling mapped to `permission-denied` (refused batch, merge), `use-server` counted committed (lost conflict), the per-op resend (merge), a queue timeout armed offline (offline write), a plain `Error` from `postUserMessage` (post). The offline limb first crashed the run under its mutation with an unhandled rejection; it now holds the rejection and fails by its assertion, and always reconnects. `each-transaction-gets-one-moment` and `downward-dominion` passed.
+
+**Sweep:** `drive.ts all --fast`, 67 of 67 passed in 26.1 min, one parked; then by name the Docker scenarios this phase edited, `star-serves-current-ontology`, `dev-star-follows-the-build` and `node-invite-roundtrip`, 3 of 3 in 6.7 min. The full sweep, Docker included, waits for Phase 7.
+
+**Suites:** `packages/resources` 17 files, 367 passed. `apps/nebula` `npm test` 142 files passed and one failed, the stale Phase 1 assertion, fixed and its file rerun (3 passed); one `EnvironmentTeardownError` from `create-nebula-client-ready.test.ts`, the teardown kind `testing.md` calls (C). `chromium` project 8 files, 22 passed, 1 skipped.

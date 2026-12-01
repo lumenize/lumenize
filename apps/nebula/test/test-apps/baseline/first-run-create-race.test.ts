@@ -123,16 +123,20 @@ describe('first-run container create — race-safe (real Star)', () => {
     const second = await grantSecondMember(star, admin);
     const listId = `shared-list-${crypto.randomUUID().slice(0, 8)}`;
 
-    const [o1, o2] = await Promise.all([createList(first.client, listId), createList(second.client, listId)]);
-    // Exactly one committed; the other is the race loser and is NOT committed
+    // Each settles on its own: the loser's create rejects (ADR-026), which must not hide the winner.
+    const [o1, o2] = await Promise.all([
+      createList(first.client, listId).catch((e: Error) => e),
+      createList(second.client, listId).catch((e: Error) => e),
+    ]);
+    // Exactly one committed; the other is the race loser and rejected
     // (proving the disambiguation branch must run — not a spurious success).
-    const committed = [o1, o2].filter((o) => o.kind === 'committed');
+    const committed = [o1, o2].filter((o) => !(o instanceof Error) && o.kind === 'committed');
     expect(committed.length).toBe(1);
-    const loser = o1.kind === 'committed' ? o2 : o1;
-    expect(loser.kind).not.toBe('committed');
+    const loser = committed[0] === o1 ? o2 : o1;
+    expect(loser).toBeInstanceOf(Error);
 
     // The loser re-reads to disambiguate: list now present ⇒ someone won ⇒ proceed.
-    const loserClient = o1.kind === 'committed' ? second : first;
+    const loserClient = committed[0] === o1 ? second : first;
     expect(await loserClient.client.resources.read('TodoList', listId)).not.toBeNull();
     expect(await first.client.resources.read('TodoList', listId)).not.toBeNull();
     expect(await second.client.resources.read('TodoList', listId)).not.toBeNull();
