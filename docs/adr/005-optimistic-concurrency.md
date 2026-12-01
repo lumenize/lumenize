@@ -41,7 +41,7 @@ The version check alone would answer that retry with a conflict or "already exis
 
 ### What the client does with each answer
 
-- **Conflicts surface as transaction outcomes resolved by handlers**: per call, then per type, then the framework default. A handler gets a common-ancestor `base` for a 3-way merge, and **the base is client-held, not a history lookup**, so a merge never depends on how long history is kept (ADR-004). How a handler merges is the frontend's, in `website/docs/nebula/resources.md`.
+- **Conflicts surface as transaction outcomes resolved by handlers**: per call, then per type, then the framework default. A handler gets a common-ancestor `base` for a 3-way merge, and **the base is client-held, not a history lookup**, so a merge never depends on how long history is kept (ADR-004). How a handler merges is the frontend's, in `website/docs/nebula/resources.md`. What the transaction's own Promise then does is [ADR-026](026-a-client-method-resolves-its-outcome-or-rejects.md)'s: it resolves when the write committed, and rejects otherwise, a conflict whose retries ran out included.
 - **The client keeps the newest version it knows.** A recognized repeat answers with the moment it first committed at. That can be older than a version the client has since heard from a collaborator or committed itself, and the client keeps that newer version and its value, so its next write names it.
 
 ## Alternatives considered

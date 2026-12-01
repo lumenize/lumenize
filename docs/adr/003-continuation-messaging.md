@@ -57,7 +57,7 @@ Awaiting a network result is not banned outright. What the decision forbids is h
   - **The heap is durable enough.** A browser tab's JS heap survives a freeze (sleep) *and* a WebSocket reconnect — only a full discard/reload clears it. A DO or Worker isolate loses its heap on hibernation/eviction, so a Promise parked there is bound to memory that routinely vanishes (the control-flow twin of the mutable instance field we forbid).
   - **Delivery re-resolves.** The result fires back addressed to the client's stable address, its host node's name plus its own id; the host node routes it to whatever socket the client is on *now*, not the socket the call left on. The awaited Promise is thus not bound to the transient socket — the exact coupling that made a socket-bound await strand on reconnect.
   
-  So `client.lmz.callAsync()` is a Promise **wrapper over that same one-way-fire + re-resolvable delivery** — sugar over send-plus-delivery, not a held cross-hop channel. It is still bounded: a default timeout composed with an optional `AbortSignal`, where abort cancels the *wait*, not the callee's *operation*. DOs and Workers get no awaitable; they use `call()` + a fire-back handler.
+  So `client.lmz.callAsync()` is a Promise **wrapper over that same one-way-fire + re-resolvable delivery** — sugar over send-plus-delivery, not a held cross-hop channel. It is still bounded: a default timeout composed with an optional `AbortSignal`, where abort cancels the *wait*, not the callee's *operation*. DOs and Workers get no awaitable; they use `call()` + a fire-back handler. What a Client's method resolves with, and what it rejects for, is [ADR-026](026-a-client-method-resolves-its-outcome-or-rejects.md)'s.
 
 ## Alternatives considered
 

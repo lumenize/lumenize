@@ -74,7 +74,7 @@ client.resources.subscribeQuery({ typeName: 'Deal', nodeId, filter: {} })  kept 
 - **An argument the method refuses**, whether the page caught it or the host did.
 - **A one-time read the caller may not make.**
 - **A write the caller may not make**, in a transaction or on the tree.
-- **A write the host refuses**: a value that fails validation, a conflict whose retries ran out, a slug already taken.
+- **A write the host refuses**: a value that fails validation, a slug already taken, or a conflict whose retries ran out. A conflict is first offered to the page's handlers ([ADR-005](005-optimistic-concurrency.md)), and only one they could not settle rejects.
 - **A node that is not there**, where the method needs one.
 - **Nothing answering in time**: a timeout, an abort, a connection that never came back.
 - **A stale ontology version**, once the Client's own retries are spent ([ADR-024](024-two-versions-keep-an-app-in-step.md)).
