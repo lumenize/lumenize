@@ -1,6 +1,6 @@
 # Every Client method resolves only when it did what its name says, and rejects for anything else
 
-**Status:** Pass 1, aligned with [ADR-026](../docs/adr/026-a-client-method-resolves-its-outcome-or-rejects.md) as Larry reviewed it. `/review-task` Stage 1 ran on 2026-12-01, and Larry answered what it raised as D12 to D23. The phases are written, and writing them raised Q16 and Q17, which Larry answered as D24 and D25. `/review-task` Stage 2 is next. It lands before `nebula-app-creates-its-nodes.md` and before the wipe, and nothing gates it.
+**Status:** Pass 1, aligned with [ADR-026](../docs/adr/026-a-client-method-resolves-its-outcome-or-rejects.md) as Larry reviewed it. `/review-task` Stage 1 ran on 2026-12-01, and Larry answered what it raised as D12 to D23. The phases are written, and writing them raised Q16 and Q17, which Larry answered as D24 and D25. `/review-task` Stage 2 ran on 2026-12-01, its findings are applied, and Q18 to Q21 are what it left for Larry. It lands before `nebula-app-creates-its-nodes.md` and before the wipe, and nothing gates it.
 
 ## Conventions
 
@@ -53,7 +53,8 @@ The sections below say what each method resolves with once the rule holds, what 
 
 - **`tasks/archive/nebula-org-tree-keeps-its-history.md`** raised it, and its build note on `querySnapshots` is answered here.
 - **`tasks/nebula-app-creates-its-nodes.md`** writes app code and platform guidance against `client.resources`. This lands first, so that file's work is written against these shapes once. That file specifies its install hook's `transaction` as resolving the kind `ontology-stale`, in its design intent and in a phase's test criterion. This task's phases change those lines to a rejection with `OntologyStaleError` (D23). That file also calls `createNode` throughout, and its D34 keeps `'differs'` and lists the ids that answered it. This task's phases rename the call there and reword D34 to what DI15 gives: the hook's object compares what it asked for with the node it got back, and logs a mismatch.
-- **`tasks/mesh-1-alpha.md` § *Item 12: What a call between nodes returns, and what it throws*** owns what a node returns, and waits on this. This task changes only what the Client makes of a node's answer.
+- **`tasks/mesh-1-alpha.md` § *Item 12: What a call between nodes returns, and what it throws*** owns whether a node returns or throws a refusal, and waits on this. This task changes what the Client makes of a node's answer, and on the host only `ensureNode`'s answer and the names of the host's refusals (D24).
+- **`tasks/nebula-accounts-and-apps-have-names.md`** rests its C1 and C9 on `createNode` answering `'existing'`. Phase 6 brings them in step with `ensureNode`.
 - **`tasks/nebula-pre-alpha.md`** lists this ahead of the app's nodes. Its row is edited when this archives.
 - **The `/live` registry.** The scenarios that write a resource read `outcome.kind`, and the ones that build a tree call `createNode`. Phases 2 and 4 edit them, so Phase 7 sweeps the whole registry.
 - **`tasks/backlog.md`.** Nothing there is completed by this. § *Lumenize Mesh*'s row on `.retryable` and § *Other Nebula backlog*'s row on a throw in a commit's fan-out stay open, each named in § *Beyond this task*.
@@ -76,22 +77,22 @@ The sections below say what each method resolves with once the rule holds, what 
 ## Design intent
 
 - **DI1: `transaction` resolves only when it committed, and rejects otherwise** (D7). A timeout, a failure to reach the host, a stale version and an op the host refused each reject, once the engine has done to the store and the handlers what it does today (C2).
-- **DI2: the Error for a refused transaction is `TransactionRefusedError`, and it carries each op's fate** (D11). An op that was sound, in a batch another op sank, has the fate `sibling-refused` (D14), where the Client reports `permission-denied` today. The engine rolls its optimistic value back as it does now. It holds the `resources` map today's `rejected` outcome holds, and `retryable: true` for a conflict past its retries. For a permission, a validation or a write to a deleted resource it carries none. The per-type handler still hears each op first, as it does today.
+- **DI2: the Error for a refused transaction is `TransactionRefusedError`, and it carries each op's fate** (D11). An op that was sound, in a batch another op sank, has the fate `sibling-refused` (D14), where the Client reports `permission-denied` today. The engine rolls its optimistic value back as it does now. It holds the `resources` map today's `rejected` outcome holds, and `retryable: true` when every op that did not commit is a conflict past its retries or `sibling-refused`, since a repeat of the whole batch may then commit. For a permission, a validation or a write to a deleted resource it carries none. A `permission-denied` fate carries the `nodeId` and `tier` the host names, the fields `PermissionDeniedError` carries, so a page can say whom to ask (ADR-008). The per-type handler still hears each op first, as it does today.
 - **DI11: a conflict settled for the server's value rejects** (D12). The Error is `TransactionRefusedError`, that op's fate is `use-server` with the server's snapshot, and it carries no `retryable`, since a blind resubmit would overwrite the value the page chose to keep. It covers the default too: an op whose conflict no handler answers. The engine still writes the server's value into the store and tells the per-type handler first. A write from `v-model` has no Promise a page holds, so the engine settles it without an unhandled rejection.
 - **DI9: a conflict a person is merging rejects, like every other end but a commit** (D15). The Error is `TransactionRefusedError`, that op's fate is `human-in-the-loop` with the server's snapshot, and it carries no `retryable`. The verdict is unchanged: a handler still returns it, the person's value stays painted, and the baseline advances to the server's snapshot. So `transaction` has one outcome, `{ kind: 'committed', resources }`.
 - **DI3: no method throws at the call.** No public method of `ClientResources`, and no method of a handle it returns, has a path that throws before it returns. `query`, `querySnapshots` and `transaction` reject for what the page catches. A subscribe method returns a handle whose `ready` or `snapshot` has already rejected. That handle holds no entry and no hold on a resource, sends nothing to the host, never fires `onChange`, and disposes as a no-op.
 - **DI4: every rejection is a typed Error with a name, made where the failure is born, and says so when a retry can help** (DI5). An Error from the node keeps its name, and the node names its own refusals (DI18). Mesh's Client makes its own for a timeout, an abort, a call cut off when the Client stops, and a full send queue, so they come out of `client.resources.query` and `client.patchMyProfile` alike, and the Resources client wraps none of them. A refusal the page itself makes is typed too.
-- **DI14: the Client's own rejections use the web's names where one exists** (D18). No answer within the timeout is `TimeoutError`, with `retryable: true`. A full send queue while the socket is down is `QuotaExceededError`, also `retryable: true`. The rest carry none: `AbortError`, for the caller's `AbortSignal` firing or the Client being stopped while a call waited; `QueryError`, the Error the host throws for the same check, for a query or selector the page refuses; and `InvalidArgumentError` for any other argument or call the page refuses, such as a write to a resource it never subscribed to.
-- **DI5: an Error carries `retryable: true` when the same call may succeed later with nothing changed by the caller, and carries nothing otherwise** (D19). It is Cloudflare's own convention for an Error from a Durable Object, so a page writes `if (err.retryable)`, and a transient failure the runtime marks, such as a reset for a code update, arrives through the mesh meaning the same thing. A timeout is `retryable: true`, and safe to repeat even when the host did commit, since a repeat is told so (ADR-005). A bad argument, a missing permission, a stale version and an op with no local baseline carry none: nobody would retry them unchanged. The Client stamps nothing on an Error that arrives without it.
+- **DI14: the Client's own rejections use the web's names where one exists** (D18). No answer within the timeout is `TimeoutError`, with `retryable: true`. A full send queue while the socket is down is `QuotaExceededError`, also `retryable: true`. The rest carry none: `AbortError`, for the caller's `AbortSignal` firing or the Client being stopped while a call waited; `QueryError`, the Error the query engine throws, for a query or selector refused on either side, since `query-hash.ts`'s checks run on the Client and the host alike; and `InvalidArgumentError` for any other argument or call the page refuses, such as a write to a resource it never subscribed to.
+- **DI5: an Error carries `retryable: true` when the same call may succeed later with nothing changed by the caller, and carries nothing otherwise** (D19). It is Cloudflare's own convention for an Error from a Durable Object, so a page writes `if (err.retryable)`, and a transient failure the runtime marks, such as a reset for a code update, arrives through the mesh meaning the same thing. A timeout is `retryable: true`. It means the call may or may not have run, so a repeat is harmless only where the call is idempotent: `transaction`, whose repeat is told it committed (ADR-005), and `ensureNode`. An app's own `@mesh()` method must be idempotent before a page repeats it, and `resources.invite` is not, since a repeat sends its email again. A bad argument, a missing permission, a stale version and an op with no local baseline carry none: nobody would retry them unchanged. The Client stamps nothing on an Error that arrives without it.
 - **DI7: a one-time read rejects for a caller who cannot read the node, and a subscription resolves** (D9). `query` and `querySnapshots` reject with `PermissionDeniedError` carrying the node's id, as `read` does today, and `QueryReadResult` loses `deniedNodes`. `subscribeQuery`, `subscribeSnapshots` and `subscribe` are unchanged: the handle holds the denial, and fills when a grant arrives. The host's one-time query keeps answering the denial as a value, and `#queryOnce` turns it into the Error: Galaxy and the plane's own paged reads call `doQuery` in-process, and `mesh-1-alpha.md` Item 12 owns what a node returns.
 - **DI8: the kind `rejected` is gone** (D7), from the type, the engine, the docs, the platform guidance and the tests. Everything it held rejects with DI2's Error. The per-op resolutions keep their names.
-- **DI13: every Client method follows the rule, Mesh's own included** (D17). `callAsync` rejects for a continuation it cannot send, where it throws today. `MeshClient`'s and `NebulaClient`'s own awaitables, `patchMyProfile` among them, reject with typed Errors. `StudioClient.postUserMessage` rejects with the `TransactionRefusedError` its write earned, in place of a plain `Error` holding it.
+- **DI13: every Client method follows the rule, Mesh's own included** (D17). `callAsync` rejects for a continuation it cannot send, where it throws today. `MeshClient`'s and `NebulaClient`'s own awaitables, `patchMyProfile` among them, reject with typed Errors. `StudioClient.postUserMessage` rejects with the `TransactionRefusedError` its write earned, in place of a plain `Error` holding it, and sends through the Client's versioned path, so a stale answer reaches `#handleStale` as every other write's does (ADR-024). `impersonate` rejects where `parentTabIdFrom` throws today.
 - **DI10: `callAsync`'s type leaves `onErrorOnly` out,** so the call that could never resolve does not compile. It belongs here because it is the same promise: an awaited call resolves when it worked. A line with `@ts-expect-error` in Mesh's tests holds it.
 - **DI12: a write keeps waiting while the Client is offline, and the code says so where someone would change it** (D16). Nothing in the queue changes. `transaction`'s JSDoc and the queue's connection gate in `frontend/debounce.ts` each say that a write made offline stays pending by design, with no timeout running, and point at ADR-026 § *A write waits while the Client is offline*. The API reference says it beside `transaction`.
 - **DI15: `createNode` becomes `ensureNode`, and resolves with the node** (D21). `ensureNode(id, parent, slug, label, grants?)` makes sure a node exists under that id, using the slug, label, parent and grants only when it creates one, and resolves `{ created, node }`, where `node` is the entry `getState()` answers, value and meta. It rejects when no node can be there: `NodeNotFoundError` for an id a deleted node holds, as every other tree call answers, and `InvalidArgumentError` for an id another type's resource holds. `'existing'` and `'differs'` are gone, and so is `CreateNodeResult`. The host's method is renamed with the Client's, since our own code reaches the tree by the names an app uses (`mesh.md` § *Nebula reaches its resources the way an app does*). The Galaxy's start-up, which undeletes its own node on `'differs'` today, handles the rejection.
 - **DI16: a refused subscribe from a store read is logged at `error`** (D22). `holdHandle` logs the rejected `snapshot` at `error` in place of `warn`, in the browser's console, and the store's shape gains nothing. A refusal that throws in the render today, such as a Client built with no ontology version, therefore stays loud once it arrives as a rejection.
 - **DI17: the object an app's install hook receives follows the rule** (D23). It is typed from `client.resources` and `client.orgTree`, so its `transaction` rejects where a page's does, its tree call is `ensureNode`, and its Errors are a page's. This task's phases change the lines of `nebula-app-creates-its-nodes.md` that specify otherwise (§ *Relationships*).
-- **DI18: the host names its own refusals** (D24). Each check in `packages/resources/src` that refuses what a caller sent or asked for throws `InvalidArgumentError`, or an existing typed Error where one fits, such as `NodeNotFoundError`, with its message unchanged. A throw that signals a bug, or a state no caller can reach through the Gateway, stays a plain `Error`.
+- **DI18: the host names its own refusals** (D24). Each check in `packages/resources/src` that refuses what a caller sent or asked for throws `InvalidArgumentError`, or an existing typed Error where one fits, with its message unchanged: `NodeNotFoundError` for a node the call names that is not in the tree, `QueryError` for a query the host cannot run, `NoOntologyInstalledError` for a host with no ontology. A missing edge is `InvalidArgumentError`, since `NodeNotFoundError` names one node. A throw that signals a bug, or a state no caller can reach through the Gateway, stays a plain `Error`.
 - **DI19: a refused picture upload rejects by what the server said** (D25). `StudioClient.uploadProfilePicture` is an HTTP `PUT`. A 400, 403, 413 or 415 rejects with `InvalidArgumentError`, the server's `error_description` as its message and its `error` as `code`, such as `too_large`. A 401, which arrives only after `authedFetch` minted a fresh token and retried, rejects with Mesh's `LoginRequiredError`. A 5xx or a failed `fetch` rejects with an `Error` carrying `retryable: true`.
 - **DI6: one section of the API reference says how a method fails**, and each method's own section lists only its outcomes and the Errors particular to it. The platform guidance the model reads gets the same section. The old shapes are taught in `api-reference.md`, `resources.md`, `coding-your-ui.md` and `access-control.md` under `website/docs/nebula/`, and in `apps/nebula/platform/skills/define-the-cast/SKILL.md`. `apps/nebula/src/platform-embed.ts` is generated from those by `scripts/gen-platform.mjs`, whose `--check` runs in `apps/nebula`'s `npm test`.
 
@@ -121,7 +122,12 @@ The sections below say what each method resolves with once the rule holds, what 
 
 ## Open questions
 
-None are open. Stage 1's questions are D12 to D23, and the two that writing the phases raised are D24 and D25.
+Stage 1's questions are D12 to D23, and the two that writing the phases raised are D24 and D25. `/review-task` Stage 2 raised these on 2026-12-01, and each is Larry's. The phases name where each answer lands.
+
+- **Q18: does a batch stay atomic across a conflict's retry?** A handler that answers `use-this` resubmits only its own op (`api.resubmit` in `frontend/conflict-outcome.ts` takes one key), and a sound op in the same batch has already been rolled back. So the conflicted op can commit alone while the transaction rejects. It happens today too, reported as `rejected`. Either a sound op waits and is resubmitted with the conflicted one, or the half-commit stays and the docs say so.
+- **Q19: what does the install hook's object do when `ensureNode` rejects for a node an admin deleted?** `nebula-app-creates-its-nodes.md` logs any rejection at `error` and lists it under `refused`, and its `.dev` lane turns a refused create into a fix round, so a deleted app node raises an Error at every install. Today `'differs'` covers it, at `warn`. Phase 6 writes the sibling's D34 to the answer.
+- **Q20: does D22's `error` fire for every row deleted under a mounted component?** The store drops an entry by letting its subscribe be refused (`drop` in `frontend/create-nebula-client.ts`), and that refusal passes through `holdHandle`. D22 weighed a Client with no version. A row deleted, or every row a wipe drops, would print a console error too, where the host logs the same refusal at `warn` as expected (`coding-style.md` § *Logging*).
+- **Q21: what does a picture upload reject with for a 5xx or a failed `fetch`?** D25 gives it `retryable: true` and no name. The same holds for a refresh of the session that fails before the upload is sent, and for a status D25 does not list, such as a 429 or an edge's 404.
 
 ## Decisions
 
@@ -148,6 +154,8 @@ Each row is Larry's, settled on 2026-11-30 or 2026-12-01.
 | D21 | `createNode` is renamed `ensureNode` and resolves with the node as it stands, `{ created, node }`; it rejects when no node can be there (Larry, 2026-12-01; was part of Q13). He asked for a way to drop `'differs'` in place of a rule for it. | A blanket rule that `'differs'` always resolves and only means "there, but changed": a verdict word another method could one day use differently. `'differs'` always rejects: an admin's rename becomes an Error in every app's start-up. Keep the name `createNode`: it has needed explaining as "creates only where the id is unused" each time it came up. |
 | D22 | A refused subscribe that a store read made is logged at `error`, and nothing is added to the store (Larry, 2026-12-01; was Q14). | Leave it at `warn`: a failure that throws in the render today would go quiet. Put it on the store entry beside `deniedNodes`: a new piece of the store's shape, to design when a page needs to render it. |
 | D23 | The object an app's install hook receives follows ADR-026, since it is typed from the Client (Larry, 2026-12-01; was Q15). | Leave it as `nebula-app-creates-its-nodes.md` specifies: it would need a type of its own, and the docs would teach two behaviours for one set of method names. |
+| D24 | The host names its own refusals in this task (Larry, 2026-12-01; was Q16): a check that refuses what a caller sent throws `InvalidArgumentError` or an existing typed Error, and only a throw that signals a bug stays plain. | Leave them plain until `mesh-1-alpha.md` Item 12: a documented exception to ADR-026's rule, and a page branching on message text meanwhile. Item 12 is about whether a node returns or throws a "no", not what a throw is called. |
+| D25 | A refused picture upload rejects by what the server said (Larry, 2026-12-01; was Q17): `InvalidArgumentError` with the server's code for a refusal of what was sent, `LoginRequiredError` for a 401 after the retry, and `retryable: true` for a 5xx or a network failure. | A name of its own, such as `UploadRefusedError`: one more public name, for a method only Studio calls. |
 
 ## Phases
 
@@ -157,47 +165,56 @@ The phases build in this order, and each leaves `npm run type-check` and the sui
 
 **Goal:** what DI4, DI5, DI10, DI13 and DI14 say of `packages/mesh` holds, so every method built on `callAsync` inherits it.
 
-- **`callAsync` returns a rejected Promise for a continuation it cannot send.** `extractRemoteChain` and `assertCrossable` throw before the Promise is made today. Each refusal rejects with `InvalidArgumentError`.
+- **`callAsync` returns a rejected Promise for a continuation it cannot send.** `extractRemoteChain` and `assertCrossable` throw before the Promise is made today. Each refusal rejects with `InvalidArgumentError`. The test in `client-continuation.test.ts` that pins `assertCrossable`'s throw is rewritten to the rejection.
 - **`InvalidArgumentError` is Mesh's class,** exported from the entry a browser imports, because `@lumenize/resources` depends on Mesh and never the reverse (`mesh.md` § *Package dependency direction*). Its `name` is `'InvalidArgumentError'`, and it is detected by name.
-- **A timeout rejects with an Error named `TimeoutError` carrying `retryable: true`.** A full send queue rejects with one named `QuotaExceededError`, also `retryable: true`.
+- **A timeout rejects with an Error named `TimeoutError` carrying `retryable: true`.** `@lumenize/mesh/client` exports the one way to make it, which Phase 2's queue timeout uses too. A full send queue rejects with one named `QuotaExceededError`, also `retryable: true`.
 - **A Client stopped while a call waited rejects that call with an Error named `AbortError`,** where `#stop` is handed a plain `Error` today. `HostDeletedError` keeps its name. A caller's own `AbortSignal` rejects with the signal's reason, as `fetch` does, which is an `AbortError` unless the caller gave another.
 - **Whether these stay `DOMException`s is the implementer's.** A page reads `err.name` and `err.retryable`, and each is an `Error` by `instanceof`.
-- **`patchMyProfile` with no `profileId` rejects with `InvalidArgumentError`,** and `NebulaClient.personaAddress` does for a page that has no personas.
+- **`patchMyProfile` with no `profileId` rejects with `InvalidArgumentError`,** and so does `impersonate` where `parentTabIdFrom` throws. `NebulaClient.personaAddress` in `packages/resources/src/nebula-client.ts` does for a page that has no personas and for a slug that is no persona.
 - **`callAsync`'s options type leaves `onErrorOnly` out.** `call` keeps it.
 
 **Success criteria (capable of failing),** in `packages/mesh/test/mesh-client.test.ts` beside the tests of the same paths. They sit in the lane because a host that never answers, a socket held down and a queue of a thousand calls cannot be asked of the real stack on demand:
 
 - `callAsync` handed a value that is no continuation returns a Promise without throwing, and that Promise rejects with `name === 'InvalidArgumentError'` and no `retryable` property.
-- A `callAsync` with a short `timeoutMs`, to a method of the test Worker that answers later than that, rejects with `name === 'TimeoutError'` and `retryable === true`. The time passes for real.
+- `callAsync` handed a continuation whose argument cannot cross the mesh does the same.
+- A `callAsync` with a short `timeoutMs`, on a call the mock socket never answers, rejects with `name === 'TimeoutError'` and `retryable === true`. The time passes for real.
 - A call pending when `disconnect()` runs rejects with `name === 'AbortError'` and no `retryable` property.
 - With the socket down, the call past the queue's limit rejects with `name === 'QuotaExceededError'` and `retryable === true`.
 - `patchMyProfile` on a session with no `profileId` rejects with `name === 'InvalidArgumentError'`.
+- In `packages/resources/test/persona-address.test.ts`, which asserts both refusals by message today: each also has `name === 'InvalidArgumentError'`.
 - A line `// @ts-expect-error` above `callAsync(…, { onErrorOnly: true })` passes `npm run type-check`.
 
-**Mutation notes:** restoring the throw in `#callAsync` reds the first. Dropping `retryable` from the timeout's Error reds the second, and from the refusal in `#refuseCall` the fourth. Handing `#stop` its plain `Error` again reds the third. Restoring `ClientCallOptions` as `callAsync`'s options type makes the `@ts-expect-error` line an unused directive, which fails the type check.
+**Mutation notes:** restoring the throw at `extractRemoteChain` reds the first, and at `assertCrossable` the second. Dropping `retryable` from the timeout's Error reds the third, and from the refusal in `#refuseCall` the fifth. Handing `#stop` its plain `Error` again reds the fourth. A plain `Error` in `personaAddress` reds the persona test. Restoring `ClientCallOptions` as `callAsync`'s options type makes the `@ts-expect-error` line an unused directive, which fails the type check.
 
 ### Phase 2: a transaction resolves only `committed`, and its rejection says what became of each op
 
 **Goal:** DI1, DI2, DI8, DI9, DI11 and DI12 hold, with C2 as the claim the change rests on.
 
 - **`TransactionOutcome` is `{ kind: 'committed'; resources }` and nothing else.** `TransactionResourceResolution` gains `{ kind: 'sibling-refused' }`.
-- **`TransactionRefusedError` joins `errors.ts`, with a guard `isTransactionRefusedError`.** It carries `resources`, and `retryable: true` only when a conflict past its retries is the one reason the transaction did not commit, as `computeTopLevel` works out today.
-- **The engine rejects where it resolved anything but `committed`.** An op refused, a conflict settled `use-server` by a handler or by default, and one a person is merging each reject with `TransactionRefusedError`. A timeout in the queue rejects with Phase 1's `TimeoutError`. A send that failed rejects with the Error it failed with. A stale version rejects with `OntologyStaleError`, after `#handleStale` has run.
+- **`TransactionRefusedError` joins `errors.ts`, with a guard `isTransactionRefusedError`.** It carries `resources`, and `retryable: true` only when every op that did not commit is `retries-exhausted` or `sibling-refused`. `computeTopLevel` counts `sibling-refused` as no refusal of its own, where today's `permission-denied` placeholder counts as one.
+- **A `permission-denied` fate carries `nodeId` and `tier`,** which `#mapTransactionResult` drops today from the host's `{ type: 'permission', requiredTier, nodeId }`.
+- **What a sound op does while its sibling's conflict is retried waits on Q18.**
+- **The engine rejects where it resolved anything but `committed`.** An op refused, a conflict settled `use-server` by a handler or by default, and one a person is merging each reject with `TransactionRefusedError`. A timeout in the queue, which `frontend/debounce.ts` arms itself, rejects with a `TimeoutError` made the way Phase 1 exports, `retryable: true`. A send that failed rejects with the Error it failed with. A stale version rejects with `OntologyStaleError`, after `#handleStale` has run.
 - **What the engine does to the store and the handlers before it settles is unchanged,** kind by kind as C2 lists it. A conflict settled for the server's value still writes that value into the store.
 - **`#mapTransactionResult` reports an op the host named no error for as `sibling-refused`.** The engine rolls it back and tells its handler.
 - **`transaction` rejects with `InvalidArgumentError` for an op that names no version and has no baseline,** in place of its throw. The engine's own check for the same thing rejects the same way or goes.
 - **A write the store makes holds no Promise, and leaves no unhandled rejection** when it ends in anything but a commit.
+- **A create on an id that exists, or a put on one that does not, rejects the whole transaction with `InvalidArgumentError`** (Phase 5), with no `resources`, since `Snapshots` throws before it decides each op's fate.
 - **`createAndSubscribe` drops its check of `outcome.kind`,** and its `snapshot` rejects with the transaction's Error.
-- **`StudioClient.postUserMessage` rejects with `TransactionRefusedError`,** built from the host's answer by the mapping `transaction` uses.
+- **`StudioClient.postUserMessage` sends through the Client's versioned path** (`#versioned`), so `#handleStale` decides a stale answer, and rejects with `TransactionRefusedError` built from the host's answer by the mapping `transaction` uses.
 - **JSDoc at `transaction` and at the queue's connection gate in `frontend/debounce.ts`** says a write made offline stays pending by design, and points at ADR-026 § *A write waits while the Client is offline*.
-- **The harness scenarios that read `outcome.kind` await the transaction** and let a rejection fail the limb.
+- **The harness scenarios that read `outcome.kind` await the transaction** and let a rejection fail the limb. Those that expect no commit assert the Error instead:
+  - `star-serves-current-ontology.ts` and `dev-star-follows-the-build.ts` expect `'ontology-stale'`, and catch `name === 'OntologyStaleError'`. Their retry loops branch on `err.name` and `err.retryable`.
+  - `each-transaction-gets-one-moment.ts`, `downward-dominion.ts` and `node-invite-roundtrip.ts` expect `'rejected'`, and catch `TransactionRefusedError` with the op's fate. `node-invite-roundtrip.ts`'s polling loop branches on the Error.
+  - `each-transaction-gets-one-moment.ts`'s limbs that read a `use-server` fate under `committed` catch `TransactionRefusedError` with that fate (D12).
 
 **Success criteria (capable of failing).** In the `/live` scenario `client-outcome`:
 
 - **A refused batch.** The owner gives the member `write` at one node and `read` at another. The member's transaction creates a resource at each. It rejects with `name === 'TransactionRefusedError'`, the fate at the second node is `permission-denied`, the fate at the first is `sibling-refused`, and there is no `retryable` property. The owner's `query` at each node then finds neither resource.
 - **A lost conflict with no handler.** Two Clients hold the same resource. The first writes. The second writes naming the version it read. It rejects with `TransactionRefusedError`, its fate is `use-server` carrying the first write's value, and a `read` returns the first write's value.
 - **A commit.** A sound transaction resolves `{ kind: 'committed' }`, and a `read` returns what it wrote.
-- **A write made offline waits.** A Client whose connection is down issues a transaction. Longer than `callAsync`'s default timeout later it has not settled. The connection returns, it resolves `committed`, and a `read` returns the value. If the harness cannot drop a connection without a helper that makes up for its environment (`live-scenarios.md`), this limb sits in the lane over the test socket, and says so.
+- **A write made offline waits.** A Client paused with `disconnect()` issues a transaction. Longer than `callAsync`'s default timeout later it has not settled. `connect()` brings it back, it resolves `committed`, and a `read` returns the value.
+- **A post refused.** A member's `postUserMessage`, refused by the host, rejects with `name === 'TransactionRefusedError'`.
 
 In `apps/nebula/test/frontend/conflict-outcome.test.ts`, in the lane because each is one row of the engine's table for a given answer from the server:
 
@@ -205,21 +222,26 @@ In `apps/nebula/test/frontend/conflict-outcome.test.ts`, in the lane because eac
 - A conflict past its retries rejects with `retryable === true`, and with a refused sibling op in the batch it has none.
 - A queue timeout rejects with `name === 'TimeoutError'`, and a stale version with `name === 'OntologyStaleError'`.
 - For each kind C2 lists, the store holds what C2 says and the handler was or was not called, both observed before the rejection is.
-- A store write that ends in each of those kinds fires no `unhandledrejection`.
 - A types file in `packages/resources/test`, beside `filter-keys.types.ts`, asserts that `TransactionOutcome['kind']` is exactly `'committed'`.
 
-And `grep -rnE "kind: 'rejected'|'infrastructure-error'|kind === 'rejected'" packages/resources/src apps/nebula/src apps/nebula/harness/scenarios --include='*.ts' | grep -v platform-embed.ts` prints nothing. It prints matches today, in the engine and the Client.
+- The queue's timeout carries `retryable === true`, and a refused batch's `permission-denied` fate carries `nodeId` and `tier`.
 
-**Mutation notes:** resolving in place of rejecting in the engine's refused branch reds the first two `/live` limbs. Leaving `use-server` out of what `computeTopLevel` counts as a refusal reds the second. Mapping the innocent op to `permission-denied` again reds the first limb's `sibling-refused`. Arming the queue's timeout while disconnected reds the offline limb. Returning `retryable: true` for every `TransactionRefusedError` reds the sibling case in the lane. Rejecting before `deliverTerminal` reds the C2 test. Rejecting a store write's own Promise with nothing attached reds the `unhandledrejection` test. Adding a second kind to `TransactionOutcome` reds the types file.
+In `apps/nebula/test/test-apps/baseline/child3-post.test.ts`, in the lane because a host that answers stale with `checking` and then current cannot be asked of the real stack on demand: `postUserMessage` against such a host resolves after one retry.
+
+In the `chromium` project, run with `npx vitest --run --project chromium` in `apps/nebula`, because only a browser raises `unhandledrejection` and the `frontend` project's jsdom never does: a store write that ends in each kind C2 lists fires none.
+
+`grep -rnE "kind: '(rejected|infrastructure-error|timeout|ontology-stale)'|kind === '(rejected|infrastructure-error|timeout|ontology-stale)'" packages/resources/src apps/nebula/src --include='*.ts' | grep -v platform-embed.ts` prints nothing. It prints the engine's lines today. The queue's own `queueSignal: 'infrastructure-error'` does not match, and stays (DI12). `grep -rnE "outcome\.kind|'ontology-stale'|'rejected'" apps/nebula/harness/scenarios` prints only lines read by eye as checking `committed`. The container-free scenarios this phase edited pass locally in this phase, by name: `drive.ts <name> …`.
+
+**Mutation notes:** resolving in place of rejecting in the engine's refused branch reds the first two `/live` limbs. Leaving `use-server` out of what `computeTopLevel` counts as a refusal reds the second. Mapping the innocent op to `permission-denied` again reds the first limb's `sibling-refused`. Arming the queue's timeout while disconnected reds the offline limb. Returning `retryable: true` for every `TransactionRefusedError` reds the sibling case in the lane. Rejecting before `deliverTerminal` reds the C2 test. Rejecting a store write's own Promise with nothing attached reds the browser test. Counting `sibling-refused` as a refusal reds the sibling case. Dropping the fate's `nodeId` reds its criterion. Sending `postUserMessage` past `#versioned` reds the `child3-post` case. Adding a second kind to `TransactionOutcome` reds the types file.
 
 ### Phase 3: a read and a subscribe refuse through their Promise
 
 **Goal:** DI3, DI7 and DI16 hold, and with them C1 and C4.
 
-- **No public method of `ClientResources`, `client.orgTree` or a handle throws before it returns.** `query` and `querySnapshots` reject with `QueryError` for a query or selector `refuseListing` or `listingOf` refuses, and with `NoOntologyInstalledError` for a Client with no version.
+- **No public method of `ClientResources`, `client.orgTree` or a handle throws before it returns.** `refuseListing` and `listingOf` in `query-hash.ts` throw `QueryError`, on the Client and on the host, which call the same functions. `query` and `querySnapshots` reject with it for a query or selector either refuses, and with `NoOntologyInstalledError` for a Client with no version.
 - **Each subscribe method returns a handle for a refusal,** with `ready` or `snapshot` already rejected: `subscribe`, `subscribeQuery`, `subscribeSnapshots`, `subscribeQuerySubscribers` and `createAndSubscribe`. That handle holds no entry and no hold on a resource, sends nothing, never fires `onChange`, and disposes as a no-op. `subscribe` decides before `#holdResource` runs.
 - **`#queryOnce` turns a denied page into `PermissionDeniedError`** with the tier `read` and the query's node, and `QueryReadResult` is `{ snapshots }`. The host's answer is unchanged.
-- **`holdHandle` logs a rejected `snapshot` at `error`.**
+- **`holdHandle` logs a rejected `snapshot` at `error`** (D22), as Q20's answer narrows it.
 - **`isPermissionDeniedError`'s JSDoc** names `query` as a caller.
 
 **Success criteria (capable of failing).** In `client-outcome`:
@@ -229,23 +251,26 @@ And `grep -rnE "kind: 'rejected'|'infrastructure-error'|kind === 'rejected'" pac
 
 In `packages/resources/test/client-resources.test.ts`, in the lane because a Client with no ontology version and a count of messages sent are states of the Client alone:
 
-- A test calls every public method of `client.resources` and `client.orgTree` with arguments each refuses, on a Client with no version, and none throws: each returns a Promise or a handle.
+- A test lists the own keys of `client.resources` and `client.orgTree`, asserts they equal a set pinned in the test, and calls each with arguments it refuses, on a Client with no version. None throws: each returns a Promise or a handle. A method added later fails the pinned set until the test names its refusal.
 - A refused `subscribe` leaves the Client holding nothing for that resource, a later sound `subscribe` and one dispose release it fully, and no message was sent for the refused one.
-- A store read on a Client with no version writes one entry at `error`, read through the debug sink (`testing.md` § *Asserting on `@lumenize/debug` log output*).
 - A types file asserts `QueryReadResult` has no `deniedNodes`.
 
-In `apps/nebula/test/chromium`, because only a browser raises it: a handle from `subscribeSnapshots` with a refused selector, its `ready` never awaited, fires the page's `unhandledrejection` once.
+In `packages/resources/test/query-once.test.ts`: the selector the Client refuses, sent to the host past the Client's check, rejects with `name === 'QueryError'` too.
 
-**Mutation notes:** returning `{ snapshots: [], deniedNodes }` from `#queryOnce` again reds the reader limb. Rejecting a subscription's `ready` for a denial reds the same limb's second half. Restoring the throw in any one method reds the every-method test. Calling `#holdResource` before the check reds the hold test. Logging at `warn` reds the sink test. Attaching a `.catch` to the handle's `ready` inside the Client reds the browser test.
+In `apps/nebula/test/frontend/factory-v3-additions.test.ts`, the client-side sink test `testing.md` names: a store read on a Client with no version writes one entry at the level D22 and Q20 settle, read through the debug sink, and the test there that asserts `warn` today changes with it.
+
+In the `chromium` project (`npx vitest --run --project chromium` in `apps/nebula`), because only a browser raises it: a handle from `subscribeSnapshots` with a refused selector, its `ready` never awaited, fires the page's `unhandledrejection` once.
+
+**Mutation notes:** returning `{ snapshots: [], deniedNodes }` from `#queryOnce` again reds the reader limb. Rejecting a subscription's `ready` for a denial reds the same limb's second half. Restoring the throw in any one method reds the every-method test. Calling `#holdResource` before the check reds the hold test. Logging at the other level reds the sink test. A plain `Error` in `listingOf` reds the host-side `QueryError` case. A method added to `client.orgTree` reds the pinned set. Attaching a `.catch` to the handle's `ready` inside the Client reds the browser test.
 
 ### Phase 4: `ensureNode` makes sure a node is there, and resolves with it
 
-**Goal:** DI15 holds on the host and the Client, and nothing in the repo that is not frozen says `createNode`.
+**Goal:** DI15 holds on the host and the Client, and no source, test, doc, rule or live task file says `createNode`.
 
-- **`OrgTree.ensureNode(id, parent, slug, label, grants?)` resolves `{ created, node }`.** It writes only when no node holds the id, and `node` is the entry `getState()` answers for that id. It rejects with `NodeNotFoundError` for an id a deleted node holds and with Phase 1's `InvalidArgumentError` for an id another type's resource holds, and writes nothing for either.
+- **`OrgTree.ensureNode(id, parent, slug, label, grants?)` resolves `{ created, node }`.** Every check `createNode` runs today, `write` at the parent and the right to grant when grants are passed, runs before the id is read, so a caller who may not create learns nothing about the id. It writes only when no node holds the id. `node` has the shape `getState()` answers for that id and, as `getState` does, is read from storage and parsed for this call, never taken from `#view`: the tree is reachable from the wire, and a chain could otherwise change what every permission check reads. It rejects with `NodeNotFoundError` for an id a deleted node holds and with Phase 1's `InvalidArgumentError` for an id another type's resource holds, and writes nothing for either.
 - **`CreateNodeResult`, `'existing'` and `'differs'` are gone,** from `org-ops.ts`, the exports and the Client.
-- **The Galaxy's `#buildTree` calls `ensureNode`,** and undeletes its own node when the call fails with `NodeNotFoundError`.
-- **The rename is checked by the bare identifier** (`workflow.md` § *Symbol renames*), and each comment it changed is read. It covers source, tests, harness scenarios, the docs, the platform guidance and `.claude/rules/mesh.md`. Docs and guidance get only the new name here, and `node scripts/gen-platform.mjs` is run in `apps/nebula` so its `--check` stays green. Phase 6 rewrites their prose.
+- **The Galaxy's `#buildTree` calls `ensureNode`,** and undeletes its own node when the call fails with `NodeNotFoundError` whose `nodeId` is that node's, never its parent's.
+- **The rename is checked by the bare identifier** (`workflow.md` § *Symbol renames*), and each comment it changed is read. It covers source, tests, harness scenarios, the docs, the platform guidance, `.claude/rules/mesh.md`, and the live task files and backlog rows that name it (`tasks/backlog.md`, `tasks/nightly/backlog.md`, `nebula-pre-alpha.md`, `nebula-pre-alpha-fast-follow.md`). A dated log or bug entry keeps the old name as history. `nebula-app-creates-its-nodes.md` and `nebula-accounts-and-apps-have-names.md` are Phase 6's. Docs and guidance get only the new name here, and `node scripts/gen-platform.mjs` is run in `apps/nebula` so its `--check` stays green. Phase 6 rewrites their prose.
 
 **Success criteria (capable of failing).** In `packages/resources/test/org-tree.test.ts`, in the lane because a deleted node and an id held by another type's resource are states of one tree:
 
@@ -253,52 +278,68 @@ In `apps/nebula/test/chromium`, because only a browser raises it: a handle from 
 - A second call at that id with another slug and label resolves `created: false`, `node.value` holds the first call's slug and label, and `getState()` shows one version of the node.
 - At an id whose node was deleted it rejects with `name === 'NodeNotFoundError'`, and the node is still deleted.
 - At the id of a resource of another type it rejects with `name === 'InvalidArgumentError'`, and that resource is unchanged.
-- `apps/nebula/test/test-apps/baseline/galaxy-builds-its-tree.test.ts`: a Galaxy whose own `messages` node was deleted has it back after it starts again.
+- Mutating every array and object reachable from a returned `node` leaves `checkPermission` and `getState()` unchanged.
+- `apps/nebula/test/test-apps/baseline/galaxy-builds-its-tree.test.ts`: a Galaxy whose own `messages` node was deleted has it back after it starts again, and one whose `chat` and `messages` were both deleted has both back, `messages` under `chat`.
 
-In `client-outcome`: the owner's page calls `ensureNode` twice at one id and the second resolves `created: false`. The owner renames the node, and a third call with the first label resolves `created: false` with `node.value.label` equal to the rename.
+In `client-outcome`: the owner's page calls `ensureNode` twice at one id and the second resolves `created: false`. The owner renames the node, and a third call with the first label resolves `created: false` with `node.value.label` equal to the rename. The member, with no `write` at the parent, calls `ensureNode` at that existing id and rejects with `name === 'PermissionDeniedError'`. With `write` and no `admin`, passing grants, the member rejects the same way.
 
-And `grep -rnw createNode apps packages website/docs .claude/rules docs/adr --include='*.ts' --include='*.vue' --include='*.md' --include='*.mjs' | grep -v node_modules | grep -v '\.artifacts/'` prints nothing. It prints matches today.
+And `grep -rnw createNode apps packages website/docs .claude/rules --include='*.ts' --include='*.vue' --include='*.md' --include='*.mjs' | grep -v node_modules | grep -v '\.artifacts/'` prints nothing. It prints matches today. `docs/adr` is left out: its one match is ADR-026's note "Today's code differs", which Phase 6 removes.
 
-**Mutation notes:** writing the asked slug over an existing node reds the second lane test and the `/live` limb. Resolving `created: false` for a deleted node reds the third, and dropping the undelete from `#buildTree` reds the Galaxy test. Leaving one call site unrenamed fails the type check, and one doc mention reds the grep.
+**Mutation notes:** writing the asked slug over an existing node reds the second lane test and the `/live` limb. Returning `{ created: false, node }` above the permission check reds both member limbs. Returning the view's own entry reds the mutation test. Undeleting on the parent's `NodeNotFoundError` reds the two-node Galaxy case. Resolving `created: false` for a deleted node reds the third, and dropping the undelete from `#buildTree` reds the Galaxy test. Leaving one call site unrenamed fails the type check, and one doc mention reds the grep.
 
 ### Phase 5: the host names its refusals
 
 **Goal:** DI18 and DI19 hold.
 
-- **Each `throw new Error(…)` in `packages/resources/src` that refuses what a caller sent or asked for throws a typed Error, with its message unchanged.** `NodeNotFoundError` where a node or edge the call names is not in the tree, and `InvalidArgumentError` for the rest: an empty label, a grant naming one `sub` twice, an invite naming a node twice, an op missing a field its kind requires, a query missing its node, a delete of the root. `InvalidArgumentError` is Phase 1's, imported from Mesh.
-- **A throw that signals a bug, or a state no caller reaches through the Gateway, stays a plain `Error`,** and the phase lists each one it leaves: today "Authentication required", a request with no client origin, an ontology row missing for its version, and a pending invite state that could not be written. Each keeps a one-line comment saying why it is plain.
+- **Each plain Error in `packages/resources/src` that refuses what a caller sent or asked for becomes a typed Error, with its message unchanged.** `InvalidArgumentError` is Phase 1's, imported from Mesh. By file, as `grep -rn "new Error(" packages/resources/src` prints them today:
+  - `org-tree.ts`: the grant checks, an empty id or label, a label over 500 characters, a missing edge, and the root's delete, undelete and rename become `InvalidArgumentError`.
+  - `org-ops.ts`: an id that is no UUID, an empty or invalid slug, and a cycle become `InvalidArgumentError`; a parent not in the tree becomes `NodeNotFoundError`.
+  - `snapshots.ts`: a missing or unknown op field, an empty id, a null value, a create on an id that exists and a put on one that does not become `InvalidArgumentError`. Each escapes the transaction whole (Phase 2).
+  - `resources.ts`: the invite's checks, `#refusePlatformTypes`, a wipe off `.dev`, and a subscribe refused for a missing row or a wrong type become `InvalidArgumentError`. "No ontology installed on this host" becomes `NoOntologyInstalledError`. The query's shape checks, the catch-up's, the cursor's refusal and "built before queries could filter" become `QueryError`, and a query under a node not in the tree `NodeNotFoundError`. `#pastCap`, which returns its refusal rather than throwing it, makes a `QuotaExceededError` with no `retryable`, since only the page closing another query helps.
+  - `query-hash.ts` is Phase 3's, `client-resources.ts`'s two throws Phase 2's, and `nebula-client.ts`'s Phase 1's.
+  - `frontend/create-nebula-client.ts`: a write to the read-only `store.resources._OrgNode` and a factory config missing its origin throw `InvalidArgumentError` at once, since an assignment and a constructor have no Promise to reject.
+- **These stay a plain `Error`, each with a one-line comment saying why:** "Authentication required" in `org-tree.ts`, `resources.ts` and `subscriptions.ts`, since the Gateway lets no unauthenticated call in; a request with no client origin; an ontology row missing for its version and a pending invite state that could not be written, both bugs; `ensureResource`'s refusal and `ontology-version.ts`'s file-name check, which only the Galaxy and a script call; and the `new Error(String(err))` wrappers that turn a thrown non-Error into one.
 - **The guards in `errors.ts` stay by name,** so a caller checks `err.name === 'InvalidArgumentError'`.
 - **`StudioClient.uploadProfilePicture` maps the server's refusal** as DI19 says, in place of its plain `Error`.
 
-**Success criteria (capable of failing).** In `client-outcome`: the owner's `ensureNode` with an empty label rejects with `name === 'InvalidArgumentError'`, and an invite naming one node twice for one invitee rejects the same way. In `hosts-and-frames`, which already uploads a picture: an upload of an empty `Blob` rejects with `name === 'InvalidArgumentError'` and `code === 'empty'`.
+**Success criteria (capable of failing).** In `client-outcome`: the owner's `ensureNode` with an empty label rejects with `name === 'InvalidArgumentError'`, an invite naming one node twice for one invitee rejects the same way, and a transaction that creates an `_OrgNode` does too. In `hosts-and-frames`, which already uploads a picture: an upload of an empty `Blob` rejects with `name === 'InvalidArgumentError'` and `code === 'empty'`.
 
 In a lane test of `StudioClient` with the `fetch` its config takes, because the real server answers a 5xx, or a 401 after a fresh mint, only when something is broken: a 500 rejects with `retryable === true`, and a 401 on both tries rejects with `name === 'LoginRequiredError'`.
 
 In `apps/nebula/test/test-apps/baseline/org-tree.test.ts` and `node-invite.test.ts`, which already assert these refusals by message: each also asserts its name.
 
-And `grep -rn "throw new Error(" packages/resources/src` prints only the sites this phase lists as staying plain. It prints every refusal today.
+And `grep -rn "new Error(" packages/resources/src` prints only the sites the second bullet lists. It prints every refusal today.
 
-**Mutation notes:** restoring a plain `Error` at the empty-label check reds the first `/live` limb, and at the invite's duplicate-node check the second. Restoring `uploadProfilePicture`'s plain `Error` reds the `hosts-and-frames` limb and both lane cases. Adding a plain throw anywhere in `packages/resources/src` makes the grep print a line the list does not hold.
+**Mutation notes:** restoring a plain `Error` at the empty-label check reds the first `/live` limb, and at the invite's duplicate-node check the second. Restoring `uploadProfilePicture`'s plain `Error` reds the `hosts-and-frames` limb and both lane cases. Adding a plain `new Error(` anywhere in `packages/resources/src` makes the grep print a line the list does not hold. A plain Error at `#refusePlatformTypes` reds the `_OrgNode` limb.
 
 ### Phase 6: the docs and the guidance teach one failure path, and the next task file is brought in step
 
 **Goal:** DI6, DI17 and the doc half of DI12 hold, and standing guidance says what was built. It is the last phase that changes what any of these describe.
 
-- **`api-reference.md` gains one section on how a method fails.** It says a method rejects and never throws at the call, that no resolved value means a failure, and that a write made offline waits. A table is its spine: each Error name, what raises it, and whether it carries `retryable: true`.
+- **`api-reference.md` gains one section on how a method fails.** It says a method rejects and never throws at the call, that no resolved value means a failure, and that a write made offline waits. A table is its spine: each Error name, what raises it, and whether it carries `retryable: true`. The `TimeoutError` row says the call may or may not have run, that repeating `transaction` or `ensureNode` is harmless, and that an app's own `@mesh()` method must be idempotent before a page repeats it (DI5). This phase writes the table after Phases 1 to 5 have added every name, and the platform guidance carries the same row.
 - **Each method's section lists its outcome and the Errors particular to it.** The sentence saying the tree's methods reject "unlike" the write path goes. `TransactionOutcome`'s section shrinks to `committed`, `TransactionResourceResolution` gains `sibling-refused`, and `client.orgTree` documents `ensureNode`.
 - **`resources.md`, `coding-your-ui.md` and `access-control.md`** lose `outcome.kind` switches, the synchronous throw, and `deniedNodes` on a one-time read, each replaced by a `try` and `catch` as § *Objective* shows.
 - **Mesh's own docs for `callAsync`** name the Errors it rejects with and stop offering `onErrorOnly` on it.
 - **`apps/nebula/platform/skills/define-the-cast/SKILL.md`** and any other guidance file that teaches an old shape are rewritten the same way, and `gen-platform.mjs` regenerates the embed.
-- **`.claude/rules/mesh.md` § *Errors across mesh calls*** says a Client method rejects with a named Error and what `retryable` means, pointing at ADR-026.
-- **ADR-026's note "Today's code differs" is removed,** and listed for Larry's hand review at hand-off.
-- **`tasks/nebula-app-creates-its-nodes.md` is edited** as § *Relationships* says. Its hook's `transaction` rejects with `OntologyStaleError` at a version not installed, in its design intent and in its fourth phase's criterion. Its D34 says the hook's object compares what it asked for with the node `ensureNode` resolved, logs a mismatch at `warn`, and lists the id in the install's answer under `differs` as before. Its Status line says this task edited it.
+- **`.claude/rules/mesh.md` § *Errors across mesh calls*** says a Client method rejects with a named Error and what `retryable` means, with the same bound on a timeout, pointing at ADR-026.
+- **`apps/nebula/test/test-apps/baseline/for-docs.test.ts`** holds the code each rewritten example mirrors. It is `// @ts-nocheck`, so Phases 2 to 5 leave its doc-mirroring blocks alone, and this phase rewrites each with its doc.
+- **ADR-026's note "Today's code differs" is removed,** and listed for Larry's hand review at hand-off. It is the one place in `docs/adr` that names `createNode`.
+- **`tasks/nebula-app-creates-its-nodes.md` is edited** as § *Relationships* says, and its Status line says this task edited it:
+  - Its hook's `transaction` rejects with `OntologyStaleError` at a version not installed, in its design intent and in its fourth phase's criterion.
+  - Every `createNode` becomes `ensureNode`, and every answer `'existing'` or `'differs'`, with "three answers", becomes `{ created, node }`, in its design intent and in its fourth and fifth phases' criteria.
+  - Its D34 says the hook's object compares what it asked for with the node `ensureNode` resolved, logs a mismatch at `warn`, and lists the id in the install's answer under `differs` as before. What it does when `ensureNode` rejects for a deleted node is Q19's answer.
+  - Its revoked object's calls reject with `AbortError`, D18's name for a call cut off when its Client stops, where it says they throw.
+  - D40's Alternatives column, which cites another file's history, keeps its words.
+- **`tasks/nebula-accounts-and-apps-have-names.md`'s C1 and C9** and its other mentions of `createNode` say `ensureNode` and `created: false`.
 
 **Success criteria (capable of failing):**
 
-- `grep -rnE "kind === '(rejected|timeout|infrastructure-error|ontology-stale)'|kind: 'rejected'|THROWS synchronously" website/docs apps/nebula/platform` prints nothing. It prints matches today.
-- Every `deniedNodes` left in `website/docs/nebula` sits in a section on a subscription, read by eye from `grep -n deniedNodes`.
+- `grep -rnE "case '(rejected|timeout|infrastructure-error|ontology-stale)'|kind === '(rejected|timeout|infrastructure-error|ontology-stale)'|kind: '(rejected|timeout|infrastructure-error|ontology-stale)'|always resolves|never rejects|THROWS synchronously" website/docs apps/nebula/platform` prints nothing. It prints matches today. Each `outcome.kind` left, from `grep -rn 'outcome\.kind' website/docs apps/nebula/platform`, is read by eye as checking `committed`.
+- Every `deniedNodes` left in `website/docs/nebula` and `apps/nebula/platform` sits in a section on a subscription, read by eye from `grep -rn deniedNodes`.
+- The `TimeoutError` row in `api-reference.md` and in the platform guidance each says a timed-out call may have run, read by eye.
+- `grep -rnw createNode docs/adr` prints nothing.
 - `node scripts/gen-platform.mjs --check` exits 0 in `apps/nebula`, and `npm run test:doc`'s example checker passes.
-- `grep -nE "createNode|'ontology-stale'" tasks/nebula-app-creates-its-nodes.md` prints nothing. It prints matches today.
+- `grep -nE "createNode|'ontology-stale'|'existing'|three answers|throws the ended-run" tasks/nebula-app-creates-its-nodes.md` prints nothing, and each `'differs'` left there is D40's history or the install answer's `differs` list. `grep -nw createNode tasks/nebula-accounts-and-apps-have-names.md` prints nothing. Both print matches today.
 - `node scripts/check-prose.mjs` passes on each rule, ADR and task file this phase touched, and the byte check finds no NUL or NBSP in them.
 - The grep of `workflow.md` § *Referring to things across files* for task-file handles finds none in the source files this task changed.
 
@@ -310,21 +351,20 @@ And `grep -rn "throw new Error(" packages/resources/src` prints only the sites t
 
 **Success criteria (capable of failing):**
 
-- `npm run type-check` passes, and `npm test` passes in `packages/mesh`, `packages/resources` and `apps/nebula`, each with no fewer test files than before the task.
+- `npm run type-check` passes, and `npm test` passes in `packages/mesh`, `packages/resources` and `apps/nebula`, each with no fewer test files than before the task. `npx vitest --run --project chromium` passes in `apps/nebula`, since its `npm test` does not run that project.
 - `npx tsx apps/nebula/harness/drive.ts all` passes locally. After a failure the next run is `all --rerun`, and a scenario that fails and then passes unchanged is reported as a flake.
-- `bash apps/nebula/scripts/deploy-test.sh` ends `Test worker live and matches HEAD`. `client-outcome` and each scenario this task edited then pass with `HARNESS_TARGET_URL` set.
+- **Before the deploy,** every path a local sweep never runs is read against the new shapes (`live.md`): each `HARNESS_TARGET_URL` branch (`grep -rln HARNESS_TARGET_URL apps/nebula/harness`), `drive.ts`'s account sweep, `shared-app.ts`'s cleanup, and the `name !== 'HostDeletedError'` catches of `client.scopes.delete` in those and in `deleted-on-cloudflare.ts`.
+- `bash apps/nebula/scripts/deploy-test.sh` ends `Test worker live and matches HEAD`, and a chain that runs the drives after it stops on its exit code. `client-outcome` and each scenario this task edited then pass with `HARNESS_TARGET_URL` set, and `deploy-cuts-a-turn` and `redeploy-strands-no-client` pass with `HARNESS_REDEPLOY=1` too, since they call `postUserMessage`, `query`, `patchMyProfile` and `subscribeProfile` and run only there.
 - `node scripts/issues.mjs --worker test-nebula --since <the pass's start>` shows no issue that is not standing.
 
 **Mutation note:** each check here is a scenario's or a suite's own, mutation-checked where it was written.
 
 ## Non-goals
 
-- **What a node returns to a node.** `mesh-1-alpha.md` Item 12 owns it, and the host's answers are unchanged here but for `ensureNode`.
+- **What a node returns to a node.** `mesh-1-alpha.md` Item 12 owns whether a node returns or throws a refusal. The host's answers are unchanged here but for `ensureNode` and the names of its refusals (D24).
 - **`lmz.call`.** It returns nothing, so it has no Promise to reject, and it keeps throwing for a continuation it cannot send. ADR-026 speaks of methods that return a Promise or a handle.
 - **A limit on how long a write waits offline** (D16).
 - **A place in the store for a refused subscribe** (D22), and the revert flash. `tasks/backlog.md` holds the flash.
 - **`resources.invite`'s ack** (D20).
 - **A new name for `TransactionOutcome`** (D5).
 - **What the install hook does.** `nebula-app-creates-its-nodes.md` builds it. This task changes only the lines there that D21 and D23 falsify.
-| D24 | The host names its own refusals in this task (Larry, 2026-12-01; was Q16): a check that refuses what a caller sent throws `InvalidArgumentError` or an existing typed Error, and only a throw that signals a bug stays plain. | Leave them plain until `mesh-1-alpha.md` Item 12: a documented exception to ADR-026's rule, and a page branching on message text meanwhile. Item 12 is about whether a node returns or throws a "no", not what a throw is called. |
-| D25 | A refused picture upload rejects by what the server said (Larry, 2026-12-01; was Q17): `InvalidArgumentError` with the server's code for a refusal of what was sent, `LoginRequiredError` for a 401 after the retry, and `retryable: true` for a 5xx or a network failure. | A name of its own, such as `UploadRefusedError`: one more public name, for a method only Studio calls. |
