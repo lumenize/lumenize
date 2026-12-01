@@ -1,6 +1,6 @@
 # Every Client method resolves only when it did what its name says, and rejects for anything else
 
-**Status:** Pass 1, aligned with [ADR-026](../docs/adr/026-a-client-method-resolves-its-outcome-or-rejects.md) as Larry reviewed it. `/review-task` Stage 1 ran on 2026-12-01, and Larry answered what it raised as D12 to D23. The phases are written, and writing them raised Q16, which Larry answered as D24, and Q17, which Stage 2 waits on. It lands before `nebula-app-creates-its-nodes.md` and before the wipe, and nothing gates it.
+**Status:** Pass 1, aligned with [ADR-026](../docs/adr/026-a-client-method-resolves-its-outcome-or-rejects.md) as Larry reviewed it. `/review-task` Stage 1 ran on 2026-12-01, and Larry answered what it raised as D12 to D23. The phases are written, and writing them raised Q16 and Q17, which Larry answered as D24 and D25. `/review-task` Stage 2 is next. It lands before `nebula-app-creates-its-nodes.md` and before the wipe, and nothing gates it.
 
 ## Conventions
 
@@ -92,6 +92,7 @@ The sections below say what each method resolves with once the rule holds, what 
 - **DI16: a refused subscribe from a store read is logged at `error`** (D22). `holdHandle` logs the rejected `snapshot` at `error` in place of `warn`, in the browser's console, and the store's shape gains nothing. A refusal that throws in the render today, such as a Client built with no ontology version, therefore stays loud once it arrives as a rejection.
 - **DI17: the object an app's install hook receives follows the rule** (D23). It is typed from `client.resources` and `client.orgTree`, so its `transaction` rejects where a page's does, its tree call is `ensureNode`, and its Errors are a page's. This task's phases change the lines of `nebula-app-creates-its-nodes.md` that specify otherwise (§ *Relationships*).
 - **DI18: the host names its own refusals** (D24). Each check in `packages/resources/src` that refuses what a caller sent or asked for throws `InvalidArgumentError`, or an existing typed Error where one fits, such as `NodeNotFoundError`, with its message unchanged. A throw that signals a bug, or a state no caller can reach through the Gateway, stays a plain `Error`.
+- **DI19: a refused picture upload rejects by what the server said** (D25). `StudioClient.uploadProfilePicture` is an HTTP `PUT`. A 400, 403, 413 or 415 rejects with `InvalidArgumentError`, the server's `error_description` as its message and its `error` as `code`, such as `too_large`. A 401, which arrives only after `authedFetch` minted a fresh token and retried, rejects with Mesh's `LoginRequiredError`. A 5xx or a failed `fetch` rejects with an `Error` carrying `retryable: true`.
 - **DI6: one section of the API reference says how a method fails**, and each method's own section lists only its outcomes and the Errors particular to it. The platform guidance the model reads gets the same section. The old shapes are taught in `api-reference.md`, `resources.md`, `coding-your-ui.md` and `access-control.md` under `website/docs/nebula/`, and in `apps/nebula/platform/skills/define-the-cast/SKILL.md`. `apps/nebula/src/platform-embed.ts` is generated from those by `scripts/gen-platform.mjs`, whose `--check` runs in `apps/nebula`'s `npm test`.
 
 **Checkable claims:**
@@ -120,9 +121,7 @@ The sections below say what each method resolves with once the rule holds, what 
 
 ## Open questions
 
-Writing the phases raised these, and each is Larry's. Stage 2 waits on them.
-
-- **Q17: what does `StudioClient.uploadProfilePicture` reject with when the upload is refused?** It is an HTTP `PUT`, and it throws a plain `Error` holding the server's `error_description`. D17 covers every Client method and D18's names have none for a refused HTTP request. It is Studio's own method, absent from the API reference.
+None are open. Stage 1's questions are D12 to D23, and the two that writing the phases raised are D24 and D25.
 
 ## Decisions
 
@@ -264,19 +263,22 @@ And `grep -rnw createNode apps packages website/docs .claude/rules docs/adr --in
 
 ### Phase 5: the host names its refusals
 
-**Goal:** DI18 holds.
+**Goal:** DI18 and DI19 hold.
 
 - **Each `throw new Error(…)` in `packages/resources/src` that refuses what a caller sent or asked for throws a typed Error, with its message unchanged.** `NodeNotFoundError` where a node or edge the call names is not in the tree, and `InvalidArgumentError` for the rest: an empty label, a grant naming one `sub` twice, an invite naming a node twice, an op missing a field its kind requires, a query missing its node, a delete of the root. `InvalidArgumentError` is Phase 1's, imported from Mesh.
 - **A throw that signals a bug, or a state no caller reaches through the Gateway, stays a plain `Error`,** and the phase lists each one it leaves: today "Authentication required", a request with no client origin, an ontology row missing for its version, and a pending invite state that could not be written. Each keeps a one-line comment saying why it is plain.
 - **The guards in `errors.ts` stay by name,** so a caller checks `err.name === 'InvalidArgumentError'`.
+- **`StudioClient.uploadProfilePicture` maps the server's refusal** as DI19 says, in place of its plain `Error`.
 
-**Success criteria (capable of failing).** In `client-outcome`: the owner's `ensureNode` with an empty label rejects with `name === 'InvalidArgumentError'`, and an invite naming one node twice for one invitee rejects the same way.
+**Success criteria (capable of failing).** In `client-outcome`: the owner's `ensureNode` with an empty label rejects with `name === 'InvalidArgumentError'`, and an invite naming one node twice for one invitee rejects the same way. In `hosts-and-frames`, which already uploads a picture: an upload of an empty `Blob` rejects with `name === 'InvalidArgumentError'` and `code === 'empty'`.
+
+In a lane test of `StudioClient` with the `fetch` its config takes, because the real server answers a 5xx, or a 401 after a fresh mint, only when something is broken: a 500 rejects with `retryable === true`, and a 401 on both tries rejects with `name === 'LoginRequiredError'`.
 
 In `apps/nebula/test/test-apps/baseline/org-tree.test.ts` and `node-invite.test.ts`, which already assert these refusals by message: each also asserts its name.
 
 And `grep -rn "throw new Error(" packages/resources/src` prints only the sites this phase lists as staying plain. It prints every refusal today.
 
-**Mutation notes:** restoring a plain `Error` at the empty-label check reds the first `/live` limb, and at the invite's duplicate-node check the second. Adding a plain throw anywhere in `packages/resources/src` makes the grep print a line the list does not hold.
+**Mutation notes:** restoring a plain `Error` at the empty-label check reds the first `/live` limb, and at the invite's duplicate-node check the second. Restoring `uploadProfilePicture`'s plain `Error` reds the `hosts-and-frames` limb and both lane cases. Adding a plain throw anywhere in `packages/resources/src` makes the grep print a line the list does not hold.
 
 ### Phase 6: the docs and the guidance teach one failure path, and the next task file is brought in step
 
@@ -325,3 +327,4 @@ And `grep -rn "throw new Error(" packages/resources/src` prints only the sites t
 - **A new name for `TransactionOutcome`** (D5).
 - **What the install hook does.** `nebula-app-creates-its-nodes.md` builds it. This task changes only the lines there that D21 and D23 falsify.
 | D24 | The host names its own refusals in this task (Larry, 2026-12-01; was Q16): a check that refuses what a caller sent throws `InvalidArgumentError` or an existing typed Error, and only a throw that signals a bug stays plain. | Leave them plain until `mesh-1-alpha.md` Item 12: a documented exception to ADR-026's rule, and a page branching on message text meanwhile. Item 12 is about whether a node returns or throws a "no", not what a throw is called. |
+| D25 | A refused picture upload rejects by what the server said (Larry, 2026-12-01; was Q17): `InvalidArgumentError` with the server's code for a refusal of what was sent, `LoginRequiredError` for a 401 after the retry, and `retryable: true` for a 5xx or a network failure. | A name of its own, such as `UploadRefusedError`: one more public name, for a method only Studio calls. |
