@@ -1199,6 +1199,52 @@ Larry asked why meta's types were held in a table in the query engine when the p
 - **Workers Issues since the pass began hold no new issue.** Two recurred, both first seen in October: `scope-deleted`, every teardown's ordered abort, and the `teardown failed` above. The redeploy scenarios then raised a further pair, each seen twice and first on 2026-11-20: `Durable Object reset` and `fire-back transport to __handleResponse failed`, at 00:24Z, when `deploy-cuts-a-turn` cut a turn by deploying. That is the cut the scenario makes, and it passed.
 - **`redeploy-strands-no-client` and `deploy-cuts-a-turn` passed,** run alone with `HARNESS_REDEPLOY=1`, and each redeploy printed that the Worker matched `HEAD`. In the first, one tab's socket stayed open and the other reconnected and was told to subscribe again.
 
+## Phase Retro
+
+Written 2026-12-01 at the close-out, from each phase's retro notes and what the hand-off and the deployed pass found.
+
+### What did we learn?
+
+- **A delete as a tombstone covering no time takes `deleted` out of every current-row condition.** A statement that reads only what `idx_Snapshots_node` holds is answered from the index alone, and the storage change broke few tests: twelve of 1,422 in `apps/nebula`, each a fixture or an expectation of the old tables.
+- **A type alias that names itself carries a nested chain through the ontology compiler with no compiler change.** `_ActLink` reaches about eight links, which let a snapshot's meta become a platform type.
+- **A count of log lines cannot be trusted deployed.** `studio-codegen-rest` counted one line for each chunk and never passed there, and `scope-teardown` counted a line that another scenario's deletion wrote on the shared Worker.
+- **Old test hosts on `test-nebula` are read by scanners.** A page request for a host nobody registered wakes its Galaxy, which builds the plane over tables in an old shape and raises an issue each time.
+- **A Durable Object can be reset for a code update half an hour after the deploy.** It happened to a Galaxy made after the deploy, during a teardown. A host that started on the old version fits, and nobody confirmed it.
+- **`callAsync` accepts `onErrorOnly`,** and a call sent that way can only time out.
+
+### What did we struggle with?
+
+- **Each hand-off answer that changed source took a sweep of its own,** about an hour each, and there were several. The answers could have been applied with their suites and swept once at the end.
+- **A recommendation offered an option that could not be built.** Counting `studio-codegen-rest`'s deliveries from the tab's side was recommended and chosen, and a tab receives the same frame either way.
+- **The recorded claims' types were written as a table in the query engine,** when the platform's other types are compiled into the ontology. Larry asked why there were two ways, and the table was deleted the same day.
+- **A diagnosis was stated before it was checked.** The new issues were first put down to Galaxies "left behind by October's runs", when the Registry held none of them and scanners were waking Galaxies it never listed.
+- **Two decisions were written into a task file as Larry's before he had made them,** and moved back to open questions when noticed.
+- **A scripted edit cut a declaration in half.** It looked for the first `];` and found the one inside `parents: _OrgNode[];`. The damage showed at once and was redone from the committed file.
+- **The first phase committed a test file with type errors,** since vitest strips types and the package's type check had last run before the file was written.
+
+### Did any tests fail unexpectedly?
+
+- **Scenarios the build had not written, and that no `--fast` sweep runs.** `dev-star-follows-the-build` counted five rows where a `.dev` Star now holds six, the root node being a resource. `message-roundtrip` asserted that `access` does not ride a snapshot, which Phase 2 changed. Both are container scenarios.
+- **`query-catches-up` counted a page's subscribes,** and each page now holds one more query, the tree.
+- **Ten of 33 scenarios failed the last deployed run and passed a second with nothing changed.** Four never started because the log tail did not attach, one lost its connection, one timed out, three failed an assertion about order with no cause found, and one was the `scope-teardown` defect above.
+- **Mutation found tests that could not fail in most phases,** each time because a fixture was in the safe shape: no list beneath a deleted node, every undelete made by someone who held `write`, a copy check that no index reads.
+
+### Impact on follow-on work
+
+- **A child task goes ahead of the next one in the plan.** `nebula-client-resolves-its-outcome-or-rejects.md` and ADR-026 came from a hand-off item here, and land before `nebula-app-creates-its-nodes.md`, whose file they edit: `createNode` becomes `ensureNode`, and its hook's `transaction` rejects where it resolved a kind.
+- **Every ontology version changed** when a snapshot's meta joined the platform's types. That is free before the wipe.
+- **New backlog rows:** a page request for an unregistered app building a Galaxy's tables, what a redeploy does to subscriptions, undeleting an app's own resource, the revert flash that is documented and not built, and two deployed limbs that count log lines.
+- **`mesh-1-alpha.md` gained Item 12,** on what a call between nodes returns and throws.
+- **Seven doc blocks stay `@skip-check`,** for `/doc-example-audit` to take with their pages.
+
+### Process changes
+
+- **`/build-task` § *Hand off*:** an answer that changes source is committed with its package suites, and the sweep runs once after the last such answer.
+- **`workflow.md` § *Teeing up decisions for Larry*:** each alternative offered is checked to be possible before it is offered.
+- **`live-scenarios.md` § *Reading the Worker's logs*:** a check that a line is absent counts only lines carrying the scenario's own id, on a Worker other runs share.
+- **`coding-style.md`, the type-system bullet:** a platform shape is declared with the platform's types and read from the ontology's field map, never from a table an engine keeps.
+- **`/write-task`:** a Decisions row names Larry only for what he said, and a new file's relative links are resolved before it is handed over.
+
 ## Non-goals
 
 - **A person reading the tree's past,** who granted what and when, and undoing a change by writing an earlier snapshot back (§ *Beyond this task*).
