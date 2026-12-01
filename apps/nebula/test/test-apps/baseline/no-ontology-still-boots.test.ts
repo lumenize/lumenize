@@ -65,14 +65,12 @@ describe('a client with no ontology version', () => {
   it('refuses a resource op BY NAME, without touching client state', async () => {
     const client = await versionlessClientAt(uniqueStar());
 
-    // Synchronous, and before any bookkeeping — `#subscribeResource` resolves the version ahead of
-    // the registry write, so a refused subscribe leaves no entry and no armed abandon timer.
-    let thrown: unknown;
-    try {
-      client.resources.subscribe('TestResource', crypto.randomUUID());
-    } catch (err) {
-      thrown = err;
-    }
+    // Through the handle, never a throw at the call (ADR-026), and before any bookkeeping: a
+    // refused subscribe leaves no entry and no armed abandon timer.
+    const id = crypto.randomUUID();
+    const handle = client.resources.subscribe('TestResource', id);
+    const thrown = await handle.snapshot.then(() => undefined, (err: unknown) => err);
+    expect(client.isSubscribed('TestResource', id)).toBe(false);
     expect(isNoOntologyInstalledError(thrown), `expected NoOntologyInstalledError, got ${thrown}`).toBe(true);
     expect((thrown as { operation: string }).operation).toBe('subscribe');
     expect((thrown as Error).message).toMatch(/Define its data types in src\/ontology\.d\.ts and build/);
@@ -85,10 +83,10 @@ describe('a client with no ontology version', () => {
   it('refuses a list subscription, a roster subscription and a node invite BY NAME too', async () => {
     const client = await versionlessClientAt(uniqueStar());
     const query = { typeName: 'TestResource', nodeId: ROOT_NODE_ID, filter: { 'value.parent': crypto.randomUUID() } };
-    const caught = (fn: () => unknown): unknown => { try { fn(); return undefined; } catch (err) { return err; } };
+    const refusal = (ready: Promise<unknown>): Promise<unknown> => ready.then(() => undefined, (err: unknown) => err);
 
-    const list = caught(() => client.resources.subscribeQuery(query));
-    const roster = caught(() => client.subscribeQuerySubscribers(query));
+    const list = await refusal(client.resources.subscribeQuery(query).ready);
+    const roster = await refusal(client.subscribeQuerySubscribers(query).ready);
     const invite = await client.resources.invite([{ email: 'x@example.com', grants: [{ nodeId: ROOT_NODE_ID, tier: 'read' }] }])
       .then(() => undefined, (err: unknown) => err);
     for (const [thrown, operation] of [[list, 'subscribeQuery'], [roster, 'subscribeQuerySubscribers'], [invite, 'invite']] as const) {

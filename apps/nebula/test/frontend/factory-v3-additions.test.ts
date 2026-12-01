@@ -98,9 +98,17 @@ describe('auto-subscribe error path', () => {
   beforeEach(() => { entries = []; setDebugSink(sink); });
   afterEach(() => { clearDebugSink(); });
 
-  it('a failed subscribe warns, leaves the path undefined, and raises no unhandled rejection', async () => {
+  const logged = (level: string) => entries.filter(
+    (e) => e.namespace === 'lumenize.nebula-frontend' && e.level === level && /auto-subscribe failed/.test(e.message));
+
+  // A page's own read whose subscribe is refused, as on a page with no version, is logged at
+  // `error`, where a developer looks: it threw in the render before ADR-026. Mutation: log it at
+  // `warn` again → no `error` entry.
+  it('a page\'s first read that is refused logs once at error, leaves the path undefined, and raises no unhandled rejection', async () => {
     const { store, client } = setup({});
-    client.subscribeResponder = async () => { throw new Error('no read permission'); };
+    client.subscribeResponder = async () => {
+      throw Object.assign(new Error('subscribe needs an ontology version and this app has none'), { name: 'NoOntologyInstalledError' });
+    };
 
     const scope = effectScope();
     scope.run(() => {
@@ -111,13 +119,8 @@ describe('auto-subscribe error path', () => {
     expect(client.subscribes).toEqual([{ rt: 'bad', rid: 'rid-x' }]);
     // Path stays undefined (no snapshot landed).
     expect(store.resources.bad['rid-x'].value).toBeUndefined();
-    // The rejection is caught + surfaced as a debug warning (not swallowed).
-    await vi.waitFor(() => {
-      const warns = entries.filter(
-        (e) => e.namespace === 'lumenize.nebula-frontend' && e.level === 'warn',
-      );
-      expect(warns.some((e) => /auto-subscribe failed/.test(e.message))).toBe(true);
-    });
+    await vi.waitFor(() => expect(logged('error')).toHaveLength(1));
+    expect(logged('warn')).toEqual([]);
 
     // Refcount is still tracked → scope dispose unsubscribes after grace
     // (cleanup happens via the normal scope lifecycle, even on a failed subscribe).
@@ -125,6 +128,27 @@ describe('auto-subscribe error path', () => {
     await vi.waitFor(() => {
       expect(client.unsubscribes).toEqual([{ rt: 'bad', rid: 'rid-x' }]);
     });
+  });
+
+  // A row a list let go of is subscribed alone while a component reads it, and a delete or a wipe
+  // refuses that subscribe: the expected way such a row leaves the store, logged at `debug` so a
+  // wipe paints no console red. Mutation: log it at `error` → red.
+  it('a row deleted while a component reads it, after its list lets go, logs nothing at error or warn', async () => {
+    const { store, client } = setup({});
+    const rid = 'deleted-row';
+    client.simulateQueryHold('Deal', rid, true);
+    client.simulateFanout('Deal', rid, { value: { title: 'gone soon' }, meta: { validFrom: 'e1' } });
+    client.subscribeResponder = async () => { throw new Error(`Resource '${rid}' not found — cannot subscribe before create`); };
+    const scope = effectScope();
+    scope.run(() => {
+      effect(() => { void store.resources?.Deal?.[rid]?.value; });
+    });
+    expect(client.subscribes).toEqual([]); // held by the list, so nothing subscribed yet
+
+    client.simulateQueryHold('Deal', rid, false);
+    await vi.waitFor(() => expect(logged('debug')).toHaveLength(1));
+    expect([logged('error'), logged('warn')]).toEqual([[], []]);
+    scope.stop();
   });
 });
 

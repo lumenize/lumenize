@@ -82,7 +82,8 @@ export async function run(stack: DevStack): Promise<void> {
         baseUrl: stack.baseUrl, inviteLink: href.replace(/&amp;/g, '&'), scope: app.galaxy,
       });
       const session = await refreshAccessToken(stack.baseUrl, { refreshToken, authScope: app.galaxy }, app.galaxy);
-      member = await connectDriver(stack, { scope: app.galaxy, session });
+      // Holding the tree, as a page's factory does, so a grant reaches a denied query (`onTree`).
+      member = await connectDriver(stack, { scope: app.galaxy, session, onTree: () => {} });
       memberStudio = await connectDriver(stack, { scope: app.galaxy, session, Client: StudioClient });
     } finally {
       waiter.cleanup();
@@ -182,6 +183,48 @@ export async function run(stack: DevStack): Promise<void> {
       assert.equal(err.name, 'TransactionRefusedError', `rejected with ${err.name}: ${err.message}`);
       const fates = Object.values(err.resources ?? {});
       assert.equal(fates[0]?.kind, 'permission-denied', `fates: ${JSON.stringify(err.resources)}`);
+    });
+
+    // ── A read and a subscribe refuse through their Promise ──────────────────────────────────
+
+    // Mutation: answer a denied page as an empty list again → the query resolves.
+    // Mutation: reject a subscription's `ready` for a denial → its half reds.
+    await limb('a reader with no access: the read rejects naming the node, the subscription holds the denial', async () => {
+      const hidden = crypto.randomUUID();
+      await owner.client.orgTree.createNode(hidden, ROOT_NODE_ID, `co-h-${tag}`, 'Hidden');
+      const kept = create(hidden, 'behind the grant');
+      await owner.client.resources.transaction(kept.op);
+      const query = { typeName: 'Chat', nodeId: hidden, filter: {} };
+      const err = await rejectionOf(m.client.resources.query(query), 'the member\'s one-time read');
+      assert.equal(err.name, 'PermissionDeniedError', `rejected with ${err.name}: ${err.message}`);
+      assert.equal((err as { nodeId?: string }).nodeId, hidden);
+      const live = m.client.resources.subscribeQuery(query);
+      try {
+        await live.ready;
+        assert.deepEqual(live.deniedNodes, [hidden], 'the subscription holds the denial as its state');
+        let changes = 0;
+        live.onChange(() => { changes++; });
+        await owner.client.orgTree.setPermission(hidden, m.sub, 'read');
+        const deadline = Date.now() + 15_000;
+        while (Date.now() < deadline && !live.resourceIds.includes(kept.id)) await new Promise((r) => setTimeout(r, 100));
+        assert.ok(changes > 0, 'onChange never fired for the grant');
+        assert.deepEqual(live.deniedNodes, [], 'the denial clears once the member reads the node');
+        assert.ok(live.resourceIds.includes(kept.id), 'the grant brings the node\'s resources with it');
+      } finally {
+        live[Symbol.dispose]();
+      }
+    });
+
+    // Mutation: a plain `Error` in `listingOf` → the names red. Restore its throw at the call →
+    // the read throws here, outside the Promise.
+    await limb('a selector the page refuses rejects, and its handle\'s ready has already rejected', async () => {
+      const bad = { typeName: 'Chat', nodeId: ROOT_NODE_ID } as unknown as { typeName: string; nodeId: string; deleted: true };
+      const err = await rejectionOf(m.client.resources.querySnapshots(bad), 'a refused snapshots read');
+      assert.equal(err.name, 'QueryError');
+      const handle = m.client.resources.subscribeSnapshots(bad);
+      const ready = await rejectionOf(handle.ready, 'a refused snapshots subscription');
+      assert.equal(ready.name, 'QueryError');
+      assert.doesNotThrow(() => handle[Symbol.dispose]());
     });
 
     if (failures.length > 0) {

@@ -167,8 +167,9 @@ describe('a member with no grant anywhere reads the tree', { timeout: 120000 }, 
     const board = uuid();
     const made = await admin.resources.transaction({ [board]: { op: 'create', typeName: 'Board', nodeId: ROOT_NODE_ID, value: { title: 'b' } } });
     expect(made.kind, JSON.stringify(made)).toBe('committed');
-    const boards = await member.resources.query({ typeName: 'Board', nodeId: ROOT_NODE_ID, filter: {} }) as QueryPage;
-    expect([boards.snapshots, boards.deniedNodes]).toEqual([[], [ROOT_NODE_ID]]);
+    // A one-time read the member may not make rejects naming the node (ADR-026).
+    const deniedAt = (p: Promise<unknown>) => p.then(() => 'resolved', (e: Error & { nodeId?: string }) => [e.name, e.nodeId]);
+    expect(await deniedAt(member.resources.query({ typeName: 'Board', nodeId: ROOT_NODE_ID, filter: {} }))).toEqual(['PermissionDeniedError', ROOT_NODE_ID]);
 
     const node = await member.resources.read('_OrgNode', ROOT_NODE_ID) as Snapshot;
     const status = uuid();
@@ -177,8 +178,7 @@ describe('a member with no grant anywhere reads the tree', { timeout: 120000 }, 
     // The positive control: the admin reads the row each way the member is refused.
     expect(((await admin.resources.query(INVITES)) as QueryPage).snapshots.map((x) => x.resourceId)).toEqual([status]);
 
-    const once = await member.resources.query(INVITES) as QueryPage;
-    expect([once.snapshots, once.deniedNodes]).toEqual([[], [ROOT_NODE_ID]]);
+    expect(await deniedAt(member.resources.query(INVITES))).toEqual(['PermissionDeniedError', ROOT_NODE_ID]);
     using list = member.resources.subscribeQuery(INVITES);
     await list.ready;
     expect([list.resourceIds, list.deniedNodes]).toEqual([[], [ROOT_NODE_ID]]);

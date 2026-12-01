@@ -19,7 +19,8 @@ import { debug } from '@lumenize/debug';
 import { hasDominionOver } from '@lumenize/mesh/client';
 import type { ClientContinuation, ConnectionState } from '@lumenize/mesh/client';
 import type { AuthClaims } from '@lumenize/mesh/client';
-import { isOntologyStaleError, NoOntologyInstalledError, TransactionRefusedError } from './errors';
+import { isOntologyStaleError, NoOntologyInstalledError, PermissionDeniedError, TransactionRefusedError } from './errors';
+import { InvalidArgumentError } from '@lumenize/mesh/client';
 import type { OntologyStaleError } from './errors';
 import { decideStale } from './stale-decision';
 import { guardFor, readReloadGuard, writeReloadGuard } from './reload-guard';
@@ -386,6 +387,24 @@ function pageSessionStorage(): Storage | undefined {
  * The Client's half of the Resources plane. Built by `NebulaClient`, which hands it the Client it
  * talks through; see the module header for what it holds and what the Client hands it.
  */
+/**
+ * A handle for a subscribe the page refused at the call (ADR-026): its Promise has already
+ * rejected, and it holds nothing, sends nothing, never fires `onChange`, and disposes as a no-op.
+ */
+function refusedResourceHandle(err: unknown): ResourceSubscription {
+  return { snapshot: Promise.reject(err), deniedNodes: [], onChange: () => {}, [Symbol.dispose]: () => {} };
+}
+
+/** {@link refusedResourceHandle} for a query or a listing. */
+function refusedQueryHandle(err: unknown): QuerySubscription {
+  return { ready: Promise.reject(err), resourceIds: [], deniedNodes: [], onChange: () => {}, [Symbol.dispose]: () => {} };
+}
+
+/** {@link refusedResourceHandle} for a query's roster. */
+function refusedRosterHandle(err: unknown): SubscriberListSubscription {
+  return { ready: Promise.reject(err), subscribers: [], onChange: () => {}, [Symbol.dispose]: () => {} };
+}
+
 /**
  * One op of a refused atomic batch, as the engine reads it. The host discloses one class of
  * refusal (step precedence), so an op it names no error for was sound and sunk by another.
@@ -930,6 +949,8 @@ export class ClientResources {
      * first-snapshot resolve.
      */
     subscribe: (resourceType: string, resourceId: string): ResourceSubscription => {
+      const refused = this.#refuseResourceSubscribe('subscribe', resourceType, resourceId);
+      if (refused) return refused;
       this.#holdResource(resourceType, resourceId);
       return this.#resourceHandle(resourceType, resourceId, this.#subscribeResource(resourceType, resourceId));
     },
@@ -959,6 +980,8 @@ export class ClientResources {
       nodeId: string,
       value: unknown,
     ): ResourceSubscription => {
+      const refused = this.#refuseResourceSubscribe('createAndSubscribe', resourceType, resourceId, nodeId);
+      if (refused) return refused;
       this.#holdResource(resourceType, resourceId);
       let disposed = false;
       const snapshot = (async (): Promise<Snapshot | null> => {
@@ -984,13 +1007,14 @@ export class ClientResources {
 
     /**
      * Read a query's current result once: every result's snapshot as it stood when the read began,
-     * by latest write, oldest first, or none and the query's node in `deniedNodes` for a person who
-     * cannot read it. A long result arrives in pages, and this resolves after the last. Nothing is
-     * subscribed, so nothing arrives later, and the snapshots do NOT enter the store. Subscribe to
-     * what stays on screen and can change (`subscribeQuery`); read once what will not change or will
-     * not stay. Rejects with the host's reason for a query a subscription would refuse.
+     * by latest write, oldest first, or none. A long result arrives in pages, and this resolves
+     * after the last. Nothing is subscribed, so nothing arrives later, and the snapshots do NOT enter
+     * the store. Subscribe to what stays on screen and can change (`subscribeQuery`); read once what
+     * will not change or will not stay. Rejects, never throws (ADR-026): with `PermissionDeniedError`
+     * naming the query's node for a person who cannot read it, with `QueryError` for a query either
+     * side refuses, and with `NoOntologyInstalledError` on a page with no version.
      */
-    query: (query: QueryDescriptor): Promise<QueryReadResult> => {
+    query: async (query: QueryDescriptor): Promise<QueryReadResult> => {
       refuseListing(query);
       this.#warnWriterFilter(query);
       return this.#queryOnce(query);
@@ -1014,12 +1038,15 @@ export class ClientResources {
     ): Promise<TransactionOutcome> => {
       // An empty transaction commits nothing, so it settles at once; sent through the queue it
       // would occupy no key and never conclude.
+      if (typeof ops !== 'object' || ops === null) {
+        return Promise.reject(new InvalidArgumentError('transaction takes its ops keyed by resource id, and this is no object'));
+      }
       if (Object.keys(ops).length === 0) return Promise.resolve({ kind: 'committed', resources: {} });
       const engineOps: Record<string, { rt: string } & EngineOp> = {};
       for (const [rid, op] of Object.entries(ops)) {
         // resourceType === typeName (the store path is resources.{typeName}.{rid}). The engine
         // derives each version and rejects an op with none before anything paints.
-        engineOps[rid] = { rt: op.typeName, ...op } as { rt: string } & EngineOp;
+        engineOps[rid] = { rt: op?.typeName, ...op } as { rt: string } & EngineOp;
       }
       return this.#engine.transactionOps(engineOps, {
         onTransactionResourceResolution: options?.onTransactionResourceResolution,
@@ -1070,7 +1097,7 @@ export class ClientResources {
      * under the same check, `read` at the node. `{ typeName, nodeId, deleted: true }` is the one
      * selector, and any other is refused by message.
      */
-    querySnapshots: (selector: SnapshotsSelector): Promise<QueryReadResult> => this.#queryOnce(listingOf(selector)),
+    querySnapshots: async (selector: SnapshotsSelector): Promise<QueryReadResult> => this.#queryOnce(listingOf(selector)),
 
     /**
      * Hold that listing live, as {@link subscribeQuery} holds a query: a delete enters it and an
@@ -1078,7 +1105,16 @@ export class ClientResources {
      * type and id, where a read of a deleted resource by id puts one. Dispose the handle when
      * nobody is looking, as a page does when its "Deleted" branch is collapsed.
      */
-    subscribeSnapshots: (selector: SnapshotsSelector): QuerySubscription => this.#subscribeQuery(listingOf(selector)),
+    subscribeSnapshots: (selector: SnapshotsSelector): QuerySubscription => {
+      let query: QueryDescriptor;
+      try {
+        query = listingOf(selector);
+        this.requireOntologyVersion('subscribeSnapshots');
+      } catch (err) {
+        return refusedQueryHandle(err);
+      }
+      return this.#subscribeQuery(query);
+    },
 
     /**
      * Subscribe to the resources of one type under one node that match a filter, such as
@@ -1091,7 +1127,12 @@ export class ClientResources {
      * releases `unsubscribeQuery` on the last handle.
      */
     subscribeQuery: (query: QueryDescriptor): QuerySubscription => {
-      refuseListing(query);
+      try {
+        refuseListing(query);
+        this.requireOntologyVersion('subscribeQuery');
+      } catch (err) {
+        return refusedQueryHandle(err);
+      }
       this.#warnWriterFilter(query);
       return this.#subscribeQuery(query);
     },
@@ -1134,9 +1175,9 @@ export class ClientResources {
     console.warn(`A query of ${query.typeName} filters by ${writerNote(path)}`);
   }
 
-  /** Hold a query or a listing live: the body `subscribeQuery` and `subscribeSnapshots` share. */
+  /** Hold a query or a listing live: the body `subscribeQuery` and `subscribeSnapshots` share. Its
+   *  callers refuse what they refuse first, so nothing here throws. */
   #subscribeQuery(query: QueryDescriptor): QuerySubscription {
-    this.requireOntologyVersion('subscribeQuery');
     const queryHash = canonicalQueryHash(query);
     let entry = this.#queryEntries.get(queryHash);
     if (!entry) {
@@ -1183,7 +1224,9 @@ export class ClientResources {
         ? door.querySnapshots(version, { typeName: query.typeName, nodeId: query.nodeId, deleted: true }, page)
         : door.query(version, query, page)));
       if ('stale' in outcome) throw outcome.stale;
-      if (outcome.value.deniedNodes) return { snapshots: [], deniedNodes: outcome.value.deniedNodes };
+      // A one-time read has no list to give a person who cannot read the node, so it rejects
+      // naming the node (ADR-008), where a subscription holds the denial as its state.
+      if (outcome.value.deniedNodes) throw new PermissionDeniedError('read', query.nodeId);
       const before = bytes;
       for (const snapshot of outcome.value.snapshots) {
         snapshots.push(snapshot);
@@ -1276,6 +1319,26 @@ export class ClientResources {
   }
 
   /** Count one more handle on `(rt, rid)`, creating the key's read-access state with the first. */
+  /**
+   * A handle already refused, for a resource subscribe the page refuses itself: an empty type, id
+   * or, for a create, node, or a page with no version. Decided before anything is held or sent. `undefined` when the
+   * subscribe may go ahead.
+   */
+  #refuseResourceSubscribe(operation: string, resourceType: string, resourceId: string, nodeId?: string): ResourceSubscription | undefined {
+    try {
+      if (typeof resourceType !== 'string' || resourceType === '' || typeof resourceId !== 'string' || resourceId === '') {
+        throw new InvalidArgumentError(`${operation} takes a resource type and a resource id, each a non-empty string`);
+      }
+      if (operation === 'createAndSubscribe' && (typeof nodeId !== 'string' || nodeId === '')) {
+        throw new InvalidArgumentError('createAndSubscribe takes the node the resource is created under, a non-empty string');
+      }
+      this.requireOntologyVersion(operation);
+      return undefined;
+    } catch (err) {
+      return refusedResourceHandle(err);
+    }
+  }
+
   #holdResource(resourceType: string, resourceId: string): void {
     const key = `${resourceType}:${resourceId}`;
     this.#subscribeRefcount.set(key, (this.#subscribeRefcount.get(key) ?? 0) + 1);
@@ -1861,7 +1924,12 @@ export class ClientResources {
    * the active-scope host (Star/Galaxy). tasks/nebula-subscriber-lists.md.
    */
   subscribeQuerySubscribers(query: QueryDescriptor): SubscriberListSubscription {
-    const version = this.requireOntologyVersion('subscribeQuerySubscribers');
+    let version: string;
+    try {
+      version = this.requireOntologyVersion('subscribeQuerySubscribers');
+    } catch (err) {
+      return refusedRosterHandle(err);
+    }
     const queryHash = canonicalQueryHash(query);
     let entry = this.#querySubscriberEntries.get(queryHash);
     if (!entry) {

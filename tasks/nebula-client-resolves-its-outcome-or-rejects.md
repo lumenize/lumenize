@@ -457,3 +457,33 @@ Written as each phase lands; the panel reads the mutations recorded here and run
 **Sweep:** `drive.ts all --fast`, 67 of 67 passed in 26.1 min, one parked; then by name the Docker scenarios this phase edited, `star-serves-current-ontology`, `dev-star-follows-the-build` and `node-invite-roundtrip`, 3 of 3 in 6.7 min. The full sweep, Docker included, waits for Phase 7.
 
 **Suites:** `packages/resources` 17 files, 367 passed. `apps/nebula` `npm test` 142 files passed and one failed, the stale Phase 1 assertion, fixed and its file rerun (3 passed); one `EnvironmentTeardownError` from `create-nebula-client-ready.test.ts`, the teardown kind `testing.md` calls (C). `chromium` project 8 files, 22 passed, 1 skipped.
+
+### Phase 3: a read and a subscribe refuse through their Promise
+
+**For Larry:**
+
+- **A subscribe the page refuses now includes an empty type or id, and `createAndSubscribe` an empty node**, each with `InvalidArgumentError`. The hold test needed a refusal on a Client that has a version, for the same resource a sound subscribe then takes; a missing version is the only other refusal, and a Client never gains one. DI14 covers it.
+- **`transaction` given something other than an object rejects with `InvalidArgumentError`**, where `Object.keys` threw before: the every-method test calls each method with what it refuses.
+- **`QueryError` from `refuseListing` carries `path: 'deleted'`**, and the host's cursor refusal `path: 'cursor'`.
+
+**Retro notes:**
+
+- Five resources tests asserted a denied one-time read resolving with `deniedNodes`, or `querySnapshots` throwing at the call; each now asserts the rejection.
+
+**Close-out notes:** none.
+
+**Mutations run:**
+
+- A denied page answered as an empty list again → both denial cases of `query-once.test.ts`.
+- `query` no longer `async`, so `refuseListing` throws at the call → the every-method test.
+- An `orgTree` member added → the every-method test's pinned set.
+- The hold taken before `createAndSubscribe`'s check → the hold test.
+- `listingOf` throwing a plain `Error` → the host-side `QueryError` case.
+- A page's first refused read at `warn`, and the store's re-subscribe at `error` → each sink test.
+- A `.catch` attached to a refused handle's `ready` inside the Client → the chromium refused-handle test.
+- `deniedNodes` back on `QueryReadResult` → `query-read-result.types.ts` fails to compile.
+- Live, on `client-outcome`: a denied page answered as an empty list → the reader limb; a denied subscription's `ready` rejected → the reader limb; `listingOf` throwing a plain `Error` → the selector limb.
+
+**Suites:** `packages/resources` 17 files, 370 tests, all passing once five tests moved to the rejections. `apps/nebula` `npm test`: `no-ontology-still-boots.test.ts` still caught a throw at the call, rewritten to read the handle and rerun (5 passed), and every other file passed. `frontend` project 28 files, 301 passed; the chromium refused-handle case passed.
+
+**Sweep:** by name, the container-free scenarios that subscribe and read: `subscribe-refusal-arrives`, `resubscribe-when-lost`, `query-holds-its-result` and `query-catches-up`, 4 of 4 in 2.4 min, and `client-outcome` with its new limbs.

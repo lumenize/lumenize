@@ -143,9 +143,9 @@ export class PermissionDeniedError extends Error {
 }
 
 /**
- * For code across the wire, where `instanceof` fails: a refused `client.orgTree.*` mutation reaches
- * the Client as an `Error` named `PermissionDeniedError`, its `tier` and `nodeId` intact. No caller
- * yet; a generated app that shows a refusal, as pre-alpha's *Denied access shows in the app* plans, is one.
+ * For code across the wire, where `instanceof` fails: a refused `client.orgTree.*` mutation, a
+ * `read` or a `query` of a node the caller cannot read each reject with an `Error` named
+ * `PermissionDeniedError`, its `tier` and `nodeId` intact, so a page can say which node to ask for.
  */
 export function isPermissionDeniedError(err: unknown): err is PermissionDeniedError {
   return (

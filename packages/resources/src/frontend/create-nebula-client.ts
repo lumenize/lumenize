@@ -250,7 +250,8 @@ export function createNebulaStore(
       // subscription, so its entry stays.
       if ((refcount.get(key) ?? 0) === 0) { if (!client.isSubscribed(rt, rid)) drop(); return; }
       held = client.resources.subscribe(rt, rid);
-      holdHandle(key, held);
+      // Refused when the row was deleted or wiped, which is how such a row leaves the store: expected.
+      holdHandle(key, held, 'debug');
       held.snapshot.catch(drop);
     });
   });
@@ -270,7 +271,7 @@ export function createNebulaStore(
       refcount.set(key, (refcount.get(key) ?? 0) + 1);
       if (!componentHandles.has(key)) {
         const handle = subscribe();
-        if (handle) holdHandle(key, handle);
+        if (handle) holdHandle(key, handle, 'error');
       }
       return;
     }
@@ -283,13 +284,18 @@ export function createNebulaStore(
       // (bad rid / wrong type) leaves the path `undefined`; surface it to the developer through the
       // handle's `.snapshot` instead of swallowing silently.
       const handle = subscribe();
-      if (handle) holdHandle(key, handle);
+      if (handle) holdHandle(key, handle, 'error');
     }
   }
 
-  function holdHandle(key: string, handle: HeldHandle): void {
+  /**
+   * Hold a store read's subscription. A page's own first read that is refused, such as on a page
+   * with no version, is logged at `error`, where a developer looks; the store's own re-subscribe of
+   * a row a list let go is refused when the row was deleted, which is expected, and logged at `debug`.
+   */
+  function holdHandle(key: string, handle: HeldHandle, level: 'error' | 'debug'): void {
     handle.snapshot.catch((err: unknown) => {
-      log.warn('auto-subscribe failed', {
+      log[level]('auto-subscribe failed', {
         key,
         error: err,
       });

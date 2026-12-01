@@ -89,8 +89,9 @@ describe('a snapshots read lists what is deleted', { timeout: 120000 }, () => {
     await remove(admin, here);
     await remove(admin, elsewhere);
 
-    const denied = await member.resources.querySnapshots(deletedAt(team));
-    expect([denied.snapshots, denied.deniedNodes]).toEqual([[], [team]]);
+    // A one-time read the member may not make rejects naming the node (ADR-026).
+    const deniedAt = (p: Promise<unknown>) => p.then(() => 'resolved', (e: Error & { nodeId?: string }) => [e.name, e.nodeId]);
+    expect(await deniedAt(member.resources.querySnapshots(deletedAt(team)))).toEqual(['PermissionDeniedError', team]);
     await admin.orgTree.setPermission(team, member.claims.sub, 'read');
     const listed = await member.resources.querySnapshots(deletedAt(team));
     expect(listed.snapshots.map((s) => s.resourceId)).toEqual([here]);
@@ -102,13 +103,13 @@ describe('a snapshots read lists what is deleted', { timeout: 120000 }, () => {
     const live = await member.resources.query({ typeName: 'Deal', nodeId: team, filter: {} });
     expect(live.snapshots.map((s) => s.resourceId)).toEqual([kept]);
     // At the root, which the member does not read, both listings are refused them.
-    expect((await member.resources.querySnapshots(deletedAt(ROOT_NODE_ID))).deniedNodes).toEqual([ROOT_NODE_ID]);
+    expect(await deniedAt(member.resources.querySnapshots(deletedAt(ROOT_NODE_ID)))).toEqual(['PermissionDeniedError', ROOT_NODE_ID]);
     expect(sorted((await admin.resources.querySnapshots(deletedAt(ROOT_NODE_ID))).snapshots.map((s) => s.resourceId))).toEqual(sorted([here, elsewhere]));
 
     // A member with no grant is refused a listing of deleted invite statuses, by a read and by a subscribe.
     const stranger = await pageClient(await loginAt(universe));
     const invites = deletedAt(ROOT_NODE_ID, '_InviteStatus');
-    expect((await stranger.resources.querySnapshots(invites)).deniedNodes).toEqual([ROOT_NODE_ID]);
+    expect(await deniedAt(stranger.resources.querySnapshots(invites))).toEqual(['PermissionDeniedError', ROOT_NODE_ID]);
     using list = stranger.resources.subscribeSnapshots(invites);
     await list.ready;
     expect([list.resourceIds, list.deniedNodes]).toEqual([[], [ROOT_NODE_ID]]);
@@ -120,8 +121,9 @@ describe('a snapshots read lists what is deleted', { timeout: 120000 }, () => {
   it('any selector but a type, a node and `deleted: true` is refused by message, and a query refuses to list the deleted', async () => {
     const { admin, member, team } = await hostWithMember();
     for (const selector of [{ typeName: 'Deal', nodeId: team }, { typeName: 'Deal', nodeId: team, deleted: false }, { typeName: 'Deal', nodeId: team, deleted: true, filter: {} }]) {
-      expect(() => admin.resources.querySnapshots(selector as never)).toThrow(/A snapshots read takes \{ typeName, nodeId, deleted: true \}/);
-      expect(() => admin.resources.subscribeSnapshots(selector as never)).toThrow(/A snapshots read takes \{ typeName, nodeId, deleted: true \}/);
+      // Refused through what each returns, never by a throw at the call (ADR-026).
+      expect(await rejection(admin.resources.querySnapshots(selector as never))).toMatch(/A snapshots read takes \{ typeName, nodeId, deleted: true \}/);
+      expect(await rejection(admin.resources.subscribeSnapshots(selector as never).ready)).toMatch(/A snapshots read takes \{ typeName, nodeId, deleted: true \}/);
     }
     // Past the client, the host refuses each for itself.
     const door = () => (admin.ctn() as any).resources;
@@ -134,8 +136,8 @@ describe('a snapshots read lists what is deleted', { timeout: 120000 }, () => {
     expect(await rejection(admin.lmz.callAsync('STAR', universe, door().query(ONTOLOGY_VERSION, asQuery)))).toMatch(/querySnapshots or subscribeSnapshots/);
     expect(await rejection(admin.lmz.callAsync('STAR', universe, door().subscribeQuery(ONTOLOGY_VERSION, asQuery)))).toMatch(/querySnapshots or subscribeSnapshots/);
     // The client's own `query` and `subscribeQuery` refuse it before anything is sent.
-    expect(() => admin.resources.query(asQuery)).toThrow(/querySnapshots or subscribeSnapshots/);
-    expect(() => admin.resources.subscribeQuery(asQuery)).toThrow(/querySnapshots or subscribeSnapshots/);
+    expect(await rejection(admin.resources.query(asQuery))).toMatch(/querySnapshots or subscribeSnapshots/);
+    expect(await rejection(admin.resources.subscribeQuery(asQuery).ready)).toMatch(/querySnapshots or subscribeSnapshots/);
     // A catch-up names its queries itself. One naming `deleted` as anything but a snapshots read
     // does would hash as the plain query and be stored under its hash, so each is refused there.
     const moment = (await admin.resources.read('_OrgNode', team))!.meta.validFrom;

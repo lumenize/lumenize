@@ -13,6 +13,7 @@
 import { stringify } from '@lumenize/structured-clone';
 import type { MergePatch } from '@lumenize/structured-clone';
 import type { Filter } from './query/where';
+import { QueryError } from './query/errors';
 // Type-only, so this isomorphic module pulls nothing of the server's storage engine into a page.
 import type { Snapshot, SnapshotMeta } from './snapshots';
 
@@ -58,7 +59,7 @@ export function listingOf(selector: SnapshotsSelector): QueryDescriptor {
   const given = selector as unknown as Record<string, unknown> | null;
   const keys = typeof given === 'object' && given !== null ? Object.keys(given).sort().join() : '';
   if (keys !== 'deleted,nodeId,typeName' || typeof given!.typeName !== 'string' || typeof given!.nodeId !== 'string' || given!.deleted !== true) {
-    throw new Error('A snapshots read takes { typeName, nodeId, deleted: true }: the deleted resources of a type under a node. '
+    throw new QueryError('A snapshots read takes { typeName, nodeId, deleted: true }: the deleted resources of a type under a node. '
       + 'For the resources that are not deleted, use query or subscribeQuery');
   }
   return { typeName: selector.typeName, nodeId: selector.nodeId, filter: {}, deleted: true };
@@ -71,7 +72,7 @@ export function listingOf(selector: SnapshotsSelector): QueryDescriptor {
  */
 export function refuseListing(query: QueryDescriptor): void {
   if ((query as { deleted?: unknown } | null)?.deleted !== undefined) {
-    throw new Error('A query holds resources at their current snapshot. Read the deleted ones with querySnapshots or subscribeSnapshots');
+    throw new QueryError('A query holds resources at their current snapshot. Read the deleted ones with querySnapshots or subscribeSnapshots', 'deleted');
   }
 }
 
@@ -156,7 +157,6 @@ export interface CatchUpPage {
  */
 export interface QueryReadResult {
   snapshots: Array<{ resourceId: string; value: any; meta: SnapshotMeta }>;
-  deniedNodes?: string[];
 }
 
 /**

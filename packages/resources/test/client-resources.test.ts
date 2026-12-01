@@ -125,3 +125,127 @@ describe('ClientResources restores its subscriptions', { timeout: 60000 }, () =>
     }
   });
 });
+
+/**
+ * No method of `client.resources` or `client.orgTree` throws at the call, and a handle a subscribe
+ * refuses holds nothing (ADR-026). In this lane because a Client with no ontology version, and a
+ * count of the calls a Client sent, are states of the Client alone.
+ */
+describe('a method refuses through what it returns, never by throwing', { timeout: 60000 }, () => {
+  /** A connected `NebulaClient` with no ontology version, as a page of an app with no resources. */
+  async function versionlessClient(login: Login): Promise<NebulaClient> {
+    const browser = new Browser();
+    browser.setCookie(login.cookie.name, login.cookie.value, { domain: new URL(PLATFORM).hostname, path: '/' });
+    const page = browser.context(login.baseUrl);
+    const client = new NebulaClient({
+      instanceName: `${login.sub}.tab1`, baseUrl: login.baseUrl, platformOrigin: PLATFORM,
+      fetch: page.fetch, WebSocket: page.WebSocket,
+    });
+    await vi.waitFor(() => expect(client.connectionState).toBe('connected'), { timeout: 10000 });
+    return client;
+  }
+
+  /** Each member, what it returns, and arguments it refuses. A member added later fails the pinned
+   *  set until it is named here with its refusal. */
+  const RESOURCES: Record<string, ['promise' | 'handle' | 'void', unknown[]]> = {
+    write: ['void', ['Deal', 'nothing-subscribed']],
+    subscribe: ['handle', ['Deal', crypto.randomUUID()]],
+    createAndSubscribe: ['handle', ['Deal', crypto.randomUUID(), ROOT_NODE_ID, { title: 'x' }]],
+    read: ['promise', ['Deal', crypto.randomUUID()]],
+    query: ['promise', [{ typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: {}, deleted: true }]],
+    transaction: ['promise', [{ [crypto.randomUUID()]: { op: 'put', typeName: 'Deal', value: { title: 'x' } } }]],
+    onTransactionResourceResolution: ['void', ['Deal', () => undefined]],
+    transactionDebounce: ['void', ['Deal', { quietMs: 0 }]],
+    unsubscribe: ['void', ['Deal', 'nothing-subscribed']],
+    querySnapshots: ['promise', [{ typeName: 'Deal', nodeId: ROOT_NODE_ID }]],
+    subscribeSnapshots: ['handle', [{ typeName: 'Deal', nodeId: ROOT_NODE_ID }]],
+    subscribeQuery: ['handle', [{ typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: {} }]],
+    invite: ['promise', [[{ email: 'someone@example.com', grants: [] }]]],
+    resetDevData: ['promise', []],
+  };
+  const ORG_TREE: Record<string, ['promise' | 'maybe-promise', unknown[]]> = {
+    createNode: ['promise', ['', ROOT_NODE_ID, '', '']],
+    addEdge: ['promise', [crypto.randomUUID(), crypto.randomUUID()]],
+    removeEdge: ['promise', [crypto.randomUUID(), crypto.randomUUID()]],
+    reparentNode: ['promise', [crypto.randomUUID(), ROOT_NODE_ID, crypto.randomUUID()]],
+    deleteNode: ['promise', [crypto.randomUUID()]],
+    undeleteNode: ['promise', [crypto.randomUUID()]],
+    renameNode: ['promise', [crypto.randomUUID(), 'x']],
+    relabelNode: ['promise', [crypto.randomUUID(), 'x']],
+    setPermission: ['promise', [crypto.randomUUID(), 'nobody', 'read']],
+    revokePermission: ['promise', [crypto.randomUUID(), 'nobody']],
+    getState: ['promise', []],
+    // A Client with no version holds no tree, so there is nothing to wait for.
+    open: ['maybe-promise', []],
+  };
+
+  // Mutations: restore the throw in any one method, such as `query`'s `refuseListing` outside the
+  // Promise, and it throws here; add a member to `client.orgTree` and the pinned set reds.
+  it('each member of client.resources and client.orgTree returns a Promise, a handle or nothing, and throws nothing', async () => {
+    using client = await versionlessClient(await loginAt(uniqueScope('t')));
+    const resources = client.resources as unknown as Record<string, (...a: unknown[]) => unknown>;
+    const tree = client.orgTree as unknown as Record<string, (...a: unknown[]) => unknown>;
+    expect(Object.keys(resources).sort()).toEqual(Object.keys(RESOURCES).sort());
+    expect(Object.keys(tree).sort()).toEqual(Object.keys(ORG_TREE).sort());
+
+    const settled: Array<Promise<unknown>> = [];
+    for (const [name, [kind, args]] of Object.entries(RESOURCES)) {
+      let returned: unknown;
+      expect(() => { returned = resources[name]!(...args); }, name).not.toThrow();
+      if (kind === 'void') expect(returned, name).toBeUndefined();
+      if (kind === 'promise') {
+        expect(returned, name).toBeInstanceOf(Promise);
+        settled.push((returned as Promise<unknown>).then(() => `${name} resolved`, () => undefined));
+      }
+      if (kind === 'handle') {
+        const handle = returned as { ready?: Promise<unknown>; snapshot?: Promise<unknown> } & Disposable;
+        const waited = handle.ready ?? handle.snapshot;
+        expect(waited, name).toBeInstanceOf(Promise);
+        settled.push(waited!.then(() => `${name} resolved`, () => undefined));
+        expect(() => handle[Symbol.dispose](), name).not.toThrow();
+      }
+    }
+    for (const [name, [kind, args]] of Object.entries(ORG_TREE)) {
+      let returned: unknown;
+      expect(() => { returned = tree[name]!(...args); }, name).not.toThrow();
+      if (kind === 'promise') {
+        expect(returned, name).toBeInstanceOf(Promise);
+        settled.push((returned as Promise<unknown>).then(() => undefined, () => undefined));
+      } else {
+        expect(returned === undefined || returned instanceof Promise, name).toBe(true);
+      }
+    }
+    let roster!: { ready: Promise<void> } & Disposable;
+    expect(() => { roster = client.subscribeQuerySubscribers({ typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: {} }); }).not.toThrow();
+    settled.push(roster.ready.then(() => 'roster resolved', () => undefined));
+    roster[Symbol.dispose]();
+    // Every refusal of a page with no version, or of an argument, rejected; none resolved.
+    expect((await Promise.all(settled)).filter(Boolean)).toEqual([]);
+  });
+
+  // Mutation: take the hold in `createAndSubscribe` before its check → the later subscribe's one
+  // dispose leaves the resource held, and no unsubscribe is sent.
+  it('a refused subscribe holds nothing and sends nothing, so a sound one and one dispose release it fully', async () => {
+    using client = await pageClient(await loginAt(uniqueScope('t')));
+    const { boardId } = await boardWithNote(client);
+    const sent: string[] = [];
+    const lmz = client.lmz as { call: (...a: unknown[]) => void; callAsync: (...a: unknown[]) => Promise<unknown> };
+    const call = lmz.call.bind(lmz);
+    const callAsync = lmz.callAsync.bind(lmz);
+    lmz.call = (...a: unknown[]) => { sent.push(String(a[0])); return call(...a); };
+    lmz.callAsync = (...a: unknown[]) => { sent.push(String(a[0])); return callAsync(...a); };
+
+    const refused = client.resources.createAndSubscribe('Board', boardId, '', { title: 'b' });
+    const reason = await refused.snapshot.then(() => undefined, (e: Error) => e);
+    expect(reason?.name).toBe('InvalidArgumentError');
+    expect(sent).toEqual([]);
+    refused[Symbol.dispose]();
+    expect(client.isSubscribed('Board', boardId)).toBe(false);
+
+    const sound = client.resources.subscribe('Board', boardId);
+    expect(await sound.snapshot).not.toBeNull();
+    sound[Symbol.dispose]();
+    expect(client.isSubscribed('Board', boardId)).toBe(false);
+    expect(sent.length).toBe(2); // the subscribe and its unsubscribe
+  });
+});

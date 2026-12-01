@@ -97,25 +97,37 @@ describe('a query read once', { timeout: 60000 }, () => {
     expect(result.snapshots.map((s) => s.value.title)).toEqual(['A0', 'B0']);
     expect(result.snapshots.map((s) => s.meta.nodeId)).toEqual([a, b]);
     expect(result.snapshots.every((s) => s.meta.typeName === 'Deal' && s.meta.deleted === false)).toBe(true);
-    expect(result.deniedNodes).toBeUndefined();
     admin[Symbol.dispose]();
   });
 
   // MUTATION: skip the check at the node, and the query at the root answers both Deals. Drop the
   // subtree clause, and the query at `a` answers `b`'s Deal too.
-  it('answers what sits under a node the member reads, and names a node they cannot read', async () => {
+  // MUTATION: answer a denied page as an empty list again, and the root and `b` resolve.
+  it('answers what sits under a node the member reads, and rejects naming a node they cannot read', async () => {
     const { admin, a, b, atA, first } = await twoNodes();
     await admin.orgTree.setPermission(a, first.sub, 'read');
     using member = await pageClient(first);
 
     const atNode = await member.resources.query({ ...OPEN, nodeId: a });
-    expect([atNode.snapshots.map((s) => s.resourceId), atNode.deniedNodes]).toEqual([[atA[0]], undefined]);
-    // A grant at `a` reaches nothing above it, so the root answers no Deal, not even `a`'s.
-    const atRoot = await member.resources.query(OPEN);
-    expect([atRoot.snapshots, atRoot.deniedNodes]).toEqual([[], [ROOT_NODE_ID]]);
-    const atB = await member.resources.query({ ...OPEN, nodeId: b });
-    expect([atB.snapshots, atB.deniedNodes]).toEqual([[], [b]]);
+    expect(atNode.snapshots.map((s) => s.resourceId)).toEqual([atA[0]]);
+    // A one-time read has no list to give someone who cannot read the node (ADR-026), so it
+    // rejects naming the node (ADR-008). A grant at `a` reaches nothing above it.
+    const denied = (p: Promise<unknown>) => p.then(() => 'resolved', (e: Error & { nodeId?: string; tier?: string }) => [e.name, e.nodeId, e.tier]);
+    expect(await denied(member.resources.query(OPEN))).toEqual(['PermissionDeniedError', ROOT_NODE_ID, 'read']);
+    expect(await denied(member.resources.query({ ...OPEN, nodeId: b }))).toEqual(['PermissionDeniedError', b, 'read']);
     admin[Symbol.dispose]();
+  });
+
+  // In this lane because a selector the Client refuses reaches the host only by a call made past
+  // the Client's own check. MUTATION: a plain `Error` in `listingOf` → the host's refusal is unnamed.
+  it('a selector the Client refuses, sent to the host past that check, is refused there as a QueryError too', async () => {
+    const universe = uniqueScope('q');
+    using client = await pageClient(await loginAt(universe));
+    const bad = { typeName: 'Deal', nodeId: ROOT_NODE_ID } as unknown as { typeName: string; nodeId: string; deleted: true };
+    const onClient = await client.resources.querySnapshots(bad).then(() => 'resolved', (e: Error) => e.name);
+    const onHost = await client.lmz.callAsync('STAR', universe,
+      client.ctn<ResourcesHostDO>().resources.querySnapshots(ONTOLOGY_VERSION, bad)).then(() => 'resolved', (e: Error) => e.name);
+    expect([onClient, onHost]).toEqual(['QueryError', 'QueryError']);
   });
 
   // MUTATION: answer a node the tree does not hold, and the read resolves empty.
@@ -139,9 +151,9 @@ describe('a query read once', { timeout: 60000 }, () => {
     const descriptor = JSON.stringify({ ...OPEN, nodeId: a });
 
     const r1 = await one.resources.query(JSON.parse(descriptor));
-    const r2 = await two.resources.query(JSON.parse(descriptor));
-    expect([r1.snapshots.map((s) => s.resourceId), r1.deniedNodes]).toEqual([[atA[0]], undefined]);
-    expect([r2.snapshots, r2.deniedNodes]).toEqual([[], [a]]);
+    const r2 = await two.resources.query(JSON.parse(descriptor)).then(() => 'resolved', (e: Error & { nodeId?: string }) => [e.name, e.nodeId]);
+    expect(r1.snapshots.map((s) => s.resourceId)).toEqual([atA[0]]);
+    expect(r2).toEqual(['PermissionDeniedError', a]);
 
     // The admin itself reads the whole tree: dominion over the host, with no grant.
     expect((await admin.resources.query(OPEN)).snapshots).toHaveLength(2);
@@ -149,8 +161,8 @@ describe('a query read once', { timeout: 60000 }, () => {
     expect(child.claims?.act?.sub).toBe(admin.claims?.sub);
     await vi.waitFor(() => expect(child.connectionState).toBe('connected'), { timeout: 10000 });
     const asFirstAtA = await child.resources.query({ ...OPEN, nodeId: a });
-    const asFirstAtB = await child.resources.query({ ...OPEN, nodeId: b });
-    expect([asFirstAtA.snapshots.map((s) => s.resourceId), asFirstAtB.snapshots, asFirstAtB.deniedNodes]).toEqual([[atA[0]], [], [b]]);
+    const asFirstAtB = await child.resources.query({ ...OPEN, nodeId: b }).then(() => 'resolved', (e: Error & { nodeId?: string }) => [e.name, e.nodeId]);
+    expect([asFirstAtA.snapshots.map((s) => s.resourceId), asFirstAtB]).toEqual([[atA[0]], ['PermissionDeniedError', b]]);
     admin[Symbol.dispose]();
   });
 
