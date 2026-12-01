@@ -154,6 +154,10 @@ Each row is Larry's, settled on 2026-11-30 or 2026-12-01.
 | D23 | The object an app's install hook receives follows ADR-026, since it is typed from the Client (Larry, 2026-12-01; was Q15). | Leave it as `nebula-app-creates-its-nodes.md` specifies: it would need a type of its own, and the docs would teach two behaviours for one set of method names. |
 | D24 | The host names its own refusals in this task (Larry, 2026-12-01; was Q16): a check that refuses what a caller sent throws `InvalidArgumentError` or an existing typed Error, and only a throw that signals a bug stays plain. | Leave them plain until `mesh-1-alpha.md` Item 12: a documented exception to ADR-026's rule, and a page branching on message text meanwhile. Item 12 is about whether a node returns or throws a "no", not what a throw is called. |
 | D25 | A refused picture upload rejects by what the server said (Larry, 2026-12-01; was Q17): `InvalidArgumentError` with the server's code for a refusal of what was sent, `LoginRequiredError` for a 401 after the retry, and `retryable: true` for a 5xx or a network failure. | A name of its own, such as `UploadRefusedError`: one more public name, for a method only Studio calls. |
+| D26 | A `use-this` retry resends the whole batch, and each op's `committed` resolution carries the value that landed (Larry, 2026-12-01; was Q18). It restores the archived engine design, from which the code had drifted to retrying one op. Larry's own proposal, that a mergeable conflict commit on the first try, needs the host to merge, and so a merge declared on the type: it is in `backlog.md`. | Keep retrying the one op and document it: the merged op commits alone while the transaction rejects, so "a transaction is all or nothing" stops being true once a handler merges. |
+| D27 | A node the app's code names is never offered for deletion in its UI, and if an admin deletes one through the Client anyway, the next install logs it at `error` under `refused` (Larry, 2026-12-01; was Q19). No design both pre-sets a node's id and lets an admin delete it, and an app missing such a node is likely broken, so it fails loudly. | Treat it as the old D34 treated `'differs'`, at `warn` and listed apart: quiet about an app that is probably unusable. |
+| D28 | D22's `error` covers a page's first read only; the store's own re-subscribe after a list lets go logs its refusal at `debug` (Larry, 2026-12-01; was Q20). That refusal is how a deleted row leaves the store, for a pane open on a deleted Deal or every row a `.dev` wipe drops. | `error` for every refusal: expected deletions print console errors, and a wipe prints one per row on screen, which teaches everyone to ignore them. |
+| D29 | An authed HTTP call that gets no response rejects with `NetworkError`, `retryable: true`, made in `MeshClient.authedFetch` so every such call gets it; a response the method does not map rejects with an `Error` carrying `status`, and `retryable: true` for a 429 or a 5xx (Larry, 2026-12-01; was Q21). Larry noted more of the Client moves to HTTP with MCP support. | A name of our own, such as `HttpError`: one more public name, where `status` and `retryable` say what a page branches on. |
 
 ## Phases
 
@@ -372,7 +376,42 @@ And `grep -rn "new Error(" packages/resources/src` prints only the sites the sec
 - **`resources.invite`'s ack** (D20).
 - **A new name for `TransactionOutcome`** (D5).
 - **What the install hook does.** `nebula-app-creates-its-nodes.md` builds it. This task changes only the lines there that D21 and D23 falsify.
-| D26 | A `use-this` retry resends the whole batch, and each op's `committed` resolution carries the value that landed (Larry, 2026-12-01; was Q18). It restores the archived engine design, from which the code had drifted to retrying one op. Larry's own proposal, that a mergeable conflict commit on the first try, needs the host to merge, and so a merge declared on the type: it is in `backlog.md`. | Keep retrying the one op and document it: the merged op commits alone while the transaction rejects, so "a transaction is all or nothing" stops being true once a handler merges. |
-| D27 | A node the app's code names is never offered for deletion in its UI, and if an admin deletes one through the Client anyway, the next install logs it at `error` under `refused` (Larry, 2026-12-01; was Q19). No design both pre-sets a node's id and lets an admin delete it, and an app missing such a node is likely broken, so it fails loudly. | Treat it as the old D34 treated `'differs'`, at `warn` and listed apart: quiet about an app that is probably unusable. |
-| D28 | D22's `error` covers a page's first read only; the store's own re-subscribe after a list lets go logs its refusal at `debug` (Larry, 2026-12-01; was Q20). That refusal is how a deleted row leaves the store, for a pane open on a deleted Deal or every row a `.dev` wipe drops. | `error` for every refusal: expected deletions print console errors, and a wipe prints one per row on screen, which teaches everyone to ignore them. |
-| D29 | An authed HTTP call that gets no response rejects with `NetworkError`, `retryable: true`, made in `MeshClient.authedFetch` so every such call gets it; a response the method does not map rejects with an `Error` carrying `status`, and `retryable: true` for a 429 or a 5xx (Larry, 2026-12-01; was Q21). Larry noted more of the Client moves to HTTP with MCP support. | A name of our own, such as `HttpError`: one more public name, where `status` and `retryable` say what a page branches on. |
+
+## Build notes
+
+Written as each phase lands; the panel reads the mutations recorded here and runs none.
+
+### Phase 1: Mesh's Client rejects with a named Error
+
+**For Larry:**
+
+- **The Client's own Errors are plain `Error`s carrying a `name`, not `DOMException`s** (the phase left it to the implementer). They live in `packages/mesh/src/client-errors.ts`. `createTimeoutError` is exported from `@lumenize/mesh/client` for Phase 2's queue. An abort by the caller's own `AbortSignal` still rejects with that signal's reason, as `fetch` does.
+- **A profile subscribe that hears no first push now rejects its `snapshot` with a `TimeoutError` carrying `retryable: true`**, where `awaitFirstPush` made a plain `Error`. Phase 1 did not list it; DI14 covers it.
+- **`assertCrossable` throws `InvalidArgumentError`, so `lmz.call` throws that name too.** It still throws at the call, as the Non-goals keep it.
+- **A refresh answering 200 with no token, or a malformed one, still throws a plain `Error`**: a refresh endpoint that does that is broken. A configured `refresh` function's own Errors pass through `authedFetch` unchanged. A failed refresh `fetch` and a status other than 401 or 403 become `NetworkError`, the latter carrying `status`.
+
+**Retro notes:**
+
+- **workerd's `AbortSignal.timeout()` reason already carries `retryable: true`** (an own property of the `DOMException`, measured 2026-12-01). The first mutation of `callAsync`'s timeout, rejecting with `signal.reason`, survived for that reason. The lane test now tells the Client's Error from the platform's by its message, and a second mutation covers the `retryable` stamp.
+
+**Close-out notes:** none.
+
+**Mutations run** (each reds only the named test):
+
+- `extractRemoteChain` outside the `try` → *rejects, never throws, for a value that is no continuation*.
+- `assertCrossable` outside the `try` → *… whose argument cannot cross the mesh*.
+- Reject with the timeout signal's own reason → *rejects with a TimeoutError …* (on its message).
+- `createTimeoutError` without `retryable` → the same test.
+- `#stop` handed a plain `Error` → *rejects in-flight callAsync Promises on explicit disconnect*.
+- `createQuotaExceededError` without `retryable` → both queue-overflow tests.
+- `patchMyProfile`'s refusal a plain `Error` → its test.
+- `authedFetch` rethrowing the fetch's own error → *an authed fetch that gets no response …*.
+- A refresh's 5xx a plain `Error` → the 503 row; the 401-or-403 check narrowed to 401 → the 403 row and *first-connect refresh 403 surfaces as terminal*.
+- `parentTabIdFrom` a plain `Error` → *impersonate from a Client named with no tab id …*.
+- `awaitFirstPush`'s timer a plain `Error` → *a profile subscribe with no first push …*.
+- Each `personaAddress` refusal a plain `Error` → its rows of `persona-address.test.ts`.
+- `ClientCallAsyncOptions` as `ClientCallOptions` again → `TS2578: Unused '@ts-expect-error'` in `mesh-client.test.ts`.
+
+**Suites:** `packages/mesh` 85 files, 1133 passed, 4 skipped; `packages/resources` 17 files, 367 passed; `impersonate-lifetime.test.ts` 15 passed. `npm run type-check` for both packages clean.
+
+**Sweep:** none for this phase. A grep of `apps/nebula/harness` for the shapes it changed (`disconnected before`, `DOMException`, `QuotaExceededError`, `TimeoutError`) finds nothing, and Phase 2, which edits the scenarios, runs `drive.ts all --fast` over both.

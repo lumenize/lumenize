@@ -13,7 +13,7 @@
 // Imports use the Node-safe /client subpath so this file can be imported from Node test harnesses
 // (e.g. apps/nebula/test/browser/) — the main `@lumenize/mesh` entry pulls in `cloudflare:workers`
 // and fails outside Workers. The same applies to types.
-import { MeshClient, mesh, personaAddress, personaSlugOfAddress } from '@lumenize/mesh/client';
+import { MeshClient, mesh, personaAddress, personaSlugOfAddress, InvalidArgumentError } from '@lumenize/mesh/client';
 import type { AuthClaims, ConnectionState, MeshClientConfig } from '@lumenize/mesh/client';
 import { ClientResources } from './client-resources';
 import type {
@@ -278,11 +278,11 @@ export class NebulaClient extends MeshClient<AuthClaims> {
   async personaAddress(slug: string): Promise<string> {
     const scope = this.activeScope;
     if (this.#personaMailDomain === undefined || scope === undefined) {
-      throw new Error('personaAddress: only a dev Star\'s own page has personas, and this page is not one');
+      throw new InvalidArgumentError('personaAddress: only a dev Star\'s own page has personas, and this page is not one');
     }
     const address = await personaAddress({ persona: slug, scope }, this.#personaMailDomain);
     if (personaSlugOfAddress(address, this.#personaMailDomain) !== slug) {
-      throw new Error(
+      throw new InvalidArgumentError(
         `personaAddress: "${slug}" on "${scope}" is no persona. A persona's slug is 3 to 30 characters of lowercase ` +
         'letters, digits and single hyphens, and personas live only in a dev Star',
       );

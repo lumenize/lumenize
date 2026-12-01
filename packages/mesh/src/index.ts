@@ -72,11 +72,14 @@ export type {
 
 // MeshClient - Browser/Node.js client for mesh communication
 export { MeshClient, LoginRequiredError, HostDeletedError, TOKEN_REFRESH_AHEAD_SECONDS } from './mesh-client';
+export { InvalidArgumentError, createTimeoutError } from './client-errors';
+export type { ClientError } from './client-errors';
 export type {
   MeshClientConfig,
   ConnectionState,
   LmzApiClient,
   ClientCallOptions,
+  ClientCallAsyncOptions,
   ClientBroadcastOptions,
   ProfileChannelSnapshot,
   ProfileSubscription,

@@ -17,6 +17,7 @@
  */
 import { debug } from '@lumenize/debug';
 import { isImpersonationRefused } from './auth/types';
+import { InvalidArgumentError } from './client-errors';
 
 /** What a caller may tune about the minted token. */
 export interface ImpersonateOptions {
@@ -113,7 +114,7 @@ export function childInstanceName(subjectSub: string, parentTabId: string, activ
 export function parentTabIdFrom(parentInstanceName: string): string {
   const firstDot = parentInstanceName.indexOf('.');
   if (firstDot === -1) {
-    throw new Error(
+    throw new InvalidArgumentError(
       `Cannot derive a child name: parent instanceName "${parentInstanceName}" is not "\${sub}.\${tabId}"`,
     );
   }
@@ -131,7 +132,7 @@ export function parentTabIdFrom(parentInstanceName: string): string {
  * parent's reconnect, which is why a paused parent's child survives (`disconnect()` is a pause).
  *
  * ⚠️ **Only the facade's typed refusal is terminal.** Every other rejection — a `TimeoutError` after
- * 30 s, *MeshClient disconnected before the callAsync result arrived*, a `QuotaExceededError` —
+ * 30 s, the `AbortError` of a parent that disconnected while the mint waited, a `QuotaExceededError` —
  * is transport, and rethrown as-is so the child's reconnect loop retries it.
  */
 export async function mintImpersonation(

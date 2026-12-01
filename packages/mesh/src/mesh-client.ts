@@ -74,6 +74,15 @@ type ClientCallContext = LmzApiClient['callContext'];
  */
 export type ClientCallOptions = Omit<CallOptions, 'newChain'>;
 
+/**
+ * The options `callAsync` takes: a call's, without `onErrorOnly`, which would send no answer on
+ * success and leave the Promise to its timeout, and with the bound on the wait.
+ */
+export type ClientCallAsyncOptions = Omit<ClientCallOptions, 'onErrorOnly'> & {
+  timeoutMs?: number;
+  signal?: AbortSignal;
+};
+
 /** The options a client's broadcast takes: a node's, without `newChain`, as for its calls. */
 export type ClientBroadcastOptions = Omit<BroadcastOptions, 'newChain'>;
 import {
@@ -90,6 +99,10 @@ import {
 } from './gateway-messages.js';
 import type { CallContext, CallOptions, NodeIdentity } from './types.js';
 import { getOrCreateTabId, type TabIdDeps } from './tab-id.js';
+import {
+  InvalidArgumentError, asInvalidArgument, createAbortError, createNetworkError, createQuotaExceededError,
+  createTimeoutError,
+} from './client-errors.js';
 
 // ============================================
 // Constants
@@ -436,9 +449,12 @@ export interface LmzApiClient {
    * whose memory survives a freeze and a WS reconnect (ADR-003). That is why it does NOT strand on a
    * dead socket the way the removed `callRaw` did.
    *
-   * Rejects when the outcome is an Error, whether the node threw it or returned it, as a result
-   * handler sees both alike; on `signal` abort; on the built-in default `timeoutMs` (`0`/`Infinity`
-   * disables); or with a `QuotaExceededError` when the client already holds 1000 unsent calls.
+   * Rejects, and never throws at the call (ADR-026): with the node's Error, whether the node threw
+   * it or returned it, as a result handler sees both alike; with `signal`'s reason when it fires;
+   * with a `TimeoutError` carrying `retryable: true` when the built-in default `timeoutMs` runs out
+   * (`0`/`Infinity` disables); with a `QuotaExceededError`, also `retryable`, when the client already
+   * holds 1000 unsent calls; with an `AbortError` when the Client stops while the call waits; and with
+   * an `InvalidArgumentError` for a continuation it cannot send.
    *
    * ⚠️ Prefer a higher-level SDK method (`client.resources.*`) when one exists, and a `subscribe` for
    * live UI data. `callAsync` is the SDK-layer awaitable escape hatch — the ONLY awaitable on
@@ -453,7 +469,7 @@ export interface LmzApiClient {
     calleeBindingName: string,
     calleeInstanceNameOrId: string | undefined,
     remoteContinuation: Continuation<T>,
-    options?: ClientCallOptions & { timeoutMs?: number; signal?: AbortSignal }
+    options?: ClientCallAsyncOptions
   ): Promise<Awaited<T>>;
 }
 
@@ -488,11 +504,12 @@ function combineAbortSignals(...signals: (AbortSignal | undefined)[]): AbortSign
 /**
  * Throw if a call's chains hold a function anywhere. The wire would carry one as an inert
  * placeholder, so the far side, or this Client's own handler when it comes back, would receive
- * something it cannot call. Runs before anything is sent or kept, so the caller gets a throw.
+ * something it cannot call. Runs before anything is sent or kept: a `call` throws it, and a
+ * `callAsync` rejects with it.
  */
 function assertCrossable(...chains: OperationChain[]): void {
   if (chains.some((chain) => holdsFunction(chain))) {
-    throw new TypeError(
+    throw new InvalidArgumentError(
       'A function cannot cross the mesh: bind data into a continuation, never a function. ' +
       'Pass what the handler needs as arguments, or keep it on the client and look it up there.',
     );
@@ -916,7 +933,7 @@ export abstract class MeshClient<TClaims extends AuthClaims = AuthClaims> {
       this.#ws = null;
     }
 
-    this.#stop(new Error('MeshClient disconnected before the callAsync result arrived'));
+    this.#stop(createAbortError('MeshClient disconnected before the callAsync result arrived'));
   }
 
   /**
@@ -1269,7 +1286,7 @@ export abstract class MeshClient<TClaims extends AuthClaims = AuthClaims> {
    */
   async patchMyProfile(patch: { name?: string | null; nickname?: string | null; picture?: string | null }): Promise<void> {
     const profileId = this.claims?.profileId;
-    if (!profileId) throw new Error('patchMyProfile: this session has no profileId yet');
+    if (!profileId) throw new InvalidArgumentError('patchMyProfile: this session has no profileId yet');
     await this.lmz.callAsync('PROFILE', profileId, this.ctn<ProfileTarget>().patchProfile(patch));
     if (this.#profilesNeverWritten.has(profileId)) this.#sendProfileSubscribe(profileId);
   }
@@ -1764,10 +1781,15 @@ export abstract class MeshClient<TClaims extends AuthClaims = AuthClaims> {
     } else {
       // Endpoint URL - use custom fetch if provided (for cookie-aware requests)
       const fetchFn = this.#config.fetch ?? fetch;
-      const response = await fetchFn(refresh, {
-        method: 'POST',
-        credentials: 'include', // Include cookies
-      });
+      let response: Response;
+      try {
+        response = await fetchFn(refresh, {
+          method: 'POST',
+          credentials: 'include', // Include cookies
+        });
+      } catch (err) {
+        throw createNetworkError('Token refresh got no response', err);
+      }
 
       if (!response.ok) {
         // Read the body to completion even though nothing wants it: an unread body keeps the
@@ -1787,7 +1809,7 @@ export abstract class MeshClient<TClaims extends AuthClaims = AuthClaims> {
             'Refresh token expired or invalid'
           );
         }
-        throw new Error(`Token refresh failed: ${response.status}`);
+        throw Object.assign(createNetworkError(`Token refresh failed: ${response.status}`), { status: response.status });
       }
 
       const data = await response.json() as { access_token?: string };
@@ -1883,6 +1905,10 @@ export abstract class MeshClient<TClaims extends AuthClaims = AuthClaims> {
    * refresh cookie (the 2026-06-26 back-to-back-refresh hang). Refreshes if the token is missing /
    * near-expiry, and retries ONCE on a 401 (token rejected mid-flight). `protected`, not public,
    * precisely so the bearer is reachable by subclasses but never by callers of the client.
+   *
+   * Resolves with any response, a refusal included, for the method to map. Rejects with a
+   * `NetworkError` carrying `retryable: true` when `fetch` gets no response or the session's refresh
+   * fails for anything but a 401 or 403, which reject with `LoginRequiredError` (ADR-026).
    */
   protected async authedFetch(url: string, init: RequestInit = {}): Promise<Response> {
     const fetchFn = this.#config.fetch ?? fetch;
@@ -1890,12 +1916,22 @@ export abstract class MeshClient<TClaims extends AuthClaims = AuthClaims> {
       ...init,
       headers: { ...(init.headers ?? {}), Authorization: `Bearer ${token}` },
     });
+    // A `fetch` that gets no response rejects with a `NetworkError` a page can retry; the caller's
+    // own abort keeps its `AbortError`.
+    const send = async (): Promise<Response> => {
+      try {
+        return await fetchFn(url, withAuth(this.#accessToken!));
+      } catch (err) {
+        if ((err as { name?: unknown } | null)?.name === 'AbortError') throw err;
+        throw createNetworkError(`${init.method ?? 'GET'} got no response`, err);
+      }
+    };
     await this.#ensureFreshToken();
-    let res = await fetchFn(url, withAuth(this.#accessToken!));
+    let res = await send();
     if (res.status === 401) {
       this.#accessToken = null; // force a fresh mint, then retry once
       await this.#ensureFreshToken();
-      res = await fetchFn(url, withAuth(this.#accessToken!));
+      res = await send();
     }
     // An open socket opened with an older token than this one would lapse under the next call,
     // since judging the new token's `exp` never rotates it. Move it now, which also puts a changed
@@ -2203,9 +2239,8 @@ export abstract class MeshClient<TClaims extends AuthClaims = AuthClaims> {
     this.#debugFactory('lmz.mesh.LumenizeClient.#sendOrQueue').warn(
       'message queue full — refusing call', { callId, limit: MAX_QUEUE_SIZE },
     );
-    const refusal = new DOMException(
+    const refusal = createQuotaExceededError(
       `MeshClient holds at most ${MAX_QUEUE_SIZE} calls while its socket is down; this one was refused`,
-      'QuotaExceededError',
     );
     setTimeout(() => onRefused(refusal), 0);
   }
@@ -2301,12 +2336,17 @@ export abstract class MeshClient<TClaims extends AuthClaims = AuthClaims> {
     calleeBindingName: string,
     calleeInstanceNameOrId: string | undefined,
     remoteContinuation: Continuation<T>,
-    options?: ClientCallOptions & { timeoutMs?: number; signal?: AbortSignal }
+    options?: ClientCallAsyncOptions
   ): Promise<Awaited<T>> {
-    // 1. Validate + extract the remote chain synchronously (sync-throw on an invalid
-    //    continuation, same as `call()`; a developer error, never a rejection).
-    const remoteChain = extractRemoteChain(remoteContinuation);
-    assertCrossable(remoteChain);
+    // 1. Validate + extract the remote chain. A continuation it cannot send rejects, where `call()`
+    //    throws: an awaitable has one place to look for a failure (ADR-026).
+    let remoteChain: OperationChain;
+    try {
+      remoteChain = extractRemoteChain(remoteContinuation);
+      assertCrossable(remoteChain);
+    } catch (err) {
+      return Promise.reject(asInvalidArgument(err));
+    }
 
     // 2. Compose the caller's signal (external cancel) with the built-in default timeout, so
     //    the common path can't hang and `signal` stays free for unmount/user-cancel. 0/Infinity off.
@@ -2328,14 +2368,17 @@ export abstract class MeshClient<TClaims extends AuthClaims = AuthClaims> {
       if (signal) {
         onAbort = () => {
           // Abort BEFORE the answer: drop the entry (a late answer then finds nothing → dropped)
-          // and reject with the abort reason (a DOMException: AbortError or TimeoutError). The
-          // delete's return-value guards a settle/abort race — never double-settle.
+          // and reject. The delete's return-value guards a settle/abort race — never double-settle.
           if (!this.#pendingAsyncCalls.delete(callId)) return;
           // A call still in the queue has not left: take it out, or reconnect would send an
           // operation its caller already gave up on — such as a write it has since rolled back.
           const queued = this.#messageQueue.findIndex((q) => q.callId === callId);
           if (queued !== -1) this.#messageQueue.splice(queued, 1);
-          reject(signal.reason);
+          // Our own timeout rejects with a `TimeoutError` a page can retry; the caller's signal
+          // rejects with its own reason, as `fetch` does.
+          reject(timeoutSignal?.aborted && signal.reason === timeoutSignal.reason
+            ? createTimeoutError(`No answer within ${timeoutMs} ms`)
+            : signal.reason);
         };
         signal.addEventListener('abort', onAbort, { once: true });
       }

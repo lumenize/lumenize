@@ -304,8 +304,8 @@ describe('lifetime — re-minting through the parent', () => {
   it.each([
     ['the typed refusal', Object.assign(new Error('The calling host\'s scope "u" does not administer this subject'),
       { name: 'ImpersonationRefusedError', terminal: true }), true],
-    ['a disconnect', new Error('MeshClient disconnected before the callAsync result arrived'), false],
-    ['a timeout', Object.assign(new Error('callAsync timed out'), { name: 'TimeoutError' }), false],
+    ['a disconnect', Object.assign(new Error('MeshClient disconnected before the callAsync result arrived'), { name: 'AbortError' }), false],
+    ['a timeout', Object.assign(new Error('No answer within 30000 ms'), { name: 'TimeoutError', retryable: true }), false],
     ['a refusal-shaped error without `terminal`', Object.assign(new Error('x'), { name: 'ImpersonationRefusedError' }), false],
   ])('%s classifies terminal=%s', async (_label, rejection, terminal) => {
     const { mintImpersonation } = await import('../../../../../packages/mesh/src/impersonation');
@@ -332,7 +332,7 @@ describe('lifetime — re-minting through the parent', () => {
     const realCallAsync = admin.lmz.callAsync;
     (admin.lmz as { callAsync: unknown }).callAsync = (binding: string, ...rest: unknown[]) =>
       failMints && binding === 'AUTH_FACADE'
-        ? Promise.reject(new Error('MeshClient disconnected before the callAsync result arrived'))
+        ? Promise.reject(Object.assign(new Error('MeshClient disconnected before the callAsync result arrived'), { name: 'AbortError' }))
         : (realCallAsync as (...a: unknown[]) => unknown)(binding, ...rest);
 
     // A token inside the refresh-ahead window, so any connect drives a re-mint.

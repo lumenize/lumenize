@@ -51,16 +51,23 @@ describe('client.personaAddress', () => {
   ])('refuses a slug with %s, which no persona\'s host could carry', async (_why, slug) => {
     const u = uniqueScope('pa');
     using client = await pageClient(await loginAt(u, { page: `${u}.app.dev` }), MAIL_DOMAIN);
-    await expect(client.personaAddress(slug)).rejects.toThrow(`personaAddress: "${slug}" on "${u}.app.dev" is no persona`);
+    const refusal = await client.personaAddress(slug).catch((e) => e);
+    expect(refusal.message).toContain(`personaAddress: "${slug}" on "${u}.app.dev" is no persona`);
+    expect(refusal.name).toBe('InvalidArgumentError');
   });
 
   // Mutation: let any Star's page spell one → a tenant Star's page answers an address no handler accepts.
+  // A plain `Error` at either refusal reds its `name` (ADR-026: a refusal the page makes is typed).
   it('refuses on a Star that holds no personas, and on a page given no mail domain', async () => {
     const u = uniqueScope('pa');
     using tenant = await pageClient(await loginAt(u, { page: `${u}.app.tenant-a` }), MAIL_DOMAIN);
-    await expect(tenant.personaAddress('gerry')).rejects.toThrow(`personaAddress: "gerry" on "${u}.app.tenant-a" is no persona`);
+    const noPersonas = await tenant.personaAddress('gerry').catch((e) => e);
+    expect(noPersonas.message).toContain(`personaAddress: "gerry" on "${u}.app.tenant-a" is no persona`);
+    expect(noPersonas.name).toBe('InvalidArgumentError');
     const u2 = uniqueScope('pa');
     using bare = await pageClient(await loginAt(u2, { page: `${u2}.app.dev` }));
-    await expect(bare.personaAddress('gerry')).rejects.toThrow('only a dev Star\'s own page has personas, and this page is not one');
+    const noDomain = await bare.personaAddress('gerry').catch((e) => e);
+    expect(noDomain.message).toContain('only a dev Star\'s own page has personas, and this page is not one');
+    expect(noDomain.name).toBe('InvalidArgumentError');
   });
 });

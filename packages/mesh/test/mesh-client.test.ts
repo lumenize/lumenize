@@ -170,6 +170,10 @@ class TestClient extends MeshClient {
   getPendingAsyncCallCount(): number {
     return this.pendingAsyncCallCount();
   }
+  // Expose the protected authed HTTP path, which a subclass's HTTP methods are built on.
+  doAuthedFetch(url: string): Promise<Response> {
+    return this.authedFetch(url);
+  }
 
   // Non-mesh method for testing access control
   privateMethod(): string {
@@ -1400,9 +1404,11 @@ describe('Message queue overflow', () => {
     expect(client.getCallOutcomeCount()).toBe(0);
 
     await vi.waitFor(() => {
-      expect(client.getLastCallOutcome()).toBeInstanceOf(DOMException);
+      expect(client.getLastCallOutcome()).toBeInstanceOf(Error);
       expect(client.getLastCallOutcome().name).toBe('QuotaExceededError');
     });
+    // A retry can help once the socket is back.
+    expect(client.getLastCallOutcome().retryable).toBe(true);
     expect(client.getCallOutcomeCount()).toBe(1);
 
     // Refused, not queued: the flush carries the first 1000 calls and never this one.
@@ -1432,9 +1438,11 @@ describe('Message queue overflow', () => {
     expect(outcome).toBeUndefined();
 
     await vi.waitFor(() => {
-      expect(outcome).toBeInstanceOf(DOMException);
-      expect((outcome as DOMException).name).toBe('QuotaExceededError');
+      expect(outcome).toBeInstanceOf(Error);
+      expect((outcome as Error).name).toBe('QuotaExceededError');
     });
+    // Mutation: drop `retryable` from the queue's refusal → red.
+    expect((outcome as { retryable?: boolean }).retryable).toBe(true);
     expect(client.getPendingAsyncCallCount()).toBe(0);
 
     client.disconnect();
@@ -1452,7 +1460,7 @@ describe('Message queue overflow', () => {
     client.lmz.call('SOME_DO', 'instance1', (client.ctn() as any).someMethod('kept'), client.ctn<TestClient>().handleMessage('outcome'));
 
     const reason = await p.catch((e) => e);
-    expect(reason).toBeInstanceOf(DOMException);
+    expect(reason).toBeInstanceOf(Error);
     expect(reason.name).toBe('TimeoutError');
 
     expect(timedOutId).toBeDefined();
@@ -1866,10 +1874,16 @@ describe('callAsync (client resilient awaitable)', () => {
       timeoutMs: 40,
     });
 
-    await expect(p).rejects.toThrow();
     const reason = await p.catch((e) => e);
-    expect(reason).toBeInstanceOf(DOMException);
+    expect(reason).toBeInstanceOf(Error);
     expect(reason.name).toBe('TimeoutError');
+    // The call may have run, and a page decides whether to try again by this alone (ADR-026).
+    // Mutation: `createTimeoutError` without `retryable` → red.
+    expect(reason.retryable).toBe(true);
+    // The Client's own Error, not the timeout signal's reason. workerd's reason carries
+    // `retryable: true` too (measured 2026-12-01), a browser's does not, so only the message tells
+    // them apart in this lane. Mutation: reject with `signal.reason` → red.
+    expect(reason.message).toBe('No answer within 40 ms');
     expect(client.getPendingAsyncCallCount()).toBe(0);
 
     client.disconnect();
@@ -1964,12 +1978,48 @@ describe('callAsync (client resilient awaitable)', () => {
     client.disconnect();
   });
 
-  it('sync-throws on an invalid remoteContinuation at the call site', () => {
-    const [client] = connectClient();
-    // A developer error (not a real continuation) is a loud synchronous throw, never a rejection —
-    // same as call(). Capable-of-failing: drop the extractRemoteChain validation and this stops throwing.
-    expect(() => client.lmz.callAsync('SOME_DO', 'instance1', {} as any)).toThrow(/Invalid remoteContinuation/);
+  // ADR-026: an awaitable never throws at the call. Mutation: drop the try around
+  // `extractRemoteChain` → the call throws and this test reds on its first line.
+  it('rejects, never throws, for a value that is no continuation', async () => {
+    const [client, ws] = connectClient();
+    let p!: Promise<unknown>;
+    expect(() => { p = client.lmz.callAsync('SOME_DO', 'instance1', {} as any); }).not.toThrow();
+    const reason = await p.catch((e: Error) => e) as Error;
+    expect(reason.name).toBe('InvalidArgumentError');
+    expect(reason.message).toMatch(/Invalid remoteContinuation/);
+    // A bad argument fails the same way every time, so nothing says to retry it.
+    expect('retryable' in reason).toBe(false);
+    expect(ws.getSentMessages()).toHaveLength(0);
+    expect(client.getPendingAsyncCallCount()).toBe(0);
     client.disconnect();
+  });
+
+  // Mutation: move `assertCrossable` out of the try → the call throws and this test reds.
+  it('rejects, never throws, for a continuation whose argument cannot cross the mesh', async () => {
+    const [client, ws] = connectClient();
+    let p!: Promise<unknown>;
+    expect(() => {
+      p = client.lmz.callAsync('SOME_DO', 'instance1', (client.ctn() as any).someMethod(() => 1));
+    }).not.toThrow();
+    const reason = await p.catch((e: Error) => e) as Error;
+    expect(reason.name).toBe('InvalidArgumentError');
+    expect(reason.message).toMatch(/A function cannot cross the mesh/);
+    expect('retryable' in reason).toBe(false);
+    expect(ws.getSentMessages()).toHaveLength(0);
+    expect(client.getPendingAsyncCallCount()).toBe(0);
+    client.disconnect();
+  });
+
+  it('offers no onErrorOnly, which would leave the Promise to its timeout', () => {
+    const [client] = connectClient();
+    // A call that sends no answer on success could only settle by timing out: the type refuses it.
+    // Mutation: type `callAsync`'s options as `ClientCallOptions` again → this directive is unused,
+    // which fails `npm run type-check`.
+    // @ts-expect-error onErrorOnly is not a callAsync option
+    const p = client.lmz.callAsync('SOME_DO', 'instance1', (client.ctn() as any).someMethod(), { onErrorOnly: true, timeoutMs: 0 });
+    p.catch(() => { /* settled by the disconnect below */ });
+    client.disconnect();
+    expect(p).toBeInstanceOf(Promise);
   });
 
   it('rejects in-flight callAsync Promises on explicit disconnect (no hang)', async () => {
@@ -1979,8 +2029,103 @@ describe('callAsync (client resilient awaitable)', () => {
     });
     expect(client.getPendingAsyncCallCount()).toBe(1);
     client.disconnect();
-    await expect(p).rejects.toThrow(/disconnected/);
+    const reason = await p.catch((e) => e);
+    // Mutation: hand `#stop` a plain `Error` again → the name is `Error` → red.
+    expect(reason.name).toBe('AbortError');
+    expect(reason.message).toMatch(/disconnected/);
+    // A disconnect is the page's own doing, so nothing says to retry.
+    expect('retryable' in reason).toBe(false);
     expect(client.getPendingAsyncCallCount()).toBe(0);
+  });
+});
+
+describe('A Client\'s own awaitables reject with a named Error (ADR-026)', () => {
+  beforeEach(() => { createdWebSockets = []; });
+
+  // In this lane: a session with no profileId, a fetch with no response and a refresh that answers
+  // 503 are states the real stack cannot be asked for on demand.
+  function openClient(fetchFn?: typeof fetch): TestClient {
+    const client = new TestClient({
+      instanceName: 'user.tab1',
+      baseUrl: 'wss://example.com',
+      accessToken: 'token',
+      refresh: 'https://platform.example/auth/refresh-token',
+      WebSocket: createMockWebSocketClass(),
+      ...(fetchFn ? { fetch: fetchFn } : {}),
+    });
+    const ws = createdWebSockets[0];
+    ws.simulateOpen();
+    ws.simulateMessage(JSON.stringify({ type: 'connection_status', subscriptionRequired: false, address: 'HOST_DO/host/user.tab1' }));
+    return client;
+  }
+
+  // Mutation: a plain `Error` at its profileId check → the name is `Error` → red.
+  it('patchMyProfile on a session with no profileId rejects with InvalidArgumentError', async () => {
+    const client = openClient();
+    const reason = await client.patchMyProfile({ name: 'Pat' }).catch((e) => e);
+    expect(reason.name).toBe('InvalidArgumentError');
+    expect(reason.message).toMatch(/no profileId/);
+    client.disconnect();
+  });
+
+  // A host that never pushes is a state the real stack cannot be asked for on demand.
+  // Mutation: a plain `Error` in `awaitFirstPush`'s timer → red.
+  it('a profile subscribe with no first push rejects its snapshot with a retryable TimeoutError', async () => {
+    const client = new TestClient({
+      instanceName: 'user.tab1',
+      baseUrl: 'wss://example.com',
+      accessToken: 'token',
+      WebSocket: createMockWebSocketClass(),
+      subscribeTimeoutMs: 30,
+    });
+    using sub = client.subscribeProfile('profile-nobody-pushes');
+    const reason = await sub.snapshot.catch((e: Error) => e) as Error & { retryable?: boolean };
+    expect(reason.name).toBe('TimeoutError');
+    expect(reason.retryable).toBe(true);
+    expect(reason.message).toMatch(/never acknowledged/);
+    client.disconnect();
+  });
+
+  // A name with no tab id cannot carry a child's. Mutation: a plain `Error` in `parentTabIdFrom` → red.
+  it('impersonate from a Client named with no tab id rejects with InvalidArgumentError', async () => {
+    const client = new TestClient({
+      instanceName: 'user-without-a-tab',
+      baseUrl: 'wss://example.com',
+      accessToken: createFakeJwt({ sub: 'user', aud: 'acme' }),
+      WebSocket: createMockWebSocketClass(),
+    });
+    const reason = await client.impersonate('someone-else').catch((e: Error) => e) as Error;
+    expect(reason.name).toBe('InvalidArgumentError');
+    expect(reason.message).toMatch(/Cannot derive a child name/);
+    client.disconnect();
+  });
+
+  // Mutation: let `send`'s catch rethrow the fetch's own error → a TypeError → red.
+  it('an authed fetch that gets no response rejects with a retryable NetworkError', async () => {
+    const client = openClient((async () => { throw new TypeError('fetch failed'); }) as typeof fetch);
+    const reason = await client.doAuthedFetch('https://platform.example/thing').catch((e) => e);
+    expect(reason.name).toBe('NetworkError');
+    expect(reason.retryable).toBe(true);
+    expect(reason.cause).toBeInstanceOf(TypeError);
+    client.disconnect();
+  });
+
+  // The 401 on the request makes the Client mint afresh; the refresh's own answer decides.
+  // Mutation: throw a plain `Error` for a refresh's 5xx again → red.
+  it.each([
+    [503, 'NetworkError', true],
+    [401, 'LoginRequiredError', undefined],
+    [403, 'LoginRequiredError', undefined],
+  ])('a refresh that answers %i rejects the authed fetch with %s', async (status, name, retryable) => {
+    const refreshUrl = 'https://platform.example/auth/refresh-token';
+    const client = openClient((async (url: string | URL | Request) =>
+      String(url) === refreshUrl
+        ? new Response('', { status })
+        : new Response('', { status: 401 })) as typeof fetch);
+    const reason = await client.doAuthedFetch('https://platform.example/thing').catch((e) => e);
+    expect(reason.name).toBe(name);
+    expect(reason.retryable).toBe(retryable);
+    client.disconnect();
   });
 });
 

@@ -6,6 +6,8 @@
  * Client-safe: no Workers runtime import, so `@lumenize/mesh/client` re-exports it.
  */
 
+import { createTimeoutError } from './client-errors';
+
 /**
  * Default ceiling on a subscribe's wait for its first push. It matches the host node's own
  * `CLIENT_CALL_TIMEOUT_MS` deliberately: the leg it covers ends at a push to the Client, so a Client
@@ -27,8 +29,9 @@ export interface PendingPush<T> {
  * ⚠️ **The wait is bounded, and the bound is all that stands between an undelivered push and a
  * permanent hang.** Only the push handler settles it, so anything that stops the handler running
  * (a refusal at the mesh entry rule, a dropped socket, a host that never answers) leaves nothing
- * able to. After `timeoutMs` the timeout goes to `abandon`, which should be the same door a
- * host-reported error takes, so abandoning runs that path's cleanup rather than a second copy of it.
+ * able to. After `timeoutMs` a `TimeoutError` carrying `retryable: true` goes to `abandon`, which
+ * should be the same door a host-reported error takes, so abandoning runs that path's cleanup rather
+ * than a second copy of it.
  */
 export function awaitFirstPush<T>(
   pending: Map<string, PendingPush<T>>,
@@ -53,7 +56,7 @@ export function awaitFirstPush<T>(
   }
   return new Promise<T>((resolve, reject) => {
     const timer = setTimeout(() => {
-      abandon(new Error(
+      abandon(createTimeoutError(
         `Subscribe to '${key}' was never acknowledged within ${timeoutMs}ms — no push arrived. ` +
         `Either the host never delivered, or this client refused the inbound push; a refusal is ` +
         `logged here under 'lmz.mesh.LumenizeClient.#handleIncomingCall'.`

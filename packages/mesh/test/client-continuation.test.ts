@@ -100,10 +100,11 @@ describe('a Client\'s result handler continuation travels with its call', () => 
     expect(() => client.lmz.call('TEST_DO', 'cc_fn', remote,
       client.ctn<ContinuationClient>().captureReply((() => 1) as unknown)))
       .toThrow(/A function cannot cross the mesh/);
-    // A `callAsync` throws too, before it keeps a Promise that nothing would ever settle.
-    expect(() => client.lmz.callAsync('TEST_DO', 'cc_fn',
-      client.ctn<TestDO>().remoteEcho((() => 1) as unknown as string)))
-      .toThrow(/A function cannot cross the mesh/);
+    // A `callAsync` rejects instead (ADR-026), before it keeps a Promise that nothing would settle.
+    const refusal = await client.lmz.callAsync('TEST_DO', 'cc_fn',
+      client.ctn<TestDO>().remoteEcho((() => 1) as unknown as string)).catch((e) => e);
+    expect(refusal.name).toBe('InvalidArgumentError');
+    expect(refusal.message).toMatch(/A function cannot cross the mesh/);
     expect(client.pendingAsync()).toBe(0);
   });
 
