@@ -1,6 +1,6 @@
 # Every Client method resolves only when it did what its name says, and rejects for anything else
 
-**Status:** Pass 1, aligned with [ADR-026](../docs/adr/026-a-client-method-resolves-its-outcome-or-rejects.md) as Larry reviewed it. `/review-task` Stage 1 ran on 2026-12-01, and Larry answered what it raised as D12 to D23. The phases are written, and writing them raised Q16 and Q17, which Larry answered as D24 and D25. `/review-task` Stage 2 ran on 2026-12-01, its findings are applied, and Q18 to Q21 are what it left for Larry. It lands before `nebula-app-creates-its-nodes.md` and before the wipe, and nothing gates it.
+**Status:** Pass 1, aligned with [ADR-026](../docs/adr/026-a-client-method-resolves-its-outcome-or-rejects.md) as Larry reviewed it. `/review-task` Stage 1 ran on 2026-12-01, and Larry answered what it raised as D12 to D23. The phases are written, and writing them raised Q16 and Q17, which Larry answered as D24 and D25. `/review-task` Stage 2 ran on 2026-12-01, its findings are applied, and Larry answered what it left as D26 to D29. No question is open, and it is ready for `/build-task`. ADR-026 stays Proposed, since no ADR is ratified before pre-alpha launches. It lands before `nebula-app-creates-its-nodes.md` and before the wipe, and nothing gates it.
 
 ## Conventions
 
@@ -93,9 +93,10 @@ The sections below say what each method resolves with once the rule holds, what 
 - **DI16: a page's first read that is refused is logged at `error`, and the store's own expected refusal at `debug`** (D22, D28). When a template's read of an entry subscribes and the subscribe is refused, `holdHandle` logs it at `error` in the browser's console, so a refusal that throws in the render today, such as a Client built with no ontology version, stays loud. When a list lets go of a row a component still reads, the store subscribes to it alone and lets a refusal drop the entry: that refusal is the expected way a deleted row leaves, and is logged at `debug`. The store's shape gains nothing.
 - **DI17: the object an app's install hook receives follows the rule** (D23). It is typed from `client.resources` and `client.orgTree`, so its `transaction` rejects where a page's does, its tree call is `ensureNode`, and its Errors are a page's. This task's phases change the lines of `nebula-app-creates-its-nodes.md` that specify otherwise (§ *Relationships*).
 - **DI18: the host names its own refusals** (D24). Each check in `packages/resources/src` that refuses what a caller sent or asked for throws `InvalidArgumentError`, or an existing typed Error where one fits, with its message unchanged: `NodeNotFoundError` for a node the call names that is not in the tree, `QueryError` for a query the host cannot run, `NoOntologyInstalledError` for a host with no ontology. A missing edge is `InvalidArgumentError`, since `NodeNotFoundError` names one node. A throw that signals a bug, or a state no caller can reach through the Gateway, stays a plain `Error`.
-- **DI19: a refused picture upload rejects by what the server said** (D25). `StudioClient.uploadProfilePicture` is an HTTP `PUT`. A 400, 403, 413 or 415 rejects with `InvalidArgumentError`, the server's `error_description` as its message and its `error` as `code`, such as `too_large`. A 401, which arrives only after `authedFetch` minted a fresh token and retried, rejects with Mesh's `LoginRequiredError`. A 5xx or a failed `fetch` rejects with an `Error` carrying `retryable: true`.
+- **DI19: a refused picture upload rejects by what the server said** (D25). `StudioClient.uploadProfilePicture` is an HTTP `PUT`. A 400, 403, 413 or 415 rejects with `InvalidArgumentError`, the server's `error_description` as its message and its `error` as `code`, such as `too_large`. A 401, which arrives only after `authedFetch` minted a fresh token and retried, rejects with Mesh's `LoginRequiredError`. A 429 or a 5xx rejects with an `Error` carrying `status` and `retryable: true`, and any other status with an `Error` carrying `status` alone (D29).
 - **DI20: a merge retry resends the whole batch** (D26). When a handler answers `use-this`, the engine resends every op of the batch: each merged op with its merged value at the server's version, and each sound op with its own value at its own version. A sound op stays painted while a handler decides, since nothing has committed, and is rolled back as `sibling-refused` only if the batch ends without committing. Each op's `committed` resolution carries `value`, the value that landed, so code after the `await` sees a merge.
 - **DI21: a node the app's code names is never offered for deletion, and its deletion is loud** (D27). The hook's object logs `ensureNode`'s `NodeNotFoundError` at `error` under `refused`, as any refusal. The platform guidance tells the model a page offers no delete for a node its code names.
+- **DI22: a Client's authed HTTP call that gets no response rejects with `NetworkError`** (D29). `MeshClient.authedFetch`, the one path a Client takes for an authed HTTP call, rejects with an Error named `NetworkError` carrying `retryable: true` when `fetch` fails, or when the session's refresh fails with any status but 401 or 403. A 401 or 403 there stays `LoginRequiredError`. More of the Client moves to HTTP with MCP support, so every such call inherits it.
 - **DI6: one section of the API reference says how a method fails**, and each method's own section lists only its outcomes and the Errors particular to it. The platform guidance the model reads gets the same section. The old shapes are taught in `api-reference.md`, `resources.md`, `coding-your-ui.md` and `access-control.md` under `website/docs/nebula/`, and in `apps/nebula/platform/skills/define-the-cast/SKILL.md`. `apps/nebula/src/platform-embed.ts` is generated from those by `scripts/gen-platform.mjs`, whose `--check` runs in `apps/nebula`'s `npm test`.
 
 **Checkable claims:**
@@ -124,9 +125,7 @@ The sections below say what each method resolves with once the rule holds, what 
 
 ## Open questions
 
-Stage 1's questions are D12 to D23, and the two that writing the phases raised are D24 and D25. `/review-task` Stage 2 raised these on 2026-12-01, and each is Larry's. The phases name where each answer lands.
-
-- **Q21: what does a picture upload reject with for a 5xx or a failed `fetch`?** D25 gives it `retryable: true` and no name. The same holds for a refresh of the session that fails before the upload is sent, and for a status D25 does not list, such as a 429 or an edge's 404.
+None are open. Stage 1's questions are D12 to D23, the two that writing the phases raised are D24 and D25, and Stage 2's are D26 to D29.
 
 ## Decisions
 
@@ -162,7 +161,7 @@ The phases build in this order, and each leaves `npm run type-check` and the sui
 
 ### Phase 1: Mesh's Client rejects with a named Error, and never throws from `callAsync`
 
-**Goal:** what DI4, DI5, DI10, DI13 and DI14 say of `packages/mesh` holds, so every method built on `callAsync` inherits it.
+**Goal:** what DI4, DI5, DI10, DI13, DI14 and DI22 say of `packages/mesh` holds, so every method built on `callAsync` or `authedFetch` inherits it.
 
 - **`callAsync` returns a rejected Promise for a continuation it cannot send.** `extractRemoteChain` and `assertCrossable` throw before the Promise is made today. Each refusal rejects with `InvalidArgumentError`. The test in `client-continuation.test.ts` that pins `assertCrossable`'s throw is rewritten to the rejection.
 - **`InvalidArgumentError` is Mesh's class,** exported from the entry a browser imports, because `@lumenize/resources` depends on Mesh and never the reverse (`mesh.md` § *Package dependency direction*). Its `name` is `'InvalidArgumentError'`, and it is detected by name.
@@ -171,6 +170,7 @@ The phases build in this order, and each leaves `npm run type-check` and the sui
 - **Whether these stay `DOMException`s is the implementer's.** A page reads `err.name` and `err.retryable`, and each is an `Error` by `instanceof`.
 - **`patchMyProfile` with no `profileId` rejects with `InvalidArgumentError`,** and so does `impersonate` where `parentTabIdFrom` throws. `NebulaClient.personaAddress` in `packages/resources/src/nebula-client.ts` does for a page that has no personas and for a slug that is no persona.
 - **`callAsync`'s options type leaves `onErrorOnly` out.** `call` keeps it.
+- **`authedFetch` rejects with `NetworkError`, `retryable: true`,** when `fetch` fails or the refresh fails with a status other than 401 or 403 (DI22).
 
 **Success criteria (capable of failing),** in `packages/mesh/test/mesh-client.test.ts` beside the tests of the same paths. They sit in the lane because a host that never answers, a socket held down and a queue of a thousand calls cannot be asked of the real stack on demand:
 
@@ -182,6 +182,7 @@ The phases build in this order, and each leaves `npm run type-check` and the sui
 - `patchMyProfile` on a session with no `profileId` rejects with `name === 'InvalidArgumentError'`.
 - In `packages/resources/test/persona-address.test.ts`, which asserts both refusals by message today: each also has `name === 'InvalidArgumentError'`.
 - A line `// @ts-expect-error` above `callAsync(…, { onErrorOnly: true })` passes `npm run type-check`.
+- `authedFetch` with a `fetch` that rejects, and with a refresh that answers 503, rejects each time with `name === 'NetworkError'` and `retryable === true`; a refresh that answers 401 rejects with `name === 'LoginRequiredError'`.
 
 **Mutation notes:** restoring the throw at `extractRemoteChain` reds the first, and at `assertCrossable` the second. Dropping `retryable` from the timeout's Error reds the third, and from the refusal in `#refuseCall` the fifth. Handing `#stop` its plain `Error` again reds the fourth. A plain `Error` in `personaAddress` reds the persona test. Restoring `ClientCallOptions` as `callAsync`'s options type makes the `@ts-expect-error` line an unused directive, which fails the type check.
 
@@ -306,7 +307,7 @@ And `grep -rnw createNode apps packages website/docs .claude/rules --include='*.
 
 **Success criteria (capable of failing).** In `client-outcome`: the owner's `ensureNode` with an empty label rejects with `name === 'InvalidArgumentError'`, an invite naming one node twice for one invitee rejects the same way, and a transaction that creates an `_OrgNode` does too. In `hosts-and-frames`, which already uploads a picture: an upload of an empty `Blob` rejects with `name === 'InvalidArgumentError'` and `code === 'empty'`.
 
-In a lane test of `StudioClient` with the `fetch` its config takes, because the real server answers a 5xx, or a 401 after a fresh mint, only when something is broken: a 500 rejects with `retryable === true`, and a 401 on both tries rejects with `name === 'LoginRequiredError'`.
+In a lane test of `StudioClient` with the `fetch` its config takes, because the real server answers a 5xx, or a 401 after a fresh mint, only when something is broken: a 500 and a 429 reject with `status` and `retryable === true`, a 404 rejects with `status === 404` and no `retryable`, and a 401 on both tries rejects with `name === 'LoginRequiredError'`.
 
 In `apps/nebula/test/test-apps/baseline/org-tree.test.ts` and `node-invite.test.ts`, which already assert these refusals by message: each also asserts its name.
 
@@ -374,3 +375,4 @@ And `grep -rn "new Error(" packages/resources/src` prints only the sites the sec
 | D26 | A `use-this` retry resends the whole batch, and each op's `committed` resolution carries the value that landed (Larry, 2026-12-01; was Q18). It restores the archived engine design, from which the code had drifted to retrying one op. Larry's own proposal, that a mergeable conflict commit on the first try, needs the host to merge, and so a merge declared on the type: it is in `backlog.md`. | Keep retrying the one op and document it: the merged op commits alone while the transaction rejects, so "a transaction is all or nothing" stops being true once a handler merges. |
 | D27 | A node the app's code names is never offered for deletion in its UI, and if an admin deletes one through the Client anyway, the next install logs it at `error` under `refused` (Larry, 2026-12-01; was Q19). No design both pre-sets a node's id and lets an admin delete it, and an app missing such a node is likely broken, so it fails loudly. | Treat it as the old D34 treated `'differs'`, at `warn` and listed apart: quiet about an app that is probably unusable. |
 | D28 | D22's `error` covers a page's first read only; the store's own re-subscribe after a list lets go logs its refusal at `debug` (Larry, 2026-12-01; was Q20). That refusal is how a deleted row leaves the store, for a pane open on a deleted Deal or every row a `.dev` wipe drops. | `error` for every refusal: expected deletions print console errors, and a wipe prints one per row on screen, which teaches everyone to ignore them. |
+| D29 | An authed HTTP call that gets no response rejects with `NetworkError`, `retryable: true`, made in `MeshClient.authedFetch` so every such call gets it; a response the method does not map rejects with an `Error` carrying `status`, and `retryable: true` for a 429 or a 5xx (Larry, 2026-12-01; was Q21). Larry noted more of the Client moves to HTTP with MCP support. | A name of our own, such as `HttpError`: one more public name, where `status` and `retryable` say what a page branches on. |
