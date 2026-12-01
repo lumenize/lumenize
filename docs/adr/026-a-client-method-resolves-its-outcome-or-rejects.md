@@ -9,7 +9,7 @@
 
 **A page reaches its node through the methods of its Client, a `NebulaClient`, and each returns a Promise, or a handle that carries a Promise.** `client.resources.read('Deal', id)` returns a Promise. `client.resources.subscribeQuery(query)` returns a handle whose `ready` is also a Promise.
 
-**This ADR is about what a page's code sees: that Promise, and nothing beneath it.** How a Client's call travels and how its answer comes back is [ADR-003](003-continuation-messaging.md)'s, and the rule here holds whichever way a method is built.
+**This ADR is about what a page's code sees: that Promise, and nothing beneath it.** How a Client's call travels and how its answer comes back is [ADR-003](003-continuation-messaging.md)'s, and the rule here holds whichever way a method is built. It also holds for the object an app's install hook is handed, which is typed from the Client.
 
 **A method that sometimes throws and sometimes returns a rejected Promise has two error channels.** A caller needs both a `try` around the call and a `.catch()` on what it returns, and most write only one. A method that can also resolve with a value meaning "this failed" has a third, which nothing makes a caller read. The Client's methods had all of these, a different mix in each:
 
@@ -66,27 +66,30 @@ client.resources.subscribeQuery({ typeName: 'Deal', nodeId, filter: {} })  kept 
 - **A write that committed.** For a transaction, every op, since the server commits all or none.
 - **What a one-time read was asked for,** which can be nothing: an empty list from `query`, `null` from `read` for an id nothing holds.
 - **A subscription that is alive,** whatever its current state.
-- **A repeat of a call that already did its work.** It resolves as its first attempt did, and never rejects for having been done before: a write that landed is told it committed ([ADR-005](005-optimistic-concurrency.md)), and `orgTree.createNode` with an id that exists resolves `'existing'`. A repeat can still reject for what rejects any call, such as nothing answering in time.
-- **A conflict a person is merging.** Nothing failed and nothing committed: the optimistic value stays on screen until the person decides. A transaction resolves with a kind that says so.
+- **A repeat of a call that already did its work.** It resolves as its first attempt did, and never rejects for having been done before: a write that landed is told it committed ([ADR-005](005-optimistic-concurrency.md)), and `orgTree.ensureNode` with an id a node holds resolves with that node. A repeat can still reject for what rejects any call, such as nothing answering in time.
 
 **Everything else rejects:**
 
 - **An argument the method refuses**, whether the page caught it or the host did.
 - **A one-time read the caller may not make.**
 - **A write the caller may not make**, in a transaction or on the tree.
-- **A write the host refuses**: a value that fails validation, a slug already taken, or a conflict whose retries ran out. A conflict is first offered to the page's handlers ([ADR-005](005-optimistic-concurrency.md)), and only one they could not settle rejects.
+- **A write the host refuses**: a value that fails validation, a slug already taken, or a conflict whose retries ran out. A conflict is first offered to the page's handlers ([ADR-005](005-optimistic-concurrency.md)), and it rejects unless they end it with the caller's value written: a merge that lands resolves, and a conflict settled for the server's value rejects, as does one nobody answers and one left for a person to merge.
 - **A node that is not there**, where the method needs one.
-- **Nothing answering in time**: a timeout, an abort, a connection that never came back.
+- **Nothing answering in time**: a timeout or an abort. A one-time read's timeout runs whether or not the Client is connected.
 - **A stale ontology version**, once the Client's own retries are spent ([ADR-024](024-two-versions-keep-an-app-in-step.md)).
 - **An error in the node.**
+
+### A write waits while the Client is offline
+
+**A write made offline stays pending, and settles after the connection returns.** Its queue holds it, no timeout runs, and nothing is rolled back, so `await client.resources.transaction(ops)` on a train in a tunnel resolves when the write commits on the other side. A pending Promise claims nothing, so the rule holds. A one-time read has nothing to keep, and rejects when its timeout runs out.
 
 ### A method that returns a handle refuses through the handle
 
 **`subscribe`, `subscribeQuery` and `subscribeSnapshots` always return a handle, and a subscription that could not be made rejects the Promise on it.** A bad selector gives a handle whose `ready` has already rejected. That handle holds nothing, its `onChange` never fires, and disposing it does nothing.
 
-### An Error says what it is by name, and whether to try again
+### An Error says what it is by name, and when a retry can help
 
-**A rejection is a typed Error, told apart by `err.name` and never by `instanceof`**, as every Error that crosses the mesh is. `OntologyStaleError`, `PermissionDeniedError` and `NodeNotFoundError` are the pattern. Each carries `retryable`, so a page decides whether to try again without knowing every name: a timeout is `retryable: true`, and a bad argument is `false`.
+**A rejection is a typed Error, told apart by `err.name` and never by `instanceof`**, as every Error that crosses the mesh is. `OntologyStaleError`, `PermissionDeniedError` and `NodeNotFoundError` are the pattern. One that a retry can help carries `retryable: true`, so a page decides whether to try again without knowing every name: a timeout carries it, and a bad argument carries nothing. It is the meaning Cloudflare's runtime gives the same field on an Error from a Durable Object, so a transient failure it marks arrives meaning the same thing.
 
 ### These things follow
 
@@ -95,7 +98,7 @@ client.resources.subscribeQuery({ typeName: 'Deal', nodeId, filter: {} })  kept 
 - **A value never has to be checked for failure.** A transaction that resolved `committed` committed.
 - **A node is unaffected.** A node has no awaitable ([ADR-003](003-continuation-messaging.md)): its result handler receives the value or the Error, which is the same split.
 
-> **Today's code differs.** `transaction` never rejects: it resolves `rejected` for an op the host refused, and `timeout`, `infrastructure-error` and `ontology-stale` for the rest. `query` and `querySnapshots` resolve with `deniedNodes` for a caller who cannot read the node, and throw at the call for an argument the page refuses, as the subscribe methods do. `tasks/nebula-client-resolves-its-outcome-or-rejects.md` closes each.
+> **Today's code differs.** `transaction` never rejects: it resolves `rejected` for an op the host refused, and `timeout`, `infrastructure-error` and `ontology-stale` for the rest. `query` and `querySnapshots` resolve with `deniedNodes` for a caller who cannot read the node, and throw at the call for an argument the page refuses, as the subscribe methods do. None of our Errors carries `retryable`. `orgTree.createNode` answers a verdict, and is not yet `ensureNode`. Mesh's own Client rejects with untyped Errors. `tasks/nebula-client-resolves-its-outcome-or-rejects.md` closes each.
 
 ## Alternatives considered
 
@@ -103,11 +106,12 @@ client.resources.subscribeQuery({ typeName: 'Deal', nodeId, filter: {} })  kept 
 - **Throw at the call for what the page catches.** A typo then fails on the line that made it. Rejected because a caller cannot know which checks run in the page, and a check that moves to the host would change how its refusal arrives.
 - **A transaction that did not commit resolves, with each op's fate.** It was this ADR's first draft, on the argument that a batch has detail to report. Rejected 2026-12-01: `await transaction(ops)` followed by the next step then runs that step after a refused write, and a single tree write refused for the same reason rejected, so the line was drawn by the shape of a return type.
 - **A one-time read resolves with `deniedNodes` for a caller who cannot read the node.** It was how `query` stood, described as "told, not refused". Rejected 2026-12-01: the next line renders an empty list, and a page that does not check `deniedNodes` shows "no Deals" to someone with no access. ADR-008 asks that the node be disclosed, which the Error does.
+- **Reject a write after some time offline,** so that every method settles in bounded time. Rejected 2026-12-01: it rolls back a person's edit because their connection dropped, and makes the "your changes are queued" notice false.
 - **A convention for each family of methods**, as it stood. Each was defensible alone. Together they were a convention to learn for each family, and the docs had to say of one family that it was unlike another.
 
 ## Consequences
 
-- **`transaction`'s outcome narrows to `committed`, and the kind for a conflict a person is merging.** Code that switched on `rejected`, `timeout` or `infrastructure-error` moves those branches to a `catch`, and reads `retryable` and each op's fate from the Error.
+- **`transaction`'s outcome narrows to `committed`.** Code that switched on `rejected`, `timeout` or `infrastructure-error` moves those branches to a `catch`, and reads `retryable` and each op's fate from the Error.
 - **The per-type handler is unchanged.** It still hears what became of each op, and stays the place a page reacts to one resource.
 - **The docs and the platform guidance teach one failure path**, which is most of what a model writing a generated app needs to get right.
 - **A new Client method has nothing to decide.** It says what its outcome is, and everything else is an Error with a name.
