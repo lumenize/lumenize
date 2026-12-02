@@ -1,5 +1,5 @@
 import { NebulaClient } from '@lumenize/resources/client';
-import { mesh } from '@lumenize/mesh/client';
+import { mesh, InvalidArgumentError, LoginRequiredError } from '@lumenize/mesh/client';
 import type { RunAnswer } from '@lumenize/resources/frontend';
 import type { CastEntry } from './cast';
 import type { NebulaClientConfig } from '@lumenize/resources/client';
@@ -103,16 +103,18 @@ export class StudioClient extends NebulaClient {
    * one owner-authorized path that already exists, instead of widening the auth Worker's seam.
    * The bearer never leaves the client (`authedFetch`); the server derives WHOSE picture from the
    * verified claims and sniffs the bytes — the Content-Type sent here is a courtesy.
+   *
+   * Rejects by what the server said (ADR-026): `InvalidArgumentError` for a 400, 403, 413 or 415,
+   * carrying the server's message and its code, such as `too_large`; `LoginRequiredError` for a 401
+   * after a fresh token; an `Error` carrying `status` and `retryable: true` for a 429 or a 5xx, and
+   * `status` alone for any other; `NetworkError` when no response came.
    */
   async uploadProfilePicture(image: Blob): Promise<string> {
     const base = this.#baseUrl ?? (typeof window !== 'undefined' ? window.location.origin : '');
     const res = await this.authedFetch(`${base}/pictures`, {
       method: 'PUT', body: image, headers: image.type ? { 'content-type': image.type } : {},
     });
-    if (!res.ok) {
-      const body = await res.json().catch(() => ({})) as { error_description?: string };
-      throw new Error(body.error_description ?? `picture upload failed (${res.status})`);
-    }
+    if (!res.ok) throw await uploadRefusal(res);
     return ((await res.json()) as { url: string }).url;
   }
 
@@ -160,4 +162,18 @@ export class StudioClient extends NebulaClient {
     }, 'postUserMessage');
     return messageId;
   }
+}
+
+/** The Error a refused picture upload rejects with, read from the server's answer. */
+async function uploadRefusal(res: Response): Promise<Error> {
+  const body = await res.json().catch(() => ({})) as { error?: string; error_description?: string };
+  const message = body.error_description ?? `picture upload failed (${res.status})`;
+  if ([400, 403, 413, 415].includes(res.status)) {
+    return new InvalidArgumentError(message, body.error === undefined ? undefined : { code: body.error });
+  }
+  if (res.status === 401) return new LoginRequiredError(message, 401, body.error ?? 'unauthorized');
+  // Plain: an answer the upload does not name, which a page tells apart by `status`.
+  return Object.assign(new Error(message), res.status === 429 || res.status >= 500
+    ? { status: res.status, retryable: true as const }
+    : { status: res.status });
 }

@@ -49,9 +49,13 @@ export function createTimeoutError(message: string): ClientError {
   return namedError('TimeoutError', message, true);
 }
 
-/** The Client held its limit of unsent calls, so this one was refused before it left. */
-export function createQuotaExceededError(message: string): ClientError {
-  return namedError('QuotaExceededError', message, true);
+/**
+ * A limit was reached, so this call was refused before it did anything. The Client's own full send
+ * queue empties once the socket is back, so its refusal carries `retryable: true`; a limit only the
+ * caller can lift, such as a host's cap on live queries, passes `false`.
+ */
+export function createQuotaExceededError(message: string, retryable = true): ClientError {
+  return namedError('QuotaExceededError', message, retryable);
 }
 
 /** The call was cut off before its answer came: the Client stopped, or was disconnected. */

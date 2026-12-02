@@ -74,6 +74,7 @@ describe('org-tree', () => {
       client.callStarDeleteNode(star, ROOT_NODE_ID);
       await vi.waitFor(() => {
         expect(client.lastError).toContain('Cannot delete root node');
+        expect(client.lastErrorObject?.name).toBe('InvalidArgumentError');
       });
 
       client[Symbol.dispose]();
@@ -86,6 +87,7 @@ describe('org-tree', () => {
       client.callStarRenameNode(star, ROOT_NODE_ID, 'new-root');
       await vi.waitFor(() => {
         expect(client.lastError).toContain('Cannot rename root node');
+        expect(client.lastErrorObject?.name).toBe('InvalidArgumentError');
       });
 
       client[Symbol.dispose]();
@@ -289,10 +291,12 @@ describe('org-tree', () => {
       // the client to send a well-formed id). Mutation: drop validateNodeId → no error → red.
       client.callStarCreateNodeWithId(star, 'not-a-uuid', ROOT_NODE_ID, 'slug-c', 'C');
       await vi.waitFor(() => expect(client.lastError).toContain('Invalid nodeId'));
+      expect(client.lastErrorObject?.name).toBe('InvalidArgumentError');
 
       // A node with no label is refused by name. Mutation: drop the label check → no error → red.
       client.callStarCreateNodeWithId(star, crypto.randomUUID(), ROOT_NODE_ID, 'slug-d', undefined as unknown as string);
       await vi.waitFor(() => expect(client.lastError).toContain('A node needs a label'));
+      expect(client.lastErrorObject?.name).toBe('InvalidArgumentError');
 
       client[Symbol.dispose]();
     });
@@ -447,6 +451,7 @@ describe('org-tree', () => {
       const node = crypto.randomUUID();
       const refused = await create(client, star, node, ROOT_NODE_ID, 'team', grants as any);
       expect(refused.error).toMatch(message);
+      expect(refused.name).toBe('InvalidArgumentError');
       expect(Object.hasOwn((await treeOf(client, star)), node)).toBe(false);
       client[Symbol.dispose]();
     });
@@ -459,6 +464,7 @@ describe('org-tree', () => {
       const refused = await create(client, star, node, ROOT_NODE_ID, 'team',
         [{ sub: 'agent:helper', tier: 'read' }, { sub: 'agent:helper', tier: 'write' }]);
       expect(refused.error).toContain('name "agent:helper" twice');
+      expect(refused.name).toBe('InvalidArgumentError');
       const tree = await treeOf(client, star);
       expect(Object.hasOwn(tree, node)).toBe(false);
       client[Symbol.dispose]();
@@ -476,16 +482,19 @@ describe('org-tree', () => {
       client.callStarDeleteNode(star, bogusId);
       await vi.waitFor(() => {
         expect(client.lastError).toContain(`Node ${bogusId} not found`);
+        expect(client.lastErrorObject?.name).toBe('NodeNotFoundError');
       });
 
       client.callStarRenameNode(star, bogusId, 'nope');
       await vi.waitFor(() => {
         expect(client.lastError).toContain(`Node ${bogusId} not found`);
+        expect(client.lastErrorObject?.name).toBe('NodeNotFoundError');
       });
 
       client.callStarCreateNode(star, bogusId, 'child', 'Child');
       await vi.waitFor(() => {
         expect(client.lastError).toContain(`Node ${bogusId} not found`);
+        expect(client.lastErrorObject?.name).toBe('NodeNotFoundError');
       });
 
       client[Symbol.dispose]();
@@ -502,26 +511,32 @@ describe('org-tree', () => {
       // empty
       client.callStarCreateNode(star, ROOT_NODE_ID, '', 'Empty');
       await vi.waitFor(() => expect(client.lastError).toContain('empty'));
+      expect(client.lastErrorObject?.name).toBe('InvalidArgumentError');
 
       // too long (31 chars)
       client.callStarCreateNode(star, ROOT_NODE_ID, 'northwind-traders-international', 'Long');
       await vi.waitFor(() => expect(client.lastError).toContain('30 characters or fewer'));
+      expect(client.lastErrorObject?.name).toBe('InvalidArgumentError');
 
       // uppercase
       client.callStarCreateNode(star, ROOT_NODE_ID, 'MyNode', 'Upper');
       await vi.waitFor(() => expect(client.lastError).toContain('lowercase'));
+      expect(client.lastErrorObject?.name).toBe('InvalidArgumentError');
 
       // underscores
       client.callStarCreateNode(star, ROOT_NODE_ID, 'my_node', 'Underscore');
       await vi.waitFor(() => expect(client.lastError).toContain('lowercase'));
+      expect(client.lastErrorObject?.name).toBe('InvalidArgumentError');
 
       // leading hyphen
       client.callStarCreateNode(star, ROOT_NODE_ID, '-leading', 'Leading');
       await vi.waitFor(() => expect(client.lastError).toContain('leading'));
+      expect(client.lastErrorObject?.name).toBe('InvalidArgumentError');
 
       // trailing hyphen
       client.callStarCreateNode(star, ROOT_NODE_ID, 'trailing-', 'Trailing');
       await vi.waitFor(() => expect(client.lastError).toContain('trailing'));
+      expect(client.lastErrorObject?.name).toBe('InvalidArgumentError');
 
       client[Symbol.dispose]();
     });
@@ -562,6 +577,7 @@ describe('org-tree', () => {
 
       client.callStarCreateNode(star, ROOT_NODE_ID, 'northwind-traders-international', 'Northwind'); // 31
       await vi.waitFor(() => expect(client.lastError).toContain('30 characters or fewer'));
+      expect(client.lastErrorObject?.name).toBe('InvalidArgumentError');
 
       // Positive control. The initiator clears the previous error, so this cannot pass on it.
       client.callStarCreateNode(star, ROOT_NODE_ID, 'warehouse-management-system', 'Warehouse'); // 27
@@ -588,6 +604,7 @@ describe('org-tree', () => {
       // Duplicate under same parent → rejected
       client.callStarCreateNode(star, ROOT_NODE_ID, 'sales', 'Sales 2');
       await vi.waitFor(() => expect(client.lastError).toContain("Slug 'sales' already exists"));
+      expect(client.lastErrorObject?.name).toBe('SlugTakenError');
 
       // Same slug under different parent → allowed
       client.callStarCreateNode(star, salesId, 'sales', 'Sub-Sales');
@@ -619,6 +636,7 @@ describe('org-tree', () => {
       // B → A would create a cycle → rejected
       client.callStarAddEdge(star, bId, aId);
       await vi.waitFor(() => expect(client.lastError).toContain('cycle'));
+      expect(client.lastErrorObject?.name).toBe('InvalidArgumentError');
 
       // Diamond is fine: root → B (B already exists under A, adding from root is fine)
       client.callStarAddEdge(star, ROOT_NODE_ID, bId);
@@ -727,6 +745,7 @@ describe('org-tree', () => {
       client.callStarReparentNode(star, qId, pId, ROOT_NODE_ID);
       await vi.waitFor(() => {
         expect(client.lastError).toContain('does not exist');
+        expect(client.lastErrorObject?.name).toBe('InvalidArgumentError');
       });
 
       client[Symbol.dispose]();
@@ -821,6 +840,7 @@ describe('org-tree', () => {
       client.callStarUndeleteNode(star, ROOT_NODE_ID);
       await vi.waitFor(() => {
         expect(client.lastError).toContain('Cannot undelete root node');
+        expect(client.lastErrorObject?.name).toBe('InvalidArgumentError');
       });
 
       client[Symbol.dispose]();
@@ -843,12 +863,15 @@ describe('org-tree', () => {
 
       client.callStarCreateNode(star, parentId, 'child-of-del', 'Child');
       await vi.waitFor(() => expect(client.lastError).toContain(`Node ${parentId} not found`));
+      expect(client.lastErrorObject?.name).toBe('NodeNotFoundError');
 
       client.callStarRenameNode(star, parentId, 'renamed-del');
       await vi.waitFor(() => expect(client.lastError).toContain(`Node ${parentId} not found`));
+      expect(client.lastErrorObject?.name).toBe('NodeNotFoundError');
 
       client.callStarRelabelNode(star, parentId, 'Renamed Label');
       await vi.waitFor(() => expect(client.lastError).toContain(`Node ${parentId} not found`));
+      expect(client.lastErrorObject?.name).toBe('NodeNotFoundError');
 
       client[Symbol.dispose]();
     });
@@ -898,9 +921,11 @@ describe('org-tree', () => {
 
       client.callStarRelabelNode(star, nodeId, '');
       await vi.waitFor(() => expect(client.lastError).toContain('empty'));
+      expect(client.lastErrorObject?.name).toBe('InvalidArgumentError');
 
       client.callStarRelabelNode(star, nodeId, 'x'.repeat(501));
       await vi.waitFor(() => expect(client.lastError).toContain('500'));
+      expect(client.lastErrorObject?.name).toBe('InvalidArgumentError');
 
       client[Symbol.dispose]();
     });
@@ -1446,6 +1471,7 @@ describe('org-tree', () => {
       client.callStarRenameNode(star, aId, 'rename-b');
       await vi.waitFor(() => {
         expect(client.lastError).toContain("Slug 'rename-b' already exists");
+        expect(client.lastErrorObject?.name).toBe('SlugTakenError');
       });
 
       // Rename to a unique slug → succeeds

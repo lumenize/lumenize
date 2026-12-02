@@ -31,14 +31,14 @@ import { hasDominionOverHost } from './host-dominion';
 /** Refuse `grants` that are not an array of `{ sub, tier }`, before anything is written. */
 function requireNodeGrants(grants: unknown): asserts grants is NodeGrant[] {
   if (!Array.isArray(grants)) {
-    throw new Error('ensureNode\'s grants are an array of { sub, tier }, and this is no array')
+    throw new InvalidArgumentError('ensureNode\'s grants are an array of { sub, tier }, and this is no array')
   }
   for (const grant of grants) {
     if (typeof grant?.sub !== 'string' || grant.sub === '') {
-      throw new Error('Each of ensureNode\'s grants names who holds it, as a non-empty `sub`')
+      throw new InvalidArgumentError('Each of ensureNode\'s grants names who holds it, as a non-empty `sub`')
     }
     if (!isPermissionTier(grant.tier)) {
-      throw new Error(`A grant's tier is 'read', 'write' or 'admin', and ${JSON.stringify(grant.tier)} is none of them`)
+      throw new InvalidArgumentError(`A grant's tier is 'read', 'write' or 'admin', and ${JSON.stringify(grant.tier)} is none of them`)
     }
   }
 }
@@ -147,6 +147,7 @@ export class OrgTree {
   #requireAuth(): string {
     const cc = this.#getCallContext()
     const sub = cc.originAuth?.sub
+    // Plain: the Gateway lets no unauthenticated call in, so this is a bug, never a refusal.
     if (!sub) throw new Error('Authentication required')
     return sub
   }
@@ -164,6 +165,7 @@ export class OrgTree {
     this.#requireNodeIn(view, nodeId)
     const cc = this.#getCallContext()
     const sub = cc.originAuth?.sub
+    // Plain: the Gateway lets no unauthenticated call in, so this is a bug, never a refusal.
     if (!sub) throw new Error('Authentication required')
     const claims = cc.originAuth?.claims as AuthClaims | undefined
     // Scope-admin bypass — being a scope admin confers no DAG grant, a Star's own admin included, so
@@ -196,7 +198,7 @@ export class OrgTree {
   #requireNodeIn(view: OrgTreeView, nodeId: string): void {
     // A caller that read an id off something missing passes `undefined`, which is no node's id.
     if (typeof nodeId !== 'string' || nodeId === '') {
-      throw new Error('A node id is required, and none was given')
+      throw new InvalidArgumentError('A node id is required, and none was given')
     }
     if (!nodeOf(view, nodeId)) {
       throw new NodeNotFoundError(nodeId)
@@ -233,7 +235,7 @@ export class OrgTree {
     this.requirePermission(parentNodeId, 'write')
     validateNodeId(nodeId)
     if (typeof label !== 'string' || label === '') {
-      throw new Error(`A node needs a label, the name people see, and '${slug}' has none`)
+      throw new InvalidArgumentError(`A node needs a label, the name people see, and '${slug}' has none`)
     }
     requireNodeGrants(grants)
     if (grants.length > 0) this.#requireMayGrant(parentNodeId)
@@ -252,7 +254,7 @@ export class OrgTree {
     const granted: Record<string, PermissionTier> = {}
     for (const { sub, tier } of grants) {
       // A `sub` named twice would otherwise keep whichever tier came last.
-      if (Object.hasOwn(granted, sub)) throw new Error(`ensureNode's grants name "${sub}" twice`)
+      if (Object.hasOwn(granted, sub)) throw new InvalidArgumentError(`ensureNode's grants name "${sub}" twice`)
       granted[sub] = tier
     }
     this.#commit(nodeId, { slug, label, parents: [parentNodeId], grants: granted }, { moved: true })
@@ -262,6 +264,7 @@ export class OrgTree {
   /** The node as `getState()` answers it for its id, read from storage for this call. */
   #entryOf(nodeId: string): OrgNodeEntry {
     const entry = this.#store.snapshotOf(nodeId)
+    // Plain: a node the view holds with no current row is drift inside this host, a bug.
     if (!entry) throw new Error(`Node ${nodeId} is in the tree but has no current snapshot`)
     return entry
   }
@@ -344,7 +347,7 @@ export class OrgTree {
 
     // Verify old edge exists
     if (!child.parents.includes(oldParentId)) {
-      throw new Error(`Edge from ${oldParentId} to ${childNodeId} does not exist`)
+      throw new InvalidArgumentError(`Edge from ${oldParentId} to ${childNodeId} does not exist`)
     }
 
     this.#requireIn(view, oldParentId, 'write')
@@ -377,7 +380,7 @@ export class OrgTree {
    * root. Nothing beneath it is deleted. A node already deleted is left as it stands.
    */
   deleteNode(nodeId: string): void {
-    if (nodeId === ROOT_NODE_ID) throw new Error('Cannot delete root node')
+    if (nodeId === ROOT_NODE_ID) throw new InvalidArgumentError('Cannot delete root node')
     const node = nodeOf(this.#view, nodeId)
     if (!node) {
       // Idempotent: if already deleted, no-op (skip permission check)
@@ -405,7 +408,7 @@ export class OrgTree {
    * @throws SlugTakenError for a shared slug, and `addEdge`'s cycle error for a loop.
    */
   undeleteNode(nodeId: string): void {
-    if (nodeId === ROOT_NODE_ID) throw new Error('Cannot undelete root node')
+    if (nodeId === ROOT_NODE_ID) throw new InvalidArgumentError('Cannot undelete root node')
     // Idempotent: if not deleted, no-op (skip permission check)
     if (nodeOf(this.#view, nodeId)) return
     const node = this.#deletedNode(nodeId)
@@ -432,7 +435,7 @@ export class OrgTree {
 
   renameNode(nodeId: string, newSlug: string): void {
     this.#requireNodeExists(nodeId)
-    if (nodeId === ROOT_NODE_ID) throw new Error('Cannot rename root node')
+    if (nodeId === ROOT_NODE_ID) throw new InvalidArgumentError('Cannot rename root node')
     this.requirePermission(nodeId, 'write')
     validateSlug(newSlug)
     const node = nodeOf(this.#view, nodeId)!
@@ -451,8 +454,8 @@ export class OrgTree {
   relabelNode(nodeId: string, newLabel: string): void {
     this.#requireNodeExists(nodeId)
     this.requirePermission(nodeId, 'write')
-    if (!newLabel) throw new Error('Label must not be empty')
-    if (newLabel.length > 500) throw new Error('Label must be 500 characters or fewer')
+    if (!newLabel) throw new InvalidArgumentError('Label must not be empty')
+    if (newLabel.length > 500) throw new InvalidArgumentError('Label must be 500 characters or fewer')
     const node = nodeOf(this.#view, nodeId)!
 
     if (node.label === newLabel) return
@@ -465,10 +468,10 @@ export class OrgTree {
     this.#requireNodeExists(nodeId)
     this.#requireMayGrant(nodeId)
     if (typeof targetSub !== 'string' || targetSub === '') {
-      throw new Error('A grant names who holds it, as a non-empty `sub`')
+      throw new InvalidArgumentError('A grant names who holds it, as a non-empty `sub`')
     }
     if (!isPermissionTier(level)) {
-      throw new Error(`A grant's tier is 'read', 'write' or 'admin', and ${JSON.stringify(level)} is none of them`)
+      throw new InvalidArgumentError(`A grant's tier is 'read', 'write' or 'admin', and ${JSON.stringify(level)} is none of them`)
     }
     const node = nodeOf(this.#view, nodeId)!
 

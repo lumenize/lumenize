@@ -36,7 +36,9 @@
  *     validates it.*
  *  8. **A stored picture renders on every host.** Uploaded on a tenant's host, its stored value is a
  *     relative path, and an `<img>` of it on the platform host and on a galaxy's host loads from
- *     each page's own host. *Reds if the upload answers an absolute URL.*
+ *     each page's own host, and an empty picture is refused as `InvalidArgumentError` with the
+ *     server's `code`, `empty`. *Reds if the upload answers an absolute URL, or the refusal is a
+ *     plain `Error`.*
  *
  * `needsContainer = false` — no app is built; the dev Star's host answers without one.
  */
@@ -247,6 +249,12 @@ export async function run(stack: DevStack): Promise<void> {
     try {
       const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==', 'base64');
       stored = await tenantClient.uploadProfilePicture(new Blob([png], { type: 'image/png' }));
+      // Mutation: a plain `Error` for the server's refusal in `uploadProfilePicture` → the name reds.
+      const empty = await tenantClient.uploadProfilePicture(new Blob([], { type: 'image/png' })).then(
+        () => { throw new Error('an empty picture uploaded, and should have been refused'); },
+        (e: Error & { code?: string }) => e,
+      );
+      assert.deepEqual([empty.name, empty.code], ['InvalidArgumentError', 'empty'], `an empty picture rejected with ${empty.name}: ${empty.message}`);
     } finally {
       try { tenantClient[Symbol.dispose](); } catch { /* already disposed */ }
       tenantCtx.close();
@@ -267,7 +275,7 @@ export async function run(stack: DevStack): Promise<void> {
       assert.equal(new URL(shown.src).origin, new URL(url).origin, `the picture on ${url} must load from that page's own host`);
       assert.equal(shown.width, 1, `the picture on ${url} must render`);
     }
-    console.error("  ✓ limb 8 — a picture uploaded on a tenant's host rendered from each page's own host");
+    console.error("  ✓ limb 8 — a picture uploaded on a tenant's host rendered from each page's own host, and an empty one was refused by name");
     await context.close();
   } finally {
     await vite.close();

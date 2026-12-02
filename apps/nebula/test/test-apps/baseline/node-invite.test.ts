@@ -232,8 +232,9 @@ describe('Star.resources.invite — the validation boundary', () => {
     const { client: admin } = await starWithOntology(star);
     const victim = em('never-minted');
     try {
-      await expect(nodeInvite(admin, ROOT_NODE_ID, [{ email: victim, tier: 'owner' }]))
-        .rejects.toThrow('Invalid node invite: tier "owner" is not one of admin | write | read');
+      const refused = await nodeInvite(admin, ROOT_NODE_ID, [{ email: victim, tier: 'owner' }]).then(() => undefined, (e: Error) => e);
+      expect(refused?.message).toContain('Invalid node invite: tier "owner" is not one of admin | write | read');
+      expect(refused?.name).toBe('InvalidArgumentError');
 
       // BEFORE any side effect: no pending row was written for the refused batch…
       const statuses = await inviteStatuses(admin, ROOT_NODE_ID);
@@ -555,7 +556,10 @@ describe('Star.resources.invite — one invite names every grant it gives', () =
     const { client: admin } = await starWithOntology(star);
     try {
       const address = em('shape');
-      await expect(invite(admin, build(address))).rejects.toThrow(message);
+      const refused = await invite(admin, build(address)).then(() => undefined, (e: Error) => e);
+      expect(refused?.message).toMatch(message);
+      // ADR-026: the host names its refusal, so a page tells it apart without reading the message.
+      expect(refused?.name).toBe('InvalidArgumentError');
       // A well-formed invite afterwards lands, and its row is the address's first.
       expect(await inviteStatuses(admin, ROOT_NODE_ID)).toEqual({});
       expect(await nodeInvite(admin, ROOT_NODE_ID, [{ email: address, tier: 'read' }])).toEqual({ accepted: 1, errors: [] });

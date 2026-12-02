@@ -175,6 +175,7 @@ export const DEFAULT_TIMEOUT_MS = 10_000;
 
 export function createDebounceQueue(config: DebounceQueueConfig) {
   if (!config.onNonCommit && !config.onNonCommitBatch) {
+    // Plain: a queue built with neither handler is a bug in the code building it.
     throw new Error('createDebounceQueue: pass onNonCommit or onNonCommitBatch');
   }
   const quietDefault = config.quietMs ?? DEFAULT_QUIET_MS;

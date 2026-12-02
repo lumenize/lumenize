@@ -495,7 +495,7 @@ describe('a deleted node leaves the tree until it is undeleted', { timeout: 1200
     await admin.orgTree.deleteNode(b);
     await admin.orgTree.addEdge(c, a);
     rows = await rowCount(universe);
-    expect(await call(admin, universe, tree(admin).undeleteNode(b))).toBe('Error: Adding this edge would create a cycle');
+    expect(await call(admin, universe, tree(admin).undeleteNode(b))).toBe('InvalidArgumentError: Adding this edge would create a cycle');
     expect(await rowCount(universe)).toBe(rows);
     await admin.orgTree.removeEdge(c, a);
     await admin.orgTree.undeleteNode(b);
@@ -556,7 +556,7 @@ describe('a deleted node leaves the tree until it is undeleted', { timeout: 1200
     ];
     for (const client of [member, admin]) {
       for (const [name, op] of ops) {
-        expect(await refusal(wireTransaction(client, universe, op)), name).toMatch(/^Error: _(OrgNode|InviteStatus) is a platform type, which only the platform writes/);
+        expect(await refusal(wireTransaction(client, universe, op)), name).toMatch(/^InvalidArgumentError: _(OrgNode|InviteStatus) is a platform type, which only the platform writes/);
       }
     }
     expect(await rowCount(universe)).toBe(rows);

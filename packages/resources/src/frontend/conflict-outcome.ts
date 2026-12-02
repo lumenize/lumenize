@@ -359,7 +359,8 @@ export function createConflictOutcomeEngine(config: ConflictOutcomeEngineConfig)
         return;
       }
       default:
-        // Unknown shape: a bug in the layer below, which fails the transaction like a failed send.
+        // Unknown shape: a bug in the layer below, which fails the transaction like a failed send,
+        // so its Error stays plain.
         config.rollbackTo(s.rt, s.rid, s.base);
         setTransactionWide(ctx, new Error(`unrecognized server result: ${JSON.stringify(r)}`));
         e.api.fail();

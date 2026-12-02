@@ -164,8 +164,8 @@ export function isPermissionDeniedError(err: unknown): err is PermissionDeniedEr
  */
 export class NodeNotFoundError extends Error {
   override name = 'NodeNotFoundError';
-  constructor(public readonly nodeId: string) {
-    super(`Node ${nodeId} not found`);
+  constructor(public readonly nodeId: string, message = `Node ${nodeId} not found`) {
+    super(message);
   }
 }
 
@@ -211,8 +211,8 @@ export class SlugTakenError extends Error {
  */
 export class NoOntologyInstalledError extends Error {
   override name = 'NoOntologyInstalledError';
-  constructor(public readonly operation: string) {
-    super(
+  constructor(public readonly operation: string, message?: string) {
+    super(message ??
       `${operation} needs an ontology version and this app has none. Define its data types in ` +
       `src/ontology.d.ts and build; an app that uses no resources runs fine without it.`,
     );

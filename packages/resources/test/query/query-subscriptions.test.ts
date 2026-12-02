@@ -206,8 +206,13 @@ describe('a query subscription takes a filter', { timeout: 120000 }, () => {
     const held = Array.from({ length: MAX_LIVE_QUERIES_PER_TYPE }, (_, i) => client.resources.subscribeQuery(query(i)));
     await Promise.all(held.map((handle) => handle.ready));
 
-    expect(await rejection(client.resources.subscribeQuery(query(MAX_LIVE_QUERIES_PER_TYPE)).ready))
+    const capped = await client.resources.subscribeQuery(query(MAX_LIVE_QUERIES_PER_TYPE)).ready
+      .then(() => undefined, (e: Error & { retryable?: true }) => e);
+    expect(capped?.message)
       .toBe(`Deal already has ${MAX_LIVE_QUERIES_PER_TYPE} different live queries at this node, which is the most a type may have at one node. Filter one of them further in the page`);
+    // Named, and with no `retryable`: only the page closing another query at the node helps.
+    // MUTATION: make the cap's `QuotaExceededError` retryable, and the second element reds.
+    expect([capped?.name, capped !== undefined && 'retryable' in capped]).toEqual(['QuotaExceededError', false]);
     // The bound is per node: the same type at another node is admitted.
     const a = await nodeUnder(client, ROOT_NODE_ID, 'a');
     using elsewhere = client.resources.subscribeQuery({ ...query(MAX_LIVE_QUERIES_PER_TYPE), nodeId: a });

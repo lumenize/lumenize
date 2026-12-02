@@ -72,6 +72,7 @@ export async function ontologyVersionOf(files: Record<string, string>): Promise<
   const names = Object.keys(files).map((name) => ({ name, bytes: encoder.encode(name) }));
   for (const { name } of names) {
     if (name === '' || name.includes('/') || name.includes('\0')) {
+      // Plain: only the Galaxy and a script name these files, so a bad name is a bug in that code.
       throw new Error(`An ontology version's file is named by a plain file name, and "${name}" is not one`);
     }
   }

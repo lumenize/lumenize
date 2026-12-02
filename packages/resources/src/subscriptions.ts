@@ -165,6 +165,7 @@ export class Subscriptions {
   #identity(): { sub: string; profileId: string; dominion: 0 | 1 } {
     const cc = this.#getCallContext();
     const sub = cc.originAuth?.sub;
+    // Plain: the Gateway lets no unauthenticated call in, so this is a bug, never a refusal.
     if (!sub) throw new Error('Authentication required');
     const claims = cc.originAuth?.claims as unknown as AuthClaims;
     return {

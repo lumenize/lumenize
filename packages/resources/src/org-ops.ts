@@ -5,8 +5,8 @@
  * No storage, no CallContext dependency: each works on a view built from the `_OrgNode` resources.
  */
 
-import { hasDominionOver, isValidSlug, MAX_SLUG_LENGTH } from '@lumenize/mesh/client'
-import { SlugTakenError } from './errors'
+import { hasDominionOver, isValidSlug, MAX_SLUG_LENGTH, InvalidArgumentError } from '@lumenize/mesh/client'
+import { NodeNotFoundError, SlugTakenError } from './errors'
 import type { SnapshotMeta } from './snapshots'
 
 /**
@@ -131,16 +131,16 @@ export interface EnsureNodeResult { created: boolean; node: OrgNodeEntry }
 /** Reject a client-supplied nodeId that isn't a v4 UUID — the server must not trust the client to send a well-formed id (guards virtual-sentinel collision). */
 export function validateNodeId(nodeId: string): void {
   if (!NODE_ID_REGEX.test(nodeId)) {
-    throw new Error(`Invalid nodeId '${nodeId}': must be a v4 UUID (crypto.randomUUID())`)
+    throw new InvalidArgumentError(`Invalid nodeId '${nodeId}': must be a v4 UUID (crypto.randomUUID())`)
   }
 }
 
 /** An org-tree node's slug follows the scope grammar: it rides a URL segment or query parameter as a
  *  scope's does, and two grammars would drift. */
 export function validateSlug(slug: string): void {
-  if (!slug) throw new Error('Slug must not be empty')
+  if (!slug) throw new InvalidArgumentError('Slug must not be empty')
   if (!isValidSlug(slug)) {
-    throw new Error(
+    throw new InvalidArgumentError(
       `Slug must be ${MAX_SLUG_LENGTH} characters or fewer, using only lowercase letters, numbers, and ` +
       'single hyphens, with no leading or trailing hyphen',
     )
@@ -148,7 +148,7 @@ export function validateSlug(slug: string): void {
 }
 
 export function checkSlugUniqueness(view: OrgTreeView, parentNodeId: string, slug: string, excludeNodeId?: string): void {
-  if (!nodeOf(view, parentNodeId)) throw new Error(`Node ${parentNodeId} not found`)
+  if (!nodeOf(view, parentNodeId)) throw new NodeNotFoundError(parentNodeId)
   const children = view.childrenByParent.get(parentNodeId) ?? EMPTY_SET
   for (const childId of children) {
     if (excludeNodeId !== undefined && childId === excludeNodeId) continue
@@ -166,7 +166,7 @@ export function detectCycle(view: OrgTreeView, parentNodeId: string, childNodeId
   while (queue.length > 0) {
     const current = queue.pop()!
     if (current === childNodeId) {
-      throw new Error('Adding this edge would create a cycle')
+      throw new InvalidArgumentError('Adding this edge would create a cycle')
     }
     if (visited.has(current)) continue
     visited.add(current)

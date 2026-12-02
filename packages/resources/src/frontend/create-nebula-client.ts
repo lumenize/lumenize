@@ -46,7 +46,7 @@ import { preprocess } from '@lumenize/structured-clone';
 import { deepEquals } from './deep-equals';
 import type { Middleware, NebulaStore, StoreClient, WriteContext } from './types';
 import { NebulaClient } from '../nebula-client';
-import { deploymentOriginOfPage, platformOriginOf } from '@lumenize/mesh/client';
+import { deploymentOriginOfPage, platformOriginOf, InvalidArgumentError } from '@lumenize/mesh/client';
 import type { NebulaStoreAdapter, ResourceSubscription, OntologyStaleInfo, BuildStaleInfo, NebulaClientConfig } from '../nebula-client';
 import { decideReloadRequest } from './reload-request';
 import { guardFor, readReloadGuard, writeReloadGuard } from '../reload-guard';
@@ -584,7 +584,7 @@ export function createNebulaStore(
     // invite's status through `client.resources.invite`. The throw stops the write before it
     // lands in the store, so nothing is shown and nothing is sent.
     if (rt.startsWith('_')) {
-      throw new Error(`store.resources.${rt} is read-only: a page changes the org tree through client.orgTree `
+      throw new InvalidArgumentError(`store.resources.${rt} is read-only: a page changes the org tree through client.orgTree `
         + `(ensureNode, renameNode, relabelNode, addEdge, setPermission and the rest), and invites through client.resources.invite`);
     }
     const validFrom = (root as any)?.resources?.[rt]?.[rid]?.meta?.validFrom as string | undefined;
@@ -937,7 +937,7 @@ export function resolveNebulaClientConfig(config: CreateNebulaClientConfig): {
   const platformOrigin = config.platformOrigin
     ?? (deployment && pageOrigin ? platformOriginOf(deployment, pageOrigin) : undefined);
   if (platformOrigin === undefined) {
-    throw new Error(
+    throw new InvalidArgumentError(
       'createNebulaClient: no `platformOrigin`, and the page names no deployment ' +
         '(`<meta name="lumenize-origin">`, which every Lumenize page carries). Pass `platformOrigin` ' +
         'outside a served page.',

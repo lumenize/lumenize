@@ -247,6 +247,35 @@ export async function run(stack: DevStack): Promise<void> {
       assert.equal(noAdmin.name, 'PermissionDeniedError', `rejected with ${noAdmin.name}: ${noAdmin.message}`);
     });
 
+    // ── The host names what it refuses ───────────────────────────────────────────────────────
+
+    // Mutation: a plain `Error` at `ensureNode`'s empty-label check → the name reds.
+    await limb('ensureNode with an empty label rejects with InvalidArgumentError', async () => {
+      const err = await rejectionOf(owner.client.orgTree.ensureNode(crypto.randomUUID(), writable, `co-e-${tag}`, ''), 'an empty label');
+      assert.equal(err.name, 'InvalidArgumentError', `rejected with ${err.name}: ${err.message}`);
+      assert.match(err.message, /has none$/);
+    });
+
+    // Mutation: a plain `Error` at the invite's check for a node named twice → the name reds.
+    await limb('an invite naming one node twice for one invitee rejects with InvalidArgumentError', async () => {
+      const err = await rejectionOf(owner.client.resources.invite([{ email: uniqueTestEmail(), grants: [
+        { nodeId: writable, tier: 'write' }, { nodeId: writable, tier: 'read' },
+      ] }]), 'the invite');
+      assert.equal(err.name, 'InvalidArgumentError', `rejected with ${err.name}: ${err.message}`);
+      assert.match(err.message, /names node .* twice$/);
+    });
+
+    // Mutation: a plain `Error` at `#refusePlatformTypes` → the name reds.
+    await limb('a transaction creating an _OrgNode rejects with InvalidArgumentError', async () => {
+      const id = crypto.randomUUID();
+      const err = await rejectionOf(owner.client.resources.transaction({
+        [id]: { op: 'create', typeName: '_OrgNode', nodeId: writable, value: { label: 'Forged', slug: `co-f-${tag}` } },
+      }), 'the _OrgNode create');
+      assert.equal(err.name, 'InvalidArgumentError', `rejected with ${err.name}: ${err.message}`);
+      assert.match(err.message, /^_OrgNode is a platform type/);
+      assert.equal((await owner.client.orgTree.getState())[id], undefined, 'no node may have been made');
+    });
+
     if (failures.length > 0) {
       throw new Error(`${failures.length} limb(s) failed:\n  - ${failures.join('\n  - ')}`);
     }

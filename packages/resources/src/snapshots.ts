@@ -12,7 +12,7 @@ import type { AuthClaims } from '@lumenize/mesh';
 // client value graph (`client-index.ts` re-exports `END_OF_TIME`), and Mesh's root exports
 // `ScopedMeshDO`, which pulls `cloudflare:workers`. `/client` is pure, and `toRecordedClaims` is
 // ADR-016's ONE shared projection; no site assembles its own record.
-import { toRecordedClaims } from '@lumenize/mesh/client';
+import { toRecordedClaims, InvalidArgumentError } from '@lumenize/mesh/client';
 import type { RecordedClaims } from '@lumenize/mesh/client';
 import { debug } from '@lumenize/debug';
 import { PermissionDeniedError, WipedMidTransactionError } from './errors';
@@ -191,7 +191,7 @@ function storedRow(row: Record<string, SqlStorageValue>): StoredRow {
 function assertOpFields(resourceId: string, op: OperationDescriptor): void {
   const given = (op ?? {}) as { op?: unknown; typeName?: unknown; nodeId?: unknown; ifValidFromMatches?: unknown };
   const missing = (field: string, what: string): never => {
-    throw new Error(`A ${String(given.op)} needs \`${field}\`, ${what}, and '${resourceId}' has none`);
+    throw new InvalidArgumentError(`A ${String(given.op)} needs \`${field}\`, ${what}, and '${resourceId}' has none`);
   };
   const has = (v: unknown) => typeof v === 'string' && v !== '';
   switch (given.op) {
@@ -208,7 +208,7 @@ function assertOpFields(resourceId: string, op: OperationDescriptor): void {
       if (!has(given.ifValidFromMatches)) missing('ifValidFromMatches', 'the version the caller last saw');
       return;
     default:
-      throw new Error(`Unknown op '${String(given.op)}' on '${resourceId}': an op is create, put, move or delete`);
+      throw new InvalidArgumentError(`Unknown op '${String(given.op)}' on '${resourceId}': an op is create, put, move or delete`);
   }
 }
 
@@ -691,7 +691,7 @@ export class Snapshots {
 
     // Validate resourceIds
     for (const [resourceId, op] of entries) {
-      if (!resourceId) throw new Error('resourceId must not be empty');
+      if (!resourceId) throw new InvalidArgumentError('resourceId must not be empty');
       assertOpFields(resourceId, op);
     }
 
@@ -830,18 +830,18 @@ export class Snapshots {
 
         if (op.op === 'create') {
           if (current) {
-            throw new Error(`Resource '${resourceId}' already exists — use put instead`);
+            throw new InvalidArgumentError(`Resource '${resourceId}' already exists — use put instead`);
           }
           if (op.value == null) {
-            throw new Error(`Value must not be null or undefined for create on '${resourceId}'`);
+            throw new InvalidArgumentError(`Value must not be null or undefined for create on '${resourceId}'`);
           }
         } else {
           // put, move, delete — resource must exist
           if (!current) {
-            throw new Error(`Resource '${resourceId}' not found`);
+            throw new InvalidArgumentError(`Resource '${resourceId}' not found`);
           }
           if (op.op === 'put' && op.value == null) {
-            throw new Error(`Value must not be null or undefined for put on '${resourceId}'`);
+            throw new InvalidArgumentError(`Value must not be null or undefined for put on '${resourceId}'`);
           }
         }
       }

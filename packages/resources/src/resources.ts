@@ -36,7 +36,7 @@ import type { NebulaClient } from './nebula-client';
 import { getParserValidatorFacet } from '@lumenize/ts-runtime-parser-validator/runtime';
 import type { ParserValidator } from '@lumenize/ts-runtime-parser-validator/runtime';
 import type { InviteSummary, InviteeError, AuthClaims } from '@lumenize/mesh/auth';
-import { toRecordedClaims } from '@lumenize/mesh/client';
+import { toRecordedClaims, InvalidArgumentError, createQuotaExceededError } from '@lumenize/mesh/client';
 import type { OrgNodes, OrgNodeValue, OrgTreeView, PermissionTier } from './org-ops';
 import { buildOrgTreeView, getNodeAncestors, getNodeDescendants, isPermissionTier, nodeOf, ROOT_NODE_ID } from './org-ops';
 import { OrgTree } from './org-tree';
@@ -55,7 +55,8 @@ import { diff, parse, stringify } from '@lumenize/structured-clone';
 import type { JsonValue, MergePatch } from '@lumenize/structured-clone';
 import type { OperationDescriptor, TransactionResult, Snapshot } from './snapshots';
 import type { OntologyVersionRow } from './ontology-version';
-import { OntologyStaleError, ResourceMovedOnError, WipedMidTransactionError } from './errors';
+import { NodeNotFoundError, NoOntologyInstalledError, OntologyStaleError, ResourceMovedOnError, WipedMidTransactionError } from './errors';
+import { QueryError } from './query/errors';
 
 /**
  * Where a host's ontology comes from — the one ontology decision a host keeps (ADR-007's
@@ -544,6 +545,7 @@ export class Resources {
   #caller(): string {
     const origin = this.#lmz().callContext.callChain[0];
     if (origin?.type !== 'LumenizeClient' || !origin.instanceName) {
+      // Plain: every caller the Gateway admits is a Client, so a chain from elsewhere is a bug.
       throw new Error('Resources requests need a client origin: callChain[0] must be a LumenizeClient');
     }
     return addressOf(origin);
@@ -695,7 +697,7 @@ export class Resources {
     for (const [resourceId, op] of Object.entries(ops)) {
       const typeName = op?.op === 'create' ? op.typeName : this.#snapshots.currentTypeName(resourceId);
       if (typeof typeName === 'string' && typeName.startsWith('_')) {
-        throw new Error(
+        throw new InvalidArgumentError(
           `${typeName} is a platform type, which only the platform writes, so no transaction may name '${resourceId}'. ` +
           'Change the org tree through client.orgTree, and invite through client.resources.invite');
       }
@@ -734,8 +736,9 @@ export class Resources {
   #ensureFacet(): { row: OntologyVersionRow; facet: ParserValidator } {
     if (this.#row && this.#facet) return { row: this.#row, facet: this.#facet };
     const version = this.#installedVersion();
-    if (!version) throw new Error('No ontology installed on this host');
+    if (!version) throw new NoOntologyInstalledError('this host', 'No ontology installed on this host');
     const row = this.#ctx.storage.kv.get<OntologyVersionRow>(rowKey(version));
+    // Plain: an installed version with no row is drift inside this host, a bug.
     if (!row) throw new Error(`Ontology row missing for version '${version}' — index/row drift`);
     const bundleId = this.#source.bundleId(row.version);
     const facet = getParserValidatorFacet(this.#ctx, env.LOADER, bundleId, () => {
@@ -949,7 +952,7 @@ export class Resources {
   #wipe(): DroppedAddress[] {
     const host = this.#lmz().instanceName ?? '';
     if (!this.#isDevStar()) {
-      throw new Error('A wipe is only permitted on the .dev sandbox Star');
+      throw new InvalidArgumentError('A wipe is only permitted on the .dev sandbox Star');
     }
     const claims = this.#lmz().callContext.originAuth?.claims as AuthClaims | undefined;
     debug('nebula.Resources.wipe').info('wipe', {
@@ -1023,10 +1026,10 @@ export class Resources {
     // "admin permission required on node …") and from every facade refusal.
     if (typeof invitees === 'string') {
       // The call took a node id first until an invite could span nodes; code written then sends one.
-      throw new Error('Invalid node invite: the first argument is a node id, and invite now takes only invitees, each naming its grants: invite([{ email, grants: [{ nodeId, tier }] }])');
+      throw new InvalidArgumentError('Invalid node invite: the first argument is a node id, and invite now takes only invitees, each naming its grants: invite([{ email, grants: [{ nodeId, tier }] }])');
     }
     if (!Array.isArray(invitees)) {
-      throw new Error('Invalid node invite: invitees must be an array');
+      throw new InvalidArgumentError('Invalid node invite: invitees must be an array');
     }
     const errors: InviteeError[] = [];
     const valid: NodeInvitee[] = [];
@@ -1039,18 +1042,18 @@ export class Resources {
       }
       const { email, grants } = entry as { email: unknown; grants: unknown };
       if (!Array.isArray(grants) || grants.length === 0) {
-        throw new Error('Invalid node invite: each invitee names its grants, as a non-empty array of { nodeId, tier }');
+        throw new InvalidArgumentError('Invalid node invite: each invitee names its grants, as a non-empty array of { nodeId, tier }');
       }
       const named = new Set<string>();
       for (const grant of grants as Array<{ nodeId?: unknown; tier?: unknown } | null>) {
         if (typeof grant?.nodeId !== 'string' || grant.nodeId.length === 0) {
-          throw new Error('Invalid node invite: each grant names its node, as a node id string');
+          throw new InvalidArgumentError('Invalid node invite: each grant names its node, as a node id string');
         }
         if (!isPermissionTier(grant.tier)) {
-          throw new Error(`Invalid node invite: tier "${String(grant.tier)}" is not one of admin | write | read`);
+          throw new InvalidArgumentError(`Invalid node invite: tier "${String(grant.tier)}" is not one of admin | write | read`);
         }
         if (named.has(grant.nodeId)) {
-          throw new Error(`Invalid node invite: one invitee names node ${grant.nodeId} twice`);
+          throw new InvalidArgumentError(`Invalid node invite: one invitee names node ${grant.nodeId} twice`);
         }
         named.add(grant.nodeId);
         nodes.add(grant.nodeId);
@@ -1063,7 +1066,7 @@ export class Resources {
       // normalized address, so the two sides must agree, and two spellings of one address are one.
       const address = email.toLowerCase().trim();
       if (addresses.has(address)) {
-        throw new Error(`Invalid node invite: ${address} is named twice`);
+        throw new InvalidArgumentError(`Invalid node invite: ${address} is named twice`);
       }
       addresses.add(address);
       valid.push({ email: address, grants: (grants as NodeInviteGrant[]).map(({ nodeId, tier }) => ({ nodeId, tier })) });
@@ -1100,6 +1103,7 @@ export class Resources {
       if (!written.ok) {
         // The ops were derived from current rows, but another writer can converge the same row
         // while these validate — surface that loudly rather than half-invite.
+        // Plain: the ops were derived from current rows, so a refusal here is a bug, not the caller's.
         throw new Error(`node invite could not record its pending state: ${JSON.stringify(written.errors)}`);
       }
 
@@ -1448,6 +1452,7 @@ export class Resources {
     );
     if (result.ok) return;
     const refusal = result.errors[resourceId];
+    // Plain: only the host's own code calls this, so a refusal is a bug in that code.
     throw new Error(refusal?.type === 'permission'
       ? `ensureResource refused: ${refusal.requiredTier} permission required on node ${refusal.nodeId}`
       : `ensureResource refused: ${refusal?.type ?? 'unknown'} error creating a ${typeName}`);
@@ -1576,6 +1581,7 @@ export class Resources {
    */
   doQuery(query: QueryDescriptor, cursor?: string): QueryPage {
     const auth = this.#lmz().callContext.originAuth;
+    // Plain: the Gateway lets no unauthenticated call in, so this is a bug, never a refusal.
     if (!auth?.sub) throw new Error('Authentication required');
     const dominion = hasDominionOverHost(auth.claims as unknown as AuthClaims, this.#hostName());
     const compiled = this.#compile(query);
@@ -1838,7 +1844,7 @@ export class Resources {
    * nothing the read can reach.
    */
   #parseCursor(text: unknown, plan: ReadPlan, latest: string | undefined): CursorState {
-    const refuse = (why: string): never => { throw new Error(`${why}. Read the query again from its start`); };
+    const refuse = (why: string): never => { throw new QueryError(`${why}. Read the query again from its start`, 'cursor'); };
     let state: Partial<CursorState> | undefined;
     try { state = typeof text === 'string' ? JSON.parse(text) : undefined; } catch { state = undefined; }
     const isValue = (v: unknown): boolean => v === null || typeof v === 'string' || (typeof v === 'number' && Number.isFinite(v));
@@ -1936,7 +1942,7 @@ export class Resources {
       debug('nebula.Resources.doSubscribe').warn('subscribe refused', {
         clientAddress, resourceType, resourceId, reason: outcome.refused,
       });
-      throw new Error(outcome.refused);
+      throw new InvalidArgumentError(outcome.refused);
     }
     // Marker: one per registered resource subscribe, stamped with the client — the ask-again
     // test counts these to show a tree change re-subscribes only what was denied.
@@ -1968,6 +1974,7 @@ export class Resources {
       compiled = this.#compile(query);
       queryHash = canonicalQueryHash(query);
       const auth = this.#lmz().callContext.originAuth;
+      // Plain: the Gateway lets no unauthenticated call in, so this is a bug, never a refusal.
       if (!auth?.sub) throw new Error('Authentication required');
       if (!this.#readsQuery(query, auth.sub, hasDominionOverHost(auth.claims as unknown as AuthClaims, this.#hostName()))) {
         return { snapshots: [], deniedNodes: [query.nodeId] };
@@ -1999,9 +2006,10 @@ export class Resources {
   #pastCap(query: QueryDescriptor, queryHash: string): Error | undefined {
     if (this.#subscriptions.forQuery(queryHash).length > 0) return undefined;
     if (this.#subscriptions.distinctQueriesAt(query.typeName, query.nodeId) < MAX_LIVE_QUERIES_PER_TYPE) return undefined;
-    return new Error(
+    // No `retryable`: only the page closing another query at this node helps.
+    return createQuotaExceededError(
       `${query.typeName} already has ${MAX_LIVE_QUERIES_PER_TYPE} different live queries at this node, which is the most a type may have at one node. ` +
-      'Filter one of them further in the page');
+      'Filter one of them further in the page', false);
   }
 
   /**
@@ -2027,8 +2035,9 @@ export class Resources {
    */
   doCatchUp(requests: CatchUpRequest[], clientAddress: string): CatchUpPage {
     const auth = this.#lmz().callContext.originAuth;
+    // Plain: the Gateway lets no unauthenticated call in, so this is a bug, never a refusal.
     if (!auth?.sub) throw new Error('Authentication required');
-    if (!Array.isArray(requests)) throw new Error('A catch-up names its queries in a list');
+    if (!Array.isArray(requests)) throw new QueryError('A catch-up names its queries in a list');
     const log = debug('nebula.Resources.catchUp');
     const dominion = hasDominionOverHost(auth.claims as unknown as AuthClaims, this.#hostName());
     const latest = this.#snapshots.latestMoment();
@@ -2050,7 +2059,7 @@ export class Resources {
         // snapshots read builds. Any other value would hash as the plain query and be stored
         // under its hash, where the row is read as a listing for every tab holding that query.
         if (query.deleted !== undefined && !isListing(query)) {
-          throw new Error('A catch-up names `deleted` only as a snapshots read does: { typeName, nodeId, deleted: true }, with no filter');
+          throw new QueryError('A catch-up names `deleted` only as a snapshots read does: { typeName, nodeId, deleted: true }, with no filter', 'deleted');
         }
         this.#compile(query);
         clause = query.deleted ? { sql: '', params: [] } : compileWhere(this.#ensureFacet().row.fields ?? {}, query.typeName, query.filter);
@@ -2258,17 +2267,17 @@ export class Resources {
    */
   #compile(query: QueryDescriptor): CompiledQuery {
     if (typeof query !== 'object' || query === null || typeof query.typeName !== 'string') {
-      throw new Error('A query names a type, a node and a filter: { typeName, nodeId, filter }');
+      throw new QueryError('A query names a type, a node and a filter: { typeName, nodeId, filter }');
     }
     if (typeof query.nodeId !== 'string' || query.nodeId === '') {
-      throw new Error(`A query names the node it reads under as nodeId: { typeName: '${query.typeName}', nodeId, filter }`);
+      throw new QueryError(`A query names the node it reads under as nodeId: { typeName: '${query.typeName}', nodeId, filter }`, 'nodeId');
     }
     if (!this.#orgTree.nodesAtOrBelow(query.nodeId)) {
-      throw new Error(`The node ${query.nodeId} is not in this tree, so no query can read under it`);
+      throw new NodeNotFoundError(query.nodeId, `The node ${query.nodeId} is not in this tree, so no query can read under it`);
     }
     const { row } = this.#ensureFacetOrGate();
     if (!row.fields) {
-      throw new Error('This app was built before queries could filter. Build it again, and its queries will run');
+      throw new QueryError('This app was built before queries could filter. Build it again, and its queries will run');
     }
     if (query.deleted !== undefined) {
       // A listing of the deleted compiles no filter: it reads a type's tombstones through their

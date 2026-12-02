@@ -517,3 +517,34 @@ Written as each phase lands; the panel reads the mutations recorded here and run
 **Suites:** `packages/resources` 17 files, 374 tests: `host-builds-its-tree.test.ts` still expected the old verdicts, its test host now keeps `created` and the node's parents. `apps/nebula` `npm test`: the dev-studio surface freeze pins the tree's members sorted, so `ensureNode` moved after `deleteNode`; every other file passed. `node scripts/gen-platform.mjs --check` in sync. The criterion's grep prints nothing; it printed 195 lines at the commit before this task.
 
 **Sweep:** by name, `client-outcome` and the container-free scenarios that call `ensureNode`: `galaxy-builds-its-tree`, `scope-teardown`, `scope-hosts-its-clients`, `resubscribe-when-lost`, `passage-not-dominion` and `invite-roundtrip`, all passing. The Docker scenarios renamed (`tree-change-moves-lists`, `shared-lists-turn`, `query-by-filter`, `persona-tabs`, `grant-reveals-denied`, `dev-tab-frame`) wait for Phase 7's full sweep.
+
+### Phase 5: the host names its refusals
+
+**For Larry:**
+
+- **A few plain Errors in `packages/resources/src` stay plain beyond the phase's list, each a bug in our own code with a one-line comment:** `OrgTree`'s entry for a node the view holds with no current row, `createDebounceQueue` built with neither handler, and the engine's answer to a server result it does not recognize.
+- **`createQuotaExceededError` takes a second argument, `retryable`, defaulting to `true`,** so the host's cap on live queries makes one with none. Mesh exports it beside `InvalidArgumentError`.
+- **`NodeNotFoundError` and `NoOntologyInstalledError` take an optional message,** so a refusal that moved to them keeps the words it had.
+- **The upload lane's refresh hands back an unsigned token whose claims the Client can read** (ADR-009 rung 3, justified in its header): the Client parses the claims before it retries, and refused the first fake as malformed, so the 401 case never reached its second try.
+
+**Retro notes:**
+
+- Two `packages/resources` tests matched a refusal by `String(err)`, `Error: …`, and went red on the name. Every `/live` scenario matches on `err.message`, so none needed a change.
+- `scope-isolation.test.ts`'s T-local-skip failed in the full `apps/nebula` run, and in 2 of 9 runs of its file alone, never when run by itself. The Star at each miss held no job and no alarm, so the alarm had run. The test schedules the self-ping for one second ahead and clears its captured lines after the scheduling call completes; under load the ping lands before the clear and is wiped, and the wait then runs out on a line that came and went. A flake in the test, outside this task: § *Close-out notes* names the fix.
+
+**Close-out notes:**
+
+- **T-local-skip's window opens after the alarm can already have fired.** Counting passage markers after the scheduling call's own, without clearing, would make it independent of timing. A follow-up, not done here.
+
+**Mutations run:**
+
+- Live, on `client-outcome`: a plain `Error` at `ensureNode`'s empty-label check → the empty-label limb alone; at the invite's node-named-twice check → the invite limb alone; at `#refusePlatformTypes` → the `_OrgNode` limb alone.
+- Live, on `hosts-and-frames`: `uploadProfilePicture`'s old plain `Error` → limb 8's empty-picture check.
+- In the upload lane: the old plain `Error` → every case; 429 out of the retryable condition → the 429 row; 5xx out → the 500 and 503 rows; `status` left off a retryable answer → those rows; every unmapped status retryable → the 404 case; 401 mapped as unmapped → the 401 case; 413 out of the named statuses → the 413 case; the server's `code` dropped → the 413 case.
+- In baseline `org-tree.test.ts` and `node-invite.test.ts`: `org-tree.ts`'s `InvalidArgumentError` replaced by a plain `Error` → 11 cases; `org-ops.ts`'s → 4; `NodeNotFoundError`'s name dropped → 3; `resources.ts`'s `InvalidArgumentError` replaced → 9; the empty-label check plain → 1; the invite's node-named-twice check plain → 1.
+- The host's live-query cap made retryable → the cap case in `query-subscriptions.test.ts`.
+- A plain `new Error(` added in `org-tree.ts` → the criterion's grep count changes.
+
+**Suites:** `packages/mesh` 85 files, 1133 passed. `packages/resources` 17 files, 374 tests: the two `String(err)` matches above, updated, then `org-tree.test.ts` 21 of 21. `apps/nebula` `npm test`: 145 files, 1459 passed, and T-local-skip failed once (the flake above); its file passed alone on rerun. The criterion's grep prints the phase's listed sites and the ones above, 20 lines.
+
+**Sweep:** by name, `client-outcome` and `hosts-and-frames` with their new limbs, then the container-free scenarios that drive the host's refusals: `passage-not-dominion`, `galaxy-cap`, `upward-invite-refused`, `claim-lifecycle`, `scope-teardown`, `subscribe-refusal-arrives`, `invite-roundtrip`, `galaxy-builds-its-tree`, `query-holds-its-result`, `client-sender-passage` and `mesh-entry-reach`, 11 of 11 in 2.5 min. Each matches a refusal by its message, which the phase kept.
