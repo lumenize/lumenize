@@ -401,7 +401,7 @@ try {
 }
 ```
 
-A write made offline never lands in the `catch`: it waits with no timeout running, and is sent once the Client is back. A write already sent when the connection drops is answered on the new socket, and rejects with `TimeoutError` only if the socket stays down past the call's 30 s.
+A write made offline never lands in the `catch`: it waits with no timeout running, and is sent once the Client is back. A write already sent when the connection drops waits too: it is answered on the new socket, or sent again when the host could not keep its answer, and a repeat of a write that landed is told it committed.
 
 For most form-save flows where the per-type handler does the work, the `catch` can collapse to:
 

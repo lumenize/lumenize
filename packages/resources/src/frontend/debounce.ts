@@ -33,12 +33,11 @@
  *   just-submitted value), on accept-server, and on conflict re-submission;
  * - connection gate: while not `'connected'`, flush + all timers (quiet,
  *   maxWait, in-flight timeout) suspend, so a disconnect rolls nothing back by
- *   itself; on reconnect an in-flight submission's own `callAsync` re-resolves
- *   (it is never re-fired) and held writes flush. A write made offline therefore
- *   stays pending by design, with no timeout running (ADR-026 § *A write waits
- *   while the Client is offline*). One already sent is still bounded by its
- *   `callAsync`'s 30 s, which runs while offline, so a drop longer than that fails
- *   it through `send`'s rejection;
+ *   itself; on reconnect held writes flush, and a submission already sent goes
+ *   on waiting for its answer, or is sent again by `resendInFlight` when the host
+ *   reports that answers may be lost. A write therefore stays pending while the
+ *   Client is offline, sent or not, with no timeout running (ADR-026 § *A write
+ *   waits while the Client is offline*);
  * - multi-resource explicit batches (m9) occupy all their keys, fold pending
  *   debounced writes for those keys in, and park until every key is free.
  */
@@ -104,8 +103,10 @@ export interface NonCommitEntry {
 
 export interface DebounceQueueConfig {
   /** Send a batch (usually length 1). One outcome per submission, same order.
-   *  A throw becomes a per-submission `{ queueSignal: 'infrastructure-error' }`. */
-  submit: (submissions: QueueSubmission[]) => Promise<unknown[]>;
+   *  A throw becomes a per-submission `{ queueSignal: 'infrastructure-error' }`. `signal` aborts
+   *  once the queue stops waiting for this send: the batch settled, or {@link resendInFlight} sent
+   *  it again. The send itself sets no time limit, since the queue's own timeout bounds it. */
+  submit: (submissions: QueueSubmission[], signal: AbortSignal) => Promise<unknown[]>;
   /** Read the CURRENT (optimistic) resource state from the store. */
   readResource: (rt: string, rid: string) => { value: unknown; validFrom?: string };
   /** Extract the committed moment from an outcome, or null if not committed.
@@ -161,6 +162,14 @@ interface Batch {
   attempt: number;
   settled: boolean;
   timeoutTimer?: ReturnType<typeof setTimeout>;
+  /** Aborts the current attempt's send once the queue stops waiting for it. */
+  controller?: AbortController;
+  /**
+   * The connection dropped after the current attempt was sent and before its answer came, so the
+   * host may not have kept the answer. A send made offline waits in the Client and leaves on the
+   * next connection, so only a drop after it marks it.
+   */
+  droppedBeforeAnswer: boolean;
   suspendedByDisconnect: boolean;
   /** Opaque caller context threaded to onCommitted/onNonCommit (explicitBatch arg; resubmits inherit). */
   context?: unknown;
@@ -266,19 +275,19 @@ export function createDebounceQueue(config: DebounceQueueConfig) {
     if (effQuiet === 0) {
       clearTimers(ks);
       queueMicrotask(() => {
-        if (ks.dirty && isFree(ks) && connected && !disposed) submitKeys([ks], false);
+        if (ks.dirty && isFree(ks) && connected && !disposed) submitKeys([ks]);
       });
       return;
     }
     if (ks.quietTimer) clearTimeout(ks.quietTimer);
     ks.quietTimer = setTimeout(() => {
       ks.quietTimer = undefined;
-      if (ks.dirty && isFree(ks) && connected) submitKeys([ks], false);
+      if (ks.dirty && isFree(ks) && connected) submitKeys([ks]);
     }, effQuiet);
     if (!ks.maxWaitTimer) {
       ks.maxWaitTimer = setTimeout(() => {
         ks.maxWaitTimer = undefined;
-        if (ks.dirty && isFree(ks) && connected) submitKeys([ks], false);
+        if (ks.dirty && isFree(ks) && connected) submitKeys([ks]);
       }, perType.get(rt)?.maxWaitMs ?? maxWaitDefault);
     }
   }
@@ -296,7 +305,7 @@ export function createDebounceQueue(config: DebounceQueueConfig) {
         continue;
       }
       if (!connected) continue; // held until reconnect
-      submitKeys([ks], false);
+      submitKeys([ks]);
     }
   }
 
@@ -344,7 +353,7 @@ export function createDebounceQueue(config: DebounceQueueConfig) {
     });
     if (keyStates.some((ks) => ks.baselineValidFrom === undefined)) return; // never-subscribed member
     if (connected && keyStates.every(isFree)) {
-      submitKeys(keyStates, false, context);
+      submitKeys(keyStates, context);
     } else {
       parked.push({ keyStates, context });
     }
@@ -357,12 +366,12 @@ export function createDebounceQueue(config: DebounceQueueConfig) {
       if (b.keyStates.every(isFree)) {
         parked.splice(i, 1);
         i--;
-        submitKeys(b.keyStates, false, b.context);
+        submitKeys(b.keyStates, b.context);
       }
     }
   }
 
-  function submitKeys(keyStates: KeyState[], fromDispose: boolean, context?: unknown): void {
+  function submitKeys(keyStates: KeyState[], context?: unknown): void {
     const submissions: QueueSubmission[] = keyStates.map((ks) => {
       clearTimers(ks);
       ks.dirty = false;
@@ -389,6 +398,7 @@ export function createDebounceQueue(config: DebounceQueueConfig) {
       attempt: 1,
       settled: false,
       suspendedByDisconnect: false,
+      droppedBeforeAnswer: false,
       context,
       openOutcomes: keyStates.length,
       done: undefined as unknown as Promise<void>,
@@ -399,7 +409,7 @@ export function createDebounceQueue(config: DebounceQueueConfig) {
     });
     for (const ks of keyStates) ks.inFlight = batch;
     openBatches.add(batch);
-    send(batch, fromDispose);
+    send(batch);
   }
 
   /** Arm the in-flight infra timeout for the batch's CURRENT attempt (idempotent — no-op if already
@@ -414,12 +424,17 @@ export function createDebounceQueue(config: DebounceQueueConfig) {
     }, timeoutMs);
   }
 
-  function send(batch: Batch, fromDispose: boolean): void {
+  function send(batch: Batch): void {
     const attempt = batch.attempt;
     for (const s of batch.submissions) s.attempt = attempt;
-    if (!fromDispose && connected) armTimeout(batch);
+    const controller = new AbortController();
+    batch.controller = controller;
+    batch.droppedBeforeAnswer = false;
+    // A send `dispose` makes is bounded too: the send sets no limit of its own, so without this
+    // timer a dispose would wait forever on an answer that was lost.
+    if (connected) armTimeout(batch);
     void config
-      .submit(batch.submissions)
+      .submit(batch.submissions, controller.signal)
       .then((outcomes) => settle(batch, attempt, outcomes))
       .catch((err: unknown) =>
         settle(
@@ -436,6 +451,7 @@ export function createDebounceQueue(config: DebounceQueueConfig) {
   function settle(batch: Batch, attempt: number, outcomes: unknown[]): void {
     if (batch.settled || attempt !== batch.attempt) return; // stale attempt or already settled
     batch.settled = true;
+    batch.controller?.abort(); // the send's wait ends here, so a lost answer leaves nothing pending
     if (batch.timeoutTimer) {
       clearTimeout(batch.timeoutTimer);
       batch.timeoutTimer = undefined;
@@ -503,6 +519,7 @@ export function createDebounceQueue(config: DebounceQueueConfig) {
       attempt: 1,
       settled: false,
       suspendedByDisconnect: false,
+      droppedBeforeAnswer: false,
       // A use-this chain stays in its transaction's context.
       context: apiStates.get(live[0]!.api)!.batch.context,
       openOutcomes: followUps.length,
@@ -514,7 +531,7 @@ export function createDebounceQueue(config: DebounceQueueConfig) {
     });
     for (const { ks } of followUps) ks.inFlight = re;
     openBatches.add(re);
-    send(re, false);
+    send(re);
   }
 
   function makeApi(batch: Batch, ks: KeyState): NonCommitApi {
@@ -563,23 +580,23 @@ export function createDebounceQueue(config: DebounceQueueConfig) {
       // Buffered edits chain off the just-advanced baseline.
       if (!connected) return; // held; reconnect flushes
       if (ks.flushOnRelease) {
-        submitKeys([ks], false);
+        submitKeys([ks]);
       } else {
         // Re-enter the debounce cycle as if the buffered burst's last write
         // arrived now (quiet window) with a fresh maxWait anchor.
         const quiet = ks.burstQuietMs ?? perType.get(ks.rt)?.quietMs ?? quietDefault;
         if (quiet === 0) {
           queueMicrotask(() => {
-            if (ks.dirty && isFree(ks) && connected && !disposed) submitKeys([ks], false);
+            if (ks.dirty && isFree(ks) && connected && !disposed) submitKeys([ks]);
           });
         } else {
           ks.quietTimer = setTimeout(() => {
             ks.quietTimer = undefined;
-            if (ks.dirty && isFree(ks) && connected) submitKeys([ks], false);
+            if (ks.dirty && isFree(ks) && connected) submitKeys([ks]);
           }, quiet);
           ks.maxWaitTimer = setTimeout(() => {
             ks.maxWaitTimer = undefined;
-            if (ks.dirty && isFree(ks) && connected) submitKeys([ks], false);
+            if (ks.dirty && isFree(ks) && connected) submitKeys([ks]);
           }, perType.get(ks.rt)?.maxWaitMs ?? maxWaitDefault);
         }
       }
@@ -598,6 +615,7 @@ export function createDebounceQueue(config: DebounceQueueConfig) {
       for (const batch of openBatches) {
         if (!batch.settled) {
           batch.suspendedByDisconnect = true;
+          batch.droppedBeforeAnswer = true;
           if (batch.timeoutTimer) {
             clearTimeout(batch.timeoutTimer);
             batch.timeoutTimer = undefined;
@@ -606,12 +624,10 @@ export function createDebounceQueue(config: DebounceQueueConfig) {
       }
       return;
     }
-    // Reconnected: an in-flight mesh submission recovers via its OWN `callAsync` re-resolution
-    // — do NOT re-fire a fresh mesh call (which would orphan the original `callAsync`). Keep
-    // the SAME attempt so the original submit Promise's `.then`/`.catch` settle THIS batch when the
-    // RESULT re-resolves on the new socket; just re-arm the in-flight timeout (cleared on disconnect)
-    // as the backstop for a genuinely-lost RESULT (→ timeout → rolled back, reported `retryable` to
-    // the app). Then flush held writes.
+    // Reconnected. Inside the host's grace period the answer to a send still waiting arrives on
+    // the new socket, so the same attempt goes on waiting and its timeout re-arms. Past it, the
+    // host reports that answers may be lost and `resendInFlight` sends it again. A send queued
+    // while offline leaves on this connection. Then held writes flush.
     // Nothing above armed a timer for a write made while offline: it waited, pending by design
     // (ADR-026 § *A write waits while the Client is offline*), and its timeout starts now.
     for (const batch of [...openBatches]) {
@@ -621,9 +637,30 @@ export function createDebounceQueue(config: DebounceQueueConfig) {
       }
     }
     for (const ks of keys.values()) {
-      if (ks.dirty && isFree(ks)) submitKeys([ks], false);
+      if (ks.dirty && isFree(ks)) submitKeys([ks]);
     }
     wakeParked();
+  }
+
+  /**
+   * Send again, as a new attempt with the same submissions, every batch whose send went out on a
+   * connection that dropped before its answer came. For a reconnect whose host reports that answers
+   * to this Client may be lost: the Gateway keeps them only through a short grace period. The host
+   * recognizes a repeat of a transaction that committed and answers the moment it committed at
+   * (ADR-005), so the batch settles as its first attempt did. The first attempt's send is aborted,
+   * and an answer to it that arrives anyway is stale.
+   */
+  function resendInFlight(): void {
+    for (const batch of openBatches) {
+      if (batch.settled || !batch.droppedBeforeAnswer) continue;
+      if (batch.timeoutTimer) {
+        clearTimeout(batch.timeoutTimer);
+        batch.timeoutTimer = undefined;
+      }
+      batch.controller?.abort();
+      batch.attempt++;
+      send(batch);
+    }
   }
 
   /** Idle keys adopt a remote snapshot as the new baseline (fanout while no local edit pending). */
@@ -640,7 +677,7 @@ export function createDebounceQueue(config: DebounceQueueConfig) {
   async function dispose(): Promise<void> {
     for (const ks of keys.values()) {
       clearTimers(ks);
-      if (ks.dirty && isFree(ks)) submitKeys([ks], true);
+      if (ks.dirty && isFree(ks)) submitKeys([ks]);
     }
     disposed = true;
     while (openBatches.size > 0) {
@@ -654,6 +691,7 @@ export function createDebounceQueue(config: DebounceQueueConfig) {
     explicitBatch,
     resubmitTogether,
     setConnectionState,
+    resendInFlight,
     noteRemoteSnapshot,
     transactionDebounce,
     dispose,

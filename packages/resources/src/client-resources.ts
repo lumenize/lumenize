@@ -567,7 +567,7 @@ export class ClientResources {
     // `Snapshot` ({ value, meta.validFrom }) is satisfied at runtime by the real wire snapshots it
     // forwards, so the adapter casts recover the meta.
     this.#engine = createConflictOutcomeEngine({
-      submitBatch: (subs) => this.#meshSubmit(subs),
+      submitBatch: (subs, signal) => this.#meshSubmit(subs, signal),
       readResource: (rt, rid) => this.#storeAdapter.readResource(rt, rid),
       applyServer: (rt, rid, snap) => this.#storeAdapter.applyServer(rt, rid, snap as unknown as Snapshot),
       applyFanout: (rt, rid, snap) => this.#storeAdapter.applyFanout(rt, rid, snap as unknown as Snapshot),
@@ -598,8 +598,9 @@ export class ClientResources {
    * the token's admin verdict changed. That covers a reconnect and an explicit `disconnect()` then
    * `connect()` alike. Everything else comes from {@link onSubscriptionRequired}, which the host
    * node's report triggers and which runs just after this on the same connection, hence the
-   * microtask. An in-flight transaction recovers on its own: its `callAsync` Promise survives the
-   * drop and its answer re-resolves to the new socket.
+   * microtask. A transaction still waiting for its answer goes on waiting: inside the host's grace
+   * period the answer arrives on the new socket, and past it {@link onSubscriptionRequired} sends
+   * the transaction again.
    */
   onConnectionStateChange(state: ConnectionState): void {
     if (state !== 'connected') this.#restoredOnThisConnection = false;
@@ -618,9 +619,13 @@ export class ClientResources {
 
   /**
    * The host node says this Client's subscriptions may be gone — a first connection, or a reconnect
-   * after a delivery to it failed or past the grace period — so every live one is sent again.
+   * after a delivery to it failed or past the grace period — so every live one is sent again. So is
+   * every transaction sent on the connection that dropped and still waiting: its answer may have
+   * been one the host could not deliver, and the host answers a repeat of one that committed with
+   * the moment it committed at (ADR-005).
    */
   onSubscriptionRequired(): void {
+    this.#engine.resendInFlight();
     this.#restoredOnThisConnection = true;
     this.#scopeAdminChanged = false;
     // Every tab a host dropped hears this on its reconnect at once, so each waits a random while
@@ -703,11 +708,10 @@ export class ClientResources {
     if (result instanceof Error) this.handleQuerySubscribersUpdate(queryHash, result);
   }
 
-  /** {@link #hostCall}, awaiting the answer. */
-  async #hostCallAsync<T = any>(remote: unknown, timeoutMs?: number): Promise<T> {
+  /** {@link #hostCall}, awaiting the answer. `options` go to `callAsync` as given. */
+  async #hostCallAsync<T = any>(remote: unknown, options?: { timeoutMs?: number; signal?: AbortSignal }): Promise<T> {
     const scope = this.#client.activeScope ?? await this.#client.activeScopeKnown;
-    return this.#client.lmz.callAsync<T>(this.#resourceHostBinding, scope, remote as never,
-      timeoutMs === undefined ? undefined : { timeoutMs });
+    return this.#client.lmz.callAsync<T>(this.#resourceHostBinding, scope, remote as never, options);
   }
 
   /**
@@ -747,17 +751,23 @@ export class ClientResources {
    * (the engine's per-resource queue still serializes same-resource writes, and each op's named
    * version keeps a write from committing twice — ADR-005). Ontology-stale arrives as a RETURNED `OntologyStaleError`,
    * which `callAsync` rejects with as it does any Error outcome; it is caught here and becomes
-   * `{ontologyStale}`, and any other Error stays the engine's infrastructure-error. Resilient across reconnect: a dropped RESULT re-resolves to the
-   * new socket. A RESULT that never arrives ends in a timeout, and the engine rolls the write back
-   * and reports it `retryable`; resubmitting is the app's call, as the platform docs tell it.
+   * `{ontologyStale}`, and any other Error stays the engine's infrastructure-error.
+   *
+   * The call sets no time limit, since the engine's own timeout runs only while connected and a
+   * write waits while the Client is offline (ADR-026). `signal` ends the wait once the engine stops
+   * waiting: the write settled, or a reconnect past the host's grace period sent it again. A RESULT
+   * that never arrives on an open connection ends in the engine's timeout, which rolls the write
+   * back and reports it `retryable`; resubmitting is the app's call, as the platform docs tell it.
    */
-  async #meshSubmit(subs: QueueSubmission[]): Promise<ServerBatchResponse> {
+  async #meshSubmit(subs: QueueSubmission[], signal: AbortSignal): Promise<ServerBatchResponse> {
     const version = this.requireOntologyVersion('transaction');
     // Ontology-stale is a version-skew signal, not an infrastructure error, so it is answered here
-    // rather than thrown on; any other Error stays the engine's infrastructure-error.
+    // rather than thrown on; any other Error stays the engine's infrastructure-error. A send the
+    // engine stopped waiting for is not sent again on a `checking` answer.
     const outcome = await this.#versioned(() => this.#hostCallAsync(
       this.#client.ctn<ResourcesHostNode>().resources.transaction(version, this.#buildMeshOps(subs)),
-    ));
+      { timeoutMs: 0, signal },
+    ), () => !signal.aborted);
     if ('stale' in outcome) {
       return { ontologyStale: { clientVersion: outcome.stale.clientVersion || version, currentVersion: outcome.stale.currentVersion } };
     }
@@ -1471,7 +1481,7 @@ export class ClientResources {
       if (this.#pendingSubscribes.get(key) === attempt) this.#pendingSubscribes.delete(key);
     };
     void this.#versioned(() => this.#hostCallAsync<Snapshot | ResourceDenied>(
-      this.#client.ctn<ResourcesHostNode>().resources.subscribe(version, resourceType, resourceId), this.#subscribeTimeoutMs,
+      this.#client.ctn<ResourcesHostNode>().resources.subscribe(version, resourceType, resourceId), { timeoutMs: this.#subscribeTimeoutMs },
     ), () => this.#subscriptionRegistry.has(key)).then((outcome) => {
       if ('stale' in outcome) throw outcome.stale;
       this.#client.applyResourceUpdate(resourceType, resourceId, outcome.value);
@@ -1517,7 +1527,7 @@ export class ClientResources {
           const listing = entry.query.deleted ? { typeName: entry.query.typeName, nodeId: entry.query.nodeId, deleted: true as const } : undefined;
           const outcome = await this.#versioned(() => this.#hostCallAsync<QueryPage>(cursor === undefined
             ? (listing ? door.subscribeSnapshots(version, listing) : door.subscribeQuery(version, entry.query))
-            : (listing ? door.querySnapshots(version, listing, cursor) : door.query(version, entry.query, cursor)), this.#subscribeTimeoutMs));
+            : (listing ? door.querySnapshots(version, listing, cursor) : door.query(version, entry.query, cursor)), { timeoutMs: this.#subscribeTimeoutMs }));
           if (entry.read !== read) return;
           if ('stale' in outcome) throw outcome.stale;
           page = outcome.value;
@@ -1862,7 +1872,7 @@ export class ClientResources {
           if (asked.length === 0) break;
           log.debug('catch up', { queries: asked.map((entry) => entry.queryHash), page });
           const outcome = await this.#versioned(() => this.#hostCallAsync<CatchUpPage>(
-            this.#client.ctn<ResourcesHostNode>().resources.catchUp(version, requests), this.#subscribeTimeoutMs));
+            this.#client.ctn<ResourcesHostNode>().resources.catchUp(version, requests), { timeoutMs: this.#subscribeTimeoutMs }));
           // A page answered after its run was replaced is dropped, since the replacement may have
           // asked already, from the moments this page would move. One replaced while it is worked
           // out is applied: the replacement asks in a later step, from the moments it moved.

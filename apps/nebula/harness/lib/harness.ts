@@ -376,6 +376,8 @@ export async function connectDriver<C extends NebulaClient = NebulaClient>(
      * with {@link treeOf} instead.
      */
     onTree?: (tree: OrgNodes) => void;
+    /** The socket the Client opens, a stand-in from `socket-stand-in.ts` for a scenario that drops it. */
+    WebSocket?: typeof WebSocket;
   },
 ): Promise<Driver<C>> {
   const scope = opts.scope;
@@ -421,6 +423,7 @@ export async function connectDriver<C extends NebulaClient = NebulaClient>(
     fetch: ctx.fetch,
     sessionStorage: ctx.sessionStorage,
     BroadcastChannel: ctx.BroadcastChannel,
+    ...(opts.WebSocket ? { WebSocket: opts.WebSocket } : {}),
   });
   if (opts.onTree) {
     const onTree = opts.onTree;

@@ -21,11 +21,14 @@ import type { DevStack, Driver } from '../lib/harness';
 import { connectDriver, readDevVar } from '../lib/harness';
 import { sharedApp } from '../lib/shared-app';
 import { acceptInviteAndLogin, refreshAccessToken } from '../../test/lib/email-login';
+import { socketFor, type SocketLog } from '../lib/socket-stand-in';
 
 export const needsContainer = false;
 
 /** How long `callAsync` waits by default before its own timeout, which an offline write outlasts. */
 const CALLASYNC_DEFAULT_TIMEOUT_MS = 30_000;
+/** How long the Gateway keeps a Client's answers after its socket drops, in the harness's stack. */
+const GRACE_PERIOD_MS = 5_000;
 
 type Refusal = Error & { retryable?: true; resources?: Record<string, { kind: string; [k: string]: unknown }> };
 
@@ -43,6 +46,8 @@ export async function run(stack: DevStack): Promise<void> {
   const owner = await connectDriver(stack, { scope: app.galaxy, email: app.ownerEmail });
   let member: Driver | undefined;
   let memberStudio: Driver<StudioClient> | undefined;
+  let dropping: Driver | undefined;
+  let memberSession: { accessToken: string; sub: string } | undefined;
   const failures: string[] = [];
   const limb = async (name: string, body: () => Promise<void>) => {
     try {
@@ -82,6 +87,7 @@ export async function run(stack: DevStack): Promise<void> {
         baseUrl: stack.baseUrl, inviteLink: href.replace(/&amp;/g, '&'), scope: app.galaxy,
       });
       const session = await refreshAccessToken(stack.baseUrl, { refreshToken, authScope: app.galaxy }, app.galaxy);
+      memberSession = session;
       // Holding the tree, as a page's factory does, so a grant reaches a denied query (`onTree`).
       member = await connectDriver(stack, { scope: app.galaxy, session, onTree: () => {} });
       memberStudio = await connectDriver(stack, { scope: app.galaxy, session, Client: StudioClient });
@@ -175,6 +181,38 @@ export async function run(stack: DevStack): Promise<void> {
       assert.ok(!(outcome instanceof Error), `the write rejected once back: ${(outcome as Error).name}`);
       assert.equal(outcome.kind, 'committed');
       assert.equal(((await read(m, c.id)).value as { title: string }).title, 'made offline');
+    });
+
+    // The Gateway keeps an answer for a dropped Client only through its grace period, so an answer
+    // to a write sent just before the drop is lost when the Client comes back later than that. The
+    // reconnect is told so, and the Client sends the write again, which the host recognizes as a
+    // repeat of one that committed (ADR-005).
+    // Mutation: drop `resendInFlight` from `onSubscriptionRequired` → one send, and a TimeoutError.
+    // Mutation: send the transaction with `callAsync`'s default timeout → it rejects while away.
+    await limb('a write whose answer is lost with its socket is sent again and commits', async () => {
+      const log: SocketLog = { statuses: [], holdMs: 0 };
+      let sends = 0;
+      let armed = false;
+      log.onSend = (data) => {
+        if (!data.includes('"transaction"')) return;
+        sends++;
+        if (!armed) return;
+        armed = false;
+        // After the frame left, and before any answer can arrive on this socket.
+        log.holdMs = CALLASYNC_DEFAULT_TIMEOUT_MS + GRACE_PERIOD_MS;
+        queueMicrotask(() => log.current!.drop());
+      };
+      dropping = await connectDriver(stack, { scope: app.galaxy, session: memberSession!, WebSocket: socketFor(log) });
+      const c = create(writable, 'answer lost');
+      armed = true;
+      const outcome = await dropping.client.resources.transaction(c.op);
+      assert.equal(log.statuses.at(-1), true, `the reconnect was told ${log.statuses.at(-1)}, not that answers may be lost`);
+      assert.equal(sends, 2, `the write went out ${sends} time(s)`);
+      assert.equal(outcome.kind, 'committed');
+      const snap = await read(m, c.id);
+      assert.equal((snap.value as { title: string }).title, 'answer lost');
+      assert.equal((outcome.resources[c.id] as { validFrom?: string }).validFrom, snap.meta.validFrom,
+        'the resend must answer the moment the first send committed at');
     });
 
     // Mutation: throw a plain `Error` holding the host's answer from `postUserMessage` → red.
@@ -280,6 +318,7 @@ export async function run(stack: DevStack): Promise<void> {
       throw new Error(`${failures.length} limb(s) failed:\n  - ${failures.join('\n  - ')}`);
     }
   } finally {
+    dropping?.dispose();
     memberStudio?.dispose();
     member?.dispose();
     owner.dispose();

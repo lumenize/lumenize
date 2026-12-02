@@ -83,6 +83,8 @@ client.resources.subscribeQuery({ typeName: 'Deal', nodeId, filter: {} })  kept 
 
 **A write made offline stays pending, and settles after the connection returns.** Its queue holds it, no timeout runs, and nothing is rolled back, so `await client.resources.transaction(ops)` on a train in a tunnel resolves when the write commits on the other side. A pending Promise claims nothing, so the rule holds. A one-time read has nothing to keep, and rejects when its timeout runs out.
 
+**A write sent just before the connection dropped waits the same way.** The host keeps a Client's answers only for a few seconds after its socket goes, so a reconnect later than that may have lost one, and the host says so when the Client comes back. The Client then sends each write still waiting again, and the host answers a repeat of a write that committed with the moment it committed at ([ADR-005](005-optimistic-concurrency.md)), so the Promise resolves as the first send would have.
+
 ### A method that returns a handle refuses through the handle
 
 **`subscribe`, `subscribeQuery` and `subscribeSnapshots` always return a handle, and a subscription that could not be made rejects the Promise on it.** A bad selector gives a handle whose `ready` has already rejected. That handle holds nothing, its `onChange` never fires, and disposing it does nothing.

@@ -71,7 +71,7 @@ try {
 
 - **No method throws at the call.** An argument the Client refuses, a selector it cannot run, a Client built with no ontology version: each rejects the Promise the call returned, or a handle's `ready` or `snapshot`. Such a handle holds nothing and sends nothing.
 - **A subscription holds a denial rather than refusing.** `subscribe`, `subscribeQuery` and `subscribeSnapshots` resolve for someone who cannot read the node, with `deniedNodes` naming it, and fill in when a grant arrives. A one-time `read`, `query` or `querySnapshots` rejects instead, with `PermissionDeniedError`.
-- **A write made offline waits.** A transaction made while `store.lmz.connection.connected` is `false` stays pending with no timeout running, and is sent once the Client is back. Show the connection state from [`store.lmz.connection`](#lmzconnection). One already sent when the connection drops is answered on the new socket, and rejects with `TimeoutError` only if the socket stays down past the call's 30 s.
+- **A write made offline waits.** A transaction made while `store.lmz.connection.connected` is `false` stays pending with no timeout running, and is sent once the Client is back. Show the connection state from [`store.lmz.connection`](#lmzconnection). One already sent when the connection drops waits too: it is answered on the new socket, or sent again when the host could not keep its answer, and a repeat of a write that landed is told it committed.
 - **Tell one Error from another by `err.name`, never by `instanceof`.** An Error from the host crosses the wire with its name and its fields, but not its class.
 - **`err.retryable` is `true` when the same call may succeed later with nothing changed,** and absent otherwise. A refusal for a permission, a value or a version carries none, since a repeat would be refused again.
 
@@ -85,7 +85,7 @@ try {
 | `QueryError` | A query or a selector that cannot run, such as a filter no index can look up. Its message says what to change. | — |
 | `OntologyStaleError` | The page was built against an ontology version the host is not running. When the host named another version, `onShouldRefreshUI` has already run, and by default it reloads the page. | — |
 | `NoOntologyInstalledError` | The workspace has no ontology yet, or the Client was built with no ontology version, so there is no type to read or write. | — |
-| `TimeoutError` | No answer came in time: 10 s for a transaction while connected, and 30 s for any call once sent, connected or not. **The call may or may not have run.** Repeating a `transaction` or an `ensureNode` is harmless: a repeat of a write that landed is told it committed, and `ensureNode` finds the node it made. Repeat an app's own `@mesh()` method only once it is idempotent, and never repeat `invite`, which sends its email again. | `true` |
+| `TimeoutError` | No answer came in time: 10 s for a transaction while connected, and 30 s for any other call once sent, connected or not. **The call may or may not have run.** Repeating a `transaction` or an `ensureNode` is harmless: a repeat of a write that landed is told it committed, and `ensureNode` finds the node it made. Repeat an app's own `@mesh()` method only once it is idempotent, and never repeat `invite`, which sends its email again. | `true` |
 | `NetworkError` | An HTTP call, such as a picture upload, got no response, or the session could not be refreshed. | `true` |
 | `QuotaExceededError` | A limit was reached: 1000 calls waiting to leave while the socket is down, or the host's 200 live queries for a type at one node. | `true` for the waiting calls, which leave once the socket is back; absent for the live queries |
 | `AbortError` | The Client was stopped while the call waited, or the call's `AbortSignal` fired. | — |
@@ -448,7 +448,7 @@ Submit a transaction. It **resolves** with `{ kind: 'committed', resources }` on
 - **`OntologyStaleError`** when the host runs another ontology version. `onShouldRefreshUI` has already run.
 - **`InvalidArgumentError`** for an op refused before it is sent, such as a `put` with no baseline (below), or one the host refuses whole, such as a create on an id that exists.
 
-**A write made offline waits.** A transaction made while the Client is disconnected stays pending with no timeout running, and is sent once the socket is back. One already sent is answered on the new socket and never sent twice, and rejects with `TimeoutError` if the socket stays down past the call's 30 s. Held writes live in memory, so a page reload while offline drops what was not sent.
+**A write made offline waits.** A transaction made while the Client is disconnected stays pending with no timeout running, and is sent once the socket is back. One already sent waits too: it is answered on the new socket, or sent again when the host could not keep its answer, and the host tells a repeat of a write that landed that it committed. Held writes live in memory, so a page reload while offline drops what was not sent.
 
 Each op's fate also reaches the per-type [`onTransactionResourceResolution`](#resourcesontransactionresourceresolution) handler, or its per-call override, before the Promise settles. The handler flashes, navigates or shows a field's error, and the `catch` is left to what the whole transaction needs.
 
@@ -1083,7 +1083,7 @@ What each end does to the optimistic store:
 | `TimeoutError`, or the send's own Error | Every optimistic write rolls back, and no handler runs. |
 | `OntologyStaleError` | Nothing changes: `onShouldRefreshUI` has run, and a reload follows. |
 
-The transaction's own 10 s timeout runs only while the Client is connected. A write made offline waits, so a blip never rolls it back, and a "your changes are queued" banner stays honest. A write already sent when the connection drops is still bounded by the call's 30 s. (Held writes live in memory only; a full page reload while offline drops anything unsent.)
+The transaction's own 10 s timeout runs only while the Client is connected. A write made offline waits, so a blip never rolls it back, and a "your changes are queued" banner stays honest. A write already sent when the connection drops waits as well, and is sent again when the host could not keep its answer. (Held writes live in memory only; a full page reload while offline drops anything unsent.)
 
 ## `TransactionResourceResolution` {#transactionresourceresolution}
 

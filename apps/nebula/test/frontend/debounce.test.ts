@@ -26,6 +26,8 @@ type Responder = (subs: QueueSubmission[]) => Promise<MockOutcome[]>;
 function makeHarness(opts: { quietMs?: number; maxWaitMs?: number; timeoutMs?: number } = {}) {
   const store = new Map<string, { value: unknown; validFrom?: string }>();
   const submitted: QueueSubmission[] = [];
+  /** The abort signal each send was handed, in send order. */
+  const signals: AbortSignal[] = [];
   const nonCommits: Array<{ outcome: unknown; submission: QueueSubmission }> = [];
   let versionCounter = 0;
 
@@ -40,8 +42,9 @@ function makeHarness(opts: { quietMs?: number; maxWaitMs?: number; timeoutMs?: n
   };
 
   const queue = createDebounceQueue({
-    submit: (subs) => {
+    submit: (subs, signal) => {
       submitted.push(...subs.map((s) => ({ ...s })));
+      signals.push(signal);
       return respond(subs);
     },
     readResource: (rt, rid) => store.get(`${rt}:${rid}`) ?? { value: undefined, validFrom: undefined },
@@ -71,6 +74,7 @@ function makeHarness(opts: { quietMs?: number; maxWaitMs?: number; timeoutMs?: n
     queue,
     store,
     submitted,
+    signals,
     nonCommits,
     seed,
     type,
@@ -412,7 +416,7 @@ describe('connection gate (decided 2026-06-11)', () => {
     expect(h.submitted[0]!).toMatchObject({ ifValidFromMatches: 'validFrom-v1', value: { n: 2 } });
   });
 
-  it('in-flight at disconnect: never rolled back, timeout suspended; the ORIGINAL submit re-resolves on reconnect (NO re-fire — A)', async () => {
+  it('in-flight at disconnect: never rolled back, timeout suspended; a reconnect alone sends nothing again, and the original send settles it', async () => {
     const h = makeHarness();
     const d = deferredResponder();
     h.setResponder(d.responder);
@@ -427,12 +431,13 @@ describe('connection gate (decided 2026-06-11)', () => {
 
     h.queue.setConnectionState('connected');
     await flushMicrotasks();
-    // (A): the in-flight `callAsync` re-resolves on its own (D17) — the queue does NOT re-fire a fresh
-    // mesh call (which would orphan the original). It just re-arms the timeout on the SAME attempt.
+    // Inside the host's grace period the answer arrives on the new socket, so a reconnect alone
+    // sends nothing again; it re-arms the timeout on the SAME attempt. Past the grace period the
+    // host says so, and `resendInFlight` sends it again (the resend tests below).
     // Capable-of-failing: revert to re-submit-on-reconnect and this becomes length 2.
     expect(h.submitted).toHaveLength(1);
 
-    // The original in-flight submit re-resolves (D17 delivers the RESULT on the new socket) → commit.
+    // The original send's answer arrives on the new socket → commit.
     d.pending[0]!.resolve([{ resolution: 'committed', validFrom: 'srv-1' }]);
     await flushMicrotasks();
     h.type('todo', 't1', { n: 2 });
@@ -452,9 +457,9 @@ describe('connection gate (decided 2026-06-11)', () => {
     h.queue.setConnectionState('reconnecting');
     h.queue.setConnectionState('connected');
     await flushMicrotasks();
-    expect(h.submitted).toHaveLength(1); // (A): no re-fire
+    expect(h.submitted).toHaveLength(1); // a reconnect alone sends nothing again
 
-    // The RESULT is genuinely lost (never re-resolves). The timeout was suspended on disconnect and
+    // The RESULT is genuinely lost and nothing reported it. The timeout was suspended on disconnect and
     // RE-ARMED on reconnect (same attempt), so it still fires → the engine retries (nonCommit timeout).
     // Capable-of-failing: drop the reconnect `armTimeout` and this never fires (nonCommits stays 0).
     await vi.advanceTimersByTimeAsync(120_000);
@@ -469,7 +474,7 @@ describe('connection gate — every non-connected literal (Mn8)', () => {
   // Drive it via every non-connected literal so an impl that special-cases one
   // (or treats 'disconnected' as a hard-rollback state) is caught.
   for (const downState of ['connecting', 'reconnecting', 'disconnected'] as const) {
-    it(`in-flight during '${downState}': no timeout/rollback; the ORIGINAL submit re-resolves on reconnect (NO re-fire — A)`, async () => {
+    it(`in-flight during '${downState}': no timeout/rollback; a reconnect alone sends nothing again`, async () => {
       const h = makeHarness();
       const d = deferredResponder();
       h.setResponder(d.responder);
@@ -484,11 +489,11 @@ describe('connection gate — every non-connected literal (Mn8)', () => {
 
       h.queue.setConnectionState('connected');
       await flushMicrotasks();
-      expect(h.submitted).toHaveLength(1); // (A): NO re-fire; the in-flight callAsync re-resolves (D17)
+      expect(h.submitted).toHaveLength(1); // a reconnect alone sends nothing again
 
       d.pending[0]!.resolve([{ resolution: 'committed', validFrom: 'srv-1' }]);
       await flushMicrotasks();
-      expect(h.nonCommits).toHaveLength(0); // the original re-resolution committed cleanly
+      expect(h.nonCommits).toHaveLength(0); // the original send's answer committed cleanly
     });
 
     it(`a write during '${downState}' holds (no submit, no armed timers) until reconnect`, async () => {
@@ -506,6 +511,107 @@ describe('connection gate — every non-connected literal (Mn8)', () => {
   }
 });
 
+describe('resend when answers may be lost (resendInFlight)', () => {
+  // These run here rather than in /live because each asserts an ordering of the queue's own
+  // events — which attempt an answer belongs to, which timer is live — that a running system
+  // cannot arrange on demand. The client-outcome scenario's resend limb runs the real drop.
+
+  /** A send in flight when the connection drops, then a reconnect. */
+  async function droppedInFlight() {
+    const h = makeHarness();
+    const d = deferredResponder();
+    h.setResponder(d.responder);
+    h.seed('todo', 't1', { n: 0 }, 'validFrom-v1');
+    h.type('todo', 't1', { n: 1 });
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(h.submitted).toHaveLength(1);
+    h.queue.setConnectionState('reconnecting');
+    h.queue.setConnectionState('connected');
+    await flushMicrotasks();
+    return { h, d };
+  }
+
+  it('sends a dropped batch again as a new attempt with the same submission, aborting the first send', async () => {
+    const { h } = await droppedInFlight();
+    h.queue.resendInFlight();
+    expect(h.submitted).toHaveLength(2);
+    expect(h.submitted[1]).toMatchObject({ ifValidFromMatches: 'validFrom-v1', value: { n: 1 }, attempt: 2 });
+    expect(h.signals[0]!.aborted).toBe(true);
+    expect(h.signals[1]!.aborted).toBe(false);
+  });
+
+  it('settles on the resend\'s answer; a late answer to the first send is stale', async () => {
+    const { h, d } = await droppedInFlight();
+    h.queue.resendInFlight();
+    d.pending[0]!.resolve([{ resolution: 'committed', validFrom: 'srv-stale' }]);
+    await flushMicrotasks();
+    d.pending[1]!.resolve([{ resolution: 'committed', validFrom: 'srv-1' }]);
+    await flushMicrotasks();
+    h.type('todo', 't1', { n: 2 });
+    await vi.advanceTimersByTimeAsync(1100);
+    expect(h.submitted.at(-1)!.ifValidFromMatches).toBe('srv-1');
+  });
+
+  it('the resend\'s own timeout runs: a resend that is never answered times out', async () => {
+    const { h } = await droppedInFlight();
+    h.queue.resendInFlight();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(h.nonCommits).toHaveLength(1);
+    expect(h.nonCommits[0]!.outcome).toEqual({ queueSignal: 'timeout' });
+  });
+
+  it('sends nothing again that did not go out before the drop', async () => {
+    const h = makeHarness();
+    const d = deferredResponder();
+    h.setResponder(d.responder);
+    h.seed('todo', 't1', { n: 0 }, 'validFrom-v1');
+    h.queue.setConnectionState('reconnecting');
+    h.type('todo', 't1', { n: 1 }); // held offline
+    h.queue.setConnectionState('connected'); // the reconnect flushes it
+    await flushMicrotasks();
+    expect(h.submitted).toHaveLength(1);
+    h.queue.resendInFlight();
+    expect(h.submitted).toHaveLength(1);
+  });
+
+  it('sends a dropped batch again only once, and a later drop marks its resend', async () => {
+    const { h } = await droppedInFlight();
+    h.queue.resendInFlight();
+    h.queue.resendInFlight(); // a second report on the same connection
+    expect(h.submitted).toHaveLength(2);
+    h.queue.setConnectionState('reconnecting');
+    h.queue.setConnectionState('connected');
+    await flushMicrotasks();
+    h.queue.resendInFlight();
+    expect(h.submitted).toHaveLength(3);
+    expect(h.submitted[2]!.attempt).toBe(3);
+  });
+
+  it('a send\'s signal aborts once its answer settles the batch', async () => {
+    const h = makeHarness();
+    h.seed('todo', 't1', { n: 0 }, 'validFrom-v1');
+    h.type('todo', 't1', { n: 1 });
+    await vi.advanceTimersByTimeAsync(1000);
+    await flushMicrotasks();
+    expect(h.signals[0]!.aborted).toBe(true);
+  });
+
+  it('sends nothing again for a batch already answered whose resolver is still deciding', async () => {
+    // Dropped, then answered inside the grace period: the batch settled but stays open while its
+    // resolver decides. A second drop past the grace period must not send it again.
+    const { h, d } = await droppedInFlight();
+    h.setNonCommitBehavior(() => {}); // the resolver never concludes
+    d.pending[0]!.resolve([{ resolution: 'use-server', snapshot: { value: { n: 9 }, meta: { validFrom: 'srv-1' } } }]);
+    await flushMicrotasks();
+    expect(h.nonCommits).toHaveLength(1);
+    h.queue.setConnectionState('reconnecting');
+    h.queue.setConnectionState('connected');
+    await flushMicrotasks();
+    h.queue.resendInFlight();
+    expect(h.submitted).toHaveLength(1);
+  });
+});
+
 describe('in-flight infra timeout (while connected)', () => {
   it('a non-answering server while CONNECTED fires the timeout outcome once', async () => {
     const h = makeHarness();
@@ -517,6 +623,22 @@ describe('in-flight infra timeout (while connected)', () => {
     await vi.advanceTimersByTimeAsync(10_000); // timeoutMs elapses
     expect(h.nonCommits).toHaveLength(1);
     expect(h.nonCommits[0]!.outcome).toEqual({ queueSignal: 'timeout' });
+    expect(h.signals[0]!.aborted).toBe(true); // the timeout ends the send's wait too
+  });
+
+  it('a send dispose makes is bounded by the timeout too, so dispose cannot wait forever', async () => {
+    const h = makeHarness();
+    const d = deferredResponder();
+    h.setResponder(d.responder);
+    h.seed('todo', 't1', { n: 0 });
+    h.type('todo', 't1', { n: 1 });
+    let disposed = false;
+    void h.queue.dispose().then(() => { disposed = true; });
+    await flushMicrotasks();
+    expect(h.submitted).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(h.nonCommits[0]!.outcome).toEqual({ queueSignal: 'timeout' });
+    expect(disposed).toBe(true);
   });
 });
 

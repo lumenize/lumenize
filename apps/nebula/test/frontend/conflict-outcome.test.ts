@@ -803,7 +803,7 @@ describe('transaction-wide failures', () => {
 
 describe('connection-gated rollback (invariant 10, Mn8)', () => {
   for (const downState of ['connecting', 'reconnecting', 'disconnected'] as const) {
-    it(`in-flight during '${downState}': no timeout, no rollback; the ORIGINAL submit re-resolves on reconnect → committed (A)`, async () => {
+    it(`in-flight during '${downState}': no timeout, no rollback; the original send's answer commits it after the reconnect`, async () => {
       const h = makeHarness();
       const d = deferredResponder();
       h.setResponder(d.responder);
@@ -822,9 +822,9 @@ describe('connection-gated rollback (invariant 10, Mn8)', () => {
 
       h.engine.setConnectionState('connected');
       await flushMicrotasks();
-      // (A): the in-flight `callAsync` re-resolves on its own — the queue does NOT re-fire a
-      // fresh mesh call. The ORIGINAL submit's Promise settles this attempt when the RESULT re-resolves
-      // on the new socket. Capable-of-failing: revert to re-submit-on-reconnect → this becomes length 2.
+      // Inside the host's grace period the answer arrives on the new socket, so a reconnect alone
+      // sends nothing again; past it, the host says so and `resendInFlight` sends it (debounce.test.ts).
+      // Capable-of-failing: revert to re-submit-on-reconnect → this becomes length 2.
       expect(h.submitted).toHaveLength(1);
       d.pending[0]!.resolve({ resources: [{ result: 'committed', validFrom: 'e2' }] });
       await flushMicrotasks();

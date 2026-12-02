@@ -11,9 +11,10 @@
  *
  * Drives a REAL Star (the no-mock backing for the engine's unit suite).
  *
- * NOTE: no test here sends a repeat by hand. A reconnect never sends a write again (its
- * `callAsync` re-resolves on the new socket), and the server's recognition of a repeat is covered
- * by `recognition.test.ts` and the `each-transaction-gets-one-moment` scenario.
+ * NOTE: no test here sends a repeat by hand. A Client sends a write again only after a reconnect
+ * whose host could not keep its answer, which the `client-outcome` scenario drives; the server's
+ * recognition of a repeat is covered by `recognition.test.ts` and the
+ * `each-transaction-gets-one-moment` scenario.
  */
 import { describe, it, expect, vi } from 'vitest';
 import { Browser } from '@lumenize/testing';

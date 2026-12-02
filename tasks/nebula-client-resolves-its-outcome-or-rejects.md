@@ -125,11 +125,11 @@ The sections below say what each method resolves with once the rule holds, what 
 
 ## Open questions
 
-None are open. Stage 1's questions are D12 to D23, the two that writing the phases raised are D24 and D25, and Stage 2's are D26 to D29.
+None are open. Stage 1's questions are D12 to D23, the two that writing the phases raised are D24 and D25, and Stage 2's are D26 to D29. D30 came from the verifier panel.
 
 ## Decisions
 
-Each row is Larry's, settled on 2026-11-30 or 2026-12-01.
+Each row is Larry's, settled between 2026-11-30 and 2026-12-02.
 
 | ID | Decision | Rejected alternative, and why |
 |---|---|---|
@@ -158,6 +158,7 @@ Each row is Larry's, settled on 2026-11-30 or 2026-12-01.
 | D27 | A node the app's code names is never offered for deletion in its UI, and if an admin deletes one through the Client anyway, the next install logs it at `error` under `refused` (Larry, 2026-12-01; was Q19). No design both pre-sets a node's id and lets an admin delete it, and an app missing such a node is likely broken, so it fails loudly. | Treat it as the old D34 treated `'differs'`, at `warn` and listed apart: quiet about an app that is probably unusable. |
 | D28 | D22's `error` covers a page's first read only; the store's own re-subscribe after a list lets go logs its refusal at `debug` (Larry, 2026-12-01; was Q20). That refusal is how a deleted row leaves the store, for a pane open on a deleted Deal or every row a `.dev` wipe drops. | `error` for every refusal: expected deletions print console errors, and a wipe prints one per row on screen, which teaches everyone to ignore them. |
 | D29 | An authed HTTP call that gets no response rejects with `NetworkError`, `retryable: true`, made in `MeshClient.authedFetch` so every such call gets it; a response the method does not map rejects with an `Error` carrying `status`, and `retryable: true` for a 429 or a 5xx (Larry, 2026-12-01; was Q21). Larry noted more of the Client moves to HTTP with MCP support. | A name of our own, such as `HttpError`: one more public name, where `status` and `retryable` say what a page branches on. |
+| D30 | A transaction already sent when the connection drops waits, as one made offline does, and is sent again when the reconnect reports that answers may be lost (Larry, 2026-12-02; was the first *For Larry* item of § *The verifier panel*). The Gateway keeps a Client's answers only through its grace period, 5 s in production, and the host answers a repeat of a write that committed with the moment it committed at (ADR-005). | Keep `callAsync`'s 30 s bound: a drop longer than that rolls back a person's edit, which D16 refused for a write made offline. Send with no time limit and only wait: past the grace period the answer never arrives, so the write still rolls back, at the queue's 10 s once the Client is back. |
 
 ## Phases
 
@@ -593,7 +594,7 @@ One verifier read each of Phases 1 to 6 against the tree at `b4e3eef`. Phases 1 
 
 **For Larry:**
 
-- **A write already sent when the socket drops rolls back after 30 s.** The docs now say so; whether it should is yours. The narrow fix is the engine sending with `timeoutMs: 0`, leaving the queue's own connection-gated 10 s as the bound.
+- **A write already sent when the socket drops rolls back after 30 s.** The docs now say so; whether it should is yours. The narrow fix is the engine sending with `timeoutMs: 0`, leaving the queue's own connection-gated 10 s as the bound. Decided as D30, which also sends the write again, since the narrow fix alone loses the answer past the grace period.
 - **A merge another op's verdict sinks is `sibling-refused`, and its store takes the server's value** (`endMergeSunk`). The panel asked you to confirm the label; the docs now describe it as built.
 - **A Client that needs a fresh login never stops,** so its waiting calls reject after 30 s with a `TimeoutError` marked `retryable`, which a page retrying on `retryable` would loop on. This predates the task; a 4400 or 4403 close and a failed refresh could stop the Client with `LoginRequiredError` instead.
 
@@ -639,3 +640,39 @@ One verifier read each of Phases 1 to 6 against the tree at `b4e3eef`. Phases 1 
 
 - `deploy-test.sh` checks the deploy once, the moment it finishes, and a rollout still under way answers a miss. A few retries two seconds apart would have saved checking by hand.
 - `--rerun` keeps no verdict from a deploy whose tree is dirty, and a file the bundle never carries counts. `docs/vision/deck-workplan.md`, another session's edit, sent the second run through all 19 scenarios in 106 min, where only `resubscribe-when-lost` was owed one.
+
+### After the hand-off: a write whose answer was lost is sent again (D30)
+
+**Built:**
+
+- **The queue sends again what a dropped connection may have lost.** A batch still waiting when the connection drops is marked `droppedBeforeAnswer`. `resendInFlight` sends each marked batch again as a new attempt with the same submissions and aborts the first send's wait, so an answer to the first that arrives anyway is stale. A send made offline waits in the Client and leaves on the next connection, so only a later drop marks it.
+- **`ClientResources.onSubscriptionRequired` calls it.** The host reports `subscriptionRequired: true` on a reconnect when a delivery to the Client failed, which is when an answer was dropped with `ClientDisconnectedError` past the grace period.
+- **`#meshSubmit` sends with `callAsync`'s timeout off and the queue's `AbortSignal`**, which aborts once the batch settles or is sent again. The queue's 10 s, which runs only while connected, is the bound, and now covers a send `dispose` makes too, which nothing else would.
+- **`client-outcome` gains a limb.** A member's Client on a socket stand-in drops the socket in a microtask after the transaction frame leaves, and holds the reconnect 35 s. The stand-in moved from `resubscribe-when-lost` to `harness/lib/socket-stand-in.ts`, with a hook that hears each frame sent.
+- **Docs:** ADR-026 § *A write waits while the Client is offline*, four places in `api-reference.md`, and `resources.md`. `mesh.md` and `lumenize-client.mdx` now say a `callAsync` survives a reconnect only through the grace period.
+
+**Mutations run:** in `debounce.test.ts`, each reds only its own test or tests:
+
+- the resend's `attempt++` dropped → the three resend tests that read the attempt or its answer;
+- the abort in `resendInFlight` dropped → the resend test that reads the first signal;
+- the abort at the settle dropped → the settle test and the timeout test, which now reads the signal;
+- the old timer left armed at the resend → the resend-timeout test;
+- the drop's mark dropped → the three resend tests;
+- the mark's reset at the send dropped → the only-once test;
+- the `droppedBeforeAnswer` operand dropped → the test that a reconnect's own flush is not sent again, and the only-once test;
+- the `settled` operand dropped → the deciding-resolver test;
+- a send `dispose` makes left unbounded, as before → the dispose test.
+
+In `client-outcome`, each reds only the new limb: `resendInFlight` dropped from `onSubscriptionRequired` → a `TimeoutError` 10 s after the Client is back; the transaction sent with `callAsync`'s default timeout → its 30 s runs out while the Client is away. The limb passed on first write, 13 of 13 in 72 s.
+
+**Suites:** `npm run type-check` clean; `packages/resources` 17 files, 375 passed; `apps/nebula` 144 files passed and 1 skipped, 1471 passed, which is eight more, the queue's new tests; chromium 9 files, 23 passed. No sweep yet: the closing local sweep and the deployed pass wait until the hand-off's decisions are in, and they cover `resubscribe-when-lost`, whose stand-in moved.
+
+**For Larry:**
+
+- **ADR-003 § *Decision* says delivery re-resolves to the socket the Client is on now, so the awaited Promise is not bound to the socket.** That holds only through the Gateway's grace period, 5 s in production; past it the answer is dropped. I left the accepted ADR as it is, and `mesh.md` and the client doc now say so.
+
+**Retro notes:**
+
+- **My first recommendation, to send with no time limit and wait, rested on a premise I had not checked:** that the answer to a send made before a drop arrives after the reconnect. `ClientGateway.#socketToSendOn` throws `ClientDisconnectedError` past the grace period, so the write would have rolled back 10 s after the Client came back. The queue tests that pin "nothing is sent again on a reconnect" stay, since that holds inside the grace period, and their comments no longer credit `callAsync`.
+- **The `settled` check in `resendInFlight` was untested by the first draft of its test,** since a batch that commits leaves the open set at once. The case that reaches it is an answer inside the grace period whose resolver is still deciding when a second drop outlasts it.
+

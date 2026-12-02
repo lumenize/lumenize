@@ -128,7 +128,7 @@ async fetchContent(documentId: string, signal?: AbortSignal): Promise<string> {
 }
 ```
 
-Unlike an ordinary awaited RPC, `callAsync` keeps its settler **in-heap keyed by callId**, so the Promise **survives a WebSocket reconnect and a tab freeze** — delivery re-resolves to whatever socket the client is on now, and a built-in default timeout (30 s; `0`/`Infinity` disables) means it never strands. The callee just **returns a value**; the framework fires it back. The Promise rejects whenever the outcome is an Error, whether the callee threw it or returned it, so a callee that means a soft refusal returns a value that is not an Error.
+Unlike an ordinary awaited RPC, `callAsync` keeps its settler **in-heap keyed by callId**, so the Promise **survives a WebSocket reconnect and a tab freeze** — delivery re-resolves to whatever socket the client is on now, and a built-in default timeout (30 s; `0`/`Infinity` disables) means it never strands. The host keeps an answer for a client that has dropped only through its grace period, 5 s in production; for a client back later than that the answer is lost, so its Promise rejects when its timeout runs out, and the client hears `onSubscriptionRequired`, where a caller may send an idempotent call again. The callee just **returns a value**; the framework fires it back. The Promise rejects whenever the outcome is an Error, whether the callee threw it or returned it, so a callee that means a soft refusal returns a value that is not an Error.
 
 **`callAsync` never throws at the call; every failure rejects its Promise with an Error you tell apart by `err.name`**, never `instanceof`, since an Error from another node keeps its name and fields but not its class:
 

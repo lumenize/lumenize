@@ -121,8 +121,9 @@ const DEFAULT_MAX_RETRIES = 5;
 const CREATE_SENTINEL = '__lumenize_create__';
 
 export interface ConflictOutcomeEngineConfig {
-  /** The server (mock in tests). A throw rejects the transaction with the Error thrown. */
-  submitBatch: (subs: QueueSubmission[]) => Promise<ServerBatchResponse>;
+  /** The server (mock in tests). A throw rejects the transaction with the Error thrown. `signal`
+   *  aborts once the engine stops waiting for this send; the send sets no time limit of its own. */
+  submitBatch: (subs: QueueSubmission[], signal: AbortSignal) => Promise<ServerBatchResponse>;
   /** Read the CURRENT (optimistic) resource state from the store. */
   readResource: (rt: string, rid: string) => { value: unknown; validFrom?: string };
   /** Store effects (the factory writes through 'remote'/'rollback' contexts in v3). */
@@ -198,8 +199,8 @@ export function createConflictOutcomeEngine(config: ConflictOutcomeEngineConfig)
     timeoutMs: config.timeoutMs,
     clone: config.clone,
     readResource: config.readResource,
-    submit: async (subs) => {
-      const resp = await config.submitBatch(subs); // a throw → queue's infrastructure-error signal
+    submit: async (subs, signal) => {
+      const resp = await config.submitBatch(subs, signal); // a throw → queue's infrastructure-error signal
       if ('ontologyStale' in resp) return subs.map(() => ({ ontologyStale: resp.ontologyStale }));
       return resp.resources;
     },
@@ -311,8 +312,8 @@ export function createConflictOutcomeEngine(config: ConflictOutcomeEngineConfig)
   }
 
   /** A failure of the whole transaction: the queue's own timeout, which runs only while connected,
-   *  or the send's own Error, which can arrive while disconnected (`callAsync`'s 30 s timer, or the
-   *  Client stopped). Roll back to the asserted baseline's value, the capture the merge base uses. */
+   *  or the send's own Error, which can arrive while disconnected (the Client stopped, say). Roll
+   *  back to the asserted baseline's value, the capture the merge base uses. */
   function endWithSignal(e: NonCommitEntry, signal: QueueSignal, ctx: TxContext | undefined): void {
     const s = e.submission;
     config.rollbackTo(s.rt, s.rid, s.base);
@@ -689,6 +690,7 @@ export function createConflictOutcomeEngine(config: ConflictOutcomeEngineConfig)
     onTransactionResourceResolution,
     notifyFanout,
     setConnectionState: queue.setConnectionState,
+    resendInFlight: queue.resendInFlight,
     flush: queue.flush,
     transactionDebounce: queue.transactionDebounce,
     dispose: queue.dispose,
