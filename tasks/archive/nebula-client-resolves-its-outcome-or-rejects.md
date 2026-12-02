@@ -1,6 +1,9 @@
 # Every Client method resolves only when it did what its name says, and rejects for anything else
 
-**Status:** Pass 1, aligned with [ADR-026](../docs/adr/026-a-client-method-resolves-its-outcome-or-rejects.md) as Larry reviewed it. `/review-task` Stage 1 ran on 2026-12-01, and Larry answered what it raised as D12 to D23. The phases are written, and writing them raised Q16 and Q17, which Larry answered as D24 and D25. `/review-task` Stage 2 ran on 2026-12-01, its findings are applied, and Larry answered what it left as D26 to D29. No question is open, and it is ready for `/build-task`. ADR-026 stays Proposed, since no ADR is ratified before pre-alpha launches. It lands before `nebula-app-creates-its-nodes.md` and before the wipe, and nothing gates it.
+> **Archived 2026-12-02, built.** The local sweep and the deployed pass for each commit are recorded in § *Build notes*. Known since, and not corrected in the body:
+> - D33 reversed D9 for a subscription after Phases 1 to 7 were built, and Phase 8 built it. So Phase 3's reader limb, in which a subscription's `ready` resolves holding `deniedNodes`, describes what Phase 8 replaced: a subscription the caller cannot read now rejects, and one that loses `read` ends.
+
+**Status:** Pass 1, aligned with [ADR-026](../../docs/adr/026-a-client-method-resolves-its-outcome-or-rejects.md) as Larry reviewed it. `/review-task` Stage 1 ran on 2026-12-01, and Larry answered what it raised as D12 to D23. The phases are written, and writing them raised Q16 and Q17, which Larry answered as D24 and D25. `/review-task` Stage 2 ran on 2026-12-01, its findings are applied, and Larry answered what it left as D26 to D29. No question is open, and it is ready for `/build-task`. ADR-026 stays Proposed, since no ADR is ratified before pre-alpha launches. It lands before `nebula-app-creates-its-nodes.md` and before the wipe, and nothing gates it.
 
 ## Conventions
 
@@ -23,7 +26,7 @@ try {
 
 ## Context
 
-A hand-off item of `tasks/archive/nebula-org-tree-keeps-its-history.md` found that `client.resources.querySnapshots` throws at the call for a bad selector and returns a Promise for a good one. Reading the other methods showed each family of methods telling its caller that a call failed in its own way, and Larry asked for one rule and an ADR to hold it. [ADR-026](../docs/adr/026-a-client-method-resolves-its-outcome-or-rejects.md) § *Context* tells that history, and its § *The rule* is the rule.
+A hand-off item of `tasks/archive/nebula-org-tree-keeps-its-history.md` found that `client.resources.querySnapshots` throws at the call for a bad selector and returns a Promise for a good one. Reading the other methods showed each family of methods telling its caller that a call failed in its own way, and Larry asked for one rule and an ADR to hold it. [ADR-026](../../docs/adr/026-a-client-method-resolves-its-outcome-or-rejects.md) § *Context* tells that history, and its § *The rule* is the rule.
 
 These stand in the way, in `packages/resources/src` unless the item names another place:
 
@@ -108,10 +111,10 @@ The sections below say what each method resolves with once the rule holds, what 
 
 ## Constraints
 
-- **[ADR-026](../docs/adr/026-a-client-method-resolves-its-outcome-or-rejects.md)** is the rule this builds.
-- **[ADR-003](../docs/adr/003-continuation-messaging.md)** keeps `callAsync` the Client's one awaitable. Nothing here adds another.
-- **[ADR-008](../docs/adr/008-full-org-tree-visibility.md)** asks that a caller is always told which node they cannot read. The Error a one-time read rejects with names it, and a subscription's handle holds it.
-- **[ADR-024](../docs/adr/024-two-versions-keep-an-app-in-step.md)** decides a stale answer in one place, `#handleStale`. A stale version rejects only after that has run.
+- **[ADR-026](../../docs/adr/026-a-client-method-resolves-its-outcome-or-rejects.md)** is the rule this builds.
+- **[ADR-003](../../docs/adr/003-continuation-messaging.md)** keeps `callAsync` the Client's one awaitable. Nothing here adds another.
+- **[ADR-008](../../docs/adr/008-full-org-tree-visibility.md)** asks that a caller is always told which node they cannot read. The Error a one-time read rejects with names it, and a subscription's handle holds it.
+- **[ADR-024](../../docs/adr/024-two-versions-keep-an-app-in-step.md)** decides a stale answer in one place, `#handleStale`. A stale version rejects only after that has run.
 - **`mesh.md` § *Errors across mesh calls*:** a typed Error is detected by `err.name`, never `instanceof`.
 - **No break is recorded for release notes** (`workflow.md` § *Releases*), and tests are rewritten with the change.
 
