@@ -73,13 +73,13 @@ The factory pre-seeds `store.ui` and `store.app` as empty objects (conveniences,
 - **A list the page reads for a moment** — the rows of a report it prints, the history behind a finished order — is a [`query`](./api-reference.md#resourcesquery). It answers the snapshots this person may read, once, and subscribes to nothing.
 
 ```js @check-example('apps/nebula/test/test-apps/baseline/for-docs.test.ts')
-const { snapshots, deniedNodes } = await client.resources.query({
+const { snapshots } = await client.resources.query({
   typeName: 'todo', nodeId: ROOT_NODE_ID, filter: { 'value.status': 'done' }, allowScan: true,
 });
 const titles = snapshots.map(({ value }) => value.title);   // by latest write, oldest first
 ```
 
-A query read once takes the same descriptor as a subscription, and is refused for the same reasons, all but one: the cap on how many live queries a type may hold, since a read holds none. Its snapshots do not enter `store.resources`, so nothing in the page updates when one of them changes later.
+A query read once takes the same descriptor as a subscription, and is refused for the same reasons, all but one: the cap on how many live queries a type may hold, since a read holds none. It is refused for one more: a person who cannot read the node gets a rejection, `PermissionDeniedError` naming the node, where a subscription holds the denial in `deniedNodes`. Its snapshots do not enter `store.resources`, so nothing in the page updates when one of them changes later.
 
 ## Optimistic concurrency
 
@@ -371,74 +371,48 @@ Set fields (assignees, tags) typically want set-union; enums want last-write-win
 
 ### Awaiting `transaction()` at the call-site
 
-**Three nouns, one `.kind` discriminant — anchor them once:** `TransactionOutcome` = the whole transaction's fate (what `await transaction()` resolves with); `TransactionResourceResolution` = one resource's fate within it (what the per-type handler receives); `ConflictResolverVerdict` = what you *return* from a `'conflict-pending'` resolution to steer it. Outcome and Resolution are reported *to* you; Verdict is your reply.
+**Three nouns, one `.kind` discriminant — anchor them once:** `TransactionOutcome` = what `await transaction()` resolves with, once every op has committed; `TransactionResourceResolution` = one resource's fate within it (what the per-type handler receives, and what a refusal carries for each op); `ConflictResolverVerdict` = what you *return* from a `'conflict-pending'` resolution to steer it. Outcome and Resolution are reported *to* you; Verdict is your reply.
 
 Two patterns, depending on whether you call `transaction()` yourself.
 
-**Fire-and-forget** — when `v-model` triggers a transaction via the synced-state middleware, your code never calls `transaction()` directly. The framework owns the round-trip: per-type handler reacts to each resource, `onShouldRefreshUI` handles ontology-staleness, optimistic state paints regardless. No `await` to write, no `switch` to add.
+**Fire-and-forget** — when `v-model` triggers a transaction via the synced-state middleware, your code never calls `transaction()` directly. The framework owns the round-trip: per-type handler reacts to each resource, `onShouldRefreshUI` handles ontology-staleness, optimistic state paints regardless. No `await` to write, no `catch` to add.
 
-**Explicit transactions** — when you call `client.resources.transaction(ops)` yourself (programmatic save, batch resolution, action handlers), `await` is right when you need to react to transaction-wide failures (infrastructure, timeout, ontology-stale). **Per-resource outcomes are NOT handled here** — they're handled in the per-type [`onTransactionResourceResolution`](./api-reference.md#resourcesontransactionresourceresolution) handler.
-
-`transaction()` **always resolves** with a `TransactionOutcome` — never rejects. Infrastructure failures (network drops, mesh crashes) come back as `{ kind: 'infrastructure-error', error }`. The top-level shape has five kinds; the await-site's one decision — "do I resubmit?" — is answered by `outcome.retryable`:
+**Explicit transactions** — when you call `client.resources.transaction(ops)` yourself (programmatic save, batch resolution, action handlers), `await` it in a `try`. It resolves only once every op has committed, so the line after it can assume the write landed, and it rejects for anything else ([API reference § How a call fails](./api-reference.md#how-a-call-fails)). The per-type [`onTransactionResourceResolution`](./api-reference.md#resourcesontransactionresourceresolution) handler has already reacted to each resource by the time the Promise settles:
 
 ```js @check-example('apps/nebula/test/test-apps/baseline/for-docs.test.ts')
-const outcome = await client.resources.transaction(ops);
-switch (outcome.kind) {
-  case 'committed':
-    // Every op landed (after any below-the-bucket conflict resolution). The per-type
-    // handler has already fired for each resource (navigation, draft-clearing,
-    // validation-error display, etc.). outcome.resources has the per-resource breakdown
-    // if you need it, but most callers don't.
-    break;
-
-  case 'rejected':
-    // The server processed it but nothing committed, for a per-op reason. outcome.retryable
-    // is the resubmit verdict: an exhausted conflict → true; permission/validation → false.
-    // The per-type handler has already surfaced each op's reason from outcome.resources
-    // ('permission-denied' → request access via the orgTree, 'validation-failed' → fix input,
-    // 'human-in-the-loop' → optimistic paint stays; the app owns the follow-up).
-    if (outcome.retryable) showToast('Save problem — retry?');
-    break;
-
-  case 'timeout':
-  case 'infrastructure-error':
-    // Transaction-wide failure; optimistic state rolled back (connection-gated — a mere
-    // disconnect never lands here). A resubmit of a write that landed is told it committed.
-    showToast('Connection problem — retry?');
-    if (outcome.kind === 'infrastructure-error') console.error(outcome.error);
-    break;
-
-  case 'ontology-stale':
-    // The op did not run at this page's version. If the host named another one,
-    // onShouldRefreshUI has fired (page reload). Optimistic state untouched.
-    break;
+try {
+  await client.resources.transaction(ops);
+  // Every op landed (after any below-the-bucket conflict resolution). The per-type
+  // handler has already fired for each resource (navigation, draft-clearing, etc.).
+} catch (err) {
+  // Nothing committed. err.retryable says whether a resubmit can help: a timeout or an
+  // exhausted conflict → true; a permission or validation failure → absent. A refusal by
+  // the host is a TransactionRefusedError, whose err.resources holds each op's fate
+  // ('permission-denied' → request access via the orgTree, 'validation-failed' → fix
+  // input, 'human-in-the-loop' → optimistic paint stays; the app owns the follow-up).
+  if (err.retryable) showToast('Save problem — retry?');
+  else if (err.name === 'TransactionRefusedError') showFates(err.resources);
+  else console.error(err);
 }
 ```
 
-For most form-save flows where the per-type handler does the work, the entire `switch` can collapse to:
+A disconnect never lands in the `catch`: a write made offline waits with no timeout running, and is sent once the Client is back, so a transient blip never rolls anything back.
+
+For most form-save flows where the per-type handler does the work, the `catch` can collapse to:
 
 ```js @check-example('apps/nebula/test/test-apps/baseline/for-docs.test.ts')
-const outcome = await client.resources.transaction(ops);
-if (outcome.kind !== 'committed') {
+try {
+  await client.resources.transaction(ops);
+} catch {
   showToast('Save problem — retry?');
 }
 ```
 
-The per-type handler has already done navigation / draft-clearing on `'committed'` and surfaced validation errors / not-authorized messages on `'validation-failed'` / `'permission-denied'`. The await-site is only on the hook for transaction-wide failures.
+The per-type handler has already done navigation / draft-clearing on `'committed'` and surfaced validation errors / not-authorized messages on `'validation-failed'` / `'permission-denied'`. The await-site is only on the hook for what the whole transaction needs.
 
-If you need aggregate decisions at the await-site (e.g., "only navigate if EVERY resource committed, not just some"), iterate `outcome.resources`:
+What a transaction resolves with holds each op's `'committed'` resolution, whose `value` is what landed: a handler's merge, when one answered `'use-this'`. Most callers never read it.
 
-```js @check-example('apps/nebula/test/test-apps/baseline/for-docs.test.ts')
-if (outcome.kind === 'committed') {
-  const allCommitted = Object.values(outcome.resources)
-    .every(r => r.kind === 'committed');   // an op may have resolved to 'use-server' — committed, but your value was reverted
-  if (allCommitted) {
-    store.app.activeView = 'list';
-  }
-}
-```
-
-Why discriminated unions over `try`/`catch`? Studio-generated UIs are LLM-authored. Switching on every variant forces every terminal state to be handled explicitly — a bare `try`/`catch` would swallow the discrimination. Several per-resource outcomes (`'use-server'`, `'human-in-the-loop'`) are *normal* terminal states, not errors; conflating them with "something broke" loses signal. Including infrastructure failures in the resolution lets the LLM-authored consumer write one switch instead of remembering that one code path uses exceptions.
+Why reject, rather than resolve a kind to switch on? Studio-generated UIs are LLM-authored, and a page that forgets a check should be loud. A forgotten `catch` is an unhandled rejection in the console, where a forgotten `switch` case was a line after the `await` that ran as though the write had landed. The per-resource ends that are *normal* — `'use-server'`, `'human-in-the-loop'` — still reach the per-type handler first, which is where a page reacts to them; at the await-site they mean the value stored is not the page's, which is what the rejection says.
 
 ### Custom flash visuals
 

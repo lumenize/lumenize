@@ -275,7 +275,7 @@ export function createConflictOutcomeEngine(config: ConflictOutcomeEngineConfig)
           kind: 'conflict-pending',
           local: { value: e.submission.value, validFrom: e.submission.ifValidFromMatches },
           server: snapshot,
-          // B4: the value at the asserted baseline
+          // The value at the version the op named, which `local` diverged from
           base: { value: e.submission.base, validFrom: e.submission.ifValidFromMatches },
           context: { bindings: new Map() },
         })) ?? { kind: 'use-server' as const }));
@@ -284,7 +284,7 @@ export function createConflictOutcomeEngine(config: ConflictOutcomeEngineConfig)
       if (merges && !refused && used < maxRetriesFor(ctx, conflicts.map((c) => c.e.submission))) {
         countRound(ctx, conflicts[0]!.e.submission, used);
         // Paint each merged value (a fresh optimistic write at the server baseline), then resend the
-        // batch; each merged op's base re-anchors to the server snapshot (B4 site c). Fresh timeout.
+        // batch; each merged op's base re-anchors to the server snapshot. Fresh timeout.
         const resend = conflicts.map(({ e, snapshot }, i) => {
           const value = (verdicts[i] as { value: unknown }).value;
           config.applyResolvedValue(e.submission.rt, e.submission.rid, value);

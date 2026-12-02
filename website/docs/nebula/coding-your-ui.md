@@ -326,20 +326,20 @@ const sub = client.claims.sub;
 // app, attach under whatever node the user was granted — see "Mutating the
 // org/permission tree" for how access is granted.
 if (await client.resources.read('todoList', sub) === null) {
-  const outcome = await client.resources.transaction({
-    [sub]: { op: 'create', typeName: 'todoList', nodeId: ROOT_NODE_ID,
-             value: { items: [] } },
-  });
-  // A single-resource create commits iff the top-level outcome is 'committed'
-  // (atomicity ⟹ if the batch committed, the create landed). Any failure is NOT
-  // 'committed': permission/validation → 'rejected'. Two tabs of one person racing
-  // the first-create are both told 'committed' (the second create is a repeat of the
-  // first); a create someone else won ("already exists") is NOT 'committed'.
-  // Race-safe: when not created, re-read to disambiguate — the list now exists
-  // (someone won the race, proceed) or it genuinely doesn't (a real failure to surface).
-  const created = outcome.kind === 'committed';
-  if (!created && await client.resources.read('todoList', sub) === null) {
-    throw new Error('Could not create your list — check your connection and reload.');
+  try {
+    await client.resources.transaction({
+      [sub]: { op: 'create', typeName: 'todoList', nodeId: ROOT_NODE_ID,
+               value: { items: [] } },
+    });
+    // Resolved, so the create landed. Two tabs of one person racing the first
+    // create both resolve (the second create is a repeat of the first).
+  } catch (err) {
+    // Refused, or no answer in time. A create someone else won ("already exists")
+    // rejects too, so re-read to disambiguate — the list now exists (someone won the
+    // race, proceed) or it genuinely doesn't (a real failure to surface).
+    if (await client.resources.read('todoList', sub) === null) {
+      throw new Error('Could not create your list — check your connection and reload.', { cause: err });
+    }
   }
 }
 ```
@@ -363,17 +363,17 @@ async function addTodo(title: string) {
 
   // Both ops in one call → atomic. Either both commit or neither does.
   // ifValidFromMatches for the put auto-derives from store.resources.todoList[...]?.meta?.validFrom;
-  // a missing baseline (resource never subscribed) THROWS synchronously here
-  // rather than returning a non-committed outcome — the v-if/snapshot guard above
-  // prevents that. The new todo attaches under the same tree node as the list
-  // (meta.nodeId, not value — nodeId is server-managed metadata).
-  const outcome = await client.resources.transaction({
+  // a missing baseline (resource never subscribed) rejects with InvalidArgumentError
+  // before anything is sent — the snapshot guard above prevents that. The new todo
+  // attaches under the same tree node as the list (meta.nodeId, not value — nodeId is
+  // server-managed metadata). It resolves once both ops landed and rejects otherwise,
+  // so a failure reaches the caller's catch.
+  await client.resources.transaction({
     [newId]:             { op: 'create', typeName: 'todo', nodeId: listSnap.meta.nodeId,
                            value: { title, description: '', status: 'open' } },
     [client.claims.sub]: { op: 'put',    typeName: 'todoList',
                            value: { ...list, items: [...list.items, newId] } },
   });
-  // error handling on outcome goes here
 }
 ```
 
@@ -463,25 +463,31 @@ async function saveTodo() {
   const draft = store.ui.todoForm.draft;
   // A status change needs no coordinated write — openCount is a client computed —
   // so saving a todo is a single-resource put.
-  const outcome = await client.resources.transaction({
-    'task-42': { op: 'put', typeName: 'todo', value: draft },
-  }, {
-    // Per-call handlers are keyed by resourceId — this one handles 'task-42'.
-    // (In a multi-resource batch, any resource not listed here falls through to
-    // its per-type handler automatically — no rid filtering, no shadowing. See
-    // API reference § Precedence; e.g. addTodo lets todoList fall through to its
-    // per-type set-union handler.)
-    onTransactionResourceResolution: {
-      'task-42': (rid, resolution) => {
-        switch (resolution.kind) {
-          case 'committed':         store.ui.todoForm.draft = undefined; break;
-          case 'validation-failed': store.ui.todoForm.validationErrors = resolution.errors; break;
-          case 'permission-denied': store.ui.todoForm.saveError = { kind: 'permission-denied', rid }; break;
-        }
+  try {
+    await client.resources.transaction({
+      'task-42': { op: 'put', typeName: 'todo', value: draft },
+    }, {
+      // Per-call handlers are keyed by resourceId — this one handles 'task-42'.
+      // (In a multi-resource batch, any resource not listed here falls through to
+      // its per-type handler automatically — no rid filtering, no shadowing. See
+      // API reference § Precedence; e.g. addTodo lets todoList fall through to its
+      // per-type set-union handler.)
+      onTransactionResourceResolution: {
+        'task-42': (rid, resolution) => {
+          switch (resolution.kind) {
+            case 'committed':         store.ui.todoForm.draft = undefined; break;
+            case 'validation-failed': store.ui.todoForm.validationErrors = resolution.errors; break;
+            case 'permission-denied': store.ui.todoForm.saveError = { kind: 'permission-denied', rid }; break;
+          }
+        },
       },
-    },
-  });
-  // transaction-wide failures (timeout, infrastructure-error) handled here
+    });
+  } catch (err) {
+    // Not saved, and the draft stays for another Save. The handler above has
+    // already shown a refused field or permission; a timeout or a dropped send
+    // says err.retryable.
+    if (err.retryable) store.ui.todoForm.saveError = { kind: 'try-again' };
+  }
 }
 </script>
 
@@ -587,7 +593,7 @@ The example pulls together: reading the built-in org tree from the store, walkin
 
 The page holds the tree as one live query from the moment it connects, so a change is a patch to the one node it wrote: the other entries keep their identity, and a `computed` over one node does not re-run for another's change. Every member of the app holds the same tree, the person who made the change included. `client.orgTree.*` has no optimistic local write, so the host's answer is what updates your own store. A tree change and the lists it moves arrive together, so a template never sees a list under a node without its rows.
 
-`store.resources._OrgNode` is **read-only**, like every type whose name starts with `_`: a write there throws in the page. Change the tree through [`client.orgTree`](./api-reference.md#clientorgtree).
+`store.resources._OrgNode` is **read-only**, like every type whose name starts with `_`: a write there throws `InvalidArgumentError` in the page. Change the tree through [`client.orgTree`](./api-reference.md#clientorgtree).
 
 **Multi-parent rendering**: a node with parents `[A, B]` renders once under each. The derivation walks every parent edge; each rendered position is its own `OrgTreeNode` instance with independent per-instance state automatically.
 

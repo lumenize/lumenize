@@ -98,8 +98,6 @@ client.resources.subscribeQuery({ typeName: 'Deal', nodeId, filter: {} })  kept 
 - **A value never has to be checked for failure.** A transaction that resolved `committed` committed.
 - **A node is unaffected.** A node has no awaitable ([ADR-003](003-continuation-messaging.md)): its result handler receives the value or the Error, which is the same split.
 
-> **Today's code differs.** `transaction` never rejects: it resolves `rejected` for an op the host refused, and `timeout`, `infrastructure-error` and `ontology-stale` for the rest. `query` and `querySnapshots` resolve with `deniedNodes` for a caller who cannot read the node, and throw at the call for an argument the page refuses, as the subscribe methods do. None of our Errors carries `retryable`. `orgTree.createNode` answers a verdict, and is not yet `ensureNode`. Mesh's own Client rejects with untyped Errors. `tasks/nebula-client-resolves-its-outcome-or-rejects.md` closes each.
-
 ## Alternatives considered
 
 - **Never reject: every method resolves, and a failure is one of the kinds of value it resolves with.** `transaction` was the model. It is the larger change, and its failure is the quiet one: generated code that does not read `outcome.kind` treats a timeout as a commit. Rejected 2026-11-30.

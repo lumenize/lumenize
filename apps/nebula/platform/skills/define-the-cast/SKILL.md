@@ -34,7 +34,7 @@ The preview has a tab for the person you are working for, `me`, and a tab for ea
    - **A node the app's code names**, such as `lists`, has its id written once as a constant in `src/nodes.ts`, `export const LISTS_NODE_ID = '…'`, and every page imports it, so a page queries it as soon as it loads. The id is a v4 UUID; `return crypto.randomUUID()` in any tab makes one. A run cannot import the app's source, so copy the id into the run from that file.
    - **A node made for one person** is their data: give it a fresh id, and find it later by their grant on it.
 
-   `ensureNode` makes a node only where its id is absent, and answers `{ outcome: 'existing' }` otherwise. So running this again, after a wipe or a run that failed halfway, rebuilds the app's nodes under the ids the pages hold. One run can do all of it:
+   `ensureNode` makes a node only where its id is absent, and resolves `{ created: false, node }` otherwise, leaving the node as it stands. So running this again, after a wipe or a run that failed halfway, rebuilds the app's nodes under the ids the pages hold. One run can do all of it:
 
    ```js
    // run_in_tab tab: "me"
@@ -54,7 +54,7 @@ The preview has a tab for the person you are working for, `me`, and a tab for ea
    A grant reaches everything beneath its node. So a persona invited onto a node that holds other people's nodes can do the same to all of theirs: where each person has a space of their own, invite each onto their own node, never onto the parent they share. An invite makes the persona a member of the workspace and gives each grant it names. Inviting a persona who is already a member onto another node adds that grant.
    - **A persona who administers the whole workspace**, as the app's owner does, is invited into the workspace itself with the admin bit: `await client.invite(client.claims.aud, [{ email: await client.personaAddress('manny'), scopeAdmin: true }])`.
 2. **From each persona's own tab, set their name.** `await client.patchMyProfile({ name: 'Ollie Organizer' }); return client.claims.sub;`, run with tab `ollie`. The patch changes only the field it names, so the nickname the invite gave them, their slug, stays. If the run says the persona is not a member yet, run it again.
-3. **Make each record from the tab of the persona who would have made it.** The record then names that persona, so what the others see of it is what the app's real users would see. A record names its node by id: an app node's constant, copied from `src/nodes.ts`, or a person's own node, the one in the tab's tree that grants them `admin`. Return the transaction's outcome:
+3. **Make each record from the tab of the persona who would have made it.** The record then names that persona, so what the others see of it is what the app's real users would see. A record names its node by id: an app node's constant, copied from `src/nodes.ts`, or a person's own node, the one in the tab's tree that grants them `admin`. Return the id it made: a transaction resolves only once the record has landed, and rejects otherwise, which the run returns as its error:
 
    ```js
    // run_in_tab tab: "pat"
@@ -62,10 +62,11 @@ The preview has a tab for the person you are working for, `me`, and a tab for ea
    // Pat's own node: the one that grants Pat `admin`
    const node = Object.entries(store.resources._OrgNode).find(([, n]) => n.value?.grants[me] === 'admin')?.[0];
    if (!node) return 'Pat holds no admin grant yet';
-   const outcome = await client.resources.transaction({
-     [crypto.randomUUID()]: { op: 'create', typeName: 'Wish', nodeId: node, value: { text: 'A kettle' } },
+   const id = crypto.randomUUID();
+   await client.resources.transaction({
+     [id]: { op: 'create', typeName: 'Wish', nodeId: node, value: { text: 'A kettle' } },
    });
-   return outcome.kind; // 'committed'
+   return id; // resolved, so the Wish is there
    ```
 
    - **Keep each run small, and return what it made.** A run is not one transaction: when its fifth line fails, the first four have already happened. So make the nodes in one run, the records in the next and the shares in a third, and return the ids each made so the next run names them.
@@ -73,7 +74,7 @@ The preview has a tab for the person you are working for, `me`, and a tab for ea
    - **Several runs go in one step.** Setting each persona's name is one `run_in_tab` call per tab, and they can all be asked for together.
    - **After a run fails, look before running it again.** Return what the tab holds, `Object.keys(store.resources.Wish ?? {})` and the tree's slugs, and make only what is missing. A stray record is removed with `{ op: 'delete', typeName }` at its id. Wipe only when asked to: a wipe drops every grant too, and the whole cast has to be built again.
 
-4. **Look through another persona's tab.** Read what `ollie` sees, with one query at the node `docs/permissions.md` gives `ollie`, found by their grant on it, and compare it with the decisions there. A persona who sees what they should not, or cannot see what they should, is a grant to fix. A query answers only under the node it names, and nothing to a persona who cannot read that node, so it never rebuilds what a persona sees by querying node after node:
+4. **Look through another persona's tab.** Read what `ollie` sees, with one query at the node `docs/permissions.md` gives `ollie`, found by their grant on it, and compare it with the decisions there. A persona who sees what they should not, or cannot see what they should, is a grant to fix. A query answers only under the node it names, and rejects with `PermissionDeniedError` for a persona who cannot read that node, so it never rebuilds what a persona sees by querying node after node:
 
    ```js
    // run_in_tab tab: "ollie"
@@ -81,8 +82,8 @@ The preview has a tab for the person you are working for, `me`, and a tab for ea
    // The node docs/permissions.md gives Ollie: the one that grants Ollie `admin`
    const node = Object.entries(store.resources._OrgNode).find(([, n]) => n.value?.grants[me] === 'admin')?.[0];
    if (!node) return 'Ollie holds no admin grant yet';
-   const { snapshots, deniedNodes } = await client.resources.query({ typeName: 'Wish', nodeId: node, filter: {}, allowScan: true });
-   return { wishes: snapshots.map((s) => s.value.text), deniedNodes };
+   const { snapshots } = await client.resources.query({ typeName: 'Wish', nodeId: node, filter: {}, allowScan: true });
+   return snapshots.map((s) => s.value.text);
    ```
 
    A persona who administers the whole workspace holds no grant and reads everything, so query at the root for them, `'00000000-0000-4000-8000-000000000000'`.

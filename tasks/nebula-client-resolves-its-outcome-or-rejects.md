@@ -548,3 +548,30 @@ Written as each phase lands; the panel reads the mutations recorded here and run
 **Suites:** `packages/mesh` 85 files, 1133 passed. `packages/resources` 17 files, 374 tests: the two `String(err)` matches above, updated, then `org-tree.test.ts` 21 of 21. `apps/nebula` `npm test`: 145 files, 1459 passed, and T-local-skip failed once (the flake above); its file passed alone on rerun. The criterion's grep prints the phase's listed sites and the ones above, 20 lines.
 
 **Sweep:** by name, `client-outcome` and `hosts-and-frames` with their new limbs, then the container-free scenarios that drive the host's refusals: `passage-not-dominion`, `galaxy-cap`, `upward-invite-refused`, `claim-lifecycle`, `scope-teardown`, `subscribe-refusal-arrives`, `invite-roundtrip`, `galaxy-builds-its-tree`, `query-holds-its-result`, `client-sender-passage` and `mesh-entry-reach`, 11 of 11 in 2.5 min. Each matches a refusal by its message, which the phase kept.
+
+### Phase 6: the docs and the guidance teach one failure path, and the next task file is brought in step
+
+**For Larry:**
+
+- **ADR-026's note "Today's code differs" is removed,** for your hand review. It was the ADR's only mention of `createNode`.
+- **The phase's bullets conflict on one line of `tasks/nebula-app-creates-its-nodes.md`.** D40's Alternatives column keeps its words, as the phase says, and those words name `createNode`, so the criterion's grep prints D40's row. The Alternatives columns of that file's D27 and D39 named `createNode` as the call they weighed; I renamed them to `ensureNode`, since the phase protects only D40's.
+- **That file's D34 is reworded to the comparison the phase names,** with its date kept and "reworded 2026-12-01" beside it, and its Alternatives column now weighs dropping the comparison rather than dropping `'differs'`. Its revoked object's calls reject with `AbortError`, citing this file's D18 by file name.
+- **The API reference's failure section names a transaction's timeout as 10 s while connected,** `DEFAULT_TIMEOUT_MS` in `debounce.ts`, and 30 s for any other call. The page said 5–10 s before; the one other line saying so, in § *ConflictResolverVerdict*, now says 10 s.
+- **The platform `AGENTS.md` gains a bullet for each:** the failure rule with its `TimeoutError` line, and D27's no-delete line for a node the app's code names. Neither claims the install hook's `error` line, which `nebula-app-creates-its-nodes.md` builds.
+
+**Retro notes:**
+
+- Some doc blocks had failed the example checker since Phases 2 and 3 changed the types they mirror: `query`'s signature, `QueryReadResult`, and `TransactionResourceResolution`. The checker is not in CI, so nothing reported them until this phase ran it.
+- Comments `conflict-outcome.ts` carried from an older task file, `B4`, sat on lines Phase 2 rewrote; they are prose now. The file's other `B4` lines are untouched.
+
+**Close-out notes:** none.
+
+**Mutations run:**
+
+- `outcome.kind === 'rejected'` put back in `resources.md` → the criterion's first grep prints it.
+- A doc edited without regenerating → `gen-platform.mjs --check` exits 1.
+- The sibling file's fourth-phase criterion left resolving `'ontology-stale'` → its grep prints the line.
+- `createNode` put back in the names file and in ADR-026 → each file's grep prints it.
+- `#refusePlatformTypes` throwing a plain `Error` → the new § *How a call fails* block in `for-docs.test.ts`.
+
+**Suites:** `for-docs.test.ts` 4 of 4; `platform-embed-drift.test.ts` 4 of 4; `gen-platform.mjs --check` in sync; the example checker 193 of 193; `npm run test:doc` passing. The criterion greps print nothing, but for D40's row as above. On the tree Phase 6 and Phase 7 share: `npm run type-check` passes; `packages/resources` 17 files, 374 passed; `apps/nebula` `npm test` 144 files passed and 1 skipped, 1460 tests passed; chromium 9 files, 23 passed. `packages/mesh` is unchanged since Phase 5's run of it.

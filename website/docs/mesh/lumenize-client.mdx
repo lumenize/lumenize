@@ -130,6 +130,18 @@ async fetchContent(documentId: string, signal?: AbortSignal): Promise<string> {
 
 Unlike an ordinary awaited RPC, `callAsync` keeps its settler **in-heap keyed by callId**, so the Promise **survives a WebSocket reconnect and a tab freeze** — delivery re-resolves to whatever socket the client is on now, and a built-in default timeout (30 s; `0`/`Infinity` disables) means it never strands. The callee just **returns a value**; the framework fires it back. The Promise rejects whenever the outcome is an Error, whether the callee threw it or returned it, so a callee that means a soft refusal returns a value that is not an Error.
 
+**`callAsync` never throws at the call; every failure rejects its Promise with an Error you tell apart by `err.name`**, never `instanceof`, since an Error from another node keeps its name and fields but not its class:
+
+| `err.name` | When | `retryable` |
+| --- | --- | --- |
+| the callee's own | The callee threw or returned an Error. | whatever the callee set |
+| `TimeoutError` | No answer within the timeout. The call may or may not have run, so repeat it only when the callee is idempotent. | `true` |
+| `QuotaExceededError` | The Client already holds 1000 calls waiting for the socket. They leave once it is back. | `true` |
+| `AbortError` | The Client stopped while the call waited, or your `signal` fired. | — |
+| `InvalidArgumentError` | The continuation cannot be sent, such as one that binds a function. | — |
+
+`retryable: true` means the same call may succeed later with nothing changed, and is absent otherwise. `callAsync` takes no `onErrorOnly`: a callee that sends back only an Error would leave a call that worked waiting out its timeout, so the option is left out of its type.
+
 A `call()`'s result handler is different: it travels with the call and comes back filled, so the values bound into it cross the wire twice. They round-trip as structured clones, so a reactive object comes back as a copy, and binding a function throws at the call site.
 
 :::warning[Abort cancels the wait, not the server operation]

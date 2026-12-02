@@ -222,7 +222,7 @@ Will cover briefly (link out for depth):
 - The validator runs on every transaction (server-side, before write).
 - Validation failures surface per-resource as `{ kind: 'validation-failed', errors }` in the `TransactionResourceResolution` (see [Resources § Per-resource behavior](./resources.md#per-resource-behavior--the-ontransactionresourceresolution-handler)).
 - Detailed pipeline + the typia tag vocabulary live in [@lumenize/ts-runtime-parser-validator](../ts-runtime-parser-validator/index.md).
-- The validator bundle moves with the app's page (lock-step with `ontologyVersion`); a page on an old build gets `{ kind: 'ontology-stale' }` and reloads.
+- The validator bundle moves with the app's page (lock-step with `ontologyVersion`); a page on an old build has its call rejected with `OntologyStaleError` and reloads.
 
 ## When to evolve the ontology
 
@@ -230,7 +230,7 @@ Will cover:
 
 - **Backward-compatible changes** — adding optional fields, adding new types, adding non-required references. Old clients keep working; new clients use the new fields.
 - **Breaking changes** — removing fields, renaming, making optional fields required, changing field types. On the `.dev` Star the existing test data needs a reset; ask the user-developer for one.
-- The version lock-step model: the version is the hash of `src/ontology.d.ts`, so it moves whenever the types do, and every page carries the version it was built against. The host runs an op only at the version it has installed; a mismatch yields `{ kind: 'ontology-stale' }`, and a page on an old build reloads via `onShouldRefreshUI` (see [API reference § createNebulaClient](./api-reference.md#createnebulaclient)).
+- The version lock-step model: the version is the hash of `src/ontology.d.ts`, so it moves whenever the types do, and every page carries the version it was built against. The host runs an op only at the version it has installed; a mismatch rejects the call with `OntologyStaleError`, and a page on an old build reloads via `onShouldRefreshUI` (see [API reference § createNebulaClient](./api-reference.md#createnebulaclient)).
 - Migrations: link to wherever the migration story ultimately lives (`tasks/on-hold/nebula-lazy-schema-migrations.md` references this; the user-facing doc TBD).
 
 ## Authoring with Studio

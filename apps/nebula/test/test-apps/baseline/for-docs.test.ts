@@ -272,20 +272,20 @@ describe('for-docs runtime examples (real Star)', () => {
     const sub = client.claims.sub;
     // @doc coding-your-ui.md § Lists with v-for (read-then-create)
     if (await client.resources.read('todoList', sub) === null) {
-      const outcome = await client.resources.transaction({
-        [sub]: { op: 'create', typeName: 'todoList', nodeId: ROOT_NODE_ID,
-                 value: { items: [] } },
-      });
-      // A single-resource create commits iff the top-level outcome is 'committed'
-      // (atomicity ⟹ if the batch committed, the create landed). Any failure is NOT
-      // 'committed': permission/validation → 'rejected'. Two tabs of one person racing
-      // the first-create are both told 'committed' (the second create is a repeat of the
-      // first); a create someone else won ("already exists") is NOT 'committed'.
-      // Race-safe: when not created, re-read to disambiguate — the list now exists
-      // (someone won the race, proceed) or it genuinely doesn't (a real failure to surface).
-      const created = outcome.kind === 'committed';
-      if (!created && await client.resources.read('todoList', sub) === null) {
-        throw new Error('Could not create your list — check your connection and reload.');
+      try {
+        await client.resources.transaction({
+          [sub]: { op: 'create', typeName: 'todoList', nodeId: ROOT_NODE_ID,
+                   value: { items: [] } },
+        });
+        // Resolved, so the create landed. Two tabs of one person racing the first
+        // create both resolve (the second create is a repeat of the first).
+      } catch (err) {
+        // Refused, or no answer in time. A create someone else won ("already exists")
+        // rejects too, so re-read to disambiguate — the list now exists (someone won the
+        // race, proceed) or it genuinely doesn't (a real failure to surface).
+        if (await client.resources.read('todoList', sub) === null) {
+          throw new Error('Could not create your list — check your connection and reload.', { cause: err });
+        }
       }
     }
     // @end-doc
@@ -326,17 +326,17 @@ describe('for-docs runtime examples (real Star)', () => {
 
       // Both ops in one call → atomic. Either both commit or neither does.
       // ifValidFromMatches for the put auto-derives from store.resources.todoList[...]?.meta?.validFrom;
-      // a missing baseline (resource never subscribed) THROWS synchronously here
-      // rather than returning a non-committed outcome — the v-if/snapshot guard above
-      // prevents that. The new todo attaches under the same tree node as the list
-      // (meta.nodeId, not value — nodeId is server-managed metadata).
-      const outcome = await client.resources.transaction({
+      // a missing baseline (resource never subscribed) rejects with InvalidArgumentError
+      // before anything is sent — the snapshot guard above prevents that. The new todo
+      // attaches under the same tree node as the list (meta.nodeId, not value — nodeId is
+      // server-managed metadata). It resolves once both ops landed and rejects otherwise,
+      // so a failure reaches the caller's catch.
+      await client.resources.transaction({
         [newId]:             { op: 'create', typeName: 'todo', nodeId: listSnap.meta.nodeId,
                                value: { title, description: '', status: 'open' } },
         [client.claims.sub]: { op: 'put',    typeName: 'todoList',
                                value: { ...list, items: [...list.items, newId] } },
       });
-      // error handling on outcome goes here
     }
     // @end-doc
     await addTodo('Buy milk');
@@ -469,45 +469,56 @@ describe('for-docs runtime examples (real Star)', () => {
     });
     // @end-doc
 
-    // ── resources § Awaiting transaction() — the full outcome switch ──
+    // ── api-reference § How a call fails ──
+    {
+      const goToNextStep = vi.fn();
+      const showRefusal = vi.fn();
+      const save = async (ops) => {
+        // @doc api-reference.md § How a call fails
+        try {
+          await client.resources.transaction(ops);
+          goToNextStep();             // every op has landed
+        } catch (err) {
+          if (err.retryable) showToast('Could not save. Try again?');
+          else showRefusal(err);      // err.name says which kind, as the table below lists
+        }
+        // @end-doc
+      };
+      await save({ 'task-42': { op: 'put', typeName: 'todo', value: { title: 'Saved', description: '', status: 'open' } } });
+      expect([goToNextStep.mock.calls.length, showRefusal.mock.calls.length]).toEqual([1, 0]);
+      // A platform type in a transaction is refused whole by the host, with no retryable.
+      await save({ [crypto.randomUUID()]: { op: 'create', typeName: '_OrgNode', nodeId: ROOT_NODE_ID,
+        value: { slug: 'forged', label: 'Forged', parents: [ROOT_NODE_ID], grants: {} } } });
+      expect(showRefusal.mock.calls.map(([err]) => err.name)).toEqual(['InvalidArgumentError']);
+      expect(goToNextStep).toHaveBeenCalledTimes(1);
+    }
+
+    // ── resources § Awaiting transaction() — the try ──
     {
       const ops = {
-        'task-42': { op: 'put', typeName: 'todo', value: { title: 'Switched', description: '', status: 'open' } },
+        'task-42': { op: 'put', typeName: 'todo', value: { title: 'Awaited', description: '', status: 'open' } },
       };
-      // @doc resources.md § Awaiting transaction() (full switch)
-      const outcome = await client.resources.transaction(ops);
-      switch (outcome.kind) {
-        case 'committed':
-          // Every op landed (after any below-the-bucket conflict resolution). The per-type
-          // handler has already fired for each resource (navigation, draft-clearing,
-          // validation-error display, etc.). outcome.resources has the per-resource breakdown
-          // if you need it, but most callers don't.
-          break;
-
-        case 'rejected':
-          // The server processed it but nothing committed, for a per-op reason. outcome.retryable
-          // is the resubmit verdict: an exhausted conflict → true; permission/validation → false.
-          // The per-type handler has already surfaced each op's reason from outcome.resources
-          // ('permission-denied' → request access via the orgTree, 'validation-failed' → fix input,
-          // 'human-in-the-loop' → optimistic paint stays; the app owns the follow-up).
-          if (outcome.retryable) showToast('Save problem — retry?');
-          break;
-
-        case 'timeout':
-        case 'infrastructure-error':
-          // Transaction-wide failure; optimistic state rolled back (connection-gated — a mere
-          // disconnect never lands here). A resubmit of a write that landed is told it committed.
-          showToast('Connection problem — retry?');
-          if (outcome.kind === 'infrastructure-error') console.error(outcome.error);
-          break;
-
-        case 'ontology-stale':
-          // The client's app version is stale; onShouldRefreshUI usually fires (page reload).
-          // Optimistic state untouched. Nothing extra to do here.
-          break;
+      const showFates = vi.fn();
+      const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+      // @doc resources.md § Awaiting transaction() (try)
+      try {
+        await client.resources.transaction(ops);
+        // Every op landed (after any below-the-bucket conflict resolution). The per-type
+        // handler has already fired for each resource (navigation, draft-clearing, etc.).
+      } catch (err) {
+        // Nothing committed. err.retryable says whether a resubmit can help: a timeout or an
+        // exhausted conflict → true; a permission or validation failure → absent. A refusal by
+        // the host is a TransactionRefusedError, whose err.resources holds each op's fate
+        // ('permission-denied' → request access via the orgTree, 'validation-failed' → fix
+        // input, 'human-in-the-loop' → optimistic paint stays; the app owns the follow-up).
+        if (err.retryable) showToast('Save problem — retry?');
+        else if (err.name === 'TransactionRefusedError') showFates(err.resources);
+        else console.error(err);
       }
       // @end-doc
-      expect(outcome.kind).toBe('committed');
+      expect([showFates.mock.calls.length, errors.mock.calls.length]).toEqual([0, 0]);
+      errors.mockRestore();
+      expect(store.resources.todo['task-42'].value.title).toBe('Awaited');
     }
 
     // ── resources § Awaiting transaction() — the collapsed form ──
@@ -516,30 +527,13 @@ describe('for-docs runtime examples (real Star)', () => {
         'task-42': { op: 'put', typeName: 'todo', value: { title: 'Collapsed', description: '', status: 'open' } },
       };
       // @doc resources.md § Awaiting transaction() (collapsed)
-      const outcome = await client.resources.transaction(ops);
-      if (outcome.kind !== 'committed') {
+      try {
+        await client.resources.transaction(ops);
+      } catch {
         showToast('Save problem — retry?');
       }
       // @end-doc
-      expect(outcome.kind).toBe('committed');
-    }
-
-    // ── resources § Awaiting transaction() — aggregate decision ──
-    {
-      const ops = {
-        'task-42': { op: 'put', typeName: 'todo', value: { title: 'Aggregate', description: '', status: 'open' } },
-      };
-      const outcome = await client.resources.transaction(ops);
-      // @doc resources.md § Awaiting transaction() (aggregate)
-      if (outcome.kind === 'committed') {
-        const allCommitted = Object.values(outcome.resources)
-          .every(r => r.kind === 'committed');   // an op may have resolved to 'use-server' — committed, but your value was reverted
-        if (allCommitted) {
-          store.app.activeView = 'list';
-        }
-      }
-      // @end-doc
-      expect(store.app.activeView).toBe('list');
+      expect(store.resources.todo['task-42'].value.title).toBe('Collapsed');
     }
 
     // ── resources § Subscribe, or read once ──
@@ -550,14 +544,13 @@ describe('for-docs runtime examples (real Star)', () => {
       });
       expect(created.kind).toBe('committed');
       // @doc resources.md § Subscribe, or read once
-      const { snapshots, deniedNodes } = await client.resources.query({
+      const { snapshots } = await client.resources.query({
         typeName: 'todo', nodeId: ROOT_NODE_ID, filter: { 'value.status': 'done' }, allowScan: true,
       });
       const titles = snapshots.map(({ value }) => value.title);   // by latest write, oldest first
       // @end-doc
       expect(titles).toEqual(['Shipped']);
       expect(snapshots[0].resourceId).toBe(doneId);
-      expect(deniedNodes).toBeUndefined();
     }
 
     await bf.dispose();
