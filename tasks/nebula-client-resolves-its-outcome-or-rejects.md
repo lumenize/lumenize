@@ -608,3 +608,34 @@ One verifier read each of Phases 1 to 6 against the tree at `b4e3eef`. Phases 1 
 - The baseline harness keeps `callStarCreateNode` and `handleCreateNode` as names, and `tasks/nightly/backlog.md` row 20 points at a `dag-tree.ts` that does not exist.
 
 **Suites after the fixes:** `packages/mesh` 85 files, 1135 passed; `packages/structured-clone` 61 files, 1459 passed; `packages/resources` 17 files, 375 tests, all passing once the non-object refusal reused the host's message; `apps/nebula` 144 files passed and 1 skipped, 1463 passed; chromium 9 files, 23 passed; the example checker 193 of 193.
+
+### Phase 7: the sweep, and the deployed pass
+
+**Suites:** on the tree at `b1fc658`, as § *The verifier panel* records. No package has fewer test files than before the task: `packages/mesh` 83, `packages/resources` 17, `apps/nebula` 151 then 154.
+
+**Pre-deploy read:** the paths a local sweep never runs were read against the new shapes. The deployed-only transactions in `claim-lifecycle` and `scope-teardown` read `kind === 'committed'` on a resolve, which holds. `deploy-cuts-a-turn` reads `{ snapshots }` from a query and `postUserMessage`'s id, and `redeploy-strands-no-client` calls `patchMyProfile` and `subscribeProfile`, none of whose resolves changed. A deleted host still rejects pending calls with `HostDeletedError`, so the catches of `client.scopes.delete` in `drive.ts`'s account sweep, `shared-app.ts`, `superuser-accounts.ts` and `deleted-on-cloudflare.ts` hold.
+
+**Local sweep:** `drive.ts all` at `b1fc658`, 83 of 83 in 58.3 min, with no flake. `deploy-cuts-a-turn` and `redeploy-strands-no-client` are parked locally, since each redeploys the test Worker.
+
+**Deploy:** `deploy-test.sh` at `b1fc658` deployed `test-nebula` and then exited 1: its one self-check, sent the moment the deploy finished, read `{"match":false,"dirty":true}`. Asked again, the endpoint alternated between a match and a miss while the new version rolled out, then answered 25 checks in a row with a match, two seconds apart, before any scenario ran. `dirty` is the working tree's other files, `docs/vision/deck-workplan.md` and two untracked experiment `.d.ts` files, none of which the bundle carries.
+
+**Deployed pass:** it began at 2026-12-02T01:43:31Z, against `test-nebula` at `b1fc658`, and the 19 scenarios this task wrote or edited ran until each had passed.
+
+- **First run, two at a time: 18 of 19.** `resubscribe-when-lost` failed limbs 2 and 7. Limb 2 found none of the two re-subscribes it was owed among the host's markers in Workers Logs, and failed the same way deployed on 2026-11-30, before this task. Limb 7's tab kept its first name after a broader membership was accepted in another tab.
+- **Second run, all 19 again, one at a time: 16 of 19.** `--rerun` kept no verdict, since `deploy-test.sh` records a dirty tree, so it ran every scenario it was named. `resubscribe-when-lost` passed. `scope-teardown`'s Workers Logs held the Star's deletion marker but not the Galaxy's. `passage-not-dominion`'s tenant host never answered while its certificate pack sat in `pending_validation`. `dev-star-follows-the-build` failed limb 7's second wipe and then timed out, across a 72 s sleep of the host.
+- **Third run, those three: 3 of 3.**
+
+**Flakes:** `resubscribe-when-lost` (limbs 2 and 7), `scope-teardown` and `passage-not-dominion` each failed and then passed with nothing changed. `resubscribe-when-lost`'s limb 2 and `scope-teardown` each missed a line in Workers Logs that was there the next time, limb 7's tab, once its token came due, did not move to its new `sub` within the limb's 20 s wait, which I did not trace further, and `passage-not-dominion` waited on Cloudflare issuing a certificate. `dev-star-follows-the-build`'s failure ran across the host's sleep, so it is neither a flake nor a pass.
+
+**The redeploy pair:** `deploy-cuts-a-turn` passed in 220 s and `redeploy-strands-no-client` in 237 s, each with `HARNESS_REDEPLOY=1`, one after the other. The deploy each makes ended `Test worker live and matches HEAD` for `b1fc658` on its first self-check.
+
+**Workers Issues since the pass began:** one is new, `Error executing alarm` at `#certificateState`, at 03:27:56. Its error is `Durable Object reset because its code was updated.`, marked `retryable` and `durableObjectReset`, though nothing of ours deployed between 01:44 and 04:52 (`wrangler deployments list`). It caught a Galaxy's certificate alarm reading its state. The Galaxy ordering then, `passage-not-dominion`'s, polled every 10 s before it and after it, with one 12 s gap at that moment, so the reset cost a poll two seconds. The same reset ended a teardown at 04:23:55, under the recurring `teardown failed`. The rest are standing:
+
+- `scope-deleted`.
+- `tree setup failed`, `the root could not be written` and both `no such column: typeName` issues, each naming an October host (`www.test-1009-…`, `a.app.test-1008-…`).
+- `certificate pack delete failed`, recurring since 2026-10-13 from teardown, which this task did not touch.
+
+**Retro and close-out notes:**
+
+- `deploy-test.sh` checks the deploy once, the moment it finishes, and a rollout still under way answers a miss. A few retries two seconds apart would have saved checking by hand.
+- `--rerun` keeps no verdict from a deploy whose tree is dirty, and a file the bundle never carries counts. `docs/vision/deck-workplan.md`, another session's edit, sent the second run through all 19 scenarios in 106 min, where only `resubscribe-when-lost` was owed one.
