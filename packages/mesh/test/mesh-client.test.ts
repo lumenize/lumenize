@@ -2052,6 +2052,92 @@ describe('callAsync (client resilient awaitable)', () => {
     expect(p).toBeInstanceOf(Promise);
   });
 
+  describe('an idempotent call is sent again on a new socket', () => {
+    // Lose the socket, and let the reconnect come back under fake timers: open, then the host's
+    // report. The 1 s backoff is the longest a first reconnect waits.
+    async function reconnect(ws: MockWebSocket, subscriptionRequired = true): Promise<MockWebSocket> {
+      ws.simulateClose(1006, 'Connection lost');
+      await vi.advanceTimersByTimeAsync(1_000);
+      const next = createdWebSockets.at(-1)!;
+      expect(next).not.toBe(ws);
+      next.simulateOpen();
+      next.simulateMessage(JSON.stringify({ type: 'connection_status', subscriptionRequired, address: 'HOST_DO/host/user.tab1' }));
+      return next;
+    }
+    const callsOn = (ws: MockWebSocket) => ws.getSentMessages()
+      .filter((m) => m.startsWith('{'))
+      .map((m) => JSON.parse(m) as { type: string; callId: string; loadId: string; handler: unknown })
+      .filter((m) => m.type === 'call');
+
+    beforeEach(() => { vi.useFakeTimers(); });
+    afterEach(() => { vi.useRealTimers(); });
+
+    // Mutation: drop `#resendIdempotentCalls` from the connection status → nothing goes again → red.
+    // Mutation: keep `resend` for every call, not only an idempotent one → the plain call goes again → red.
+    it('under the same callId, and its first answer settles it; a call not marked waits on', async () => {
+      const [client, ws1] = connectClient();
+      const read = client.lmz.callAsync('SOME_DO', 'instance1', (client.ctn() as any).read(), { idempotent: true, timeoutMs: 0 });
+      const write = client.lmz.callAsync('SOME_DO', 'instance1', (client.ctn() as any).write(), { timeoutMs: 0 });
+      write.catch(() => { /* settled by the disconnect below */ });
+      const [readSent, writeSent] = callsOn(ws1);
+
+      const ws2 = await reconnect(ws1);
+      expect(callsOn(ws2).map((m) => m.callId)).toEqual([readSent.callId]);
+      expect(callsOn(ws2)[0].handler).toEqual(readSent.handler);
+
+      ws2.simulateMessage(responseFor(callsOn(ws2)[0], 'read again'));
+      await expect(read).resolves.toBe('read again');
+      // The answer to the first send, delivered late, finds nothing waiting.
+      expect(() => ws2.simulateMessage(responseFor(readSent, 'first send'))).not.toThrow();
+      expect(client.getPendingAsyncCallCount()).toBe(1);
+      expect(writeSent.callId).not.toBe(readSent.callId);
+      client.disconnect();
+    });
+
+    // A reconnect told nothing was lost goes too: a frame sent as the socket closed may never have
+    // reached the host. Mutation: run the resend only on `subscriptionRequired` → red.
+    it('on a reconnect told nothing was lost', async () => {
+      const [client, ws1] = connectClient();
+      const read = client.lmz.callAsync('SOME_DO', 'instance1', (client.ctn() as any).read(), { idempotent: true, timeoutMs: 0 });
+      read.catch(() => { /* settled by the disconnect below */ });
+      const ws2 = await reconnect(ws1, false);
+      expect(callsOn(ws2).map((m) => m.callId)).toEqual([callsOn(ws1)[0].callId]);
+      client.disconnect();
+    });
+
+    // A call made after the socket opened and before the host's report left on this socket already.
+    // Mutation: drop the `sentOn === ws` skip → it goes twice on one socket → red.
+    it('only when it left on an earlier socket', async () => {
+      const [client, ws1] = connectClient();
+      ws1.simulateClose(1006, 'Connection lost');
+      await vi.advanceTimersByTimeAsync(1_000);
+      const ws2 = createdWebSockets.at(-1)!;
+      ws2.simulateOpen();
+      const read = client.lmz.callAsync('SOME_DO', 'instance1', (client.ctn() as any).read(), { idempotent: true, timeoutMs: 0 });
+      read.catch(() => { /* settled by the disconnect below */ });
+      ws2.simulateMessage(JSON.stringify({ type: 'connection_status', subscriptionRequired: true, address: 'HOST_DO/host/user.tab1' }));
+      expect(callsOn(ws2)).toHaveLength(1);
+      client.disconnect();
+    });
+
+    // A call queued while the socket was down leaves once, in the flush, which records the socket.
+    // Mutation: drop the flush's `sentOn` → the next reconnect does not send it again → red.
+    it('when it waited in the queue, once per socket it outlives', async () => {
+      const [client, ws1] = connectClient();
+      ws1.simulateClose(1006, 'Connection lost');
+      const read = client.lmz.callAsync('SOME_DO', 'instance1', (client.ctn() as any).read(), { idempotent: true, timeoutMs: 0 });
+      read.catch(() => { /* settled by the disconnect below */ });
+      await vi.advanceTimersByTimeAsync(1_000);
+      const ws2 = createdWebSockets.at(-1)!;
+      ws2.simulateOpen();
+      ws2.simulateMessage(JSON.stringify({ type: 'connection_status', subscriptionRequired: true, address: 'HOST_DO/host/user.tab1' }));
+      expect(callsOn(ws2)).toHaveLength(1);
+      const ws3 = await reconnect(ws2);
+      expect(callsOn(ws3).map((m) => m.callId)).toEqual([callsOn(ws2)[0].callId]);
+      client.disconnect();
+    });
+  });
+
   it('rejects in-flight callAsync Promises on explicit disconnect (no hang)', async () => {
     const [client] = connectClient();
     const p = client.lmz.callAsync('SOME_DO', 'instance1', (client.ctn() as any).someMethod(), {

@@ -47,6 +47,7 @@ export async function run(stack: DevStack): Promise<void> {
   let member: Driver | undefined;
   let memberStudio: Driver<StudioClient> | undefined;
   let dropping: Driver | undefined;
+  let reading: Driver | undefined;
   let ending: Driver | undefined;
   let memberSession: { accessToken: string; sub: string } | undefined;
   const failures: string[] = [];
@@ -215,6 +216,54 @@ export async function run(stack: DevStack): Promise<void> {
       assert.equal((snap.value as { title: string }).title, 'answer lost');
       assert.equal((outcome.resources[c.id] as { validFrom?: string }).validFrom, snap.meta.validFrom,
         'the resend must answer the moment the first send committed at');
+    });
+
+    // A read's answer is lost the same way, and so are a query's and an `ensureNode`'s. Each changes
+    // nothing when it runs again, so the new socket sends each again under its own `callId`, and each resolves
+    // inside the 30 s it would otherwise wait out. The reconnect is held past the grace period and
+    // well short of that.
+    // Mutation: drop `idempotent` from `ClientResources`' read → that call goes once, and times out.
+    // Mutation: drop it from `#queryOnce` → the same for the query.
+    // Mutation: drop it from `orgTree.ensureNode` → the same for the node.
+    // Mutation: drop `#resendIdempotentCalls` from MeshClient's connection status → all three.
+    await limb('a read, a query and an ensureNode whose answers are lost with their socket are sent again and resolve', async () => {
+      const c = create(writable, 'read after the drop');
+      await owner.client.resources.transaction(c.op);
+      const log: SocketLog = { statuses: [], holdMs: 0 };
+      const sends = new Map<string, number>();
+      let armed = false;
+      log.onSend = (data) => {
+        if (!data.startsWith('{')) return;
+        const frame = JSON.parse(data) as { type?: string; callId?: string };
+        if (frame.type !== 'call' || !frame.callId) return;
+        if (armed) sends.set(frame.callId, 0);
+        if (!sends.has(frame.callId)) return;
+        sends.set(frame.callId, sends.get(frame.callId)! + 1);
+        if (armed && sends.size === 3) {
+          armed = false;
+          // After the last frame left, and before any answer can arrive on this socket.
+          log.holdMs = GRACE_PERIOD_MS + 7_000;
+          queueMicrotask(() => log.current!.drop());
+        }
+      };
+      reading = await connectDriver(stack, { scope: app.galaxy, session: memberSession!, WebSocket: socketFor(log) });
+      const node = crypto.randomUUID();
+      armed = true;
+      const started = Date.now();
+      const [snap, list, ensured] = await Promise.all([
+        reading.client.resources.read('Chat', c.id) as Promise<Snapshot | null>,
+        reading.client.resources.query({ typeName: 'Chat', nodeId: writable, filter: {} }),
+        reading.client.orgTree.ensureNode(node, writable, `co-lost-${node.slice(0, 8)}`, 'Made across a drop'),
+      ]);
+      const took = Date.now() - started;
+      assert.equal(log.statuses.at(-1), true, `the reconnect was told ${log.statuses.at(-1)}, not that answers may be lost`);
+      assert.deepEqual([...sends.values()], [2, 2, 2], 'how many times each call went out');
+      assert.equal((snap?.value as { title?: string } | undefined)?.title, 'read after the drop');
+      assert.ok(list.snapshots.some((s) => s.resourceId === c.id), 'the query holds the Chat');
+      // The first send made the node, so only the repeat's answer can say it was there already.
+      assert.equal(ensured.created, false, "ensureNode resolved with the first send's answer");
+      assert.ok(took < CALLASYNC_DEFAULT_TIMEOUT_MS, `the calls took ${took} ms`);
+      console.log(`    (all three resolved in ${took} ms)`);
     });
 
     // A page whose session ended learns it at its Client's next refresh, and the Client then stops:
@@ -391,6 +440,7 @@ export async function run(stack: DevStack): Promise<void> {
     }
   } finally {
     dropping?.dispose();
+    reading?.dispose();
     ending?.dispose();
     memberStudio?.dispose();
     member?.dispose();

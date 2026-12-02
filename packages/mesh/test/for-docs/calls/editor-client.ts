@@ -181,7 +181,7 @@ export class EditorClient extends MeshClient {
       'DOCUMENT_DO',
       documentId,
       this.ctn<DocumentDO>().readContent(),
-      { signal },
+      { signal, idempotent: true },
     );
   }
 

@@ -735,8 +735,13 @@ export class ClientResources {
     if (result instanceof Error) this.handleQuerySubscribersUpdate(queryHash, result);
   }
 
-  /** {@link #hostCall}, awaiting the answer. `options` go to `callAsync` as given. */
-  async #hostCallAsync<T = any>(remote: unknown, options?: { timeoutMs?: number; signal?: AbortSignal }): Promise<T> {
+  /**
+   * {@link #hostCall}, awaiting the answer. `options` go to `callAsync` as given. A read passes
+   * `idempotent`, and so does a write that only creates what is absent: a new socket sends either
+   * again when its answer may have been lost. Any other write leaves it off, since a repeat landing
+   * late could undo a change someone made meanwhile.
+   */
+  async #hostCallAsync<T = any>(remote: unknown, options?: { timeoutMs?: number; signal?: AbortSignal; idempotent?: boolean }): Promise<T> {
     const scope = this.#client.activeScope ?? await this.#client.activeScopeKnown;
     return this.#client.lmz.callAsync<T>(this.#resourceHostBinding, scope, remote as never, options);
   }
@@ -1286,7 +1291,7 @@ export class ClientResources {
       const door = this.#client.ctn<ResourcesHostNode>().resources;
       const outcome = await this.#versioned(() => this.#hostCallAsync<QueryPage>(query.deleted
         ? door.querySnapshots(version, { typeName: query.typeName, nodeId: query.nodeId, deleted: true }, page)
-        : door.query(version, query, page)));
+        : door.query(version, query, page), { idempotent: true }));
       if ('stale' in outcome) throw outcome.stale;
       // A person who cannot read the node is refused, naming it (ADR-008, ADR-026).
       if (outcome.value.deniedNodes) throw new PermissionDeniedError('read', query.nodeId);
@@ -1326,14 +1331,16 @@ export class ClientResources {
    * current socket, so a WS reconnect or tab freeze no longer strands it (a
    * local Promise over one-way fire + re-resolvable fire-back, NOT a socket-bound
    * awaited RPC); a lost RESULT rejects on `callAsync`'s default timeout rather
-   * than hanging, and a reload reads the tree again. Idempotent/retry-safe.
+   * than hanging, and a reload reads the tree again.
    * `ensureNode` takes a **client-supplied** nodeId (a v4 UUID) and creates the node only where
-   * that id is absent, so a dropped or repeated call is safe: it resolves with the node as it
-   * stands, and rejects only where no node can be there (ADR-026).
+   * that id is absent, so a dropped or repeated call is safe: a new socket sends it again, and it
+   * resolves with the node as it stands, rejecting only where no node can be there (ADR-026). The
+   * other mutators are not sent again, since a repeat landing late could undo a change someone else
+   * made while this Client was away.
    */
   readonly orgTree = {
     ensureNode: (nodeId: string, parentNodeId: string, slug: string, label: string, grants?: NodeGrant[]): Promise<EnsureNodeResult> =>
-      this.#orgTreeMutate(this.#client.ctn<ResourcesHostNode>().resources.orgTree.ensureNode(nodeId, parentNodeId, slug, label, grants)),
+      this.#hostCallAsync(this.#client.ctn<ResourcesHostNode>().resources.orgTree.ensureNode(nodeId, parentNodeId, slug, label, grants), { idempotent: true }),
     addEdge: (parentNodeId: string, childNodeId: string): Promise<void> =>
       this.#orgTreeMutate(this.#client.ctn<ResourcesHostNode>().resources.orgTree.addEdge(parentNodeId, childNodeId)),
     removeEdge: (parentNodeId: string, childNodeId: string): Promise<void> =>
@@ -1361,7 +1368,7 @@ export class ClientResources {
      */
     getState: async (): Promise<OrgNodes> => {
       const ready = this.#openTree();
-      if (!ready) return this.#hostCallAsync(this.#client.ctn<ResourcesHostNode>().resources.orgTree.getState()) as Promise<OrgNodes>;
+      if (!ready) return this.#hostCallAsync(this.#client.ctn<ResourcesHostNode>().resources.orgTree.getState(), { idempotent: true }) as Promise<OrgNodes>;
       await ready;
       return this.#treeSource?.() ?? this.#treeNodes() ?? {};
     },
@@ -2088,7 +2095,7 @@ export class ClientResources {
     // reconnect/freeze, bounded by the default timeout. Concurrent reads are correlated by the
     // primitive's `callId`. A stale version is decided in `#handleStale` and rejects the read.
     const outcome = await this.#versioned(() => this.#hostCallAsync<Snapshot | null>(
-      this.#client.ctn<ResourcesHostNode>().resources.read(version, resourceId),
+      this.#client.ctn<ResourcesHostNode>().resources.read(version, resourceId), { idempotent: true },
     ));
     if ('stale' in outcome) throw outcome.stale;
     return outcome.value;

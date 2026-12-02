@@ -67,7 +67,7 @@ export class StudioClient extends NebulaClient {
    */
   async readCast(): Promise<CastEntry[]> {
     const { binding, scope } = this.#chatHost();
-    return await this.lmz.callAsync(binding, scope, this.ctn<Galaxy>().readCast()) as CastEntry[];
+    return await this.lmz.callAsync(binding, scope, this.ctn<Galaxy>().readCast(), { idempotent: true }) as CastEntry[];
   }
 
   /** Say how this Studio runs code in a preview tab. The page holding the frames calls it once. */

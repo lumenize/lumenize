@@ -81,6 +81,14 @@ export type ClientCallOptions = Omit<CallOptions, 'newChain'>;
 export type ClientCallAsyncOptions = Omit<ClientCallOptions, 'onErrorOnly'> & {
   timeoutMs?: number;
   signal?: AbortSignal;
+  /**
+   * The call changes nothing when it runs again, whenever the repeat lands: a read, or a write that
+   * only creates what is absent. Each new socket then sends such a call again, under the same
+   * `callId`, while it waits on an answer sent to an earlier socket, since the host keeps a Client's
+   * answers only through its grace period. The first answer to arrive settles the Promise, and
+   * `timeoutMs` still runs from the first send.
+   */
+  idempotent?: boolean;
 };
 
 /** The options a client's broadcast takes: a node's, without `newChain`, as for its calls. */
@@ -451,7 +459,9 @@ export interface LmzApiClient {
    * sends: its result handler continuation is a call to a client method that settles the Promise
    * kept under its `callId`. Only the Promise and its timeout differ, and both stay in the tab,
    * whose memory survives a freeze and a WS reconnect (ADR-003). That is why it does NOT strand on a
-   * dead socket the way the removed `callRaw` did.
+   * dead socket the way the removed `callRaw` did. The host keeps a Client's answers only through
+   * its grace period, so a call whose answer went to a socket that stayed down longer waits out its
+   * timeout, unless it is `idempotent`: a new socket then sends it again under the same `callId`.
    *
    * Rejects, and never throws at the call (ADR-026): with the node's Error, whether the node threw
    * it or returned it, as a result handler sees both alike; with `signal`'s reason when it fires;
@@ -491,6 +501,18 @@ interface PendingAsyncCall {
   reject: (error: unknown) => void;
   signal?: AbortSignal;
   onAbort?: () => void;
+  /** Kept for an `idempotent` call, so a new socket can send it again. */
+  resend?: SentCall;
+}
+
+/**
+ * A call as it went out: its frame, what refuses it, and the socket it last left on. `sentOn` is
+ * absent while the call waits in the queue, and the flush sets it.
+ */
+interface SentCall {
+  frame: string;
+  onRefused: (refusal: Error) => void;
+  sentOn?: WebSocket;
 }
 
 /**
@@ -2045,7 +2067,8 @@ export abstract class MeshClient<TClaims extends AuthClaims = AuthClaims> {
     // Now connected
     this.#setConnectionState('connected');
 
-    // Flush queued messages
+    // What left on an earlier socket goes ahead of the queue, whose calls were made later.
+    this.#resendIdempotentCalls(ws);
     this.#flushMessageQueue();
 
     // Notify if subscriptions need to be (re)established. For a reconnect the Gateway's report is
@@ -2241,13 +2264,14 @@ export abstract class MeshClient<TClaims extends AuthClaims = AuthClaims> {
     }
   }
 
-  #sendOrQueue(message: string, callId: string, onRefused: (refusal: Error) => void): void {
+  /** Send now, returning the socket it left on, or queue it and return `undefined`. */
+  #sendOrQueue(message: string, callId: string, onRefused: (refusal: Error) => void): WebSocket | undefined {
     // A Client stopped for good refuses with the reason it stopped. Delivered on a later task, as
     // the queue's own refusal is, so a caller that retries on failure yields between tries.
     if (this.#stoppedWith) {
       const refusal = this.#stoppedWith;
       setTimeout(() => onRefused(refusal), 0);
-      return;
+      return undefined;
     }
     // ⚠️ An OPEN socket whose token is DUE is not a socket to send on. The Gateway checks the
     // ATTACHMENT's `exp` on every inbound message and closes 4401, dropping that message at the
@@ -2260,15 +2284,16 @@ export abstract class MeshClient<TClaims extends AuthClaims = AuthClaims> {
     const socketOpen = this.#ws?.readyState === WebSocket.OPEN;
     if (socketOpen && !this.#needsTokenRefresh()) {
       this.#ws!.send(message);
-      return;
+      return this.#ws!;
     }
     // Queue until reconnect, up to MAX_QUEUE_SIZE; past that the call is refused, not queued.
     if (this.#messageQueue.length >= MAX_QUEUE_SIZE) {
       this.#refuseCall(callId, onRefused);
-      return;
+      return undefined;
     }
     this.#messageQueue.push({ message, callId, onRefused });
     if (socketOpen) this.#rotateSocketForFreshToken();
+    return undefined;
   }
 
   /**
@@ -2311,7 +2336,25 @@ export abstract class MeshClient<TClaims extends AuthClaims = AuthClaims> {
   #flushMessageQueue(): void {
     const queue = this.#messageQueue;
     this.#messageQueue = [];
-    for (const queued of queue) this.#send(queued.message);
+    for (const queued of queue) {
+      this.#send(queued.message);
+      const resend = this.#pendingAsyncCalls.get(queued.callId)?.resend;
+      if (resend && this.#ws) resend.sentOn = this.#ws;
+    }
+  }
+
+  /**
+   * Send again each `idempotent` call still waiting whose frame left on an earlier socket than
+   * `ws`. Its answer may have gone to that socket after the host's grace period ran out, and then
+   * nothing brings it. A frame sent as a socket closed may never have reached the host at all.
+   */
+  #resendIdempotentCalls(ws: WebSocket): void {
+    for (const [callId, pending] of this.#pendingAsyncCalls) {
+      const resend = pending.resend;
+      if (!resend?.sentOn || resend.sentOn === ws) continue;
+      this.#debugFactory('lmz.mesh.LumenizeClient.#resendIdempotentCalls').debug('idempotent call sent again on a new socket', { callId });
+      resend.sentOn = this.#sendOrQueue(resend.frame, callId, resend.onRefused);
+    }
   }
 
   // ============================================
@@ -2331,7 +2374,8 @@ export abstract class MeshClient<TClaims extends AuthClaims = AuthClaims> {
    * Send a `call` message carrying its result handler continuation, which travels to the node and
    * comes back filled (no awaited Promise — the client never blocks on a result). Its callers run
    * `assertCrossable` first. A call the queue has no room for runs its handler here, with a
-   * `QuotaExceededError`.
+   * `QuotaExceededError`. Returns the call as it went out, which `callAsync` keeps for an
+   * `idempotent` call.
    */
   #sendCall(
     callId: string,
@@ -2340,7 +2384,7 @@ export abstract class MeshClient<TClaims extends AuthClaims = AuthClaims> {
     remoteChain: OperationChain,
     handlerChain: OperationChain,
     options?: ClientCallOptions
-  ): void {
+  ): SentCall {
     const message: CallMessage = {
       type: GatewayMessageType.CALL,
       callId,
@@ -2355,11 +2399,12 @@ export abstract class MeshClient<TClaims extends AuthClaims = AuthClaims> {
 
     // Notify caller of the assigned callId before send/queue, so instrumentation can correlate.
     options?.onSent?.(callId);
-    this.#sendOrQueue(json, callId, (refusal) => {
+    const onRefused = (refusal: Error) => {
       const self = this.#selfIdentity();
       this.#runFilledChain(callId, replaceNestedOperationMarkers(handlerChain, refusal),
         { callChain: self ? [self] : [], callee: self });
-    });
+    };
+    return { frame: json, onRefused, sentOn: this.#sendOrQueue(json, callId, onRefused) };
   }
 
   #call<T = any>(
@@ -2433,8 +2478,11 @@ export abstract class MeshClient<TClaims extends AuthClaims = AuthClaims> {
       //    needs its answer. An argument no message can carry, a Symbol say, fails the encoding
       //    here, and rejects as a refused argument with its entry gone.
       try {
-        this.#sendCall(callId, calleeBindingName, calleeInstanceNameOrId, remoteChain, handlerChain,
+        const sent = this.#sendCall(callId, calleeBindingName, calleeInstanceNameOrId, remoteChain, handlerChain,
           options && { ...options, onErrorOnly: false });
+        // A refusal on the send settles on a later task, so the entry is still here to keep it on.
+        const pending = this.#pendingAsyncCalls.get(callId);
+        if (options?.idempotent && pending) pending.resend = sent;
       } catch (err) {
         this.#pendingAsyncCalls.delete(callId);
         if (signal && onAbort) signal.removeEventListener('abort', onAbort);
