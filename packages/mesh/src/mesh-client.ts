@@ -2384,8 +2384,18 @@ export abstract class MeshClient<TClaims extends AuthClaims = AuthClaims> {
       }
       this.#pendingAsyncCalls.set(callId, { resolve, reject, signal, onAbort });
 
-      // 5. Send the call. Its continuation comes back filled and settles the Promise.
-      this.#sendCall(callId, calleeBindingName, calleeInstanceNameOrId, remoteChain, handlerChain, options);
+      // 5. Send the call. Its continuation comes back filled and settles the Promise. It never
+      //    sends `onErrorOnly`, which options typed for `call` can carry past the type: a callAsync
+      //    needs its answer. An argument no message can carry, a Symbol say, fails the encoding
+      //    here, and rejects as a refused argument with its entry gone.
+      try {
+        this.#sendCall(callId, calleeBindingName, calleeInstanceNameOrId, remoteChain, handlerChain,
+          options && { ...options, onErrorOnly: false });
+      } catch (err) {
+        this.#pendingAsyncCalls.delete(callId);
+        if (signal && onAbort) signal.removeEventListener('abort', onAbort);
+        reject(asInvalidArgument(err));
+      }
     });
   }
 

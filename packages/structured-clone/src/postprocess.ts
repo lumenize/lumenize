@@ -53,10 +53,27 @@ function newError(v: any): Error & Record<string, any> {
   if (typeof v.message === 'string' && err.message !== v.message) {
     Object.defineProperty(err, 'message', { value: v.message, writable: true, enumerable: false, configurable: true });
   }
-  if (typeof v.name === 'string') err.name = v.name;
-  if (typeof v.stack === 'string') err.stack = v.stack;
+  if (typeof v.name === 'string') setErrorField(err, 'name', v.name);
+  if (typeof v.stack === 'string') setErrorField(err, 'stack', v.stack);
   else delete err.stack;
   return err;
+}
+
+/**
+ * Write `key` as a native error holds it, or, where the class makes it a getter with no setter,
+ * as an own property. A browser's `QuotaExceededError` is a `DOMException` subclass whose `name`
+ * is such a getter, so assigning it throws in a strict-mode module, and an Error of that name from
+ * another node would fail to decode.
+ */
+function setErrorField(err: Error & Record<string, any>, key: 'name' | 'stack', value: string): void {
+  try {
+    err[key] = value;
+  } catch {
+    // Read-only here: the own property below takes its place.
+  }
+  if (err[key] !== value) {
+    Object.defineProperty(err, key, { value, writable: true, enumerable: false, configurable: true });
+  }
 }
 
 function fillError(err: Error & Record<string, any>, encoded: any, d: Decoding): void {

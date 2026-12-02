@@ -51,7 +51,7 @@ import { withHeartbeat } from './turn-heartbeat';
 import { assembleStream } from './model-stream';
 import { TURN_HEARTBEAT_MS } from './turn-liveness';
 import type { BuildReport, StepResult } from './build-report';
-import { Resources, ROOT_NODE_ID } from '@lumenize/resources';
+import { isNodeNotFoundError, Resources, ROOT_NODE_ID } from '@lumenize/resources';
 import type { NodeInviteOutcome, OntologySource, OrgTree, ResourcesHost, ResourcesRequests, ResourcesResults } from '@lumenize/resources';
 import type { QueryDescriptor, QueryPage, TransactionResult, WireOperationDescriptor as OperationDescriptor } from '@lumenize/resources';
 import { chatOntologySeedRow } from './chat-ontology';
@@ -620,8 +620,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
         try {
           tree.ensureNode(nodeId, parentId, slug, label);
         } catch (err) {
-          if ((err as { name?: string; nodeId?: string }).name !== 'NodeNotFoundError'
-            || (err as { nodeId?: string }).nodeId !== nodeId) throw err;
+          if (!isNodeNotFoundError(err) || err.nodeId !== nodeId) throw err;
           tree.undeleteNode(nodeId);
         }
       });

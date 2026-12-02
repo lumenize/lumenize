@@ -310,8 +310,9 @@ export function createConflictOutcomeEngine(config: ConflictOutcomeEngineConfig)
     for (const e of siblings) await endSiblingRefused(e, ctx);
   }
 
-  /** A failure of the whole transaction, while connected (the queue fires none while disconnected —
-   *  invariant 10): roll back to the asserted baseline's value, the same capture the merge base uses. */
+  /** A failure of the whole transaction: the queue's own timeout, which runs only while connected,
+   *  or the send's own Error, which can arrive while disconnected (`callAsync`'s 30 s timer, or the
+   *  Client stopped). Roll back to the asserted baseline's value, the capture the merge base uses. */
   function endWithSignal(e: NonCommitEntry, signal: QueueSignal, ctx: TxContext | undefined): void {
     const s = e.submission;
     config.rollbackTo(s.rt, s.rid, s.base);

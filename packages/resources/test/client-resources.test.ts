@@ -223,6 +223,40 @@ describe('a method refuses through what it returns, never by throwing', { timeou
     expect((await Promise.all(settled)).filter(Boolean)).toEqual([]);
   });
 
+  // On a Client with a version, past the version refusal that answers first above. In this lane, as
+  // the test above: each refusal is the Client's own, made before anything is sent.
+  // Mutations: drop `#hashOf` from `subscribeQuery` → the null query throws at the call; drop the
+  // roster's `onUnsendable` → its call throws at the call, and the repeat joins a hung entry.
+  it('a query no host could run is refused through its Promise on a Client with a version, and holds nothing', async () => {
+    using client = await pageClient(await loginAt(uniqueScope('t')));
+    const nameOf = (p: Promise<unknown>) => p.then(() => 'resolved', (e: Error) => e.name);
+    const bad = [undefined, null, { typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { 'value.stage': Symbol('open') } }];
+    const answers: string[] = [];
+    for (const query of bad) {
+      let handle!: { ready: Promise<void> } & Disposable;
+      expect(() => { handle = client.resources.subscribeQuery(query as never); }).not.toThrow();
+      answers.push(await nameOf(handle.ready));
+      answers.push(await nameOf(client.resources.query(query as never)));
+      let roster!: { ready: Promise<void> } & Disposable;
+      expect(() => { roster = client.subscribeQuerySubscribers(query as never); }).not.toThrow();
+      answers.push(await nameOf(roster.ready));
+    }
+    expect(answers).toEqual([
+      'QueryError', 'QueryError', 'QueryError',
+      'QueryError', 'QueryError', 'QueryError',
+      'InvalidArgumentError', 'InvalidArgumentError', 'InvalidArgumentError',
+    ]);
+    // A roster whose query hashes but cannot be sent, a function in its filter, is refused too,
+    // and holds nothing: a second subscribe of the same query is refused afresh, not left waiting.
+    const unsendable = { typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { 'value.stage': () => 'open' } } as never;
+    for (const attempt of [1, 2]) {
+      let roster!: { ready: Promise<void> } & Disposable;
+      expect(() => { roster = client.subscribeQuerySubscribers(unsendable); }, `attempt ${attempt}`).not.toThrow();
+      expect(await nameOf(roster.ready), `attempt ${attempt}`).toBe('InvalidArgumentError');
+      roster[Symbol.dispose]();
+    }
+  });
+
   // Mutation: take the hold in `createAndSubscribe` before its check → the later subscribe's one
   // dispose leaves the resource held, and no unsubscribe is sent.
   it('a refused subscribe holds nothing and sends nothing, so a sound one and one dispose release it fully', async () => {

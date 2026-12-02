@@ -1978,6 +1978,8 @@ describe('callAsync (client resilient awaitable)', () => {
     client.disconnect();
   });
 
+  // In this lane, as every test below to the disconnect one: each refusal is the Client's own, made
+  // before anything is sent, so no running system has anything to add.
   // ADR-026: an awaitable never throws at the call. Mutation: drop the try around
   // `extractRemoteChain` → the call throws and this test reds on its first line.
   it('rejects, never throws, for a value that is no continuation', async () => {
@@ -2007,6 +2009,33 @@ describe('callAsync (client resilient awaitable)', () => {
     expect('retryable' in reason).toBe(false);
     expect(ws.getSentMessages()).toHaveLength(0);
     expect(client.getPendingAsyncCallCount()).toBe(0);
+    client.disconnect();
+  });
+
+  // Mutation: drop the try around `#sendCall` in `callAsync` → this rejects with `TypeError`, and its
+  // entry waits for an answer that cannot come.
+  it('rejects, never throws, for an argument no message can carry, and keeps no entry', async () => {
+    const [client, ws] = connectClient();
+    let p!: Promise<unknown>;
+    expect(() => {
+      p = client.lmz.callAsync('SOME_DO', 'instance1', (client.ctn() as any).someMethod(Symbol('x')), { timeoutMs: 0 });
+    }).not.toThrow();
+    const reason = await p.catch((e: Error) => e) as Error;
+    expect([reason.name, 'retryable' in reason]).toEqual(['InvalidArgumentError', false]);
+    expect(ws.getSentMessages()).toHaveLength(0);
+    expect(client.getPendingAsyncCallCount()).toBe(0);
+    client.disconnect();
+  });
+
+  // Options typed for `call` pass the type, which refuses only a literal `onErrorOnly`.
+  // Mutation: forward `options.onErrorOnly` from `callAsync` again → the sent message carries it.
+  it('never sends onErrorOnly, even from options typed for call', () => {
+    const [client, ws] = connectClient();
+    const forCall: { onErrorOnly?: boolean; timeoutMs?: number } = { onErrorOnly: true, timeoutMs: 0 };
+    const p = client.lmz.callAsync('SOME_DO', 'instance1', (client.ctn() as any).someMethod(), forCall);
+    p.catch(() => { /* settled by the disconnect below */ });
+    const sent = ws.getSentMessages().map((m) => JSON.parse(m) as { onErrorOnly?: boolean });
+    expect(sent.map((m) => m.onErrorOnly)).toEqual([undefined]);
     client.disconnect();
   });
 

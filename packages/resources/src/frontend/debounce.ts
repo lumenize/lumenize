@@ -32,11 +32,13 @@
  *   uses; re-anchors at the commit boundary (committed ⇒ base := the
  *   just-submitted value), on accept-server, and on conflict re-submission;
  * - connection gate: while not `'connected'`, flush + all timers (quiet,
- *   maxWait, in-flight timeout) suspend; a disconnect never rolls back; on
- *   reconnect an in-flight submission's own `callAsync` re-resolves (it is
- *   never re-fired) and held writes flush. A write made offline therefore stays
- *   pending by design, with no timeout running (ADR-026 § *A write waits while the
- *   Client is offline*);
+ *   maxWait, in-flight timeout) suspend, so a disconnect rolls nothing back by
+ *   itself; on reconnect an in-flight submission's own `callAsync` re-resolves
+ *   (it is never re-fired) and held writes flush. A write made offline therefore
+ *   stays pending by design, with no timeout running (ADR-026 § *A write waits
+ *   while the Client is offline*). One already sent is still bounded by its
+ *   `callAsync`'s 30 s, which runs while offline, so a drop longer than that fails
+ *   it through `send`'s rejection;
  * - multi-resource explicit batches (m9) occupy all their keys, fold pending
  *   debounced writes for those keys in, and park until every key is free.
  */
@@ -590,8 +592,8 @@ export function createDebounceQueue(config: DebounceQueueConfig) {
     if (nowConnected === connected) return;
     connected = nowConnected;
     if (!connected) {
-      // Suspend: debounce timers stop (dirty persists), in-flight timeouts stop.
-      // NOTHING rolls back from a disconnect.
+      // Suspend: debounce timers stop (dirty persists), in-flight timeouts stop, so the
+      // disconnect itself rolls nothing back. A send's own rejection still can.
       for (const ks of keys.values()) clearTimers(ks);
       for (const batch of openBatches) {
         if (!batch.settled) {

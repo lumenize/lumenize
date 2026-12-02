@@ -306,9 +306,14 @@ async function reviewConflicts() {
   // Submit all resolutions as one atomic transaction. The per-type handler
   // registered in nebula.ts fires per resource — clears the stash on
   // 'committed', re-stashes on a re-conflict (returns 'human-in-the-loop' again).
-  await client.resources.transaction(ops);
-  // Nothing to inspect here unless the transaction-wide outcome is
-  // infrastructure-error / timeout / ontology-stale (handled separately).
+  try {
+    await client.resources.transaction(ops);
+  } catch (err) {
+    // A re-conflict the handler re-stashed rejects too, as TransactionRefusedError
+    // with that op at 'human-in-the-loop', so the banner simply stays. Anything
+    // else is a failure to show.
+    if (err.name !== 'TransactionRefusedError') showToast('Could not save your review. Try again?');
+  }
 }
 </script>
 
@@ -396,7 +401,7 @@ try {
 }
 ```
 
-A disconnect never lands in the `catch`: a write made offline waits with no timeout running, and is sent once the Client is back, so a transient blip never rolls anything back.
+A write made offline never lands in the `catch`: it waits with no timeout running, and is sent once the Client is back. A write already sent when the connection drops is answered on the new socket, and rejects with `TimeoutError` only if the socket stays down past the call's 30 s.
 
 For most form-save flows where the per-type handler does the work, the `catch` can collapse to:
 

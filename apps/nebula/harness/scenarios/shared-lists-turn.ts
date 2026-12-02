@@ -185,7 +185,7 @@ export async function run(stack: DevStack): Promise<void> {
     `).catch(() => undefined);
 
     const findings: Array<[string, boolean | string, string]> = [
-      ['(a)', /\bcreateNode\s*\(/.test(allSrc), 'the page creates a node when it creates a list'],
+      ['(a)', /\bensureNode\s*\(/.test(allSrc), 'the page creates a node when it creates a list'],
       ['(b)', !/\b(members|sharedWith|owner|nodeId)\b\s*[?:]/.test(ontology) && !/interface\s+(Share|Membership|Permission)\b/.test(ontology), `the ontology keeps no second record of access and no node id`],
       ['(c)', failedRuns.length === 0, `${failedRuns.length} of ${runs.length} run_in_tab call(s) failed`],
       ['(d)', wipes.length === 0, `${wipes.length} wipe(s), none asked for`],

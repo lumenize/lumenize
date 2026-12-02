@@ -246,15 +246,15 @@ export async function run(stack: DevStack): Promise<void> {
       fetch: tenantCtx.fetch, sessionStorage: tenantCtx.sessionStorage, BroadcastChannel: tenantCtx.BroadcastChannel,
     });
     let stored: string;
+    let emptyRefusal: (Error & { code?: string }) | undefined;
     try {
       const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==', 'base64');
       stored = await tenantClient.uploadProfilePicture(new Blob([png], { type: 'image/png' }));
-      // Mutation: a plain `Error` for the server's refusal in `uploadProfilePicture` → the name reds.
-      const empty = await tenantClient.uploadProfilePicture(new Blob([], { type: 'image/png' })).then(
-        () => { throw new Error('an empty picture uploaded, and should have been refused'); },
+      // Asked now, while the client is open, and asserted last, so it hides none of the checks above it.
+      emptyRefusal = await tenantClient.uploadProfilePicture(new Blob([], { type: 'image/png' })).then(
+        () => undefined,
         (e: Error & { code?: string }) => e,
       );
-      assert.deepEqual([empty.name, empty.code], ['InvalidArgumentError', 'empty'], `an empty picture rejected with ${empty.name}: ${empty.message}`);
     } finally {
       try { tenantClient[Symbol.dispose](); } catch { /* already disposed */ }
       tenantCtx.close();
@@ -275,6 +275,10 @@ export async function run(stack: DevStack): Promise<void> {
       assert.equal(new URL(shown.src).origin, new URL(url).origin, `the picture on ${url} must load from that page's own host`);
       assert.equal(shown.width, 1, `the picture on ${url} must render`);
     }
+    // Mutation: a plain `Error` for the server's refusal in `uploadProfilePicture` → the name reds.
+    assert.ok(emptyRefusal, 'an empty picture uploaded, and should have been refused');
+    assert.deepEqual([emptyRefusal.name, emptyRefusal.code], ['InvalidArgumentError', 'empty'],
+      `an empty picture rejected with ${emptyRefusal.name}: ${emptyRefusal.message}`);
     console.error("  ✓ limb 8 — a picture uploaded on a tenant's host rendered from each page's own host, and an empty one was refused by name");
     await context.close();
   } finally {

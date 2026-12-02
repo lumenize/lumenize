@@ -302,7 +302,7 @@ describe('org-tree', () => {
     });
   });
 
-  // ─── ensureNode says what it found ────────────────────────────────
+  // ─── ensureNode resolves with what it found ───────────────────────
 
   describe('ensureNode resolves with the node as it stands, and writes only when the id is absent', () => {
     /** Run one create and answer what came back, once the call has completed. */

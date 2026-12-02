@@ -79,11 +79,11 @@ describe('a refused picture upload', () => {
     client[Symbol.dispose]();
   });
 
-  // Mutation: answer a 413 with a plain `Error` → the name and code red.
-  it('answered 413 rejects with InvalidArgumentError carrying the server\'s code', async () => {
-    const client = clientAnswering(413);
+  // Mutation: take any one status out of the named list → its row reds.
+  it.each([400, 403, 413, 415])('answered %i rejects with InvalidArgumentError carrying the server\'s code', async (status) => {
+    const client = clientAnswering(status);
     const err = await refusalOf(client) as Error & { code?: string };
-    expect([err.name, err.code, err.message]).toEqual(['InvalidArgumentError', 'refused', 'answered 413']);
+    expect([err.name, err.code, err.message]).toEqual(['InvalidArgumentError', 'refused', `answered ${status}`]);
     client[Symbol.dispose]();
   });
 });

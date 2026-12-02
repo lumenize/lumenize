@@ -70,6 +70,8 @@ export function createNetworkError(message: string, cause?: unknown): ClientErro
 
 /** `err` as an {@link InvalidArgumentError}: itself when it already is one, else wrapped with its message. */
 export function asInvalidArgument(err: unknown): InvalidArgumentError {
+  // `instanceof` is safe here, unlike across the mesh: `err` was thrown in this Client's own
+  // module graph, never decoded from a wire, so its class is this module's own.
   if (err instanceof InvalidArgumentError) return err;
   return new InvalidArgumentError(err instanceof Error ? err.message : String(err), { cause: err });
 }

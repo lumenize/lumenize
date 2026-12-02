@@ -11,7 +11,7 @@ import type { ReloadGuard } from './reload-guard';
  * - `retry` — the host is asking what is current; send the op again shortly.
  * - `reload` — the answer names a version other than this page's, so the page is on an old build.
  * - `restore` — an install or a wipe dropped this page's subscriptions; subscribe again.
- * - `resolve` — nothing more to do: the op ends `ontology-stale`.
+ * - `resolve` — nothing more to do: the op rejects with `OntologyStaleError`.
  */
 export type StaleAction = 'retry' | 'reload' | 'restore' | 'resolve';
 

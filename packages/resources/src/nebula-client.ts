@@ -58,8 +58,8 @@ export interface NebulaClientConfig extends Omit<MeshClientConfig, 'refresh' | '
    * Studio). Typical implementation: `() => window.location.reload()`. Each is called at most once
    * per version in a tab, behind a guard that records the version in the tab's `sessionStorage`
    * (the same one the tab id lives in), so a reload that lands on the same old version does not
-   * loop. No default here (`createNebulaClient` supplies the reload); without one the op still ends
-   * `{ resolution: 'ontology-stale' }`.
+   * loop. No default here (`createNebulaClient` supplies the reload); without one the op still
+   * rejects with `OntologyStaleError`.
    */
   onShouldRefreshUI?: (info: OntologyStaleInfo | BuildStaleInfo) => void;
   /**

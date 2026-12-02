@@ -575,3 +575,36 @@ Written as each phase lands; the panel reads the mutations recorded here and run
 - `#refusePlatformTypes` throwing a plain `Error` → the new § *How a call fails* block in `for-docs.test.ts`.
 
 **Suites:** `for-docs.test.ts` 4 of 4; `platform-embed-drift.test.ts` 4 of 4; `gen-platform.mjs --check` in sync; the example checker 193 of 193; `npm run test:doc` passing. The criterion greps print nothing, but for D40's row as above. On the tree Phase 6 and Phase 7 share: `npm run type-check` passes; `packages/resources` 17 files, 374 passed; `apps/nebula` `npm test` 144 files passed and 1 skipped, 1460 tests passed; chromium 9 files, 23 passed. `packages/mesh` is unchanged since Phase 5's run of it.
+
+### The verifier panel
+
+One verifier read each of Phases 1 to 6 against the tree at `b4e3eef`. Phases 1 and 2 conformed; Phases 3 to 6 each had a major finding. Every major is fixed, with the minors that cost a line or two; the rest are listed under *For Larry* or *Close-out notes*.
+
+**Fixed:**
+
+- **A query no host could run threw at the call on a Client that has a version** (Phase 3). The every-method test runs on a Client with none, where the version refusal answers first. `subscribeQuery(null)` and a `Symbol` in a filter threw from `canonicalQueryHash`, and `subscribeQuerySubscribers` with a function in its filter threw from `lmz.call` after storing an entry no later subscribe could leave. `ClientResources.#hashOf` now refuses the first two with `QueryError` and `InvalidArgumentError`, and `#hostCall` takes an `onUnsendable` that drops the roster's entry and rejects its `ready`. A new test in `client-resources.test.ts` runs on a versioned Client. The Client's refusal of a non-object reuses the host's words, so `query-once.test.ts`'s case for it still matches, though that case no longer reaches the host's own check.
+- **`shared-lists-turn` still looked for `createNode`** in a generated app's source (Phase 4), which the phase's `grep -w` could not see inside the regex literal `\bcreateNode`. It looks for `ensureNode`.
+- **A `QuotaExceededError` from the host never decoded in Chromium** (Phase 5). The browser defines a `QuotaExceededError` class, a `DOMException` subclass whose `name` is a getter, so `@lumenize/structured-clone`'s decoder built it and then threw assigning `name` in a strict-mode module; the page's query would have timed out instead. `postprocess.ts` now writes `name` and `stack` as own properties where assignment does not take. A test with a getter-only class runs in all three of its projects, and one with the real class runs where the runtime defines it, Chromium.
+- **The docs said a disconnect never rejects a transaction** (Phase 6). A write *made* offline waits, as ADR-026 says; one already sent is still bounded by `callAsync`'s 30 s, which runs offline. `api-reference.md`, `resources.md` and the engine's and queue's comments now say both.
+- **`resources.md`'s review example ended with a comment naming the retired kinds** and no `catch`, though a re-conflict now rejects (Phase 6). It catches, and lets a `TransactionRefusedError` stand.
+- **Smaller:** `HostDeletedError` joins both failure tables; the `sibling-refused` row covers a merge another op sank; `callAsync` never sends `onErrorOnly`, which options typed for `call` carried past the type, and an argument no message can carry rejects as `InvalidArgumentError` with its entry gone, a test each; the upload lane covers 400, 403, 413 and 415; `hosts-and-frames` asserts the empty picture after limb 8's other checks; stale JSDoc on `QueryReadResult`, `QueryError`, `PermissionDeniedError`, `NodeNotFoundError`, `NoOntologyInstalledError`, `onShouldRefreshUI`, `StaleAction` and `#orgTreeMutate`; the Galaxy's catch uses `isNodeNotFoundError`; `passage-not-dominion` types `ensureNode` with `EnsureNodeResult`.
+
+**Mutations run on the fixes:** `#hashOf` dropped from `subscribeQuery`, and from `query` → the new versioned-Client test, each; the roster's `onUnsendable` dropped → the same test; `name` assigned plainly again in `newError` → the getter test in all three projects and the `QuotaExceededError` test in Chromium, with the production `TypeError`; 400, 403 and 415 each taken out of the named statuses → its own row; `callAsync` passing its options through as given → the `onErrorOnly` test; the try around `#sendCall` dropped → the `Symbol` test.
+
+**For Larry:**
+
+- **A write already sent when the socket drops rolls back after 30 s.** The docs now say so; whether it should is yours. The narrow fix is the engine sending with `timeoutMs: 0`, leaving the queue's own connection-gated 10 s as the bound.
+- **A merge another op's verdict sinks is `sibling-refused`, and its store takes the server's value** (`endMergeSunk`). The panel asked you to confirm the label; the docs now describe it as built.
+- **A Client that needs a fresh login never stops,** so its waiting calls reject after 30 s with a `TimeoutError` marked `retryable`, which a page retrying on `retryable` would loop on. This predates the task; a 4400 or 4403 close and a failed refresh could stop the Client with `LoginRequiredError` instead.
+
+**Close-out notes:** found by the panel and left as they were:
+
+- `impersonate` can still reject with a plain `Error` while the tab id is being read, in the first 50 ms of a connection.
+- `patchMyProfile`'s refusal before the first token carries no `retryable`, though the same call succeeds moments later.
+- A `use-this` resend made while offline arms no queue timeout on reconnect, as the old one-op resend did not.
+- Older task-file handles, `B4` in `conflict-outcome.ts` and `debounce.ts` among them, sit on lines this task did not write; the criterion's grep finds none on a line it did. The criterion's own words claim more than that.
+- `grep -rn "new Error(" packages/resources/src` prints the bug-class sites Phase 5's notes list beside the phase's own, as those notes say.
+- A chain can only get and call, so of a node `ensureNode` returns only its arrays can be changed through one; `org-tree.test.ts`'s chain case covers those.
+- The baseline harness keeps `callStarCreateNode` and `handleCreateNode` as names, and `tasks/nightly/backlog.md` row 20 points at a `dag-tree.ts` that does not exist.
+
+**Suites after the fixes:** `packages/mesh` 85 files, 1135 passed; `packages/structured-clone` 61 files, 1459 passed; `packages/resources` 17 files, 375 tests, all passing once the non-object refusal reused the host's message; `apps/nebula` 144 files passed and 1 skipped, 1463 passed; chromium 9 files, 23 passed; the example checker 193 of 193.

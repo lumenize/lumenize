@@ -46,6 +46,7 @@ import {
 } from '../../test/lib/email-login';
 import { MESSAGES_NODE_ID, CHAT_MESSAGE_ONTOLOGY_VERSION, DEFAULT_CHAT_ID } from '@lumenize/nebula/client';
 import { ROOT_NODE_ID } from '@lumenize/resources/client';
+import type { EnsureNodeResult } from '@lumenize/resources';
 
 export const needsContainer = false;
 
@@ -65,7 +66,7 @@ interface GalaxyMethods {
   resources: {
     transaction(ontologyVersion: string, ops: Record<string, unknown>): unknown;
     subscribeQuerySubscribers(ontologyVersion: string, query: unknown): void;
-    orgTree: { ensureNode(nodeId: string, parentNodeId: string, slug: string, label: string): { outcome: string } };
+    orgTree: { ensureNode(nodeId: string, parentNodeId: string, slug: string, label: string): EnsureNodeResult };
   };
 }
 interface StarMethods {

@@ -43,6 +43,7 @@ import type { OperationDescriptor as WireOp, TransactionError, TransactionResult
 import type { CatchUpPage, CatchUpRequest, PushMessage, QueryDescriptor, QueryPage, QueryReadResult, SnapshotsSelector, SubscriberEntry, SubscriberRosterPayload } from './query-hash';
 import { canonicalQueryHash, LARGE_QUERY_BYTES, listingOf, refuseListing } from './query-hash';
 import { writerNote, writerPathIn } from './query/writer-note';
+import { QueryError } from './query/errors';
 import { applyMergePatch, postprocess, preprocess, stringify } from '@lumenize/structured-clone';
 import type { JsonValue, MergePatch } from '@lumenize/structured-clone';
 import { buildOrgTreeView, ORG_NODE_TYPE, ORG_TREE_QUERY, resolvePermission } from './org-ops';
@@ -657,14 +658,40 @@ export class ClientResources {
    * a roster subscribe's goes to the push handler a host-reported error uses, and the rest are
    * logged.
    */
-  #hostCall(remote: unknown, onRefused: ClientContinuation<any>): void {
+  #hostCall(remote: unknown, onRefused: ClientContinuation<any>, onUnsendable?: (err: unknown) => void): void {
+    // `lmz.call` throws for a continuation it cannot send, a function in an argument say, and a
+    // caller with something to undo hears it through `onUnsendable`.
+    const send = (scope: string): void => {
+      try {
+        this.#client.lmz.call(this.#resourceHostBinding, scope, remote as never, onRefused, { onErrorOnly: true });
+      } catch (err) {
+        if (!onUnsendable) throw err;
+        onUnsendable(err);
+      }
+    };
     const scope = this.#client.activeScope;
     if (scope !== undefined) {
-      this.#client.lmz.call(this.#resourceHostBinding, scope, remote as never, onRefused, { onErrorOnly: true });
+      send(scope);
       return;
     }
-    void this.#client.activeScopeKnown.then((known) =>
-      this.#client.lmz.call(this.#resourceHostBinding, known, remote as never, onRefused, { onErrorOnly: true }));
+    void this.#client.activeScopeKnown.then(send);
+  }
+
+  /**
+   * A query's hash, or the refusal of a query no host could run: `QueryError` for one that is no
+   * object, `InvalidArgumentError` for a filter holding a value no message can carry, such as a
+   * `Symbol`. Thrown inside a public method's own refusal path, so it never escapes at the call.
+   */
+  #hashOf(query: QueryDescriptor): string {
+    if (typeof query !== 'object' || query === null) {
+      // The host's own words for the same refusal, so a page reads one message from either side.
+      throw new QueryError('A query names a type, a node and a filter: { typeName, nodeId, filter }');
+    }
+    try {
+      return canonicalQueryHash(query);
+    } catch (err) {
+      throw new InvalidArgumentError(`A query's filter holds a value no message can carry: ${(err as Error).message}`, { cause: err });
+    }
   }
 
   // A roster subscribe's result handler, sent `onErrorOnly` and reached through the Client's
@@ -1015,6 +1042,7 @@ export class ClientResources {
      * side refuses, and with `NoOntologyInstalledError` on a page with no version.
      */
     query: async (query: QueryDescriptor): Promise<QueryReadResult> => {
+      this.#hashOf(query);
       refuseListing(query);
       this.#warnWriterFilter(query);
       return this.#queryOnce(query);
@@ -1128,6 +1156,7 @@ export class ClientResources {
      */
     subscribeQuery: (query: QueryDescriptor): QuerySubscription => {
       try {
+        this.#hashOf(query);
         refuseListing(query);
         this.requireOntologyVersion('subscribeQuery');
       } catch (err) {
@@ -1319,7 +1348,6 @@ export class ClientResources {
     this.#treeSource = source ?? undefined;
   }
 
-  /** Count one more handle on `(rt, rid)`, creating the key's read-access state with the first. */
   /**
    * A handle already refused, for a resource subscribe the page refuses itself: an empty type, id
    * or, for a create, node, or a page with no version. Decided before anything is held or sent. `undefined` when the
@@ -1340,6 +1368,7 @@ export class ClientResources {
     }
   }
 
+  /** Count one more handle on `(rt, rid)`, creating the key's read-access state with the first. */
   #holdResource(resourceType: string, resourceId: string): void {
     const key = `${resourceType}:${resourceId}`;
     this.#subscribeRefcount.set(key, (this.#subscribeRefcount.get(key) ?? 0) + 1);
@@ -1926,22 +1955,32 @@ export class ClientResources {
    */
   subscribeQuerySubscribers(query: QueryDescriptor): SubscriberListSubscription {
     let version: string;
+    let queryHash: string;
     try {
+      queryHash = this.#hashOf(query);
       version = this.requireOntologyVersion('subscribeQuerySubscribers');
     } catch (err) {
       return refusedRosterHandle(err);
     }
-    const queryHash = canonicalQueryHash(query);
     let entry = this.#querySubscriberEntries.get(queryHash);
     if (!entry) {
       let resolve!: () => void;
       let reject!: (e: unknown) => void;
       const promise = new Promise<void>((res, rej) => { resolve = res; reject = rej; });
-      entry = { query, subscribers: [], listeners: new Set(), refcount: 0, ready: { promise, resolve, reject, settled: false } };
-      this.#querySubscriberEntries.set(queryHash, entry);
+      const made: QuerySubscriberEntry = { query, subscribers: [], listeners: new Set(), refcount: 0, ready: { promise, resolve, reject, settled: false } };
+      entry = made;
+      this.#querySubscriberEntries.set(queryHash, made);
       this.#hostCall(
         this.#client.ctn<ResourcesHostNode>().resources.subscribeQuerySubscribers(version, query),
-        this.#client.ctn<NebulaClient>().onRosterSubscribeRefused(queryHash));
+        this.#client.ctn<NebulaClient>().onRosterSubscribeRefused(queryHash),
+        (err) => {
+          // A query that cannot be sent holds nothing: no later subscribe joins it, and no resend
+          // sends it again.
+          if (this.#querySubscriberEntries.get(queryHash) === made) this.#querySubscriberEntries.delete(queryHash);
+          made.ready.settled = true;
+          made.ready.reject(err instanceof Error && err.name === 'InvalidArgumentError'
+            ? err : new InvalidArgumentError((err as Error).message, { cause: err }));
+        });
     }
     entry.refcount++;
     const e = entry;
@@ -2102,7 +2141,7 @@ export class ClientResources {
   /**
    * Fire an `orgTree.*` mutation via `callAsync` — the Mesh client primitive that returns a Promise
    * settled by the re-resolvable RESULT: resolves with the mutation's value (`ensureNode`
-   * → `{ outcome }`; other mutators → undefined) or rejects with its Error (e.g. permission denied). Resilient
+   * → `{ created, node }`; other mutators → undefined) or rejects with its Error (e.g. permission denied). Resilient
    * by construction (survives WS reconnect + tab freeze) and bounded by `callAsync`'s default timeout,
    * so a lost RESULT rejects rather than hanging. No per-call `requestId` / settler handler — the
    * primitive owns correlation + dedup.

@@ -151,9 +151,9 @@ export interface CatchUpPage {
 }
 
 /**
- * What a one-time read of a query answers: the snapshot of every result, as it stood when the read
- * began, by latest write, oldest first; or no snapshots and the query's node in `deniedNodes` for a
- * caller who cannot read it. `resourceId` sits beside the snapshot's `value` and `meta`.
+ * What a one-time read of a query resolves with: the snapshot of every result, as it stood when the
+ * read began, by latest write, oldest first. `resourceId` sits beside the snapshot's `value` and
+ * `meta`. A caller who cannot read the query's node is refused with `PermissionDeniedError` naming it.
  */
 export interface QueryReadResult {
   snapshots: Array<{ resourceId: string; value: any; meta: SnapshotMeta }>;

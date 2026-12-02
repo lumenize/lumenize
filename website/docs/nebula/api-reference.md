@@ -71,7 +71,7 @@ try {
 
 - **No method throws at the call.** An argument the Client refuses, a selector it cannot run, a Client built with no ontology version: each rejects the Promise the call returned, or a handle's `ready` or `snapshot`. Such a handle holds nothing and sends nothing.
 - **A subscription holds a denial rather than refusing.** `subscribe`, `subscribeQuery` and `subscribeSnapshots` resolve for someone who cannot read the node, with `deniedNodes` naming it, and fill in when a grant arrives. A one-time `read`, `query` or `querySnapshots` rejects instead, with `PermissionDeniedError`.
-- **A write made offline waits.** While `store.lmz.connection.connected` is `false`, a transaction stays pending with no timeout running, and is sent once the Client is back. Show the connection state from [`store.lmz.connection`](#lmzconnection); nothing rejects.
+- **A write made offline waits.** A transaction made while `store.lmz.connection.connected` is `false` stays pending with no timeout running, and is sent once the Client is back. Show the connection state from [`store.lmz.connection`](#lmzconnection). One already sent when the connection drops is answered on the new socket, and rejects with `TimeoutError` only if the socket stays down past the call's 30 s.
 - **Tell one Error from another by `err.name`, never by `instanceof`.** An Error from the host crosses the wire with its name and its fields, but not its class.
 - **`err.retryable` is `true` when the same call may succeed later with nothing changed,** and absent otherwise. A refusal for a permission, a value or a version carries none, since a repeat would be refused again.
 
@@ -85,11 +85,12 @@ try {
 | `QueryError` | A query or a selector that cannot run, such as a filter no index can look up. Its message says what to change. | — |
 | `OntologyStaleError` | The page was built against an ontology version the host is not running. When the host named another version, `onShouldRefreshUI` has already run, and by default it reloads the page. | — |
 | `NoOntologyInstalledError` | The workspace has no ontology yet, or the Client was built with no ontology version, so there is no type to read or write. | — |
-| `TimeoutError` | No answer came in time: 10 s for a transaction while connected, 30 s for any other call. **The call may or may not have run.** Repeating a `transaction` or an `ensureNode` is harmless: a repeat of a write that landed is told it committed, and `ensureNode` finds the node it made. Repeat an app's own `@mesh()` method only once it is idempotent, and never repeat `invite`, which sends its email again. | `true` |
+| `TimeoutError` | No answer came in time: 10 s for a transaction while connected, and 30 s for any call once sent, connected or not. **The call may or may not have run.** Repeating a `transaction` or an `ensureNode` is harmless: a repeat of a write that landed is told it committed, and `ensureNode` finds the node it made. Repeat an app's own `@mesh()` method only once it is idempotent, and never repeat `invite`, which sends its email again. | `true` |
 | `NetworkError` | An HTTP call, such as a picture upload, got no response, or the session could not be refreshed. | `true` |
 | `QuotaExceededError` | A limit was reached: 1000 calls waiting to leave while the socket is down, or the host's 200 live queries for a type at one node. | `true` for the waiting calls, which leave once the socket is back; absent for the live queries |
 | `AbortError` | The Client was stopped while the call waited, or the call's `AbortSignal` fired. | — |
 | `LoginRequiredError` | The session has ended, and the person has to sign in again. | — |
+| `HostDeletedError` | The scope the page belongs to was deleted while the call waited. The Client does not reconnect. | — |
 
 A rejection no code catches is an unhandled rejection, which the browser's console shows, so a forgotten `catch` is loud rather than silent.
 
@@ -447,7 +448,7 @@ Submit a transaction. It **resolves** with `{ kind: 'committed', resources }` on
 - **`OntologyStaleError`** when the host runs another ontology version. `onShouldRefreshUI` has already run.
 - **`InvalidArgumentError`** for an op refused before it is sent, such as a `put` with no baseline (below), or one the host refuses whole, such as a create on an id that exists.
 
-**A write made offline waits.** While the Client is disconnected, the transaction stays pending with no timeout running, and is sent once the socket is back. One already in flight is answered on the new socket and never sent twice. Held writes live in memory, so a page reload while offline drops what was not sent.
+**A write made offline waits.** A transaction made while the Client is disconnected stays pending with no timeout running, and is sent once the socket is back. One already sent is answered on the new socket and never sent twice, and rejects with `TimeoutError` if the socket stays down past the call's 30 s. Held writes live in memory, so a page reload while offline drops what was not sent.
 
 Each op's fate also reaches the per-type [`onTransactionResourceResolution`](#resourcesontransactionresourceresolution) handler, or its per-call override, before the Promise settles. The handler flashes, navigates or shows a field's error, and the `catch` is left to what the whole transaction needs.
 
@@ -1071,7 +1072,7 @@ Each op's fate says what to show:
 - **`'validation-failed'`, with `errors`:** the fields to fix.
 - **`'use-server'` and `'human-in-the-loop'`, with the server's `snapshot`:** a conflict ended with the server's value, or was left for the person to merge. Neither carries `retryable`, since a blind resubmit would overwrite the value the page chose to keep.
 - **`'deleted'`, with its `tombstone`:** the resource is gone.
-- **`'sibling-refused'`:** this op was sound, and another op of the batch sank it.
+- **`'sibling-refused'`:** another op of the batch sank this one: it was sound, or its conflict was being merged.
 
 What each end does to the optimistic store:
 
@@ -1079,10 +1080,10 @@ What each end does to the optimistic store:
 | --- | --- |
 | Resolves | Per op, as its [`TransactionResourceResolution`](#transactionresourceresolution) says. The per-type handler has already run. |
 | `TransactionRefusedError` | Per op, as its fate says: most roll back, `'use-server'` writes the server's value through, `'human-in-the-loop'` stays painted, `'deleted'` writes the tombstone. The per-type handler has already run. |
-| `TimeoutError`, or the send's own Error while connected | Every optimistic write rolls back, and no handler runs. |
+| `TimeoutError`, or the send's own Error | Every optimistic write rolls back, and no handler runs. |
 | `OntologyStaleError` | Nothing changes: `onShouldRefreshUI` has run, and a reload follows. |
 
-The timeout runs only while the Client is connected. A write made offline waits, so a blip never rolls anything back, and a "your changes are queued" banner stays honest. (Held writes live in memory only; a full page reload while offline drops anything unsent.)
+The transaction's own 10 s timeout runs only while the Client is connected. A write made offline waits, so a blip never rolls it back, and a "your changes are queued" banner stays honest. A write already sent when the connection drops is still bounded by the call's 30 s. (Held writes live in memory only; a full page reload while offline drops anything unsent.)
 
 ## `TransactionResourceResolution` {#transactionresourceresolution}
 
@@ -1109,7 +1110,7 @@ type TransactionResourceResolution =
   | { kind: 'retries-exhausted'; snapshot: Snapshot; attempts: number }
   | { kind: 'validation-failed'; errors: unknown }
   | { kind: 'permission-denied'; nodeId: string; tier: PermissionTier }   // the node and tier to ask for
-  | { kind: 'sibling-refused' }                                          // sound, and sunk by another op of the batch
+  | { kind: 'sibling-refused' }                                          // sunk by another op of the batch
   | { kind: 'deleted';           tombstone: Snapshot };
 ```
 
@@ -1124,7 +1125,7 @@ Effect on the optimistic store, per branch:
 | `'retries-exhausted'` | Roll back to the baseline (the value at the version the failed submission named; for a `use-this` chain, the last conflict's server snapshot). Framework adds default `lumenize-conflict-revert` flash. `snapshot` is the latest server snapshot; `attempts` is how many `'use-this'` re-submits ran. | Surface to user. |
 | `'validation-failed'` | Roll back to the baseline (the value at the version the failed submission named; for a `use-this` chain, the last conflict's server snapshot). Framework adds default `lumenize-conflict-revert` flash. `errors` carries the server's per-field messages. | Surface validation messages. |
 | `'permission-denied'` | Roll back to the baseline (the value at the version the failed submission named; for a `use-this` chain, the last conflict's server snapshot). Framework adds default `lumenize-conflict-revert` flash. | Surface "not authorized", naming whom to ask from `nodeId` and `tier`. |
-| `'sibling-refused'` | Roll back to the baseline. Framework adds default `lumenize-conflict-revert` flash. | The op was sound; another op of the batch was refused, and nothing committed. |
+| `'sibling-refused'` | Roll back to the baseline, or, for an op whose conflict a handler was merging when another op's verdict sank the batch, the server's value is written through. Framework adds default `lumenize-conflict-revert` flash. | Another op of the batch was refused, and nothing committed. |
 | `'deleted'` | The tombstone is written through, so `meta.deleted` is `true`. Framework adds default `lumenize-conflict-revert` flash. No resolver runs and nothing is sent again. | The resource was deleted before the write arrived. Tell the user it is gone. |
 
 The `'use-this'` verdict from the handler is intermediate — never appears as a `TransactionResourceResolution` branch — it triggers a re-submission of the whole batch: this op with the handler-returned value at the server's current version, and every other op with its own value at its own version. A sound op stays painted while a handler decides, since nothing has committed. A successful chain terminates in `'committed'`; a failed one terminates in `'retries-exhausted'`.

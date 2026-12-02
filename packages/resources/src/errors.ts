@@ -128,9 +128,10 @@ export function isTransactionRefusedError(err: unknown): err is TransactionRefus
 
 /**
  * Thrown by `OrgTree.requirePermission` when the caller lacks the required
- * permission tier on the target node. Carries `tier` and `nodeId` so callers
- * (like `Snapshots.transaction`'s permission-check loop) can construct a
- * structured `TransactionError` without string-matching the message.
+ * permission tier on the target node, and by the Client's one-time `query` and
+ * `querySnapshots` for a caller who cannot read the query's node. Carries `tier`
+ * and `nodeId` so callers (like `Snapshots.transaction`'s permission-check loop)
+ * can construct a structured `TransactionError` without string-matching the message.
  */
 export class PermissionDeniedError extends Error {
   override name = 'PermissionDeniedError';
@@ -158,7 +159,8 @@ export function isPermissionDeniedError(err: unknown): err is PermissionDeniedEr
 
 /**
  * Thrown by `OrgTree.requirePermission` (and other OrgTree mutators) when
- * the target node doesn't exist. Distinct from `PermissionDeniedError` —
+ * the target node doesn't exist, by `ensureNode` for an id a deleted node holds,
+ * and by a query under a node the tree does not hold. Distinct from `PermissionDeniedError` —
  * this one signals client misuse / stale local DAG, not an authorization
  * failure.
  */
@@ -170,9 +172,9 @@ export class NodeNotFoundError extends Error {
 }
 
 /**
- * For code across the wire, where `instanceof` fails: a `client.orgTree.*` mutation naming a node the
- * tree lacks reaches the Client as an `Error` named `NodeNotFoundError`. No caller yet; kept beside
- * {@link isPermissionDeniedError} so a client can tell a stale local tree from a refusal.
+ * For code across the wire, where `instanceof` fails: a `client.orgTree.*` mutation or a query naming
+ * a node the tree lacks reaches the Client as an `Error` named `NodeNotFoundError`. The Galaxy's start
+ * uses it to tell its own deleted node from any other refusal of `ensureNode`.
  */
 export function isNodeNotFoundError(err: unknown): err is NodeNotFoundError {
   return (
@@ -197,7 +199,8 @@ export class SlugTakenError extends Error {
 
 
 /**
- * Thrown by a resource operation on a client that holds no ontology version.
+ * Thrown by a resource operation on a client that holds no ontology version, and by a host with no
+ * ontology installed, which names itself in `operation`.
  *
  * **An app with no resources is a first-class app, so the client BOOTS without a version** — it
  * connects, authenticates, chats and reads profiles. What it cannot do is touch the resource plane,
