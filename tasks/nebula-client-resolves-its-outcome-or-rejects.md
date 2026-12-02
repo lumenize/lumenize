@@ -734,7 +734,7 @@ In `client-outcome`, each reds only the new limb: the first connect's catch only
 
 **A pack the second run called left behind was not leaked.** That run exited 1 on `app.test-1202-resubtjznpe.lumenize-test.dev`. In Workers Logs the Galaxy's teardown logged `pack deleted` for it at 17:18:16, and the zone no longer lists it under any status. The harness's last listing read the pack before Cloudflare marked it `pending_deletion`, or before the teardown reached it.
 
-**The redeploy pair:** `deploy-cuts-a-turn` passed in 229 s and `redeploy-strands-no-client` in 242 s, each with `HARNESS_REDEPLOY=1`, one after the other. Each redeployed at `2e4c8a8`, Larry's prose commit on `9970c8f`, which changes nothing the bundle carries. The deploy each makes ended `Test worker live and matches HEAD` on its first self-check.
+**The redeploy pair:** `deploy-cuts-a-turn` passed in 229 s and `redeploy-strands-no-client` in 242 s, each with `HARNESS_REDEPLOY=1`, one after the other. Each redeployed at `22fbb15`, the `HEAD` when it started. That is `9970c8f` with Larry's prose commit and another session's backlog commit on it, and neither changes anything the bundle carries. The deploy each makes ended `Test worker live and matches HEAD` on its first self-check.
 
 **Workers Issues from the pass's start to the redeploy pair's end:** nothing new.
 
@@ -754,7 +754,7 @@ In `client-outcome`, each reds only the new limb: the first connect's catch only
 - **The old test `calls onLoginRequired when refresh fails` encoded a plain Error as the end of a session** (`calibration.md` §3(b)). It now asserts the reconnect.
 - **A plain `lmz.call` queued before the stop was dropped by `#stop` without its handler hearing**, while one made after the stop heard the refusal. Reading `#stop` for these notes found it; `disconnect()` still drops them, since there the page chose to stop.
 - **The first connect's catch called itself "the first-connect failure", but it runs at every socket open**, a reconnect that refreshed included, which is the path the `/live` limb takes. The comment now says so.
-- **`deploy-test.sh`'s one self-check missed a rollout still under way a second time.** Phase 7's note asks for a few retries two seconds apart; this pass paid the same check by hand.
+- **`deploy-test.sh`'s one self-check missed a rollout still under way a second time.** Phase 7's note asks for a few retries two seconds apart; this pass paid the same check by hand. Larry made it the norm: both deploy scripts now call `apps/nebula/scripts/await-version.mjs`, which waits for ten matches in a row.
 - **`drive.ts`'s leak check can fire on a pack a teardown deleted seconds before.** It lists the zone's packs once, at the end of the run, and keeps any not marked `pending_deletion`. A second listing a few seconds later, before calling a pack left behind, would have told this one apart from a leak. Older than this task.
 
 **Close-out notes:**

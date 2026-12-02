@@ -122,12 +122,14 @@ wrangler deploy --config "$TEST_CONFIG" --name "$WORKER_NAME" "${WRANGLER_DEFINE
 # The self-check reads the platform host, the one host every deployment has.
 TEST_URL="https://platform.lumenize-test.dev"
 
+# A rollout answers a match and a miss in turn, so one check proves nothing: await-version.mjs
+# waits for a run of matches.
 echo "▸ Self-check: GET ${TEST_URL}/_version?sha=${GIT_SHA}"
-VERSION_JSON="$(curl -fsS "${TEST_URL}/_version?sha=${GIT_SHA}" || true)"
-case "$VERSION_JSON" in
-  *'"match":true'*) echo "✅ Test worker live and matches HEAD: ${TEST_URL}" ;;
-  *) echo "❌ Self-check failed — ${VERSION_JSON:-no response}" >&2; exit 1 ;;
-esac
+if ! node "$SCRIPT_DIR/await-version.mjs" "$TEST_URL" "$GIT_SHA"; then
+  echo "❌ Self-check failed: ${TEST_URL} does not serve ${GIT_SHA}" >&2
+  exit 1
+fi
+echo "✅ Test worker live and matches HEAD: ${TEST_URL}"
 
 echo ""
 echo "▸ Drive the scenario registry against it (the deployed pass — live.md § Two venues, one registry):"

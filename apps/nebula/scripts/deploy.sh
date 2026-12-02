@@ -98,15 +98,12 @@ wrangler deploy "${WRANGLER_DEFINE_ARGS[@]}"
 # 5. Self-check the freshly-built worker is live AND serving the bytes we just built — the public
 #    compare endpoint `/_version`. It discloses nothing, needs no admin token; a reply at all =
 #    serving, and `match:true` = the bytes we just deployed (catches a stale cache / failed deploy).
+#    A rollout answers a match and a miss in turn, so await-version.mjs waits for a run of matches.
 PROD_URL="${NEBULA_PROD_URL:-$PROD_URL_FALLBACK}"
 echo "▸ Self-check: GET ${PROD_URL}/_version?sha=${GIT_SHA}"
-VERSION_JSON="$(curl -fsS "${PROD_URL}/_version?sha=${GIT_SHA}" || true)"
-if [ -z "$VERSION_JSON" ]; then
-  echo "❌ Self-check: ${PROD_URL}/_version did not respond. Deploy may have failed, or DNS/cache isn't ready yet." >&2
+if ! node "$SCRIPT_DIR/await-version.mjs" "$PROD_URL" "$GIT_SHA"; then
+  echo "❌ Self-check: ${PROD_URL} does not serve ${GIT_SHA}. The deploy may have failed, or DNS or a cache is not ready yet." >&2
   echo "   (If you use a custom domain, set NEBULA_PROD_URL=https://your-domain before deploy.)" >&2
   exit 1
 fi
-case "$VERSION_JSON" in
-  *'"match":true'*) echo "✅ Deploy live and matches HEAD (${GIT_SHA}): ${VERSION_JSON}" ;;
-  *) echo "❌ Self-check: deployed worker did NOT report match:true — ${VERSION_JSON}" >&2; exit 1 ;;
-esac
+echo "✅ Deploy live and matches HEAD (${GIT_SHA})"
