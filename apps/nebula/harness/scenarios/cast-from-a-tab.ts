@@ -352,7 +352,7 @@ export async function run(stack: DevStack): Promise<void> {
     assert.ok(runsOf(wiped).length > 0 && runsOf(wiped).every((tc) => tc.claims?.sub === pToken.sub),
       `every run_in_tab call must run under P's claims, whose post the turn took up: ${describe(wiped)}`);
     assert.equal((await heard(o.page)).length, oHeardBefore, "O's Studio must have been asked to run nothing for P's turn");
-    type After = { denied: string[]; deals?: string; tier?: string; titles: Array<{ id: string; title: string; sub: string; actSub?: string }> };
+    type After = { deals?: string; tier?: string; titles: Array<{ id: string; title: string; sub: string; actSub?: string }> };
     const readAfter = async (): Promise<After | undefined> => {
       const read = await askTab(p.page, 'me', `
         const deals = Object.entries(store.resources._OrgNode).find(([, n]) => n.value && n.value.slug === 'deals');
@@ -364,14 +364,14 @@ export async function run(stack: DevStack): Promise<void> {
           if (snap) titles.push({ id, title: snap.value.title, sub: snap.meta.recordedClaims.sub, actSub: snap.meta.recordedClaims.act && snap.meta.recordedClaims.act.sub });
         }
         q[Symbol.dispose]();
-        return { denied: [...q.deniedNodes], deals: deals && deals[0], tier: deals && deals[1].value.grants[${JSON.stringify(gerry!.sub)}], titles };
+        return { deals: deals && deals[0], tier: deals && deals[1].value.grants[${JSON.stringify(gerry!.sub)}], titles };
       `);
       return read.ok ? read.value as After : undefined;
     };
     const wipeRuns = runsOf(wiped).length;
     let after = await readAfter();
-    assert.ok(after, "P's page could not read the tree and the Deals after the wipe");
-    assert.deepEqual(after.denied, [], "P must read the root, or an empty list proves nothing about the wipe");
+    // A list at a node P cannot read rejects its `ready`, so a read that answered read the root.
+    assert.ok(after, "P's page could not read the tree and the Deals after the wipe, and an empty list would prove nothing about it");
     // By id, never by title: a turn that added the Deal to the cast's steps makes one of the same
     // title again when it builds the cast after the wipe, under a fresh id.
     assert.equal(after.titles.some((d) => d.id === deal.id), false, `limb 2's Deal must be gone after the wipe: ${JSON.stringify(after.titles)}`);

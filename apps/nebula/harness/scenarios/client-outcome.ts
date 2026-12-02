@@ -89,7 +89,8 @@ export async function run(stack: DevStack): Promise<void> {
       });
       const session = await refreshAccessToken(stack.baseUrl, { refreshToken, authScope: app.galaxy }, app.galaxy);
       memberSession = session;
-      // Holding the tree, as a page's factory does, so a grant reaches a denied query (`onTree`).
+      // Holding the tree, as a page's factory does, so a grant reaches the Client, which still asks
+      // nothing again for a list a revoke ended (`onTree`).
       member = await connectDriver(stack, { scope: app.galaxy, session, onTree: () => {} });
       memberStudio = await connectDriver(stack, { scope: app.galaxy, session, Client: StudioClient });
     } finally {
@@ -267,28 +268,58 @@ export async function run(stack: DevStack): Promise<void> {
     // ── A read and a subscribe refuse through their Promise ──────────────────────────────────
 
     // Mutation: answer a denied page as an empty list again → the query resolves.
-    // Mutation: reject a subscription's `ready` for a denial → its half reds.
-    await limb('a reader with no access: the read rejects naming the node, the subscription holds the denial', async () => {
+    // Mutation: resolve a denied subscription's first answer again → its `ready` resolves.
+    // Mutation: leave a subscription alive when a push denies it → the revoke sets no `error`.
+    // Mutation: ask again for an ended list when the tree grants `read` → the second grant fills it.
+    await limb('a reader with no access: the read and the subscriptions reject naming the node, and one that loses `read` ends', async () => {
       const hidden = crypto.randomUUID();
       await owner.client.orgTree.ensureNode(hidden, ROOT_NODE_ID, `co-h-${tag}`, 'Hidden');
       const kept = create(hidden, 'behind the grant');
       await owner.client.resources.transaction(kept.op);
       const query = { typeName: 'Chat', nodeId: hidden, filter: {} };
-      const err = await rejectionOf(m.client.resources.query(query), 'the member\'s one-time read');
-      assert.equal(err.name, 'PermissionDeniedError', `rejected with ${err.name}: ${err.message}`);
-      assert.equal((err as { nodeId?: string }).nodeId, hidden);
+      const named = (err: Refusal, what: string) => {
+        assert.equal(err.name, 'PermissionDeniedError', `${what} rejected with ${err.name}: ${err.message}`);
+        assert.equal((err as { nodeId?: string }).nodeId, hidden, `${what} must name the node`);
+      };
+      named(await rejectionOf(m.client.resources.query(query), 'the member\'s one-time read'), 'the one-time read');
+      const refused = m.client.resources.subscribeQuery(query);
+      const refusedOne = m.client.resources.subscribe('Chat', kept.id);
+      try {
+        named(await rejectionOf(refused.ready, 'the member\'s subscribeQuery'), 'subscribeQuery');
+        named(await rejectionOf(refusedOne.snapshot, 'the member\'s subscribe'), 'subscribe');
+      } finally {
+        refused[Symbol.dispose]();
+        refusedOne[Symbol.dispose]();
+      }
+
+      await owner.client.orgTree.setPermission(hidden, m.sub, 'read');
       const live = m.client.resources.subscribeQuery(query);
       try {
         await live.ready;
-        assert.deepEqual(live.deniedNodes, [hidden], 'the subscription holds the denial as its state');
+        assert.deepEqual(live.resourceIds, [kept.id], 'once granted, a new subscription holds the node\'s resources');
         let changes = 0;
         live.onChange(() => { changes++; });
-        await owner.client.orgTree.setPermission(hidden, m.sub, 'read');
+
+        await owner.client.orgTree.revokePermission(hidden, m.sub);
         const deadline = Date.now() + 15_000;
-        while (Date.now() < deadline && !live.resourceIds.includes(kept.id)) await new Promise((r) => setTimeout(r, 100));
-        assert.ok(changes > 0, 'onChange never fired for the grant');
-        assert.deepEqual(live.deniedNodes, [], 'the denial clears once the member reads the node');
-        assert.ok(live.resourceIds.includes(kept.id), 'the grant brings the node\'s resources with it');
+        while (Date.now() < deadline && live.error === undefined) await new Promise((r) => setTimeout(r, 100));
+        named(live.error as Refusal ?? new Error('no error'), 'the revoked subscription');
+        assert.deepEqual([live.resourceIds, changes], [[], 1], 'the revoke ends it: no ids, and onChange once');
+
+        const ended = live.error;
+        await owner.client.orgTree.setPermission(hidden, m.sub, 'read');
+        // A new subscription reads again, and a one-time read after it is answered only after any
+        // ask the grant could have sent for the ended one, on the same socket.
+        const again = m.client.resources.subscribeQuery(query);
+        try {
+          await again.ready;
+          assert.deepEqual(again.resourceIds, [kept.id], 'a new subscription after the grant reads');
+          await m.client.resources.query(query);
+          assert.equal(live.error, ended, 'the ended subscription keeps the Error it ended with');
+          assert.deepEqual([live.resourceIds, changes], [[], 1], 'a later grant brings nothing back to the ended subscription');
+        } finally {
+          again[Symbol.dispose]();
+        }
       } finally {
         live[Symbol.dispose]();
       }

@@ -11,7 +11,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { env, runInDurableObject } from 'cloudflare:test';
 import { Browser } from '@lumenize/testing';
 import { setDebugSink, clearDebugSink } from '@lumenize/debug';
-import { NebulaClient, ROOT_NODE_ID, ORG_TREE_QUERY } from '@lumenize/resources/client';
+import { NebulaClient, ROOT_NODE_ID } from '@lumenize/resources/client';
 import { canonicalQueryHash, MAX_LIVE_QUERIES_PER_TYPE } from '@lumenize/resources';
 import type { QueryDescriptor } from '@lumenize/resources';
 import { stringify } from '@lumenize/structured-clone';
@@ -346,6 +346,8 @@ describe('a query reads under the node it names', { timeout: 120000 }, () => {
   });
 
   // MUTATION: register a denied caller's query, and its hash is among the host's live queries.
+  // The tab holds no query of the tree's nodes either: a refused list asks nothing again, so
+  // nothing here opens the tree (ADR-026).
   it('writes no row for a caller who cannot read the node, so a denied member fills no cap', async () => {
     const universe = uniqueScope();
     using admin = await pageClient(await loginAt(universe));
@@ -355,15 +357,12 @@ describe('a query reads under the node it names', { timeout: 120000 }, () => {
     await admin.orgTree.setPermission(a, member.sub, 'read');
     using page = await pageClient(member);
     const denied = Array.from({ length: 3 }, (_, i) => page.resources.subscribeQuery({ typeName: 'Deal', nodeId: b, filter: { 'value.stage': 'open', 'value.amount': { $gt: i } } }));
-    await Promise.all(denied.map((h) => h.ready));
-    expect(denied.map((h) => h.deniedNodes)).toEqual([[b], [b], [b]]);
+    const deniedAt = (p: Promise<unknown>) => p.then(() => 'resolved', (e: Error & { nodeId?: string }) => [e.name, e.nodeId]);
+    expect(await Promise.all(denied.map((h) => deniedAt(h.ready)))).toEqual(Array(3).fill(['PermissionDeniedError', b]));
+    expect(denied.map((h) => h.error?.name)).toEqual(Array(3).fill('PermissionDeniedError'));
     using reads = page.resources.subscribeQuery({ typeName: 'Deal', nodeId: a, filter: { 'value.stage': 'open' } });
     await reads.ready;
-    // A denied list has its tab hold the tree, so it can ask again when the tree says it may:
-    // that is the one other row, a query of the tree's nodes, which fills no cap of `Deal`.
-    expect(sorted(await liveQueryHashes(universe))).toEqual(sorted([
-      canonicalQueryHash({ typeName: 'Deal', nodeId: a, filter: { 'value.stage': 'open' } }), canonicalQueryHash(ORG_TREE_QUERY),
-    ]));
+    expect(await liveQueryHashes(universe)).toEqual([canonicalQueryHash({ typeName: 'Deal', nodeId: a, filter: { 'value.stage': 'open' } })]);
     for (const h of denied) h[Symbol.dispose]();
   });
 
@@ -399,12 +398,14 @@ describe('a query reads under the node it names', { timeout: 120000 }, () => {
     const first = await dealAt(admin, a, { title: 'Acme', stage: 'open' });
     using open = page.resources.subscribeQuery({ typeName: 'Deal', nodeId: a, filter: { 'value.stage': 'open' } });
     await open.ready;
-    expect([open.resourceIds, open.deniedNodes]).toEqual([[first], []]);
+    let changes = 0;
+    open.onChange(() => { changes += 1; });
+    expect([open.resourceIds, open.error]).toEqual([[first], undefined]);
 
     await admin.orgTree.revokePermission(a, member.sub);
     await dealAt(admin, a, { title: 'Globex', stage: 'open' });
-    await vi.waitFor(() => expect(open.deniedNodes).toEqual([a]));
-    expect(sorted(open.resourceIds)).toEqual(sorted([]));
+    await vi.waitFor(() => expect([open.error?.name, (open.error as { nodeId?: string } | undefined)?.nodeId]).toEqual(['PermissionDeniedError', a]));
+    expect([open.resourceIds, changes]).toEqual([[], 1]);
   });
 });
 

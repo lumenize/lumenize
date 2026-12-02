@@ -598,18 +598,20 @@ describe('for-docs runtime examples (real Star)', () => {
     // @doc coding-your-ui.md § Data several people share: query it
     // In a component's <script setup>
     const openDeals = shallowRef<string[]>([]);
+    const refused = shallowRef<Error>();   // shown in the list's place, as api-reference shows
     const query = client.resources.subscribeQuery({
       typeName: 'Deal', nodeId: DEALS_NODE_ID, filter: { 'value.stage': 'open' },
     });
     const amountOf = (id: string) => store.resources.Deal[id].value.amount ?? 0;
     const largestFirst = () => [...query.resourceIds].sort((a, b) => amountOf(b) - amountOf(a));
-    query.onChange(() => { openDeals.value = largestFirst(); });
-    query.ready.then(() => { openDeals.value = largestFirst(); }, (error) => console.error(error.message));
+    query.onChange(() => { openDeals.value = largestFirst(); refused.value = query.error; });
+    query.ready.then(() => { openDeals.value = largestFirst(); }, (error) => { refused.value = error; });
     onBeforeUnmount(() => query[Symbol.dispose]());
     // @end-doc
 
     await query.ready;
     await vi.waitFor(() => { expect(openDeals.value).toEqual([large, small]); });
+    expect(refused.value).toBeUndefined();
 
     {
       // @doc api-reference.md § Sort, count and total in the page
@@ -725,6 +727,51 @@ describe('for-docs runtime examples (real Star)', () => {
     await client.orgTree.removeEdge(userBobNodeId, listShoppingId);
     await vi.waitFor(() => { expect(store.resources._OrgNode[listShoppingId].value.parents).not.toContain(userBobNodeId); });
     expect([offers.value, sharedWithMe.value.map((shared) => shared.label)]).toEqual([[], ['Trips']]);
+
+    // A list Bob cannot read is refused, and the one he can ends when Alice takes `read` away. Both
+    // find Alice, whose `admin` grant sits on her own node above each list.
+    const aliceSub = alice.client.claims.sub;
+    const privateListId = crypto.randomUUID();
+    await alice.client.orgTree.ensureNode(privateListId, userAliceNodeId, 'list-private', 'Private');
+    await alice.client.orgTree.setPermission(userAliceNodeId, aliceSub, 'admin');
+    await vi.waitFor(() => { expect(store.resources._OrgNode[userAliceNodeId]?.value.grants[aliceSub]).toBe('admin'); });
+    const unmount: Array<() => void> = [];
+    const onBeforeUnmount = (fn: () => void) => { unmount.push(fn); };
+    const watchList = (LIST_NODE_ID: string) => {
+      // @doc api-reference.md § Show the refusal, and offer to ask
+      // In a component's <script setup>
+      // The people who can grant access at a node: those holding `admin` at the nearest node at or above it
+      function whoCanGrant(nodeId: string): string[] {
+        const tree = buildOrgTreeView(store.resources._OrgNode);
+        let level = [nodeId];
+        while (level.length > 0) {
+          const admins = level.flatMap((id) => Object.entries(tree.nodes[id]?.value.grants ?? {}))
+            .filter(([sub, tier]) => tier === 'admin' && isPersonSub(sub)).map(([sub]) => sub);
+          if (admins.length > 0) return [...new Set(admins)];
+          level = level.flatMap((id) => [...(tree.parentsByChild.get(id) ?? [])]);
+        }
+        return [];
+      }
+
+      const refused = shallowRef<Error>();   // the Error the list was refused or ended with
+      const askWhom = computed(() => refused.value?.name === 'PermissionDeniedError' ? whoCanGrant(refused.value.nodeId) : []);
+      const list = client.resources.subscribeQuery({ typeName: 'todo', nodeId: LIST_NODE_ID, filter: {} });
+      list.ready.catch((err) => { refused.value = err; });                    // refused when it was made
+      list.onChange(() => { if (list.error) refused.value = list.error; });   // ended when `read` went
+      onBeforeUnmount(() => list[Symbol.dispose]());
+      // @end-doc
+      return { list, refused, askWhom };
+    };
+    const hidden = watchList(privateListId);
+    await vi.waitFor(() => { expect(hidden.refused.value?.nodeId).toBe(privateListId); });
+    expect([hidden.refused.value.name, hidden.askWhom.value, hidden.list.resourceIds]).toEqual(['PermissionDeniedError', [aliceSub], []]);
+    const trips = watchList(listTripsId);
+    await trips.list.ready;
+    expect([trips.refused.value, trips.list.resourceIds]).toEqual([undefined, [packId]]);
+    await alice.client.orgTree.revokePermission(listTripsId, bobsSub);
+    await vi.waitFor(() => { expect(trips.refused.value?.nodeId).toBe(listTripsId); });
+    expect([trips.refused.value, trips.askWhom.value, trips.list.resourceIds]).toEqual([trips.list.error, [aliceSub], []]);
+    for (const fn of unmount) fn();
 
     // The refusals api-reference § client.resources.subscribeQuery quotes, as the code throws them.
     await expect(client.resources.query({ typeName: 'Deal', filter: {} }))

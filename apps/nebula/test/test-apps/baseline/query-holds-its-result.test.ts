@@ -95,6 +95,8 @@ const big = (bytes: number) => 'x'.repeat(bytes);
 
 /** The messages `client` was sent after `from` of them. */
 const after = (client: NebulaClientTest, from: number): PushMessage[] => client.pushes.slice(from);
+/** The node a list's ending Error names, once a denial ended it (ADR-026). */
+const endedAt = (list: { error?: Error }) => (list.error as { nodeId?: string } | undefined)?.nodeId;
 
 type HeldCall = { release: () => void; reached: Promise<void> };
 
@@ -173,7 +175,7 @@ describe('a message carries a commit to a tab as one step', () => {
     await list.ready;
     const seen = tab.pushes.length;
     await s.admin.orgTree.revokePermission(s.team, sub);
-    await vi.waitFor(() => expect(list.deniedNodes).toEqual([s.team]));
+    await vi.waitFor(() => expect(endedAt(list)).toBe(s.team));
     for (let i = 0; i < 3; i++) await write(s.admin, { [uuid()]: child(s.parent, s.team) });
     // The admin's own list hears every commit, the barrier for the member's silence.
     const watcher = await adminTab(s.star);
@@ -225,9 +227,8 @@ describe('a message carries a commit to a tab as one step', () => {
 });
 
 describe('a grant or a path changes who is sent a query', () => {
-  // MUTATION: re-check no list at a change to the tree's shape, and the cut edge sends no denial;
-  // ask again at no tree change, and the path added fills nothing.
-  it('an edge cut sends the denial at once, with no patch, and leaves no row; a path added reaches the tab in the tree, and it subscribes', async () => {
+  // MUTATION: re-check no list at a change to the tree's shape, and the cut edge sends no denial.
+  it('an edge cut sends the denial at once, with no patch, and leaves no row; with the path added back, the ended list stays ended and a new subscribe reads', async () => {
     const s = await star();
     const side = uuid();
     await s.admin.orgTree.ensureNode(side, ROOT_NODE_ID, 'side', 'Side');
@@ -246,13 +247,16 @@ describe('a grant or a path changes who is sent a query', () => {
     await vi.waitFor(() => expect(after(tab, seen)).toHaveLength(1));
     expect(after(tab, seen)[0]!.pushes[canonicalQueryHash(query)]).toEqual({ deniedNodes: [s.team] });
     expect(await rowsOf(s.star, id, 'query')).toBe(0);
-    await vi.waitFor(() => expect(list.deniedNodes).toEqual([s.team]));
+    await vi.waitFor(() => expect(endedAt(list)).toBe(s.team));
     expect(list.resourceIds).toEqual([]);
     await write(s.admin, { [uuid()]: child(s.parent, s.team) });
 
+    // Nothing asks again for a list a denial ended (ADR-026): the page subscribes again.
     await s.admin.orgTree.addEdge(side, s.team);
-    await vi.waitFor(() => expect(list.resourceIds).toHaveLength(2));
-    expect(list.deniedNodes).toEqual([]);
+    using again = tab.resources.subscribeQuery(query);
+    await again.ready;
+    expect(again.resourceIds).toHaveLength(2);
+    expect([list.resourceIds, endedAt(list)]).toEqual([[], s.team]);
     tab[Symbol.dispose](); s.admin[Symbol.dispose]();
   });
 
@@ -271,9 +275,9 @@ describe('a grant or a path changes who is sent a query', () => {
     tab.dropPushes = 1;
     await s.admin.orgTree.revokePermission(s.team, sub);
     await vi.waitFor(() => expect(tab.dropPushes).toBe(0)); // the denial was sent, and dropped
-    expect(list.deniedNodes).toEqual([]);
+    expect(list.error).toBeUndefined();
     await s.admin.orgTree.relabelNode(s.team, 'Team, relabelled');
-    await vi.waitFor(() => expect(list.deniedNodes).toEqual([s.team]));
+    await vi.waitFor(() => expect(endedAt(list)).toBe(s.team));
     expect(list.resourceIds).toEqual([]);
     tab[Symbol.dispose](); s.admin[Symbol.dispose]();
   });
@@ -318,7 +322,7 @@ describe('a tab in step stays in step', () => {
     const first = await write(s.admin, { [uuid()]: child(s.parent, s.team) });
     await vi.waitFor(() => expect(list.resourceIds).toHaveLength(1));
     await s.admin.orgTree.revokePermission(s.team, sub);
-    await vi.waitFor(() => expect(outList.deniedNodes).toEqual([s.team]));
+    await vi.waitFor(() => expect(endedAt(outList)).toBe(s.team));
     const reads = firstReads(query);
     await (runInDurableObject as any)((env as any).STAR.getByName(s.star), (_i: unknown, ctx: DurableObjectState) => {
       ctx.abort('an eviction, in a test');
@@ -527,11 +531,11 @@ describe('a first read', () => {
     await heldDenied.reached;
     await s.admin.orgTree.removeEdge(side, s.team);
     heldDenied.release();
-    await deniedList.ready;
+    await expect(deniedList.ready).rejects.toMatchObject({ name: 'PermissionDeniedError', nodeId: s.team });
     // The cut's own message also denies the tab, once the read ends, so the list ends denied
     // either way: what shows the page's check is the page's own answer.
     expect(await vi.mocked(denied.lmz.callAsync).mock.results[1]!.value).toEqual({ snapshots: [], deniedNodes: [s.team] });
-    expect(deniedList.deniedNodes).toEqual([s.team]);
+    expect(endedAt(deniedList)).toBe(s.team);
     expect(deniedList.resourceIds).toEqual([]);
     for (const id of list.resourceIds) expect(denied._heldForTest(id)).toBeUndefined();
     tab[Symbol.dispose](); denied[Symbol.dispose](); s.admin[Symbol.dispose]();
@@ -651,15 +655,14 @@ describe('what a commit writes and what a subscribe answers', () => {
     one[Symbol.dispose](); two[Symbol.dispose](); s.admin[Symbol.dispose]();
   });
 
-  // MUTATION: push a refusal rather than answer it, and `ready` never settles; answer a denied
-  // subscribe as a refusal, and `ready` rejects.
-  it('a subscribe past the cap and one naming a stale version reject `ready`, and one denied the node resolves it with the node', async () => {
+  // MUTATION: push a refusal rather than answer it, and `ready` never settles; resolve `ready` on a
+  // denied subscribe, and it resolves.
+  it('a subscribe past the cap, one naming a stale version and one denied the node each reject `ready`', async () => {
     const s = await star();
     const { client: denied } = await member(s, s.team);
     await s.admin.orgTree.revokePermission(s.team, (denied.claims as { sub: string }).sub);
     using refused = denied.resources.subscribeQuery(s.at(s.team));
-    await refused.ready;
-    expect(refused.deniedNodes).toEqual([s.team]);
+    await expect(refused.ready).rejects.toMatchObject({ name: 'PermissionDeniedError', nodeId: s.team });
 
     const stale = (await adminClientAt(NebulaClientTest, new Browser(), s.star, s.star, adminOf.get(s.star)!, 'v0')).client;
     using old = stale.resources.subscribeQuery(s.at(s.team));
@@ -912,7 +915,7 @@ describe('a tab that missed writes catches up from the moment it holds', () => {
     await vi.waitFor(() => expect(tab.dropPushes).toBe(0)); // the denial was sent, and dropped
     await write(s.admin, { [uuid()]: child(s.parent, s.team) });
     tab._restoreSubscriptionsForTest();
-    await vi.waitFor(() => expect(list.deniedNodes).toEqual([s.team]));
+    await vi.waitFor(() => expect(endedAt(list)).toBe(s.team));
     expect(list.resourceIds).toEqual([]);
     expect(answered(query).at(-1)!.queries[canonicalQueryHash(query)]).toBe('denied');
     tab[Symbol.dispose](); s.admin[Symbol.dispose]();

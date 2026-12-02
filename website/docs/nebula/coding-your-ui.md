@@ -403,23 +403,25 @@ import { client, store } from './nebula';
 import { DEALS_NODE_ID } from './nodes';
 
 const openDeals = shallowRef<string[]>([]);
+const refused = shallowRef<Error>();   // shown in the list's place, as api-reference shows
 const query = client.resources.subscribeQuery({
   typeName: 'Deal', nodeId: DEALS_NODE_ID, filter: { 'value.stage': 'open' },
 });
 const amountOf = (id: string) => store.resources.Deal[id].value.amount ?? 0;
 const largestFirst = () => [...query.resourceIds].sort((a, b) => amountOf(b) - amountOf(a));
-query.onChange(() => { openDeals.value = largestFirst(); });
-query.ready.then(() => { openDeals.value = largestFirst(); }, (error) => console.error(error.message));
+query.onChange(() => { openDeals.value = largestFirst(); refused.value = query.error; });
+query.ready.then(() => { openDeals.value = largestFirst(); }, (error) => { refused.value = error; });
 onBeforeUnmount(() => query[Symbol.dispose]());
 ```
 
 ```html @skip-check
+<div v-if="refused" role="alert" class="alert alert-warning">{{ refused.message }}</div>
 <li v-for="id in openDeals" :key="id">{{ store.resources.Deal[id]?.value?.title }}</li>
 ```
 
 - **The query delivers each Deal's value too.** Reading `store.resources.Deal[id]` in the loop finds it already held, so a list of any length opens one subscription, unlike a container's ids.
 - **Query at the node the list's resources are created under.** Deals are created at the `deals` node, so the query reads there. `DEALS_NODE_ID` is a constant in the app's source, the id the node was created with, so the page can query as soon as it loads. A node made for one record, such as a list's own node, is that record's `meta.nodeId`.
-- **Everyone who reads the `deals` node gets every open Deal, and anyone else gets none,** with `query.deniedNodes` naming `deals`. A page whose viewers read different parts of a list queries at the node each viewer's grant is on ([Access control § Drawing the tree](./access-control.md#drawing-the-tree-a-node-for-each-audience) has the rule).
+- **Everyone who reads the `deals` node gets every open Deal, and anyone else is refused.** `query.ready` rejects with `PermissionDeniedError` naming `deals`, and the page shows it in the list's place. [API reference § Show the refusal, and offer to ask](./api-reference.md#show-the-refusal-and-offer-to-ask) adds the offer to ask for access. A page whose viewers read different parts of a list queries at the node each viewer's grant is on ([Access control § Drawing the tree](./access-control.md#drawing-the-tree-a-node-for-each-audience) has the rule).
 - **Sort, count and total in the page.** The page holds every open Deal's value, so it orders them largest first itself, and a total or a count is a `reduce` over `query.resourceIds`.
 - **A filter names a field as the page reads it, `'value.stage'`,** and a bare `stage` is a type error at build.
 - **A filter needs an `@index` on a field it looks up by,** or `allowScan: true` for a type that will only ever hold a few resources. [`subscribeQuery`](./api-reference.md#resourcessubscribequery) has the operators and the rule, and [Ontology § Indexes](./ontology.md#indexes) how to declare one.

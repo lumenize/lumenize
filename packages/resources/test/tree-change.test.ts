@@ -113,7 +113,7 @@ describe('a member with no grant anywhere reads the tree', { timeout: 120000 }, 
     using tree = member.resources.subscribeQuery(TREE);
     await tree.ready;
     expect([...tree.resourceIds].sort()).toEqual([ROOT_NODE_ID, team, orphan].sort());
-    expect(tree.deniedNodes).toEqual([]);
+    expect(tree.error).toBeUndefined();
 
     let seen = member.pushes.length;
     await admin.orgTree.relabelNode(orphan, 'Still here');
@@ -180,8 +180,8 @@ describe('a member with no grant anywhere reads the tree', { timeout: 120000 }, 
 
     expect(await deniedAt(member.resources.query(INVITES))).toEqual(['PermissionDeniedError', ROOT_NODE_ID]);
     using list = member.resources.subscribeQuery(INVITES);
-    await list.ready;
-    expect([list.resourceIds, list.deniedNodes]).toEqual([[], [ROOT_NODE_ID]]);
+    expect(await deniedAt(list.ready)).toEqual(['PermissionDeniedError', ROOT_NODE_ID]);
+    expect(list.resourceIds).toEqual([]);
     expect(await rejection(member.resources.read('_InviteStatus', status))).toMatch(/permission/i);
     const caught = await member.lmz.callAsync('STAR', universe,
       (member.ctn() as any).resources.catchUp(ONTOLOGY_VERSION, [{ query: INVITES, moment: node.meta.validFrom }])) as CatchUpPage;
@@ -203,7 +203,7 @@ describe('a member with no grant anywhere reads the tree', { timeout: 120000 }, 
     const next = member.pushes.length;
     await admin.orgTree.relabelNode(team, 'Renamed');
     expect(Object.keys((await treeEntry(member, next)).patch)).toEqual([team]);
-    expect(tree.deniedNodes).toEqual([]);
+    expect(tree.error).toBeUndefined();
     admin[Symbol.dispose](); member[Symbol.dispose]();
   });
 });

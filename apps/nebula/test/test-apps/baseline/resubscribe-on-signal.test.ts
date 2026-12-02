@@ -52,7 +52,8 @@ describe('NebulaClient re-subscribes when something was lost', () => {
     });
     await vi.waitFor(() => expect(a.callCompleted).toBe(true));
     expect((a.lastResult as TransactionResult).ok).toBe(true);
-    await a.resources.subscribe('TestResource', resourceId).snapshot;
+    const sub = a.resources.subscribe('TestResource', resourceId);
+    await sub.snapshot;
     expect((await resourceRows(star)).map((r) => r.dominion)).toEqual([1]);
 
     const claims = a.claims!;
@@ -62,10 +63,16 @@ describe('NebulaClient re-subscribes when something was lost', () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
       vi.setSystemTime(Date.now() + 20 * 60_000);
-      // The org tree, which every member may read (ADR-008): a read of the resource now needs a grant.
+      // The org tree, which every member may read (ADR-008): a read of the resource now needs a
+      // grant, and the demoted admin holds none. So the re-subscribe is refused: the host removes
+      // the row, and the handle ends with the Error naming the node (ADR-026).
       await a.lmz.callAsync('STAR', star, (a.ctn() as any).resources.orgTree.getState());
-      // MUTATION: skip the scopeAdmin comparison, and the row keeps the admin verdict.
-      await vi.waitFor(async () => expect((await resourceRows(star)).map((r) => r.dominion)).toEqual([0]), { timeout: 10_000 });
+      // MUTATION: skip the scopeAdmin comparison, and nothing is sent again: the row keeps the
+      // admin verdict and the handle stays alive.
+      await vi.waitFor(async () => {
+        expect((await resourceRows(star)).map((r) => r.dominion)).toEqual([]);
+        expect([sub.error?.name, (sub.error as { nodeId?: string } | undefined)?.nodeId]).toEqual(['PermissionDeniedError', ROOT_NODE_ID]);
+      }, { timeout: 10_000 });
     } finally {
       vi.useRealTimers();
     }

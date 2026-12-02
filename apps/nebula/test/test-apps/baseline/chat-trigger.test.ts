@@ -179,8 +179,7 @@ describe('the commit IS the codegen trigger (Phase 4)', () => {
     // the subscribe op are theirs) — and the `messages` node's denial is DISCLOSED there
     // (ADR-008: the denied-node set is always disclosed, never hidden).
     using memberSub = member.resources.subscribeQuery(chatQuery);
-    await memberSub.ready;
-    expect(memberSub.deniedNodes.length).toBeGreaterThan(0);
+    expect(await memberSub.ready.then(() => 'resolved', (e: Error) => e.name)).toBe('PermissionDeniedError');
 
     // THE DOOR: the post is refused at the DAG — match the MESSAGE (a boundary refusal
     // and a DAG refusal are indistinguishable as booleans).

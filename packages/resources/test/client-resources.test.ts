@@ -38,12 +38,12 @@ async function pageClient(login: Login, beforeConnect?: (client: NebulaClient) =
 }
 
 /** The host's subscription rows for one Client, by kind. */
-async function rowsOf(host: string, clientAddress: string): Promise<Array<{ kind: string; dominion: number | null }>> {
+async function rowsOf(host: string, clientAddress: string): Promise<Array<{ kind: string; topic: string; dominion: number | null }>> {
   return runInDurableObject(env.STAR.getByName(host), (_i: unknown, ctx: DurableObjectState) =>
     ctx.storage.sql.exec(
-      `SELECT kind, dominionOverHostAtSubscribe AS dominion FROM Subscriptions WHERE clientAddress = ? ORDER BY kind`,
+      `SELECT kind, topic, dominionOverHostAtSubscribe AS dominion FROM Subscriptions WHERE clientAddress = ? ORDER BY kind, topic`,
       clientAddress,
-    ).toArray() as Array<{ kind: string; dominion: number | null }>);
+    ).toArray() as Array<{ kind: string; topic: string; dominion: number | null }>);
 }
 
 /** A Board and a Note on it, created by `client`; returns their ids. */
@@ -96,16 +96,33 @@ describe('ClientResources restores its subscriptions', { timeout: 60000 }, () =>
       { timeout: 10000 });
   });
 
-  // MUTATION: never mark the verdict changed in `onClaimsChange`, and the row keeps the admin's.
+  // The admin keeps a grant at one node and none at the other, so the re-subscribe after the
+  // demotion keeps one Board with the plain verdict and is refused the other.
+  // MUTATIONS: never mark the verdict changed in `onClaimsChange` → every row keeps the admin's.
+  // Leave a denied resource subscriber's old row → the hidden Board's row stays at 1. The same for
+  // a denied query subscriber → the row of the query sent by hand stays at 1. The Client's own
+  // query is answered by its catch-up, which removes a denied row too, so the hand-sent one is the
+  // limb that only the subscribe's answer can satisfy.
   it('on the reconnect after a token whose admin verdict changed', async () => {
     const universe = uniqueScope('r');
     const login = await loginAt(universe);
     using client = await pageClient(login);
     const address = `STAR/${universe}/${client.lmz.instanceName}`;
-    const { noteId } = await boardWithNote(client);
-    using note = client.resources.subscribe('Note', noteId);
-    await note.snapshot;
-    expect((await rowsOf(universe, address)).map((r) => r.dominion)).toEqual([1]);
+    const granted = await boardOnNode(client, 'granted');
+    const hidden = await boardOnNode(client, 'hidden');
+    await client.orgTree.setPermission(granted.nodeId, login.sub, 'read');
+    using kept = client.resources.subscribe('Board', granted.boardId);
+    using lost = client.resources.subscribe('Board', hidden.boardId);
+    const hiddenList: QueryDescriptor = { typeName: 'Board', nodeId: hidden.nodeId, filter: {} };
+    using lostList = client.resources.subscribeQuery(hiddenList);
+    await Promise.all([kept.snapshot, lost.snapshot, lostList.ready]);
+    // A query the Client holds no entry for, as a page calling the host itself would send: no
+    // catch-up of the Client's names it, so only the host's answer to its subscribe removes it.
+    const other = await boardOnNode(client, 'other');
+    const byHand = () => client.lmz.callAsync('STAR', universe,
+      (client.ctn() as any).resources.subscribeQuery(ONTOLOGY_VERSION, { typeName: 'Board', nodeId: other.nodeId, filter: {} }));
+    expect((await byHand() as { snapshots: unknown[] }).snapshots).toHaveLength(1);
+    expect((await rowsOf(universe, address)).map((r) => [r.kind, r.dominion])).toEqual([['query', 1], ['query', 1], ['resource', 1], ['resource', 1]]);
 
     const claims = client.claims;
     await (env.AUTH_REGISTRY.getByName(REGISTRY_INSTANCE_NAME) as unknown as {
@@ -118,8 +135,11 @@ describe('ClientResources restores its subscriptions', { timeout: 60000 }, () =>
       vi.setSystemTime(Date.now() + 20 * 60_000);
       // The org tree, which every member may read (ADR-008), so the call itself succeeds demoted.
       await client.lmz.callAsync('STAR', universe, (client.ctn() as any).resources.orgTree.getState());
-      await vi.waitFor(async () => expect((await rowsOf(universe, address)).map((r) => r.dominion)).toEqual([0]),
+      await vi.waitFor(async () => expect((await rowsOf(universe, address)).map((r) => [r.kind, r.dominion])).toEqual([['query', 1], ['resource', 0]]),
         { timeout: 10000 });
+      expect(await byHand()).toEqual({ snapshots: [], deniedNodes: [other.nodeId] });
+      expect((await rowsOf(universe, address)).map((r) => [r.topic, r.dominion])).toEqual([[granted.boardId, 0]]);
+      expect([lost.error?.name, lostList.error?.name, kept.error]).toEqual(['PermissionDeniedError', 'PermissionDeniedError', undefined]);
     } finally {
       vi.useRealTimers();
     }
@@ -281,5 +301,107 @@ describe('a method refuses through what it returns, never by throwing', { timeou
     sound[Symbol.dispose]();
     expect(client.isSubscribed('Board', boardId)).toBe(false);
     expect(sent.length).toBe(2); // the subscribe and its unsubscribe
+  });
+});
+
+/** A node under the root and a Board on it, made by `admin`; returns their ids. */
+async function boardOnNode(admin: NebulaClient, slug: string): Promise<{ nodeId: string; boardId: string }> {
+  const nodeId = crypto.randomUUID();
+  const boardId = crypto.randomUUID();
+  await admin.orgTree.ensureNode(nodeId, ROOT_NODE_ID, slug, slug);
+  const outcome = await admin.resources.transaction({ [boardId]: { op: 'create', typeName: 'Board', nodeId, value: { title: slug } } });
+  expect(outcome.kind).toBe('committed');
+  return { nodeId, boardId };
+}
+
+/** Write the Board a new title as `admin`, which pushes it to every subscriber of it. */
+async function retitle(admin: NebulaClient, boardId: string, title: string): Promise<void> {
+  const current = await admin.resources.read('Board', boardId);
+  const outcome = await admin.resources.transaction({ [boardId]: { op: 'put', typeName: 'Board', ifValidFromMatches: current!.meta.validFrom, value: { title } } });
+  expect(outcome.kind).toBe('committed');
+}
+
+/** The Error's name and node, or `'resolved'` when the Promise resolved. */
+const deniedAt = (p: Promise<unknown>) => p.then(() => 'resolved', (e: Error & { nodeId?: string }) => [e.name, e.nodeId]);
+
+// vitest-plugin rather than `/live`: a host's subscription rows and what a Client still holds
+// after a dispose are states no page shows. `client-outcome` drives what a page sees of the same
+// refusals (ADR-026).
+describe('a subscription the caller cannot read', { timeout: 60000 }, () => {
+  // MUTATIONS: insert the row on a denied resource subscribe → the first rows read holds one.
+  // Skip `#fanOut`'s removal → the row outlives the push that denied it. Resolve a denied first
+  // answer, in `#endResource` or in `#sendSubscribe` → the two subscribes' rejection reds.
+  it('rejects and leaves no row, and one a later write shuts out ends and loses its row', async () => {
+    const universe = uniqueScope('d');
+    using admin = await pageClient(await loginAt(universe));
+    const memberLogin = await loginAt(universe);
+    const readable = await boardOnNode(admin, 'a');
+    const hidden = await boardOnNode(admin, 'b');
+    await admin.orgTree.setPermission(readable.nodeId, memberLogin.sub, 'read');
+    using member = await pageClient(memberLogin);
+    const address = `STAR/${universe}/${member.lmz.instanceName}`;
+
+    // Two subscribes in flight at once: the first answer ends the subscription and rejects the
+    // second's pending attempt, and the first's own attempt rejects from its answer.
+    const refused = member.resources.subscribe('Board', hidden.boardId);
+    const again = member.resources.subscribe('Board', hidden.boardId);
+    expect(await Promise.all([deniedAt(refused.snapshot), deniedAt(again.snapshot)]))
+      .toEqual([['PermissionDeniedError', hidden.nodeId], ['PermissionDeniedError', hidden.nodeId]]);
+    expect([refused.error?.name, member.isSubscribed('Board', hidden.boardId)]).toEqual(['PermissionDeniedError', false]);
+    expect(await rowsOf(universe, address)).toEqual([]);
+
+    using held = member.resources.subscribe('Board', readable.boardId);
+    expect(await held.snapshot).not.toBeNull();
+    let changes = 0;
+    held.onChange(() => { changes += 1; });
+    expect((await rowsOf(universe, address)).map((r) => r.kind)).toEqual(['resource']);
+
+    // A revoke re-checks only queries, so the row stays until a write to the Board is pushed.
+    await admin.orgTree.revokePermission(readable.nodeId, memberLogin.sub);
+    expect((await rowsOf(universe, address)).map((r) => r.kind)).toEqual(['resource']);
+    await retitle(admin, readable.boardId, 'renamed');
+    await vi.waitFor(() => expect([held.error?.name, (held.error as { nodeId?: string } | undefined)?.nodeId]).toEqual(['PermissionDeniedError', readable.nodeId]));
+    expect([changes, member.isSubscribed('Board', readable.boardId)]).toEqual([1, false]);
+    expect(await rowsOf(universe, address)).toEqual([]);
+  });
+
+  // MUTATIONS: drop the identity check in a resource handle's dispose → the later subscribe is
+  // released, so `isSubscribed` answers false. The same in a query handle's dispose → the later
+  // list never holds the new Board.
+  it('ends a handle whose dispose then leaves a later subscription of the same resource or query held', async () => {
+    const universe = uniqueScope('d');
+    using admin = await pageClient(await loginAt(universe));
+    const memberLogin = await loginAt(universe);
+    const { nodeId, boardId } = await boardOnNode(admin, 'a');
+    await admin.orgTree.setPermission(nodeId, memberLogin.sub, 'read');
+    using member = await pageClient(memberLogin);
+    const address = `STAR/${universe}/${member.lmz.instanceName}`;
+    const query: QueryDescriptor = { typeName: 'Board', nodeId, filter: {} };
+
+    const first = member.resources.subscribe('Board', boardId);
+    const firstList = member.resources.subscribeQuery(query);
+    await first.snapshot;
+    await firstList.ready;
+    // The revoke ends the list, and the write after it ends the resource's subscription.
+    await admin.orgTree.revokePermission(nodeId, memberLogin.sub);
+    await retitle(admin, boardId, 'hidden');
+    await vi.waitFor(() => expect([first.error?.name, firstList.error?.name]).toEqual(['PermissionDeniedError', 'PermissionDeniedError']));
+
+    await admin.orgTree.setPermission(nodeId, memberLogin.sub, 'read');
+    using second = member.resources.subscribe('Board', boardId);
+    using secondList = member.resources.subscribeQuery(query);
+    expect(await second.snapshot).not.toBeNull();
+    await secondList.ready;
+    // A grant brings nothing back to an ended handle.
+    expect([first.error?.name, firstList.error?.name, firstList.resourceIds]).toEqual(['PermissionDeniedError', 'PermissionDeniedError', []]);
+
+    first[Symbol.dispose]();
+    firstList[Symbol.dispose]();
+    expect(member.isSubscribed('Board', boardId)).toBe(true);
+    const another = crypto.randomUUID();
+    const made = await admin.resources.transaction({ [another]: { op: 'create', typeName: 'Board', nodeId, value: { title: 'another' } } });
+    expect(made.kind).toBe('committed');
+    await vi.waitFor(() => expect([...secondList.resourceIds].sort()).toEqual([boardId, another].sort()));
+    expect((await rowsOf(universe, address)).map((r) => r.kind)).toEqual(['query', 'resource']);
   });
 });

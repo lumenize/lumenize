@@ -47,6 +47,7 @@ import { deepEquals } from './deep-equals';
 import type { Middleware, NebulaStore, StoreClient, WriteContext } from './types';
 import { NebulaClient } from '../nebula-client';
 import { deploymentOriginOfPage, platformOriginOf, InvalidArgumentError } from '@lumenize/mesh/client';
+import { isPermissionDeniedError } from '../errors';
 import type { NebulaStoreAdapter, ResourceSubscription, OntologyStaleInfo, BuildStaleInfo, NebulaClientConfig } from '../nebula-client';
 import { decideReloadRequest } from './reload-request';
 import { guardFor, readReloadGuard, writeReloadGuard } from '../reload-guard';
@@ -251,8 +252,9 @@ export function createNebulaStore(
       if ((refcount.get(key) ?? 0) === 0) { if (!client.isSubscribed(rt, rid)) drop(); return; }
       held = client.resources.subscribe(rt, rid);
       // Refused when the row was deleted or wiped, which is how such a row leaves the store: expected.
+      // A row its person cannot read stays, holding the `PermissionDeniedError` the page shows.
       holdHandle(key, held, 'debug');
-      held.snapshot.catch(drop);
+      held.snapshot.catch((err: unknown) => { if (!isPermissionDeniedError(err)) drop(); });
     });
   });
 
@@ -279,10 +281,9 @@ export function createNebulaStore(
     refcount.set(key, prev + 1);
     if (prev === 0) {
       // 0 → 1: issue subscribe and HOLD the handle. Fanout writes arrive via the engine's `applyFanout` /
-      // the profile listener (the bound adapter). A subscriber who cannot read the resource is not a
-      // failure: its entry carries `deniedNodes` (the adapter's `applyDenied`). A failed subscribe
-      // (bad rid / wrong type) leaves the path `undefined`; surface it to the developer through the
-      // handle's `.snapshot` instead of swallowing silently.
+      // the profile listener (the bound adapter). A subscriber who cannot read the resource finds the
+      // `PermissionDeniedError` on its entry as `error` (the adapter's `applyError`). Any refusal
+      // also reaches the developer through the handle's `.snapshot` instead of being swallowed.
       const handle = subscribe();
       if (handle) holdHandle(key, handle, 'error');
     }
@@ -590,12 +591,12 @@ export function createNebulaStore(
     const validFrom = (root as any)?.resources?.[rt]?.[rid]?.meta?.validFrom as string | undefined;
     if (!validFrom) {
       // No version to submit against, so no transaction: the resource was never subscribed,
-      // or this subscriber cannot read it (`deniedNodes`). The `v-if` guard pattern is supposed to
+      // or this subscriber cannot read it (`error`). The `v-if` guard pattern is supposed to
       // prevent this; an unguarded `v-model` would otherwise be invisibly broken in production, so
       // surface it to the developer.
-      const deniedNodes = (root as any)?.resources?.[rt]?.[rid]?.deniedNodes as string[] | undefined;
-      if (deniedNodes?.length) {
-        log.warn('synced-state write dropped: this subscriber cannot read the resource', { rt, rid, path, deniedNodes });
+      const error = (root as any)?.resources?.[rt]?.[rid]?.error as Error | undefined;
+      if (error) {
+        log.warn('synced-state write dropped: this subscriber cannot read the resource', { rt, rid, path, error });
       } else {
         log.warn('synced-state write dropped: no meta.validFrom (resource not subscribed)', { rt, rid, path });
       }
@@ -688,18 +689,15 @@ export function createNebulaStore(
         internalDeepWrite(['resources', rt, rid, 'meta', 'validFrom'], validFrom);
       });
     },
-    applyDenied(rt, rid, deniedNodes) {
-      // Written only when it changes, so a stream of readable pushes does not re-trigger every
-      // watcher of `deniedNodes`. A loss drops `value` and `meta` — the entry keeps nothing the
-      // subscriber can no longer read, and with no `meta.validFrom` the synced-state middleware
-      // drops any write to it.
+    applyError(rt, rid, error) {
+      // Written only when it changes, so a stream of readable pushes writes nothing here. An Error
+      // drops `value` and `meta`: the entry keeps nothing its person cannot read, and with no
+      // `meta.validFrom` the synced-state middleware drops any write to it.
       const entry = (root as any)?.resources?.[rt]?.[rid];
-      const current = entry?.deniedNodes as string[] | undefined;
-      const same = current !== undefined && current.length === deniedNodes.length
-        && current.every((n, i) => n === deniedNodes[i]);
+      if (!error && entry?.error === undefined) return;
       withContext({ source: 'remote' }, () => {
-        if (!same) internalDeepWrite(['resources', rt, rid, 'deniedNodes'], [...deniedNodes]);
-        if (deniedNodes.length === 0) return;
+        internalDeepWrite(['resources', rt, rid, 'error'], error);
+        if (!error) return;
         if (entry?.value !== undefined) internalDeepWrite(['resources', rt, rid, 'value'], undefined);
         if (entry?.meta !== undefined) internalDeepWrite(['resources', rt, rid, 'meta'], undefined);
       });
@@ -717,11 +715,7 @@ export function createNebulaStore(
       });
     },
     applyOptimistic(rt, rid, value, validFrom, created) {
-      // Explicit transactionOps create/put paint (value + baseline version). This is the one paint that
-      // can make an entry no subscription has answered for — every push records access first — so
-      // it owes `ResourceStoreEntry` its `deniedNodes`: `[]`, since the painter holds the value,
-      // and never over a subscription's own answer.
-      const entry = (root as any)?.resources?.[rt]?.[rid];
+      // Explicit transactionOps create/put paint (value + baseline version).
       withContext({ source: 'remote' }, () => {
         internalDeepWrite(['resources', rt, rid, 'value'], value);
         internalDeepWrite(['resources', rt, rid, 'meta', 'validFrom'], validFrom);
@@ -732,7 +726,6 @@ export function createNebulaStore(
           internalDeepWrite(['resources', rt, rid, 'meta', 'nodeId'], created.nodeId);
           internalDeepWrite(['resources', rt, rid, 'meta', 'typeName'], created.typeName);
         }
-        if (entry?.deniedNodes === undefined) internalDeepWrite(['resources', rt, rid, 'deniedNodes'], []);
       });
     },
     detach(value) {

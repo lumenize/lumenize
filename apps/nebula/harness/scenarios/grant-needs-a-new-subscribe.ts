@@ -1,26 +1,25 @@
 /**
- * **A grant reveals what a member was denied, with no write — on a real Star, to a real member.**
+ * **A grant reaches a member's page only when the page subscribes again — on a real Star, to a
+ * real member** (ADR-026).
  *
- * A subscriber who cannot read a resource is told, not refused: its store entry names the node and
- * holds no content. The server re-runs nothing on a permission change, so what delivers a later
- * grant is the client itself. Every client `createNebulaClient` builds watches the org tree, and at
- * each tree change it re-subscribes exactly what its last update denied. This scenario walks that
- * end to end with nothing hand-built: a real login, a real invite email, a factory client
- * refreshing on the member's own cookie, and an ontology that arrives by a real build. It runs on
- * the `.dev` Star of an app of its own (`ownApp`): the `.dev` Star is the one Star a build's row
- * reaches before anything is published (ADR-024), and a Galaxy has only one.
+ * A subscribe the member cannot read rejects, and the store entry holds the `PermissionDeniedError`
+ * naming the node, with no content. Nothing asks again when a grant arrives: the page subscribes
+ * again, as a person does by refreshing once told they were granted access. This scenario walks that
+ * end to end with nothing hand-built: a real login, a real invite email, a factory client refreshing
+ * on the member's own cookie, and an ontology that arrives by a real build. It runs on the `.dev`
+ * Star of an app of its own (`ownApp`): the `.dev` Star is the one Star a build's row reaches before
+ * anything is published (ADR-024), and a Galaxy has only one.
  *
  *  1. The member, invited to the `pub` node only, subscribes to an Item on the sibling `priv` node.
- *     The subscribe is not refused: `.snapshot` resolves `null`, and the store entry names `priv`
- *     and holds no value.
- *  2. The admin grants the member `read` on `priv` and writes nothing. The member's store gains the
- *     Item's content, its `deniedNodes` empties, and the handle's `onChange` fires once.
- *     *Live-mutation-checked: drop the client's ask-again and this limb reds while limb 1 stays
- *     green (run 2026-09-28).*
+ *     `.snapshot` rejects with `PermissionDeniedError` naming `priv`, and the store entry holds that
+ *     Error and no value.
+ *  2. The admin grants the member `read` on `priv` and writes nothing. Once the member's tree holds
+ *     the grant, the entry and the handle are unchanged, and `onChange` has not fired.
+ *  3. The page subscribes again, and the entry holds the Item with no Error.
  *
  * `needsContainer = true` — the build compiles the seed ontology in the build container, since a
- * Star serves resources only for an installed ontology. The in-lane twins, one mutation per limb,
- * are `nebula-client-denied.test.ts` and `child2-query-permission.test.ts`.
+ * Star serves resources only for an installed ontology. The in-lane twins are
+ * `nebula-client-denied.test.ts` and `child2-query-permission.test.ts`.
  */
 import assert from 'node:assert/strict';
 import { Browser } from '@lumenize/testing';
@@ -120,30 +119,49 @@ export async function run(stack: DevStack): Promise<void> {
     await member.ready;
     const memberSub = member.client.claims.sub;
 
-    // ── LIMB 1: told, not refused ─────────────────────────────────────────────────────────────
+    // ── LIMB 1: refused, and the entry holds the refusal ──────────────────────────────────────
+    // Mutation: resolve a denied first answer again → the snapshot resolves.
+    // Mutation: drop `applyError`'s write → the entry holds no Error.
     const handle = member.client.resources.subscribe('Item', item);
-    assert.equal(await handle.snapshot, null, 'a no-read subscribe must resolve null, never the content');
-    assert.deepEqual(handle.deniedNodes, [priv], 'the handle must name the node the member cannot read');
-    const entry = () => member!.store.resources.Item[item] as { value?: { title?: string }; deniedNodes?: string[] };
-    assert.deepEqual(entry().deniedNodes, [priv], 'the store entry must name the node too');
+    const refusal = await handle.snapshot.then(
+      (value) => { throw new Error(`a no-read subscribe resolved, and should have rejected: ${JSON.stringify(value)}`); },
+      (err: Error & { nodeId?: string }) => err,
+    );
+    assert.deepEqual([refusal.name, refusal.nodeId], ['PermissionDeniedError', priv], 'the refusal must name the node the member cannot read');
+    const entry = () => member!.store.resources.Item[item] as { value?: { title?: string }; error?: Error & { nodeId?: string } };
+    assert.deepEqual([entry().error?.name, entry().error?.nodeId], ['PermissionDeniedError', priv], 'the store entry must hold the Error naming the node');
     assert.equal(entry().value, undefined, 'the store entry must hold no content while denied');
     let changes = 0;
     handle.onChange(() => { changes++; });
-    console.error('  ✓ limb 1 — the member is told the node it cannot read; nothing of the Item reached its store');
+    console.error('  ✓ limb 1 — the subscribe rejected naming the node; nothing of the Item reached the store');
 
-    // ── LIMB 2: a grant, with no write, reveals it ────────────────────────────────────────────
+    // ── LIMB 2: a grant alone changes nothing on the page ─────────────────────────────────────
+    // Mutation: ask again for a refused resource when the tree grants `read` → the entry gains the Item.
     await admin.client.orgTree.setPermission(priv, memberSub, 'read');
-    const deadline = Date.now() + 15_000;
-    while (Date.now() < deadline && entry().value?.title !== 'behind the grant') {
-      await new Promise((r) => setTimeout(r, 100));
-    }
-    assert.equal(entry().value?.title, 'behind the grant',
-      'after a grant with no write, the member\'s store must gain the content — the client asks again at the tree change');
-    assert.deepEqual(entry().deniedNodes, [], 'deniedNodes must empty once the member can read');
-    assert.deepEqual(handle.deniedNodes, []);
-    assert.equal(changes, 1, 'onChange must fire exactly once, for the gain');
-    console.error('  ✓ limb 2 — the grant alone revealed the Item: the store gained it and deniedNodes emptied');
+    const granted = () => (member!.store.resources._OrgNode?.[priv] as { value?: { grants?: Record<string, string> } } | undefined)
+      ?.value?.grants?.[memberSub] === 'read';
+    let deadline = Date.now() + 15_000;
+    while (Date.now() < deadline && !granted()) await new Promise((r) => setTimeout(r, 100));
+    assert.ok(granted(), 'the member\'s tree must hold the grant');
+    // A one-time read after it is answered only after any ask the grant could have sent, on the same socket.
+    await whileInstalling(() => member!.client.resources.read('Item', item));
+    assert.equal(entry().value, undefined, 'a grant alone must not fill the entry: nothing asks again');
+    assert.equal(entry().error?.nodeId, priv, 'the entry keeps its Error until the page subscribes again');
+    assert.equal(changes, 0, 'onChange must not fire for a grant');
+    console.error('  ✓ limb 2 — the grant reached the tree, and the page\'s entry was unchanged');
+
+    // ── LIMB 3: subscribing again reads it ────────────────────────────────────────────────────
+    // Mutation: leave `error` on the entry at a readable answer → the entry keeps the Error.
+    const again = member.client.resources.subscribe('Item', item);
+    const snap = await again.snapshot;
+    assert.equal((snap?.value as { title?: string } | undefined)?.title, 'behind the grant', 'the new subscribe must read the Item');
+    deadline = Date.now() + 15_000;
+    while (Date.now() < deadline && entry().value?.title !== 'behind the grant') await new Promise((r) => setTimeout(r, 100));
+    assert.equal(entry().value?.title, 'behind the grant', 'the store entry must hold the Item');
+    assert.equal(entry().error, undefined, 'the store entry must hold no Error once read');
+    console.error('  ✓ limb 3 — subscribing again read the Item, and the entry lost its Error');
     handle[Symbol.dispose]();
+    again[Symbol.dispose]();
   } finally {
     waiter?.cleanup(); // a leaked waiter's WebSocket keeps Node's event loop alive past the verdict
     try { await member?.dispose(); } catch { /* already disposed */ }

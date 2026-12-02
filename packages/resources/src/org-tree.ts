@@ -505,8 +505,8 @@ export class OrgTree {
    * Batch permission evaluation for an EXPLICIT subscriber `sub` (NOT the live
    * caller) — the per-push read recheck + the query-membership filter
    * use this. Distinct from {@link requirePermission} on three axes:
-   *   1. **Non-throwing** — returns `{ allowed, denied }` Sets, never throws (a
-   *      lost-read subscriber is skipped, never dropped).
+   *   1. **Non-throwing** — returns `{ allowed, denied }` Sets, never throws (the caller
+   *      tells a lost-read subscriber the node and removes its row).
    *   2. **No short-circuit** — every `nodeId` is evaluated so the `denied` set is
    *      COMPLETE (it drives request-access; a query caller already named these
    *      nodes — ADR-008). Do NOT early-return on the first denial.

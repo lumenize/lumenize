@@ -115,13 +115,16 @@ type StoredField<F> =
  */
 export type Stored<T> = { [K in keyof T]: StoredField<T[K]> };
 
-/** One resource in the store. `value` is absent until its snapshot arrives, and while it is denied. */
+/** One resource in the store. `value` is absent until its snapshot arrives, and for a resource its
+ *  person cannot read, whose entry holds `error` instead. */
 export interface StoreEntry<V> {
   value: V;
   /** `recordedClaims` is who wrote the snapshot, as the server stamped it; an entry the page has
    *  just created holds none until the server's snapshot arrives. */
   meta: { validFrom: string; nodeId: string; typeName: string; deleted?: boolean; recordedClaims?: RecordedClaims; [key: string]: unknown };
-  deniedNodes: string[];
+  /** The `PermissionDeniedError` naming the node its person cannot read the resource under. A page
+   *  shows it and offers to ask for access; it gets the value by subscribing again once they can. */
+  error?: Error;
 }
 
 /** `store.resources`: every ontology type by name, each a map from resource id to its entry. */

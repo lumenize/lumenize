@@ -86,7 +86,7 @@ import * as reaperVictimIsTheAddress from './scenarios/reaper-victim-is-the-addr
 import * as gatewayStampsTheChain from './scenarios/gateway-stamps-the-chain';
 import * as displayNamesReachSubscribers from './scenarios/display-names-reach-subscribers';
 import * as starServesCurrentOntology from './scenarios/star-serves-current-ontology';
-import * as grantRevealsDenied from './scenarios/grant-reveals-denied';
+import * as grantNeedsANewSubscribe from './scenarios/grant-needs-a-new-subscribe';
 import * as queryByFilter from './scenarios/query-by-filter';
 import * as treeChangeMovesLists from './scenarios/tree-change-moves-lists';
 import * as queryHoldsItsResult from './scenarios/query-holds-its-result';
@@ -226,7 +226,7 @@ const SCENARIOS: Record<string, Scenario> = {
   'display-names-reach-subscribers': displayNamesReachSubscribers, // consent's nickname lands at a first accept and reaches a live subscriber at a later one (no Docker)
   // ── a Star converges on its Galaxy's CURRENT ontology, never on the asking tab's ──────────
   'star-serves-current-ontology': starServesCurrentOntology, // a stale tab cannot move a Star; a reverted ontology is served (Docker — three real builds)
-  'grant-reveals-denied': grantRevealsDenied, // a grant with no write reveals what a real member was denied (Docker — one real build)
+  'grant-needs-a-new-subscribe': grantNeedsANewSubscribe, // a refused subscribe holds its Error, and a grant reaches the page only when it subscribes again (Docker — one real build)
   'query-by-filter': queryByFilter, // a member's filter delivers the Deals he may read, and a write moves one out of it (Docker — one real build)
   'tree-change-moves-lists': treeChangeMovesLists, // an edge, a delete and an undelete move todos through members' open lists, awake and asleep (Docker — one real build)
   'query-holds-its-result': queryHoldsItsResult, // a page's lists hold their result: rows draw with no subscription, a commit is one message (no Docker)

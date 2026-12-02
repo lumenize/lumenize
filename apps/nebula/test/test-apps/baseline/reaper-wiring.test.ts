@@ -129,8 +129,8 @@ describe('a send that finds a tab gone removes every row of its address', () => 
     { send: 'a roster\'s push' },
   ])('$send', async ({ send }) => {
     const { star, admin, accessToken, parent } = await starWithParent();
-    // The member reads one node, so its subscription to the Parent at the root is denied, and a
-    // denied resource subscription still holds a row, which the reap must take with the rest.
+    // The member reads one node and subscribes to a Child there, whose row the reap must take
+    // with the rest.
     const team = uuid();
     await admin.orgTree.ensureNode(team, ROOT_NODE_ID, 'team', 'Team');
     const query: QueryDescriptor = { typeName: 'Child', nodeId: team, filter: { 'value.parent': parent } };
@@ -141,10 +141,11 @@ describe('a send that finds a tab gone removes every row of its address', () => 
     using roster = watcher.subscribeQuerySubscribers(query);
     await roster.ready;
 
-    expect(await doomed.resources.subscribe('Parent', parent).snapshot).toBeNull();
+    const held = uuid();
+    await commit(admin, star, { [held]: child(parent, team) });
+    expect(await doomed.resources.subscribe('Child', held).snapshot).not.toBeNull();
     using list = doomed.resources.subscribeQuery(query);
     await list.ready;
-    expect(list.deniedNodes).toEqual([]);
     using watch = doomed.subscribeQuerySubscribers(query);
     await watch.ready;
     await doomed.holdTree();

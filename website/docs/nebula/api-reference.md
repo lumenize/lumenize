@@ -70,7 +70,7 @@ try {
 ```
 
 - **No method throws at the call.** An argument the Client refuses, a selector it cannot run, a Client built with no ontology version: each rejects the Promise the call returned, or a handle's `ready` or `snapshot`. Such a handle holds nothing and sends nothing.
-- **A subscription holds a denial rather than refusing.** `subscribe`, `subscribeQuery` and `subscribeSnapshots` resolve for someone who cannot read the node, with `deniedNodes` naming it, and fill in when a grant arrives. A one-time `read`, `query` or `querySnapshots` rejects instead, with `PermissionDeniedError`.
+- **A subscription is refused as a one-time read is.** For someone who cannot read the node, `subscribe` rejects its `snapshot`, and `subscribeQuery` and `subscribeSnapshots` reject `ready`, each with `PermissionDeniedError` naming the node. A subscription that loses `read` after it was made ends: its handle's `error` holds the same Error, and `onChange` fires once. A later grant does not bring it back, so the page subscribes again, as a reload does.
 - **A write made offline waits.** A transaction made while `store.lmz.connection.connected` is `false` stays pending with no timeout running, and is sent once the Client is back. Show the connection state from [`store.lmz.connection`](#lmzconnection). One already sent when the connection drops waits too: it is answered on the new socket, or sent again when the host could not keep its answer, and a repeat of a write that landed is told it committed. If the session ends meanwhile, the Client stops, and the write rejects with `LoginRequiredError`.
 - **Tell one Error from another by `err.name`, never by `instanceof`.** An Error from the host crosses the wire with its name and its fields, but not its class.
 - **`err.retryable` is `true` when the same call may succeed later with nothing changed,** and absent otherwise. A refusal for a permission, a value or a version carries none, since a repeat would be refused again.
@@ -177,14 +177,14 @@ See [Coding your UI § Building your UI on top of Resources](./coding-your-ui.md
 subscribe(resourceType: string, resourceId: string): ResourceSubscription;
 
 interface ResourceSubscription extends Disposable {
-  /** Resolves on the first server answer for `(rt, rid)`: the snapshot, or `null` when you
-   *  cannot read the resource (see `deniedNodes`). Later updates write through to bound
-   *  state but do not re-resolve it. Rejects for a missing resource, a wrong type, or an
-   *  argument the Client refuses (see How a call fails). */
+  /** Resolves on the first server answer for `(rt, rid)` with the snapshot. Later updates
+   *  write through to bound state but do not re-resolve it. Rejects for a resource you cannot
+   *  read (`PermissionDeniedError`), a missing resource, a wrong type, or an argument the
+   *  Client refuses (see How a call fails). */
   readonly snapshot: Promise<Snapshot | null>;
-  /** The node you cannot read the resource under — `[]` when you can. */
-  readonly deniedNodes: string[];
-  /** Fired when access is lost or gained. */
+  /** The `PermissionDeniedError` the subscription ended with once you lost `read`; absent while it is alive. */
+  readonly error?: Error;
+  /** Fired once, when the subscription ends. */
   onChange(cb: () => void): void;
   /** Manual unsubscribe; equivalent to leaving a `using` scope. */
   [Symbol.dispose](): void;
@@ -195,9 +195,9 @@ Subscribes synchronously (registers the subscriber row immediately); the **initi
 
 ### When you cannot read it
 
-A subscriber without `read` on the resource's node is **told, not refused**. Its `.snapshot` resolves `null` rather than rejecting for permission, and `deniedNodes` names the node. The store entry says the same: `store.resources.<rt>[rid].deniedNodes` is that node, and the entry has no `value` or `meta`, so a `v-model` bound to it submits nothing — there is no `meta.validFrom` to submit against. When you can read it, `deniedNodes` is `[]`.
+A subscriber without `read` on the resource's node is **refused**. Its `.snapshot` rejects with `PermissionDeniedError`, whose `nodeId` names the node. The store entry says the same: `store.resources.<rt>[rid].error` is that Error, and the entry has no `value` or `meta`, so a `v-model` bound to it submits nothing. There is no `meta.validFrom` to submit against.
 
-The subscription stays live either way. A revoked grant shows at the resource's next update: `deniedNodes` fills in, `value` and `meta` go, and `onChange` fires. A new grant shows without any write, because the client re-subscribes whatever was denied each time the org tree changes: the snapshot arrives, `deniedNodes` empties, and `onChange` fires. Show a request-access affordance while `deniedNodes` is non-empty, the same way as for a [query](#resourcessubscribequery).
+A subscription that loses `read` after it was made **ends**. The revoke shows at the resource's next update: the handle's `error` and the store entry's `error` fill in, `value` and `meta` go, and `onChange` fires once. A later grant does not bring it back. The page gets the value again by subscribing again, as a reload does. Show the refusal and offer to ask for access, as for a [query](#show-the-refusal-and-offer-to-ask).
 
 :::note[The resource must already exist]
 
@@ -244,7 +244,7 @@ createAndSubscribe(
 ): ResourceSubscription;
 ```
 
-The ergonomic form of the **create-then-subscribe** pattern: since [`subscribe`](#resourcessubscribe) requires the resource to already exist, this method sequences a `create` [transaction](#resourcestransaction) followed by a `subscribe`, client-side, so you get one call and a `using`-compatible handle. Returns the [`ResourceSubscription`](#resourcessubscribe) **synchronously** (refcount + `[Symbol.dispose]()` behave exactly as `subscribe`); the underlying server subscribe is deferred until the create commits, so `.snapshot` resolves with the **freshly-created snapshot**, and `deniedNodes` is `[]`.
+The ergonomic form of the **create-then-subscribe** pattern: since [`subscribe`](#resourcessubscribe) requires the resource to already exist, this method sequences a `create` [transaction](#resourcestransaction) followed by a `subscribe`, client-side, so you get one call and a `using`-compatible handle. Returns the [`ResourceSubscription`](#resourcessubscribe) **synchronously** (refcount + `[Symbol.dispose]()` behave exactly as `subscribe`); the underlying server subscribe is deferred until the create commits, so `.snapshot` resolves with the **freshly-created snapshot**.
 
 If the create does **not** commit (the resource already exists, or a permission / validation failure), `.snapshot` **rejects** with the transaction's own Error, such as `TransactionRefusedError` — use plain `subscribe` for a resource that already exists. Disposing the handle before the create lands cancels the pending subscription (the already-submitted create is not unwound). It routes to the active scope's Star binding like every other resource call (so it works against a dev Star too).
 
@@ -287,7 +287,7 @@ interface QueryDescriptor {
 }
 ```
 
-**The node** is where the query reads: what sits at it, and at every node beneath it along every parent a node has. A caller is checked once, for `read` at that node, and reads every result or none of them: one who cannot read it gets no results and the node in `deniedNodes`. Query a list at the node its resources are created under. A query that names no node is refused with a `QueryError`, *A query names the node it reads under as nodeId: { typeName: 'Deal', nodeId, filter }*, and one naming a node the tree does not hold with a `NodeNotFoundError`, *The node 7c1e… is not in this tree, so no query can read under it*.
+**The node** is where the query reads: what sits at it, and at every node beneath it along every parent a node has. A caller is checked once, for `read` at that node, and reads every result or none of them: one who cannot read it is refused with `PermissionDeniedError` naming the node. Query a list at the node its resources are created under. A query that names no node is refused with a `QueryError`, *A query names the node it reads under as nodeId: { typeName: 'Deal', nodeId, filter }*, and one naming a node the tree does not hold with a `NodeNotFoundError`, *The node 7c1e… is not in this tree, so no query can read under it*.
 
 **A type holds at most 200 different live queries at one node.** Every page subscribed to the same descriptor counts once, and a 201st is refused with a `QuotaExceededError`, *Deal already has 200 different live queries at this node, which is the most a type may have at one node. Filter one of them further in the page*. Filtering in the page, over a list the query already holds, keeps the count down.
 
@@ -347,16 +347,57 @@ The handle is a `using`-compatible `QuerySubscription`:
 
 ```typescript @check-example('packages/resources/src/client-resources.ts')
 interface QuerySubscription extends Disposable {
-  readonly ready: Promise<void>;          // resolves once the whole result has arrived; rejects if the query is refused
-  readonly resourceIds: string[];         // every result, in no order; [] if you can't read the node
-  readonly deniedNodes: string[];         // [nodeId] if you can't read the query's node, else [] (drives request-access UI)
-  onChange(cb: () => void): void;          // fired on every change to the results or to deniedNodes
+  readonly ready: Promise<void>;          // resolves once the whole result has arrived; rejects if the query is refused, or you can't read its node
+  readonly resourceIds: string[];         // every result, in no order
+  readonly error?: Error;                 // the PermissionDeniedError it ended with once you lost `read`; absent while it is alive
+  onChange(cb: () => void): void;          // fired on every change to the results, and once when it ends
 }
 ```
 
 **The query delivers each result's value too.** Read it the normal way, `store.resources.<typeName>[id].value.*`: the store already holds it, so reading it opens nothing more, however long the list. `resourceIds` carries no order. Sort on `store.resources.<typeName>[id].meta.validFrom` for the order of each resource's latest write, in which an edited resource moves; a list whose order a person sets by hand, by dragging, is a container resource's array of ids (see [Coding your UI § Lists](./coding-your-ui.md)).
 
-`deniedNodes` names the query's node when the subscriber can't read it; surface a "request access" affordance (climb the org tree to the nearest person holding `admin` — see [The tree's nodes](#orgnode)). **Everyone who reads the node gets the same list, and anyone else gets none.** A grant at a node reaches everything beneath it, so the one check at the query's node decides every result. A page whose viewers read different parts of a list queries at the node each viewer reads. A grant removed at or above the node empties the list at once. A grant given reaches it when the page's client sees it in the org tree, which every `createNebulaClient` client watches, and subscribes again. A node added, moved or removed beneath the query's node reaches the list when the page loads again. `[Symbol.dispose]()` is per-handle (refcounted); the server-side `unsubscribeQuery` fires when the last handle releases.
+**Everyone who reads the node gets the same list, and anyone else is refused.** A grant at a node reaches everything beneath it, so the one check at the query's node decides every result. A page whose viewers read different parts of a list queries at the node each viewer reads. A node added, moved or removed beneath the query's node reaches the list when the page loads again. `[Symbol.dispose]()` is per-handle (refcounted); the server-side `unsubscribeQuery` fires when the last handle releases.
+
+### Show the refusal, and offer to ask
+
+- **Someone who cannot read the query's node is refused.** `ready` rejects with `PermissionDeniedError`, and its `nodeId` names the node.
+- **A grant removed at or above the node ends the subscription at once.** `error` holds the same Error, `resourceIds` empties, and `onChange` fires once.
+- **A grant given later does not bring it back.** The page reads the list by subscribing again, as a reload does, so a person told they now have access reloads.
+- **A page shows the refusal where the list would be, and never only logs it.** An empty list there would tell the person there is nothing, when they have no access.
+- **It offers to ask for access on the spot.** Every page holds the whole tree ([Access control](./access-control.md)), so it finds who can grant access by climbing from the refused node to the nearest node holding an `admin` grant. How the ask travels is the app's: a message resource those people read, or a link to write to them.
+
+```typescript @check-example('apps/nebula/test/test-apps/baseline/for-docs.test.ts')
+// In a component's <script setup>
+// The people who can grant access at a node: those holding `admin` at the nearest node at or above it
+function whoCanGrant(nodeId: string): string[] {
+  const tree = buildOrgTreeView(store.resources._OrgNode);
+  let level = [nodeId];
+  while (level.length > 0) {
+    const admins = level.flatMap((id) => Object.entries(tree.nodes[id]?.value.grants ?? {}))
+      .filter(([sub, tier]) => tier === 'admin' && isPersonSub(sub)).map(([sub]) => sub);
+    if (admins.length > 0) return [...new Set(admins)];
+    level = level.flatMap((id) => [...(tree.parentsByChild.get(id) ?? [])]);
+  }
+  return [];
+}
+
+const refused = shallowRef<Error>();   // the Error the list was refused or ended with
+const askWhom = computed(() => refused.value?.name === 'PermissionDeniedError' ? whoCanGrant(refused.value.nodeId) : []);
+const list = client.resources.subscribeQuery({ typeName: 'todo', nodeId: LIST_NODE_ID, filter: {} });
+list.ready.catch((err) => { refused.value = err; });                    // refused when it was made
+list.onChange(() => { if (list.error) refused.value = list.error; });   // ended when `read` went
+onBeforeUnmount(() => list[Symbol.dispose]());
+```
+
+```html @skip-check
+<div v-if="refused?.name === 'PermissionDeniedError'" role="alert" class="alert alert-warning">
+  You can't see {{ store.resources._OrgNode[refused.nodeId]?.value.label }}.
+  <button v-if="askWhom.length > 0" class="btn btn-sm" @click="askForAccess(refused.nodeId, askWhom)">Ask for access</button>
+</div>
+<div v-else-if="refused" role="alert" class="alert alert-error">{{ refused.message }}</div>
+```
+
+`askForAccess` is the app's own: it sends the ask the way the app reaches people. A grant's key that `isPersonSub` rejects, such as `agent:lumenize`, is skipped, since nobody reads an ask sent there.
 
 **A page that was away catches up.** A tab whose connection dropped, or that missed a change, names the moment its lists hold when it comes back, and receives what was written since, in parts of about 2 MB, applied as one step so two lists never disagree. A list whose moment the host cannot answer from, as after the app's data was reset, reads again from the start.
 
@@ -402,7 +443,7 @@ A query's current result, **read once**. It takes the same [`QueryDescriptor`](#
 
 **What a read once promises:** each result as it stood when the read began. A result written while the read runs arrives as it stood then, and one that left while it ran, deleted or no longer matching, may be missing. A list that has to be exact as it changes is a subscription.
 
-Subscribe to what stays on screen and can change, and read once what will not change or will not stay. A query a subscription would refuse — a filter the engine refuses, or one no index can look up — rejects the Promise with the same `QueryError`. Someone who cannot read the query's node is refused too, with `PermissionDeniedError` naming it, where a subscription would hold the denial in `deniedNodes`. A page on an old build is answered stale, as [`read`](#resourcesread) is.
+Subscribe to what stays on screen and can change, and read once what will not change or will not stay. A query a subscription would refuse — a filter the engine refuses, or one no index can look up — rejects the Promise with the same `QueryError`. Someone who cannot read the query's node is refused with `PermissionDeniedError` naming it, as a subscription is. A page on an old build is answered stale, as [`read`](#resourcesread) is.
 
 ## `client.resources.subscribeSnapshots` and `querySnapshots` {#resourcessubscribesnapshots}
 
@@ -423,9 +464,9 @@ for (const id of deleted.resourceIds) console.log(store.resources._OrgNode[id].v
 deleted[Symbol.dispose]();   // when the branch is collapsed
 ```
 
-- **`subscribeSnapshots` is live, as `subscribeQuery` is.** A delete enters the listing and an undelete leaves it, each with the change that caused it. It answers the same handle, with `resourceIds`, `deniedNodes`, `ready` and `onChange`. `querySnapshots` reads the listing once.
+- **`subscribeSnapshots` is live, as `subscribeQuery` is.** A delete enters the listing and an undelete leaves it, each with the change that caused it. It answers the same handle, with `resourceIds`, `error`, `ready` and `onChange`. `querySnapshots` reads the listing once.
 - **Each tombstone sits in the store at its type and id,** `store.resources[typeName][id]`, where a read of a deleted resource by id puts one.
-- **It asks what a query asks:** `read` at the node, and nothing for the tree's own nodes, which it lists wherever they sat. A subscriber who cannot read the node holds it in `deniedNodes`, and `querySnapshots` rejects for them with `PermissionDeniedError`.
+- **It asks what a query asks:** `read` at the node, and nothing for the tree's own nodes, which it lists wherever they sat. Someone who cannot read the node is refused by both, with `PermissionDeniedError` naming it.
 - **"Under a node" is today's tree.** A deleted resource is listed where the node it was deleted from sits under the selector's node now. So one at a deleted node is listed again once that node is undeleted, and an edge removed above it takes it out.
 - **`{ typeName, nodeId, deleted: true }` is the one selector.** Any other is refused with a `QueryError`, a selector with no `deleted` among them, and `query` and `subscribeQuery` refuse a query that names `deleted`.
 - **Open it when someone looks.** A page holds the listing while its "Deleted" branch is expanded and disposes the handle when it is collapsed, so no page pays for deleted resources until someone asks.
@@ -815,7 +856,7 @@ Invite people into a **scope**, with no grant on any node. With `scopeAdmin: tru
 subscribeProfile(profileId: string): ProfileSubscription;
 ```
 
-Subscribe to a person's **public profile** (`name` / `nickname` / `picture`) by their `profileId` — a global, cross-Star identity handle, delivered on a dedicated channel to [`store.lmz.profiles[profileId]`](#lmzprofiles). Returns a `using`-compatible `ProfileSubscription`: `.snapshot` resolves with the first snapshot, `{ value, meta: { eTag } }`. A profile nobody has written yet resolves as `{ value: {}, meta: { eTag: '00000000000000000000000000' } }`. Once the person sets a name it arrives at `store.lmz.profiles[profileId]` on their own page at once, and on any other page at its next reconnect or reload. The handle's `[Symbol.dispose]()` releases on the last handle. No permission ever denies a profile, so it has no `deniedNodes`.
+Subscribe to a person's **public profile** (`name` / `nickname` / `picture`) by their `profileId` — a global, cross-Star identity handle, delivered on a dedicated channel to [`store.lmz.profiles[profileId]`](#lmzprofiles). Returns a `using`-compatible `ProfileSubscription`: `.snapshot` resolves with the first snapshot, `{ value, meta: { eTag } }`. A profile nobody has written yet resolves as `{ value: {}, meta: { eTag: '00000000000000000000000000' } }`. Once the person sets a name it arrives at `store.lmz.profiles[profileId]` on their own page at once, and on any other page at its next reconnect or reload. The handle's `[Symbol.dispose]()` releases on the last handle. No permission ever denies a profile, so no read of one is refused for access.
 
 You rarely call this directly — **reading `store.lmz.profiles[profileId].value` inside a component auto-subscribes it** (refcounted, grace-period-aware, windowed), exactly like reading a resource. The common pattern is resolving display identity for ids you already hold (the current user's own `client.claims.profileId` for the app chrome, or each `profileId` in a roster).
 

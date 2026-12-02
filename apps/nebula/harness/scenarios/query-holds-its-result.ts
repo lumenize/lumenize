@@ -14,9 +14,9 @@
  *     entry is sent in a call of its own.*
  *  3. **The resource leaving both lists keeps the pane current through a subscription the store
  *     opens then.** *Reds if the store does not subscribe when a query drops an entry a page reads.*
- *  4. **A grant removed at Austen's list's node empties his list at once, and the grant restored
- *     fills it without a reload.** *Reds if a grant change re-checks nothing, or if his client never
- *     asks again from the tree.*
+ *  4. **A grant removed at Austen's list's node ends his list at once, empty and naming the node,
+ *     and once the grant is restored a new subscribe fills.** *Reds if a grant change re-checks
+ *     nothing.*
  *  5. **A commit past 256 KiB lands, and both lists match a second tab's.** *Reds if a message past
  *     the bound loses what its lists need to read again.*
  *  6. **A list's roster, held on its handle, gains Austen when he opens the list and loses him when
@@ -155,10 +155,16 @@ export async function run(stack: DevStack): Promise<void> {
     assert.ok(austenList.resourceIds.includes(two), 'Austen\'s list at the chat node must hold the chats beneath it');
     const tree = jennifer.client.ctn<Galaxy>().resources.orgTree;
     await jennifer.client.lmz.callAsync('GALAXY', SCOPE, tree.revokePermission(CHAT_NODE_ID, cast.austenSub));
-    await until(10_000, () => austenList.deniedNodes.includes(CHAT_NODE_ID) && austenList.resourceIds.length === 0, 'Austen\'s list to empty');
+    await until(10_000, () => (austenList.error as { nodeId?: string } | undefined)?.nodeId === CHAT_NODE_ID && austenList.resourceIds.length === 0,
+      'Austen\'s list to end, empty, naming the node');
     await jennifer.client.lmz.callAsync('GALAXY', SCOPE, tree.setPermission(CHAT_NODE_ID, cast.austenSub, 'read'));
-    await until(15_000, () => austenList.deniedNodes.length === 0 && austenList.resourceIds.includes(two), 'Austen\'s list to fill again');
-    console.error('  ✓ limb 4 — the revoke emptied Austen\'s list at once, and the grant restored filled it');
+    // Nothing asks again for a list a revoke ended (ADR-026): his page subscribes again.
+    const austenAgain = austen.client.resources.subscribeQuery({ typeName: 'Chat', nodeId: CHAT_NODE_ID, filter: {} });
+    closers.push(() => austenAgain[Symbol.dispose]());
+    await austenAgain.ready;
+    assert.ok(austenAgain.resourceIds.includes(two), 'once granted again, a new subscribe must hold the chats beneath the node');
+    assert.deepEqual(austenList.resourceIds, [], 'the ended list must stay empty');
+    console.error('  ✓ limb 4 — the revoke ended Austen\'s list at once, and after the grant a new subscribe filled');
 
     // ── LIMB 5: a commit past 256 KiB, and both lists match a second tab's ───────────────────
     const second = createNebulaClient({

@@ -102,10 +102,11 @@ describe('no subscription update carries the identity of the caller whose call c
 
     // The probe's own subscribes — each initial answer is a kind.
     await probe.resources.subscribe('Parent', readable).snapshot;               // initial resource snapshot
-    expect(await probe.resources.subscribe('Parent', hidden).snapshot).toBeNull(); // denied initial resource answer
+    const deniedAt = (p: Promise<unknown>) => p.then(() => 'resolved', (e: Error & { nodeId?: string }) => [e.name, e.nodeId]);
+    expect(await deniedAt(probe.resources.subscribe('Parent', hidden).snapshot)).toEqual(['PermissionDeniedError', nodeB]); // denied initial resource answer
     using hReadable = probe.resources.subscribeQuery(qReadable); await hReadable.ready;   // reader's initial query update
-    using hPartial = probe.resources.subscribeQuery(qPartial); await hPartial.ready;      // denied initial query update
-    expect(hPartial.deniedNodes).toEqual([ROOT_NODE_ID]); // precondition: the denied path ran, since the probe reads `a` alone
+    using hPartial = probe.resources.subscribeQuery(qPartial);                              // denied initial query update
+    expect(await deniedAt(hPartial.ready)).toEqual(['PermissionDeniedError', ROOT_NODE_ID]); // precondition: the denied path ran, since the probe reads `a` alone
     using watch = probe.subscribeQuerySubscribers(qReadable); await watch.ready;        // initial roster
     await probe.holdTree();                                                               // the tree's first read
 
@@ -116,20 +117,18 @@ describe('no subscription update carries the identity of the caller whose call c
       return (admin.lastResult as { meta: { validFrom: string } }).meta.validFrom;
     };
     const version = await versionOf(readable);
-    const hiddenVersion = await versionOf(hidden);
     const before = {
       push: count(probe, 'handlePush'),
       roster: count(probe, 'handleQuerySubscribersUpdate'), tree: probe.treeUpdateCount,
     };
     await commit(admin, star, { [readable]: { op: 'put', ifValidFromMatches: version, value: { name: 'r2' } } });                         // resource update
-    await commit(admin, star, { [hidden]: { op: 'put', ifValidFromMatches: hiddenVersion, value: { name: 'h2' } } });              // denied resource update
     await commit(admin, star, { [uuid()]: { op: 'create', typeName: 'Child', nodeId: nodeA, value: { parent: readable, label: 'x' } } }); // reader's query update
     using joined = admin.resources.subscribeQuery(qReadable); await joined.ready;                                 // roster update
     await admin.orgTree.ensureNode(uuid(), ROOT_NODE_ID, 'c', 'C');                                               // tree update
     await vi.waitFor(() => {
-      // The resource update, the denied one and the reader's query update: one message a commit.
-      // A subscriber denied a query's node holds no row, so it is sent nothing.
-      expect(count(probe, 'handlePush')).toBeGreaterThanOrEqual(before.push + 3);
+      // The resource update and the reader's query update: one message a commit. A subscriber
+      // denied a resource or a query's node holds no row, so it is sent nothing (ADR-026).
+      expect(count(probe, 'handlePush')).toBeGreaterThanOrEqual(before.push + 2);
       expect(count(probe, 'handleQuerySubscribersUpdate')).toBeGreaterThan(before.roster);
       expect(probe.treeUpdateCount).toBeGreaterThan(before.tree);
     });

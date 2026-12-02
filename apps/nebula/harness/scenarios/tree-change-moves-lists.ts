@@ -17,10 +17,11 @@
  *  3. **Alice removes her own edge while that tab sleeps again: her list loses the todos, Bob's
  *     keeps them, and his sleeping tab wakes to the list it held.** *Reds if a subtree is compared
  *     with the removed edge still counted, or if a second path to a node is taken for none.*
- *  4. **Bob's list at a node he reads only through an edge is told `deniedNodes` when Alice removes
- *     that edge.** Nothing is written afterwards, so only the removal can tell him, and the limb
- *     reads the message his socket was sent, since his page would work the denial out from the
- *     tree it holds. *Reds if the edge change does not re-check the lists at the node it moved.*
+ *  4. **Bob's list at a node he reads only through an edge is told it is denied when Alice removes
+ *     that edge, and ends.** Nothing is written afterwards, so only the removal can tell him, and
+ *     the limb reads the message his socket was sent, since his page would work the denial out
+ *     from the tree it holds. *Reds if the edge change does not re-check the lists at the node it
+ *     moved.*
  *  5. **Alice deletes a node holding a todo, and each open list over it loses the todo; her
  *     undelete brings it back.** *Reds if a deleted node's resources stay in a list above it, or
  *     if an undelete patches nothing.*
@@ -236,7 +237,7 @@ export async function run(stack: DevStack): Promise<void> {
     await Promise.all([aliceList, bobList, asleepList, bobChores, bobShared].map((handle) => handle.ready));
     assert.ok(same(aliceList.resourceIds, [milk, eggs, dishes, post]), `Alice's list must begin with her four todos: ${JSON.stringify(aliceList.resourceIds)}`);
     assert.deepEqual([bobList.resourceIds, asleepList.resourceIds], [[], []], 'Bob\'s list at his own node must begin empty in both tabs');
-    assert.deepEqual([bobChores.resourceIds, bobChores.deniedNodes], [[dishes], []], 'Bob must read chores through the edge from the shared node');
+    assert.deepEqual([bobChores.resourceIds, bobChores.error], [[dishes], undefined], 'Bob must read chores through the edge from the shared node');
     const asleepId = bobAsleep.client.lmz.instanceName!;
     const caughtUp = (lines: ReturnType<typeof debugLines>) =>
       lines.filter((l) => l.message === 'catch-up answered' && clientIdIn(l.data) === asleepId);
@@ -328,17 +329,18 @@ export async function run(stack: DevStack): Promise<void> {
     if (bobAsleep.client.connectionState === 'disconnected') bobAsleep.client.connect();
 
     // ── LIMB 4: an edge Bob reads through is removed ────────────────────────────────────────────
-    // Bob's page holds the tree and would work the denial out for itself, so the list's own state
-    // shows nothing here. What the host sent his socket does: a message naming this list as denied.
+    // Bob's page holds the tree and would end the list for itself, so the list's own state shows
+    // nothing here. What the host sent his socket does: a message naming this list as denied.
     const framesBefore = bobFrames.length;
     const choresHash = canonicalQueryHash(todosAt(chores));
     await alice.client.orgTree.removeEdge(shared, chores);
-    await limb('limb 4 — Bob\'s list at chores was told deniedNodes when Alice removed the edge he read it through', async () => {
+    await limb('limb 4 — Bob\'s list at chores was told it is denied, and ended, when Alice removed the edge he read it through', async () => {
       const told = () => bobFrames.slice(framesBefore).some((frame) => frame.includes('handlePush') && frame.includes(choresHash) && frame.includes('deniedNodes'));
       assert.ok(await until(15_000, told),
         'nothing is written after the removal, so only the removal itself can send Bob\'s tab a message denying his list');
-      assert.ok(await until(15_000, () => bobChores.deniedNodes.length > 0), 'his list must then say it is denied');
-      assert.deepEqual(bobChores.deniedNodes, [chores], 'the denial must name the node his list is at');
+      assert.ok(await until(15_000, () => bobChores.error !== undefined), 'his list must then end');
+      assert.deepEqual([bobChores.error?.name, (bobChores.error as { nodeId?: string } | undefined)?.nodeId, bobChores.resourceIds],
+        ['PermissionDeniedError', chores, []], 'the Error must name the node his list is at, and the list holds nothing');
     });
 
     // ── LIMB 5: a node holding a todo is deleted, then undeleted ────────────────────────────────

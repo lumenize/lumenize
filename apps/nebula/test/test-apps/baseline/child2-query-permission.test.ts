@@ -1,15 +1,14 @@
 /**
  * What a permission change does to a subscriber, now that the server re-runs nothing on one.
  *
- * A grant or a revoke writes no resource, so nothing is sent at the time it lands. A client
- * watching the org tree — every client `createNebulaClient` builds — hears the tree change and
- * asks again for exactly what its last update denied, so a grant reaches it with no write. A client
- * not watching the tree learns of either at the next update to what it watches, from the write
- * that caused it. The demote-self-heal case at the end stays on the query row's stored dominion
- * verdict: it is derived per subscribe-time token, so a non-admin token stores 0 and is denied.
+ * A subscribe the caller cannot read rejects, and a subscription that loses `read` ends (ADR-026).
+ * A revoke ends a live query at once, since the host re-checks its rows at a grant change. A grant
+ * brings nothing back: the page subscribes again, and the new subscription reads. The
+ * demote-self-heal case at the end stays on the query row's stored dominion verdict: it is derived
+ * per subscribe-time token, so a non-admin token stores 0 and is denied.
  *
  * The grant and revoke limbs drive the public API (`client.resources.*`), never a `callStar*`
- * initiator, because the client's own ask-again is part of what they test.
+ * initiator, because what the client holds after each is part of what they test.
  */
 import { describe, it, expect, vi } from 'vitest';
 import { env, runInDurableObject } from 'cloudflare:test';
@@ -66,7 +65,12 @@ async function privateChild() {
 }
 
 describe('a permission change and a query subscriber', () => {
-  it('watching the tree: a grant with no write reveals what was denied — the query\'s ids and the resource', async () => {
+  /** The Error's name and node, or `'resolved'` when the Promise resolved. */
+  const deniedAt = (p: Promise<unknown>) => p.then(() => 'resolved', (e: Error & { nodeId?: string }) => [e.name, e.nodeId]);
+
+  // MUTATIONS: ask again when the tree shows the grant → the refused handles fill → red. Leave
+  // the store entry's `error` when a readable answer arrives → the entry keeps it → red.
+  it('watching the tree: a grant brings back nothing refused, and subscribing again reads the query\'s ids and the resource', async () => {
     const { star, a, priv, c1, query } = await privateChild();
     const browser = new Browser();
     const { payload } = await browserLogin(browser, star, 'coach@example.com', star);
@@ -81,32 +85,34 @@ describe('a permission change and a query subscriber', () => {
     await member.client.orgTree.open(); // the tree's query, which the factory opened, has read
 
     using q = member.client.resources.subscribeQuery(query);
-    await q.ready;
+    expect(await deniedAt(q.ready)).toEqual(['PermissionDeniedError', priv]);
     expect(q.resourceIds).toEqual([]);
-    expect(q.deniedNodes).toEqual([priv]);
     using r = member.client.resources.subscribe('Child', c1);
-    expect(await r.snapshot).toBeNull();
-    expect(r.deniedNodes).toEqual([priv]);
-    let changes = 0;
-    r.onChange(() => { changes++; });
+    expect(await deniedAt(r.snapshot)).toEqual(['PermissionDeniedError', priv]);
+    expect((member.store.resources.Child[c1].error as { nodeId?: string } | undefined)?.nodeId).toBe(priv);
 
     // GRANT read on priv — no resource write, so the tree change is the only thing that happens.
-    // Mutation: drop the client's ask-again → neither the query nor the resource changes → red.
     await a.orgTree.setPermission(priv, payload.sub, 'read');
-    await vi.waitFor(() => expect(q.resourceIds).toEqual([c1]));
-    expect(q.deniedNodes).toEqual([]);
-    await vi.waitFor(() => expect(r.deniedNodes).toEqual([]));
-    expect(changes).toBe(1);
+    await vi.waitFor(() => expect(member.store.resources._OrgNode?.[priv]?.value?.grants?.[payload.sub]).toBe('read'));
+    await member.client.resources.read('Child', c1); // a round trip, so anything the grant caused has landed
+    expect([q.resourceIds, q.error?.name, r.error?.name]).toEqual([[], 'PermissionDeniedError', 'PermissionDeniedError']);
+    expect(member.store.resources.Child[c1].value).toBeUndefined();
+
+    // The page subscribes again, and the new subscriptions read.
+    using q2 = member.client.resources.subscribeQuery(query);
+    await q2.ready;
+    expect([q2.resourceIds, q2.error]).toEqual([[c1], undefined]);
+    using r2 = member.client.resources.subscribe('Child', c1);
+    expect(((await r2.snapshot) as Snapshot).value).toEqual({ parent: query.filter['value.parent'], label: 'c1' });
     const entry = member.store.resources.Child[c1];
-    expect(entry.deniedNodes).toEqual([]);
-    expect(entry.value).toEqual({ parent: query.filter['value.parent'], label: 'c1' });
+    expect([entry.error, entry.value]).toEqual([undefined, { parent: query.filter['value.parent'], label: 'c1' }]);
 
     a[Symbol.dispose]();
   });
 
-  it('on the Galaxy too: a collaborator denied the chat is granted with no post, and sees the messages at the next tree change', async () => {
-    // Where Studio grants a collaborator: the Galaxy hosts a tree like any plane, and the client
-    // asks again there exactly as it does on a Star.
+  it('on the Galaxy too: a collaborator refused the chat is granted with no post, and subscribing again shows the messages', async () => {
+    // Where Studio grants a collaborator: the Galaxy hosts a tree like any plane, and the refusal
+    // and the second subscribe go as they do on a Star.
     const scope = `${uniqueUniverse()}.app`;
     const pair = { resourceHostBinding: 'GALAXY' };
     const { client: owner, accessToken } = await universeAdminClient(
@@ -129,56 +135,47 @@ describe('a permission change and a query subscriber', () => {
     await member.client.orgTree.open(); // the tree's query, which the factory opened, has read
 
     using chat = member.client.resources.subscribeQuery(CHAT_QUERY);
-    await chat.ready;
-    expect(chat.resourceIds).toEqual([]);
-    expect(chat.deniedNodes).toEqual([MESSAGES_NODE_ID]);
+    expect(await deniedAt(chat.ready)).toEqual(['PermissionDeniedError', MESSAGES_NODE_ID]);
 
-    // Mutation: drop the client's ask-again → the query never changes → red.
     await owner.orgTree.setPermission(MESSAGES_NODE_ID, payload.sub, 'read');
-    await vi.waitFor(() => expect(chat.resourceIds).toContain(posted));
-    expect(chat.deniedNodes).toEqual([]);
+    await vi.waitFor(() => expect(member.store.resources._OrgNode?.[MESSAGES_NODE_ID]?.value?.grants?.[payload.sub]).toBe('read'));
+    using again = member.client.resources.subscribeQuery(CHAT_QUERY);
+    await again.ready;
+    expect(again.resourceIds).toContain(posted);
+    expect(chat.resourceIds).toEqual([]);
     owner[Symbol.dispose]();
   });
 
-  // MUTATION: register a denied caller's query, and the Star holds a row for it. The row is read
-  // from storage: the grant makes the tab subscribe again either way, so what it receives after
-  // cannot tell the two apart.
-  // MUTATION: ask again at every tree change, and the host records a subscribe for each unrelated
-  // one; never ask, and the grant fills nothing; leave the tree unsubscribed while a query is
-  // denied, and the grant never reaches the tab.
-  it('holding a denied query subscribes the tab to the tree, and it asks again only once the tree says it reads the node', async () => {
-    const { star, a, priv, c1, query } = await privateChild();
+  // MUTATIONS: register a denied caller's query → the Star holds a row for it → red. Open the
+  // tree when a query is refused → the tab holds the tree's query → red. Ask again when the tree
+  // shows the grant → the host records the subscribe → red.
+  it('a refused query holds no row and no tree, and asks nothing again, a grant included', async () => {
+    const { star, a, priv, query } = await privateChild();
     const { client: user, payload } = await createInvitedClient(NebulaClientTest, new Browser(), star, star, 'coach@example.com');
     const arrivals: string[] = [];
     setDebugSink((e) => {
       const d = e.data as { kind?: string; topic?: string; instanceName?: string } | undefined;
       if (e.namespace === 'nebula.Resources.subscribe' && e.message === 'arrived' && d?.kind === 'query' && d.topic === canonicalQueryHash(query)) arrivals.push(String(d.instanceName));
     });
+    const rowsOf = (topic: string) => (runInDurableObject as any)((env as any).STAR.getByName(star), (_i: unknown, c: DurableObjectState) =>
+      c.storage.sql.exec(`SELECT COUNT(*) AS n FROM Subscriptions WHERE kind = 'query' AND topic = ? AND clientAddress = ?`,
+        topic, addressOfClient(user)).toArray()[0].n);
     try {
       using q = user.resources.subscribeQuery(query);
-      await q.ready;
-      expect(q.deniedNodes).toEqual([priv]);
-      const rows = await (runInDurableObject as any)((env as any).STAR.getByName(star), (_i: unknown, c: DurableObjectState) =>
-        c.storage.sql.exec(`SELECT COUNT(*) AS n FROM Subscriptions WHERE kind = 'query' AND topic = ? AND clientAddress = ?`,
-          canonicalQueryHash(query), addressOfClient(user)).toArray()[0].n);
-      expect(rows).toBe(0);
-      // A denied list has its tab hold the tree: wait for that query's first read.
-      const holdsTree = () => (runInDurableObject as any)((env as any).STAR.getByName(star), (_i: unknown, c: DurableObjectState) =>
-        c.storage.sql.exec(`SELECT COUNT(*) AS n FROM Subscriptions WHERE kind = 'query' AND topic = ? AND clientAddress = ?`,
-          canonicalQueryHash(ORG_TREE_QUERY), addressOfClient(user)).toArray()[0].n);
-      await vi.waitFor(async () => expect(await holdsTree()).toBe(1));
+      expect(await deniedAt(q.ready)).toEqual(['PermissionDeniedError', priv]);
+      expect(await rowsOf(canonicalQueryHash(query))).toBe(0);
+      expect(await rowsOf(canonicalQueryHash(ORG_TREE_QUERY))).toBe(0);
+
+      // The tab holds the tree from here, as a page's factory has it, so it hears the grant.
       await user.orgTree.open();
       arrivals.length = 0;
-
       const before = user.treeUpdateCount;
-      for (const slug of ['one', 'two', 'three']) await a.orgTree.ensureNode(crypto.randomUUID(), ROOT_NODE_ID, slug, slug);
-      await vi.waitFor(() => expect(user.treeUpdateCount).toBe(before + 3));
-      expect(arrivals).toEqual([]);
-
+      for (const slug of ['one', 'two']) await a.orgTree.ensureNode(crypto.randomUUID(), ROOT_NODE_ID, slug, slug);
       await a.orgTree.setPermission(priv, payload.sub, 'read');
-      await vi.waitFor(() => expect(q.resourceIds).toEqual([c1]));
-      expect(q.deniedNodes).toEqual([]);
-      expect(arrivals).toHaveLength(1);
+      await vi.waitFor(() => expect(user.treeUpdateCount).toBe(before + 3));
+      await user.resources.read('Parent', crypto.randomUUID()).catch(() => {}); // a round trip on the same socket
+      expect(arrivals).toEqual([]);
+      expect([q.resourceIds, q.error?.name]).toEqual([[], 'PermissionDeniedError']);
     } finally {
       clearDebugSink();
     }
@@ -186,7 +183,7 @@ describe('a permission change and a query subscriber', () => {
   });
 
   // MUTATION: re-check no row at a grant change, and the list keeps its id until the next write.
-  it('a revoke empties the list at once: the id is gone and its node denied', async () => {
+  it('a revoke ends the list at once: the id is gone and its Error names the node', async () => {
     const { star, a, priv, c1, query } = await privateChild();
     const { client: user, payload } = await createInvitedClient(NebulaClientTest, new Browser(), star, star, 'coach@example.com');
     await a.orgTree.setPermission(priv, payload.sub, 'read');
@@ -194,10 +191,12 @@ describe('a permission change and a query subscriber', () => {
     using q = user.resources.subscribeQuery(query);
     await q.ready;
     expect(q.resourceIds).toEqual([c1]);
+    let changes = 0;
+    q.onChange(() => { changes++; });
 
     await a.orgTree.revokePermission(priv, payload.sub);
-    await vi.waitFor(() => expect(q.deniedNodes).toEqual([priv]));
-    expect(q.resourceIds).toEqual([]);
+    await vi.waitFor(() => expect((q.error as { nodeId?: string } | undefined)?.nodeId).toBe(priv));
+    expect([q.resourceIds, changes]).toEqual([[], 1]);
 
     a[Symbol.dispose](); user[Symbol.dispose]();
   });

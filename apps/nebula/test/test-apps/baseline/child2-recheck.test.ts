@@ -6,8 +6,9 @@
  *
  * Two pinned behaviors:
  *   1. A subscriber whose read grant is REVOKED is told so — the next update carries
- *      `{ deniedNodes: [nodeId] }`, never the content — and its row REMAINS (no drop,
- *      ADR-008). Asserted on the RAW frame, since the client drops keys it does not read.
+ *      `{ deniedNodes: [nodeId] }`, never the content (ADR-008) — and its row goes, since the
+ *      Client ends the subscription on that answer (ADR-026). Asserted on the RAW frame, since
+ *      the client drops keys it does not read.
  *   2. A `claims.access.scopeAdmin` subscriber with NO DAG grant still receives pushes
  *      (the stored-dominionOverHostAtSubscribe bypass).
  */
@@ -45,7 +46,7 @@ async function starAdmin(star: string) {
 }
 
 describe('per-push read recheck', () => {
-  it('revoked subscriber is told the node it lost, never the content; its row remains (never-drop)', async () => {
+  it('revoked subscriber is told the node it lost, never the content, and its row goes', async () => {
     const star = `${uniqueUniverse()}.app.tenant-a`;
     const { client: admin, payload: adminPayload } = await starAdmin(star);
 
@@ -108,10 +109,11 @@ describe('per-push read recheck', () => {
     await vi.waitFor(() => expect(user.resourceUpdateCount).toBeGreaterThan(userCountAfterGrant));
     expect(user.lastResourceResult).toEqual({ deniedNodes: [nodeId] });
 
-    // But the user's sub row REMAINS (never dropped, ADR-008).
+    // …and its row goes with the push that told it, so no later write reaches it. Mutation: keep
+    // the row in `#fanOut` → red.
     admin.callStarInspectSubscribers(star);
     const rows = await waitForSuccess(admin) as SubscriberRow[];
-    expect(rows.some((r) => r.clientAddress === addressOfClient(user) && r.resourceId === rid)).toBe(true);
+    expect(rows.some((r) => r.clientAddress === addressOfClient(user) && r.resourceId === rid)).toBe(false);
 
     admin[Symbol.dispose]();
     user[Symbol.dispose]();

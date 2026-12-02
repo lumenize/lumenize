@@ -5,9 +5,9 @@
  * row insertion, and error-as-data delivery through `handleResourceUpdate`.
  * Fanout on mutation (Phase 5.3.2) is NOT covered here.
  *
- * A subscriber who cannot read the resource is told, not refused (ADR-008): it gets a row and the
- * frame `{ deniedNodes: [nodeId] }`. A missing resource, a wrong type and an unauthenticated caller
- * are still refused, and a refusal writes no row. The denied tests read the RAW frame the baseline
+ * A subscriber who cannot read the resource is answered `{ deniedNodes: [nodeId] }`, the node and
+ * nothing more (ADR-008), which the Client turns into `PermissionDeniedError` (ADR-026). A missing
+ * resource, a wrong type and an unauthenticated caller are refused as Errors. Neither answer writes a row. The denied tests read the RAW frame the baseline
  * override captures (`lastResourceResult`), because the client drops keys it does not read.
  */
 import { describe, it, expect, vi } from 'vitest';
@@ -160,7 +160,7 @@ describe('star-subscribe', () => {
     client[Symbol.dispose]();
   });
 
-  it('subscribe without read permission registers, and is told exactly the node it cannot read', async () => {
+  it('subscribe without read permission is told exactly the node it cannot read, and writes no row', async () => {
     const star = uniqueStar();
     const { client: admin, accessToken } = await adminClient(star);
 
@@ -182,10 +182,11 @@ describe('star-subscribe', () => {
     expect(user.lastResourceResult).toEqual({ deniedNodes: [nodeId] });
     expect(user.lastError).toBeUndefined();
 
-    // …and it registered, so the next update tells it again.
+    // …and holds no row, since the Client ends the subscription on that answer and nothing asks
+    // again. Mutation: insert the row before the permission verdict → red.
     admin.callStarInspectSubscribers(star);
     const rows = await waitForSuccess(admin) as SubscriberRow[];
-    expect(rows.filter((r) => r.clientAddress === addressOfClient(user) && r.resourceId === resourceId)).toHaveLength(1);
+    expect(rows.filter((r) => r.clientAddress === addressOfClient(user) && r.resourceId === resourceId)).toHaveLength(0);
 
     admin[Symbol.dispose]();
     user[Symbol.dispose]();

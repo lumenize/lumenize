@@ -65,7 +65,7 @@ The sections below say what each method resolves with once the rule holds, what 
 
 - **`client.lmz.callAsync`** resolves with the node's value and rejects with its Error or a timeout. Adapted: its options lose `onErrorOnly` (B7), and it rejects where B12 says it throws or rejects untyped (D17).
 - **`orgTree.*`, `resources.invite` and `resetDevData`** reject when the host refuses the call, and check nothing in the page. Carried over unchanged, but for `createNode` (DI15).
-- **A subscription's handle carries a denial as live state:** `subscribeQuery`'s `ready` and `subscribe`'s `snapshot` resolve for a caller who cannot read the node, and `deniedNodes` names it. Carried over unchanged (D9).
+- **A subscription's handle carries a denial as live state:** `subscribeQuery`'s `ready` and `subscribe`'s `snapshot` resolve for a caller who cannot read the node, and `deniedNodes` names it. Carried over unchanged (D9), until D33 reversed it and Phase 8 built the rejection.
 - **`read` rejects for a caller who cannot read the resource,** and resolves `null` for an id nothing holds. Carried over unchanged (D9).
 - **`createAndSubscribe`** returns a handle whose `snapshot` rejects with a plain `Error` when its create did not commit, which it learns by reading `outcome.kind`. Adapted: that check goes, and the transaction's own Error rejects `snapshot`.
 - **The conflict-outcome engine** rolls a write back and reports per-op resolutions through `onTransactionResourceResolution`. Adapted: its roll-back and its handler calls stay, and what it reports at the top for anything but a commit becomes a rejection.
@@ -84,7 +84,7 @@ The sections below say what each method resolves with once the rule holds, what 
 - **DI4: every rejection is a typed Error with a name, made where the failure is born, and says so when a retry can help** (DI5). An Error from the node keeps its name, and the node names its own refusals (DI18). Mesh's Client makes its own for a timeout, an abort, a call cut off when the Client stops, and a full send queue, so they come out of `client.resources.query` and `client.patchMyProfile` alike, and the Resources client wraps none of them. A refusal the page itself makes is typed too.
 - **DI14: the Client's own rejections use the web's names where one exists** (D18). No answer within the timeout is `TimeoutError`, with `retryable: true`. A full send queue while the socket is down is `QuotaExceededError`, also `retryable: true`. The rest carry none: `AbortError`, for the caller's `AbortSignal` firing or the Client being stopped while a call waited; `QueryError`, the Error the query engine throws, for a query or selector refused on either side, since `query-hash.ts`'s checks run on the Client and the host alike; and `InvalidArgumentError` for any other argument or call the page refuses, such as a write to a resource it never subscribed to.
 - **DI5: an Error carries `retryable: true` when the same call may succeed later with nothing changed by the caller, and carries nothing otherwise** (D19). It is Cloudflare's own convention for an Error from a Durable Object, so a page writes `if (err.retryable)`, and a transient failure the runtime marks, such as a reset for a code update, arrives through the mesh meaning the same thing. A timeout is `retryable: true`. It means the call may or may not have run, so a repeat is harmless only where the call is idempotent: `transaction`, whose repeat is told it committed (ADR-005), and `ensureNode`. An app's own `@mesh()` method must be idempotent before a page repeats it, and `resources.invite` is not, since a repeat sends its email again. A bad argument, a missing permission, a stale version and an op with no local baseline carry none: nobody would retry them unchanged. The Client stamps nothing on an Error that arrives without it.
-- **DI7: a one-time read rejects for a caller who cannot read the node, and a subscription resolves** (D9). `query` and `querySnapshots` reject with `PermissionDeniedError` carrying the node's id, as `read` does today, and `QueryReadResult` loses `deniedNodes`. `subscribeQuery`, `subscribeSnapshots` and `subscribe` are unchanged: the handle holds the denial, and fills when a grant arrives. The host's one-time query keeps answering the denial as a value, and `#queryOnce` turns it into the Error: Galaxy and the plane's own paged reads call `doQuery` in-process, and `mesh-1-alpha.md` Item 12 owns what a node returns.
+- **DI7: a one-time read rejects for a caller who cannot read the node, and a subscription resolves** (D9). `query` and `querySnapshots` reject with `PermissionDeniedError` carrying the node's id, as `read` does today, and `QueryReadResult` loses `deniedNodes`. `subscribeQuery`, `subscribeSnapshots` and `subscribe` are unchanged: the handle holds the denial, and fills when a grant arrives. ⚠️ D33 reverses this half: a subscription rejects too, and one that loses `read` ends, which Phase 8 builds. The host's one-time query keeps answering the denial as a value, and `#queryOnce` turns it into the Error: Galaxy and the plane's own paged reads call `doQuery` in-process, and `mesh-1-alpha.md` Item 12 owns what a node returns.
 - **DI8: the kind `rejected` is gone** (D7), from the type, the engine, the docs, the platform guidance and the tests. Everything it held rejects with DI2's Error. The per-op resolutions keep their names.
 - **DI13: every Client method follows the rule, Mesh's own included** (D17). `callAsync` rejects for a continuation it cannot send, where it throws today. `MeshClient`'s and `NebulaClient`'s own awaitables, `patchMyProfile` among them, reject with typed Errors. `StudioClient.postUserMessage` rejects with the `TransactionRefusedError` its write earned, in place of a plain `Error` holding it, and sends through the Client's versioned path, so a stale answer reaches `#handleStale` as every other write's does (ADR-024). `impersonate` rejects where `parentTabIdFrom` throws today.
 - **DI10: `callAsync`'s type leaves `onErrorOnly` out,** so the call that could never resolve does not compile. It belongs here because it is the same promise: an awaited call resolves when it worked. A line with `@ts-expect-error` in Mesh's tests holds it.
@@ -125,11 +125,7 @@ The sections below say what each method resolves with once the rule holds, what 
 
 ## Open questions
 
-Stage 1's questions are D12 to D23, the two that writing the phases raised are D24 and D25, and Stage 2's are D26 to D29. D30 to D32 came from the verifier panel. D33 came from Larry's read of ADR-026, and these are what building it needs answered:
-
-- **Q22: what a store entry holds for a resource its person cannot read**, and what a handle holds once its subscription loses `read`. Today the entry holds `deniedNodes` and no `value`.
-- **Q23: how a page gets its data once its person can read the node.** Today the Client asks again at the tree change that carries the grant.
-- **Q24: what the platform guidance teaches a generated app to do with the refusal.**
+Stage 1's questions are D12 to D23, the two that writing the phases raised are D24 and D25, and Stage 2's are D26 to D29. D30 to D32 came from the verifier panel. D33 came from Larry's read of ADR-026, and D34 to D36 answer the questions building it raised. None are open.
 
 ## Decisions
 
@@ -154,7 +150,7 @@ Each row is Larry's, settled between 2026-11-30 and 2026-12-02.
 | D19 | `retryable` is present and `true` when a retry can help, and absent otherwise (Larry, 2026-12-01, softening ADR-026's "each carries `retryable`"). It matches Cloudflare, whose runtime sets `.retryable: true` on a transient failure and nothing on an Error thrown by a Durable Object's own code. | Every Error carries `retryable`, true or false, with the Client stamping `false` on one that arrives without it: a field to maintain on Errors where nobody would ask, such as a bad argument, and a second meaning beside Cloudflare's for the same name. |
 | D20 | `resources.invite` keeps resolving with its ack, `{ accepted, errors }` (Larry, 2026-12-01; was part of Q13). An invite is a try: it resolves once it has tried each invitee, and says how each try began. It rejects only when it could not get as far as trying, as for a caller with no `admin` at a node. Nothing knows whether an email arrived, so the ack was never a promise that anyone was invited. | Reject when any invitee failed, with the ack on the Error: it treats a receipt for a try as a claim of success. Rename it `tryToInvite`: Larry leaned against. |
 | D21 | `createNode` is renamed `ensureNode` and resolves with the node as it stands, `{ created, node }`; it rejects when no node can be there (Larry, 2026-12-01; was part of Q13). He asked for a way to drop `'differs'` in place of a rule for it. | A blanket rule that `'differs'` always resolves and only means "there, but changed": a verdict word another method could one day use differently. `'differs'` always rejects: an admin's rename becomes an Error in every app's start-up. Keep the name `createNode`: it has needed explaining as "creates only where the id is unused" each time it came up. |
-| D22 | A refused subscribe that a store read made is logged at `error`, and nothing is added to the store (Larry, 2026-12-01; was Q14). | Leave it at `warn`: a failure that throws in the render today would go quiet. Put it on the store entry beside `deniedNodes`: a new piece of the store's shape, to design when a page needs to render it. |
+| D22 | A refused subscribe that a store read made is logged at `error`, and nothing is added to the store (Larry, 2026-12-01; was Q14). D34 adds one thing: an entry its person cannot read holds the `PermissionDeniedError` as `error`. | Leave it at `warn`: a failure that throws in the render today would go quiet. Put it on the store entry beside `deniedNodes`: a new piece of the store's shape, to design when a page needs to render it. |
 | D23 | The object an app's install hook receives follows ADR-026, since it is typed from the Client (Larry, 2026-12-01; was Q15). | Leave it as `nebula-app-creates-its-nodes.md` specifies: it would need a type of its own, and the docs would teach two behaviours for one set of method names. |
 | D24 | The host names its own refusals in this task (Larry, 2026-12-01; was Q16): a check that refuses what a caller sent throws `InvalidArgumentError` or an existing typed Error, and only a throw that signals a bug stays plain. | Leave them plain until `mesh-1-alpha.md` Item 12: a documented exception to ADR-026's rule, and a page branching on message text meanwhile. Item 12 is about whether a node returns or throws a "no", not what a throw is called. |
 | D25 | A refused picture upload rejects by what the server said (Larry, 2026-12-01; was Q17): `InvalidArgumentError` with the server's code for a refusal of what was sent, `LoginRequiredError` for a 401 after the retry, and `retryable: true` for a 5xx or a network failure. | A name of its own, such as `UploadRefusedError`: one more public name, for a method only Studio calls. |
@@ -166,6 +162,9 @@ Each row is Larry's, settled between 2026-11-30 and 2026-12-02.
 | D31 | A conflict whose handler was merging, in a batch another op ends, has the fate `sibling-refused`, and its store takes the server's value (Larry, 2026-12-02; was the second *For Larry* item of § *The verifier panel*). A page reacts to it as to a sound op rolled back: nothing of its landed, because of another op. The handler that merged already saw the server's value. | An optional `snapshot` on `sibling-refused` for the merge case: a field present only sometimes, for a value the store and the handler already hold. A kind of its own: a new name, another row in the fate table and another `retryable` ruling, for a distinction no page acts on. |
 | D32 | A Client whose session has ended stops, as one whose host was deleted does: each call waiting on it rejects with `LoginRequiredError`, a write it holds included, and so does each call made before `connect()` (Larry, 2026-12-02; was the third *For Larry* item of § *The verifier panel*). The session has ended at a 4400 or 4403 close, and when a refresh is refused with a 401 or 403, whether a first connect, a reconnect or a 4401 close asked for it. A refresh that fails any other way is transient, and the Client reconnects. | Fold it into `nebula-pre-alpha.md`'s `computed()` item, where another session had put it: the queue's half rests on the D30 work this build had just done. Let the Client reconnect and its calls wait: nothing reconnects it until the person signs in again, so each read waits out its 30 s and rejects `retryable`, which a page retrying on `retryable` loops on, and a write never settles. |
 | D33 | A subscription the caller cannot read rejects, as a one-time read does, and one that loses `read` after it was made ends, with the Error on its handle (Larry, 2026-12-02; reverses D9, from his read of ADR-026). Since the query upgrade's D6 a query is checked only at the node it names, so a denial is all or nothing, and resolving it gave no partial answer. | Keep D9: a grant fills the handle with no app code, but every generated app has to render `deniedNodes`, or it shows an empty list and looks like it works. Build it with the backlog's *A page declares its data per route* row: the next task file and every generated app would build on D9 until then. |
+| D34 | A store entry for a resource its person cannot read, and a handle whose subscription loses `read`, hold the Error itself as `error`: the same `PermissionDeniedError` a call rejects with, naming the node. `deniedNodes` goes, so a page meets one shape for every refusal (Larry, 2026-12-02; was Q22). | Keep `deniedNodes` as the state: the smallest change, but one refusal then has two shapes, an Error from a call and a list on the state after it. Hold nothing and log the refusal, as D22 does for other refused subscribes: a denied entry then looks like one still loading. |
+| D35 | Nothing asks again by itself: a page gets its data once its person can read the node by subscribing again, when it is opened again or reloaded. The Client's `#askAgain` keeps only the branch that ends a query the tree says its person no longer reads (Larry, 2026-12-02; was Q23). A page will subscribe its whole set at once, so a denial breaks the page clearly rather than in part, and a person told they now have access reloads a page that is clearly broken. | The store keeps asking again for an entry holding `error`: entries refill in place, but a `subscribeQuery` list lives on a handle and does not, so the page recovers in part, and the backlog's per-route row would later replace it. Build the per-route route guard now, which asks again for the whole page: that row's whole design, in this build. |
+| D36 | The platform's `AGENTS.md` gains a rule: a page shows a refusal it catches, naming the node, and never only logs it. It also gives the person a way to ask for access on the spot: the page finds who can grant it by climbing the tree from that node to the nearest node with an `admin` grant, and the agent builds the ask from what the app has. The reference docs' examples render the refusal too (Larry, 2026-12-02; was Q24). | The reference docs only: the model copies examples but follows no rule, and a catch that only logs leaves the empty list D33 removes. Leave the ask to `on-hold/nebula-request-access.md`: a person refused on a page then has no way to ask from it. |
 
 ## Phases
 
@@ -261,7 +260,7 @@ In the `chromium` project, run with `npx vitest --run --project chromium` in `ap
 
 **Success criteria (capable of failing).** In `client-outcome`:
 
-- **A reader with no access.** The member has no grant at a node. Their `query` there rejects with `name === 'PermissionDeniedError'` and `nodeId` equal to that node. Their `subscribeQuery` there has `ready` resolve and `deniedNodes` equal to `[nodeId]`. The owner grants `read`, and the handle's `onChange` fires with `deniedNodes` empty and the node's resources present.
+- **A reader with no access.** The member has no grant at a node. Their `query` there rejects with `name === 'PermissionDeniedError'` and `nodeId` equal to that node. Their `subscribeQuery` there has `ready` resolve and `deniedNodes` equal to `[nodeId]`. The owner grants `read`, and the handle's `onChange` fires with `deniedNodes` empty and the node's resources present. Phase 8 rewrites this half of the limb to D33.
 - **A selector the page refuses.** `querySnapshots` with a selector `listingOf` refuses returns a Promise that rejects with `name === 'QueryError'`. `subscribeSnapshots` with the same returns a handle whose `ready` rejects the same way, and disposing it throws nothing.
 
 In `packages/resources/test/client-resources.test.ts`, in the lane because a Client with no ontology version and a count of messages sent are states of the Client alone:
@@ -351,7 +350,7 @@ And `grep -rn "new Error(" packages/resources/src` prints only the sites the sec
 **Success criteria (capable of failing):**
 
 - `grep -rnE "case '(rejected|timeout|infrastructure-error|ontology-stale)'|kind === '(rejected|timeout|infrastructure-error|ontology-stale)'|kind: '(rejected|timeout|infrastructure-error|ontology-stale)'|always resolves|never rejects|THROWS synchronously" website/docs apps/nebula/platform` prints nothing. It prints matches today. Each `outcome.kind` left, from `grep -rn 'outcome\.kind' website/docs apps/nebula/platform`, is read by eye as checking `committed`.
-- Every `deniedNodes` left in `website/docs/nebula` and `apps/nebula/platform` sits in a section on a subscription, read by eye from `grep -rn deniedNodes`.
+- Every `deniedNodes` left in `website/docs/nebula` and `apps/nebula/platform` sits in a section on a subscription, read by eye from `grep -rn deniedNodes`. After Phase 8 none is left.
 - The `TimeoutError` row in `api-reference.md` and in the platform guidance each says a timed-out call may have run, read by eye.
 - `grep -rnw createNode docs/adr` prints nothing.
 - `node scripts/gen-platform.mjs --check` exits 0 in `apps/nebula`, and `npm run test:doc`'s example checker passes.
@@ -374,6 +373,40 @@ And `grep -rn "new Error(" packages/resources/src` prints only the sites the sec
 - `node scripts/issues.mjs --worker test-nebula --since <the pass's start>` shows no issue that is not standing.
 
 **Mutation note:** each check here is a scenario's or a suite's own, mutation-checked where it was written.
+
+### Phase 8: a subscription the caller cannot read rejects, and one that loses `read` ends
+
+**Goal:** D33 to D36 hold. Built after the close-out, from Larry's read of ADR-026.
+
+- **The host writes no row for a resource subscribe it denies.** `Subscriptions.subscribeResource` answers `{ deniedNodes: [nodeId] }` and inserts nothing. `#fanOut` removes the row of each resource subscriber it tells it no longer reads. A query already works this way: a denied subscribe writes no row, and `#whoReads` drops a shut-out one. The host's answer keeps its `{ deniedNodes }` shape, and the Client turns it into the Error, as `#queryOnce` does.
+- **A denied first answer rejects.** `subscribe` and `createAndSubscribe` reject `snapshot`, and `subscribeQuery` and `subscribeSnapshots` reject `ready`, with `PermissionDeniedError` of tier `read` naming the node. The Client then holds nothing for it, so a reconnect sends nothing for it.
+- **A later denial ends the subscription.** It can come from a resource push, a query push, a catch-up answer, or the tree's own check that the person no longer reads the node. The handle's `error` holds the Error and its `onChange` fires once. Its listeners go, and a query's result empties. A later grant brings nothing back.
+- **Disposing a handle of an ended subscription does nothing,** even after a new subscribe for the same resource or query.
+- **`deniedNodes` goes from the page's surface** (D34). `ResourceSubscription`, `QuerySubscription` and `ResourceStoreEntry` hold `error?: Error` instead. The adapter's `applyDenied` becomes `applyError`: an Error drops the entry's `value` and `meta`, and a snapshot clears it. The synced-state write guard names `error`, and `applyOptimistic` writes nothing for it.
+- **Nothing asks again** (D35). `#askAgain` keeps only the branch that ends a live query the tree says its person no longer reads. That branch sends `unsubscribeQuery`, since the host may still hold the row, and the method is renamed for what it now does. `#deny` goes, and with it the `#openTree()` it called.
+- **The store keeps an entry it cannot read.** After a list lets go of a row a pane still reads, the store subscribes to that row alone. A `PermissionDeniedError` there leaves the entry holding `error`, so the pane can show it. Any other refusal drops the entry, as now.
+- **The guidance and the docs render the refusal** (D36). `apps/nebula/platform/AGENTS.md` § *Rules for the code you write* gains the rule, regenerated with `node scripts/gen-platform.mjs`. `api-reference.md`, `resources.md`, `coding-your-ui.md` and `access-control.md` describe `error`. Their examples catch `ready`, name the node, and offer to ask the nearest node above it with an `admin` grant.
+- **Text this makes false.** ADR-026's ⚠️ *Today's Client still resolves* paragraph goes. DI7, the host's JSDoc on a denied subscriber's row, and `nebula-pre-alpha.md` § *Denied access in generated apps* are brought in step.
+
+**Success criteria (capable of failing).** In `client-outcome`, the reader limb:
+
+- The member's `subscribeQuery` at a node they cannot read rejects `ready` with `name === 'PermissionDeniedError'` and that node's id. Their `subscribe` of a resource there rejects `snapshot` the same way.
+- The owner grants `read`, and a new `subscribeQuery` there resolves holding the node's resources.
+- The owner revokes `read`. The live handle's `onChange` fires, its `error` names the node, and its `resourceIds` is empty.
+- The owner grants `read` again, and the ended handle stays ended: no `onChange`, the same `error`, and no ids.
+
+In `grant-reveals-denied`, renamed for what it now shows: the member's store entry for an Item they cannot read holds `error` naming the node and no `value`. After the grant, the entry is unchanged until the page subscribes again, and then holds the Item.
+
+In `packages/resources/test`, in the lane because a host's rows and a Client's counts are states no page can see:
+
+- A denied resource subscribe writes no `Subscriptions` row, and a push that denies a resource subscriber removes its row.
+- Disposing the handle of an ended resource subscription, after a new subscribe of the same resource, leaves the new one held. The same holds for a query.
+
+In `apps/nebula/test/frontend`: a store read of a resource the person cannot read leaves an entry holding `error` and no `value` or `meta`, logged at `error`. The store's re-subscribe of a row a list let go keeps the entry for a `PermissionDeniedError` and drops it for a missing row.
+
+Every scenario and test that asserted `deniedNodes` on a handle or an entry is rewritten to the new outcome, since each encoded D9.
+
+**Mutation notes:** resolving a denied first answer again reds the reader limb's first bullet. Leaving the subscription alive on a revoke reds its third. Re-subscribing on a grant reds its fourth. Inserting the row on a denial, or skipping the removal in `#fanOut`, reds the row test. Dropping the identity guard on dispose reds the dispose test. Dropping the entry for every refusal reds the store test.
 
 ## Phase Retro
 
@@ -401,7 +434,7 @@ And `grep -rn "new Error(" packages/resources/src` prints only the sites the sec
 - **What a node returns to a node.** `mesh-1-alpha.md` Item 12 owns whether a node returns or throws a refusal. The host's answers are unchanged here but for `ensureNode` and the names of its refusals (D24).
 - **`lmz.call`.** It returns nothing, so it has no Promise to reject, and it keeps throwing for a continuation it cannot send. ADR-026 speaks of methods that return a Promise or a handle.
 - **A limit on how long a write waits offline** (D16).
-- **A place in the store for a refused subscribe** (D22), and the revert flash. `tasks/backlog.md` holds the flash.
+- **A place in the store for a refused subscribe** (D22), but the `error` D34 gives an entry its person cannot read, and the revert flash. `tasks/backlog.md` holds the flash.
 - **`resources.invite`'s ack** (D20).
 - **A new name for `TransactionOutcome`** (D5).
 - **What the install hook does.** `nebula-app-creates-its-nodes.md` builds it. This task changes only the lines there that D21 and D23 falsify.
@@ -814,3 +847,48 @@ In `client-outcome`, each reds only the new limb: the first connect's catch only
 - A `use-this` resend made while offline arms no queue timeout on reconnect, and neither did the one-op resend before this task.
 - `tasks/nightly/backlog.md` is retired since 2026-07-15, so its row 20 stays as it is.
 - The `new Error(` sites and the chain that can change only a node's arrays are as the panel's notes describe them.
+
+### Phase 8: a subscription the caller cannot read rejects, and one that loses `read` ends
+
+**For Larry:**
+
+- **One criterion moved lanes.** The frontend lane's mock Client writes no Error, so it cannot show a store entry holding `error`. `grant-needs-a-new-subscribe` asserts that entry on the running stack, naming the node with no `value`. The frontend lane keeps the rest: a refused first read logs at `error`, and the store's re-subscribe keeps an entry for a `PermissionDeniedError` and drops it for any other refusal.
+- **The fast-follow item on opening the tree query at its first read lost its blocker.** It waited on a denied subscription learning of a grant from the tree, which D35 removed. The Client's one remaining reader of the tree ends a query the tree shuts out, which the host also tells it, and it does nothing while no tree is held. The item is reworded to say so. Whether to build it stays yours.
+- **D36's ask stops at the app's edge.** The example climbs to the nearest node holding an `admin` grant and hands those people to an `askForAccess` the app writes. The platform has no request-access call, and `on-hold/nebula-request-access.md` still holds one. A skill procedure for the refusal, which `nebula-pre-alpha.md` § *Denied access in generated apps* names, is still open.
+
+**Retro notes:**
+
+- **A demotion kept pushing to a row the new verdict denied.** A demoted admin's re-subscribe was refused, but the row from its admin subscribe stayed, with its stored dominion, so writes still reached the tab. A denied subscribe now removes any row the Client already held, for a resource in `subscribeResource` and for a query in `doSubscribeQuery`.
+- **A catch-up hid the query half of that fix.** The Client's own query is answered by its catch-up, which also removes a denied row, so `query-deny-keeps-old-row` survived the demotion test. A query sent by hand, which only the subscribe answers, now covers it.
+- **Two subscribes in flight at once share one ending.** The first answer ends the subscription and rejects the second's pending attempt, and the first's own attempt rejects from its answer.
+- **`resubscribe-when-lost`'s sixth limb needed a new shape.** A refused subscription is no longer held, so a promotion has nothing to reveal. The limb now checks that a changed `scopeAdmin` re-subscribes a live subscription, which updates its row's dominion, so a later revoke does not end the promoted admin's subscription.
+- **A grep for the old behaviour's words found what the narrow runs had not.** `star-subscribe` and `child2-recheck` still asserted a denied subscriber's row, and would have failed only in the full suite. `REMAINS` and `registers` found them.
+- **The full suite found a third test still asserting D9's row, one no word grep could find.** `resubscribe-on-signal`'s demotion limb expected the re-subscribe to leave a row with `dominion` 0. It read the row as a number and used none of the old behaviour's words. It now expects no row, and the handle ended with `PermissionDeniedError` naming the root node.
+- **The `coding-your-ui` example only logged its refusal**, the shape D36 forbids. It now shows the Error in the list's place.
+- **The harness's type check caught a leftover `applyDenied`** in `impersonation-lifecycle`, which no vitest project compiles.
+- **`grant-reveals-denied` is now `grant-needs-a-new-subscribe`**, renamed with `git mv`. Archived files keep the old name.
+
+**Close-out notes:** ADR-026's ⚠️ *Today's Client still resolves* paragraph is gone, left uncommitted with the ADR's pen round. DI7, D22, § *Current state* and § *Non-goals* point at D33 and D34. `nebula-pre-alpha.md` § *Denied access in generated apps* describes the refusal, the fast-follow item above is reworded, and `nebula-time-series-cube.md` D26 no longer cites `deniedNodes` as a subscription's state. `org-tree.ts`'s JSDoc says the caller removes a lost-read subscriber's row.
+
+**Mutations:**
+
+- `resource-deny-inserts`: caught by the demotion test, the new describe's first test and `star-subscribe`.
+- `resource-deny-keeps-old-row`: caught by the demotion test.
+- `query-deny-keeps-old-row`: survived, then caught by the demotion test's query sent by hand.
+- `fanout-keeps-row`: caught by the new describe's first test and `child2-recheck`.
+- `sendSubscribe-resolves-denied` and `endResource-resolves-pending`: caught by the two subscribes' rejection.
+- `endResource-keeps-alive`: caught by three tests.
+- `resource-dispose-no-identity` and `query-dispose-no-identity`: caught by the dispose test.
+- `endQuery-resolves-first`: caught by the tree-change, deleted-listing and query-subscriptions tests.
+- `applyStep-denial-keeps-alive`: caught by many.
+- `store-drops-denied`, dropping the entry for every refusal: caught by `query-hold-reads`.
+- In `resubscribe-on-signal`'s demotion limb, `scopeadmin-no-compare`, `resource-deny-keeps-old-row` and `endResource-keeps-alive`: each caught, with only that limb red.
+- In `for-docs`, the example's `ready.catch`, its `onChange` and its climb: each caught. Dropping `isPersonSub` from the climb survives, since no agent principal holds a grant in that fixture. The filter follows `access-control.md`'s rule that a climb to ask for access skips a key `isPersonSub` rejects.
+
+**Closing runs:**
+
+- `packages/resources`: 17 files, 377 tests, all green.
+- `apps/nebula` `npm test`: 143 files green and 1 skipped. `resubscribe-on-signal` was red, as the retro note above says. After its fix the file passes alone.
+- `chromium`: 9 files green and 1 skipped.
+- `npm run type-check`: clean, the harness included.
+- The local sweep `drive.ts all` ran on the tree with that fix. It passed 83 of 83 with no flake, in 63.2 minutes. Two scenarios are parked, since each redeploys the test Worker.

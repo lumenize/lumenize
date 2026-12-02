@@ -83,22 +83,24 @@ export type OperationDescriptor = EngineOp;
  * **last** handle for `(rt, rid)` disposes (refcounted — mirrors the factory's auto-subscribe).
  * api-reference § client.resources.subscribe is the contract.
  *
- * **A subscriber who cannot read the resource is told, not refused** (ADR-008). Its `snapshot`
- * resolves `null` and never rejects for permission, and `deniedNodes` names the node it cannot read
- * the resource under. The subscription stays live: a later update says whether access came back.
+ * **A subscriber who cannot read the resource is refused** (ADR-026). Its `snapshot` rejects with
+ * `PermissionDeniedError` naming the node, which is what a page needs to offer to ask for access
+ * (ADR-008). A subscription that loses `read` after it was made ends: `error` holds the same Error,
+ * `onChange` fires once, and a later grant does not bring it back. The page subscribes again.
  */
 export interface ResourceSubscription extends Disposable {
-  /** The first answer: the snapshot, or `null` for a resource this subscriber cannot read (see
-   *  {@link deniedNodes}). Rejects for a refused subscribe — a missing resource, a wrong type. */
+  /** The first answer: the snapshot, or `null` from `createAndSubscribe` disposed before its create
+   *  landed. Rejects for a refused subscribe: a resource this subscriber cannot read, a missing
+   *  resource, a wrong type. */
   readonly snapshot: Promise<Snapshot | null>;
-  /** The node this subscriber cannot read the resource under — `[]` when it can, never undefined. */
-  readonly deniedNodes: string[];
-  /** Register a callback fired when access is lost or gained. */
+  /** The `PermissionDeniedError` that ended the subscription, once it has; absent while it is alive. */
+  readonly error?: Error;
+  /** Register a callback fired once, when the subscription ends for losing `read`. */
   onChange(cb: () => void): void;
 }
 
-/** The update a resource subscriber gets instead of the snapshot when it cannot read it — the node,
- *  and nothing from the snapshot. */
+/** The host's answer to a resource subscriber who cannot read it: the node, and nothing from the
+ *  snapshot. The Client turns it into a `PermissionDeniedError`. */
 export interface ResourceDenied {
   deniedNodes: string[];
 }
@@ -110,21 +112,23 @@ function isResourceDenied(result: unknown): result is ResourceDenied {
 
 /**
  * One resource's entry in the reactive store, at `store.resources[typeName][resourceId]`, written by
- * the subscription that holds it. A subscriber who cannot read the resource has `deniedNodes` naming
- * the node and no `value` or `meta` — the entry keeps nothing it can no longer read, and with no
- * `meta.validFrom` a `v-model` write to it submits nothing.
+ * the subscription that holds it. For a resource its person cannot read, the entry holds the
+ * `PermissionDeniedError` as `error`, naming the node, and no `value` or `meta`: it keeps nothing
+ * they cannot read, and with no `meta.validFrom` a `v-model` write to it submits nothing.
  */
 export interface ResourceStoreEntry {
-  /** The resource's value; absent while denied. */
+  /** The resource's value; absent for a resource its person cannot read. */
   value?: unknown;
-  /** The snapshot's metadata; absent while denied, so `meta.validFrom` is too. */
+  /** The snapshot's metadata; absent for a resource its person cannot read, so `meta.validFrom` is too. */
   meta?: Snapshot['meta'];
-  /** The node this subscriber cannot read the resource under — `[]` when it can. */
-  deniedNodes: string[];
+  /** The `PermissionDeniedError` naming the node its person cannot read the resource under. */
+  error?: Error;
 }
 
-const sameNodes = (a: readonly string[], b: readonly string[]): boolean =>
-  a.length === b.length && a.every((n, i) => n === b[i]);
+/** The Error a subscription the host denied ends with: the tier `read`, at the node it named. */
+function deniedError(deniedNodes: string[]): PermissionDeniedError {
+  return new PermissionDeniedError('read', deniedNodes[0] ?? '');
+}
 
 /**
  * A `using`-compatible query-subscription handle returned by
@@ -135,13 +139,15 @@ const sameNodes = (a: readonly string[], b: readonly string[]): boolean =>
  * handle releases.
  */
 export interface QuerySubscription extends Disposable {
-  /** Resolves once the whole result is held; rejects for a query the host refuses. */
+  /** Resolves once the whole result is held. Rejects for a query the host refuses, and with
+   *  `PermissionDeniedError` naming the query's node for a person who cannot read it. */
   readonly ready: Promise<void>;
   /** The ids of every result, in no order. A page sorts its own copy. */
   readonly resourceIds: string[];
-  /** The query's node, when this person cannot read it (for the request-access UI). */
-  readonly deniedNodes: string[];
-  /** Register a callback fired on every change to the result or to `deniedNodes`. */
+  /** The `PermissionDeniedError` that ended the subscription, once its person lost `read` on the
+   *  query's node; absent while it is alive. A later grant does not bring it back. */
+  readonly error?: Error;
+  /** Register a callback fired on every change to the result, and once when it ends. */
   onChange(cb: () => void): void;
 }
 
@@ -200,9 +206,11 @@ interface QueryEntry {
   query: QueryDescriptor;
   queryHash: string;
   resourceIds: Set<string>;
-  deniedNodes: string[];
-  /** The moment the held result is as of; absent until the first read's last page and while
-   *  denied, so any entry for it then starts a read. `''` is a host nothing had written. A read
+  /** The `PermissionDeniedError` the subscription ended with; set only once the entry has left
+   *  {@link ClientResources}'s map of live queries. */
+  error?: Error;
+  /** The moment the held result is as of; absent until the first read's last page, so any entry
+   *  for it then starts a read. `''` is a host nothing had written. A read
    *  again keeps the moment it held: every message is held while a read runs, so none is compared
    *  with it before the read sets the new one. */
   moment?: string;
@@ -276,6 +284,15 @@ const SHARED_CAUSE_SPREAD_MS = 2_000;
 
 type SubscribeKey = string; // `${resourceType}:${resourceId}`
 
+/** One live resource subscription, which each of its handles reads and holds on to. */
+interface ResourceAccess {
+  /** False until the first readable answer, so a denial before it rejects and never fires `onChange`. */
+  answered: boolean;
+  /** The `PermissionDeniedError` that ended it; once set, the map no longer holds this object. */
+  error?: Error;
+  listeners: Set<() => void>;
+}
+
 /** A resource subscribe still awaiting its answer, which a reconnect sends again. */
 interface PendingSubscribe {
   resourceType: string;
@@ -307,9 +324,10 @@ export interface NebulaStoreAdapter {
   rollbackTo(rt: string, rid: string, value: unknown): void;
   /** Broadcast push (held mid-edit by the engine): write the snapshot through. */
   applyFanout(rt: string, rid: string, snapshot: Snapshot): void;
-  /** A subscription's read access: write `deniedNodes` to the entry (`[]` when readable). On a loss
-   *  the entry drops its `value` and its `meta`, so with no `meta.validFrom` no edit can submit against it. */
-  applyDenied(rt: string, rid: string, deniedNodes: string[]): void;
+  /** Whether its person can read the resource: `undefined` once a snapshot arrives, which clears
+   *  the entry's `error`, or the `PermissionDeniedError` that refused them. An Error drops the
+   *  entry's `value` and `meta`, so with no `meta.validFrom` no edit can submit against it. */
+  applyError(rt: string, rid: string, error: Error | undefined): void;
   /** `use-this`: paint the merged verdict value (a fresh optimistic write). */
   applyResolvedValue(rt: string, rid: string, value: unknown): void;
   /** Explicit-transaction op value + baseline version (create/put paint). A create also passes the
@@ -338,8 +356,8 @@ function createInMemoryStoreAdapter(): NebulaStoreAdapter {
     readResource: (rt, rid) => m.get(k(rt, rid)) ?? { value: undefined, validFrom: undefined },
     applyServer: (rt, rid, snap) => m.set(k(rt, rid), { value: snap.value, validFrom: snap.meta.validFrom }),
     applyFanout: (rt, rid, snap) => m.set(k(rt, rid), { value: snap.value, validFrom: snap.meta.validFrom }),
-    applyDenied: (rt, rid, deniedNodes) => {
-      if (deniedNodes.length > 0) m.delete(k(rt, rid));
+    applyError: (rt, rid, error) => {
+      if (error) m.delete(k(rt, rid));
     },
     applyCommit: (rt, rid, validFrom) => {
       const e = m.get(k(rt, rid));
@@ -393,12 +411,12 @@ function pageSessionStorage(): Storage | undefined {
  * rejected, and it holds nothing, sends nothing, never fires `onChange`, and disposes as a no-op.
  */
 function refusedResourceHandle(err: unknown): ResourceSubscription {
-  return { snapshot: Promise.reject(err), deniedNodes: [], onChange: () => {}, [Symbol.dispose]: () => {} };
+  return { snapshot: Promise.reject(err), onChange: () => {}, [Symbol.dispose]: () => {} };
 }
 
 /** {@link refusedResourceHandle} for a query or a listing. */
 function refusedQueryHandle(err: unknown): QuerySubscription {
-  return { ready: Promise.reject(err), resourceIds: [], deniedNodes: [], onChange: () => {}, [Symbol.dispose]: () => {} };
+  return { ready: Promise.reject(err), resourceIds: [], onChange: () => {}, [Symbol.dispose]: () => {} };
 }
 
 /** {@link refusedResourceHandle} for a query's roster. */
@@ -492,11 +510,10 @@ export class ClientResources {
    */
   #subscribeRefcount = new Map<SubscribeKey, number>();
   /**
-   * Per-`(rt, rid)` read-access state, shared by every handle of the resource: the nodes this
-   * client cannot read it under (`[]` when it can) and the `onChange` listeners. Created with the
-   * first handle, dropped with the last; `answered` is false until the first server answer.
+   * Per-`(rt, rid)` state of a live subscription, shared by every handle of the resource. Created
+   * with the first handle, and dropped with the last or when a denial ends the subscription.
    */
-  #resourceAccess = new Map<SubscribeKey, { deniedNodes: string[]; answered: boolean; listeners: Set<() => void> }>();
+  #resourceAccess = new Map<SubscribeKey, ResourceAccess>();
 
   /** Resource subscribes awaiting their answer, by key; a reconnect sends each again. */
   #pendingSubscribes = new Map<SubscribeKey, PendingSubscribe>();
@@ -929,10 +946,9 @@ export class ClientResources {
       }
       // A query mid-read starts its read over. Every other live query catches up from its moment,
       // all in one request, which writes each row again where the host lost it or the caller's
-      // admin verdict changed. A query denied before asks only if the tree says it now reads its node.
+      // admin verdict changed. A query denied before has ended, and is no longer held.
       const behind: QueryEntry[] = [];
       for (const entry of this.#queryEntries.values()) {
-        if (entry.deniedNodes.length > 0) continue;
         // At the first connection's own notice a read already under way was asked for before the
         // socket opened, and its call goes out on this connection: starting it again would read
         // the list twice, as it would the tree a page's factory opens at its start. Any later
@@ -942,7 +958,7 @@ export class ClientResources {
         else behind.push(entry);
       }
       if (behind.length > 0) this.#catchUp(behind, false);
-      this.#askAgain();
+      this.#endQueriesTheTreeShutsOut();
     }
     // The standalone subscriber-list watchers; the roster re-arrives via handleQuerySubscribersUpdate.
     for (const [queryHash, entry] of this.#querySubscriberEntries) {
@@ -989,11 +1005,9 @@ export class ClientResources {
      * `[Symbol.dispose]()` decrements (per-handle, idempotent) and issues
      * `Star.resources.unsubscribe` only when the last handle releases.
      *
-     * If a pending subscribe for the same `(rt, rid)` already exists, `.snapshot`
-     * piggybacks on that pending settlement instead of issuing a duplicate
-     * request — Star's `INSERT OR REPLACE` would no-op anyway, and clients
-     * calling subscribe multiple times for the same key should observe a single
-     * first-snapshot resolve.
+     * Each call sends its own subscribe and settles `.snapshot` from its own
+     * answer, so a second call while the first is in flight is answered too.
+     * The host keeps one row per `(rt, rid)` and Client, by `INSERT OR REPLACE`.
      */
     subscribe: (resourceType: string, resourceId: string): ResourceSubscription => {
       const refused = this.#refuseResourceSubscribe('subscribe', resourceType, resourceId);
@@ -1171,8 +1185,9 @@ export class ClientResources {
      * computes itself. The whole result is read in pages and held, each snapshot in the store's
      * entry for its resource, and `ready` resolves once it is; a commit that touches it arrives as
      * a patch. A query the host refuses rejects `ready` with the host's message, and a person who
-     * cannot read the query's node gets it in `deniedNodes`. Refcounted: `[Symbol.dispose]()`
-     * releases `unsubscribeQuery` on the last handle.
+     * cannot read the query's node is refused with `PermissionDeniedError` naming it. One who loses
+     * `read` later ends the subscription, with that Error as the handle's `error`. Refcounted:
+     * `[Symbol.dispose]()` releases `unsubscribeQuery` on the last handle.
      */
     subscribeQuery: (query: QueryDescriptor): QuerySubscription => {
       try {
@@ -1234,7 +1249,7 @@ export class ClientResources {
       let reject!: (e: unknown) => void;
       const promise = new Promise<void>((res, rej) => { resolve = res; reject = rej; });
       entry = {
-        query, queryHash, resourceIds: new Set(), deniedNodes: [], refcount: 0,
+        query, queryHash, resourceIds: new Set(), refcount: 0,
         ready: { promise, resolve, reject, settled: false }, listeners: new Set(),
       };
       this.#queryEntries.set(queryHash, entry);
@@ -1246,12 +1261,12 @@ export class ClientResources {
     return {
       ready: e.ready.promise,
       get resourceIds() { return [...e.resourceIds]; },
-      get deniedNodes() { return e.deniedNodes; },
-      onChange: (cb: () => void): void => { e.listeners.add(cb); },
+      get error() { return e.error; },
+      onChange: (cb: () => void): void => { if (!e.error) e.listeners.add(cb); },
       [Symbol.dispose]: (): void => {
         if (disposed) return; // per-handle idempotent
         disposed = true;
-        this.#disposeQuerySubscription(queryHash);
+        this.#disposeQuerySubscription(e);
       },
     };
   }
@@ -1273,8 +1288,7 @@ export class ClientResources {
         ? door.querySnapshots(version, { typeName: query.typeName, nodeId: query.nodeId, deleted: true }, page)
         : door.query(version, query, page)));
       if ('stale' in outcome) throw outcome.stale;
-      // A one-time read has no list to give a person who cannot read the node, so it rejects
-      // naming the node (ADR-008), where a subscription holds the denial as its state.
+      // A person who cannot read the node is refused, naming it (ADR-008, ADR-026).
       if (outcome.value.deniedNodes) throw new PermissionDeniedError('read', query.nodeId);
       const before = bytes;
       for (const snapshot of outcome.value.snapshots) {
@@ -1388,19 +1402,20 @@ export class ClientResources {
     }
   }
 
-  /** Count one more handle on `(rt, rid)`, creating the key's read-access state with the first. */
+  /** Count one more handle on `(rt, rid)`, creating the key's subscription state with the first. */
   #holdResource(resourceType: string, resourceId: string): void {
     const key = `${resourceType}:${resourceId}`;
     this.#subscribeRefcount.set(key, (this.#subscribeRefcount.get(key) ?? 0) + 1);
     if (!this.#resourceAccess.has(key)) {
-      this.#resourceAccess.set(key, { deniedNodes: [], answered: false, listeners: new Set() });
+      this.#resourceAccess.set(key, { answered: false, listeners: new Set() });
     }
   }
 
   /**
-   * One {@link ResourceSubscription} over `(rt, rid)`'s shared read-access state. `onChange`
+   * One {@link ResourceSubscription} over `(rt, rid)`'s shared subscription state. `onChange`
    * callbacks belong to the handle that registered them and go when it is disposed; `onDispose`
-   * runs first, for a caller with its own disposal state.
+   * runs first, for a caller with its own disposal state. Disposing a handle whose subscription a
+   * denial ended releases nothing, so a newer subscription to the same resource stays held.
    */
   #resourceHandle(
     resourceType: string,
@@ -1408,14 +1423,15 @@ export class ClientResources {
     snapshot: Promise<Snapshot | null>,
     onDispose?: () => void,
   ): ResourceSubscription {
-    const access = this.#resourceAccess.get(`${resourceType}:${resourceId}`)!;
+    const key = `${resourceType}:${resourceId}`;
+    const access = this.#resourceAccess.get(key)!;
     const mine: Array<() => void> = [];
     let disposed = false;
     return {
       snapshot,
-      get deniedNodes() { return access.deniedNodes; },
+      get error() { return access.error; },
       onChange: (cb: () => void): void => {
-        if (disposed) return;
+        if (disposed || access.error) return;
         mine.push(cb);
         access.listeners.add(cb);
       },
@@ -1424,7 +1440,7 @@ export class ClientResources {
         disposed = true;
         onDispose?.();
         for (const cb of mine) access.listeners.delete(cb);
-        this.#disposeSubscription(resourceType, resourceId);
+        if (this.#resourceAccess.get(key) === access) this.#disposeSubscription(resourceType, resourceId);
       },
     };
   }
@@ -1450,11 +1466,12 @@ export class ClientResources {
 
   /**
    * Decrement a query subscription's refcount; on the last release drop what it holds and issue
-   * `unsubscribeQuery`. Shared by the handle's `[Symbol.dispose]()`.
+   * `unsubscribeQuery`. Shared by the handle's `[Symbol.dispose]()`. An entry a denial ended is no
+   * longer held, so its handles release nothing, and a newer subscription to the query stays held.
    */
-  #disposeQuerySubscription(queryHash: string): void {
-    const entry = this.#queryEntries.get(queryHash);
-    if (!entry) return;
+  #disposeQuerySubscription(entry: QueryEntry): void {
+    const { queryHash } = entry;
+    if (this.#queryEntries.get(queryHash) !== entry) return;
     if (entry.refcount > 1) { entry.refcount--; return; }
     this.#queryEntries.delete(queryHash);
     if (entry.read) this.#holds.delete(entry.read);
@@ -1466,10 +1483,10 @@ export class ClientResources {
   }
 
   /**
-   * Subscribe to one resource and apply its answer: the snapshot, or the node it cannot be read
-   * under. Refuses synchronously, before any bookkeeping, when the page has no version. Rejects for
-   * a refused subscribe and for a stale version, and the registry entry goes, so a reconnect does
-   * not send it again. One still unanswered when the Client reconnects is sent again, since a frame
+   * Subscribe to one resource and apply its answer. Refuses synchronously, before any bookkeeping,
+   * when the page has no version. Rejects with `PermissionDeniedError` for a resource its person
+   * cannot read, which ends the subscription, for a refused subscribe and for a stale version, and
+   * the registry entry goes, so a reconnect does not send it again. One still unanswered when the Client reconnects is sent again, since a frame
    * sent as a socket closed may never have reached its host, and the first answer settles it.
    */
   #subscribeResource(resourceType: string, resourceId: string): Promise<Snapshot | null> {
@@ -1494,10 +1511,12 @@ export class ClientResources {
       this.#client.ctn<ResourcesHostNode>().resources.subscribe(version, resourceType, resourceId), { timeoutMs: this.#subscribeTimeoutMs },
     ), () => this.#subscriptionRegistry.has(key)).then((outcome) => {
       if ('stale' in outcome) throw outcome.stale;
+      // A denial ends the subscription through the path every update takes.
       this.#client.applyResourceUpdate(resourceType, resourceId, outcome.value);
       if (attempt.settled) return;
       settle();
-      attempt.resolve(isResourceDenied(outcome.value) ? null : outcome.value);
+      if (isResourceDenied(outcome.value)) attempt.reject(deniedError(outcome.value.deniedNodes));
+      else attempt.resolve(outcome.value);
     }).catch((error: unknown) => {
       if (attempt.settled) return;
       // A disconnect ends the wait for its answer; the reconnect sends it again.
@@ -1581,13 +1600,25 @@ export class ClientResources {
       + `and no longer updates: ${reason}`);
   }
 
-  /** The query's node is not this person's to read: it holds nothing, and asks again when the
-   *  tree says it may. Holding a denied query has the tab hold the tree. */
-  #deny(entry: QueryEntry, deniedNodes: string[], notify = true): void {
+  /**
+   * End a query its person cannot read: it leaves the live queries, holds nothing, and keeps the
+   * Error as its handles' `error`. One whose `ready` has not settled rejects it. One already ready
+   * hands back its listeners, to be told once every list in the step has moved, and keeps none.
+   * Nothing asks again: the page subscribes again once its person can read the node. Its callers
+   * never pass an entry mid-read.
+   */
+  #endQuery(entry: QueryEntry, error: Error): Array<() => void> {
+    this.#queryEntries.delete(entry.queryHash);
+    entry.joining = undefined;
     entry.moment = undefined;
-    entry.deniedNodes = deniedNodes;
-    this.#setResult(entry, new Set(), notify);
-    this.#openTree();
+    entry.error = error;
+    this.#setResult(entry, new Set(), false);
+    const listeners = [...entry.listeners];
+    entry.listeners.clear();
+    if (entry.ready.settled) return listeners;
+    entry.ready.settled = true;
+    entry.ready.reject(error);
+    return [];
   }
 
   /**
@@ -1598,7 +1629,7 @@ export class ClientResources {
     const held = this.#held.get(resourceId);
     if (held && held.meta.validFrom >= snapshot.meta.validFrom) return;
     this.#held.set(resourceId, snapshot);
-    this.#applyAccess(typeName, resourceId, []);
+    this.#applyReadable(typeName, resourceId);
     this.#engine.notifyFanout(typeName, resourceId, snapshot as unknown as EngineSnapshot);
     // The durable Message supersedes any progress streamed for it.
     this.#streamingMessages.delete(resourceId);
@@ -1652,8 +1683,7 @@ export class ClientResources {
   _heldForTest(resourceId: string): Snapshot | undefined { return this.#held.get(resourceId); }
 
   /**
-   * Hold the tree's query, as a page's factory does at its start and a denied query does when it
-   * first needs the tree, and answer its `ready`. `undefined` for a Client built with no ontology
+   * Hold the tree's query, as a page's factory does at its start, and answer its `ready`. `undefined` for a Client built with no ontology
    * version, which opens no query and reads the tree through `orgTree.getState()`. The handle is
    * this Client's own and is kept for its life, so the tree stays held while lists come and go.
    */
@@ -1722,8 +1752,8 @@ export class ClientResources {
   #planJoin(step: Step, entry: QueryEntry): void {
     const joining = entry.joining!;
     entry.joining = undefined;
-    step.joined.add(entry);
     if ('deniedNodes' in joining) { step.denials.set(entry, joining.deniedNodes); return; }
+    step.joined.add(entry);
     for (const [resourceId, snapshot] of joining.snapshots) {
       const held = step.latest.get(resourceId);
       if (held && held.meta.validFrom >= snapshot.meta.validFrom) continue;
@@ -1786,20 +1816,17 @@ export class ClientResources {
     for (const [typeName, resourceId, snapshot] of step.snapshots) this.#hold(typeName, resourceId, snapshot);
     for (const [entry, { moment, ids }] of step.results) {
       if (!current(entry)) continue;
-      if (step.joined.has(entry)) entry.deniedNodes = [];
       entry.moment = moment;
       this.#setResult(entry, ids, false);
       changed.add(entry);
     }
+    const ended: Array<() => void> = [];
     for (const [entry, deniedNodes] of step.denials) {
       if (!current(entry)) continue;
-      this.#deny(entry, deniedNodes, false);
-      changed.add(entry);
+      ended.push(...this.#endQuery(entry, deniedError(deniedNodes)));
     }
-    for (const entry of changed) {
-      for (const cb of entry.listeners) {
-        try { cb(); } catch { /* a listener throw must not break the push channel */ }
-      }
+    for (const cb of [...[...changed].flatMap((entry) => [...entry.listeners]), ...ended]) {
+      try { cb(); } catch { /* a listener throw must not break the push channel */ }
     }
     // Through the Client's own path for a resource update, the one every update takes.
     for (const resources of step.resources) {
@@ -1820,9 +1847,9 @@ export class ClientResources {
       entry.ready.settled = true;
       entry.ready.resolve();
     }
-    // The tree's patch and the lists' patches were applied above as one step, so what was denied
-    // is asked again on the tree as the step leaves it.
-    for (const entry of changed) if (entry.query.typeName === ORG_NODE_TYPE) { this.#askAgain(); break; }
+    // The tree's patch and the lists' patches were applied above as one step, so a list the tree
+    // now shuts its person out of is ended on the tree as the step leaves it.
+    for (const entry of changed) if (entry.query.typeName === ORG_NODE_TYPE) { this.#endQueriesTheTreeShutsOut(); break; }
   }
 
   /** Run `work` after a random wait up to {@link SHARED_CAUSE_SPREAD_MS}, holding every message
@@ -1875,7 +1902,7 @@ export class ClientResources {
           let requests: CatchUpRequest[] = [];
           await this.#step(() => {
             asked = [...run.entries].filter((entry) =>
-              this.#queryEntries.get(entry.queryHash) === entry && !entry.read && !entry.joining && entry.deniedNodes.length === 0 && entry.moment !== undefined);
+              this.#queryEntries.get(entry.queryHash) === entry && !entry.read && !entry.joining && entry.moment !== undefined);
             requests = asked.map((entry) => ({ query: entry.query, moment: entry.moment }));
           });
           if (this.#catchUpRun !== run) return;
@@ -1915,14 +1942,14 @@ export class ClientResources {
 
   /**
    * One catch-up page in `step`, as {@link #planMessage} plans a message, answering the entries
-   * it settled otherwise than by a patch: denied, refused, or sent to read again. An entry denied,
+   * it settled otherwise than by a patch: denied, refused, or sent to read again. An entry ended,
    * reading or waiting to join since the request is left as it is.
    */
   async #planCatchUp(step: Step, page: CatchUpPage, asked: QueryEntry[]): Promise<Set<QueryEntry>> {
     const settled = new Set<QueryEntry>();
     for (const entry of asked) {
       const answer = page.queries[entry.queryHash];
-      if (!answer || entry.read || entry.joining || entry.deniedNodes.length > 0) continue;
+      if (!answer || entry.read || entry.joining || this.#queryEntries.get(entry.queryHash) !== entry) continue;
       if ('deniedNodes' in answer) { step.denials.set(entry, answer.deniedNodes); settled.add(entry); continue; }
       if ('readWhole' in answer) { step.readAgain.add(entry); settled.add(entry); continue; }
       if ('refused' in answer) {
@@ -2173,17 +2200,13 @@ export class ClientResources {
   /**
    * Receive a resource update from the host — the answer to a subscribe, or a later broadcast.
    *
-   * Three jobs:
-   *   1. Record what this subscriber may read: a snapshot means readable (`deniedNodes: []`), a
-   *      {@link ResourceDenied} names the node it cannot read the resource under. The store entry
-   *      takes it through the adapter's `applyDenied` — on a loss the entry drops its `value` and
-   *      `meta` — and each handle's `onChange` fires when it changes after the first answer.
-   *   2. Write a snapshot to the store via the engine's `notifyFanout`, which implements the
-   *      hold-pending-fanouts contract — a push that lands while the resource has pending
-   *      optimistic state is held (not clobbering the user's in-progress edit) until the next
-   *      submit's conflict resolution.
-   *   3. Settle the originating `subscribe(rt, rid)` Promise if one is pending (first-call-wins):
-   *      the snapshot, or `null` for a denied subscriber.
+   * A {@link ResourceDenied} ends the subscription with a `PermissionDeniedError` naming the node:
+   * the store entry holds it in place of its value, and a live handle holds it as `error`. A
+   * snapshot clears the entry's `error` and is written to the store via the engine's
+   * `notifyFanout`, which implements the hold-pending-fanouts contract — a push that lands while
+   * the resource has pending optimistic state is held (not clobbering the user's in-progress edit)
+   * until the next submit's conflict resolution. The subscribe that asked settles from its own
+   * answer.
    *
    * An Error is a refused subscribe — a missing resource or a wrong type; it rejects the pending
    * Promise and writes nothing. Soft-deleted resources arrive as a real Snapshot with
@@ -2200,12 +2223,12 @@ export class ClientResources {
       return;
     }
     if (isResourceDenied(result)) {
-      this.#applyAccess(resourceType, resourceId, result.deniedNodes);
+      this.#endResource(resourceType, resourceId, deniedError(result.deniedNodes));
       return;
     }
     // Write-through via the engine (hold-pending-fanouts). `null` (never-created) writes nothing.
     if (result === null) return;
-    this.#applyAccess(resourceType, resourceId, []);
+    this.#applyReadable(resourceType, resourceId);
     this.#engine.notifyFanout(resourceType, resourceId, result as unknown as EngineSnapshot);
     // The durable Message supersedes any ephemeral progress stream for the same id.
     this.#streamingMessages.delete(resourceId);
@@ -2229,45 +2252,53 @@ export class ClientResources {
     queueMicrotask(() => { void this.#drain(); });
   }
 
-  /**
-   * Record `(rt, rid)`'s read access from one update: mirror it into the store entry, update the
-   * handles' `deniedNodes`, and fire their `onChange` when it changed after the first answer. A
-   * push for a key no handle holds (a raw test initiator's) still reaches the store.
-   */
-  #applyAccess(resourceType: string, resourceId: string, deniedNodes: string[]): void {
-    this.#storeAdapter.applyDenied(resourceType, resourceId, deniedNodes);
+  /** A snapshot of `(rt, rid)` reached this tab: the store entry's `error` clears, and a live
+   *  subscription has had its first readable answer. A push for a key no handle holds (a raw test
+   *  initiator's) still reaches the store. */
+  #applyReadable(resourceType: string, resourceId: string): void {
+    this.#storeAdapter.applyError(resourceType, resourceId, undefined);
     const access = this.#resourceAccess.get(`${resourceType}:${resourceId}`);
+    if (access) access.answered = true;
+  }
+
+  /**
+   * End `(rt, rid)`'s subscription for a person who cannot read it. The store entry holds the
+   * Error in place of its value, and the Client holds nothing for the key, so a reconnect sends
+   * nothing and a later grant brings nothing back. A subscribe still waiting rejects with the
+   * Error. Handles that had a readable answer hold it as `error`, and their `onChange` fires once.
+   * The host keeps no row for it, so no unsubscribe is sent.
+   */
+  #endResource(resourceType: string, resourceId: string, error: Error): void {
+    const key = `${resourceType}:${resourceId}`;
+    this.#storeAdapter.applyError(resourceType, resourceId, error);
+    const attempt = this.#pendingSubscribes.get(key);
+    if (attempt && !attempt.settled) {
+      attempt.settled = true;
+      this.#pendingSubscribes.delete(key);
+      attempt.reject(error);
+    }
+    this.#subscriptionRegistry.delete(key);
+    this.#subscribeRefcount.delete(key);
+    const access = this.#resourceAccess.get(key);
     if (!access) return;
-    const changed = access.answered && !sameNodes(access.deniedNodes, deniedNodes);
-    access.deniedNodes = deniedNodes;
-    access.answered = true;
-    if (!changed) return;
-    for (const cb of [...access.listeners]) {
+    this.#resourceAccess.delete(key);
+    access.error = error;
+    const listeners = [...access.listeners];
+    access.listeners.clear();
+    if (!access.answered) return;
+    for (const cb of listeners) {
       try { cb(); } catch { /* a listener throw must not break the push channel */ }
     }
   }
 
   /**
-   * Follow the tree for what was denied, so a grant reaches this client at the tree change that
-   * carries it rather than at the next write. It runs at the end of each step that changed the
-   * tree this tab holds, on the tree as that step left it: a tree change is where a grant lands,
-   * and the host tells a tab at once when a grant it read through goes, never when one arrives. A resource subscription whose last update named
-   * `deniedNodes` is sent again, and the host answers it through its ordinary subscribe path. A
-   * denied query subscribes only when the tree this tab holds says its person now reads the
-   * query's node, by the check the host makes, since each subscribe the host takes writes a row.
-   * And a query the tree says its person no longer reads drops its result, which repairs a denial
-   * that failed to arrive. A holder of dominion over the host reads every node, so neither applies.
+   * End each live query the tree this tab holds says its person no longer reads, which repairs a
+   * denial that failed to arrive. It runs at the end of each step that changed the tree, on the
+   * tree as that step left it, and after a reconnect. The host may still hold the row, so each
+   * ended query sends `unsubscribeQuery`. A holder of dominion over the host reads every node.
    */
-  #askAgain(): void {
+  #endQueriesTheTreeShutsOut(): void {
     if (!this.#ontologyVersion) return; // nothing could have subscribed without one
-    for (const [key, access] of this.#resourceAccess) {
-      if (access.deniedNodes.length === 0) continue;
-      const registered = this.#subscriptionRegistry.get(key);
-      if (!registered) continue;
-      this.#subscribeResource(registered.resourceType, registered.resourceId).catch((error: unknown) => {
-        log.warn('a resource subscribe asked again was refused', { key, error });
-      });
-    }
     const claims = this.#client.claims as Readonly<AuthClaims> | null;
     const host = this.#client.activeScope;
     const nodes = this.#treeNodes();
@@ -2275,16 +2306,17 @@ export class ClientResources {
     if (!nodes || !claims?.sub) return;
     if (host !== undefined && host !== '' && hasDominionOver(claims as AuthClaims, host)) return;
     const view = buildOrgTreeView(nodes);
-    for (const entry of this.#queryEntries.values()) {
+    const ended: Array<() => void> = [];
+    for (const entry of [...this.#queryEntries.values()]) {
       // The tree's own query asks no grant, so nothing in the tree denies it.
-      if (entry.read || entry.query.typeName === ORG_NODE_TYPE) continue;
-      const reads = resolvePermission(view, claims.sub, entry.query.nodeId, 'read');
-      if (entry.deniedNodes.length > 0 && reads) {
-        entry.deniedNodes = [];
-        this.#firstRead(entry);
-      } else if (entry.deniedNodes.length === 0 && entry.moment !== undefined && !reads) {
-        this.#deny(entry, [entry.query.nodeId]);
-      }
+      if (entry.read || entry.query.typeName === ORG_NODE_TYPE || entry.moment === undefined) continue;
+      if (resolvePermission(view, claims.sub, entry.query.nodeId, 'read')) continue;
+      ended.push(...this.#endQuery(entry, deniedError([entry.query.nodeId])));
+      this.#hostCall(this.#client.ctn<ResourcesHostNode>().resources.unsubscribeQuery(entry.queryHash),
+        this.#client.ctn<NebulaClient>().logRefusal('unsubscribeQuery'));
+    }
+    for (const cb of ended) {
+      try { cb(); } catch { /* a listener throw must not break the push channel */ }
     }
   }
 

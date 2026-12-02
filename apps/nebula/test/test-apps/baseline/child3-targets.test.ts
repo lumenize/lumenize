@@ -84,7 +84,7 @@ describe('child3 — a turn\'s chunks reach the readers of the `messages` node, 
     using sa = admin.resources.subscribeQuery(query); await sa.ready;
     using sg = granted.resources.subscribeQuery(query); await sg.ready;
     using sd = denied.resources.subscribeQuery(query); await sd.ready;
-    expect(sd.deniedNodes).toEqual([]);
+    expect(sd.error).toBeUndefined();
 
     // The turn's first commit is the post, which would drop a planted row before any chunk is
     // sent. So the turn is held at its first model call, after that commit, and the row is

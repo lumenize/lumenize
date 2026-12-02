@@ -79,7 +79,7 @@ const { snapshots } = await client.resources.query({
 const titles = snapshots.map(({ value }) => value.title);   // by latest write, oldest first
 ```
 
-A query read once takes the same descriptor as a subscription, and is refused for the same reasons, all but one: the cap on how many live queries a type may hold, since a read holds none. It is refused for one more: a person who cannot read the node gets a rejection, `PermissionDeniedError` naming the node, where a subscription holds the denial in `deniedNodes`. Its snapshots do not enter `store.resources`, so nothing in the page updates when one of them changes later.
+A query read once takes the same descriptor as a subscription, and is refused for the same reasons, all but one: the cap on how many live queries a type may hold, since a read holds none. A person who cannot read the node is refused by both, with `PermissionDeniedError` naming the node. Its snapshots do not enter `store.resources`, so nothing in the page updates when one of them changes later.
 
 ## Optimistic concurrency
 

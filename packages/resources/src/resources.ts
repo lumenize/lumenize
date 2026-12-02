@@ -207,8 +207,8 @@ export interface ResourcesRequests {
   query(ontologyVersion: string, query: QueryDescriptor, cursor?: string): QueryPage;
   /**
    * Subscribe to one resource, answered with its snapshot, or the node in `deniedNodes` for a
-   * caller who cannot read it. Throws a stale version's `OntologyStaleError`, and the refusal of a
-   * resource that is absent or of another type.
+   * caller who cannot read it, for whom no subscription is kept. Throws a stale version's
+   * `OntologyStaleError`, and the refusal of a resource that is absent or of another type.
    */
   subscribe(ontologyVersion: string, resourceType: string, resourceId: string): Snapshot | { deniedNodes: string[] };
   unsubscribe(resourceType: string, resourceId: string): void;
@@ -1927,12 +1927,12 @@ export class Resources {
 
   /**
    * Register a resource subscriber and answer what it may see: the current snapshot to a reader,
-   * `{ deniedNodes: [nodeId] }` to one who cannot read it (ADR-008 — told, not refused). A refused
+   * `{ deniedNodes: [nodeId] }` to one who cannot read it, which registers nothing and which their
+   * Client turns into a `PermissionDeniedError` naming the node (ADR-008, ADR-026). A refused
    * subscribe ({@link Subscriptions.subscribeResource} says which refuse) throws, logged as a
    * warning, since the caller's request is what it reports.
    *
-   * **Its guard is authentication plus the read evaluation this answer and every update run.** A
-   * caller who cannot read still gets a row — that is the design, not a missing check.
+   * **Its guard is authentication plus the read evaluation this answer and every update run.**
    */
   doSubscribe(resourceType: string, resourceId: string, clientAddress: string): Snapshot | { deniedNodes: string[] } {
     const outcome = this.#subscriptions.subscribeResource(resourceType, resourceId, clientAddress);
@@ -1944,8 +1944,8 @@ export class Resources {
       });
       throw new InvalidArgumentError(outcome.refused);
     }
-    // Marker: one per registered resource subscribe, stamped with the client — the ask-again
-    // test counts these to show a tree change re-subscribes only what was denied.
+    // Marker: one per resource subscribe this host answers, stamped with the client and whether it
+    // was denied, which tests count to see what a Client sent.
     debug('nebula.Resources.subscribers').debug('subscribe-resource', {
       event: 'subscribe-resource', resourceId, clientAddress, denied: 'deniedNodes' in outcome,
     });
@@ -1961,7 +1961,9 @@ export class Resources {
    * Later pages come through `query`, with each page's cursor.
    *
    * **A subscribe never fails for permissions.** A caller who cannot read the query's node is
-   * answered no results and the node in `deniedNodes`, and no row is written for it. A query is
+   * answered no results and the node in `deniedNodes`, and holds no row: one it held from before
+   * goes, since a reconnect after its admin bit was taken away re-subscribes, and the old row still
+   * carries that bit. A query is
    * refused for what it is: a filter the engine refuses, one no index can look up, a node the tree
    * does not hold, or one more distinct query than its type may have at that node. A refusal throws
    * and registers nothing.
@@ -1977,6 +1979,7 @@ export class Resources {
       // Plain: the Gateway lets no unauthenticated call in, so this is a bug, never a refusal.
       if (!auth?.sub) throw new Error('Authentication required');
       if (!this.#readsQuery(query, auth.sub, hasDominionOverHost(auth.claims as unknown as AuthClaims, this.#hostName()))) {
+        this.removeQuerySubscriber(queryHash, clientAddress);
         return { snapshots: [], deniedNodes: [query.nodeId] };
       }
       const pastCap = this.#pastCap(query, queryHash);
@@ -2319,6 +2322,8 @@ export class Resources {
         const reads = snapshot.meta.typeName === ORG_NODE_TYPE || this.#orgTree.evaluatePermissions(
           [snapshot.meta.nodeId], 'read', row.sub, Boolean(row.dominionOverHostAtSubscribe),
         ).allowed.size > 0;
+        // A subscriber this write shuts out is told the node and loses its row: its subscription ends.
+        if (!reads) this.#subscriptions.removeResource(resourceId, row.clientAddress);
         tabOf(tabs, row.clientAddress).resources[resourceId] = reads
           ? snapshot : { typeName: snapshot.meta.typeName, deniedNodes: [snapshot.meta.nodeId] };
       }

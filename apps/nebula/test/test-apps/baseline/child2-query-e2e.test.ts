@@ -137,21 +137,21 @@ describe('child2 query subscription e2e (Galaxy, public client.resources.subscri
     await admin.orgTree.setPermission(nodeB, payload.sub, 'read');
 
     using atRoot = user.resources.subscribeQuery({ typeName: 'Message', nodeId: ROOT_NODE_ID, filter: { 'value.chat': S } });
-    await atRoot.ready;
-    expect([atRoot.resourceIds, atRoot.deniedNodes]).toEqual([[], [ROOT_NODE_ID]]);
+    expect(await atRoot.ready.then(() => 'resolved', (e: Error & { nodeId?: string }) => [e.name, e.nodeId])).toEqual(['PermissionDeniedError', ROOT_NODE_ID]);
+    expect(atRoot.resourceIds).toEqual([]);
     using sub = user.resources.subscribeQuery({ typeName: 'Message', nodeId: nodeB, filter: { 'value.chat': S } });
     await sub.ready;
     await vi.waitFor(() => expect(sub.resourceIds).toEqual([tB]));
-    expect(sub.deniedNodes).toEqual([]);
+    expect(sub.error).toBeUndefined();
 
-    // Revoke read on nodeB, then write beneath it. The loss shows at that write: the list empties
-    // and names nodeB, and the grant at the sibling nodeA reaches none of it.
+    // Revoke read on nodeB, then write beneath it. The list ends with an Error naming nodeB, and
+    // the grant at the sibling nodeA reaches none of it.
     await admin.orgTree.revokePermission(nodeB, payload.sub);
     const tC = crypto.randomUUID();
     await admin.resources.transaction({
       [tC]: { op: 'create', typeName: 'Message', nodeId: nodeB, value: { chat: S, content: 'c' } },
     });
-    await vi.waitFor(() => expect(sub.deniedNodes).toEqual([nodeB]));
+    await vi.waitFor(() => expect((sub.error as { nodeId?: string } | undefined)?.nodeId).toEqual(nodeB));
     expect(sub.resourceIds).toEqual([]);
 
     admin[Symbol.dispose](); user[Symbol.dispose]();

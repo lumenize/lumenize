@@ -7,7 +7,7 @@
  * under each node. Gerry's client is the one a generated app builds, refreshing on his own cookie.
  *
  *  1. **Gerry's query at his node delivers the open Deal there, and his query at the root or at the
- *     other node is told he cannot read it.** *Reds if the result ignores the filter, since a Deal
+ *     other node rejects, naming the node he cannot read.** *Reds if the result ignores the filter, since a Deal
  *     Sally wrote as `lead` would join it; if the subtree clause goes, since the root's answer would
  *     hold both; or if the check at the node goes, since the root would answer him.*
  *  1b. **A query that names no node, and one naming a node the tree does not hold, are refused by a
@@ -149,19 +149,19 @@ export async function run(stack: DevStack): Promise<void> {
     // ── LIMB 1: the Deals that match under a node, where Gerry reads it ───────────────────────
     const open = gerry.client.resources.subscribeQuery({ typeName: 'Deal', nodeId: acmeTeam, filter: { 'value.stage': 'open' } });
     await open.ready;
-    assert.deepEqual([open.resourceIds, open.deniedNodes], [[acme], []], 'Gerry\'s list at his node must hold its open Deal, and no other');
+    assert.deepEqual([open.resourceIds, open.error], [[acme], undefined], 'Gerry\'s list at his node must hold its open Deal, and no other');
+    /** The name and node a refused list's `ready` rejects with, or 'resolved'. */
+    const refusalOf = (list: { ready: Promise<void> }) => list.ready.then(() => 'resolved', (e: Error & { nodeId?: string }) => [e.name, e.nodeId]);
     const atRoot = gerry.client.resources.subscribeQuery({ typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { 'value.stage': 'open' } });
-    await atRoot.ready;
-    assert.deepEqual([atRoot.resourceIds, atRoot.deniedNodes], [[], [ROOT_NODE_ID]],
-      'a grant at the Acme team reaches nothing above it, so the root answers Gerry no Deal and names itself');
+    assert.deepEqual(await refusalOf(atRoot), ['PermissionDeniedError', ROOT_NODE_ID],
+      'a grant at the Acme team reaches nothing above it, so the root refuses Gerry and names itself');
     const atGlobex = gerry.client.resources.subscribeQuery({ typeName: 'Deal', nodeId: globexTeam, filter: { 'value.stage': 'open' } });
-    await atGlobex.ready;
-    assert.deepEqual([atGlobex.resourceIds, atGlobex.deniedNodes], [[], [globexTeam]], 'the Globex team answers Gerry no Deal and names itself');
+    assert.deepEqual(await refusalOf(atGlobex), ['PermissionDeniedError', globexTeam], 'the Globex team refuses Gerry and names itself');
     // The positive control for the subtree: Sally, who holds dominion, reads both from the root.
     const sallyRoot = await whileInstalling(() => sally!.client.lmz.callAsync('STAR', star,
       sally!.client.ctn<Star>().resources.query(version, { typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { 'value.stage': 'open' } })) as Promise<{ snapshots: Array<{ resourceId: string }> }>);
     assert.deepEqual(sallyRoot.snapshots.map((x) => x.resourceId).sort(), [acme, globex].sort(), 'the root holds both teams\' open Deals for one who reads it');
-    console.error('  ✓ limb 1 — Gerry\'s query at his node delivered "Acme renewal", and the root and the Globex team each named themselves');
+    console.error('  ✓ limb 1 — Gerry\'s query at his node delivered "Acme renewal", and the root and the Globex team each refused him by name');
 
     // ── LIMB 1b: a query that names no node, and a node the tree does not hold ────────────────
     const noNode = await gerry.client.resources.subscribeQuery({ typeName: 'Deal', filter: { 'value.stage': 'open' } } as never)
@@ -174,12 +174,12 @@ export async function run(stack: DevStack): Promise<void> {
     console.error('  ✓ limb 1b — the old shape and an absent node were each refused by name');
 
     // ── LIMB 1c: a grant at the other node, then a new subscribe ──────────────────────────────
-    // The denied handle is let go first, so the query below is a new subscribe, not that handle.
+    // The refused handle holds nothing, so the query below is a new subscribe whatever happens to it.
     atGlobex[Symbol.dispose]();
     await sally.client.orgTree.setPermission(globexTeam, (gerry.client.claims as { sub: string }).sub, 'read');
     const granted = gerry.client.resources.subscribeQuery({ typeName: 'Deal', nodeId: globexTeam, filter: { 'value.stage': 'open' } });
     await granted.ready;
-    assert.deepEqual([granted.resourceIds, granted.deniedNodes], [[globex], []], 'after the grant, the Globex team must answer Gerry its Deal');
+    assert.deepEqual([granted.resourceIds, granted.error], [[globex], undefined], 'after the grant, the Globex team must answer Gerry its Deal');
     console.error('  ✓ limb 1c — after Sally\'s grant, Gerry\'s new subscribe at the Globex team delivered "Globex pilot"');
 
     // ── LIMB 2: a Deal leaving the filter leaves his list ─────────────────────────────────────

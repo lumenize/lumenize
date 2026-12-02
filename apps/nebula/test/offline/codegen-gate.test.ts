@@ -176,7 +176,10 @@ const state = reactive({ saving: false });
 const { saving } = toRefs(state);
 const message = ref('');
 const sub = client.resources.subscribe('Deal', 'd1');
-const denied = sub.deniedNodes.length > 0;
+const deniedAt = ref('');
+sub.snapshot.catch((err) => {
+  if (err.name === 'PermissionDeniedError') deniedAt.value = err.nodeId;
+});
 onBeforeUnmount(() => sub[Symbol.dispose]());
 
 async function save() {
@@ -196,7 +199,7 @@ async function save() {
 </script>
 
 <template>
-  <DealRow v-if="isAdmin && !denied" />
+  <DealRow v-if="isAdmin && !deniedAt" />
   <button @click="save">{{ message }}</button>
 </template>`;
     expect(compileSource('src/App.vue', taught)).toEqual({ ok: true });

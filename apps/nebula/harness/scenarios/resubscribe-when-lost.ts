@@ -23,8 +23,10 @@
  *     its row. Mutation: report `false`.
  *  5. **A second connection under the same name** closes the first with 4409, is told `false`, and
  *     the next push arrives on it. Mutation: report `true` on a supersede.
- *  6. **A member promoted to admin while subscribed** sees a Chat only an admin may read once the
- *     tab's token refreshes, with no reload. Mutation: skip the `scopeAdmin` comparison.
+ *  6. **A member promoted to admin while subscribed** has the subscription made again once the
+ *     tab's token refreshes, under the new verdict, so a revoke of the grant it was first read under
+ *     leaves it reading. Mutation: skip the `scopeAdmin` comparison, and the revoke's next push
+ *     ends the subscription.
  *  7. **Accepting a broader membership in another tab** moves this tab to its new `sub`, and it keeps
  *     receiving updates. Mutation: keep the first name, and the tab loops on 403.
  *  8. **The Profile channel, after a reconnect held 8 s**: a change to the profile while the tab is
@@ -181,21 +183,21 @@ export async function run(stack: DevStack): Promise<void> {
     const tab2 = await ownerTab({ WebSocket: socketFor(log2) });
     await tab2.resources.subscribe('Chat', chatId).snapshot;
 
-    // Limb 6: a plain member, and a Chat on a node no grant reaches, which only dominion reads.
+    // Limb 6: a plain member reading a Chat by a grant at its node, which the owner revokes after
+    // the member is promoted. The host keeps the verdict it subscribed under on the row.
     const browser6 = new Browser();
     const email6 = uniqueTestEmail();
     const member6 = await invitedMember(owner, browser6, galaxy, email6);
     const tab6 = await openTab(browser6, galaxy, member6);
-    const adminsNode = crypto.randomUUID();
-    await owner.client.orgTree.ensureNode(adminsNode, ROOT_NODE_ID, 'admins', 'Admins');
-    const adminChat = crypto.randomUUID();
+    const grantedNode = crypto.randomUUID();
+    await owner.client.orgTree.ensureNode(grantedNode, ROOT_NODE_ID, 'granted', 'Granted');
+    await owner.client.orgTree.setPermission(grantedNode, member6.sub, 'read');
+    const grantedChat = crypto.randomUUID();
     await owner.client.resources.transaction({
-      [adminChat]: { op: 'create', typeName: 'Chat', nodeId: adminsNode, value: { title: 'admins only' } },
+      [grantedChat]: { op: 'create', typeName: 'Chat', nodeId: grantedNode, value: { title: 'read by a grant' } },
     });
-    const sub6 = tab6.resources.subscribe('Chat', adminChat);
-    await until(() => tab6.pushes > 0, 15_000, 'the member\'s subscribe was never answered');
-    const deniedFirst = (tab6.last as { deniedNodes?: string[] } | null)?.deniedNodes !== undefined;
-    void sub6.snapshot.catch(() => { /* a denied first answer may reject it; the push is what counts */ });
+    const sub6 = tab6.resources.subscribe('Chat', grantedChat);
+    await sub6.snapshot;
 
     // Limb 7: a plain member of a tenant Star, on the Star's host, watching their own Profile. The
     // Star has installed no version, so it pushes a tab nothing of its own, and a Profile's push
@@ -445,17 +447,21 @@ export async function run(stack: DevStack): Promise<void> {
           + `the next write ${tab2.pushes > pushesBefore ? 'arrived' : 'never arrived'}`);
     }
 
-    // LIMB 6: the promoted member sees the admins' Chat once its token refreshes.
+    // LIMB 6: the promoted member's subscription is made again once its token refreshes, so a
+    // revoke of the grant it was first read under leaves it reading.
     {
       await waitDue(tab6);
+      const before = tab6.pushes;
       await tab6.lmz.callAsync('GALAXY', galaxy, (tab6.ctn() as any).resources.orgTree.getState());
-      const seen = () => {
-        const last = tab6.last as { value?: { title?: string } } | null;
-        return last?.value?.title === 'admins only';
-      };
-      await until(seen, 15_000, '').catch(() => {});
-      limb('limb 6 — a member promoted while subscribed', deniedFirst && seen(),
-        `first answer ${deniedFirst ? 'denied' : 'NOT denied — the fixture is wrong'}; after the refresh the Chat is ${seen() ? 'visible' : 'still hidden'}`);
+      // The re-subscribe's answer is a resource update, as a push is.
+      const resubscribed = await until(() => tab6.pushes > before, 15_000, '').then(() => true, () => false);
+      await owner.client.orgTree.revokePermission(grantedNode, member6.sub);
+      await owner.client.resources.transaction({ [grantedChat]: { op: 'put', typeName: 'Chat', value: { title: 'after the revoke' } } } as any);
+      const seen = () => (tab6.last as { value?: { title?: string } } | null)?.value?.title === 'after the revoke';
+      await until(() => seen() || sub6.error !== undefined, 15_000, '').catch(() => {});
+      limb('limb 6 — a member promoted while subscribed', resubscribed && seen() && sub6.error === undefined,
+        `the refresh ${resubscribed ? 'made the subscription again' : 'made nothing again'}; after the revoke the Chat ${seen() ? 'still arrived' : 'stopped arriving'}`
+          + (sub6.error ? `, and the subscription ended with ${sub6.error.name}` : ''));
     }
 
     // LIMB 7: the tenant tab moves to its new sub, and keeps receiving updates.

@@ -164,8 +164,7 @@ export class MockClient implements StoreClient {
       let disposed = false;
       return {
         snapshot,
-        // The mock never denies; `nebula-client-denied.test.ts` drives the real client for that.
-        deniedNodes: [],
+        // The mock never ends a subscription; `nebula-client-denied.test.ts` drives the real client for that.
         onChange: (): void => {},
         [Symbol.dispose]: (): void => {
           if (disposed) return;
@@ -178,9 +177,8 @@ export class MockClient implements StoreClient {
 
   /**
    * Test helper: simulate a server-side fanout push (drives hold-pending-fanouts). Unlike the real
-   * client's `handleResourceUpdate`, it records no read access first (`applyDenied`), so an entry it
-   * creates has no `deniedNodes`. A store default added only to make that entry whole serves the
-   * mock, not the product.
+   * client's `handleResourceUpdate`, it clears no `error` first (`applyError`), which an entry the
+   * mock writes never holds.
    */
   simulateFanout(rt: string, rid: string, snapshot: Snapshot): void {
     this.#engine.notifyFanout(rt, rid, snapshot);

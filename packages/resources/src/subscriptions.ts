@@ -178,17 +178,19 @@ export class Subscriptions {
   // ─── resource ──────────────────────────────────────────────────────
 
   /**
-   * Subscribe a client to a Resource, and say what it may see. Every permission outcome
-   * registers the row; nothing else does.
+   * Subscribe a client to a Resource, and say what it may see. Only a reader gets a row.
    *
    * In order: the resource must exist (a subscribe before its create is refused); then the caller's
    * read permission decides; then the type the caller named must match. A reader gets the current
-   * snapshot. A caller who cannot read gets `{ deniedNodes: [nodeId] }` and a row, so the next
-   * update tells it again — and if it named the wrong type, it is refused with a message naming
-   * only the type it asked for, since the resource's real type is not its to read. These refusals
-   * come back as `{ refused }` rather than a throw: a client asking for a row a wipe or a delete
-   * removed is the caller's to hear about, not an error in this node. An unauthenticated caller is
-   * refused with a throw. A refusal writes no row.
+   * snapshot. A caller who cannot read gets `{ deniedNodes: [nodeId] }` and holds no row, since its
+   * Client ends the subscription there. A row it held from before goes too: a reconnect after its
+   * admin bit was taken away re-subscribes, and the old row still carries that bit.
+   *
+   * A caller who named the wrong type is refused with a message naming only the type it asked for,
+   * since the resource's real type is not its to read. These refusals come back as `{ refused }`
+   * rather than a throw: a client asking for a row a wipe or a delete removed is the caller's to
+   * hear about, not an error in this node. An unauthenticated caller is refused with a throw. A
+   * refusal writes no row.
    */
   subscribeResource(
     resourceType: string,
@@ -203,7 +205,7 @@ export class Subscriptions {
       if (this.#snapshots.currentTypeName(resourceId) !== resourceType) {
         return { refused: `Resource '${resourceId}' is not a '${resourceType}'` };
       }
-      this.#insertResource(resourceId, clientAddress);
+      this.removeResource(resourceId, clientAddress);
       return { deniedNodes: [e.nodeId] };
     }
     if (snapshot === null) {

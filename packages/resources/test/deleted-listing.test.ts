@@ -111,8 +111,8 @@ describe('a snapshots read lists what is deleted', { timeout: 120000 }, () => {
     const invites = deletedAt(ROOT_NODE_ID, '_InviteStatus');
     expect(await deniedAt(stranger.resources.querySnapshots(invites))).toEqual(['PermissionDeniedError', ROOT_NODE_ID]);
     using list = stranger.resources.subscribeSnapshots(invites);
-    await list.ready;
-    expect([list.resourceIds, list.deniedNodes]).toEqual([[], [ROOT_NODE_ID]]);
+    expect(await deniedAt(list.ready)).toEqual(['PermissionDeniedError', ROOT_NODE_ID]);
+    expect([list.resourceIds, list.error?.name]).toEqual([[], 'PermissionDeniedError']);
     for (const c of [admin, member, stranger]) c[Symbol.dispose]();
   });
 
@@ -185,7 +185,9 @@ describe('a snapshots read lists what is deleted', { timeout: 120000 }, () => {
     const seen = member.pushes.length;
     await admin.orgTree.revokePermission(team, member.claims.sub);
     expect(await listingEntry(member, seen, deletedAt(team))).toEqual({ deniedNodes: [team] });
-    await vi.waitFor(() => expect(listing.deniedNodes).toEqual([team]));
+    // The listing ends, naming the node.
+    await vi.waitFor(() => expect([listing.error?.name, (listing.error as { nodeId?: string } | undefined)?.nodeId])
+      .toEqual(['PermissionDeniedError', team]));
 
     const after = member.pushes.length;
     await remove(admin, await deal(admin, team, 'After the revoke'));
@@ -210,7 +212,7 @@ describe('a snapshots read lists what is deleted', { timeout: 120000 }, () => {
     // A member with no grant holds the listing: the tree's deleted nodes are read as the tree is.
     using listing = member.resources.subscribeSnapshots(nodes);
     await listing.ready;
-    expect([listing.resourceIds, listing.deniedNodes]).toEqual([[], []]);
+    expect([listing.resourceIds, listing.error]).toEqual([[], undefined]);
 
     await admin.orgTree.deleteNode(back);
     await vi.waitFor(() => expect(listing.resourceIds).toEqual([back]));
