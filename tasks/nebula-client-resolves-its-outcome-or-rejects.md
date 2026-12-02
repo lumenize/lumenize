@@ -719,6 +719,29 @@ In `client-outcome`, each reds only the new limb: the first connect's catch only
 
 **Suites:** `npm run type-check` clean; `packages/mesh` 85 files, 1144 passed and 4 skipped, once the login helper threw `LoginRequiredError`; `packages/resources` 17 files, 375 passed; `apps/nebula` 144 files passed and 1 skipped, 1477 passed and 2 skipped, six more than after D30, the queue's new tests; chromium 9 files passed and 1 skipped, 23 passed; the example checker 193 of 193; `/live` `client-outcome` 14 of 14 locally.
 
+**Local sweep:** `drive.ts all` at `9970c8f`, 83 of 83 in 47.2 min, with no flake. `deploy-cuts-a-turn` and `redeploy-strands-no-client` are parked locally, since each redeploys the test Worker.
+
+**Pre-deploy read:** a Client whose host was deleted now refuses each later call at once. Each deployed-only deletion catches `HostDeletedError` and disposes its driver, making no later call on it. They are `drive.ts`'s account sweep through `superuser-accounts.ts`, `shared-app.ts`'s cleanup, `deleted-on-cloudflare.ts` and `scope-teardown.ts`. A harness `session` driver ends where it did, once a reconnect forces a refresh its missing cookie fails; it now stops, where it sat `'disconnected'`.
+
+**Deploy:** `deploy-test.sh` at `9970c8f` deployed `test-nebula` and then exited 1, as at Phase 7. Its one self-check read `{"match":false,"dirty":true}` while the new version rolled out, so the chain stopped before any scenario ran. Polled by hand, `/_version` then matched 15 times in a row. `dirty` is the same untracked and other-session files, with these notes; the bundle carries none of them.
+
+**Deployed pass:** it began at 2026-12-02T16:02:28Z, against `test-nebula` at `9970c8f`, and the 19 scenarios this task wrote or edited ran until each had passed.
+
+- **First run, two at a time: 17 of 19.** `node-invite-roundtrip`'s Client never connected. The app's certificate sat in `pending_validation` until 16:52:26, and the socket failed twice. The reconnect that forced a refresh got a 401, since a harness `session` driver holds no refresh cookie, and the Client stopped. Before D32 it sat `'disconnected'` and failed the same wait. `resubscribe-when-lost` failed limbs 2 and 4. Limb 2 is the miss in Workers Logs that Phase 7's pass recorded. Limb 4's row was never reaped, most likely because the gap's push landed after the 8 s hold.
+- **Second run, those two, one at a time: 2 of 2 in 22.5 min.**
+
+**Flakes:** `node-invite-roundtrip` and `resubscribe-when-lost` (limbs 2 and 4) each failed and then passed with nothing changed.
+
+**A pack the second run called left behind was not leaked.** That run exited 1 on `app.test-1202-resubtjznpe.lumenize-test.dev`. In Workers Logs the Galaxy's teardown logged `pack deleted` for it at 17:18:16, and the zone no longer lists it under any status. The harness's last listing read the pack before Cloudflare marked it `pending_deletion`, or before the teardown reached it.
+
+**The redeploy pair:** `deploy-cuts-a-turn` passed in 229 s and `redeploy-strands-no-client` in 242 s, each with `HARNESS_REDEPLOY=1`, one after the other. Each redeployed at `2e4c8a8`, Larry's prose commit on `9970c8f`, which changes nothing the bundle carries. The deploy each makes ended `Test worker live and matches HEAD` on its first self-check.
+
+**Workers Issues from the pass's start to the redeploy pair's end:** nothing new.
+
+- `scope-deleted` is standing.
+- `tree setup failed`, `the root could not be written` and both `no such column: typeName` issues are standing too. The latest of each came from a scanner probing an October or November host (`www.first.test-1004-…`, `a.app.test-1120-…`).
+- `teardown failed`, with *Durable Object reset because its code was updated*, recurred at 16:42:05 on `star-serves-current-ontology`'s Galaxy. That was 41 minutes after the deploy, with no deploy between. It recurred again at 17:25:46 on `deploy-cuts-a-turn`'s Galaxy, deleted while `redeploy-strands-no-client` redeployed the Worker. `tasks/backlog.md` has held it since 2026-10-15.
+
 **For Larry:**
 
 - **`onStopped(error)` is a new name on `MeshClient`, a published MIT surface.** It is an overridable method with no config callback, since only a subclass holds what a later connection would need. The name says when it runs; `onLoginRequired` and `onHostDeleted` still say why.
@@ -731,6 +754,8 @@ In `client-outcome`, each reds only the new limb: the first connect's catch only
 - **The old test `calls onLoginRequired when refresh fails` encoded a plain Error as the end of a session** (`calibration.md` §3(b)). It now asserts the reconnect.
 - **A plain `lmz.call` queued before the stop was dropped by `#stop` without its handler hearing**, while one made after the stop heard the refusal. Reading `#stop` for these notes found it; `disconnect()` still drops them, since there the page chose to stop.
 - **The first connect's catch called itself "the first-connect failure", but it runs at every socket open**, a reconnect that refreshed included, which is the path the `/live` limb takes. The comment now says so.
+- **`deploy-test.sh`'s one self-check missed a rollout still under way a second time.** Phase 7's note asks for a few retries two seconds apart; this pass paid the same check by hand.
+- **`drive.ts`'s leak check can fire on a pack a teardown deleted seconds before.** It lists the zone's packs once, at the end of the run, and keeps any not marked `pending_deletion`. A second listing a few seconds later, before calling a pack left behind, would have told this one apart from a leak. Older than this task.
 
 **Close-out notes:**
 
