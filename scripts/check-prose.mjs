@@ -66,6 +66,12 @@ const GATES = {
   // Both conditions must hold: enough of them to be a habit, dense enough to bite.
   abstractPerKb: 0.30,   // target 0.15 — ADR-015 sits at 0.09, ADR-019 at 0.87
   abstractMinCount: 4,
+  // The share of sentences carrying four or more commas. One number serves every genre:
+  // auth.md 2.9%, ADR-015 3.3%, invite pass-1 4.1%, measured 2026-12-02 with sentenceTexts.
+  chainedMax: 0.05,
+  // The same guard as abstractMinCount: on a short file, a few fair lists of five read as
+  // a rate over budget.
+  chainedMinCount: 4,
 }
 
 function stripCode(t) {
@@ -107,6 +113,97 @@ function sentences(t) {
     .split(/(?<=[.!?])\s+/)
     .map((s) => s.trim().split(/\s+/).length)
     .filter((n) => n > 3)
+}
+
+// Sentences with their line numbers, for the checks that name a sentence rather than
+// average over a file. A block ends at a blank line, a list marker, a heading, a table or a
+// fence, so a list item with no full stop does not run into the next one. Inline code
+// becomes one word, since a comma inside `{uri, effect}` joins no clauses.
+function sentenceTexts(raw) {
+  const lines = raw.split('\n')
+  const out = []
+  let i = 0
+  if (lines[0] === '---') { i = 1; while (i < lines.length && lines[i] !== '---') i++; i++ }
+  let inFence = false
+  let inHeader = false
+  let block = null
+  const flush = () => {
+    if (!block) return
+    const text = block.lines.join('\n')
+    let offset = 0
+    // A sentence can end inside bold or a quote: `first.** The` and `it." Then` both split.
+    for (const s of text.split(/(?<=[.!?][*_)"'”’]*)\s+/)) {
+      const at = text.indexOf(s, offset)
+      offset = at + s.length
+      const clean = s
+        .replace(/`[^`\n]*`/g, 'CODE')
+        .replace(/\]\([^)]*\)/g, ']')
+        .replace(/[*>#[\]]/g, '')
+        .replace(/\s+/g, ' ')
+        .trim()
+      if (clean.split(' ').length > 3) {
+        out.push({ line: block.start + 1 + (text.slice(0, at).match(/\n/g) || []).length, text: clean })
+      }
+    }
+    block = null
+  }
+  for (; i < lines.length; i++) {
+    const l = lines[i]
+    const tr = l.trim()
+    if (/^```/.test(tr)) { flush(); inFence = !inFence; continue }
+    if (inFence) continue
+    if (HEADER_FIELD.test(l)) { flush(); inHeader = true; continue }
+    if (inHeader && tr && !/^#/.test(tr)) continue
+    inHeader = false
+    if (!tr || tr.startsWith('|') || /^#/.test(tr)) { flush(); continue }
+    if (/^\s*(?:[-*]\s|\d+\.\s)/.test(l)) flush()
+    if (!block) block = { start: i, lines: [] }
+    block.lines.push(l.replace(/^\s*(?:[-*]\s|\d+\.\s)/, ''))
+  }
+  flush()
+  return out
+}
+
+// A sentence carrying four or more commas joins five or more facts or clauses, and leaves
+// the reader to work out what each "which" or "it" belongs to. ASD-STE100 writes one
+// instruction per sentence for the same reason. prose-voice.md § *Sentences* has the rule.
+// Text inside double quotes is a mention, as for the vocabulary check below: a writer who
+// quotes a source cannot split the source's sentence.
+const unquoted = (t) => t.replace(/"[^"]*"|“[^”]*”/g, ' ')
+const commaCount = (s) => (unquoted(s.text).match(/,/g) || []).length
+const isChained = (s) => commaCount(s) >= 4
+const clip = (s) => (s.length > 90 ? s.slice(0, 87) + '…' : s)
+
+// A file may declare the one name it uses for a thing, and the names it rejects for it:
+//   vocabulary:
+//     client: [watcher, receiver, subscriber]
+// A rejected name in prose is a use the file itself ruled out. Code, and text inside
+// double quotes, are mentions, not uses, so they are skipped.
+function declaredVocabulary(raw) {
+  const fm = raw.match(/^---\n([\s\S]*?)\n---\n/)
+  if (!fm) return []
+  const block = fm[1].match(/^vocabulary:\s*\n((?:[ \t]+.*\n?)*)/m)
+  if (!block) return []
+  const out = []
+  for (const l of block[1].split('\n')) {
+    const m = l.match(/^\s+([^:#]+?):\s*\[([^\]]*)\]/)
+    if (m) for (const r of m[2].split(',').map((x) => x.trim()).filter(Boolean)) out.push({ keep: m[1].trim(), reject: r })
+  }
+  return out
+}
+
+function rejectedUses(raw, sents) {
+  const vocab = declaredVocabulary(raw)
+  if (!vocab.length) return []
+  const hits = []
+  for (const s of sents) {
+    const prose = unquoted(s.text)
+    for (const v of vocab) {
+      const re = new RegExp(`\\b${v.reject.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:s|es)?\\b`, 'i')
+      if (re.test(prose)) hits.push({ line: s.line, keep: v.keep, reject: v.reject, text: s.text })
+    }
+  }
+  return hits
 }
 
 function bullets(t) {
@@ -216,6 +313,10 @@ function analyze(path, kind, maxBytes) {
   const par = paragraphs(t).sort((a, b) => a - b)
   const warnTotal = countWarn(t)
   const abstract = (t.match(ABSTRACT_SUBJECTS) || []).length
+  const sents = sentenceTexts(raw)
+  const chained = sents.filter(isChained)
+  const chainedRate = sents.length ? chained.length / sents.length : 0
+  const rejected = rejectedUses(raw, sents)
 
   const failures = []
   const push = (cond, msg) => cond && failures.push(msg)
@@ -232,6 +333,14 @@ function analyze(path, kind, maxBytes) {
   push(
     abstract >= GATES.abstractMinCount && abstractRate > GATES.abstractPerKb,
     `${abstract} bare-abstract-noun subjects, ${abstractRate.toFixed(2)}/KB (budget ${GATES.abstractPerKb}/KB, target 0.15)`,
+  )
+  push(
+    chained.length >= GATES.chainedMinCount && chainedRate > GATES.chainedMax,
+    `${(100 * chainedRate).toFixed(1)}% of sentences carry 4+ commas, ${chained.length} of ${sents.length} (budget ${100 * GATES.chainedMax}%)`,
+  )
+  push(
+    rejected.length > 0,
+    `${rejected.length} use(s) of a name this file's vocabulary rejects (${[...new Set(rejected.map((h) => `"${h.reject}" for "${h.keep}"`))].join(', ')})`,
   )
   // The size gate measures the BODY, like every other metric here: header fields are reported
   // separately (prose-voice.md § The budgets). It once gated on the whole file while printing the
@@ -256,6 +365,10 @@ function analyze(path, kind, maxBytes) {
     abstractRate,
     restated: backwardRestatements(t),
     counted: countedLists(t),
+    sentences: sents.length,
+    chained,
+    chainedRate,
+    rejected,
     headerWords: header.trim() ? header.trim().split(/\s+/).length : 0,
     softBullets: bul.filter((n) => n > 100).length,
     failures: isRegister ? [] : failures,
@@ -300,7 +413,16 @@ if (argv[0] === '--regression') {
 
   const after = analyze(file, g.kind, g.maxBytes)
   const addedCounts = after.counted.filter((c) => !(before?.counted ?? []).includes(c))
-  if (!after.failures.length && !addedCounts.length) process.exit(0)
+  // Each sentence this edit wrote that breaks a sentence rule is named with its fix, as a
+  // linter hands a model its repair list. A sentence already in HEAD is not reported.
+  const beforeTexts = new Set([...(before?.chained ?? []), ...(before?.rejected ?? [])].map((s) => s.text))
+  const addedChained = after.chained.filter((s) => !beforeTexts.has(s.text))
+  const addedRejected = after.rejected.filter((s) => !beforeTexts.has(s.text))
+  const repairs = [
+    ...addedChained.map((s) => `  · line ${s.line}: "${clip(s.text)}" has ${commaCount(s)} commas. Write one fact per sentence: split it, or make it a list.`),
+    ...addedRejected.map((s) => `  · line ${s.line}: "${s.reject}", which this file's vocabulary rejects. Write "${s.keep}".`),
+  ]
+  if (!after.failures.length && !addedCounts.length && !repairs.length) process.exit(0)
 
   const num = (msg) => { const m = msg.match(/[\d.]+/); return m ? parseFloat(m[0]) : Infinity }
   const worse = after.failures.filter((f) => {
@@ -309,12 +431,13 @@ if (argv[0] === '--regression') {
     if (!prior) return true          // this gate was passing before your edit
     return num(f) > num(prior)       // it was failing, and you made it worse
   })
-  if (!worse.length && !addedCounts.length) process.exit(0)
+  if (!worse.length && !addedCounts.length && !repairs.length) process.exit(0)
 
   console.error(`\nProse voice — ${rel} (see .claude/rules/prose-voice.md)\n`)
   for (const c of addedCounts) {
     console.error(`  · counts what it lists: "${c}". Write "a few", or name them with no count: the list will grow and the number will not.`)
   }
+  for (const r of repairs) console.error(r)
   if (!worse.length) process.exit(2)
   for (const w of worse) console.error(`  · ${w}`)
   console.error(
@@ -342,11 +465,12 @@ if (argv.length) {
 const results = targets.map((t) => analyze(t.path, t.kind, t.maxBytes))
 const failing = results.filter((r) => r.failures.length)
 
-const head = ['file', 'KB', '⚠️', 'avgSent', 'medPara', 'maxBul', 'abs/KB']
+const head = ['file', 'KB', '⚠️', 'avgSent', 'medPara', 'maxBul', 'abs/KB', '4+commas']
 const rows = results.map((r) => [
   r.isRegister ? `${r.path}  [register]` : r.path,
   r.kb.toFixed(1), String(r.warnTotal), r.avg.toFixed(1),
   String(r.medianPara), String(r.maxBullet), r.abstractRate.toFixed(2),
+  `${(100 * r.chainedRate).toFixed(1)}%`,
 ])
 const w = head.map((h, i) => Math.max(h.length, ...rows.map((x) => x[i].length)))
 const line = (c) => c.map((x, i) => (i ? x.padStart(w[i]) : x.padEnd(w[i]))).join('  ')
@@ -390,6 +514,19 @@ const counting = results.filter((r) => r.counted.length && !r.isRegister)
 if (counting.length && argv.length) {
   console.log('\nCounts of what a document lists (report only; write "a few", or drop the count):\n')
   for (const r of counting) console.log(`  ${r.path}\n    · ${r.counted.slice(0, 8).join(' · ')}`)
+}
+
+// Named files get their repair list: each sentence over the comma line, and each use of a
+// rejected name. A whole-tree run would print thousands, so it prints only the table.
+const repairing = results.filter((r) => (r.chained.length || r.rejected.length) && !r.isRegister)
+if (repairing.length && argv.length) {
+  console.log('\nSentences to repair (one fact per sentence; one name for one thing):\n')
+  for (const r of repairing) {
+    console.log(`  ${r.path}`)
+    for (const s of r.rejected) console.log(`    · line ${s.line}: "${s.reject}" — this file's vocabulary says "${s.keep}"`)
+    for (const s of r.chained.slice(0, 15)) console.log(`    · line ${s.line}, ${commaCount(s)} commas: "${clip(s.text)}"`)
+    if (r.chained.length > 15) console.log(`    · …and ${r.chained.length - 15} more`)
+  }
 }
 
 console.log(
