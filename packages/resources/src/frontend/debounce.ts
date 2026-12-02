@@ -37,7 +37,9 @@
  *   on waiting for its answer, or is sent again by `resendInFlight` when the host
  *   reports that answers may be lost. A write therefore stays pending while the
  *   Client is offline, sent or not, with no timeout running (ADR-026 § *A write
- *   waits while the Client is offline*);
+ *   waits while the Client is offline*). A Client that stopped for good, its
+ *   session ended, opens the gate instead (`clientStopped`): each held write is
+ *   sent at once and fails as the Client refuses it, until it connects again;
  * - multi-resource explicit batches (m9) occupy all their keys, fold pending
  *   debounced writes for those keys in, and park until every key is free.
  */
@@ -206,7 +208,14 @@ export function createDebounceQueue(config: DebounceQueueConfig) {
   const parked: Array<{ keyStates: KeyState[]; context?: unknown }> = [];
   const openBatches = new Set<Batch>();
   let connected = true;
+  /** The Client stopped for good and will not reconnect by itself, so nothing is held for it. */
+  let clientHasStopped = false;
   let disposed = false;
+
+  /** A write leaves now on a connection, and on a stopped Client, which refuses it at once. */
+  function canSend(): boolean {
+    return connected || clientHasStopped;
+  }
 
   function keyOf(rt: string, rid: string): string {
     return `${rt}:${rid}`;
@@ -270,24 +279,24 @@ export function createDebounceQueue(config: DebounceQueueConfig) {
       if (effQuiet === 0) ks.flushOnRelease = true;
       return;
     }
-    if (!connected) return; // held — timers stay suspended; reconnect flushes
+    if (!canSend()) return; // held — timers stay suspended; reconnect flushes
 
     if (effQuiet === 0) {
       clearTimers(ks);
       queueMicrotask(() => {
-        if (ks.dirty && isFree(ks) && connected && !disposed) submitKeys([ks]);
+        if (ks.dirty && isFree(ks) && canSend() && !disposed) submitKeys([ks]);
       });
       return;
     }
     if (ks.quietTimer) clearTimeout(ks.quietTimer);
     ks.quietTimer = setTimeout(() => {
       ks.quietTimer = undefined;
-      if (ks.dirty && isFree(ks) && connected) submitKeys([ks]);
+      if (ks.dirty && isFree(ks) && canSend()) submitKeys([ks]);
     }, effQuiet);
     if (!ks.maxWaitTimer) {
       ks.maxWaitTimer = setTimeout(() => {
         ks.maxWaitTimer = undefined;
-        if (ks.dirty && isFree(ks) && connected) submitKeys([ks]);
+        if (ks.dirty && isFree(ks) && canSend()) submitKeys([ks]);
       }, perType.get(rt)?.maxWaitMs ?? maxWaitDefault);
     }
   }
@@ -304,7 +313,7 @@ export function createDebounceQueue(config: DebounceQueueConfig) {
         ks.flushOnRelease = true;
         continue;
       }
-      if (!connected) continue; // held until reconnect
+      if (!canSend()) continue; // held until reconnect
       submitKeys([ks]);
     }
   }
@@ -352,7 +361,7 @@ export function createDebounceQueue(config: DebounceQueueConfig) {
       return ks;
     });
     if (keyStates.some((ks) => ks.baselineValidFrom === undefined)) return; // never-subscribed member
-    if (connected && keyStates.every(isFree)) {
+    if (canSend() && keyStates.every(isFree)) {
       submitKeys(keyStates, context);
     } else {
       parked.push({ keyStates, context });
@@ -360,7 +369,7 @@ export function createDebounceQueue(config: DebounceQueueConfig) {
   }
 
   function wakeParked(): void {
-    if (!connected || disposed) return;
+    if (!canSend() || disposed) return;
     for (let i = 0; i < parked.length; i++) {
       const b = parked[i]!;
       if (b.keyStates.every(isFree)) {
@@ -576,9 +585,12 @@ export function createDebounceQueue(config: DebounceQueueConfig) {
   function releaseKey(batch: Batch, ks: KeyState): void {
     ks.inFlight = undefined;
     countOutcome(batch);
+    // A batch parked behind this key takes it first and whole, so the edits it folded in leave
+    // with it. Sent alone below, the key would carry the batch's own op out on its own.
+    wakeParked();
     if (ks.dirty && !disposed) {
       // Buffered edits chain off the just-advanced baseline.
-      if (!connected) return; // held; reconnect flushes
+      if (!canSend()) return; // held; reconnect flushes
       if (ks.flushOnRelease) {
         submitKeys([ks]);
       } else {
@@ -587,25 +599,25 @@ export function createDebounceQueue(config: DebounceQueueConfig) {
         const quiet = ks.burstQuietMs ?? perType.get(ks.rt)?.quietMs ?? quietDefault;
         if (quiet === 0) {
           queueMicrotask(() => {
-            if (ks.dirty && isFree(ks) && connected && !disposed) submitKeys([ks]);
+            if (ks.dirty && isFree(ks) && canSend() && !disposed) submitKeys([ks]);
           });
         } else {
           ks.quietTimer = setTimeout(() => {
             ks.quietTimer = undefined;
-            if (ks.dirty && isFree(ks) && connected) submitKeys([ks]);
+            if (ks.dirty && isFree(ks) && canSend()) submitKeys([ks]);
           }, quiet);
           ks.maxWaitTimer = setTimeout(() => {
             ks.maxWaitTimer = undefined;
-            if (ks.dirty && isFree(ks) && connected) submitKeys([ks]);
+            if (ks.dirty && isFree(ks) && canSend()) submitKeys([ks]);
           }, perType.get(ks.rt)?.maxWaitMs ?? maxWaitDefault);
         }
       }
     }
-    wakeParked();
   }
 
   function setConnectionState(state: string): void {
     const nowConnected = state === 'connected';
+    if (nowConnected) clientHasStopped = false; // a Client that connects again holds writes again
     if (nowConnected === connected) return;
     connected = nowConnected;
     if (!connected) {
@@ -636,10 +648,11 @@ export function createDebounceQueue(config: DebounceQueueConfig) {
         armTimeout(batch);
       }
     }
+    // A batch parked while offline leaves first, as one: its keys are dirty with its own write.
+    wakeParked();
     for (const ks of keys.values()) {
       if (ks.dirty && isFree(ks)) submitKeys([ks]);
     }
-    wakeParked();
   }
 
   /**
@@ -660,6 +673,22 @@ export function createDebounceQueue(config: DebounceQueueConfig) {
       batch.controller?.abort();
       batch.attempt++;
       send(batch);
+    }
+  }
+
+  /**
+   * The Client stopped for good, its session ended, and will not reconnect by itself. Every held
+   * write is sent now, a parked batch included, and so is each later write until the Client
+   * connects again: the Client refuses each at once, so it settles as a failed send and rolls back.
+   * A batch already sent needs nothing here, since the Client rejected its wait as it stopped.
+   */
+  function clientStopped(): void {
+    clientHasStopped = true;
+    if (disposed) return;
+    wakeParked();
+    for (const ks of keys.values()) {
+      clearTimers(ks);
+      if (ks.dirty && isFree(ks)) submitKeys([ks]);
     }
   }
 
@@ -692,6 +721,7 @@ export function createDebounceQueue(config: DebounceQueueConfig) {
     resubmitTogether,
     setConnectionState,
     resendInFlight,
+    clientStopped,
     noteRemoteSnapshot,
     transactionDebounce,
     dispose,

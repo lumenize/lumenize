@@ -364,9 +364,11 @@ export async function connectDriver<C extends NebulaClient = NebulaClient>(
      * the default path (`provisionAndLogin`) always climbs from the universe, so it cannot produce
      * a member whose own scope is a Star, nor a non-admin (those arrive by invite).
      *
-     * ⚠️ A driver connected this way cannot renew: its cookie jar holds no refresh cookie, so once
-     * the token's fifteen minutes pass, its next call waits out the call's timeout. A scenario that
-     * idles longer lets the driver sign in itself, by passing no `session`.
+     * ⚠️ A driver connected this way cannot renew: its cookie jar holds no refresh cookie, so the
+     * platform host answers its first refresh 401, as it does a page whose session ended. Once the
+     * token's fifteen minutes pass, the Client then stops, and each call rejects with
+     * `LoginRequiredError`. A scenario that idles longer lets the driver sign in itself, by passing
+     * no `session`.
      */
     session?: { accessToken: string; sub: string };
     /**

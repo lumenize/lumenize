@@ -394,6 +394,30 @@ describe('explicit multi-resource batch (m9)', () => {
     // …chains off the batch's resulting validFrom for that resource.
     expect(h.submitted.at(-1)!).toMatchObject({ rid: 't1', ifValidFromMatches: 'srv-t1-b' });
   });
+
+  // Mutation: wake parked batches after releaseKey's own send, as it did → t1 leaves alone,
+  // carrying the batch's delete, and the batch goes out after it → red.
+  it('a batch parked behind a quiet-0 write takes the key whole when it is released, op and all', async () => {
+    const h = makeHarness();
+    const d = deferredResponder();
+    h.setResponder(d.responder);
+    h.seed('todo', 't1', { n: 0 }, 'validFrom-t1');
+    h.seed('todo', 't2', { n: 0 }, 'validFrom-t2');
+    h.type('todo', 't1', { n: 1 }, { quietMs: 0 });
+    await flushMicrotasks(); // t1 in flight
+    h.type('todo', 't1', { n: 2 }, { quietMs: 0 }); // held for t1's release
+    h.queue.explicitBatch([
+      { rt: 'todo', rid: 't1', op: 'delete' },
+      { rt: 'todo', rid: 't2', value: { n: 5 } },
+    ]);
+    d.pending[0]!.resolve([{ resolution: 'committed', validFrom: 'srv-t1-a' }]);
+    await flushMicrotasks();
+    expect(h.signals).toHaveLength(2);
+    expect(h.submitted.slice(1)).toMatchObject([
+      { rid: 't1', op: 'delete', ifValidFromMatches: 'srv-t1-a' },
+      { rid: 't2', value: { n: 5 } },
+    ]);
+  });
 });
 
 describe('connection gate (decided 2026-06-11)', () => {
@@ -443,6 +467,24 @@ describe('connection gate (decided 2026-06-11)', () => {
     h.type('todo', 't1', { n: 2 });
     await vi.advanceTimersByTimeAsync(1100);
     expect(h.submitted.at(-1)!.ifValidFromMatches).toBe('srv-1');
+  });
+
+  // Mutation: the reconnect sends dirty keys one at a time before waking parked batches, as it
+  // did → three sends, the delete alone → red.
+  it('a batch made offline leaves as one on reconnect, carrying its ops', async () => {
+    const h = makeHarness();
+    h.seed('todo', 't1', { n: 0 }, 'validFrom-t1');
+    h.seed('todo', 't2', { n: 0 }, 'validFrom-t2');
+    h.queue.setConnectionState('reconnecting');
+    h.queue.explicitBatch([
+      { rt: 'todo', rid: 't1', op: 'delete' },
+      { rt: 'todo', rid: 't2', value: { n: 5 } },
+    ]);
+    expect(h.submitted).toHaveLength(0);
+    h.queue.setConnectionState('connected');
+    await flushMicrotasks();
+    expect(h.signals).toHaveLength(1);
+    expect(h.submitted).toMatchObject([{ rid: 't1', op: 'delete' }, { rid: 't2', value: { n: 5 } }]);
   });
 
   it('after reconnect the re-armed in-flight timeout still backstops a genuinely-lost RESULT (A)', async () => {
@@ -609,6 +651,79 @@ describe('resend when answers may be lost (resendInFlight)', () => {
     await flushMicrotasks();
     h.queue.resendInFlight();
     expect(h.submitted).toHaveLength(1);
+  });
+});
+
+describe('a Client that stopped for good (clientStopped)', () => {
+  // These run here rather than in /live alone because each asserts what the queue sends at the
+  // moment the Client stops, which a running system cannot hold still. The client-outcome
+  // scenario's session limb ends a real session under a waiting write.
+
+  /** The refusal a stopped Client gives each call; its name is all the queue passes on. */
+  const refused = Object.assign(new Error('Token refresh failed: 401'), { name: 'LoginRequiredError' });
+
+  /** Offline with writes held, then the Client stops: it goes disconnected, then says so. */
+  function stopsWith(h: ReturnType<typeof makeHarness>) {
+    h.setResponder(async () => { throw refused; });
+    h.queue.setConnectionState('disconnected');
+    h.queue.clientStopped();
+  }
+
+  // Mutation: clientStopped sends nothing → the write stays held and nothing settles → red.
+  it('sends a write held offline at once, and it settles as the Client refuses it', async () => {
+    const h = makeHarness();
+    h.seed('todo', 't1', { n: 0 }, 'validFrom-v1');
+    h.queue.setConnectionState('reconnecting');
+    h.type('todo', 't1', { n: 1 });
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(h.submitted).toHaveLength(0);
+    stopsWith(h);
+    await flushMicrotasks();
+    expect(h.submitted).toMatchObject([{ rid: 't1', value: { n: 1 } }]);
+    expect(h.nonCommits).toMatchObject([{ outcome: { queueSignal: 'infrastructure-error', error: refused } }]);
+  });
+
+  // Mutation: drop clientStopped's wakeParked → the batch stays parked → red.
+  it('sends a batch parked offline at once, as one', async () => {
+    const h = makeHarness();
+    h.seed('todo', 't1', { n: 0 }, 'validFrom-t1');
+    h.seed('todo', 't2', { n: 0 }, 'validFrom-t2');
+    h.queue.setConnectionState('reconnecting');
+    h.queue.explicitBatch([{ rt: 'todo', rid: 't1' }, { rt: 'todo', rid: 't2' }]);
+    stopsWith(h);
+    await flushMicrotasks();
+    expect(h.signals).toHaveLength(1);
+    expect(h.submitted).toHaveLength(2);
+    expect(h.nonCommits).toHaveLength(2);
+  });
+
+  // Mutation: the write path gates on `connected` alone, as it did → the later write is held → red.
+  // Mutation: a reconnect leaves the stop set → the write after the next drop is sent → red.
+  it('sends each later write, until the Client connects again', async () => {
+    const h = makeHarness();
+    h.seed('todo', 't1', { n: 0 }, 'validFrom-v1');
+    stopsWith(h);
+    h.type('todo', 't1', { n: 1 });
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(h.submitted).toHaveLength(1);
+
+    h.setResponder(async (subs) => subs.map(() => ({ resolution: 'committed' as const, validFrom: 'srv-1' })));
+    h.queue.setConnectionState('connected');
+    h.queue.setConnectionState('reconnecting');
+    h.type('todo', 't1', { n: 2 });
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(h.submitted).toHaveLength(1);
+  });
+
+  // Mutation: explicitBatch sends only when `connected`, as it did → the batch parks → red.
+  it('sends a batch made after the stop at once', async () => {
+    const h = makeHarness();
+    h.seed('todo', 't1', { n: 0 }, 'validFrom-v1');
+    stopsWith(h);
+    h.queue.explicitBatch([{ rt: 'todo', rid: 't1', value: { n: 1 } }]);
+    await flushMicrotasks();
+    expect(h.submitted).toHaveLength(1);
+    expect(h.nonCommits).toMatchObject([{ outcome: { queueSignal: 'infrastructure-error', error: refused } }]);
   });
 });
 

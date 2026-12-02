@@ -170,6 +170,9 @@ export { TOKEN_REFRESH_AHEAD_SECONDS };
  * - The refresh token has expired (HTTP 401 from refresh endpoint)
  * - No token was provided (WebSocket close code 4400)
  * - Token signature is invalid (WebSocket close code 4403)
+ *
+ * The Client then stops: each call waiting on it, and each call made before the next connect,
+ * rejects with this error, which carries no `retryable`.
  */
 export class LoginRequiredError extends Error {
   name = 'LoginRequiredError';
@@ -280,7 +283,8 @@ export interface MeshClientConfig {
   onConnectionStateChange?: (state: ConnectionState) => void;
 
   /**
-   * Called when re-login is required (refresh token expired or invalid)
+   * Called when re-login is required (refresh token expired or invalid). The Client has stopped, and
+   * its waiting calls were rejected with the same error; `connect()` tries again.
    *
    * Typical action: redirect to login page
    */
@@ -535,6 +539,8 @@ function holdsFunction(value: unknown, seen: Set<object> = new Set()): boolean {
 interface QueuedMessage {
   message: string;
   callId: string;
+  /** Hands the call's result handler continuation a refusal, as a call made after a stop is handed one. */
+  onRefused: (refusal: Error) => void;
 }
 
 /**
@@ -626,6 +632,12 @@ export abstract class MeshClient<TClaims extends AuthClaims = AuthClaims> {
    * wake-up does not reconnect it; only `connect()` does.
    */
   #stoppedOnPurpose = false;
+  /**
+   * The Error this Client stopped with when its session ended or its host was deleted. A call made
+   * while it is set is refused with it, rather than queued for a reconnect that will not come. The
+   * next connect clears it.
+   */
+  #stoppedWith: Error | null = null;
   #accessToken: string | null = null;
   #claims: Readonly<TClaims> | null = null;
   #refreshInFlight: Promise<void> | null = null;
@@ -934,6 +946,21 @@ export abstract class MeshClient<TClaims extends AuthClaims = AuthClaims> {
     }
 
     this.#stop(createAbortError('MeshClient disconnected before the callAsync result arrived'));
+  }
+
+  /**
+   * Stop for a reason this Client cannot get past by itself: its session ended, or its host was
+   * deleted. Every waiting call rejects with `error`, and so does each call made before the next
+   * connect. {@link onStopped} runs before the config's own callback for the reason.
+   */
+  #stopWith(error: Error): void {
+    this.#stoppedWith = error;
+    const queued = this.#messageQueue;
+    this.#stop(error);
+    // A queued call's result handler hears the error on a later task, as a call made after the stop
+    // does. A callAsync among them was rejected above, so its handler finds nothing to settle.
+    setTimeout(() => { for (const q of queued) q.onRefused(error); }, 0);
+    this.onStopped(error);
   }
 
   /**
@@ -1414,6 +1441,15 @@ export abstract class MeshClient<TClaims extends AuthClaims = AuthClaims> {
   onClaimsChange(): void {}
 
   /**
+   * Called when this Client stops for a reason it cannot get past by itself: a `LoginRequiredError`
+   * when its session ended, or a `HostDeletedError`. Its waiting calls have already rejected with
+   * `error`, and `onLoginRequired` or `onHostDeleted` runs after this. A subclass ends here what
+   * it holds for a later connection, such as writes made offline. Not called for `disconnect()`,
+   * whose page chose to stop. Default: nothing.
+   */
+  onStopped(error: Error): void {}
+
+  /**
    * Called when a Gateway message arrives whose `type` is not in
    * `GatewayMessageType`. Default: warn via `@lumenize/debug`.
    *
@@ -1448,6 +1484,9 @@ export abstract class MeshClient<TClaims extends AuthClaims = AuthClaims> {
   #connectInternal(): Promise<void> {
     if (this.#connectInFlight()) return Promise.resolve();
     this.#connecting = true;
+    // A connect tries again whatever stopped this Client: calls made from here on queue for it,
+    // and if its session has ended this connect stops the Client again.
+    this.#stoppedWith = null;
     return this.#openSocket();
   }
 
@@ -1517,14 +1556,12 @@ export abstract class MeshClient<TClaims extends AuthClaims = AuthClaims> {
       this.#ws.onmessage = (event) => this.#handleMessage(event.data, thisWs);
 
     } catch (error) {
-      // Classify the first-connect failure, symmetric with #handleClose's
-      // close-code classification. A terminal auth failure (LoginRequiredError
-      // from #refreshToken on a 401/403) must surface as login-required +
-      // 'disconnected' so a logged-out visitor is redirected — NOT swallowed
-      // into unbounded reconnect (which left onLoginRequired un-fired and the
-      // factory's `ready` Promise pending forever). Any other failure (transient
-      // refresh error, WebSocket construction, tab-id generation) is transient →
-      // reconnect with backoff, as before.
+      // Classify a failure to open a socket, on the first connect or on a reconnect that refreshed,
+      // as #handleClose classifies a close code. A refused refresh (LoginRequiredError from
+      // #refreshToken on a 401/403) means the session has ended, so the Client stops: each call
+      // waiting on it rejects, and onLoginRequired fires, so a logged-out visitor is redirected
+      // rather than left reconnecting forever. Any other failure (a transient refresh error,
+      // WebSocket construction, tab-id generation) reconnects with backoff.
       //
       // `instanceof` (not the err.name check mesh.md prescribes) is intentional:
       // this error is thrown in #refreshToken and caught here within the same
@@ -1532,7 +1569,7 @@ export abstract class MeshClient<TClaims extends AuthClaims = AuthClaims> {
       // mesh.md's wire-round-trip precondition doesn't apply, and instanceof is
       // the more precise (un-spoofable) test with the safer transient default.
       if (error instanceof LoginRequiredError) {
-        this.#setConnectionState('disconnected');
+        this.#stopWith(error);
         this.#config.onLoginRequired?.(error);
       } else {
         this.#scheduleReconnect();
@@ -1597,7 +1634,7 @@ export abstract class MeshClient<TClaims extends AuthClaims = AuthClaims> {
         code,
         reason
       );
-      this.#setConnectionState('disconnected');
+      this.#stopWith(error);
       this.#config.onLoginRequired?.(error);
       return;
     }
@@ -1608,7 +1645,7 @@ export abstract class MeshClient<TClaims extends AuthClaims = AuthClaims> {
       const error = new HostDeletedError(`The node hosting this client was deleted${reason ? `: ${reason}` : ''}`);
       this.#stoppedOnPurpose = true;
       this.#clearReconnectTimeout();
-      this.#stop(error);
+      this.#stopWith(error);
       this.#config.onHostDeleted?.(error);
       return;
     }
@@ -1640,14 +1677,14 @@ export abstract class MeshClient<TClaims extends AuthClaims = AuthClaims> {
     } catch (error) {
       // A Client stopped on purpose does not send its user to log in.
       if (this.#stoppedOnPurpose) return;
-      // Refresh failed - login required
-      const loginError = new LoginRequiredError(
-        'Token refresh failed',
-        401,
-        'Refresh token expired or invalid'
-      );
-      this.#setConnectionState('disconnected');
-      this.#config.onLoginRequired?.(loginError);
+      // Only a 401 or 403 from the refresh says the session has ended. A refresh that got no
+      // answer, or a 5xx, is transient, as on a first connect: reconnecting refreshes again.
+      if (!(error instanceof LoginRequiredError)) {
+        this.#scheduleReconnect();
+        return;
+      }
+      this.#stopWith(error);
+      this.#config.onLoginRequired?.(error);
     }
   }
 
@@ -2205,6 +2242,13 @@ export abstract class MeshClient<TClaims extends AuthClaims = AuthClaims> {
   }
 
   #sendOrQueue(message: string, callId: string, onRefused: (refusal: Error) => void): void {
+    // A Client stopped for good refuses with the reason it stopped. Delivered on a later task, as
+    // the queue's own refusal is, so a caller that retries on failure yields between tries.
+    if (this.#stoppedWith) {
+      const refusal = this.#stoppedWith;
+      setTimeout(() => onRefused(refusal), 0);
+      return;
+    }
     // ⚠️ An OPEN socket whose token is DUE is not a socket to send on. The Gateway checks the
     // ATTACHMENT's `exp` on every inbound message and closes 4401, dropping that message at the
     // door; the client then re-auths and reconnects, but a message already SENT is never replayed —
@@ -2223,7 +2267,7 @@ export abstract class MeshClient<TClaims extends AuthClaims = AuthClaims> {
       this.#refuseCall(callId, onRefused);
       return;
     }
-    this.#messageQueue.push({ message, callId });
+    this.#messageQueue.push({ message, callId, onRefused });
     if (socketOpen) this.#rotateSocketForFreshToken();
   }
 

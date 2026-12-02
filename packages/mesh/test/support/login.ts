@@ -13,7 +13,7 @@ import { expect, vi } from 'vitest';
 import { SELF } from 'cloudflare:test';
 import { parseJwtUnsafe } from '@lumenize/crypto';
 import { Browser } from '@lumenize/testing';
-import type { MeshClient, MeshClientConfig } from '../../src/mesh-client';
+import { LoginRequiredError, type MeshClient, type MeshClientConfig } from '../../src/mesh-client';
 import { foundUniverse, inviteAndLogin, logoutRequest, refresh, refreshCookie, scopeOrigin } from '../auth/test-helpers';
 
 /** A universe slug no other test claims: `prefix-` and eight random characters, `h-1a2b3c4d`. */
@@ -72,8 +72,13 @@ export async function loginAt(scope: string, options: { page?: string; email?: s
 
 /** The session a refresh cookie holds, on a page of `page`'s host. */
 async function sessionOn(scope: string, cookie: string, page: string, email: string, admin: boolean): Promise<Login> {
+  // A refused refresh ends the session only as a LoginRequiredError, as the built-in refresh throws it.
   const mint = async () => {
     const resp = await refresh(SELF, page, cookie);
+    if (resp.status === 401 || resp.status === 403) {
+      throw new LoginRequiredError(`refresh at ${page} answered ${resp.status}: ${await resp.text()}`,
+        resp.status, 'Refresh token expired or invalid');
+    }
     if (resp.status !== 200) throw new Error(`refresh at ${page} answered ${resp.status}: ${await resp.text()}`);
     const { access_token } = await resp.json() as { access_token: string };
     return { access_token, sub: parseJwtUnsafe(access_token)!.payload.sub as string };

@@ -71,7 +71,7 @@ try {
 
 - **No method throws at the call.** An argument the Client refuses, a selector it cannot run, a Client built with no ontology version: each rejects the Promise the call returned, or a handle's `ready` or `snapshot`. Such a handle holds nothing and sends nothing.
 - **A subscription holds a denial rather than refusing.** `subscribe`, `subscribeQuery` and `subscribeSnapshots` resolve for someone who cannot read the node, with `deniedNodes` naming it, and fill in when a grant arrives. A one-time `read`, `query` or `querySnapshots` rejects instead, with `PermissionDeniedError`.
-- **A write made offline waits.** A transaction made while `store.lmz.connection.connected` is `false` stays pending with no timeout running, and is sent once the Client is back. Show the connection state from [`store.lmz.connection`](#lmzconnection). One already sent when the connection drops waits too: it is answered on the new socket, or sent again when the host could not keep its answer, and a repeat of a write that landed is told it committed.
+- **A write made offline waits.** A transaction made while `store.lmz.connection.connected` is `false` stays pending with no timeout running, and is sent once the Client is back. Show the connection state from [`store.lmz.connection`](#lmzconnection). One already sent when the connection drops waits too: it is answered on the new socket, or sent again when the host could not keep its answer, and a repeat of a write that landed is told it committed. If the session ends meanwhile, the Client stops, and the write rejects with `LoginRequiredError`.
 - **Tell one Error from another by `err.name`, never by `instanceof`.** An Error from the host crosses the wire with its name and its fields, but not its class.
 - **`err.retryable` is `true` when the same call may succeed later with nothing changed,** and absent otherwise. A refusal for a permission, a value or a version carries none, since a repeat would be refused again.
 
@@ -89,8 +89,8 @@ try {
 | `NetworkError` | An HTTP call, such as a picture upload, got no response, or the session could not be refreshed. | `true` |
 | `QuotaExceededError` | A limit was reached: 1000 calls waiting to leave while the socket is down, or the host's 200 live queries for a type at one node. | `true` for the waiting calls, which leave once the socket is back; absent for the live queries |
 | `AbortError` | The Client was stopped while the call waited, or the call's `AbortSignal` fired. | — |
-| `LoginRequiredError` | The session has ended, and the person has to sign in again. | — |
-| `HostDeletedError` | The scope the page belongs to was deleted while the call waited. The Client does not reconnect. | — |
+| `LoginRequiredError` | The session has ended, and the person has to sign in again. The Client has stopped: each call waiting on it rejects with this, a write held offline included, and so does each call made before it connects again. | — |
+| `HostDeletedError` | The scope the page belongs to was deleted. The Client does not reconnect, so each call waiting on it rejects with this, and so does each later one. | — |
 
 A rejection no code catches is an unhandled rejection, which the browser's console shows, so a forgotten `catch` is loud rather than silent.
 
@@ -448,7 +448,7 @@ Submit a transaction. It **resolves** with `{ kind: 'committed', resources }` on
 - **`OntologyStaleError`** when the host runs another ontology version. `onShouldRefreshUI` has already run.
 - **`InvalidArgumentError`** for an op refused before it is sent, such as a `put` with no baseline (below), or one the host refuses whole, such as a create on an id that exists.
 
-**A write made offline waits.** A transaction made while the Client is disconnected stays pending with no timeout running, and is sent once the socket is back. One already sent waits too: it is answered on the new socket, or sent again when the host could not keep its answer, and the host tells a repeat of a write that landed that it committed. Held writes live in memory, so a page reload while offline drops what was not sent.
+**A write made offline waits.** A transaction made while the Client is disconnected stays pending with no timeout running, and is sent once the socket is back. One already sent waits too: it is answered on the new socket, or sent again when the host could not keep its answer, and the host tells a repeat of a write that landed that it committed. A write still held when the session ends rejects with `LoginRequiredError`, since the Client stops. Held writes live in memory, so a page reload while offline drops what was not sent.
 
 Each op's fate also reaches the per-type [`onTransactionResourceResolution`](#resourcesontransactionresourceresolution) handler, or its per-call override, before the Promise settles. The handler flashes, navigates or shows a field's error, and the `catch` is left to what the whole transaction needs.
 
@@ -1083,7 +1083,7 @@ What each end does to the optimistic store:
 | `TimeoutError`, or the send's own Error | Every optimistic write rolls back, and no handler runs. |
 | `OntologyStaleError` | Nothing changes: `onShouldRefreshUI` has run, and a reload follows. |
 
-The transaction's own 10 s timeout runs only while the Client is connected. A write made offline waits, so a blip never rolls it back, and a "your changes are queued" banner stays honest. A write already sent when the connection drops waits as well, and is sent again when the host could not keep its answer. (Held writes live in memory only; a full page reload while offline drops anything unsent.)
+The transaction's own 10 s timeout runs only while the Client is connected. A write made offline waits, so a blip never rolls it back, and a "your changes are queued" banner stays honest. A write already sent when the connection drops waits as well, and is sent again when the host could not keep its answer. Only the end of the session ends the wait, with `LoginRequiredError`. (Held writes live in memory only; a full page reload while offline drops anything unsent.)
 
 ## `TransactionResourceResolution` {#transactionresourceresolution}
 

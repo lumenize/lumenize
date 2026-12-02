@@ -618,6 +618,16 @@ export class ClientResources {
   }
 
   /**
+   * The Client stopped for good, its session ended or its host deleted, and its waiting calls have
+   * rejected. A write made offline and still held would wait for a connection that will not come,
+   * so the engine sends each now and the Client refuses it, which rolls it back and rejects its
+   * transaction with the Client's reason.
+   */
+  onStopped(): void {
+    this.#engine.clientStopped();
+  }
+
+  /**
    * The host node says this Client's subscriptions may be gone — a first connection, or a reconnect
    * after a delivery to it failed or past the grace period — so every live one is sent again. So is
    * every transaction sent on the connection that dropped and still waiting: its answer may have

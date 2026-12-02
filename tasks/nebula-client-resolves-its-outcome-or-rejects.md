@@ -125,7 +125,7 @@ The sections below say what each method resolves with once the rule holds, what 
 
 ## Open questions
 
-None are open. Stage 1's questions are D12 to D23, the two that writing the phases raised are D24 and D25, and Stage 2's are D26 to D29. D30 and D31 came from the verifier panel.
+None are open. Stage 1's questions are D12 to D23, the two that writing the phases raised are D24 and D25, and Stage 2's are D26 to D29. D30 to D32 came from the verifier panel.
 
 ## Decisions
 
@@ -160,6 +160,7 @@ Each row is Larry's, settled between 2026-11-30 and 2026-12-02.
 | D29 | An authed HTTP call that gets no response rejects with `NetworkError`, `retryable: true`, made in `MeshClient.authedFetch` so every such call gets it; a response the method does not map rejects with an `Error` carrying `status`, and `retryable: true` for a 429 or a 5xx (Larry, 2026-12-01; was Q21). Larry noted more of the Client moves to HTTP with MCP support. | A name of our own, such as `HttpError`: one more public name, where `status` and `retryable` say what a page branches on. |
 | D30 | A transaction already sent when the connection drops waits, as one made offline does, and is sent again when the reconnect reports that answers may be lost (Larry, 2026-12-02; was the first *For Larry* item of § *The verifier panel*). The Gateway keeps a Client's answers only through its grace period, 5 s in production, and the host answers a repeat of a write that committed with the moment it committed at (ADR-005). | Keep `callAsync`'s 30 s bound: a drop longer than that rolls back a person's edit, which D16 refused for a write made offline. Send with no time limit and only wait: past the grace period the answer never arrives, so the write still rolls back, at the queue's 10 s once the Client is back. |
 | D31 | A conflict whose handler was merging, in a batch another op ends, has the fate `sibling-refused`, and its store takes the server's value (Larry, 2026-12-02; was the second *For Larry* item of § *The verifier panel*). A page reacts to it as to a sound op rolled back: nothing of its landed, because of another op. The handler that merged already saw the server's value. | An optional `snapshot` on `sibling-refused` for the merge case: a field present only sometimes, for a value the store and the handler already hold. A kind of its own: a new name, another row in the fate table and another `retryable` ruling, for a distinction no page acts on. |
+| D32 | A Client whose session has ended stops, as one whose host was deleted does: each call waiting on it rejects with `LoginRequiredError`, a write it holds included, and so does each call made before `connect()` (Larry, 2026-12-02; was the third *For Larry* item of § *The verifier panel*). The session has ended at a 4400 or 4403 close, and when a refresh is refused with a 401 or 403, whether a first connect, a reconnect or a 4401 close asked for it. A refresh that fails any other way is transient, and the Client reconnects. | Fold it into `nebula-pre-alpha.md`'s `computed()` item, where another session had put it: the queue's half rests on the D30 work this build had just done. Let the Client reconnect and its calls wait: nothing reconnects it until the person signs in again, so each read waits out its 30 s and rejects `retryable`, which a page retrying on `retryable` loops on, and a write never settles. |
 
 ## Phases
 
@@ -597,7 +598,7 @@ One verifier read each of Phases 1 to 6 against the tree at `b4e3eef`. Phases 1 
 
 - **A write already sent when the socket drops rolls back after 30 s.** The docs now say so; whether it should is yours. The narrow fix is the engine sending with `timeoutMs: 0`, leaving the queue's own connection-gated 10 s as the bound. Decided as D30, which also sends the write again, since the narrow fix alone loses the answer past the grace period.
 - **A merge another op's verdict sinks is `sibling-refused`, and its store takes the server's value** (`endMergeSunk`). The panel asked you to confirm the label; the docs now describe it as built. Kept as D31; the union member's JSDoc, which still said a `sibling-refused` op was sound and rolled back, now names the merge case.
-- **A Client that needs a fresh login never stops,** so its waiting calls reject after 30 s with a `TimeoutError` marked `retryable`, which a page retrying on `retryable` would loop on. This predates the task; a 4400 or 4403 close and a failed refresh could stop the Client with `LoginRequiredError` instead.
+- **A Client that needs a fresh login never stops,** so its waiting calls reject after 30 s with a `TimeoutError` marked `retryable`, which a page retrying on `retryable` would loop on. This predates the task; a 4400 or 4403 close and a failed refresh could stop the Client with `LoginRequiredError` instead. Decided as D32, and built.
 
 **Close-out notes:** found by the panel and left as they were:
 
@@ -677,3 +678,61 @@ In `client-outcome`, each reds only the new limb: `resendInFlight` dropped from 
 - **My first recommendation, to send with no time limit and wait, rested on a premise I had not checked:** that the answer to a send made before a drop arrives after the reconnect. `ClientGateway.#socketToSendOn` throws `ClientDisconnectedError` past the grace period, so the write would have rolled back 10 s after the Client came back. The queue tests that pin "nothing is sent again on a reconnect" stay, since that holds inside the grace period, and their comments no longer credit `callAsync`.
 - **The `settled` check in `resendInFlight` was untested by the first draft of its test,** since a batch that commits leaves the open set at once. The case that reaches it is an answer inside the grace period whose resolver is still deciding when a second drop outlasts it.
 
+### After the hand-off: a Client whose session has ended stops (D32)
+
+**Built:**
+
+- **Mesh's Client stops with the Error that ended it.** `#stopWith` keeps the Error, rejects every waiting `callAsync` and hands each queued call's handler the Error, then calls `onStopped(error)` and the config callback. It runs at a 4400 or 4403 close, at a 4410 close, and when a refresh is refused, whether a first connect, a reconnect or a 4401 close asked for it. `#sendOrQueue` refuses each later call with the same Error, on a later task, until `connect()` clears it.
+- **`onStopped(error)` is a new overridable method on `MeshClient`**, with no config callback, and `disconnect()` does not call it. `NebulaClient` overrides it to tell `ClientResources`, which tells the engine. The engine's queue then sends each write it holds or has parked, the Client refuses them, and each transaction rejects with `LoginRequiredError` and rolls back. The queue's connection gate is now `connected || clientHasStopped`, and a reconnect clears the stop.
+- **A refresh that fails with anything but `LoginRequiredError` after a 4401 close now reconnects**, where it used to fire `onLoginRequired`. The first connect's catch already treated such a failure as transient. A custom `refresh` has to throw `LoginRequiredError` to end the session, and `testing.mdx`'s example now does. So does Mesh's test login helper, `test/support/login.ts`: the security mini-app's 4401 test went red in the full suite while the helper threw a plain `Error` on the 401 after logout.
+- **A batch parked behind a quiet-0 write, or made offline, now leaves as one.** This predates the task, and the stop's queue tests found it. `releaseKey` and the reconnect sent each dirty key on its own before waking the parked batch, so a batch's own op, a delete say, left alone, and the batch went out a third time without it. Waking the parked batches first fixes both, and the stop wakes them in the same order.
+- **`client-outcome` gains a limb.** A member's Client on the socket stand-in drops its socket with `refuseNext` set, so its first reconnect fails and the next one refreshes. The harness's `session` driver holds no refresh cookie, so the platform host answers 401, as it does a page whose session ended. A read and a transaction waiting on the Client both reject with `LoginRequiredError`, carrying no `retryable`, about 2.1 s after the drop. A later read rejects within 1 s, and the transaction's resource is not in the list.
+- **Docs:** ADR-026 § *A write waits while the Client is offline* gains a paragraph; `api-reference.md`'s failure bullet, its `LoginRequiredError` and `HostDeletedError` rows and its two paragraphs on a held write; `resources.md`; `lumenize-client.mdx`'s callbacks table, which gains an `onStopped` row, its `callAsync` error table, which gains a `LoginRequiredError` row, and *Handling Relogin*; `testing.mdx`'s *Testing `onLoginRequired`*; the harness's `session` JSDoc.
+
+**Mutations run:**
+
+In `mesh-client.test.ts`, each reds only the stop's tests named:
+
+- the 4400/4403 branch only marks the Client disconnected → the 4403 test and the later-call test;
+- the refusal at the top of `#sendOrQueue` dropped → the later-call test, both refresh-after-4401 tests and the 4410 test;
+- `connect()` keeps the stop → the `connect()` test;
+- the 4401 catch only marks the Client disconnected → both refresh-after-4401 tests;
+- the 4401 catch treats every failure as the end of the session → the plain-Error reconnect test;
+- the first connect's catch only marks the Client disconnected → the queued-before-first-connect test;
+- the 4410 branch calls `#stop` as it did → the 4410 test;
+- `onStopped` called before the waiting calls are rejected → the 4403 test;
+- `onStopped` never called → the 4403, both refresh, the first-connect and the 4410 tests;
+- `disconnect()` calls `#stopWith` → the `disconnect()` test;
+- the queued calls handed nothing at the stop → the queued plain-call test.
+
+In `debounce.test.ts`, each reds only its own test or tests:
+
+- `clientStopped` returns after setting the flag → the held-write and parked-batch stop tests;
+- `clientStopped` does not wake parked batches → the parked-batch stop test;
+- the write gate reads `connected` alone → the later-writes stop test;
+- a reconnect keeps the stop → the later-writes stop test;
+- the batch gate reads `connected` alone → the batch-after-the-stop test;
+- the reconnect wakes parked batches after the dirty keys → the offline-batch test;
+- `releaseKey` wakes parked batches after sending the key → the quiet-0 parked-batch test.
+
+In `client-outcome`, each reds only the new limb: the first connect's catch only marks the Client disconnected → the read still waiting; `NebulaClient.onStopped` does not tell `ClientResources` → the write still waiting. The limb passed on first write, 14 of 14 in 74 s.
+
+**Suites:** `npm run type-check` clean; `packages/mesh` 85 files, 1144 passed and 4 skipped, once the login helper threw `LoginRequiredError`; `packages/resources` 17 files, 375 passed; `apps/nebula` 144 files passed and 1 skipped, 1477 passed and 2 skipped, six more than after D30, the queue's new tests; chromium 9 files passed and 1 skipped, 23 passed; the example checker 193 of 193; `/live` `client-outcome` 14 of 14 locally.
+
+**For Larry:**
+
+- **`onStopped(error)` is a new name on `MeshClient`, a published MIT surface.** It is an overridable method with no config callback, since only a subclass holds what a later connection would need. The name says when it runs; `onLoginRequired` and `onHostDeleted` still say why.
+- **A custom `refresh` that throws a plain Error after a 4401 close now reconnects instead of ending the session.** Only `LoginRequiredError` ends it, which the built-in refresh throws on a 401 or 403. Per `workflow.md` § *Releases*, no break is recorded for release notes.
+- **`testing.mdx`'s example is a `@skip-check-approved('conceptual')` block, and I edited it**, so its approval covers text you have not read. Its refresh used to fail with `createTestRefreshFunction({ expired: true })`, which threw a plain Error, now a transient failure.
+
+**Retro notes:**
+
+- **The batch-splitting bug was found by the stop's queue tests, not by reading.** The first probe of a stop with a parked batch sent `[["t1"],["t2"],["t1","t2"]]`; the same order already ran on every reconnect and every quiet-0 release.
+- **The old test `calls onLoginRequired when refresh fails` encoded a plain Error as the end of a session** (`calibration.md` §3(b)). It now asserts the reconnect.
+- **A plain `lmz.call` queued before the stop was dropped by `#stop` without its handler hearing**, while one made after the stop heard the refusal. Reading `#stop` for these notes found it; `disconnect()` still drops them, since there the page chose to stop.
+- **The first connect's catch called itself "the first-connect failure", but it runs at every socket open**, a reconnect that refreshed included, which is the path the `/live` limb takes. The comment now says so.
+
+**Close-out notes:**
+
+- The other session's backlog row for this item and its paragraph in `nebula-pre-alpha.md` § *A `computed()` misses its subscription*, both uncommitted, are removed, so both files are as they were at `HEAD`.
+- `testing.mdx` teaches `createTestRefreshFunction` and `LumenizeClientGateway` throughout, and neither is in Mesh's source any more; only a stale `dist/` keeps the first. Older than this task.

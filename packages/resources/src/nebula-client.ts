@@ -271,6 +271,12 @@ export class NebulaClient extends MeshClient<AuthClaims> {
     super.onSubscriptionRequired();
   }
 
+  /** The Client stopped for good: Resources ends the writes it held for a later connection. */
+  override onStopped(error: Error): void {
+    this.#resources.onStopped();
+    super.onStopped(error);
+  }
+
   /** A new token: Resources compares its admin verdict. */
   override onClaimsChange(): void {
     this.#resources.onClaimsChange();

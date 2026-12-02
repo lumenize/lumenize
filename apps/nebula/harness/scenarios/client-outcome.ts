@@ -47,6 +47,7 @@ export async function run(stack: DevStack): Promise<void> {
   let member: Driver | undefined;
   let memberStudio: Driver<StudioClient> | undefined;
   let dropping: Driver | undefined;
+  let ending: Driver | undefined;
   let memberSession: { accessToken: string; sub: string } | undefined;
   const failures: string[] = [];
   const limb = async (name: string, body: () => Promise<void>) => {
@@ -215,6 +216,46 @@ export async function run(stack: DevStack): Promise<void> {
         'the resend must answer the moment the first send committed at');
     });
 
+    // A page whose session ended learns it at its Client's next refresh, and the Client then stops:
+    // what waits on it rejects with LoginRequiredError, and so does each later call. A `session`
+    // driver holds no refresh cookie, so the platform host answers its refresh 401, as it does a
+    // page whose cookie was revoked or ran out. The refresh is the Client's own recovery: a drop,
+    // then a reconnect the network refuses, makes it re-authenticate.
+    // Mutation: the first connect's catch only marks the Client disconnected, as it did → the read
+    // waits out its timeout and the write waits on → red.
+    // Mutation: NebulaClient's `onStopped` does not tell Resources → the write waits on → red.
+    await limb('a Client whose session ended rejects what waits on it, and each later call, with LoginRequiredError', async () => {
+      const seen = create(writable, 'seen');
+      await owner.client.resources.transaction(seen.op);
+      const log: SocketLog = { statuses: [], holdMs: 0 };
+      ending = await connectDriver(stack, { scope: app.galaxy, session: memberSession!, WebSocket: socketFor(log) });
+      const c = create(writable, 'never lands');
+      log.refuseNext = true;
+      log.current!.drop();
+      const started = Date.now();
+      // Inside `callAsync`'s 30 s, so a read that waits out its timeout reads as still waiting.
+      const bound = (p: Promise<unknown>) => Promise.race([
+        p.then(() => 'resolved', (e: Error) => e),
+        new Promise((r) => setTimeout(() => r('still waiting'), 15_000)),
+      ]);
+      const [readEnd, writeEnd] = await Promise.all([
+        bound(ending.client.resources.read('Chat', seen.id)),
+        bound(ending.client.resources.transaction(c.op)),
+      ]);
+      for (const [what, end] of [['the read', readEnd], ['the write', writeEnd]] as const) {
+        assert.ok(end instanceof Error, `${what} ${String(end)}`);
+        assert.equal(end.name, 'LoginRequiredError', `${what} rejected with ${end.name}: ${end.message}`);
+        assert.equal((end as Refusal).retryable, undefined, `${what}'s error carried retryable`);
+      }
+      assert.equal(ending.client.connectionState, 'disconnected');
+      const asked = Date.now();
+      const later = await rejectionOf(ending.client.resources.read('Chat', seen.id), 'a later read');
+      assert.equal(later.name, 'LoginRequiredError', `a later read rejected with ${later.name}`);
+      assert.ok(Date.now() - asked < 1_000, `a later read took ${Date.now() - asked} ms to reject`);
+      assert.ok(!(await listed(writable)).includes(c.id), 'the write landed');
+      console.log(`    (the session's end reached both in ${asked - started} ms)`);
+    });
+
     // Mutation: throw a plain `Error` holding the host's answer from `postUserMessage` → red.
     await limb('a post the host refuses rejects with TransactionRefusedError', async () => {
       const err = await rejectionOf(memberStudio!.client.postUserMessage('no write at messages'), 'the member\'s post');
@@ -319,6 +360,7 @@ export async function run(stack: DevStack): Promise<void> {
     }
   } finally {
     dropping?.dispose();
+    ending?.dispose();
     memberStudio?.dispose();
     member?.dispose();
     owner.dispose();

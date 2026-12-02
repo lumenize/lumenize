@@ -85,9 +85,10 @@ using client = new EditorClient({
 | Callback | When Fired |
 |----------|-----------|
 | `onConnectionStateChange(state)` | State changes: `connecting`, `connected`, `reconnecting`, `disconnected` |
-| `onLoginRequired(error)` | Re-login required (not routine token refresh) |
+| `onLoginRequired(error)` | Re-login required (not routine token refresh). The Client has stopped, and each call waiting on it rejected with `error` |
 | `onSubscriptionRequired()` | Subscriptions may have been lost: a first connection, or a reconnect the Gateway reports as a loss: a delivery to the client failed, it was away past the 5s grace period, or the Gateway lost its record of it. Also an overridable method |
 | `onConnectionError(error)` | Low-level WebSocket errors (rarely actionable) |
+| `onStopped(error)` | An overridable method only. The Client stopped with a `LoginRequiredError` or a `HostDeletedError`, after rejecting its waiting calls and before the matching callback. A subclass ends here what it held for a later connection. Not called for `disconnect()` |
 
 ## Client Identity (`client.claims`)
 
@@ -138,7 +139,8 @@ Unlike an ordinary awaited RPC, `callAsync` keeps its settler **in-heap keyed by
 | `TimeoutError` | No answer within the timeout. The call may or may not have run, so repeat it only when the callee is idempotent. | `true` |
 | `QuotaExceededError` | The Client already holds 1000 calls waiting for the socket. They leave once it is back. | `true` |
 | `AbortError` | The Client stopped while the call waited, or your `signal` fired. | — |
-| `HostDeletedError` | The node hosting the Client was deleted while the call waited. The Client does not reconnect. | — |
+| `LoginRequiredError` | The session ended: the refresh was refused, or the host closed the socket for a missing or bad token. The Client stops, so each call made before `connect()` rejects with it too. | — |
+| `HostDeletedError` | The node hosting the Client was deleted. The Client does not reconnect, so each later call rejects with it too. | — |
 | `InvalidArgumentError` | The continuation cannot be sent, such as one that binds a function or carries a `Symbol`. | — |
 
 `retryable: true` means the same call may succeed later with nothing changed, and is absent otherwise. `callAsync` takes no `onErrorOnly`: a callee that sends back only an Error would leave a call that worked waiting out its timeout, so the option is left out of its type.
@@ -246,7 +248,7 @@ A subscribe sent just as a socket closes may never reach the Gateway, and a reco
 
 ## Handling Relogin
 
-Token expiration is handled automatically — refresh and reconnect happen transparently. `onLoginRequired` only fires when the user must re-login (e.g., refresh token expired):
+Token expiration is handled automatically — refresh and reconnect happen transparently. `onLoginRequired` only fires when the user must re-login (e.g., refresh token expired). By then the Client has stopped: each call waiting on it has rejected with the same error, and each call made before `connect()` rejects with it at once:
 
 ```typescript @check-example('packages/mesh/test/for-docs/security/index.test.ts')
     onLoginRequired: (error) => {

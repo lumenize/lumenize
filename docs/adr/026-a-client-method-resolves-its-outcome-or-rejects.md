@@ -85,6 +85,8 @@ client.resources.subscribeQuery({ typeName: 'Deal', nodeId, filter: {} })  kept 
 
 **A write sent just before the connection dropped waits the same way.** The host keeps a Client's answers only for a few seconds after its socket goes, so a reconnect later than that may have lost one, and the host says so when the Client comes back. The Client then sends each write still waiting again, and the host answers a repeat of a write that committed with the moment it committed at ([ADR-005](005-optimistic-concurrency.md)), so the Promise resolves as the first send would have.
 
+**A Client whose session has ended stops instead of waiting.** Nothing reconnects it until the person signs in again, so each call waiting on it rejects with `LoginRequiredError`, a write it holds included, and so does each call made before it connects again. A Client whose host was deleted stops the same way, with `HostDeletedError`.
+
 ### A method that returns a handle refuses through the handle
 
 **`subscribe`, `subscribeQuery` and `subscribeSnapshots` always return a handle, and a subscription that could not be made rejects the Promise on it.** A bad selector gives a handle whose `ready` has already rejected. That handle holds nothing, its `onChange` never fires, and disposing it does nothing.

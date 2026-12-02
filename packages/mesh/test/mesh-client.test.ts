@@ -1063,7 +1063,10 @@ describe('Token refresh', () => {
     client.disconnect();
   });
 
-  it('calls onLoginRequired when refresh fails', async () => {
+  // Only a 401 or 403 from the refresh says the session ended; a throw that is not a
+  // LoginRequiredError is transient, as it is on a first connect.
+  // Mutation: let any refresh failure after a 4401 stop the Client → onLoginRequired runs → red.
+  it('a refresh that throws a plain Error after a 4401 close reconnects, with no onLoginRequired', async () => {
     let loginRequiredCalled = false;
     let refreshCallCount = 0;
     const client = new TestClient({
@@ -1073,7 +1076,6 @@ describe('Token refresh', () => {
       WebSocket: createMockWebSocketClass(),
       refresh: async () => {
         refreshCallCount++;
-        // Fail on the second call (4401 handler), succeed on first (initial connect doesn't call refresh)
         throw new Error('Refresh failed');
       },
       onLoginRequired: () => {
@@ -1092,10 +1094,9 @@ describe('Token refresh', () => {
     // Token expiry close triggers refresh, which fails
     ws1.simulateClose(4401, 'Token expired');
 
-    await new Promise(r => setTimeout(r, 50));
-
-    expect(loginRequiredCalled).toBe(true);
-    expect(client.connectionState).toBe('disconnected');
+    await vi.waitFor(() => expect(client.connectionState).toBe('reconnecting'));
+    expect(refreshCallCount).toBe(1);
+    expect(loginRequiredCalled).toBe(false);
     client.disconnect();
   });
 });
@@ -2155,6 +2156,163 @@ describe('A Client\'s own awaitables reject with a named Error (ADR-026)', () =>
     expect(reason.name).toBe(name);
     expect(reason.retryable).toBe(retryable);
     client.disconnect();
+  });
+});
+
+// A session that ends under a running Client is reached on the real stack only by revoking its
+// refresh; `client-outcome`'s /live limb drives that. Here each way the Client learns of it runs on
+// its own, which the real stack cannot arrange on demand.
+describe('A Client whose session ended, or whose host was deleted, stops (ADR-026)', () => {
+  beforeEach(() => { createdWebSockets = []; });
+
+  const STATUS = JSON.stringify({ type: 'connection_status', subscriptionRequired: false, address: 'HOST_DO/host/user.tab1' });
+  const REFRESH_URL = 'https://platform.example/auth/refresh-token';
+
+  // Records, in order, each callback it hears, and how many calls still waited when onStopped ran.
+  class StoppingClient extends TestClient {
+    told: string[] = [];
+    waitingWhenStopped = -1;
+    override onStopped(error: Error): void {
+      this.told.push(`stopped:${error.name}`);
+      this.waitingWhenStopped = this.getPendingAsyncCallCount();
+    }
+  }
+
+  function makeClient(config: Partial<MeshClientConfig> = {}): StoppingClient {
+    const client: StoppingClient = new StoppingClient({
+      instanceName: 'user.tab1',
+      baseUrl: 'wss://example.com',
+      WebSocket: createMockWebSocketClass(),
+      onLoginRequired: (e) => client.told.push(`login:${e.code}`),
+      onHostDeleted: (e) => client.told.push(`deleted:${e.name}`),
+      ...config,
+    });
+    return client;
+  }
+
+  function openClient(config: Partial<MeshClientConfig> = {}): [StoppingClient, MockWebSocket] {
+    const client = makeClient({ accessToken: 'token', ...config });
+    const ws = createdWebSockets[0];
+    ws.simulateOpen();
+    ws.simulateMessage(STATUS);
+    return [client, ws];
+  }
+
+  // A bounded wait, so a Client that queued the call instead of refusing it fails by name.
+  function callSoon(client: StoppingClient, timeoutMs = 2000): Promise<any> {
+    return client.lmz.callAsync('SOME_DO', 'instance1', (client.ctn() as any).someMethod(), { timeoutMs })
+      .catch((e: unknown) => e);
+  }
+
+  // Mutation: the 4400/4403 branch only marks the Client disconnected → the waiting call times out → red.
+  it('a 4403 close rejects a waiting call with its LoginRequiredError, before onLoginRequired runs', async () => {
+    const [client, ws] = openClient();
+    const waiting = callSoon(client);
+    ws.simulateClose(4403, 'Invalid token signature');
+    const reason = await waiting;
+    expect(reason.name).toBe('LoginRequiredError');
+    expect(reason.code).toBe(4403);
+    expect('retryable' in reason).toBe(false);
+    expect(client.told).toEqual(['stopped:LoginRequiredError', 'login:4403']);
+    expect(client.waitingWhenStopped).toBe(0);
+    client.disconnect();
+  });
+
+  // Mutation: drop the refusal at the top of #sendOrQueue → the call is queued and times out → red.
+  it('a call made after the stop is refused with the same error, and a plain call\'s handler hears it', async () => {
+    const [client, ws] = openClient();
+    ws.simulateClose(4400, 'No token provided');
+    const stoppedWith = await callSoon(client, 200);
+    expect(stoppedWith.name).toBe('LoginRequiredError');
+    expect(stoppedWith.code).toBe(4400);
+
+    const remote = (client.ctn() as any).someMethod();
+    client.lmz.call('SOME_DO', 'instance1', remote, client.ctn().captureOutcome(remote));
+    await vi.waitFor(() => expect(client.getLastCallOutcome()).toBe(stoppedWith));
+    expect(createdWebSockets.length).toBe(1);
+    client.disconnect();
+  });
+
+  // Mutation: #connectInternal leaves #stoppedWith set → the call is refused → red.
+  it('connect() clears the stop: a call made after it is sent on the new socket', async () => {
+    const [client, ws] = openClient();
+    ws.simulateClose(4403, 'Invalid token signature');
+    client.connect();
+    await vi.waitFor(() => expect(createdWebSockets[1]).toBeDefined());
+    const answer = callSoon(client);
+    const ws2 = createdWebSockets[1];
+    ws2.simulateOpen();
+    ws2.simulateMessage(STATUS);
+    const sent = JSON.parse(ws2.getSentMessages().find((m) => m.includes('"type":"call"'))!);
+    ws2.simulateMessage(responseFor(sent, 'after'));
+    expect(await answer).toBe('after');
+    client.disconnect();
+  });
+
+  // Mutation: #handleTokenExpired's catch only marks the Client disconnected, as it did → the waiting
+  // call times out → red. Both statuses, as the refresh treats both as the end of a session.
+  it.each([401, 403])('a refresh that answers %i after a 4401 close stops the Client the same way', async (status) => {
+    const [client, ws] = openClient({
+      refresh: REFRESH_URL,
+      fetch: (async () => new Response('', { status })) as typeof fetch,
+    });
+    const waiting = callSoon(client);
+    ws.simulateClose(4401, 'Token expired');
+    const reason = await waiting;
+    expect(reason.name).toBe('LoginRequiredError');
+    expect(reason.code).toBe(status);
+    expect(client.told).toEqual(['stopped:LoginRequiredError', `login:${status}`]);
+    expect((await callSoon(client, 200)).name).toBe('LoginRequiredError');
+    client.disconnect();
+  });
+
+  // Mutation: the first connect's catch only marks the Client disconnected → the queued call times out → red.
+  it('a call queued before a first connect whose refresh answers 401 rejects with the LoginRequiredError', async () => {
+    const client = makeClient({
+      refresh: REFRESH_URL,
+      fetch: (async () => new Response('', { status: 401 })) as typeof fetch,
+    });
+    const reason = await callSoon(client);
+    expect(reason.name).toBe('LoginRequiredError');
+    expect(reason.code).toBe(401);
+    expect(client.told).toEqual(['stopped:LoginRequiredError', 'login:401']);
+    expect(createdWebSockets.length).toBe(0);
+    client.disconnect();
+  });
+
+  // A call queued before the stop is ended by it, as one made after is refused by it.
+  // Mutation: #stopWith hands the queued calls nothing → the plain call's handler never hears → red.
+  it('a plain call queued before the stop has its handler hear the error, and a queued callAsync rejects with it too', async () => {
+    const client = makeClient({
+      refresh: REFRESH_URL,
+      fetch: (async () => new Response('', { status: 401 })) as typeof fetch,
+    });
+    const remote = (client.ctn() as any).someMethod();
+    client.lmz.call('SOME_DO', 'instance1', remote, client.ctn().captureOutcome(remote));
+    const waiting = callSoon(client);
+    const reason = await waiting;
+    expect(reason.name).toBe('LoginRequiredError');
+    await vi.waitFor(() => expect(client.getLastCallOutcome()).toBe(reason));
+    expect(client.told).toEqual(['stopped:LoginRequiredError', 'login:401']);
+    expect(createdWebSockets.length).toBe(0);
+    client.disconnect();
+  });
+
+  // Mutation: the 4410 branch calls #stop as it did → a later call is queued and times out → red.
+  it('a 4410 close stops the Client: a later call is refused with HostDeletedError', async () => {
+    const [client, ws] = openClient();
+    ws.simulateClose(4410, 'deleted');
+    expect(client.told).toEqual(['stopped:HostDeletedError', 'deleted:HostDeletedError']);
+    expect((await callSoon(client, 200)).name).toBe('HostDeletedError');
+    client.disconnect();
+  });
+
+  // disconnect() is the page choosing to stop, so it ends nothing a subclass holds for later.
+  // Mutation: disconnect() calls #stopWith → onStopped runs → red.
+  it('disconnect() does not call onStopped', () => {
+    const [client] = openClient();
+    client.disconnect();
+    expect(client.told).toEqual([]);
   });
 });
 
