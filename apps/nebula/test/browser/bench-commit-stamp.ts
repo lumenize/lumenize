@@ -16,7 +16,11 @@ import { execSync } from 'node:child_process';
 /** Prepend a greppable + human-readable `measured-at-commit` stamp to a generated results body. */
 export function withCommitStamp(markdown: string): string {
   const sha = execSync('git rev-parse HEAD', { encoding: 'utf8' }).trim();
-  const dirty = execSync('git status --porcelain', { encoding: 'utf8' }).trim().length > 0;
+  // Only paths that can change what was measured, the list `scripts/git-stamp.sh` keeps for a deploy.
+  const dirty = execSync(
+    "git status --porcelain -- ':(top)' ':(top,exclude)tasks' ':(top,exclude)docs' ':(top,exclude)experiments' ':(top,exclude).claude'",
+    { encoding: 'utf8' },
+  ).trim().length > 0;
   return (
     `<!-- measured-at-commit: ${sha} -->\n` +
     `> Measured at commit \`${sha}\`${dirty ? ' ⚠️ dirty tree — not reproducible' : ''}.\n\n` +
