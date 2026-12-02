@@ -125,7 +125,7 @@ The sections below say what each method resolves with once the rule holds, what 
 
 ## Open questions
 
-None are open. Stage 1's questions are D12 to D23, the two that writing the phases raised are D24 and D25, and Stage 2's are D26 to D29. D30 came from the verifier panel.
+None are open. Stage 1's questions are D12 to D23, the two that writing the phases raised are D24 and D25, and Stage 2's are D26 to D29. D30 and D31 came from the verifier panel.
 
 ## Decisions
 
@@ -159,6 +159,7 @@ Each row is Larry's, settled between 2026-11-30 and 2026-12-02.
 | D28 | D22's `error` covers a page's first read only; the store's own re-subscribe after a list lets go logs its refusal at `debug` (Larry, 2026-12-01; was Q20). That refusal is how a deleted row leaves the store, for a pane open on a deleted Deal or every row a `.dev` wipe drops. | `error` for every refusal: expected deletions print console errors, and a wipe prints one per row on screen, which teaches everyone to ignore them. |
 | D29 | An authed HTTP call that gets no response rejects with `NetworkError`, `retryable: true`, made in `MeshClient.authedFetch` so every such call gets it; a response the method does not map rejects with an `Error` carrying `status`, and `retryable: true` for a 429 or a 5xx (Larry, 2026-12-01; was Q21). Larry noted more of the Client moves to HTTP with MCP support. | A name of our own, such as `HttpError`: one more public name, where `status` and `retryable` say what a page branches on. |
 | D30 | A transaction already sent when the connection drops waits, as one made offline does, and is sent again when the reconnect reports that answers may be lost (Larry, 2026-12-02; was the first *For Larry* item of § *The verifier panel*). The Gateway keeps a Client's answers only through its grace period, 5 s in production, and the host answers a repeat of a write that committed with the moment it committed at (ADR-005). | Keep `callAsync`'s 30 s bound: a drop longer than that rolls back a person's edit, which D16 refused for a write made offline. Send with no time limit and only wait: past the grace period the answer never arrives, so the write still rolls back, at the queue's 10 s once the Client is back. |
+| D31 | A conflict whose handler was merging, in a batch another op ends, has the fate `sibling-refused`, and its store takes the server's value (Larry, 2026-12-02; was the second *For Larry* item of § *The verifier panel*). A page reacts to it as to a sound op rolled back: nothing of its landed, because of another op. The handler that merged already saw the server's value. | An optional `snapshot` on `sibling-refused` for the merge case: a field present only sometimes, for a value the store and the handler already hold. A kind of its own: a new name, another row in the fate table and another `retryable` ruling, for a distinction no page acts on. |
 
 ## Phases
 
@@ -595,7 +596,7 @@ One verifier read each of Phases 1 to 6 against the tree at `b4e3eef`. Phases 1 
 **For Larry:**
 
 - **A write already sent when the socket drops rolls back after 30 s.** The docs now say so; whether it should is yours. The narrow fix is the engine sending with `timeoutMs: 0`, leaving the queue's own connection-gated 10 s as the bound. Decided as D30, which also sends the write again, since the narrow fix alone loses the answer past the grace period.
-- **A merge another op's verdict sinks is `sibling-refused`, and its store takes the server's value** (`endMergeSunk`). The panel asked you to confirm the label; the docs now describe it as built.
+- **A merge another op's verdict sinks is `sibling-refused`, and its store takes the server's value** (`endMergeSunk`). The panel asked you to confirm the label; the docs now describe it as built. Kept as D31; the union member's JSDoc, which still said a `sibling-refused` op was sound and rolled back, now names the merge case.
 - **A Client that needs a fresh login never stops,** so its waiting calls reject after 30 s with a `TimeoutError` marked `retryable`, which a page retrying on `retryable` would loop on. This predates the task; a 4400 or 4403 close and a failed refresh could stop the Client with `LoginRequiredError` instead.
 
 **Close-out notes:** found by the panel and left as they were:

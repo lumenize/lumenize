@@ -63,7 +63,8 @@ export type TransactionResourceResolution =
   | { kind: 'validation-failed'; errors: unknown }
   /** The writer lacks `tier` at `nodeId`, the fields `PermissionDeniedError` carries (ADR-008). */
   | { kind: 'permission-denied'; nodeId: string; tier: PermissionTier }
-  /** Sound, and not written, because another op of the batch was refused. Rolled back. */
+  /** Not written, because another op of the batch was refused. A sound op rolls back to the value
+   *  at the version it named; a conflict its handler was merging takes the server's value. */
   | { kind: 'sibling-refused' }
   /** The resource is deleted. `tombstone` is its latest snapshot, which the store now holds. */
   | { kind: 'deleted'; tombstone: Snapshot };
@@ -238,7 +239,8 @@ export function createConflictOutcomeEngine(config: ConflictOutcomeEngineConfig)
    * verdict, while the batch's sound ops stay painted. When every verdict is `use-this`, nothing was
    * refused and the retry budget allows, the WHOLE batch goes again: each merged op with its merged
    * value at the server's version, and each sound op with its own op at its own version. Otherwise
-   * each conflict concludes by its verdict, and the sound ops roll back as `sibling-refused`.
+   * each conflict concludes by its verdict, except that a merge the batch cannot resend takes the
+   * server's value as `sibling-refused`, and the sound ops roll back as `sibling-refused`.
    */
   async function handleBatch(entries: NonCommitEntry[], ctx: TxContext | undefined): Promise<void> {
     const conflicts: Array<{ e: NonCommitEntry; snapshot: Snapshot }> = [];
