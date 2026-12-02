@@ -166,10 +166,10 @@ describe('child2 query subscriptions (Phase 3)', () => {
     const P = crypto.randomUUID();
 
     // c1 on ROOT (user readable once granted); c2 on a private node (never granted).
-    adminC.callStarCreateNode(star, ROOT_NODE_ID, 'pub', 'Pub');
+    adminC.callStarEnsureNode(star, ROOT_NODE_ID, 'pub', 'Pub');
     await vi.waitFor(() => expect(adminC.lastResult).toBeDefined());
     const pubNode = adminC.lastResult as string;
-    adminC.callStarCreateNode(star, ROOT_NODE_ID, 'priv', 'Priv');
+    adminC.callStarEnsureNode(star, ROOT_NODE_ID, 'priv', 'Priv');
     await vi.waitFor(() => expect(adminC.lastResult).toBeDefined());
     const privNode = adminC.lastResult as string;
 
@@ -206,7 +206,7 @@ describe('child2 query subscriptions (Phase 3)', () => {
     const star = uniqueStar();
     const { client: adminC, accessToken } = await admin(star);
     const P = crypto.randomUUID();
-    adminC.callStarCreateNode(star, ROOT_NODE_ID, 'priv', 'Priv');
+    adminC.callStarEnsureNode(star, ROOT_NODE_ID, 'priv', 'Priv');
     await vi.waitFor(() => expect(adminC.lastResult).toBeDefined());
     const privNode = adminC.lastResult as string;
     const c1 = crypto.randomUUID();

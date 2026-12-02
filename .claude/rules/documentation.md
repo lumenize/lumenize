@@ -45,6 +45,7 @@ Three annotation levels for code blocks in `.md` / `.mdx` files:
 **Rules:**
 - `@skip-check` MUST NOT be added to final/published examples without asking the user first
 - `@skip-check-approved` MUST NOT be added by you — only humans MAY approve skips
+- **When you edit a block annotated `@skip-check-approved`, you MUST change its annotation to `@skip-check` in the same edit.** The approval covers the text a human read, not your edit, so the block goes back to pending until a human approves it again (Larry, 2026-12-02).
 - During Phase 1 narrative drafting, `@skip-check` is temporary and MUST be replaced in Phase 2
 - `node tooling/check-examples/src/index.js --report` SHOULD be run to audit remaining `@skip-check` annotations
 - **`@check-example` guards only fenced code blocks, never prose.** When you remove or rename an exported symbol, you MUST also `grep` the docs for prose mentions (tables, inline text, ASCII diagrams) — a green `check-examples` run proves nothing about them, and a stale class/function name in prose will silently survive.

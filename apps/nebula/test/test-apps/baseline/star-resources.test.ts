@@ -265,7 +265,7 @@ describe('star-resources', () => {
       const { client } = await adminClient(star);
 
       // Create a child node for move target
-      client.callStarCreateNode(star, ROOT_NODE_ID, 'child', 'Child');
+      client.callStarEnsureNode(star, ROOT_NODE_ID, 'child', 'Child');
       await waitForResult(client);
       const childNodeId = client.lastResult as string;
 
@@ -392,7 +392,7 @@ describe('star-resources', () => {
       const resourceId = crypto.randomUUID();
 
       // Create a child node and grant user write permission
-      admin.callStarCreateNode(star, ROOT_NODE_ID, 'shared', 'Shared');
+      admin.callStarEnsureNode(star, ROOT_NODE_ID, 'shared', 'Shared');
       await waitForResult(admin);
       const nodeId = admin.lastResult as string;
 
@@ -486,7 +486,7 @@ describe('star-resources', () => {
       const { client: admin, accessToken } = await adminClient(star);
 
       // Create node
-      admin.callStarCreateNode(star, ROOT_NODE_ID, 'team', 'Team');
+      admin.callStarEnsureNode(star, ROOT_NODE_ID, 'team', 'Team');
       await waitForResult(admin);
       const nodeId = admin.lastResult as string;
 
@@ -516,7 +516,7 @@ describe('star-resources', () => {
       const { client: admin, accessToken } = await adminClient(star);
 
       // Create node and resource as admin
-      admin.callStarCreateNode(star, ROOT_NODE_ID, 'readonly', 'Read Only');
+      admin.callStarEnsureNode(star, ROOT_NODE_ID, 'readonly', 'Read Only');
       await waitForResult(admin);
       const nodeId = admin.lastResult as string;
 
@@ -564,7 +564,7 @@ describe('star-resources', () => {
       const { client: admin, accessToken } = await adminClient(star);
 
       // Create node and resource as admin
-      admin.callStarCreateNode(star, ROOT_NODE_ID, 'private', 'Private');
+      admin.callStarEnsureNode(star, ROOT_NODE_ID, 'private', 'Private');
       await waitForResult(admin);
       const nodeId = admin.lastResult as string;
 
@@ -608,7 +608,7 @@ describe('star-resources', () => {
       const { client: admin, accessToken } = await adminClient(star);
 
       // Set up a resource on a private node with NO grant for the user.
-      admin.callStarCreateNode(star, ROOT_NODE_ID, 'private', 'Private');
+      admin.callStarEnsureNode(star, ROOT_NODE_ID, 'private', 'Private');
       await waitForResult(admin);
       const nodeId = admin.lastResult as string;
       const resourceId = crypto.randomUUID();
@@ -654,11 +654,11 @@ describe('star-resources', () => {
       const { client } = await adminClient(star);
 
       // Create two nodes
-      client.callStarCreateNode(star, ROOT_NODE_ID, 'node-a', 'Node A');
+      client.callStarEnsureNode(star, ROOT_NODE_ID, 'node-a', 'Node A');
       await waitForResult(client);
       const nodeA = client.lastResult as string;
 
-      client.callStarCreateNode(star, ROOT_NODE_ID, 'node-b', 'Node B');
+      client.callStarEnsureNode(star, ROOT_NODE_ID, 'node-b', 'Node B');
       await waitForResult(client);
       const nodeB = client.lastResult as string;
 
@@ -721,11 +721,11 @@ describe('star-resources', () => {
       const { client: admin, accessToken } = await adminClient(star);
 
       // Create two nodes
-      admin.callStarCreateNode(star, ROOT_NODE_ID, 'src', 'Source');
+      admin.callStarEnsureNode(star, ROOT_NODE_ID, 'src', 'Source');
       await waitForResult(admin);
       const srcNode = admin.lastResult as string;
 
-      admin.callStarCreateNode(star, ROOT_NODE_ID, 'dst', 'Destination');
+      admin.callStarEnsureNode(star, ROOT_NODE_ID, 'dst', 'Destination');
       await waitForResult(admin);
       const dstNode = admin.lastResult as string;
 
@@ -854,7 +854,7 @@ describe('star-resources', () => {
       const { client } = await adminClient(star);
 
       // Create target node
-      client.callStarCreateNode(star, ROOT_NODE_ID, 'target', 'Target');
+      client.callStarEnsureNode(star, ROOT_NODE_ID, 'target', 'Target');
       await waitForResult(client);
       const targetNode = client.lastResult as string;
 

@@ -165,7 +165,7 @@ describe('star-subscribe', () => {
     const { client: admin, accessToken } = await adminClient(star);
 
     // Admin creates a private node + resource there
-    admin.callStarCreateNode(star, ROOT_NODE_ID, 'private', 'Private');
+    admin.callStarEnsureNode(star, ROOT_NODE_ID, 'private', 'Private');
     await waitForResult(admin);
     const nodeId = admin.lastResult as string;
 
@@ -194,7 +194,7 @@ describe('star-subscribe', () => {
   it('a no-read subscriber that names the wrong type is refused naming only the type it asked for, and writes no row', async () => {
     const star = uniqueStar();
     const { client: admin, accessToken } = await adminClient(star);
-    admin.callStarCreateNode(star, ROOT_NODE_ID, 'private', 'Private');
+    admin.callStarEnsureNode(star, ROOT_NODE_ID, 'private', 'Private');
     await waitForResult(admin);
     const nodeId = admin.lastResult as string;
     const resourceId = crypto.randomUUID();

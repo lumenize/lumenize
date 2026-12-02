@@ -208,7 +208,7 @@ describe('Dev-data lifecycle — in-dev data (.dev Star)', () => {
     await installOntology(client, dev, 'v1', TODO_V1);
 
     // A child node + a resource attached to it.
-    client.callStarCreateNode(dev, ROOT_NODE_ID, 'child', 'Child');
+    client.callStarEnsureNode(dev, ROOT_NODE_ID, 'child', 'Child');
     const childNodeId = await waitForSuccess(client) as string;
     const rid = crypto.randomUUID();
     client.callStarTransaction(dev, 'v1', {

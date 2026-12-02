@@ -8,7 +8,7 @@
  * an Error otherwise (ADR-026), and (b) per-resource `TransactionResourceResolution`s delivered to handlers
  * (per-call layered over per-type over framework default `use-server`), while
  * driving optimistic-state effects (commit / rollback / repaint), default
- * flash classes, `use-this` chains bounded by `maxRetries`, B4 base
+ * flash classes, `use-this` chains bounded by `maxRetries`, merge-base
  * threading, and the hold-pending-fanouts contract.
  *
  * It builds ON `createDebounceQueue` (submission timing, version chain,
@@ -595,7 +595,7 @@ export function createConflictOutcomeEngine(config: ConflictOutcomeEngineConfig)
    * store baseline — a `CREATE_SENTINEL` lets the queue's baseline gate pass)
    * and stashed-version puts. It paints each create/put value optimistically
    * (so the UI reflects it immediately), captures the pre-paint value as the
-   * rollback/merge `base` (B4 first-divergence), records the op on the
+   * rollback/merge `base` (the value at first divergence), records the op on the
    * submission for `submitBatch` to turn into the wire op, and stages all ops
    * as one atomic `explicitBatch`.
    */
@@ -634,7 +634,7 @@ export function createConflictOutcomeEngine(config: ConflictOutcomeEngineConfig)
         const rt = op.rt;
         const current = config.readResource(rt, rid);
         const baselineValidFrom = baselines.get(rid)!;
-        // B4 first-divergence: the value the store held BEFORE this op paints.
+        // The merge base is the value at first divergence: what the store held BEFORE this op paints.
         const base = current.value === undefined ? undefined : clone(current.value);
         const item: { rt: string; rid: string; ifValidFromMatches: string; base: unknown; value?: unknown; op: EngineOp } = {
           rt,

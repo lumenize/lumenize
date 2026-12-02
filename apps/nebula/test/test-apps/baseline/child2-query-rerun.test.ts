@@ -139,10 +139,10 @@ describe('a commit pushes to the live queries it touched', () => {
     const star = uniqueStar();
     const { client: a, accessToken } = await admin(star);
     const P = crypto.randomUUID();
-    a.callStarCreateNode(star, ROOT_NODE_ID, 'pub', 'Pub');
+    a.callStarEnsureNode(star, ROOT_NODE_ID, 'pub', 'Pub');
     await vi.waitFor(() => expect(a.lastResult).toBeDefined());
     const pub = a.lastResult as string;
-    a.callStarCreateNode(star, ROOT_NODE_ID, 'priv', 'Priv');
+    a.callStarEnsureNode(star, ROOT_NODE_ID, 'priv', 'Priv');
     await vi.waitFor(() => expect(a.lastResult).toBeDefined());
     const priv = a.lastResult as string;
 

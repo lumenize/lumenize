@@ -633,10 +633,13 @@ const PASSAGE_MARKER = 'lmz.mesh.ScopedMeshDO.passage';
 
 describe('local-executor path does not run the passage step (T-local-skip, B3)', () => {
   // Alarm-delivered self-continuations run via __localChainExecutor, not executeEnvelope, so the
-  // passage step must NOT fire. Asserted directly via the step's entry marker (count 0 in the
-  // post-schedule window) — NOT merely "the continuation completed", which would pass even if the
-  // gate fired (the self-continuation carries the star's own aud and would isAtOrAbove-PASS). The
-  // positive control: the same marker fired on the scheduling call, so the window can see it.
+  // passage step must NOT fire. Asserted directly via the step's entry marker — NOT merely "the
+  // continuation completed", which would pass even if the gate fired (the self-continuation carries
+  // the star's own aud and would isAtOrAbove-PASS). Every marker for the star from the scheduling
+  // call up to `selfPing` is counted, and exactly one is the scheduling call's own: that one is the
+  // positive control, and a second is the alarm's run. The window is never cleared, because the
+  // alarm can fire before the scheduling call's result reaches the client, and a clear then threw
+  // away the `selfPing` it waits for.
   it('an alarm-delivered self-continuation runs without the passage step', async () => {
     const star = uniqueStar();
     const entries: Array<{ namespace: string; data?: { instanceName?: string } }> = [];
@@ -649,21 +652,21 @@ describe('local-executor path does not run the passage step (T-local-skip, B3)',
       );
 
       // Scheduling is a mesh entry → the passage step fires for the star here.
+      const from = entries.length;
       client.callStarScheduleSelfPing(star);
       await vi.waitFor(() => { expect(client.callCompleted).toBe(true); });
-      expect(entries.some((e) => e.namespace === PASSAGE_MARKER && e.data?.instanceName === star)).toBe(true);
 
-      // Clean window: only the alarm's local-executor run should follow.
-      entries.length = 0;
-
+      const selfPingAt = (): number =>
+        entries.findIndex((e, i) => i >= from && e.namespace === 'nebula.test.Star.selfPing');
       await vi.waitFor(() => {
-        expect(entries.some((e) => e.namespace === 'nebula.test.Star.selfPing')).toBe(true);
+        expect(selfPingAt()).toBeGreaterThanOrEqual(0);
         // 15s (not the default): this waits on real CF-alarm DELIVERY, whose
         // latency balloons under workerd-zombie CPU starvation in a full parallel
         // run. See .claude/rules/testing.md (alarm-gated waits are contention-fragile).
       }, { timeout: 15000 }).catch(async (err: Error) => {
-        // It has timed out once in a full run (2026-10-12) and never alone or under CPU load, so a
-        // miss says what the Star held: the job with no alarm armed, an alarm armed late, or neither.
+        // On 2026-12-02 each miss found the Star with no job and no alarm: the alarm had run, and the
+        // window was cleared after `selfPing` landed. The test no longer clears it. A miss now says
+        // what the Star held: the job with no alarm armed, an alarm armed late, or neither.
         const held = await (runInDurableObject as any)((env as any).STAR.getByName(star), async (_i: unknown, ctx: DurableObjectState) => ({
           now: Date.now(),
           alarmAt: await ctx.storage.getAlarm(),
@@ -672,11 +675,11 @@ describe('local-executor path does not run the passage step (T-local-skip, B3)',
         throw new Error(`${err.message}\nThe Star at the miss: ${JSON.stringify(held)}`);
       });
 
-      // The local-executor path ran the passage step zero times for this star.
-      const passageForStar = entries.filter(
+      // The scheduling call ran the passage step once, and the local-executor path did not run it.
+      const passageForStar = entries.slice(from, selfPingAt()).filter(
         (e) => e.namespace === PASSAGE_MARKER && e.data?.instanceName === star,
       );
-      expect(passageForStar).toHaveLength(0);
+      expect(passageForStar).toHaveLength(1);
 
       client[Symbol.dispose]();
     } finally {

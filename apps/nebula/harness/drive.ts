@@ -503,11 +503,21 @@ async function sweep(fast: boolean, concurrency: number, rerun: boolean, only?: 
   // On a deployed target, what the run left. Its shared app keeps its pack until the stale-pack
   // sweep takes it, three days on. Any other pack the run added was left by a scenario's cleanup,
   // which reports and never throws, so a leak fails a sweep whose scenarios all passed.
+  // A Galaxy deletes its pack a few seconds after the harness's deletion returns, and the listing
+  // marks it `pending_deletion` only after that, so a pack is listed again for up to a minute
+  // before it counts as left behind. A listing that fails keeps the one before it.
   const leaked: string[] = [];
   if (packs) {
-    const left = await packs().catch((e: Error) => { console.error(`[harness] ⚠️  packs could not be listed: ${e.message}`); return []; });
+    let left = await packs().catch((e: Error) => { console.error(`[harness] ⚠️  packs could not be listed: ${e.message}`); return []; });
     const shared = readSharedApp(DEPLOYED_STACK_ID, runId);
     const sharedHost = shared && new URL(hostOrigin({ kind: 'scope', scope: shared.galaxy }, TEST_ORIGIN)).hostname;
+    const leftBehind = (p: { id: string; hosts: string[] }): boolean =>
+      !packsBefore.has(p.id) && !(sharedHost !== undefined && packNamesGalaxy(p.hosts, sharedHost));
+    for (let waited = 0; left.some(leftBehind) && waited < PACK_SETTLE_MS; waited += PACK_RELIST_MS) {
+      console.error(`[harness] a pack this run added is still listed: ${left.filter(leftBehind).flatMap((p) => p.hosts).join(', ')}; listing again in ${PACK_RELIST_MS / 1000} s`);
+      await new Promise((r) => setTimeout(r, PACK_RELIST_MS));
+      left = await packs().catch(() => left);
+    }
     const added = left.filter((p) => !packsBefore.has(p.id));
     console.log(`\n[harness] app packs on the zone: ${left.length}, ${added.length} added by this run (peak ${Math.max(peakPacks, left.length)})`);
     for (const p of added) {
@@ -595,6 +605,10 @@ async function sweepStalePacks(): Promise<void> {
  * zone, so the zone's own Universal pack is never counted — or `undefined` where packs cannot be
  * read: a local stack orders none, and a run without the zone's token reads none.
  */
+/** How long a pack a cleanup should have deleted may stay listed before it counts as left behind. */
+const PACK_SETTLE_MS = 60_000;
+const PACK_RELIST_MS = 10_000;
+
 function appPacks(): (() => Promise<Array<{ id: string; hosts: string[] }>>) | undefined {
   if (!process.env.HARNESS_TARGET_URL) return undefined;
   let api: ReturnType<typeof cloudflareCertificateApi>;

@@ -12,7 +12,7 @@
 
 /**
  * `base` is the common ancestor both `local` and `server` diverged from, and
- * it is load-bearing (deep-review B4): passing `base === server` makes the
+ * it is load-bearing: passing `base === server` makes the
  * server→base diff empty and the result collapses to `local`, silently
  * dropping the concurrent server edit. Callers must pass
  * `resolution.base.value.<field>`, never the server snapshot.

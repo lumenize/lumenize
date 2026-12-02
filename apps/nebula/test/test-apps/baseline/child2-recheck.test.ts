@@ -50,7 +50,7 @@ describe('per-push read recheck', () => {
     const { client: admin, payload: adminPayload } = await starAdmin(star);
 
     // Private node + a resource on it.
-    admin.callStarCreateNode(star, ROOT_NODE_ID, 'priv', 'Private');
+    admin.callStarEnsureNode(star, ROOT_NODE_ID, 'priv', 'Private');
     await vi.waitFor(() => expect(admin.lastResult).toBeDefined());
     const nodeId = admin.lastResult as string;
     const rid = crypto.randomUUID();

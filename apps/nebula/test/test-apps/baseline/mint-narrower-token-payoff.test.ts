@@ -48,7 +48,7 @@ describe('the impersonation mint — the DAG verdict', () => {
     await vi.waitFor(() => expect(admin.callCompleted).toBe(true));
 
     // A private node — the member holds no grant anywhere on it.
-    admin.callStarCreateNode(star, ROOT_NODE_ID, 'priv', 'Priv');
+    admin.callStarEnsureNode(star, ROOT_NODE_ID, 'priv', 'Priv');
     await vi.waitFor(() => expect(admin.lastResult).toBeDefined());
     const priv = admin.lastResult as string;
 
@@ -105,7 +105,7 @@ describe('the impersonation mint — the DAG verdict', () => {
     );
     admin.callStarInstallOntology(star, { version: VERSION, types: TYPES });
     await vi.waitFor(() => expect(admin.callCompleted).toBe(true));
-    admin.callStarCreateNode(star, ROOT_NODE_ID, 'shared', 'Shared');
+    admin.callStarEnsureNode(star, ROOT_NODE_ID, 'shared', 'Shared');
     await vi.waitFor(() => expect(admin.lastResult).toBeDefined());
     const node = admin.lastResult as string;
 

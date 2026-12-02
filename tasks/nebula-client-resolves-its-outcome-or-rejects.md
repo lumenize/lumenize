@@ -125,7 +125,11 @@ The sections below say what each method resolves with once the rule holds, what 
 
 ## Open questions
 
-None are open. Stage 1's questions are D12 to D23, the two that writing the phases raised are D24 and D25, and Stage 2's are D26 to D29. D30 to D32 came from the verifier panel.
+Stage 1's questions are D12 to D23, the two that writing the phases raised are D24 and D25, and Stage 2's are D26 to D29. D30 to D32 came from the verifier panel. D33 came from Larry's read of ADR-026, and these are what building it needs answered:
+
+- **Q22: what a store entry holds for a resource its person cannot read**, and what a handle holds once its subscription loses `read`. Today the entry holds `deniedNodes` and no `value`.
+- **Q23: how a page gets its data once its person can read the node.** Today the Client asks again at the tree change that carries the grant.
+- **Q24: what the platform guidance teaches a generated app to do with the refusal.**
 
 ## Decisions
 
@@ -139,7 +143,7 @@ Each row is Larry's, settled between 2026-11-30 and 2026-12-02.
 | D5 | The word is "outcome": what a method resolves with (was Q3). ADR-026 defines it, and `TransactionOutcome` keeps its name. | "Answer" in the ADR with the type unchanged: two words for one thing. "Answer" throughout with the type renamed: reads oddly for a write, and `outcome.kind` is already what the docs teach. |
 | D7 | Resolving means it committed (Larry, 2026-12-01; was Q4): a write resolves only when it committed, and everything else rejects. For a read, D9 draws the line. A transaction the host refused rejects, with an Error carrying each op's fate. | A transaction resolves `committed` or `refused` with each op's fate: `await transaction(ops)` then runs its next line after a refused write, and the line between resolve and reject was drawn by whether a return type had room to say no. |
 | D8 | A Client's methods may be built on `callAsync` or on a plain `lmz.call` with a result handler, and no rule picks one (Larry, 2026-12-01; was Q7). ADR-026 is about what a page's code sees. | Only `callAsync` on a Client: a clean rule, but a send whose answer nobody awaits, such as an unsubscribe, would hold a Promise and a timer for nothing, and `onErrorOnly` is the form made for it. |
-| D9 | A one-time read rejects for a caller who cannot read the node, and a subscription resolves with the denial as its handle's state (Larry, 2026-12-01; was Q1). `query` asked for a list and has none to give; `subscribeQuery` asked to be kept informed and is. | Every read resolves with `deniedNodes`, "told, not refused", as `nebula-query-upgrade`'s design had it: a page that does not check renders "no Deals" for someone with no access, and ADR-008 asks only that the node be disclosed, which the Error does. Reject on a subscription's Promise too: one rule, but a rejected Promise on a handle that is still working. `read` resolves `null` for a caller who cannot read: "not there" and "not yours" then read the same. |
+| D9 | ⚠️ Reversed by D33 for a subscription. A one-time read rejects for a caller who cannot read the node, and a subscription resolves with the denial as its handle's state (Larry, 2026-12-01; was Q1). `query` asked for a list and has none to give; `subscribeQuery` asked to be kept informed and is. | Every read resolves with `deniedNodes`, "told, not refused", as `nebula-query-upgrade`'s design had it: a page that does not check renders "no Deals" for someone with no access, and ADR-008 asks only that the node be disclosed, which the Error does. Reject on a subscription's Promise too: one rule, but a rejected Promise on a handle that is still working. `read` resolves `null` for a caller who cannot read: "not there" and "not yours" then read the same. |
 | D11 | The Error for a transaction the host refused is `TransactionRefusedError` (Larry, 2026-12-01; was Q6). | `TransactionNotCommittedError`: a timeout is also not committed, and is a different Error. |
 | D12 | A transaction rejects when a conflict was settled for the server's value (Larry, 2026-12-01; was Q8), by a handler or by default. He first had the Vue store traced: the engine overwrites the store's entry with the server's snapshot and tells the per-type handler before the Promise settles, so the page shows the right value whatever the Promise does, and the Promise is for the code after the `await`. | Stay `committed`, as the docs had it ("the data is consistent and the op committed"): the next step then runs after a lost write, in any app with no conflict handler. A resolved kind of its own: a value the caller must check. |
 | D14 | A sound op whose sibling op was refused has the fate `sibling-refused` (Larry, 2026-12-01; was part of Q9). | `permission-denied`, today's placeholder: false, and the docs tell a page to answer it by asking an admin for access. `not-committed` and `rolled-back`: each is true of other fates too. |
@@ -161,6 +165,7 @@ Each row is Larry's, settled between 2026-11-30 and 2026-12-02.
 | D30 | A transaction already sent when the connection drops waits, as one made offline does, and is sent again when the reconnect reports that answers may be lost (Larry, 2026-12-02; was the first *For Larry* item of § *The verifier panel*). The Gateway keeps a Client's answers only through its grace period, 5 s in production, and the host answers a repeat of a write that committed with the moment it committed at (ADR-005). | Keep `callAsync`'s 30 s bound: a drop longer than that rolls back a person's edit, which D16 refused for a write made offline. Send with no time limit and only wait: past the grace period the answer never arrives, so the write still rolls back, at the queue's 10 s once the Client is back. |
 | D31 | A conflict whose handler was merging, in a batch another op ends, has the fate `sibling-refused`, and its store takes the server's value (Larry, 2026-12-02; was the second *For Larry* item of § *The verifier panel*). A page reacts to it as to a sound op rolled back: nothing of its landed, because of another op. The handler that merged already saw the server's value. | An optional `snapshot` on `sibling-refused` for the merge case: a field present only sometimes, for a value the store and the handler already hold. A kind of its own: a new name, another row in the fate table and another `retryable` ruling, for a distinction no page acts on. |
 | D32 | A Client whose session has ended stops, as one whose host was deleted does: each call waiting on it rejects with `LoginRequiredError`, a write it holds included, and so does each call made before `connect()` (Larry, 2026-12-02; was the third *For Larry* item of § *The verifier panel*). The session has ended at a 4400 or 4403 close, and when a refresh is refused with a 401 or 403, whether a first connect, a reconnect or a 4401 close asked for it. A refresh that fails any other way is transient, and the Client reconnects. | Fold it into `nebula-pre-alpha.md`'s `computed()` item, where another session had put it: the queue's half rests on the D30 work this build had just done. Let the Client reconnect and its calls wait: nothing reconnects it until the person signs in again, so each read waits out its 30 s and rejects `retryable`, which a page retrying on `retryable` loops on, and a write never settles. |
+| D33 | A subscription the caller cannot read rejects, as a one-time read does, and one that loses `read` after it was made ends, with the Error on its handle (Larry, 2026-12-02; reverses D9, from his read of ADR-026). Since the query upgrade's D6 a query is checked only at the node it names, so a denial is all or nothing, and resolving it gave no partial answer. | Keep D9: a grant fills the handle with no app code, but every generated app has to render `deniedNodes`, or it shows an empty list and looks like it works. Build it with the backlog's *A page declares its data per route* row: the next task file and every generated app would build on D9 until then. |
 
 ## Phases
 
@@ -370,6 +375,27 @@ And `grep -rn "new Error(" packages/resources/src` prints only the sites the sec
 
 **Mutation note:** each check here is a scenario's or a suite's own, mutation-checked where it was written.
 
+## Phase Retro
+
+1. **What did we learn?**
+   - **workerd's `AbortSignal.timeout()` reason already carries `retryable: true`.** A mutation rejecting with the platform's reason survived the first test of `callAsync`'s timeout, so the test now tells the two apart by message.
+   - **ADR-003's promise that an answer finds the Client's new socket holds only through the Gateway's grace period**, 5 s in production. My first recommendation for D30 assumed it held past that, and the write would have rolled back after the Client came back.
+   - **Chromium's `QuotaExceededError` has a getter for `name`,** so `@lumenize/structured-clone`'s decoder threw while building one. Only a test in Chromium could see it.
+   - **A rollout answers `/_version` with a match and a miss in turn,** so a single self-check missed twice in this build. A Galaxy also deletes its certificate pack seconds after the harness's own deletion returns, so a single listing cannot tell a leak from a pack on its way out.
+2. **What did we struggle with?** Tests that held the old outcomes: a batch half-committing, a denied read resolving, a refusal matched by `String(err)`, and a plain Error ending a session. Each encoded the old policy and was rewritten with the change (`calibration.md` §3(b)). The rename to `ensureNode` missed a regex literal, `\bcreateNode`, which `grep -w` cannot see, and the panel found it. A deployed `--rerun` kept no verdict because files the bundle never carries made the tree dirty, so one run took 106 min where one scenario was owed.
+3. **Did any tests fail unexpectedly?**
+   - **T-local-skip**, in full runs and in 2 of 9 runs of its file: it cleared its window after the alarm could already have fired. Fixed at the close-out.
+   - **`nebula-orgtree.test.ts`** still asserted Phase 1's old timeout. Phase 1 ran only Mesh's and Resources' suites, and Phase 2's run of `apps/nebula` caught it.
+   - **The security mini-app's 4401 test**, in the full Mesh suite: the test login helper threw a plain Error, which D32 made a transient failure.
+   - **Doc blocks** had failed the example checker since Phases 2 and 3 changed the types they mirror. CI does not run the checker.
+   - **A batch parked behind a quiet-0 write, or made offline, went out split.** The stop's queue tests found it, and it predates the task.
+4. **Impact on follow-on work?** `nebula-app-creates-its-nodes.md` is next, and builds on `ensureNode` and on a Client that rejects; Larry is bringing it in step in another session. `onStopped` is new public surface on Mesh's Client. ADR-026 stays Proposed. What a node's result handler hears is still `tasks/mesh-1-alpha.md`'s Item 12. § *Close-out* names the rows the backlog gained.
+5. **Process changes?**
+   - **Made:** the deploy self-check waits for ten matches in a row, in both deploy scripts and in `live.md`.
+   - **Made:** an edit to a `@skip-check-approved` block makes it `@skip-check`, in `documentation.md`.
+   - **Proposed:** `apps/nebula/scripts/git-stamp.sh` stamps `dirty` only for paths a bundle can carry, by adding `-- ':(top)' ':(top,exclude)tasks' ':(top,exclude)docs' ':(top,exclude)experiments' ':(top,exclude).claude'` to its `git status --porcelain`, anchored at the top since it runs in `apps/nebula`. An edit to a task file, an ADR or an experiment would then no longer void every verdict a deployed `--rerun` keeps. This pass reran 19 scenarios in 106 min where one was owed.
+   - **Not proposed:** a check on a test that clears its own capture window, and running `apps/nebula`'s suite after a phase that touches only Mesh. Both failures were red where someone was looking, and the next run caught them (`calibration.md` §9).
+
 ## Non-goals
 
 - **What a node returns to a node.** `mesh-1-alpha.md` Item 12 owns whether a node returns or throws a refusal. The host's answers are unchanged here but for `ensureNode` and the names of its refusals (D24).
@@ -496,7 +522,7 @@ Written as each phase lands; the panel reads the mutations recorded here and run
 **For Larry:**
 
 - **`ensureNode`'s `node` is read through a new one-row read, `Snapshots.currentNodeSnapshot`**, reached by the tree as `NodeStore.snapshotOf`, beside `currentSnapshots`, which `getState()` uses.
-- **The baseline harness's `lastCreateOutcome` became `lastEnsured`**, holding what the call resolved with. Its helper names, `callStarCreateNode` and `callStarCreateNodeWithId`, kept theirs.
+- **The baseline harness's `lastCreateOutcome` became `lastEnsured`**, holding what the call resolved with. Its helper names, `callStarCreateNode` and `callStarCreateNodeWithId`, kept theirs until the close-out renamed them.
 - **Kept as history, as the phase allows:** `tasks/nebula-pre-alpha.md`'s 2026-11-23 log line, `tasks/backlog.md`'s 2026-11-23 `resubscribe-when-lost` entry, and the 2026-11-16 trace in `tasks/nebula-pre-alpha-fast-follow.md`. The backlog's repeat-safety row now says `ensureNode` and what a repeat resolves with, and the nightly backlog's row 20 says `ensureNode (was createNode)`.
 - Docs and platform guidance carry the new name only; their prose still describes `'existing'` and `'differs'` until Phase 6.
 
@@ -537,7 +563,7 @@ Written as each phase lands; the panel reads the mutations recorded here and run
 
 **Close-out notes:**
 
-- **T-local-skip's window opens after the alarm can already have fired.** Counting passage markers after the scheduling call's own, without clearing, would make it independent of timing. A follow-up, not done here.
+- **T-local-skip's window opens after the alarm can already have fired.** Counting passage markers after the scheduling call's own, without clearing, would make it independent of timing. Done at the close-out.
 
 **Mutations run:**
 
@@ -600,7 +626,7 @@ One verifier read each of Phases 1 to 6 against the tree at `b4e3eef`. Phases 1 
 - **A merge another op's verdict sinks is `sibling-refused`, and its store takes the server's value** (`endMergeSunk`). The panel asked you to confirm the label; the docs now describe it as built. Kept as D31; the union member's JSDoc, which still said a `sibling-refused` op was sound and rolled back, now names the merge case.
 - **A Client that needs a fresh login never stops,** so its waiting calls reject after 30 s with a `TimeoutError` marked `retryable`, which a page retrying on `retryable` would loop on. This predates the task; a 4400 or 4403 close and a failed refresh could stop the Client with `LoginRequiredError` instead. Decided as D32, and built.
 
-**Close-out notes:** found by the panel and left as they were:
+**Close-out notes:** found by the panel and left as they were. § *Close-out* says what became of each.
 
 - `impersonate` can still reject with a plain `Error` while the tab id is being read, in the first 50 ms of a connection.
 - `patchMyProfile`'s refusal before the first token carries no `retryable`, though the same call succeeds moments later.
@@ -761,3 +787,30 @@ In `client-outcome`, each reds only the new limb: the first connect's catch only
 
 - The other session's backlog row for this item and its paragraph in `nebula-pre-alpha.md` § *A `computed()` misses its subscription*, both uncommitted, are removed, so both files are as they were at `HEAD`.
 - `testing.mdx` teaches `createTestRefreshFunction` and `LumenizeClientGateway` throughout, and neither is in Mesh's source any more; only a stale `dist/` keeps the first. Older than this task.
+
+### Close-out
+
+**Larry's answers (2026-12-02):**
+
+- **`onStopped` is approved as the name.** Larry then read ADR-026, and his notes on a subscription the caller cannot read became D33. The ADR stays Proposed.
+- **The edited `testing.mdx` block is `@skip-check` again.** `documentation.md` § *Skip-Check Annotations* now says an edit to a `@skip-check-approved` block makes it `@skip-check` in the same edit, since the approval covers the text a human read.
+- **The deploy self-check waits for ten matches in a row**, two seconds apart, for up to five minutes (`9be5eb8`). `apps/nebula/scripts/await-version.mjs` does it for both deploy scripts, a selftest in the package's `test` script holds it, and `live.md` requires it. Its mutations: a single match settling the wait, a 503 counting as a match, and no bound, each caught by the selftest. The redeploy pair ran again through it at `9be5eb8`. Each deploy settled on its first ten answers, and `deploy-cuts-a-turn` passed in 252.4 s and `redeploy-strands-no-client` in 264.7 s.
+
+**Fixed here:**
+
+- **`drive.ts`'s leak check lists the zone's packs again** every 10 s for up to a minute while a pack the run added, other than its shared app's, is still listed. Only a pack still listed after that is left behind.
+- **The baseline harness's helpers are named for `ensureNode`:** `callStarEnsureNode`, `callStarEnsureNodeWithId` and `handleEnsureNode`, across 13 files of `apps/nebula/test/test-apps/baseline`.
+- **No `B4` handle is left in `packages/resources/src`.** Each line that carried one now says what it meant: the merge base, taken at first divergence. They sit in `conflict-outcome.ts`, `debounce.ts`, `client-resources.ts`, `text-merge.ts` and `create-nebula-client.ts`.
+- **T-local-skip no longer clears its window.** It counts the Star's passage markers from the scheduling call up to `selfPing` and expects one, the scheduling call's own. Its file passed 3 of 3 alone. The local executor emitting the passage marker → a count of 2, at that assertion.
+
+**Suites:** `packages/resources` 17 files, 375 passed. `apps/nebula` `npm test`: 143 files passed, 1 failed and 1 skipped, and 1476 tests passed and 2 skipped. The failure was the browser smoke test's round trip, whose ontology install outran its wait under the full run's load. It passed 2 of 2 alone with nothing changed, so it is a flake.
+
+**Deployed:** `client-outcome` and `scope-teardown` ran against `test-nebula` at `9be5eb8`. `client-outcome` passed. `scope-teardown` failed on a deletion marker missing from Workers Logs, as in Phase 7's pass, and passed alone on a rerun with nothing changed, in 330.8 s. It is a flake. The run added only its shared app's pack, so the leak check's re-list had nothing to wait on. It now logs each re-list, so the next deployed sweep shows whether it waited.
+
+**To the backlog:** a call made before the Client's first token, which `patchMyProfile` and `impersonate` both refuse with nothing to say it will succeed moments later, is a new row. So is `testing.mdx`'s rewrite against today's Client, which teaches `createTestRefreshFunction` and `LumenizeClientGateway`. The `.retryable` row now says ADR-026 settled it for a Client, and the row on a Client whose session ended says the Client now stops.
+
+**Left as they were:**
+
+- A `use-this` resend made while offline arms no queue timeout on reconnect, and neither did the one-op resend before this task.
+- `tasks/nightly/backlog.md` is retired since 2026-07-15, so its row 20 stays as it is.
+- The `new Error(` sites and the chain that can change only a node's arrays are as the panel's notes describe them.

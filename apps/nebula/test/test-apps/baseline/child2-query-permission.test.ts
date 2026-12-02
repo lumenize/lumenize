@@ -208,7 +208,7 @@ describe('a permission change and a query subscriber', () => {
     // The Star's admin creates a private child.
     const { client: a, accessToken } = await admin(star);
     const P = crypto.randomUUID();
-    a.callStarCreateNode(star, ROOT_NODE_ID, 'priv', 'Priv');
+    a.callStarEnsureNode(star, ROOT_NODE_ID, 'priv', 'Priv');
     await vi.waitFor(() => expect(a.lastResult).toBeDefined());
     const priv = a.lastResult as string;
     const c1 = crypto.randomUUID();

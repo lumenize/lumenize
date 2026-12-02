@@ -1237,27 +1237,27 @@ const withClientTestCaptures = <TBase extends new (...args: any[]) => NebulaClie
     this.lmz.call('STAR', starName, remote, this.ctn().handleResult(remote));
   }
 
-  callStarCreateNode(starName: string, parentId: string, slug: string, label: string): void {
-    // The client mints the id, a v4 UUID, as a page does. Use `callStarCreateNodeWithId` when a
+  callStarEnsureNode(starName: string, parentId: string, slug: string, label: string): void {
+    // The client mints the id, a v4 UUID, as a page does. Use `callStarEnsureNodeWithId` when a
     // test must control the id, to repeat a create or to name starting grants.
-    this.callStarCreateNodeWithId(starName, crypto.randomUUID(), parentId, slug, label);
+    this.callStarEnsureNodeWithId(starName, crypto.randomUUID(), parentId, slug, label);
   }
 
   /** What the last `ensureNode` resolved with: whether it created the node, and the node. */
   lastEnsured: { created: boolean; node: { value: OrgNodeValue } } | undefined = undefined;
 
-  callStarCreateNodeWithId(
+  callStarEnsureNodeWithId(
     starName: string, nodeId: string, parentId: string, slug: string, label: string,
     grants?: Array<{ sub: string; tier: 'read' | 'write' | 'admin' }>,
   ): void {
     this.resetResults();
     this.lastEnsured = undefined;
     const remote = this.ctn<Star>().resources.orgTree.ensureNode(nodeId, parentId, slug, label, grants);
-    this.lmz.call('STAR', starName, remote, this.ctn().handleCreateNode(nodeId, remote));
+    this.lmz.call('STAR', starName, remote, this.ctn().handleEnsureNode(nodeId, remote));
   }
 
   /** Keeps the id this client minted as `lastResult`, as the tests read it, and the answer beside it. */
-  handleCreateNode(nodeId: string, value: any): void {
+  handleEnsureNode(nodeId: string, value: any): void {
     this.handleResult(value instanceof Error ? value : nodeId);
     this.lastEnsured = value instanceof Error ? undefined : value;
   }

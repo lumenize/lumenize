@@ -234,7 +234,7 @@ describe('nebula-client.resources.transaction (v3)', () => {
     const { client: admin, accessToken } = await setupAdminClient(star);
     const resourceId = crypto.randomUUID();
 
-    admin.callStarCreateNode(star, ROOT_NODE_ID, 'private', 'Private');
+    admin.callStarEnsureNode(star, ROOT_NODE_ID, 'private', 'Private');
     await vi.waitFor(() => { expect(admin.callCompleted).toBe(true); }, { timeout: 5000 });
     const nodeId = admin.lastResult as string;
 
@@ -258,7 +258,7 @@ describe('nebula-client.resources.transaction (v3)', () => {
     const { client: admin, accessToken } = await setupAdminClient(star);
     const resourceId = crypto.randomUUID();
 
-    admin.callStarCreateNode(star, ROOT_NODE_ID, 'private', 'Private');
+    admin.callStarEnsureNode(star, ROOT_NODE_ID, 'private', 'Private');
     await vi.waitFor(() => { expect(admin.callCompleted).toBe(true); }, { timeout: 5000 });
     const nodeId = admin.lastResult as string;
 

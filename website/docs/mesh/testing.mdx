@@ -287,7 +287,7 @@ Combine the force-close pattern above with a `refresh` that throws `LoginRequire
 3. Client attempts refresh, and the refresh is refused: the platform host answers 401, or a `refresh` function throws a `LoginRequiredError`. Any other failure is transient, and the Client reconnects.
 4. The Client stops, rejecting each call waiting on it with that error, and `onLoginRequired` fires
 
-```typescript @skip-check-approved('conceptual')
+```typescript @skip-check
 // A refresh that works once, then says the session has ended
 let callCount = 0;
 const workingRefresh = createTestRefreshFunction({ sub: userId });

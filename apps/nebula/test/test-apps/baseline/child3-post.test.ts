@@ -112,7 +112,7 @@ describe('child3 Phase 4 — client posts the user Message', () => {
       expect(admin.lastError).toBeUndefined();
     };
     await install('v1');
-    admin.callStarCreateNodeWithId(star, MESSAGES_NODE_ID, ROOT_NODE_ID, 'messages', 'Messages');
+    admin.callStarEnsureNodeWithId(star, MESSAGES_NODE_ID, ROOT_NODE_ID, 'messages', 'Messages');
     await vi.waitFor(() => expect(admin.callCompleted).toBe(true));
     const reloads: unknown[] = [];
     const { client: poster } = await adminClientAt(StudioClientTest, new Browser(), star, star, email, 'v1',

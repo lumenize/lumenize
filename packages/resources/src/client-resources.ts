@@ -967,7 +967,7 @@ export class ClientResources {
      * already landed in the store (the factory's synced-state middleware writes
      * the value first, then calls this); `write` only drives WHEN the
      * transaction submits — quiet/maxWait windows, serial-per-resource
-     * buffering, connection gating. `preWriteValue` is the B4 first-divergence
+     * buffering, connection gating. `preWriteValue` is the first-divergence
      * baseline (the value the store held before the first keystroke of the
      * burst). Delegates to the engine's debounce queue.
      */

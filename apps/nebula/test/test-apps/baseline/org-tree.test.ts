@@ -133,7 +133,7 @@ describe('org-tree', () => {
 
       // Mutation: confine the bypass to an admin strictly above the host, and this is refused by
       // the DAG's message.
-      devAdmin.callStarCreateNode(dev, ROOT_NODE_ID, 'own-tree', 'Own Tree');
+      devAdmin.callStarEnsureNode(dev, ROOT_NODE_ID, 'own-tree', 'Own Tree');
       await vi.waitFor(() => expect(devAdmin.callCompleted).toBe(true));
       expect(devAdmin.lastError).toBeUndefined(); // a refusal shows its message here
       expect(devAdmin.lastResult).toBeDefined();
@@ -149,7 +149,7 @@ describe('org-tree', () => {
       const star = uniqueStar();
       const { client } = await adminClient(star);
 
-      client.callStarCreateNode(star, ROOT_NODE_ID, 'engineering', 'Engineering');
+      client.callStarEnsureNode(star, ROOT_NODE_ID, 'engineering', 'Engineering');
       await vi.waitFor(() => {
         expect(client.lastResult).toBeDefined();
         expect(client.lastError).toBeUndefined();
@@ -180,15 +180,15 @@ describe('org-tree', () => {
       const { client } = await adminClient(star);
 
       // root → A → C, root → B → C (diamond)
-      client.callStarCreateNode(star, ROOT_NODE_ID, 'dept-a', 'Department A');
+      client.callStarEnsureNode(star, ROOT_NODE_ID, 'dept-a', 'Department A');
       await vi.waitFor(() => expect(client.lastResult).toBeDefined());
       const aId = client.lastResult as string;
 
-      client.callStarCreateNode(star, ROOT_NODE_ID, 'dept-b', 'Department B');
+      client.callStarEnsureNode(star, ROOT_NODE_ID, 'dept-b', 'Department B');
       await vi.waitFor(() => expect(client.lastResult).toBeDefined());
       const bId = client.lastResult as string;
 
-      client.callStarCreateNode(star, aId, 'team-c', 'Team C');
+      client.callStarEnsureNode(star, aId, 'team-c', 'Team C');
       await vi.waitFor(() => expect(client.lastResult).toBeDefined());
       const cId = client.lastResult as string;
 
@@ -221,12 +221,12 @@ describe('org-tree', () => {
       const { client } = await adminClient(star);
       const nodeId = crypto.randomUUID();
 
-      client.callStarCreateNodeWithId(star, nodeId, ROOT_NODE_ID, 'eng', 'Engineering');
+      client.callStarEnsureNodeWithId(star, nodeId, ROOT_NODE_ID, 'eng', 'Engineering');
       await vi.waitFor(() => expect(client.lastEnsured?.created).toBe(true));
 
       // The same call again resolves with the node it finds, with no error. An implementation that
       // inserted again would fail on the slug or the primary key.
-      client.callStarCreateNodeWithId(star, nodeId, ROOT_NODE_ID, 'eng', 'Engineering');
+      client.callStarEnsureNodeWithId(star, nodeId, ROOT_NODE_ID, 'eng', 'Engineering');
       await vi.waitFor(() => {
         expect(client.lastEnsured?.created).toBe(false);
         expect(client.lastError).toBeUndefined();
@@ -249,7 +249,7 @@ describe('org-tree', () => {
 
       // Admin creates parent P.
       const parentId = crypto.randomUUID();
-      admin.callStarCreateNodeWithId(star, parentId, ROOT_NODE_ID, 'dept', 'Dept');
+      admin.callStarEnsureNodeWithId(star, parentId, ROOT_NODE_ID, 'dept', 'Dept');
       await vi.waitFor(() => expect(admin.lastResult).toBe(parentId));
 
       // A non-admin writer, granted 'write' on P.
@@ -264,7 +264,7 @@ describe('org-tree', () => {
 
       // Writer creates a child under P (succeeds — has write).
       const childId = crypto.randomUUID();
-      writer.callStarCreateNodeWithId(star, childId, parentId, 'child', 'Child');
+      writer.callStarEnsureNodeWithId(star, childId, parentId, 'child', 'Child');
       await vi.waitFor(() => expect(writer.lastResult).toBe(childId));
 
       // Admin revokes the writer's write on P.
@@ -276,7 +276,7 @@ describe('org-tree', () => {
       // with PermissionDenied — NOT return the existing node (which would leak its
       // slug/label content to a now-unauthorized caller). Mutation: move the
       // id-presence short-circuit before requirePermission → replay-success → red.
-      writer.callStarCreateNodeWithId(star, childId, parentId, 'child', 'Child');
+      writer.callStarEnsureNodeWithId(star, childId, parentId, 'child', 'Child');
       await vi.waitFor(() => expect(writer.lastError).toContain('write permission required'));
 
       admin[Symbol.dispose]();
@@ -289,12 +289,12 @@ describe('org-tree', () => {
 
       // Malformed (non-UUID) id → validateNodeId rejects it (the server does not trust
       // the client to send a well-formed id). Mutation: drop validateNodeId → no error → red.
-      client.callStarCreateNodeWithId(star, 'not-a-uuid', ROOT_NODE_ID, 'slug-c', 'C');
+      client.callStarEnsureNodeWithId(star, 'not-a-uuid', ROOT_NODE_ID, 'slug-c', 'C');
       await vi.waitFor(() => expect(client.lastError).toContain('Invalid nodeId'));
       expect(client.lastErrorObject?.name).toBe('InvalidArgumentError');
 
       // A node with no label is refused by name. Mutation: drop the label check → no error → red.
-      client.callStarCreateNodeWithId(star, crypto.randomUUID(), ROOT_NODE_ID, 'slug-d', undefined as unknown as string);
+      client.callStarEnsureNodeWithId(star, crypto.randomUUID(), ROOT_NODE_ID, 'slug-d', undefined as unknown as string);
       await vi.waitFor(() => expect(client.lastError).toContain('A node needs a label'));
       expect(client.lastErrorObject?.name).toBe('InvalidArgumentError');
 
@@ -310,7 +310,7 @@ describe('org-tree', () => {
       client: NebulaClientTest, star: string, nodeId: string, parentId: string, slug: string,
       grants?: Array<{ sub: string; tier: 'read' | 'write' | 'admin' }>,
     ) {
-      client.callStarCreateNodeWithId(star, nodeId, parentId, slug, slug.toUpperCase(), grants);
+      client.callStarEnsureNodeWithId(star, nodeId, parentId, slug, slug.toUpperCase(), grants);
       await vi.waitFor(() => expect(client.callCompleted).toBe(true));
       return { created: client.lastEnsured?.created, node: client.lastEnsured?.node, error: client.lastError, name: client.lastErrorObject?.name };
     }
@@ -491,7 +491,7 @@ describe('org-tree', () => {
         expect(client.lastErrorObject?.name).toBe('NodeNotFoundError');
       });
 
-      client.callStarCreateNode(star, bogusId, 'child', 'Child');
+      client.callStarEnsureNode(star, bogusId, 'child', 'Child');
       await vi.waitFor(() => {
         expect(client.lastError).toContain(`Node ${bogusId} not found`);
         expect(client.lastErrorObject?.name).toBe('NodeNotFoundError');
@@ -509,32 +509,32 @@ describe('org-tree', () => {
       const { client } = await adminClient(star);
 
       // empty
-      client.callStarCreateNode(star, ROOT_NODE_ID, '', 'Empty');
+      client.callStarEnsureNode(star, ROOT_NODE_ID, '', 'Empty');
       await vi.waitFor(() => expect(client.lastError).toContain('empty'));
       expect(client.lastErrorObject?.name).toBe('InvalidArgumentError');
 
       // too long (31 chars)
-      client.callStarCreateNode(star, ROOT_NODE_ID, 'northwind-traders-international', 'Long');
+      client.callStarEnsureNode(star, ROOT_NODE_ID, 'northwind-traders-international', 'Long');
       await vi.waitFor(() => expect(client.lastError).toContain('30 characters or fewer'));
       expect(client.lastErrorObject?.name).toBe('InvalidArgumentError');
 
       // uppercase
-      client.callStarCreateNode(star, ROOT_NODE_ID, 'MyNode', 'Upper');
+      client.callStarEnsureNode(star, ROOT_NODE_ID, 'MyNode', 'Upper');
       await vi.waitFor(() => expect(client.lastError).toContain('lowercase'));
       expect(client.lastErrorObject?.name).toBe('InvalidArgumentError');
 
       // underscores
-      client.callStarCreateNode(star, ROOT_NODE_ID, 'my_node', 'Underscore');
+      client.callStarEnsureNode(star, ROOT_NODE_ID, 'my_node', 'Underscore');
       await vi.waitFor(() => expect(client.lastError).toContain('lowercase'));
       expect(client.lastErrorObject?.name).toBe('InvalidArgumentError');
 
       // leading hyphen
-      client.callStarCreateNode(star, ROOT_NODE_ID, '-leading', 'Leading');
+      client.callStarEnsureNode(star, ROOT_NODE_ID, '-leading', 'Leading');
       await vi.waitFor(() => expect(client.lastError).toContain('leading'));
       expect(client.lastErrorObject?.name).toBe('InvalidArgumentError');
 
       // trailing hyphen
-      client.callStarCreateNode(star, ROOT_NODE_ID, 'trailing-', 'Trailing');
+      client.callStarEnsureNode(star, ROOT_NODE_ID, 'trailing-', 'Trailing');
       await vi.waitFor(() => expect(client.lastError).toContain('trailing'));
       expect(client.lastErrorObject?.name).toBe('InvalidArgumentError');
 
@@ -546,7 +546,7 @@ describe('org-tree', () => {
       const { client } = await adminClient(star);
 
       // Single character
-      client.callStarCreateNode(star, ROOT_NODE_ID, 'a', 'A');
+      client.callStarEnsureNode(star, ROOT_NODE_ID, 'a', 'A');
       await vi.waitFor(() => {
         expect(client.lastResult).toBeDefined();
         expect(client.lastError).toBeUndefined();
@@ -554,14 +554,14 @@ describe('org-tree', () => {
 
       // Max length (30 chars)
       const maxSlug = 'a' + 'b'.repeat(28) + 'c';
-      client.callStarCreateNode(star, ROOT_NODE_ID, maxSlug, 'Max');
+      client.callStarEnsureNode(star, ROOT_NODE_ID, maxSlug, 'Max');
       await vi.waitFor(() => {
         expect(client.lastResult).toBeDefined();
         expect(client.lastError).toBeUndefined();
       });
 
       // Hyphens in middle
-      client.callStarCreateNode(star, ROOT_NODE_ID, 'my-cool-node', 'Cool');
+      client.callStarEnsureNode(star, ROOT_NODE_ID, 'my-cool-node', 'Cool');
       await vi.waitFor(() => {
         expect(client.lastResult).toBeDefined();
         expect(client.lastError).toBeUndefined();
@@ -575,12 +575,12 @@ describe('org-tree', () => {
       const star = uniqueStar();
       const { client } = await adminClient(star);
 
-      client.callStarCreateNode(star, ROOT_NODE_ID, 'northwind-traders-international', 'Northwind'); // 31
+      client.callStarEnsureNode(star, ROOT_NODE_ID, 'northwind-traders-international', 'Northwind'); // 31
       await vi.waitFor(() => expect(client.lastError).toContain('30 characters or fewer'));
       expect(client.lastErrorObject?.name).toBe('InvalidArgumentError');
 
       // Positive control. The initiator clears the previous error, so this cannot pass on it.
-      client.callStarCreateNode(star, ROOT_NODE_ID, 'warehouse-management-system', 'Warehouse'); // 27
+      client.callStarEnsureNode(star, ROOT_NODE_ID, 'warehouse-management-system', 'Warehouse'); // 27
       await vi.waitFor(() => {
         expect(client.lastResult).toBeDefined();
         expect(client.lastError).toBeUndefined();
@@ -597,17 +597,17 @@ describe('org-tree', () => {
       const star = uniqueStar();
       const { client } = await adminClient(star);
 
-      client.callStarCreateNode(star, ROOT_NODE_ID, 'sales', 'Sales');
+      client.callStarEnsureNode(star, ROOT_NODE_ID, 'sales', 'Sales');
       await vi.waitFor(() => expect(client.lastResult).toBeDefined());
       const salesId = client.lastResult as string;
 
       // Duplicate under same parent → rejected
-      client.callStarCreateNode(star, ROOT_NODE_ID, 'sales', 'Sales 2');
+      client.callStarEnsureNode(star, ROOT_NODE_ID, 'sales', 'Sales 2');
       await vi.waitFor(() => expect(client.lastError).toContain("Slug 'sales' already exists"));
       expect(client.lastErrorObject?.name).toBe('SlugTakenError');
 
       // Same slug under different parent → allowed
-      client.callStarCreateNode(star, salesId, 'sales', 'Sub-Sales');
+      client.callStarEnsureNode(star, salesId, 'sales', 'Sub-Sales');
       await vi.waitFor(() => {
         expect(client.lastResult).toBeDefined();
         expect(client.lastError).toBeUndefined();
@@ -625,11 +625,11 @@ describe('org-tree', () => {
       const { client } = await adminClient(star);
 
       // Build: root → A → B
-      client.callStarCreateNode(star, ROOT_NODE_ID, 'node-a', 'A');
+      client.callStarEnsureNode(star, ROOT_NODE_ID, 'node-a', 'A');
       await vi.waitFor(() => expect(client.lastResult).toBeDefined());
       const aId = client.lastResult as string;
 
-      client.callStarCreateNode(star, aId, 'node-b', 'B');
+      client.callStarEnsureNode(star, aId, 'node-b', 'B');
       await vi.waitFor(() => expect(client.lastResult).toBeDefined());
       const bId = client.lastResult as string;
 
@@ -656,7 +656,7 @@ describe('org-tree', () => {
       const star = uniqueStar();
       const { client } = await adminClient(star);
 
-      client.callStarCreateNode(star, ROOT_NODE_ID, 'child', 'Child');
+      client.callStarEnsureNode(star, ROOT_NODE_ID, 'child', 'Child');
       await vi.waitFor(() => expect(client.lastResult).toBeDefined());
       const childId = client.lastResult as string;
 
@@ -674,11 +674,11 @@ describe('org-tree', () => {
       const star = uniqueStar();
       const { client } = await adminClient(star);
 
-      client.callStarCreateNode(star, ROOT_NODE_ID, 'node-x', 'X');
+      client.callStarEnsureNode(star, ROOT_NODE_ID, 'node-x', 'X');
       await vi.waitFor(() => expect(client.lastResult).toBeDefined());
       const xId = client.lastResult as string;
 
-      client.callStarCreateNode(star, ROOT_NODE_ID, 'node-y', 'Y');
+      client.callStarEnsureNode(star, ROOT_NODE_ID, 'node-y', 'Y');
       await vi.waitFor(() => expect(client.lastResult).toBeDefined());
       const yId = client.lastResult as string;
 
@@ -700,15 +700,15 @@ describe('org-tree', () => {
       const star = uniqueStar();
       const { client } = await adminClient(star);
 
-      client.callStarCreateNode(star, ROOT_NODE_ID, 'old-parent', 'Old');
+      client.callStarEnsureNode(star, ROOT_NODE_ID, 'old-parent', 'Old');
       await vi.waitFor(() => expect(client.lastResult).toBeDefined());
       const oldId = client.lastResult as string;
 
-      client.callStarCreateNode(star, ROOT_NODE_ID, 'new-parent', 'New');
+      client.callStarEnsureNode(star, ROOT_NODE_ID, 'new-parent', 'New');
       await vi.waitFor(() => expect(client.lastResult).toBeDefined());
       const newId = client.lastResult as string;
 
-      client.callStarCreateNode(star, oldId, 'child', 'Child');
+      client.callStarEnsureNode(star, oldId, 'child', 'Child');
       await vi.waitFor(() => expect(client.lastResult).toBeDefined());
       const childId = client.lastResult as string;
 
@@ -733,11 +733,11 @@ describe('org-tree', () => {
       const star = uniqueStar();
       const { client } = await adminClient(star);
 
-      client.callStarCreateNode(star, ROOT_NODE_ID, 'node-p', 'P');
+      client.callStarEnsureNode(star, ROOT_NODE_ID, 'node-p', 'P');
       await vi.waitFor(() => expect(client.lastResult).toBeDefined());
       const pId = client.lastResult as string;
 
-      client.callStarCreateNode(star, ROOT_NODE_ID, 'node-q', 'Q');
+      client.callStarEnsureNode(star, ROOT_NODE_ID, 'node-q', 'Q');
       await vi.waitFor(() => expect(client.lastResult).toBeDefined());
       const qId = client.lastResult as string;
 
@@ -760,7 +760,7 @@ describe('org-tree', () => {
       const star = uniqueStar();
       const { client } = await adminClient(star);
 
-      client.callStarCreateNode(star, ROOT_NODE_ID, 'temp', 'Temp');
+      client.callStarEnsureNode(star, ROOT_NODE_ID, 'temp', 'Temp');
       await vi.waitFor(() => expect(client.lastResult).toBeDefined());
       const tempId = client.lastResult as string;
 
@@ -798,7 +798,7 @@ describe('org-tree', () => {
       const star = uniqueStar();
       const { client } = await adminClient(star);
 
-      client.callStarCreateNode(star, ROOT_NODE_ID, 'idem', 'Idem');
+      client.callStarEnsureNode(star, ROOT_NODE_ID, 'idem', 'Idem');
       await vi.waitFor(() => expect(client.lastResult).toBeDefined());
       const id = client.lastResult as string;
 
@@ -819,7 +819,7 @@ describe('org-tree', () => {
       const star = uniqueStar();
       const { client } = await adminClient(star);
 
-      client.callStarCreateNode(star, ROOT_NODE_ID, 'alive', 'Alive');
+      client.callStarEnsureNode(star, ROOT_NODE_ID, 'alive', 'Alive');
       await vi.waitFor(() => expect(client.lastResult).toBeDefined());
       const id = client.lastResult as string;
 
@@ -853,7 +853,7 @@ describe('org-tree', () => {
       const star = uniqueStar();
       const { client } = await adminClient(star);
 
-      client.callStarCreateNode(star, ROOT_NODE_ID, 'parent-del', 'Parent');
+      client.callStarEnsureNode(star, ROOT_NODE_ID, 'parent-del', 'Parent');
       await vi.waitFor(() => expect(client.lastResult).toBeDefined());
       const parentId = client.lastResult as string;
 
@@ -861,7 +861,7 @@ describe('org-tree', () => {
       await vi.waitFor(() => expect(client.callCompleted).toBe(true));
       expect(client.lastError).toBeUndefined();
 
-      client.callStarCreateNode(star, parentId, 'child-of-del', 'Child');
+      client.callStarEnsureNode(star, parentId, 'child-of-del', 'Child');
       await vi.waitFor(() => expect(client.lastError).toContain(`Node ${parentId} not found`));
       expect(client.lastErrorObject?.name).toBe('NodeNotFoundError');
 
@@ -884,11 +884,11 @@ describe('org-tree', () => {
       const member = `member-${crypto.randomUUID()}`;
 
       // Build: root → A → B
-      client.callStarCreateNode(star, ROOT_NODE_ID, 'node-a', 'A');
+      client.callStarEnsureNode(star, ROOT_NODE_ID, 'node-a', 'A');
       await vi.waitFor(() => expect(client.lastResult).toBeDefined());
       const aId = client.lastResult as string;
 
-      client.callStarCreateNode(star, aId, 'node-b', 'B');
+      client.callStarEnsureNode(star, aId, 'node-b', 'B');
       await vi.waitFor(() => expect(client.lastResult).toBeDefined());
       const bId = client.lastResult as string;
 
@@ -915,7 +915,7 @@ describe('org-tree', () => {
       const star = uniqueStar();
       const { client } = await adminClient(star);
 
-      client.callStarCreateNode(star, ROOT_NODE_ID, 'labeled', 'Label');
+      client.callStarEnsureNode(star, ROOT_NODE_ID, 'labeled', 'Label');
       await vi.waitFor(() => expect(client.lastResult).toBeDefined());
       const nodeId = client.lastResult as string;
 
@@ -942,7 +942,7 @@ describe('org-tree', () => {
       // through the dominion bypass rather than a grant of its own.
       const testSub = crypto.randomUUID();
 
-      client.callStarCreateNode(star, ROOT_NODE_ID, 'secured', 'Secured');
+      client.callStarEnsureNode(star, ROOT_NODE_ID, 'secured', 'Secured');
       await vi.waitFor(() => expect(client.lastResult).toBeDefined());
       const nodeId = client.lastResult as string;
 
@@ -985,7 +985,7 @@ describe('org-tree', () => {
       const star = uniqueStar();
       const { client } = await adminClient(star);
 
-      client.callStarCreateNode(star, ROOT_NODE_ID, 'no-perm', 'No Perm');
+      client.callStarEnsureNode(star, ROOT_NODE_ID, 'no-perm', 'No Perm');
       await vi.waitFor(() => expect(client.lastResult).toBeDefined());
       const nodeId = client.lastResult as string;
 
@@ -1005,7 +1005,7 @@ describe('org-tree', () => {
       // Distinct subject — see the CRUD test above.
       const testSub = crypto.randomUUID();
 
-      client.callStarCreateNode(star, ROOT_NODE_ID, 'upsert-test', 'Upsert');
+      client.callStarEnsureNode(star, ROOT_NODE_ID, 'upsert-test', 'Upsert');
       await vi.waitFor(() => expect(client.lastResult).toBeDefined());
       const nodeId = client.lastResult as string;
 
@@ -1033,22 +1033,22 @@ describe('org-tree', () => {
       const sub = crypto.randomUUID();
 
       // Build: root → A → C, root → B → C (diamond), C → D
-      client.callStarCreateNode(star, ROOT_NODE_ID, 'branch-a', 'A');
+      client.callStarEnsureNode(star, ROOT_NODE_ID, 'branch-a', 'A');
       await vi.waitFor(() => expect(client.lastResult).toBeDefined());
       const aId = client.lastResult as string;
 
-      client.callStarCreateNode(star, ROOT_NODE_ID, 'branch-b', 'B');
+      client.callStarEnsureNode(star, ROOT_NODE_ID, 'branch-b', 'B');
       await vi.waitFor(() => expect(client.lastResult).toBeDefined());
       const bId = client.lastResult as string;
 
-      client.callStarCreateNode(star, aId, 'team-c', 'C');
+      client.callStarEnsureNode(star, aId, 'team-c', 'C');
       await vi.waitFor(() => expect(client.lastResult).toBeDefined());
       const cId = client.lastResult as string;
 
       client.callStarAddEdge(star, bId, cId); // diamond
       await vi.waitFor(() => expect(client.callCompleted).toBe(true));
 
-      client.callStarCreateNode(star, cId, 'project-d', 'D');
+      client.callStarEnsureNode(star, cId, 'project-d', 'D');
       await vi.waitFor(() => expect(client.lastResult).toBeDefined());
       const dId = client.lastResult as string;
 
@@ -1083,7 +1083,7 @@ describe('org-tree', () => {
       // Distinct subject — see the CRUD test above.
       const testSub = crypto.randomUUID();
 
-      client.callStarCreateNode(star, ROOT_NODE_ID, 'isolated', 'Isolated');
+      client.callStarEnsureNode(star, ROOT_NODE_ID, 'isolated', 'Isolated');
       await vi.waitFor(() => expect(client.lastResult).toBeDefined());
       const nodeId = client.lastResult as string;
 
@@ -1105,7 +1105,7 @@ describe('org-tree', () => {
       const star = uniqueStar();
       const { client, payload } = await adminClient(star);
 
-      client.callStarCreateNode(star, ROOT_NODE_ID, 'perms-node', 'Perms');
+      client.callStarEnsureNode(star, ROOT_NODE_ID, 'perms-node', 'Perms');
       await vi.waitFor(() => expect(client.lastResult).toBeDefined());
       const nodeId = client.lastResult as string;
 
@@ -1132,7 +1132,7 @@ describe('org-tree', () => {
       // the root to make it durable.
       const star = uniqueStar();
       const { client: admin } = await adminClient(star);
-      admin.callStarCreateNode(star, ROOT_NODE_ID, 'seed', 'Seed'); // the tree exists before the member arrives
+      admin.callStarEnsureNode(star, ROOT_NODE_ID, 'seed', 'Seed'); // the tree exists before the member arrives
       await vi.waitFor(() => expect(admin.lastResult).toBeDefined());
       const seed = admin.lastResult as string;
 
@@ -1213,7 +1213,7 @@ describe('org-tree', () => {
       const { client } = await adminClient(star);
 
       // Scope admin can create nodes without any DAG grants
-      client.callStarCreateNode(star, ROOT_NODE_ID, 'admin-created', 'Admin');
+      client.callStarEnsureNode(star, ROOT_NODE_ID, 'admin-created', 'Admin');
       await vi.waitFor(() => {
         expect(client.lastResult).toBeDefined();
         expect(client.lastError).toBeUndefined();
@@ -1227,13 +1227,13 @@ describe('org-tree', () => {
       const { client: admin, payload: adminPayload } = await adminClient(star);
 
       // Initialize tree with admin
-      admin.callStarCreateNode(star, ROOT_NODE_ID, 'dept', 'Dept');
+      admin.callStarEnsureNode(star, ROOT_NODE_ID, 'dept', 'Dept');
       await vi.waitFor(() => expect(admin.lastResult).toBeDefined());
       admin[Symbol.dispose]();
 
       // Create non-admin user
       const { client: user } = await userClient(star, '');
-      user.callStarCreateNode(star, ROOT_NODE_ID, 'unauthorized', 'Nope');
+      user.callStarEnsureNode(star, ROOT_NODE_ID, 'unauthorized', 'Nope');
       await vi.waitFor(() => {
         expect(user.lastError).toContain('write permission required');
       });
@@ -1246,7 +1246,7 @@ describe('org-tree', () => {
       const { client: admin } = await adminClient(star);
 
       // Create a node and grant write on it
-      admin.callStarCreateNode(star, ROOT_NODE_ID, 'writable', 'Writable');
+      admin.callStarEnsureNode(star, ROOT_NODE_ID, 'writable', 'Writable');
       await vi.waitFor(() => expect(admin.lastResult).toBeDefined());
       const nodeId = admin.lastResult as string;
 
@@ -1264,7 +1264,7 @@ describe('org-tree', () => {
       await vi.waitFor(() => expect(admin.callCompleted).toBe(true));
 
       // Writer creates child → succeeds
-      writer.callStarCreateNode(star, nodeId, 'child-node', 'Child');
+      writer.callStarEnsureNode(star, nodeId, 'child-node', 'Child');
       await vi.waitFor(() => {
         expect(writer.lastResult).toBeDefined();
         expect(writer.lastError).toBeUndefined();
@@ -1278,7 +1278,7 @@ describe('org-tree', () => {
       const star = uniqueStar();
       const { client: admin } = await adminClient(star);
 
-      admin.callStarCreateNode(star, ROOT_NODE_ID, 'restricted', 'Restricted');
+      admin.callStarEnsureNode(star, ROOT_NODE_ID, 'restricted', 'Restricted');
       await vi.waitFor(() => expect(admin.lastResult).toBeDefined());
       const nodeId = admin.lastResult as string;
 
@@ -1309,11 +1309,11 @@ describe('org-tree', () => {
       const { client: admin } = await adminClient(star);
 
       // Build: root → mallory-home; root → victim
-      admin.callStarCreateNode(star, ROOT_NODE_ID, 'mallory-home', 'Mallory Home');
+      admin.callStarEnsureNode(star, ROOT_NODE_ID, 'mallory-home', 'Mallory Home');
       await vi.waitFor(() => expect(admin.lastResult).toBeDefined());
       const homeId = admin.lastResult as string;
 
-      admin.callStarCreateNode(star, ROOT_NODE_ID, 'victim', 'Victim');
+      admin.callStarEnsureNode(star, ROOT_NODE_ID, 'victim', 'Victim');
       await vi.waitFor(() => expect(admin.lastResult).toBeDefined());
       const victimId = admin.lastResult as string;
 
@@ -1358,15 +1358,15 @@ describe('org-tree', () => {
       const { client: admin } = await adminClient(star);
 
       // Build: root → mallory-home; root → src → child
-      admin.callStarCreateNode(star, ROOT_NODE_ID, 'mallory-home', 'Mallory Home');
+      admin.callStarEnsureNode(star, ROOT_NODE_ID, 'mallory-home', 'Mallory Home');
       await vi.waitFor(() => expect(admin.lastResult).toBeDefined());
       const homeId = admin.lastResult as string;
 
-      admin.callStarCreateNode(star, ROOT_NODE_ID, 'src', 'Source');
+      admin.callStarEnsureNode(star, ROOT_NODE_ID, 'src', 'Source');
       await vi.waitFor(() => expect(admin.lastResult).toBeDefined());
       const srcId = admin.lastResult as string;
 
-      admin.callStarCreateNode(star, srcId, 'child', 'Child');
+      admin.callStarEnsureNode(star, srcId, 'child', 'Child');
       await vi.waitFor(() => expect(admin.lastResult).toBeDefined());
       const childId = admin.lastResult as string;
 
@@ -1415,15 +1415,15 @@ describe('org-tree', () => {
       const { client } = await adminClient(star);
 
       // Build: root → A → B → C
-      client.callStarCreateNode(star, ROOT_NODE_ID, 'anc-a', 'A');
+      client.callStarEnsureNode(star, ROOT_NODE_ID, 'anc-a', 'A');
       await vi.waitFor(() => expect(client.lastResult).toBeDefined());
       const aId = client.lastResult as string;
 
-      client.callStarCreateNode(star, aId, 'anc-b', 'B');
+      client.callStarEnsureNode(star, aId, 'anc-b', 'B');
       await vi.waitFor(() => expect(client.lastResult).toBeDefined());
       const bId = client.lastResult as string;
 
-      client.callStarCreateNode(star, bId, 'anc-c', 'C');
+      client.callStarEnsureNode(star, bId, 'anc-c', 'C');
       await vi.waitFor(() => expect(client.lastResult).toBeDefined());
       const cId = client.lastResult as string;
 
@@ -1460,11 +1460,11 @@ describe('org-tree', () => {
       const { client } = await adminClient(star);
 
       // root → A, root → B (sibling)
-      client.callStarCreateNode(star, ROOT_NODE_ID, 'rename-a', 'A');
+      client.callStarEnsureNode(star, ROOT_NODE_ID, 'rename-a', 'A');
       await vi.waitFor(() => expect(client.lastResult).toBeDefined());
       const aId = client.lastResult as string;
 
-      client.callStarCreateNode(star, ROOT_NODE_ID, 'rename-b', 'B');
+      client.callStarEnsureNode(star, ROOT_NODE_ID, 'rename-b', 'B');
       await vi.waitFor(() => expect(client.lastResult).toBeDefined());
 
       // Rename A to B's slug → conflict under root
@@ -1493,11 +1493,11 @@ describe('org-tree', () => {
       const { client: admin } = await adminClient(star);
 
       // Scope admin creates structure (no DAG grants needed — the claims.access.scopeAdmin bypass)
-      admin.callStarCreateNode(star, ROOT_NODE_ID, 'org', 'Organization');
+      admin.callStarEnsureNode(star, ROOT_NODE_ID, 'org', 'Organization');
       await vi.waitFor(() => expect(admin.lastResult).toBeDefined());
       const orgId = admin.lastResult as string;
 
-      admin.callStarCreateNode(star, orgId, 'team', 'Team');
+      admin.callStarEnsureNode(star, orgId, 'team', 'Team');
       await vi.waitFor(() => expect(admin.lastResult).toBeDefined());
       const teamId = admin.lastResult as string;
 
@@ -1515,7 +1515,7 @@ describe('org-tree', () => {
       await vi.waitFor(() => expect(admin.callCompleted).toBe(true));
 
       // Lead can now create nodes under team (via DAG admin rolldown)
-      lead.callStarCreateNode(star, teamId, 'project', 'Project');
+      lead.callStarEnsureNode(star, teamId, 'project', 'Project');
       await vi.waitFor(() => {
         expect(lead.lastResult).toBeDefined();
         expect(lead.lastError).toBeUndefined();
@@ -1530,7 +1530,7 @@ describe('org-tree', () => {
       });
 
       // Lead cannot create nodes outside their subtree (under org directly)
-      lead.callStarCreateNode(star, orgId, 'rogue', 'Rogue');
+      lead.callStarEnsureNode(star, orgId, 'rogue', 'Rogue');
       await vi.waitFor(() => {
         expect(lead.lastError).toContain('write permission required');
       });
@@ -1555,7 +1555,7 @@ describe('org-tree', () => {
       const { client: starAdmin } = await adminClientAt(
         NebulaClientTest, starBrowser, star, star, adminOf(star),
       );
-      starAdmin.callStarCreateNode(star, ROOT_NODE_ID, 'star-node', 'Star Node');
+      starAdmin.callStarEnsureNode(star, ROOT_NODE_ID, 'star-node', 'Star Node');
       await vi.waitFor(() => expect(starAdmin.lastResult).toBeDefined());
       starAdmin[Symbol.dispose]();
 
@@ -1570,7 +1570,7 @@ describe('org-tree', () => {
       expect(payload.access?.authScope).toBe(`${universe}`);
 
       // Universe admin can create nodes (scope-admin bypass)
-      uniAdmin.callStarCreateNode(star, ROOT_NODE_ID, 'uni-node', 'Universe Node');
+      uniAdmin.callStarEnsureNode(star, ROOT_NODE_ID, 'uni-node', 'Universe Node');
       await vi.waitFor(() => {
         expect(uniAdmin.lastResult).toBeDefined();
         expect(uniAdmin.lastError).toBeUndefined();
@@ -1587,10 +1587,10 @@ describe('org-tree', () => {
       const { client: admin } = await adminClient(star);
 
       // Two sibling nodes under root.
-      admin.callStarCreateNode(star, ROOT_NODE_ID, 'n-a', 'A');
+      admin.callStarEnsureNode(star, ROOT_NODE_ID, 'n-a', 'A');
       await vi.waitFor(() => expect(admin.lastResult).toBeDefined());
       const nA = admin.lastResult as string;
-      admin.callStarCreateNode(star, ROOT_NODE_ID, 'n-b', 'B');
+      admin.callStarEnsureNode(star, ROOT_NODE_ID, 'n-b', 'B');
       await vi.waitFor(() => expect(admin.lastResult).toBeDefined());
       const nB = admin.lastResult as string;
 

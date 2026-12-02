@@ -604,7 +604,7 @@ export function createNebulaStore(
     // Remember which input is driving this edit so its blur can flush precisely.
     const active = typeof document !== 'undefined' ? document.activeElement : null;
     if (active) boundEditTargets.set(active, { rt, rid });
-    // First-divergence base capture (B4 site a): the queue uses this only when
+    // First-divergence base capture: the queue uses this only when
     // the resource has no baseline yet — the value the store held BEFORE this
     // optimistic write lands (the `set` trap's Reflect.set runs after us).
     const liveValue = (root as any)?.resources?.[rt]?.[rid]?.value;

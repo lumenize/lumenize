@@ -28,7 +28,7 @@
  *   the store at submit time);
  * - version chain: each submission's `ifValidFromMatches` is the moment the previous
  *   successful submission committed at (`baselineValidFrom` advances on commit/accept);
- * - B4 base rule: `base` = value at the baseline version the next submission
+ * - merge-base rule: `base` = value at the baseline version the next submission
  *   uses; re-anchors at the commit boundary (committed ⇒ base := the
  *   just-submitted value), on accept-server, and on conflict re-submission;
  * - connection gate: while not `'connected'`, flush + all timers (quiet,
@@ -63,7 +63,7 @@ export interface QueueSubmission {
   ifValidFromMatches: string;
   /** Coalesced value, read from the store at submit time (cloned). */
   value: unknown;
-  /** Merge base: the value at `ifValidFromMatches` (B4 — what a conflict resolver hands textMerge). */
+  /** Merge base: the value at `ifValidFromMatches` (what a conflict resolver hands textMerge). */
   base: unknown;
   /** Replay counter for this logical submission; 1 = first send. */
   attempt: number;
@@ -247,7 +247,7 @@ export function createDebounceQueue(config: DebounceQueueConfig) {
     return !ks || (!ks.dirty && isFree(ks));
   }
 
-  /** First-divergence baseline capture (B4 site a). No-op once initialized. */
+  /** First-divergence baseline capture. No-op once initialized. */
   function ensureBaseline(ks: KeyState, preWriteValue: unknown, havePreWrite: boolean): boolean {
     if (ks.baselineValidFrom !== undefined) return true;
     const { value, validFrom } = config.readResource(ks.rt, ks.rid);
@@ -471,7 +471,7 @@ export function createDebounceQueue(config: DebounceQueueConfig) {
       const outcome = outcomes[i] ?? { queueSignal: 'timeout' as const };
       const committedAt = interpretCommit(outcome);
       if (committedAt !== null) {
-        // Commit boundary (B4 site b): the chain AND the merge base advance together.
+        // Commit boundary: the chain AND the merge base advance together.
         ks.baselineValidFrom = committedAt;
         ks.baseValue = submission.value;
         config.onCommitted?.(submission, committedAt, batch.context);
