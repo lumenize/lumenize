@@ -192,6 +192,8 @@ function declaredVocabulary(raw) {
   return out
 }
 
+const wordRe = (w) => new RegExp(`\\b${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:s|es)?\\b`, 'i')
+
 function rejectedUses(raw, sents) {
   const vocab = declaredVocabulary(raw)
   if (!vocab.length) return []
@@ -199,11 +201,26 @@ function rejectedUses(raw, sents) {
   for (const s of sents) {
     const prose = unquoted(s.text)
     for (const v of vocab) {
-      const re = new RegExp(`\\b${v.reject.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:s|es)?\\b`, 'i')
-      if (re.test(prose)) hits.push({ line: s.line, keep: v.keep, reject: v.reject, text: s.text })
+      if (wordRe(v.reject).test(prose)) hits.push({ line: s.line, keep: v.keep, reject: v.reject, text: s.text })
     }
   }
   return hits
+}
+
+// Each rejected name owes the reader the reason it lost, in a table row: the file's
+// Definitions, Terminology or Decisions table. Frontmatter is for the next editor, so a
+// reason kept there never reaches the reader. This confirms only that the name is recorded
+// where its reason goes; whether the row gives one is for a reader to judge.
+function unexplainedRejects(raw) {
+  const vocab = declaredVocabulary(raw)
+  if (!vocab.length) return []
+  const rows = []
+  let fenced = false
+  for (const l of raw.replace(/^---\n[\s\S]*?\n---\n/, '').split('\n')) {
+    if (/^\s*(?:```|~~~)/.test(l)) { fenced = !fenced; continue }
+    if (!fenced && /^\s*\|/.test(l) && !/^\s*\|[\s:|-]+$/.test(l)) rows.push(l.replace(/`/g, ''))
+  }
+  return vocab.filter((v) => !rows.some((r) => wordRe(v.reject).test(r)))
 }
 
 function bullets(t) {
@@ -317,6 +334,7 @@ function analyze(path, kind, maxBytes) {
   const chained = sents.filter(isChained)
   const chainedRate = sents.length ? chained.length / sents.length : 0
   const rejected = rejectedUses(raw, sents)
+  const unexplained = unexplainedRejects(raw)
 
   const failures = []
   const push = (cond, msg) => cond && failures.push(msg)
@@ -341,6 +359,10 @@ function analyze(path, kind, maxBytes) {
   push(
     rejected.length > 0,
     `${rejected.length} use(s) of a name this file's vocabulary rejects (${[...new Set(rejected.map((h) => `"${h.reject}" for "${h.keep}"`))].join(', ')})`,
+  )
+  push(
+    unexplained.length > 0,
+    `${unexplained.length} rejected name(s) with no table row saying why (${unexplained.map((v) => `"${v.reject}"`).join(', ')})`,
   )
   // The size gate measures the BODY, like every other metric here: header fields are reported
   // separately (prose-voice.md § The budgets). It once gated on the whole file while printing the
@@ -369,6 +391,7 @@ function analyze(path, kind, maxBytes) {
     chained,
     chainedRate,
     rejected,
+    unexplained,
     headerWords: header.trim() ? header.trim().split(/\s+/).length : 0,
     softBullets: bul.filter((n) => n > 100).length,
     failures: isRegister ? [] : failures,
@@ -418,9 +441,13 @@ if (argv[0] === '--regression') {
   const beforeTexts = new Set([...(before?.chained ?? []), ...(before?.rejected ?? [])].map((s) => s.text))
   const addedChained = after.chained.filter((s) => !beforeTexts.has(s.text))
   const addedRejected = after.rejected.filter((s) => !beforeTexts.has(s.text))
+  const addedUnexplained = after.unexplained.filter(
+    (v) => !(before?.unexplained ?? []).some((b) => b.keep === v.keep && b.reject === v.reject),
+  )
   const repairs = [
     ...addedChained.map((s) => `  · line ${s.line}: "${clip(s.text)}" has ${commaCount(s)} commas. Write one fact per sentence: split it, or make it a list.`),
     ...addedRejected.map((s) => `  · line ${s.line}: "${s.reject}", which this file's vocabulary rejects. Write "${s.keep}".`),
+    ...addedUnexplained.map((v) => `  · "${v.reject}" is rejected for "${v.keep}", but no table row names it. Add a row to the file's Definitions, Terminology or Decisions table that says why it lost.`),
   ]
   if (!after.failures.length && !addedCounts.length && !repairs.length) process.exit(0)
 
@@ -518,11 +545,12 @@ if (counting.length && argv.length) {
 
 // Named files get their repair list: each sentence over the comma line, and each use of a
 // rejected name. A whole-tree run would print thousands, so it prints only the table.
-const repairing = results.filter((r) => (r.chained.length || r.rejected.length) && !r.isRegister)
+const repairing = results.filter((r) => (r.chained.length || r.rejected.length || r.unexplained.length) && !r.isRegister)
 if (repairing.length && argv.length) {
   console.log('\nSentences to repair (one fact per sentence; one name for one thing):\n')
   for (const r of repairing) {
     console.log(`  ${r.path}`)
+    for (const v of r.unexplained) console.log(`    · "${v.reject}" — rejected for "${v.keep}", but no table row says why`)
     for (const s of r.rejected) console.log(`    · line ${s.line}: "${s.reject}" — this file's vocabulary says "${s.keep}"`)
     for (const s of r.chained.slice(0, 15)) console.log(`    · line ${s.line}, ${commaCount(s)} commas: "${clip(s.text)}"`)
     if (r.chained.length > 15) console.log(`    · …and ${r.chained.length - 15} more`)

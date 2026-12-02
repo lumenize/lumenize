@@ -54,6 +54,8 @@ vocabulary:            # the key is the name this file uses; the list holds the 
 
 The checker then fails the file on each rejected name in its prose. A mention is not a use, so the checker skips inline code and text inside double quotes. It skips tables too, because a Decisions table names the words it turned down. STE keeps one dictionary for every manual. Here each file keeps its own, because the file that defines a word fixes its meaning: to *verify* a signature and to *validate* a schema are different steps, and a shared synonym list would flag them.
 
+**Each rejected name MUST have a row in one of the file's tables that says why it lost.** The master plan's Decisions table has a *Rejected alternative — why* column, and its D17 row says why one word could not serve for both a moment and a revision. Frontmatter is for the next editor (§ *Not for the reader*), so a reason kept there never reaches the reader. The checker fails a file whose rejected name appears in no table row. It cannot tell a reason from a bare name, so you read for that.
+
 **Keep every fact; shorten the sentences, not the content.** The author of webSTE100, an STE linter, found a small model scoring well by saying less. Its 430-word answer on jump-starting a car became 32 words, and lost which cable goes where. His fix was a line in the prompt: *"Keep every fact, value, and safety step."* A split MUST keep every fact the sentence carried. To delete a clause to get under the comma line is the same cheap repair as to delete a true ⚠️ to keep a count flat, which *Density is a consequence, not a target* below records.
 
 **What STE gave us, and what it did not.** STE's numbers were measured against the references on 2026-12-02 with webSTE100, and set aside:
@@ -120,7 +122,7 @@ Every number below is set at what the hand-written reference for that genre actu
 | Average sentence | ≤ 22 (ADR, vision) · ≤ 27 (task, rule) | `auth.md` 20.0, ADR-015 19.3, invite pass-1 25.5 · ADR-016 24.6. |
 | Sentences with 4+ commas | ≤ 5% in every genre, gated once a file has 4 such sentences | `auth.md` 2.9%, ADR-015 3.3%, invite pass-1 4.1% · the master plan § *Sentences* quotes, 9.6% in its proposal and 14.0% in its phases. Measured 2026-12-02. |
 | Bare abstract subjects | < 4, or ≤ 0.30/KB | **The one that matters most.** It measures the defect directly, and the cheap way to satisfy it (name the concrete thing) *is* the repair. Holds in every genre: ADR-015 0.09/KB, `auth.md` 0.12, invite pass-1 0.24 · ADR-016 0.57, ADR-019 0.87. Target 0.15. ⓘ It counts a *mention* as a use, so a file quoting these phrases as counter-examples — this one does, above — reads high for a fair reason. |
-| Rejected names | none, in a file that declares a `vocabulary` | The file's own declaration (§ *Sentences*). |
+| Rejected names | none in prose, and each one in a table row, in a file that declares a `vocabulary` | The file's own declaration (§ *Sentences*). |
 | ADR body | ≤ 13KB | `docs/adr/README.md` says "about one page"; 13KB is ADR-015's size. |
 
 The ⚠️ count is **reported but never gated**. Read it as a description of what a file is about, not as a score. Header fields (`**Date**`, `**Status**`, `**Deciders**`, `**Evidence**`) are excluded from every measurement and reported separately.
