@@ -892,3 +892,9 @@ In `client-outcome`, each reds only the new limb: the first connect's catch only
 - `chromium`: 9 files green and 1 skipped.
 - `npm run type-check`: clean, the harness included.
 - The local sweep `drive.ts all` ran on the tree with that fix. It passed 83 of 83 with no flake, in 63.2 minutes. Two scenarios are parked, since each redeploys the test Worker.
+- The deployed pass ran on `test-nebula` at 323ff53, after the deploy's self-check matched `HEAD`. Every scenario this phase touched passed, in 47.5 minutes:
+  - `client-outcome` and `grant-needs-a-new-subscribe`
+  - `tree-change-moves-lists` and `resubscribe-when-lost`
+  - `cast-from-a-tab` and `impersonation-lifecycle`
+  - `query-by-filter` and `query-holds-its-result`
+- Workers Issues since the pass began hold no new issue. `scope-deleted`, `tree setup failed` and `the root could not be written` are standing, as the header of `scripts/issues.mjs` says. `teardown failed`, a reset because the code was updated, recurred once in a scope deletion. It is the row already in `tasks/backlog.md`.
