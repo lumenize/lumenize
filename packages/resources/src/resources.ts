@@ -56,6 +56,7 @@ import type { JsonValue, MergePatch } from '@lumenize/structured-clone';
 import type { OperationDescriptor, TransactionResult, Snapshot } from './snapshots';
 import type { OntologyVersionRow } from './ontology-version';
 import { NodeNotFoundError, NoOntologyInstalledError, OntologyStaleError, ResourceMovedOnError, WipedMidTransactionError } from './errors';
+import { NewOntologyVersionContextTarget } from './new-ontology-version-context';
 import { QueryError } from './query/errors';
 
 /**
@@ -1528,6 +1529,23 @@ export class Resources {
       throw new ResourceMovedOnError(resourceId, validFrom, current && !current.deleted ? current.validFrom : undefined);
     }
     return this.#lmz().actFor(current.recordedClaims, principal, fn);
+  }
+
+  /**
+   * What an app's `onNewOntologyVersion` is handed when `version` installs here: a page's tree
+   * calls, its `read`, `query` and `transaction`, and the root's id, each call run as this host's
+   * system principal. Host code calls it in-process; it is on neither surface a host hands the
+   * wire. A Galaxy builds its own tree through it, so the platform's nodes and an app's come from
+   * the same calls.
+   */
+  newOntologyVersionContext(version: string): NewOntologyVersionContextTarget {
+    return new NewOntologyVersionContextTarget({
+      tree: () => this.#orgTree,
+      gate: (pinned) => this.#gateClientOp(pinned),
+      firstRecordedClaims: (resourceId) => this.#snapshots.firstRecordedClaims(resourceId),
+      asSystemPrincipal: (fn) => this.#lmz().asSystemPrincipal(fn),
+      hostName: () => this.#hostName() ?? '',
+    }, version);
   }
 
   /** Read a resource (DAG read-permission enforced in `Snapshots.read`) and RETURN it — the framework

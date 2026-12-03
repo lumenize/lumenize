@@ -82,6 +82,7 @@ export type {
   ResourceDenied,
   ResourceStoreEntry,
   QuerySubscription,
+  NewOntologyVersionContext,
 } from './nebula-client';
 
 // A query's filter, whose keys are the paths a reader holds: `value.<field>` and `meta.<field>`.

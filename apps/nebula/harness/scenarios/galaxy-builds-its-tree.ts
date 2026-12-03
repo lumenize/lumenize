@@ -35,11 +35,15 @@
  *     refuse a revoke of the agent's grant, as the tree once did, and the call throws; answer
  *     `checkPermission` from a tree the page read once, and it stays true.
  *  5. **The owner's next post restores it.** The tree pushed to the owner's open tab, whose
- *     listener was set before it connected, shows the agent's `write` again,
- *     the Galaxy logged one restore naming its system principal, and no read was refused the agent.
+ *     listener was set before it connected, shows the agent's `write` again, and the Galaxy
+ *     logged one restore naming its system principal. The trigger then logs the post, which it
+ *     does only for a post the agent read as waiting.
  *     Mutations: drop the restore from the post's trigger, and the grant never comes back; restore
- *     after the trigger reads the thread, and the agent's refused read is logged.
- *  6. **`ensureNode` resolves with the node as it stands.** In the tenant Star the owner's first
+ *     after the trigger reads the thread, and the trigger never logs the post.
+ *  6. **A post leaves a higher grant as it stands.** The owner raises the agent to `admin` at
+ *     `chat` and posts, and once the trigger has logged the post, the agent still holds `admin`.
+ *     Mutation: drop the check before the restore, and the agent's `admin` becomes `write`.
+ *  7. **`ensureNode` resolves with the node as it stands.** In the tenant Star the owner's first
  *     call creates the node, its repeat finds it, and the same call after a rename finds the node
  *     renamed and leaves it so; a create under a slug a sibling holds is refused as
  *     `SlugTakenError`. Mutations: write the asked slug over a node that exists, and the rename case
@@ -54,7 +58,7 @@ import { CHAT_MESSAGE_ONTOLOGY_VERSION, CHAT_NODE_ID, MESSAGES_NODE_ID, ROUNDS_N
 import type { Galaxy, Star } from '@lumenize/nebula';
 import type { DevStack, Driver } from '../lib/harness';
 import { connectDriver, readDevVar } from '../lib/harness';
-import { debugLines, loggedAfter, settleForAbsence, waitForDebugLines, type DebugLine } from '../lib/stdio';
+import { debugLines, settleForAbsence, waitForDebugLines, type DebugLine } from '../lib/stdio';
 import { testSlug } from '../lib/test-scopes';
 import { provisionAndLogin, refreshAccessToken, consumeLink, setCookieHeaders, refreshTokenForScope } from '../../test/lib/email-login';
 
@@ -62,8 +66,8 @@ import { provisionAndLogin, refreshAccessToken, consumeLink, setCookieHeaders, r
 export const needsContainer = false;
 
 /** Resolve with `read`'s first answer `done` accepts, or throw naming what never came. */
-async function until<T>(read: () => Promise<T> | T, done: (value: T) => boolean, what: string): Promise<T> {
-  const deadline = performance.now() + 30_000;
+async function until<T>(read: () => Promise<T> | T, done: (value: T) => boolean, what: string, timeoutMs = 30_000): Promise<T> {
+  const deadline = performance.now() + timeoutMs;
   for (;;) {
     const value = await read();
     if (done(value)) return value;
@@ -163,7 +167,10 @@ export async function run(stack: DevStack): Promise<void> {
       drivers.push(collaborator);
       // Two grants, one mail: Resend reports each send it made to this address under an id of
       // its own, and by now both grants are written, so a second send would have been made.
+      // Resend's webhook can run most of a minute behind the send (37 s on 2026-12-03), so the
+      // count waits for its first report, then settles for a second send's.
       await until(galaxyTree, (tree) => Object.hasOwn(tree[CHAT_NODE_ID]?.value.grants ?? {}, session.sub) === true, 'the collaborator\'s read at chat');
+      await until(() => waiter.deliveryEvents, (events) => events.length > 0, 'Resend\'s report of the invite\'s send', 120_000);
       await new Promise((resolve) => setTimeout(resolve, 3_000));
       const sends = new Set(waiter.deliveryEvents.map((event) => event.emailId));
       assert.equal(sends.size, 1, `one invite must send one mail, and Resend reports ${sends.size} sends to this address`);
@@ -246,16 +253,31 @@ export async function run(stack: DevStack): Promise<void> {
       assert.equal(restores, 1, `one post must restore the grant once, and the Galaxy logged ${restores}`);
       assert.equal(restored[0]!.data.recordedClaims?.sub, `system:${galaxy}`, 'the restore must name the Galaxy\'s system principal');
       assert.equal(restored[0]!.data.grantee, NEBULA_SUB);
-      // The agent reads the thread only after the restore, so no read of its is refused. The
-      // restore's own line is the barrier this absence is read behind.
-      await settleForAbsence();
-      const refusedReads = debugLines(stack.logs()).filter((line) => line.namespace === 'nebula.Resources.doRead'
-        && line.message === 'handler threw' && loggedAfter(line, restoresBefore.at(-1)!));
-      assert.deepEqual(refusedReads.map((line) => line.data), [], 'no read may be refused the agent once the post has restored its grant');
+      // The agent reads the thread only after the restore, so it finds the post waiting, and the
+      // trigger logs the post as a turn starting or waiting. A read made before the restore finds
+      // the thread closed to the agent, and the trigger never logs the post.
+      await waitForDebugLines(stack, (lines) => lines.some((line) => line.namespace === 'nebula.Galaxy.trigger' && line.data.resourceId === post),
+        'the trigger\'s line for the post, logged only for a post the agent read as waiting');
       console.error('  ✓ limb 5 — the owner\'s next post wrote the agent\'s grant back, as the Galaxy\'s system principal, before the agent read the thread');
     }
 
-    // ── LIMB 6: ensureNode resolves with the node as it stands ───────────────────────────────
+    // ── LIMB 6: a post leaves a higher grant as it stands ────────────────────────────────────
+    {
+      await owner.client.orgTree.setPermission(CHAT_NODE_ID, NEBULA_SUB, 'admin');
+      assert.equal(await agentTier(), 'admin', 'the owner must be able to raise the agent to admin at chat');
+      const post = crypto.randomUUID();
+      const posted = await owner.client.resources.transaction({
+        [post]: { op: 'create', typeName: 'Message', nodeId: MESSAGES_NODE_ID, value: { chat: DEFAULT_CHAT_ID, content: 'And again? Change no code.' } },
+      });
+      assert.equal(posted.kind, 'committed', `the owner's post must commit: ${JSON.stringify(posted)}`);
+      // The trigger logs the post only after the restore has run, whether a turn starts or waits.
+      await waitForDebugLines(stack, (lines) => lines.some((line) => line.namespace === 'nebula.Galaxy.trigger' && line.data.resourceId === post),
+        'the trigger\'s line for the post');
+      assert.equal(await agentTier(), 'admin', 'a post must leave the agent\'s admin at chat as it stands');
+      console.error('  ✓ limb 6 — the owner raised the agent to admin at chat, and a post left it so');
+    }
+
+    // ── LIMB 7: ensureNode resolves with the node as it stands ───────────────────────────────
     {
       // In the tenant Star, so the nodes sit apart from the chat's.
       const atTenant = await on(tenant);
@@ -271,7 +293,7 @@ export async function run(stack: DevStack): Promise<void> {
       assert.deepEqual(await ensure(), [false, 'crew'], 'a node an admin renamed must stand as renamed');
       const error = await refusal(tree.ensureNode(crypto.randomUUID(), ROOT_NODE_ID, 'crew', 'Crew'), 'a create under a taken slug');
       assert.equal(error.name, 'SlugTakenError', `the create was refused as ${error.name}: ${error.message}`);
-      console.error('  ✓ limb 6 — ensureNode created the node, then found it, then found it renamed, and a taken slug was refused by name');
+      console.error('  ✓ limb 7 — ensureNode created the node, then found it, then found it renamed, and a taken slug was refused by name');
     }
   } finally {
     // Leave the app as the next reader expects it, whatever limb stopped the run.

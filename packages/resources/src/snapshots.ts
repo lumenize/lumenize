@@ -442,12 +442,25 @@ export class Snapshots {
 
   /** The resource's first snapshot, the one its create wrote, or `null` when it has none. */
   #firstSnapshotOf(resourceId: string): StoredRow | null {
-    const row = this.#ctx.storage.sql.exec(
+    const row = this.#firstRow(resourceId);
+    return row ? storedRow(row) : null;
+  }
+
+  /**
+   * The claims the resource's first snapshot recorded, which name who created it, or `null` when
+   * it has none. Every later snapshot records who changed it last.
+   */
+  firstRecordedClaims(resourceId: string): RecordedClaims | null {
+    const row = this.#firstRow(resourceId);
+    return row ? JSON.parse(row.recordedClaims as string) as RecordedClaims : null;
+  }
+
+  #firstRow(resourceId: string): Record<string, SqlStorageValue> | undefined {
+    return this.#ctx.storage.sql.exec(
       `SELECT validFrom, nodeId, typeName, deleted, value, recordedClaims
        FROM Snapshots WHERE resourceId = ? ORDER BY validFrom ASC LIMIT 1`,
       resourceId,
     ).toArray()[0];
-    return row ? storedRow(row) : null;
   }
 
   /**

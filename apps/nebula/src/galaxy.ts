@@ -52,7 +52,7 @@ import { assembleStream } from './model-stream';
 import { TURN_HEARTBEAT_MS } from './turn-liveness';
 import type { BuildReport, StepResult } from './build-report';
 import { isNodeNotFoundError, Resources, ROOT_NODE_ID } from '@lumenize/resources';
-import type { NodeInviteOutcome, OntologySource, OrgTree, ResourcesHost, ResourcesRequests, ResourcesResults } from '@lumenize/resources';
+import type { NewOntologyVersionContext, NodeInviteOutcome, OntologySource, ResourcesHost, ResourcesRequests, ResourcesResults } from '@lumenize/resources';
 import type { QueryDescriptor, QueryPage, TransactionResult, WireOperationDescriptor as OperationDescriptor } from '@lumenize/resources';
 import { chatOntologySeedRow } from './chat-ontology';
 import { DEFAULT_CHAT_ID, CHAT_NODE_ID, MESSAGES_NODE_ID, ROUNDS_NODE_ID, COLLABORATOR_GRANTS, type MessageSnapshot } from './chat-constants';
@@ -587,7 +587,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
     try { this.#resources.installedOntology(); } catch (error) {
       debug('nebula.Galaxy.onStart').error('chat ontology install failed', { name: this.ctx.id.name, error });
     }
-    this.#buildTree();
+    await this.#buildTree();
     // Outside the block above, so a turn it continues runs as the agent.
     this.#wake();
   }
@@ -603,32 +603,42 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
    * Each step is caught by itself and logged at `error`, so one that throws leaves the rest to
    * run: a slug an admin has since given another node refuses that node's create at every start
    * until someone moves one of the two. Nothing may escape, since a throw from `onStart` fails
-   * every call to this Galaxy.
+   * every call to this Galaxy. The calls are the ones an app's `onNewOntologyVersion` makes
+   * ({@link #ownTree}); in-process they settle with no I/O, so `onStart` waits no longer for them.
    */
-  #buildTree(): void {
-    const step = (run: () => void) => {
-      try { run(); } catch (error) {
+  async #buildTree(): Promise<void> {
+    const step = async (run: () => Promise<void>) => {
+      try { await run(); } catch (error) {
         debug('nebula.Galaxy.onStart').error('tree setup failed', { name: this.ctx.id.name, error });
       }
     };
-    step(() => this.lmz.asSystemPrincipal(() => {
-      const tree = this.#resources.requests.orgTree;
+    await step(() => this.lmz.asSystemPrincipal(async () => {
+      const tree = this.#ownTree();
       // A node renamed or moved stands as it is. One someone deleted makes `ensureNode` reject
       // naming it, and an undelete brings it back; a deleted parent names the parent, which the
       // step before brought back already, so that is rethrown.
-      const own = (nodeId: string, parentId: string, slug: string, label: string) => step(() => {
+      const own = (nodeId: string, parentId: string, slug: string, label: string) => step(async () => {
         try {
-          tree.ensureNode(nodeId, parentId, slug, label);
+          await tree.ensureNode(nodeId, parentId, slug, label);
         } catch (err) {
           if (!isNodeNotFoundError(err) || err.nodeId !== nodeId) throw err;
-          tree.undeleteNode(nodeId);
+          await tree.undeleteNode(nodeId);
         }
       });
-      own(CHAT_NODE_ID, ROOT_NODE_ID, 'chat', 'Chat');
-      own(MESSAGES_NODE_ID, CHAT_NODE_ID, 'messages', 'Messages');
-      own(ROUNDS_NODE_ID, CHAT_NODE_ID, 'rounds', 'Rounds');
-      step(() => this.#writeAgentGrantBack(tree));
+      await own(CHAT_NODE_ID, ROOT_NODE_ID, 'chat', 'Chat');
+      await own(MESSAGES_NODE_ID, CHAT_NODE_ID, 'messages', 'Messages');
+      await own(ROUNDS_NODE_ID, CHAT_NODE_ID, 'rounds', 'Rounds');
+      await step(() => this.#writeAgentGrantBack(tree));
     }));
+  }
+
+  /**
+   * The tree calls an app's `onNewOntologyVersion` is handed, at the chat ontology's version, so
+   * the chat's nodes come from the calls an app's come from. Each runs as this Galaxy's system
+   * principal, and one that rejects is logged with the call's name.
+   */
+  #ownTree(): NewOntologyVersionContext['orgTree'] {
+    return this.#resources.newOntologyVersionContext(this.ontologySource().version).orgTree;
   }
 
   /**
@@ -638,9 +648,9 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
    * it is deleted ({@link #onChatCommitted}) and at each start, and each restore is one snapshot
    * recorded as this Galaxy's system principal.
    */
-  #restoreOwnNode(nodeId: string): void {
+  async #restoreOwnNode(nodeId: string): Promise<void> {
     try {
-      this.lmz.asSystemPrincipal(() => this.#resources.requests.orgTree.undeleteNode(nodeId));
+      await this.lmz.asSystemPrincipal(() => this.#ownTree().undeleteNode(nodeId));
     } catch (error) {
       debug('nebula.Galaxy.onStart').error('tree restore failed', { name: this.ctx.id.name, nodeId, error });
     }
@@ -652,11 +662,11 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
    * request to restore it without it, so the Galaxy writes it back at each start and before each
    * post. It asks for the tier that reaches `chat` through its ancestors, so a grant from above is
    * enough and no second row is written. The one write logs who made it, since no person did.
-   * Call it inside `asSystemPrincipal`.
+   * Call it inside `asSystemPrincipal`, so the line records that principal.
    */
-  #writeAgentGrantBack(tree: OrgTree): void {
-    if (tree.checkPermission(CHAT_NODE_ID, 'write', NEBULA_SUB)) return;
-    tree.setPermission(CHAT_NODE_ID, NEBULA_SUB, 'write');
+  async #writeAgentGrantBack(tree: NewOntologyVersionContext['orgTree']): Promise<void> {
+    if (await tree.checkPermission(CHAT_NODE_ID, 'write', NEBULA_SUB)) return;
+    await tree.setPermission(CHAT_NODE_ID, NEBULA_SUB, 'write');
     const claims = this.#claimsIfAny();
     debug('nebula.Galaxy.agentGrant').info('restored', {
       name: this.ctx.id.name, nodeId: CHAT_NODE_ID, tier: 'write', grantee: NEBULA_SUB,
@@ -1978,25 +1988,33 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
   #onChatCommitted(mutations: Map<string, Snapshot>): void {
     // One of the chat's own nodes deleted: bring it back at once, so the next post finds it.
     for (const [resourceId, snap] of mutations) {
-      if (snap.meta.typeName === '_OrgNode' && snap.meta.deleted && OWN_NODE_IDS.includes(resourceId)) this.#restoreOwnNode(resourceId);
-    }
-    let grantChecked = false;
-    // Read once for the whole commit, after the grant is written back, since a read of the thread
-    // reads every Message in the chat.
-    let waiting: Set<string> | undefined;
-    for (const [resourceId, snap] of mutations) {
-      if (snap.meta.typeName !== 'Message') continue;
-      // Before the thread is read as the agent: a post that finds the agent's grant revoked
-      // writes it back, so the post starts its turn rather than waiting for the next start.
-      if (!grantChecked) {
-        grantChecked = true;
-        try {
-          this.lmz.asSystemPrincipal(() => this.#writeAgentGrantBack(this.#resources.requests.orgTree));
-        } catch (error) {
-          debug('nebula.Galaxy.agentGrant').error('restore failed', { name: this.ctx.id.name, error });
-        }
+      if (snap.meta.typeName === '_OrgNode' && snap.meta.deleted && OWN_NODE_IDS.includes(resourceId)) {
+        this.ctx.waitUntil(this.#restoreOwnNode(resourceId));
       }
-      waiting ??= new Set(this.waitingPostIds());
+    }
+    const posts = [...mutations].filter(([, snap]) => snap.meta.typeName === 'Message');
+    if (posts.length === 0) return;
+    this.ctx.waitUntil(this.#takeUpPosts(posts).catch((error) => {
+      debug('nebula.Galaxy.trigger').error('taking up posts failed', { name: this.ctx.id.name, error });
+    }));
+  }
+
+  /**
+   * Write the agent's grant back where it is missing, then start a turn for each post in `posts`
+   * still waiting. The grant comes first, since the thread is read as the agent: a post that finds
+   * the grant revoked writes it back, so the post starts its turn rather than waiting for the next
+   * start. After that `await` nothing awaits until each turn's latch is set, so the read of the
+   * waiting posts, the check that no turn is in flight and the latch stay one synchronous step.
+   */
+  async #takeUpPosts(posts: Array<[string, Snapshot]>): Promise<void> {
+    try {
+      await this.lmz.asSystemPrincipal(() => this.#writeAgentGrantBack(this.#ownTree()));
+    } catch (error) {
+      debug('nebula.Galaxy.agentGrant').error('restore failed', { name: this.ctx.id.name, error });
+    }
+    // Read once for the whole commit, since a read of the thread reads every Message in the chat.
+    const waiting = new Set(this.waitingPostIds());
+    for (const [resourceId, snap] of posts) {
       if (!waiting.has(resourceId)) continue;
       if (this.#turnInFlight) {
         debug('nebula.Galaxy.trigger').info('waiting: a turn is in flight', { resourceId });

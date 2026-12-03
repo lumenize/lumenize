@@ -13,6 +13,7 @@ import type {
 } from '@lumenize/resources';
 import type { OntologyVersionRow } from '@lumenize/resources/ontology-version';
 import { PLATFORM_RESOURCE_TYPES } from '@lumenize/resources/platform-types';
+import type { NewOntologyVersionContextTarget } from '../src/new-ontology-version-context';
 import { extractTypeMetadata, generateParseModule } from '@lumenize/ts-runtime-parser-validator/compile';
 // Mesh's own test auth, so a login here runs the Registry, its routes and the hosted upgrade exactly
 // as Mesh's suites do.
@@ -103,6 +104,12 @@ export class ResourcesHostDO extends ScopedMeshDO<Env> implements ResourcesHost 
     return this.lmz.asSystemPrincipal(() => this.plane.doTransaction({
       [resourceId]: { op: 'create', typeName: '_InviteStatus', nodeId: ROOT_NODE_ID, value: { node: ROOT_NODE_ID, email: 'x@example.com', tier: 'read', state: 'sent' } },
     }, ''));
+  }
+
+  /** What an app's `onNewOntologyVersion` would be handed at `version`, returned over Workers RPC
+   *  as a Star's hook reaches it from its facet. */
+  hookContextForTest(version: string): NewOntologyVersionContextTarget {
+    return this.plane.newOntologyVersionContext(version);
   }
 
   /**

@@ -692,3 +692,46 @@ Each phase leaves the suites green, and a doc changes in the phase that changes 
   - `_platform.d.ts` written and not committed: the `HEAD` test reds, the tree id differing from the version;
   - a commit at every build: the `HEAD` test reds, the second build moving `HEAD`;
   - `assertModelPath` compares the raw path: the refusal test reds on `./src/ontology/_platform.d.ts`.
+
+### Phase 4
+
+**For Larry:** a few things the phase changed from what the file said, for the hand-off.
+
+- **The trigger awaits the grant restore, not `runTriggeredTurn`.** The phase said `#onChatCommitted` hands the restore's promise to `runTriggeredTurn`, which awaits it after setting the latch. But the trigger reads the waiting posts before it calls `runTriggeredTurn`, and that read runs as the agent. It would run before the grant landed, so the agent's read would be refused and the post left waiting. `#onChatCommitted` now hands each commit's posts to `#takeUpPosts`, which awaits the restore first. It then reads the waiting posts, checks the latch and starts the turn, with no `await` between.
+- **A start that finds one of the chat's own nodes deleted now logs an `error` line.** The object logs every call it refuses, as the phase asked, and `ensureNode` is refused for a deleted node before the Galaxy undeletes it. Before, a deleted node logged nothing unless its undelete failed. Someone deleting the Galaxy's own node is worth a Workers Issue, so I left it.
+
+**Retro:**
+
+- **TypeScript refuses `implements NewOntologyVersionContext['orgTree']`** (TS2500: a class implements only a name). The file names the two halves with type aliases, `TreeApi` and `ResourcesApi`.
+- **The first draft of the test changed a node only by renaming it.** The check compares the slug, the label and the parents, so a mutation dropping either of the other two survived. The test now changes one node each way, and each comparison's mutation reds.
+- **The object's test passed on first write.** Every mutation but one red its own test, and the survivor is the one the mutation notes predicted.
+
+**Close-out:**
+
+- `npm run audit:act-readers` was failing at `HEAD`: its `ALLOWED` list named `wireClaims` in `galaxy.ts`, which `174da78` deleted. The entry is gone, and `creatorsOf` is listed as a `record` reader.
+- `security.md`'s list of `asSystemPrincipal` uses in `resources.ts` now misses the object's wrapper. Phase 7 owns that edit.
+- **`galaxy-builds-its-tree`'s limb 2 now waits for Resend's first report before it counts sends.** That check predates this build. It counted Resend's reports 3 s after both grants landed, and on 2026-12-03 Resend's webhook reached the email-test Worker 37 s after the send, so the limb failed twice with one send reported later. It waits up to 2 minutes for the first report, then settles 3 s for a second send's.
+
+**Retro, continued:**
+
+- **Limb 5's check that the agent's read was not refused could not fail.** It watched for a `nebula.Resources.doRead` error line, and the agent reads the thread through `doQuery`, whose refusal `#thread` logs as a warn of its own. The mutation that reads the waiting posts before the restore passed the scenario. Limb 5 now waits for the trigger's line for its post, which the trigger logs only for a post the agent read as waiting, and that mutation reds it.
+
+**Sweep:** `drive.ts all --fast` passed every scenario in 27.4 minutes, with `redeploy-strands-no-client` parked as before and no flake. The phase changed the Galaxy's start and its trigger, not the box, so the container scenarios wait for Phase 8's sweep. After the two harness edits above, `galaxy-builds-its-tree` ran again and passed every limb.
+
+**Mutations run**, each with `scripts/mutate.mjs`:
+
+- From `packages/resources`, over `new-ontology-version-context.test.ts`:
+  - the tree's calls run outside the system principal: the first test reds, its first create refused;
+  - the warn line reads the latest snapshot's claims: the first test reds, naming the admin;
+  - the slug, the label or the parent left out of the comparison: the first test reds, one node logging nothing for each;
+  - `rootNodeId` an instance field: the first test reds, the stub reading `undefined`;
+  - a refusal not logged: the second test reds;
+  - `checkPermission` answering for the caller, or with no guard on an empty `sub`: the third test reds;
+  - the stale answer given only while the host is `checking`: the fourth test reds;
+  - an admitted call let through to the plane: the fifth test reds, `read` resolving `null`;
+  - `read`, `query` and `transaction` run outside the system principal: no test reds, since the gate reads no claims, as the fourth test's comment says.
+- From the repo root, over `galaxy-builds-its-tree`:
+  - the start's tree built outside the system principal: limb 1 reds;
+  - the post's restore run outside it: limb 5 reds, its restore line naming no system principal;
+  - the restore made without checking the agent's grant first: limb 6 reds, the post lowering the agent's admin;
+  - the waiting posts read before the restore: limb 5 reds, the trigger never logging the post.
