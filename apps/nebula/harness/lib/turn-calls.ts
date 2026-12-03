@@ -5,7 +5,7 @@
  * names, which covers the `rounds` node.
  */
 import assert from 'node:assert/strict';
-import type { QueryDescriptor, QueryReadResult } from '@lumenize/resources';
+import type { OrgNodes, QueryDescriptor, QueryReadResult } from '@lumenize/resources';
 import { roundsOf, turnCalls, type TurnCall } from '@lumenize/nebula/client';
 
 export async function turnCallsOf(
@@ -20,11 +20,14 @@ export async function turnCallsOf(
  * type error about a query's shape: `nodeId`, which every query names, or `setRenderWindow` and
  * `more`, which a query's handle no longer has. The guidance teaches that shape, so a first build
  * names none. Whether the turn wrote a node's id as a constant is logged as an observation, since
- * the model chooses.
+ * the model chooses. Given `tree`, `.dev`'s tree read after the turn, whether each such id is a node
+ * there is logged too: a page querying a fixed id that no hook created reads under no node. Pass it
+ * only where the turn can build: a hook runs only when a build lands.
  */
 export async function checkedTurnCallsOf(
   client: { resources: { query(query: QueryDescriptor): Promise<QueryReadResult> } },
   messageId: string,
+  tree?: () => Promise<OrgNodes>,
 ): Promise<TurnCall[]> {
   const calls = await turnCallsOf(client, messageId);
   const first = calls.find((c) => c.name === 'build');
@@ -32,8 +35,15 @@ export async function checkedTurnCallsOf(
   const shape = findings.map((f) => JSON.stringify(f)).filter((f) => /'(nodeId|setRenderWindow|more)'/.test(f));
   assert.deepEqual(shape, [], `the turn's first build named a query's shape: ${shape.join('; ').slice(0, 600)}`);
   // `JSON.stringify` escapes a double quote, so the quote may follow a backslash.
-  const constant = calls.some((c) => (c.name === 'write_file' || c.name === 'edit_file')
-    && /\b[A-Z][A-Z0-9_]*_NODE_ID\s*=\s*\\?['"`]/.test(JSON.stringify(c.args)));
-  console.error(`  [observation] the turn wrote a node's id as a constant: ${constant}`);
+  const ids = [...new Set(calls.filter((c) => c.name === 'write_file' || c.name === 'edit_file')
+    .flatMap((c) => [...JSON.stringify(c.args).matchAll(/\b[A-Z][A-Z0-9_]*_NODE_ID\s*=\s*\\?['"`]([^'"`\\]+)/g)])
+    .map((m) => m[1]!))];
+  console.error(`  [observation] the turn wrote a node's id as a constant: ${ids.length > 0}`);
+  if (tree && ids.length > 0) {
+    const nodes = await tree();
+    const absent = ids.filter((id) => !Object.hasOwn(nodes, id));
+    console.error(`  [observation] each node id the turn wrote as a constant is in .dev's tree: ${absent.length === 0}`
+      + (absent.length > 0 ? ` (absent: ${absent.join(', ')})` : ''));
+  }
   return calls;
 }

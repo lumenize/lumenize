@@ -55,7 +55,6 @@ The rest of this ADR takes each version in turn: what it names, who chooses it f
 
 > **Today's code differs.**
 > - No Star copies a field into an index column yet, so the validator is all an ontology version derives.
-> - No Star runs `onNewOntologyVersion` yet.
 > - The tenant Stars of one Galaxy share a validator cache entry per ontology version; the `.dev` Star keys its own.
 > - Nothing is published, and no migration exists.
 > - Every page carries its build version, and a build that changes only code reaches every Studio on the app. A page in a tab of its own does not learn of it.

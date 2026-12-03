@@ -8,10 +8,11 @@
  * wrote NOTHING, and a transaction held at its validator while a tree call lands. The `/live`
  * scenario `tree-change-moves-lists` drives the same tree through real pages.
  */
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { env, runInDurableObject } from 'cloudflare:test';
 import { Browser } from '@lumenize/testing';
 import { mesh } from '@lumenize/mesh/client';
+import { setDebugSink, clearDebugSink } from '@lumenize/debug';
 import { NebulaClient, ROOT_NODE_ID, END_OF_TIME, buildOrgTreeView, canonicalQueryHash, ORG_TREE_QUERY } from '@lumenize/resources/client';
 import type { OrgNodes, OrgTreeView, PushMessage, TransactionResult } from '@lumenize/resources';
 import { CURRENT_NODES_SQL } from '../src/snapshots';
@@ -306,12 +307,15 @@ function client_catchUp(client: NebulaClient, requests: Array<{ query: unknown; 
   return (client.ctn() as any).resources.catchUp(ONTOLOGY_VERSION, requests);
 }
 
-// A transaction awaits the app's validator between its checks and its commit, and a tree call is
-// synchronous. Each case holds a transaction at its validator, as `plane-wipe.test.ts` does, and
+// A transaction awaits the app's validator before its commit re-reads and checks each resource, and
+// a tree call is synchronous. Each case holds a transaction at its validator, as `plane-wipe.test.ts` does, and
 // lands a tree call inside the wait: the one arrangement that shows which of the two wins.
 describe('a tree call and a transaction issued together', { timeout: 120000 }, () => {
   const HELD = 'held-v';
-  const HOLD_MS = 1500;
+  const HOLD_MS = 4000;
+  const entries: Array<{ message: string; data?: Record<string, unknown> }> = [];
+  beforeEach(() => { entries.length = 0; setDebugSink((entry) => { entries.push(entry as never); }); });
+  afterEach(() => clearDebugSink());
   async function held() {
     const universe = uniqueScope('t');
     // No tree query: the host is about to install another version, which would leave one stale.
@@ -324,15 +328,21 @@ describe('a tree call and a transaction issued together', { timeout: 120000 }, (
   }
   const client_tx = (client: NebulaClient, version: string, ops: Record<string, OperationDescriptor>) =>
     client.ctn<ResourcesHostDO>().resources.transaction(version, ops);
-  /** Wait until the held transaction is at its validator: its checks have run and its commit has not. */
-  const settle = () => new Promise((r) => setTimeout(r, 400));
+  /**
+   * Wait until the held transaction is at its validator, which pauses it before its commit re-reads
+   * and checks each resource. HELD's validator loads at the transaction's first call on it.
+   * A fixed wait, plus the tree call's own trip under load, once outlasted the hold, and the transaction
+   * committed first.
+   */
+  const settle = (universe: string) => vi.waitFor(() => expect(entries.some((e) =>
+    e.message === 'facet cold load' && e.data?.bundleId === `${universe}/${HELD}`)).toBe(true), { timeout: 5000 });
 
   // MUTATION: have `ensureNode` skip the read of its id by key → both land under one id.
   it('a create of X in a transaction and an ensureNode of X: exactly one wins, in either order', async () => {
     const h = await held();
     const x = uuid();
     const pending = h.transaction({ [x]: { op: 'create', typeName: 'Board', nodeId: ROOT_NODE_ID, value: { title: 'X' } } });
-    await settle();
+    await settle(h.universe);
     expect((await h.admin.orgTree.ensureNode(x, ROOT_NODE_ID, 'x', 'X')).created).toBe(true);
     expect(await pending).toContain(`Resource '${x}' already exists`);
     expect((await rowsOf(h.universe, x)).length).toBe(1);
@@ -351,7 +361,7 @@ describe('a tree call and a transaction issued together', { timeout: 120000 }, (
     await h.admin.orgTree.ensureNode(n, ROOT_NODE_ID, 'n', 'N');
     const board = uuid();
     const pending = h.transaction({ [board]: { op: 'create', typeName: 'Board', nodeId: n, value: { title: 'at N' } } });
-    await settle();
+    await settle(h.universe);
     await h.admin.orgTree.deleteNode(n);
     expect(await pending).toContain(`Node ${n} not found`);
     expect(await inHost(h.universe, (ctx) => ctx.storage.sql.exec('SELECT COUNT(*) AS c FROM Snapshots WHERE resourceId = ?', board).one().c)).toBe(0);

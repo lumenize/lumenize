@@ -31,8 +31,8 @@ deploy-only verifiable**: under local `wrangler dev` (miniflare), `ctx.abort()` 
 **wiped** storage, so *no* write survives locally regardless — a test there can neither confirm the fix nor
 catch the bug. Bit us on an abort-cooldown timestamp that never persisted. The vitest-plugin lane's
 `ctx.abort()` keeps what was persisted, as a deployed eviction does, so a test that an object's state
-survives a reset belongs there (`packages/mesh/test/identity-stamp.test.ts`, measured 2026-10-09);
-whether it drops a write made just before the abort is unmeasured.
+survives a reset belongs there (`packages/mesh/test/identity-stamp.test.ts`, measured 2026-10-09).
+It also drops a write made in the same task as the abort, as a deployed object does. A turn's build report written in the task that aborted was lost, and deferring the abort by `setTimeout(…, 0)` kept it (`GalaxyTest.buildForTurn` in `apps/nebula/test/test-apps/baseline/index.ts`, measured 2026-12-03).
 
 ## A failed `alarm()` retries by one rule, and gives up silently
 **When an `alarm()` fails, Cloudflare retries it the same way whatever the failure: a throw, `ctx.abort()`, or a kill for exceeding the CPU or memory limit.** Measured deployed 2026-10-15, `experiments/do-alarm-retry/RESULTS.md`:

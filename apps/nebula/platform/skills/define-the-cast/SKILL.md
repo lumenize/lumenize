@@ -20,7 +20,7 @@ Read `.platform/docs/access-control.md` — *Worked example: sharing in a todo-l
 4. **Record each decision.** In `docs/permissions.md`, one row per relationship in the Decisions table: the relationship, the shape chosen, the alternative rejected and why. For example: *the organizer and a participant's wishlist — a grant, participant `write` on their own list and organizer `read`; co-ownership rejected, because the organizer must never edit a wish.* Add the prose that explains the model above the table.
 5. **Write the cast and its steps.** In `docs/personas.md`, with `edit_file`. A data wipe keeps the cast's memberships and drops their grants and data, and these steps are what give both back:
    - Under *The cast*, one list line for each persona, opening with its slug in backticks: `` - `ollie` — Ollie Organizer. Runs the exchange and sees every list. `` Studio shows a tab for each such line.
-   - Under *Building the cast*, numbered steps in plain words: the nodes to create, each node the app's code names by its constant in `src/nodes.ts`, and which persona is invited onto which node at which tier.
+   - Under *Building the cast*, numbered steps in plain words: the nodes to create for one person or one record, each under a node the app's code names by its constant in `src/ontology/index.ts`, and which persona is invited onto which node at which tier. The app's own nodes are not steps: the `onNewOntologyVersion` hook makes them (`define-ontology`).
    - A limited share is a grant on a node, so each thing shared on its own needs its own node: one per list, not one per person holding every list. Say so in the steps, as "create a node for the list under `user-sally`".
    - Under *Sample data*, numbered steps in plain words, each naming the persona whose tab makes the record.
 6. **Build the cast and its data,** as the next section says, following the steps you wrote.
@@ -30,17 +30,15 @@ Read `.platform/docs/access-control.md` — *Worked example: sharing in a todo-l
 
 The preview has a tab for the person you are working for, `me`, and a tab for each persona *The cast* names. `run_in_tab` runs code in one of them, with the app's own `client` and `store` in scope, as that tab's member. The tabs are pages of the built app. An app that has been built and previewed before is ready; one that never has needs that first.
 
-1. **From `me`, create the app's nodes, then each person's node, and invite each persona.** The app's nodes and each person's are made differently:
-   - **A node the app's code names**, such as `lists`, has its id written once as a constant in `src/nodes.ts`, `export const LISTS_NODE_ID = '…'`, and every page imports it, so a page queries it as soon as it loads. The id is a v4 UUID; `return crypto.randomUUID()` in any tab makes one. A run cannot import the app's source, so copy the id into the run from that file.
-   - **A node made for one person** is their data: give it a fresh id, and find it later by their grant on it.
+1. **From `me`, create each person's node under the app's nodes, and invite each persona.** The app's nodes and each person's are made differently:
+   - **A node the app's code names**, such as `lists`, is the hook's: its id is a constant in `src/ontology/index.ts`, `export const LISTS_NODE_ID = '…'`, and the `onNewOntologyVersion` hook creates it when the `.dev` Star moves onto the build's version. A run never creates one. A run cannot import the app's source, so copy the id into the run from that file.
+   - **A node made for one person** is their data: give it a fresh id, under an app node, and find it later by their grant on it. A fresh id is always a new node, so the run needs no check first.
 
-   `ensureNode` makes a node only where its id is absent, and resolves `{ created: false, node }` otherwise, leaving the node as it stands. So running this again, after a wipe or a run that failed halfway, rebuilds the app's nodes under the ids the pages hold. One run can do all of it:
+   One run can make every person's node and invite the cast:
 
    ```js
    // run_in_tab tab: "me"
-   const ROOT = '00000000-0000-4000-8000-000000000000'; // every workspace's root node
-   const LISTS = '3f6b2c1e-8a4d-4c7f-9e2a-5b1d0c8e7a64'; // LISTS_NODE_ID, copied from src/nodes.ts
-   await client.orgTree.ensureNode(LISTS, ROOT, 'lists', 'Lists');
+   const LISTS = '3f6b2c1e-8a4d-4c7f-9e2a-5b1d0c8e7a64'; // LISTS_NODE_ID, copied from src/ontology/index.ts
    const pats = crypto.randomUUID(); // Pat's own lists, found later by Pat's grant
    await client.orgTree.ensureNode(pats, LISTS, 'pat', "Pat's lists");
    // One invite, each persona naming only the node that is theirs.
@@ -51,10 +49,12 @@ The preview has a tab for the person you are working for, `me`, and a tab for ea
    return { pats, invited };
    ```
 
+   A create under an app node rejects with `NodeNotFoundError` while that node is not there yet. Right after a wipe that is expected: the `.dev` Star runs the hook again when the first page loads, and the tabs reload after a wipe. Run again once they have.
+
    A grant reaches everything beneath its node. So a persona invited onto a node that holds other people's nodes can do the same to all of theirs: where each person has a space of their own, invite each onto their own node, never onto the parent they share. An invite makes the persona a member of the workspace and gives each grant it names. Inviting a persona who is already a member onto another node adds that grant.
    - **A persona who administers the whole workspace**, as the app's owner does, is invited into the workspace itself with the admin bit: `await client.invite(client.claims.aud, [{ email: await client.personaAddress('manny'), scopeAdmin: true }])`.
 2. **From each persona's own tab, set their name.** `await client.patchMyProfile({ name: 'Ollie Organizer' }); return client.claims.sub;`, run with tab `ollie`. The patch changes only the field it names, so the nickname the invite gave them, their slug, stays. If the run says the persona is not a member yet, run it again.
-3. **Make each record from the tab of the persona who would have made it.** The record then names that persona, so what the others see of it is what the app's real users would see. A record names its node by id: an app node's constant, copied from `src/nodes.ts`, or a person's own node, the one in the tab's tree that grants them `admin`. Return the id it made: a transaction resolves only once the record has landed, and rejects otherwise, which the run returns as its error:
+3. **Make each record from the tab of the persona who would have made it.** The record then names that persona, so what the others see of it is what the app's real users would see. A record names its node by id: an app node's constant, copied from `src/ontology/index.ts`, or a person's own node, the one in the tab's tree that grants them `admin`. Return the id it made: a transaction resolves only once the record has landed, and rejects otherwise, which the run returns as its error:
 
    ```js
    // run_in_tab tab: "pat"
@@ -70,7 +70,7 @@ The preview has a tab for the person you are working for, `me`, and a tab for ea
    ```
 
    - **Keep each run small, and return what it made.** A run is not one transaction: when its fifth line fails, the first four have already happened. So make the nodes in one run, the records in the next and the shares in a third, and return the ids each made so the next run names them.
-   - **Never retype an id from a result.** A UUID copied by hand from an earlier result goes wrong by one character. Find a person's node or a record again in the run that needs it, by the grant or by a field's value, as the example above does. An app node's id is copied from `src/nodes.ts`, never from a result.
+   - **Never retype an id from a result.** A UUID copied by hand from an earlier result goes wrong by one character. Find a person's node or a record again in the run that needs it, by the grant or by a field's value, as the example above does. An app node's id is copied from `src/ontology/index.ts`, never from a result.
    - **Several runs go in one step.** Setting each persona's name is one `run_in_tab` call per tab, and they can all be asked for together.
    - **After a run fails, look before running it again.** Return what the tab holds, `Object.keys(store.resources.Wish ?? {})` and the tree's slugs, and make only what is missing. A stray record is removed with `{ op: 'delete', typeName }` at its id. Wipe only when asked to: a wipe drops every grant too, and the whole cast has to be built again.
 
@@ -95,7 +95,7 @@ The tool's own description says what a run returns and how to read it. `.platfor
 Studio has no wipe button: a person who wants the workspace's test data gone asks you. **A wipe is not finished until the cast is built again.** It leaves every persona a member who holds nothing, so each persona's tab opens on an app that refuses them. A request to wipe, reset or clear the test data is therefore a request for both steps below, in one turn, even when it names only the wipe.
 
 1. **Wipe from `me`.** Run `await client.resources.resetDevData(); return 'wiped';` with tab `me`. It erases every record, node and grant in the workspace, and keeps the cast's memberships. The app's owner and every collaborator administer the workspace and may wipe it. If the run is refused, say why and stop.
-2. **Build the cast and its data again, before you answer,** by the steps in `docs/personas.md`, as the section above says: the nodes and invites from `me`, then each persona's name and sample data from that persona's tab. Skip this only when the person said to leave the workspace empty, or the file names no cast.
+2. **Build the cast and its data again, before you answer,** by the steps in `docs/personas.md`, as the section above says: each person's nodes and the invites from `me`, then each persona's name and sample data from that persona's tab. Skip this only when the person said to leave the workspace empty, or the file names no cast.
 3. **Say what you did:** that the test data was wiped, and what you built again.
 
 ## What not to do
@@ -103,6 +103,7 @@ Studio has no wipe button: a person who wants the workspace's test data gone ask
 - Do not choose a shape by default. A grant where an edge was decided, or the reverse, is the mistake the Decisions table exists to stop; if a later request would re-propose one, read the row first.
 - Do not invent a persona the app does not need. Two is a cast.
 - Do not write an email address, here or in code. `client.personaAddress('pat')` spells it from the page's own address, and one you compose is a different person: one address is one profile across the whole platform.
-- Do not write a `sub` or a person's node id into `docs/personas.md`. A wipe drops every node: the steps rebuild the app's nodes under their constants in `src/nodes.ts`, and each person's under a fresh id their grant finds.
+- Do not write a `sub` or a person's node id into `docs/personas.md`. A wipe drops every node: the hook makes the app's nodes again under their constants in `src/ontology/index.ts`, and the steps make each person's under a fresh id their grant finds.
+- Do not create a node the app's code names from a tab. The hook makes it, and a page queries at its constant.
 - Do not find a node by its slug. A slug can be renamed. An app node's id is its constant, and a person's node is found by their grant on it.
 - Do not make a persona's data from `me`. The record would name the person you are working for.

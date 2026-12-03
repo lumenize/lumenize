@@ -475,8 +475,12 @@ async function sweep(fast: boolean, concurrency: number, rerun: boolean, only?: 
     writeFileSync(join(logDir, `${name}.log`), out);
     const ok = status === 0;
     const slept = !ok && out.includes(HOST_SLEPT_MARK);
+    // The line under the scenario's own failure header comes first: the stack's stdio can print
+    // an Error line earlier, as Studio's vite does for a dropped socket.
     const detail = ok ? '' : `${slept ? '(the host slept under it) ' : ''}`
-      + (/^(?:\[harness\] fatal: )?(?:AssertionError|\w*Error)(?: \[\w+\])?:.*$/m.exec(out)?.[0] ?? '(see the kept output)').slice(0, 120);
+      + (/FAILED after [\d.]+s[^\n]*:\n(.+)/.exec(out)?.[1]
+        ?? /^(?:\[harness\] fatal: )?(?:AssertionError|\w*Error)(?: \[\w+\])?:.*$/m.exec(out)?.[0]
+        ?? '(see the kept output)').slice(0, 120);
     checkTree(name); // an edit DURING this scenario taints it too
     const tainted = taintedFrom !== undefined;
     // A scenario that ends after a stop was cut short by it, so its result is evidence of nothing.
@@ -808,13 +812,26 @@ async function main(): Promise<void> {
   };
   process.on('SIGINT', stop);
   process.on('SIGTERM', stop);
+  // A rejection nothing awaited would otherwise end Node before the `finally` below runs, leaving
+  // the stack up under no parent and keeping no capture. It fails the run as a throw does.
+  let rejected = false;
+  process.on('unhandledRejection', (reason) => {
+    if (rejected || stoppedBy !== undefined) return;
+    rejected = true;
+    process.exitCode = 1;
+    console.error(`❌ harness scenario "${name}" FAILED after ${secs()}s, on a rejection nothing awaited:`);
+    console.error(reason instanceof Error ? (reason.stack ?? reason.message) : String(reason));
+    keepCapture();
+    void cleanup().catch((e: Error) => console.error(`[harness] cleanup failed: ${e.message}`)).finally(() => process.exit(1));
+  });
   try {
     console.error(`[harness] booted at ${stack.baseUrl} — running scenario "${name}"…`);
     await scenario.run(stack);
-    if (stoppedBy === undefined) console.log(`✅ harness scenario "${name}" PASSED (${secs()}s)`);
+    if (stoppedBy === undefined && !rejected) console.log(`✅ harness scenario "${name}" PASSED (${secs()}s)`);
   } catch (err) {
-    // A stopped run has said why already, and its scenario then fails on the stack it lost.
-    if (stoppedBy !== undefined) return;
+    // A stopped run has said why already, and its scenario then fails on the stack it lost. So
+    // has a run failed by a rejection nothing awaited.
+    if (stoppedBy !== undefined || rejected) return;
     console.error(`❌ harness scenario "${name}" FAILED after ${secs()}s:`);
     console.error(err instanceof Error ? (err.stack ?? err.message) : String(err));
     for (const gap of hostSleep.gaps()) console.error(hostSleptLine(gap));

@@ -399,8 +399,8 @@ export interface Deal {
 // In a component's <script setup>
 import { onBeforeUnmount, shallowRef } from 'vue';
 import { client, store } from './nebula';
-// The ids the app's nodes were created with, constants in its source
-import { DEALS_NODE_ID } from './nodes';
+// The ids of the app's own nodes, which its onNewOntologyVersion hook creates
+import { DEALS_NODE_ID } from './ontology';
 
 const openDeals = shallowRef<string[]>([]);
 const refused = shallowRef<Error>();   // shown in the list's place, as api-reference shows
@@ -420,7 +420,7 @@ onBeforeUnmount(() => query[Symbol.dispose]());
 ```
 
 - **The query delivers each Deal's value too.** Reading `store.resources.Deal[id]` in the loop finds it already held, so a list of any length opens one subscription, unlike a container's ids.
-- **Query at the node the list's resources are created under.** Deals are created at the `deals` node, so the query reads there. `DEALS_NODE_ID` is a constant in the app's source, the id the node was created with, so the page can query as soon as it loads. A node made for one record, such as a list's own node, is that record's `meta.nodeId`.
+- **Query at the node the list's resources are created under.** Deals are created at the `deals` node, so the query reads there. `DEALS_NODE_ID` is a constant `src/ontology/index.ts` exports, and the app's `onNewOntologyVersion` hook creates the node under it before the page's version answers, so the page can query as soon as it loads ([Ontology § The app's nodes](./ontology.md#app-nodes)). A node made for one record, such as a list's own node, is that record's `meta.nodeId`.
 - **Everyone who reads the `deals` node gets every open Deal, and anyone else is refused.** `query.ready` rejects with `PermissionDeniedError` naming `deals`, and the page shows it in the list's place. [API reference § Show the refusal, and offer to ask](./api-reference.md#show-the-refusal-and-offer-to-ask) adds the offer to ask for access. A page whose viewers read different parts of a list queries at the node each viewer's grant is on ([Access control § Drawing the tree](./access-control.md#drawing-the-tree-a-node-for-each-audience) has the rule).
 - **Sort, count and total in the page.** The page holds every open Deal's value, so it orders them largest first itself, and a total or a count is a `reduce` over `query.resourceIds`.
 - **A filter names a field as the page reads it, `'value.stage'`,** and a bare `stage` is a type error at build.

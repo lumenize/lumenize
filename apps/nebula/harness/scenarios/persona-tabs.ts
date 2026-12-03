@@ -4,7 +4,9 @@
  * O owns the app, signed up through the rendered screens, so O's browser holds the session every
  * persona's tab is opened from. The app is the scenario's: the scaffold's `nebula.ts`, a `Deal`
  * type with an index on its stage, and an `App.vue` that puts its client on `window` so a limb can
- * read a frame's token. `docs/personas.md` names a cast of `gerry`, `sally` and `manny`.
+ * read a frame's token. `docs/personas.md` names a cast of `gerry`, `sally` and `manny`. Its
+ * `src/ontology/index.ts` exports a fixed `onNewOntologyVersion` hook that makes the node `deals`
+ * under an id it exports.
  *
  * No model runs. Where the agent's `run_in_tab` would have Studio ask a tab to run code, a limb
  * posts the same message from Studio's own page, `{ type: 'lumenize:run', id, code }` to the tab's
@@ -16,9 +18,10 @@
  *  1. **The strip is the file's cast.** Studio shows `me` and then each persona, and a persona nobody
  *     has invited says so where its page would be. *Reds if the cast is read from anywhere but
  *     `docs/personas.md`.*
- *  2. **The "me" tab builds the cast.** Asked to run code, O's own page spells each persona's
- *     address, creates a node, and invites Gerry with `write` and Sally with `read` on it. The
- *     addresses are the ones the hosts spell. *Reds if the page cannot spell an address.*
+ *  2. **The "me" tab builds the cast.** Asked to run code, O's own page finds `deals` in its
+ *     tree as the hook made it, spells each persona's address, and invites Gerry with `write` and
+ *     Sally with `read` on `deals`. The addresses are the ones the hosts spell. *Reds if the page
+ *     cannot spell an address, or the landing ran no hook.*
  *  3. **Gerry's tab opens as Gerry.** With nobody clicking a link, his frame comes to hold a token
  *     whose subject is not O and whose `act` is O, on his own host. *Reds if a persona's frame is
  *     pointed at the dev Star's own host, or its token is its opener's.*
@@ -82,6 +85,21 @@ export interface Deal {
    * @index
    */
   stage: 'lead' | 'open' | 'won';
+}
+`;
+
+/** The node `deals`, which the app's hook makes at every install, under one id across a wipe. */
+const DEALS_NODE_ID = '5b0e7c2d-3a1f-4c6b-8d9e-0f1a2b3c4d5f';
+/** The ontology folder's `index.ts`: the scaffold's export line, the id, and a hook making the node. */
+const INDEX_TS = `import type { NewOntologyVersionContext } from '@lumenize/resources/client';
+
+export type * from './types';
+
+/** The node every Deal sits under. */
+export const DEALS_NODE_ID = '${DEALS_NODE_ID}';
+
+export async function onNewOntologyVersion({ orgTree, rootNodeId }: NewOntologyVersionContext): Promise<void> {
+  await Promise.allSettled([orgTree.ensureNode(DEALS_NODE_ID, rootNodeId, 'deals', 'Deals')]);
 }
 `;
 
@@ -161,6 +179,7 @@ export async function run(stack: DevStack): Promise<void> {
       driver.client.lmz.callAsync('GALAXY', galaxy, chain as any, { timeoutMs }) as Promise<T>;
     const seed = await galaxyCall<string>(driver.client.ctn<Galaxy>().readSource('src/ontology/types.d.ts'));
     await galaxyCall(driver.client.ctn<Galaxy>().writeSource('src/ontology/types.d.ts', seed + DEAL));
+    await galaxyCall(driver.client.ctn<Galaxy>().writeSource('src/ontology/index.ts', INDEX_TS));
     await galaxyCall(driver.client.ctn<Galaxy>().writeSource('src/App.vue', APP_VUE));
     await galaxyCall(driver.client.ctn<Galaxy>().writeSource('docs/personas.md', PERSONAS_MD));
     const report = await galaxyCall<BuildReportLike>(driver.client.ctn<Galaxy>().buildNow({}), BUILD_TIMEOUT_MS);
@@ -180,24 +199,25 @@ export async function run(stack: DevStack): Promise<void> {
 
     // ── LIMB 2: the me tab builds the cast ────────────────────────────────────────────────────
     const built = await askTab(o.page, 'me', `
-      const node = crypto.randomUUID();
-      await client.orgTree.ensureNode(node, ${JSON.stringify(ROOT_NODE_ID)}, 'deals', 'Deals');
+      const node = ${JSON.stringify(DEALS_NODE_ID)};
+      const held = (await client.orgTree.getState())[node];
       const gerry = await client.personaAddress('gerry');
       const sally = await client.personaAddress('sally');
       const ack = await client.resources.invite([
         { email: gerry, grants: [{ nodeId: node, tier: 'write' }] },
         { email: sally, grants: [{ nodeId: node, tier: 'read' }] },
       ]);
-      return { node, gerry, sally, ack, me: client.claims.sub };
+      return { node, held: held && { slug: held.value.slug, parents: held.value.parents }, gerry, sally, ack, me: client.claims.sub };
     `);
     assert.equal(built.ok, true, `the me tab could not build the cast: ${built.error}`);
     assert.equal(built.value.me, oToken.sub, 'the me tab runs as the person whose Studio it is');
+    assert.deepEqual(built.value.held, { slug: 'deals', parents: [ROOT_NODE_ID] }, 'the hook must have made `deals` under the root before the page asked');
     assert.equal(built.value.gerry, await personaAddress({ persona: 'gerry', scope: dev }, stack.personaMailDomain),
       "the page must spell Gerry's address as his host does");
     assert.equal(built.value.sally, await personaAddress({ persona: 'sally', scope: dev }, stack.personaMailDomain));
     assert.deepEqual(built.value.ack, { accepted: 2, errors: [] }, `the invites: ${JSON.stringify(built.value.ack)}`);
     const dealsNode: string = built.value.node;
-    console.error("  ✓ limb 2 — asked to run code, O's own page spelled both addresses and invited Gerry and Sally onto a node");
+    console.error("  ✓ limb 2 — asked to run code, O's own page spelled both addresses and invited Gerry and Sally onto the hook's deals");
 
     // ── LIMB 3: Gerry's tab opens as Gerry ───────────────────────────────────────────────────
     /** Bring `tab` into view and reload it until its page holds a token, which waits on its mail. */

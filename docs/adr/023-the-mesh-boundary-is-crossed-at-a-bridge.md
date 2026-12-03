@@ -71,7 +71,7 @@ env.GALAXY.getByName('acme.crm').__rawRpc('GALAXY', 'acme.crm', 'orderCertificat
 
 The method name becomes a string only inside the stub, and the arguments and result cross in Workers RPC's structured clone, which `raw-comm.md` § *Errors over raw Workers RPC* measures. A continuation needs a format of its own because it is stored and forwarded hop to hop; this call is neither.
 
-**This bridge enforces rule 1 through the binding the stub needs.** Bindings exist only in our Worker's `env`, and nothing a user-developer writes runs there: their app runs in the browser, its build in a container handed only build variables, and a validator compiled from its types in a Worker Loader isolate given no bindings. Whether `env` is imported or passed changes nothing here; where the bindings live is what does.
+**This bridge enforces rule 1 through the binding the stub needs.** Bindings exist only in our Worker's `env`, and nothing a user-developer writes runs there. Their app runs in the browser, and its build in a container handed only build variables. A validator compiled from its types runs in a Worker Loader isolate given no bindings, and so does the `onNewOntologyVersion` hook its `src/ontology/index.ts` exports, which reaches its Star only through the object the Star hands it. Whether `env` is imported or passed changes nothing here; where the bindings live is what does.
 
 ### What neither bridge may become
 

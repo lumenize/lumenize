@@ -2815,7 +2815,8 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
    * facade answer land. Deliberately NOT `@mesh()`: those answers arrive locally or at the
    * fire-back door, and neither checks for `@mesh()`. Every host's surface also carries
    * `onOntologyPulled`, which checks no permission and installs whatever row it is handed, so
-   * `@mesh()` would let any caller with passage load a validator of their own onto this Galaxy.
+   * `@mesh()` would let any caller with passage load a validator of their own onto this Galaxy,
+   * and an `onNewOntologyVersion` hook it runs as its system principal.
    */
   get resourcesResults(): ResourcesResults {
     return this.#resources.results;

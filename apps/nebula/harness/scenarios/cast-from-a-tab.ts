@@ -5,7 +5,9 @@
  * collaborator at the chat floor, invited as a person is, with Studio open in a browser of their
  * own. The app is the scenario's, standing in for earlier turns: the scaffold's `nebula.ts`, a
  * `Deal` type, an `App.vue` that puts its client on `window`, and a `docs/personas.md` whose cast
- * is `gerry` and whose steps are in plain words.
+ * is `gerry` and whose steps are in plain words. Its `src/ontology/index.ts` exports a fixed
+ * `onNewOntologyVersion` hook that makes the node `deals` under an id it exports, so no step of
+ * the cast creates `deals`.
  *
  * The model is the real one, and what code it writes for `run_in_tab` is its choice. So no limb
  * waits on its wording or reads its code. Each waits on what a run leaves behind: a membership the
@@ -17,7 +19,7 @@
  *
  *  1. **The cast is built from the asker's own tab.** O asks for the cast to be built as the file
  *     says. Gerry's tab comes to open as Gerry with O in `act`, and Gerry holds `write` on the
- *     node `deals`. Every `run_in_tab` call of the turn ran under O's claims, O's Studio
+ *     node `deals`, which the hook made. Every `run_in_tab` call of the turn ran under O's claims, O's Studio
  *     heard its tabs answer, and P's Studio heard nothing. *Reds if the Galaxy asks a Studio of
  *     anyone but the person the turn works for.*
  *  2. **A persona's data is made in that persona's tab.** O asks for a deal as Gerry, one the file
@@ -27,10 +29,12 @@
  *  3. **A collaborator's wipe goes through the agent.** P asks for the test data to be wiped and
  *     says nothing of the cast. Limb 2's Deal is gone, every `run_in_tab` call ran under P's
  *     claims, and O's Studio heard nothing more. *Reds if the reset leaves the Star's rows.*
- *     Whether the same turn builds the cast again is the model following `define-the-cast`
- *     unasked, so it is recorded and never gated. When it does, the rebuilt cast is checked:
- *     `deals` is a new node Gerry holds `write` on, and the file's sample Deal is back, made in
- *     Gerry's tab with P as the actor.
+ *     `deals` is back under the same id, since the hook makes it again at the first install
+ *     after the wipe. *Reds if the hook does not run again after a wipe.* Whether the same turn
+ *     builds the cast again is the model following `define-the-cast` unasked, so it is recorded
+ *     and never gated, as is any step of it refused for a node the wipe dropped, made before the
+ *     install. When it does, the rebuilt cast is checked: Gerry holds `write` on `deals` again,
+ *     and the file's sample Deal is back, made in Gerry's tab with P as the actor.
  *
  * `needsContainer = true` — the app is built in the build container.
  */
@@ -44,7 +48,7 @@ import type { NodeInviteAck, Snapshot } from '@lumenize/resources';
 import { NEBULA_SUB } from '@lumenize/mesh/client';
 import type { Frame, Page } from 'playwright';
 import type { DevStack, Driver } from '../lib/harness';
-import { connectDriver, readDevVar } from '../lib/harness';
+import { connectDriver, readDevVar, treeOf } from '../lib/harness';
 import { testSlug } from '../lib/test-scopes';
 import { checkedTurnCallsOf } from '../lib/turn-calls';
 import { launchChromium, bootStudioVite, instrumentedPage, signUpInBrowser } from '../lib/browser';
@@ -85,6 +89,21 @@ export interface Deal {
 }
 `;
 
+/** The node `deals`, which the app's hook makes at every install, under one id across a wipe. */
+const DEALS_NODE_ID = '5b0e7c2d-3a1f-4c6b-8d9e-0f1a2b3c4d5e';
+/** The ontology folder's `index.ts`: the scaffold's export line, the id, and a hook making the node. */
+const INDEX_TS = `import type { NewOntologyVersionContext } from '@lumenize/resources/client';
+
+export type * from './types';
+
+/** The node every Deal sits under. */
+export const DEALS_NODE_ID = '${DEALS_NODE_ID}';
+
+export async function onNewOntologyVersion({ orgTree, rootNodeId }: NewOntologyVersionContext): Promise<void> {
+  await Promise.allSettled([orgTree.ensureNode(DEALS_NODE_ID, rootNodeId, 'deals', 'Deals')]);
+}
+`;
+
 /** The Deal limb 2 asks for. The file's own sample data names another, which a turn may make at any time. */
 const DEAL_TITLE = 'Initech pilot';
 const PERSONAS_MD = `# Personas
@@ -95,8 +114,7 @@ const PERSONAS_MD = `# Personas
 
 ## Building the cast
 
-1. Create the node \`deals\` under the root.
-2. Invite \`gerry\` onto \`deals\` with \`write\`.
+1. Invite \`gerry\` onto \`deals\` with \`write\`.
 
 ## Sample data
 
@@ -174,6 +192,7 @@ export async function run(stack: DevStack): Promise<void> {
       driver.client.lmz.callAsync('GALAXY', galaxy, chain as any, { timeoutMs }) as Promise<T>;
     const seed = await galaxyCall<string>(driver.client.ctn<Galaxy>().readSource('src/ontology/types.d.ts'));
     await galaxyCall(driver.client.ctn<Galaxy>().writeSource('src/ontology/types.d.ts', seed + DEAL));
+    await galaxyCall(driver.client.ctn<Galaxy>().writeSource('src/ontology/index.ts', INDEX_TS));
     await galaxyCall(driver.client.ctn<Galaxy>().writeSource('src/App.vue', APP_VUE));
     await galaxyCall(driver.client.ctn<Galaxy>().writeSource('docs/personas.md', PERSONAS_MD));
     const report = await galaxyCall<BuildReportLike>(driver.client.ctn<Galaxy>().buildNow({}), BUILD_TIMEOUT_MS);
@@ -248,7 +267,7 @@ export async function run(stack: DevStack): Promise<void> {
         return reply !== undefined;
       });
       assert.ok(landed, `the agent never answered "${text.slice(0, 40)}…"`);
-      return { ...(reply!.snap.value as Value), id: reply!.id, calls: await checkedTurnCallsOf(watcher.client, reply!.id) as ToolCall[] };
+      return { ...(reply!.snap.value as Value), id: reply!.id, calls: await checkedTurnCallsOf(watcher.client, reply!.id, () => treeOf(driver.client, 'STAR', dev)) as ToolCall[] };
     };
     const runsOf = (reply: Value) => (reply.calls ?? []).filter((tc) => tc.name === 'run_in_tab');
     const describe = (reply: Value) => JSON.stringify((reply.calls ?? []).map((tc) => [tc.name, tc.args?.tab, tc.result?.ok, tc.error?.slice(0, 160)]));
@@ -314,9 +333,9 @@ export async function run(stack: DevStack): Promise<void> {
       return { deals: deals && deals[0], tier: deals && deals[1].value.grants[${JSON.stringify(gerry!.sub)}] };
     `);
     assert.equal(tree.ok, true, `O's page could not read the tree: ${tree.error}`);
-    assert.ok(tree.value.deals, 'the turn must have created the node `deals`');
+    assert.equal(tree.value.deals, DEALS_NODE_ID, 'the node `deals` must be the one the hook made, under the id it exports');
     assert.equal(tree.value.tier, 'write', 'Gerry must hold `write` on `deals`, as the file says');
-    console.error("  ✓ limb 1 — the turn built the cast from O's own tab: Gerry is a member with write on deals, and P's Studio was asked nothing");
+    console.error("  ✓ limb 1 — the turn built the cast from O's own tab: Gerry is a member with write on the hook's deals, and P's Studio was asked nothing");
 
     // ── LIMB 2: a persona's data is made in that persona's tab ────────────────────────────────
     const made = await ask(`As gerry, add a Deal titled "${DEAL_TITLE}" at stage lead under deals. Change no code.`);
@@ -375,7 +394,13 @@ export async function run(stack: DevStack): Promise<void> {
     // By id, never by title: a turn that added the Deal to the cast's steps makes one of the same
     // title again when it builds the cast after the wipe, under a fresh id.
     assert.equal(after.titles.some((d) => d.id === deal.id), false, `limb 2's Deal must be gone after the wipe: ${JSON.stringify(after.titles)}`);
-    assert.notEqual(after.deals, tree.value.deals, 'the first `deals` node must be gone, since the wipe drops every node');
+    // The wipe drops every node. The page's next call pinned to the version installs it again,
+    // and the hook makes `deals` again under the id it exports.
+    if (after.deals !== DEALS_NODE_ID) await until(30_000, async () => (after = await readAfter())?.deals === DEALS_NODE_ID);
+    assert.equal(after?.deals, DEALS_NODE_ID, `the hook must make \`deals\` again under its id after the wipe: ${JSON.stringify(after)}`);
+    // Recorded, never gated: a step of the cast made before that install meets no `deals`.
+    const refusedEarly = runsOf(wiped).filter((tc) => /NodeNotFoundError/.test(tc.error ?? JSON.stringify(tc.result ?? {}))).length;
+    console.error(`  · limb 3 finding: ${refusedEarly} run_in_tab call(s) refused with NodeNotFoundError`);
     // Recorded, never gated: whether the turn built the cast again, which nothing but the skill asks of it.
     if (wipeRuns > 1) {
       // The grant lands a moment after the invite that carries it.
@@ -390,7 +415,7 @@ export async function run(stack: DevStack): Promise<void> {
       const sample = after!.titles.find((d) => d.title === 'Acme renewal')!;
       assert.deepEqual([sample.sub, sample.actSub], [gerry!.sub, pOnDev.sub], "the file's sample Deal must be made in Gerry's tab, with P as the actor");
     }
-    console.error(`  ✓ limb 3 — P's turn wiped the Star under P's claims: limb 2's Deal and the first deals node are gone${rebuilt ? ', and the cast it built again names Gerry with P as actor' : ''}`);
+    console.error(`  ✓ limb 3 — P's turn wiped the Star under P's claims: limb 2's Deal is gone and the hook made deals again under its id${rebuilt ? ', and the cast it built again names Gerry with P as actor' : ''}`);
   } finally {
     for (const d of disposers.reverse()) { try { d(); } catch { /* already released */ } }
     await browser.close();

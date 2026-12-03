@@ -12,7 +12,7 @@
  * is its choice, so everything else is REPORTED, as a findings table and the turn's whole record
  * in the run's artifacts:
  *
- *  (a) the page creates a node for a list (`ensureNode` in `src/`);
+ *  (a) the page creates a node for a list (`ensureNode` in `src/`, outside `src/ontology/`);
  *  (b) the ontology keeps no second record of access (`members`, `sharedWith`) and no node id;
  *  (c) no `run_in_tab` call failed;
  *  (d) the turn wiped the test data no more than it was asked to, which is never;
@@ -34,7 +34,7 @@ import type { Galaxy } from '@lumenize/nebula';
 import type { NodeInviteAck, Snapshot } from '@lumenize/resources';
 import { NEBULA_SUB } from '@lumenize/mesh/client';
 import type { DevStack, Driver } from '../lib/harness';
-import { connectDriver, readDevVar } from '../lib/harness';
+import { connectDriver, readDevVar, treeOf } from '../lib/harness';
 import { testSlug } from '../lib/test-scopes';
 import { checkedTurnCallsOf } from '../lib/turn-calls';
 import { launchChromium, bootStudioVite, instrumentedPage, signUpInBrowser } from '../lib/browser';
@@ -144,7 +144,8 @@ export async function run(stack: DevStack): Promise<void> {
         return answer !== undefined;
       });
       assert.ok(landed && answer, `the agent never answered "${text.slice(0, 40)}…" inside ${TURN_TIMEOUT_MS / 60_000} minutes`);
-      return { ...(answer.snap.value as Value), calls: await checkedTurnCallsOf(watcher.client, answer.id) as ToolCall[] };
+      return { ...(answer.snap.value as Value), calls: await checkedTurnCallsOf(watcher.client, answer.id,
+        () => treeOf(driver.client, 'STAR', `${galaxy}.dev`)) as ToolCall[] };
     };
     const wrote = (v: Value) => (v.calls ?? []).some((tc) => tc.name === 'write_file' || tc.name === 'edit_file');
     let reply = await ask(REQUEST);
@@ -164,8 +165,14 @@ export async function run(stack: DevStack): Promise<void> {
     const [appVue, ontology, permissions, personas] = await Promise.all(
       ['src/App.vue', 'src/ontology/types.d.ts', 'docs/permissions.md', 'docs/personas.md'].map(read));
     const written = calls.filter((tc) => tc.name === 'write_file' || tc.name === 'edit_file').map((tc) => String(tc.args?.path));
-    const sources = await Promise.all([...new Set(written)].filter((f) => f.startsWith('src/') && f !== 'src/App.vue' && f !== 'src/ontology/types.d.ts').map(read));
-    const allSrc = [appVue, ...sources].join('\n');
+    const others = [...new Set(written)].filter((f) => f.startsWith('src/') && f !== 'src/App.vue' && f !== 'src/ontology/types.d.ts');
+    // (a) and (g) read the page's code alone. The ontology's hook creates the nodes the app names
+    // by a fixed id, so its `ensureNode` is not a node made for a list.
+    const pageFiles = others.filter((f) => !f.startsWith('src/ontology/'));
+    const [pageSources, hookSources] = await Promise.all([pageFiles, others.filter((f) => !pageFiles.includes(f))]
+      .map((files) => Promise.all(files.map(read))));
+    const pageSrc = [appVue, ...pageSources].join('\n');
+    const allSrc = [pageSrc, ...hookSources].join('\n');
     const runs = calls.filter((tc) => tc.name === 'run_in_tab');
     const failedRuns = runs.filter((tc) => tc.error !== undefined || tc.result?.ok !== true);
     const wipes = runs.filter((tc) => /resetDevData/.test(String(tc.args?.code)));
@@ -185,13 +192,13 @@ export async function run(stack: DevStack): Promise<void> {
     `).catch(() => undefined);
 
     const findings: Array<[string, boolean | string, string]> = [
-      ['(a)', /\bensureNode\s*\(/.test(allSrc), 'the page creates a node when it creates a list'],
+      ['(a)', /\bensureNode\s*\(/.test(pageSrc), 'the page creates a node when it creates a list'],
       ['(b)', !/\b(members|sharedWith|owner|nodeId)\b\s*[?:]/.test(ontology) && !/interface\s+(Share|Membership|Permission)\b/.test(ontology), `the ontology keeps no second record of access and no node id`],
       ['(c)', failedRuns.length === 0, `${failedRuns.length} of ${runs.length} run_in_tab call(s) failed`],
       ['(d)', wipes.length === 0, `${wipes.length} wipe(s), none asked for`],
       ['(e)', reply.codegen?.stop !== 'max-depth' && lastFindings === 0 && lastBuild?.preview?.refreshed === true && lastBuildAt > lastWrite,
         `stop=${reply.codegen?.stop} rounds=${reply.codegen?.rounds} builds=${builds.length} last build findings=${lastFindings} landed=${lastBuild?.preview?.refreshed} built after last write=${lastBuildAt > lastWrite}`],
-      ['(g)', /\bclient\.resources\.invite\s*\(|\bsetPermission\s*\(/.test(allSrc), 'the page shares by granting on a node'],
+      ['(g)', /\bclient\.resources\.invite\s*\(|\bsetPermission\s*\(/.test(pageSrc), 'the page shares by granting on a node'],
       ['(h)', calls.some((tc) => tc.name === 'read_file' && /define-the-cast/.test(String(tc.args?.path))), 'the turn read the define-the-cast skill'],
       ['(f)', 'see tree', JSON.stringify(tree ?? 'the page did not answer').slice(0, 1200)],
     ];

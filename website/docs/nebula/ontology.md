@@ -13,11 +13,44 @@ The **ontology** is the single declaration of what resource types exist in your 
 
 ## What an ontology is
 
-- The folder `src/ontology/`. Its `types.d.ts` holds the types, and its `index.ts` holds `export type * from './types';`, so the rest of the app imports them from `./ontology`. Lumenize writes the platform's own declarations, `_OrgNode` among them, into `_platform.d.ts` beside them before each build.
+- The folder `src/ontology/`. Its `types.d.ts` holds the types, and its `index.ts` holds `export type * from './types';`, so the rest of the app imports them from `./ontology`. `index.ts` also exports the ids of the app's own nodes and the hook that creates them, as [The app's nodes](#app-nodes) shows. Lumenize writes the platform's own declarations, `_OrgNode` among them, into `_platform.d.ts` beside them before each build.
 - Defines resource types via standard TypeScript `interface` / `type` declarations.
 - Annotated with JSDoc-style tags (`@title`, `@description`, `@inverse`, etc.) that Studio's LLM and the runtime parser-validator both consume.
 - Compiled by [typia](https://typia.io), when a build changes the file, into a runtime parser-validator (see [@lumenize/ts-runtime-parser-validator](../ts-runtime-parser-validator/index.md) for the compilation pipeline).
 - The single source of truth: the server validates every transaction against it; the client uses it for typed `store.resources.<type>` access (typed access is a planned addition — currently `Record<string, any>`).
+
+## The app's nodes: the `onNewOntologyVersion` hook {#app-nodes}
+
+An app's pages query at nodes its code names, such as a `deals` node every page lists Deals under. Those nodes have to be in the tree before a page asks. So `src/ontology/index.ts` exports each one's id as a constant, and exports the `onNewOntologyVersion` hook, which creates them:
+
+```typescript @check-example('packages/resources/test/fixtures/deals-ontology/index.ts')
+import type { NewOntologyVersionContext } from '@lumenize/resources/client';
+
+export type * from './types';
+
+/** The node every page lists Deals under. */
+export const DEALS_NODE_ID = '6f1c2a90-0000-4000-8000-00000000d001';
+/** The node closed Deals move to. */
+export const ARCHIVE_NODE_ID = '6f1c2a90-0000-4000-8000-00000000d002';
+
+export async function onNewOntologyVersion({ orgTree, rootNodeId }: NewOntologyVersionContext): Promise<void> {
+  await Promise.allSettled([
+    orgTree.ensureNode(DEALS_NODE_ID, rootNodeId, 'deals', 'Deals'),
+    orgTree.ensureNode(ARCHIVE_NODE_ID, rootNodeId, 'archive', 'Archive'),
+  ]);
+}
+```
+
+A page imports the ids from the same place, `import { DEALS_NODE_ID } from './ontology'`, so the page and the hook never disagree about a node.
+
+- **A Star runs the hook when it moves onto a new ontology version, and answers no call at that version until the hook is done.** Every change to a file in `src/ontology/` is a new version. On the `.dev` Star that is each build that changes the folder, and the first page that loads after a wipe of the test data. A page at the new version waits while the hook runs, and then gets its data.
+- **The hook makes the tree calls a page makes.** `orgTree` is a page's `client.orgTree`, and `rootNodeId` is the root's id. Reading, writing and querying records answer `OntologyStaleError` for now, because writing records at a new version is what data migrations will do.
+- **Send the calls together, with `Promise.allSettled`.** One call that is refused, such as an `ensureNode` whose slug another node already took, then leaves the others to run, and the version installs without that node. The platform logs every refused call at `error`, and on `.dev` Studio hears of it in the turn that built the version. Awaiting each call in turn is slower: a hundred `ensureNode` calls took 2 s one by one, and 0.1 s together.
+- **A hook that throws leaves the Star on the version it had.** The new version is not recorded, and the error is logged at `error`. A page built against the new version is told it is stale. A call the hook made before it threw stays done.
+- **The hook runs again at every version, so every call it makes has to be safe to run again.** `ensureNode` creates a node only where its id is absent, and otherwise leaves the node as it stands, an admin's rename or move included. So the hook ignores what `ensureNode` resolves, and nothing needs to check it. `renameNode`, `relabelNode` and `setPermission` write their value again at every version, undoing an admin's change, so the hook calls them only for what the app needs back.
+- **A grant the app needs at every version goes through `setPermission`, after `checkPermission` says it is missing.** The check lets an admin's raised tier stand. A starting grant an admin may change later goes in `ensureNode`'s `grants` instead, since `ensureNode` writes nothing to a node that is already there.
+- **The folder imports nothing from outside itself, except types with `import type`.** The hook runs on the Star, with no network, so an import of a package or of a file outside `src/ontology/` fails the build with a message naming it.
+- **A node the app's code names is not offered for deletion on any page.** An admin can still delete one. The hook's next `ensureNode` of it is then refused, and the platform logs that.
 
 ## Defining a type
 

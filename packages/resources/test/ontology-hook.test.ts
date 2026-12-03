@@ -22,6 +22,7 @@ import { HOOK_BOUND_MS, HOOK_CPU_MS } from '../src/ontology-hook';
 import { PLATFORM } from '../../mesh/test/auth/test-helpers';
 import { loginAt, uniqueScope, type Login } from '../../mesh/test/support/login';
 import { ONTOLOGY_VERSION } from './test-worker';
+import * as dealsOntology from './fixtures/deals-ontology';
 import type { ResourcesHostDO } from './test-worker';
 
 const uuid = () => crypto.randomUUID();
@@ -300,12 +301,15 @@ describe('a Star runs an app hook before it records the version', { timeout: 600
   it('answers a transaction paused at validation across a record stale, and writes nothing', async () => {
     const { universe, page } = await fresh('hk');
     const HELD = versionOf('held-');
-    await host(universe).installHeldTypesForTest(HELD, 1500);
+    await host(universe).installHeldTypesForTest(HELD, 4000);
     const board = uuid();
     const ops: Record<string, OperationDescriptor> = { [board]: { op: 'create', typeName: 'Board', nodeId: ROOT_NODE_ID, value: { title: 'paused' } } };
     const pending = rejection(page.lmz.callAsync('STAR', universe, page.ctn<ResourcesHostDO>().resources.transaction(HELD, ops), { timeoutMs: 20000 })
       .then((r) => { if (!(r as TransactionResult).ok) throw new Error(JSON.stringify(r)); }));
-    await new Promise((r) => setTimeout(r, 400));
+    // HELD's validator loads when the transaction reaches validation, where it pauses, so the next
+    // version records inside the hold. A fixed wait instead let a slow record miss it under load.
+    await vi.waitFor(() => expect(entries.some((e) => e.message === 'facet cold load' && e.data?.version === HELD)).toBe(true),
+      { timeout: 5000 });
     const version = versionOf('next-');
     await host(universe).setCurrentForTest(version, hookOf('return;'), true);
     await vi.waitFor(async () => expect(await installed(universe)).toBe(version));
@@ -374,6 +378,32 @@ describe('a Star runs an app hook before it records the version', { timeout: 600
     });
     expect(facetReport.refused.message).toMatch(/alpha/);
     expect(report(inProcessTree)).toEqual({ ...facetReport, refused: { ...facetReport.refused, remote: false } });
+    viaFacet.page[Symbol.dispose]();
+    inProcess.page[Symbol.dispose]();
+  });
+
+  // The hook `ontology.md` shows, which its block is checked against, run both ways as the hook
+  // above is. Mutation: drop either `ensureNode` from the fixture, and neither run makes that node.
+  it('runs the hook ontology.md shows through the facet and in-process, and each makes both its nodes', async () => {
+    const viaFacet = await fresh('hk');
+    const inProcess = await fresh('hk');
+    const version = versionOf('doc-');
+    const { DEALS_NODE_ID, ARCHIVE_NODE_ID, onNewOntologyVersion } = dealsOntology;
+    const module = `const DEALS_NODE_ID = '${DEALS_NODE_ID}';\nconst ARCHIVE_NODE_ID = '${ARCHIVE_NODE_ID}';\n`
+      + `export ${onNewOntologyVersion.toString()}\n`;
+    await host(viaFacet.universe).setCurrentForTest(version, module, true);
+    await vi.waitFor(async () => expect(await installed(viaFacet.universe)).toBe(version), { timeout: 10000 });
+    await (runInDurableObject as any)(host(inProcess.universe), (instance: ResourcesHostDO) => onNewOntologyVersion(instance.hookContextForTest(version)));
+
+    const named = (tree: OrgNodes) => [DEALS_NODE_ID, ARCHIVE_NODE_ID].map((id) => tree[id] && {
+      slug: tree[id].value.slug, label: tree[id].value.label, parents: tree[id].value.parents,
+    });
+    const facetTree = await nodes(viaFacet.universe);
+    expect(named(facetTree)).toEqual([
+      { slug: 'deals', label: 'Deals', parents: [ROOT_NODE_ID] },
+      { slug: 'archive', label: 'Archive', parents: [ROOT_NODE_ID] },
+    ]);
+    expect(named(await nodes(inProcess.universe))).toEqual(named(facetTree));
     viaFacet.page[Symbol.dispose]();
     inProcess.page[Symbol.dispose]();
   });

@@ -93,7 +93,8 @@ export class Star extends ScopedMeshDO implements ResourcesHost {
    * answer and this Star's ontology pull land. Deliberately NOT `@mesh()`: those answers arrive
    * locally or at the fire-back door, and neither checks for `@mesh()`. `@mesh()` would let any
    * caller with passage call `onOntologyPulled`, which checks no permission and installs whatever
-   * row it is handed — a validator of their own.
+   * row it is handed: a validator of their own, and an `onNewOntologyVersion` hook this Star runs
+   * as its system principal.
    */
   get resourcesResults(): ResourcesResults {
     return this.#resources.results

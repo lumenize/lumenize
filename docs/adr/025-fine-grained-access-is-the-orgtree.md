@@ -56,7 +56,9 @@ These things follow:
 
 - **It passes the orgTree check as an admin of its scope does**, through dominion's bypass, so no grant is written for it and none can be revoked.
 - **It is for work no person asked for.** A block run as the system principal never does work a caller's call asked for, or work whose result is shown as someone's; that work runs under the caller's claims or an agent principal's. It may finish a record a caller began when the caller chooses nothing in the write, as when an invite's status row is flipped for an inviter who has since lost `write` at the node.
-- **A call made under its claims starts a fresh chain**, as one made under an agent principal's does.
+- **A Star's system principal runs the app's `onNewOntologyVersion` hook when it installs a version.** The hook runs sandboxed and reaches its Star only through the operations a page calls, so what the app's code names is created by that code. No caller chooses anything in it.
+- **A Galaxy's system principal tells its `.dev` Star to install a build it just landed.** The Star admits that call from its own Galaxy's system principal alone, whatever dominion another caller holds.
+- **A call made under its claims carries them**, as a person's call carries theirs, so the Galaxy `acme.crm` reaches its Star `acme.crm.dev` by dominion. A call made under an agent principal's claims still starts a fresh chain.
 - **A node with no scope of its own has none**: a Worker, an unscoped node, the platform root.
 
 **A persona is not an agent principal.** It is a member of its Star, with a membership in the Registry, and its tab holds a token the impersonation mint issued ([ADR-022](022-every-session-lives-on-the-platform-host.md)). No server code builds a persona's claims.

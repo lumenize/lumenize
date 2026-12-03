@@ -413,7 +413,7 @@ function momentsOnly(pushes: Record<string, QueryPush>): Record<string, QueryPus
  * the gate has none. `@mesh()` would open every member to any caller
  * with passage, and `onOntologyPulled` is the one that matters: it checks no permission and installs
  * whatever row it is handed, so a caller could load a validator of their own on any Star it has
- * passage into. (`onInviteResult` is not the reason: a forged call runs under the
+ * passage into, and an `onNewOntologyVersion` hook the Star runs as its system principal. (`onInviteResult` is not the reason: a forged call runs under the
  * forger's own claims, and `setPermission` re-checks `admin` at the node.) Built from closures over
  * the plane, like {@link ResourcesRequests}.
  */
