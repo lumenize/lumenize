@@ -53,6 +53,23 @@ Every answer below held for both the facet and the entrypoint.
 - C3 holds, for an install handed to `ctx.waitUntil` and for an app's `onStart` inside the constructor's block.
 - Install code that awaits each `createNode` spends about 20 ms a node, so 100 nodes is 2 s, the span of a Client's `checking` retries. Sent together, or as one call that carries every node, the same 100 take about 0.1 s.
 
+## A facet that spins, 2026-12-03
+
+**A facet stuck in a synchronous loop holds the object that loaded it until the facet's CPU limit kills it.** This arm asks the question D26 left open in `tasks/nebula-app-creates-its-nodes.md`: whether a hook that spins holds the Star. `mode=spin` loads a facet whose `spin()` is `for (;;) {}`, with `limits.cpuMs` or without, hands the call to `ctx.waitUntil` and races it against a 10 s `setTimeout`, as the Star runs a hook. `scripts/spin.mjs` then pings the object every 250 ms. Raw output is in `results/spin-*.txt`.
+
+| `limits.cpuMs` | Reps | The object answered nothing for | How the spin ended |
+|---|---|---|---|
+| 1000 | 8 | 3.2 to 3.7 s | `Error: Worker exceeded CPU time limit.` |
+| 200 | 6 | 2.3 to 2.5 s | the same |
+| none | 2 | 34 to 35 s | the same |
+
+- **Every rep held the object.** The request that started the spin, or the first ping after it, waited for the spin to end, and every ping after it answered in under 250 ms.
+- **A third rep with no limit was still held when its 15 s window closed**, in `results/spin-none.txt`; the table counts the two with a 40 s window.
+- **The 10 s `setTimeout` never fired.** With no limit the race settled on the CPU error at 34 s, so a timer in the object cannot end a spin, and only `limits.cpuMs` does.
+- **The object was never reset.** An id set in its constructor was the same in every ping of a rep.
+- **The error has `name: 'Error'` and no `remote` field.**
+- **The time held is about 2.2 s more than the limit.** This arm did not find where the 2.2 s goes.
+
 ## Housekeeping
 
 - The Worker `experiment-facet-callback` is deployed and waits for Larry's sweep of `experiment-*` Workers.

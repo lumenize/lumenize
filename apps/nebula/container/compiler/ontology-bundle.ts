@@ -66,7 +66,9 @@ export async function bundleOntologyIndex(files: Record<string, string>): Promis
         if (args.kind === 'entry-point') return { path: ONTOLOGY_INDEX_FILE, namespace: NAMESPACE };
         const importer = args.importer;
         const dir = importer.includes('/') ? importer.slice(0, importer.lastIndexOf('/')) : '';
-        const target = args.path.startsWith('./') || args.path.startsWith('../') ? within(dir, args.path) : undefined;
+        // `.` and `..` alone are relative too, as they are to TypeScript: the folder's index, or its parent's.
+        const relative = args.path === '.' || args.path === '..' || args.path.startsWith('./') || args.path.startsWith('../');
+        const target = relative ? within(dir, args.path) : undefined;
         if (target === undefined) {
           return { errors: [{ text: `imports "${args.path}", which is outside ${ONTOLOGY_PATH}/: the folder is bundled alone, so its files import only each other (an \`import type\` is fine)` }] };
         }

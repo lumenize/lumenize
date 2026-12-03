@@ -2,6 +2,7 @@
 // It loads HOOK_SOURCE through the Worker Loader, as a facet (`kind=facet`) or as a plain
 // entrypoint (`kind=entry`), hands it an RpcTarget, and the loaded code calls back on it. With
 // `kind=direct` it calls the same `run` in-process, on the same RpcTarget, with no loader at all.
+// With `mode=spin` it loads a facet that never returns, as a Star loads an app's hook (scripts/spin.mjs).
 import { DurableObject, RpcTarget } from 'cloudflare:workers';
 
 // The stand-in for an app's install code. `run` calls back `n` times, waiting `gapMs` between
@@ -40,6 +41,18 @@ export class HookEntry extends WorkerEntrypoint {
 `;
 
 const BUNDLE = 'facet-callback-v2';
+
+// The spin arm (2026-12-03): a facet whose method never returns, loaded with or without
+// `limits.cpuMs`, as a Star loads an app's onNewOntologyVersion hook. Each run gets a bundle id of
+// its own, so no loader cache entry carries over between arms.
+const SPIN_SOURCE = `
+import { DurableObject } from 'cloudflare:workers';
+export class SpinFacet extends DurableObject {
+  spin() { for (;;) {} }
+}
+`;
+const SPIN_BOUND_MS = 10_000;
+
 const CTOR_KEY = 'ctor:armed';
 const RACE_MS = 8_000;
 
@@ -63,6 +76,9 @@ function raced(p) {
 }
 
 export class Probe extends DurableObject {
+  // Set once per constructor run, so a ping that names a new one shows the object was reset.
+  #life = crypto.randomUUID();
+
   constructor(ctx, env) {
     super(ctx, env);
     ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS Nodes (id TEXT PRIMARY KEY) WITHOUT ROWID');
@@ -112,6 +128,37 @@ export class Probe extends DurableObject {
       this.ctx.storage.kv.delete('detached:result');
       this.ctx.waitUntil(raced(this.#hook(kind).run(api(), n, gapMs, throwAfter)).then((o) => this.ctx.storage.kv.put('detached:result', o)));
       body = { started: true };
+    } else if (mode === 'spin') {
+      // Hand the spin to ctx.waitUntil, as the Star hands a hook's run, race it against a wall
+      // bound as the Star does, then delete the facet as the Star does when a run settles.
+      const cpuMs = url.searchParams.has('cpuMs') ? Number(q('cpuMs')) : null;
+      const id = `spin-${cpuMs ?? 'none'}-${crypto.randomUUID()}`;
+      this.ctx.storage.kv.delete('spin:result');
+      const startedAt = Date.now();
+      this.ctx.facets.delete('spin');
+      const facet = this.ctx.facets.get('spin', () => ({
+        class: this.env.LOADER.get(id, () => ({
+          compatibilityDate: '2026-10-01',
+          mainModule: 'spin.js',
+          modules: { 'spin.js': SPIN_SOURCE },
+          globalOutbound: null,
+          ...(cpuMs === null ? {} : { limits: { cpuMs } }),
+        })).getDurableObjectClass('SpinFacet'),
+      }));
+      let timer;
+      const bound = new Promise((r) => { timer = setTimeout(() => r({ timedOut: true }), SPIN_BOUND_MS); });
+      const run = Promise.race([
+        facet.spin().then((value) => ({ value }), (error) => ({ error: { name: error.name, message: error.message, remote: error.remote ?? null } })),
+        bound,
+      ]).then((outcome) => {
+        clearTimeout(timer);
+        this.ctx.facets.delete('spin');
+        this.ctx.storage.kv.put('spin:result', { ...outcome, cpuMs, life: this.#life, settledAfterMs: Date.now() - startedAt });
+      });
+      this.ctx.waitUntil(run);
+      body = { started: true, cpuMs, life: this.#life };
+    } else if (mode === 'ping') {
+      body = { life: this.#life, at: Date.now(), spin: this.ctx.storage.kv.get('spin:result') ?? null };
     } else if (mode === 'count') {
       body = { detached: this.ctx.storage.kv.get('detached:result') ?? null };
     } else if (mode === 'fetch') {

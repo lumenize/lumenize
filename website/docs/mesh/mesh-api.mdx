@@ -116,7 +116,7 @@ interface NodeIdentity {
 
 **Property summary:**
 - `callChain` — Full call path from origin to immediate caller. **Immutable** — grows at each hop (managed by framework).
-- `originAuth` — Verified JWT claims from original caller. **Immutable**. Only set for authenticated LumenizeClient origins.
+- `originAuth` — Verified JWT claims from original caller. **Immutable**. Set for authenticated LumenizeClient origins, and for a chain a node starts as one of its own principals, whose claims Mesh builds.
 - `originRequest` — HTTP facts of the WebSocket upgrade that started the chain: the origin's IP address, `User-Agent`, `Accept-Language`, and Cloudflare's `cf` location fields. **Immutable**. Only set for LumenizeClient origins, and **server-side only**: the Gateway never forwards it to a client, and a LumenizeClient types `this.lmz.callContext` as `Omit<CallContext, 'originRequest'>`, so reading it there fails to compile.
 
 There is no field for your own data. A value a later hop needs travels as an argument of the continuation, and an authorization decision is computed in the guard of the node it is about — see [Managing Context](./managing-context#passing-what-a-later-hop-needs).

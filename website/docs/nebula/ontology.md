@@ -270,5 +270,5 @@ Will cover:
 
 - Studio's typical conversation flow: the user-developer describes their app, Studio asks clarifying questions about entities and relationships, Studio drafts the ontology, the user-developer reviews in chat (no file editor — per [nebula-studio.md § Chat-first UI direction](https://github.com/lumenize/lumenize/blob/main/tasks/nebula-studio.md)).
 - How the LLM consults this doc when generating ontology files.
-- What gets generated alongside: per-type resolvers (per the Q1 decision above), default attachment configuration, Studio's seed data for the dev preview.
+- What gets generated alongside: per-type resolvers ([§ Per-type conflict resolvers](#per-type-conflict-resolvers)), default attachment configuration, Studio's seed data for the dev preview.
 - Iteration: when the user-developer asks for a behavior change that requires a schema change, Studio updates the ontology AND the dependent code in lock-step.

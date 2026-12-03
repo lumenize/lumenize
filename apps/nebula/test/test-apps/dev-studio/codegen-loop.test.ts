@@ -890,10 +890,11 @@ describe('integration — real Galaxy loop (probe replays a script)', () => {
     expect(result.appliedPaths).toEqual([]);
   });
 
-  // The line the loop may not cross: a tool reads, writes and builds; a build that lands moves
-  // only the `.dev` Star's types, and only when that Star next asks; nothing is pushed, and only
-  // a person wipes. Mutation: install the landed row on the `.dev` Star from the build path.
-  it('SECURE-BY-DEFAULT: a turn\'s ontology lands only through its build, and is pushed to no Star', async () => {
+  // The line the loop may not cross: a tool reads, writes and builds, and only a build lands. A
+  // landing stores `.dev`'s row, and the Galaxy then sends it to `.dev` alone, which
+  // `baseline/install-answer.test.ts` drives behind the real commit path; this lane's probe sends
+  // none. Mutation: land the row from `write_file`, and the first `devRow()` reds.
+  it('SECURE-BY-DEFAULT: a turn\'s ontology lands only through its build', async () => {
     const dev = uniqueGalaxyScope();
     const devRow = () => inDO(env.GALAXY, dev, (s) => s.ctx.storage.kv.get('galaxy:devOntologyRow')?.version ?? null);
     const { result: written } = (await inDO(env.GALAXY, dev, (s) => s.runLoopForTest(
@@ -911,8 +912,6 @@ describe('integration — real Galaxy loop (probe replays a script)', () => {
     ))) as any;
     expect(built.lastBuild?.ontology).toMatchObject({ ran: true, ok: true });
     expect(await devRow()).toBe(await scaffoldVersionWith(VALID_ONTOLOGY));
-    // The landed row waits for the `.dev` Star to ask: no Star holds it yet, and none was wiped.
-    expect(await inDO(env.STAR, `${dev}.dev`, (s) => s.inspectOntologyIndex())).toEqual([]);
   });
 
   // (The two recorder tests died with the `Turns` apparatus — an agent `Message` IS a

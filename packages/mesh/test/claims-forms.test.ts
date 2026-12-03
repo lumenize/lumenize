@@ -17,8 +17,11 @@ import { isPersonSub } from '../src/auth/types';
  * `callContext.originAuth` is filled in.
  *
  * The system principal's cases are here because they are about what Mesh builds from a node's
- * name alone, for any scoped node, and its refusals name kinds of node no product path runs it
- * on; `apps/nebula`'s `galaxy-builds-its-tree` scenario reads it on the running Galaxy.
+ * name alone, for any scoped node, and what a call made under those claims reaches: dominion
+ * into a scope beneath, passage refused into a sibling, and a broadcast that carries none. Its
+ * refusals name kinds of node no product path runs it on. On the running system, the
+ * `app-creates-its-nodes` scenario drives the carried claims, in the landing's call to `.dev`,
+ * and `galaxy-builds-its-tree` reads the claims a Galaxy's own writes record.
  * `isPersonSub` is a pure predicate over a string, so it needs no running system.
  */
 
@@ -238,7 +241,10 @@ describe('lmz.asSystemPrincipal — a scoped node acts as itself', () => {
       expect(c).toBeDefined();
       return c;
     });
-    expect(context.originAuth).toEqual(seen.originAuth);
+    expect(context.originAuth).toEqual({
+      sub: SYSTEM,
+      claims: { sub: SYSTEM, profileId: SYSTEM, aud: 'acme.crm', access: { authScope: 'acme.crm', scopeAdmin: true } },
+    });
     expect(context.callChain).toHaveLength(1);
     expect(context.callChain.at(-1)).toMatchObject({ bindingName: 'CLIENT_HOST_DO', instanceName: 'acme.crm' });
   });

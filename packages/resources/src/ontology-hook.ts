@@ -12,10 +12,12 @@ import type { DurableObject } from 'cloudflare:workers';
 export const HOOK_FACET_NAME = 'ontology-hook';
 
 /** The CPU a run may spend. A facet runs on its Star's machine, so a hook that spins without
- *  awaiting holds the Star until this limit throws inside the facet. */
+ *  awaiting holds the Star until this limit throws inside the facet: 3.2 to 3.7 s of wall clock,
+ *  measured deployed (`experiments/facet-callback/RESULTS.md`). */
 export const HOOK_CPU_MS = 1_000;
 
-/** The wall-clock bound on a run, as on an ask. A run that outlasts it is treated as a throw. */
+/** The wall-clock bound on a run, as on an ask. A run that outlasts it is treated as a throw. It
+ *  is a timer, so it ends a run that awaits, never one that spins. */
 export const HOOK_BOUND_MS = 10_000;
 
 /** The facet's class as `facets.get` types it. `run` answers the name of each call the hook left

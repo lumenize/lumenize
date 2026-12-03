@@ -357,8 +357,11 @@ describe('the .dev Star runs the last landed build\'s row; nothing else moves it
     const galaxy = uniqueGalaxyScope();
     const star = `${galaxy}.dev`;
     await inDO(env.GALAXY, galaxy, (s) => s.writeSource(TYPES_PATH, TODO_V1));
-    await build(galaxy);
+    // A turn's build lands the row and, in this lane's probe, sends `.dev` no install, so the pull
+    // is the only way in. A direct `buildNow` sends one, which installs whether or not the pull works.
+    await inDO(env.GALAXY, galaxy, (s) => s.buildForTurn({}));
     const version = (await devRowVersion(galaxy))!;
+    expect(await inDO(env.STAR, star, (s) => s.inspectOntologyIndex())).toEqual([]);
     // A data op naming the landed version, from a plain MEMBER at the star — no `scopeAdmin`
     // anywhere in the claims. The pull is an upward call under these same claims, so it
     // works for every member. The op itself answers `checking`-stale (a cross-node pull
@@ -369,7 +372,7 @@ describe('the .dev Star runs the last landed build\'s row; nothing else moves it
       const index = (await inDO(env.STAR, star, (s) => s.inspectOntologyIndex())) as string[];
       expect(index).toContain(version);
     }, { timeout: 15000 });
-  });
+  }, 20_000);
 
   // The Galaxy answers by which Star asks (`isDevStarCall`), so a build's row never reaches a
   // tenant before something is published. Mutation: answer every caller with the `.dev` row.

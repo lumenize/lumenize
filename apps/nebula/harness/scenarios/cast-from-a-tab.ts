@@ -371,7 +371,7 @@ export async function run(stack: DevStack): Promise<void> {
     assert.ok(runsOf(wiped).length > 0 && runsOf(wiped).every((tc) => tc.claims?.sub === pToken.sub),
       `every run_in_tab call must run under P's claims, whose post the turn took up: ${describe(wiped)}`);
     assert.equal((await heard(o.page)).length, oHeardBefore, "O's Studio must have been asked to run nothing for P's turn");
-    type After = { deals?: string; tier?: string; titles: Array<{ id: string; title: string; sub: string; actSub?: string }> };
+    type After = { deals?: string; tier?: string; granted?: number; lastSub?: string; titles: Array<{ id: string; title: string; sub: string; actSub?: string }> };
     const readAfter = async (): Promise<After | undefined> => {
       const read = await askTab(p.page, 'me', `
         const deals = Object.entries(store.resources._OrgNode).find(([, n]) => n.value && n.value.slug === 'deals');
@@ -383,7 +383,10 @@ export async function run(stack: DevStack): Promise<void> {
           if (snap) titles.push({ id, title: snap.value.title, sub: snap.meta.recordedClaims.sub, actSub: snap.meta.recordedClaims.act && snap.meta.recordedClaims.act.sub });
         }
         q[Symbol.dispose]();
-        return { deals: deals && deals[0], tier: deals && deals[1].value.grants[${JSON.stringify(gerry!.sub)}], titles };
+        return {
+          deals: deals && deals[0], tier: deals && deals[1].value.grants[${JSON.stringify(gerry!.sub)}],
+          granted: deals && Object.keys(deals[1].value.grants).length, lastSub: deals && deals[1].meta?.recordedClaims?.sub, titles,
+        };
       `);
       return read.ok ? read.value as After : undefined;
     };
@@ -398,6 +401,14 @@ export async function run(stack: DevStack): Promise<void> {
     // and the hook makes `deals` again under the id it exports.
     if (after.deals !== DEALS_NODE_ID) await until(30_000, async () => (after = await readAfter())?.deals === DEALS_NODE_ID);
     assert.equal(after?.deals, DEALS_NODE_ID, `the hook must make \`deals\` again under its id after the wipe: ${JSON.stringify(after)}`);
+    // The hook makes `deals` with no grants, as the host's system principal. A page sees only a
+    // node's last writer, so while no grant has been written there, the writer is the hook, and a
+    // tab's `ensureNode` of the same id under a dead hook would name the tab's member. Once the
+    // cast is built again its grant's snapshot hides the creator, which the finding below records.
+    if (after?.granted === 0) {
+      assert.match(after.lastSub ?? '', /^system:/, `the hook, as the Star's system principal, must have made \`deals\` after the wipe: ${JSON.stringify(after)}`);
+    }
+    console.error(`  · limb 3 finding: deals's last writer after the wipe, with ${after?.granted} grant(s) on it: ${after?.lastSub}`);
     // Recorded, never gated: a step of the cast made before that install meets no `deals`.
     const refusedEarly = runsOf(wiped).filter((tc) => /NodeNotFoundError/.test(tc.error ?? JSON.stringify(tc.result ?? {}))).length;
     console.error(`  · limb 3 finding: ${refusedEarly} run_in_tab call(s) refused with NodeNotFoundError`);

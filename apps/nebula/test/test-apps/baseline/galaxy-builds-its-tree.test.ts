@@ -200,7 +200,7 @@ describe('a Galaxy builds its tree at every start', { timeout: 60_000 }, () => {
 describe('a post finds the agent\'s grant revoked', { timeout: 60_000 }, () => {
   // No reset here: the Galaxy that took the revoke is the one that takes the post. MUTATIONS: drop
   // the trigger's restore, and the grant stays missing and the post is not waiting. Restore after
-  // the trigger reads the thread, and each message's refused read logs first.
+  // the trigger reads the waiting posts, and no turn starts, so no model call is held.
   it('writes it back before the agent reads the thread, so the post starts its turn', async () => {
     const a = await app();
     await a.probe((g) => g.seedChatScriptForTest([reply([{ id: 'c1', type: 'function', function: { name: 'mark_complete', arguments: '{}' } }], 'Hello.')]));
@@ -214,7 +214,6 @@ describe('a post finds the agent\'s grant revoked', { timeout: 60_000 }, () => {
     expect(await agentGrants(a.scope)).toEqual({ [CHAT_NODE_ID]: 'write' });
     expect(restores(a.scope)).toHaveLength(1);
     expect(await a.probe((g) => g.waitingPostsForTest())).toEqual([posted]);
-    expect(entries.filter((e) => e.namespace === 'nebula.Resources.doRead' && e.message === 'handler threw')).toEqual([]);
     await a.probe((g) => g.releaseForTest());
     a.admin[Symbol.dispose]();
   });

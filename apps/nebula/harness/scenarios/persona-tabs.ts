@@ -21,7 +21,8 @@
  *  2. **The "me" tab builds the cast.** Asked to run code, O's own page finds `deals` in its
  *     tree as the hook made it, spells each persona's address, and invites Gerry with `write` and
  *     Sally with `read` on `deals`. The addresses are the ones the hosts spell. *Reds if the page
- *     cannot spell an address, or the landing ran no hook.*
+ *     cannot spell an address, or no install of the version runs the hook: a landing that ran none
+ *     is covered by the page's own pull, which runs it.*
  *  3. **Gerry's tab opens as Gerry.** With nobody clicking a link, his frame comes to hold a token
  *     whose subject is not O and whose `act` is O, on his own host. *Reds if a persona's frame is
  *     pointed at the dev Star's own host, or its token is its opener's.*

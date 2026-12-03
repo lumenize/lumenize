@@ -93,7 +93,7 @@ class ContextOrgTree extends RpcTarget implements TreeApi {
         instanceName: calls.plane.hostName(), version: calls.version, nodeId,
         createdBy: creatorsOf(calls.plane.firstRecordedClaims(nodeId)),
       });
-      calls.outcome.differs.push(nodeId);
+      if (!calls.outcome.differs.includes(nodeId)) calls.outcome.differs.push(nodeId);
     }
     return result;
   }
@@ -139,7 +139,8 @@ class ContextOrgTree extends RpcTarget implements TreeApi {
   }
 
   /** Whether `sub` holds `tier` at `nodeId`, by the server tree's check of grants, refusing a
-   *  missing `sub` as a page's `checkPermission` does. */
+   *  missing `sub` or node id as a page's `checkPermission` does; the tree's check refuses the
+   *  node id. */
   async checkPermission(nodeId: string, tier: PermissionTier, sub: string): Promise<boolean> {
     return this.#calls.run('checkPermission', () => {
       if (typeof sub !== 'string' || sub === '') {

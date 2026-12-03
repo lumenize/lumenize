@@ -5,7 +5,10 @@
  * `store.resources._OrgNode` like any list's entries, read-only, and a page walks them with the
  * exported walks. These run here rather than against a running stack for what each reads that a
  * running page does not show on demand: the identity of a store entry across a push, a write
- * refused before it lands, and one person's tier at each node of a tree built for the case. The
+ * refused before it lands, and one person's tier at each node of a tree built for the case. So
+ * are a client that asks before it connects, holding no query, and a write to the nodes
+ * `getState` resolves, made from a Client with no store bound, which no page in a running stack
+ * is. The
  * `/live` scenario `tree-change-moves-lists` drives the same tree through members' pages.
  */
 import { afterAll, beforeAll, describe, it, expect, vi } from 'vitest';

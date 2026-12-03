@@ -28,7 +28,7 @@
  *     sends, derived beside `MAX_RUNS`. *Reds if the row records before the run settles, since the
  *     page then reaches the new version.*
  *  5. **A `.dev` wipe, then one page load, brings `lists` back under its id, as a first install.**
- *     *Reds if a wipe leaves the install record, since the install then names a prior version.*
+ *     *Reds if a wipe leaves the list of installed versions, since the install then names a prior one.*
  *
  * Each limb's failure is collected by its name, and the run fails naming every one.
  *

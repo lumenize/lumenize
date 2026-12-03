@@ -1007,7 +1007,13 @@ export class Resources {
     }
     if (waited.length > 0) log.warn('onNewOntologyVersion left calls in flight', { instanceName, version, calls: waited });
     const outcome = NewOntologyVersionContextTarget.outcomeOf(run.context);
-    this.#record(run.row, outcome, run.checking);
+    try {
+      this.#record(run.row, outcome, run.checking);
+    } catch (err) {
+      // A pull's run has no caller waiting on it, so this line is the only trace of the failure.
+      log.error('install record failed', { instanceName, version, error: err });
+      throw err;
+    }
     return outcome;
   }
 
@@ -1137,6 +1143,9 @@ export class Resources {
         log.warn('ontology pull returned no row', { instanceName });
         return;
       }
+      // An answer naming the installed version answers an ask that a later push overtook, so it
+      // stops no run. A Galaxy that goes back to the installed version pushes it to `.dev` too.
+      if (row.version === this.#installedVersion()) return;
       this.#install(row);
     } catch (err) {
       log.error('ontology pull handling failed', { error: err });

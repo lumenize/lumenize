@@ -292,8 +292,10 @@ describe('a turn\'s build hands .dev its row and waits for the answer', { timeou
     c.dispose();
   });
 
-  // MUTATION: have the answer continue the turn whether or not the woken run read it → two runs
-  // go on from one answer, and the model is called a third time.
+  // MUTATION: have the out-installs read find no answer job → the woken run reads the build call
+  // as answered by its report alone and calls the model on, so the answer lands on a round that
+  // moved on and the model never reads it. The run the reset cut off has ended by the time the
+  // answer lands, so no answer here meets a run still going: 'starts no second run…' holds that.
   it('reads the answer once after a reset between the landing and the answer', async () => {
     const c = await owner();
     // The hook takes a few seconds, so the Galaxy is reset before `.dev` answers.

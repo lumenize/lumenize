@@ -178,8 +178,12 @@ describe('a Star runs an app hook before it records the version', { timeout: 600
 
   // Needs a deploy to Cloudflare: local workerd does not enforce a Dynamic Worker's
   // `limits.cpuMs`, so the spin runs on, pegging workerd past the run's bound and the file's.
-  // Mutation: drop `limits`, and the spinning hook runs until its wall-clock bound.
-  it.skip('ends a hook that spins as a throw within its CPU bound, and answers a read at the installed version meanwhile', async () => {
+  // Deployed, a facet that spins holds the object that loaded it until its CPU limit kills it,
+  // 3.2 to 3.7 s at 1000 ms, so the read below waits for the throw
+  // (`experiments/facet-callback/RESULTS.md` § *A facet that spins*). Mutation: drop `limits`,
+  // and the spin holds the Star about 35 s, since the wall-clock bound is a timer the spin
+  // keeps from running.
+  it.skip('ends a hook that spins as a throw within its CPU bound, and then answers a read at the installed version', async () => {
     const { universe, page } = await fresh('hk');
     const board = uuid();
     await page.resources.transaction({ [board]: { op: 'create', typeName: 'Board', nodeId: ROOT_NODE_ID, value: { title: 'kept' } } });
@@ -187,12 +191,10 @@ describe('a Star runs an app hook before it records the version', { timeout: 600
     const started = Date.now();
     await host(universe).setCurrentForTest(version, hookOf('for (;;) {}'), true);
     expect((await page.resources.read('Board', board))?.value).toEqual({ title: 'kept' });
-    const readAt = Date.now() - started;
     await vi.waitFor(() => expect(failures(universe).length).toBe(1), { timeout: HOOK_BOUND_MS + 5000 });
     const failedAt = Date.now() - started;
     expect(failures(universe)[0]!.data).toMatchObject({ instanceName: universe, version });
-    expect(failedAt).toBeLessThan(HOOK_CPU_MS + 3000);
-    expect(readAt).toBeLessThan(failedAt);
+    expect(failedAt).toBeLessThan(HOOK_CPU_MS + 4000);
     expect(await installed(universe)).toBe(ONTOLOGY_VERSION);
     page[Symbol.dispose]();
   });

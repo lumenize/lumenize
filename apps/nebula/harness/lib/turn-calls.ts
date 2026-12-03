@@ -40,7 +40,15 @@ export async function checkedTurnCallsOf(
     .map((m) => m[1]!))];
   console.error(`  [observation] the turn wrote a node's id as a constant: ${ids.length > 0}`);
   if (tree && ids.length > 0) {
-    const nodes = await tree();
+    // An observation gates nothing, so a tree that cannot be read is logged as one, and the
+    // scenario's own limbs decide the run.
+    let nodes: OrgNodes;
+    try {
+      nodes = await tree();
+    } catch (err) {
+      console.error(`  [observation] .dev's tree could not be read: ${err instanceof Error ? `${err.name}: ${err.message}` : String(err)}`);
+      return calls;
+    }
     const absent = ids.filter((id) => !Object.hasOwn(nodes, id));
     console.error(`  [observation] each node id the turn wrote as a constant is in .dev's tree: ${absent.length === 0}`
       + (absent.length > 0 ? ` (absent: ${absent.join(', ')})` : ''));

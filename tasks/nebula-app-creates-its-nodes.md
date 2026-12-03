@@ -912,3 +912,39 @@ I restarted Docker Desktop, removed the 1,062 exited `workerd-nebula-*` proxy co
 - `shared-lists-turn` (a) reading the page alone, replayed on the files the rerun's turn wrote: the ontology folder's two files and `src/tree.ts`. The old filter finds `ensureNode` and passes, and the new one finds none and fails.
 - The sweep summary's picker, replayed on the first run's kept `shared-lists-turn.log`: the old pattern gives `Error: write EPIPE`, the new one `LoginRequiredError: Token refresh failed: 401`. On a rejection header it gives the rejection, and on a `[harness] fatal:` line with no header it falls back as before.
 - `cast-from-a-tab` limb 3, by reasoning only: the old `notEqual` reds, since the hook makes `deals` again under its own id.
+
+### Verifier panel
+
+One verifier read each phase against its criteria. Phases 1, 2, 4 and 7 conformed; Phases 3, 5 and 6 did not, each on one major. Each major and most minors are fixed, and what was not fixed is recorded below.
+
+**For Larry:**
+
+- **A spinning hook holds the Star until `limits.cpuMs` kills it, measured deployed, which D26 did not expect.** Phase 5's criterion asked for this to be recorded against D26 if it held. `experiments/facet-callback` gained a spin arm: a facet whose method is `for (;;) {}`, handed to `ctx.waitUntil` and raced against a 10 s `setTimeout`, as the Star runs a hook. At `cpuMs` 1000 the object answered nothing for 3.2 to 3.7 s over eight reps, at 200 for 2.3 to 2.5 s, and with no limit for 34 to 35 s. The timer never fired, the object was never reset, and the error is `Error: Worker exceeded CPU time limit.` with no `remote`. So a hook that spins holds every other call on the Star for about `HOOK_CPU_MS` plus 2.2 s, and only the CPU limit ends it (`experiments/facet-callback/RESULTS.md` § *A facet that spins*). `ontology-hook.test.ts`'s spin test stays `it.skip`, since local workerd enforces no `cpuMs`, and its comment now points at the measurement. Whether to accept a hold of about 3.3 s or lower `HOOK_CPU_MS` is teed up at the hand-off.
+- **`docs/vision/auth.md` gained the hook's run** beside the landing's call: the Star runs the hook as `system:acme.crm.dev`, which creates the nodes the app's code names. Two clauses elsewhere in the file were cut to keep it within its budget.
+- **The SECURE-BY-DEFAULT test in `dev-studio/codegen-loop.test.ts` stated the model Phase 6 replaced.** Its comment said nothing is pushed to a Star, and its last assertion held only because the probe drops the install. The comment now says a landing sends `.dev` its row, which `baseline/install-answer.test.ts` drives, and the test asserts only that no tool but `build` lands. Its last assertion is gone.
+- **A pull's answer naming the installed version no longer stops a run going for another version.** `#onOntologyPulled` returns on it, as its JSDoc already said, since such an answer answers an ask a later push overtook. A Galaxy that goes back to the installed version pushes it, and the push still replaces the run.
+- **The panel was wrong on one point.** It said the hook's `checkPermission` meets a `NodeNotFoundError` for an empty node id. The tree's own check refuses an empty id with the page's `InvalidArgumentError` and message, so the refusal I added to the context object was dead, and I deleted it.
+- **The Client-refusal test for `installOntologyVersion` on the Galaxy's door is in `baseline/install-answer.test.ts`, not `dev-studio/galaxy-resource-surface.test.ts`** as Phase 6's criterion said. The surface test points there.
+
+**Recorded, not fixed:**
+
+- **`#readOntology`'s commit of the platform file and a direct `writeSource`'s commit share no lock.** If the first build after a deploy runs while a direct write is in flight, either commit can take the path the other staged. It needs an awaited git op between add and commit on both sides, and nothing exercises it. A failed add or commit there now refuses the landing instead of landing a page with no ontology version.
+- **The ontology bundle runs esbuild in-process,** through its async API, not in a spawned process. Phase 3's notes record it, and the import fence still refuses an import that leaves the folder.
+- **`Calls.run` logs every refused call at `error`,** so an expected refusal, a stale version or migrations not built, becomes a Workers Issue. D40 chose that level for the hook's refusals.
+- **An answer whose round moved on for any reason but an earlier answer leaves its turn waiting.** The `install:` job then also finds the round moved on and returns. No writer was found that changes the round in that window.
+- **`app-creates-its-nodes`'s `landed()` asserts no ask line names the version without a settle.** The wait for the installed line before the page-free tree read is what tells the cases apart.
+- **A failed `#record` at the end of a hook run is logged now,** `install record failed`, which no test reaches. A push's caller is then answered `OntologyHookError`, though the hook did not fail.
+- **`cast-from-a-tab` limb 3 tells the hook from a tab only while no grant is on `deals`.** A page sees a node's last writer, never its first, so the limb checks that writer is a `system:` principal when `deals` holds no grant. Once the turn builds the cast again, the grant's snapshot hides the creator, and the limb logs the writer it saw. It has not run since the edit; Phase 8's sweep runs it.
+- **A page's tree query that meets a refused first read stays rejected,** a slow hook's stale answer among the refusals. `tasks/backlog.md` § *Other Nebula backlog* carries it, since the fix changes what a Client's method promises (ADR-026).
+
+**Mutations run:**
+
+- `no-pull-install`, a pull's answer installing nothing: CAUGHT by the LAZY-PULL test in `dev-studio.test.ts`, once its test timeout outlasted its 15 s wait.
+- `write-lands`, `write_file` building after its write: CAUGHT by the SECURE-BY-DEFAULT test.
+- `bare-not-relative`, a bare `..` read as leaving the folder: CAUGHT by the new `run-job.test.ts` case.
+- `no-act-walk` and `actor-first`, dropping or reversing the walk over `act` in `creatorsOf`: each CAUGHT by the new impersonated-creator test.
+- `no-dedupe`, listing a differing node once per call: CAUGHT by the new install test.
+- `no-empty-node`, the refusal I added, survived, which is how I found it dead.
+- `pull-replaces`, a pull's answer for the installed version replacing the run: CAUGHT by the new late-pull test, answered `OntologyStaleError` naming the installed version.
+- `answer-always-continues`, continuing on any answer written during a live run: CAUGHT by `starts no second run…`, not by `reads the answer once…`, whose note claimed it. That test's run has ended before its answer lands. `answer-ignores-run` survived it too, and `no-installs-out` reds it, so its note now names that.
+- `stray-rejection`, run again on the reworked handler: `drive.ts` exits 1, keeps the capture and leaves no stack. The handler now prints the host-sleep line and gives a deployed capture its 10 s settle, which no run can arrange.

@@ -131,6 +131,19 @@ describe('installOntologyVersion answers what the install did', { timeout: 90000
     expect(again.refused[0]).toMatchObject({ call: 'ensureNode', error: { name: 'SlugTakenError' } });
   });
 
+  // Mutation: list each mismatch as the hook meets it, and the node is listed twice.
+  it('lists a node the hook found unlike what it asked for once, however often it asked', async () => {
+    const { galaxy, target } = await installedStar();
+    const version = versionOf('differs-');
+    const node = uuid();
+    const hook = hookOf(`
+      await orgTree.ensureNode('${node}', rootNodeId, 'first', 'First');
+      await orgTree.ensureNode('${node}', rootNodeId, 'second', 'Second');
+      await orgTree.ensureNode('${node}', rootNodeId, 'second', 'Second');
+    `);
+    expect(await send(galaxy, target, version, hook, true)).toEqual({ outcome: 'installed', version, differs: [node], refused: [] });
+  });
+
   // Mutation: resolve a thrown run, and the call answers `installed`.
   it('rejects a run whose hook threw with OntologyHookError naming the version, the hook\'s error its cause', async () => {
     const { galaxy, target } = await installedStar();
@@ -139,6 +152,29 @@ describe('installOntologyVersion answers what the install did', { timeout: 90000
     expect(answer.error).toMatchObject({ name: 'OntologyHookError', version, cause: 'the hook gave up' });
     expect(answer.error.message).toContain('the hook gave up');
     expect(await host(target).installedVersionForTest()).toBe(ONTOLOGY_VERSION);
+  });
+
+  // Mutation: let a pull's answer naming the installed version replace the run, and the call is
+  // answered OntologyStaleError naming the installed version.
+  it('lets a run finish when a late pull answer names the version already installed', async () => {
+    const { galaxy, target } = await installedStar();
+    const slow = versionOf('slow-');
+    const key = uuid();
+    const started: unknown[] = [];
+    setDebugSink((entry) => {
+      const e = entry as { namespace: string; message: string; data?: Record<string, unknown> };
+      if (e.namespace === 'nebula.Resources.hook' && e.message === 'run' && e.data?.instanceName === target && e.data?.version === slow) started.push(e);
+    });
+    try {
+      await host(galaxy).sendInstallForTest(target, slow, hookOf('await new Promise((r) => setTimeout(r, 2000));'), true, key);
+      await vi.waitFor(() => expect(started).toHaveLength(1), { timeout: 20000 });
+    } finally {
+      clearDebugSink();
+    }
+    // The answer to an ask made before the push, naming what was installed then.
+    await host(target).pullAnswerForTest(ONTOLOGY_VERSION);
+    expect(await answerOf(galaxy, key)).toEqual({ outcome: 'installed', version: slow, differs: [], refused: [] });
+    expect(await host(target).installedVersionForTest()).toBe(slow);
   });
 
   // Mutation: answer a replaced run as an OntologyHookError, and the call names no newer version.

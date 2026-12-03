@@ -813,25 +813,29 @@ async function main(): Promise<void> {
   process.on('SIGINT', stop);
   process.on('SIGTERM', stop);
   // A rejection nothing awaited would otherwise end Node before the `finally` below runs, leaving
-  // the stack up under no parent and keeping no capture. It fails the run as a throw does.
-  let rejected = false;
+  // the stack up under no parent and keeping no capture. It fails the run as a throw does: it says
+  // whether the host slept, and gives a deployed capture's lines in flight the same moment.
+  let rejected: Promise<void> | undefined;
   process.on('unhandledRejection', (reason) => {
-    if (rejected || stoppedBy !== undefined) return;
-    rejected = true;
+    if (rejected !== undefined || stoppedBy !== undefined) return;
     process.exitCode = 1;
     console.error(`❌ harness scenario "${name}" FAILED after ${secs()}s, on a rejection nothing awaited:`);
     console.error(reason instanceof Error ? (reason.stack ?? reason.message) : String(reason));
-    keepCapture();
-    void cleanup().catch((e: Error) => console.error(`[harness] cleanup failed: ${e.message}`)).finally(() => process.exit(1));
+    for (const gap of hostSleep.gaps()) console.error(hostSleptLine(gap));
+    rejected = (async () => {
+      if (target) await new Promise((r) => setTimeout(r, 10_000));
+      keepCapture();
+      await cleanup();
+    })().catch((e: Error) => console.error(`[harness] cleanup failed: ${e.message}`)).finally(() => process.exit(1));
   });
   try {
     console.error(`[harness] booted at ${stack.baseUrl} — running scenario "${name}"…`);
     await scenario.run(stack);
-    if (stoppedBy === undefined && !rejected) console.log(`✅ harness scenario "${name}" PASSED (${secs()}s)`);
+    if (stoppedBy === undefined && rejected === undefined) console.log(`✅ harness scenario "${name}" PASSED (${secs()}s)`);
   } catch (err) {
     // A stopped run has said why already, and its scenario then fails on the stack it lost. So
     // has a run failed by a rejection nothing awaited.
-    if (stoppedBy !== undefined || rejected) return;
+    if (stoppedBy !== undefined || rejected !== undefined) return;
     console.error(`❌ harness scenario "${name}" FAILED after ${secs()}s:`);
     console.error(err instanceof Error ? (err.stack ?? err.message) : String(err));
     for (const gap of hostSleep.gaps()) console.error(hostSleptLine(gap));
@@ -841,7 +845,8 @@ async function main(): Promise<void> {
     keepCapture();
     process.exitCode = 1;
   } finally {
-    await cleanup();
+    // A rejection's own path keeps the capture after its settle, then cleans up and exits.
+    await (rejected ?? cleanup());
   }
 }
 

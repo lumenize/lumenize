@@ -158,6 +158,22 @@ describe('runJob', () => {
       }
     }, 60_000);
 
+    // Mutation: treat only a specifier starting `./` or `../` as relative → the bare `..` below is
+    // refused as an import from outside the folder, though it names the folder's own `nodes/`.
+    it('builds a file in a subfolder that imports its parent folder\'s index as a bare `..`', async () => {
+      const { report, row, dir } = await jobIn({
+        'index.ts': "export { LISTS } from './nodes/sub/lists';\n",
+        'nodes/index.ts': "export const LISTS = 'b1f5c2de-0000-4000-8000-000000000001';\n",
+        'nodes/sub/lists.ts': "export { LISTS } from '..';\n",
+      });
+      try {
+        expect(report.ontology).toMatchObject({ ran: true, ok: true });
+        expect(row!.indexBundle).toContain('b1f5c2de-0000-4000-8000-000000000001');
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    }, 60_000);
+
     // Mutation: refuse every relative import → `./lists` is refused and nothing builds.
     it('builds an index.ts that re-exports a value from a sibling, and the bundle exports it', async () => {
       const { report, row, dir } = await jobIn({

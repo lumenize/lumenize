@@ -161,7 +161,8 @@ export class NebulaClient extends MeshClient<AuthClaims> {
 
   /**
    * Org/permission-tree mutations, each a resilient `callAsync` through the host's `resources`
-   * door, and `getState()`. A page reads the tree as the `_OrgNode` resources its store holds.
+   * door, and two reads, `getState()` and `checkPermission()`. A page reads the tree as the
+   * `_OrgNode` resources its store holds.
    */
   get orgTree(): ClientResources['orgTree'] {
     return this.#resources.orgTree;

@@ -33,7 +33,7 @@ Each surface below carries one tag describing its provenance. The tags captured 
 | `client.resources.transactionDebounce(rt, opts)` (runtime override) | new-in-v3 | [resources.transactionDebounce](#resourcestransactiondebounce) |
 | `client.dispose()` | new-in-v3 | [client.dispose](#clientdispose) |
 | `client.logout()` | new-in-v3 | [client.logout](#clientlogout) |
-| `client.orgTree.*` (org/permission tree mutations) | new-in-v3 | [client.orgTree](#clientorgtree) |
+| `client.orgTree.*` (org/permission tree changes, and two reads) | new-in-v3 | [client.orgTree](#clientorgtree) |
 | org/permission tree at `store.resources._OrgNode` (read-only resources) | new-in-v3 | [The tree's nodes](#orgnode) |
 | `tierAt` (the tier a person holds at a node) | new-in-v3 | [tierAt](#tierat) |
 | `ROOT_NODE_ID` (sentinel UUID) constant | new-in-v3 | [The tree's nodes](#orgnode) |
@@ -684,9 +684,9 @@ Distinct from [`client.dispose()`](#clientdispose), which tears down the client/
 
 ## `client.orgTree` {#clientorgtree}
 
-**Tag**: `new-in-v3`. The client-facing namespace is built in v3; the server-side methods it proxies already exist at [`packages/resources/src/org-tree.ts`](https://github.com/lumenize/lumenize/blob/main/packages/resources/src/org-tree.ts).
+**Tag**: `new-in-v3`. The client-facing namespace is built in v3; each method calls the host's method of the same name, in [`packages/resources/src/org-tree.ts`](https://github.com/lumenize/lumenize/blob/main/packages/resources/src/org-tree.ts).
 
-Mutations to the app's **org/permission tree** (the DAG that resources attach to for tenancy and access control). The conceptual model — cascading permissions, the two sharing approaches — is in [Resources § Access control](./access-control.md); the usage patterns and worked examples are in [Coding your UI § Mutating the org/permission tree](./coding-your-ui.md#mutating-the-orgpermission-tree).
+Calls that change the app's **org/permission tree** (the DAG that resources attach to for tenancy and access control). The conceptual model — cascading permissions, the two sharing approaches — is in [Resources § Access control](./access-control.md); the usage patterns and worked examples are in [Coding your UI § Mutating the org/permission tree](./coding-your-ui.md#mutating-the-orgpermission-tree).
 
 **A page reads the tree from its store.** Every node is a resource at [`store.resources._OrgNode`](#orgnode), held from the moment the page connects and kept current. Bind to it reactively rather than asking for it. Two calls read it for code written to run where there is no store. `client.orgTree.getState()` answers that same object once the tree is ready. `client.orgTree.checkPermission(nodeId, tier, sub)` answers whether `sub` holds `tier` at `nodeId`, through a grant there or above it. Everything else in this namespace changes the tree.
 

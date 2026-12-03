@@ -269,6 +269,12 @@ export class ParserValidator extends HeldParserValidator {
     if (land) this.#resources.results.onOntologyPulled(current);
   }
 
+  /** Hand the plane a pull's answer naming `version` with no hook, as a late answer to an old ask
+   *  does, and leave the source's current row as it is. */
+  pullAnswerForTest(version: string): void {
+    this.#resources.results.onOntologyPulled(rowFor(version, undefined));
+  }
+
   /** The version the plane has recorded as installed, `''` before any. */
   installedVersionForTest(): string {
     return this.ctx.storage.kv.get<string[]>('ontology:_index')?.at(-1) ?? '';

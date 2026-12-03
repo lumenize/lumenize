@@ -911,15 +911,16 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
    * and commits that one path under git's default identity, naming no person, as the scaffold's
    * commit does. So a build hashes the declarations it compiles with, whatever a box or a chat
    * write left there. A build that finds the file unchanged commits nothing. The SINGLE source of the version a build lands with, so a Star's lazy-pull and the
-   * client's pinned version agree by construction. Throws when the folder holds no `types.d.ts`.
+   * client's pinned version agree by construction. `undefined` when the folder holds no
+   * `types.d.ts`; a failed write or commit throws, so no build lands on a version git never recorded.
    */
-  async #readOntology(): Promise<{ version: string }> {
+  async #readOntology(): Promise<{ version: string } | undefined> {
     const ws = await this.#workspace();
     const files = await readOntologyFolder(
       { list: (path) => ws.fs.readdir(path), readFile: (path) => ws.fs.readFile(path, 'utf8') },
       wsPath(ONTOLOGY_PATH),
     );
-    if (files[ONTOLOGY_TYPES_FILE] === undefined) throw new Error(`no ${ONTOLOGY_TYPES_PATH} yet`);
+    if (files[ONTOLOGY_TYPES_FILE] === undefined) return undefined;
     if (files[PLATFORM_TYPES_FILE] !== PLATFORM_TYPES_DTS) {
       await ws.fs.writeFile(wsPath(PLATFORM_TYPES_PATH), PLATFORM_TYPES_DTS);
       await ws.git.add({ dir: WS_ROOT, paths: [PLATFORM_TYPES_PATH] });
@@ -1110,13 +1111,8 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
    * platform's declarations included, compiles nothing.
    */
   async #pendingOntology(): Promise<{ version: string } | undefined> {
-    let version: string;
-    try {
-      ({ version } = await this.#readOntology());
-    } catch {
-      return undefined; // no ontology types yet
-    }
-    return version === this.#devOntologyRow()?.version ? undefined : { version };
+    const read = await this.#readOntology();
+    return read === undefined || read.version === this.#devOntologyRow()?.version ? undefined : read;
   }
 
   /**

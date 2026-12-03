@@ -83,6 +83,25 @@ describe('newOntologyVersionContext', () => {
     ]);
   });
 
+  // Mutations: drop the walk of `act`, and the line names the member alone. Walk it before the
+  // subject, and the admin comes first.
+  it('names a node\'s creator and the actor behind them, when an admin created it impersonating a member', async () => {
+    const universe = uniqueScope('ctx');
+    using admin = await pageClient(await loginAt(universe), false);
+    const member = await loginAt(universe);
+    await admin.orgTree.setPermission(ROOT_NODE_ID, member.sub, 'admin');
+    using child = await admin.impersonate(member.sub);
+    await vi.waitFor(() => expect(child.connectionState).toBe('connected'), { timeout: 10000 });
+    const node = uuid();
+    await child.orgTree.ensureNode(node, ROOT_NODE_ID, 'team', 'Team');
+    await admin.orgTree.renameNode(node, 'crew');
+
+    using context = await contextAt(universe, ONTOLOGY_VERSION);
+    using orgTree = await context.orgTree;
+    await orgTree.ensureNode(node, ROOT_NODE_ID, 'team', 'Team');
+    expect(logged('warn', 'node differs').map((e) => e.data?.createdBy)).toEqual([[member.sub, admin.claims!.sub]]);
+  });
+
   // Mutation: let a refusal skip the log, and no line names the call.
   it('refuses a create under a slug a sibling holds, and logs the call and the version', async () => {
     const universe = uniqueScope('ctx');
@@ -115,6 +134,7 @@ describe('newOntologyVersionContext', () => {
     expect(await orgTree.checkPermission(team, 'read', uuid())).toBe(false);
     expect((await rejection(orgTree.checkPermission(uuid(), 'read', member)))?.name).toBe('NodeNotFoundError');
     expect((await rejection(orgTree.checkPermission(team, 'read', '')))?.name).toBe('InvalidArgumentError');
+    expect(await rejection(orgTree.checkPermission('', 'read', member))).toMatchObject({ name: 'InvalidArgumentError', message: 'A node id is required, and none was given' });
   });
 
   // The stub's call carries no claims. The gate reads none, so these answers are the same with the
