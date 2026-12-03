@@ -406,6 +406,20 @@ export async function run(stack: DevStack): Promise<void> {
       assert.equal(noAdmin.name, 'PermissionDeniedError', `rejected with ${noAdmin.name}: ${noAdmin.message}`);
     });
 
+    // A page repeats a move whose answer it never heard, and the first send had landed.
+    // Mutation: refuse a move whose old edge is gone though its new one stands → the repeat rejects.
+    // Mutation: resolve whenever the old edge is gone → the move from a parent the node is not
+    // under resolves.
+    await limb('a repeat of a move that landed resolves, and a move from a parent the node is not under rejects', async () => {
+      const [moved, to] = [crypto.randomUUID(), crypto.randomUUID()];
+      await owner.client.orgTree.ensureNode(moved, writable, `co-m-${tag}`, 'Moved');
+      await owner.client.orgTree.ensureNode(to, writable, `co-to-${tag}`, 'Destination');
+      await owner.client.orgTree.reparentNode(moved, writable, to);
+      await owner.client.orgTree.reparentNode(moved, writable, to);
+      const err = await rejectionOf(owner.client.orgTree.reparentNode(moved, writable, ROOT_NODE_ID), 'a move from a parent the node is not under');
+      assert.equal(err.name, 'InvalidArgumentError', `rejected with ${err.name}: ${err.message}`);
+    });
+
     // ── The host names what it refuses ───────────────────────────────────────────────────────
 
     // Mutation: a plain `Error` at `ensureNode`'s empty-label check → the name reds.

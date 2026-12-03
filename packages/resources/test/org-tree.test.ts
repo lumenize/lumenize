@@ -168,6 +168,26 @@ describe('each node is one _OrgNode resource the host writes and reads', { timeo
     await vi.waitFor(() => expect(watcher.treeUpdates).toBe(heard + 2));
   });
 
+  // A page repeats a move whose answer it never heard, and the first send had landed.
+  // MUTATIONS: refuse a move whose old edge is gone though its new one stands → the repeat
+  // rejects with the missing edge's message. Resolve whenever the old edge is gone → the move of
+  // a node under neither parent resolves.
+  it('a repeat of a move that landed resolves and writes nothing, and a move of a node under neither parent is refused', async () => {
+    const universe = uniqueScope('t');
+    using admin = await pageClient(await loginAt(universe));
+    const [a, b, c] = [uuid(), uuid(), uuid()];
+    await admin.orgTree.ensureNode(a, ROOT_NODE_ID, 'a', 'A');
+    await admin.orgTree.ensureNode(b, ROOT_NODE_ID, 'b', 'B');
+    await admin.orgTree.ensureNode(c, ROOT_NODE_ID, 'c', 'C');
+    await admin.orgTree.reparentNode(a, ROOT_NODE_ID, b);
+    const rows = await rowCount(universe);
+
+    expect(await refusal(admin.orgTree.reparentNode(a, ROOT_NODE_ID, b))).toBe('done');
+    expect(await rowCount(universe)).toBe(rows);
+    expect(parentsOf(await viewOf(admin, universe), a)).toEqual([b]);
+    expect(await refusal(admin.orgTree.reparentNode(a, ROOT_NODE_ID, c))).toBe(`InvalidArgumentError: Edge from ${ROOT_NODE_ID} to ${a} does not exist`);
+  });
+
   // The rows each tree call writes: a node's row and its entry in each of three indexes for a
   // create, and the close of the row before it as well for a change. A tombstone is in no index
   // of current rows, and an undelete closes nothing.

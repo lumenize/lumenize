@@ -726,7 +726,8 @@ removeEdge(parentNodeId: string, childNodeId: string): Promise<void>;
 // Move a node from one parent to another in one step. Requires `write` on BOTH
 // the old and the new parent, PLUS `admin` on the child — re-parenting adds a
 // parent edge, so it has addEdge's access-widening property (see addEdge above).
-// Cycle- and slug-uniqueness-checked.
+// Cycle- and slug-uniqueness-checked. Idempotent: a node already under the new
+// parent and not the old one is left as it stands.
 reparentNode(childNodeId: string, oldParentId: string, newParentId: string): Promise<void>;
 
 // Delete the node: it leaves the tree, and its tombstone is listed by subscribeSnapshots.

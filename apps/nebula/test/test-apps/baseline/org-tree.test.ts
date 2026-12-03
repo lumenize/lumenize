@@ -741,8 +741,13 @@ describe('org-tree', () => {
       await vi.waitFor(() => expect(client.lastResult).toBeDefined());
       const qId = client.lastResult as string;
 
-      // pId → qId edge doesn't exist
-      client.callStarReparentNode(star, qId, pId, ROOT_NODE_ID);
+      client.callStarEnsureNode(star, ROOT_NODE_ID, 'node-r', 'R');
+      await vi.waitFor(() => expect(client.lastResult).toBeDefined());
+      const rId = client.lastResult as string;
+
+      // pId → qId edge doesn't exist, and Q is not under R either. A move whose node is already
+      // under the new parent resolves instead, as a repeat does.
+      client.callStarReparentNode(star, qId, pId, rId);
       await vi.waitFor(() => {
         expect(client.lastError).toContain('does not exist');
         expect(client.lastErrorObject?.name).toBe('InvalidArgumentError');

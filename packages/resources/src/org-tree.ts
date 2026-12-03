@@ -284,8 +284,8 @@ export class OrgTree {
     // NOTE: short-circuiting BEFORE requirePermission is non-disclosing ONLY
     // because the org tree is universally visible (M7; ADR-008) — edge/grant
     // existence is already public. If tree visibility ever becomes per-branch,
-    // every such short-circuit (here + removeEdge, deleteNode, undeleteNode,
-    // revokePermission) must move AFTER requirePermission, or it leaks existence
+    // every such short-circuit (here + removeEdge, reparentNode, deleteNode,
+    // undeleteNode, revokePermission) must move AFTER requirePermission, or it leaks existence
     // to unauthorized callers.
     if (child.parents.includes(parentNodeId)) return
 
@@ -337,7 +337,8 @@ export class OrgTree {
   /**
    * Move `childNodeId` from `oldParentId` to `newParentId`, writing only the child. A deleted old
    * parent is accepted, so a page moves an orphan with the call that moves any node: every check
-   * of who may then reads the tree as it would stand with that parent back.
+   * of who may then reads the tree as it would stand with that parent back. A child already under
+   * `newParentId` and not under `oldParentId` is left as it stands, so a repeat resolves.
    */
   reparentNode(childNodeId: string, oldParentId: string, newParentId: string): void {
     this.#requireNodeExists(childNodeId)
@@ -345,8 +346,10 @@ export class OrgTree {
     this.#requireNodeExists(newParentId)
     const child = nodeOf(this.#view, childNodeId)!
 
-    // Verify old edge exists
     if (!child.parents.includes(oldParentId)) {
+      // The move already stands, as after a repeat of one that landed: write nothing and resolve
+      // (ADR-026). Like addEdge's no-op, it skips the permission checks, for addEdge's reason.
+      if (child.parents.includes(newParentId)) return
       throw new InvalidArgumentError(`Edge from ${oldParentId} to ${childNodeId} does not exist`)
     }
 
