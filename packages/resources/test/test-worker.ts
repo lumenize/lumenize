@@ -66,13 +66,22 @@ function compiledRow(): OntologyVersionRow {
   return row;
 }
 
+/** `version` over the host's types, with `hook` as its bundled `index.ts` when given. */
+export function rowFor(version: string, hook: string | undefined): OntologyVersionRow {
+  return { ...compiledRow(), version, ...(hook === undefined ? {} : { indexBundle: hook }) };
+}
+
+/** Where a test keeps the row this host's source answers in place of {@link ONTOLOGY_VERSION}'s:
+ *  the source's, as a Galaxy's current row is, so a wipe of the plane leaves it. */
+const CURRENT_ROW_KEY = 'test:current-row';
+
 /** A host node composing the Resources plane, with `Star`'s two doors. */
 export class ResourcesHostDO extends ScopedMeshDO<Env> implements ResourcesHost {
   #resources!: Resources;
 
   protected ontologySource(): OntologySource {
     return {
-      current: () => compiledRow(),
+      current: () => this.ctx.storage.kv.get<OntologyVersionRow>(CURRENT_ROW_KEY) ?? compiledRow(),
       // The loader caches by id across the Worker, so the id carries the host's name.
       bundleId: (version) => `${this.ctx.id.name ?? 'host'}/${version}`,
     };
@@ -236,6 +245,27 @@ export class ParserValidator extends HeldParserValidator {
 }
 `,
     });
+  }
+
+  /**
+   * Make `version`, over the host's types, what this host's source answers as current, with
+   * `hook` as its bundled `index.ts` when given. With `land`, also hand the row to the plane as a
+   * pull's answer does, so its install starts at once rather than at the next op that asks.
+   */
+  setCurrentForTest(version: string, hook: string | undefined, land: boolean): void {
+    const current = rowFor(version, hook);
+    this.ctx.storage.kv.put(CURRENT_ROW_KEY, current);
+    if (land) this.#resources.results.onOntologyPulled(current);
+  }
+
+  /** The version the plane has recorded as installed, `''` before any. */
+  installedVersionForTest(): string {
+    return this.ctx.storage.kv.get<string[]>('ontology:_index')?.at(-1) ?? '';
+  }
+
+  /** Reset this object, as an eviction does: memory goes, storage stays. */
+  abortForTest(): void {
+    this.ctx.abort('test');
   }
 
   /** Whether the installed validator accepts `value` as a `typeName`. */

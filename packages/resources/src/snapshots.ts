@@ -15,7 +15,7 @@ import type { AuthClaims } from '@lumenize/mesh';
 import { toRecordedClaims, InvalidArgumentError } from '@lumenize/mesh/client';
 import type { RecordedClaims } from '@lumenize/mesh/client';
 import { debug } from '@lumenize/debug';
-import { PermissionDeniedError, WipedMidTransactionError } from './errors';
+import { PermissionDeniedError, StaleMidTransactionError } from './errors';
 import { findUnqueryable } from './query/queryable';
 import type { FieldsMap } from './query/fields';
 import type {
@@ -104,9 +104,9 @@ export type TransactionResult =
 export interface TransactionOpts {
   /** Post-commit hook, invoked with the written snapshots (fanout + query reruns). */
   onMutations?: (mutations: Map<string, Snapshot>) => void;
-  /** False once the plane that started this transaction has been wiped. Checked after
-   *  validation's `await`, the one place a commit can pause, so a commit that paused across a
-   *  wipe writes nothing into the rebuilt tables and throws {@link WipedMidTransactionError}. */
+  /** False once the plane that started this transaction has been wiped or has installed a new
+   *  ontology version. Checked after validation's `await`, the one place a commit can pause, so a
+   *  commit that paused across either writes nothing and throws {@link StaleMidTransactionError}. */
   stillCurrent?: () => boolean;
   /**
    * The installed ontology's fields. With them, a value a query would read wrongly is refused as a
@@ -812,7 +812,7 @@ export class Snapshots {
     if (Object.keys(validationErrors).length > 0) {
       return { ok: false, errors: validationErrors };
     }
-    if (stillCurrent && !stillCurrent()) throw new WipedMidTransactionError();
+    if (stillCurrent && !stillCurrent()) throw new StaleMidTransactionError();
 
     // Steps 6–10: Atomic transaction
     let result: TransactionResult = { ok: false, errors: {} };

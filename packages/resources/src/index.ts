@@ -37,7 +37,7 @@ export type { CatchUpEntry, CatchUpPage, CatchUpRequest, PushMessage, QueryDescr
 export {
   OntologyStaleError, isOntologyStaleError,
   TransactionRefusedError, isTransactionRefusedError,
-  WipedMidTransactionError,
+  StaleMidTransactionError,
   PermissionDeniedError, isPermissionDeniedError,
   NodeNotFoundError, isNodeNotFoundError,
   SlugTakenError,

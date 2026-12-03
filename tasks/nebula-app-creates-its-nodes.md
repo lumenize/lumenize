@@ -735,3 +735,63 @@ Each phase leaves the suites green, and a doc changes in the phase that changes 
   - the post's restore run outside it: limb 5 reds, its restore line naming no system principal;
   - the restore made without checking the agent's grant first: limb 6 reds, the post lowering the agent's admin;
   - the waiting posts read before the restore: limb 5 reds, the trigger never logging the post.
+
+### Phase 5
+
+**For Larry:** a few things the phase decided that the file left open, or changed from what it said, for the hand-off.
+
+- **A wipe stops a run in flight, and so does a row for the version already installed.** The phase named only a row for another version. A run's nodes would otherwise record over the wipe's rebuilt tables, and a row naming the installed version has nothing to install.
+- **`#install` returns the run it started or joined,** so Phase 6's landing call can wait on it.
+- **A run past `HOOK_BOUND_MS` rejects with `createTimeoutError`**, the Client's `TimeoutError`, which carries `retryable`.
+- **The D45 test reaches the facet's storage through `DurableObject.prototype`, not through the dynamic import.** The criterion said a hook reaches `ctx.storage` through a computed dynamic import of `host.js`. That import hands the hook the class, not the instance, so it reaches no `ctx`. App code reaches it by defining a `ctx` setter on `DurableObject.prototype` before the facet builds its object. The test does that, and keeps the import as the criterion asked.
+- **Local workerd does not enforce `limits.cpuMs`.** The spinning hook ran on past the run's bound and the file's, holding workerd at full CPU. The test is `it.skip` with "Needs a deploy to Cloudflare", so the D26 question, whether a spin holds the Star, waits for a deployed check. Phase 8's deployed pass can run it.
+- **A hook slower than a page's `checking` retries makes a page at the new version reload once.** The retries span about 2 s. When they run out, the refusal names the installed version, which is not the page's own, so the page reloads. The reloaded page's guard holds, so its call settles on that refusal. The criterion's "no manual reload" holds, since the page reloads itself.
+- **That page's tree query then stays rejected, though its data arrives.** The query's `ready` rejects with the stale error. The run's notice then sends the query again, and the store fills. But `ready` stays rejected, and `getState()` keeps rejecting with it. A fix would let a restore that succeeds settle the query's `ready` afresh. I have not made it, since it changes what a Client's method promises (ADR-026).
+- **The both-ways test is in `packages/resources/test/ontology-hook.test.ts`, not the baseline lane.** Running the hook in-process needs the plane's object, which a Star keeps private. The plane's own test host reaches it through `runInDurableObject`. The checks only the facet can make are a test of their own beside it.
+- **A scenario whose Studio driver is handed one access token fails once it outlasts the token.** `dev-star-follows-the-build` mints that token from the owner's cookie and passes it as `session`, so the driver has nothing to refresh with. On a slow host the run passes 900 s and fails on a 401, as this phase's sweep found. A driver handed the refresh cookie would refresh as a page does. That belongs to the harness, not to this file.
+- **The module counter's cases are split by lane.** Two Stars and the rerun after a throw are in `packages/resources`. The first install after a `.dev` wipe needs a Star and its Galaxy, so it is in `apps/nebula/test/test-apps/baseline/app-hook.test.ts`, beside the invite flip held across an install.
+
+**Retro:**
+
+- **A read of an absent id in the page's store answers `{}`, not `undefined`.** The store hands back an empty entry and subscribes to the id. So limb 3's check that the hook's `archive` was never made read `{}` and failed. The scenario's `nodeIn` reads only ids the tree holds, and every read of a node by id goes through it.
+- **A first install logs `prior` as `''`**, since `installedVersion()` answers `''` when nothing is installed. Limb 5 asserts that.
+- **The install record broke a test helper the phase never ran.** The baseline lane's `inspectOntologyKv` listed every `ontology:` key but `_index` as a row, so `ontology:_install` read as a version, and a few tests in `plane-wipe` and `star-ontology-lifecycle` failed. It now skips every key whose name after the prefix starts with `_`. Only the package's full suite found it.
+- **Limb 4's bound is tight.** Its first run counted exactly ten runs for the throwing version, the 1 × 5 × 2 its comment derives.
+
+**Close-out:**
+
+- No reference to `WipedMidTransactionError` or its log line survives outside this file's phase text, across `src`, `test`, `harness` and `website`.
+- `security.md`'s list of `asSystemPrincipal` uses is Phase 7's, as Phase 4 recorded.
+
+**Sweep:** `drive.ts all --fast` passed every scenario in 32.8 minutes, with `redeploy-strands-no-client` parked and no flake. Near its end a stray `drive.ts --list` of mine ran `message-roundtrip` beside it, and both passed. The container scenarios that build an app then ran in a Docker VM at about 560% CPU, where `docker ps` hung, each taking about three times its Phase 3 time:
+
+- `build-box`, `tree-change-moves-lists`, `star-serves-current-ontology`, `galaxy-builds-its-tree` and `app-creates-its-nodes` passed.
+- `dev-star-follows-the-build` passed limbs 1 to 9, and failed in limb 10 on a 401 from the token refresh. Its Studio driver holds one access token, minted from a cookie the driver does not keep, so a run past the token's 900 s cannot refresh. This run took 950 s, where Phase 3's took 334 s.
+
+I restarted Docker Desktop, removed the 1,062 exited `workerd-nebula-*` proxy containers the sweeps had left, and ran `drive.ts all --rerun`. It passed `message-roundtrip`, `studio-chat-reload`, `turnstile-canary`, `first-app-built` and `grant-needs-a-new-subscribe`. `node-invite-roundtrip` and `dev-star-follows-the-build` failed before their first build ran, each on computerd's health probe timing out at 30 s, with the host's load average near 16. I stopped the rerun there, which cut `query-by-filter` off mid-run and left the rest unstarted. No failure reached code this phase changed: one is the driver's token, and the other never started the box. Every container scenario runs again on Phase 6's tree.
+
+**Mutations run**, each with `scripts/mutate.mjs`:
+
+- From `packages/resources`, over `ontology-hook.test.ts`:
+  - the facet left in place before each run, or the run kept in storage: the abort test reds;
+  - the run wrapped in `blockConcurrencyWhile`, or `#settle` asking again for a version in flight: the test of a hook that awaits reds;
+  - no notice to the Clients answered `checking`: the slow-hook page test reds;
+  - a settle that skips its check that the run is current: the replace test reds;
+  - `run` returning when the hook does, or waiting only for the calls in flight at that moment: the in-flight-calls test reds;
+  - `#generation` left alone at a record: the paused-transaction test reds;
+  - the facet left in place when an overrun settles: the never-resolves test reds;
+  - no in-flight check: the no-second-run test reds;
+  - the row recorded before the run settles: the counter test reds, in two Stars and in the rerun;
+  - `run` counting its own Promise for each call, or the stale gate letting a call through: the both-ways test reds;
+  - `globalOutbound` left open: the no-internet test reds.
+- From `apps/nebula`, over `app-hook.test.ts`:
+  - the run id dropped from the bundle id: the `.dev`-wipe counter test reds, counting two;
+  - the flip's second attempt skipped: the invite-flip test reds, its row `pending`.
+- From the repo root, over `app-creates-its-nodes`, one limb each:
+  - the hook skipped for a row carrying `indexBundle`: limb 1 reds, the tree never holding `lists`;
+  - the warn for a node unlike what the hook asked dropped: limb 2 reds;
+  - the refusal logged at `warn` rather than `error`: limb 3 reds;
+  - a refused call failing the run: limb 3 reds, and limb 4 with it;
+  - the row recorded before the run settles: limb 4 reds, the first load never told to reload, and limb 5 with it;
+  - the wipe keeping the install record: limb 5 reds, the install after the wipe naming a prior version.
+

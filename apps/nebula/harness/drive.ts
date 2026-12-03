@@ -130,6 +130,7 @@ import * as certificateWake from './scenarios/certificate-wake';
 import * as deletedOnCloudflare from './scenarios/deleted-on-cloudflare';
 import * as eachTransactionGetsOneMoment from './scenarios/each-transaction-gets-one-moment';
 import * as clientOutcome from './scenarios/client-outcome';
+import * as appCreatesItsNodes from './scenarios/app-creates-its-nodes';
 // @ts-expect-error — plain JS with JSDoc types (no build in dev, workflow.md); shared with deploy-test.sh.
 import { TEST_ORIGIN, TEST_PERSONA_MAIL_DOMAIN } from '../scripts/test-deploy-config.mjs';
 
@@ -271,6 +272,7 @@ const SCENARIOS: Record<string, Scenario> = {
   'shared-lists-turn': sharedListsTurn, // the real model is asked for lists a user shares; what it builds is reported, never gated
   'certificate-wake': certificateWake, // a create or acceptance wakes its galaxy's certificate order by name; nothing else does (no Docker)
   'deleted-on-cloudflare': deletedOnCloudflare, // a deletion leaves no pack and no stored data, read from Cloudflare's API; deployed only (no Docker)
+  'app-creates-its-nodes': appCreatesItsNodes, // an app's onNewOntologyVersion makes its nodes before `.dev` records the version; a throw records nothing (Docker — real builds)
 };
 
 /**

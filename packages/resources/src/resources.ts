@@ -36,7 +36,7 @@ import type { NebulaClient } from './nebula-client';
 import { getParserValidatorFacet } from '@lumenize/ts-runtime-parser-validator/runtime';
 import type { ParserValidator } from '@lumenize/ts-runtime-parser-validator/runtime';
 import type { InviteSummary, InviteeError, AuthClaims } from '@lumenize/mesh/auth';
-import { toRecordedClaims, InvalidArgumentError, createQuotaExceededError } from '@lumenize/mesh/client';
+import { toRecordedClaims, InvalidArgumentError, createQuotaExceededError, createTimeoutError } from '@lumenize/mesh/client';
 import type { OrgNodes, OrgNodeValue, OrgTreeView, PermissionTier } from './org-ops';
 import { buildOrgTreeView, getNodeAncestors, getNodeDescendants, isPermissionTier, nodeOf, ROOT_NODE_ID } from './org-ops';
 import { OrgTree } from './org-tree';
@@ -55,8 +55,11 @@ import { diff, parse, stringify } from '@lumenize/structured-clone';
 import type { JsonValue, MergePatch } from '@lumenize/structured-clone';
 import type { OperationDescriptor, TransactionResult, Snapshot } from './snapshots';
 import type { OntologyVersionRow } from './ontology-version';
-import { NodeNotFoundError, NoOntologyInstalledError, OntologyStaleError, ResourceMovedOnError, WipedMidTransactionError } from './errors';
+import { NodeNotFoundError, NoOntologyInstalledError, OntologyStaleError, ResourceMovedOnError, StaleMidTransactionError } from './errors';
 import { NewOntologyVersionContextTarget } from './new-ontology-version-context';
+import type { NewOntologyVersionOutcome } from './new-ontology-version-context';
+import { HOOK_BOUND_MS, HOOK_CPU_MS, HOOK_FACET_NAME, HOOK_HOST_SOURCE } from './ontology-hook';
+import type { OntologyHookHost } from './ontology-hook';
 import { QueryError } from './query/errors';
 
 /**
@@ -277,6 +280,34 @@ function isValidInviteEmail(email: unknown): email is string {
 /** The install history, with the installed version LAST, and one row per installed version. */
 const INDEX_KEY = 'ontology:_index';
 
+/** What the run that installed the current version came to, recorded in the same write as its row:
+ *  an {@link InstallRecord}. */
+const INSTALL_KEY = 'ontology:_install';
+
+/** What an install's run came to, kept with the row it recorded. A row with no hook records empty
+ *  lists. */
+interface InstallRecord extends NewOntologyVersionOutcome {
+  version: string;
+}
+
+/**
+ * A new version's hook run, held only in memory: an eviction drops it unrecorded, and the next op
+ * at that version runs the hook again from the beginning.
+ */
+interface HookRun {
+  row: OntologyVersionRow;
+  /** Drawn when the run starts, so its Worker Loader bundle id is its own. */
+  runId: string;
+  context: NewOntologyVersionContextTarget;
+  /** Each Client the plane answered `checking` at this version during the run, told once it records. */
+  checking: Set<string>;
+  /** The version that replaced the run, `''` for a wipe, once one has. */
+  replacedBy?: string;
+  /** Resolves with the run's lists once its row records. Rejects with the hook's error, or with
+   *  `OntologyStaleError` naming what replaced it. */
+  done: Promise<NewOntologyVersionOutcome>;
+}
+
 /**
  * How long a host waits on an ask whose answer has not arrived before it asks again. A Star's
  * Galaxy answers in tens of milliseconds, more when it starts cold, and a Client's retries span
@@ -396,10 +427,14 @@ export class Resources {
   // Caches over the installed row (loss acceptable — rebuilt from storage on the next read).
   #row: OntologyVersionRow | null = null;
   #facet: ParserValidator | null = null;
-  // Bumped by every wipe. A transaction takes it when it starts and refuses to commit if it
-  // changed, so one paused at validation's `await` across a wipe writes nothing into the rebuilt
-  // tables. In memory by design: a paused transaction and the wipe share one isolate.
+  // Bumped by every wipe and every install. A transaction takes it when it starts and refuses to
+  // commit if it changed, so one paused at validation's `await` across either writes nothing into
+  // the rebuilt tables or under the new version. In memory by design: a paused transaction and the
+  // wipe or install share one isolate.
   #generation = 0;
+  // The run of a new version's hook, while one is in flight. In memory by design: an eviction drops
+  // the version unrecorded, which the next op at it asks for again.
+  #newOntologyVersion: HookRun | undefined;
   // When this host last asked its source what is current and was told the answer would come
   // later (ISO 8601). While it is set and younger than ASK_BOUND_MS, an op that mismatches waits on
   // that ask instead of asking again. Every answer clears it. In memory by design: an eviction
@@ -774,13 +809,16 @@ export class Resources {
 
   /**
    * A mismatch, or nothing installed: ask the source what is current, unless an ask is already
-   * waiting on its answer. `null` from the source means the row arrives by fire-back, so the op is
-   * answered `checking` and the ask is remembered; a row that differs from what is installed is
-   * installed, and a refused install answers stale. The op then proceeds if it pinned that row or
-   * nothing, and is told stale otherwise.
+   * waiting on its answer or a run is going for the version the op pinned. `null` from the source
+   * means the row arrives by fire-back, so the op is answered `checking` and the ask is remembered;
+   * a row that differs from what is installed is installed, and a refused install answers stale.
+   * An install that starts or joins a run answers the op `checking` too. The op then proceeds if it
+   * pinned that row or nothing, and is told stale otherwise.
    */
   #settle(pinned: string | undefined): OntologyStaleError | null {
     const installed = this.#installedVersion();
+    const running = this.#newOntologyVersion;
+    if (running && (pinned === undefined || pinned === running.row.version)) return this.#checkingFor(running, pinned, installed);
     if (this.#askPending()) return new OntologyStaleError(pinned ?? '', installed, { checking: true });
     // One marker per ask, stamped with the host, so a test can count asks.
     debug('nebula.Resources.source').debug('ask', { instanceName: this.#lmz().instanceName, pinned, installed });
@@ -789,18 +827,30 @@ export class Resources {
       this.#askedAt = new Date().toISOString();
       return new OntologyStaleError(pinned ?? '', installed, { checking: true });
     }
-    if (row.version !== installed) {
-      try {
-        this.#install(row);
-      } catch (err) {
-        debug('nebula.Resources.ontology').warn('install refused', {
-          version: row.version, error: err,
-        });
-        return new OntologyStaleError(pinned ?? '', installed);
-      }
+    try {
+      this.#install(row);
+    } catch (err) {
+      debug('nebula.Resources.ontology').warn('install refused', {
+        version: row.version, error: err,
+      });
+      return new OntologyStaleError(pinned ?? '', installed);
+    }
+    const started = this.#newOntologyVersion;
+    if (started?.row.version === row.version && (pinned === undefined || pinned === row.version)) {
+      return this.#checkingFor(started, pinned, installed);
     }
     if (pinned === undefined || pinned === row.version) return null;
     return new OntologyStaleError(pinned, row.version);
+  }
+
+  /** Answer an op at a version whose hook is running `checking`, and keep its Client, if a Client
+   *  sent it, to tell once the version records. */
+  #checkingFor(run: HookRun, pinned: string | undefined, installed: string): OntologyStaleError {
+    let origin;
+    // Host code calls the gate outside any mesh call too, where `callContext` throws.
+    try { origin = this.#lmz().callContext.callChain[0]; } catch { origin = undefined; }
+    if (origin?.type === 'LumenizeClient' && origin.instanceName) run.checking.add(addressOf(origin));
+    return new OntologyStaleError(pinned ?? '', installed, { checking: true });
   }
 
   /** Whether an ask is waiting on its answer. An ask older than {@link ASK_BOUND_MS} is forgotten,
@@ -813,28 +863,122 @@ export class Resources {
   }
 
   /**
-   * Make `row` THE installed version, recorded in one write: a row installed while the record
-   * named another is the drift that once made every op throw after an eviction. A row already
-   * installed changes nothing. Replacing a version first drains what the change invalidates —
-   * the resource, query and roster subscribers — and tells each client once, after the row is
-   * recorded. A first install drains nothing. Installing never wipes: data a new version no
-   * longer fits stays until a person resets it.
+   * Install `row`, the source's current version. A row carrying an app's `indexBundle` runs the
+   * app's `onNewOntologyVersion` first and records once the hook finishes; one without records at
+   * once. A row for the version a run is going for joins that run, and a row for any other version
+   * replaces it, the installed one included. Returns the run the row started or joined.
    */
-  #install(row: OntologyVersionRow): void {
+  #install(row: OntologyVersionRow): HookRun | undefined {
     const installed = this.#installedVersion();
-    if (installed === row.version) return;
+    const running = this.#newOntologyVersion;
+    if (running?.row.version === row.version) return running;
+    if (running) this.#replaceRun(running, row.version);
+    if (installed === row.version) return undefined;
+    if (row.indexBundle === undefined) {
+      this.#record(row, { differs: [], refused: [] }, []);
+      return undefined;
+    }
+    const run: HookRun = {
+      row, runId: crypto.randomUUID(), context: this.newOntologyVersionContext(row.version), checking: new Set(),
+      done: undefined as unknown as Promise<NewOntologyVersionOutcome>,
+    };
+    this.#newOntologyVersion = run;
+    // One marker per run started, stamped with the host, so a test can count runs.
+    debug('nebula.Resources.hook').debug('run', { instanceName: this.#lmz().instanceName, version: row.version });
+    run.done = this.#runHook(run);
+    // Nothing need wait on a run, so its rejection is handled here; a caller that waits sees it too.
+    this.#ctx.waitUntil(run.done.catch(() => {}));
+    return run;
+  }
+
+  /** Stop `run` for `by`, a newer version or `''` for a wipe. Deleting the facet stops the hook's
+   *  code, so it calls back no more, and its settle then finds it replaced and records nothing. */
+  #replaceRun(run: HookRun, by: string): void {
+    run.replacedBy = by;
+    this.#newOntologyVersion = undefined;
+    this.#ctx.facets.delete(HOOK_FACET_NAME);
+  }
+
+  /**
+   * Run the app's `onNewOntologyVersion` for `run`'s row in a facet, and record the row once it
+   * finishes. The facet is deleted before the run, so its database starts empty, and again when
+   * the run settles, which stops any code the hook left running. The bundle id names the host, the
+   * version and the run, so no module state outlives a run. Every step after the run settles
+   * happens only while `run` is still the one in memory, since a replacement owns the facet and
+   * the marker from then on.
+   */
+  async #runHook(run: HookRun): Promise<NewOntologyVersionOutcome> {
+    const log = debug('nebula.Resources.ontology');
+    const instanceName = this.#lmz().instanceName ?? '';
+    const { version } = run.row;
+    let waited: string[] = [];
+    let failed = false;
+    let failure: unknown;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      this.#ctx.facets.delete(HOOK_FACET_NAME);
+      const facet = this.#ctx.facets.get<OntologyHookHost>(HOOK_FACET_NAME, () => ({
+        class: env.LOADER.get(`${instanceName}/${version}/hook/${run.runId}`, () => ({
+          compatibilityDate: '2026-10-01',
+          mainModule: 'host.js',
+          modules: { 'host.js': HOOK_HOST_SOURCE, 'app.js': run.row.indexBundle! },
+          globalOutbound: null,
+          limits: { cpuMs: HOOK_CPU_MS },
+        })).getDurableObjectClass<OntologyHookHost>('OntologyHookHost'),
+      }));
+      const overrun = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(createTimeoutError(`onNewOntologyVersion ran past its ${HOOK_BOUND_MS} ms bound`)), HOOK_BOUND_MS);
+      });
+      waited = await Promise.race([facet.run(run.context), overrun]);
+    } catch (err) {
+      failed = true;
+      failure = err;
+    } finally {
+      clearTimeout(timer);
+    }
+    if (this.#newOntologyVersion !== run) {
+      log.warn('hook run replaced', { instanceName, version, replacedBy: run.replacedBy });
+      throw new OntologyStaleError(version, run.replacedBy ?? '');
+    }
+    this.#newOntologyVersion = undefined;
+    this.#ctx.facets.delete(HOOK_FACET_NAME);
+    if (failed) {
+      log.error('onNewOntologyVersion failed', { instanceName, version, error: failure });
+      throw failure;
+    }
+    if (waited.length > 0) log.warn('onNewOntologyVersion left calls in flight', { instanceName, version, calls: waited });
+    const outcome = NewOntologyVersionContextTarget.outcomeOf(run.context);
+    this.#record(run.row, outcome, run.checking);
+    return outcome;
+  }
+
+  /**
+   * Make `row` THE installed version, recorded in one write with what its run came to: a row
+   * installed while the record named another is the drift that once made every op throw after an
+   * eviction. Replacing a version first drains what the change invalidates — the resource, query
+   * and roster subscribers — and advances the generation, so a transaction paused at validation
+   * commits nothing. It then tells each drained client, and each client answered `checking`
+   * during the run, once. A first install drains nothing. Installing never wipes: data a new
+   * version no longer fits stays until a person resets it.
+   */
+  #record(row: OntologyVersionRow, outcome: NewOntologyVersionOutcome, checking: Iterable<string>): void {
+    const installed = this.#installedVersion();
     const tell: DroppedAddress[] = installed ? this.#subscriptions.clear(['resource', 'query', 'roster']) : [];
+    const record: InstallRecord = { version: row.version, differs: outcome.differs, refused: outcome.refused };
     this.#ctx.storage.transactionSync(() => {
       const history = (this.#ctx.storage.kv.get<string[]>(INDEX_KEY) ?? []).filter((v) => v !== row.version);
       const prior = history.at(-1);
       if (prior) this.#ctx.storage.kv.delete(rowKey(prior));
       this.#ctx.storage.kv.put(rowKey(row.version), row);
       this.#ctx.storage.kv.put(INDEX_KEY, [...history, row.version]);
+      this.#ctx.storage.kv.put(INSTALL_KEY, record);
     });
     this.#row = null;
     this.#facet = null;
+    this.#generation++;
     this.#matchIndexes(row);
-    this.#notifyStale(tell, row.version);
+    const told = new Set([...tell.map((d) => d.clientAddress), ...checking]);
+    this.#notifyStale([...told].map((clientAddress) => ({ clientAddress })), row.version);
     debug('nebula.Resources.ontology').debug('installed', {
       instanceName: this.#lmz().instanceName, version: row.version, prior: installed,
     });
@@ -959,6 +1103,8 @@ export class Resources {
     debug('nebula.Resources.wipe').info('wipe', {
       instanceName: host, cause: 'reset', recordedClaims: claims ? toRecordedClaims(claims) : null,
     });
+    // A run's nodes are about to go, so its version must not record over the rebuilt tables.
+    if (this.#newOntologyVersion) this.#replaceRun(this.#newOntologyVersion, '');
     const tell = this.#subscriptions.clear(['resource', 'query', 'roster']);
     this.#ctx.storage.transactionSync(() => {
       for (const table of PLANE_TABLES) this.#ctx.storage.sql.exec(`DROP TABLE IF EXISTS ${table}`);
@@ -1096,9 +1242,9 @@ export class Resources {
       try {
         written = await this.doTransaction(ops, '');
       } catch (err) {
-        // A wipe landed while the rows validated: nothing was written, and the inviter is told
-        // stale, the answer a transaction gets.
-        if (err instanceof WipedMidTransactionError) throw new OntologyStaleError('', this.#installedVersion());
+        // A wipe or an install landed while the rows validated: nothing was written, and the
+        // inviter is told stale, the answer a transaction gets.
+        if (err instanceof StaleMidTransactionError) throw new OntologyStaleError('', this.#installedVersion());
         throw err;
       }
       if (!written.ok) {
@@ -1229,7 +1375,18 @@ export class Resources {
     flips: Array<{ nodeId: string; email: string; state: 'sent' | 'submission-failed'; error?: string }>,
   ): Promise<void> {
     const log = debug('nebula.Resources.invite');
+    // An install or a wipe that lands while a flip validates leaves it unwritten. The op derives
+    // from the current row, so a second attempt validates under the new version, and after a
+    // wipe finds no row and writes nothing.
     const flipRow = async (flip: (typeof flips)[number]): Promise<void> => {
+      try {
+        await flipOnce(flip);
+      } catch (err) {
+        if (!(err instanceof StaleMidTransactionError)) throw err;
+        await flipOnce(flip);
+      }
+    };
+    const flipOnce = async (flip: (typeof flips)[number]): Promise<void> => {
       const existing = this.#findInviteStatus(flip.nodeId, flip.email);
       if (!existing) return;
       const value = {
@@ -1462,8 +1619,8 @@ export class Resources {
   // ─── Handler 2 (the actual op + delivery) ──────────────────────────
 
   /**
-   * {@link doTransaction} for `requests.transaction`: a wipe that lands while it validates
-   * refuses the commit, and the caller is answered stale, as a version change would be.
+   * {@link doTransaction} for `requests.transaction`: a wipe or an install that lands while it
+   * validates refuses the commit, and the caller is answered stale.
    */
   async #transaction(
     pinned: string, ops: Record<string, OperationDescriptor>, clientAddress: string,
@@ -1471,7 +1628,7 @@ export class Resources {
     try {
       return await this.doTransaction(ops, clientAddress);
     } catch (err) {
-      if (err instanceof WipedMidTransactionError) return new OntologyStaleError(pinned, this.#installedVersion());
+      if (err instanceof StaleMidTransactionError) return new OntologyStaleError(pinned, this.#installedVersion());
       throw err;
     }
   }
@@ -1479,7 +1636,8 @@ export class Resources {
   /** Execute a transaction at the host's current ontology version + deliver the
    *  result. Committed mutations go out as updates to their subscribers (originator excluded).
    *  Takes no option naming a writer: a write records the claims its call carries. Throws
-   *  `WipedMidTransactionError`, having written nothing, when a wipe lands while it validates. */
+   *  `StaleMidTransactionError`, having written nothing, when a wipe or an install lands while it
+   *  validates, which is logged at `warn` since nothing went wrong. */
   async doTransaction(
     ops: Record<string, OperationDescriptor>,
     clientAddress: string,
@@ -1502,10 +1660,9 @@ export class Resources {
         stillCurrent: () => this.#generation === generation,
       });
     } catch (err) {
-      debug('nebula.Resources.doTransaction').error('handler threw', {
-        clientAddress,
-        error: err,
-      });
+      const log = debug('nebula.Resources.doTransaction');
+      if (err instanceof StaleMidTransactionError) log.warn('stale mid-transaction', { clientAddress, error: err });
+      else log.error('handler threw', { clientAddress, error: err });
       throw err instanceof Error ? err : new Error(String(err));
     }
   }

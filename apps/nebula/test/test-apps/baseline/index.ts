@@ -248,14 +248,15 @@ export class StarTest extends Star {
   /**
    * Test-only: dump the ontology-related KV keys so tests can verify the
    * single-row invariant (the lifecycle checks). Returns the ordered
-   * `_index` plus the list of `ontology:<version>` rows actually present.
+   * `_index` plus the list of `ontology:<version>` rows actually present. A key whose name after
+   * the prefix starts with `_` is the plane's bookkeeping, `_index` or the install record, not a row.
    */
   @mesh(requireDominionHere)
   inspectOntologyKv(): { index: string[]; rowVersions: string[] } {
     const index = this.ctx.storage.kv.get<string[]>('ontology:_index') ?? [];
     const rowVersions: string[] = [];
     for (const [key] of this.ctx.storage.kv.list({ prefix: 'ontology:' })) {
-      if (key === 'ontology:_index') continue;
+      if (key.startsWith('ontology:_')) continue;
       rowVersions.push(key.slice('ontology:'.length));
     }
     rowVersions.sort();

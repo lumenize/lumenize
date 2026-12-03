@@ -61,14 +61,15 @@ export function isOntologyStaleError(err: unknown): err is OntologyStaleError {
 }
 
 /**
- * A transaction that awaited validation while its plane was wiped, refused before it could write
- * into the rebuilt tables. Server-internal: the plane answers the caller with an
+ * A transaction that awaited validation while its plane was wiped or installed a new ontology
+ * version, refused before it could write: what it validated against no longer holds. An expected
+ * outcome, not a fault. Server-internal: the plane answers the caller with an
  * {@link OntologyStaleError} instead, so this never crosses the wire.
  */
-export class WipedMidTransactionError extends Error {
-  override name = 'WipedMidTransactionError';
+export class StaleMidTransactionError extends Error {
+  override name = 'StaleMidTransactionError';
   constructor() {
-    super('The data plane was wiped while this transaction was validating — nothing was written');
+    super('The data plane was wiped or moved to a new ontology version while this transaction was validating — nothing was written');
   }
 }
 
