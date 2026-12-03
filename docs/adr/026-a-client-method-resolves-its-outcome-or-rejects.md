@@ -42,36 +42,17 @@ client.resources.transaction(ops)
   rejects   Error  a timeout, a dropped connection, a stale ontology version
 ```
 
-### The boundary: one question, asked once and asked to be kept current
-
-**A caller who cannot read a node is the case that shows where the line falls.** The same query, by the same person without `read` on the node, rejects when read once and resolves when subscribed to:
-
-```
-client.resources.query({ typeName: 'Deal', nodeId, filter: {} })          asked once
-  resolves  { snapshots: [...] }      the Deals there, or none
-  rejects   PermissionDeniedError     naming the node the caller would need `read` on
-
-client.resources.subscribeQuery({ typeName: 'Deal', nodeId, filter: {} })  kept current
-  handle.ready resolves               the handle now holds the current state
-  handle.deniedNodes is [nodeId]      and that state is "you cannot read this yet"
-  handle.onChange fires               when a grant arrives and the Deals with it
-```
-
-- **`query` asked for the list, and there is no list to give.** An empty list would say "no Deals" to a person who simply has no access, so it rejects. The Error names the node, which keeps what [ADR-008](008-full-org-tree-visibility.md) asks: a caller is always told which node they cannot read, so a page can offer to request access.
-- **`subscribeQuery` asked to be kept informed, and it is.** The subscription is alive, the Client subscribes again when the tree says the person now reads the node, and the handle carries the denial as its state. Its Promise resolves because the call did what its name says.
-- **`read` and `subscribe` split the same way** for one resource: `read` rejects, and a subscription's handle holds the denial.
-
 **These are outcomes:**
 
 - **A write that committed.** For a transaction, every op, since the server commits all or none.
 - **What a one-time read was asked for,** which can be nothing: an empty list from `query`, `null` from `read` for an id nothing holds.
-- **A subscription that is alive,** whatever its current state.
+- **A subscription that is alive,** holding whatever is there now, an empty list included.
 - **A repeat of a call that already did its work.** It resolves as its first attempt did, and never rejects for having been done before: a write that landed is told it committed ([ADR-005](005-optimistic-concurrency.md)), and `orgTree.ensureNode` with an id a node holds resolves with that node. A repeat can still reject for what rejects any call, such as nothing answering in time.
 
 **Everything else rejects:**
 
 - **An argument the method refuses**, whether the page caught it or the host did.
-- **A one-time read the caller may not make.**
+- **A read or a subscription the caller may not make.** It rejects with `PermissionDeniedError`, and never resolves with an empty list. An empty list would say "no Deals" to someone who simply has no access. The Error names the node the caller would need `read` on, as [ADR-008](008-full-org-tree-visibility.md) asks, so a page can offer to request access.
 - **A write the caller may not make**, in a transaction or on the tree.
 - **A write the host refuses**: a value that fails validation, a slug already taken, or a conflict whose retries ran out. A conflict is first offered to the page's handlers ([ADR-005](005-optimistic-concurrency.md)), and it rejects unless they end it with the caller's value written: a merge that lands resolves, and a conflict settled for the server's value rejects, as does one nobody answers and one left for a person to merge.
 - **A node that is not there**, where the method needs one.
@@ -83,13 +64,15 @@ client.resources.subscribeQuery({ typeName: 'Deal', nodeId, filter: {} })  kept 
 
 **A write made offline stays pending, and settles after the connection returns.** Its queue holds it, no timeout runs, and nothing is rolled back, so `await client.resources.transaction(ops)` on a train in a tunnel resolves when the write commits on the other side. A pending Promise claims nothing, so the rule holds. A one-time read has nothing to keep, and rejects when its timeout runs out.
 
-**A write sent just before the connection dropped waits the same way.** The host keeps a Client's answers only for a few seconds after its socket goes, so a reconnect later than that may have lost one, and the host says so when the Client comes back. The Client then sends each write still waiting again, and the host answers a repeat of a write that committed with the moment it committed at ([ADR-005](005-optimistic-concurrency.md)), so the Promise resolves as the first send would have.
+**A write sent just before the connection dropped waits the same way.** The host keeps a Client's answers only for a few seconds after its socket goes, so a reconnect later than that may have lost one, and the host says so when the Client comes back. The Client then sends each write still waiting again, and the host answers a repeat of a write that committed with the moment it committed at ([ADR-005](005-optimistic-concurrency.md)), so the Promise resolves as the first send would have. A one-time read sent just before the drop is sent again too, since running it twice changes nothing, and it rejects only when no answer comes before its timeout runs out.
 
 **A Client whose session has ended stops instead of waiting.** Nothing reconnects it until the person signs in again, so each call waiting on it rejects with `LoginRequiredError`, a write it holds included, and so does each call made before it connects again. A Client whose host was deleted stops the same way, with `HostDeletedError`.
 
 ### A method that returns a handle refuses through the handle
 
-**`subscribe`, `subscribeQuery` and `subscribeSnapshots` always return a handle, and a subscription that could not be made rejects the Promise on it.** A bad selector gives a handle whose `ready` has already rejected. That handle holds nothing, its `onChange` never fires, and disposing it does nothing.
+**`subscribe`, `subscribeQuery` and `subscribeSnapshots` always return a handle, and a subscription that could not be made rejects the Promise on it.** A bad selector gives a handle whose `ready` has already rejected, and a node the caller cannot read rejects it once the host answers. That handle holds nothing, its `onChange` never fires, and disposing it does nothing.
+
+**A subscription that loses `read` after it was made ends.** Its `ready` has already resolved, so the Error arrives on the handle: `onChange` fires, the handle holds the Error and no data, and a later grant does not bring it back. The page subscribes again, as it does after a rejection.
 
 ### An Error says what it is by name, and when a retry can help
 
@@ -108,6 +91,7 @@ client.resources.subscribeQuery({ typeName: 'Deal', nodeId, filter: {} })  kept 
 - **Throw at the call for what the page catches.** A typo then fails on the line that made it. Rejected because a caller cannot know which checks run in the page, and a check that moves to the host would change how its refusal arrives.
 - **A transaction that did not commit resolves, with each op's fate.** It was this ADR's first draft, on the argument that a batch has detail to report. Rejected 2026-12-01: `await transaction(ops)` followed by the next step then runs that step after a refused write, and a single tree write refused for the same reason rejected, so the line was drawn by the shape of a return type.
 - **A one-time read resolves with `deniedNodes` for a caller who cannot read the node.** It was how `query` stood, described as "told, not refused". Rejected 2026-12-01: the next line renders an empty list, and a page that does not check `deniedNodes` shows "no Deals" to someone with no access. ADR-008 asks that the node be disclosed, which the Error does.
+- **A subscription the caller cannot read resolves, and its handle holds the denial.** It asked again, with no app code, when a grant arrived. Rejected 2026-12-02: a query is checked only at the node it names, so a denial is all or nothing. Resolving gave no partial answer, only a page that renders an empty list and looks like it works.
 - **Reject a write after some time offline,** so that every method settles in bounded time. Rejected 2026-12-01: it rolls back a person's edit because their connection dropped, and makes the "your changes are queued" notice false.
 - **A convention for each family of methods**, as it stood. Each was defensible alone. Together they were a convention to learn for each family, and the docs had to say of one family that it was unlike another.
 
