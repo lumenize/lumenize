@@ -1,0 +1,703 @@
+/**
+ * Conflict / outcome state machine. Doc-as-spec:
+ * `website/docs/nebula/api-reference.md` § TransactionOutcome /
+ * TransactionResourceResolution / ConflictResolverVerdict.
+ *
+ * The engine turns server transaction responses into (a) what the await-site
+ * sees: it resolves `{ kind: 'committed' }` when every op landed and rejects with
+ * an Error otherwise (ADR-026), and (b) per-resource `TransactionResourceResolution`s delivered to handlers
+ * (per-call layered over per-type over framework default `use-server`), while
+ * driving optimistic-state effects (commit / rollback / repaint), default
+ * flash classes, `use-this` chains bounded by `maxRetries`, merge-base
+ * threading, and the hold-pending-fanouts contract.
+ *
+ * It builds ON `createDebounceQueue` (submission timing, version chain,
+ * serial-per-resource occupancy, in-flight timeout, connection gating,
+ * reconnect replay) — the engine is the queue's `onCommitted`/`onNonCommit`
+ * consumer and drives conclusions through the `NonCommitApi`. Invariant 7
+ * (async resolver suspends the timeout) holds by construction: the queue
+ * cancels the in-flight timer when the outcome arrives, before the resolver
+ * runs, and arms a fresh one on each re-submission.
+ *
+ * The server is strictly atomic (all-or-nothing), so a batch either commits
+ * whole or not at all. The await-site's Promise resolves `'committed'` only when
+ * every op landed with the caller's value, a merged one included. It rejects with
+ * `TransactionRefusedError`, carrying each op's fate, when an op was refused, a
+ * conflict was settled for the server's value or left to a person, or retries ran
+ * out; with a `TimeoutError`, the send's own Error, or `OntologyStaleError` for a
+ * failure of the whole transaction. A `use-this` verdict resends the WHOLE batch,
+ * since nothing committed, and a sound op stays painted while a handler decides.
+ */
+import {
+  createDebounceQueue,
+  isQueueSignal,
+  DEFAULT_TIMEOUT_MS,
+  type NonCommitEntry,
+  type QueueSignal,
+  type QueueSubmission,
+} from './debounce';
+import type { ConflictResolverVerdict } from './text-merge';
+import { InvalidArgumentError, createTimeoutError } from '@lumenize/mesh/client';
+import { OntologyStaleError, TransactionRefusedError } from '../errors';
+import type { PermissionTier } from '../org-ops';
+
+export interface Snapshot {
+  value: unknown;
+  meta: { validFrom: string; [k: string]: unknown };
+}
+
+/** Per-resource resolution (api-reference § TransactionResourceResolution). */
+export type TransactionResourceResolution =
+  | {
+      kind: 'conflict-pending';
+      local: { value: unknown; validFrom: string };
+      server: Snapshot;
+      base: { value: unknown; validFrom: string };
+      context: { bindings: Map<string, HTMLElement[]> }; // bindings deferred-post-5.3.7; empty Map in 5.3.7
+    }
+  /** `value` is what landed: the op's own value, or a handler's merged one. A delete has none. */
+  | { kind: 'committed'; validFrom: string; value: unknown }
+  | { kind: 'use-server'; snapshot: Snapshot }
+  | { kind: 'human-in-the-loop'; snapshot: Snapshot }
+  | { kind: 'retries-exhausted'; snapshot: Snapshot; attempts: number }
+  | { kind: 'validation-failed'; errors: unknown }
+  /** The writer lacks `tier` at `nodeId`, the fields `PermissionDeniedError` carries (ADR-008). */
+  | { kind: 'permission-denied'; nodeId: string; tier: PermissionTier }
+  /** Not written, because another op of the batch was refused. A sound op rolls back to the value
+   *  at the version it named; a conflict its handler was merging takes the server's value. */
+  | { kind: 'sibling-refused' }
+  /** The resource is deleted. `tombstone` is its latest snapshot, which the store now holds. */
+  | { kind: 'deleted'; tombstone: Snapshot };
+
+type ResourceMap = Record<string, TransactionResourceResolution>;
+
+/**
+ * What `transaction` resolves with (api-reference § TransactionOutcome): every op committed. Any
+ * other end rejects (ADR-026), so the line after the `await` can assume the write landed.
+ */
+export type TransactionOutcome = { kind: 'committed'; resources: ResourceMap };
+
+export type ResourceHandler = (
+  resourceId: string,
+  resolution: TransactionResourceResolution,
+) => ConflictResolverVerdict | undefined | void | Promise<ConflictResolverVerdict | undefined | void>;
+
+/** What the mock (and later the real client layer) returns per submitted resource. */
+export type ServerResourceResult =
+  | { result: 'committed'; validFrom: string }
+  | { result: 'conflict'; snapshot: Snapshot }
+  | { result: 'validation-failed'; errors: unknown }
+  | { result: 'permission-denied'; nodeId: string; tier: PermissionTier }
+  /** The host named no error for this op: another op of the atomic batch sank it. */
+  | { result: 'sibling-refused' }
+  | { result: 'deleted'; tombstone: Snapshot };
+
+export type ServerBatchResponse =
+  | { resources: ServerResourceResult[] }
+  | { ontologyStale: { clientVersion: string; currentVersion: string } };
+
+/**
+ * A single operation in an explicit `transactionOps` batch — mirrors the
+ * server's `OperationDescriptor` (api-reference § resources.transaction). The
+ * engine carries it opaquely onto the queue submission (`QueueSubmission.op`)
+ * and hands it to `submitBatch`, which turns it into the wire op. `ifValidFromMatches` is the
+ * stashed/explicit baseline; when omitted the engine auto-derives it from the
+ * local store (a `create` uses no baseline — it asserts non-existence).
+ */
+export type EngineOp =
+  | { op: 'create'; typeName: string; nodeId: string; value: unknown }
+  | { op: 'put'; typeName: string; value: unknown; ifValidFromMatches?: string }
+  | { op: 'move'; typeName: string; nodeId: string; ifValidFromMatches?: string }
+  | { op: 'delete'; typeName: string; ifValidFromMatches?: string };
+
+/** What a `create` names beyond its value: the node the resource attaches to, and its type. */
+export type CreatedMeta = { nodeId: string; typeName: string };
+
+const FLASH_COMMIT = 'lumenize-commit-success';
+const FLASH_REVERT = 'lumenize-conflict-revert';
+const DEFAULT_MAX_RETRIES = 5;
+/** Baseline placeholder a `create` carries (it asserts non-existence; the wire
+ *  op names no version, so `submitBatch` ignores this). Lets the queue's baseline
+ *  gate pass for a resource that isn't in the local store yet. */
+const CREATE_SENTINEL = '__lumenize_create__';
+
+export interface ConflictOutcomeEngineConfig {
+  /** The server (mock in tests). A throw rejects the transaction with the Error thrown. `signal`
+   *  aborts once the engine stops waiting for this send; the send sets no time limit of its own. */
+  submitBatch: (subs: QueueSubmission[], signal: AbortSignal) => Promise<ServerBatchResponse>;
+  /** Read the CURRENT (optimistic) resource state from the store. */
+  readResource: (rt: string, rid: string) => { value: unknown; validFrom?: string };
+  /** Store effects (the factory writes through 'remote'/'rollback' contexts in v3). */
+  applyServer: (rt: string, rid: string, snapshot: Snapshot) => void;
+  applyCommit: (rt: string, rid: string, validFrom: string) => void;
+  rollbackTo: (rt: string, rid: string, value: unknown) => void;
+  applyFanout: (rt: string, rid: string, snapshot: Snapshot) => void;
+  /** Paint a `use-this` verdict value — it's a fresh optimistic write at the
+   *  server baseline (the merged text must be visible while its re-submission
+   *  is in flight, and stays painted when that re-submission commits). */
+  applyResolvedValue: (rt: string, rid: string, value: unknown) => void;
+  /** Paint an explicit `transactionOps` op value + seed its baseline version
+   *  (the create/put path; move/delete don't paint). The store slot is created
+   *  for a `create`. Rollback restores the pre-paint base captured by the
+   *  engine. Optional: omit it if only the debounced `write`/`transaction`
+   *  paths are used (the engine's own unit harness does not exercise it). A `create` also hands
+   *  over where the resource attaches, so the entry's `meta` names its node before any push does. */
+  applyOptimistic?: (rt: string, rid: string, value: unknown, validFrom: string, created?: CreatedMeta) => void;
+  /** Returns an op's value with nothing of the store left in it. A page builds a put from what it
+   *  read, `{ ...list, title }`, and the store's nested values are proxies no clone accepts.
+   *  Optional: a store that hands out plain values needs none. */
+  detach?: (value: unknown) => unknown;
+  /** Default flash class application (DOM classes in v4; captured in the harness). */
+  flash: (rt: string, rid: string, cssClass: string) => void;
+  quietMs?: number;
+  maxWaitMs?: number;
+  timeoutMs?: number;
+  clone?: (v: unknown) => unknown;
+}
+
+interface TxContext {
+  resolutions: ResourceMap;
+  expected: number;
+  concluded: number;
+  resolve: (o: TransactionOutcome) => void;
+  reject: (e: Error) => void;
+  /** How many times a `use-this` merge has resent this transaction's batch. */
+  mergeRounds: number;
+  /** Positional per-call handler (the `transaction` put-from-store path + the
+   *  engine's own tests). Fires for every resource in the batch. */
+  perCallHandler?: ResourceHandler;
+  /** Keyed-by-`rid` per-call handlers (the public `transactionOps` path,
+   *  api-reference § onTransactionResourceResolution): a resource's entry
+   *  layers in front of its per-type handler; absent resources fall through.
+   *  Takes precedence over `perCallHandler` for its own `rid`. */
+  perCallHandlers?: Record<string, ResourceHandler>;
+  perCallMaxRetries?: number;
+  /** First transaction-wide failure wins; the Promise rejects with it in place of the per-op rollup. */
+  transactionWide?: Error;
+}
+
+export function createConflictOutcomeEngine(config: ConflictOutcomeEngineConfig) {
+  const perType = new Map<string, { handler: ResourceHandler; maxRetries?: number }>();
+  /** Per-key use-this re-submission count for the ACTIVE chain (serial per resource ⇒ one chain at a time). */
+  const chainAttempts = new Map<string, number>();
+  /** Hold-pending-fanouts (invariant 8): latest held snapshot per key while the resource has pending optimistic state. */
+  const heldFanouts = new Map<string, Snapshot>();
+  /** The newest version this client knows per key — heard in a fanout, taken from a conflict, or
+   *  committed itself — and how to put it back. A commit answered with an older moment, a repeat
+   *  recognized at the moment it first committed, must not move the store back past it. */
+  const newestKnown = new Map<string, { validFrom: string; restore: () => void }>();
+  const noteKnown = (key: string, validFrom: string, restore: () => void): void => {
+    const known = newestKnown.get(key);
+    if (!known || validFrom > known.validFrom) newestKnown.set(key, { validFrom, restore });
+  };
+  const cloneValue = config.clone ?? ((v: unknown) => (v === undefined ? undefined : structuredClone(v)));
+
+  const keyOf = (rt: string, rid: string) => `${rt}:${rid}`;
+
+  const queue = createDebounceQueue({
+    quietMs: config.quietMs,
+    maxWaitMs: config.maxWaitMs,
+    timeoutMs: config.timeoutMs,
+    clone: config.clone,
+    readResource: config.readResource,
+    submit: async (subs, signal) => {
+      const resp = await config.submitBatch(subs, signal); // a throw → queue's infrastructure-error signal
+      if ('ontologyStale' in resp) return subs.map(() => ({ ontologyStale: resp.ontologyStale }));
+      return resp.resources;
+    },
+    interpretCommit: (o) =>
+      typeof o === 'object' && o !== null && (o as { result?: string }).result === 'committed'
+        ? (o as { validFrom: string }).validFrom
+        : null,
+    onCommitted: (s, validFrom, context) => {
+      config.applyCommit(s.rt, s.rid, validFrom);
+      noteKnown(keyOf(s.rt, s.rid), validFrom, () => {
+        config.applyResolvedValue(s.rt, s.rid, cloneValue(s.value));
+        config.applyCommit(s.rt, s.rid, validFrom);
+      });
+      config.flash(s.rt, s.rid, FLASH_COMMIT);
+      const resolution: TransactionResourceResolution = { kind: 'committed', validFrom, value: landedValue(s) };
+      void deliverTerminal(context as TxContext | undefined, s, resolution).then(() => {
+        conclude(context as TxContext | undefined, s, resolution, 'drop-held');
+      });
+    },
+    onNonCommitBatch: (entries, context) => {
+      void handleBatch(entries, context as TxContext | undefined);
+    },
+  });
+
+  /** What a committed op landed: its value, or nothing for a delete. */
+  function landedValue(s: QueueSubmission): unknown {
+    return (s.op as EngineOp | undefined)?.op === 'delete' ? undefined : s.value;
+  }
+
+  // ─── Outcome handling, one settled batch at a time ─────────────────────────
+
+  /**
+   * Decide a settled batch that did not commit. A failure of the whole transaction ends each op at
+   * once. A refused op concludes at once. Every conflicting op's handler is then asked for a
+   * verdict, while the batch's sound ops stay painted. When every verdict is `use-this`, nothing was
+   * refused and the retry budget allows, the WHOLE batch goes again: each merged op with its merged
+   * value at the server's version, and each sound op with its own op at its own version. Otherwise
+   * each conflict concludes by its verdict, except that a merge the batch cannot resend takes the
+   * server's value as `sibling-refused`, and the sound ops roll back as `sibling-refused`.
+   */
+  async function handleBatch(entries: NonCommitEntry[], ctx: TxContext | undefined): Promise<void> {
+    const conflicts: Array<{ e: NonCommitEntry; snapshot: Snapshot }> = [];
+    const siblings: NonCommitEntry[] = [];
+    let refused = false;
+    for (const e of entries) {
+      const { outcome } = e;
+      if (isQueueSignal(outcome)) {
+        endWithSignal(e, outcome, ctx);
+        continue;
+      }
+      if (typeof outcome === 'object' && outcome !== null && 'ontologyStale' in outcome) {
+        endStale(e, (outcome as { ontologyStale: { clientVersion: string; currentVersion: string } }).ontologyStale, ctx);
+        continue;
+      }
+      const r = outcome as ServerResourceResult;
+      if (r.result === 'conflict') {
+        // The conflict snapshot is at least as new as any fanout held before this response, so it
+        // supersedes the hold. This is THE drop mechanism for every conflict-derived conclusion:
+        // a resend that then times out must roll back to the conflict's server value, NOT
+        // resurface the stale pre-conflict snapshot (the "conflict supersedes a held fanout" test).
+        heldFanouts.delete(keyOf(e.submission.rt, e.submission.rid));
+        conflicts.push({ e, snapshot: r.snapshot });
+      } else if (r.result === 'sibling-refused') {
+        siblings.push(e);
+      } else {
+        refused = true;
+        await endRefused(e, r, ctx);
+      }
+    }
+
+    if (conflicts.length > 0) {
+      const verdicts = await Promise.all(conflicts.map(async ({ e, snapshot }) =>
+        (await dispatchConflictVerdict(ctx, e.submission, {
+          kind: 'conflict-pending',
+          local: { value: e.submission.value, validFrom: e.submission.ifValidFromMatches },
+          server: snapshot,
+          // The value at the version the op named, which `local` diverged from
+          base: { value: e.submission.base, validFrom: e.submission.ifValidFromMatches },
+          context: { bindings: new Map() },
+        })) ?? { kind: 'use-server' as const }));
+      const used = roundsUsed(ctx, conflicts[0]!.e.submission);
+      const merges = verdicts.every((v) => v.kind === 'use-this');
+      if (merges && !refused && used < maxRetriesFor(ctx, conflicts.map((c) => c.e.submission))) {
+        countRound(ctx, conflicts[0]!.e.submission, used);
+        // Paint each merged value (a fresh optimistic write at the server baseline), then resend the
+        // batch; each merged op's base re-anchors to the server snapshot. Fresh timeout.
+        const resend = conflicts.map(({ e, snapshot }, i) => {
+          const value = (verdicts[i] as { value: unknown }).value;
+          config.applyResolvedValue(e.submission.rt, e.submission.rid, value);
+          return { api: e.api, ifValidFromMatches: snapshot.meta.validFrom, value, base: snapshot.value };
+        });
+        queue.resubmitTogether([
+          ...resend,
+          ...siblings.map(({ api, submission: s }) => ({
+            api, ifValidFromMatches: s.ifValidFromMatches, value: s.value, base: s.base, op: s.op,
+          })),
+        ]);
+        return;
+      }
+      for (const [i, { e, snapshot }] of conflicts.entries()) {
+        const verdict = verdicts[i]!;
+        if (verdict.kind === 'use-server') await endUseServer(e, snapshot, ctx);
+        else if (verdict.kind === 'human-in-the-loop') await endHumanInTheLoop(e, snapshot, ctx);
+        else if (merges && !refused) await endRetriesExhausted(e, snapshot, used, ctx);
+        // A merge another op of the batch sank: the server's value is what stands.
+        else await endMergeSunk(e, snapshot, ctx);
+      }
+    }
+    for (const e of siblings) await endSiblingRefused(e, ctx);
+  }
+
+  /** A failure of the whole transaction: the queue's own timeout, which runs only while connected,
+   *  or the send's own Error, which can arrive while disconnected (the Client stopped, say). Roll
+   *  back to the asserted baseline's value, the capture the merge base uses. */
+  function endWithSignal(e: NonCommitEntry, signal: QueueSignal, ctx: TxContext | undefined): void {
+    const s = e.submission;
+    config.rollbackTo(s.rt, s.rid, s.base);
+    setTransactionWide(ctx, signal.queueSignal === 'timeout'
+      ? createTimeoutError(`The transaction got no answer within ${config.timeoutMs ?? DEFAULT_TIMEOUT_MS} ms`)
+      : signal.error);
+    e.api.fail();
+    conclude(ctx, s, undefined, 'apply-held'); // a held fanout is real news after a rollback
+  }
+
+  /** No rollback: the page is stale and the Client has already decided whether to reload
+   *  (ClientResources' one stale handler); the rejection follows that decision. */
+  function endStale(e: NonCommitEntry, info: { clientVersion: string; currentVersion: string }, ctx: TxContext | undefined): void {
+    setTransactionWide(ctx, new OntologyStaleError(info.clientVersion, info.currentVersion));
+    e.api.fail();
+    conclude(ctx, e.submission, undefined, 'drop-held'); // reload re-syncs; don't clobber the kept paint
+  }
+
+  /** An op refused on its own: a failed validation, a missing permission, a deleted resource. */
+  async function endRefused(e: NonCommitEntry, r: ServerResourceResult, ctx: TxContext | undefined): Promise<void> {
+    const s = e.submission;
+    switch (r.result) {
+      case 'validation-failed':
+      case 'permission-denied': {
+        const resolution: TransactionResourceResolution = r.result === 'validation-failed'
+          ? { kind: 'validation-failed', errors: r.errors }
+          : { kind: 'permission-denied', nodeId: r.nodeId, tier: r.tier };
+        config.rollbackTo(s.rt, s.rid, s.base);
+        config.flash(s.rt, s.rid, FLASH_REVERT);
+        await deliverTerminal(ctx, s, resolution);
+        e.api.fail();
+        conclude(ctx, s, resolution, 'apply-held');
+        return;
+      }
+      case 'deleted': {
+        // A refusal, never a conflict: no resolver runs and nothing is sent again. The store takes
+        // the tombstone, which is what a read by id answers.
+        const resolution: TransactionResourceResolution = { kind: 'deleted', tombstone: r.tombstone };
+        heldFanouts.delete(keyOf(s.rt, s.rid));
+        config.applyServer(s.rt, s.rid, r.tombstone);
+        config.flash(s.rt, s.rid, FLASH_REVERT);
+        await deliverTerminal(ctx, s, resolution);
+        e.api.fail();
+        conclude(ctx, s, resolution, 'drop-held');
+        return;
+      }
+      default:
+        // Unknown shape: a bug in the layer below, which fails the transaction like a failed send,
+        // so its Error stays plain.
+        config.rollbackTo(s.rt, s.rid, s.base);
+        setTransactionWide(ctx, new Error(`unrecognized server result: ${JSON.stringify(r)}`));
+        e.api.fail();
+        conclude(ctx, s, undefined, 'apply-held');
+    }
+  }
+
+  async function endUseServer(e: NonCommitEntry, snapshot: Snapshot, ctx: TxContext | undefined): Promise<void> {
+    const s = e.submission;
+    config.applyServer(s.rt, s.rid, snapshot);
+    noteKnown(keyOf(s.rt, s.rid), snapshot.meta.validFrom, () => config.applyServer(s.rt, s.rid, snapshot));
+    config.flash(s.rt, s.rid, FLASH_REVERT);
+    const resolution: TransactionResourceResolution = { kind: 'use-server', snapshot };
+    await deliverTerminal(ctx, s, resolution);
+    e.api.accept(snapshot);
+    conclude(ctx, s, resolution, 'drop-held');
+  }
+
+  /** The person's value stays painted, with no flash, and the app owns the follow-up. The baseline
+   *  still advances to the server snapshot, so a later edit submits at the server's version with the
+   *  server value as its base. */
+  async function endHumanInTheLoop(e: NonCommitEntry, snapshot: Snapshot, ctx: TxContext | undefined): Promise<void> {
+    const resolution: TransactionResourceResolution = { kind: 'human-in-the-loop', snapshot };
+    await deliverTerminal(ctx, e.submission, resolution);
+    e.api.accept(snapshot);
+    conclude(ctx, e.submission, resolution, 'drop-held');
+  }
+
+  async function endRetriesExhausted(e: NonCommitEntry, snapshot: Snapshot, attempts: number, ctx: TxContext | undefined): Promise<void> {
+    const s = e.submission;
+    const resolution: TransactionResourceResolution = { kind: 'retries-exhausted', snapshot, attempts };
+    // Unified-rule rollback target: the value at the current baseline (for a chain, the previous
+    // conflict's server snapshot).
+    config.rollbackTo(s.rt, s.rid, s.base);
+    config.flash(s.rt, s.rid, FLASH_REVERT);
+    await deliverTerminal(ctx, s, resolution);
+    e.api.fail();
+    conclude(ctx, s, resolution, 'drop-held');
+  }
+
+  /** A merge whose batch ended without committing: the store takes the server's value, which is
+   *  what stands, and the op's fate is another op's doing. */
+  async function endMergeSunk(e: NonCommitEntry, snapshot: Snapshot, ctx: TxContext | undefined): Promise<void> {
+    const s = e.submission;
+    config.applyServer(s.rt, s.rid, snapshot);
+    noteKnown(keyOf(s.rt, s.rid), snapshot.meta.validFrom, () => config.applyServer(s.rt, s.rid, snapshot));
+    config.flash(s.rt, s.rid, FLASH_REVERT);
+    const resolution: TransactionResourceResolution = { kind: 'sibling-refused' };
+    await deliverTerminal(ctx, s, resolution);
+    e.api.accept(snapshot);
+    conclude(ctx, s, resolution, 'drop-held');
+  }
+
+  /** A sound op of a batch that ended without committing: rolled back, and its handler told why. */
+  async function endSiblingRefused(e: NonCommitEntry, ctx: TxContext | undefined): Promise<void> {
+    const s = e.submission;
+    const resolution: TransactionResourceResolution = { kind: 'sibling-refused' };
+    config.rollbackTo(s.rt, s.rid, s.base);
+    config.flash(s.rt, s.rid, FLASH_REVERT);
+    await deliverTerminal(ctx, s, resolution);
+    e.api.fail();
+    conclude(ctx, s, resolution, 'apply-held');
+  }
+
+  /** Merge rounds a batch has used: the transaction's, or for a debounced write its one key's chain. */
+  function roundsUsed(ctx: TxContext | undefined, s: QueueSubmission): number {
+    return ctx ? ctx.mergeRounds : (chainAttempts.get(keyOf(s.rt, s.rid)) ?? 0);
+  }
+
+  function countRound(ctx: TxContext | undefined, s: QueueSubmission, used: number): void {
+    if (ctx) ctx.mergeRounds = used + 1;
+    else chainAttempts.set(keyOf(s.rt, s.rid), used + 1);
+  }
+
+  /** The batch's retry budget: the call's, else the smallest per-type budget among its conflicts,
+   *  else the default. */
+  function maxRetriesFor(ctx: TxContext | undefined, conflicting: QueueSubmission[]): number {
+    if (ctx?.perCallMaxRetries !== undefined) return ctx.perCallMaxRetries;
+    const perTypeBudgets = conflicting
+      .map((s) => perType.get(s.rt)?.maxRetries)
+      .filter((n): n is number => n !== undefined);
+    return perTypeBudgets.length > 0 ? Math.min(...perTypeBudgets) : DEFAULT_MAX_RETRIES;
+  }
+
+  /** conflict-pending verdict chain: per-call → per-type → framework default (first non-undefined wins). */
+  async function dispatchConflictVerdict(
+    ctx: TxContext | undefined,
+    s: QueueSubmission,
+    pending: TransactionResourceResolution,
+  ): Promise<ConflictResolverVerdict | undefined> {
+    const perCall = ctx?.perCallHandlers?.[s.rid] ?? ctx?.perCallHandler;
+    for (const handler of [perCall, perType.get(s.rt)?.handler]) {
+      if (!handler) continue;
+      try {
+        const verdict = await handler(s.rid, pending);
+        if (verdict !== undefined && verdict !== null) return verdict as ConflictResolverVerdict;
+      } catch {
+        // Resolver error → fall through (framework default use-server), same
+        // as the shipped client's fallback behavior.
+      }
+    }
+    return undefined;
+  }
+
+  /** Terminal resolutions: per-call layers additively over per-type; returns ignored. */
+  async function deliverTerminal(
+    ctx: TxContext | undefined,
+    s: QueueSubmission,
+    resolution: TransactionResourceResolution,
+  ): Promise<void> {
+    const perCall = ctx?.perCallHandlers?.[s.rid] ?? ctx?.perCallHandler;
+    for (const handler of [perCall, perType.get(s.rt)?.handler]) {
+      if (!handler) continue;
+      try {
+        await handler(s.rid, resolution);
+      } catch {
+        // Terminal-handler errors don't affect the outcome.
+      }
+    }
+  }
+
+  // ─── Conclusion accounting + held-fanout disposition ──────────────────────
+
+  function setTransactionWide(ctx: TxContext | undefined, error: Error): void {
+    if (ctx && !ctx.transactionWide) ctx.transactionWide = error;
+  }
+
+  /**
+   * Settle the await-site once every op has concluded: resolve `'committed'` when every op landed,
+   * and otherwise reject with `TransactionRefusedError` carrying each op's fate. It carries
+   * `retryable: true` only when every op that did not commit ran out of retries or was sunk by one
+   * that did, since a repeat of the whole batch may then commit. A refusal, a conflict settled for
+   * the server's value, and one left to a person make a blind resubmit pointless or harmful.
+   */
+  function settleTopLevel(ctx: TxContext): void {
+    if (ctx.transactionWide) {
+      ctx.reject(ctx.transactionWide);
+      return;
+    }
+    const resources = ctx.resolutions;
+    const notCommitted = Object.values(resources).filter((r) => r.kind !== 'committed');
+    if (notCommitted.length === 0) {
+      ctx.resolve({ kind: 'committed', resources });
+      return;
+    }
+    const retryable = notCommitted.every((r) => r.kind === 'retries-exhausted' || r.kind === 'sibling-refused');
+    ctx.reject(new TransactionRefusedError(resources, { retryable }));
+  }
+
+  function conclude(
+    ctx: TxContext | undefined,
+    s: QueueSubmission,
+    resolution: TransactionResourceResolution | undefined,
+    held: 'drop-held' | 'apply-held',
+  ): void {
+    const key = keyOf(s.rt, s.rid);
+    chainAttempts.delete(key);
+    // A commit answered with an older moment than a version this client already holds keeps the
+    // later version and its value, so the next write names it. Only on an idle key: a buffered
+    // edit was made over the older value, so it submits at the older version and conflicts.
+    const known = newestKnown.get(key);
+    if (resolution?.kind === 'committed' && known && known.validFrom > resolution.validFrom
+        && queue.isIdle(s.rt, s.rid)) {
+      heldFanouts.delete(key);
+      known.restore();
+      queue.noteRemoteSnapshot(s.rt, s.rid);
+    }
+    const heldSnapshot = heldFanouts.get(key);
+    if (heldSnapshot) {
+      if (held === 'drop-held') {
+        heldFanouts.delete(key);
+      } else if (queue.isIdle(s.rt, s.rid)) {
+        heldFanouts.delete(key);
+        config.applyFanout(s.rt, s.rid, heldSnapshot);
+        queue.noteRemoteSnapshot(s.rt, s.rid);
+      }
+      // else: still pending/buffered — keep holding.
+    }
+    if (!ctx) return;
+    if (resolution) ctx.resolutions[s.rid] = resolution;
+    ctx.concluded++;
+    if (ctx.concluded >= ctx.expected) settleTopLevel(ctx);
+  }
+
+  // ─── Public API ───────────────────────────────────────────────────────────
+
+  /** Debounced write entry (the synced-state middleware in v3). */
+  function write(rt: string, rid: string, opts: { quietMs?: number; preWriteValue?: unknown } = {}): void {
+    queue.write(rt, rid, opts);
+  }
+
+  /** Explicit transaction over current store values for `keys`. Resolves only when every op
+   *  committed, and rejects otherwise (ADR-026). */
+  function transaction(
+    keys: Array<{ rt: string; rid: string }>,
+    opts: { onTransactionResourceResolution?: ResourceHandler; maxRetries?: number } = {},
+  ): Promise<TransactionOutcome> {
+    return new Promise<TransactionOutcome>((resolve, reject) => {
+      // A member with no local baseline can't submit — fail fast instead of hanging the promise
+      // (explicitBatch would silently drop the batch).
+      for (const { rt, rid } of keys) {
+        if (config.readResource(rt, rid).validFrom === undefined) {
+          reject(new InvalidArgumentError(`no baseline version for ${rt}:${rid} (never subscribed)`));
+          return;
+        }
+      }
+      const ctx: TxContext = {
+        resolutions: {},
+        expected: keys.length,
+        concluded: 0,
+        resolve,
+        reject,
+        mergeRounds: 0,
+        perCallHandler: opts.onTransactionResourceResolution,
+        perCallMaxRetries: opts.maxRetries,
+      };
+      queue.explicitBatch(keys, ctx);
+    });
+  }
+
+  /**
+   * The public `client.resources.transaction(ops)` entry: arbitrary
+   * `create`/`put`/`move`/`delete` ops keyed by `resourceId`. Resolves only when every op
+   * committed, and rejects otherwise (ADR-026).
+   *
+   * Unlike `transaction` (put-from-store, for already-subscribed resources),
+   * each op carries its own value/baseline, so this path supports creates (no
+   * store baseline — a `CREATE_SENTINEL` lets the queue's baseline gate pass)
+   * and stashed-version puts. It paints each create/put value optimistically
+   * (so the UI reflects it immediately), captures the pre-paint value as the
+   * rollback/merge `base` (the value at first divergence), records the op on the
+   * submission for `submitBatch` to turn into the wire op, and stages all ops
+   * as one atomic `explicitBatch`.
+   */
+  function transactionOps(
+    ops: Record<string, { rt: string } & EngineOp>,
+    opts: {
+      onTransactionResourceResolution?: Record<string, ResourceHandler>;
+      maxRetries?: number;
+    } = {},
+  ): Promise<TransactionOutcome> {
+    return new Promise<TransactionOutcome>((resolve, reject) => {
+      const clone = config.clone ?? ((v: unknown) => v);
+      // Every op's version is known before any op paints, so a refused batch leaves nothing painted:
+      // a put, move or delete with no stashed version and no local baseline names no version.
+      const baselines = new Map<string, string>();
+      for (const [rid, op] of Object.entries(ops)) {
+        const baselineValidFrom =
+          op.op === 'create'
+            ? CREATE_SENTINEL
+            : op.ifValidFromMatches !== undefined
+              ? op.ifValidFromMatches
+              : config.readResource(op.rt, rid).validFrom;
+        if (baselineValidFrom === undefined) {
+          reject(new InvalidArgumentError(
+            `can't auto-derive ifValidFromMatches for (${op.typeName}, ${rid}) — not in local store; pass ifValidFromMatches explicitly or subscribe first`,
+          ));
+          return;
+        }
+        baselines.set(rid, baselineValidFrom);
+      }
+      const items: Array<{ rt: string; rid: string; ifValidFromMatches: string; base: unknown; value?: unknown; op: EngineOp }> = [];
+      for (const [rid, given] of Object.entries(ops)) {
+        const op = config.detach && (given.op === 'create' || given.op === 'put')
+          ? { ...given, value: config.detach(given.value) }
+          : given;
+        const rt = op.rt;
+        const current = config.readResource(rt, rid);
+        const baselineValidFrom = baselines.get(rid)!;
+        // The merge base is the value at first divergence: what the store held BEFORE this op paints.
+        const base = current.value === undefined ? undefined : clone(current.value);
+        const item: { rt: string; rid: string; ifValidFromMatches: string; base: unknown; value?: unknown; op: EngineOp } = {
+          rt,
+          rid,
+          ifValidFromMatches: baselineValidFrom,
+          base,
+          op,
+        };
+        if (op.op === 'create' || op.op === 'put') {
+          config.applyOptimistic?.(rt, rid, op.value, baselineValidFrom,
+            op.op === 'create' ? { nodeId: op.nodeId, typeName: op.typeName } : undefined);
+          item.value = op.value;
+        }
+        items.push(item);
+      }
+      const ctx: TxContext = {
+        resolutions: {},
+        expected: items.length,
+        concluded: 0,
+        resolve,
+        reject,
+        mergeRounds: 0,
+        perCallHandlers: opts.onTransactionResourceResolution,
+        perCallMaxRetries: opts.maxRetries,
+      };
+      queue.explicitBatch(items, ctx);
+    });
+  }
+
+  /** Per-type handler registration (api-reference § onTransactionResourceResolution). */
+  function onTransactionResourceResolution(
+    rt: string,
+    handler: ResourceHandler,
+    opts: { maxRetries?: number } = {},
+  ): void {
+    perType.set(rt, { handler, maxRetries: opts.maxRetries });
+  }
+
+  /** Fanout entry implementing hold-pending-fanouts (invariant 8). */
+  function notifyFanout(rt: string, rid: string, snapshot: Snapshot): void {
+    const key = keyOf(rt, rid);
+    noteKnown(key, snapshot.meta.validFrom, () => config.applyFanout(rt, rid, snapshot));
+    if (queue.isIdle(rt, rid)) {
+      config.applyFanout(rt, rid, snapshot);
+      queue.noteRemoteSnapshot(rt, rid);
+    } else {
+      heldFanouts.set(keyOf(rt, rid), snapshot); // latest wins
+    }
+  }
+
+  return {
+    write,
+    transaction,
+    transactionOps,
+    onTransactionResourceResolution,
+    notifyFanout,
+    setConnectionState: queue.setConnectionState,
+    resendInFlight: queue.resendInFlight,
+    clientStopped: queue.clientStopped,
+    flush: queue.flush,
+    transactionDebounce: queue.transactionDebounce,
+    dispose: queue.dispose,
+  };
+}
+
+export type ConflictOutcomeEngine = ReturnType<typeof createConflictOutcomeEngine>;

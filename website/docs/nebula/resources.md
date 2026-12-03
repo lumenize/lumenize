@@ -9,14 +9,14 @@ Resources are the heart of this system. They are both simple and powerful. You u
 
 From your UI's perspective, each resource is a JavaScript object — fully supporting everything the structured-clone algorithm supports: `Map`, `Date`, cycles, etc. The framework handles the conversion to/from a storable representation transparently. You write to the resource the same way you'd write any in-memory JavaScript object, and the rich types round-trip correctly. (This richness — including cycles and shared/aliased sub-objects — lives *within* a single resource's value. A field that points at *another* resource is a reference held by id, not an embedded object; see [Ontology § References between types](./ontology.md#references-between-types).)
 
-Each resource also carries a client-generated `eTag` (UUID) attached on every write — the eTag does double duty as both the optimistic-concurrency token and the idempotency key for safe retries. The shape of each resource type is defined by your ontology — a TypeScript `.d.ts`-style file that Nebula compiles into a runtime parser-validator. See [TS Runtime Parser-Validator](../ts-runtime-parser-validator/index.md) for how the ontology becomes the validator.
+Each resource also carries a version, the `validFrom` the server stamps on every write: the moment that write committed. It proves a writer based its edit on the current snapshot, and it lets the server recognize a retried write. The shape of each resource type is defined by your ontology — a TypeScript `.d.ts`-style file that Nebula compiles into a runtime parser-validator. See [TS Runtime Parser-Validator](../ts-runtime-parser-validator/index.md) for how the ontology becomes the validator.
 
 Think of Nebula's resource layer as a document database with inter-resource relationships, real-time sync, and structural access control:
 
 - **Document database** — each resource is a JavaScript object addressed by `(type, id)`.
 - **With references** — a field typed as another resource is a relationship held **by id** (a foreign key), never an embedded object. Create related resources as separate ops in one atomic `transaction(...)`, each with a client-supplied id, wiring the references explicitly. See [Ontology § References between types](./ontology.md#references-between-types).
 - **Real-time sync** — clients subscribe to resources they care about; mutations fan out to all subscribers automatically.
-- **Structural access control** — every resource is attached at create time to a node in your app's **org/permission tree**. Each node has a per-user permissions table; permissions cascade additively from ancestors. See [Access control](./access-control.md).
+- **Structural access control** — every resource is attached at create time to a node in your app's **org/permission tree**. Each node has a per-user permissions table; permissions cascade additively from ancestors. A query names the node it reads under, and answers what sits there and beneath. See [Access control](./access-control.md).
 
 ## Addressing resources
 
@@ -54,8 +54,8 @@ POST /resources/todo/task-42
 
 All paths below live on the Vue-reactive `store` (the alternate access point, `client`, is for method calls and non-reactive identity — see [Coding your UI § `store` vs `client`](./coding-your-ui.md#store-vs-client--what-goes-where)). Two top-level prefixes under `store` are framework-reserved:
 
-- **`store.resources.*`** — synced resource snapshots, written by the framework on every server push. `store.resources.{type}.{id}.value` holds the resource value; `store.resources.{type}.{id}.meta` holds the eTag, change metadata, etc.
-- **`store.lmz.*`** — everything else framework-owned. Today: connection state (`store.lmz.connection.state`, `store.lmz.connection.connected`, `store.lmz.connection.lastConnectedAt`) and the org/permission tree (`store.lmz.orgTree`, delivered on its own channel; mutate via `client.orgTree.*`). Future framework-meta paths land here too.
+- **`store.resources.*`** — synced resource snapshots, written by the framework on every server push. `store.resources.{type}.{id}.value` holds the resource value; `store.resources.{type}.{id}.meta` holds the version (`validFrom`), change metadata, etc.
+- **`store.lmz.*`** — everything else framework-owned. Today: connection state (`store.lmz.connection.state`, `store.lmz.connection.connected`, `store.lmz.connection.lastConnectedAt`) and public profiles (`store.lmz.profiles`). Future framework-meta paths land here too. The org/permission tree is not here: its nodes are resources at `store.resources._OrgNode`, read-only, changed via `client.orgTree.*`.
 
 Every other top-level segment is yours. Common conventions:
 
@@ -65,18 +65,36 @@ Every other top-level segment is yours. Common conventions:
 
 The factory pre-seeds `store.ui` and `store.app` as empty objects (conveniences, not reserved — the framework never writes to them after seeding). Beyond that, the framework only touches `store.resources.*` and `store.lmz.*`. User-developers write to the rest however they want.
 
+## Subscribe, or read once
+
+**Subscribe to what stays on screen and can change. Read once what will not change, or will not stay.**
+
+- **A list the page keeps showing** — the open deals, a chat's messages — is a [`subscribeQuery`](./api-reference.md#resourcessubscribequery). Every change reaches it until the page lets it go.
+- **A list the page reads for a moment** — the rows of a report it prints, the history behind a finished order — is a [`query`](./api-reference.md#resourcesquery). It answers the snapshots this person may read, once, and subscribes to nothing.
+
+```js @check-example('apps/nebula/test/test-apps/baseline/for-docs.test.ts')
+const { snapshots } = await client.resources.query({
+  typeName: 'todo', nodeId: ROOT_NODE_ID, filter: { 'value.status': 'done' }, allowScan: true,
+});
+const titles = snapshots.map(({ value }) => value.title);   // by latest write, oldest first
+```
+
+A query read once takes the same descriptor as a subscription, and is refused for the same reasons, all but one: the cap on how many live queries a type may hold, since a read holds none. A person who cannot read the node is refused by both, with `PermissionDeniedError` naming the node. Its snapshots do not enter `store.resources`, so nothing in the page updates when one of them changes later.
+
 ## Optimistic concurrency
 
-### What's an eTag?
+### What's a resource's version?
 
-Every resource snapshot carries an `eTag` — a UUID generated by whichever client most recently wrote the resource. The eTag travels with the data into your local state at `store.resources.{type}.{id}.meta.eTag`. When your front end submits a transaction, it sends two things: the eTag of the snapshot it based its edit on (`eTag`), and a freshly-generated UUID for the new snapshot (`newETag`).
+Every resource snapshot carries `meta.validFrom`: the moment, an ISO timestamp such as `2026-11-06T15:09:41.007Z`, at which the server committed the write that produced it. Every resource one transaction writes gets that transaction's moment, and no two transactions share one. The version travels with the data into your local state at `store.resources.{type}.{id}.meta.validFrom`. When your front end submits a transaction, each put, move or delete names the version its edit was based on, as `ifValidFromMatches`.
 
-The server uses both:
+The server uses it twice:
 
-- **Concurrency check** — if the current stored eTag matches your `eTag`, your write wins (and the new snapshot gets your `newETag`). If it doesn't, another client wrote first — your transaction conflicts and the resolver fires.
-- **Idempotency** — if the current stored eTag matches your `newETag`, that means your prior transaction landed but you didn't get the response (network drop mid-flight, etc.) and now you're retrying. Server returns idempotent success rather than spuriously conflicting with your own prior write.
+- **Concurrency check** — if the resource's current `validFrom` is the one you named, your write commits at a new moment. If it isn't, another client wrote first — your transaction conflicts and the resolver fires.
+- **Recognizing a retry** — if your prior transaction landed but you didn't get the response (network drop mid-flight, etc.) and the same write is sent again, the server recognizes it from the snapshots it wrote and answers `committed` at the moment it landed, rather than a conflict with your own write. Nothing commits twice either way.
 
-You never construct or compare eTags yourself. The framework reads the cached `eTag` from state when emitting a transaction, generates a fresh `newETag` via `crypto.randomUUID()`, and sends both to the server. Same UUID does both jobs — no separate idempotency-key field.
+A delete is a write like any other. It leaves a tombstone, a snapshot with `meta.deleted: true` whose `meta.validFrom` is the moment of the delete, and that is what a read of the id answers afterward. A put, move or delete that names a deleted resource is refused with the `deleted` resolution, which carries the tombstone, and is never treated as a conflict: no resolver fires, since no retry could land.
+
+You never construct or compare versions yourself. The framework reads the cached `validFrom` from state when emitting a transaction, and adopts the moment the server answers with.
 
 ### Per-resource behavior — the `onTransactionResourceResolution` handler
 
@@ -135,7 +153,7 @@ The flash signals "your input was reverted" without any modal or prompt. Use the
 
 #### `'use-this'` verdict — automatic merge
 
-Return `{ kind: 'use-this', value: merged }` and the framework submits a new transaction at the server's current eTag with your merged value. Use for fields where the right merge can be computed without asking the user.
+Return `{ kind: 'use-this', value: merged }` and the framework submits a new transaction at the server's current version with your merged value. Use for fields where the right merge can be computed without asking the user.
 
 ```js @check-example('apps/nebula/test/test-apps/baseline/for-docs.test.ts')
 client.resources.onTransactionResourceResolution('todo', (rid, resolution) => {
@@ -217,7 +235,7 @@ Put the `<dialog>` once in your root component's template (typically `App.vue`):
 
 Stashing the conflict on the reactive `store` lets the modal template read it declaratively — closure variables would force imperative DOM updates. The `store.ui.*` prefix isn't synced; it's local-only transient state, separate from `store.resources.*`.
 
-This resource's transaction queue parks while the modal is open. There's no artificial timeout on how long the modal can stay open — if the user takes five minutes to decide, that's fine. While the modal is open, the user can keep editing — writes to *other* resources flow through their own per-resource queues unaffected; only further writes to *this same* resource buffer behind the parked transaction (and re-submit on its resulting eTag).
+This resource's transaction queue parks while the modal is open. There's no artificial timeout on how long the modal can stay open — if the user takes five minutes to decide, that's fine. While the modal is open, the user can keep editing — writes to *other* resources flow through their own per-resource queues unaffected; only further writes to *this same* resource buffer behind the parked transaction (and re-submit on its resulting version).
 
 If the new transaction *also* conflicts (someone else wrote again between the user picking and the submission landing), the handler fires again with `'conflict-pending'` and the latest server snapshot. The transaction's outcome chain stays pending across all retries.
 
@@ -239,7 +257,7 @@ client.resources.onTransactionResourceResolution('document', (rid, resolution) =
     case 'conflict-pending':
       // Stash the conflict for later review.
       if (!store.app.conflicts) store.app.conflicts = {};
-      store.app.conflicts[resolution.server.meta.eTag] = {
+      store.app.conflicts[resolution.server.meta.validFrom] = {
         resourceType: 'document',
         resourceId: rid,
         local: resolution.local,
@@ -248,10 +266,10 @@ client.resources.onTransactionResourceResolution('document', (rid, resolution) =
       return { kind: 'human-in-the-loop' };
     case 'committed':
       // The eventual review-later submission committed — clear this conflict.
-      // (Match by some app-defined key; here we clear all eTags pointing at rid.)
-      for (const eTag of Object.keys(store.app.conflicts ?? {})) {
-        if (store.app.conflicts[eTag].resourceId === rid) {
-          delete store.app.conflicts[eTag];
+      // (Match by some app-defined key; here we clear every entry pointing at rid.)
+      for (const key of Object.keys(store.app.conflicts ?? {})) {
+        if (store.app.conflicts[key].resourceId === rid) {
+          delete store.app.conflicts[key];
         }
       }
       break;
@@ -269,18 +287,18 @@ async function reviewConflicts() {
   const conflicts = store.app.conflicts ?? {};
 
   // Walk each conflict, collect the user's chosen value into one batch.
-  // NOTE: we pass `eTag` EXPLICITLY (skipping the framework's auto-derive)
+  // NOTE: we pass `ifValidFromMatches` EXPLICITLY (skipping the framework's auto-derive)
   // because the right baseline here is the server snapshot at conflict-stash
-  // time, not the current local store eTag (which may have moved on since).
-  // This is the canonical case for explicit eTag override; see
-  // api-reference.md § Explicit eTag override.
-  const ops: Record<string, { op: 'put'; typeName: string; eTag: string; value: unknown }> = {};
+  // time, not the current local store version (which may have moved on since).
+  // This is the canonical case for an explicit version; see
+  // api-reference.md § Explicit version override.
+  const ops: Record<string, { op: 'put'; typeName: string; ifValidFromMatches: string; value: unknown }> = {};
   for (const [, conflict] of Object.entries(conflicts)) {
     const choice = await showYourReviewUI(conflict);
     ops[conflict.resourceId] = {
       op: 'put',
       typeName: conflict.resourceType,
-      eTag: conflict.server.meta.eTag,                  // stashed baseline, not auto-derived
+      ifValidFromMatches: conflict.server.meta.validFrom,  // stashed baseline, not auto-derived
       value: choice,
     };
   }
@@ -288,9 +306,14 @@ async function reviewConflicts() {
   // Submit all resolutions as one atomic transaction. The per-type handler
   // registered in nebula.ts fires per resource — clears the stash on
   // 'committed', re-stashes on a re-conflict (returns 'human-in-the-loop' again).
-  await client.resources.transaction(ops);
-  // Nothing to inspect here unless the transaction-wide outcome is
-  // infrastructure-error / timeout / ontology-stale (handled separately).
+  try {
+    await client.resources.transaction(ops);
+  } catch (err) {
+    // A re-conflict the handler re-stashed rejects too, as TransactionRefusedError
+    // with that op at 'human-in-the-loop', so the banner simply stays. Anything
+    // else is a failure to show.
+    if (err.name !== 'TransactionRefusedError') showToast('Could not save your review. Try again?');
+  }
 }
 </script>
 
@@ -320,14 +343,14 @@ For any field a user is actively typing into (long-form text, descriptions, comm
 
 1. The user is typing into `<input v-model="store.resources.doc[id].value.body">`. Each keystroke fires an optimistic local update; the synced-state middleware debounces transaction submission.
 2. While the user is mid-sentence, **another client commits a write to the same resource.** The server broadcasts the new snapshot — but the synced-state middleware **holds** the incoming snapshot while this resource has pending optimistic writes, so the input doesn't snap mid-keystroke.
-3. The debounced transaction then arrives at the server with the now-stale eTag → conflict → the resolver sees the local state, the buffered server snapshot, and `base`.
+3. The debounced transaction then arrives at the server with the now-stale version → conflict → the resolver sees the local state, the buffered server snapshot, and `base`.
 4. Under the default `'use-server'`, the user's typing is rolled back to the other client's value **at resolution time** — held off mid-keystroke, but still lost.
 
-This is the data race; debouncing and fanout-holding narrow it but don't resolve it. The reliable fix is text-merge. Annotating the field [`@longform`](./ontology.md#annotations) auto-registers exactly the handler below — most apps never write it by hand. Write your own only when you need custom merge logic; here's what the auto-registered handler does:
+This is the data race; debouncing and fanout-holding narrow it but don't resolve it. The reliable fix is text-merge. Annotate the field [`@longform`](./ontology.md#annotations), and register a handler like the one below for its type: the annotation does not register one yet. Merge every long-form field the type has in the one handler:
 
 ```js @check-example('apps/nebula/test/test-apps/baseline/for-docs.test.ts')
 // textMerge is a 3-way (LCS-based) merge helper
-import { textMerge } from '@lumenize/nebula/frontend';
+import { textMerge } from '@lumenize/resources/frontend';
 
 client.resources.onTransactionResourceResolution('doc', (rid, resolution) => {
   if (resolution.kind === 'conflict-pending') {
@@ -353,74 +376,48 @@ Set fields (assignees, tags) typically want set-union; enums want last-write-win
 
 ### Awaiting `transaction()` at the call-site
 
-**Three nouns, one `.kind` discriminant — anchor them once:** `TransactionOutcome` = the whole transaction's fate (what `await transaction()` resolves with); `TransactionResourceResolution` = one resource's fate within it (what the per-type handler receives); `ConflictResolverVerdict` = what you *return* from a `'conflict-pending'` resolution to steer it. Outcome and Resolution are reported *to* you; Verdict is your reply.
+**Three nouns, one `.kind` discriminant — anchor them once:** `TransactionOutcome` = what `await transaction()` resolves with, once every op has committed; `TransactionResourceResolution` = one resource's fate within it (what the per-type handler receives, and what a refusal carries for each op); `ConflictResolverVerdict` = what you *return* from a `'conflict-pending'` resolution to steer it. Outcome and Resolution are reported *to* you; Verdict is your reply.
 
 Two patterns, depending on whether you call `transaction()` yourself.
 
-**Fire-and-forget** — when `v-model` triggers a transaction via the synced-state middleware, your code never calls `transaction()` directly. The framework owns the round-trip: per-type handler reacts to each resource, `onShouldRefreshUI` handles ontology-staleness, optimistic state paints regardless. No `await` to write, no `switch` to add.
+**Fire-and-forget** — when `v-model` triggers a transaction via the synced-state middleware, your code never calls `transaction()` directly. The framework owns the round-trip: per-type handler reacts to each resource, `onShouldRefreshUI` handles ontology-staleness, optimistic state paints regardless. No `await` to write, no `catch` to add.
 
-**Explicit transactions** — when you call `client.resources.transaction(ops)` yourself (programmatic save, batch resolution, action handlers), `await` is right when you need to react to transaction-wide failures (infrastructure, timeout, ontology-stale). **Per-resource outcomes are NOT handled here** — they're handled in the per-type [`onTransactionResourceResolution`](./api-reference.md#resourcesontransactionresourceresolution) handler.
-
-`transaction()` **always resolves** with a `TransactionOutcome` — never rejects. Infrastructure failures (network drops, mesh crashes) come back as `{ kind: 'infrastructure-error', error }`. The top-level shape has five kinds; the await-site's one decision — "do I resubmit?" — is answered by `outcome.retryable`:
+**Explicit transactions** — when you call `client.resources.transaction(ops)` yourself (programmatic save, batch resolution, action handlers), `await` it in a `try`. It resolves only once every op has committed, so the line after it can assume the write landed, and it rejects for anything else ([API reference § How a call fails](./api-reference.md#how-a-call-fails)). The per-type [`onTransactionResourceResolution`](./api-reference.md#resourcesontransactionresourceresolution) handler has already reacted to each resource by the time the Promise settles:
 
 ```js @check-example('apps/nebula/test/test-apps/baseline/for-docs.test.ts')
-const outcome = await client.resources.transaction(ops);
-switch (outcome.kind) {
-  case 'committed':
-    // Every op landed (after any below-the-bucket conflict resolution). The per-type
-    // handler has already fired for each resource (navigation, draft-clearing,
-    // validation-error display, etc.). outcome.resources has the per-resource breakdown
-    // if you need it, but most callers don't.
-    break;
-
-  case 'rejected':
-    // The server processed it but nothing committed, for a per-op reason. outcome.retryable
-    // is the resubmit verdict: an exhausted conflict → true; permission/validation → false.
-    // The per-type handler has already surfaced each op's reason from outcome.resources
-    // ('permission-denied' → request access via the orgTree, 'validation-failed' → fix input,
-    // 'human-in-the-loop' → optimistic paint stays; the app owns the follow-up).
-    if (outcome.retryable) showToast('Save problem — retry?');
-    break;
-
-  case 'timeout':
-  case 'infrastructure-error':
-    // Transaction-wide failure; optimistic state rolled back (connection-gated — a mere
-    // disconnect never lands here). An idempotent resubmit (same newETag) can land.
-    showToast('Connection problem — retry?');
-    if (outcome.kind === 'infrastructure-error') console.error(outcome.error);
-    break;
-
-  case 'ontology-stale':
-    // The client's app version is stale; onShouldRefreshUI usually fires (page reload).
-    // Optimistic state untouched. Nothing extra to do here.
-    break;
+try {
+  await client.resources.transaction(ops);
+  // Every op landed (after any below-the-bucket conflict resolution). The per-type
+  // handler has already fired for each resource (navigation, draft-clearing, etc.).
+} catch (err) {
+  // Nothing committed. err.retryable says whether a resubmit can help: a timeout or an
+  // exhausted conflict → true; a permission or validation failure → absent. A refusal by
+  // the host is a TransactionRefusedError, whose err.resources holds each op's fate
+  // ('permission-denied' → request access via the orgTree, 'validation-failed' → fix
+  // input, 'human-in-the-loop' → optimistic paint stays; the app owns the follow-up).
+  if (err.retryable) showToast('Save problem — retry?');
+  else if (err.name === 'TransactionRefusedError') showFates(err.resources);
+  else console.error(err);
 }
 ```
 
-For most form-save flows where the per-type handler does the work, the entire `switch` can collapse to:
+A write made offline lands in the `catch` only when the session ends meanwhile, with `LoginRequiredError`. Otherwise it waits with no timeout running, and is sent once the Client is back. A write already sent when the connection drops waits too: it is answered on the new socket, or sent again when the host could not keep its answer, and a repeat of a write that landed is told it committed.
+
+For most form-save flows where the per-type handler does the work, the `catch` can collapse to:
 
 ```js @check-example('apps/nebula/test/test-apps/baseline/for-docs.test.ts')
-const outcome = await client.resources.transaction(ops);
-if (outcome.kind !== 'committed') {
+try {
+  await client.resources.transaction(ops);
+} catch {
   showToast('Save problem — retry?');
 }
 ```
 
-The per-type handler has already done navigation / draft-clearing on `'committed'` and surfaced validation errors / not-authorized messages on `'validation-failed'` / `'permission-denied'`. The await-site is only on the hook for transaction-wide failures.
+The per-type handler has already done navigation / draft-clearing on `'committed'` and surfaced validation errors / not-authorized messages on `'validation-failed'` / `'permission-denied'`. The await-site is only on the hook for what the whole transaction needs.
 
-If you need aggregate decisions at the await-site (e.g., "only navigate if EVERY resource committed, not just some"), iterate `outcome.resources`:
+What a transaction resolves with holds each op's `'committed'` resolution, whose `value` is what landed: a handler's merge, when one answered `'use-this'`. Most callers never read it.
 
-```js @check-example('apps/nebula/test/test-apps/baseline/for-docs.test.ts')
-if (outcome.kind === 'committed') {
-  const allCommitted = Object.values(outcome.resources)
-    .every(r => r.kind === 'committed');   // an op may have resolved to 'use-server' — committed, but your value was reverted
-  if (allCommitted) {
-    store.app.activeView = 'list';
-  }
-}
-```
-
-Why discriminated unions over `try`/`catch`? Studio-generated UIs are LLM-authored. Switching on every variant forces every terminal state to be handled explicitly — a bare `try`/`catch` would swallow the discrimination. Several per-resource outcomes (`'use-server'`, `'human-in-the-loop'`) are *normal* terminal states, not errors; conflating them with "something broke" loses signal. Including infrastructure failures in the resolution lets the LLM-authored consumer write one switch instead of remembering that one code path uses exceptions.
+Why reject, rather than resolve a kind to switch on? Studio-generated UIs are LLM-authored, and a page that forgets a check should be loud. A forgotten `catch` is an unhandled rejection in the console, where a forgotten `switch` case was a line after the `await` that ran as though the write had landed. The per-resource ends that are *normal* — `'use-server'`, `'human-in-the-loop'` — still reach the per-type handler first, which is where a page reacts to them; at the await-site they mean the value stored is not the page's, which is what the rejection says.
 
 ### Custom flash visuals
 

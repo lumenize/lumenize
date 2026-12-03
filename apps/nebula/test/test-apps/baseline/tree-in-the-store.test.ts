@@ -1,0 +1,141 @@
+/**
+ * A page holds the tree as the `_OrgNode` resources in its store, on a real Star.
+ *
+ * `createNebulaClient` opens the tree's query at its start, so the nodes sit at
+ * `store.resources._OrgNode` like any list's entries, read-only, and a page walks them with the
+ * exported walks. These run here rather than against a running stack for what each reads that a
+ * running page does not show on demand: the identity of a store entry across a push, a write
+ * refused before it lands, and one person's tier at each node of a tree built for the case. The
+ * `/live` scenario `tree-change-moves-lists` drives the same tree through members' pages.
+ */
+import { describe, it, expect, vi } from 'vitest';
+import { Browser } from '@lumenize/testing';
+import { setDebugSink, clearDebugSink } from '@lumenize/debug';
+import { ROOT_NODE_ID, ORG_TREE_QUERY, buildOrgTreeView, canonicalQueryHash, tierAt } from '@lumenize/resources';
+import type { OrgNodes } from '@lumenize/resources';
+import { createNebulaClient } from '@lumenize/resources/frontend';
+import { createInvitedClient, createSubject, foundAndLogin, ORIGIN, pageOf, universeAdminClient } from '../../test-helpers';
+import { NebulaClientTest } from './index';
+
+const VERSION = 'v1';
+const uuid = () => crypto.randomUUID();
+
+/** A Star with a version installed, as every Star a page reaches has, and its admin's client. */
+async function star() {
+  const name = `acme-${uuid().slice(0, 8)}.app.tenant-a`;
+  // The universe's admin, on the Star's page: dominion over the Star, and no grant in its tree.
+  const { client: admin, accessToken } = await universeAdminClient(NebulaClientTest, new Browser(), name, name, 'admin@example.com');
+  admin.callStarInstallOntology(name, { version: VERSION, types: 'interface Thing { title: string }' });
+  await vi.waitFor(() => expect(admin.callCompleted).toBe(true));
+  expect(admin.lastError).toBeUndefined();
+  return { name, admin, accessToken };
+}
+
+/** A page of the Star's admin: the client and store a generated app builds. */
+async function page(name: string) {
+  const browser = new Browser();
+  await foundAndLogin(browser, name, 'admin@example.com', name);
+  const ctx = browser.context(pageOf(name));
+  const built = createNebulaClient({
+    baseUrl: pageOf(name), platformOrigin: ORIGIN, ontologyVersion: VERSION,
+    fetch: ctx.fetch, WebSocket: ctx.WebSocket, sessionStorage: ctx.sessionStorage, BroadcastChannel: ctx.BroadcastChannel,
+    onShouldRefreshUI: () => {},
+  });
+  await built.ready;
+  return built;
+}
+
+const nodesOf = (store: { resources: Record<string, unknown> }) => store.resources._OrgNode as OrgNodes | undefined;
+
+describe('a page holds the tree in its store', () => {
+  // MUTATION: open no tree query in the factory, and no page's store ever holds a node.
+  // The factory opens the tree's query before the page's first connection, whose restore must
+  // not then start that read again.
+  // MUTATION: start every read again on the first connection, and each page reads its tree twice.
+  it('with no call of its own, read from the start once, and a node one page makes reaches both, the page that made it included', async () => {
+    const s = await star();
+    const reads: string[] = [];
+    setDebugSink((e) => {
+      if (e.message === 'subscribe' && e.data?.event === 'subscribe' && e.data.queryHash === canonicalQueryHash(ORG_TREE_QUERY)) reads.push(String(e.data.clientAddress));
+    });
+    const [a, b] = [await page(s.name), await page(s.name)];
+    await vi.waitFor(() => expect(Object.keys(nodesOf(a.store) ?? {})).toEqual([ROOT_NODE_ID]));
+    await vi.waitFor(() => expect(Object.keys(nodesOf(b.store) ?? {})).toEqual([ROOT_NODE_ID]));
+    const root = nodesOf(b.store)![ROOT_NODE_ID];
+    clearDebugSink();
+    expect(reads.sort()).toEqual([a, b].map((p) => `STAR/${s.name}/${p.client.lmz.instanceName}`).sort());
+
+    const team = uuid();
+    await a.client.orgTree.ensureNode(team, ROOT_NODE_ID, 'team', 'Engineering');
+    await vi.waitFor(() => expect(nodesOf(a.store)![team]?.value.label).toBe('Engineering'));
+    await vi.waitFor(() => expect(nodesOf(b.store)![team]?.value.label).toBe('Engineering'));
+    expect(nodesOf(b.store)![team]!.value.parents).toEqual([ROOT_NODE_ID]);
+    // A node's write names that node alone, so the root's entry is the object it was.
+    expect(nodesOf(b.store)![ROOT_NODE_ID]).toBe(root);
+
+    // MUTATION: answer `getState()` from the client's own copies, and it is not the store's object.
+    expect(await a.client.orgTree.getState()).toBe(nodesOf(a.store));
+
+    // A deleted node leaves the tree a page walks: the query lets go of it, nothing else keeps it
+    // current, and its entry holds no value from then on.
+    // MUTATION: keep an entry no query holds and nothing reads, and the node stays in each store.
+    await a.client.orgTree.deleteNode(team);
+    for (const store of [a.store, b.store]) {
+      await vi.waitFor(() => expect(Object.keys(buildOrgTreeView(nodesOf(store)).nodes)).toEqual([ROOT_NODE_ID]));
+      expect(nodesOf(store)![team]?.value).toBeUndefined();
+    }
+    await a.dispose(); await b.dispose(); s.admin[Symbol.dispose]();
+  });
+
+  // MUTATION: let a write under a `_` type through to the store, and the label shows changed
+  // until the host's refusal rolls it back.
+  it('read-only: a write to a node\'s label throws naming client.orgTree, and changes nothing', async () => {
+    const s = await star();
+    const a = await page(s.name);
+    await vi.waitFor(() => expect(nodesOf(a.store)?.[ROOT_NODE_ID]?.value?.label).toBe('Root'));
+    const write = () => { nodesOf(a.store)![ROOT_NODE_ID]!.value.label = 'Mine'; };
+    expect(write).toThrow(/read-only.*client\.orgTree/);
+    expect(nodesOf(a.store)![ROOT_NODE_ID]!.value.label).toBe('Root');
+    // The barrier: a real relabel reaches the page, and the host's label is the relabel's.
+    await a.client.orgTree.relabelNode(ROOT_NODE_ID, 'Relabelled');
+    await vi.waitFor(() => expect(nodesOf(a.store)![ROOT_NODE_ID]!.value.label).toBe('Relabelled'));
+    await a.dispose(); s.admin[Symbol.dispose]();
+  });
+});
+
+describe('tierAt answers what a person holds at a node, in the tab', () => {
+  // MUTATIONS: read grants alone, and the admin holding no grant holds nothing; stop at a node's
+  // own grants, and a grant above it gives nothing beneath.
+  it('admin everywhere for the host\'s admin with no grant; a member\'s best grant at the node or above; null elsewhere and with no tree', async () => {
+    const s = await star();
+    const [granted, beneath, elsewhere, above] = [uuid(), uuid(), uuid(), uuid()];
+    await s.admin.orgTree.ensureNode(granted, ROOT_NODE_ID, 'granted', 'Granted');
+    await s.admin.orgTree.ensureNode(beneath, granted, 'beneath', 'Beneath');
+    await s.admin.orgTree.ensureNode(elsewhere, ROOT_NODE_ID, 'elsewhere', 'Elsewhere');
+    await s.admin.orgTree.ensureNode(above, ROOT_NODE_ID, 'above', 'Above');
+    await createSubject(new Browser(), s.name, s.accessToken, 'member@example.com');
+    const { client: member, payload } = await createInvitedClient(NebulaClientTest, new Browser(), s.name, s.name, 'member@example.com', VERSION);
+    await s.admin.orgTree.setPermission(granted, payload.sub, 'write');
+    await s.admin.holdTree();
+    await member.holdTree();
+    const every = [ROOT_NODE_ID, granted, beneath, elsewhere, above];
+
+    // The admin holds no grant anywhere: every tier comes from dominion over the page's host.
+    const adminView = buildOrgTreeView(s.admin.tree);
+    expect(Object.values(s.admin.tree!).some((node) => Object.hasOwn(node.value.grants, s.admin.claims!.sub))).toBe(false);
+    expect(every.map((node) => tierAt(adminView, s.admin.claims, node))).toEqual(every.map(() => 'admin'));
+
+    const tiers = () => every.map((node) => tierAt(buildOrgTreeView(member.tree), member.claims, node));
+    await vi.waitFor(() => expect(tiers()).toEqual([null, 'write', 'write', null, null]));
+
+    // An edge gives the member `admin` at the granted node through a parent.
+    await s.admin.orgTree.setPermission(above, payload.sub, 'admin');
+    await s.admin.orgTree.addEdge(above, granted);
+    await vi.waitFor(() => expect(tiers()).toEqual([null, 'admin', 'admin', null, 'admin']));
+
+    // A tree not yet held holds no node, and a caller with no claims holds nothing.
+    expect(tierAt(buildOrgTreeView(undefined), member.claims, granted)).toBeNull();
+    expect(tierAt(buildOrgTreeView(member.tree), null, granted)).toBeNull();
+    member[Symbol.dispose](); s.admin[Symbol.dispose]();
+  });
+});

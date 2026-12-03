@@ -7,7 +7,7 @@ description: How to build a Nebula front end with Vue 3 SFCs and TypeScript — 
 
 A Nebula front end is Vue 3 Single-File Components (SFCs) written in TypeScript, styled with DaisyUI, rendering resources whose shape you defined in your ontology (a TypeScript `.d.ts`-style file). The framework handles subscribes, transactions, and conflicts.
 
-This page is the narrative reference Nebula Studio's hosted LLM consults when generating UI code in dialog with a user-developer — naming, defaults, and example shape are tuned for that LLM-as-reader audience. For exact signatures see [API reference](./api-reference.md). For the resource data model (addressing, eTags, transactions, conflict resolution) see [Resources](./resources.md). This page is "how to wire it together"; those pages are the contract.
+This page is the narrative reference Nebula Studio's hosted LLM consults when generating UI code in dialog with a user-developer — naming, defaults, and example shape are tuned for that LLM-as-reader audience. For exact signatures see [API reference](./api-reference.md). For the resource data model (addressing, versions, transactions, conflict resolution) see [Resources](./resources.md). This page is "how to wire it together"; those pages are the contract.
 
 ## Resources at a glance
 
@@ -18,7 +18,7 @@ Resources also handle [**access control**](./access-control.md). Every resource 
 Each resource is a JavaScript object (not just JSON, but rather rich types like Map, Date, cycles, etc.) addressed by a `(resourceType, resourceId)` pair, with its shape declared in your ontology. From your UI's perspective:
 
 - `store.resources.<resourceType>[<resourceId>].value` — the resource's current value.
-- `store.resources.<resourceType>[<resourceId>].meta` — server-managed metadata (`eTag`, change metadata, etc.).
+- `store.resources.<resourceType>[<resourceId>].meta` — server-managed metadata (the version, `validFrom`, change metadata, etc.).
 
 The full resource model — addressing, optimistic concurrency, the per-type handler, transaction outcomes — is documented in [Resources](./resources.md), but other than shown in the examples in this document, you will rarely have to deal with them directly.
 
@@ -57,12 +57,12 @@ Read and write the store inline in templates using stock [Vue 3](https://vuejs.o
 <span v-else class="badge">Open</span>
 ```
 
-The same paths work from TypeScript — inside a `computed`, a method, or an event handler. `value` is typed loosely on the store; when script code needs typing, cast it to the ontology type at the read site:
+The same paths work from TypeScript — inside a `computed`, a method, or an event handler. `store.resources` is typed from your ontology, so `value` already has its type and a cast only gets in the way. One difference from the interface you wrote: a field typed as another ontology type is a reference, and reads as the related resource's id, a `string` (`string[]` for a list of them). `Stored<Todo>`, from `@lumenize/resources/frontend`, names that stored form when a variable or parameter needs it.
 
 ```typescript @check-example('apps/nebula/test/test-apps/baseline/for-docs.test.ts')
 const title = store.resources.todo[id]?.value?.title;          // reactive read
 store.resources.todo[id].value.title = 'New title';            // optimistic write + debounced transaction
-const todo = store.resources.todo[id]?.value as Todo | undefined;  // cast to the ontology type for typed script code
+const todo = store.resources.todo[id]?.value;                  // typed from the ontology already: never cast it
 ```
 
 For multi-resource atomic batches, explicit conflict-resolution handlers, programmatic subscriptions, and other operations that don't fit "read or write a single field," use the underlying `client` directly — the canonical case is [Forms: explicit save](#forms-explicit-save) below.
@@ -82,14 +82,14 @@ Optional chaining (`?.`) isn't allowed in a `v-model` expression. Guard the inpu
 
 By default `v-model` listens on `input` (fires every keystroke). The optimistic local update is immediate; the network transaction is **debounced** by the synced-state middleware so per-keystroke `v-model` doesn't pile up server traffic. The middleware coalesces transaction submissions per `(resourceType, resourceId)`:
 
-- **Quiet window**: wait this long after the last write to a resource before submitting (default 500 ms).
-- **Max wait**: submit at least every N ms regardless of continued typing (default 2000 ms).
+- **Quiet window**: wait this long after the last write to a resource before submitting (default 1000 ms).
+- **Max wait**: submit at least every N ms regardless of continued typing (default 3000 ms).
 - **Flush on lifecycle**: a pending write flushes immediately on input blur (a `focusout` on the bound input) and on `client.dispose()`. Component unmount does *not* itself force a flush — but the quiet/max-wait timers above run at the client level (per `(resourceType, resourceId)`, not per component), so a buffered write still submits on schedule after the component is gone; nothing is lost.
-- **Serial per resource**: at most one transaction in flight per resource; subsequent writes buffer and submit using the in-flight transaction's resulting eTag.
+- **Serial per resource**: at most one transaction in flight per resource; subsequent writes buffer and submit using the in-flight transaction's resulting version.
 
 A typical 10-character edit produces ~1 transaction, not 10.
 
-**Write timing and conflict handling have type-derived defaults** — booleans and enums commit immediately, long-form text gets slower debounce plus an auto-registered text-merge resolver, short text uses the 500/2000 ms windows above. The full table and how to override it (`@debounce`, `@longform`) is the canonical reference in [Ontology § Annotations](./ontology.md#annotations). For runtime overrides (rare — A/B testing, dynamic config), `client.resources.transactionDebounce(rt, opts)` is available; see [API reference § resources.transactionDebounce](./api-reference.md#resourcestransactiondebounce).
+**Write timing and conflict handling have type-derived defaults** — booleans and enums commit immediately, long-form text gets a longer maximum wait plus an auto-registered text-merge resolver, short text uses the 1000/3000 ms windows above. The full table and how to override it (`@debounce`, `@longform`) is the canonical reference in [Ontology § Annotations](./ontology.md#annotations). For runtime overrides (rare — A/B testing, dynamic config), `client.resources.transactionDebounce(rt, opts)` is available; see [API reference § resources.transactionDebounce](./api-reference.md#resourcestransactiondebounce).
 
 ### `v-model.lazy` — commit on blur
 
@@ -196,7 +196,7 @@ For richer status UI (color-coded badges, "last connected X minutes ago" tooltip
 
 ## Current user (`client.claims`)
 
-The decoded JWT payload is on `client.claims` — `sub` (subject, the user's stable ID — a bare UUID minted by nebula-auth), `aud` (audience), `access` (the user's scope grant — `{ authScopePattern, admin? }`), and any other claims your auth provider mints. The object is frozen; it is replaced wholesale on each token refresh (the values you key on — `sub`, `aud` — don't change within a session).
+The decoded JWT payload is on `client.claims` — `sub` (subject, the user's stable ID — a bare UUID minted by Mesh's auth layer), `aud` (the scope of this page's host, which is what the token can act from), `access` (the membership the token rests on — `{ authScope, scopeAdmin? }`), and any other claims your auth provider mints. The object is frozen; it is replaced wholesale on each token refresh (the values you key on — `sub`, `aud` — don't change within a session).
 
 `client.claims` is `null` until the client's first token refresh completes, and `client` is not reactive — a `v-if` gated on it never re-evaluates. Studio-generated apps never see that window: the bootstrap top-level-awaits the factory's `ready` promise before the app mounts, so claims are populated before any component renders. That contract is pinned at [API reference § client.claims](./api-reference.md#clientclaims); the examples below rely on it. Outside a Studio bootstrap (admin tools, scripts), guard with `client.claims?.`.
 
@@ -211,30 +211,27 @@ The same `client.claims.sub` keying works in script too — the [Forms](#forms-e
 
 "Admin" has **two** independent sources, and admin-only UI checks both:
 
-- **App admin** — a user holding `admin` on the relevant org-tree node. App-wide admin is `admin` on the root node; per-area admin is `admin` (directly or cascaded) on that area's node. This lives in the reactive tree at `store.lmz.orgTree`, so the UI tracks grants as they change.
-- **Scope admin** — a Galaxy- or Universe-level operator, carried in the JWT as `client.claims.access.admin`. They have effective admin everywhere in the scope, but — being a scope property, not a node grant — they do **not** appear in the org-tree's `permissions` map (see [the note in Resources](./access-control.md)). So you can't discover them from the tree; you read the claim.
+- **App admin** — a user holding `admin` on the relevant org-tree node. App-wide admin is `admin` on the root node; per-area admin is `admin` (directly or cascaded) on that area's node. The grants live on the nodes at `store.resources._OrgNode`, so the UI tracks them as they change.
+- **Scope admin** — an admin of this page's scope, which the token carries. They have effective admin over the scope and everything beneath it, but — being a scope property, not a node grant — they appear in no node's `grants` (see [the note in Resources](./access-control.md)). So you can't discover them from the tree.
 
-A `computed` that covers both:
+[`tierAt`](./api-reference.md#tierat) answers the tier the person on the page holds at a node, `'admin'`, `'write'`, `'read'` or `null`, counting both. It runs in the page with no call, so a template can ask it for every node it draws:
 
 ```typescript @check-example('apps/nebula/test/test-apps/baseline/for-docs.test.ts')
 import { computed } from 'vue';
-import { ROOT_NODE_ID } from '@lumenize/nebula/frontend';
+import { ROOT_NODE_ID, buildOrgTreeView, tierAt } from '@lumenize/resources/frontend';
 import { store, client } from './nebula';
 
-const isAppAdmin = computed(() =>
-  client.claims.access.admin ||                                     // Galaxy/Universe scope admin
-  store.lmz.orgTree?.value?.permissions
-    .get(ROOT_NODE_ID)?.get(client.claims.sub) === 'admin'          // app admin (grant on root)
-);
+const tree = computed(() => buildOrgTreeView(store.resources._OrgNode));
+const isAppAdmin = computed(() => tierAt(tree.value, client.claims, ROOT_NODE_ID) === 'admin');
 ```
 
 ```html @skip-check
 <button v-if="isAppAdmin" class="btn">Admin settings</button>
 ```
 
-`isAppAdmin` is a **UI gate, not an authorization boundary.** It reads `store.lmz.orgTree` (client-held, freely mutable in the browser) and `client.claims`, so it only decides what *renders* — it is not a security check. Every privileged operation behind it is re-authorized server-side (`requirePermission` / the org-tree cascade on each transaction; the JWT `aud`-lock on each mesh call). Never let a generated app treat a passing `isAppAdmin` as sufficient to expose an action whose server endpoint lacks its own permission check.
+`isAppAdmin` is a **UI gate, not an authorization boundary.** It reads the tree the page holds and `client.claims`, both in the browser, so it only decides what *renders* — it is not a security check. Every privileged operation behind it is re-authorized server-side (`requirePermission` / the org-tree cascade on each transaction; passage and dominion, read from the page's host, on each mesh call). Never let a generated app treat a passing `isAppAdmin` as sufficient to expose an action whose server endpoint lacks its own permission check.
 
-`client.claims` is the client-side counterpart of `originAuth.claims` server-side. See [mesh: LumenizeClient](/docs/mesh/lumenize-client#client-identity-clientclaims) for the surface and [Nebula auth flows](./auth-flows.md) for how the JWT is issued.
+`client.claims` is the client-side counterpart of `originAuth.claims` server-side. See [mesh: the Client](/docs/mesh/lumenize-client#client-identity-clientclaims) for the surface and [Nebula auth flows](./auth-flows.md) for how the JWT is issued.
 
 ## Subscription lifecycle
 
@@ -259,7 +256,7 @@ When a component unmounts, its reference drops. The subscription starts releasin
 
 For non-component cases (warming a cache before navigation, scripting, headless tests), call `client.resources.subscribe(rt, rid)` directly. The returned handle is `Disposable` — use `using` for auto-release on scope exit, or call `client.resources.unsubscribe(rt, rid)` manually if subscribe and unsubscribe happen in different places. See [API reference § resources.subscribe](./api-reference.md#resourcessubscribe).
 
-Two parts of the lifecycle need no UI code: after a dropped connection reconnects, live subscriptions re-subscribe themselves; and deploying a new app version clears server-side subscriptions and triggers a refresh (`onShouldRefreshUI`).
+Two parts of the lifecycle need no UI code: after a dropped connection reconnects, live subscriptions re-subscribe themselves; and when a new version of the app lands, a page Studio frames reloads once on any build, at the URL it was on (`onShouldRefreshUI`), a page in a tab of its own reloads once on a change of types alone, and a page already on the new version subscribes again.
 
 ## Plain Vue state
 
@@ -320,33 +317,34 @@ The container is keyed per user — `('todoList', client.claims.sub)` — so eac
 
 ```typescript @check-example('apps/nebula/test/test-apps/baseline/for-docs.test.ts')
 // nebula.ts (after `await ready`)
-import { ROOT_NODE_ID } from '@lumenize/nebula/frontend';
+import { ROOT_NODE_ID } from '@lumenize/resources/frontend';
 const sub = client.claims.sub;
 
 // Create the list under a node the user can write to. This demo signs in as
-// the Star's founder, who holds `admin` on the root node (granted when the
-// Star was created), so resources attach under ROOT_NODE_ID. In a multi-user
+// the Star's admin, who may write anywhere in the Star's tree without a grant of
+// their own, so resources attach under ROOT_NODE_ID. In a multi-user
 // app, attach under whatever node the user was granted — see "Mutating the
 // org/permission tree" for how access is granted.
 if (await client.resources.read('todoList', sub) === null) {
-  const outcome = await client.resources.transaction({
-    [sub]: { op: 'create', typeName: 'todoList', nodeId: ROOT_NODE_ID,
-             value: { items: [] } },
-  });
-  // A single-resource create commits iff the top-level outcome is 'committed'
-  // (atomicity ⟹ if the batch committed, the create landed). Any failure is NOT
-  // 'committed': permission/validation → 'rejected'; a lost first-create race
-  // ("already exists") → 'infrastructure-error' today (M11 may reclassify it).
-  // Race-safe: when not created, re-read to disambiguate — the list now exists (a
-  // tab won the race, proceed) or it genuinely doesn't (a real failure to surface).
-  const created = outcome.kind === 'committed';
-  if (!created && await client.resources.read('todoList', sub) === null) {
-    throw new Error('Could not create your list — check your connection and reload.');
+  try {
+    await client.resources.transaction({
+      [sub]: { op: 'create', typeName: 'todoList', nodeId: ROOT_NODE_ID,
+               value: { items: [] } },
+    });
+    // Resolved, so the create landed. Two tabs of one person racing the first
+    // create both resolve (the second create is a repeat of the first).
+  } catch (err) {
+    // Refused, or no answer in time. A create someone else won ("already exists")
+    // rejects too, so re-read to disambiguate — the list now exists (someone won the
+    // race, proceed) or it genuinely doesn't (a real failure to surface).
+    if (await client.resources.read('todoList', sub) === null) {
+      throw new Error('Could not create your list — check your connection and reload.', { cause: err });
+    }
   }
 }
 ```
 
-(A node the user can write to is the only prerequisite; the founder gets one — `admin` on root — at Star creation. Other users acquire write on a node by being granted it — see [Mutating the org/permission tree](#mutating-the-orgpermission-tree); who to ask is resolved client-side from the tree (see the [worked example](#worked-example-rendering-the-built-in-tree)).)
+(A node the user can write to is the only prerequisite; the Star's own admin gets one — `admin` on root — on first touch. Other users acquire write on a node by being granted it — see [Mutating the org/permission tree](#mutating-the-orgpermission-tree); who to ask is resolved client-side from the tree (see the [worked example](#worked-example-rendering-the-built-in-tree)).)
 
 By contrast, a field whose elements are **inline objects** — composition *within* this one resource, e.g. a todo's `checklist: { text, done }[]` — iterates the same way but without auto-subscribing per item; the fields are right there in the value. The distinction is by type: a field typed as **another ontology type** (e.g. `assignees: User[]`) is a *relationship*, stored by id and read like `items` above — one auto-subscribe per id — never an embedded object; nesting is for inline composition only (see [Resources](./resources.md)).
 
@@ -364,20 +362,70 @@ async function addTodo(title: string) {
   if (!list) return;   // snapshot not arrived yet — see "Loading and first paint"
 
   // Both ops in one call → atomic. Either both commit or neither does.
-  // eTag for the put auto-derives from store.resources.todoList[...]?.meta?.eTag;
-  // a missing baseline (resource never subscribed) THROWS synchronously here
-  // rather than returning a non-committed outcome — the v-if/snapshot guard above
-  // prevents that. The new todo attaches under the same tree node as the list
-  // (meta.nodeId, not value — nodeId is server-managed metadata).
-  const outcome = await client.resources.transaction({
+  // ifValidFromMatches for the put auto-derives from store.resources.todoList[...]?.meta?.validFrom;
+  // a missing baseline (resource never subscribed) rejects with InvalidArgumentError
+  // before anything is sent — the snapshot guard above prevents that. The new todo
+  // attaches under the same tree node as the list (meta.nodeId, not value — nodeId is
+  // server-managed metadata). It resolves once both ops landed and rejects otherwise,
+  // so a failure reaches the caller's catch.
+  await client.resources.transaction({
     [newId]:             { op: 'create', typeName: 'todo', nodeId: listSnap.meta.nodeId,
                            value: { title, description: '', status: 'open' } },
     [client.claims.sub]: { op: 'put',    typeName: 'todoList',
                            value: { ...list, items: [...list.items, newId] } },
   });
-  // error handling on outcome goes here
 }
 ```
+
+
+## Data several people share: query it
+
+A container keyed by the user's own `sub` is that user's alone: nobody else's page knows its id. For data a team shares, such as the Deals every salesperson works, subscribe to a **query** instead. A query finds resources by what they hold, so one person's page finds what another person made.
+
+```typescript @skip-check
+// src/ontology.d.ts
+export interface Deal {
+  title: string;
+  /**
+   * @title Stage
+   * @index
+   */
+  stage: 'lead' | 'open' | 'won';
+  amount?: number;
+}
+```
+
+```typescript @check-example('apps/nebula/test/test-apps/baseline/for-docs.test.ts')
+// In a component's <script setup>
+import { onBeforeUnmount, shallowRef } from 'vue';
+import { client, store } from './nebula';
+// The ids the app's nodes were created with, constants in its source
+import { DEALS_NODE_ID } from './nodes';
+
+const openDeals = shallowRef<string[]>([]);
+const refused = shallowRef<Error>();   // shown in the list's place, as api-reference shows
+const query = client.resources.subscribeQuery({
+  typeName: 'Deal', nodeId: DEALS_NODE_ID, filter: { 'value.stage': 'open' },
+});
+const amountOf = (id: string) => store.resources.Deal[id].value.amount ?? 0;
+const largestFirst = () => [...query.resourceIds].sort((a, b) => amountOf(b) - amountOf(a));
+query.onChange(() => { openDeals.value = largestFirst(); refused.value = query.error; });
+query.ready.then(() => { openDeals.value = largestFirst(); }, (error) => { refused.value = error; });
+onBeforeUnmount(() => query[Symbol.dispose]());
+```
+
+```html @skip-check
+<div v-if="refused" role="alert" class="alert alert-warning">{{ refused.message }}</div>
+<li v-for="id in openDeals" :key="id">{{ store.resources.Deal[id]?.value?.title }}</li>
+```
+
+- **The query delivers each Deal's value too.** Reading `store.resources.Deal[id]` in the loop finds it already held, so a list of any length opens one subscription, unlike a container's ids.
+- **Query at the node the list's resources are created under.** Deals are created at the `deals` node, so the query reads there. `DEALS_NODE_ID` is a constant in the app's source, the id the node was created with, so the page can query as soon as it loads. A node made for one record, such as a list's own node, is that record's `meta.nodeId`.
+- **Everyone who reads the `deals` node gets every open Deal, and anyone else is refused.** `query.ready` rejects with `PermissionDeniedError` naming `deals`, and the page shows it in the list's place. [API reference § Show the refusal, and offer to ask](./api-reference.md#show-the-refusal-and-offer-to-ask) adds the offer to ask for access. A page whose viewers read different parts of a list queries at the node each viewer's grant is on ([Access control § Drawing the tree](./access-control.md#drawing-the-tree-a-node-for-each-audience) has the rule).
+- **Sort, count and total in the page.** The page holds every open Deal's value, so it orders them largest first itself, and a total or a count is a `reduce` over `query.resourceIds`.
+- **A filter names a field as the page reads it, `'value.stage'`,** and a bare `stage` is a type error at build.
+- **A filter needs an `@index` on a field it looks up by,** or `allowScan: true` for a type that will only ever hold a few resources. [`subscribeQuery`](./api-reference.md#resourcessubscribequery) has the operators and the rule, and [Ontology § Indexes](./ontology.md#indexes) how to declare one.
+- **Create a shared resource under a node the team can read,** not under a node only its author holds.
 
 ## Conditionals with `v-if`
 
@@ -396,7 +444,7 @@ For multi-field forms that should commit together (rather than per-keystroke tra
 
 Form-scoped reactions — clear the draft on commit, surface validation errors next to fields — belong in a **per-call handler** passed to that save's `transaction()` call, NOT in the per-type handler: the per-type handler fires on *every* transaction touching the type (debounced `v-model` edits, other forms, list mutations), so form state wired there gets clobbered by unrelated commits. Keep the per-type handler (registered once in `nebula.ts`) for type-wide policy — conflict verdicts, custom flashes; see [Resources § per-resource handler](./resources.md#per-resource-behavior--the-ontransactionresourceresolution-handler). Per-call handlers are **keyed by `resourceId`** — `{ 'task-42': handler }` — so each handles only its own resource, and any sibling in the batch falls through to its per-type handler automatically (the per-call entry layers in front of its resource's per-type handler — it does not replace it; see [API reference § Precedence](./api-reference.md#precedence)).
 
-Mount the form only after the resource's snapshot has arrived — the same `v-if` guard from [Loading and first paint](#loading-and-first-paint): `<TodoForm v-if="store.resources.todo['task-42']?.value" />`. Seeding the draft before the snapshot lands would stage blank values that Save then commits over the real data (the eTag auto-derive matches, so no conflict fires to stop it).
+Mount the form only after the resource's snapshot has arrived — the same `v-if` guard from [Loading and first paint](#loading-and-first-paint): `<TodoForm v-if="store.resources.todo['task-42']?.value" />`. Seeding the draft before the snapshot lands would stage blank values that Save then commits over the real data (the version auto-derive matches, so no conflict fires to stop it).
 
 ```vue @skip-check
 <!-- TodoForm.vue — local draft → explicit transaction on submit.
@@ -417,25 +465,31 @@ async function saveTodo() {
   const draft = store.ui.todoForm.draft;
   // A status change needs no coordinated write — openCount is a client computed —
   // so saving a todo is a single-resource put.
-  const outcome = await client.resources.transaction({
-    'task-42': { op: 'put', typeName: 'todo', value: draft },
-  }, {
-    // Per-call handlers are keyed by resourceId — this one handles 'task-42'.
-    // (In a multi-resource batch, any resource not listed here falls through to
-    // its per-type handler automatically — no rid filtering, no shadowing. See
-    // API reference § Precedence; e.g. addTodo lets todoList fall through to its
-    // per-type set-union handler.)
-    onTransactionResourceResolution: {
-      'task-42': (rid, resolution) => {
-        switch (resolution.kind) {
-          case 'committed':         store.ui.todoForm.draft = undefined; break;
-          case 'validation-failed': store.ui.todoForm.validationErrors = resolution.errors; break;
-          case 'permission-denied': store.ui.todoForm.saveError = { kind: 'permission-denied', rid }; break;
-        }
+  try {
+    await client.resources.transaction({
+      'task-42': { op: 'put', typeName: 'todo', value: draft },
+    }, {
+      // Per-call handlers are keyed by resourceId — this one handles 'task-42'.
+      // (In a multi-resource batch, any resource not listed here falls through to
+      // its per-type handler automatically — no rid filtering, no shadowing. See
+      // API reference § Precedence; e.g. addTodo lets todoList fall through to its
+      // per-type set-union handler.)
+      onTransactionResourceResolution: {
+        'task-42': (rid, resolution) => {
+          switch (resolution.kind) {
+            case 'committed':         store.ui.todoForm.draft = undefined; break;
+            case 'validation-failed': store.ui.todoForm.validationErrors = resolution.errors; break;
+            case 'permission-denied': store.ui.todoForm.saveError = { kind: 'permission-denied', rid }; break;
+          }
+        },
       },
-    },
-  });
-  // transaction-wide failures (timeout, infrastructure-error) handled here
+    });
+  } catch (err) {
+    // Not saved, and the draft stays for another Save. The handler above has
+    // already shown a refused field or permission; a timeout or a dropped send
+    // says err.retryable.
+    if (err.retryable) store.ui.todoForm.saveError = { kind: 'try-again' };
+  }
 }
 </script>
 
@@ -489,6 +543,8 @@ Mount the recursive component from any parent at a known root id: `<TreeNode :no
 
 The tree itself is mutable through `client.orgTree.*` methods. Each method requires the caller to hold a specific permission on the target node — `admin` for permission grants, `write` for structural changes (create, reparent, delete, rename, relabel; edge ops check the parent). The one hybrid is `addEdge`, which also requires `admin` on the *child*: adding a parent edge widens who has access to the child's subtree, so the child side demands `setPermission`'s tier. Failures reject the returned Promise.
 
+A grant you write is keyed by a person's `sub`, a bare UUID. A grant you read back from the tree can also be keyed by what holds it, as `agent:lumenize` is, so a view asks `isPersonSub` before it treats a key as a person: a roster of who something is shared with keeps the people, and a view of every grant shows any other key as what it names (see [Access control § Permissions table and resolution](./access-control.md#permissions-table-and-resolution)).
+
 ```typescript @check-example('apps/nebula/test/test-apps/baseline/for-docs.test.ts')
 // Grant a permission. `sub` is a JWT subject claim — a bare UUID (the current
 // user's is client.claims.sub; other users' subs come from wherever your app
@@ -500,11 +556,11 @@ await client.orgTree.setPermission(nodeId, bobsSub, 'read');
 // Revoke. Idempotent — no-op if `sub` has no grant on this node.
 await client.orgTree.revokePermission(nodeId, bobsSub);
 
-// Create a child node (slug rules and return shape: see API reference).
-// Caller must hold `write` on `parentNodeId`.
-const listShoppingId = await client.orgTree.createNode(
-  userAliceNodeId, 'list-shopping', 'Shopping',
-);
+// Create a child node — YOU supply the id (a UUID), so you have it immediately
+// (no round-trip) and a retry with the same id is idempotent. Caller must hold
+// `write` on `parentNodeId`.
+const listShoppingId = crypto.randomUUID();
+await client.orgTree.ensureNode(listShoppingId, userAliceNodeId, 'list-shopping', 'Shopping');
 
 // Co-ownership sharing — the two-party share-accept flow from Resources §
 // Access control. Step 1, owner offers (runs as Alice): grant Bob admin on
@@ -516,8 +572,8 @@ await client.orgTree.setPermission(listShoppingId, bobsSub, 'admin');
 // to it. addEdge requires `write` on the new parent + `admin` on the child.
 await client.orgTree.addEdge(userBobNodeId, listShoppingId);
 
-// Step 3, optional cleanup (either co-owner): the direct grant from step 1
-// is redundant once the edge cascades.
+// Step 3 (runs as Bob): drop the step 1 grant. His admin on user-bob reaches
+// the list through the edge, and a grant left behind would outlive it.
 await client.orgTree.revokePermission(listShoppingId, bobsSub);
 
 // "Remove from my account" = delete only this user's edge to the list.
@@ -529,50 +585,49 @@ The full surface (`reparentNode`, `deleteNode`, `undeleteNode`, `renameNode`, `r
 
 ## Worked example: rendering the built-in tree
 
-**Every Nebula app receives the same built-in org/permission tree** — the structure that resources are attached to for permissions and tenancy. Every connected client gets the full tree at `store.lmz.orgTree.value` — structure *and* the full permissions table (opaque-ID-keyed; see [Resources § Access control](./access-control.md) for what that exposes and why). Visibility is intentionally not restricted — the sub-second-RTT permission UX wants every client to know the full shape locally, to grey out inaccessible nodes and resolve who to ask for access. Most apps will surface it somewhere in their UI; rendering it as a tree view is the most common form (others: a flat list of accessible nodes, a breadcrumb selector for the current scope, a permission-grant dialog).
+**Every Nebula app receives the same built-in org/permission tree** — the structure that resources are attached to for permissions and tenancy. Every connected client holds the full tree at `store.resources._OrgNode` — structure *and* the full permissions table (opaque-ID-keyed; see [Resources § Access control](./access-control.md) for what that exposes and why). Visibility is intentionally not restricted — the sub-second-RTT permission UX wants every client to know the full shape locally, to grey out inaccessible nodes and resolve who to ask for access. Most apps will surface it somewhere in their UI; rendering it as a tree view is the most common form (others: a flat list of accessible nodes, a breadcrumb selector for the current scope, a permission-grant dialog).
 
-The example pulls together: reading the built-in org tree (delivered on its own channel to `store.lmz.orgTree`), walking the embedded `Map<number, ...>` in a `computed`, recursive Vue components, per-instance state, and `provide` / `inject` to broadcast a derived signal down the tree. It includes multi-parent rendering (the tree allows a node to have more than one parent — see [Resources § Access control](./access-control.md) for why and the tradeoffs), virtual "Deleted" / "Orphaned" branches, and search with match highlighting + auto-expand of ancestors of matches.
+The example pulls together: reading the built-in org tree from the store, walking it in a `computed`, recursive Vue components, per-instance state, a context menu built from the person's tier at each node, and `provide` / `inject` to broadcast a derived signal down the tree. It includes multi-parent rendering (the tree allows a node to have more than one parent — see [Resources § Access control](./access-control.md) for why and the tradeoffs), virtual "Deleted" and "Orphaned" branches, and search with match highlighting + auto-expand of ancestors of matches.
 
 ### The tree shape
 
-`store.lmz.orgTree.value` is an [`OrgTreeState`](./api-reference.md#orgtreestate) — `nodes` (a `Map<number, { slug, label, deleted }>`), `edges` (a `Set` of `"parentId:childId"` keys — adjacency lives here, not on the nodes), and `permissions`. For O(1) parent/child lookups while walking, build an `OrgTreeView` with `buildOrgTreeView(orgTree)` (exported from `@lumenize/nebula/frontend`); the `tree.ts` helpers below use it.
+`store.resources._OrgNode` holds an entry for each node of the tree, keyed by the node's UUID, like any list of resources. An entry's `value` is `{ slug, label, parents, grants }`: `parents` is the ids of the node's parents, so adjacency lives on the child, and `grants` is `sub → tier`. For O(1) parent/child lookups while walking, build an `OrgTreeView` with `buildOrgTreeView(store.resources._OrgNode)` (exported from `@lumenize/resources/frontend`); the `tree.ts` helpers below use it.
 
-The tree is subscribed once on connect and kept current at `store.lmz.orgTree`; every server-side mutation broadcasts a fresh snapshot to all connected clients (the actor included — `client.orgTree.*` has no optimistic local write, so the broadcast echo is what updates your own store). The delivery is tagged `new-in-v3` — see [API reference § OrgTreeState](./api-reference.md#orgtreestate).
+The page holds the tree as one live query from the moment it connects, so a change is a patch to the one node it wrote: the other entries keep their identity, and a `computed` over one node does not re-run for another's change. Every member of the app holds the same tree, the person who made the change included. `client.orgTree.*` has no optimistic local write, so the host's answer is what updates your own store. A tree change and the lists it moves arrive together, so a template never sees a list under a node without its rows.
 
-The framework reserves the `lmz` resourceType for its own resources (mirrors the `lmz.*` reserved prefix used for non-resource paths like `lmz.connection.*` — anything under `lmz` in either reserved namespace is framework territory).
+`store.resources._OrgNode` is **read-only**, like every type whose name starts with `_`: a write there throws `InvalidArgumentError` in the page. Change the tree through [`client.orgTree`](./api-reference.md#clientorgtree).
 
 **Multi-parent rendering**: a node with parents `[A, B]` renders once under each. The derivation walks every parent edge; each rendered position is its own `OrgTreeNode` instance with independent per-instance state automatically.
 
-**Virtual branches**: `__deleted__` and `__orphaned__` are IDs in the derived `TreeNodeData` tree. Real tree nodes have integer `nodeId`, so the derived `TreeNodeData.id` — `String(nodeId)` — is all digits for every real node; the underscore-prefixed virtual IDs can't collide with anything real.
+**A deleted node is not in the tree.** `deleteNode` takes a node out of the tree, and `undeleteNode` brings it back. While a page holds a listing of the deleted, each one's tombstone sits in `store.resources._OrgNode` beside the live nodes, with `meta.deleted: true`, as a deleted resource of any type does in its type's slice. So walk the tree through `buildOrgTreeView`, which leaves tombstones out, and check `meta.deleted` when walking any slice directly. A node whose every parent is gone has no path to the root, and the tree still holds it: those are the orphans.
+
+**Virtual branches**: "Orphaned" is derived from the tree, under the id `__orphaned__` in the derived `TreeNodeData` tree. Real tree nodes have a UUID `nodeId`, so the derived `TreeNodeData.id` is a hyphenated hex UUID for every real node; the underscore-prefixed virtual id can't collide with a UUID. "Deleted" is a branch of its own, below: it starts closed, lists the deleted nodes only while it is open, and offers each one's undelete.
 
 ### Derivation helpers (`tree.ts`)
 
 ```typescript @skip-check
 // tree.ts — shape + derivation helpers used by App.vue and OrgTreeNode.vue.
-import { ROOT_NODE_ID, buildOrgTreeView, type OrgTreeState } from '@lumenize/nebula/frontend';
+import { ROOT_NODE_ID, buildOrgTreeView, type OrgNodes } from '@lumenize/resources/frontend';
 
 export interface TreeNodeData {
-  id: string;                                       // String(nodeId) for real nodes; '__deleted__' / '__orphaned__' for virtuals
+  id: string;                                       // the node's id for real nodes; '__orphaned__' for the virtual branch
   label: string;
   labelRuns?: { text: string; match: boolean }[];   // populated when query is non-empty
-  deleted?: boolean;
   children: TreeNodeData[];
 }
 
-// Walks from ROOT_NODE_ID through `dag.nodes`, rendering a node under each of
-// its parents. Skips deleted nodes during the main walk; collects them into a
-// __deleted__ subtree. Computes orphaned (nodes not reachable from root via
-// undeleted edges) into __orphaned__. When `query` is non-empty, splits each
-// label into labelRuns = [{text, match: boolean}, ...] so the template can
-// render match highlighting safely without v-html.
+// Walks from ROOT_NODE_ID, rendering a node under each of its parents. Collects
+// the nodes not reachable from the root into __orphaned__. When `query` is
+// non-empty, splits each label into labelRuns = [{text, match: boolean}, ...]
+// so the template can render match highlighting safely without v-html.
 export function deriveTreeWithVirtuals(
-  orgTree: OrgTreeState,
+  nodes: OrgNodes,
   query: string,
 ): TreeNodeData {
-  // Build the adjacency view once (childrenByParent / parentsByChild from
-  // orgTree.edges), then walk from ROOT_NODE_ID: view.childrenByParent.get(id)
-  // for each node's children, orgTree.nodes.get(id) for its {slug, label, deleted}.
-  const view = buildOrgTreeView(orgTree);
+  // Build the adjacency view once (childrenByParent / parentsByChild, from each
+  // node's `parents`), then walk from ROOT_NODE_ID: view.childrenByParent.get(id)
+  // for each node's children, nodes[id].value for its { slug, label }.
+  const view = buildOrgTreeView(nodes);
   return { /* root TreeNodeData */ } as TreeNodeData;
 }
 
@@ -588,10 +643,24 @@ export function walkAndCollectAncestorsOfMatches(
 ```vue @skip-check
 <!-- OrgTreeNode.vue — recursive tree row + child list. -->
 <script setup lang="ts">
-import { ref, inject, watch, type Ref } from 'vue';
+import { computed, ref, inject, watch, type Ref } from 'vue';
+import { tierAt, type OrgTreeView } from '@lumenize/resources/frontend';
+import { client } from './nebula';
 import type { TreeNodeData } from './tree';
 
 const props = defineProps<{ node: TreeNodeData }>();
+
+// What the person on this page may do at this node, worked out here with no call,
+// and only for a node that is drawn. `write` renames, relabels, adds a child or
+// deletes; `admin` also grants, invites and moves the node.
+const view = inject<Ref<OrgTreeView>>('orgTreeView')!;
+const tier = computed(() => tierAt(view.value, client.claims, props.node.id));
+const menu = computed(() => [
+  ...(tier.value === 'admin' || tier.value === 'write' ? ['Rename', 'Add a child', 'Delete'] : []),
+  ...(tier.value === 'admin' ? ['Share', 'Move'] : []),
+  ...(tier.value === 'read' ? ['Request write'] : []),
+  ...(tier.value === null ? ['Request read'] : []),
+]);
 
 // Per-instance state: each OrgTreeNode instance has its own isOpen.
 const isOpen = ref(false);
@@ -620,6 +689,12 @@ watch(
             :class="{ 'bg-warning': run.match }">{{ run.text }}</span>
     </span>
 
+    <!-- No "…" where the menu would be empty, as on the virtual branch. -->
+    <details v-if="menu.length" class="dropdown">
+      <summary class="btn btn-ghost btn-xs">…</summary>
+      <ul class="menu dropdown-content"><li v-for="action in menu" :key="action"><a>{{ action }}</a></li></ul>
+    </details>
+
     <ul v-if="isOpen">
       <OrgTreeNode v-for="child in node.children" :key="child.id" :node="child" />
     </ul>
@@ -627,29 +702,77 @@ watch(
 </template>
 ```
 
+### The "Deleted" branch (`DeletedBranch.vue`)
+
+```vue @skip-check
+<!-- DeletedBranch.vue — the tree's deleted nodes, listed only while the branch is open. -->
+<script setup lang="ts">
+import { ref, watch, onBeforeUnmount } from 'vue';
+import { ROOT_NODE_ID } from '@lumenize/resources/frontend';
+import { client, store } from './nebula';
+
+// Starts closed, so no page pays for deleted nodes until someone looks.
+const isOpen = ref(false);
+const ids = ref<string[]>([]);
+let listing: ReturnType<typeof client.resources.subscribeSnapshots> | undefined;
+
+watch(isOpen, (open) => {
+  if (open) {
+    // The deleted nodes, wherever they sat, each as its tombstone. A delete enters
+    // the listing and an undelete leaves it, with the tree change that caused it.
+    listing = client.resources.subscribeSnapshots({ typeName: '_OrgNode', nodeId: ROOT_NODE_ID, deleted: true });
+    const show = () => { ids.value = listing!.resourceIds; };
+    listing.onChange(show);
+    void listing.ready.then(show);
+  } else {
+    listing?.[Symbol.dispose]();
+    listing = undefined;
+    ids.value = [];
+  }
+});
+onBeforeUnmount(() => listing?.[Symbol.dispose]());
+</script>
+
+<template>
+  <li>
+    <button @click="isOpen = !isOpen">{{ isOpen ? '▼' : '▶' }}</button> Deleted
+    <ul v-if="isOpen">
+      <!-- Each tombstone is in the store at its id, with the value it deleted. -->
+      <li v-for="id in ids" :key="id">
+        {{ store.resources._OrgNode[id]?.value?.label }}
+        <button class="btn btn-ghost btn-xs" @click="client.orgTree.undeleteNode(id)">Undelete</button>
+      </li>
+    </ul>
+  </li>
+</template>
+```
+
+`undeleteNode` asks `write` at the node as it would stand once back, which a grant kept on its tombstone gives. It is refused where bringing the node back would close a loop or put two nodes of one slug under a parent, and the message says which.
+
 ### Root component (`App.vue`)
 
 ```vue @skip-check
 <!-- App.vue — search input + tree derivation + provide auto-expand set. -->
 <script setup lang="ts">
 import { computed, provide, onMounted } from 'vue';
-import type { OrgTreeState } from '@lumenize/nebula/frontend';
+import { buildOrgTreeView } from '@lumenize/resources/frontend';
 import { store } from './nebula';
 import OrgTreeNode from './OrgTreeNode.vue';
+import DeletedBranch from './DeletedBranch.vue';
 import { deriveTreeWithVirtuals, walkAndCollectAncestorsOfMatches,
   type TreeNodeData } from './tree';
 
 onMounted(() => { if (!store.ui.search) store.ui.search = { query: '' }; });
 
-// The org tree is delivered on a dedicated channel (subscribed on connect) and
-// kept current at store.lmz.orgTree — read it reactively here.
-// Re-runs when the server pushes a new OrgTreeState or the query changes.
-// Vue 3's reactivity tracks Map.get / Map iteration natively.
+// The page holds the tree's nodes at store.resources._OrgNode from the moment it
+// connects — read them reactively here. Re-runs when a node changes or the query does.
 const tree = computed<TreeNodeData | null>(() => {
-  const orgTree = store.lmz.orgTree?.value as OrgTreeState | undefined;
-  if (!orgTree) return null;
-  return deriveTreeWithVirtuals(orgTree, (store.ui.search?.query ?? '').toLowerCase());
+  const nodes = store.resources._OrgNode;
+  if (!nodes || Object.keys(nodes).length === 0) return null;
+  return deriveTreeWithVirtuals(nodes, (store.ui.search?.query ?? '').toLowerCase());
 });
+// One view for every row's `tierAt`, rebuilt only when the tree changes.
+provide('orgTreeView', computed(() => buildOrgTreeView(store.resources._OrgNode)));
 
 // Pure derivation (returns a Set, doesn't mutate component state) — every
 // OrgTreeNode instance rendered at the same id (multi-parent positions) sees
@@ -667,6 +790,6 @@ provide('expansionsForQuery', expansionsForQuery);
 
 <template>
   <input v-if="store.ui.search" v-model="store.ui.search.query" placeholder="Search…" />
-  <ul v-if="tree"><OrgTreeNode :node="tree" /></ul>
+  <ul v-if="tree"><OrgTreeNode :node="tree" /><DeletedBranch /></ul>
 </template>
 ```
