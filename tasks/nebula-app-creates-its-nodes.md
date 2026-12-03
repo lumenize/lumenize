@@ -597,6 +597,26 @@ Each phase leaves the suites green, and a doc changes in the phase that changes 
 
 ## Build notes
 
+### Hand-off
+
+Every phase is committed, and so are the verifier panel's fixes (`b0b827f`). Each phase's notes below keep what it changed from this file. This section holds what is still open, ordered by dependency and then by risk.
+
+**Open decisions, teed up one per turn:**
+
+1. **How long a spinning hook may hold its Star.** Measured deployed, a hook stuck in a loop holds every other call on the Star for about `HOOK_CPU_MS` plus 2.2 s, and only the CPU limit ends it (§ *Verifier panel*). Accept that hold, or lower `HOOK_CPU_MS`.
+2. **A page's tree query stays rejected after its first read is refused.** A hook slower than a page's `checking` retries reaches it (§ *Phase 5*). It is a backlog row now, and the question is whether to fix it in this build.
+3. **The hook's refusals are logged at `error`.** D40 chose that level, so a stale version or a call waiting for migrations becomes a Workers Issue. `coding-style.md` asks for `warn` on an expected refusal.
+4. **The installer refusal is a `PermissionDeniedError` for `admin` at the root.** The check reads neither a tier nor a node (§ *Phase 6*). A typed `InstallerRequiredError` would name it exactly.
+5. **`OntologyHookError` is exported from `@lumenize/resources/client`.** The loop reads it in Node, and no Client does (§ *Phase 6*). A narrower subpath for errors that load in Node is the alternative.
+6. **`docs/vision/auth.md` gained the hook's run.** Two clauses elsewhere in it were cut to keep the file within its budget (§ *Verifier panel*). It is the reference for vision prose, so the edit wants Larry's read.
+7. **The website does not document `asSystemPrincipal`, `asAgentPrincipal` or `actFor`.** The panel found it. The two sentences in the Mesh docs that this build made false are fixed.
+
+**Fixed at the hand-off:** a scenario's driver now renews the token it was handed. `refreshAccessToken` answers with the session it used, and `connectDriver` keeps that refresh cookie in the driver's jar, so the Client refreshes as a page does. The handed token's 900 s failed `dev-star-follows-the-build` in Phase 5's sweep and `shared-lists-turn` in Phase 7's. `client-outcome`'s ended-session limb now hands the token alone, and a new limb beside it shows the renewal. Both passed, and the mutation that plants no cookie reds the new limb alone, on `LoginRequiredError: Token refresh failed: 401`.
+
+**Also fixed at the hand-off:** the sweep now removes the `workerd-nebula-…` proxy containers its stop leaves exited. Phase 5 found 1,062 of them; the helper's first run removed the 21 left since, and `live.md` says so.
+
+**Recorded for the close-out's backlog rows:** the flake in `query-holds-its-result.test.ts` (§ *Phase 1*), and the commit race between `#readOntology` and a direct `writeSource` (§ *Verifier panel*).
+
 ### Phase 1
 
 **For Larry:** nothing to decide now, and nothing the file decided changed. A flake that predates the build, below, goes to the hand-off.
@@ -609,8 +629,6 @@ Each phase leaves the suites green, and a doc changes in the phase that changes 
 - **`apps/nebula/test/test-apps/baseline/query-holds-its-result.test.ts` flakes, before this phase as after it.** Run alone, it failed a different test on most runs, a timing window or a `waitFor` each time. With Phase 1's line swapped back to HEAD's through `scripts/mutate.mjs`, it failed one run in three. The first full `npm test` in `apps/nebula` ran beside `npm run type-check` and timed out in a dozen files, each of which passed alone. A second full run failed only this file and one test of `subscribe-is-bounded.test.ts`, which passed alone twice. The flake predates this build and is not this phase's to fix; it is a finding for the hand-off.
 
 **Sweep:** the scenarios that run one of our system-principal blocks or read a call chain, `drive.ts galaxy-builds-its-tree node-invite-roundtrip agent-invites node-chain-passage gateway-stamps-the-chain downward-dominion`, all passed locally. The phase changes only what a call made in such a block carries, and our blocks make no such call, so a full sweep would retest code this phase did not reach. Phase 8 runs the full one.
-
-**Close-out:** `security.md`'s `lmz.asSystemPrincipal` bullet and ADR-025 § *A system principal holds dominion over its node's scope and no grant* each still say a call made under those claims starts a fresh chain. Phase 7 amends both, with `docs/vision/auth.md`, as Phase 1 says.
 
 **Mutations run**, each from `packages/mesh` with `scripts/mutate.mjs` over `claims-forms.test.ts`:
 
@@ -670,8 +688,6 @@ Each phase leaves the suites green, and a doc changes in the phase that changes 
 - `tree-change-moves-lists` and `cast-from-a-tab`;
 - `query-by-filter` and `shared-lists-turn`.
 
-**Close-out:** `website/docs/nebula/ontology.md` says *"per the Q1 decision above"*, and no Q1 is above it. The line predates this build, and Phase 7, which edits that page, can drop it.
-
 **Mutations run**, each with `scripts/mutate.mjs` from the package under test:
 
 - From `packages/resources`, over `ontology-version.test.ts`:
@@ -709,7 +725,6 @@ Each phase leaves the suites green, and a doc changes in the phase that changes 
 **Close-out:**
 
 - `npm run audit:act-readers` was failing at `HEAD`: its `ALLOWED` list named `wireClaims` in `galaxy.ts`, which `174da78` deleted. The entry is gone, and `creatorsOf` is listed as a `record` reader.
-- `security.md`'s list of `asSystemPrincipal` uses in `resources.ts` now misses the object's wrapper. Phase 7 owns that edit.
 - **`galaxy-builds-its-tree`'s limb 2 now waits for Resend's first report before it counts sends.** That check predates this build. It counted Resend's reports 3 s after both grants landed, and on 2026-12-03 Resend's webhook reached the email-test Worker 37 s after the send, so the limb failed twice with one send reported later. It waits up to 2 minutes for the first report, then settles 3 s for a second send's.
 
 **Retro, continued:**
@@ -744,11 +759,11 @@ Each phase leaves the suites green, and a doc changes in the phase that changes 
 - **`#install` returns the run it started or joined,** so Phase 6's landing call can wait on it.
 - **A run past `HOOK_BOUND_MS` rejects with `createTimeoutError`**, the Client's `TimeoutError`, which carries `retryable`.
 - **The D45 test reaches the facet's storage through `DurableObject.prototype`, not through the dynamic import.** The criterion said a hook reaches `ctx.storage` through a computed dynamic import of `host.js`. That import hands the hook the class, not the instance, so it reaches no `ctx`. App code reaches it by defining a `ctx` setter on `DurableObject.prototype` before the facet builds its object. The test does that, and keeps the import as the criterion asked.
-- **Local workerd does not enforce `limits.cpuMs`.** The spinning hook ran on past the run's bound and the file's, holding workerd at full CPU. The test is `it.skip` with "Needs a deploy to Cloudflare", so the D26 question, whether a spin holds the Star, waits for a deployed check. Phase 8's deployed pass can run it.
+- **Local workerd does not enforce `limits.cpuMs`.** The spinning hook ran on past the run's bound and the file's, holding workerd at full CPU. The test is `it.skip` with "Needs a deploy to Cloudflare", and § *Verifier panel* has the deployed measurement.
 - **A hook slower than a page's `checking` retries makes a page at the new version reload once.** The retries span about 2 s. When they run out, the refusal names the installed version, which is not the page's own, so the page reloads. The reloaded page's guard holds, so its call settles on that refusal. The criterion's "no manual reload" holds, since the page reloads itself.
-- **That page's tree query then stays rejected, though its data arrives.** The query's `ready` rejects with the stale error. The run's notice then sends the query again, and the store fills. But `ready` stays rejected, and `getState()` keeps rejecting with it. A fix would let a restore that succeeds settle the query's `ready` afresh. I have not made it, since it changes what a Client's method promises (ADR-026).
+- **That page's tree query then stays rejected, though its data arrives.** The query's `ready` rejects with the stale error. The run's notice then sends the query again, and the store fills. But `ready` stays rejected, and `getState()` keeps rejecting with it. A fix would let a restore that succeeds settle the query's `ready` afresh. I have not made it, since it changes what a Client's method promises (ADR-026). It is a backlog row now, and § *Hand-off* asks whether to fix it here.
 - **The both-ways test is in `packages/resources/test/ontology-hook.test.ts`, not the baseline lane.** Running the hook in-process needs the plane's object, which a Star keeps private. The plane's own test host reaches it through `runInDurableObject`. The checks only the facet can make are a test of their own beside it.
-- **A scenario whose Studio driver is handed one access token fails once it outlasts the token.** `dev-star-follows-the-build` mints that token from the owner's cookie and passes it as `session`, so the driver has nothing to refresh with. On a slow host the run passes 900 s and fails on a 401, as this phase's sweep found. A driver handed the refresh cookie would refresh as a page does. That belongs to the harness, not to this file.
+- **A scenario whose Studio driver is handed one access token fails once it outlasts the token.** `dev-star-follows-the-build` mints that token from the owner's cookie and passes it as `session`, so the driver has nothing to refresh with. On a slow host the run passes 900 s and fails on a 401, as this phase's sweep found. § *Hand-off* records the fix.
 - **The module counter's cases are split by lane.** Two Stars and the rerun after a throw are in `packages/resources`. The first install after a `.dev` wipe needs a Star and its Galaxy, so it is in `apps/nebula/test/test-apps/baseline/app-hook.test.ts`, beside the invite flip held across an install.
 
 **Retro:**
@@ -761,7 +776,6 @@ Each phase leaves the suites green, and a doc changes in the phase that changes 
 **Close-out:**
 
 - No reference to `WipedMidTransactionError` or its log line survives outside this file's phase text, across `src`, `test`, `harness` and `website`.
-- `security.md`'s list of `asSystemPrincipal` uses is Phase 7's, as Phase 4 recorded.
 
 **Sweep:** `drive.ts all --fast` passed every scenario in 32.8 minutes, with `redeploy-strands-no-client` parked and no flake. Near its end a stray `drive.ts --list` of mine ran `message-roundtrip` beside it, and both passed. The container scenarios that build an app then ran in a Docker VM at about 560% CPU, where `docker ps` hung, each taking about three times its Phase 3 time:
 
@@ -827,13 +841,11 @@ I restarted Docker Desktop, removed the 1,062 exited `workerd-nebula-*` proxy co
 - **Both mutations that survived the first batch guarded a race the lane never arranged.** One was code to delete, the other code a test now arranges a case for.
 - **The first test of the mid-read race raced the wrong run.** It held a woken run's read, and a woken run reads the rounds again before its first model call, so the race healed itself and both mutations of it survived. Holding the build, then the read after the send, arranges it on the run that cannot heal.
 - **The harness type check cannot see a hook written as a string in a scenario.** Limb 6's first holding hook read `node.slug`, where `getState()` holds each node's slug at `node.value.slug`. The box held the build back on that finding, so the page stayed on the old version, and the limb failed later on a `QueryError` with nothing naming the build. The limb now asserts that its build lands, as limb 8 does. A `tsc` run over the hook's text in a scratch folder, with `@lumenize/resources/client` mapped to the package, reports the old read as TS2339 and the fixed one as clean.
-
-- **A flake in `packages/resources`: `org-tree.test.ts`'s `a write at N and a deleteNode of N` failed once in the full suite, the write landing as `done`.** It passed on a rerun of the whole suite with nothing changed, and seven times alone, four of them with every core busy. The phase touched nothing on its path. The test waits for its held write with a 400 ms `setTimeout` against a 1500 ms hold, which `testing.md` asks a `vi.waitFor` for.
+- **A flake in `packages/resources`: `org-tree.test.ts`'s `a write at N and a deleteNode of N` failed once in the full suite, the write landing as `done`.** It passed on a rerun of the whole suite with nothing changed, and seven times alone. Phase 7 found the cause and fixed it.
 
 **Close-out:**
 
 - No reader of `nebula.Galaxy.buildNow`, `#installOut` or the loop's `awaitingInstall` dependency remains in `src`, `test`, `harness` or `website`.
-- Phase 7 owes `security.md`'s list of `asSystemPrincipal` uses the install send, and `durable-objects.md` the abort measurement above.
 
 **Sweep:** `drive.ts all` on this tree: 83 of 84 passed in 52.6 min, with the two redeploy scenarios parked. `dev-star-follows-the-build` failed limb 6, as above. `drive.ts all --rerun` ran it alone twice more: with the fixed five-second hold it failed limbs 6 and 7 on the reload, and with the build held back on the hook's type finding it failed limb 6. The third rerun, with the hold the page ends, passed all 19 properties.
 
@@ -929,7 +941,6 @@ One verifier read each phase against its criteria. Phases 1, 2, 4 and 7 conforme
 **Recorded, not fixed:**
 
 - **`#readOntology`'s commit of the platform file and a direct `writeSource`'s commit share no lock.** If the first build after a deploy runs while a direct write is in flight, either commit can take the path the other staged. It needs an awaited git op between add and commit on both sides, and nothing exercises it. A failed add or commit there now refuses the landing instead of landing a page with no ontology version.
-- **The ontology bundle runs esbuild in-process,** through its async API, not in a spawned process. Phase 3's notes record it, and the import fence still refuses an import that leaves the folder.
 - **`Calls.run` logs every refused call at `error`,** so an expected refusal, a stale version or migrations not built, becomes a Workers Issue. D40 chose that level for the hook's refusals.
 - **An answer whose round moved on for any reason but an earlier answer leaves its turn waiting.** The `install:` job then also finds the round moved on and returns. No writer was found that changes the round in that window.
 - **`app-creates-its-nodes`'s `landed()` asserts no ask line names the version without a settle.** The wait for the installed line before the page-free tree read is what tells the cases apart.

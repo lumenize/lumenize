@@ -34,7 +34,8 @@ reliably respawn it (bit twice 2026-09-02). It matches by the path of the binary
 repo's test run on the same machine is left alone; until 2026-11-11 it killed every workerd on
 the machine. It then stops every `workerd-nebula-…` container, a co-running stack's
 included, since a `wrangler dev` killed that way leaves its containers up and they hang the next
-`apps/nebula` vitest run. If a hand-driven stack is up, expect to reboot it after a sweep.
+`apps/nebula` vitest run. It also removes every one that has exited. If a hand-driven stack is
+up, expect to reboot it after a sweep.
 ⚠️ **A source edit during a sweep invalidates every scenario after it** — each scenario boots its
 own `wrangler dev`, which hot-reloads on a save under `apps/nebula/src/` and answers a mid-request
 `503`. Wait for the run, or start a fresh one, as `testing.md` says for a running vitest suite.

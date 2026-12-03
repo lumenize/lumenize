@@ -49,7 +49,8 @@ export async function run(stack: DevStack): Promise<void> {
   let dropping: Driver | undefined;
   let reading: Driver | undefined;
   let ending: Driver | undefined;
-  let memberSession: { accessToken: string; sub: string } | undefined;
+  let renewing: Driver | undefined;
+  let memberSession: Awaited<ReturnType<typeof refreshAccessToken>> | undefined;
   const failures: string[] = [];
   const limb = async (name: string, body: () => Promise<void>) => {
     try {
@@ -267,10 +268,10 @@ export async function run(stack: DevStack): Promise<void> {
     });
 
     // A page whose session ended learns it at its Client's next refresh, and the Client then stops:
-    // what waits on it rejects with LoginRequiredError, and so does each later call. A `session`
-    // driver holds no refresh cookie, so the platform host answers its refresh 401, as it does a
-    // page whose cookie was revoked or ran out. The refresh is the Client's own recovery: a drop,
-    // then a reconnect the network refuses, makes it re-authenticate.
+    // what waits on it rejects with LoginRequiredError, and so does each later call. A driver
+    // handed a token with no `refresh` holds no refresh cookie, so the platform host answers its
+    // refresh 401, as it does a page whose cookie was revoked or ran out. The refresh is the
+    // Client's own recovery: a drop, then a reconnect the network refuses, makes it re-authenticate.
     // Mutation: the first connect's catch only marks the Client disconnected, as it did → the read
     // waits out its timeout and the write waits on → red.
     // Mutation: NebulaClient's `onStopped` does not tell Resources → the write waits on → red.
@@ -278,7 +279,8 @@ export async function run(stack: DevStack): Promise<void> {
       const seen = create(writable, 'seen');
       await owner.client.resources.transaction(seen.op);
       const log: SocketLog = { statuses: [], holdMs: 0 };
-      ending = await connectDriver(stack, { scope: app.galaxy, session: memberSession!, WebSocket: socketFor(log) });
+      const { accessToken, sub } = memberSession!;
+      ending = await connectDriver(stack, { scope: app.galaxy, session: { accessToken, sub }, WebSocket: socketFor(log) });
       const c = create(writable, 'never lands');
       log.refuseNext = true;
       log.current!.drop();
@@ -304,6 +306,25 @@ export async function run(stack: DevStack): Promise<void> {
       assert.ok(Date.now() - asked < 1_000, `a later read took ${Date.now() - asked} ms to reject`);
       assert.ok(!(await listed(writable)).includes(c.id), 'the write landed');
       console.log(`    (the session's end reached both in ${asked - started} ms)`);
+    });
+
+    // The same drop and refused reconnect, from a driver handed the session its token came from.
+    // Its jar holds that refresh cookie, so the Client's refresh succeeds and the read resolves, as
+    // it does for a page whose session is live. This is what lets a long scenario's driver outlive
+    // the token it was handed.
+    // Mutation: `connectDriver` sets no cookie from `refresh` → the read rejects with
+    // LoginRequiredError → red.
+    await limb('a Client handed its session renews when its reconnect is refused, and its read resolves', async () => {
+      const seen = create(writable, 'seen again');
+      await owner.client.resources.transaction(seen.op);
+      const log: SocketLog = { statuses: [], holdMs: 0 };
+      renewing = await connectDriver(stack, { scope: app.galaxy, session: memberSession!, WebSocket: socketFor(log) });
+      log.refuseNext = true;
+      log.current!.drop();
+      const read = await renewing.client.resources.read('Chat', seen.id).then(
+        (r) => r, (e: Error) => assert.fail(`the read rejected with ${e.name}: ${e.message}`));
+      assert.ok(read, 'the read resolved with nothing');
+      assert.equal(renewing.client.connectionState, 'connected');
     });
 
     // Mutation: throw a plain `Error` holding the host's answer from `postUserMessage` → red.
@@ -456,6 +477,7 @@ export async function run(stack: DevStack): Promise<void> {
     dropping?.dispose();
     reading?.dispose();
     ending?.dispose();
+    renewing?.dispose();
     memberStudio?.dispose();
     member?.dispose();
     owner.dispose();

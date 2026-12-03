@@ -144,7 +144,12 @@ const REFRESH_COOKIE_PREFIX = '__Host-refresh-token.';
 
 /** One membership's refresh cookie as a browser presents it. */
 export function refreshCookie(scope: string, token: string): string {
-  return `${REFRESH_COOKIE_PREFIX}${scope}=${token}`;
+  return `${refreshCookieName(scope)}=${token}`;
+}
+
+/** The name of the platform host's refresh cookie for a membership of `scope`. */
+export function refreshCookieName(scope: string): string {
+  return `${REFRESH_COOKIE_PREFIX}${scope}`;
 }
 
 /** A scope's own host, at the platform host's port — where a page on that scope lives. */
@@ -571,14 +576,15 @@ export async function loginViaEmail(options: EmailLoginOptions): Promise<EmailSe
 /**
  * Exchange a refresh token for an access token whose `aud` is `activeScope` — the refresh a page on
  * `activeScope`'s host sends: `Origin` names that page, the membership's cookie rides, no body. Not
- * Turnstile-gated, so no bypass token is involved.
+ * Turnstile-gated, so no bypass token is involved. The answer carries the session it came from as
+ * `refresh`, so a driver handed it holds that cookie and refreshes as the page would.
  */
 export async function refreshAccessToken(
   baseUrl: string,
   session: Pick<EmailSession, 'refreshToken' | 'authScope'>,
   activeScope: string,
   fetchImpl: FetchLike = fetch,
-): Promise<{ accessToken: string; sub: string }> {
+): Promise<{ accessToken: string; sub: string; refresh: Pick<EmailSession, 'refreshToken' | 'authScope'> }> {
   const origin = baseUrl.replace(/\/$/, '');
   const res = await fetchImpl(`${origin}/auth/refresh-token`, {
     method: 'POST',
@@ -589,7 +595,7 @@ export async function refreshAccessToken(
   });
   if (!res.ok) throw new Error(`refresh-token ${res.status}: ${(await res.text()).slice(0, 200)}`);
   const { access_token, sub } = (await res.json()) as { access_token: string; sub: string };
-  return { accessToken: access_token, sub };
+  return { accessToken: access_token, sub, refresh: { refreshToken: session.refreshToken, authScope: session.authScope } };
 }
 
 /**

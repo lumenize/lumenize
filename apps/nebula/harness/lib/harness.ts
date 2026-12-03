@@ -29,7 +29,7 @@ import { ORG_TREE_QUERY } from '@lumenize/resources/client';
 import type { NebulaClientConfig, OrgNodes } from '@lumenize/resources/client';
 import type { InviteSummary, AuthClaims } from '@lumenize/mesh/auth/testing';
 import { hostOrigin, platformOrigin } from '@lumenize/mesh/client';
-import { provisionAndLogin } from '../../test/lib/email-login';
+import { provisionAndLogin, refreshCookieName } from '../../test/lib/email-login';
 import { waitForHost } from './wait-for-host';
 export { waitForHost, NEW_HOST_TIMEOUT_MS } from './wait-for-host';
 import { signJwt, importPrivateKey, createJwtPayload, parseJwtUnsafe } from '@lumenize/crypto';
@@ -364,13 +364,13 @@ export async function connectDriver<C extends NebulaClient = NebulaClient>(
      * the default path (`provisionAndLogin`) always climbs from the universe, so it cannot produce
      * a member whose own scope is a Star, nor a non-admin (those arrive by invite).
      *
-     * ⚠️ A driver connected this way cannot renew: its cookie jar holds no refresh cookie, so the
-     * platform host answers its first refresh 401, as it does a page whose session ended. Once the
-     * token's fifteen minutes pass, the Client then stops, and each call rejects with
-     * `LoginRequiredError`. A scenario that idles longer lets the driver sign in itself, by passing
-     * no `session`.
+     * With `refresh`, the session `refreshAccessToken` answers with, the driver's cookie jar holds
+     * that membership's refresh cookie on the platform host, so the Client renews its token as the
+     * page would. Without it the jar holds none: the platform host answers the first refresh 401,
+     * as it does a page whose session ended, so past the token's fifteen minutes the Client stops
+     * and each call rejects with `LoginRequiredError`.
      */
-    session?: { accessToken: string; sub: string };
+    session?: { accessToken: string; sub: string; refresh?: { refreshToken: string; authScope: string } };
     /**
      * Hears the org tree each time it changes for this client, from its first read on. The client
      * holds the tree's query, as a page's does, opened before its first connection, so the host
@@ -391,6 +391,13 @@ export async function connectDriver<C extends NebulaClient = NebulaClient>(
   let sub: string;
   if (opts.session) {
     ({ accessToken: access_token, sub } = opts.session);
+    const refresh = opts.session.refresh;
+    if (refresh) {
+      const platform = new URL(stack.baseUrl);
+      browser.setCookie(refreshCookieName(refresh.authScope), refresh.refreshToken, {
+        domain: platform.hostname, path: '/', httpOnly: true, secure: platform.protocol === 'https:',
+      });
+    }
   } else {
     // provisionAndLogin, not a bare login: a fresh boot has no scopes at all, and login
     // never mints an identity. It claims the universe (the one open admin-minting entry),
