@@ -227,10 +227,9 @@ describe('lmz.asSystemPrincipal — a scoped node acts as itself', () => {
     expect(seen.passage['acme.crm2']).toBe(false);
   });
 
-  // Mutations: start a fresh chain for the `'agent'` kind alone, and the callee reads
-  // `system:acme.crm` as its caller's subject. Leave the system claims in place after the block,
-  // and `subAfter` is `system:acme.crm`.
-  it('keeps the claims inside the block: a call made there carries none, and the block before it resumes', async () => {
+  // Mutations: start a fresh chain for every kind, and the callee reads no claims. Leave the system
+  // claims in place after the block, and `subAfter` is `system:acme.crm`.
+  it('a call made in the block carries its claims, and the block before it resumes after it', async () => {
     const seen = await rawRpcStub('CLIENT_HOST_DO', 'acme.crm').runAsSystemPrincipal('system_callee_2', []) as any;
     expect(seen.subAfter).toBe('agent:test');
     const callee = env.TEST_DO.getByName('system_callee_2');
@@ -239,9 +238,46 @@ describe('lmz.asSystemPrincipal — a scoped node acts as itself', () => {
       expect(c).toBeDefined();
       return c;
     });
-    expect(context.originAuth).toBeUndefined();
+    expect(context.originAuth).toEqual(seen.originAuth);
     expect(context.callChain).toHaveLength(1);
-    expect(context.callChain[0]).toMatchObject({ bindingName: 'CLIENT_HOST_DO', instanceName: 'acme.crm' });
+    expect(context.callChain.at(-1)).toMatchObject({ bindingName: 'CLIENT_HOST_DO', instanceName: 'acme.crm' });
+  });
+
+  // Mutation: start a fresh chain for every kind, and the callee refuses a call with no claims, so
+  // nothing is kept and the answer is an Error.
+  it('reaches a scope beneath it by dominion, carrying its claims and ending the chain in the caller', async () => {
+    await rawRpcStub('CLIENT_HOST_DO', 'acme.crm').callAsSystemPrincipal('acme.crm.dev', 'system_dominion_dev');
+    await vi.waitFor(async () => expect(await env.CLIENT_HOST_DO.getByName('acme.crm').answerFor('system_dominion_dev')).toBe('kept'));
+    const context = await rawRpcStub('CLIENT_HOST_DO', 'acme.crm.dev').keptDominionContext() as any;
+    expect(context.originAuth.claims).toEqual(
+      { sub: SYSTEM, profileId: SYSTEM, aud: 'acme.crm', access: { authScope: 'acme.crm', scopeAdmin: true } });
+    expect(context.callChain.at(-1)).toMatchObject({ bindingName: 'CLIENT_HOST_DO', instanceName: 'acme.crm' });
+  });
+
+  // A chain the node started with no claims is refused here with the same words, so this test
+  // checks what the carried claims reach, not that they are carried. Mutation: build the claims
+  // for the Universe above the node, and the call reaches the sibling by dominion.
+  it('is refused at passage into a sibling scope', async () => {
+    await rawRpcStub('CLIENT_HOST_DO', 'acme.crm').callAsSystemPrincipal('acme.crm2', 'system_dominion_sibling');
+    const answer = await vi.waitFor(async () => {
+      const a = await env.CLIENT_HOST_DO.getByName('acme.crm').answerFor('system_dominion_sibling');
+      expect(a).toBeDefined();
+      return a;
+    });
+    expect(answer).toBe('Error: No passage from "acme.crm" into "acme.crm2"');
+    expect(await rawRpcStub('CLIENT_HOST_DO', 'acme.crm2').keptDominionContext()).toBeUndefined();
+  });
+
+  // Mutation: let `lmz.broadcast` default to `newChain: false`, and the target reads the claims.
+  it('a broadcast made in the block starts a fresh chain with no claims', async () => {
+    await rawRpcStub('CLIENT_HOST_DO', 'acme.crm').broadcastAsSystemPrincipal('system_broadcast_target');
+    const context = await vi.waitFor(async () => {
+      const c = await env.TEST_DO.getByName('system_broadcast_target').getObservedContext();
+      expect(c).toBeDefined();
+      return c;
+    });
+    expect(context.originAuth).toBeUndefined();
+    expect(context.callChain).toEqual([expect.objectContaining({ bindingName: 'CLIENT_HOST_DO', instanceName: 'acme.crm' })]);
   });
 
   // `onStart` runs at a node's construction, before any call has stamped a name on it.

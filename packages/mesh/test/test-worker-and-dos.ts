@@ -1952,6 +1952,39 @@ export class ClientHostDO extends ScopedMeshDO<Env> {
     });
   }
 
+  /** Runs only for a caller holding dominion over this node, and keeps the context it ran under. */
+  @mesh(requireDominionHere)
+  keepContextUnderDominion(): string {
+    this.ctx.storage.kv.put('dominion_context', this.lmz.callContext);
+    return 'kept';
+  }
+
+  /** What {@link keepContextUnderDominion} kept, if it ran. */
+  @rawRpc()
+  keptDominionContext(): unknown {
+    return this.ctx.storage.kv.get('dominion_context');
+  }
+
+  /**
+   * As this node's system principal, call {@link keepContextUnderDominion} on the host node
+   * `callee`, keeping the answer, or the refusal, under `tag`.
+   */
+  @rawRpc()
+  callAsSystemPrincipal(callee: string, tag: string): void {
+    this.lmz.asSystemPrincipal(() => {
+      this.lmz.call('CLIENT_HOST_DO', callee, this.ctn<ClientHostDO>().keepContextUnderDominion(), this.ctn<ClientHostDO>().keepAnswer(tag));
+    });
+  }
+
+  /** As this node's system principal, broadcast `captureContext` to the `TestDO` named `callee`. */
+  @rawRpc()
+  broadcastAsSystemPrincipal(callee: string): void {
+    this.lmz.asSystemPrincipal(() => {
+      this.lmz.broadcast([{ bindingName: 'TEST_DO', instanceName: callee }], this.ctn<TestDO>().captureContext(),
+        { onResult: this.ctn<ClientHostDO>().keepAnswer('system_broadcast') });
+    });
+  }
+
   /** Close every hosted Client's socket with `code`, as a host about to be deleted does. */
   @mesh()
   closeEveryClient(code: number): void {

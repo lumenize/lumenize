@@ -594,3 +594,27 @@ Each phase leaves the suites green, and a doc changes in the phase that changes 
 - **An app's `onStart`** waits for a use (D32), and § *Beyond this task* sketches it.
 - **Reading, writing and querying records at the new version** wait for migrations, which fast-follow Item 4 owns (D31).
 - **Running the hook in a tenant Star** comes with publish, which Item 4 also owns (C12).
+
+## Build notes
+
+### Phase 1
+
+**For Larry:** nothing to decide now, and nothing the file decided changed. A flake that predates the build, below, goes to the hand-off.
+
+**Retro:**
+
+- **The new tests passed on first write, and the mutations confirmed all but one of them on the first try.** The refusal into `acme.crm2` stayed green when every kind started a fresh chain. A chain a node starts with no claims acts from that node's scope as a plain member (`requirePassage`'s JSDoc), so the refusal reads the same words whether the claims ride or not. That test checks what the carried claims reach, not that they are carried, and its comment now says so and names the mutation that reds it.
+- **The first draft read the caller's answers through `rawRpcStub`, which reaches only `@rawRpc()` methods,** and `answerFor` is `@mesh()`. It also had the callee return nothing, so a success could not be told from no answer yet. The test now reads answers through the namespace's stub, as `hosted-clients.test.ts` does, and the callee returns `'kept'`.
+- **No call site of ours changes behaviour.** Every block our code runs under `asSystemPrincipal` writes in-process or pushes through `lmz.broadcast`: the Galaxy's tree, its restore and the agent's grant in `galaxy.ts`, and the root and the invite flip in `resources.ts`. None makes an `lmz.call`.
+- **`apps/nebula/test/test-apps/baseline/query-holds-its-result.test.ts` flakes, before this phase as after it.** Run alone, it failed a different test on most runs, a timing window or a `waitFor` each time. With Phase 1's line swapped back to HEAD's through `scripts/mutate.mjs`, it failed one run in three. The first full `npm test` in `apps/nebula` ran beside `npm run type-check` and timed out in a dozen files, each of which passed alone. A second full run failed only this file and one test of `subscribe-is-bounded.test.ts`, which passed alone twice. The flake predates this build and is not this phase's to fix; it is a finding for the hand-off.
+
+**Sweep:** the scenarios that run one of our system-principal blocks or read a call chain, `drive.ts galaxy-builds-its-tree node-invite-roundtrip agent-invites node-chain-passage gateway-stamps-the-chain downward-dominion`, all passed locally. The phase changes only what a call made in such a block carries, and our blocks make no such call, so a full sweep would retest code this phase did not reach. Phase 8 runs the full one.
+
+**Close-out:** `security.md`'s `lmz.asSystemPrincipal` bullet and ADR-025 § *A system principal holds dominion over its node's scope and no grant* each still say a call made under those claims starts a fresh chain. Phase 7 amends both, with `docs/vision/auth.md`, as Phase 1 says.
+
+**Mutations run**, each from `packages/mesh` with `scripts/mutate.mjs` over `claims-forms.test.ts`:
+
+- `kindOf(currentContext) !== undefined` in place of `=== 'agent'`: the inverted test and the `acme.crm.dev` test red. The `acme.crm2` test stays green, for the reason above.
+- The kind check dropped: *a call made inside starts a fresh chain with no claims*, the agent principal's test, reds.
+- `lmz.broadcast` defaulting `newChain` to `false`: the broadcast test reds.
+- The system principal's `aud` and `authScope` set to the node's Universe: the `acme.crm2` test reds, with the claims test and the two first-construction tests.

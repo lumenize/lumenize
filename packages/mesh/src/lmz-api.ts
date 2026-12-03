@@ -141,10 +141,11 @@ export function buildOutgoingCallContext(
 ): CallContext {
   const currentContext = getCurrentCallContext();
 
-  // Claims Mesh built for an agent principal or for the node's own system principal stay in the
-  // node: a call made under them is the node speaking for itself, so it starts a fresh chain
-  // whatever `newChain` says.
-  if (options?.newChain || !currentContext || kindOf(currentContext) !== undefined) {
+  // Claims Mesh built for an agent principal stay in the node: a call made under them is the node
+  // speaking for itself, so it starts a fresh chain whatever `newChain` says. Claims built for the
+  // node's own system principal leave it, so the callee reads them as it reads a person's: a Galaxy
+  // holds dominion over its Stars, and its call reaches them by it.
+  if (options?.newChain || !currentContext || kindOf(currentContext) === 'agent') {
     // Start a fresh chain - caller becomes the origin
     // callChain = [caller] (caller is both origin and immediate caller)
     return {
@@ -180,8 +181,9 @@ export function buildOutgoingCallContext(
 /**
  * Marks a context Mesh built for one of a node's principals, and says which. The key is a
  * symbol, so `buildOutgoingCallContext`'s spread carries it within the isolate and no wire carries it:
- * an envelope from another node can neither bring one nor forge one. Nothing reads which kind it
- * is yet: any kind starts a fresh chain.
+ * an envelope from another node can neither bring one nor forge one. `buildOutgoingCallContext`
+ * reads it: a call made under an agent principal's claims starts a fresh chain, and one made under
+ * the system principal's carries them.
  */
 const CONTEXT_KIND = Symbol('lmz.contextKind');
 type ContextKind = 'agent' | 'system';
@@ -769,7 +771,7 @@ export interface LmzApi {
    * Run `fn` under claims Mesh builds for an agent principal of this node: `principal` as subject,
    * such as `agent:lumenize`, this node's name as `aud` and `authScope`, and no `scopeAdmin`. An
    * agent principal holds grants in the node's orgTree and nothing else (ADR-025). A call made
-   * inside starts a fresh chain with no claims.
+   * inside starts a fresh chain with no claims, so they never leave the node.
    *
    * @throws Error if `principal` is not of the form `agent:name`, or the node has no name.
    */
@@ -780,7 +782,8 @@ export interface LmzApi {
    * node `acme.crm` the claims are `sub` and `profileId` `system:acme.crm`, `aud` and `authScope`
    * `acme.crm`, and `scopeAdmin` true, so the block holds dominion over `acme.crm` and every scope
    * beneath it, and passage, not dominion, above. The claims cover what `fn` runs and nothing
-   * after it. A call made inside starts a fresh chain with no claims.
+   * after it. A call made inside carries them, as a person's call carries theirs, and the callee's
+   * chain ends in this node. `lmz.broadcast` starts a fresh chain unless told `newChain: false`.
    *
    * It is for the node's own bookkeeping, which no person asked for, and never for work a
    * caller's call asked for (`security.md`).
