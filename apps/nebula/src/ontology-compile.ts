@@ -20,17 +20,17 @@ import type { TypeMetadata } from '@lumenize/ts-runtime-parser-validator/compile
 import type { OntologyVersionConfig, OntologyVersionRow } from '@lumenize/resources/ontology-version';
 export type { OntologyVersionConfig, OntologyVersionRow };
 
-/** The names a row's `files` carry. The same two are in `platform-types.ts`, which this module
- *  does not import: the compile takes the platform's text as an argument, never its own copy. */
-const ONTOLOGY_FILE = 'ontology.d.ts';
-const PLATFORM_FILE = '_platform.d.ts';
+/** What {@link compileOntologyVersion} produces: a row's compiled half. Its caller adds the
+ *  folder's `files`, and the build box its `indexBundle`, since the compile reads neither. */
+export type CompiledOntologyVersion = Omit<OntologyVersionRow, 'files' | 'indexBundle'>;
 
 /**
- * Compile a versionConfig into a stored row, from the app's types and the platform's declarations
- * it is handed: `platformTypes` is the text of the Workspace's `src/_platform.d.ts`, which the
- * Galaxy wrote there before it hashed the version. The compile holds no copy of those
- * declarations, so a build box whose image is a deploy behind still compiles what the Workspace
- * holds, and the row's `files` are exactly what its validator was compiled from.
+ * Compile a versionConfig into a row's compiled half, from the app's types and the platform's
+ * declarations it is handed: `platformTypes` is the text of the Workspace's
+ * `src/ontology/_platform.d.ts`, which the Galaxy wrote there before it hashed the version. The
+ * compile holds no copy of those declarations, so a build box whose image is a deploy behind
+ * still compiles what the Workspace holds, and the row's `files` the caller adds are exactly what
+ * its validator was compiled from.
  *
  * Throws on invalid TypeScript or typia compile errors, and on an app type text that declares any
  * `_`-prefixed type name, the namespace reserved for the platform's types (`platform-types.ts`
@@ -40,7 +40,7 @@ const PLATFORM_FILE = '_platform.d.ts';
 export function compileOntologyVersion(
   versionConfig: OntologyVersionConfig,
   platformTypes: string,
-): OntologyVersionRow {
+): CompiledOntologyVersion {
   // `interface X` / `type X =` / `class X` / `enum X` all collide in the type namespace.
   const underscored = /\b(?:interface|type|class|enum)\s+(_[A-Za-z0-9_]*)/.exec(versionConfig.types);
   if (underscored) {
@@ -59,7 +59,6 @@ export function compileOntologyVersion(
   const validatorBundle = generateParseModule(md.writeShapeTypeDefinitions, md.relationships);
   return {
     version: versionConfig.version,
-    files: { [ONTOLOGY_FILE]: versionConfig.types, [PLATFORM_FILE]: platformTypes },
     validatorBundle,
     relationships: md.relationships,
     fields: md.fields,

@@ -76,7 +76,7 @@ function normalizeRelPath(path: string): string {
  * blank-render trap — see `sfc-compile-needs-bindingmetadata`).
  */
 export function compileVueSfc(content: string, relPath = 'src/App.vue'): GateResult & { templateCode?: string } {
-  // The scaffold in the repo is no Workspace, so it holds no `src/_platform.d.ts`: the platform's
+  // The scaffold in the repo is no Workspace, so it holds no `src/ontology/_platform.d.ts`: the platform's
   // declarations are handed in, as the Galaxy writes them into a Workspace before a build.
   const { findings, templateCode } = checkVueSfc(SCAFFOLD_APP, relPath, content, undefined, PLATFORM_TYPES_DTS);
   return findings.length === 0

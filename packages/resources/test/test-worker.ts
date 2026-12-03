@@ -55,7 +55,7 @@ function compiledRow(): OntologyVersionRow {
     const md = extractTypeMetadata(TYPES);
     row = {
       version: ONTOLOGY_VERSION,
-      files: { 'ontology.d.ts': TYPES },
+      files: { 'types.d.ts': TYPES },
       validatorBundle: generateParseModule(md.writeShapeTypeDefinitions, md.relationships),
       relationships: md.relationships,
       fields: md.fields,
@@ -174,7 +174,7 @@ export class ResourcesHostDO extends ScopedMeshDO<Env> implements ResourcesHost 
   installTypesForTest(version: string, types: string, options: { fields?: boolean } = {}): void {
     const md = extractTypeMetadata(types);
     const row: OntologyVersionRow = {
-      version, files: { 'ontology.d.ts': types }, validatorBundle: generateParseModule(md.writeShapeTypeDefinitions, md.relationships),
+      version, files: { 'types.d.ts': types }, validatorBundle: generateParseModule(md.writeShapeTypeDefinitions, md.relationships),
       relationships: md.relationships,
       ...(options.fields === false ? {} : { fields: md.fields, indexes: md.indexes }),
     };
@@ -222,7 +222,7 @@ export class ResourcesHostDO extends ScopedMeshDO<Env> implements ResourcesHost 
     const declaration = 'export class ParserValidator extends DurableObject';
     if (bundle.split(declaration).length !== 2) throw new Error('the generated validator changed shape');
     this.#resources.results.onOntologyPulled({
-      version, files: { 'ontology.d.ts': TYPES }, relationships: md.relationships, fields: md.fields, indexes: md.indexes,
+      version, files: { 'types.d.ts': TYPES }, relationships: md.relationships, fields: md.fields, indexes: md.indexes,
       validatorBundle: `${bundle.replace(declaration, 'class HeldParserValidator extends DurableObject')}
 export class ParserValidator extends HeldParserValidator {
   async parseBatch(items) { await new Promise((r) => setTimeout(r, ${ms})); return super.parseBatch(items); }

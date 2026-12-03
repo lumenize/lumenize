@@ -151,9 +151,9 @@ export const CODEGEN_TOOLS = [
       name: 'build',
       description:
         'Check and bundle the whole app in a clean build box — one call runs the ' +
-        'steps and reports each: ontology (compiles src/ontology.d.ts when it changed; if it ' +
-        'does not compile, the bundle is skipped, so fix it first), ' +
-        'typeCheck (advisory findings over every .vue — a checked file with no findings ' +
+        'steps and reports each: ontology (compiles src/ontology/types.d.ts when the folder ' +
+        'src/ontology/ changed; if it does not compile, the bundle is skipped, so fix it first), ' +
+        'typeCheck (advisory findings over every .vue and every .ts in src/ontology/ — a checked file with no findings ' +
         'is clean), bundle (vite build), and preview (whether the build landed on the .dev ' +
         'preview, and why). A failed container step is infrastructure: read its tail, which says ' +
         'whether retrying the same code can help. Fix code problems and call build again. ' +
@@ -611,7 +611,7 @@ export const DEFAULT_LOOP_CONFIG: CodegenLoopConfig = {
  * layer (the Universe's) is an insertion into that list, never a named slot. The
  * cache reuses the longest unchanged prefix, so what never changes comes first and
  * nothing non-deterministic rides it. The user message is the DYNAMIC tail: the
- * ontology (`src/ontology.d.ts`), the current `src/App.vue`, then the request marked
+ * ontology (`src/ontology/types.d.ts`), the current `src/App.vue`, then the request marked
  * with its poster's label — the ontology left the system block because it changes
  * most turns and every cached token after it would be invalidated with it.
  */
@@ -626,7 +626,7 @@ export function assembleCodegenPrompt(opts: {
 }): { system: ChatMessage; user: ChatMessage } {
   const userParts: string[] = [];
   if (opts.ontologyDts) {
-    userParts.push(`The current ontology (src/ontology.d.ts) is:\n\`\`\`ts\n${opts.ontologyDts}\n\`\`\``);
+    userParts.push(`The current ontology (src/ontology/types.d.ts) is:\n\`\`\`ts\n${opts.ontologyDts}\n\`\`\``);
   }
   if (opts.currentSource) {
     userParts.push(`Current src/App.vue:\n\`\`\`vue\n${opts.currentSource}\n\`\`\``);

@@ -12,7 +12,7 @@ import { SCAFFOLD_FILES } from '../src/scaffold-seed';
 import { parseCast } from '../src/cast';
 
 describe('scaffold-seed embed invariants', () => {
-  it('carries the whole 14-file scaffold, with the load-bearing members present', () => {
+  it('carries the whole 15-file scaffold, with the load-bearing members present', () => {
     const paths = Object.keys(SCAFFOLD_FILES).sort();
     expect(paths).toEqual([
       // The Galaxy layer of the guidance tree — seeded into every new Workspace.
@@ -26,11 +26,15 @@ describe('scaffold-seed embed invariants', () => {
       'src/App.vue',
       'src/main.ts',
       'src/nebula.ts',
-      'src/ontology.d.ts',
+      'src/ontology/index.ts',
+      'src/ontology/types.d.ts',
       'src/style.css',
       'tsconfig.json',
       'vite.config.ts',
     ]);
+    // The ontology folder's index exports the types alone, which bundles to a module exporting
+    // nothing: an app's hook is the model's to add.
+    expect(SCAFFOLD_FILES['src/ontology/index.ts']).toBe("export type * from './types';\n");
   });
 
   it('the Galaxy layer seed: CLAUDE.md is exactly the one-line import, and each declared file says when to write it', () => {

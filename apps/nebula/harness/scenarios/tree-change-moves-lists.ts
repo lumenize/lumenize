@@ -141,8 +141,8 @@ export async function run(stack: DevStack): Promise<void> {
     try {
       const galaxy = <T>(remote: unknown, timeoutMs = 30_000) =>
         studio.client.lmz.callAsync('GALAXY', app.galaxy, remote as never, { timeoutMs }) as Promise<T>;
-      const seed = await galaxy<string>(studio.client.ctn<Galaxy>().readSource('src/ontology.d.ts'));
-      await galaxy(studio.client.ctn<Galaxy>().writeSource('src/ontology.d.ts', seed + TODO));
+      const seed = await galaxy<string>(studio.client.ctn<Galaxy>().readSource('src/ontology/types.d.ts'));
+      await galaxy(studio.client.ctn<Galaxy>().writeSource('src/ontology/types.d.ts', seed + TODO));
       await galaxy(studio.client.ctn<Galaxy>().buildNow(), 240_000);
     } finally {
       studio.dispose();

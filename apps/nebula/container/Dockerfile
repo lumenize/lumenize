@@ -148,8 +148,11 @@ RUN node packages/ts-runtime-parser-validator/scripts/bundle-tsc.mjs
 # compiler-sfc alias dodges its CJS build's lazy requires of ~36 OPTIONAL template
 # engines (pug, ejs, …) that are never installed — the esm-browser build is
 # self-contained, and the SFC passes are pure text transforms with no node-builtin
-# dependency.
-RUN node_modules/.bin/esbuild apps/nebula/container/compiler/main.ts --bundle --platform=node --format=cjs "--alias:@vue/compiler-sfc=./node_modules/@vue/compiler-sfc/dist/compiler-sfc.esm-browser.js" --outfile=/build/job.cjs
+# dependency. esbuild stays external: the job bundles an app's `src/ontology/index.ts` with
+# esbuild's own API, which finds its native binary beside its package, so `job.cjs` requires it
+# from /build/node_modules at run time. `@lumenize/resources/ontology-version` is bundled in,
+# resolved from the source the layer above vendors at /node_modules.
+RUN node_modules/.bin/esbuild apps/nebula/container/compiler/main.ts --bundle --platform=node --format=cjs --external:esbuild "--alias:@vue/compiler-sfc=./node_modules/@vue/compiler-sfc/dist/compiler-sfc.esm-browser.js" --outfile=/build/job.cjs
 
 WORKDIR /
 

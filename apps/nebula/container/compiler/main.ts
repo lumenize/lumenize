@@ -6,11 +6,13 @@
 import { REPORT_MARKER } from '../../src/build-report';
 import { runJob } from './job';
 
-const report = runJob(process.env.WORKSPACE ?? '/workspace', {
+// No top-level await: the bundle is CommonJS (container/Dockerfile).
+void runJob(process.env.WORKSPACE ?? '/workspace', {
   ontologyVersion: process.env.ONTOLOGY_VERSION || undefined,
+}).then((report) => {
+  console.log(REPORT_MARKER + JSON.stringify(report));
+  // Exit 0 whether or not steps failed: step outcomes ride the REPORT, and a non-zero
+  // exit would be read by the host's exec classification as the JOB itself dying
+  // (container-step infra failure) rather than a step outcome.
+  process.exit(0);
 });
-console.log(REPORT_MARKER + JSON.stringify(report));
-// Exit 0 whether or not steps failed: step outcomes ride the REPORT, and a non-zero
-// exit would be read by the host's exec classification as the JOB itself dying
-// (container-step infra failure) rather than a step outcome.
-process.exit(0);

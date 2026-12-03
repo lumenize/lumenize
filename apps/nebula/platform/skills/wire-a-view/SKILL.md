@@ -9,7 +9,7 @@ A component reaches user data only through `store` and `client` from `./nebula`.
 
 ## Before you start
 
-Read `.platform/docs/coding-your-ui.md`: *Reading and writing through the store* (the reactive path and the `v-if` guard `v-model` needs), *Lists with `v-for`* (a container resource holding ids), *Forms: explicit save* (a local draft committed in one transaction), and *Loading and first paint*. Read `src/ontology.d.ts` for the type you are binding. If the type does not exist yet, stop and run `define-ontology` first.
+Read `.platform/docs/coding-your-ui.md`: *Reading and writing through the store* (the reactive path and the `v-if` guard `v-model` needs), *Lists with `v-for`* (a container resource holding ids), *Forms: explicit save* (a local draft committed in one transaction), and *Loading and first paint*. Read `src/ontology/types.d.ts` for the type you are binding. If the type does not exist yet, stop and run `define-ontology` first.
 
 ## Procedure
 

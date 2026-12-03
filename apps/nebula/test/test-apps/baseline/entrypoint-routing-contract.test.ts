@@ -78,11 +78,14 @@ describe('entrypoint routing contract — exhaustive + collision-free', () => {
     expect(body).toContain(`"parentOrigin":"${pageOf(scope)}"`);
     expect(body).toContain(`"buildVersion":"${built.indexSha256}"`);
     expect(body).toContain('name="lumenize-origin"');
-    // The ontology version the page pins is the tree id of the files the landed row was compiled
-    // from: the app's types and the platform's declarations, both read back from the Workspace.
+    // The ontology version the page pins is the tree id of the folder the landed row was compiled
+    // from: the app's types, its `index.ts` and the platform's declarations, each read back from
+    // the Workspace.
+    const read = (name: string) => client.lmz.callAsync('GALAXY', scope, client.ctn<Galaxy>().readSource(`src/ontology/${name}`)) as Promise<string>;
     const files = {
-      'ontology.d.ts': await client.lmz.callAsync('GALAXY', scope, client.ctn<Galaxy>().readSource('src/ontology.d.ts')) as string,
-      '_platform.d.ts': await client.lmz.callAsync('GALAXY', scope, client.ctn<Galaxy>().readSource('src/_platform.d.ts')) as string,
+      'types.d.ts': await read('types.d.ts'),
+      'index.ts': await read('index.ts'),
+      '_platform.d.ts': await read('_platform.d.ts'),
     };
     expect(files['_platform.d.ts']).toContain('export interface _OrgNode');
     expect(body).toContain(`"ontologyVersion":"${await ontologyVersionOf(files)}"`);

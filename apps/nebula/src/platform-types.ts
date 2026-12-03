@@ -1,10 +1,11 @@
 import { PLATFORM_RESOURCE_TYPES } from '@lumenize/resources/platform-types';
+import { ONTOLOGY_PATH, PLATFORM_TYPES_FILE } from './build-report';
 
 /**
  * The platform's own Resource types: what the platform writes on every host's data plane, whatever
  * the app defines. The declarations themselves live in `@lumenize/resources/platform-types`, beside
  * the plane that writes them. Both are leaf modules, so the Worker may take them: the Galaxy writes
- * {@link PLATFORM_TYPES_DTS} into each Workspace as `src/_platform.d.ts`, and the build compiles
+ * {@link PLATFORM_TYPES_DTS} into each Workspace as `src/ontology/_platform.d.ts`, and the build compiles
  * an app's ontology from that file beside the app's own types. The compile module itself stays out
  * of the Worker's graph (`scripts/check-worker-graph.mjs`), which is why these live here.
  *
@@ -63,8 +64,9 @@ for (const decl of PLATFORM_RESOURCE_TYPES) {
   }
 }
 
-/** Where the platform's declarations sit in a Workspace, beside the app's `src/ontology.d.ts`. */
-export const PLATFORM_TYPES_PATH = 'src/_platform.d.ts';
+/** Where the platform's declarations sit in a Workspace: in the app's ontology folder, beside its
+ *  `types.d.ts`, so they are among the files the app's version is the tree id of. */
+export const PLATFORM_TYPES_PATH = `${ONTOLOGY_PATH}/${PLATFORM_TYPES_FILE}`;
 
 /**
  * The text of {@link PLATFORM_TYPES_PATH}: the declarations this deploy carries. The Galaxy writes
@@ -75,7 +77,3 @@ export const PLATFORM_TYPES_DTS: string = [
   ...PLATFORM_RESOURCE_TYPES,
   '',
 ].join('\n');
-
-/** The names an ontology version's files carry in its row, and in the folder its version hashes. */
-export const ONTOLOGY_FILE = 'ontology.d.ts';
-export const PLATFORM_FILE = '_platform.d.ts';

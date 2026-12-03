@@ -38,7 +38,8 @@ describe('the chat ontology\'s version', () => {
   it('is the tree id over the platform\'s declarations, the chat types and the committed row\'s validator bundle', async () => {
     const seed = chatOntologySeedRow();
     expect(seed.version).toBe(CHAT_MESSAGE_ONTOLOGY_VERSION);
-    expect(seed.files).toEqual({ 'ontology.d.ts': CHAT_MESSAGE_TYPES, '_platform.d.ts': PLATFORM_TYPES_DTS });
+    expect(seed.files).toEqual({ 'types.d.ts': CHAT_MESSAGE_TYPES, '_platform.d.ts': PLATFORM_TYPES_DTS });
+    expect(seed.indexBundle).toBeUndefined();
     expect(CHAT_MESSAGE_ONTOLOGY_VERSION).toBe(await versionOf(PLATFORM_TYPES_DTS, CHAT_MESSAGE_TYPES, seed.validatorBundle));
   });
 
@@ -82,7 +83,7 @@ describe('platform Chat/Message ontology', () => {
     // write shape would carry `codegen?: string`, flattening the corpus to a ref with
     // nothing to reference.
     expect(row.relationships.Message?.codegen).toBeUndefined();
-    const md = row.files['ontology.d.ts']!;
+    const md = CHAT_MESSAGE_TYPES;
     expect(md).toContain('codegen?: {');
     expect(md).toContain('appliedPaths: string[]');
   });

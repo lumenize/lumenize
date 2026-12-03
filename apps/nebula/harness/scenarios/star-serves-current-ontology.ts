@@ -198,7 +198,7 @@ export async function run(stack: DevStack): Promise<void> {
 
     // ── v1: the seed ontology, built, and installed on the `.dev` Star ──────────────────────
     const seed = await step('read the seed ontology', 30_000,
-      () => galaxyCall<string>(studio.client.ctn<Galaxy>().readSource('src/ontology.d.ts')));
+      () => galaxyCall<string>(studio.client.ctn<Galaxy>().readSource('src/ontology/types.d.ts')));
     assert.match(seed, /interface Item\b/, 'the seed ontology has no Item type — every write below assumes one');
     const v1 = await build('build v1');
     assert.ok(v1, 'the first build should land the seed ontology');
@@ -221,7 +221,7 @@ export async function run(stack: DevStack): Promise<void> {
 
     // ── v2: adds a type, built, and installed on the `.dev` Star ───────────────────────────
     await step('write v2', 30_000,
-      () => galaxyCall(studio.client.ctn<Galaxy>().writeSource('src/ontology.d.ts', seed + TAG_TYPE)));
+      () => galaxyCall(studio.client.ctn<Galaxy>().writeSource('src/ontology/types.d.ts', seed + TAG_TYPE)));
     const v2 = await build('build v2');
     assert.ok(v2 && v2 !== v1, `the edit to the ontology did not land a new version (v1 ${v1}, now ${v2})`);
 
@@ -282,7 +282,7 @@ export async function run(stack: DevStack): Promise<void> {
     // ── LIMB 3: a reverted ontology is served once it is built ─────────────────────────────
     //    Setup control: writing v1's exact bytes back moves nothing until a build lands them.
     await step('revert the file to v1', 30_000,
-      () => galaxyCall(studio.client.ctn<Galaxy>().writeSource('src/ontology.d.ts', seed)));
+      () => galaxyCall(studio.client.ctn<Galaxy>().writeSource('src/ontology/types.d.ts', seed)));
     const unbuilt = await servedOntologyVersion(stack, dev);
     const rebuilt = await build('build the revert');
     assert.equal(rebuilt, v1, 'building v1\'s bytes did not land v1 again — nothing below measures a revert');

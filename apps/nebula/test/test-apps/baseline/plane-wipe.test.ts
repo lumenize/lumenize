@@ -19,8 +19,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { env, runInDurableObject } from 'cloudflare:test';
 import { Browser } from '@lumenize/testing';
-import { ontologyVersionOf } from '@lumenize/resources/ontology-version';
-import { PLATFORM_TYPES_DTS } from '../../../src/platform-types';
+import { scaffoldVersionWith } from '../fake-build';
 import { setDebugSink, clearDebugSink } from '@lumenize/debug';
 import { ROOT_NODE_ID, canonicalQueryHash, ORG_TREE_QUERY } from '@lumenize/resources';
 import { CHAT_MESSAGE_ONTOLOGY_VERSION } from '@lumenize/nebula';
@@ -371,9 +370,9 @@ describe('a reset records no ontology, so the next op installs once and wipes no
     const { galaxy, dev } = newDev();
     const owner = await admin(galaxy, galaxy, CHAT_MESSAGE_ONTOLOGY_VERSION, GALAXY_PAIR(galaxy));
     // A real build over the faked job lands V1 as the `.dev` Star's current row.
-    await owner.lmz.callAsync('GALAXY', galaxy, owner.ctn<Galaxy>().writeSource('src/ontology.d.ts', V1));
+    await owner.lmz.callAsync('GALAXY', galaxy, owner.ctn<Galaxy>().writeSource('src/ontology/types.d.ts', V1));
     await owner.lmz.callAsync('GALAXY', galaxy, owner.ctn<Galaxy>().buildNow({}), { timeoutMs: COMPILE_TIMEOUT_MS });
-    const version = await ontologyVersionOf({ 'ontology.d.ts': V1, '_platform.d.ts': PLATFORM_TYPES_DTS });
+    const version = await scaffoldVersionWith(V1);
     const a = await admin(galaxy, dev, version);
     await answer(a.lmz.callAsync('STAR', dev, door(a).read(version, uuid())));
     await vi.waitFor(async () => expect((await ontologyKv(a, dev)).index).toEqual([version]));

@@ -78,6 +78,23 @@ export interface NebulaClientConfig extends Omit<MeshClientConfig, 'refresh' | '
 }
 
 /**
+ * What a Star hands an app's `onNewOntologyVersion` hook, exported from its `src/ontology/index.ts`,
+ * when it moves onto that version. Each member is a page's own, so the hook writes
+ * `orgTree.ensureNode(...)` where a page writes `client.orgTree.ensureNode(...)`. The hook takes this
+ * type with `import type`, which is erased before its folder is bundled alone.
+ *
+ * `resources` has no subscribes and no store writes, since a hook has no page; `read`, `query` and
+ * `transaction` reject with `OntologyStaleError` while the version is not yet installed. `orgTree`
+ * is every tree call a page has, less `open()`. `rootNodeId` is the root a page imports as
+ * `ROOT_NODE_ID`.
+ */
+export interface NewOntologyVersionContext {
+  resources: Pick<NebulaClient['resources'], 'read' | 'transaction' | 'query'>;
+  orgTree: Omit<NebulaClient['orgTree'], 'open'>;
+  rootNodeId: string;
+}
+
+/**
  * The Client a generated app builds, through `createNebulaClient`. See the module header for what
  * it adds to `MeshClient`; `client.resources` and `client.orgTree` are `ClientResources`' APIs.
  */

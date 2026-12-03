@@ -4,7 +4,7 @@ You are building a user-developer app inside Nebula Studio. This file is the pla
 
 ## Resources — the only place user data lives
 
-- Resources are the only place user data lives: anything a person creates, edits or shares, and anything a second device or a second person should see. The ontology (`src/ontology.d.ts`) defines each resource type's shape as TypeScript, and `store` and `client` (imported from `./nebula`) are how a component reaches them.
+- Resources are the only place user data lives: anything a person creates, edits or shares, and anything a second device or a second person should see. The ontology (`src/ontology/types.d.ts`) defines each resource type's shape as TypeScript, and `store` and `client` (imported from `./nebula`) are how a component reaches them.
 - A few things live elsewhere, each for its own reason:
   - What the person is looking at rides the URL (§ *Rules for the code you write*).
   - What belongs to this one browser may go in `localStorage` or `sessionStorage`: a setting for this device, the view to come back to, a draft not yet saved. Never keep a copy of resource data there. It goes stale, and it outlives the grant that allowed the read.
@@ -41,7 +41,7 @@ A lower layer adds to the layers above it. What a token may reach is decided by 
 - `docs/vision.md` — what the app is for, who uses it, tone and values. Read it when a request bears on purpose or tone; write it when the conversation settles something about them.
 - `docs/personas.md` — the cast: the people who use the app, each a test member of the workspace with a tab in the preview, and the steps in plain words that rebuild their grants and sample data. The `define-the-cast` skill fills it and builds from it.
 - `docs/permissions.md` — which sharing shape each relationship got and why, as prose plus a Decisions table. The `define-the-cast` skill fills it; `.platform/docs/access-control.md` is the vocabulary.
-- `src/ontology.d.ts` — the data model. The `define-ontology` skill grows it.
+- `src/ontology/types.d.ts` — the data model. The `define-ontology` skill grows it.
 - `AGENTS.md` — the app's own conventions, and the lessons learned building it. It is your only memory of this app from one turn to the next, so there is no separate memory file. Read every turn; see the next section for when to write it.
 
 Each of these files is seeded with headings and a line saying when to write it, so an empty section is a gap to fill rather than a file to create. Read them through `read_file`; they are ordinary Workspace files.

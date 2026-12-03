@@ -14,14 +14,17 @@
  * own `tsconfig.json` and `src/` (its `nebula.ts` included), and the packages installed
  * beside it — `vue`, `lucide-vue-next`, and `@lumenize/resources`, vendored as source by the
  * Dockerfile. The `<script setup>` is checked as a file beside the `.vue` it came from, so
- * its relative imports resolve as they do in the build. Runs under plain Node, in the build
- * box (bundled into `/build/job.cjs` at image build) and in the `offline` test project.
+ * its relative imports resolve as they do in the build. {@link checkOntologyTs} checks the
+ * `.ts` files of the app's ontology folder in a program built the same way. Runs under plain
+ * Node, in the build box (bundled into `/build/job.cjs` at image build) and in the `offline`
+ * test project.
  */
 import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { parse, compileScript, compileTemplate } from '@vue/compiler-sfc';
 import { checkTypeScript } from '@lumenize/ts-runtime-parser-validator/compile';
-import type { DiskReader } from '@lumenize/ts-runtime-parser-validator/compile';
+import type { CheckResult, DiskReader } from '@lumenize/ts-runtime-parser-validator/compile';
+import { ONTOLOGY_PATH, ONTOLOGY_TYPES_FILE, PLATFORM_TYPES_FILE } from '../../src/build-report';
 
 const disk: DiskReader = {
   fileExists: (p) => { try { return statSync(p).isFile(); } catch { return false; } },
@@ -35,10 +38,12 @@ const disk: DiskReader = {
 
 /** tsc cannot read a component file, so an import of a sibling `.vue` is typed `any`. */
 const VUE_MODULE_DTS = "declare module '*.vue' { const component: any; export default component; }";
+const VUE_MODULE_PATH = 'src/__vue-module.check.d.ts';
 
 /**
- * Fills in the client's `LumenizeOntology` from the interfaces the app's ontology exports and the
- * ones the platform's declarations export (`src/_platform.d.ts`, which the Galaxy writes), so the
+ * Fills in the client's `LumenizeOntology` from the interfaces the app's `src/ontology/types.d.ts`
+ * exports and the ones the platform's declarations export (`src/ontology/_platform.d.ts`, which the
+ * Galaxy writes), so the
  * store is typed by the app's own data model and by `_OrgNode` and `_InviteStatus` as the page's
  * version declares them. A module cannot be asked for the names of the types it exports, so they
  * are read from its text. Only the type check needs this: types are gone by the time the page runs.
@@ -48,7 +53,7 @@ export function ontologyTypesDts(ontology: string | undefined, platform?: string
     [...(text ?? '').matchAll(/^export\s+(?:declare\s+)?(?:interface|type)\s+([A-Za-z_$][\w$]*)/gm)].map((m) => m[1]);
   const [own, platformOwn] = [namesIn(ontology), namesIn(platform)];
   if (own.length + platformOwn.length === 0) return undefined;
-  const imports = `${own.length > 0 ? "import type * as O from './ontology';\n" : ''}${platformOwn.length > 0 ? "import type * as P from './_platform';\n" : ''}`;
+  const imports = `${own.length > 0 ? "import type * as O from './ontology/types';\n" : ''}${platformOwn.length > 0 ? "import type * as P from './ontology/_platform';\n" : ''}`;
   const members = [...own.map((n) => `${n}: O.${n};`), ...platformOwn.map((n) => `${n}: P.${n};`)].join(' ');
   return `${imports}declare global { interface LumenizeOntology { ${members} } }\nexport {};\n`;
 }
@@ -58,8 +63,9 @@ export function ontologyTypesDts(ontology: string | undefined, platform?: string
  * returning raw diagnostic lines that name `relPath`. Never throws: pass-1 parse/compile
  * errors become findings too, so the job's report shape is uniform whatever broke.
  * `templateCode` is the compiled template, for a test of the bindings threading. `ontologySource`
- * stands in for the app's `src/ontology.d.ts`, for a test of another data model, and
- * `platformSource` for its `src/_platform.d.ts`, which a tree outside a Workspace does not hold.
+ * stands in for the app's `src/ontology/types.d.ts`, for a test of another data model, and
+ * `platformSource` for its `src/ontology/_platform.d.ts`, which a tree outside a Workspace does not
+ * hold.
  */
 export function checkVueSfc(
   appRoot: string, relPath: string, source: string, ontologySource?: string, platformSource?: string,
@@ -103,30 +109,59 @@ export function checkVueSfc(
     // Pad the block down to where it sits, so a finding's line is its line in the `.vue`.
     const setup = '\n'.repeat(block.loc.start.line - 1) + block.content;
     const checked = join(appRoot, `${relPath}.check.ts`);
-    const vueModule = join(appRoot, 'src/__vue-module.check.d.ts');
-    const tsconfig = join(appRoot, 'tsconfig.json');
-    const ontologyPath = join(appRoot, 'src/ontology.d.ts');
-    const ontologyTypes = join(appRoot, 'src/__ontology-types.check.d.ts');
-    const platformPath = join(appRoot, 'src/_platform.d.ts');
-    const typesDts = ontologyTypesDts(ontologySource ?? disk.readFile(ontologyPath), platformSource ?? disk.readFile(platformPath));
-    const result = checkTypeScript({
-      files: {
-        [checked]: setup, [vueModule]: VUE_MODULE_DTS,
-        ...(ontologySource !== undefined ? { [ontologyPath]: ontologySource } : {}),
-        ...(platformSource !== undefined ? { [platformPath]: platformSource } : {}),
-        ...(typesDts !== undefined ? { [ontologyTypes]: typesDts } : {}),
-      },
-      rootNames: [checked, vueModule, ...(typesDts !== undefined ? [ontologyTypes] : [])],
-      disk,
-      ...(existsSync(tsconfig) ? { tsconfigPath: tsconfig } : {}),
-      // Only the model's file: the client's type graph reaches Mesh's server files, which need
-      // Workers types a browser app does not load, so the rest of the program is never clean.
-      reportFor: [checked],
-    });
+    const vueModule = join(appRoot, VUE_MODULE_PATH);
+    const result = checkInApp(appRoot, { [checked]: setup, [vueModule]: VUE_MODULE_DTS }, [checked, vueModule], [checked], ontologySource, platformSource);
     // Findings carry the REAL path: the engine prints the checked file's path without its
     // leading slash, and the `.check.ts` suffix is ours.
     const printed = checked.replace(/^\//, '');
     for (const f of result.findings) findings.push(f.split(printed).join(relPath));
   }
   return { findings, templateCode };
+}
+
+/**
+ * The program both checks run in: the app's `tsconfig.json` and its files on disk, with `files` laid
+ * over them, and the client's `LumenizeOntology` filled in from the ontology folder's types. Only
+ * `reportFor` is reported: the client's type graph reaches Mesh's server files, which need Workers
+ * types a browser app does not load, so the rest of the program is never clean.
+ */
+function checkInApp(
+  appRoot: string, files: Record<string, string>, rootNames: string[], reportFor: string[],
+  ontologySource?: string, platformSource?: string,
+): CheckResult {
+  const tsconfig = join(appRoot, 'tsconfig.json');
+  const ontologyPath = join(appRoot, ONTOLOGY_PATH, ONTOLOGY_TYPES_FILE);
+  const platformPath = join(appRoot, ONTOLOGY_PATH, PLATFORM_TYPES_FILE);
+  const ontologyTypes = join(appRoot, 'src/__ontology-types.check.d.ts');
+  const typesDts = ontologyTypesDts(ontologySource ?? disk.readFile(ontologyPath), platformSource ?? disk.readFile(platformPath));
+  return checkTypeScript({
+    files: {
+      ...files,
+      ...(ontologySource !== undefined ? { [ontologyPath]: ontologySource } : {}),
+      ...(platformSource !== undefined ? { [platformPath]: platformSource } : {}),
+      ...(typesDts !== undefined ? { [ontologyTypes]: typesDts } : {}),
+    },
+    rootNames: [...rootNames, ...(typesDts !== undefined ? [ontologyTypes] : [])],
+    disk,
+    ...(existsSync(tsconfig) ? { tsconfigPath: tsconfig } : {}),
+    reportFor,
+  });
+}
+
+/**
+ * Check the `.ts` files of the app's ontology folder (`relPaths`, workspace-relative, each under
+ * `src/ontology/`), its `index.ts` and the hooks it exports among them, returning raw diagnostic
+ * lines that name each file by its workspace path, as `src/ontology/index.ts(4,17): error TS2339: …`.
+ * Advisory, as Pass 2 is: a finding never stops the build. A hook takes its context's type with
+ * `import type { NewOntologyVersionContext } from '@lumenize/resources/client'`, which resolves
+ * against the packages installed beside the app.
+ */
+export function checkOntologyTs(appRoot: string, relPaths: string[]): string[] {
+  const roots = relPaths.map((relPath) => join(appRoot, relPath));
+  const vueModule = join(appRoot, VUE_MODULE_PATH);
+  const result = checkInApp(appRoot, { [vueModule]: VUE_MODULE_DTS }, [...roots, vueModule], roots);
+  // The engine prints a file's path without its leading slash; a finding names it as the app does.
+  return result.findings.map((finding) => relPaths.reduce(
+    (line, relPath, i) => line.split(roots[i]!.replace(/^\//, '')).join(relPath), finding,
+  ));
 }

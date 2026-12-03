@@ -5,7 +5,7 @@ description: The app's data model, when a request names data the ontology does n
 
 # Define the ontology
 
-The ontology (`src/ontology.d.ts`) is the app's data model, as TypeScript interfaces. Every resource a component reads or writes has a type here first. This skill is a judgment about how much to ask, then one file write.
+The ontology (`src/ontology/types.d.ts`) is the app's data model, as TypeScript interfaces. Every resource a component reads or writes has a type here first. This skill is a judgment about how much to ask, then one file write.
 
 ## Ask, or propose and invite correction
 
@@ -17,7 +17,7 @@ Whether to ask before writing the shape is your call, made from what you know. T
 
 ## Before you start
 
-Read `.platform/docs/ontology.md` — in particular *References between types*: a field typed as another resource type is a reference held by id, never an embedded object, and related resources are created as separate ops in one transaction. Read the current `src/ontology.d.ts` with `read_file` so you extend what exists rather than replace it.
+Read `.platform/docs/ontology.md` — in particular *References between types*: a field typed as another resource type is a reference held by id, never an embedded object, and related resources are created as separate ops in one transaction. Read the current `src/ontology/types.d.ts` with `read_file` so you extend what exists rather than replace it.
 
 ## Procedure
 
@@ -26,7 +26,7 @@ Read `.platform/docs/ontology.md` — in particular *References between types*: 
 2. **Decide what each one holds.** For each kind, what does a `WishlistItem` need — a name, a link, a price, who claimed it? Take what the request answered; where the prompt's hints leave a real choice open, ask, one question at a time. Stop when the shape is enough for the request at hand; the ontology grows later.
 3. **Decide each relationship.** For every field that points at another kind, state it as a reference (`list: Wishlist` — an id on the wire) and say which side owns the list of ids (a container holding `items: string[]` is how a list renders). Ask only when two shapes are both plausible.
 4. **Propose the shape.** With `@title` on each interface and `?` on every field that may be absent. When the prompt carried no hints, write it and state the interfaces in your reply so a correction is one sentence away. When it carried hints, or the user-developer prefers to be asked, show the interfaces in prose and wait — their yes is the write's trigger.
-5. **Write the file.** `write_file` the complete `src/ontology.d.ts` (it is a deliberate rewrite of one file, so `write_file`, not `edit_file`), then `build` — the ontology step of the report compiles it and reports errors by line. Fix and build again until the ontology step is clean.
+5. **Write the file.** `write_file` the complete `src/ontology/types.d.ts` (it is a deliberate rewrite of one file, so `write_file`, not `edit_file`), then `build` — the ontology step of the report compiles it and reports errors by line. Fix and build again until the ontology step is clean.
 6. **Say what changed and what comes next.** One sentence naming the types added or changed. Once a build you preview lands, the preview runs the new types for everyone with the app open, with no further step; a build you hold back is served nowhere. If the change removes or retypes a field that existing data uses, say so plainly: the existing test data will need a reset, and ask the user-developer for one.
 
 ## What not to do

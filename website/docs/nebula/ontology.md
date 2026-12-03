@@ -13,13 +13,11 @@ The **ontology** is the single declaration of what resource types exist in your 
 
 ## What an ontology is
 
-- A `.d.ts`-style TypeScript file (one file per app, or one per type with a barrel — open question, see below).
+- The folder `src/ontology/`. Its `types.d.ts` holds the types, and its `index.ts` holds `export type * from './types';`, so the rest of the app imports them from `./ontology`. Lumenize writes the platform's own declarations, `_OrgNode` among them, into `_platform.d.ts` beside them before each build.
 - Defines resource types via standard TypeScript `interface` / `type` declarations.
 - Annotated with JSDoc-style tags (`@title`, `@description`, `@inverse`, etc.) that Studio's LLM and the runtime parser-validator both consume.
 - Compiled by [typia](https://typia.io), when a build changes the file, into a runtime parser-validator (see [@lumenize/ts-runtime-parser-validator](../ts-runtime-parser-validator/index.md) for the compilation pipeline).
 - The single source of truth: the server validates every transaction against it; the client uses it for typed `store.resources.<type>` access (typed access is a planned addition — currently `Record<string, any>`).
-
-> **Open**: file layout. Single `ontology.d.ts` per app vs. per-type files (`Todo.d.ts`, `TodoList.d.ts`, ...) with a barrel `ontology/index.d.ts`. The single-file form is simpler for small apps and easier for the LLM to consult; per-type files scale better for large apps and co-locate the type with its resolver. Probably let Studio pick based on app size; document both shapes.
 
 ## Defining a type
 
@@ -230,7 +228,7 @@ Will cover:
 
 - **Backward-compatible changes** — adding optional fields, adding new types, adding non-required references. Old clients keep working; new clients use the new fields.
 - **Breaking changes** — removing fields, renaming, making optional fields required, changing field types. On the `.dev` Star the existing test data needs a reset; ask the user-developer for one.
-- The version lock-step model: the version is the hash of `src/ontology.d.ts`, so it moves whenever the types do, and every page carries the version it was built against. The host runs an op only at the version it has installed; a mismatch rejects the call with `OntologyStaleError`, and a page on an old build reloads via `onShouldRefreshUI` (see [API reference § createNebulaClient](./api-reference.md#createnebulaclient)).
+- The version lock-step model: the version is git's tree id for the folder `src/ontology/`, so it moves whenever a file in the folder does, and every page carries the version it was built against. The host runs an op only at the version it has installed; a mismatch rejects the call with `OntologyStaleError`, and a page on an old build reloads via `onShouldRefreshUI` (see [API reference § createNebulaClient](./api-reference.md#createnebulaclient)).
 - Migrations: link to wherever the migration story ultimately lives (`tasks/on-hold/nebula-lazy-schema-migrations.md` references this; the user-facing doc TBD).
 
 ## Authoring with Studio

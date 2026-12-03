@@ -646,3 +646,49 @@ Each phase leaves the suites green, and a doc changes in the phase that changes 
 - `getState()` stops awaiting the tree's `ready`: the fresh-client test reds, with the write test.
 - `checkPermission` returns true for a caller whose token carries `scopeAdmin`: the admin test reds, with most of the table.
 - `checkPermission` builds its view once and keeps it, run under `galaxy-builds-its-tree`: limb 4 times out waiting for the page to answer that the agent holds no `write` at `chat`.
+
+### Phase 3
+
+**For Larry:** a few things the phase changed from what the file said, for the hand-off.
+
+- **The job bundles `index.ts` in its own process, through esbuild's async API, and `runJob` is now `async`.** The phase said a spawned process would run the bundle, because `runJob` was synchronous and a resolve hook needs an async build. Making `runJob` async removed that reason. The bundle is `bundleOntologyIndex` in `container/compiler/ontology-bundle.ts`: a plugin serves the walked files in its own namespace and refuses every import that leaves the folder. `main.ts` awaits the job, and `run-job.test.ts` awaits each run.
+- **tsc answers `ensurNode` with TS2551, not the criterion's TS2339.** A name one letter from a real member gets *"Did you mean 'ensureNode'?"*, which is TS2551. The test asserts TS2551 on line 3, column 21, and its comment says why.
+- **The Galaxy gained `workspaceGit()`, a `protected` probe beside `workspaceFs()`.** The `HEAD` criterion reads the Workspace's git, and only a test subclass calls it.
+
+**Retro:**
+
+- **Tests that hashed the types alone named a version no build lands.** The scaffold's folder now holds `index.ts`, so the version is the tree id of three files. `scaffoldVersionWith(types, platform?)` in `fake-build.ts` hashes the scaffold's folder with `types.d.ts` replaced, and `codegen-loop.test.ts` and `dev-studio.test.ts` use it.
+- **The criterion's grep could not see the old path spelt as a regex.** `no-ontology-still-boots.test.ts` matched the guidance with `/ontology\.d\.ts/`, and `grep 'ontology\.d\.ts'` reads the backslash as an escape. The full suite found it. A second grep for `ontology\\?\.d` found no other.
+- **The scaffold's `index.ts` first carried a JSDoc.** That broke the criterion that it hold only the export line, and put platform prose in the seed, which `studio-guidance.md` forbids. It now holds the one line.
+- **`#readOntology` compares the working tree's `_platform.d.ts` with this deploy's, not `HEAD`'s.** An overwrite left uncommitted, whose `HEAD` copy is already right, therefore makes a commit with an unchanged tree. Nothing reads that commit, and the `HEAD` test plants an earlier deploy's declarations by committing them.
+- **The box's image bundles `job.cjs` with `--external:esbuild`.** esbuild's API finds its native binary beside its own package, so the job requires it at run time from `/build/node_modules`. The compiler's manifest pins `esbuild ^0.24.0`, after `ts-runtime-parser-validator`'s, while the repo's own is 0.27.3. The offline tests run 0.27.3, and `build-box` is what runs the box's copy.
+
+**Sweep:** the phase changed the build box, so the sweep ran the scenarios that build in it. All passed in 23.1 minutes, with no flake:
+
+- `build-box` and `dev-star-follows-the-build`;
+- `star-serves-current-ontology` and `persona-tabs`;
+- `tree-change-moves-lists` and `cast-from-a-tab`;
+- `query-by-filter` and `shared-lists-turn`.
+
+**Close-out:** `website/docs/nebula/ontology.md` says *"per the Q1 decision above"*, and no Q1 is above it. The line predates this build, and Phase 7, which edits that page, can drop it.
+
+**Mutations run**, each with `scripts/mutate.mjs` from the package under test:
+
+- From `packages/resources`, over `ontology-version.test.ts`:
+  - hash `types.d.ts` alone: the change test, the literals and the refusal test red;
+  - sort a folder's entry without git's trailing `/`: the `foo.ts` beside `foo/bar.ts` literal reds;
+  - a comparator that returns 0: both order tests red;
+  - the walk skips dotfiles and READMEs: the `readOntologyFolder` test reds;
+  - a `..` segment allowed: the refusal test reds.
+- From `apps/nebula`, over `run-job.test.ts`:
+  - only relative paths refused, so packages resolve: the `vue` test reds;
+  - no refusal at all: the `../nodes` and `vue` tests red;
+  - every relative import refused: the sibling `lists.ts`, the `files` and the `./types` tests red;
+  - step 2 walks only `.vue` files: the `ensurNode` test and its control red, since `checked` lacks the file;
+  - `files` holds only the types and the platform's file: the `files` test reds;
+  - the gate deleted: the gate test reds.
+- From `apps/nebula`, over `dev-studio.test.ts`:
+  - `#readOntology` hashes without the README: the README test reds, its build not refreshed;
+  - `_platform.d.ts` written and not committed: the `HEAD` test reds, the tree id differing from the version;
+  - a commit at every build: the `HEAD` test reds, the second build moving `HEAD`;
+  - `assertModelPath` compares the raw path: the refusal test reds on `./src/ontology/_platform.d.ts`.

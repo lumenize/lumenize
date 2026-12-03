@@ -24,7 +24,7 @@ export type StepResult =
 
 /** The job's slice of the report — what the container itself can know. */
 export interface JobReport {
-  /** `ran: false` when the host passed no ontology version (no `.d.ts` change);
+  /** `ran: false` when the host passed no ontology version (nothing in `src/ontology/` changed);
    *  `rowPath` names where the compiled row landed in the mount. */
   ontology: StepResult & { rowPath?: string };
   /** ADVISORY — deliberately no `ok`: a finding never stops the bundle, and it decides only
@@ -66,7 +66,7 @@ export type BuildReport = JobReport & {
 
 /** The bundle's `why` when a failed ontology compile skipped it: the job's one gate, so a page
  *  never lands over types that did not compile. The model reads it, so it says what to do. */
-export const SKIPPED_FOR_ONTOLOGY = 'skipped: src/ontology.d.ts did not compile — fix it, then build again';
+export const SKIPPED_FOR_ONTOLOGY = 'skipped: src/ontology/types.d.ts did not compile — fix it, then build again';
 
 /** True iff a step ran and failed (a skipped step is not a failure). */
 export function stepFailed(s: StepResult): boolean {
@@ -78,6 +78,18 @@ export function stepFailed(s: StepResult): boolean {
  *  what `git.add` is handed. The Galaxy reads it back when the build lands, checks it against
  *  the version it asked for, and keeps its own copy. */
 export const ROW_PATH = '.nebula/ontology-row.json';
+
+/** The app's ontology folder, workspace-relative. Every file in it is part of the app's ontology
+ *  version, which is the id git gives the folder's tree, so `git rev-parse HEAD:src/ontology`
+ *  prints it for a commit of the same files. */
+export const ONTOLOGY_PATH = 'src/ontology';
+
+/** The files of {@link ONTOLOGY_PATH} the platform names, each by its path within the folder: the
+ *  app's types, the module bundled alone into the row's `indexBundle`, and the platform's own
+ *  declarations, which the Galaxy writes before each build. */
+export const ONTOLOGY_TYPES_FILE = 'types.d.ts';
+export const ONTOLOGY_INDEX_FILE = 'index.ts';
+export const PLATFORM_TYPES_FILE = '_platform.d.ts';
 
 /**
  * The HOST-side root of the served tree. The container's FUSE mount serves the VFS's

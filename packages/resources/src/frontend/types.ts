@@ -87,7 +87,7 @@ export interface StoreClient {
 declare global {
   /**
    * The app's ontology types by name: `{ ShoppingList: ShoppingList; ShoppingItem: ShoppingItem }`.
-   * Empty here. An app's type check fills it in from the interfaces `src/ontology.d.ts` exports,
+   * Empty here. An app's type check fills it in from the interfaces `src/ontology/types.d.ts` exports,
    * so `store.resources` is typed by the app's own data model with nothing for the app to write.
    */
   // eslint-disable-next-line @typescript-eslint/no-empty-object-type

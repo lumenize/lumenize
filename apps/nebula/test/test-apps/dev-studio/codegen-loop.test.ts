@@ -600,7 +600,7 @@ describe('prompt assembly (re-derived for the cache) + per-call params', () => {
     expect(coreAt).toBeLessThan(galaxyAt);
     // …and NO ontology in the system block (it rides the user message).
     expect(system.content).not.toContain('interface Item');
-    expect(system.content).not.toContain('src/ontology.d.ts) is:');
+    expect(system.content).not.toContain('src/ontology/types.d.ts) is:');
     const user = seenMessages[0][1] as { role: string; content: string };
     expect(user.content).toContain('interface Item');
     expect(user.content).toContain('User request');
@@ -897,11 +897,11 @@ describe('integration — real Galaxy loop (probe replays a script)', () => {
     const devRow = () => inDO(env.GALAXY, dev, (s) => s.ctx.storage.kv.get('galaxy:devOntologyRow')?.version ?? null);
     const { result: written } = (await inDO(env.GALAXY, dev, (s) => s.runLoopForTest(
       'add a Todo type',
-      [aiResp([tc('write_file', { path: 'src/ontology.d.ts', content: VALID_ONTOLOGY })]), aiResp([tc('mark_complete', {})])],
+      [aiResp([tc('write_file', { path: 'src/ontology/types.d.ts', content: VALID_ONTOLOGY })]), aiResp([tc('mark_complete', {})])],
     ))) as any;
     expect(written.stop).toBe('complete');
     // A write is a pure write: nothing compiles until a build, and nothing lands.
-    expect(await inDO(env.GALAXY, dev, (s) => s.readSource('src/ontology.d.ts'))).toBe(VALID_ONTOLOGY);
+    expect(await inDO(env.GALAXY, dev, (s) => s.readSource('src/ontology/types.d.ts'))).toBe(VALID_ONTOLOGY);
     expect(written.lastBuild).toBeUndefined();
     expect(await devRow()).toBeNull();
 
@@ -909,7 +909,7 @@ describe('integration — real Galaxy loop (probe replays a script)', () => {
       'build it', [aiResp([tc('build', {})]), aiResp([tc('mark_complete', {})])],
     ))) as any;
     expect(built.lastBuild?.ontology).toMatchObject({ ran: true, ok: true });
-    expect(await devRow()).toBe(await ontologyVersionOf({ 'ontology.d.ts': VALID_ONTOLOGY, '_platform.d.ts': PLATFORM_TYPES_DTS }));
+    expect(await devRow()).toBe(await scaffoldVersionWith(VALID_ONTOLOGY));
     // The landed row waits for the `.dev` Star to ask: no Star holds it yet, and none was wiped.
     expect(await inDO(env.STAR, `${dev}.dev`, (s) => s.inspectOntologyIndex())).toEqual([]);
   });
@@ -1063,5 +1063,4 @@ describe('Workers-AI REST envelope unwrap feeds parseModelTurn', () => {
 
 // The preview decision's table moved to `test/ontology-landing.test.ts`, beside `decideLanding`, which absorbed it.
 import { SKIPPED_FOR_ONTOLOGY } from '../../../src/build-report';
-import { ontologyVersionOf } from '@lumenize/resources/ontology-version';
-import { PLATFORM_TYPES_DTS } from '../../../src/platform-types';
+import { scaffoldVersionWith } from '../fake-build';

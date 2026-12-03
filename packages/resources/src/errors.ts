@@ -206,7 +206,7 @@ export class SlugTakenError extends Error {
  * connects, authenticates, chats and reads profiles. What it cannot do is touch the resource plane,
  * because every op there pins a version the host enforces, and there is nothing to pin: the serving
  * layer injects the version of the last build that landed an ontology, and until a build compiles
- * `src/ontology.d.ts` no version exists. A counter with an increment button never needs one.
+ * `src/ontology/types.d.ts` no version exists. A counter with an increment button never needs one.
  *
  * This is deliberately a refusal at the OPERATION rather than at construction. Refusing to
  * construct would mean a freshly generated app cannot render at all — which it did, blanking the
@@ -217,7 +217,7 @@ export class NoOntologyInstalledError extends Error {
   constructor(public readonly operation: string, message?: string) {
     super(message ??
       `${operation} needs an ontology version and this app has none. Define its data types in ` +
-      `src/ontology.d.ts and build; an app that uses no resources runs fine without it.`,
+      `src/ontology/types.d.ts and build; an app that uses no resources runs fine without it.`,
     );
   }
 }

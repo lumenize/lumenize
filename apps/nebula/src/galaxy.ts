@@ -44,9 +44,9 @@ import { GATEWAY_PREFIX, ScopedMeshDO, hasDominionOver, requireDominionHere, spl
 // stores, and does not build). No value import of the compile half may return here;
 // scripts/check-worker-graph.mjs is the tripwire.
 import type { OntologyVersionRow } from './ontology-compile';
-import { ontologyVersionOf } from '@lumenize/resources/ontology-version';
-import { ONTOLOGY_FILE, PLATFORM_FILE, PLATFORM_TYPES_DTS, PLATFORM_TYPES_PATH } from './platform-types';
-import { REPORT_MARKER, ROW_PATH, WS_ROOT, stepFailed, wsPath } from './build-report';
+import { ontologyVersionOf, readOntologyFolder } from '@lumenize/resources/ontology-version';
+import { PLATFORM_TYPES_DTS, PLATFORM_TYPES_PATH } from './platform-types';
+import { ONTOLOGY_PATH, ONTOLOGY_TYPES_FILE, PLATFORM_TYPES_FILE, REPORT_MARKER, ROW_PATH, WS_ROOT, stepFailed, wsPath } from './build-report';
 import { withHeartbeat } from './turn-heartbeat';
 import { assembleStream } from './model-stream';
 import { TURN_HEARTBEAT_MS } from './turn-liveness';
@@ -118,16 +118,16 @@ export type { OntologyVersionConfig, OntologyVersionRow } from './ontology-compi
 
 /**
  * Where the `.dev` Star's current row lives: this Galaxy's own storage, copied there when a build
- * lands. Never the mount — the job writes its row at {@link ROW_PATH} before `vite build` runs
- * the Workspace's own `vite.config.ts`, which could overwrite a file there, and nothing a build
+ * lands. Never the mount — the job writes its row at {@link ROW_PATH} after `vite build` has run
+ * the Workspace's own `vite.config.ts`, which could have written a file there, and nothing a build
  * runs can write this key. One row, replaced by each landing: during development a version
  * nothing runs is never read again.
  */
 const DEV_ONTOLOGY_ROW_KEY = 'galaxy:devOntologyRow';
 
-/** The ontology source file — compiled to the runtime validator (the ontology is just
- *  another source file in the Workspace). */
-const ONTOLOGY_PATH = 'src/ontology.d.ts';
+/** The app's types, in its ontology folder: compiled to the runtime validator (the ontology is
+ *  just source files in the Workspace). */
+const ONTOLOGY_TYPES_PATH = `${ONTOLOGY_PATH}/${ONTOLOGY_TYPES_FILE}`;
 
 const GIT_AUTHOR = { name: 'Lumenize', email: 'noreply@lumenize.io' };
 const GIT_INITED_KEY = 'galaxy:gitInited';
@@ -401,8 +401,8 @@ export function requireChatFloor(instance: Galaxy): void {
  * `.platform/` and `.universe/` are mounts, `.nebula/` is machine-owned (the build writes its
  * compiled row there), `.git/` is git's, `.env` is where
  * a secret would go. Reads of a dot path stay allowed (the build box reads `.git/index`
- * and the compiled row). A WRITE to `src/_platform.d.ts` is refused too, however the path spells
- * it: the Galaxy writes that file from the platform's own types before each build, so an edit
+ * and the compiled row). A WRITE to `src/ontology/_platform.d.ts` is refused too, however the path
+ * spells it: the Galaxy writes that file from the platform's own types before each build, so an edit
  * there would be overwritten. That refusal is a courtesy to the model; what holds the line is the
  * rewrite before each hash and the landing's own hash of the row's files. Returns the normalised
  * relative path. Pure; throws on reject.
@@ -421,7 +421,7 @@ export function assertModelPath(path: string, opts: { write: boolean }): string 
   }
   if (opts.write && segments.filter((segment) => segment !== '.' && segment !== '').join('/') === PLATFORM_TYPES_PATH) {
     throw new Error(
-      `Reserved path rejected for write: ${path} — ${PLATFORM_TYPES_PATH} holds the platform's own types, which Lumenize writes before each build; declare the app's types in src/ontology.d.ts`,
+      `Reserved path rejected for write: ${path} — ${PLATFORM_TYPES_PATH} holds the platform's own types, which Lumenize writes before each build; declare the app's types in ${ONTOLOGY_TYPES_PATH}`,
     );
   }
   if (opts.write && segments[0]!.startsWith('.') && segments[0] !== '.agents') {
@@ -874,20 +874,28 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
   }
 
   /**
-   * The Workspace's ontology version: the tree id over the app's `src/ontology.d.ts` and the
-   * platform's declarations (ADR-024). It first writes `src/_platform.d.ts` from the types this
-   * deploy carries, whenever the file differs, so a build hashes the declarations it compiles
-   * with, whatever a box or a chat write left there. The SINGLE source of the version a build
-   * lands with, so a Star's lazy-pull and the client's pinned version agree by construction.
-   * Throws when the app has no ontology file yet.
+   * The Workspace's ontology version: the tree id of its `src/ontology/` folder (ADR-024), so
+   * `git rev-parse HEAD:src/ontology` prints it once the folder is committed. It first writes
+   * `src/ontology/_platform.d.ts` from the types this deploy carries whenever the file differs,
+   * and commits that one path under git's default identity, naming no person, as the scaffold's
+   * commit does. So a build hashes the declarations it compiles with, whatever a box or a chat
+   * write left there. A build that finds the file unchanged commits nothing. The SINGLE source of the version a build lands with, so a Star's lazy-pull and the
+   * client's pinned version agree by construction. Throws when the folder holds no `types.d.ts`.
    */
   async #readOntology(): Promise<{ version: string }> {
-    const fs = (await this.#workspace()).fs;
-    const types = await fs.readFile(wsPath(ONTOLOGY_PATH), 'utf8');
-    let platform: string | undefined;
-    try { platform = await fs.readFile(wsPath(PLATFORM_TYPES_PATH), 'utf8'); } catch { /* not written yet */ }
-    if (platform !== PLATFORM_TYPES_DTS) await fs.writeFile(wsPath(PLATFORM_TYPES_PATH), PLATFORM_TYPES_DTS);
-    return { version: await ontologyVersionOf({ [ONTOLOGY_FILE]: types, [PLATFORM_FILE]: PLATFORM_TYPES_DTS }) };
+    const ws = await this.#workspace();
+    const files = await readOntologyFolder(
+      { list: (path) => ws.fs.readdir(path), readFile: (path) => ws.fs.readFile(path, 'utf8') },
+      wsPath(ONTOLOGY_PATH),
+    );
+    if (files[ONTOLOGY_TYPES_FILE] === undefined) throw new Error(`no ${ONTOLOGY_TYPES_PATH} yet`);
+    if (files[PLATFORM_TYPES_FILE] !== PLATFORM_TYPES_DTS) {
+      await ws.fs.writeFile(wsPath(PLATFORM_TYPES_PATH), PLATFORM_TYPES_DTS);
+      await ws.git.add({ dir: WS_ROOT, paths: [PLATFORM_TYPES_PATH] });
+      await ws.git.commit({ dir: WS_ROOT, message: `update ${PLATFORM_TYPES_PATH}` });
+      files[PLATFORM_TYPES_FILE] = PLATFORM_TYPES_DTS;
+    }
+    return { version: await ontologyVersionOf(files) };
   }
 
   // ─── HTTP surface: the built app's serve + the build-box dial-back ──
@@ -1020,7 +1028,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
    * build that lands records `.dev`'s newest `ServedBuild`, and every Studio subscribed to the
    * `ServedBuild` query hears every landing, whoever asked for the build.
    *
-   * When `src/ontology.d.ts` differs from the `.dev` Star's current row, its version rides
+   * When the `src/ontology/` folder's version differs from the `.dev` Star's current row, it rides
    * the job, and the row the job compiles becomes current when the build lands
    * ({@link decideLanding}). So the `.dev` Star runs the last build the model previewed, and
    * nothing a build compiles reaches any other Star.
@@ -1066,15 +1074,15 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
 
   /**
    * The Workspace's pending ontology change, if any: its version ({@link #readOntology}) when it
-   * differs from the `.dev` Star's current row. A build that changed neither the app's types nor
-   * the platform's declarations compiles nothing.
+   * differs from the `.dev` Star's current row. A build that changed no file of the folder, the
+   * platform's declarations included, compiles nothing.
    */
   async #pendingOntology(): Promise<{ version: string } | undefined> {
     let version: string;
     try {
       ({ version } = await this.#readOntology());
     } catch {
-      return undefined; // no ontology file yet
+      return undefined; // no ontology types yet
     }
     return version === this.#devOntologyRow()?.version ? undefined : { version };
   }
@@ -1115,6 +1123,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
         row = {
           version: ontologyVersion, files: file.files, validatorBundle: file.validatorBundle,
           relationships: file.relationships, fields: file.fields, indexes: file.indexes,
+          ...(file.indexBundle === undefined ? {} : { indexBundle: file.indexBundle }),
         };
       } catch (e) {
         log.error('refused: the compiled row could not be read', { instanceName, expected: ontologyVersion, error: e });
@@ -1586,6 +1595,12 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
     return this.#ws.fs;
   }
 
+  /** The Workspace's git, for TEST probes that read what the Galaxy committed, as `workspaceFs`
+   *  is for what it wrote. `protected`; production code outside this class never touches it. */
+  protected workspaceGit(): Workspace['git'] {
+    return this.#ws.git;
+  }
+
   /**
    * Run one build cycle on demand — the loop's `build` tool reaches THIS entry (through
    * {@link LOOP_TOOL_ENTRIES}), and it is the manual-rebuild affordance (a participant
@@ -1595,7 +1610,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
    * not deterministically drivable). Same latch, same ephemeral cycle; the report
    * returns to the caller's `callAsync`. `preview` is the model's call on whether a build with
    * type findings lands, or whether a clean one is held back ({@link decideLanding}); a changed
-   * `src/ontology.d.ts` rides the job, and its row becomes the `.dev` Star's when the build lands.
+   * `src/ontology/` folder rides the job, and its row becomes the `.dev` Star's when the build lands.
    * `preview` is the only option passed on, so nothing a caller sends decides how its landing is
    * recorded.
    *
@@ -2853,7 +2868,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
     let currentSource = '';
     try { currentSource = await (await this.#workspace()).fs.readFile(wsPath('src/App.vue'), 'utf8'); } catch { /* none yet */ }
     let ontologyDts: string | undefined;
-    try { ontologyDts = await (await this.#workspace()).fs.readFile(wsPath(ONTOLOGY_PATH), 'utf8'); } catch { /* none yet */ }
+    try { ontologyDts = await (await this.#workspace()).fs.readFile(wsPath(ONTOLOGY_TYPES_PATH), 'utf8'); } catch { /* none yet */ }
     const thread = this.#thread();
     const { bundle: history, labelFor } = this.#historyBundle(thread, opts.tookUp.id);
     const tookUpBy = thread.find(({ id }) => id === opts.tookUp.id)?.snap.meta.recordedClaims.sub;

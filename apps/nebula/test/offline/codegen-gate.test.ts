@@ -66,19 +66,19 @@ function go() {
 
 describe('ontology gate (reuses compileOntologyVersion)', () => {
   it('a known-good ontology .d.ts compiles to { ok: true }', () => {
-    expect(compileSource('src/ontology.d.ts', ONTOLOGY_GOOD)).toEqual({ ok: true });
+    expect(compileSource('src/ontology/types.d.ts', ONTOLOGY_GOOD)).toEqual({ ok: true });
   });
 
   it('a broken ontology .d.ts returns { ok: false, errorTail }', () => {
-    const r = compileSource('src/ontology.d.ts', ONTOLOGY_BROKEN);
+    const r = compileSource('src/ontology/types.d.ts', ONTOLOGY_BROKEN);
     expect(r.ok).toBe(false);
     expect(r.errorTail).toBeTruthy();
     expect(r.errorTail!.length).toBeGreaterThan(0);
   });
 
   it('dispatches a leading-slash + bare ontology path to the ontology gate (normalization)', () => {
-    expect(compileSource('/src/ontology.d.ts', ONTOLOGY_GOOD)).toEqual({ ok: true });
-    expect(compileSource('ontology.d.ts', ONTOLOGY_GOOD)).toEqual({ ok: true });
+    expect(compileSource('/src/ontology/types.d.ts', ONTOLOGY_GOOD)).toEqual({ ok: true });
+    expect(compileSource('types.d.ts', ONTOLOGY_GOOD)).toEqual({ ok: true });
   });
 });
 

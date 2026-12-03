@@ -113,6 +113,12 @@ export const heldGalaxyParses = new Map<string, number>();
  * the validator's await, so a test can land a wipe inside it. The module is the generated one with
  * its class renamed and a subclass exported under the name the loader asks for.
  */
+/** The folder a test's row says it was compiled from. The plane that installs these rows never
+ *  reads `files`, so they only keep the row whole. */
+function ontologyFiles(versionConfig: OntologyVersionConfig): Record<string, string> {
+  return { 'types.d.ts': versionConfig.types, '_platform.d.ts': PLATFORM_TYPES_DTS };
+}
+
 function holdingParse(row: OntologyVersionRow, ms: number): OntologyVersionRow {
   const declaration = 'export class ParserValidator extends DurableObject';
   if (row.validatorBundle.split(declaration).length !== 2) throw new Error('the generated validator changed shape');
@@ -269,7 +275,7 @@ export class StarTest extends Star {
    */
   @mesh(requireDominionHere)
   applyOntologyForTest(versionConfig: OntologyVersionConfig, holdParseMs?: number): void {
-    const row = compileOntologyVersion(versionConfig, PLATFORM_TYPES_DTS);
+    const row = { ...compileOntologyVersion(versionConfig, PLATFORM_TYPES_DTS), files: ontologyFiles(versionConfig) };
     super.resourcesResults.onOntologyPulled(holdParseMs ? holdingParse(row, holdParseMs) : row);
   }
 
@@ -886,7 +892,7 @@ export class GalaxyTest extends Galaxy {
    *  finds its pinned version differs. */
   @mesh(requireDominionHere)
   setChatSourceForTest(versionConfig?: OntologyVersionConfig): void {
-    this.#sourceRow = versionConfig ? compileOntologyVersion(versionConfig, PLATFORM_TYPES_DTS) : undefined;
+    this.#sourceRow = versionConfig ? { ...compileOntologyVersion(versionConfig, PLATFORM_TYPES_DTS), files: ontologyFiles(versionConfig) } : undefined;
   }
 
   /** Re-run `onStart` — a re-initialized DO, whose plane rebuilds every cache from storage. */

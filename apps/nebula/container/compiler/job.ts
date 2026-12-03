@@ -6,26 +6,29 @@
  * line off stdout. This module only exports {@link runJob}, so a test can import it without
  * running a job.
  *
- * Three steps, in order. One gate only: a failed ontology compile skips the bundle, so a
+ * Four steps, in order. One gate only: a failed ontology compile skips the bundle, so a
  * page never lands over types that did not compile — the page and its types move together
  * or not at all. A type finding never stops the bundle: `@vitejs/plugin-vue` transpiles
  * rather than type-checks, so a `.vue` carrying a real TS2339 still produces a `dist`, and
  * stopping there would make the model's preview override unreachable by construction.
  *
- *   1. ontology  — when the host passed ONTOLOGY_VERSION: compile
- *                  `src/ontology.d.ts` to its OntologyVersionRow and write the row
- *                  JSON at ROW_PATH in the mount (the Galaxy reads it back host-side
- *                  with `ws.fs.readFile`; `runtime.exec` returns only stdio, and a
- *                  bulky emitted module has no reader in the model's tool result).
- *                  `version` is HOST-computed and passed IN, never read back out: it
- *                  keys the Star's Worker Loader cache, and the host checks the row it
- *                  reads back against it before the row lands.
- *   2. typeCheck — both SFC passes over every `.vue` under `src/` (see ./sfc-check).
- *                  `checked` lists what tsc actually looked at, so a file written,
- *                  checked and unimplicated is KNOWN CLEAN. No `ok` — advisory by
- *                  type, the model judges the findings.
+ *   1. ontology  — when the host passed ONTOLOGY_VERSION: read every file of `src/ontology/`
+ *                  and compile its `types.d.ts` beside its `_platform.d.ts`. `version` is
+ *                  HOST-computed and passed IN, never read back out: it keys the Star's
+ *                  Worker Loader cache, and the host checks the row against it, by hashing
+ *                  the row's files, before the row lands.
+ *   2. typeCheck — both SFC passes over every `.vue` under `src/`, and a check of every `.ts`
+ *                  under `src/ontology/` (see ./sfc-check). `checked` lists what tsc
+ *                  actually looked at, so a file written, checked and unimplicated is KNOWN
+ *                  CLEAN. No `ok` — advisory by type, the model judges the findings.
  *   3. bundle    — `vite build` (the baked image deps at `/node_modules`, per the
  *                  Dockerfile header), skipped when step 1 ran and failed.
+ *   4. the row   — when step 1 compiled: bundle the folder's `index.ts` alone (./ontology-bundle),
+ *                  then write the row JSON at ROW_PATH in the mount, carrying the compile,
+ *                  every file the step read and the bundle. The Galaxy reads it back
+ *                  host-side with `ws.fs.readFile`; `runtime.exec` returns only stdio, and a
+ *                  bulky emitted module has no reader in the model's tool result. A bundle
+ *                  that fails turns step 1 into a failure, so the build does not land.
  *
  * The report rides ONE stdout line prefixed REPORT_MARKER; step tails are bounded
  * RAW output (never summarized — line numbers and error codes are what a model
@@ -33,13 +36,19 @@
  */
 import { spawnSync } from 'node:child_process';
 import { chownSync, readFileSync, writeFileSync, mkdirSync, readdirSync } from 'node:fs';
+import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { compileOntologyVersion } from '../../src/ontology-compile';
+import type { CompiledOntologyVersion, OntologyVersionRow } from '../../src/ontology-compile';
+import { readOntologyFolder } from '@lumenize/resources/ontology-version';
 // The report SHAPE + marker live in the shared leaf so the Worker side cannot drift.
 import { createHash } from 'node:crypto';
-import { ROW_PATH, SKIPPED_FOR_ONTOLOGY } from '../../src/build-report';
-import type { JobReport, StepResult } from '../../src/build-report';
-import { checkVueSfc } from './sfc-check';
+import {
+  ONTOLOGY_INDEX_FILE, ONTOLOGY_PATH, ONTOLOGY_TYPES_FILE, PLATFORM_TYPES_FILE, ROW_PATH, SKIPPED_FOR_ONTOLOGY,
+} from '../../src/build-report';
+import type { JobReport } from '../../src/build-report';
+import { checkOntologyTs, checkVueSfc } from './sfc-check';
+import { bundleOntologyIndex } from './ontology-bundle';
 
 const MAX_TAIL = 4000;
 
@@ -48,7 +57,8 @@ function tail(text: string, n = MAX_TAIL): string {
   return text.length > n ? '…' + text.slice(-n) : text;
 }
 
-function walkVueFiles(dir: string, rel = 'src'): string[] {
+/** Every file under `rel` whose name `accept` takes, workspace-relative and sorted. */
+function walkFiles(dir: string, rel: string, accept: (name: string) => boolean): string[] {
   const out: string[] = [];
   let entries: import('node:fs').Dirent[];
   try {
@@ -58,26 +68,34 @@ function walkVueFiles(dir: string, rel = 'src'): string[] {
   }
   for (const e of entries.sort((a, b) => a.name.localeCompare(b.name))) {
     const relPath = `${rel}/${e.name}`;
-    if (e.isDirectory()) out.push(...walkVueFiles(dir, relPath));
-    else if (e.name.endsWith('.vue')) out.push(relPath);
+    if (e.isDirectory()) out.push(...walkFiles(dir, relPath, accept));
+    else if (accept(e.name)) out.push(relPath);
   }
   return out;
 }
 
-export function runJob(workspace: string, opts: { ontologyVersion?: string }): JobReport {
+/** The ontology folder read through Node's file system, as the Galaxy reads it through the Workspace's. */
+const nodeFolderReader = {
+  list: async (path: string) => (await readdir(path, { withFileTypes: true })).map((e) => ({ name: e.name, isDirectory: e.isDirectory() })),
+  readFile: (path: string) => readFile(path, 'utf8'),
+};
+
+export async function runJob(workspace: string, opts: { ontologyVersion?: string }): Promise<JobReport> {
   // ── 1. ontology ─────────────────────────────────────────────────────────
   let ontology: JobReport['ontology'];
+  let compiled: { row: CompiledOntologyVersion; files: Record<string, string> } | undefined;
   if (!opts.ontologyVersion) {
     ontology = { ran: false, why: 'no ontology change (host passed no version)' };
   } else {
     try {
-      const types = readFileSync(join(workspace, 'src/ontology.d.ts'), 'utf8');
-      // The platform's declarations come from the Workspace, where the Galaxy wrote them before it
+      // The platform's declarations come from the folder, where the Galaxy wrote them before it
       // hashed this version, never from a copy in this image, which may be a deploy behind.
-      const platformTypes = readFileSync(join(workspace, 'src/_platform.d.ts'), 'utf8');
-      const row = compileOntologyVersion({ version: opts.ontologyVersion, types }, platformTypes);
-      mkdirSync(join(workspace, '.nebula'), { recursive: true });
-      writeFileSync(join(workspace, ROW_PATH), JSON.stringify(row));
+      const files = await readOntologyFolder(nodeFolderReader, join(workspace, ONTOLOGY_PATH));
+      const types = files[ONTOLOGY_TYPES_FILE];
+      const platformTypes = files[PLATFORM_TYPES_FILE];
+      if (types === undefined) throw new Error(`${ONTOLOGY_PATH}/${ONTOLOGY_TYPES_FILE} is missing: the app's types live there`);
+      if (platformTypes === undefined) throw new Error(`${ONTOLOGY_PATH}/${PLATFORM_TYPES_FILE} is missing: Lumenize writes it before each build`);
+      compiled = { row: compileOntologyVersion({ version: opts.ontologyVersion, types }, platformTypes), files };
       ontology = { ran: true, ok: true, rowPath: ROW_PATH };
     } catch (e) {
       ontology = { ran: true, ok: false, tail: tail(e instanceof Error ? e.message : String(e)) };
@@ -87,13 +105,24 @@ export function runJob(workspace: string, opts: { ontologyVersion?: string }): J
   // ── 2. typeCheck (advisory — never gates) ───────────────────────────────
   const checked: string[] = [];
   const findings: string[] = [];
-  for (const relPath of walkVueFiles(workspace)) {
+  for (const relPath of walkFiles(workspace, 'src', (name) => name.endsWith('.vue'))) {
     try {
       const source = readFileSync(join(workspace, relPath), 'utf8');
       checked.push(relPath);
       findings.push(...checkVueSfc(workspace, relPath, source).findings);
     } catch (e) {
       findings.push(`${relPath}: check failed: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
+  // The folder's code, its hooks included, in one program: a mistake there reaches this report
+  // with its line, rather than throwing when a Star installs the version.
+  const ontologyTs = walkFiles(workspace, ONTOLOGY_PATH, (name) => name.endsWith('.ts') && !name.endsWith('.d.ts'));
+  if (ontologyTs.length > 0) {
+    try {
+      findings.push(...checkOntologyTs(workspace, ontologyTs));
+      checked.push(...ontologyTs);
+    } catch (e) {
+      findings.push(`${ONTOLOGY_PATH}: check failed: ${e instanceof Error ? e.message : String(e)}`);
     }
   }
   // Bound the total like the tails — a runaway diagnostic list must not bloat the
@@ -173,6 +202,18 @@ export function runJob(workspace: string, opts: { ontologyVersion?: string }): J
     bundle = { ran: true, ok: true, ...(indexSha256 ? { indexSha256 } : {}), files };
   } else {
     bundle = { ran: true, ok: false, tail: tail(`${mountDiag()}\n${vite.stderr ?? ''}\n${vite.stdout ?? ''}`) };
+  }
+
+  // ── 4. the row ──────────────────────────────────────────────────────────
+  if (compiled) {
+    try {
+      const indexBundle = compiled.files[ONTOLOGY_INDEX_FILE] === undefined ? undefined : await bundleOntologyIndex(compiled.files);
+      const row: OntologyVersionRow = { ...compiled.row, files: compiled.files, ...(indexBundle === undefined ? {} : { indexBundle }) };
+      mkdirSync(join(workspace, '.nebula'), { recursive: true });
+      writeFileSync(join(workspace, ROW_PATH), JSON.stringify(row));
+    } catch (e) {
+      ontology = { ran: true, ok: false, tail: tail(e instanceof Error ? e.message : String(e)) };
+    }
   }
 
   return { ontology, typeCheck, bundle };

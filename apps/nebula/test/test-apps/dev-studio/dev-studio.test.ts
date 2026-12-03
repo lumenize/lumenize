@@ -22,9 +22,11 @@ import { ROOT_NODE_ID } from '@lumenize/resources/client';
 import { setDebugSink, clearDebugSink } from '@lumenize/debug';
 import { ontologyVersionOf } from '@lumenize/resources/ontology-version';
 import { PLATFORM_TYPES_DTS, PLATFORM_TYPES_PATH } from '../../../src/platform-types';
-import { ROW_PATH, SKIPPED_FOR_ONTOLOGY } from '../../../src/build-report';
+import { ROW_PATH, SKIPPED_FOR_ONTOLOGY, WS_ROOT } from '../../../src/build-report';
+import { SCAFFOLD_FILES } from '../../../src/scaffold-seed';
+import { scaffoldVersionWith } from '../fake-build';
 
-const ONTOLOGY_PATH = 'src/ontology.d.ts';
+const TYPES_PATH = 'src/ontology/types.d.ts';
 const TODO_V1 = `interface Todo { title: string; done: boolean; }`;
 const TODO_V2 = `interface Todo { title: string; done: boolean; priority: string; }`;
 const TODO_V3 = `interface Todo { title: string; done: boolean; priority: string; due?: string; }`;
@@ -36,10 +38,9 @@ type SinkEntry = { namespace: string; message: string; data?: Record<string, any
 // Star is the derived {u}.{g}.dev.
 const uniqueGalaxyScope = () => `u${crypto.randomUUID().slice(0, 8)}.app`;
 
-/** The version an app's types hash to: the tree id over them and the platform's declarations,
- *  as the Galaxy computes it. `platform` stands for another deploy's declarations. */
-const versionOf = (types: string, platform = PLATFORM_TYPES_DTS) =>
-  ontologyVersionOf({ 'ontology.d.ts': types, '_platform.d.ts': platform });
+/** The version a build names for the scaffold's folder holding `types`: its tree id, as the
+ *  Galaxy computes it. `platform` stands for another deploy's declarations. */
+const versionOf = scaffoldVersionWith;
 
 // Direct in-DO call, which returns the method's result where the mesh's early-ack path returns
 // only {$ack}. It runs under an admin's call context (`asCaller`): a loop tool runs only under
@@ -104,17 +105,17 @@ describe('the .dev Star runs the last landed build\'s row; nothing else moves it
     const galaxy = uniqueGalaxyScope();
     const v1 = await versionOf(TODO_V1);
     const v2 = await versionOf(TODO_V2);
-    await inDO(env.GALAXY, galaxy, (s) => s.writeSource(ONTOLOGY_PATH, TODO_V1));
+    await inDO(env.GALAXY, galaxy, (s) => s.writeSource(TYPES_PATH, TODO_V1));
     expect(await devRowVersion(galaxy)).toBeNull(); // a write is not a build
     const first = await build(galaxy);
     expect(first.ontology).toMatchObject({ ran: true, ok: true });
     expect(await devRowVersion(galaxy)).toBe(v1);
     // A draft moves nothing until it is built; then the revert is a build like any other.
-    await inDO(env.GALAXY, galaxy, (s) => s.writeSource(ONTOLOGY_PATH, TODO_V2));
+    await inDO(env.GALAXY, galaxy, (s) => s.writeSource(TYPES_PATH, TODO_V2));
     expect(await devRowVersion(galaxy)).toBe(v1);
     await build(galaxy);
     expect(await devRowVersion(galaxy)).toBe(v2);
-    await inDO(env.GALAXY, galaxy, (s) => s.writeSource(ONTOLOGY_PATH, TODO_V1));
+    await inDO(env.GALAXY, galaxy, (s) => s.writeSource(TYPES_PATH, TODO_V1));
     expect(await devRowVersion(galaxy)).toBe(v2);
     await build(galaxy);
     expect(await devRowVersion(galaxy)).toBe(v1);
@@ -136,12 +137,12 @@ describe('the .dev Star runs the last landed build\'s row; nothing else moves it
     const v1 = await versionOf(TODO_V1);
     const v2 = await versionOf(TODO_V2);
     const v3 = await versionOf(TODO_V3);
-    await inDO(env.GALAXY, galaxy, (s) => s.writeSource(ONTOLOGY_PATH, TODO_V1));
+    await inDO(env.GALAXY, galaxy, (s) => s.writeSource(TYPES_PATH, TODO_V1));
     await build(galaxy);
     expect(await devRowVersion(galaxy)).toBe(v1);
 
     // A failed bundle: the compile ran, the page did not change, so the types do not either.
-    await inDO(env.GALAXY, galaxy, (s) => s.writeSource(ONTOLOGY_PATH, TODO_V2));
+    await inDO(env.GALAXY, galaxy, (s) => s.writeSource(TYPES_PATH, TODO_V2));
     const failed = await build(galaxy, { failBundle: true });
     expect(failed.ontology).toMatchObject({ ran: true, ok: true });
     expect(await devRowVersion(galaxy)).toBe(v1);
@@ -150,7 +151,7 @@ describe('the .dev Star runs the last landed build\'s row; nothing else moves it
     expect(await devRowVersion(galaxy)).toBe(v2);
 
     // A failed compile skips the bundle, and says why in words the model can act on.
-    await inDO(env.GALAXY, galaxy, (s) => s.writeSource(ONTOLOGY_PATH, BROKEN));
+    await inDO(env.GALAXY, galaxy, (s) => s.writeSource(TYPES_PATH, BROKEN));
     const broken = await build(galaxy);
     expect(broken.ontology).toMatchObject({ ran: true, ok: false });
     expect(broken.bundle).toEqual({ ran: false, why: SKIPPED_FOR_ONTOLOGY });
@@ -161,7 +162,7 @@ describe('the .dev Star runs the last landed build\'s row; nothing else moves it
     const servedBefore = await servedIndex(galaxy);
     expect(servedBefore).toBeTruthy();
     const ROW_REFUSED = { refreshed: false, why: 'the compiled types do not match the version the build was asked for — build again' };
-    await inDO(env.GALAXY, galaxy, (s) => s.writeSource(ONTOLOGY_PATH, TODO_V3));
+    await inDO(env.GALAXY, galaxy, (s) => s.writeSource(TYPES_PATH, TODO_V3));
     await inDO(env.GALAXY, galaxy, (s) => s.writeSource('src/App.vue', '<template>mislabeled</template>'));
     const mislabeled = await build(galaxy, { compileTypes: TODO_V1 });
     expect(mislabeled.bundle).toMatchObject({ ran: true, ok: true });
@@ -185,7 +186,7 @@ describe('the .dev Star runs the last landed build\'s row; nothing else moves it
     expect(await servedIndex(galaxy)).not.toBe(servedBefore); // the page lands with its row
     const stored = await inDO(env.GALAXY, galaxy, (s) => s.ctx.storage.kv.get(DEV_ROW_KEY)) as Record<string, unknown>;
     expect(stored.version).toBe(v3);
-    expect(Object.keys(stored).sort()).toEqual(['fields', 'files', 'indexes', 'relationships', 'validatorBundle', 'version']);
+    expect(Object.keys(stored).sort()).toEqual(['fields', 'files', 'indexBundle', 'indexes', 'relationships', 'validatorBundle', 'version']);
   });
 
   // A deploy that changed the platform's declarations: the Workspace holds the older file, and
@@ -196,14 +197,14 @@ describe('the .dev Star runs the last landed build\'s row; nothing else moves it
   it('an unchanged app built after the platform\'s declarations changed lands a new version, compiled from them', async () => {
     const galaxy = uniqueGalaxyScope();
     const OLDER = 'export interface _OrgNode { platformReserved?: string }\n';
-    await inDO(env.GALAXY, galaxy, (s) => s.writeSource(ONTOLOGY_PATH, TODO_V1));
+    await inDO(env.GALAXY, galaxy, (s) => s.writeSource(TYPES_PATH, TODO_V1));
     await build(galaxy);
     const current = await versionOf(TODO_V1);
     expect(await devRowVersion(galaxy)).toBe(current);
     const older = await versionOf(TODO_V1, OLDER);
     expect(older).not.toBe(current);
     await inDO(env.GALAXY, galaxy, (s) => {
-      s.ctx.storage.kv.put(DEV_ROW_KEY, { ...s.ctx.storage.kv.get(DEV_ROW_KEY), version: older, files: { 'ontology.d.ts': TODO_V1, '_platform.d.ts': OLDER } });
+      s.ctx.storage.kv.put(DEV_ROW_KEY, { ...s.ctx.storage.kv.get(DEV_ROW_KEY), version: older, files: { ...s.ctx.storage.kv.get(DEV_ROW_KEY).files, '_platform.d.ts': OLDER } });
       return s.workspaceFs().writeFile(`/workspace/${PLATFORM_TYPES_PATH}`, OLDER);
     });
 
@@ -213,7 +214,7 @@ describe('the .dev Star runs the last landed build\'s row; nothing else moves it
     const stored = await inDO(env.GALAXY, galaxy, (s) => s.ctx.storage.kv.get(DEV_ROW_KEY)) as
       { version: string; files: Record<string, string>; fields: Record<string, Record<string, unknown>> };
     expect(stored.version).toBe(current);
-    expect(stored.files).toEqual({ 'ontology.d.ts': TODO_V1, '_platform.d.ts': PLATFORM_TYPES_DTS });
+    expect(stored.files).toEqual({ 'types.d.ts': TODO_V1, 'index.ts': SCAFFOLD_FILES['src/ontology/index.ts'], '_platform.d.ts': PLATFORM_TYPES_DTS });
     expect(stored.version).toBe(await ontologyVersionOf(stored.files));
     expect(Object.keys(stored.fields._OrgNode!).sort()).toEqual(['grants', 'label', 'parents', 'slug']);
     expect(await inDO(env.GALAXY, galaxy, (s) => s.workspaceFs().readFile(`/workspace/${PLATFORM_TYPES_PATH}`, 'utf8'))).toBe(PLATFORM_TYPES_DTS);
@@ -225,11 +226,11 @@ describe('the .dev Star runs the last landed build\'s row; nothing else moves it
   // and the row carries it. Drop the hash check in `#land` → the job's other declarations land.
   it('the platform\'s file overwritten in the Workspace is written back before the hash, and a job that compiled others is refused', async () => {
     const galaxy = uniqueGalaxyScope();
-    await inDO(env.GALAXY, galaxy, (s) => s.writeSource(ONTOLOGY_PATH, TODO_V1));
+    await inDO(env.GALAXY, galaxy, (s) => s.writeSource(TYPES_PATH, TODO_V1));
     await build(galaxy);
     const TAMPERED = 'export interface _OrgNode { slug: string; owner: string }\n';
     await inDO(env.GALAXY, galaxy, (s) => s.workspaceFs().writeFile(`/workspace/${PLATFORM_TYPES_PATH}`, TAMPERED));
-    await inDO(env.GALAXY, galaxy, (s) => s.writeSource(ONTOLOGY_PATH, TODO_V2));
+    await inDO(env.GALAXY, galaxy, (s) => s.writeSource(TYPES_PATH, TODO_V2));
     const built = await build(galaxy);
     expect(built.preview.refreshed).toBe(true);
     const stored = await inDO(env.GALAXY, galaxy, (s) => s.ctx.storage.kv.get(DEV_ROW_KEY)) as { version: string; files: Record<string, string> };
@@ -238,25 +239,96 @@ describe('the .dev Star runs the last landed build\'s row; nothing else moves it
 
     // A job that compiled other declarations than the host hashed, as a box that rewrote the file
     // after the hash would: its row's files hash to another version.
-    await inDO(env.GALAXY, galaxy, (s) => s.writeSource(ONTOLOGY_PATH, TODO_V3));
+    await inDO(env.GALAXY, galaxy, (s) => s.writeSource(TYPES_PATH, TODO_V3));
     const other = await build(galaxy, { compilePlatformTypes: TAMPERED });
     expect(other.preview).toEqual({ refreshed: false, why: 'the compiled types do not match the version the build was asked for — build again' });
     expect(await devRowVersion(galaxy)).toBe(await versionOf(TODO_V2));
   });
 
-  // Mutation: compare the raw path in `assertModelPath` → `src/./_platform.d.ts` is written.
+  // Mutation: hash the folder in `#readOntology` without its README → the version the build names
+  // is not the tree id of the files the job carries, and `#land` refuses the row.
+  it('a folder holding a README beside its TypeScript lands, and the row carries the README', async () => {
+    const galaxy = uniqueGalaxyScope();
+    const README = '# The data model\n\nA todo has a title.\n';
+    await inDO(env.GALAXY, galaxy, (s) => s.writeSource(TYPES_PATH, TODO_V1));
+    await inDO(env.GALAXY, galaxy, (s) => s.writeSource('src/ontology/README.md', README));
+    const built = await build(galaxy);
+    expect(built.preview.refreshed).toBe(true);
+    const folder = {
+      'types.d.ts': TODO_V1, 'index.ts': SCAFFOLD_FILES['src/ontology/index.ts']!,
+      '_platform.d.ts': PLATFORM_TYPES_DTS, 'README.md': README,
+    };
+    expect(await devRowVersion(galaxy)).toBe(await ontologyVersionOf(folder));
+    const stored = await inDO(env.GALAXY, galaxy, (s) => s.ctx.storage.kv.get(DEV_ROW_KEY)) as { files: Record<string, string> };
+    expect(stored.files).toEqual(folder);
+  });
+
+  // Mutations: write `_platform.d.ts` in `#readOntology` without committing it → the folder at
+  // HEAD lacks it, so its tree id is not the version. Commit at every build (drop the comparison
+  // with the deploy's declarations) → the build with nothing changed adds a commit.
+  it('the version a build names is the tree id of src/ontology at HEAD, and a build commits only a changed platform file', async () => {
+    const galaxy = uniqueGalaxyScope();
+    await inDO(env.GALAXY, galaxy, (s) => s.writeSource(TYPES_PATH, TODO_V1));
+    await build(galaxy);
+    const version = await devRowVersion(galaxy);
+    expect(version).toBe(await versionOf(TODO_V1));
+    const head = () => inDO(env.GALAXY, galaxy, async (s) => {
+      const [commit] = await s.workspaceGit().log({ dir: WS_ROOT, depth: 1 });
+      const src = await s.workspaceGit().lsTree({ dir: WS_ROOT, ref: 'HEAD', path: 'src' }) as { path: string; oid: string }[];
+      return { oid: commit.oid, parent: commit.parent, ontology: src.find((entry) => entry.path === 'ontology')?.oid };
+    }) as Promise<{ oid: string; parent: string[]; ontology?: string }>;
+    const first = await head();
+    expect(first.ontology).toBe(version);
+
+    // A build with nothing changed commits nothing.
+    const again = await build(galaxy);
+    expect(again.ontology).toMatchObject({ ran: false });
+    expect((await head()).oid).toBe(first.oid);
+
+    // A HEAD holding an earlier deploy's declarations, as a Galaxy last built before a deploy has.
+    const OLDER = 'export interface _OrgNode { platformReserved?: string }\n';
+    await inDO(env.GALAXY, galaxy, async (s) => {
+      await s.workspaceFs().writeFile(`${WS_ROOT}/${PLATFORM_TYPES_PATH}`, OLDER);
+      await s.workspaceGit().add({ dir: WS_ROOT, paths: [PLATFORM_TYPES_PATH] });
+      await s.workspaceGit().commit({ dir: WS_ROOT, message: 'an earlier deploy' });
+    });
+    const planted = await head();
+    expect(planted.ontology).not.toBe(version);
+    await build(galaxy);
+    const rewritten = await head();
+    expect(rewritten.parent).toEqual([planted.oid]);
+    expect(rewritten.ontology).toBe(version);
+    // Every file the two commits hold, by path, to its blob id; the paths whose blob differs.
+    const changed = await inDO(env.GALAXY, galaxy, async (s) => {
+      const blobsAt = async (ref: string, path?: string): Promise<Record<string, string>> => {
+        const out: Record<string, string> = {};
+        const entries = await s.workspaceGit().lsTree({ dir: WS_ROOT, ref, ...(path ? { path } : {}) }) as { path: string; oid: string; type: string }[];
+        for (const entry of entries) {
+          const full = path ? `${path}/${entry.path}` : entry.path;
+          if (entry.type === 'tree') Object.assign(out, await blobsAt(ref, full));
+          else out[full] = entry.oid;
+        }
+        return out;
+      };
+      const [before, after] = [await blobsAt(planted.oid), await blobsAt(rewritten.oid)];
+      return [...new Set([...Object.keys(before), ...Object.keys(after)])].filter((path) => before[path] !== after[path]);
+    });
+    expect(changed).toEqual([PLATFORM_TYPES_PATH]);
+  });
+
+  // Mutation: compare the raw path in `assertModelPath` → `src/ontology/./_platform.d.ts` is written.
   it('a write to the platform\'s file is refused by message however the path spells it, and a read answers it', async () => {
     const galaxy = uniqueGalaxyScope();
-    await inDO(env.GALAXY, galaxy, (s) => s.writeSource(ONTOLOGY_PATH, TODO_V1));
+    await inDO(env.GALAXY, galaxy, (s) => s.writeSource(TYPES_PATH, TODO_V1));
     await build(galaxy);
     const refusal = (path: string) => inDO(env.GALAXY, galaxy, (s) => s.writeSource(path, 'export interface _OrgNode { mine: string }'))
       .then(() => 'written', (e: Error) => e.message);
-    for (const path of ['src/_platform.d.ts', './src/_platform.d.ts', 'src/./_platform.d.ts', 'src//_platform.d.ts']) {
-      expect(await refusal(path), path).toContain("src/_platform.d.ts holds the platform's own types, which Lumenize writes before each build");
+    for (const path of ['src/ontology/_platform.d.ts', './src/ontology/_platform.d.ts', 'src/ontology/./_platform.d.ts', 'src//ontology/_platform.d.ts']) {
+      expect(await refusal(path), path).toContain("src/ontology/_platform.d.ts holds the platform's own types, which Lumenize writes before each build; declare the app's types in src/ontology/types.d.ts");
     }
-    expect(await inDO(env.GALAXY, galaxy, (s) => s.readSource('src/_platform.d.ts'))).toBe(PLATFORM_TYPES_DTS);
+    expect(await inDO(env.GALAXY, galaxy, (s) => s.readSource('src/ontology/_platform.d.ts'))).toBe(PLATFORM_TYPES_DTS);
     // A sibling file is the app's own to write.
-    expect(await refusal('src/_platform.ts')).toBe('written');
+    expect(await refusal('src/ontology/_platform.ts')).toBe('written');
   });
 
   // Mutation: compare the file with the row before the build ahead has landed (drop the queue
@@ -264,18 +336,18 @@ describe('the .dev Star runs the last landed build\'s row; nothing else moves it
   it('a file reverted between two overlapping builds leaves the reverted row current', async () => {
     const galaxy = uniqueGalaxyScope();
     const v1 = await versionOf(TODO_V1);
-    await inDO(env.GALAXY, galaxy, (s) => s.writeSource(ONTOLOGY_PATH, TODO_V1));
+    await inDO(env.GALAXY, galaxy, (s) => s.writeSource(TYPES_PATH, TODO_V1));
     await build(galaxy);
     expect(await devRowVersion(galaxy)).toBe(v1);
     await inDO(env.GALAXY, galaxy, async (s) => {
       let compiled!: () => void;
       const firstCompiled = new Promise<void>((r) => { compiled = r; });
       s.setBuildFaultsForTest({ onCompiled: () => compiled(), holdMs: 300 });
-      await s.writeSource(ONTOLOGY_PATH, TODO_V2);
+      await s.writeSource(TYPES_PATH, TODO_V2);
       const first = s.buildNow({});
       await firstCompiled; // the first build compiled v2 and has yet to land it
       s.setBuildFaultsForTest({});
-      await s.writeSource(ONTOLOGY_PATH, TODO_V1); // the revert, while the first build runs
+      await s.writeSource(TYPES_PATH, TODO_V1); // the revert, while the first build runs
       await Promise.all([first, s.buildNow({})]);
     });
     expect(await devRowVersion(galaxy)).toBe(v1);
@@ -284,7 +356,7 @@ describe('the .dev Star runs the last landed build\'s row; nothing else moves it
   it('LAZY-PULL: a data op on the .dev Star, under NON-ADMIN claims, installs the landed row', async () => {
     const galaxy = uniqueGalaxyScope();
     const star = `${galaxy}.dev`;
-    await inDO(env.GALAXY, galaxy, (s) => s.writeSource(ONTOLOGY_PATH, TODO_V1));
+    await inDO(env.GALAXY, galaxy, (s) => s.writeSource(TYPES_PATH, TODO_V1));
     await build(galaxy);
     const version = (await devRowVersion(galaxy))!;
     // A data op naming the landed version, from a plain MEMBER at the star — no `scopeAdmin`
@@ -304,7 +376,7 @@ describe('the .dev Star runs the last landed build\'s row; nothing else moves it
   it('a tenant Star asks its Galaxy and installs nothing', async () => {
     const galaxy = uniqueGalaxyScope();
     const tenant = `${galaxy}.tenant1`;
-    await inDO(env.GALAXY, galaxy, (s) => s.writeSource(ONTOLOGY_PATH, TODO_V1));
+    await inDO(env.GALAXY, galaxy, (s) => s.writeSource(TYPES_PATH, TODO_V1));
     await build(galaxy);
     const version = (await devRowVersion(galaxy))!;
     const entries: SinkEntry[] = [];
@@ -328,7 +400,7 @@ describe('the .dev Star runs the last landed build\'s row; nothing else moves it
     const galaxy = uniqueGalaxyScope();
     const star = `${galaxy}.dev`;
     const member = { aud: star, access: { authScope: star } };
-    await inDO(env.GALAXY, galaxy, (s) => s.writeSource(ONTOLOGY_PATH, TODO_V1));
+    await inDO(env.GALAXY, galaxy, (s) => s.writeSource(TYPES_PATH, TODO_V1));
     await build(galaxy);
     const v1 = (await devRowVersion(galaxy))!;
     await fire(env.STAR, 'STAR', star, ['resources', 'read'], [v1, crypto.randomUUID()], member);
@@ -347,7 +419,7 @@ describe('the .dev Star runs the last landed build\'s row; nothing else moves it
       [v1, { [warm]: todo({ title: 'v1', done: false }) }], admin, client);
     await vi.waitFor(async () => expect(await rows(warm)).toBe(1), { timeout: 15000 });
 
-    await inDO(env.GALAXY, galaxy, (s) => s.writeSource(ONTOLOGY_PATH, TODO_V2));
+    await inDO(env.GALAXY, galaxy, (s) => s.writeSource(TYPES_PATH, TODO_V2));
     await build(galaxy);
     const v2 = (await devRowVersion(galaxy))!;
     await fire(env.STAR, 'STAR', star, ['resources', 'read'], [v2, crypto.randomUUID()], member);

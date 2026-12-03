@@ -39,8 +39,11 @@ const target = join(here, '..', 'src', 'validator-seeds.ts');
 const versionTarget = join(here, '..', 'src', 'chat-version.ts');
 
 const compiled = compileOntologyVersion({ version: '', types: CHAT_MESSAGE_TYPES }, PLATFORM_TYPES_DTS);
+// The chat ontology has no folder and no hooks: its row carries the two declaration files it was
+// compiled from, as an app's carries its folder, and no `indexBundle`.
 const chatRow = {
   ...compiled,
+  files: { 'types.d.ts': CHAT_MESSAGE_TYPES, '_platform.d.ts': PLATFORM_TYPES_DTS },
   version: await ontologyVersionOf(chatVersionFiles(PLATFORM_TYPES_DTS, CHAT_MESSAGE_TYPES, compiled.validatorBundle)),
 };
 const toolArgsModule = generateParseModule(TOOL_ARGS_TYPES);

@@ -2,7 +2,7 @@
  * **The `.dev` Star runs the last build that landed, and nothing else reaches a Star (ADR-024).**
  *
  * One app, claimed through the rendered sign-up as a person claims one, so the scenario's builds,
- * rewrites and wipes touch no other scenario's `.dev` Star. The scenario writes `src/ontology.d.ts`
+ * rewrites and wipes touch no other scenario's `.dev` Star. The scenario writes `src/ontology/types.d.ts`
  * through the Galaxy's source entry and calls `buildNow`, so no model turn makes it flaky, and every
  * page reads its version from the `nebula-scope` meta the `.dev` page is served with.
  *
@@ -316,15 +316,15 @@ export async function run(stack: DevStack): Promise<void> {
     };
 
     // ── v1: the scaffold's ontology plus `Deal`, built ───────────────────────────────────────
-    const seed = await galaxyCall<string>(studio.client.ctn<Galaxy>().readSource('src/ontology.d.ts'));
-    await write('src/ontology.d.ts', seed + DEAL);
+    const seed = await galaxyCall<string>(studio.client.ctn<Galaxy>().readSource('src/ontology/types.d.ts'));
+    await write('src/ontology/types.d.ts', seed + DEAL);
     const first = await build();
     assert.ok(first.ontology.ok && first.bundle.ok, `the first build should compile and bundle: ${JSON.stringify(first).slice(0, 600)}`);
     const v1 = await servedOntologyVersion(stack, dev);
     assert.ok(v1, 'the first build landed no version on the `.dev` page');
 
     // ── LIMB 1: the preview follows the build ────────────────────────────────────────────────
-    await write('src/ontology.d.ts', seed + DEAL_DUE);
+    await write('src/ontology/types.d.ts', seed + DEAL_DUE);
     await build();
     const v2 = await servedOntologyVersion(stack, dev);
     assert.ok(v2 && v2 !== v1, `adding dueDate did not land a new version (v1 ${v1}, now ${v2})`);
@@ -358,7 +358,7 @@ export async function run(stack: DevStack): Promise<void> {
     // ── LIMB 2: a build whose ontology does not compile moves nothing ──────────────────────
     const htmlBefore = await servedHtml();
     await write('src/App.vue', APP_WITH_MARK);
-    await write('src/ontology.d.ts', seed + BROKEN);
+    await write('src/ontology/types.d.ts', seed + BROKEN);
     const broken = await build();
     const htmlAfter = await servedHtml();
     const vAfterBroken = await servedOntologyVersion(stack, dev);
@@ -369,7 +369,7 @@ export async function run(stack: DevStack): Promise<void> {
       `compile ok=${broken.ontology.ok}, bundle ran=${broken.bundle.ran}; page ${htmlAfter === htmlBefore ? 'unchanged' : 'CHANGED'}; ` +
       `version ${vAfterBroken === v2 ? 'unchanged' : `moved to ${vAfterBroken}`}; an op at the old version ${stillRuns}`);
     // Positive control: the fixed types land, and the page that waited for them ships.
-    await write('src/ontology.d.ts', seed + DEAL_STAGE);
+    await write('src/ontology/types.d.ts', seed + DEAL_STAGE);
     const fixed = await build();
     const v3 = await servedOntologyVersion(stack, dev);
     const shipped = (await servedScript(await servedHtml())).includes(MARK);
@@ -462,7 +462,7 @@ export async function run(stack: DevStack): Promise<void> {
     ]) assert.equal(await createDeal(seeded, value), 'committed', `seeding ${value.title} failed`);
     /** Build `types`, open a page on the version it lands, and read the count its install logs. */
     const countAfter = async (types: string): Promise<{ version: string; line: string }> => {
-      await write('src/ontology.d.ts', seed + types);
+      await write('src/ontology/types.d.ts', seed + types);
       await build();
       const version = (await servedOntologyVersion(stack, dev))!;
       const reader = await openPage(dev, version);
@@ -493,7 +493,7 @@ export async function run(stack: DevStack): Promise<void> {
       }).then(() => 'committed', (e: Error) => `${e.name}: ${e.message}`.slice(0, 160));
       return [deal, outcome];
     };
-    await write('src/ontology.d.ts', seed + DEAL_PIPELINE);
+    await write('src/ontology/types.d.ts', seed + DEAL_PIPELINE);
     await build();
     const vP = (await servedOntologyVersion(stack, dev))!;
     let refreshes = 0;
@@ -577,7 +577,7 @@ export async function run(stack: DevStack): Promise<void> {
     const builtFor8: string[] = [];
     for (const types of [DEAL_PIPELINE_B, DEAL_PIPELINE_C]) {
       const loadsBefore = loads;
-      await write('src/ontology.d.ts', seed + types);
+      await write('src/ontology/types.d.ts', seed + types);
       await build();
       const version = (await servedOntologyVersion(stack, dev))!;
       builtFor8.push(version);

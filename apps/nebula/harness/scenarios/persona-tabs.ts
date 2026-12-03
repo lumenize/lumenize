@@ -159,8 +159,8 @@ export async function run(stack: DevStack): Promise<void> {
     disposers.push(() => driver.dispose());
     const galaxyCall = <T>(chain: unknown, timeoutMs = 30_000): Promise<T> =>
       driver.client.lmz.callAsync('GALAXY', galaxy, chain as any, { timeoutMs }) as Promise<T>;
-    const seed = await galaxyCall<string>(driver.client.ctn<Galaxy>().readSource('src/ontology.d.ts'));
-    await galaxyCall(driver.client.ctn<Galaxy>().writeSource('src/ontology.d.ts', seed + DEAL));
+    const seed = await galaxyCall<string>(driver.client.ctn<Galaxy>().readSource('src/ontology/types.d.ts'));
+    await galaxyCall(driver.client.ctn<Galaxy>().writeSource('src/ontology/types.d.ts', seed + DEAL));
     await galaxyCall(driver.client.ctn<Galaxy>().writeSource('src/App.vue', APP_VUE));
     await galaxyCall(driver.client.ctn<Galaxy>().writeSource('docs/personas.md', PERSONAS_MD));
     const report = await galaxyCall<BuildReportLike>(driver.client.ctn<Galaxy>().buildNow({}), BUILD_TIMEOUT_MS);

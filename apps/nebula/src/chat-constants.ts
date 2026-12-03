@@ -82,7 +82,7 @@ export { CHAT_MESSAGE_ONTOLOGY_VERSION } from './chat-version';
  * still moves the version a warm Worker Loader is keyed by.
  */
 export function chatVersionFiles(platformTypes: string, chatTypes: string, validatorBundle: string): Record<string, string> {
-  return { '_platform.d.ts': platformTypes, 'ontology.d.ts': chatTypes, 'validator.mjs': validatorBundle };
+  return { '_platform.d.ts': platformTypes, 'types.d.ts': chatTypes, 'validator.mjs': validatorBundle };
 }
 
 /**

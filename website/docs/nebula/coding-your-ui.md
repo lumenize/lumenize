@@ -383,7 +383,7 @@ async function addTodo(title: string) {
 A container keyed by the user's own `sub` is that user's alone: nobody else's page knows its id. For data a team shares, such as the Deals every salesperson works, subscribe to a **query** instead. A query finds resources by what they hold, so one person's page finds what another person made.
 
 ```typescript @skip-check
-// src/ontology.d.ts
+// src/ontology/types.d.ts
 export interface Deal {
   title: string;
   /**

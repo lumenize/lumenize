@@ -83,7 +83,7 @@ describe('the entries\' path rule (assertModelPath)', () => {
 
   // A dot INSIDE a path is not a reserved prefix — the rule is on the first segment only.
   it('does not mistake a dotted filename or a nested dot directory for a reserved prefix', () => {
-    expect(assertModelPath('src/ontology.d.ts', W)).toBe('src/ontology.d.ts');
+    expect(assertModelPath('src/ontology/types.d.ts', W)).toBe('src/ontology/types.d.ts');
     expect(assertModelPath('src/.hidden/x.ts', W)).toBe('src/.hidden/x.ts');
   });
 });

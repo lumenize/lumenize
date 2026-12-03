@@ -73,7 +73,7 @@ describe('a client with no ontology version', () => {
     expect(client.isSubscribed('TestResource', id)).toBe(false);
     expect(isNoOntologyInstalledError(thrown), `expected NoOntologyInstalledError, got ${thrown}`).toBe(true);
     expect((thrown as { operation: string }).operation).toBe('subscribe');
-    expect((thrown as Error).message).toMatch(/Define its data types in src\/ontology\.d\.ts and build/);
+    expect((thrown as Error).message).toMatch(/Define its data types in src\/ontology\/types\.d\.ts and build/);
 
     client[Symbol.dispose]();
   });

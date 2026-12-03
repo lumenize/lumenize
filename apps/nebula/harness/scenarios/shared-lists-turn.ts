@@ -162,9 +162,9 @@ export async function run(stack: DevStack): Promise<void> {
     const calls = reply.calls ?? [];
     const read = (path: string) => galaxyCall<string>(driver.client.ctn<Galaxy>().readSource(path)).catch(() => '');
     const [appVue, ontology, permissions, personas] = await Promise.all(
-      ['src/App.vue', 'src/ontology.d.ts', 'docs/permissions.md', 'docs/personas.md'].map(read));
+      ['src/App.vue', 'src/ontology/types.d.ts', 'docs/permissions.md', 'docs/personas.md'].map(read));
     const written = calls.filter((tc) => tc.name === 'write_file' || tc.name === 'edit_file').map((tc) => String(tc.args?.path));
-    const sources = await Promise.all([...new Set(written)].filter((f) => f.startsWith('src/') && f !== 'src/App.vue' && f !== 'src/ontology.d.ts').map(read));
+    const sources = await Promise.all([...new Set(written)].filter((f) => f.startsWith('src/') && f !== 'src/App.vue' && f !== 'src/ontology/types.d.ts').map(read));
     const allSrc = [appVue, ...sources].join('\n');
     const runs = calls.filter((tc) => tc.name === 'run_in_tab');
     const failedRuns = runs.filter((tc) => tc.error !== undefined || tc.result?.ok !== true);
@@ -210,7 +210,7 @@ export async function run(stack: DevStack): Promise<void> {
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, 'reply.json'), JSON.stringify(reply, null, 1));
     writeFileSync(join(dir, 'App.vue'), allSrc);
-    writeFileSync(join(dir, 'ontology.d.ts'), ontology);
+    writeFileSync(join(dir, 'types.d.ts'), ontology);
     writeFileSync(join(dir, 'permissions.md'), permissions);
     writeFileSync(join(dir, 'personas.md'), personas);
     writeFileSync(join(dir, 'tree.json'), JSON.stringify(tree ?? null, null, 1));

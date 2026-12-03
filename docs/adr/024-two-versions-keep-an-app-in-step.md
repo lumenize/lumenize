@@ -12,7 +12,7 @@
 Each of the three holds a version:
 
 - **The page** carries the *ontology version* of the data types it was built against, and the *build version* of its own code, both written into it by the Galaxy that serves it.
-- **The Star** has one ontology version installed: the compiled form of `src/ontology.d.ts` and the platform's own declarations, which it validates every write against.
+- **The Star** has one ontology version installed: the compiled form of the app's folder `src/ontology/`, which it validates every write against.
 - **Each resource** records the ontology version it was last written at, in its snapshot.
 
 **And there are two kinds of Star.** A Galaxy's `.dev` Star runs what is being developed, and its data is test data. A Star with real users runs what was published, and its data is the tenant's.
@@ -25,7 +25,7 @@ The rest of this ADR takes each version in turn: what it names, who chooses it f
 
 ### The ontology version decides whether a data-op runs
 
-**It is a content hash, such as `3f2a9c…`, of the files the types are compiled from, and it names one shape of data.** Those files are the app's `src/ontology.d.ts` and `src/_platform.d.ts`, the platform's declarations as the Galaxy wrote them for that build, and the hash is the id git gives a folder holding the two. The shape is the types and everything derived from them: the validator, and the index columns a Star copies fields into so it can query them. Two builds that leave both files alone share an ontology version.
+**It is the id git gives the app's folder `src/ontology/`, such as `3f2a9c…`, and it names one shape of data and the code that sets that shape up.** The folder holds the app's types in `types.d.ts` and the platform's declarations in `_platform.d.ts`, as the Galaxy wrote them for that build. Its `index.ts` exports the `onNewOntologyVersion` a Star runs when it installs the version. The shape is the types and everything derived from them: the validator, and the index columns a Star copies fields into so it can query them. Two builds that leave every file in the folder alone share an ontology version.
 
 **A Star runs one ontology version at a time, the one its Galaxy calls current.** A Galaxy's `.dev` Star runs its last previewed build's, and a Star with real users the latest published one.
 
@@ -55,6 +55,7 @@ The rest of this ADR takes each version in turn: what it names, who chooses it f
 
 > **Today's code differs.**
 > - No Star copies a field into an index column yet, so the validator is all an ontology version derives.
+> - No Star runs `onNewOntologyVersion` yet.
 > - The tenant Stars of one Galaxy share a validator cache entry per ontology version; the `.dev` Star keys its own.
 > - Nothing is published, and no migration exists.
 > - Every page carries its build version, and a build that changes only code reaches every Studio on the app. A page in a tab of its own does not learn of it.
@@ -75,7 +76,7 @@ The rest of this ADR takes each version in turn: what it names, who chooses it f
 - **A Star installs the ontology version a page names.** It hands the choice of version to whichever tab acts first, including one served before the last publish.
 - **Checking only the data-ops that name an ontology version.** Three data-ops named none, so a page's list ran at whatever version the Star held, and once a page stopped reloading on every notice it would have stopped updating after a build (the review of 2026-10-11).
 - **The Galaxy pushes each new ontology version to every Star** (2026-07-25). A Star that pulls converges only when a tab asks, so a Star nobody is using costs nothing.
-- **One version for both the types and the code:** a git commit, a counter, or a published-and-dev pair. Every code-only build would then look like a new shape of data. The Star would install identical types under a new key, every open page's next data-op would be refused and asked again, and each resource would record versions with no change of shape between them. A commit also does not exist yet when a build runs.
+- **One version for both the types and the code:** a git commit, a counter, or a published-and-dev pair. Every code-only build would then look like a new shape of data. The Star would install identical types under a new key, every open page's next data-op would be refused and asked again, and each resource would record versions with no change of shape between them. A commit also does not exist yet when a build runs. The folder brings that cost back for `index.ts`: a change to it alone is a new ontology version, which every Star installs and every open page reloads for. It is accepted, since a hook changed alone would otherwise run nowhere.
 - **The ontology version alone.** A build that changed only code would reach no open page, and a page whose bug writes valid but wrong data would go on writing it.
 - **Ordered versions, so a Star could tell a page that is behind from one that is ahead.** Order is needed only to migrate, and only published ontology versions migrate; a content digest needs no counter anyone has to coordinate ([ADR-010](010-random-opaque-keys.md)).
 - **Migrating data backward for a page on an older ontology version.** Reloading the page costs one round trip and loses nothing; a backward migration has to be written and can lose information.
@@ -92,6 +93,6 @@ The rest of this ADR takes each version in turn: what it names, who chooses it f
 
 - **A build the model holds back is served nowhere until the model previews a build.** A turn that ends on one says so in its reply, and building again with `{ "preview": true }` lands it.
 - **Test data that no longer fits stays on the `.dev` Star until it is wiped and seeded again,** and the preview may misbehave on it until then. Studio's agent says when a change breaks existing data, and asks before it wipes.
-- **The app's own `vite.config.ts` runs beside the compile, so it could swap the validator a publish promotes.** That risk sits with the user-developer, directly or through their trust in whomever they invite to work on the app. Those same people can already change the page, which acts as every end user with that user's own access. The validator runs with no network, keyed to its own Galaxy, so the most a swapped one can do is let wrong-shaped data into that one app's Stars, where a forward migration can repair it.
+- **The app's own `vite.config.ts` runs beside the compile, so it could swap the validator a publish promotes, or the bundled `index.ts`.** That risk sits with the user-developer, directly or through their trust in whomever they invite to work on the app. Those same people can already change the page, which acts as every end user with that user's own access. The validator runs with no network, keyed to its own Galaxy, so the most a swapped one can do is let wrong-shaped data into that one app's Stars, where a forward migration can repair it. A swapped hook likewise reaches only that app's Stars.
 - **A reload loses what the page held only in memory,** such as a half-typed draft. [ADR-017](017-the-url-is-the-view-state.md) keeps the view in the URL, so the reload lands on the same view.
 - **Until something is published, a Star with real users runs no data operation at all.** Before alpha their pages answer 404, so no user sees it.

@@ -2,15 +2,20 @@
  * The build job, faked for the vitest-plugin lane, where no container exists. Both test Galaxies'
  * `build()` seams run this, so the layer above them — the landing decision, the landing and the
  * `ServedBuild` it records — runs unchanged. It mirrors `container/compiler/job.ts` where the Galaxy reads the
- * result: the row lands at ROW_PATH, a failed compile skips the bundle, and a bundle that ran writes
- * `dist/index.html` and reports its digest, which the landing's arrival check reads.
+ * result: the row lands at ROW_PATH carrying every file of `src/ontology/`, a failed compile skips the
+ * bundle, and a bundle that ran writes `dist/index.html` and reports its digest, which the landing's
+ * arrival check reads. No esbuild runs in workerd, so a folder holding an `index.ts` gets a stand-in
+ * `indexBundle` that exports nothing, unless a test hands one in.
  *
  * A test Worker never deploys, so compiling here is licensed (`ontology-compile.ts`'s header).
  */
 import type { Workspace } from '@cloudflare/computer';
-import { ROW_PATH, SKIPPED_FOR_ONTOLOGY, wsPath } from '../../src/build-report';
+import { ONTOLOGY_INDEX_FILE, ONTOLOGY_PATH, ONTOLOGY_TYPES_FILE, PLATFORM_TYPES_FILE, ROW_PATH, SKIPPED_FOR_ONTOLOGY, wsPath } from '../../src/build-report';
 import type { BuildReport } from '../../src/build-report';
 import { compileOntologyVersion } from '../../src/ontology-compile';
+import { ontologyVersionOf, readOntologyFolder } from '@lumenize/resources/ontology-version';
+import { PLATFORM_TYPES_DTS } from '../../src/platform-types';
+import { SCAFFOLD_FILES } from '../../src/scaffold-seed';
 
 /** What a test can make the next builds do wrong. */
 export interface BuildFaults {
@@ -19,8 +24,8 @@ export interface BuildFaults {
   /** Compile these types under the version the host passed, as a file a chat write changed
    *  between the host's hash and the job's compile would. */
   compileTypes?: string;
-  /** Compile against these platform declarations in place of the Workspace's `src/_platform.d.ts`,
-   *  as a box that overwrote that file after the host's hash would. */
+  /** Compile against these platform declarations in place of the Workspace's
+   *  `src/ontology/_platform.d.ts`, as a box that overwrote that file after the host's hash would. */
   compilePlatformTypes?: string;
   /** Report the compile as succeeded without writing its row, as a lost pull would leave the
    *  mount: ROW_PATH keeps whatever an earlier build wrote there. */
@@ -36,6 +41,27 @@ export interface BuildFaults {
   findings?: string[];
   /** More files the bundle writes under `dist/`, by relative path, as vite copies `public/`. */
   distFiles?: Record<string, string>;
+  /** The row's `indexBundle` when the folder holds an `index.ts`, as the job's bundle of it would
+   *  be: an ES module exporting the app's hooks. */
+  hookBundle?: string;
+}
+
+/** The `indexBundle` a folder's `index.ts` gets when a test hands in none: a module exporting
+ *  nothing, as `export type * from './types'` bundles to. */
+const NO_HOOK_BUNDLE = 'export {};\n';
+
+/**
+ * The version a build names for a Workspace whose `src/ontology/` is still the scaffold's but for
+ * `types.d.ts`, which holds `types`: the folder's tree id, its `_platform.d.ts` as this deploy writes
+ * it, or `platform` standing for another deploy's. The scaffold's `index.ts` is in the folder, so a
+ * test that hashed the types alone would name a version no build lands.
+ */
+export function scaffoldVersionWith(types: string, platform = PLATFORM_TYPES_DTS): Promise<string> {
+  const prefix = `${ONTOLOGY_PATH}/`;
+  const folder = Object.fromEntries(
+    Object.entries(SCAFFOLD_FILES).filter(([path]) => path.startsWith(prefix)).map(([path, text]) => [path.slice(prefix.length), text]),
+  );
+  return ontologyVersionOf({ ...folder, [ONTOLOGY_TYPES_FILE]: types, [PLATFORM_TYPES_FILE]: platform });
 }
 
 async function sha256Hex(text: string): Promise<string> {
@@ -51,9 +77,18 @@ export async function fakeBuildJob(
   let ontology: BuildReport['ontology'] = { ran: false, why: 'no ontology change (host passed no version)' };
   if (opts.ontology) {
     try {
-      const types = faults.compileTypes ?? await fs.readFile(wsPath('src/ontology.d.ts'), 'utf8');
-      const platformTypes = faults.compilePlatformTypes ?? await fs.readFile(wsPath('src/_platform.d.ts'), 'utf8');
-      const row = compileOntologyVersion({ version: opts.ontology.version, types }, platformTypes);
+      const folder = await readOntologyFolder(
+        { list: (path) => fs.readdir(path), readFile: (path) => fs.readFile(path, 'utf8') },
+        wsPath(ONTOLOGY_PATH),
+      );
+      const types = faults.compileTypes ?? folder[ONTOLOGY_TYPES_FILE];
+      const platformTypes = faults.compilePlatformTypes ?? folder[PLATFORM_TYPES_FILE];
+      if (types === undefined || platformTypes === undefined) throw new Error(`${ONTOLOGY_PATH} holds no ${types === undefined ? ONTOLOGY_TYPES_FILE : PLATFORM_TYPES_FILE}`);
+      const row = {
+        ...compileOntologyVersion({ version: opts.ontology.version, types }, platformTypes),
+        files: { ...folder, [ONTOLOGY_TYPES_FILE]: types, [PLATFORM_TYPES_FILE]: platformTypes },
+        ...(folder[ONTOLOGY_INDEX_FILE] !== undefined ? { indexBundle: faults.hookBundle ?? NO_HOOK_BUNDLE } : {}),
+      };
       if (!faults.loseRow) {
         await fs.mkdir(wsPath('.nebula'), { recursive: true });
         await fs.writeFile(wsPath(ROW_PATH), JSON.stringify({ ...row, ...faults.dressRow }));
