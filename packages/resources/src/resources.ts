@@ -55,7 +55,10 @@ import { diff, parse, stringify } from '@lumenize/structured-clone';
 import type { JsonValue, MergePatch } from '@lumenize/structured-clone';
 import type { OperationDescriptor, TransactionResult, Snapshot } from './snapshots';
 import type { OntologyVersionRow } from './ontology-version';
-import { NodeNotFoundError, NoOntologyInstalledError, OntologyStaleError, ResourceMovedOnError, StaleMidTransactionError } from './errors';
+import {
+  INSTALLER_REQUIRED_MESSAGE, NodeNotFoundError, NoOntologyInstalledError, OntologyHookError, OntologyStaleError,
+  PermissionDeniedError, ResourceMovedOnError, StaleMidTransactionError, isOntologyStaleError,
+} from './errors';
 import { NewOntologyVersionContextTarget } from './new-ontology-version-context';
 import type { NewOntologyVersionOutcome } from './new-ontology-version-context';
 import { HOOK_BOUND_MS, HOOK_CPU_MS, HOOK_FACET_NAME, HOOK_HOST_SOURCE } from './ontology-hook';
@@ -77,6 +80,22 @@ export interface OntologySource {
   /** The Worker Loader bundle id for a version — scoped by something globally unique, since the
    *  loader caches by id across the whole Worker (durable-objects.md § Dynamic Worker Loader). */
   bundleId(version: string): string;
+  /**
+   * The one principal {@link ResourcesRequests.installOntologyVersion} admits, as the `sub` of its
+   * claims, or `undefined` when no caller may hand this host a row. A Star's is its Galaxy's system
+   * principal. A function rather than a value, since the host's name is not stamped yet when
+   * `onStart` builds the source on a first construction.
+   */
+  installer(): string | undefined;
+}
+
+/**
+ * What `installOntologyVersion` resolves once the version installed: `'installed'` with the lists
+ * of the run that installed it, or `'already-installed'` with the lists stored with the row.
+ */
+export interface InstallOntologyVersionAnswer extends NewOntologyVersionOutcome {
+  outcome: 'installed' | 'already-installed';
+  version: string;
 }
 
 /** The installed ontology an op validates against. `version` is stamped into snapshot metadata,
@@ -263,6 +282,15 @@ export interface ResourcesRequests {
    * since stored snapshots are not migrated on `.dev`.
    */
   resetDevData(): void;
+  /**
+   * Install `row` now, for the one caller the source's `installer()` names, and answer what the
+   * install did. A row for the version a run is already going for waits for that run. A row with
+   * an `indexBundle` runs the app's `onNewOntologyVersion` first. Rejects with
+   * `PermissionDeniedError` for any other caller, a call carrying no claims included, before the
+   * row is read. Rejects with `OntologyHookError` when the hook threw or outlasted its bound, and
+   * with `OntologyStaleError` naming the version that replaced the run.
+   */
+  installOntologyVersion(row: OntologyVersionRow): Promise<InstallOntologyVersionAnswer>;
 }
 
 /** The DAG tier vocabulary, as a runtime gate — mesh args are compile-time typed but
@@ -684,7 +712,38 @@ export class Resources {
         requireDominionHere({ lmz: this.#lmz() });
         this.#notifyStale(this.#wipe(), '');
       },
+      installOntologyVersion: (row) => this.#installForInstaller(row),
     };
+  }
+
+  /**
+   * {@link ResourcesRequests.installOntologyVersion}: admit only the installer, install, and answer
+   * what the install did. The installer check reads the subject's `sub` alone, so dominion over
+   * the host admits nobody, and a call with no claims never matches, even on a host that names
+   * no installer.
+   */
+  async #installForInstaller(row: OntologyVersionRow): Promise<InstallOntologyVersionAnswer> {
+    const installer = this.#source.installer();
+    let sub: string | undefined;
+    // `callContext` throws outside a mesh call, which is a call with no claims.
+    try { sub = (this.#lmz().callContext.originAuth?.claims as AuthClaims | undefined)?.sub; } catch { sub = undefined; }
+    if (installer === undefined || sub !== installer) {
+      throw new PermissionDeniedError('admin', ROOT_NODE_ID, INSTALLER_REQUIRED_MESSAGE);
+    }
+    const already = this.#installedVersion() === row.version;
+    const run = this.#install(row);
+    if (run) {
+      try {
+        const { differs, refused } = await run.done;
+        return { outcome: 'installed', version: row.version, differs, refused };
+      } catch (err) {
+        if (isOntologyStaleError(err)) throw err;
+        throw new OntologyHookError(row.version, err);
+      }
+    }
+    const record = this.#ctx.storage.kv.get<InstallRecord>(INSTALL_KEY);
+    const { differs, refused } = record?.version === row.version ? record : { differs: [], refused: [] };
+    return { outcome: already ? 'already-installed' : 'installed', version: row.version, differs, refused };
   }
 
   /**

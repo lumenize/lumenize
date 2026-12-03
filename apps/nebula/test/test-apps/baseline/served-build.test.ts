@@ -7,7 +7,7 @@
  *  - The grant: a landing whose caller's chat-node grant is revoked while the build runs still
  *    records its build, because the record is the agent's write, on the agent's own grant.
  *  - The record: every landing names the agent as its subject, a turn's and a direct `buildNow`'s
- *    alike, and `buildNow`'s log line names who asked.
+ *    alike, and each build's log line names who asked.
  *  - Forgery: a row a participant creates or deletes never keeps the next landing from being the
  *    newest.
  *
@@ -76,9 +76,9 @@ let entries: SinkEntry[] = [];
 beforeEach(() => { entries = []; setDebugSink((e) => entries.push(e as unknown as SinkEntry)); });
 afterEach(() => clearDebugSink());
 
-/** The subjects `buildNow` logged as having asked for a build at `scope`, in order. */
+/** The subjects each build logged as having asked for it at `scope`, in order. */
 const askers = (scope: string): unknown[] => entries
-  .filter((e) => e.namespace === 'nebula.Galaxy.buildNow' && e.message === 'build asked for' && e.data?.instanceName === scope)
+  .filter((e) => e.namespace === 'nebula.Galaxy.build' && e.message === 'build asked for' && e.data?.instanceName === scope)
   .map((e) => (e.data?.recordedClaims as { sub?: string } | undefined)?.sub);
 
 describe('a landing records its build as .dev\'s newest ServedBuild', () => {
@@ -132,9 +132,9 @@ describe('a landing records its build as .dev\'s newest ServedBuild', () => {
     o[Symbol.dispose](); p.client[Symbol.dispose]();
   });
 
-  it('the record: every landing names the agent alone, and buildNow logs who asked', async () => {
+  it('the record: every landing names the agent alone, and each build logs who asked', async () => {
     // Mutations: write the record under the build's caller → each row names a person; drop
-    // `buildNow`'s log line → no asker is logged; log without the caller's claims → the askers
+    // the build's log line → no asker is logged; log without the caller's claims → the askers
     // read undefined.
     const scope = uniqueScope();
     const { client: o, accessToken, payload: oP } = await owner(scope);

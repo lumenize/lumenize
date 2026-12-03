@@ -311,6 +311,11 @@ describe('a tab call leaves by its result handler', { timeout: 120_000 }, () => 
   it('run 1 warms and tears down before the tab answers, and run 2 tears down only', async () => {
     const scope = uniqueScope();
     const c = await cast(scope);
+    // The first build of a fresh app lands the scaffold's row, so land it before the turn: the
+    // turn's build then sends `.dev` nothing, and no answer starts a run of its own.
+    await c.j.lmz.callAsync('GALAXY', scope, c.j.ctn<Galaxy>().buildNow({}), { timeoutMs: 60_000 });
+    await vi.waitFor(() => expect(lineAt('nebula.Galaxy.install', '.dev answered a landing\'s install')).toBeGreaterThan(-1), { timeout: 20_000 });
+    entries.length = 0;
     const tab = held<RunAnswer>(() => ({ ok: true, value: 'ran' }));
     c.answers(c.j, 'jennifer', tab.answer);
     await c.seed([

@@ -139,9 +139,34 @@ export class PermissionDeniedError extends Error {
   constructor(
     public readonly tier: PermissionTier,
     public readonly nodeId: string,
+    message = `${tier} permission required on node ${nodeId}`,
   ) {
-    super(`${tier} permission required on node ${nodeId}`);
+    super(message);
   }
+}
+
+/**
+ * The message `installOntologyVersion` refuses a caller with, carried by a `PermissionDeniedError`
+ * at the root node: only the installer the host's source names may hand it a row.
+ */
+export const INSTALLER_REQUIRED_MESSAGE = 'only the installer this host names may hand it an ontology version';
+
+/**
+ * Thrown by `installOntologyVersion` when the app's `onNewOntologyVersion` threw or outlasted its
+ * bound, so the version did not install. `cause` is the hook's own error, and the message carries
+ * its text, since a reader that renders an Error's own fields does not render `cause`.
+ */
+export class OntologyHookError extends Error {
+  override name = 'OntologyHookError';
+  constructor(public readonly version: string, cause: unknown) {
+    const why = cause instanceof Error ? `${cause.name}: ${cause.message}` : String(cause);
+    super(`onNewOntologyVersion failed for version ${version}: ${why}`, { cause });
+  }
+}
+
+/** For code across the wire, where `instanceof` fails: the Error a failed hook run rejects with. */
+export function isOntologyHookError(err: unknown): err is OntologyHookError {
+  return err instanceof Error && err.name === 'OntologyHookError' && typeof (err as { version?: unknown }).version === 'string';
 }
 
 /**

@@ -54,6 +54,8 @@ export class Star extends ScopedMeshDO implements ResourcesHost {
       bundleId: (version) => this.lmz.instanceName === `${this.galaxyId}.dev`
         ? `${this.lmz.instanceName}/${version}`
         : `${this.galaxyId}/${version}`,
+      // The Galaxy above, as its own system principal, hands a Star the row it just landed.
+      installer: () => `system:${this.galaxyId}`,
     }
   }
 

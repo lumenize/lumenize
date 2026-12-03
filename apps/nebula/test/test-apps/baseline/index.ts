@@ -58,7 +58,7 @@ import {
   Galaxy,
   StudioClient,
 } from '@lumenize/nebula';
-import { NebulaClient, ROOT_NODE_ID, END_OF_TIME, canonicalQueryHash, ORG_TREE_QUERY } from '@lumenize/resources';
+import { NebulaClient, ROOT_NODE_ID, END_OF_TIME, canonicalQueryHash, ORG_TREE_QUERY, PermissionDeniedError, INSTALLER_REQUIRED_MESSAGE } from '@lumenize/resources';
 import { parse } from '@lumenize/structured-clone';
 // The compile fn left the barrel with the Worker's compilers — a test Worker may
 // still carry it (this app never deploys), imported from the leaf directly.
@@ -66,11 +66,11 @@ import { compileOntologyVersion } from '../../../src/ontology-compile';
 import { PLATFORM_TYPES_DTS } from '../../../src/platform-types';
 import { fakeBuildJob } from '../fake-build';
 import type { BuildFaults } from '../fake-build';
-import type { ResourcesResults } from '@lumenize/resources';
+import type { ResourcesRequests, ResourcesResults } from '@lumenize/resources';
 import type { NebulaClientConfig, OrgNodes, OrgNodeValue, PermissionTier, WireOperationDescriptor as OperationDescriptor, TransactionResult, Snapshot, OntologyVersionConfig, OntologyVersionRow, SubscriberRow, QueryDescriptor, QuerySubscriberRow, PushMessage, QueryPage, SubscriberEntry, SubscriberRosterPayload, ResourceDenied } from '@lumenize/resources';
 import type { StudioClientConfig, MessageSnapshot } from '@lumenize/nebula';
 import { MESSAGES_NODE_ID, CHAT_MESSAGE_ONTOLOGY_VERSION, DEFAULT_CHAT_ID } from '../../../src/chat-constants';
-import type { ChatMessage, ModelParams, BuildReport, LoopToolDeps } from '../../../src/codegen-loop';
+import type { ChatMessage, ModelParams, BuildReport, BuildOutcome, LoopToolDeps, RoundStore } from '../../../src/codegen-loop';
 import { runCodegenLoop, assembleCodegenPrompt } from '../../../src/codegen-loop';
 import { TURN_ROW_KEY } from '../../../src/galaxy';
 import type { TurnRow } from '../../../src/galaxy';
@@ -133,10 +133,33 @@ export class ParserValidator extends HeldParserValidator {
   };
 }
 
+/** Set by {@link StarTest.refuseInstallForTest}. */
+const KV_REFUSE_INSTALL = 'test:refuseInstall';
+
 export class StarTest extends Star {
   @mesh()
   whoAmI(): string {
     return `You are ${this.lmz.callContext.originAuth!.sub}`;
+  }
+
+  /** Refuse the next `installOntologyVersion` call with the installer check's error, whoever makes it. */
+  @mesh(requireDominionHere)
+  refuseInstallForTest(): void {
+    this.ctx.storage.kv.put(KV_REFUSE_INSTALL, true);
+  }
+
+  /** The Star's door, but for an install {@link refuseInstallForTest} asked to refuse. */
+  @mesh() // any member with passage: each member behind the door checks itself
+  override get resources(): ResourcesRequests {
+    const requests = super.resources;
+    if (!this.ctx.storage.kv.get<boolean>(KV_REFUSE_INSTALL)) return requests;
+    return {
+      ...requests,
+      installOntologyVersion: async () => {
+        this.ctx.storage.kv.delete(KV_REFUSE_INSTALL);
+        throw new PermissionDeniedError('admin', ROOT_NODE_ID, INSTALLER_REQUIRED_MESSAGE);
+      },
+    };
   }
 
   /** Test-only: a call target that checks nothing past the passage step. */
@@ -481,6 +504,10 @@ const KV_BUILD_FAULTS = 'test:buildFaults';
 const KV_STORE_FAULTS = 'test:storeFaults';
 const KV_DEADLINE = 'test:deadline';
 const KV_LAST_TAB_ANSWER = 'test:lastTabAnswer';
+const KV_INSTALL_ANSWER = 'test:installAnswer';
+const KV_LAST_INSTALL_ANSWER = 'test:lastInstallAnswer';
+const KV_ABORT_BEFORE_INSTALL = 'test:abortBeforeInstall';
+const KV_HOLD_ROUND_READ = 'test:holdRoundRead';
 /** What a probe's model call throws to end an invocation between rounds. */
 const PAUSED = 'paused between rounds (test)';
 
@@ -698,6 +725,104 @@ export class GalaxyTest extends Galaxy {
     await super.onTabAnswer(...args);
   }
 
+  /** A `.dev` install answer, which a test can have dropped, as a lost fire-back leaves it, or held
+   *  until {@link releaseForTest}. A dropped answer is kept as its handler was called, so a test can
+   *  deliver it later. */
+  override async onInstallAnswer(...args: Parameters<Galaxy['onInstallAnswer']>): Promise<void> {
+    const kv = this.ctx.storage.kv;
+    const mode = kv.get<'drop' | 'hold'>(KV_INSTALL_ANSWER);
+    kv.delete(KV_INSTALL_ANSWER);
+    const log = debug('nebula.GalaxyTest.hold');
+    if (mode === 'drop') {
+      kv.put(KV_LAST_INSTALL_ANSWER, args);
+      log.info('install answer dropped', { instanceName: this.lmz.instanceName });
+      return;
+    }
+    if (mode === 'hold') {
+      log.info('install answer held', { instanceName: this.lmz.instanceName });
+      await new Promise<void>((resolve) => this.#held.push({ release: resolve }));
+    }
+    return super.onInstallAnswer(...args);
+  }
+
+  /** What the next `.dev` install answer does: `drop`, or `hold` until {@link releaseForTest}. */
+  @mesh(requireDominionHere)
+  setInstallAnswerForTest(mode: 'drop' | 'hold'): void {
+    this.ctx.storage.kv.put(KV_INSTALL_ANSWER, mode);
+  }
+
+  /** Deliver the install answer the last drop kept to its handler. */
+  @mesh(requireDominionHere)
+  async replayInstallAnswerForTest(): Promise<void> {
+    const args = this.ctx.storage.kv.get<Parameters<Galaxy['onInstallAnswer']>>(KV_LAST_INSTALL_ANSWER);
+    if (!args) throw new Error('no install answer has been dropped yet');
+    await super.onInstallAnswer(...args);
+  }
+
+  /** The answer jobs of installs that have not fired or been cancelled, by id. */
+  @mesh(requireDominionHere)
+  installJobsForTest(): string[] {
+    return this.svc.alarms.getSchedules().map((s) => s.id).filter((id) => id.startsWith('install:'));
+  }
+
+  /** Fire the earliest alarm job now, as its time coming would. It must be an install's answer job. */
+  @mesh(requireDominionHere)
+  async fireInstallJobForTest(): Promise<void> {
+    const [first] = this.svc.alarms.getSchedules().sort((a, b) => a.time - b.time || (a.id < b.id ? -1 : 1));
+    if (!first?.id.startsWith('install:')) throw new Error(`the earliest alarm job is not an install's: ${first?.id}`);
+    await this.svc.alarms.triggerAlarms(1);
+  }
+
+  /** Reset this Galaxy, as an eviction would, once the next turn's build report is on its call and
+   *  before its install is sent. */
+  @mesh(requireDominionHere)
+  abortBeforeInstallForTest(): void {
+    this.ctx.storage.kv.put(KV_ABORT_BEFORE_INSTALL, true);
+  }
+
+  override async buildForTurn(opts: { preview?: boolean } = {}): Promise<BuildOutcome> {
+    const outcome = await super.buildForTurn(opts);
+    if (!outcome.install || !this.ctx.storage.kv.get<boolean>(KV_ABORT_BEFORE_INSTALL)) return outcome;
+    return {
+      ...outcome,
+      install: () => {
+        const kv = this.ctx.storage.kv;
+        kv.delete(KV_ABORT_BEFORE_INSTALL);
+        debug('nebula.GalaxyTest.hold').info('reset before the install was sent', { instanceName: this.lmz.instanceName });
+        // The run's next read parks until the reset ends it, so it never goes on past the send.
+        kv.put(KV_HOLD_ROUND_READ, 'read');
+        // A macrotask first, so the report's write persists, as one does before a real eviction;
+        // an abort in the same task drops it (`durable-objects.md` § *Persist before `ctx.abort()`*).
+        setTimeout(() => this.ctx.abort('an eviction, in a test'), 0);
+      },
+    };
+  }
+
+  /** Hold the next read of a turn's rounds that reaches `at` until {@link releaseForTest}:
+   *  `read` before the read, `interrupted` after it and before the run rebuilds the turn. */
+  @mesh(requireDominionHere)
+  holdRoundReadForTest(at: 'read' | 'interrupted'): void {
+    this.ctx.storage.kv.put(KV_HOLD_ROUND_READ, at);
+  }
+
+  /** The round store, with the hold {@link holdRoundReadForTest} sets. Only the loop asks
+   *  `interrupted`, so a hold there parks a run and never a result handler's write. */
+  protected override roundStore(message: string): RoundStore {
+    const store = super.roundStore(message);
+    const hold = async (at: 'read' | 'interrupted'): Promise<void> => {
+      const kv = this.ctx.storage.kv;
+      if (kv.get<string>(KV_HOLD_ROUND_READ) !== at) return;
+      kv.delete(KV_HOLD_ROUND_READ);
+      debug('nebula.GalaxyTest.hold').info('round read held', { instanceName: this.lmz.instanceName, at });
+      await new Promise<void>((resolve) => this.#held.push({ release: resolve }));
+    };
+    return {
+      ...store,
+      read: async () => { await hold('read'); return store.read(); },
+      interrupted: async () => { await hold('interrupted'); return store.interrupted(); },
+    };
+  }
+
   /** Store a row naming `message`, for the post `post`, as a turn writes one. */
   @mesh(requireDominionHere)
   seedTurnRowForTest(message: string, post: MessageSnapshot): void {
@@ -712,7 +837,8 @@ export class GalaxyTest extends Galaxy {
    * the real tools under the claims of a post this caller writes: straight through, or as a fresh
    * invocation per round, each answering one model call and stopping at its next. A row naming
    * `message` stands in for the one a turn writes, since the store writes only for the turn a row
-   * names, and goes when the run ends. No trigger is involved, so no commit follows.
+   * names, and goes when the run ends. No trigger is involved, so no commit follows, and a build's
+   * install is not sent, since its answer would find no row to continue.
    */
   @mesh(requireDominionHere)
   async runOverStoreForTest(message: string, request: string, script: unknown[], perRound: boolean): Promise<{ stop: string; invocations: number; params: unknown[] }> {
@@ -727,7 +853,7 @@ export class GalaxyTest extends Galaxy {
       read_file: (path) => under(() => entries.read_file(path)),
       write_file: (path, content) => under(() => entries.write_file(path, content)),
       edit_file: (path, anchor, replacement) => under(() => entries.edit_file(path, anchor, replacement)),
-      build: (opts) => under(() => entries.build(opts)),
+      build: (opts) => under(async () => ({ report: (await entries.build(opts)).report })),
       invite: (email, scopeAdmin) => under(() => entries.invite(email, scopeAdmin)),
       run_in_tab: (tab, code, at) => under(() => entries.run_in_tab(tab, code, at)),
     };

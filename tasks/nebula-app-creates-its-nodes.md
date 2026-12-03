@@ -795,3 +795,71 @@ I restarted Docker Desktop, removed the 1,062 exited `workerd-nebula-*` proxy co
   - the row recorded before the run settles: limb 4 reds, the first load never told to reload, and limb 5 with it;
   - the wipe keeping the install record: limb 5 reds, the install after the wipe naming a prior version.
 
+
+### Phase 6
+
+**For Larry:** a few things the phase decided that the file left open, or changed from what it said, for the hand-off.
+
+- **`.dev`'s answer rides the `build` call's `result`, as `install`, beside the report.** The model reads both in one tool result. When the answer names something the source can fix, a fix round's note follows it.
+- **The send no longer ends the run `'waiting'` itself; the loop's next read does.** The criterion said the case "ends the invocation `'waiting'`". The mutation that skipped that return survived: the loop reads the rounds again, finds the install out and ends the run `waiting` anyway. Two mechanisms decided one thing, so the return is gone. The read now decides for the run that sent the install and for a woken run alike. A run whose answer lands before that read reads it at once.
+- **Which installs are out is asked before the rounds are read, never after.** The first cut asked during the rebuild, after the read. An answer landing between the two left the call read as answered by its report alone, so the model never read what the install did. The window is the read after the send, where the run that sent the install awaits the round store while the answer's fire-back runs. A woken run is safe either way: it records its next model call as cut off and reads the rounds again, which finds the answer. `installsOut` now takes the answer jobs before each read.
+- **A latch in memory decides whether an answer that landed during a run continues the turn.** `#waitingOn` is the call the run ended waiting on, and `#answeredCall` the call a handler answered while a run was live. The run's `finally` continues the turn only when they match. An answer the run read itself continues nothing, since a second run would send a tab call still out a second time. An eviction loses both, and the wake reads the answer from the round, so this is coordination state whose loss is safe, as the latch is.
+- **The installer refusal is `PermissionDeniedError('admin', ROOT_NODE_ID, INSTALLER_REQUIRED_MESSAGE)`.** The criterion named the class, and the class takes a tier and a node. The installer check is neither, and `admin` at the root is the nearest. A typed `InstallerRequiredError` would name it exactly.
+- **`@lumenize/resources/client` now exports `OntologyHookError` and `isOntologyHookError`.** The loop reads the predicate, and its module must load in Node for the harness. No Client reads it: a page whose op meets a hook that threw is told `OntologyStaleError`. A narrower subpath for Node-safe errors is the alternative.
+- **An answer whose round moved on is logged at `error`, or at `warn` for an `OntologyStaleError`, whatever it answered.** The criterion's dropped-answer case asks for a later answer at `error`, and that answer is a success.
+- **Both build entries log `build asked for` under `nebula.Galaxy.build`,** a namespace `first-app-built` already reads for `job report`. It was `nebula.Galaxy.buildNow`, and no reader of that name is left.
+- **The lane tests are in the baseline lane, not dev-studio.** dev-studio runs a turn with no commit after it (`runLoopForTest`), so nothing would continue a run that ended waiting. The baseline lane scripts the model behind the real commit path, as `tab-call.test.ts` does. dev-studio's `buildForTurn` and the baseline's `runOverStoreForTest` hand back no install, each saying why.
+- **The round write carries the agent's claims through the round store, with no `asAgentPrincipal` in `onInstallAnswer`.** `roundStore` writes through `writeAsAgent`, so a wrapper there would change nothing. Dropping `writeAsAgent`'s own wrapper reds test 1's check that the round's latest write names `NEBULA_SUB`.
+- **"A row already in flight answers with that run's lists" is held in `packages/resources/test/install-ontology-version.test.ts`,** since only the plane's own test host can land a row mid-run.
+- **"`buildNow` takes no place" is held by behaviour in `install-answer.test.ts`:** a direct `buildNow` handed a place writes nothing on any round. The criterion put it in `galaxy-resource-surface.test.ts`, which reads decorators and cannot see a parameter list.
+- **The first-event case holds after a reset, not a first construction.** Creating a Galaxy constructs `.dev` and resets it, so the install is `.dev`'s first event since, with no name stamped. Test 1 asserts no `.dev` `onStart` between the reset and the send, and one after.
+- **A few existing tests changed to keep their premise.** `version-rule.test.ts`'s helper has `.dev` refuse the landing's install once (`StarTest.refuseInstallForTest`), so the Star still pulls the row when an op pins it. `tab-call.test.ts`'s run-count test lands the scaffold's row before its turn, so its build sends nothing. `scope-isolation.test.ts` and `resources-door.test.ts` list the new door member.
+
+**Retro:**
+
+- **Two creates of one slug, awaited in turn, fail the hook instead of being refused.** The second `ensureNode` throws `SlugTakenError` out of the hook, and the run fails as a hook error. Two test hooks did that; `Promise.allSettled` keeps the refusal inside the run, where `refused` lists it.
+- **The vitest-plugin lane drops a write made in the same task as `ctx.abort()`.** The reset-before-send fixture lost the build report until it deferred the abort by `setTimeout(…, 0)`. That one change made the report persist, so the abort, not the write, dropped it. `durable-objects.md` calls this unmeasured for the lane.
+- **The full suite found a few tests whose premise the landing's install changed,** none of which the phase's own runs touched: the version rule's pull, the tab call's run count and the two door inventories.
+- **The sweep found one more: `dev-star-follows-the-build` limb 6.** The limb has a page on a new version subscribe while `.dev` still holds the old one, and gates on the Star refusing the list at least once. `.dev` now installs at the landing, so the install had ended before the page's first subscribe, and the Star refused nothing. The limb now builds an `onNewOntologyVersion` that holds its install until the page adds a node, which it does after sending its subscribes. A page op that arrives while a hook runs is answered `checking`, so the gap is the one a slow hook opens for a real page. The hold is gated on a second node the limb adds before the build, which a wipe drops, so limb 7's installs are not held. Limb 8 drops the hook again.
+- **A fixed five-second hold showed Phase 5's slow-hook reload live.** The page's list and rows were refused five times each over 1.6 s, the page gave up and called `onShouldRefreshUI` once, and the writer's transaction ended `OntologyStaleError`. Once the install recorded, the Star's notice brought the list and rows back, admitted. This is the behaviour Phase 5's notes record for a hook slower than a page's retries.
+- **A background suite's wrapper exited 0 while `npm test` exited 1.** Read the summary line, never the wrapper's code.
+- **The loop's new import of `isOntologyHookError` from the `@lumenize/resources` barrel broke every `/live` scenario, and no type check or suite saw it.** The harness imports `codegen-loop.ts` in Node, and the barrel reaches `cloudflare:workers`. The limb mutation's first run reported CAUGHT on that load failure. The loop now imports from `@lumenize/resources/client`, which exports the hook error beside `TransactionRefusedError`, and every scenario module loads in Node.
+- **Both mutations that survived the first batch guarded a race the lane never arranged.** One was code to delete, the other code a test now arranges a case for.
+- **The first test of the mid-read race raced the wrong run.** It held a woken run's read, and a woken run reads the rounds again before its first model call, so the race healed itself and both mutations of it survived. Holding the build, then the read after the send, arranges it on the run that cannot heal.
+- **The harness type check cannot see a hook written as a string in a scenario.** Limb 6's first holding hook read `node.slug`, where `getState()` holds each node's slug at `node.value.slug`. The box held the build back on that finding, so the page stayed on the old version, and the limb failed later on a `QueryError` with nothing naming the build. The limb now asserts that its build lands, as limb 8 does. A `tsc` run over the hook's text in a scratch folder, with `@lumenize/resources/client` mapped to the package, reports the old read as TS2339 and the fixed one as clean.
+
+- **A flake in `packages/resources`: `org-tree.test.ts`'s `a write at N and a deleteNode of N` failed once in the full suite, the write landing as `done`.** It passed on a rerun of the whole suite with nothing changed, and seven times alone, four of them with every core busy. The phase touched nothing on its path. The test waits for its held write with a 400 ms `setTimeout` against a 1500 ms hold, which `testing.md` asks a `vi.waitFor` for.
+
+**Close-out:**
+
+- No reader of `nebula.Galaxy.buildNow`, `#installOut` or the loop's `awaitingInstall` dependency remains in `src`, `test`, `harness` or `website`.
+- Phase 7 owes `security.md`'s list of `asSystemPrincipal` uses the install send, and `durable-objects.md` the abort measurement above.
+
+**Sweep:** `drive.ts all` on this tree: 83 of 84 passed in 52.6 min, with the two redeploy scenarios parked. `dev-star-follows-the-build` failed limb 6, as above. `drive.ts all --rerun` ran it alone twice more: with the fixed five-second hold it failed limbs 6 and 7 on the reload, and with the build held back on the hook's type finding it failed limb 6. The third rerun, with the hold the page ends, passed all 19 properties.
+
+**Mutations run**, each with `scripts/mutate.mjs`:
+
+- From `packages/resources`, over `install-ontology-version.test.ts`:
+  - dominion checked in place of the installer, or any `system:` prefix admitted: the refusal test reds;
+  - an absent installer compared with absent claims: the installer-less host's test reds;
+  - a joined run answered with the stored record's lists: the in-flight test reds;
+  - a thrown run resolved, or a replaced run answered as `OntologyHookError`: the thrown and replaced tests red.
+- From `apps/nebula`, over `install-answer.test.ts`:
+  - the installer made optional: the Galaxy-door refusal reds;
+  - a thrown run resolved, a replaced run answered as `OntologyHookError`, or `differs` emptied: the hook-error, stale and differs tests red;
+  - the Star's installer computed in its source's literal: test 1 reds, `.dev`'s first event throwing;
+  - no install read as out: test 1 reds; every install read as out: the reset-before-send test reds;
+  - the outstanding installs asked after the read, in the Galaxy or in the loop: the mid-read test reds. It first held a woken run's read, and both survived, since a woken run reads the rounds again; it now holds the read after the run's own send;
+  - an answer continuing the turn whether or not the run ended waiting on its call: the tab-call test reds, the tab asked twice;
+  - waiting after every build: the page-only build's test reds;
+  - the send naming the round's version before the report's write: the held-answer test reds;
+  - no fix round for a refused create, or for a hook error: the taken-slug and hook-error tests red;
+  - the round written without `writeAsAgent`'s wrapper: test 1 reds;
+  - no answer job: the dropped-answer test reds;
+  - the Error branch of the answer's mapping dropped: the refusal test reds;
+  - a place threaded through `buildNow`: the direct-`buildNow` test reds;
+  - a stale answer logged at `error`: the stale test reds.
+- From `apps/nebula`, over `galaxy-resource-surface.test.ts`: `buildForTurn` or `onInstallAnswer` decorated with `@mesh()`: the surface test reds.
+- From the repo root, over `app-creates-its-nodes`: the send left out of `buildNow`'s landing: every landing limb reds, each never seeing the Star's install line at the landing, and the page limbs pass.
+- The send's own `'waiting'` return survived, as above, and is deleted.
+- From the repo root, over `dev-star-follows-the-build` limb 6: no hold, as the sweep ran it: the refusal property reds, the list refused 0×; a fixed five-second hold: the no-reload property reds, `onShouldRefreshUI` called once.

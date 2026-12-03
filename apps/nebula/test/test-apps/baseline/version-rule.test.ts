@@ -381,8 +381,11 @@ async function emptyStarUnderGalaxy(types?: string) {
 }
 
 /** Write `types` as the Galaxy's ontology source and build, over the faked job, so the row lands
- *  as the `.dev` Star's current one; returns its version. */
+ *  as the `.dev` Star's current one; returns its version. A landing hands `.dev` its row, and
+ *  `.dev` refuses that one install here, so the Star pulls the row when an op pins it, as it does
+ *  when a landing's install never arrives. */
 async function build(owner: NebulaClientTest, galaxy: string, types: string): Promise<string> {
+  await owner.lmz.callAsync('STAR', `${galaxy}.dev`, owner.ctn<StarTest>().refuseInstallForTest());
   await owner.lmz.callAsync('GALAXY', galaxy, owner.ctn<Galaxy>().writeSource('src/ontology/types.d.ts', types));
   await owner.lmz.callAsync('GALAXY', galaxy, owner.ctn<Galaxy>().buildNow({}), { timeoutMs: COMPILE_TIMEOUT_MS });
   return scaffoldVersionWith(types);

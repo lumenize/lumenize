@@ -78,31 +78,36 @@ describe('Galaxy @mesh surface freeze — three guard tiers, and what the door h
     );
   });
 
-  it('every `@mesh()`-decorated entry LOOP_TOOL_ENTRIES names sits at the CHAT FLOOR, and `invite`, `runInTab` and `onTabAnswer` have no `@mesh()` at all', () => {
+  it('every `@mesh()`-decorated entry LOOP_TOOL_ENTRIES names sits at the CHAT FLOOR, and the turn-only entries and their result handlers have no `@mesh()` at all', () => {
     // Mutations: restore `requireDominionHere` on `writeSource` → it leaves the chat set → red;
-    // decorate `invite` with `@mesh()` → the last assertion reds.
+    // decorate `invite` or `buildForTurn` with `@mesh()` → the undecorated list reds.
     const chat = meshMethods('chat');
     const callable = new Set(meshEntries(Galaxy).map(({ name }) => name));
     const named = [...new Set(Object.values(LOOP_TOOL_ENTRIES).flat())] as string[];
     expect(named.length).toBeGreaterThan(0); // the table is not empty (positive control)
     for (const entry of named.filter((name) => callable.has(name))) expect(chat).toContain(entry);
-    // The exact chat-floor set: the table's three decorated entries, and `readCast`, which
-    // Studio's tab strip reads and no loop tool reaches.
+    // The exact chat-floor set: the table's decorated entries, and the ones no loop tool reaches:
+    // `readCast`, which Studio's tab strip reads, and `buildNow`, a person's own build.
     expect(chat).toEqual(['buildNow', 'readCast', 'readSource', 'writeSource']);
     // `invite` is on no wire: a loop tool calls it in-process, under the claims recorded on its turn's post, and a
     // client already has `resources.invite`, so a decorated entry would only be a second door.
-    // `runInTab` likewise: the loop reaches it under the claims recorded on the post its turn
-    // took up, and records the call on the turn's round, which a direct call would not.
-    expect(named.filter((name) => !callable.has(name))).toEqual(['invite', 'runInTab']);
+    // `runInTab` and `buildForTurn` likewise: the loop reaches each under the claims recorded on
+    // the post its turn took up, and records the call on the turn's round, which a direct call
+    // would not. A person builds through `buildNow`, whose answer reaches no round.
+    expect(named.filter((name) => !callable.has(name))).toEqual(['buildForTurn', 'invite', 'runInTab']);
+    expect(typeof (Galaxy.prototype as unknown as Record<string, unknown>).buildForTurn).toBe('function');
     expect(typeof (Galaxy.prototype as unknown as Record<string, unknown>).runInTab).toBe('function');
     expect(typeof (Galaxy.prototype as unknown as Record<string, unknown>).invite).toBe('function'); // it exists, undecorated
-    // `onTabAnswer`, the result handler `runInTab`'s call names, runs at the fire-back door and
-    // writes on a turn's round as the agent, so a request naming it must be refused.
-    // Mutation: decorate it with `@mesh()` → it joins the callable set → red.
-    const handler = (Galaxy.prototype as unknown as Record<string, unknown>).onTabAnswer;
-    expect(typeof handler).toBe('function');
-    expect(callable.has('onTabAnswer')).toBe(false);
-    expect(isMeshCallable(handler as (...a: unknown[]) => unknown)).toBe(false);
+    // `onTabAnswer` and `onInstallAnswer`, the result handlers a turn's calls name, run at the
+    // fire-back door and write on a turn's round as the agent, and `installAnswerOverdue` runs from
+    // the Galaxy's own alarm, so a request naming any of them must be refused.
+    // Mutation: decorate one with `@mesh()` → it joins the callable set → red.
+    for (const name of ['onTabAnswer', 'onInstallAnswer', 'installAnswerOverdue']) {
+      const handler = (Galaxy.prototype as unknown as Record<string, unknown>)[name];
+      expect(typeof handler).toBe('function');
+      expect(callable.has(name)).toBe(false);
+      expect(isMeshCallable(handler as (...a: unknown[]) => unknown)).toBe(false);
+    }
   });
 
   it('the DOMINION list is exactly Galaxy configuration', () => {
@@ -123,9 +128,11 @@ describe('Galaxy @mesh surface freeze — three guard tiers, and what the door h
       orgTreeMethods: Object.getOwnPropertyNames(Object.getPrototypeOf(inst.resources.orgTree))
         .filter((n) => n !== 'constructor').sort(),
     }));
+    // `installOntologyVersion` admits only the installer its source names, and the Galaxy's chat
+    // source names none, so on this door it refuses every caller (`install-answer.test.ts`).
     expect(surfaces.requests).toEqual([
-      'catchUp', 'invite', 'orgTree', 'query', 'querySnapshots', 'read', 'resetDevData', 'subscribe', 'subscribeQuery', 'subscribeQuerySubscribers', 'subscribeSnapshots',
-      'transaction', 'unsubscribe', 'unsubscribeQuery', 'unsubscribeQuerySubscribers',
+      'catchUp', 'installOntologyVersion', 'invite', 'orgTree', 'query', 'querySnapshots', 'read', 'resetDevData', 'subscribe', 'subscribeQuery',
+      'subscribeQuerySubscribers', 'subscribeSnapshots', 'transaction', 'unsubscribe', 'unsubscribeQuery', 'unsubscribeQuerySubscribers',
     ]);
     expect(surfaces.results).toEqual([
       'onInviteResult', 'onOntologyPulled', 'onPushResult', 'onPushUndelivered',

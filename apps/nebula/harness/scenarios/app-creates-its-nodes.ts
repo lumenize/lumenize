@@ -3,9 +3,13 @@
  * the version, and a hook that fails records nothing** — on a real build, with a real page.
  *
  * The owner of a fresh app writes `src/ontology/index.ts` through the Galaxy's source entry and
- * calls `buildNow`, so no model turn makes it flaky. After each build the owner's page loads again
- * at the version the `.dev` page is served with, as Studio's preview does, and that page's first
- * call is what makes the Star install the version.
+ * calls `buildNow`, so no model turn makes it flaky. Each build's landing hands `.dev` the row it
+ * stored, so the Star installs the version before any page asks. Right after each build, before any
+ * page at the new version calls, the scenario reads `.dev`'s tree through `treeOf`, the host's own
+ * read, which pins no version. It finds there what the hook did, after the Star's install line and
+ * with no ask of the source naming the version. *Reds if a landing sends no install, since nothing
+ * then installs until a page calls.* After that the owner's page loads again at the version the
+ * `.dev` page is served with, as Studio's preview does.
  *
  *  1. **A hook that creates `lists` under a fixed id leaves `lists` in the page's tree.** *Reds if
  *     a row carrying `indexBundle` records without running the hook.*
@@ -20,9 +24,9 @@
  *     refusal is not logged.*
  *  4. **A hook creates a node and then throws.** The node is in the tree, the throw is at `error`
  *     in the log, and the page is told stale naming the old version once its retries and its one
- *     reload are spent. The hook runs at most once per call the page sends, derived beside
- *     `MAX_RUNS`. *Reds if the row records before the run settles, since the page then reaches
- *     the new version.*
+ *     reload are spent. The hook runs at most once for the landing and once per call the page
+ *     sends, derived beside `MAX_RUNS`. *Reds if the row records before the run settles, since the
+ *     page then reaches the new version.*
  *  5. **A `.dev` wipe, then one page load, brings `lists` back under its id, as a first install.**
  *     *Reds if a wipe leaves the install record, since the install then names a prior version.*
  *
@@ -39,14 +43,14 @@ import type { OrgNodes } from '@lumenize/resources';
 import { createNebulaClient } from '@lumenize/resources/frontend';
 import type { Galaxy, Star } from '@lumenize/nebula';
 import type { DevStack, Driver } from '../lib/harness';
-import { connectDriver, scopeUrlOf } from '../lib/harness';
+import { connectDriver, scopeUrlOf, treeOf } from '../lib/harness';
 import { servedOntologyVersion } from '../lib/own-app';
 import { debugLines, loggedAfter, waitForDebugLines, type DebugLine } from '../lib/stdio';
 import { testSlug } from '../lib/test-scopes';
 
 export const needsContainer = true;
 export const bootVars = {
-  DEBUG: 'nebula.Resources.hook,nebula.Resources.ontology,nebula.Resources.newOntologyVersion,nebula.Resources.wipe',
+  DEBUG: 'nebula.Resources.hook,nebula.Resources.ontology,nebula.Resources.newOntologyVersion,nebula.Resources.source,nebula.Resources.wipe',
 };
 
 const BUILD_TIMEOUT_MS = 240_000;
@@ -59,13 +63,14 @@ const MADE_NODE_ID = '7c1e9a4b-2f0d-4e8a-9b3c-5d6e7f809a1d';
 const THROWN = 'limb four throws after its first call';
 
 /**
- * The runs a failing hook may cause, at most. A page sends one gated call when it loads, the
- * tree's query, which the factory opens. The Client sends that call once and again up to
- * `CHECKING_RETRY_LIMIT` (4) times while the Star answers `checking`, and each send asks the Star
- * for one run at most: a send that finds a run going joins it. The reload guard then lets the page
- * load once more, and the second load gives up without reloading. So 1 call × 5 sends × 2 loads.
+ * The runs a failing hook may cause, at most. The build's landing hands `.dev` the row once, which
+ * runs the hook once. A page then sends one gated call when it loads, the tree's query, which the
+ * factory opens. The Client sends that call once and again up to `CHECKING_RETRY_LIMIT` (4) times
+ * while the Star answers `checking`, and each send asks the Star for one run at most: a send that
+ * finds a run going joins it. The reload guard then lets the page load once more, and the second
+ * load gives up without reloading. So 1 landing, then 1 call × 5 sends × 2 loads.
  */
-const MAX_RUNS = 1 * 5 * 2;
+const MAX_RUNS = 1 + 1 * 5 * 2;
 
 const LISTS = `orgTree.ensureNode('${LISTS_NODE_ID}', rootNodeId, 'lists', 'Lists')`;
 /** The ontology folder's `index.ts`: the scaffold's export line and a hook running `body`. */
@@ -124,6 +129,7 @@ export async function run(stack: DevStack): Promise<void> {
     l.namespace === namespace && l.message === message && l.data.instanceName === dev
     && (version === undefined || l.data.version === version)));
   const installedAt = (version: string) => (all: DebugLine[]) => linesOf(all, 'nebula.Resources.ontology', 'installed', version).length > 0;
+  const failedAt = (version: string) => (all: DebugLine[]) => linesOf(all, 'nebula.Resources.ontology', 'onNewOntologyVersion failed', version).length > 0;
 
   let studio: Driver | undefined;
   try {
@@ -160,6 +166,18 @@ export async function run(stack: DevStack): Promise<void> {
       try { await page.dispose(); } catch { /* already disposed */ }
       try { page.client[Symbol.dispose](); } catch { /* already disposed */ }
     };
+    /**
+     * `.dev`'s tree right after a build, before any page at `version` calls: once the Star has
+     * logged `done` for the landing's install, read through `treeOf`, which pins no version. No ask
+     * of the source may name `version`, since the landing handed the Star its row.
+     */
+    const landed = async (version: string, done: (all: DebugLine[]) => boolean, what: string): Promise<OrgNodes> => {
+      await waitForDebugLines(stack, done, what);
+      const tree = await treeOf(owner.client, 'STAR', dev);
+      const asks = linesOf(debugLines(stack.logs()), 'nebula.Resources.source', 'ask').filter((l) => l.data.pinned === version);
+      assert.deepEqual(asks.map((l) => l.data), [], `no call may have asked the source for ${version}, since the landing handed it the row`);
+      return tree;
+    };
     /** The page after a build: the old one closes and a new one loads at the served version. */
     const reload = async (page: Page, version: string) => {
       await close(page);
@@ -168,6 +186,10 @@ export async function run(stack: DevStack): Promise<void> {
 
     // ── LIMB 1: the hook creates `lists` ────────────────────────────────────────────────────
     const v1 = await build(indexWith('the app\'s lists', `  await Promise.allSettled([${LISTS}]);`));
+    await limb('limb 1 — the landing installed the version on .dev before any page called, and lists is in its tree', async () => {
+      const tree = await landed(v1, installedAt(v1), `the Star's install of ${v1} at the landing`);
+      assert.equal(tree[LISTS_NODE_ID]?.value?.slug, 'lists', `.dev's tree must hold lists before any page calls: ${JSON.stringify(tree[LISTS_NODE_ID])}`);
+    });
     let page = await open(v1);
     await limb('limb 1 — the hook left `lists` under the root in the page\'s tree', async () => {
       assert.ok(await until(30_000, () => nodeIn(page, LISTS_NODE_ID)?.value?.slug === 'lists'),
@@ -178,6 +200,10 @@ export async function run(stack: DevStack): Promise<void> {
     // ── LIMB 2: a rename stands across a build that changes only a comment ──────────────────
     await page.client.orgTree.renameNode(LISTS_NODE_ID, 'groceries');
     const v2 = await build(indexWith('the app\'s lists, with only this comment changed', `  await Promise.allSettled([${LISTS}]);`));
+    await limb('limb 2 — the landing installed the version, and .dev\'s tree holds lists renamed', async () => {
+      const tree = await landed(v2, installedAt(v2), `the Star's install of ${v2} at the landing`);
+      assert.equal(tree[LISTS_NODE_ID]?.value?.slug, 'groceries', `.dev's tree must hold lists as the owner renamed it: ${JSON.stringify(tree[LISTS_NODE_ID])}`);
+    });
     page = await reload(page, v2);
     await limb('limb 2 — the page on the new version holds lists still renamed, and the log names the run and the node that differs', async () => {
       assert.ok(await until(30_000, () => nodeIn(page, LISTS_NODE_ID)?.value?.slug === 'groceries'),
@@ -194,6 +220,11 @@ export async function run(stack: DevStack): Promise<void> {
     await page.client.orgTree.ensureNode(taken, ROOT_NODE_ID, 'archive', 'Archive');
     const v3 = await build(indexWith('lists, and an archive whose slug is taken',
       `  await Promise.allSettled([${LISTS}, orgTree.ensureNode('${ARCHIVE_NODE_ID}', rootNodeId, 'archive', 'Archive')]);`));
+    await limb('limb 3 — the landing installed the version, and .dev\'s tree holds the archive that was there first', async () => {
+      const tree = await landed(v3, installedAt(v3), `the Star's install of ${v3} at the landing`);
+      assert.equal(tree[taken]?.value?.slug, 'archive', `.dev's tree must hold the archive the owner made: ${JSON.stringify(tree[taken])}`);
+      assert.equal(tree[ARCHIVE_NODE_ID], undefined, 'the hook\'s archive must not have been created');
+    });
     page = await reload(page, v3);
     await limb('limb 3 — the page reached the version, and the log holds one error naming ensureNode', async () => {
       assert.ok(await until(30_000, () => nodeIn(page, taken)?.value?.slug === 'archive'),
@@ -209,6 +240,10 @@ export async function run(stack: DevStack): Promise<void> {
     // ── LIMB 4: a hook that throws ──────────────────────────────────────────────────────────
     const v4 = await build(indexWith('a node, then a throw',
       `  await orgTree.ensureNode('${MADE_NODE_ID}', rootNodeId, 'made-before-throw', 'Made before the throw');\n  throw new Error('${THROWN}');`));
+    await limb('limb 4 — the landing\'s install ran the hook, which threw, and the node it made first is in .dev\'s tree', async () => {
+      const tree = await landed(v4, failedAt(v4), `the throw of ${v4}'s hook at the landing`);
+      assert.equal(tree[MADE_NODE_ID]?.value?.slug, 'made-before-throw', `.dev's tree must hold the node the hook made before it threw: ${JSON.stringify(tree[MADE_NODE_ID])}`);
+    });
     await close(page);
     // One tab, so the reload guard the first load writes in its `sessionStorage` holds for the
     // second, as it does across a browser's reload.
@@ -235,7 +270,7 @@ export async function run(stack: DevStack): Promise<void> {
         return runs > 0 && linesOf(lines, 'nebula.Resources.ontology', 'onNewOntologyVersion failed', v4).length === runs;
       }, `an error line for every run of ${v4}`);
       const runs = linesOf(all, 'nebula.Resources.hook', 'run', v4).length;
-      assert.ok(runs <= MAX_RUNS, `the hook ran ${runs} times, more than the ${MAX_RUNS} the page's sends allow`);
+      assert.ok(runs <= MAX_RUNS, `the hook ran ${runs} times, more than the ${MAX_RUNS} the landing and the page's sends allow`);
       const thrown = linesOf(all, 'nebula.Resources.ontology', 'onNewOntologyVersion failed', v4);
       assert.deepEqual([...new Set(thrown.map((l) => `${l.level} ${l.data.error?.message}`))], [`error ${THROWN}`], 'each run must log the throw at error');
       assert.equal(linesOf(all, 'nebula.Resources.ontology', 'installed', v4).length, 0, 'a hook that threw must record nothing');
@@ -244,7 +279,12 @@ export async function run(stack: DevStack): Promise<void> {
 
     // ── LIMB 5: a wipe, then one page load, is a first install ──────────────────────────────
     const v5 = await build(indexWith('the app\'s lists, restored', `  await Promise.allSettled([${LISTS}]);`));
-    const wiper = await open(v3);
+    await limb('limb 5 — the landing installed the version before the wipe', async () => {
+      const tree = await landed(v5, installedAt(v5), `the Star's install of ${v5} at the landing`);
+      assert.equal(tree[LISTS_NODE_ID]?.value?.slug, 'groceries', `.dev's tree must hold lists as the owner renamed it: ${JSON.stringify(tree[LISTS_NODE_ID])}`);
+    });
+    // The landing installed v5, so the page that wipes loads at v5.
+    const wiper = await open(v5);
     await wiper.client.lmz.callAsync('STAR', dev, wiper.client.ctn<Star>().resources.resetDevData());
     await close(wiper);
     page = await open(v5);

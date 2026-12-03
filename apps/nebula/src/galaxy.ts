@@ -51,8 +51,8 @@ import { withHeartbeat } from './turn-heartbeat';
 import { assembleStream } from './model-stream';
 import { TURN_HEARTBEAT_MS } from './turn-liveness';
 import type { BuildReport, StepResult } from './build-report';
-import { isNodeNotFoundError, Resources, ROOT_NODE_ID } from '@lumenize/resources';
-import type { NewOntologyVersionContext, NodeInviteOutcome, OntologySource, ResourcesHost, ResourcesRequests, ResourcesResults } from '@lumenize/resources';
+import { isNodeNotFoundError, isOntologyStaleError, Resources, ROOT_NODE_ID } from '@lumenize/resources';
+import type { InstallOntologyVersionAnswer, NewOntologyVersionContext, NodeInviteOutcome, OntologySource, ResourcesHost, ResourcesRequests, ResourcesResults } from '@lumenize/resources';
 import type { QueryDescriptor, QueryPage, TransactionResult, WireOperationDescriptor as OperationDescriptor } from '@lumenize/resources';
 import { chatOntologySeedRow } from './chat-ontology';
 import { DEFAULT_CHAT_ID, CHAT_NODE_ID, MESSAGES_NODE_ID, ROUNDS_NODE_ID, COLLABORATOR_GRANTS, type MessageSnapshot } from './chat-constants';
@@ -60,6 +60,7 @@ import { STUDIO_MODEL, STUDIO_MODEL_OPTIONS } from './studio-model';
 import { parseCast, type CastEntry } from './cast';
 import { NO_PREVIEW_ERROR } from './studio-client';
 import type { StudioClient } from './studio-client';
+import type { Star } from './star';
 import type { RunAnswer } from '@lumenize/resources/frontend';
 import { serveApp } from './serve';
 import { afterCall, cloudflareCertificateApi, isFinalStatus, nextCall, onWake, packHosts, packNamesGalaxy, teardownSteps } from './certificate';
@@ -107,6 +108,9 @@ import {
   type StoredCall,
   type StopReason,
   type CallPlace,
+  type BuildOutcome,
+  type BuildCallResult,
+  type InstallOutcome,
 } from './codegen-loop';
 
 // Type-only re-exports survive (erased — no value edge to the compile half); a VALUE re-export of
@@ -438,13 +442,14 @@ const OWN_NODE_IDS: readonly string[] = [CHAT_NODE_ID, MESSAGES_NODE_ID, ROUNDS_
 /** A loop tool → the Galaxy entries it reaches. `runCodegenTurn` builds the tool deps from
  *  this table ({@link Galaxy.loopToolDeps}), so a tool cannot reach an entry the table does
  *  not name, and the resource-surface test reads it to assert every `@mesh()`-decorated entry
- *  it names sits at the chat floor, and that `invite` and `runInTab` have no `@mesh()` at all.
+ *  it names sits at the chat floor, and that `buildForTurn`, `invite` and `runInTab` have no
+ *  `@mesh()` at all.
  *  `mark_complete` reaches nothing and is not listed. */
 export const LOOP_TOOL_ENTRIES = {
   read_file: ['readSource'],
   write_file: ['writeSource'],
   edit_file: ['readSource', 'writeSource'],
-  build: ['buildNow'],
+  build: ['buildForTurn'],
   invite: ['invite'],
   run_in_tab: ['runInTab'],
 } as const satisfies { [K in LoopToolName]: readonly LoopEntry[] };
@@ -472,6 +477,13 @@ export const NO_STUDIO_TAB = 'The person this turn is working for has no Studio 
 /** What `run_in_tab` tells the model when a Studio tab held its connection and did not answer. */
 export const TAB_STAYED_SILENT = 'The Studio tab did not answer in 30 s. The code may still run there, so look at what it left before running it again.';
 
+/** How long a turn waits for `.dev`'s answer to a build's install: the hook's own 10 s bound, with
+ *  room for a cold Star and the hop. */
+export const INSTALL_ANSWER_BOUND_S = 60;
+
+/** What a `build` call's install records when `.dev` did not answer in {@link INSTALL_ANSWER_BOUND_S}. */
+export const INSTALL_STAYED_SILENT = 'No answer about the new ontology version arrived from .dev in 60 s. It may still install there: a page that calls .dev installs it if it has not.';
+
 /** A Studio tab's answer as a {@link RunAnswer}, or a throw: the tab is the person's own browser,
  *  so its answer is read as data and checked for the two forms the page gives. */
 function runAnswerOf(answer: unknown): RunAnswer {
@@ -482,7 +494,7 @@ function runAnswerOf(answer: unknown): RunAnswer {
 }
 
 /** The Galaxy entries a loop tool may reach — the domain of {@link LOOP_TOOL_ENTRIES}. */
-type LoopEntry = 'readSource' | 'writeSource' | 'buildNow' | 'invite' | 'runInTab';
+type LoopEntry = 'readSource' | 'writeSource' | 'buildForTurn' | 'invite' | 'runInTab';
 
 /** {@link isStuckFlagResponse} over a thrown error carrying `(status, body)` — defensive
  *  against a plain Error (no `status`/`body` → not stuck). Pure. */
@@ -539,6 +551,13 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
   // clears it, and the turn's row, which outlives it, is what says a turn is in flight
   // (`runTriggeredTurn`, `#wake`).
   #turnInFlight = false;
+  // The call a live run ended waiting on, one it sent off the Galaxy or a build's install its read
+  // found still out, and the call whose answer a result handler wrote while a run was live, each
+  // named by {@link callKey}. When they match, the answer is one the run never read, and the turn
+  // continues as the latch releases ({@link #runTurns}). Both live only while the latch is set, and
+  // in memory for the same reason: an eviction loses them, and the wake reads the answer from the round.
+  #waitingOn: string | undefined;
+  #answeredCall: string | undefined;
   /** The generation deadline of each run of a turn — a hung `env.AI` await past this ends the
    *  turn in a line of ours, releases the latch and ends the heartbeat, so a fresh message can
    *  start a NEW generation.
@@ -717,6 +736,8 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
     return {
       current: () => this.ontologySource(),
       bundleId: (version) => `${this.lmz.instanceName ?? this.ctx.id.name}/chat/${version}`,
+      // The chat ontology changes only with a deploy, so nobody hands the Galaxy a row.
+      installer: () => undefined,
     };
   }
 
@@ -1034,7 +1055,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
 
   /**
    * A build plus its landing, queued — **the only way callers should build.** The codegen loop's
-   * `build` tool (through the `buildNow` entry) and a direct `buildNow()` both go through here. A
+   * `build` tool (through the `buildForTurn` entry) and a direct `buildNow()` both go through here. A
    * build that lands records `.dev`'s newest `ServedBuild`, and every Studio subscribed to the
    * `ServedBuild` query hears every landing, whoever asked for the build.
    *
@@ -1049,13 +1070,13 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
    * ⚠️ Deliberately ABOVE {@link build}, which is the test seam, so a faked build lands exactly
    * as a real one does.
    */
-  #queueBuild(opts: { preview?: boolean } = {}): Promise<BuildReport> {
+  #queueBuild(opts: { preview?: boolean } = {}): Promise<Landed> {
     const run = this.#landChain.then(() => this.#buildAndLand(opts));
     this.#landChain = run.catch(() => { /* the next build starts clean */ });
     return run;
   }
 
-  async #buildAndLand(opts: { preview?: boolean }): Promise<BuildReport> {
+  async #buildAndLand(opts: { preview?: boolean }): Promise<Landed> {
     const jobOpts: BuildJobOpts = { ontology: await this.#pendingOntology() };
     // Marker: the cycle's start — "the warm precedes the build" is asserted on the order
     // of this marker and the warm's, within one Galaxy (`instanceName` is the discriminator
@@ -1075,11 +1096,12 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
       && await this.#distArrived(report.bundle.indexSha256);
     const ontologyVersion = jobOpts.ontology?.version;
     let preview = decideLanding(report, { arrived, ontologyVersion, preview: opts.preview });
-    if (preview.refreshed) preview = await this.#land(report, preview, ontologyVersion);
+    let row: OntologyVersionRow | undefined;
+    if (preview.refreshed) ({ preview, row } = await this.#land(report, preview, ontologyVersion));
     debug('nebula.Galaxy.landing').info('decided', {
       instanceName: this.lmz.instanceName, lands: preview.refreshed, why: preview.why, version: ontologyVersion,
     });
-    return { ...report, preview };
+    return { report: { ...report, preview }, ...(row ? { row } : {}) };
   }
 
   /**
@@ -1112,11 +1134,12 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
    * and the Star's Worker Loader cache keys on the version. The hash is the whole check, since a
    * version IS the tree id of the files it was compiled from, so the label the file carries is
    * never read; the stored row is built from its named fields, never spread from the file. A
-   * refused step lands nothing and returns why.
+   * refused step lands nothing and returns why. It returns the row it stored, and sends nothing:
+   * each caller of {@link #queueBuild} sends `.dev` the row itself ({@link #sendInstall}).
    */
   async #land(
     report: BuildReport, landed: BuildReport['preview'], ontologyVersion: string | undefined,
-  ): Promise<BuildReport['preview']> {
+  ): Promise<{ preview: BuildReport['preview']; row?: OntologyVersionRow }> {
     const log = debug('nebula.Galaxy.landing');
     const instanceName = this.lmz.instanceName;
     let row: OntologyVersionRow | undefined;
@@ -1128,7 +1151,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
           log.warn('refused: the compiled row does not match the version asked for', {
             instanceName, expected: ontologyVersion, typesHash: oid,
           });
-          return { refreshed: false, why: 'the compiled types do not match the version the build was asked for — build again' };
+          return { preview: { refreshed: false, why: 'the compiled types do not match the version the build was asked for — build again' } };
         }
         row = {
           version: ontologyVersion, files: file.files, validatorBundle: file.validatorBundle,
@@ -1137,7 +1160,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
         };
       } catch (e) {
         log.error('refused: the compiled row could not be read', { instanceName, expected: ontologyVersion, error: e });
-        return { refreshed: false, why: 'the compiled ontology row could not be read — build again' };
+        return { preview: { refreshed: false, why: 'the compiled ontology row could not be read — build again' } };
       }
     }
     // The file list comes from a box that runs the app's own `vite.config.ts`, so a path that
@@ -1145,7 +1168,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
     const files = report.bundle.files ?? ['index.html'];
     if (files.some((f) => f.startsWith('/') || f.split('/').includes('..'))) {
       log.warn('refused: the build reported a file outside dist/', { instanceName });
-      return { refreshed: false, why: 'the build reported a file outside dist/ — build again' };
+      return { preview: { refreshed: false, why: 'the build reported a file outside dist/ — build again' } };
     }
     let index: Uint8Array<ArrayBuffer>;
     try {
@@ -1153,7 +1176,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
       index = await this.#copyToServed('index.html');
     } catch (e) {
       log.error('refused: the build could not be copied', { instanceName, error: e });
-      return { refreshed: false, why: 'the build could not be copied to where .dev serves it — build again' };
+      return { preview: { refreshed: false, why: 'the build could not be copied to where .dev serves it — build again' } };
     }
     if (row) this.ctx.storage.kv.put(DEV_ONTOLOGY_ROW_KEY, row);
     // Named from the bytes `.dev` now serves, the digest the page's meta carries, so the record
@@ -1162,7 +1185,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
     // A report with no file list says nothing of what to keep, so nothing is removed.
     if (report.bundle.files) await this.#pruneServed(files);
     log.info('landed', { instanceName, version: ontologyVersion, files: files.length });
-    return landed;
+    return { preview: landed, ...(row ? { row } : {}) };
   }
 
   /**
@@ -1612,35 +1635,177 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
   }
 
   /**
-   * Run one build cycle on demand — the loop's `build` tool reaches THIS entry (through
-   * {@link LOOP_TOOL_ENTRIES}), and it is the manual-rebuild affordance (a participant
-   * recovering from an infra failure without spending a model turn) and the
-   * drive-verification surface (`harness/scenarios/build-box.ts` proves the
-   * sequential/overlap/teardown contract through it — the model's own `build` calls are
-   * not deterministically drivable). Same latch, same ephemeral cycle; the report
-   * returns to the caller's `callAsync`. `preview` is the model's call on whether a build with
-   * type findings lands, or whether a clean one is held back ({@link decideLanding}); a changed
-   * `src/ontology/` folder rides the job, and its row becomes the `.dev` Star's when the build lands.
-   * `preview` is the only option passed on, so nothing a caller sends decides how its landing is
-   * recorded.
+   * Run one build cycle on demand: the manual-rebuild affordance (a participant recovering from an
+   * infra failure without spending a model turn) and the drive-verification surface
+   * (`harness/scenarios/build-box.ts` proves the sequential/overlap/teardown contract through it —
+   * the model's own `build` calls are not deterministically drivable). The loop's `build` tool
+   * reaches {@link buildForTurn} instead, through the same latch and the same ephemeral cycle. The
+   * report returns to the caller's `callAsync`. `preview` decides whether a build with type findings
+   * lands, or whether a clean one is held back ({@link decideLanding}); a changed `src/ontology/`
+   * folder rides the job, and its row becomes the `.dev` Star's when the build lands. `preview` is
+   * the only option passed on, so nothing a caller sends decides how its landing is recorded.
    *
-   * An in-process call skips the decorator's guard, so the loop's `build` tool makes the same
-   * `requireChatFloor` check itself, under the claims recorded on the post its turn took up,
-   * each time it runs (`runCodegenTurn`). Each call logs the claims it ran under, the ADR-016 record
-   * of who asked for a build, since the `ServedBuild` a landing writes is the agent's: a
-   * person's own for a direct call, and the poster's with the agent as actor for a turn's.
+   * A landing that stored a new row sends it to `.dev` at once ({@link #sendInstall}), with no
+   * place: no turn waits on this build, so `.dev`'s answer is only logged. Each call logs the
+   * claims it ran under ({@link #logBuildAsked}).
    */
   @mesh(requireChatFloor) // refused without `write` at the `messages` node, which no descendant holds by default
-  buildNow(opts: { preview?: boolean } = {}): Promise<BuildReport> {
+  async buildNow(opts: { preview?: boolean } = {}): Promise<BuildReport> {
+    this.#logBuildAsked(opts);
+    const { report, row } = await this.#queueBuild({ preview: opts.preview });
+    // No turn waits on this one: `.dev`'s answer is only logged ({@link onInstallAnswer}).
+    if (row) {
+      try { this.#sendInstall(row); } catch { /* logged where it threw; `.dev` installs at its next page call */ }
+    }
+    return report;
+  }
+
+  /**
+   * One build cycle for a turn's `build` tool, which reaches it through {@link LOOP_TOOL_ENTRIES}.
+   * It builds and lands as {@link buildNow} does. When the landing stored a new ontology row for
+   * `.dev`, it also hands back the function that sends `.dev` that row for the turn's `build` call,
+   * which the loop calls once the report is on the call. `.dev`'s answer then lands on the call
+   * ({@link onInstallAnswer}).
+   *
+   * It has NO `@mesh()`: only the loop calls it, in-process and under the claims of the post its
+   * turn took up, where a decorator's guard would not run, so the loop's `build` tool makes the
+   * `requireChatFloor` check itself each time it runs ({@link #runFromRow}). A Client builds through
+   * `buildNow`, whose answer reaches no turn.
+   */
+  async buildForTurn(opts: { preview?: boolean } = {}): Promise<BuildOutcome> {
+    this.#logBuildAsked(opts);
+    const message = this.turnRow()?.message;
+    const { report, row } = await this.#queueBuild({ preview: opts.preview });
+    if (!row || message === undefined) return { report };
+    return {
+      report,
+      install: (at) => this.#sendInstall(row, { ...at, message }),
+    };
+  }
+
+  /** The record of who asked for a build (ADR-016), since the `ServedBuild` a landing writes is
+   *  the agent's: a person's own for a direct call, the poster's with the agent as actor for a turn's.
+   *  Both entries log it under one namespace, so one filter finds every asker. */
+  #logBuildAsked(opts: { preview?: boolean }): void {
     const origin = this.#clientOrigin();
     const claims = this.#claimsIfAny();
-    debug('nebula.Galaxy.buildNow').debug('build asked for', {
+    debug('nebula.Galaxy.build').debug('build asked for', {
       instanceName: this.lmz.instanceName,
       preview: opts.preview,
       ...(origin ? { clientAddress: origin.clientAddress } : {}),
       ...(claims ? { recordedClaims: toRecordedClaims(claims) } : {}),
     });
-    return this.#queueBuild({ preview: opts.preview });
+  }
+
+  /**
+   * Hand `.dev` the row a landing stored, so it installs at once rather than at its next page call.
+   * It calls the Star's `installOntologyVersion` as this Galaxy's system principal, the installer
+   * the Star's source names, and nothing waits for it. The answer reaches {@link onInstallAnswer}.
+   * For a turn's `build` call, at `at`, it also schedules the answer job {@link installAnswerOverdue},
+   * which ends the wait if no answer comes, and whose presence tells a woken run that one is still
+   * coming. Throws, after logging why, when the call cannot be sent: no answer is then coming.
+   */
+  #sendInstall(row: OntologyVersionRow, at?: InstallPlace): void {
+    const dev = `${this.lmz.instanceName}.dev`;
+    try {
+      this.lmz.asSystemPrincipal(() => this.lmz.call('STAR', dev,
+        this.ctn<Star>().resources.installOntologyVersion(row),
+        this.ctn<Galaxy>().onInstallAnswer({ version: row.version, ...(at ? { at } : {}) })));
+    } catch (error) {
+      debug('nebula.Galaxy.install').error('the install could not be sent', { instanceName: this.lmz.instanceName, version: row.version, error });
+      throw error;
+    }
+    if (at) {
+      this.svc.alarms.schedule(INSTALL_ANSWER_BOUND_S, this.ctn<Galaxy>().installAnswerOverdue(at),
+        { id: installJobId(at.message, at.index, at.call) });
+    }
+    debug('nebula.Galaxy.install').info('sent', { instanceName: this.lmz.instanceName, version: row.version, ...(at ? { message: at.message, round: at.index } : {}) });
+  }
+
+  /**
+   * `.dev`'s answer to an install {@link #sendInstall} sent, as the result handler it named: the
+   * Star's answer, or the Error it rejected with. It has NO `@mesh()`: it runs at the fire-back
+   * door, on a chain this Galaxy started as its system principal.
+   *
+   * An install a direct `buildNow` sent has no place, so its answer is only logged. A turn's answer
+   * is written on the `build` call `at` names, beside the report, building on the version the
+   * install was sent from. The round store writes as the agent ({@link writeAsAgent}), whatever
+   * claims this handler's fire-back carries. Its answer job is then cancelled and the turn continues
+   * ({@link #continueAfterAnswer}). An answer whose round moved on, after the job fired or after a
+   * wake went on without it, is logged instead: at `error`, or at `warn` for a version another
+   * build replaced. The whole body is wrapped, since a throw in a fire-back handler vanishes.
+   */
+  async onInstallAnswer(sent: { version: string; at?: InstallPlace }, answer?: unknown): Promise<void> {
+    const log = debug('nebula.Galaxy.install');
+    const instanceName = this.lmz.instanceName;
+    try {
+      const { version, at } = sent;
+      if (!at) {
+        log[installLogLevel(answer)]('.dev answered a landing\'s install', { instanceName, version, ...installLogFields(answer) });
+        return;
+      }
+      const install = answer instanceof Error ? { error: answer } : answer as InstallOutcome;
+      const written = await this.#writeInstall(at, install);
+      if (written === 'moved-on') {
+        log[installLogLevel(answer) === 'warn' ? 'warn' : 'error']('.dev answered an install whose round moved on', {
+          instanceName, version, message: at.message, round: at.index, ...installLogFields(answer),
+        });
+        return;
+      }
+      // Cancelled only once the answer is written: an eviction between leaves the job, which finds
+      // the call answered when it fires.
+      this.svc.alarms.cancelSchedule(installJobId(at.message, at.index, at.call));
+      log[installLogLevel(answer)]('.dev answered a turn\'s install', { instanceName, version, message: at.message, round: at.index, ...installLogFields(answer) });
+      this.#continueAfterAnswer(callKey(at.message, at.index, at.call));
+    } catch (error) {
+      log.error('an install answer could not be written', { instanceName, version: sent.version, error });
+    }
+  }
+
+  /**
+   * A turn's answer job, when `.dev` has not answered its install in {@link INSTALL_ANSWER_BOUND_S}
+   * seconds: it writes {@link INSTALL_STAYED_SILENT} on the `build` call, as a silent tab's call is
+   * ended, and continues the turn. A call already answered, or a round that moved on, is left as
+   * it is. Reached only from this Galaxy's own alarm, so it carries no `@mesh()`.
+   */
+  async installAnswerOverdue(at: InstallPlace): Promise<void> {
+    const log = debug('nebula.Galaxy.install');
+    try {
+      const written = await this.#writeInstall(at, { error: INSTALL_STAYED_SILENT });
+      if (written === 'moved-on') return;
+      log.warn('no answer from .dev', { instanceName: this.lmz.instanceName, message: at.message, round: at.index });
+      this.#continueAfterAnswer(callKey(at.message, at.index, at.call));
+    } catch (error) {
+      log.error('an overdue install could not be ended', { instanceName: this.lmz.instanceName, message: at.message, error });
+    }
+  }
+
+  /** The `build` calls of `message`'s turn whose installs are out, by {@link callKey}: each one's
+   *  answer job is scheduled. */
+  #installsOut(message: string): Set<string> {
+    const mine = `${INSTALL_JOB}${message}:`;
+    return new Set(this.svc.alarms.getSchedules().map((s) => s.id)
+      .filter((id) => id.startsWith(mine)).map((id) => id.slice(INSTALL_JOB.length)));
+  }
+
+  /**
+   * Write `install` on the `build` call at `at`, beside its report, building on the version the
+   * install was sent from. `moved-on` when the turn's row names another turn, the round changed
+   * since, a later round exists, or the call holds no report: the answer then reaches no model.
+   */
+  async #writeInstall(at: InstallPlace, install: InstallOutcome): Promise<'ok' | 'moved-on'> {
+    if (this.turnRow()?.message !== at.message) return 'moved-on';
+    const store = this.roundStore(at.message);
+    const rounds = await store.read();
+    const entry = rounds.find((r) => r.id === at.roundId);
+    if (!entry || entry.version !== at.version || rounds.some((r) => r.round.index > entry.round.index)) return 'moved-on';
+    const call = entry.round.calls[at.call];
+    const result = call?.result as BuildCallResult | undefined;
+    if (!call || (call.raw as { id?: unknown } | undefined)?.id !== at.callId || !result || result.install !== undefined) return 'moved-on';
+    const written = await store.update(entry.id, {
+      ...entry.round, calls: entry.round.calls.map((c, j) => (j === at.call ? { ...c, result: { ...result, install } } : c)),
+    }, entry.version);
+    return written === 'ok' ? 'ok' : 'moved-on';
   }
 
   // ─── The agent invites ──────────────────────────────────────────────
@@ -1749,6 +1914,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
     if (!claims) throw new Error('run_in_tab runs in a tab of the person a turn is working for, and this call names nobody');
     const message = this.turnRow()?.message;
     if (message === undefined) throw new Error('run_in_tab runs for a turn, and no turn is running');
+    this.#waitingOn = callKey(message, at.index, at.call);
     this.#askNextTab(claims.sub, { message, roundId: at.roundId, version: at.version, callId: at.callId }, tab, code);
   }
 
@@ -1822,7 +1988,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
           ...entry.round, calls: entry.round.calls.map((c, j) => (j === i ? { raw: c.raw, ...outcome } : c)),
         }, version);
         if (written === 'conflict') await this.#endTurn(message, 'conflict', 'a round of this turn changed while its tab call was out');
-        else if (written === 'ok') this.#continueAfterAnswer();
+        else if (written === 'ok') this.#continueAfterAnswer(callKey(message, entry.round.index, i));
       });
     } catch (error) {
       log.error('a tab answer could not be written', { instanceName: this.lmz.instanceName, message, error });
@@ -1881,13 +2047,23 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
   }
 
   /**
-   * Continue a turn whose tab call was answered: a run through the same entry a post and a wake
-   * take, with a deadline of its own. The call's answer is what starts this run, so the run that
-   * sent the call has ended by now; if it had not, the answer stays on the round and the turn goes
-   * on when the constructor next runs ({@link #wake}).
+   * Continue a turn whose call `answered` was answered, a tab's or `.dev`'s install: a run through
+   * the same entry a post and a wake take, with a deadline of its own. An answer can land while a
+   * run is live, since `.dev` answers an install within moments. A run that ended waiting on that
+   * call continues the turn as its latch releases ({@link #runTurns}), a run that read the answer
+   * itself needs nothing more, and an eviction before then leaves the answer on the round for the
+   * wake ({@link #wake}).
    */
-  #continueAfterAnswer(): void {
-    if (this.#turnInFlight) return;
+  #continueAfterAnswer(answered: string): void {
+    if (this.#turnInFlight) {
+      this.#answeredCall = answered;
+      return;
+    }
+    this.#continueTurnNow();
+  }
+
+  /** Start a run that continues the turn whose row is stored, when one is. */
+  #continueTurnNow(): void {
     const row = this.turnRow();
     if (!row) return;
     this.#turnInFlight = true;
@@ -2077,7 +2253,14 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
         }
       });
     } finally {
+      // An answer to the call the run ended waiting on, written while the run was live, continues
+      // the turn now. An answer to any other call is one a read of the rounds already took in, and
+      // continuing from it would send a call still out a second time.
+      const answered = this.#answeredCall !== undefined && this.#answeredCall === this.#waitingOn;
+      this.#answeredCall = undefined;
+      this.#waitingOn = undefined;
       this.#turnInFlight = false;
+      if (answered) this.#continueTurnNow();
     }
   }
 
@@ -2981,6 +3164,15 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
         update: (id, round, version) => { stepped = true; return store.update(id, round, version); },
       },
       woken,
+      installsOut: () => {
+        const out = this.#installsOut(row.message);
+        return (index, call) => {
+          const key = callKey(row.message, index, call);
+          if (!out.has(key)) return false;
+          this.#waitingOn = key;
+          return true;
+        };
+      },
       blobs: { write: (content) => this.writeBlob(content), read: (oid) => this.readBlob(oid) },
       // What the latest tool call's record says it acted for, read after the call.
       attribution: () => acted,
@@ -3175,7 +3367,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
         const next = content.replace(anchor, () => replacement); // a function replacer — no `$&` patterns
         return via('edit_file', 'writeSource')(path, next);
       },
-      build: () => (opts) => via('build', 'buildNow')(opts),
+      build: () => (opts) => via('build', 'buildForTurn')(opts),
       invite: () => (email, scopeAdmin) => via('invite', 'invite')(email, scopeAdmin),
       run_in_tab: () => (tab, code, at) => via('run_in_tab', 'runInTab')(tab, code, at),
     };
@@ -3301,6 +3493,40 @@ type TurnBody = (started: (message: string) => void, live: () => boolean) => Pro
 
 /** Where a tab's answer goes: the turn, by its agent `Message`'s id, and the call's place in its round. */
 interface TabReply { message: string; roundId: string; version: string; callId: string }
+
+/** A queued build's report, and the ontology row its landing stored for `.dev`, when it stored one. */
+interface Landed { report: BuildReport; row?: OntologyVersionRow }
+
+/** Where `.dev`'s answer to a turn's install goes: the turn, by its agent `Message`'s id, and the
+ *  `build` call's place in its round. */
+type InstallPlace = CallPlace & { message: string };
+
+/** A turn's call, by its agent `Message`'s id and its place in its round. */
+function callKey(message: string, index: number, call: number): string {
+  return `${message}:${index}:${call}`;
+}
+
+/** What every install's answer job id starts with, before the {@link callKey} of its `build` call. */
+const INSTALL_JOB = 'install:';
+
+/** The answer job a turn's install schedules, named for its `build` call. */
+function installJobId(message: string, index: number, call: number): string {
+  return `${INSTALL_JOB}${callKey(message, index, call)}`;
+}
+
+/** The level a `.dev` install answer is logged at: `error` for a hook that failed or a refusal,
+ *  `warn` for a version another build replaced, and `info` for an install. */
+function installLogLevel(answer: unknown): 'error' | 'warn' | 'info' {
+  if (!(answer instanceof Error)) return 'info';
+  return isOntologyStaleError(answer) ? 'warn' : 'error';
+}
+
+/** An install answer as its log line carries it. */
+function installLogFields(answer: unknown): Record<string, unknown> {
+  if (answer instanceof Error) return { error: answer };
+  const { outcome, differs, refused } = answer as InstallOntologyVersionAnswer;
+  return { outcome, differs, refused };
+}
 
 /** Whether `stored` already holds `outcome`: a second delivery of an answer already written.
  *  Compared with keys sorted, since a stored value need not keep its keys' order (ADR-002). */

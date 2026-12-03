@@ -12,7 +12,7 @@
  *  - **Galaxy integration tests** go through the real node (the `GalaxyLoopProbe`
  *    whose `callModel` replays a script): the real typia arg-validator facet, the
  *    ENTRY's path rule reached through the real `write_file → writeSource` dep, the
- *    `build → buildNow` reach of the `LOOP_TOOL_ENTRIES` table, and the
+ *    `build → buildForTurn` reach of the `LOOP_TOOL_ENTRIES` table, and the
  *    **secure-by-default guard** — a written ontology never installs/wipes the
  *    `.dev` Star.
  *
@@ -102,7 +102,7 @@ interface Harness {
  *  the Galaxy integration layer's subject, through the probe. */
 function harness(
   script: unknown[],
-  over: Partial<Omit<CodegenLoopDeps, 'tools'>> & Partial<LoopToolDeps> = {},
+  over: Partial<Omit<CodegenLoopDeps, 'tools'>> & Partial<Omit<LoopToolDeps, 'build'>> & { build?: (opts?: { preview?: boolean }) => Promise<BuildReport> } = {},
   seed: Record<string, string> = {},
 ): Harness {
   let i = 0;
@@ -135,7 +135,8 @@ function harness(
         writes.push({ path, content: files.get(path)! });
         return { oid: `oid${writes.length}`, path };
       }),
-      build: build ?? (async () => cleanReport()),
+      // A build here stores no ontology row, so it hands back no install to send.
+      build: async (opts) => ({ report: await (build ?? (async () => cleanReport()))(opts) }),
       invite: async (email, scopeAdmin) => ({ invited: email, as: scopeAdmin ? 'admin' as const : 'collaborator' as const, note: 'sent' }),
       run_in_tab: run_in_tab ?? (() => {}),
     },
@@ -728,9 +729,9 @@ describe('integration — real Galaxy loop (probe replays a script)', () => {
     expect(appVue).toContain('Seed App.vue');
   });
 
-  it('the loop\'s build tool reaches the `buildNow` ENTRY (the LOOP_TOOL_ENTRIES table), not a private body', async () => {
+  it('the loop\'s build tool reaches the `buildForTurn` ENTRY (the LOOP_TOOL_ENTRIES table), not a private body', async () => {
     // Mutation: route `build` to `#queueBuild` directly → the spy sees no call.
-    const spy = vi.spyOn(Galaxy.prototype, 'buildNow');
+    const spy = vi.spyOn(Galaxy.prototype, 'buildForTurn');
     try {
       const dev = uniqueGalaxyScope();
       const { result } = (await inDO(env.GALAXY, dev, (s) => s.runLoopForTest(
@@ -755,7 +756,7 @@ describe('integration — real Galaxy loop (probe replays a script)', () => {
     // `{ "publish": true }` would run a build WITHOUT the override the model asked for —
     // the exact silent shape the rename exists to prevent. Mutation: drop the unknown-key
     // check in `#validateToolArgs` → the build dispatches (spy called) and this reds.
-    const spy = vi.spyOn(Galaxy.prototype, 'buildNow');
+    const spy = vi.spyOn(Galaxy.prototype, 'buildForTurn');
     try {
       const dev = uniqueGalaxyScope();
       const { result } = (await inDO(env.GALAXY, dev, (s) => s.runLoopForTest(

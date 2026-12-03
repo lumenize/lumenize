@@ -87,7 +87,7 @@ function depsOf(w: World, store: RoundStore, blobs = memoryBlobs(), callModel: C
         return { oid: `commit-${w.writes.length}`, path };
       },
       edit_file: async (path) => ({ oid: 'commit-edit', path }),
-      build: async () => { w.builds++; return w.buildScript.shift() ?? report(); },
+      build: async () => { w.builds++; return { report: w.buildScript.shift() ?? report() }; },
       invite: async (email) => ({ invited: email, as: 'collaborator' as const, note: 'sent' }),
       run_in_tab: () => {},
     },

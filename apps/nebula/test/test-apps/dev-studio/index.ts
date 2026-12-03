@@ -25,7 +25,7 @@ import { wsPath } from '../../../src/build-report';
 import type { BuildReport } from '../../../src/build-report';
 import { fakeBuildJob } from '../fake-build';
 import type { BuildFaults } from '../fake-build';
-import type { ChatMessage, ModelParams, CodegenLoopConfig, LoopResult } from '../../../src/codegen-loop';
+import type { BuildOutcome, ChatMessage, ModelParams, CodegenLoopConfig, LoopResult } from '../../../src/codegen-loop';
 import { getParserValidatorFacet } from '@lumenize/ts-runtime-parser-validator/runtime';
 import type { ParseResult } from '@lumenize/ts-runtime-parser-validator/runtime';
 
@@ -65,6 +65,15 @@ export class GalaxyLoopProbe extends Galaxy {
    */
   protected override async build(opts: { ontology?: { version: string } } = {}): Promise<BuildReport> {
     return fakeBuildJob(this.workspaceFs(), opts, this.#buildFaults);
+  }
+
+  /**
+   * A turn's build, with no install sent. This lane runs a turn with no commit after it
+   * ({@link runLoopForTest}), so nothing would continue a run that ended waiting on `.dev`'s
+   * answer. The baseline lane's `install-answer.test.ts` drives the install behind the real commit path.
+   */
+  override async buildForTurn(opts: { preview?: boolean } = {}): Promise<BuildOutcome> {
+    return { report: (await super.buildForTurn(opts)).report };
   }
 
   #buildFaults: BuildFaults = {};

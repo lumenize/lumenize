@@ -393,6 +393,7 @@ const REQUESTS_REASONS: Record<string, string> = {
   unsubscribeQuerySubscribers: 'drops only the caller\'s own row, by the id the door derives',
   invite: 'requires `admin` at the node',
   resetDevData: 'requires dominion over the host, and refuses any host but a `.dev` Star',
+  installOntologyVersion: 'admits only the installer the host\'s source names, and the Galaxy\'s chat source names none',
   orgTree: 'each OrgTree method checks itself — classified below',
 };
 const ORG_TREE_REASONS: Record<string, string> = {

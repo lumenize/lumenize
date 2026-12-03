@@ -11,6 +11,7 @@
 export { Resources, MAX_LIVE_QUERIES_PER_TYPE } from './resources';
 export type {
   OntologySource, InstalledOntology, ResourcesHost, ResourcesRequests, ResourcesResults, NodeInvitee, NodeInviteGrant, NodeInviteAck,
+  InstallOntologyVersionAnswer,
 } from './resources';
 
 // The ontology a plane installs — TYPES only; the compiler stays out of every Worker's graph
@@ -38,7 +39,8 @@ export {
   OntologyStaleError, isOntologyStaleError,
   TransactionRefusedError, isTransactionRefusedError,
   StaleMidTransactionError,
-  PermissionDeniedError, isPermissionDeniedError,
+  PermissionDeniedError, isPermissionDeniedError, INSTALLER_REQUIRED_MESSAGE,
+  OntologyHookError, isOntologyHookError,
   NodeNotFoundError, isNodeNotFoundError,
   SlugTakenError,
   NoOntologyInstalledError, isNoOntologyInstalledError,

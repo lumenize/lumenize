@@ -9,7 +9,7 @@
 import { defineRoutes, mesh, ScopedMeshDO } from '@lumenize/mesh';
 import { Resources, ROOT_NODE_ID } from '@lumenize/resources';
 import type {
-  OntologySource, ResourcesHost, ResourcesRequests, ResourcesResults, TransactionResult,
+  InstallOntologyVersionAnswer, OntologySource, ResourcesHost, ResourcesRequests, ResourcesResults, TransactionResult,
 } from '@lumenize/resources';
 import type { OntologyVersionRow } from '@lumenize/resources/ontology-version';
 import { PLATFORM_RESOURCE_TYPES } from '@lumenize/resources/platform-types';
@@ -74,6 +74,10 @@ export function rowFor(version: string, hook: string | undefined): OntologyVersi
 /** Where a test keeps the row this host's source answers in place of {@link ONTOLOGY_VERSION}'s:
  *  the source's, as a Galaxy's current row is, so a wipe of the plane leaves it. */
 const CURRENT_ROW_KEY = 'test:current-row';
+/** Where a test names the installer this host's source answers in place of the Star's rule. */
+const INSTALLER_KEY = 'test:installer';
+/** Where {@link ResourcesHostDO.installAnsweredForTest} keeps each answer, by the test's key. */
+const INSTALL_ANSWER_PREFIX = 'test:install-answer:';
 
 /** A host node composing the Resources plane, with `Star`'s two doors. */
 export class ResourcesHostDO extends ScopedMeshDO<Env> implements ResourcesHost {
@@ -84,6 +88,13 @@ export class ResourcesHostDO extends ScopedMeshDO<Env> implements ResourcesHost 
       current: () => this.ctx.storage.kv.get<OntologyVersionRow>(CURRENT_ROW_KEY) ?? compiledRow(),
       // The loader caches by id across the Worker, so the id carries the host's name.
       bundleId: (version) => `${this.ctx.id.name ?? 'host'}/${version}`,
+      // The Star's rule, the Galaxy above as its system principal, read from the stamped name
+      // as the Star reads it, unless a test named another installer or none.
+      installer: () => {
+        const named = this.ctx.storage.kv.get<{ installer: string | null }>(INSTALLER_KEY);
+        if (named) return named.installer ?? undefined;
+        return `system:${this.lmz.instanceName!.split('.').slice(0, 2).join('.')}`;
+      },
     };
   }
 
@@ -322,6 +333,41 @@ export class ParserValidator extends HeldParserValidator {
   /** Whether the surface the `@mesh()`-decorated `resources` getter hands the wire has `member`. */
   requestsHas(member: string): boolean {
     return member in this.#resources.requests;
+  }
+
+  /** Name `installer` as the one principal this host's source admits to hand it a row, or none
+   *  when `null`, in place of the Star's rule. */
+  setInstallerForTest(installer: string | null): void {
+    this.ctx.storage.kv.put(INSTALLER_KEY, { installer });
+  }
+
+  /**
+   * Hand `target` the row for `version`, with `hook` as its bundled `index.ts` when given, as a
+   * landing does: by a mesh call, as this host's system principal when `asSystem` and under no
+   * claims otherwise. The answer is kept under `key`. The test reaches this by Workers RPC, which
+   * stamps no name, so the name is stamped here as a first mesh entry would.
+   */
+  sendInstallForTest(target: string, version: string, hook: string | undefined, asSystem: boolean, key: string): void {
+    this.lmz.__init({ bindingName: 'STAR', instanceName: this.ctx.id.name! });
+    const row = rowFor(version, hook);
+    const send = () => this.lmz.call('STAR', target,
+      this.ctn<ResourcesHostDO>().resources.installOntologyVersion(row),
+      this.ctn<ResourcesHostDO>().installAnsweredForTest(key));
+    if (asSystem) this.lmz.asSystemPrincipal(send);
+    else send();
+  }
+
+  /** {@link sendInstallForTest}'s handler: keeps the answer, or the Error's name, message and own fields. */
+  installAnsweredForTest(key: string, answer?: InstallOntologyVersionAnswer | Error): void {
+    const kept = answer instanceof Error
+      ? { error: { ...answer, name: answer.name, message: answer.message, cause: (answer.cause as Error | undefined)?.message } }
+      : answer;
+    this.ctx.storage.kv.put(`${INSTALL_ANSWER_PREFIX}${key}`, kept);
+  }
+
+  /** What {@link sendInstallForTest}'s call under `key` was answered, `undefined` until it is. */
+  installAnswerForTest(key: string): unknown {
+    return this.ctx.storage.kv.get(`${INSTALL_ANSWER_PREFIX}${key}`);
   }
 }
 

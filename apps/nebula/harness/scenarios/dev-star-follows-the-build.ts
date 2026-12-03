@@ -34,9 +34,10 @@
  *     of 6 (locally, from the Star's log line). *Reds when the
  *     count covers every row or every type.*
  *  6. **A page current at the new version waits out the change without reloading.** A build adds
- *     `Pipeline`; the first page on the new version sends a list subscription while the Star still
- *     holds the old one, then two row subscriptions. Each answered `checking` is sent again until
- *     the Star installs. The page never calls `onShouldRefreshUI` and sees a `Deal` another client
+ *     `Pipeline`, and its `onNewOntologyVersion` holds the install `.dev` is handed at the landing
+ *     until the page adds a node. The first page on the new version sends a list subscription
+ *     while the Star still holds the old one, then two row subscriptions. Each answered `checking`
+ *     is sent again until the Star installs. The page never calls `onShouldRefreshUI` and sees a `Deal` another client
  *     writes afterwards; locally the Star refuses the list at least once and admits none of the
  *     page's subscribes before its `installed` line. *Reds when a subscription answered `checking`
  *     is not sent again, or when a list subscription carries no version.*
@@ -125,6 +126,39 @@ export interface Pipeline {
 `;
 const DEAL_PIPELINE_B = DEAL_PIPELINE.replace('  pipeline?: Pipeline;\n', '  pipeline?: Pipeline;\n  /** @title Probability */\n  probability?: number;\n');
 const DEAL_PIPELINE_C = DEAL_PIPELINE_B.replace('  probability?: number;\n', '  probability?: number;\n  /** @title Region */\n  region?: string;\n');
+/** The scaffold's `src/ontology/index.ts`, which exports no hook. */
+const INDEX_TS = `export type * from './types';\n`;
+/** The node whose presence makes limb 6's hook hold its install. A wipe drops it, so limb 7's
+ *  installs of the same version are not held. */
+const HOLD_SLUG = 'limb-six-hold';
+/** The node limb 6's page adds once it has subscribed, which ends the hold. */
+const GO_SLUG = 'limb-six-go';
+/**
+ * Limb 6's `src/ontology/index.ts`: a hook that holds its install until the page adds a node.
+ * The landing hands `.dev` its row at once, so with no hold the install ends before the page's
+ * first subscribe arrives, and the Star refuses nothing. A fixed hold is no better: one past the
+ * page's `checking` retries, about 2 s, makes the page give up and call `onShouldRefreshUI`. The
+ * page adds the node after sending its subscribes, and the hook ends 300 ms after it sees the
+ * node, so each subscribe arrives during the run and its retries are still going when it ends.
+ * The loop stops at 8 s, inside the hook's 10 s bound.
+ */
+const INDEX_TS_HOLDING = `import type { NewOntologyVersionContext } from '@lumenize/resources/client';
+
+export type * from './types';
+
+// Holds the install while the tree has a ${HOLD_SLUG} node and no ${GO_SLUG} node.
+export async function onNewOntologyVersion({ orgTree }: NewOntologyVersionContext): Promise<void> {
+  const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+  for (const started = Date.now(); Date.now() - started < 8_000; await pause(100)) {
+    const slugs = Object.values(await orgTree.getState()).map((node) => node.value.slug);
+    if (!slugs.includes('${HOLD_SLUG}')) return;
+    if (slugs.includes('${GO_SLUG}')) {
+      await pause(300);
+      return;
+    }
+  }
+}
+`;
 /** Limb 8's console line, written by the app's own `onShouldRefreshUI` before it reloads. */
 const RELOAD_LINE = 'limb-eight-reload';
 const NEBULA_TS_LOGGING_RELOADS = `// The scaffold's bootstrap, with an onShouldRefreshUI that says when it reloads.
@@ -494,17 +528,26 @@ export async function run(stack: DevStack): Promise<void> {
       return [deal, outcome];
     };
     await write('src/ontology/types.d.ts', seed + DEAL_PIPELINE);
-    await build();
+    await write('src/ontology/index.ts', INDEX_TS_HOLDING);
+    await studio.client.lmz.callAsync('STAR', dev, studio.client.ctn<Star>().resources.orgTree.ensureNode(
+      crypto.randomUUID(), ROOT_NODE_ID, HOLD_SLUG, 'Limb 6 holds its install'), { timeoutMs: 30_000 });
+    const pipelineBuild = await build();
+    // It must land: a held-back build leaves the page on the old version, where no op is refused.
+    assert.ok(pipelineBuild.bundle.ok && pipelineBuild.preview.refreshed,
+      `the Pipeline build should land: ${JSON.stringify({ preview: pipelineBuild.preview, findings: pipelineBuild.typeCheck.findings }).slice(0, 600)}`);
     const vP = (await servedOntologyVersion(stack, dev))!;
     let refreshes = 0;
     const current = await openPage(dev, vP, () => { refreshes++; });
-    // The list subscription is the first op the `.dev` Star hears since the build, so it still
-    // holds the old version: the list is answered `checking` and the page sends it again. The two
-    // row subscriptions follow it, and each answered `checking` is sent again the same way.
+    // The landing handed `.dev` the new row, and its hook holds the install until this page adds
+    // the go node, so the list subscription arrives while the Star still holds the old version:
+    // it is answered `checking` and sent again once the install records. The two row
+    // subscriptions follow it, and each answered `checking` is sent again the same way.
     const list = current.resources.subscribeQuery(pipelineQuery);
     const listAnswer = within(45_000, list.ready); // observed from the start, so a refusal is reported
     const rows = createdDeals.slice(-2).map((id) => current.resources.subscribe('Deal', id));
     const rowsAnswer = within(30_000, Promise.all(rows.map((r) => r.snapshot)));
+    // The tree holds no version, so this write runs during the install.
+    await current.orgTree.ensureNode(crypto.randomUUID(), ROOT_NODE_ID, GO_SLUG, 'Limb 6 lets its install end');
     const [listTaken, rowsTaken] = [await listAnswer, await rowsAnswer];
     const taken = listTaken !== 'ok' ? `the list: ${listTaken}` : rowsTaken !== 'ok' ? `the rows: ${rowsTaken}` : 'ok';
     const writer = await openPage(dev, vP);
@@ -560,6 +603,8 @@ export async function run(stack: DevStack): Promise<void> {
     // ── LIMB 8: a top-level page on the `.dev` host reloads once per build ───────────────────
     await write('src/nebula.ts', NEBULA_TS_LOGGING_RELOADS);
     await write('src/App.vue', appListing(pipelineId));
+    // Limb 6's hook is dropped here, so the installs this limb waits on are not held.
+    await write('src/ontology/index.ts', INDEX_TS);
     const appBuild = await build();
     // It must land too: a type finding holds a build back from `.dev`, and the page below would
     // then wait on an app `.dev` never served.

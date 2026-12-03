@@ -23,6 +23,8 @@
  * @see tasks/archive/nebula-codegen-loop.md
  */
 import type { RecordedClaims } from '@lumenize/mesh/auth';
+import { isOntologyHookError } from '@lumenize/resources/client';
+import type { InstallOntologyVersionAnswer } from '@lumenize/resources';
 import type { MessageSnapshot } from './chat-constants';
 import { stepFailed } from './build-report';
 import { stepLine } from './turn-liveness';
@@ -452,7 +454,7 @@ export type StopReason =
 
 export interface LoopResult {
   /** How the turn stopped, or how this invocation paused: `waiting` for a call that left the
-   *  Galaxy, `not-this-turn` when the turn's row names another turn. */
+   *  Galaxy or a build's install that is out, `not-this-turn` when the turn's row names another turn. */
   stop: StopReason | 'waiting' | 'not-this-turn';
   /** The turn's stored rounds, the closing step's not counted: the whole turn's, however many
    *  invocations it took. A model call that failed left no round and is not counted. */
@@ -504,11 +506,13 @@ export interface LoopToolDeps {
    * One ephemeral container build cycle — the job runs each step (ontology compile,
    * SFC type check, `vite build`, which a failed compile skips) against the FUSE-mounted
    * workspace and reports each
-   * (Galaxy's `buildNow`, serialized by its promise-chain latch). `preview` is the
+   * (Galaxy's `buildForTurn`, serialized by its promise-chain latch). `preview` is the
    * model's override (BuildArgs). A throw is captured by the loop into a report whose
-   * `container` step failed; it never aborts the turn.
+   * `container` step failed; it never aborts the turn. When the build's landing stored a new
+   * ontology row, the outcome carries `install`, which the loop calls once the report is on the
+   * call ({@link BuildOutcome}).
    */
-  build(opts?: { preview?: boolean }): Promise<BuildReport>;
+  build(opts?: { preview?: boolean }): Promise<BuildOutcome>;
   /**
    * Invite a person into the app, as a collaborator or, with `scopeAdmin`, as an admin of it.
    * Throws when the poster of the post the turn took up lacks
@@ -527,6 +531,24 @@ export interface LoopToolDeps {
 /** Where a call that leaves the host is answered: its round, the version of the round it was sent
  *  from, its place in the round, and the provider's id for it. */
 export interface CallPlace { roundId: string; version: string; index: number; call: number; callId: string }
+
+/**
+ * What the `build` tool resolves. `install` is present only when the build's landing stored a new
+ * ontology row for `.dev`. It sends `.dev` that row for the call at `at`, and `.dev`'s answer lands
+ * on the call beside the report and continues the turn. The loop's next read finds the install out
+ * and ends its invocation `waiting`, or finds the answer already there and goes on.
+ */
+export interface BuildOutcome { report: BuildReport; install?: (at: CallPlace) => void }
+
+/**
+ * What became of the install a build's landing sent `.dev`, as the build call's result carries it
+ * beside the report: `.dev`'s answer, or `error`, the Error `.dev` rejected the install with or
+ * the Galaxy's line for an answer that never arrived.
+ */
+export type InstallOutcome = InstallOntologyVersionAnswer | { error: unknown };
+
+/** A `build` call's result as its round stores it: the report, and once `.dev` answers, `install`. */
+export type BuildCallResult = BuildReport & { install?: InstallOutcome };
 
 /** The loop tools that reach an entry — the keys of {@link LoopToolDeps}. */
 export type LoopToolName = keyof LoopToolDeps;
@@ -548,6 +570,14 @@ export interface CodegenLoopDeps {
    * records it.
    */
   woken?: boolean;
+  /**
+   * Asked before each read of the rounds: which `build` calls' installs are out at that moment, as
+   * a test of a call's `index` and `call`. A run that reads such a call without its answer ends
+   * `waiting`, since the answer continues the turn. Asked before the read, never after, since an
+   * answer landing between the two would leave the call read as answered by its report alone, and
+   * the model would never read what the install did. Absent, no answer is ever outstanding.
+   */
+  installsOut?: () => (index: number, call: number) => boolean;
   /** The entry-reaching tools, keyed by tool name ({@link LoopToolDeps}). */
   tools: LoopToolDeps;
   /**
@@ -777,6 +807,32 @@ function buildReportFeedback(report: BuildReport, touchedPaths: string[]): strin
   );
 }
 
+/**
+ * The user-layer message after a build whose install `.dev` answered with something the app's
+ * source can fix, or `undefined` when it answered nothing to fix. A hook that threw or outlasted
+ * its bound left `.dev` on its old version. A create the host refused, such as one that met a slug
+ * another node holds under the same parent, made nothing while the version installed. A version
+ * another build replaced, a refusal of the install itself and an answer that never arrived are
+ * nothing the source can change, so the model reads them on the call and no fix round follows.
+ */
+export function installFeedback(install: InstallOutcome): string | undefined {
+  if ('error' in install) {
+    const { error } = install;
+    if (!isOntologyHookError(error)) return undefined;
+    return (
+      `The build landed, but .dev did not install its ontology version: the onNewOntologyVersion hook ` +
+      `in src/ontology/index.ts failed, so .dev still runs the version before it.\n\`\`\`\n${error.message}\n\`\`\`\n\n` +
+      `Fix the hook and call build again.`
+    );
+  }
+  if (install.refused.length === 0) return undefined;
+  return (
+    `.dev installed ontology version ${install.version}, but the host refused some of its hook's calls, ` +
+    `so they changed nothing:\n\`\`\`\n${modelText(install.refused)}\n\`\`\`\n\n` +
+    `Fix them in src/ontology/index.ts and call build again.`
+  );
+}
+
 // ─── Model-response parsing ──────────────────────────────────────────────
 
 /**
@@ -949,6 +1005,8 @@ export function memoryBlobs(): BlobStore {
 export type NextStep =
   | { kind: 'model'; index: number }
   | { kind: 'dispatch'; index: number; call: number }
+  /** A `build` call's install is out, and `.dev`'s answer continues the turn. */
+  | { kind: 'waiting'; index: number; call: number }
   | { kind: 'stop'; stop: StopReason; detail: string };
 
 /** Everything the loop once held in locals between rounds, worked out from the rounds. */
@@ -1026,6 +1084,9 @@ export function rebuildTurn(input: {
   interrupted: readonly number[];
   blobs: ReadonlyMap<string, string>;
   config: CodegenLoopConfig;
+  /** Whether the install of the `build` call at `index` and `call` was out before the rounds
+   *  were read ({@link CodegenLoopDeps.installsOut}). */
+  awaitingInstall?: (index: number, call: number) => boolean;
 }): TurnState {
   const { config, blobs } = input;
   const messages: ChatMessage[] = [...input.prompt];
@@ -1115,9 +1176,19 @@ export function rebuildTurn(input: {
       }
       toolCalls.push({ name: tc.name, args: tc.args, result: call.result, ...acted });
       if (tc.name === 'build') {
-        const report = call.result as BuildReport;
+        const { install, ...report } = call.result as BuildCallResult;
+        // An install still out: its answer continues the turn, and the model reads the two together.
+        if (install === undefined && input.awaitingInstall?.(round.index, i)) {
+          next = { kind: 'waiting', index: round.index, call: i };
+          break rounds;
+        }
         lastBuild = report;
-        messages.push(toolResultMessage(tc.id, report));
+        messages.push(toolResultMessage(tc.id, call.result));
+        const fix = install === undefined ? undefined : installFeedback(install);
+        if (fix !== undefined) {
+          sawError = true;
+          messages.push({ role: 'user', content: fix });
+        }
         if (stepFailed(report.container)) {
           containerFailures++;
           if (containerFailures >= 2) { next = { kind: 'stop', stop: 'build-unavailable', detail: 'the container step failed twice in one turn' }; break rounds; }
@@ -1203,7 +1274,7 @@ export function stoppedTurn(input: {
  * the post the turn took up changed under a tool, `conflict` when a round write finds another
  * writer changed the round, `not-this-turn` when the turn's row names another turn, `interrupted`
  * when a woken run finds a model call cut off where one was cut off before, and `waiting` when a
- * call leaves the Galaxy, whose result handler continues the turn. A store or blob read that
+ * call leaves the Galaxy or a build's install is out, whose answer continues the turn. A store or blob read that
  * throws propagates.
  *
  * Per call, in order: a call a wake found in flight is answered as interrupted; malformed
@@ -1224,13 +1295,18 @@ export async function runCodegenLoop(
   let woken = deps.woken === true;
   let inFlight: { index: number; call: number } | undefined;
   for (;;) {
+    const awaitingInstall = deps.installsOut?.();
     const stored = await deps.rounds.read();
     const interrupted = await deps.rounds.interrupted();
     for (const oid of readOids(stored.map((s) => s.round))) {
       if (!blobs.has(oid)) blobs.set(oid, await deps.blobs.read(oid));
     }
-    const state = rebuildTurn({ prompt, rounds: stored.map((s) => s.round), interrupted, blobs, config });
+    const state = rebuildTurn({
+      prompt, rounds: stored.map((s) => s.round), interrupted, blobs, config,
+      ...(awaitingInstall ? { awaitingInstall } : {}),
+    });
     const next = state.next;
+    if (next.kind === 'waiting') return resultOf(state, 'waiting', 'a build\'s install is out and its answer will continue the turn');
     if (woken) {
       woken = false;
       if (next.kind === 'model') {
@@ -1329,8 +1405,9 @@ async function dispatch(
       // and a failed step or a finding makes the next round a fix round, never an abort.
       deps.onProgress?.(stepLine('building…'));
       let report: BuildReport;
+      let install: BuildOutcome['install'];
       try {
-        report = await deps.tools.build({ preview: args.preview });
+        ({ report, install } = await deps.tools.build({ preview: args.preview }));
       } catch (e) {
         if (postMoved(e)) return failed(e);
         // A refusal at the chat floor is the poster's, not the box's: the model reads it as this
@@ -1346,7 +1423,21 @@ async function dispatch(
           preview: { refreshed: false, why: 'the build job did not run' },
         };
       }
-      return record({ result: report, ...acted() });
+      const written = await record({ result: report, ...acted() });
+      if (written !== 'ok' || install === undefined) return written;
+      // The install is sent only once the report is on the call, so its answer always finds the
+      // report there. It names the version the round holds after that write, which it builds on.
+      // The loop's next read then finds the install out and ends the run `waiting`, or finds
+      // `.dev`'s answer already on the call and goes on.
+      const after = (await deps.rounds.read()).find((s) => s.id === entry.id);
+      if (!after) return 'conflict';
+      try {
+        install({ roundId: entry.id, version: after.version, index: round.index, call: i, callId: tc.id });
+      } catch {
+        // A send that threw leaves no answer coming, so the model reads the report alone, as after
+        // an eviction before the send. The entry logs why.
+      }
+      return 'ok';
     }
     case 'invite':
       try {

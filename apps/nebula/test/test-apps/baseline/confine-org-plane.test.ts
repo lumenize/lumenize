@@ -336,7 +336,7 @@ describe('the DAG permission plane is confined to its host', () => {
       const g = uniqueGalaxy();
       const refused = await (runInDurableObject as any)((env as any).GALAXY.getByName(g), (inst: any) => {
         const lmz = { callContext: { callChain: [] } as unknown as CallContext, instanceName: g };
-        const plane = new Resources(inst.ctx, () => lmz as never, { current: () => null, bundleId: (v: string) => v });
+        const plane = new Resources(inst.ctx, () => lmz as never, { current: () => null, bundleId: (v: string) => v, installer: () => undefined });
         try {
           plane.doQuery(CHAT_QUERY);
           return 'answered';
