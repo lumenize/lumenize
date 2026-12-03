@@ -8,13 +8,13 @@
  * refused before it lands, and one person's tier at each node of a tree built for the case. The
  * `/live` scenario `tree-change-moves-lists` drives the same tree through members' pages.
  */
-import { describe, it, expect, vi } from 'vitest';
+import { afterAll, beforeAll, describe, it, expect, vi } from 'vitest';
 import { Browser } from '@lumenize/testing';
 import { setDebugSink, clearDebugSink } from '@lumenize/debug';
 import { ROOT_NODE_ID, ORG_TREE_QUERY, buildOrgTreeView, canonicalQueryHash, tierAt } from '@lumenize/resources';
 import type { OrgNodes } from '@lumenize/resources';
 import { createNebulaClient } from '@lumenize/resources/frontend';
-import { createInvitedClient, createSubject, foundAndLogin, ORIGIN, pageOf, universeAdminClient } from '../../test-helpers';
+import { browserLogin, createInvitedClient, createSubject, foundAndLogin, ORIGIN, pageOf, universeAdminClient } from '../../test-helpers';
 import { NebulaClientTest } from './index';
 
 const VERSION = 'v1';
@@ -137,5 +137,87 @@ describe('tierAt answers what a person holds at a node, in the tab', () => {
     expect(tierAt(buildOrgTreeView(undefined), member.claims, granted)).toBeNull();
     expect(tierAt(buildOrgTreeView(member.tree), null, granted)).toBeNull();
     member[Symbol.dispose](); s.admin[Symbol.dispose]();
+  });
+});
+
+/**
+ * A page's `client.orgTree.checkPermission`, against the host's own. Both answer by one pure
+ * function, `resolvePermission`, over the same nodes, the page over its copy of the tree and the
+ * host over its own, so nothing here needs a running system: the page's answer either is the
+ * host's or is not. The `/live` scenario `galaxy-builds-its-tree` asks it on a real owner's page.
+ */
+describe('a page\'s checkPermission answers as the host\'s', () => {
+  const child = uuid();
+  const grandchild = uuid();
+  const NODES = { root: ROOT_NODE_ID, child, grandchild };
+  // `at-root` holds `write` at the root, so it reaches `child` and `grandchild` only through an
+  // ancestor. `at-child` holds `read` at `child` and `admin` at `grandchild`.
+  const SUBS = ['at-root', 'at-child', 'nobody'] as const;
+  const TIERS = ['read', 'write', 'admin'] as const;
+  const ROWS = SUBS.flatMap((sub) => (Object.keys(NODES) as Array<keyof typeof NODES>)
+    .flatMap((node) => TIERS.map((tier) => ({ sub, node, tier }))));
+  let s: Awaited<ReturnType<typeof star>>;
+  let p: Awaited<ReturnType<typeof page>>;
+  const hostSays = (nodeId: string, tier: string, sub: string) =>
+    s.admin.lmz.callAsync('STAR', s.name, (s.admin.ctn() as any).resources.orgTree.checkPermission(nodeId, tier, sub)) as Promise<boolean>;
+
+  beforeAll(async () => {
+    s = await star();
+    await s.admin.orgTree.ensureNode(child, ROOT_NODE_ID, 'child', 'Child');
+    await s.admin.orgTree.ensureNode(grandchild, child, 'grandchild', 'Grandchild');
+    await s.admin.orgTree.setPermission(ROOT_NODE_ID, 'at-root', 'write');
+    await s.admin.orgTree.setPermission(child, 'at-child', 'read');
+    await s.admin.orgTree.setPermission(grandchild, 'at-child', 'admin');
+    p = await page(s.name);
+    await vi.waitFor(async () => expect((await p.client.orgTree.getState())[grandchild]?.value.grants['at-child']).toBe('admin'));
+  }, 60_000);
+  afterAll(async () => { await p?.dispose(); s?.admin[Symbol.dispose](); });
+
+  // MUTATION: read only the grants on the node, and the rows reached through an ancestor differ.
+  it.each(ROWS)('$sub at $node for $tier', async ({ sub, node, tier }) => {
+    expect(await p.client.orgTree.checkPermission(NODES[node], tier, sub)).toBe(await hostSays(NODES[node], tier, sub));
+  });
+
+  it('answers a tier reached through an ancestor, and rejects a node the tree lacks on both sides', async () => {
+    expect(await p.client.orgTree.checkPermission(grandchild, 'write', 'at-root')).toBe(true);
+    expect(await p.client.orgTree.checkPermission(grandchild, 'admin', 'at-root')).toBe(false);
+    const missing = uuid();
+    await expect(hostSays(missing, 'read', 'at-root')).rejects.toMatchObject({ name: 'NodeNotFoundError', nodeId: missing });
+    await expect(p.client.orgTree.checkPermission(missing, 'read', 'at-root')).rejects.toMatchObject({ name: 'NodeNotFoundError', nodeId: missing });
+  });
+
+  // MUTATION: resolve the nodes the Client holds with no copy, and the grant written to them
+  // reaches its tree and its answer.
+  it('a write to what getState resolves changes nothing the Client holds, with a store bound and with none', async () => {
+    const bound = await p.client.orgTree.getState();
+    expect(() => { bound[child]!.value.grants.nobody = 'admin'; }).toThrow(/read-only/);
+    expect((await p.client.orgTree.getState())[child]!.value.grants).toEqual({ 'at-child': 'read' });
+
+    const own = await s.admin.orgTree.getState();
+    own[child]!.value.grants.nobody = 'admin';
+    expect((await s.admin.orgTree.getState())[child]!.value.grants).toEqual({ 'at-child': 'read' });
+    expect(await s.admin.orgTree.checkPermission(child, 'admin', 'nobody')).toBe(false);
+  });
+
+  // MUTATION: answer from an empty tree when none is held, and this rejects with NodeNotFoundError.
+  it('a fresh client asks before it connects, holding no query, and resolves the host\'s answer', async () => {
+    await createSubject(new Browser(), s.name, s.accessToken, 'fresh@example.com');
+    const browser = new Browser();
+    await browserLogin(browser, s.name, 'fresh@example.com', s.name);
+    const ctx = browser.context(pageOf(s.name));
+    const fresh = new NebulaClientTest({
+      baseUrl: pageOf(s.name), platformOrigin: ORIGIN, ontologyVersion: VERSION,
+      fetch: ctx.fetch, WebSocket: ctx.WebSocket, sessionStorage: ctx.sessionStorage, BroadcastChannel: ctx.BroadcastChannel,
+    });
+    expect(await fresh.orgTree.checkPermission(grandchild, 'write', 'at-root')).toBe(true);
+    fresh[Symbol.dispose]();
+  });
+
+  // MUTATION: let checkPermission count dominion over the host, as tierAt does, and the admin
+  // gets true.
+  it('a scope admin holding no grant gets false from checkPermission and admin from tierAt', async () => {
+    const sub = s.admin.claims!.sub;
+    expect(await s.admin.orgTree.checkPermission(child, 'read', sub)).toBe(false);
+    expect(tierAt(buildOrgTreeView(await s.admin.orgTree.getState()), s.admin.claims, child)).toBe('admin');
   });
 });

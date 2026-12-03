@@ -16,10 +16,12 @@
  *
  *  1. **A new Galaxy has its tree, and a Star's holds only a root.** `chat` hangs under the root,
  *     `messages` and `rounds` under `chat`, the agent holds `write` at `chat` and nothing at the
- *     root, and no grant names a system principal. The Galaxy logged no failed setup step.
- *     Mutations: drop a create from the Galaxy's start, and its node is missing; create `messages`
- *     under the root, and its edge is missing; write a grant for the system principal, and one
- *     shows; build a Star's tree as the Galaxy's, and `.dev` shows a chat node.
+ *     root, and no grant names a system principal. The Galaxy logged no failed setup step. The
+ *     owner's page asks `client.orgTree.checkPermission` for the agent's `write` at `chat`, and
+ *     it resolves true. Mutations: drop a create from the Galaxy's start, and its node is
+ *     missing; create `messages` under the root, and its edge is missing; write a grant for the
+ *     system principal, and one shows; build a Star's tree as the Galaxy's, and `.dev` shows a
+ *     chat node.
  *  2. **One invite brings both of a collaborator's grants, and one mail.** Mutation: write only
  *     an invite's first grant, and the `read` at `chat` is missing.
  *  3. **Only an admin can change the agent's grant.** The collaborator's revoke and their lowering
@@ -28,8 +30,10 @@
  *     at `messages` and then at `chat`. Mutations: drop the permission check from
  *     `revokePermission`, and the collaborator's revoke lands; check `admin` at an invite's first
  *     node only, and their invite lands.
- *  4. **An admin's revoke lands.** The owner revokes the agent's grant and the tree shows none.
- *     Mutation: refuse a revoke of the agent's grant, as the tree once did, and the call throws.
+ *  4. **An admin's revoke lands.** The owner revokes the agent's grant and the tree shows none,
+ *     and the page's `checkPermission` for it resolves false once the push arrives. Mutations:
+ *     refuse a revoke of the agent's grant, as the tree once did, and the call throws; answer
+ *     `checkPermission` from a tree the page read once, and it stays true.
  *  5. **The owner's next post restores it.** The tree pushed to the owner's open tab, whose
  *     listener was set before it connected, shows the agent's `write` again,
  *     the Galaxy logged one restore naming its system principal, and no read was refused the agent.
@@ -135,6 +139,8 @@ export async function run(stack: DevStack): Promise<void> {
       await settleForAbsence();
       assert.deepEqual(ours(debugLines(stack.logs()), 'nebula.Galaxy.onStart', 'tree setup failed'), [], 'the Galaxy\'s start must log no failed step');
       assert.equal(ours(all, 'nebula.Galaxy.agentGrant', 'restored')[0]!.data.recordedClaims?.sub, `system:${galaxy}`, 'the grant\'s first write names the Galaxy\'s system principal');
+      assert.equal(await owner.client.orgTree.checkPermission(CHAT_NODE_ID, 'write', NEBULA_SUB), true,
+        'the owner\'s page must find the agent\'s write at chat');
       console.error('  ✓ limb 1 — the Galaxy built chat over messages and rounds, with the agent\'s write and no grant of its own; .dev and a tenant Star have only a root');
     }
 
@@ -212,7 +218,9 @@ export async function run(stack: DevStack): Promise<void> {
       assert.equal(await agentTier(), undefined, 'the owner\'s revoke of the agent\'s grant must land');
       await until(() => pushed.slice(pushedBefore), (trees) => trees.some((tree) => agentTierIn(tree) === undefined),
         'a pushed tree without the agent\'s grant');
-      console.error('  ✓ limb 4 — the owner revoked the agent\'s grant, and the tree shows none');
+      await until(() => owner!.client.orgTree.checkPermission(CHAT_NODE_ID, 'write', NEBULA_SUB), (held) => held === false,
+        'the owner\'s page answering that the agent holds no write at chat');
+      console.error('  ✓ limb 4 — the owner revoked the agent\'s grant, and the tree and the page\'s checkPermission show none');
     }
 
     // ── LIMB 5: the owner's next post restores it ─────────────────────────────────────────────

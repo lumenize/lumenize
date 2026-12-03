@@ -618,3 +618,31 @@ Each phase leaves the suites green, and a doc changes in the phase that changes 
 - The kind check dropped: *a call made inside starts a fresh chain with no claims*, the agent principal's test, reds.
 - `lmz.broadcast` defaulting `newChain` to `false`: the broadcast test reds.
 - The system principal's `aud` and `authScope` set to the node's Universe: the `acme.crm2` test reds, with the claims test and the two first-construction tests.
+
+### Phase 2
+
+**For Larry:** nothing to decide, and nothing the file decided changed.
+
+**Retro:**
+
+- **A write did reach the Client's own values with no store bound.** `#treeNodes()` builds a fresh outer object around each held snapshot's own `value` and `meta`, so `getState()` now resolves a `structuredClone` of it there. With a store bound it resolves the store's object, whose write throws `read-only`, as C24 said.
+- **The tests sit in `tree-in-the-store.test.ts`, beside `tierAt`'s**, since they need its Star and page helpers. The table's subs are plain strings: `at-root`, `at-child` and `nobody`. `org-tree.test.ts` already grants one that way, and every row is then known before the run.
+- **The fresh client is built by hand, not through `createInvitedClient`**, which waits for the connection. Its `checkPermission` is called before it connects.
+- **Two lines the reads made false were reworded:** `api-reference.md`'s "Every method requires the caller to hold a permission" and its "Each method resolves when the tree changed", and `coding-your-ui.md`'s "Each method requires the caller to hold a specific permission". Each now names the methods that change the tree.
+- **`galaxy-builds-its-tree` gained a limb at the revoke as well as at the start.** The page's answer turns `false` once the revoke's push arrives, which a `checkPermission` that read the tree once could not do.
+
+**Sweep:** `galaxy-builds-its-tree` passed locally. So did each scenario that reads a page's tree through `getState()`:
+
+- `resubscribe-when-lost` and `client-outcome`;
+- `persona-host` and `scope-teardown`;
+- `collaborator-reaches-no-tenant-star`.
+
+**Close-out:** nothing in the backlog or a sibling file named this.
+
+**Mutations run**, from `apps/nebula` with `scripts/mutate.mjs` over `tree-in-the-store.test.ts`:
+
+- The page's `checkPermission` reads a view with no parents: the rows reached through an ancestor red, with the ancestor test and the fresh-client test.
+- `getState()` resolves the held values with no copy: the write test reds.
+- `getState()` stops awaiting the tree's `ready`: the fresh-client test reds, with the write test.
+- `checkPermission` returns true for a caller whose token carries `scopeAdmin`: the admin test reds, with most of the table.
+- `checkPermission` builds its view once and keeps it, run under `galaxy-builds-its-tree`: limb 4 times out waiting for the page to answer that the agent holds no `write` at `chat`.

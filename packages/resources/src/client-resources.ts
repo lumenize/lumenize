@@ -19,7 +19,7 @@ import { debug } from '@lumenize/debug';
 import { hasDominionOver } from '@lumenize/mesh/client';
 import type { ClientContinuation, ConnectionState } from '@lumenize/mesh/client';
 import type { AuthClaims } from '@lumenize/mesh/client';
-import { isOntologyStaleError, NoOntologyInstalledError, PermissionDeniedError, TransactionRefusedError } from './errors';
+import { isOntologyStaleError, NodeNotFoundError, NoOntologyInstalledError, PermissionDeniedError, TransactionRefusedError } from './errors';
 import { InvalidArgumentError } from '@lumenize/mesh/client';
 import type { OntologyStaleError } from './errors';
 import { decideStale } from './stale-decision';
@@ -46,7 +46,7 @@ import { writerNote, writerPathIn } from './query/writer-note';
 import { QueryError } from './query/errors';
 import { applyMergePatch, postprocess, preprocess, stringify } from '@lumenize/structured-clone';
 import type { JsonValue, MergePatch } from '@lumenize/structured-clone';
-import { buildOrgTreeView, ORG_NODE_TYPE, ORG_TREE_QUERY, resolvePermission } from './org-ops';
+import { buildOrgTreeView, nodeOf, ORG_NODE_TYPE, ORG_TREE_QUERY, resolvePermission } from './org-ops';
 import type { OrgNodes, OrgNodeValue, PermissionTier, NodeGrant, EnsureNodeResult } from './org-ops';
 import type { NodeInvitee, NodeInviteAck, ResourcesRequests } from './resources';
 // Type-only: the Client this composes into, whose forwarders every result handler is rooted at.
@@ -1321,8 +1321,9 @@ export class ClientResources {
   }
 
   /**
-   * Org/permission-tree MUTATIONS (api-reference § client.orgTree), and `getState()`. A page reads
-   * the tree as the `_OrgNode` resources of the tree's query, which its store holds read-only.
+   * Org/permission-tree MUTATIONS (api-reference § client.orgTree), and two reads, `getState()` and
+   * `checkPermission()`. A page reads the tree as the `_OrgNode` resources of the tree's query,
+   * which its store holds read-only.
    * Each mutator fires a resilient `call()`
    * ({@link #orgTreeMutate} → `callAsync`) through the host's `resources` door and returns a
    * resilient Promise — reject-on-failure, NO optimistic local write-through (the node's own
@@ -1363,14 +1364,33 @@ export class ClientResources {
      * The tree's nodes, keyed by node id, each as its `_OrgNode` resource: what a page's
      * `store.resources._OrgNode` holds, and what the host's own `getState()` answers, so code
      * written for either reads one shape. On a page it resolves once the tree's query is ready,
-     * with the store's own object where a store is bound. A Client built with no ontology version
-     * holds no query, and asks the host.
+     * with the store's own object where a store is bound, which refuses a write. With no store it
+     * resolves a copy, so a write to it changes nothing the Client holds. A Client built with no
+     * ontology version holds no query, and asks the host.
      */
     getState: async (): Promise<OrgNodes> => {
       const ready = this.#openTree();
       if (!ready) return this.#hostCallAsync(this.#client.ctn<ResourcesHostNode>().resources.orgTree.getState(), { idempotent: true }) as Promise<OrgNodes>;
       await ready;
-      return this.#treeSource?.() ?? this.#treeNodes() ?? {};
+      return this.#treeSource?.() ?? structuredClone(this.#treeNodes()) ?? {};
+    },
+    /**
+     * Whether `sub` holds `tier` at `nodeId`, through a grant there or above it, answered from the
+     * nodes {@link getState} resolves by the function the host's own check calls. It reads grants
+     * alone, so a scope admin holding none gets `false` though the host lets them act; a page
+     * choosing what to offer its viewer reads `tierAt`. It rejects with `NodeNotFoundError` for a
+     * node the tree does not hold.
+     */
+    checkPermission: async (nodeId: string, tier: PermissionTier, sub: string): Promise<boolean> => {
+      if (typeof sub !== 'string' || sub === '') {
+        throw new InvalidArgumentError('checkPermission names whose permission it checks, and no sub was given');
+      }
+      if (typeof nodeId !== 'string' || nodeId === '') {
+        throw new InvalidArgumentError('A node id is required, and none was given');
+      }
+      const view = buildOrgTreeView(await this.orgTree.getState());
+      if (!nodeOf(view, nodeId)) throw new NodeNotFoundError(nodeId);
+      return resolvePermission(view, sub, nodeId, tier);
     },
     /**
      * Hold the tree's query and answer its `ready`, or `undefined` for a Client with no ontology

@@ -195,6 +195,7 @@ describe('a method refuses through what it returns, never by throwing', { timeou
     setPermission: ['promise', [crypto.randomUUID(), 'nobody', 'read']],
     revokePermission: ['promise', [crypto.randomUUID(), 'nobody']],
     getState: ['promise', []],
+    checkPermission: ['promise', [crypto.randomUUID(), 'read', '']],
     // A Client with no version holds no tree, so there is nothing to wait for.
     open: ['maybe-promise', []],
   };
