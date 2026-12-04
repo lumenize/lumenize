@@ -39,7 +39,7 @@ export {
   OntologyStaleError, isOntologyStaleError,
   TransactionRefusedError, isTransactionRefusedError,
   StaleMidTransactionError,
-  PermissionDeniedError, isPermissionDeniedError, INSTALLER_REQUIRED_MESSAGE,
+  PermissionDeniedError, isPermissionDeniedError, InstallerRequiredError,
   OntologyHookError, isOntologyHookError,
   NodeNotFoundError, isNodeNotFoundError,
   SlugTakenError,

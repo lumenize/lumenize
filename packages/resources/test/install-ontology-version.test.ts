@@ -14,7 +14,6 @@ import { env } from 'cloudflare:test';
 import { Browser } from '@lumenize/testing';
 import { setDebugSink, clearDebugSink } from '@lumenize/debug';
 import { NebulaClient } from '@lumenize/resources/client';
-import { INSTALLER_REQUIRED_MESSAGE } from '@lumenize/resources';
 import { PLATFORM } from '../../mesh/test/auth/test-helpers';
 import { loginAt, uniqueScope, type Login } from '../../mesh/test/support/login';
 import { ONTOLOGY_VERSION, rowFor } from './test-worker';
@@ -59,7 +58,7 @@ async function pageClient(login: Login): Promise<NebulaClient> {
 }
 
 /** The installer refusal, as the caller's handler keeps it. */
-const REFUSAL = { name: 'PermissionDeniedError', message: INSTALLER_REQUIRED_MESSAGE };
+const REFUSAL = { name: 'InstallerRequiredError', message: 'only the installer this host names may hand it an ontology version' };
 
 describe('installOntologyVersion admits only the installer its source names', { timeout: 90000 }, () => {
   // Mutations: check dominion in place of the installer, and the person's call installs. Admit

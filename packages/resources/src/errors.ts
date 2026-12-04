@@ -146,10 +146,17 @@ export class PermissionDeniedError extends Error {
 }
 
 /**
- * The message `installOntologyVersion` refuses a caller with, carried by a `PermissionDeniedError`
- * at the root node: only the installer the host's source names may hand it a row.
+ * Thrown by `installOntologyVersion` for any caller but the installer the host's source names, a
+ * call carrying no claims included. No tier at any node admits another caller, dominion over the
+ * host included, so the refusal names no permission to ask for. Detect it by `name`, as its
+ * neighbours are.
  */
-export const INSTALLER_REQUIRED_MESSAGE = 'only the installer this host names may hand it an ontology version';
+export class InstallerRequiredError extends Error {
+  override name = 'InstallerRequiredError';
+  constructor() {
+    super('only the installer this host names may hand it an ontology version');
+  }
+}
 
 /**
  * Thrown by `installOntologyVersion` when the app's `onNewOntologyVersion` threw or outlasted its

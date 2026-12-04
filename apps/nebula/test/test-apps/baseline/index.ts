@@ -58,7 +58,7 @@ import {
   Galaxy,
   StudioClient,
 } from '@lumenize/nebula';
-import { NebulaClient, ROOT_NODE_ID, END_OF_TIME, canonicalQueryHash, ORG_TREE_QUERY, PermissionDeniedError, INSTALLER_REQUIRED_MESSAGE } from '@lumenize/resources';
+import { NebulaClient, END_OF_TIME, canonicalQueryHash, ORG_TREE_QUERY, InstallerRequiredError } from '@lumenize/resources';
 import { parse } from '@lumenize/structured-clone';
 // The compile fn left the barrel with the Worker's compilers — a test Worker may
 // still carry it (this app never deploys), imported from the leaf directly.
@@ -157,7 +157,7 @@ export class StarTest extends Star {
       ...requests,
       installOntologyVersion: async () => {
         this.ctx.storage.kv.delete(KV_REFUSE_INSTALL);
-        throw new PermissionDeniedError('admin', ROOT_NODE_ID, INSTALLER_REQUIRED_MESSAGE);
+        throw new InstallerRequiredError();
       },
     };
   }

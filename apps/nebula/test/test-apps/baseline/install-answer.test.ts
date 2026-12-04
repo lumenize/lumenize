@@ -16,7 +16,6 @@ import { env, runInDurableObject } from 'cloudflare:test';
 import { Browser } from '@lumenize/testing';
 import { setDebugSink, clearDebugSink } from '@lumenize/debug';
 import { NEBULA_SUB } from '@lumenize/mesh/auth';
-import { INSTALLER_REQUIRED_MESSAGE } from '@lumenize/resources';
 import type { QueryPage, Snapshot } from '@lumenize/resources';
 import { MESSAGES_NODE_ID, CHAT_MESSAGE_ONTOLOGY_VERSION, DEFAULT_CHAT_ID } from '@lumenize/nebula';
 import type { Galaxy } from '@lumenize/nebula';
@@ -412,7 +411,7 @@ describe('a turn\'s build hands .dev its row and waits for the answer', { timeou
     await c.j.postUserMessage('Build it.');
     const reply = await c.message('Saw the refusal.');
     expect((await c.buildCall(reply.id)).result.install.error).toMatchObject({
-      name: 'PermissionDeniedError', message: INSTALLER_REQUIRED_MESSAGE,
+      name: 'InstallerRequiredError',
     });
     const answer = entries[lineAt('nebula.Galaxy.install', '.dev answered a turn\'s install', (d) => d.message === reply.id)]!;
     expect(answer.level).toBe('error');
@@ -449,7 +448,7 @@ describe('only a turn\'s build writes an install on a round', { timeout: 120_000
     const c = await owner();
     const refused = await c.j.lmz.callAsync('GALAXY', c.scope,
       c.j.ctn<Galaxy>().resources.installOntologyVersion({ version: 'from-a-page' } as never)).then(() => undefined, (e: Error) => e);
-    expect(refused).toMatchObject({ name: 'PermissionDeniedError', message: INSTALLER_REQUIRED_MESSAGE });
+    expect(refused).toMatchObject({ name: 'InstallerRequiredError' });
     c.dispose();
   });
 });

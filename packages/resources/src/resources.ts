@@ -56,8 +56,8 @@ import type { JsonValue, MergePatch } from '@lumenize/structured-clone';
 import type { OperationDescriptor, TransactionResult, Snapshot } from './snapshots';
 import type { OntologyVersionRow } from './ontology-version';
 import {
-  INSTALLER_REQUIRED_MESSAGE, NodeNotFoundError, NoOntologyInstalledError, OntologyHookError, OntologyStaleError,
-  PermissionDeniedError, ResourceMovedOnError, StaleMidTransactionError, isOntologyStaleError,
+  InstallerRequiredError, NodeNotFoundError, NoOntologyInstalledError, OntologyHookError, OntologyStaleError,
+  ResourceMovedOnError, StaleMidTransactionError, isOntologyStaleError,
 } from './errors';
 import { NewOntologyVersionContextTarget } from './new-ontology-version-context';
 import type { NewOntologyVersionOutcome } from './new-ontology-version-context';
@@ -286,7 +286,7 @@ export interface ResourcesRequests {
    * Install `row` now, for the one caller the source's `installer()` names, and answer what the
    * install did. A row for the version a run is already going for waits for that run. A row with
    * an `indexBundle` runs the app's `onNewOntologyVersion` first. Rejects with
-   * `PermissionDeniedError` for any other caller, a call carrying no claims included, before the
+   * `InstallerRequiredError` for any other caller, a call carrying no claims included, before the
    * row is read. Rejects with `OntologyHookError` when the hook threw or outlasted its bound, and
    * with `OntologyStaleError` naming the version that replaced the run.
    */
@@ -728,7 +728,7 @@ export class Resources {
     // `callContext` throws outside a mesh call, which is a call with no claims.
     try { sub = (this.#lmz().callContext.originAuth?.claims as AuthClaims | undefined)?.sub; } catch { sub = undefined; }
     if (installer === undefined || sub !== installer) {
-      throw new PermissionDeniedError('admin', ROOT_NODE_ID, INSTALLER_REQUIRED_MESSAGE);
+      throw new InstallerRequiredError();
     }
     const already = this.#installedVersion() === row.version;
     const run = this.#install(row);
