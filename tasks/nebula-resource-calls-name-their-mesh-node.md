@@ -405,6 +405,19 @@ Each phase leaves every suite green. A phase's rationale is in § *Design intent
      - `node scripts/issues.mjs --worker test-nebula --since <the pass's start>` shows no new issue.
    - **Mutation note:** the scenarios carry their own. For the docs, change the assertion in `for-docs.test.ts` and the test fails, and change `at('galaxy')` in the doc's block and the checker fails.
 
+## Build notes
+
+Built 2026-12-04, unattended through every phase at Larry's word. Each phase's notes say which `/live` run it took, since a full sweep runs about an hour and is kept for the close.
+
+### Phase 1: the Gateway's bad-address refusals
+
+- **What landed.** `#routeRefusal` builds `InvalidArgumentError` for each refusal of its own. For a scoped route it parses the host part itself before it asks passage, and leaves `_platform` to passage. `client-routes` asserts each refusal's name, and gained a frame at the scoped `_platform` and one at `not.a.scope.at.all`. `client-gateway.test.ts` gained a table of refusals by address.
+- **For Larry.** Nothing.
+- **Retro.** The table passed on first write, so every mutation below was run before trusting it. A scoped route's name that parses as no scope keeps `parseId`'s message, wrapped by `asInvalidArgument`, so the page reads the same sentence under a new name.
+- **Close-out.** Nothing closed. The backlog's row on the scope and admin gates still owns the passage refusal's name.
+- **Mutations, each caught.** A plain `Error` for the missing route reddened that row alone. The Gateway's own parse run on `_platform` reddened the `_platform` row. `asInvalidArgument` around the passage check's throw reddened the no-passage row, the `_platform` row and the older passage test. The own parse's result ignored reddened both unparseable rows. A plain `Error` for the wrong tier reddened `client-routes` limb 4, the one place that row lives.
+- **Runs.** Mesh's suite passed 1,162 and skipped 4. `client-routes` and `subscribe-refusal-arrives` passed locally, the scenarios that match a Gateway refusal's text. The rest of the registry runs at Phase 2's `--fast`.
+
 ## Non-goals
 
 - **A page writing a platform type.** The door keeps refusing a write to every `_` type. The names file's Q9 decides which a page may write.

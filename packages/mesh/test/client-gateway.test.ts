@@ -22,7 +22,8 @@ import {
   type IncomingCallMessage,
   type IncomingCallResponseMessage,
 } from '../src/gateway-messages';
-import type { CallEnvelope } from '../src/lmz-api';
+import { scopeNameRefusal, type CallEnvelope } from '../src/lmz-api';
+import { noRouteMessage, workerInstanceMessage, noInstanceMessage, clientAddressMessage } from '../src/routes';
 import { uniqueScope } from './support/login';
 
 /** The host every Client in the running test is on: a scope only that test names. */
@@ -625,6 +626,8 @@ describe('ClientGateway, on a host node', () => {
         const answer = await refused;
         expect(answer.success).toBe(false);
         expect(answer.error.message).toBe(`No passage from "${HOST}" into "${elsewhere}"`);
+        // A passage refusal is no bad argument, so it keeps the plain Error `requirePassage` throws.
+        expect(answer.error.name).toBe('Error');
         expect(entries.filter((e) => e.namespace === 'lmz.mesh.ScopedMeshDO.passage' && e.data?.instanceName === elsewhere))
           .toHaveLength(0);
 
@@ -635,6 +638,81 @@ describe('ClientGateway, on a host node', () => {
       } finally {
         clearDebugSink();
       }
+    });
+  });
+
+  describe('a bad address is refused with InvalidArgumentError, made at the Gateway', () => {
+    // The Gateway's own route check, one row per address shape, on Mesh's test routes: a worker
+    // route, an unscoped route and a scoped one. No route here serves one tier alone, so the
+    // wrong-tier row is the `/live` scenario `client-routes`', which also drives each of these
+    // through a real login. This lane holds the rows as a table because each is one frame and one
+    // Error, with no state behind it. MUTATION: build a plain `Error` on any one line of
+    // `#routeRefusal` and that row's name reddens; answer `_platform` from the Gateway's own parse
+    // and its row arrives as `InvalidArgumentError`; wrap what the passage check throws and the
+    // no-passage row does.
+    const rows: Array<{ what: string; binding: string; instance: (() => string) | undefined; name: string; message: (instance?: string) => string | RegExp }> = [
+      { what: 'a binding with no route', binding: 'NOT_DECLARED', instance: () => 'x', name: 'InvalidArgumentError',
+        message: () => noRouteMessage('NOT_DECLARED') },
+      { what: 'a worker route given an instance', binding: 'TEST_WORKER', instance: () => 'x', name: 'InvalidArgumentError',
+        message: () => workerInstanceMessage('TEST_WORKER', 'x') },
+      { what: 'an unscoped route given no instance', binding: 'ECHO_DO', instance: undefined, name: 'InvalidArgumentError',
+        message: () => noInstanceMessage('ECHO_DO', false) },
+      { what: 'an unscoped route given a Client\'s address', binding: 'ECHO_DO', instance: () => clientOn('alice.tab1'), name: 'InvalidArgumentError',
+        message: (i) => clientAddressMessage('ECHO_DO', i!) },
+      { what: 'an unscoped route given a scope\'s name', binding: 'ECHO_DO', instance: () => HOST, name: 'InvalidArgumentError',
+        message: (i) => scopeNameRefusal(i!) },
+      { what: 'an unscoped route given the platform scope\'s name', binding: 'ECHO_DO', instance: () => '_platform', name: 'InvalidArgumentError',
+        message: () => scopeNameRefusal('_platform') },
+      { what: 'a scoped route given no instance', binding: 'CUSTOM_HOST_DO', instance: undefined, name: 'InvalidArgumentError',
+        message: () => noInstanceMessage('CUSTOM_HOST_DO', true) },
+      { what: 'a scoped route given a name that parses as no scope', binding: 'CUSTOM_HOST_DO', instance: () => 'not.a.scope.at.all', name: 'InvalidArgumentError',
+        message: () => /^universeGalaxyStarId must have 1–3 dot-separated segments, got 5/ },
+      { what: 'a scoped route given a Client\'s address whose host part parses as no scope', binding: 'CUSTOM_HOST_DO', instance: () => 'Not_A_Slug/alice.tab1', name: 'InvalidArgumentError',
+        message: () => /^Invalid slug at position 1: "Not_A_Slug"/ },
+      { what: 'a scoped route given the reserved platform scope', binding: 'CUSTOM_HOST_DO', instance: () => '_platform', name: 'Error',
+        message: () => '"_platform" is the reserved platform scope, and no call may reach it' },
+      { what: 'a scoped route given a scope the caller has no passage into', binding: 'CUSTOM_HOST_DO', instance: () => `${uniqueScope('gw')}`, name: 'Error',
+        message: (i) => `No passage from "${HOST}" into "${i}"` },
+    ];
+
+    it.each(rows)('$what', async ({ binding, instance, name, message }) => {
+      const token = createFakeJwt({
+        sub: 'rows', aud: HOST, access: { authScope: HOST, scopeAdmin: false }, exp: Math.floor(Date.now() / 1000) + 900,
+      });
+      const response = await host().fetch(upgradeUrl('rows.tab1'), {
+        headers: {
+          'Upgrade': 'websocket',
+          'Sec-WebSocket-Protocol': 'lmz.2',
+          'Authorization': `Bearer ${token}`,
+          'X-Lumenize-DO-Instance-Name-Or-Id': HOST,
+          'X-Lumenize-DO-Binding-Name': 'CLIENT_HOST_DO',
+        },
+      });
+      expect(response.status).toBe(101);
+      const ws = response.webSocket!;
+      ws.accept();
+      const named = instance?.();
+      const refused = new Promise<Answer>((resolve) => {
+        ws.addEventListener('message', function handler(event: MessageEvent) {
+          const msg = JSON.parse(event.data as string);
+          if (msg.type === GatewayMessageType.RESPONSE && msg.callId === 'row') {
+            ws.removeEventListener('message', handler);
+            resolve(answerOf(msg));
+          }
+        });
+      });
+      ws.send(JSON.stringify({
+        type: GatewayMessageType.CALL, loadId: LOAD_ID, handler: HANDLER, callId: 'row',
+        binding, ...(named === undefined ? {} : { instance: named }),
+        chain: preprocess([{ type: 'get', key: 'echo' }, { type: 'apply', args: ['row'] }]),
+      }));
+      const answer = await refused;
+      expect(answer.success).toBe(false);
+      const expected = message(named);
+      if (typeof expected === 'string') expect(answer.error.message).toBe(expected);
+      else expect(answer.error.message).toMatch(expected);
+      expect(answer.error.name).toBe(name);
+      ws.close();
     });
   });
 

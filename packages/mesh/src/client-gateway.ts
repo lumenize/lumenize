@@ -4,7 +4,8 @@ import { WS_HEARTBEAT_PING, WS_HEARTBEAT_PONG } from './ws-heartbeat.js';
 import { fillHandler, fireResponse, namesScope, resolveStub, scopeNameRefusal, type CallEnvelope, type EnvelopeResponse } from './lmz-api.js';
 import { registeredRoutes, routeFor, noRouteMessage, FIELD_REFUSAL, tierMessage, clientAddressMessage, noInstanceMessage, workerInstanceMessage } from './routes.js';
 import { GATEWAY_PASSAGE } from './node-kinds.js';
-import { parseId } from './auth/parse-id.js';
+import { isPlatformScope, parseId } from './auth/parse-id.js';
+import { InvalidArgumentError, asInvalidArgument } from './client-errors.js';
 import { addressOf, hostInstanceOf } from './client-address.js';
 import { validateOperationChain, type OperationChain } from './ocan/index.js';
 import type { NodeType, NodeIdentity, CallContext, OriginAuth, OriginRequest, OriginCf } from './types.js';
@@ -762,33 +763,47 @@ export class ClientGateway {
 
   /**
    * Why a Client's call to (`binding`, `instance`) may not leave its host, or `undefined` when its
-   * route admits it. A binding the app declared no route for is refused. A scoped route checks
-   * passage into the address's host part, through the host's {@link GATEWAY_PASSAGE} check, then
-   * that the scope's tier is one the route serves; passage first, so `_platform` and an unparseable
-   * name keep `requirePassage`'s own messages. An unscoped route needs an instance that is neither a
-   * Client's address nor a scope's name, and a worker route needs none.
+   * route admits it.
+   *
+   * A bad address is refused with `InvalidArgumentError`, built here because only this function
+   * knows which check refused: a binding the app declared no route for; a worker route given an
+   * instance; an unscoped route given no instance, a Client's address or a scope's name; and a
+   * scoped route given no instance, a host part that parses as no scope, or a scope of a tier the
+   * route does not serve.
+   *
+   * A scoped route's passage refusal is not a bad argument, so it stays the plain `Error` the
+   * host's {@link GATEWAY_PASSAGE} check throws: the reserved `_platform` scope, and a scope the
+   * caller has no passage into. Passage runs before the tier check.
    */
   #routeRefusal(binding: string, instance: string | undefined, callContext: CallContext): Error | undefined {
     const route = routeFor(registeredRoutes(), binding);
-    if (route === undefined) return new Error(noRouteMessage(binding));
+    if (route === undefined) return new InvalidArgumentError(noRouteMessage(binding));
     switch (route.kind) {
       case 'worker':
-        return instance === undefined ? undefined : new Error(workerInstanceMessage(binding, instance));
+        return instance === undefined ? undefined : new InvalidArgumentError(workerInstanceMessage(binding, instance));
       case 'unscoped':
-        if (instance === undefined) return new Error(noInstanceMessage(binding, false));
-        if (instance.includes('/')) return new Error(clientAddressMessage(binding, instance));
-        if (namesScope(instance)) return new Error(scopeNameRefusal(instance));
+        if (instance === undefined) return new InvalidArgumentError(noInstanceMessage(binding, false));
+        if (instance.includes('/')) return new InvalidArgumentError(clientAddressMessage(binding, instance));
+        if (namesScope(instance)) return new InvalidArgumentError(scopeNameRefusal(instance));
         return undefined;
       case 'scoped': {
-        if (instance === undefined) return new Error(noInstanceMessage(binding, true));
+        if (instance === undefined) return new InvalidArgumentError(noInstanceMessage(binding, true));
         const scope = hostInstanceOf(instance);
+        // The reserved platform scope parses as no scope, and its refusal is passage's to give.
+        if (!isPlatformScope(scope)) {
+          try {
+            parseId(scope);
+          } catch (error) {
+            return asInvalidArgument(error);
+          }
+        }
         try {
           this.#host[GATEWAY_PASSAGE](scope, callContext);
         } catch (error) {
           return error instanceof Error ? error : new Error(String(error));
         }
         const { tier } = parseId(scope);
-        return route.tiers.includes(tier) ? undefined : new Error(tierMessage(scope, tier, binding));
+        return route.tiers.includes(tier) ? undefined : new InvalidArgumentError(tierMessage(scope, tier, binding));
       }
     }
   }

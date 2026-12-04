@@ -5,8 +5,9 @@
  * A Client's frame names a binding and an instance. Its host's Gateway runs a call for the host in
  * place, sends a call to a route the app declared with `defineRoutes` once that route's check
  * passes, and refuses everything else with a message saying why. The refusal is the Gateway's, not
- * the destination's, so the scenario checks two things per refused frame: the message, and that the
- * destination never woke.
+ * the destination's, so the scenario checks per refused frame the message, the Error's name, and
+ * that the destination never woke. A bad address arrives as `InvalidArgumentError`, and a passage
+ * refusal or a malformed frame as a plain `Error`.
  *
  * The caller is the admin of a tenant Star, `A`, who holds dominion over `A` and over nothing beside
  * it: a stranger who founded `A` through the real signup (`provisionStarAdmin`). A sibling Star, `B`,
@@ -36,8 +37,9 @@
  *     message, and neither target starts in its own namespace. Mutation: drop the tier check.
  *  5. **The unscoped and worker routes.** `PROFILE` at `B` and at `_platform` is refused with
  *     `lmz.__init`'s message and no Profile of either name starts; `PROFILE` at `B/x`, `PROFILE`
- *     and `STAR` with no instance, and `AUTH_FACADE` at `x` each get their own message. Mutation:
- *     drop each check.
+ *     and `STAR` with no instance, and `AUTH_FACADE` at `x` each get their own message. `STAR` at
+ *     `_platform` is refused by passage, and `STAR` at a name that parses as no scope is refused
+ *     as a bad address. Mutation: drop each check.
  *  6. **Positive controls.** A `GALAXY` call to the app's Galaxy, a `PROFILE` read of the caller's
  *     own profile and an `AUTH_FACADE` call each answer, and each matcher is shown able to fire.
  *  7. **A Profile nobody created stores nothing.** Under one random UUID a read answers never
@@ -104,8 +106,8 @@ function profileFiles(): Map<string, { tables: string[]; kv: string[] }> {
   return out;
 }
 
-/** What a frame came back with: the value its handler was filled with, or the Error's message. */
-type Answer = { ok: true; value: unknown } | { ok: false; message: string };
+/** What a frame came back with: the value its handler was filled with, or the Error's name and message. */
+type Answer = { ok: true; value: unknown } | { ok: false; name: string; message: string };
 
 function jwtPayload(token: string): Record<string, any> {
   const part = token.split('.')[1]!.replace(/-/g, '+').replace(/_/g, '/');
@@ -157,7 +159,7 @@ export async function run(stack: DevStack): Promise<void> {
       if (!settle) return;
       const filled = postprocess(frame.chain) as Array<{ args?: unknown[] }>;
       const value = filled.at(-1)?.args?.at(-1);
-      settle(value instanceof Error ? { ok: false, message: value.message } : { ok: true, value });
+      settle(value instanceof Error ? { ok: false, name: value.name, message: value.message } : { ok: true, value });
     });
 
     let seq = 0;
@@ -165,7 +167,7 @@ export async function run(stack: DevStack): Promise<void> {
     async function send(binding: unknown, instance: unknown, chain: unknown[]): Promise<Answer & { callId: string }> {
       const callId = `routes-${++seq}`;
       const answered = new Promise<Answer>((resolve) => {
-        const timer = setTimeout(() => resolve({ ok: false, message: '(no answer)' }), WAIT_MS);
+        const timer = setTimeout(() => resolve({ ok: false, name: '(none)', message: '(no answer)' }), WAIT_MS);
         answers.set(callId, (a) => { clearTimeout(timer); resolve(a); });
       });
       ws.send(JSON.stringify({
@@ -179,9 +181,12 @@ export async function run(stack: DevStack): Promise<void> {
       return { ...answer, callId };
     }
     const op = (key: string, ...args: unknown[]) => [{ type: 'get', key }, { type: 'apply', args }];
-    const refusedWith = (a: Answer, expected: string | RegExp) =>
-      !a.ok && (typeof expected === 'string' ? a.message === expected : expected.test(a.message));
-    const said = (a: Answer) => (a.ok ? `answered ${JSON.stringify(a.value)}` : `refused with "${a.message}"`);
+    /** Whether `a` is a refusal with this message and this Error name. A bad address is an
+     *  `InvalidArgumentError`, made at the Gateway; a passage refusal stays a plain `Error`. */
+    const refusedWith = (a: Answer, expected: string | RegExp, name: string) =>
+      !a.ok && a.name === name && (typeof expected === 'string' ? a.message === expected : expected.test(a.message));
+    const BAD_ADDRESS = 'InvalidArgumentError';
+    const said = (a: Answer) => (a.ok ? `answered ${JSON.stringify(a.value)}` : `refused with ${a.name} "${a.message}"`);
     /** Assert a log half once its line can have arrived, polling up to `LOG_WAIT_MS`: a deployed
      *  capture delivers an invocation's lines when it ends, which can be after its answer. A count
      *  only grows, so a negative that fails stays failed rather than passing late. */
@@ -216,9 +221,9 @@ export async function run(stack: DevStack): Promise<void> {
     // ── LIMB 1: the frame's fields ─────────────────────────────────────────────────────────────
     const fieldMessage = /binding must be a non-empty string/;
     const arrayInstance = await send('PROFILE', [starB], op('read'));
-    limb('limb 1 — PROFILE at an array is refused by the field check', refusedWith(arrayInstance, fieldMessage), said(arrayInstance));
+    limb('limb 1 — PROFILE at an array is refused by the field check', refusedWith(arrayInstance, fieldMessage, 'Error'), said(arrayInstance));
     const arrayBinding = await send(['STAR'], starA, op('read'));
-    limb('limb 1 — an array binding is refused by the field check', refusedWith(arrayBinding, fieldMessage), said(arrayBinding));
+    limb('limb 1 — an array binding is refused by the field check', refusedWith(arrayBinding, fieldMessage, 'Error'), said(arrayBinding));
     await logHalf('limb 1 — no Profile named B started', () => named('nebula-auth.Profile.onStart', starB).length === 0, 'a Profile named B started');
 
     // ── LIMB 2: the missing route ───────────────────────────────────────────────────────────────
@@ -233,7 +238,7 @@ export async function run(stack: DevStack): Promise<void> {
     ] as const) {
       const a = await send(binding, instance, op('read'));
       limb(`limb 2 — ${binding}${instance ? ` at ${instance}` : ''} is refused with the missing-route message`,
-        refusedWith(a, NO_ROUTE(binding)), said(a));
+        refusedWith(a, NO_ROUTE(binding), BAD_ADDRESS), said(a));
     }
     await logHalf('limb 2 — no Registry migrated a fresh schema', () => freshSchemas() === schemasBefore, 'a fresh Registry was built');
 
@@ -242,45 +247,55 @@ export async function run(stack: DevStack): Promise<void> {
     const passageBefore = passageEntriesB();
     const noPassage = (into: string) => `No passage from "${starA}" into "${into}"`;
     const sibling = await send('STAR', starB, op('getCurrentOntology'));
-    limb('limb 3 — STAR at the sibling is refused for lack of passage', refusedWith(sibling, noPassage(starB)), said(sibling));
+    limb('limb 3 — STAR at the sibling is refused for lack of passage', refusedWith(sibling, noPassage(starB), 'Error'), said(sibling));
     const siblingClient = await send('STAR', `${starB}/someone.tab1`, op('receive'));
     limb('limb 3 — STAR at a Client on the sibling is refused for lack of passage',
-      refusedWith(siblingClient, noPassage(starB)), said(siblingClient));
+      refusedWith(siblingClient, noPassage(starB), 'Error'), said(siblingClient));
     await logHalf('limb 3 — the sibling\'s passage step never ran', () => passageEntriesB() === passageBefore, 'the sibling\'s passage step ran');
     const none = await send('STAR', uncreated, op('getCurrentOntology'));
-    limb('limb 3 — STAR at a scope nobody created is refused for lack of passage', refusedWith(none, noPassage(uncreated)), said(none));
+    limb('limb 3 — STAR at a scope nobody created is refused for lack of passage', refusedWith(none, noPassage(uncreated), 'Error'), said(none));
     await logHalf('limb 3 — the uncreated Star never started', () => named('nebula.Star.onStart', uncreated).length === 0, 'it started');
 
     // ── LIMB 4: the tier ────────────────────────────────────────────────────────────────────────
     const starAtGalaxy = await send('STAR', app.galaxy, op('getCurrentOntology'));
     limb('limb 4 — STAR at the app\'s Galaxy is refused with the tier message',
-      refusedWith(starAtGalaxy, `"${app.galaxy}" is a galaxy scope, which "STAR" does not serve`), said(starAtGalaxy));
+      refusedWith(starAtGalaxy, `"${app.galaxy}" is a galaxy scope, which "STAR" does not serve`, BAD_ADDRESS), said(starAtGalaxy));
     await logHalf('limb 4 — no Star named the app\'s Galaxy started', () => named('nebula.Star.onStart', app.galaxy).length === 0, 'it started');
     const galaxyAtStar = await send('GALAXY', starA, op('getCurrentOntology'));
     limb('limb 4 — GALAXY at the caller\'s own Star is refused with the tier message',
-      refusedWith(galaxyAtStar, `"${starA}" is a star scope, which "GALAXY" does not serve`), said(galaxyAtStar));
+      refusedWith(galaxyAtStar, `"${starA}" is a star scope, which "GALAXY" does not serve`, BAD_ADDRESS), said(galaxyAtStar));
     await logHalf('limb 4 — no Galaxy named the caller\'s Star started', () => named('nebula.Galaxy.onStart', starA).length === 0, 'it started');
 
     // ── LIMB 5: the unscoped and worker routes ──────────────────────────────────────────────────
     for (const name of [starB, '_platform']) {
       const a = await send('PROFILE', name, op('read'));
       limb(`limb 5 — PROFILE at ${name} is refused with lmz.__init's message`,
-        refusedWith(a, `"${name}" parses as a scope, and an UnscopedMeshDO never runs under a scope's name — name it by an id, such as a UUID, or extend ScopedMeshDO`),
+        refusedWith(a, `"${name}" parses as a scope, and an UnscopedMeshDO never runs under a scope's name — name it by an id, such as a UUID, or extend ScopedMeshDO`, BAD_ADDRESS),
         said(a));
       await logHalf(`limb 5 — no Profile named ${name} started`, () => named('nebula-auth.Profile.onStart', name).length === 0, 'it started');
     }
     const address = await send('PROFILE', `${starB}/x`, op('read'));
     limb('limb 5 — PROFILE at a Client\'s address is refused with its own message',
-      refusedWith(address, `"PROFILE" serves nodes, and "${starB}/x" is a Client's address`), said(address));
+      refusedWith(address, `"PROFILE" serves nodes, and "${starB}/x" is a Client's address`, BAD_ADDRESS), said(address));
     const noInstance = await send('PROFILE', undefined, op('read'));
     limb('limb 5 — PROFILE with no instance is refused with its own message',
-      refusedWith(noInstance, /^"PROFILE" serves nodes named by an id/), said(noInstance));
+      refusedWith(noInstance, /^"PROFILE" serves nodes named by an id/, BAD_ADDRESS), said(noInstance));
     const scopedNoInstance = await send('STAR', undefined, op('getCurrentOntology'));
     limb('limb 5 — STAR with no instance is refused with its own message',
-      refusedWith(scopedNoInstance, /^"STAR" serves nodes named by a scope/), said(scopedNoInstance));
+      refusedWith(scopedNoInstance, /^"STAR" serves nodes named by a scope/, BAD_ADDRESS), said(scopedNoInstance));
     const workerInstance = await send('AUTH_FACADE', 'x', op('expandScope'));
     limb('limb 5 — AUTH_FACADE at an instance is refused with its own message',
-      refusedWith(workerInstance, /^"AUTH_FACADE" is a Worker, which takes no instance/), said(workerInstance));
+      refusedWith(workerInstance, /^"AUTH_FACADE" is a Worker, which takes no instance/, BAD_ADDRESS), said(workerInstance));
+    // A scoped route's reserved platform scope is passage's to refuse, so it stays a plain Error;
+    // a host part that parses as no scope is a bad address, answered before passage is asked.
+    const scopedPlatform = await send('STAR', '_platform', op('getCurrentOntology'));
+    limb('limb 5 — STAR at _platform is refused by passage, as a plain Error',
+      refusedWith(scopedPlatform, '"_platform" is the reserved platform scope, and no call may reach it', 'Error'), said(scopedPlatform));
+    await logHalf('limb 5 — no Star named _platform started', () => named('nebula.Star.onStart', '_platform').length === 0, 'it started');
+    const noScope = await send('STAR', 'not.a.scope.at.all', op('getCurrentOntology'));
+    limb('limb 5 — STAR at a name that parses as no scope is refused as a bad address',
+      refusedWith(noScope, /^universeGalaxyStarId must have 1–3 dot-separated segments, got 5/, BAD_ADDRESS), said(noScope));
+    await logHalf('limb 5 — no Star of that name started', () => named('nebula.Star.onStart', 'not.a.scope.at.all').length === 0, 'it started');
 
     // ── LIMB 7: a Profile nobody created stores nothing ─────────────────────────────────────────
     const before = profileFiles();
@@ -295,7 +310,7 @@ export async function run(stack: DevStack): Promise<void> {
     limb('limb 7 — an unsubscribe there is admitted', inventedUnsubscribe.ok, said(inventedUnsubscribe));
     const inventedWrite = await send('PROFILE', invented, op('patchProfile', { nickname: 'not mine' }));
     limb('limb 7 — the caller\'s write there is refused by the owner-or-admin check',
-      refusedWith(inventedWrite, /^Forbidden: /), said(inventedWrite));
+      !inventedWrite.ok && /^Forbidden: /.test(inventedWrite.message), said(inventedWrite));
     if (!local) {
       console.log('  · whether a Profile nobody created stored anything: a local stack only, whose files are on this machine');
     } else {
