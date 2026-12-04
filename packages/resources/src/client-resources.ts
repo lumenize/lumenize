@@ -2778,19 +2778,35 @@ export class ClientResources {
     return lazySurfaceOf(picked);
   }
 
+  /** The address `target` names, given the Client's own. Throws for a tier the scope lacks. */
+  #addressFor(target: MeshNodeTarget, own: MeshNodeAddress): MeshNodeAddress {
+    if (typeof target !== 'string') return { bindingName: target.bindingName, instanceName: target.instanceName };
+    const segments = own.instanceName.split('.');
+    const depth = TIER_DEPTH[target];
+    if (segments.length < depth) {
+      throw new InvalidArgumentError(`at('${target}') names a tier beneath this page's scope, ${own.instanceName}, which has no one ${target}`);
+    }
+    return { bindingName: this.#tierBindings[target], instanceName: segments.slice(0, depth).join('.') };
+  }
+
+  /**
+   * The address `at(target)` reaches, or the Client's own with no target. `undefined` until the
+   * Client's own address is known: its binding arrives with the first accepted connection and its
+   * scope with the first token. Throws the `InvalidArgumentError` a call through `at(target)`
+   * rejects with, for a target `at` cannot read or a tier the page's scope lacks. The store reads
+   * its views' mesh nodes here, since a view has no call to reject through.
+   */
+  addressOf(target?: MeshNodeTarget): MeshNodeAddress | undefined {
+    const refusal = target === undefined ? undefined : refuseTarget(target);
+    if (refusal) throw refusal;
+    const own = this.#ownAddress.known();
+    if (!own || target === undefined) return own;
+    return this.#addressFor(target, own);
+  }
+
   /** The instance for `target`, given the Client's own address. Throws for a tier the scope lacks. */
   #resolve(target: MeshNodeTarget, own: MeshNodeAddress): MeshNodeResources {
-    let address: MeshNodeAddress;
-    if (typeof target === 'string') {
-      const segments = own.instanceName.split('.');
-      const depth = TIER_DEPTH[target];
-      if (segments.length < depth) {
-        throw new InvalidArgumentError(`at('${target}') names a tier beneath this page's scope, ${own.instanceName}, which has no one ${target}`);
-      }
-      address = { bindingName: this.#tierBindings[target], instanceName: segments.slice(0, depth).join('.') };
-    } else {
-      address = { bindingName: target.bindingName, instanceName: target.instanceName };
-    }
+    const address = this.#addressFor(target, own);
     if (address.bindingName === own.bindingName && address.instanceName === own.instanceName) return this.#own;
     const key = `${address.bindingName}/${address.instanceName}`;
     let instance = this.#others.get(key);
@@ -2800,6 +2816,7 @@ export class ClientResources {
         subscribeTimeoutMs: this.#options.subscribeTimeoutMs, random: this.#options.random,
       });
       this.#others.set(key, instance);
+      if (this.#onHoldChange) instance.setQueryHoldListener(this.#holdListenerFor(address));
       if (this.#lastState !== undefined) instance.onConnectionStateChange(this.#lastState);
     }
     return instance;
@@ -2852,7 +2869,20 @@ export class ClientResources {
 
   setConnectionStateListener(handler: ((state: ConnectionState) => void) | null): void { this.#own.setConnectionStateListener(handler); }
   setTreeSource(source: (() => OrgNodes | undefined) | null): void { this.#own.setTreeSource(source); }
-  setQueryHoldListener(handler: ((typeName: string, resourceId: string, held: boolean) => void) | null): void { this.#own.setQueryHoldListener(handler); }
+  /** The store's listener hears a hold at any mesh node, with that mesh node's address; the Client's own passes none. */
+  setQueryHoldListener(handler: ((typeName: string, resourceId: string, held: boolean, node?: MeshNodeAddress) => void) | null): void {
+    this.#onHoldChange = handler;
+    this.#own.setQueryHoldListener(handler);
+    for (const [key, instance] of this.#others) {
+      const slash = key.indexOf('/');
+      instance.setQueryHoldListener(this.#holdListenerFor({ bindingName: key.slice(0, slash), instanceName: key.slice(slash + 1) }));
+    }
+  }
+  #onHoldChange: ((typeName: string, resourceId: string, held: boolean, node?: MeshNodeAddress) => void) | null = null;
+  #holdListenerFor(node: MeshNodeAddress): ((typeName: string, resourceId: string, held: boolean) => void) | null {
+    const handler = this.#onHoldChange;
+    return handler && ((typeName, resourceId, held) => handler(typeName, resourceId, held, node));
+  }
   isHeldByQuery(resourceId: string): boolean { return this.#own.isHeldByQuery(resourceId); }
   isSubscribed(resourceType: string, resourceId: string): boolean { return this.#own.isSubscribed(resourceType, resourceId); }
   flush(resourceType?: string, resourceId?: string): void { this.#own.flush(resourceType, resourceId); }

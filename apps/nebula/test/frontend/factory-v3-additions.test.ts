@@ -272,9 +272,10 @@ describe('re-entrancy guard', () => {
 // The org tree: the factory opens the tree's query, and its nodes are `_OrgNode` resources.
 // ──────────────────────────────────────────────────────────────────────────
 describe('the org tree in the store', () => {
-  const node = (label: string) => ({
+  // An entry is filed as the type its snapshot stamps, so the fixture stamps the type it is pushed as.
+  const node = (label: string, typeName = '_OrgNode') => ({
     value: { slug: 'root', label, parents: [], grants: {} },
-    meta: { validFrom: '2026-12-02T09:00:00.000Z', nodeId: 'n1', typeName: '_OrgNode' },
+    meta: { validFrom: '2026-12-02T09:00:00.000Z', nodeId: 'n1', typeName },
   }) as never;
 
   // MUTATION: open no tree query in the factory, and the count stays 0.
@@ -292,7 +293,7 @@ describe('the org tree in the store', () => {
     const { store, client } = setup({});
     client.simulateFanout('_OrgNode', 'n1', node('Root'));
     expect(() => { store.resources._OrgNode.n1.value.label = 'Mine'; }).toThrow(/read-only.*client\.orgTree/);
-    expect(() => { client.simulateFanout('_InviteStatus', 's1', node('Root')); store.resources._InviteStatus.s1.value.label = 'accepted'; })
+    expect(() => { client.simulateFanout('_InviteStatus', 's1', node('Root', '_InviteStatus')); store.resources._InviteStatus.s1.value.label = 'accepted'; })
       .toThrow(/read-only/);
     await flushMicrotasks();
     expect(store.resources._OrgNode.n1.value.label).toBe('Root');

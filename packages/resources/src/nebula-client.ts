@@ -173,6 +173,15 @@ export class NebulaClient extends MeshClient<AuthClaims> {
     return this.#resources.at(target);
   }
 
+  /**
+   * The address `at(target)` reaches, or this page's own with no target; `undefined` until the
+   * page's own address is known. Throws the `InvalidArgumentError` a call through `at(target)`
+   * rejects with. The store's views read their mesh node here.
+   */
+  addressOf(target?: MeshNodeTarget): MeshNodeAddress | undefined {
+    return this.#resources.addressOf(target);
+  }
+
   /** Resource namespace — subscribe, read and transaction. Local: no member reaches the wire. */
   get resources(): ClientResources['api'] {
     return this.#resources.api;
@@ -212,7 +221,7 @@ export class NebulaClient extends MeshClient<AuthClaims> {
    * last one lets it go, which the factory uses to subscribe to a resource exactly while a page
    * reads its entry and no query holds it. Single-handler; replaces.
    */
-  onQueryHoldChange(handler: ((typeName: string, resourceId: string, held: boolean) => void) | null): void {
+  onQueryHoldChange(handler: ((typeName: string, resourceId: string, held: boolean, node?: MeshNodeAddress) => void) | null): void {
     this.#resources.setQueryHoldListener(handler);
   }
 

@@ -32,6 +32,8 @@
  *  9. **Reconnect.** Past the Gateway's grace the Galaxy reaps the tab's row, and the tab
  *     catches its tree query up at the Galaxy, where the next node arrives.
  * 10. **Reaper.** After the tab closes, the Galaxy's next push is reaped by this tab's id.
+ * 11. **Store.** A page built by `createNebulaClient` reads the Galaxy's root through
+ *     `store.at('galaxy')`, and a node the owner adds is listed there and not among its own.
  *
  * `needsContainer = false`: every type read here is the platform's. The log halves read the
  * Worker's logs, in both venues.
@@ -39,6 +41,8 @@
 import assert from 'node:assert/strict';
 import { Browser } from '@lumenize/testing';
 import { waitForEmail, uniqueTestEmail } from '@lumenize/email-test/client';
+import { effect, effectScope } from '@vue/reactivity';
+import { createNebulaClient } from '@lumenize/resources/frontend';
 import { NebulaClient, ROOT_NODE_ID, ORG_TREE_QUERY, canonicalQueryHash } from '@lumenize/resources/client';
 import type { MeshNodeSurface, NebulaClientConfig } from '@lumenize/resources/client';
 import { MESSAGES_NODE_ID, DEFAULT_CHAT_ID } from '@lumenize/nebula/client';
@@ -406,6 +410,40 @@ export async function run(stack: DevStack): Promise<void> {
       limb('limb 10 — reaper', ok,
         `the Galaxy's push to the closed tab was ${reaped > before ? 'reaped by its id' : 'NOT reaped'}; `
         + `its next commit ${arrived ? 'reached the other tab' : 'NEVER REACHED the other tab'} and was sent to the closed one ${reaps() - reaped} time(s)`);
+    }
+
+    // ── LIMB 11: Store ──────────────────────────────────────────────────────────────────────────
+    {
+      // A page as a generated app builds it, with no version, as a Star's is before its first build.
+      const tab = ownerBrowser.context(scopeUrlOf(stack, dev));
+      const page = createNebulaClient({
+        baseUrl: scopeUrlOf(stack, dev), platformOrigin: origin,
+        fetch: tab.fetch, sessionStorage: tab.sessionStorage, BroadcastChannel: tab.BroadcastChannel,
+        onShouldRefreshUI: () => {},
+      });
+      const scope = effectScope();
+      disposers.push(() => { scope.stop(); try { page.client[Symbol.dispose](); } catch { /* already */ } tab.close(); });
+      await within(page.ready, 'limb 11\'s page');
+      type Entry = { value?: { label?: string }; meta?: { validFrom?: string } } | null | undefined;
+      const store = page.store as unknown as { resources: Record<string, Record<string, Entry>>; at: (tier: string) => Record<string, Record<string, Entry>> };
+      // A component's read: it subscribes the Galaxy's root at the Galaxy.
+      scope.run(() => effect(() => { void store.at('galaxy')._OrgNode[ROOT_NODE_ID]; }));
+      await within(page.client.at('galaxy').orgTree.open() ?? Promise.resolve(), 'limb 11\'s tree at the Galaxy');
+      const added = await addGalaxyNode('limb 11');
+      const listed = () => Object.keys(store.at('galaxy')._OrgNode);
+      await until(() => listed().includes(added) && store.resources._OrgNode?.[ROOT_NODE_ID] != null, 15_000, '').catch(() => {});
+      const galaxyRoot = store.at('galaxy')._OrgNode[ROOT_NODE_ID];
+      const ownRoot = store.resources._OrgNode?.[ROOT_NODE_ID];
+      const truth = (await owner.client.orgTree.getState())[ROOT_NODE_ID];
+      const own = Object.keys(store.resources._OrgNode ?? {});
+      const ok = galaxyRoot?.meta?.validFrom !== undefined && galaxyRoot.meta.validFrom === truth?.meta?.validFrom
+        && ownRoot?.meta?.validFrom !== undefined && ownRoot.meta.validFrom !== galaxyRoot.meta.validFrom
+        && listed().includes(added) && store.at('galaxy')._OrgNode[added]?.value?.label === 'limb 11'
+        && !own.includes(added) && own.includes(ROOT_NODE_ID);
+      limb('limb 11 — store', ok,
+        `store.at('galaxy') ${galaxyRoot?.meta?.validFrom === truth?.meta?.validFrom && galaxyRoot ? 'holds the Galaxy\'s root' : `does NOT hold the Galaxy's root (${galaxyRoot?.meta?.validFrom} / ${truth?.meta?.validFrom})`}; `
+        + `the page's own root is ${ownRoot?.meta?.validFrom === undefined ? 'MISSING' : ownRoot.meta.validFrom === galaxyRoot?.meta?.validFrom ? 'the SAME entry' : 'another'}; `
+        + `the owner's node is ${listed().includes(added) ? 'listed' : 'NOT listed'} at the Galaxy among ${listed().length} and ${own.includes(added) ? 'LISTED' : 'not listed'} among the page's own ${own.length}`);
     }
 
     limb('no reload on the versionless tab', plainReloads === 0, `told to reload ${plainReloads} time(s)`);

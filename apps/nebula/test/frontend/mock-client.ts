@@ -25,7 +25,8 @@ import type { ConnectionState } from '@lumenize/mesh/client';
 import { NEVER_WRITTEN_ETAG } from '@lumenize/mesh/client';
 import type { QueueSubmission } from '../../../../packages/resources/src/frontend/debounce';
 import type { Snapshot as WireSnapshot } from '../../../../packages/resources/src/snapshots';
-import { resourceKeyOf } from '../../../../packages/resources/src/resource-key';
+import { resourceKeyOf, type MeshNodeAddress, type MeshNodeTarget, type ResourceKey } from '../../../../packages/resources/src/resource-key';
+import { InvalidArgumentError } from '@lumenize/mesh/client';
 
 /** Per-resource server fact (what `Star.resources.transaction` resolves to per op). */
 export type MockServerResult = ServerResourceResult;
@@ -36,8 +37,12 @@ export class MockClient implements StoreClient {
   // Call log — `txns` records each submitted resource (validFrom = baseline asserted,
   // value = coalesced submitted value).
   txns: Array<{ rt: string; rid: string; ifValidFromMatches: string; value: unknown }> = [];
-  subscribes: Array<{ rt: string; rid: string }> = [];
-  unsubscribes: Array<{ rt: string; rid: string }> = [];
+  subscribes: Array<{ rt: string; rid: string; node?: string }> = [];
+  unsubscribes: Array<{ rt: string; rid: string; node?: string }> = [];
+  /** Local writes the store routed to another mesh node's half. */
+  writesAt: Array<{ rt: string; rid: string; node: string }> = [];
+  /** The page's own address, which a test sets before it simulates `connected`; the store reads it then. */
+  ownAddress: MeshNodeAddress | undefined;
   /** Dedicated global-Profile channel recorders (kept SEPARATE from `subscribes`, which are resources). */
   profileSubscribes: Array<{ profileId: string }> = [];
   profileUnsubscribes: Array<{ profileId: string }> = [];
@@ -104,6 +109,48 @@ export class MockClient implements StoreClient {
 
   setTreeSource(source: (() => unknown) | null): void {
     this.treeSource = source;
+  }
+
+  /** As `ClientResources.addressOf`: a tier is cut from the page's own scope, and one the scope lacks throws. */
+  addressOf(target?: MeshNodeTarget): MeshNodeAddress | undefined {
+    if (target !== undefined && typeof target === 'string' && !['universe', 'galaxy', 'star'].includes(target)) {
+      throw new InvalidArgumentError(`at takes a tier or a mesh node's address, and '${target}' is neither`);
+    }
+    const own = this.ownAddress;
+    if (!own || target === undefined) return own;
+    if (typeof target !== 'string') return target;
+    const depth = { universe: 1, galaxy: 2, star: 3 }[target];
+    const segments = own.instanceName.split('.');
+    if (segments.length < depth) throw new InvalidArgumentError(`at('${target}') names a tier beneath this page's scope`);
+    return { bindingName: target.toUpperCase(), instanceName: segments.slice(0, depth).join('.') };
+  }
+
+  /** Another mesh node's half: its subscribes are recorded with its address, and its pushes come through `simulateFanoutAt`. */
+  at(target: MeshNodeTarget) {
+    const address = this.addressOf(target)!;
+    const node = `${address.bindingName}/${address.instanceName}`;
+    return {
+      isHeldByQuery: (): boolean => false,
+      isSubscribed: (): boolean => false,
+      flush: (): void => {},
+      resources: {
+        write: (rt: string, rid: string): void => { this.writesAt.push({ rt, rid, node }); },
+        subscribe: (rt: string, rid: string): ResourceSubscription => {
+          this.subscribes.push({ rt, rid, node });
+          let disposed = false;
+          return {
+            snapshot: new Promise<never>(() => {}),
+            onChange: (): void => {},
+            [Symbol.dispose]: (): void => { if (!disposed) { disposed = true; this.unsubscribes.push({ rt, rid, node }); } },
+          };
+        },
+      },
+    };
+  }
+
+  /** Test helper: a push from another mesh node, written as the real client's adapter call writes it. */
+  simulateFanoutAt(node: MeshNodeAddress, rt: string, rid: string, snapshot: Snapshot): void {
+    this.#adapter!.applyFanout(rt, resourceKeyOf(node, rid) as ResourceKey, snapshot as unknown as WireSnapshot);
   }
 
   onQueryHoldChange(handler: (typeName: string, resourceId: string, held: boolean) => void): void {

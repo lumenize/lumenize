@@ -5,6 +5,7 @@ import type { ConnectionState } from '@lumenize/mesh/client';
 import type { NebulaStoreAdapter, ResourceSubscription, ProfileChannelSnapshot, ProfileSubscription } from '../nebula-client';
 import type { QueryDescriptor } from '../query-hash';
 import type { RecordedClaims } from '@lumenize/mesh/client';
+import type { MeshNodeAddress, MeshNodeTarget } from '../resource-key';
 
 /**
  * Middleware fires on every write through the Proxy `set` trap (and wrapped
@@ -24,7 +25,7 @@ export type Middleware = (args: {
 /**
  * Write-context discriminator. `'local'` is the default (user-driven write);
  * `'remote'` / `'rollback'` / `'computed'` bypass the synced-state middleware
- * (the source — server fanout, engine rollback, or vivification — has already
+ * (the source — server fanout, engine rollback, or the factory's initial state — has already
  * authoritatively decided the value, so it must not re-enqueue a transaction).
  */
 export type WriteContext = { source: 'local' | 'remote' | 'rollback' | 'computed' };
@@ -54,7 +55,17 @@ export interface StoreClient {
   setTreeSource(source: (() => unknown) | null): void;
   /** Register the factory's listener for when a live query comes to hold a resource and when the
    *  last one lets it go: the store subscribes to a resource only while no query holds it. */
-  onQueryHoldChange(handler: (typeName: string, resourceId: string, held: boolean) => void): void;
+  onQueryHoldChange(handler: (typeName: string, resourceId: string, held: boolean, node?: MeshNodeAddress) => void): void;
+  /** The address `at(target)` reaches, or the page's own with no target; `undefined` until the
+   *  page's own is known. Throws `InvalidArgumentError` for a target `at` cannot read. */
+  addressOf(target?: MeshNodeTarget): MeshNodeAddress | undefined;
+  /** Another mesh node's half of what the store drives, which a view of that mesh node reads through. */
+  at(target: MeshNodeTarget): {
+    isHeldByQuery(resourceId: string): boolean;
+    isSubscribed(resourceType: string, resourceId: string): boolean;
+    flush(resourceType?: string, resourceId?: string): void;
+    resources: Pick<StoreClient['resources'], 'write' | 'subscribe'>;
+  };
   /** Whether a live query on the page holds the resource. */
   isHeldByQuery(resourceId: string): boolean;
   /** Whether the page holds a subscription to the one resource. */
@@ -132,8 +143,24 @@ export type StoreResources = [keyof LumenizeOntology] extends [never]
   ? Record<string, Record<string, StoreEntry<any>>>
   : { [N in keyof LumenizeOntology]: Record<string, StoreEntry<Stored<LumenizeOntology[N]>>> };
 
-/** The store. `resources` is typed from the ontology; the app's own state beside it is its own. */
+/** The platform's types by name, which are all a page reaches at a mesh node other than its own (ADR-024). */
+type PlatformTypeName = Extract<keyof LumenizeOntology, `_${string}`>;
+
+/** Another mesh node's view: each platform type by name, each a map from resource id to its entry. */
+export type MeshNodeView = [PlatformTypeName] extends [never]
+  ? Record<string, Record<string, StoreEntry<any>>>
+  : { [N in PlatformTypeName]: Record<string, StoreEntry<Stored<LumenizeOntology[N]>>> };
+
+/**
+ * The store. `resources` holds the page's own entries by type, typed from the ontology, and
+ * another mesh node's view under its address, `store.resources['GALAXY/acme.crm']`. `at` hands
+ * back that view for what `client.at` takes, so no app spells an address. The app's own state
+ * beside them is its own, and cannot use either name.
+ */
 export interface NebulaStore {
-  resources: StoreResources;
+  resources: StoreResources & { [address: `${string}/${string}`]: MeshNodeView };
+  /** Another mesh node's view, by tier or address: `store.at('galaxy')._OrgNode[id]`. It is an
+   *  empty view until the page's scope is known, and for a tier the scope lacks. */
+  readonly at: (target: MeshNodeTarget) => MeshNodeView;
   [key: string]: any;
 }

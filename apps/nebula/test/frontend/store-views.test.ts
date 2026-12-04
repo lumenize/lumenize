@@ -1,0 +1,140 @@
+/**
+ * The store keeps one bucket, and an app reads it through views: `store.resources.Todo`, another
+ * mesh node's `store.resources['GALAXY/acme.crm']`, and `store.at(…)`.
+ *
+ * `baseline/store-views.test.ts` drives the same views on a real Client. What runs here needs no
+ * running system, and each test says why: a path is a string the factory builds, a log is one it
+ * writes, a type error is the compiler's, and a mounted component's `computed()` is run again by
+ * Vue's scheduler where no scope is active, which only a real Vue in a DOM arranges.
+ */
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
+// @ts-expect-error lodash ships no types. It is in the tree as another package's dependency.
+import lodashToPath from 'lodash/toPath.js';
+import { setDebugSink, clearDebugSink } from '@lumenize/debug';
+import { ROOT_NODE_ID } from '../../../../packages/resources/src/org-ops';
+import { createNebulaStore } from '../../../../packages/resources/src/frontend/create-nebula-client';
+import type { NebulaStore } from '../../../../packages/resources/src/frontend/types';
+import { MockClient } from './mock-client';
+import { setupVueStore, loadVue } from './vue-harness';
+
+const toPath = lodashToPath as (path: string) => string[];
+const GALAXY = { bindingName: 'GALAXY', instanceName: 'acme.crm' };
+const STAR = { bindingName: 'STAR', instanceName: 'acme.crm.tenant1' };
+const node = (label: string) => ({
+  value: { slug: 'root', label, parents: [], grants: {} },
+  meta: { validFrom: '2026-12-04T09:00:00.000Z', nodeId: ROOT_NODE_ID, typeName: '_OrgNode' },
+}) as never;
+
+/** A store on a page at `own`, connected, so its own address is known. */
+function pageAt(own: { bindingName: string; instanceName: string }) {
+  const client = new MockClient({ quietMs: 0 });
+  client.ownAddress = own;
+  const { store, use } = createNebulaStore(client, {});
+  client.simulateConnectionState('connected');
+  const paths: string[] = [];
+  use(({ path }) => { paths.push(path); return undefined; });
+  return { client, store, paths };
+}
+
+describe('the path a middleware receives', () => {
+  // MUTATION: leave a dotted segment unquoted, and `toPath` splits `acme.crm` in two.
+  it('quotes the address of another mesh node\'s entry, and `toPath` gives it back whole', () => {
+    const { client, store, paths } = pageAt(STAR);
+    client.simulateFanoutAt(GALAXY, '_OrgNode', ROOT_NODE_ID, node('Root'));
+    paths.length = 0;
+    // A push replaces the entry's `value` whole, so that is where its path ends.
+    client.simulateFanoutAt(GALAXY, '_OrgNode', ROOT_NODE_ID, node('Sales'));
+    expect(paths).toEqual([`resources["GALAXY/acme.crm"]._OrgNode.${ROOT_NODE_ID}.value`]);
+    expect(toPath(paths[0])).toEqual(['resources', 'GALAXY/acme.crm', '_OrgNode', ROOT_NODE_ID, 'value']);
+    expect(store.at('galaxy')._OrgNode[ROOT_NODE_ID].value.label).toBe('Sales');
+  });
+
+  it('quotes a resource id that holds a dot, and leaves the page\'s own address out', () => {
+    const { client, paths } = pageAt(STAR);
+    client.simulateFanout('Todo', 'list.1', { value: { title: 'a' }, meta: { validFrom: 'v1', nodeId: ROOT_NODE_ID, typeName: 'Todo' } } as never);
+    expect(paths[0]).toBe('resources.Todo["list.1"]');
+    expect(toPath(paths[0])).toEqual(['resources', 'Todo', 'list.1']);
+  });
+});
+
+describe('an entry\'s type', () => {
+  // Only a mock sends this push: a mesh node refuses a subscribe that names the wrong type for an
+  // id, so no host sends a snapshot under a type other than the one it stamps.
+  // MUTATION: file an entry under the type the caller named, and the resource is listed as a `Note`.
+  it('is the one its snapshot stamps, so a push named for another type files the resource once', () => {
+    const { client, store } = pageAt(STAR);
+    const todo = { value: { title: 'a' }, meta: { validFrom: 'v1', nodeId: ROOT_NODE_ID, typeName: 'Todo' } } as never;
+    client.simulateFanout('Note', 'r1', todo);
+    expect(Object.keys(store.resources.Todo)).toEqual(['r1']);
+    expect(Object.keys(store.resources.Note)).toEqual([]);
+    expect(store.resources.Note.r1).toBeUndefined();
+    expect(store.resources.Todo.r1.value.title).toBe('a');
+  });
+});
+
+describe('store.at for a tier the page\'s scope lacks', () => {
+  const entries: Array<{ message: string; level: string; data?: Record<string, unknown> }> = [];
+  beforeEach(() => { entries.length = 0; setDebugSink((entry) => { entries.push(entry as never); }); });
+  afterEach(() => clearDebugSink());
+
+  // MUTATION: log at every read, and two reads log twice.
+  it('is an empty view, and the InvalidArgumentError is logged once at warn across two reads', () => {
+    const { store } = pageAt(GALAXY);
+    expect(store.at('star')._OrgNode[ROOT_NODE_ID]).toBeUndefined();
+    expect(Object.keys(store.at('star')._OrgNode)).toEqual([]);
+    const logged = entries.filter((e) => e.message.startsWith('store.at names a mesh node'));
+    expect(logged).toHaveLength(1);
+    expect(logged[0].level).toBe('warn');
+    expect((logged[0].data?.error as Error).name).toBe('InvalidArgumentError');
+    // The positive control: a tier the scope has logs nothing, and reads as a view.
+    expect(Object.keys(store.at('universe'))).toEqual([]);
+    expect(entries.filter((e) => e.message.startsWith('store.at names a mesh node'))).toHaveLength(1);
+  });
+});
+
+describe('the store owns the name `at`', () => {
+  // The compiler's refusal is the assertion: with `at` left out of `NebulaStore`, the index
+  // signature takes the assignment, the directive below goes unused, and the type check fails.
+  it('assigning it is a type error, and throws', () => {
+    const { store } = pageAt(STAR);
+    const typed = store as NebulaStore;
+    expect(() => {
+      // @ts-expect-error `at` is the store's own, read-only.
+      typed.at = 'mine';
+    }).toThrow(/store\.at is the store's own/);
+    expect(typeof typed.at).toBe('function');
+  });
+});
+
+describe('a mounted component reading another mesh node\'s view', () => {
+  // MUTATION: have another mesh node's view skip `trackRead`, and nothing is subscribed at the Galaxy.
+  it('a computed that switches ids subscribes the new one at the Galaxy, and the unmount releases both', async () => {
+    const { store, client } = setupVueStore({});
+    client.ownAddress = STAR;
+    client.simulateConnectionState('connected');
+    const Vue = await loadVue();
+    const [first, second] = [ROOT_NODE_ID, crypto.randomUUID()];
+    const selectedId = Vue.ref(first);
+    const showPane = Vue.ref(true);
+    document.body.innerHTML = `<div id="app"><node-pane v-if="showPane"></node-pane></div>`;
+    const app = Vue.createApp({ setup: () => ({ showPane }) });
+    app.component('NodePane', {
+      template: `<span class="label">{{ node?.value?.label }}</span>`,
+      setup: () => ({ node: Vue.computed(() => store.at('galaxy')._OrgNode[selectedId.value]) }),
+    });
+    app.mount('#app');
+    const atGalaxy = () => client.subscribes.filter((s) => s.node === 'GALAXY/acme.crm').map((s) => s.rid);
+    await vi.waitFor(() => expect(atGalaxy()).toEqual([first]));
+    client.simulateFanoutAt(GALAXY, '_OrgNode', first, node('Root'));
+    await vi.waitFor(() => expect(document.querySelector('.label')?.textContent).toBe('Root'));
+    selectedId.value = second;
+    await Vue.nextTick();
+    await vi.waitFor(() => expect(atGalaxy()).toEqual([first, second]));
+    // Nothing was subscribed at the page's own mesh node for either id.
+    expect(client.subscribes.filter((s) => s.node === undefined)).toEqual([]);
+    showPane.value = false;
+    // The harness's grace is 100 ms.
+    await vi.waitFor(() => expect(client.unsubscribes.filter((s) => s.node === 'GALAXY/acme.crm').map((s) => s.rid).sort()).toEqual([first, second].sort()));
+    app.unmount();
+  });
+});

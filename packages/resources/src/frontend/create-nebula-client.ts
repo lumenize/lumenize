@@ -33,6 +33,7 @@
 
 import {
   reactive,
+  shallowRef,
   effectScope,
   getCurrentScope,
   onScopeDispose,
@@ -49,7 +50,8 @@ import type { Middleware, NebulaStore, StoreClient, WriteContext } from './types
 import { NebulaClient } from '../nebula-client';
 import { deploymentOriginOfPage, platformOriginOf, InvalidArgumentError } from '@lumenize/mesh/client';
 import { isPermissionDeniedError } from '../errors';
-import { resourceKey } from '../resource-key';
+import { resourceKey, resourceKeyOf } from '../resource-key';
+import type { MeshNodeAddress, MeshNodeTarget, ResourceKey } from '../resource-key';
 import type { NebulaStoreAdapter, ResourceSubscription, OntologyStaleInfo, BuildStaleInfo, NebulaClientConfig } from '../nebula-client';
 import { decideReloadRequest } from './reload-request';
 import { guardFor, readReloadGuard, writeReloadGuard } from '../reload-guard';
@@ -181,11 +183,56 @@ export function createNebulaStore(
   };
   const userInitial = options.initialState ?? {};
   for (const k of Object.keys(userInitial)) {
-    seed[k] = userInitial[k];
+    // `resources` is filed into the bucket below, and `at` is the store's own.
+    if (k !== 'resources' && k !== 'at') seed[k] = userInitial[k];
   }
   const root = reactive(seed);
+
+  // ─── The bucket ──────────────────────────────────────────────────────────
+  // Every resource the store holds is one record here, under the one key `resourceKey` spells:
+  // the mesh node's address, then the resource's id. The type is no part of the key, since
+  // within one mesh node an id names one resource. A record carries the key's parts and its type
+  // as fields, so nothing parses the key. `store.resources.Todo` and another mesh node's view
+  // read the bucket and hold nothing of their own.
+  interface BucketRecord {
+    /** Absent for the page's own mesh node. */
+    node?: MeshNodeAddress;
+    resourceId: string;
+    /** The snapshot's `meta.typeName`, which the mesh node that holds the resource stamps. Until
+     *  a snapshot arrives it is the type the read or the write named. */
+    typeName: string;
+    /** What the app reads: `{ value, meta, error }`, or `null` once the mesh node says nothing holds the id. */
+    entry: unknown;
+  }
+  const bucket = reactive<Record<string, BucketRecord>>({});
+  // The index by type a listing reads, `Object.keys(store.resources.Todo)`: a mesh node's slot,
+  // then the type, then the ids. The page's own slot is `''`, another's its address.
+  const typeIndex = reactive<Record<string, Record<string, Record<string, true>>>>({});
+  const OWN_SLOT = '';
+  // The page's own address, once its binding and scope are known. A view of another mesh node
+  // reads it, so a template that read `store.at('galaxy')` sooner renders again when it arrives.
+  const ownAddress = shallowRef<MeshNodeAddress | undefined>(undefined);
+
+  function slotOf(node: MeshNodeAddress | undefined): string {
+    return node ? `${node.bindingName}/${node.instanceName}` : OWN_SLOT;
+  }
+  /** The path an app reads an entry at, which a middleware sees: the address is left out for the page's own. */
+  function entryPath(node: MeshNodeAddress | undefined, typeName: string, resourceId: string): string[] {
+    return node ? ['resources', slotOf(node), typeName, resourceId] : ['resources', typeName, resourceId];
+  }
+  function indexAdd(slot: string, typeName: string, resourceId: string): void {
+    if (!typeIndex[slot]) typeIndex[slot] = {};
+    if (!typeIndex[slot][typeName]) typeIndex[slot][typeName] = {};
+    typeIndex[slot][typeName][resourceId] = true;
+  }
+  function removeRecord(key: string): void {
+    const record = toRaw(bucket)[key];
+    if (!record) return;
+    delete typeIndex[slotOf(record.node)]?.[record.typeName]?.[record.resourceId];
+    delete bucket[key];
+  }
   // User middlewares only. The built-in synced-state middleware runs LAST, after
-  // the user chain (see notifySyncedState call sites): a user abort (throw) must
+  // the user chain (see `writeThrough`): a user abort (throw) must
   // stop the submission too, and synced-state should see the final
   // post-substitution value.
   const middlewares: Middleware[] = [];
@@ -278,11 +325,15 @@ export function createNebulaStore(
   // current: every row of a list. The store subscribes to a resource when a query lets go of one a
   // page still reads, a pane on a deal that leaves a list of open deals, and releases that
   // subscription when a query comes to hold the resource again.
-  function trackResourceRead(rt: string, rid: string): void {
-    trackRead(resourceKey(undefined, rid), () => (client.isHeldByQuery(rid) ? null : client.resources.subscribe(rt, rid)));
+  function trackResourceRead(node: MeshNodeAddress | undefined, rt: string, rid: string): void {
+    trackRead(resourceKey(node, rid), () => {
+      const half = node ? client.at(node) : client;
+      return half.isHeldByQuery(rid) ? null : half.resources.subscribe(rt, rid);
+    });
   }
-  client.onQueryHoldChange((rt, rid, held) => {
-    const key = resourceKey(undefined, rid);
+  client.onQueryHoldChange((rt, rid, held, node) => {
+    const key = resourceKey(node, rid);
+    const half = node ? client.at(node) : client;
     if (held) {
       componentHandles.get(key)?.[Symbol.dispose]();
       componentHandles.delete(key);
@@ -291,21 +342,21 @@ export function createNebulaStore(
     // Decided a microtask later: a list that unmounts disposes its query in `onBeforeUnmount`, and Vue
     // stops the component's scope, which releases its reads of every row, only after that hook returns.
     queueMicrotask(() => {
-      if (componentHandles.has(key) || client.isHeldByQuery(rid)) return;
+      if (componentHandles.has(key) || half.isHeldByQuery(rid)) return;
       // Nothing keeps the entry current now. An entry nobody reads leaves the store, so a page
       // that walks a type's entries, as it walks the tree's nodes, never meets one that went
       // stale. An entry a component still reads is subscribed alone, and its answer replaces it:
       // a tombstone for a deleted row, and `null` for one a wipe dropped.
       const drop = () => {
         if (componentHandles.get(key) === held || !componentHandles.has(key)) {
-          if (!client.isHeldByQuery(rid)) delete (root as { resources: Record<string, Record<string, unknown>> }).resources[rt]?.[rid];
+          if (!half.isHeldByQuery(rid)) removeRecord(key);
         }
       };
       let held: HeldHandle | undefined;
       // One the page subscribed to itself, outside any component, is kept current by that
       // subscription, so its entry stays.
-      if ((refcount.get(key) ?? 0) === 0) { if (!client.isSubscribed(rt, rid)) drop(); return; }
-      held = client.resources.subscribe(rt, rid);
+      if ((refcount.get(key) ?? 0) === 0) { if (!half.isSubscribed(rt, rid)) drop(); return; }
+      held = half.resources.subscribe(rt, rid);
       // A row its person cannot read stays, holding the `PermissionDeniedError` the page shows, so
       // that refusal is expected. Any other refusal drops the entry.
       holdHandle(key, held, 'debug');
@@ -387,8 +438,31 @@ export function createNebulaStore(
     return finalValue;
   }
 
-  function notifySyncedState(path: string, oldValue: unknown, newValue: unknown): void {
-    syncedStateMiddleware({ path, oldValue, newValue, context: currentContext });
+  /**
+   * One write the store applies, wherever it comes from: the deep-equal dedup, the user
+   * middlewares, the built-in synced-state middleware, then `apply` with the final value.
+   * A middleware receives the path as one string (`pathString`).
+   */
+  function writeThrough(path: string[], oldValue: unknown, newValue: unknown, apply: (finalValue: unknown) => void): void {
+    // Top-level deep-equal dedup: skip the write entirely if equal.
+    if (deepEquals(oldValue, newValue)) return;
+    const fullPath = pathString(path);
+    // Re-entrancy guard: a middleware writing back to THIS path skips the
+    // chain (direct to Vue) so a sloppy same-path write-back can't loop.
+    if (applyingPaths.has(fullPath)) { apply(newValue); return; }
+    applyingPaths.add(fullPath);
+    let finalValue: unknown;
+    try {
+      finalValue = runUserMiddlewares(fullPath, oldValue, newValue);
+    } finally {
+      applyingPaths.delete(fullPath);
+    }
+    // Lazy post-middleware dedup: only re-run deep-equals when a middleware
+    // actually substituted (finalValue !== newValue by reference). When
+    // nothing substituted, the top-of-trap check already proved inequality.
+    if (finalValue !== newValue && deepEquals(oldValue, finalValue)) return;
+    syncedState(path, fullPath);
+    apply(finalValue);
   }
 
   // ─── Map/Set mutator interception (M10, Option A) ────────────────────────
@@ -469,7 +543,7 @@ export function createNebulaStore(
     // Cache wrappers by (parent target, path-suffix) so re-reads return
     // identity-stable wrappers. Important for Vue's dep-tracking which keys by
     // identity.
-    const pathKey = path.join('.');
+    const pathKey = pathString(path);
     let levelCache = wrapperCache.get(target);
     if (!levelCache) {
       levelCache = new Map();
@@ -511,8 +585,8 @@ export function createNebulaStore(
             }
             const oldValue = structuredClone(collection);
             const newValue = applyMutationToClone(structuredClone(collection), key, args);
-            const finalValue = runUserMiddlewares(path.join('.'), oldValue, newValue);
-            notifySyncedState(path.join('.'), oldValue, finalValue);
+            const finalValue = runUserMiddlewares(pathString(path), oldValue, newValue);
+            syncedState(path, pathString(path));
             if (finalValue === newValue) {
               // No substitution: apply the original mutation through Vue's
               // instrumented method so reactivity triggers normally.
@@ -526,32 +600,18 @@ export function createNebulaStore(
           };
         }
 
-        // Vivification: a type's map under `resources.*` exists on first read, so
-        // `store.resources.todo[id]` never throws. An id's entry is never made up:
-        // it reads `undefined` until the host answers, and `null` once the host
-        // says nothing holds the id (`applyAbsent`), as `read` resolves `null`.
-        // Uses context: 'computed' so middleware skips. Vue's normal triggers
-        // still fire for the vivification write.
-        const isResourcesPath = path.length === 1 && path[0] === 'resources';
-        const isResourceTypePath = path.length === 2 && path[0] === 'resources';
+        // `resources` and `at` are the store's own: views of the bucket, held nowhere in the root.
+        if (path.length === 0 && key === 'resources') return ownTypes;
+        if (path.length === 0 && key === 'at') return storeAt;
         // Global-Profile read boundary: `store.lmz.profiles[profileId]` → path === ['lmz', 'profiles'],
         // key === profileId. Distinct from a dev-user `Profile` resource (`store.resources.Profile[id]`).
         const isProfilesPath = path.length === 2 && path[0] === 'lmz' && path[1] === 'profiles';
-        if (isResourcesPath && Reflect.get(t, key) === undefined) {
-          withContext({ source: 'computed' }, () => {
-            Reflect.set(t, key, {});
-          });
-        }
 
         const value = Reflect.get(t, key);
 
-        // Read-tracking crosses a subscribe boundary: `resources.<rt>.<rid>` → resource sub; `lmz.profiles[id]`
-        // → the dedicated `subscribeProfile`. A query's roster is read from its own handle, and has no path.
-        if (isResourceTypePath) {
-          trackResourceRead(path[1], key);
-        } else if (isProfilesPath) {
-          trackProfileRead(key);
-        }
+        // `lmz.profiles[id]` crosses a subscribe boundary, to the dedicated `subscribeProfile`. A
+        // resource's is crossed in its type's view. A query's roster is read from its own handle.
+        if (isProfilesPath) trackProfileRead(key);
 
         if (value !== null && typeof value === 'object') {
           return wrap(value, [...path, key]);
@@ -560,48 +620,192 @@ export function createNebulaStore(
       },
       set(t, key, newValue) {
         if (typeof key !== 'string') return Reflect.set(t, key, newValue);
-        const fullPath = [...path, key].join('.');
-        const oldValue = Reflect.get(t, key);
-
-        // Top-level deep-equal dedup: skip the write entirely if equal.
-        if (deepEquals(oldValue, newValue)) return true;
-
-        // Re-entrancy guard: a middleware writing back to THIS path skips the
-        // chain (direct to Vue) so a sloppy same-path write-back can't loop.
-        if (applyingPaths.has(fullPath)) {
-          return Reflect.set(t, key, newValue);
-        }
-
-        applyingPaths.add(fullPath);
-        let finalValue: unknown;
-        try {
-          finalValue = runUserMiddlewares(fullPath, oldValue, newValue);
-        } finally {
-          applyingPaths.delete(fullPath);
-        }
-        // Lazy post-middleware dedup: only re-run deep-equals when a middleware
-        // actually substituted (finalValue !== newValue by reference). When
-        // nothing substituted, the top-of-trap check already proved inequality.
-        if (finalValue !== newValue && deepEquals(oldValue, finalValue)) return true;
-
-        notifySyncedState(fullPath, oldValue, finalValue);
-        return Reflect.set(t, key, finalValue);
+        if (path.length === 0 && key === 'resources') { replaceOwnEntries(newValue); return true; }
+        if (path.length === 0 && key === 'at') throw new InvalidArgumentError('store.at is the store\'s own: it hands back another mesh node\'s view, and an app\'s state cannot use the name');
+        writeThrough([...path, key], Reflect.get(t, key), newValue, (finalValue) => { Reflect.set(t, key, finalValue); });
+        return true;
       },
     });
     levelCache.set(pathKey, proxy);
     return proxy;
   }
 
+  // ─── Views of the bucket ─────────────────────────────────────────────────
+  // `store.resources.Todo` is the page's own entries of one type, `store.resources['GALAXY/acme.crm']`
+  // another mesh node's types, and `store.at('galaxy')` that same view by tier. Each is a Proxy
+  // over nothing: its traps read the bucket and the index, which are reactive, so a template that
+  // reads a view renders again when what it read changes.
+
+  /** A view's mesh node as it stands now: the page's own, another by address, or `null` while
+   *  that cannot be said, which reads as an empty view. */
+  type ViewNode = { node?: MeshNodeAddress } | null;
+  const OWN_NODE: ViewNode = {};
+
+  /** The mesh node an address names: the page's own when it is the page's address, and nothing
+   *  until the page's address is known, since the two cannot be told apart sooner. */
+  function nodeOfAddress(address: string): ViewNode {
+    const own = ownAddress.value;
+    if (!own) return null;
+    const slash = address.indexOf('/');
+    const node = { bindingName: address.slice(0, slash), instanceName: address.slice(slash + 1) };
+    return node.bindingName === own.bindingName && node.instanceName === own.instanceName ? OWN_NODE : { node };
+  }
+
+  const EMPTY_DESCRIPTOR = { configurable: true, enumerable: true, writable: true, value: undefined };
+
+  /** One type's entries at one mesh node, by resource id. */
+  function typeView(resolve: () => ViewNode, typeName: string): Record<string, unknown> {
+    const recordOf = (at: ViewNode, id: string): BucketRecord | undefined => {
+      if (!at) return undefined;
+      const record = bucket[resourceKey(at.node, id)];
+      // An id names one resource at a mesh node, so a read naming another type finds nothing.
+      return record && record.typeName === typeName ? record : undefined;
+    };
+    return new Proxy({}, {
+      get(_t, id) {
+        if (typeof id !== 'string' || id.startsWith('__v_')) return undefined;
+        const at = resolve();
+        if (!at) return undefined;
+        // A first read makes up no entry: it reads `undefined` until the mesh node answers, and
+        // `null` once it says nothing there holds the id (`applyAbsent`), as `read` resolves `null`.
+        trackResourceRead(at.node, typeName, id);
+        const entry = recordOf(at, id)?.entry;
+        return entry !== null && typeof entry === 'object' ? wrap(entry, entryPath(at.node, typeName, id)) : entry;
+      },
+      has(_t, id) {
+        return typeof id === 'string' && recordOf(resolve(), id) !== undefined;
+      },
+      ownKeys() {
+        const at = resolve();
+        return at ? Object.keys(typeIndex[slotOf(at.node)]?.[typeName] ?? {}) : [];
+      },
+      getOwnPropertyDescriptor(_t, id) {
+        return typeof id === 'string' && recordOf(resolve(), id) !== undefined ? EMPTY_DESCRIPTOR : undefined;
+      },
+      set(_t, id, value) {
+        if (typeof id !== 'string') return false;
+        const at = resolve();
+        if (at) writeEntry(typeName, resourceKeyOf(at.node, id), [], value);
+        return true;
+      },
+      deleteProperty(_t, id) {
+        const at = resolve();
+        if (at && typeof id === 'string' && recordOf(at, id)) removeRecord(resourceKey(at.node, id));
+        return true;
+      },
+    });
+  }
+
+  const typeViews = new Map<string, Record<string, unknown>>();
+  function cachedTypeView(slot: string, typeName: string, resolve: () => ViewNode): Record<string, unknown> {
+    const cacheKey = `${slot}\n${typeName}`;
+    let view = typeViews.get(cacheKey);
+    if (!view) typeViews.set(cacheKey, view = typeView(resolve, typeName));
+    return view;
+  }
+
+  /** One mesh node's types, each a {@link typeView}. A type nothing has arrived for is an empty map. */
+  function typesView(slot: string, resolve: () => ViewNode, addresses: boolean): Record<string, unknown> {
+    const typeNames = (): string[] => {
+      const at = resolve();
+      return at ? Object.keys(typeIndex[slotOf(at.node)] ?? {}) : [];
+    };
+    return new Proxy({}, {
+      get(_t, key) {
+        if (typeof key !== 'string' || key.startsWith('__v_')) return undefined;
+        // A type's name never holds a `/` and an address always does, so the two cannot collide.
+        if (addresses && key.includes('/')) return nodeTypes(key);
+        return cachedTypeView(slot, key, resolve);
+      },
+      has(_t, key) {
+        return typeof key === 'string' && typeNames().includes(key);
+      },
+      ownKeys: typeNames,
+      getOwnPropertyDescriptor(_t, key) {
+        return typeof key === 'string' && typeNames().includes(key) ? EMPTY_DESCRIPTOR : undefined;
+      },
+      set(_t, key, value) {
+        if (typeof key !== 'string') return false;
+        const at = resolve();
+        if (!at) return true;
+        const view = cachedTypeView(slot, key, resolve);
+        writeThrough(['resources', ...(at.node ? [slot] : []), key], view, value, (finalValue) => {
+          for (const id of Object.keys(toRaw(typeIndex)[slotOf(at.node)]?.[key] ?? {})) removeRecord(resourceKey(at.node, id));
+          fileEntries(at.node, key, finalValue);
+        });
+        return true;
+      },
+    });
+  }
+
+  const ownTypes = typesView(OWN_SLOT, () => OWN_NODE, true);
+  const nodeViews = new Map<string, Record<string, unknown>>();
+  /** `store.resources['GALAXY/acme.crm']`: the view of the mesh node an address names. */
+  function nodeTypes(address: string): Record<string, unknown> {
+    let view = nodeViews.get(address);
+    if (!view) nodeViews.set(address, view = typesView(address, () => nodeOfAddress(address), false));
+    return view;
+  }
+
+  const EMPTY_TYPE = Object.freeze({});
+  const EMPTY_VIEW: Record<string, unknown> = new Proxy({}, { get: () => EMPTY_TYPE, set: () => true });
+  const loggedTargets = new Set<string>();
+  /**
+   * `store.at(target)`: the view `store.resources[address]` holds, for what `client.at` takes.
+   * The target is resolved at each read, inside whatever effect is reading, so the view is empty
+   * until the page's scope is known and fills when it is. A target `at` cannot read, or a tier
+   * the scope lacks, is an empty view: there is no call to reject through, so the
+   * `InvalidArgumentError` such a call rejects with is logged once.
+   */
+  function storeAt(target: MeshNodeTarget): Record<string, unknown> {
+    const view = (): Record<string, unknown> => {
+      // Read first, so the effect reading the view runs again when the page's address arrives.
+      const own = ownAddress.value;
+      let address: MeshNodeAddress | undefined;
+      try {
+        address = client.addressOf(target);
+      } catch (error) {
+        const name = typeof target === 'string' ? target : JSON.stringify(target);
+        if (!loggedTargets.has(name)) {
+          loggedTargets.add(name);
+          log.warn('store.at names a mesh node this page cannot reach, so its view is empty', { target, error });
+        }
+        return EMPTY_VIEW;
+      }
+      if (!own || !address) return EMPTY_VIEW;
+      return address.bindingName === own.bindingName && address.instanceName === own.instanceName ? ownTypes : nodeTypes(slotOf(address));
+    };
+    return new Proxy({}, {
+      get: (_t, key) => (typeof key !== 'string' || key.startsWith('__v_') ? undefined : view()[key]),
+      has: (_t, key) => key in view(),
+      ownKeys: () => Reflect.ownKeys(view()),
+      getOwnPropertyDescriptor: (_t, key) => (key in view() ? EMPTY_DESCRIPTOR : undefined),
+    });
+  }
+
   const store = wrap(root, []);
+
+  /** A path as the one string a middleware receives. A segment that holds a dot is quoted as
+   *  lodash's `toPath` reads it, `resources["GALAXY/acme.crm"]._OrgNode`, so an address or a
+   *  resource id that holds one comes back whole. */
+  function pathString(path: string[]): string {
+    let out = '';
+    for (let i = 0; i < path.length; i++) {
+      const segment = path[i];
+      if (segment === '' || /[.[\]"'\\]/.test(segment)) out += `["${segment.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"]`;
+      else out += i === 0 ? segment : `.${segment}`;
+    }
+    return out;
+  }
 
   // Internal write that walks via the outer Proxy so context flows through
   // middleware checks (middleware reads context.source and skips
   // remote/rollback/computed). When intermediate levels are missing, build the
   // whole nested object bottom-up and assign in a single write so Vue fires
   // triggers ONCE, not once per level.
-  function internalDeepWrite(path: string[], value: unknown): void {
+  function internalDeepWrite(path: string[], value: unknown, from: any = store): void {
     if (path.length === 0) return;
-    let cursor: any = store;
+    let cursor: any = from;
     for (let i = 0; i < path.length - 1; i++) {
       const key = path[i];
       const next = cursor[key];
@@ -619,6 +823,51 @@ export function createNebulaStore(
     cursor[path[path.length - 1]] = value;
   }
 
+  /**
+   * Write `value` at `sub` beneath one entry, or the entry itself with no `sub`. The record is
+   * filed once, under the one key, with the type a snapshot stamps (`stampedType`) or, until one
+   * arrives, the type the caller named. A record that exists is never filed again or moved; its
+   * type follows the first snapshot that says otherwise.
+   */
+  function writeEntry(namedType: string, at: ResourceKey, sub: string[], value: unknown, stampedType?: string): void {
+    const filed = toRaw(bucket)[at.key];
+    const typeName = stampedType ?? filed?.typeName ?? namedType;
+    const slot = slotOf(at.node);
+    if (filed && filed.typeName !== typeName) {
+      delete typeIndex[slot]?.[filed.typeName]?.[at.resourceId];
+      bucket[at.key].typeName = typeName;
+      indexAdd(slot, typeName, at.resourceId);
+    }
+    const path = entryPath(at.node, typeName, at.resourceId);
+    const current = filed?.entry;
+    if (sub.length === 0 || current === null || typeof current !== 'object') {
+      let nested = value;
+      for (let j = sub.length - 1; j >= 0; j--) nested = { [sub[j]]: nested };
+      writeThrough(path, filed ? bucket[at.key].entry : undefined, nested, (finalValue) => {
+        if (filed) { bucket[at.key].entry = finalValue; return; }
+        bucket[at.key] = { ...(at.node ? { node: at.node } : {}), resourceId: at.resourceId, typeName, entry: finalValue };
+        indexAdd(slot, typeName, at.resourceId);
+      });
+      return;
+    }
+    internalDeepWrite(sub, value, wrap(bucket[at.key].entry, path));
+  }
+
+  /** File `{ [type]: { [id]: entry } }` as the page's own entries, or one type's `{ [id]: entry }` at a mesh node. */
+  function fileEntries(node: MeshNodeAddress | undefined, typeName: string, entries: unknown): void {
+    if (entries === null || typeof entries !== 'object') return;
+    for (const [id, entry] of Object.entries(entries)) writeEntry(typeName, resourceKeyOf(node, id), [], entry);
+  }
+  function replaceOwnEntries(byType: unknown): void {
+    writeThrough(['resources'], ownTypes, byType, (finalValue) => {
+      for (const [key, record] of Object.entries(toRaw(bucket))) if (!record.node) removeRecord(key);
+      if (finalValue === null || typeof finalValue !== 'object') return;
+      for (const [typeName, entries] of Object.entries(finalValue)) fileEntries(undefined, typeName, entries);
+    });
+  }
+  // What a page was built with: filed as it is, with nothing sent.
+  if (userInitial.resources !== undefined) withContext({ source: 'computed' }, () => replaceOwnEntries(userInitial.resources));
+
   // ─── Built-in synced-state middleware ────────────────────────────────────
   // flush-on-blur (pinned debounce trigger (d), §5.3.7): maps a focused editable
   // element → the resource its v-model writes target, so a `focusout` can flush
@@ -626,51 +875,52 @@ export function createNebulaStore(
   // quiet window). Populated in the synced-state middleware from
   // `document.activeElement` at write time — the input driving a v-model write IS
   // the active element. WeakMap: entries clear when the element is GC'd.
-  const boundEditTargets = new WeakMap<EventTarget, { rt: string; rid: string }>();
+  const boundEditTargets = new WeakMap<EventTarget, { rt: string; rid: string; node?: MeshNodeAddress }>();
 
-  // Routes writes under resources.<rt>.<rid>.value.* with context.source ===
-  // 'local' to the client's debounce queue. Optimistic apply: the write lands
-  // immediately (the `set` trap's Reflect.set fires AFTER this); debounce gates
-  // only the submission; rollback on terminal failure restores the baseline.
-  const syncedStateMiddleware: Middleware = ({ path, context }) => {
-    if (context.source !== 'local') return undefined;
-    const match = /^resources\.([^.]+)\.([^.]+)\.value(?:\.|$)/.exec(path);
-    if (!match) return undefined;
-    const rt = match[1];
-    const rid = match[2];
-    // A platform type is written only by the host: the tree's nodes through `client.orgTree`, an
-    // invite's status through `client.resources.invite`. The throw stops the write before it
-    // lands in the store, so nothing is shown and nothing is sent.
+  // Routes a local write under an entry's `value`, through any view, to the client's debounce
+  // queue at that view's mesh node. Optimistic apply: the write lands immediately (`writeThrough`
+  // applies it AFTER this); debounce gates only the submission; rollback on terminal failure
+  // restores the baseline.
+  function syncedState(path: string[], fullPath: string): void {
+    if (currentContext.source !== 'local' || path[0] !== 'resources') return;
+    // `resources.<type>.<id>…` is the page's own, `resources.<address>.<type>.<id>…` another mesh node's.
+    const addressed = path[1]?.includes('/') ?? false;
+    const [rt, rid, field] = path.slice(addressed ? 2 : 1);
+    if (rid === undefined) return;
+    const node = addressed ? nodeOfAddress(path[1])?.node : undefined;
+    // A platform type is written only by the mesh node that holds it: the tree's nodes through
+    // `client.orgTree`, an invite's status through `client.resources.invite`. The throw stops the
+    // write before it lands in the store, through any view, so nothing is shown and nothing is sent.
     if (rt.startsWith('_')) {
       throw new InvalidArgumentError(`store.resources.${rt} is read-only: a page changes the org tree through client.orgTree `
         + `(ensureNode, renameNode, relabelNode, addEdge, setPermission and the rest), and invites through client.resources.invite`);
     }
-    const validFrom = (root as any)?.resources?.[rt]?.[rid]?.meta?.validFrom as string | undefined;
+    if (field !== 'value') return;
+    const entry = toRaw(bucket)[resourceKey(node, rid)]?.entry as { value?: unknown; meta?: { validFrom?: string }; error?: Error } | null | undefined;
+    const validFrom = entry?.meta?.validFrom;
     if (!validFrom) {
       // No version to submit against, so no transaction: the resource was never subscribed,
       // or this subscriber cannot read it (`error`). The `v-if` guard pattern is supposed to
       // prevent this; an unguarded `v-model` would otherwise be invisibly broken in production, so
       // surface it to the developer.
-      const error = (root as any)?.resources?.[rt]?.[rid]?.error as Error | undefined;
-      if (error) {
-        log.warn('synced-state write dropped: this subscriber cannot read the resource', { rt, rid, path, error });
+      if (entry?.error) {
+        log.warn('synced-state write dropped: this subscriber cannot read the resource', { rt, rid, path: fullPath, error: entry.error });
       } else {
-        log.warn('synced-state write dropped: no meta.validFrom (resource not subscribed)', { rt, rid, path });
+        log.warn('synced-state write dropped: no meta.validFrom (resource not subscribed)', { rt, rid, path: fullPath });
       }
-      return undefined;
+      return;
     }
     // Remember which input is driving this edit so its blur can flush precisely.
     const active = typeof document !== 'undefined' ? document.activeElement : null;
-    if (active) boundEditTargets.set(active, { rt, rid });
+    if (active) boundEditTargets.set(active, { rt, rid, node });
     // First-divergence base capture: the queue uses this only when
     // the resource has no baseline yet — the value the store held BEFORE this
-    // optimistic write lands (the `set` trap's Reflect.set runs after us).
-    const liveValue = (root as any)?.resources?.[rt]?.[rid]?.value;
+    // optimistic write lands (`writeThrough` applies it after us).
+    const liveValue = entry?.value;
     const preWriteFullValue =
       liveValue === undefined ? undefined : structuredClone(toRaw(liveValue));
-    client.resources.write(rt, rid, { preWriteValue: preWriteFullValue });
-    return undefined;
-  };
+    (node ? client.at(node) : client).resources.write(rt, rid, { preWriteValue: preWriteFullValue });
+  }
 
   // ─── Store adapter: the engine writes optimistic-state effects through this ─
   // NebulaClient instantiates the conflict-outcome engine; we inject this
@@ -714,96 +964,84 @@ export function createNebulaStore(
   // skips them (no resubmission loop). `readResource` returns toRaw'd values so
   // the engine's default `structuredClone` clone works on the Proxy-free raw
   // tree (NebulaClient stays vue-free and passes no custom clone).
-  // The Client's own mesh node's entries, each named by its resource id.
-  const ownEntries = {
-    readResource(rt: string, rid: string) {
-      const entry = (root as any)?.resources?.[rt]?.[rid];
+  const entryOf = (at: ResourceKey) => toRaw(bucket)[at.key]?.entry as { value?: unknown; meta?: { validFrom?: string }; error?: Error } | null | undefined;
+  // What the Client hands the store: every mesh node's entries, each under the one key.
+  const adapter: NebulaStoreAdapter = {
+    readResource(_rt, at) {
+      const entry = entryOf(at);
       const value = entry?.value;
       return {
         value: value !== null && typeof value === 'object' ? toRaw(value) : value,
-        validFrom: entry?.meta?.validFrom as string | undefined,
+        validFrom: entry?.meta?.validFrom,
       };
     },
     // The snapshot is copied in: `applyCommit` and `applyOptimistic` write `validFrom` into the
     // store's `meta` in place, and an edit writes into its `value` in place. The snapshot handed here
     // is also the one a subscriber's `.snapshot` resolved with and the one the engine keeps to put
-    // back, so neither may change under them.
-    applyServer(rt: string, rid: string, snapshot: Snapshot) {
+    // back, so neither may change under them. Its `meta.typeName` is the type the entry is filed as.
+    applyServer(rt, at, snapshot) {
       const copy = structuredClone(snapshot);
       withContext({ source: 'remote' }, () => {
-        internalDeepWrite(['resources', rt, rid, 'value'], copy.value);
-        internalDeepWrite(['resources', rt, rid, 'meta'], copy.meta);
+        writeEntry(rt, at, ['value'], copy.value, copy.meta?.typeName);
+        writeEntry(rt, at, ['meta'], copy.meta);
       });
     },
-    applyFanout(rt: string, rid: string, snapshot: Snapshot) {
+    applyFanout(rt, at, snapshot) {
       const copy = structuredClone(snapshot);
       withContext({ source: 'remote' }, () => {
-        internalDeepWrite(['resources', rt, rid, 'value'], copy.value);
-        internalDeepWrite(['resources', rt, rid, 'meta'], copy.meta);
+        writeEntry(rt, at, ['value'], copy.value, copy.meta?.typeName);
+        writeEntry(rt, at, ['meta'], copy.meta);
       });
     },
-    applyCommit(rt: string, rid: string, validFrom: string) {
+    applyCommit(rt, at, validFrom) {
       withContext({ source: 'remote' }, () => {
-        internalDeepWrite(['resources', rt, rid, 'meta', 'validFrom'], validFrom);
+        writeEntry(rt, at, ['meta', 'validFrom'], validFrom);
       });
     },
-    applyAbsent(rt: string, rid: string) {
+    applyAbsent(rt, at) {
       withContext({ source: 'remote' }, () => {
-        internalDeepWrite(['resources', rt, rid], null);
+        writeEntry(rt, at, [], null);
       });
     },
-    applyError(rt: string, rid: string, error: Error | undefined) {
+    applyError(rt, at, error) {
       // Written only when it changes, so a stream of readable pushes writes nothing here. An Error
       // drops `value` and `meta`: the entry keeps nothing its person cannot read, and with no
       // `meta.validFrom` the synced-state middleware drops any write to it.
-      const entry = (root as any)?.resources?.[rt]?.[rid];
+      const entry = entryOf(at);
       if (!error && entry?.error === undefined) return;
       withContext({ source: 'remote' }, () => {
-        internalDeepWrite(['resources', rt, rid, 'error'], error);
+        writeEntry(rt, at, ['error'], error);
         if (!error) return;
-        if (entry?.value !== undefined) internalDeepWrite(['resources', rt, rid, 'value'], undefined);
-        if (entry?.meta !== undefined) internalDeepWrite(['resources', rt, rid, 'meta'], undefined);
+        if (entry?.value !== undefined) writeEntry(rt, at, ['value'], undefined);
+        if (entry?.meta !== undefined) writeEntry(rt, at, ['meta'], undefined);
       });
     },
-    rollbackTo(rt: string, rid: string, value: unknown) {
+    rollbackTo(rt, at, value) {
       withContext({ source: 'rollback' }, () => {
-        internalDeepWrite(['resources', rt, rid, 'value'], value);
+        writeEntry(rt, at, ['value'], value);
       });
     },
-    applyResolvedValue(rt: string, rid: string, value: unknown) {
+    applyResolvedValue(rt, at, value) {
       // `use-this`: a fresh optimistic paint of the merged verdict value. Marked
       // 'remote' so it doesn't re-enqueue — the engine drives its re-submission.
       withContext({ source: 'remote' }, () => {
-        internalDeepWrite(['resources', rt, rid, 'value'], value);
+        writeEntry(rt, at, ['value'], value);
       });
     },
-    applyOptimistic(rt: string, rid: string, value: unknown, validFrom: string, created?: { nodeId: string; typeName: string }) {
+    applyOptimistic(rt, at, value, validFrom, created) {
       // Explicit transactionOps create/put paint (value + baseline version).
       withContext({ source: 'remote' }, () => {
-        internalDeepWrite(['resources', rt, rid, 'value'], value);
-        internalDeepWrite(['resources', rt, rid, 'meta', 'validFrom'], validFrom);
+        writeEntry(rt, at, ['value'], value, created?.typeName);
+        writeEntry(rt, at, ['meta', 'validFrom'], validFrom);
         // A create names its node and type, and no push follows to the client that made it, so
         // they are written here. Without them `meta.nodeId` is missing on exactly the resources
         // a page creates, which is where it reads it to attach or share beside them.
         if (created) {
-          internalDeepWrite(['resources', rt, rid, 'meta', 'nodeId'], created.nodeId);
-          internalDeepWrite(['resources', rt, rid, 'meta', 'typeName'], created.typeName);
+          writeEntry(rt, at, ['meta', 'nodeId'], created.nodeId);
+          writeEntry(rt, at, ['meta', 'typeName'], created.typeName);
         }
       });
     },
-  };
-  // What the Client hands the store. An entry of the Client's own mesh node lands above; one of
-  // another mesh node, reached through `client.at`, is held by the Client and not yet by the store.
-  const adapter: NebulaStoreAdapter = {
-    readResource: (rt, at) => at.node ? { value: undefined } : ownEntries.readResource(rt, at.resourceId),
-    applyServer: (rt, at, snapshot) => { if (!at.node) ownEntries.applyServer(rt, at.resourceId, snapshot); },
-    applyFanout: (rt, at, snapshot) => { if (!at.node) ownEntries.applyFanout(rt, at.resourceId, snapshot); },
-    applyCommit: (rt, at, validFrom) => { if (!at.node) ownEntries.applyCommit(rt, at.resourceId, validFrom); },
-    applyAbsent: (rt, at) => { if (!at.node) ownEntries.applyAbsent(rt, at.resourceId); },
-    applyError: (rt, at, error) => { if (!at.node) ownEntries.applyError(rt, at.resourceId, error); },
-    rollbackTo: (rt, at, value) => { if (!at.node) ownEntries.rollbackTo(rt, at.resourceId, value); },
-    applyResolvedValue: (rt, at, value) => { if (!at.node) ownEntries.applyResolvedValue(rt, at.resourceId, value); },
-    applyOptimistic: (rt, at, value, validFrom, created) => { if (!at.node) ownEntries.applyOptimistic(rt, at.resourceId, value, validFrom, created); },
     detach(value) {
       return detachFromStore(value, new Map());
     },
@@ -824,6 +1062,9 @@ export function createNebulaStore(
         internalDeepWrite(['lmz', 'connection', 'lastConnectedAt'], Date.now());
       }
     });
+    // The page's binding arrives with its first accepted connection, and its scope came with the
+    // token that connection needed, so its own address is known from here on.
+    if (!ownAddress.value) ownAddress.value = client.addressOf();
   }
   // Replay current state at creation, then observe transitions — so factory /
   // connect ordering is irrelevant.
@@ -871,7 +1112,7 @@ export function createNebulaStore(
     const target = e.target as EventTarget | null;
     if (!target) return;
     const bound = boundEditTargets.get(target);
-    if (bound) flush(bound.rt, bound.rid);
+    if (bound) (bound.node ? client.at(bound.node) : client).flush(bound.rt, bound.rid);
   };
   if (typeof document !== 'undefined') {
     document.addEventListener('focusout', onFocusOut);
