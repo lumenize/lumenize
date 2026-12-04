@@ -117,8 +117,8 @@ describe('auto-subscribe error path', () => {
 
     // Subscribe was attempted (refcount 0→1).
     expect(client.subscribes).toEqual([{ rt: 'bad', rid: 'rid-x' }]);
-    // Path stays undefined (no snapshot landed).
-    expect(store.resources.bad['rid-x'].value).toBeUndefined();
+    // The entry stays undefined: the store makes up no entry for an id it was never sent.
+    expect(store.resources.bad['rid-x']).toBeUndefined();
     await vi.waitFor(() => expect(logged('error')).toHaveLength(1));
     expect(logged('warn')).toEqual([]);
 
@@ -130,15 +130,15 @@ describe('auto-subscribe error path', () => {
     });
   });
 
-  // A row a list let go of is subscribed alone while a component reads it, and a delete or a wipe
-  // refuses that subscribe: the expected way such a row leaves the store, logged at `debug` so a
-  // wipe paints no console red. Mutation: log it at `error` → red.
-  it('a row deleted while a component reads it, after its list lets go, logs nothing at error or warn', async () => {
+  // A row a list let go of is subscribed alone while a component reads it, and that subscribe is
+  // refused when its person can no longer read the row: expected, since the entry holds the Error
+  // the page shows, so it is logged at `debug`. Mutation: log it at `error` → red.
+  it('a row its person can no longer read, after its list lets go, logs nothing at error or warn', async () => {
     const { store, client } = setup({});
-    const rid = 'deleted-row';
+    const rid = 'unreadable-row';
     client.simulateQueryHold('Deal', rid, true);
     client.simulateFanout('Deal', rid, { value: { title: 'gone soon' }, meta: { validFrom: 'e1' } });
-    client.subscribeResponder = async () => { throw new Error(`Resource '${rid}' not found — cannot subscribe before create`); };
+    client.subscribeResponder = async () => { throw Object.assign(new Error('no read'), { name: 'PermissionDeniedError', tier: 'read', nodeId: 'team' }); };
     const scope = effectScope();
     scope.run(() => {
       effect(() => { void store.resources?.Deal?.[rid]?.value; });
@@ -148,6 +148,61 @@ describe('auto-subscribe error path', () => {
     client.simulateQueryHold('Deal', rid, false);
     await vi.waitFor(() => expect(logged('debug')).toHaveLength(1));
     expect([logged('error'), logged('warn')]).toEqual([[], []]);
+    // The entry stays, so the page can show why the row is out of reach.
+    // MUTATION: drop the entry on every refusal → it is gone.
+    await Promise.resolve();
+    expect(store.resources.Deal[rid]).toBeDefined();
+    scope.stop();
+  });
+
+  // Any other refusal of that subscribe leaves nothing to keep the entry current, so it goes.
+  // MUTATION: keep the entry on every refusal → it stays.
+  it('a row whose re-subscribe is refused for another reason leaves the store', async () => {
+    const { store, client } = setup({});
+    const rid = 'refused-row';
+    client.simulateQueryHold('Deal', rid, true);
+    client.simulateFanout('Deal', rid, { value: { title: 'gone soon' }, meta: { validFrom: 'e1' } });
+    client.subscribeResponder = async () => { throw Object.assign(new Error('bad version'), { name: 'InvalidArgumentError' }); };
+    const scope = effectScope();
+    scope.run(() => {
+      effect(() => { void store.resources?.Deal?.[rid]?.value; });
+    });
+    expect(store.resources.Deal[rid]).toBeDefined();
+
+    client.simulateQueryHold('Deal', rid, false);
+    await vi.waitFor(() => expect(store.resources.Deal[rid]).toBeUndefined());
+    scope.stop();
+  });
+});
+
+// ──────────────────────────────────────────────────────────────────────────
+// A read of an id the store was never sent: `undefined` until the host answers, and `null` once it
+// says nothing holds the id, as `read` resolves `null` for it (ADR-026). The `/live` scenario
+// `absent-read-is-null` drives the same reads against a running host, with a create after.
+// ──────────────────────────────────────────────────────────────────────────
+describe('a read of an id nothing holds', () => {
+  // MUTATION: vivify the id's entry in the get trap again → it reads `{}` before any answer.
+  // MUTATION: make the adapter's `applyAbsent` write nothing → it stays `undefined`.
+  it('reads undefined until the host answers, then null', async () => {
+    const { store, client } = setup({});
+    let answer!: (v: unknown) => void;
+    client.subscribeResponder = () => new Promise((resolve) => { answer = resolve; });
+    const scope = effectScope();
+    scope.run(() => { effect(() => { void store.resources.todo['absent']; }); });
+    expect(client.subscribes).toEqual([{ rt: 'todo', rid: 'absent' }]);
+    expect(store.resources.todo['absent']).toBeUndefined();
+    answer(null);
+    await vi.waitFor(() => expect(store.resources.todo['absent']).toBeNull());
+    scope.stop();
+  });
+
+  // MUTATION: vivify a profile's entry in the get trap again → it reads `{}` before any answer.
+  it('a profile reads undefined until its answer arrives', () => {
+    const { store, client } = setup({});
+    const scope = effectScope();
+    scope.run(() => { effect(() => { void store.lmz.profiles['p1']; }); });
+    expect(client.profileSubscribes).toEqual([{ profileId: 'p1' }]);
+    expect(store.lmz.profiles['p1']).toBeUndefined();
     scope.stop();
   });
 });

@@ -1558,7 +1558,7 @@ const withClientTestCaptures = <TBase extends new (...args: any[]) => NebulaClie
   }
 
   /** A raw resource subscribe's answer, captured as a resource update is. */
-  recordSubscribeAnswer(resourceType: string, resourceId: string, result: Snapshot | ResourceDenied | Error): void {
+  recordSubscribeAnswer(resourceType: string, resourceId: string, result: Snapshot | ResourceDenied | null | Error): void {
     this.applyResourceUpdate(resourceType, resourceId, result);
   }
 

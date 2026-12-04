@@ -132,6 +132,9 @@ export interface ConflictOutcomeEngineConfig {
   applyCommit: (rt: string, rid: string, validFrom: string) => void;
   rollbackTo: (rt: string, rid: string, value: unknown) => void;
   applyFanout: (rt: string, rid: string, snapshot: Snapshot) => void;
+  /** The host holds nothing under the id: the entry reads `null`. Optional: a store with no entry
+   *  to mark needs none. */
+  applyAbsent?: (rt: string, rid: string) => void;
   /** Paint a `use-this` verdict value — it's a fresh optimistic write at the
    *  server baseline (the merged text must be visible while its re-submission
    *  is in flight, and stays painted when that re-submission commits). */
@@ -685,12 +688,19 @@ export function createConflictOutcomeEngine(config: ConflictOutcomeEngineConfig)
     }
   }
 
+  /** The host says nothing holds the id. Ignored while a write of this client's is pending there,
+   *  such as a create painted while the answer travelled: that write's own answer settles the entry. */
+  function notifyAbsent(rt: string, rid: string): void {
+    if (queue.isIdle(rt, rid)) config.applyAbsent?.(rt, rid);
+  }
+
   return {
     write,
     transaction,
     transactionOps,
     onTransactionResourceResolution,
     notifyFanout,
+    notifyAbsent,
     setConnectionState: queue.setConnectionState,
     resendInFlight: queue.resendInFlight,
     clientStopped: queue.clientStopped,

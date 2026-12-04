@@ -106,6 +106,27 @@ describe('star-fanout', () => {
     b.client[Symbol.dispose]();
   });
 
+  // MUTATION: answer an absent subscribe `null` without inserting its row → the create is never pushed.
+  it('a subscriber answered null for an id is pushed the create that makes it', async () => {
+    const star = uniqueStar();
+    const { a, b } = await twoAdminClients(star);
+    const resourceId = crypto.randomUUID();
+
+    b.client.callStarSubscribe(star, ONTOLOGY_VERSION, 'TestResource', resourceId);
+    await waitForUpdateCount(b.client, 1);
+    expect(b.client.lastResourceUpdate).toEqual({ resourceType: 'TestResource', resourceId, snapshot: null });
+
+    const version = await createResource(a.client, star, resourceId, 'Made after the subscribe');
+
+    await waitForUpdateCount(b.client, 2);
+    const snap = b.client.lastResourceUpdate!.snapshot as Snapshot;
+    expect(snap.value.title).toBe('Made after the subscribe');
+    expect(snap.meta.validFrom).toBe(version);
+
+    a.client[Symbol.dispose]();
+    b.client[Symbol.dispose]();
+  });
+
   it('originator excluded from own mutation fanout (BroadcastChannel)', async () => {
     const star = uniqueStar();
     const { a, b } = await twoAdminClients(star);

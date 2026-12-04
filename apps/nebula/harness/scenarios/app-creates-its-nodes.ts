@@ -102,9 +102,9 @@ async function until(ms: number, holds: () => boolean): Promise<boolean> {
 
 /** The tree a page's store holds: its `_OrgNode` resources, keyed by node id. */
 const treeIn = (page: Page) => ((page.store as { resources: Record<string, unknown> }).resources._OrgNode ?? {}) as OrgNodes;
-/** One node of a page's tree, read only when the tree holds it: the store answers a read of any
- *  other id with an empty entry, and subscribes to it, as an app's read does. */
-const nodeIn = (page: Page, nodeId: string) => Object.keys(treeIn(page)).includes(nodeId) ? treeIn(page)[nodeId] : undefined;
+/** One node of a page's tree, `undefined` when the tree holds no such node. Read outside any
+ *  reactive scope, so it subscribes to nothing. */
+const nodeIn = (page: Page, nodeId: string) => treeIn(page)[nodeId];
 /** Lines counted by when each was logged, since a deployed capture can hold one line twice. */
 const distinct = (lines: DebugLine[]) => [...new Map(lines.map((l) => [l.at, l])).values()];
 

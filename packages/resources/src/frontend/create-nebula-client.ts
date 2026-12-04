@@ -38,8 +38,9 @@ import {
   onScopeDispose,
   toRaw,
   computed as vueComputed,
-  type EffectScope,
+  EffectScope,
 } from '@vue/reactivity';
+import * as vueReactivity from '@vue/reactivity';
 import { getCurrentInstance } from '@vue/runtime-core';
 import { debug } from '@lumenize/debug';
 import { preprocess } from '@lumenize/structured-clone';
@@ -79,6 +80,52 @@ const log = debug('lumenize.nebula-frontend');
 function getActiveVueScope(): EffectScope | null {
   const instance = getCurrentInstance() as { scope?: EffectScope } | null;
   return instance?.scope ?? null;
+}
+
+// A component's `computed()` or `watch` getter is run again outside its component: Vue re-runs a
+// computed during the render's dirty check, and a watcher from the scheduler, with no scope and no
+// instance active. So a `computed(() => store.resources.Todo[selectedId.value])` that switches ids
+// would read the new id under no scope and subscribe nothing. Such a read is held by every scope
+// that owns the subscriber running it (`scopesOwning`).
+//
+// Vue's `setActiveSub` returns the subscriber running now as it swaps in another; `runtime-core`
+// imports it, and Vue leaves it out of its types. Its `activeSub` export is no substitute: Node's
+// import of Vue's CommonJS build reads it once, as `undefined`, where the browser's ESM build reads
+// it live.
+function getActiveSubscriber(): object | undefined {
+  const { setActiveSub } = vueReactivity as unknown as { setActiveSub(sub?: object): object | undefined };
+  const sub = setActiveSub(undefined);
+  setActiveSub(sub);
+  return sub;
+}
+
+type SubscriberLink = { sub: unknown; nextSub?: SubscriberLink };
+
+/** Every scope that owns `node`, the nearest on each path. Vue links each effect to the scope it
+ *  was made in, a component's render effect and its watchers to the component's scope, and each
+ *  computed to the effects and computeds that read it. So walking up `subs` from a computed reaches
+ *  the scope of every component that shows it, even one whose first run read nothing of the store.
+ *  Stopping a scope stops its effects, and a stopped effect unlinks itself from what it read and
+ *  from its scope, so the walk never reaches a stopped scope. The walk stops at the nearest scope:
+ *  Vapor nests a `v-if` branch's scope in its component's, and the branch's reads must go when the
+ *  branch does. */
+function scopesOwning(node: object): EffectScope[] {
+  const owners = new Set<EffectScope>();
+  const seen = new Set<object>();
+  const pending: object[] = [node];
+  while (pending.length > 0) {
+    const next = pending.pop()!;
+    if (seen.has(next)) continue;
+    seen.add(next);
+    for (let link = (next as { subs?: SubscriberLink }).subs; link; link = link.nextSub) {
+      if (link.sub instanceof EffectScope) {
+        owners.add(link.sub);
+      } else if (link.sub && typeof link.sub === 'object') {
+        pending.push(link.sub);
+      }
+    }
+  }
+  return [...owners];
 }
 
 export interface CreateNebulaStoreOptions {
@@ -188,12 +235,23 @@ export function createNebulaStore(
   // 0→1 subscribes (via `subscribe()`) and scope-dispose decrements → grace → dispose. Shared by resource
   // (`store.resources.<rt>.<rid>`) and global-Profile (`store.lmz.profiles[id]`) reads.
   function trackRead(key: string, subscribe: () => HeldHandle | null): void {
-    // Try the standard `@vue/reactivity` scope first (synthetic test scopes via
-    // `effectScope().run(...)`). If absent, fall back to Vue's component
-    // instance — render effects don't activate their owning scope, but
-    // `getCurrentInstance().scope` exposes it.
-    const scope = getCurrentScope() ?? getActiveVueScope();
-    if (!scope) return; // read outside any tracked context — no auto-subscribe
+    // Every scope that owns the running subscriber holds the read: a render's
+    // component, a watcher's, and each component showing a computed, wherever Vue
+    // runs it (`scopesOwning`'s comment says why). A read no subscriber owns falls
+    // back to the standard `@vue/reactivity` scope (synthetic test scopes via
+    // `effectScope().run(...)`), then to Vue's component instance — render effects
+    // don't activate their owning scope, but `getCurrentInstance().scope` exposes it.
+    const reader = getActiveSubscriber();
+    const owners = reader ? scopesOwning(reader) : [];
+    if (owners.length === 0) {
+      const scope = getCurrentScope() ?? getActiveVueScope();
+      if (!scope) return; // read outside any tracked context — no auto-subscribe
+      owners.push(scope);
+    }
+    for (const owner of owners) trackInScope(owner, key, subscribe);
+  }
+
+  function trackInScope(scope: EffectScope, key: string, subscribe: () => HeldHandle | null): void {
     let seenInScope = scopeReads.get(scope);
     if (!seenInScope) {
       seenInScope = new Set();
@@ -239,8 +297,8 @@ export function createNebulaStore(
       if (componentHandles.has(key) || client.isHeldByQuery(rid)) return;
       // Nothing keeps the entry current now. An entry nobody reads leaves the store, so a page
       // that walks a type's entries, as it walks the tree's nodes, never meets one that went
-      // stale: a node deleted, or everything a wipe dropped. An entry a component still reads is
-      // subscribed alone, and leaves when that subscribe finds no such resource.
+      // stale. An entry a component still reads is subscribed alone, and its answer replaces it:
+      // a tombstone for a deleted row, and `null` for one a wipe dropped.
       const drop = () => {
         if (componentHandles.get(key) === held || !componentHandles.has(key)) {
           if (!client.isHeldByQuery(rid)) delete (root as { resources: Record<string, Record<string, unknown>> }).resources[rt]?.[rid];
@@ -251,8 +309,8 @@ export function createNebulaStore(
       // subscription, so its entry stays.
       if ((refcount.get(key) ?? 0) === 0) { if (!client.isSubscribed(rt, rid)) drop(); return; }
       held = client.resources.subscribe(rt, rid);
-      // Refused when the row was deleted or wiped, which is how such a row leaves the store: expected.
-      // A row its person cannot read stays, holding the `PermissionDeniedError` the page shows.
+      // A row its person cannot read stays, holding the `PermissionDeniedError` the page shows, so
+      // that refusal is expected. Any other refusal drops the entry.
       holdHandle(key, held, 'debug');
       held.snapshot.catch((err: unknown) => { if (!isPermissionDeniedError(err)) drop(); });
     });
@@ -292,7 +350,8 @@ export function createNebulaStore(
   /**
    * Hold a store read's subscription. A page's own first read that is refused, such as on a page
    * with no version, is logged at `error`, where a developer looks; the store's own re-subscribe of
-   * a row a list let go is refused when the row was deleted, which is expected, and logged at `debug`.
+   * a row a list let go is refused when its person can no longer read it, which is expected, and
+   * logged at `debug`.
    */
   function holdHandle(key: string, handle: HeldHandle, level: 'error' | 'debug'): void {
     handle.snapshot.catch((err: unknown) => {
@@ -470,17 +529,18 @@ export function createNebulaStore(
           };
         }
 
-        // Vivification: under `resources.*`, ensure intermediate containers
-        // exist so descendant access works (and auto-subscribe tracking can
-        // fire) even when no data has been pushed yet. Uses context: 'computed'
-        // so middleware skips, and reads from the raw store to skip our own
-        // wrapping. Vue's normal triggers still fire for the vivification write.
+        // Vivification: a type's map under `resources.*` exists on first read, so
+        // `store.resources.todo[id]` never throws. An id's entry is never made up:
+        // it reads `undefined` until the host answers, and `null` once the host
+        // says nothing holds the id (`applyAbsent`), as `read` resolves `null`.
+        // Uses context: 'computed' so middleware skips. Vue's normal triggers
+        // still fire for the vivification write.
         const isResourcesPath = path.length === 1 && path[0] === 'resources';
         const isResourceTypePath = path.length === 2 && path[0] === 'resources';
         // Global-Profile read boundary: `store.lmz.profiles[profileId]` → path === ['lmz', 'profiles'],
         // key === profileId. Distinct from a dev-user `Profile` resource (`store.resources.Profile[id]`).
         const isProfilesPath = path.length === 2 && path[0] === 'lmz' && path[1] === 'profiles';
-        if ((isResourcesPath || isResourceTypePath || isProfilesPath) && Reflect.get(t, key) === undefined) {
+        if (isResourcesPath && Reflect.get(t, key) === undefined) {
           withContext({ source: 'computed' }, () => {
             Reflect.set(t, key, {});
           });
@@ -687,6 +747,11 @@ export function createNebulaStore(
     applyCommit(rt, rid, validFrom) {
       withContext({ source: 'remote' }, () => {
         internalDeepWrite(['resources', rt, rid, 'meta', 'validFrom'], validFrom);
+      });
+    },
+    applyAbsent(rt, rid) {
+      withContext({ source: 'remote' }, () => {
+        internalDeepWrite(['resources', rt, rid], null);
       });
     },
     applyError(rt, rid, error) {

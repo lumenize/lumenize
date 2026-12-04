@@ -114,7 +114,7 @@ function recordingStore(heard: (title: string) => void): NebulaStoreAdapter {
   const ignore = (): void => {};
   return {
     readResource: () => ({ value: undefined }),
-    applyServer: ignore, applyCommit: ignore, rollbackTo: ignore, applyError: ignore,
+    applyServer: ignore, applyCommit: ignore, rollbackTo: ignore, applyError: ignore, applyAbsent: ignore,
     applyResolvedValue: ignore, applyOptimistic: ignore, flash: ignore, detach: (value) => value,
     applyFanout: (_rt, _rid, snapshot) => heard((snapshot.value as { title: string }).title),
   };

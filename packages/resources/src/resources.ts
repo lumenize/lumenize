@@ -229,11 +229,12 @@ export interface ResourcesRequests {
    */
   query(ontologyVersion: string, query: QueryDescriptor, cursor?: string): QueryPage;
   /**
-   * Subscribe to one resource, answered with its snapshot, or the node in `deniedNodes` for a
-   * caller who cannot read it, for whom no subscription is kept. Throws a stale version's
-   * `OntologyStaleError`, and the refusal of a resource that is absent or of another type.
+   * Subscribe to one resource, answered with its snapshot, `null` for an id nothing holds yet,
+   * whose create is then pushed, or the node in `deniedNodes` for a caller who cannot read it, for
+   * whom no subscription is kept. Throws a stale version's `OntologyStaleError`, and the refusal of a
+   * resource of another type.
    */
-  subscribe(ontologyVersion: string, resourceType: string, resourceId: string): Snapshot | { deniedNodes: string[] };
+  subscribe(ontologyVersion: string, resourceType: string, resourceId: string): Snapshot | null | { deniedNodes: string[] };
   unsubscribe(resourceType: string, resourceId: string): void;
   /**
    * Subscribe to a query, answered with the first page of its result, as {@link query} answers,
@@ -2170,6 +2171,7 @@ export class Resources {
 
   /**
    * Register a resource subscriber and answer what it may see: the current snapshot to a reader,
+   * `null` for an id nothing holds yet, whose row stays so its create is pushed,
    * `{ deniedNodes: [nodeId] }` to one who cannot read it, which registers nothing and which their
    * Client turns into a `PermissionDeniedError` naming the node (ADR-008, ADR-026). A refused
    * subscribe ({@link Subscriptions.subscribeResource} says which refuse) throws, logged as a
@@ -2177,11 +2179,11 @@ export class Resources {
    *
    * **Its guard is authentication plus the read evaluation this answer and every update run.**
    */
-  doSubscribe(resourceType: string, resourceId: string, clientAddress: string): Snapshot | { deniedNodes: string[] } {
+  doSubscribe(resourceType: string, resourceId: string, clientAddress: string): Snapshot | null | { deniedNodes: string[] } {
     const outcome = this.#subscriptions.subscribeResource(resourceType, resourceId, clientAddress);
     if ('refused' in outcome) {
-      // A warning, not an error: the caller asked for a row that is not there or not that type,
-      // which it hears as its call's result, and an error line would raise a Workers Issue for it.
+      // A warning, not an error: the caller asked for a row of another type, which it hears as its
+      // call's result, and an error line would raise a Workers Issue for it.
       debug('nebula.Resources.doSubscribe').warn('subscribe refused', {
         clientAddress, resourceType, resourceId, reason: outcome.refused,
       });

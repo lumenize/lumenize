@@ -6,8 +6,9 @@
  * Fanout on mutation (Phase 5.3.2) is NOT covered here.
  *
  * A subscriber who cannot read the resource is answered `{ deniedNodes: [nodeId] }`, the node and
- * nothing more (ADR-008), which the Client turns into `PermissionDeniedError` (ADR-026). A missing
- * resource, a wrong type and an unauthenticated caller are refused as Errors. Neither answer writes a row. The denied tests read the RAW frame the baseline
+ * nothing more (ADR-008), which the Client turns into `PermissionDeniedError` (ADR-026). A
+ * wrong type and an unauthenticated caller are refused as Errors. Neither answer writes a row. A subscribe to an id nothing holds yet
+ * answers `null` and keeps its row, so the create that makes it is pushed (`star-fanout.test.ts`). The denied tests read the RAW frame the baseline
  * override captures (`lastResourceResult`), because the client drops keys it does not read.
  */
 import { describe, it, expect, vi } from 'vitest';
@@ -105,31 +106,30 @@ describe('star-subscribe', () => {
     client[Symbol.dispose]();
   });
 
-  it('subscribe to non-existent resource returns error', async () => {
+  // MUTATION: refuse the absent subscribe in `Subscriptions.subscribeResource` again → an Error, no row.
+  // MUTATION: answer `null` without inserting the row → no row.
+  it('a subscribe to an id nothing holds answers null and keeps the row', async () => {
     const star = uniqueStar();
     const { client } = await adminClient(star);
     const missingId = crypto.randomUUID();
 
-    // The refusal is the caller's to hear, so the Star logs it as a warning: an error line would
-    // raise a Workers Issue every time a wiped Star's restored rows ask again.
+    // An absent id is no refusal, so the Star logs nothing about it.
     const entries: DebugLogOutput[] = [];
     setDebugSink((e) => entries.push(e));
     try {
       client.callStarSubscribe(star, ONTOLOGY_VERSION, 'TestResource', missingId);
-      const err = await waitForError(client);
-      expect(err).toContain('not found');
-      expect(err).toContain('subscribe before create');
+      await waitForResult(client);
     } finally {
       clearDebugSink();
     }
-    const logged = entries.filter((e) => e.namespace === 'nebula.Resources.doSubscribe'
-      && (e.data as { resourceId?: string } | undefined)?.resourceId === missingId);
-    expect(logged.map((e) => [e.level, e.message])).toEqual([['warn', 'subscribe refused']]);
+    expect(client.lastError).toBeUndefined();
+    expect(client.lastResourceUpdate).toEqual({ resourceType: 'TestResource', resourceId: missingId, snapshot: null });
+    expect(entries.filter((e) => e.namespace === 'nebula.Resources.doSubscribe')).toEqual([]);
 
-    // A refusal writes no row.
+    // The row stays, so the create that makes the id is pushed to this client.
     client.callStarInspectSubscribers(star);
     const rows = await waitForSuccess(client) as SubscriberRow[];
-    expect(rows).toHaveLength(0);
+    expect(rows.map((r) => [r.resourceId, r.clientAddress])).toEqual([[missingId, addressOfClient(client)]]);
 
     client[Symbol.dispose]();
   });

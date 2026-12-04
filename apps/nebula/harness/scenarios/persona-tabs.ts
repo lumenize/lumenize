@@ -302,7 +302,7 @@ export async function run(stack: DevStack): Promise<void> {
     assert.ok(await o.page.locator('iframe[title="Preview as sally"]').isVisible(), "Sally's frame must be the one in view");
     // A reloaded page keeps its tab's id, so its host counts it as the same client back with
     // nothing lost. It must ask for the org tree all the same, since the new load holds none.
-    const reloaded = await askTab(o.page, 'sally', `return Object.values(store.resources._OrgNode).filter((node) => node.value).map((node) => node.value.slug);`);
+    const reloaded = await askTab(o.page, 'sally', `return Object.values(store.resources._OrgNode).filter((node) => node?.value).map((node) => node.value.slug);`);
     assert.equal(reloaded.ok, true, `Sally's reloaded tab holds no org tree: ${reloaded.error}`);
     assert.ok((reloaded.value as string[]).includes('deals'), `Sally's reloaded tab's tree lacks the node: ${JSON.stringify(reloaded.value)}`);
     console.error('  ✓ limb 6 — the URL named the tab in view and the closed one, held no token, and a reload restored both, each tab with its tree');

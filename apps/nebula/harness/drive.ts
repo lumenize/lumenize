@@ -90,6 +90,7 @@ import * as grantNeedsANewSubscribe from './scenarios/grant-needs-a-new-subscrib
 import * as queryByFilter from './scenarios/query-by-filter';
 import * as treeChangeMovesLists from './scenarios/tree-change-moves-lists';
 import * as queryHoldsItsResult from './scenarios/query-holds-its-result';
+import * as absentReadIsNull from './scenarios/absent-read-is-null';
 import * as queryCatchesUp from './scenarios/query-catches-up';
 import * as clientSenderPassage from './scenarios/client-sender-passage';
 import * as nodeChainPassage from './scenarios/node-chain-passage';
@@ -231,6 +232,7 @@ const SCENARIOS: Record<string, Scenario> = {
   'query-by-filter': queryByFilter, // a member's filter delivers the Deals he may read, and a write moves one out of it (Docker — one real build)
   'tree-change-moves-lists': treeChangeMovesLists, // an edge, a delete and an undelete move todos through members' open lists, awake and asleep (Docker — one real build)
   'query-holds-its-result': queryHoldsItsResult, // a page's lists hold their result: rows draw with no subscription, a commit is one message (no Docker)
+  'absent-read-is-null': absentReadIsNull, // a read of an id nothing holds is undefined, then null; a later create replaces it, and a paint in flight keeps (no Docker)
   'query-catches-up': queryCatchesUp, // a page back past the grace period catches its lists up from its moments, reading nothing from the start (no Docker)
   // ── a call from another tab reaches the receiving Client, which refuses it ─────────────────
   'client-sender-passage': clientSenderPassage, // a tab's call to another tab is refused by the receiving Client, before it decodes the chain (no Docker)

@@ -130,9 +130,10 @@ export type AddressRow = {
 /** The distinct delivery addresses a clear dropped — one notice per client, however many rows. */
 export type DroppedAddress = { clientAddress: string };
 
-/** A resource subscribe's answer: the snapshot a reader gets, the node a denied subscriber is
- *  told it cannot read, or why the subscribe was refused, which the caller is told as an Error. */
-export type ResourceSubscribeOutcome = { snapshot: Snapshot } | { deniedNodes: [string] } | { refused: string };
+/** A resource subscribe's answer: the snapshot a reader gets, `null` for an id nothing holds yet,
+ *  the node a denied subscriber is told it cannot read, or why the subscribe was refused, which the
+ *  caller is told as an Error. */
+export type ResourceSubscribeOutcome = { snapshot: Snapshot | null } | { deniedNodes: [string] } | { refused: string };
 
 export class Subscriptions {
   #ctx: DurableObjectState;
@@ -178,19 +179,25 @@ export class Subscriptions {
   // ─── resource ──────────────────────────────────────────────────────
 
   /**
-   * Subscribe a client to a Resource, and say what it may see. Only a reader gets a row.
+   * Subscribe a client to a Resource, and say what it may see. A reader gets a row, and so does a
+   * subscriber to an id nothing holds yet.
    *
-   * In order: the resource must exist (a subscribe before its create is refused); then the caller's
-   * read permission decides; then the type the caller named must match. A reader gets the current
-   * snapshot. A caller who cannot read gets `{ deniedNodes: [nodeId] }` and holds no row, since its
-   * Client ends the subscription there. A row it held from before goes too: a reconnect after its
-   * admin bit was taken away re-subscribes, and the old row still carries that bit.
+   * An id with no snapshot answers `{ snapshot: null }` and keeps the row, so the create that makes
+   * it is pushed here, as `read` answers `null` for the same id (ADR-026). The push checks `read` at
+   * the new resource's node, as every push does, and the type the caller named is not checked: a
+   * create of another type is pushed under its own type. A deleted resource has a tombstone, so it
+   * is not such an id.
+   *
+   * For a resource that exists, the caller's read permission decides, then the type the caller named
+   * must match. A reader gets the current snapshot. A caller who cannot read gets
+   * `{ deniedNodes: [nodeId] }` and holds no row, since its Client ends the subscription there. A row
+   * it held from before goes too: a reconnect after its admin bit was taken away re-subscribes, and
+   * the old row still carries that bit.
    *
    * A caller who named the wrong type is refused with a message naming only the type it asked for,
-   * since the resource's real type is not its to read. These refusals come back as `{ refused }`
-   * rather than a throw: a client asking for a row a wipe or a delete removed is the caller's to
-   * hear about, not an error in this node. An unauthenticated caller is refused with a throw. A
-   * refusal writes no row.
+   * since the resource's real type is not its to read. The refusal comes back as `{ refused }` rather
+   * than a throw: it is the caller's to hear about, not an error in this node. An unauthenticated
+   * caller is refused with a throw. A refusal writes no row.
    */
   subscribeResource(
     resourceType: string,
@@ -209,7 +216,8 @@ export class Subscriptions {
       return { deniedNodes: [e.nodeId] };
     }
     if (snapshot === null) {
-      return { refused: `Resource '${resourceId}' not found — cannot subscribe before create` };
+      this.#insertResource(resourceId, clientAddress);
+      return { snapshot: null };
     }
     if (snapshot.meta.typeName !== resourceType) {
       return {

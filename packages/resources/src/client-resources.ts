@@ -89,9 +89,9 @@ export type OperationDescriptor = EngineOp;
  * `onChange` fires once, and a later grant does not bring it back. The page subscribes again.
  */
 export interface ResourceSubscription extends Disposable {
-  /** The first answer: the snapshot, or `null` from `createAndSubscribe` disposed before its create
-   *  landed. Rejects for a refused subscribe: a resource this subscriber cannot read, a missing
-   *  resource, a wrong type. */
+  /** The first answer: the snapshot; `null` for an id nothing holds yet, whose create is then
+   *  pushed; or `null` from `createAndSubscribe` disposed before its create landed. Rejects for a
+   *  refused subscribe: a resource this subscriber cannot read, or a wrong type. */
   readonly snapshot: Promise<Snapshot | null>;
   /** The `PermissionDeniedError` that ended the subscription, once it has; absent while it is alive. */
   readonly error?: Error;
@@ -338,6 +338,10 @@ export interface NebulaStoreAdapter {
    *  the entry's `error`, or the `PermissionDeniedError` that refused them. An Error drops the
    *  entry's `value` and `meta`, so with no `meta.validFrom` no edit can submit against it. */
   applyError(rt: string, rid: string, error: Error | undefined): void;
+  /** The host holds nothing under the id, as `read` resolving `null` says: the entry reads `null`,
+   *  whatever it held, and a later snapshot replaces it. The engine calls it only while no write of
+   *  this client's is pending there. */
+  applyAbsent(rt: string, rid: string): void;
   /** `use-this`: paint the merged verdict value (a fresh optimistic write). */
   applyResolvedValue(rt: string, rid: string, value: unknown): void;
   /** Explicit-transaction op value + baseline version (create/put paint). A create also passes the
@@ -369,6 +373,7 @@ function createInMemoryStoreAdapter(): NebulaStoreAdapter {
     applyError: (rt, rid, error) => {
       if (error) m.delete(k(rt, rid));
     },
+    applyAbsent: (rt, rid) => { m.delete(k(rt, rid)); },
     applyCommit: (rt, rid, validFrom) => {
       const e = m.get(k(rt, rid));
       if (e) e.validFrom = validFrom;
@@ -598,6 +603,7 @@ export class ClientResources {
       readResource: (rt, rid) => this.#storeAdapter.readResource(rt, rid),
       applyServer: (rt, rid, snap) => this.#storeAdapter.applyServer(rt, rid, snap as unknown as Snapshot),
       applyFanout: (rt, rid, snap) => this.#storeAdapter.applyFanout(rt, rid, snap as unknown as Snapshot),
+      applyAbsent: (rt, rid) => this.#storeAdapter.applyAbsent(rt, rid),
       applyCommit: (rt, rid, validFrom) => this.#storeAdapter.applyCommit(rt, rid, validFrom),
       rollbackTo: (rt, rid, value) => this.#storeAdapter.rollbackTo(rt, rid, value),
       applyResolvedValue: (rt, rid, value) => this.#storeAdapter.applyResolvedValue(rt, rid, value),
@@ -1032,14 +1038,12 @@ export class ClientResources {
     },
 
     /**
-     * Create a resource and subscribe to it in one call — the ergonomic form of
-     * the **create-then-subscribe** pattern the server requires (a subscribe to
-     * a not-yet-existent resource is rejected; the server has no
-     * subscribe-before-create path). Returns a `using`-compatible
+     * Create a resource and subscribe to it in one call. Returns a `using`-compatible
      * {@link ResourceSubscription} **synchronously** — refcount + `[Symbol.dispose]`
      * behave exactly as {@link resources.subscribe} — but the underlying
      * `Star.resources.subscribe` is deferred until the `create` transaction commits, so
-     * `.snapshot` resolves with the freshly-created snapshot. If the create does
+     * `.snapshot` resolves with the freshly-created snapshot, where a plain `subscribe`
+     * sent first would resolve `null` and then hear the create. If the create does
      * NOT commit (already exists, permission, validation), `.snapshot` **rejects**
      * with the transaction's Error — use plain `subscribe` for a resource that already exists.
      *
@@ -1553,7 +1557,7 @@ export class ClientResources {
       attempt.settled = true;
       if (this.#pendingSubscribes.get(key) === attempt) this.#pendingSubscribes.delete(key);
     };
-    void this.#versioned(() => this.#hostCallAsync<Snapshot | ResourceDenied>(
+    void this.#versioned(() => this.#hostCallAsync<Snapshot | ResourceDenied | null>(
       this.#client.ctn<ResourcesHostNode>().resources.subscribe(version, resourceType, resourceId), { timeoutMs: this.#subscribeTimeoutMs },
     ), () => this.#subscriptionRegistry.has(key)).then((outcome) => {
       if ('stale' in outcome) throw outcome.stale;
@@ -2259,9 +2263,11 @@ export class ClientResources {
    * until the next submit's conflict resolution. The subscribe that asked settles from its own
    * answer.
    *
-   * An Error is a refused subscribe — a missing resource or a wrong type; it rejects the pending
-   * Promise and writes nothing. Soft-deleted resources arrive as a real Snapshot with
-   * `meta.deleted: true` and flow through `notifyFanout` like any other push.
+   * `null` says nothing holds the id yet: the entry reads `null`, unless a write of this client's
+   * is pending there, and the create that makes it is pushed here. An Error is the host's stale notice after an
+   * install or a wipe, handed to the stale handler; it writes nothing. A refused subscribe never
+   * comes here, since it rejects its own call. Soft-deleted resources arrive as a real Snapshot
+   * with `meta.deleted: true` and flow through `notifyFanout` like any other push.
    */
   handleResourceUpdate(resourceType: string, resourceId: string, result: Snapshot | ResourceDenied | null | Error): void {
     if (result instanceof Error) {
@@ -2277,8 +2283,10 @@ export class ClientResources {
       this.#endResource(resourceType, resourceId, deniedError(result.deniedNodes));
       return;
     }
-    // Write-through via the engine (hold-pending-fanouts). `null` (never-created) writes nothing.
-    if (result === null) return;
+    // Nothing holds the id yet: the store's entry reads `null`, and the host kept the row, so the
+    // create that makes it is pushed here.
+    if (result === null) { this.#engine.notifyAbsent(resourceType, resourceId); return; }
+    // Write-through via the engine (hold-pending-fanouts).
     this.#applyReadable(resourceType, resourceId);
     this.#engine.notifyFanout(resourceType, resourceId, result as unknown as EngineSnapshot);
     // The durable Message supersedes any ephemeral progress stream for the same id.

@@ -40,6 +40,7 @@ function makeHarness(opts: { quietMs?: number } = {}) {
   const store = new Map<string, { value: unknown; validFrom?: string }>();
   const flashes: Array<{ key: string; cls: string }> = [];
   const submitted: QueueSubmission[] = [];
+  const absents: string[] = [];
   let versionCounter = 0;
   const keyOf = (rt: string, rid: string) => `${rt}:${rid}`;
 
@@ -55,6 +56,7 @@ function makeHarness(opts: { quietMs?: number } = {}) {
     readResource: (rt, rid) => store.get(keyOf(rt, rid)) ?? { value: undefined, validFrom: undefined },
     applyServer: (rt, rid, snap) => store.set(keyOf(rt, rid), { value: snap.value, validFrom: snap.meta.validFrom }),
     applyFanout: (rt, rid, snap) => store.set(keyOf(rt, rid), { value: snap.value, validFrom: snap.meta.validFrom }),
+    applyAbsent: (rt, rid) => { absents.push(keyOf(rt, rid)); store.delete(keyOf(rt, rid)); },
     applyCommit: (rt, rid, validFrom) => {
       store.get(keyOf(rt, rid))!.validFrom = validFrom;
     },
@@ -89,6 +91,7 @@ function makeHarness(opts: { quietMs?: number } = {}) {
     store,
     flashes,
     submitted,
+    absents,
     seed,
     type,
     valueOf,
@@ -614,6 +617,32 @@ describe('hold-pending-fanouts', () => {
     h.seed('doc', 'r1', { body: 'v0' }, 'e1');
     h.engine.notifyFanout('doc', 'r1', { value: { body: 'v1' }, meta: { validFrom: 'e2' } });
     expect(h.valueOf('doc', 'r1')).toEqual({ body: 'v1' });
+  });
+});
+
+describe('the host says nothing holds the id', () => {
+  // A subscribe sent before a create of the same id is answered `null` after the create was painted.
+  // MUTATION: drop `notifyAbsent`'s check that the resource is idle, and the paint is wiped.
+  it('is ignored while a create of this client is in flight there, and the create keeps its paint', async () => {
+    const h = makeHarness();
+    const d = deferredResponder();
+    h.setResponder(d.responder);
+    const p = h.engine.transactionOps({ r1: { rt: 'doc', op: 'create', typeName: 'Doc', nodeId: NODE, value: { v: 'painted' } } });
+    await flushMicrotasks();
+    expect(d.pending).toHaveLength(1);
+    h.engine.notifyAbsent('doc', 'r1');
+    expect([h.absents, h.valueOf('doc', 'r1')]).toEqual([[], { v: 'painted' }]);
+    d.pending[0]!.resolve({ resources: [{ result: 'committed', validFrom: 'srv-1' }] });
+    await p;
+    expect(h.store.get('doc:r1')).toEqual({ value: { v: 'painted' }, validFrom: 'srv-1' });
+  });
+
+  // MUTATION: make `notifyAbsent` write nothing, and the stale value stays.
+  it('marks an idle resource absent, whatever the store held', () => {
+    const h = makeHarness();
+    h.seed('doc', 'r1', { v: 'stale' }, 'e1');
+    h.engine.notifyAbsent('doc', 'r1');
+    expect([h.absents, h.store.has('doc:r1')]).toEqual([['doc:r1'], false]);
   });
 });
 

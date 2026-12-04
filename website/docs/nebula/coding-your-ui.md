@@ -124,7 +124,7 @@ editing (Google-Docs-style) needs a CRDT, which is out of scope for now.
 
 ## Loading and first paint
 
-A resource's `?.value` is `undefined` until the initial server push lands (typically tens of ms; longer on cold connect). Three patterns:
+A resource's entry is `undefined` until the host answers its first read (typically tens of ms; longer on cold connect). Once the host answers, the entry holds the resource, or `null` when nothing holds the id, as `read` resolves `null` for it. A later create of that id replaces the `null`. Three patterns:
 
 **1. Inline placeholder via `??`** — simplest; works for any one-way text binding.
 
@@ -141,7 +141,7 @@ A resource's `?.value` is `undefined` until the initial server push lands (typic
 <div v-else class="card skeleton"></div>
 ```
 
-**3. Multi-state status via `computed`** — distinguishes loading from deleted (connection state is shown separately — see the reconnect banner below). A deleted resource is **not** falsy: tombstones arrive as a real snapshot with `meta.deleted: true` and the last value still present, so the `meta.deleted` check must run *before* any `value` truthiness test. Patterns 1 and 2 don't cover deletion — they'd render a tombstone as if it were alive. (`meta.deleted` is `undefined` only for never-loaded resources.)
+**3. Multi-state status via `computed`** — distinguishes loading from not-found and deleted (connection state is shown separately — see the reconnect banner below). A deleted resource is **not** falsy: tombstones arrive as a real snapshot with `meta.deleted: true` and the last value still present, so the `meta.deleted` check must run *before* any `value` truthiness test. Patterns 1 and 2 cover neither: they show a not-found id as loading for good, and render a tombstone as if it were alive. (`meta.deleted` is `undefined` only for never-loaded resources.)
 
 ```typescript @check-example('apps/nebula/test/test-apps/baseline/for-docs.test.ts')
 import { computed } from 'vue';
@@ -153,6 +153,7 @@ const todoStatus = computed(() => {
   // pre-mount shell; a later drop shows the reconnect banner (below) over the
   // painted data while this stays 'ready'. A logged-out visitor never reaches
   // this — `ready` rejects and the bootstrap redirects before mount.
+  if (snap === null)       return 'not-found';
   if (snap?.meta?.deleted) return 'deleted';
   if (!snap?.value)        return 'loading';
   return 'ready';
@@ -160,7 +161,8 @@ const todoStatus = computed(() => {
 ```
 
 ```html @skip-check
-<div v-if="todoStatus === 'deleted'" class="alert alert-warning">This todo was deleted.</div>
+<div v-if="todoStatus === 'not-found'" class="alert alert-info">No such todo.</div>
+<div v-else-if="todoStatus === 'deleted'" class="alert alert-warning">This todo was deleted.</div>
 <div v-else-if="todoStatus === 'loading'" class="card skeleton"></div>
 <div v-else class="card">
   <h2>{{ store.resources.todo['task-42'].value.title }}</h2>

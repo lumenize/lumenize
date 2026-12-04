@@ -178,10 +178,10 @@ See [Coding your UI § Building your UI on top of Resources](./coding-your-ui.md
 subscribe(resourceType: string, resourceId: string): ResourceSubscription;
 
 interface ResourceSubscription extends Disposable {
-  /** Resolves on the first server answer for `(rt, rid)` with the snapshot. Later updates
-   *  write through to bound state but do not re-resolve it. Rejects for a resource you cannot
-   *  read (`PermissionDeniedError`), a missing resource, a wrong type, or an argument the
-   *  Client refuses (see How a call fails). */
+  /** Resolves on the first server answer for `(rt, rid)`: the snapshot, or `null` for an id
+   *  nothing holds yet, whose create is then pushed. Later updates write through to bound state
+   *  but do not re-resolve it. Rejects for a resource you cannot read (`PermissionDeniedError`),
+   *  a wrong type, or an argument the Client refuses (see How a call fails). */
   readonly snapshot: Promise<Snapshot | null>;
   /** The `PermissionDeniedError` the subscription ended with once you lost `read`; absent while it is alive. */
   readonly error?: Error;
@@ -200,11 +200,9 @@ A subscriber without `read` on the resource's node is **refused**. Its `.snapsho
 
 A subscription that loses `read` after it was made **ends**. The revoke shows at the resource's next update: the handle's `error` and the store entry's `error` fill in, `value` and `meta` go, and `onChange` fires once. A later grant does not bring it back. The page gets the value again by subscribing again, as a reload does. Show the refusal and offer to ask for access, as for a [query](#show-the-refusal-and-offer-to-ask).
 
-:::note[The resource must already exist]
+### An id nothing holds yet
 
-`subscribe` requires the resource to exist — there is no subscribe-before-create path on the server (a subscription's read authorization is derived from the resource's current snapshot, which a not-yet-created resource doesn't have). Subscribing to an absent resource **rejects** `.snapshot`. To create a resource and start observing it in one step, use [`createAndSubscribe`](#resourcescreateandsubscribe).
-
-:::
+A subscribe to an id nothing holds yet is **alive**. Its `.snapshot` resolves `null`, as [`read`](#resourcesread) does, and the store entry `store.resources.<rt>[rid]` reads `null`. When someone creates that id, the create is pushed to the subscription and replaces the `null`. The check that you can read it runs then, at the node the create names, so a create you cannot read ends the subscription as above. A deleted resource is not absent: its subscribe answers the tombstone, with `meta.deleted: true`. To create a resource and start observing it in one step, use [`createAndSubscribe`](#resourcescreateandsubscribe).
 
 If a pending subscribe for the same `(rt, rid)` already exists, the new handle's `.snapshot` piggybacks on that pending settlement instead of issuing a duplicate request. `[Symbol.dispose]()` decrements per-handle; the underlying server-side subscription releases when the last handle disposes (mirrors auto-subscribe's refcount-with-grace).
 
@@ -245,7 +243,7 @@ createAndSubscribe(
 ): ResourceSubscription;
 ```
 
-The ergonomic form of the **create-then-subscribe** pattern: since [`subscribe`](#resourcessubscribe) requires the resource to already exist, this method sequences a `create` [transaction](#resourcestransaction) followed by a `subscribe`, client-side, so you get one call and a `using`-compatible handle. Returns the [`ResourceSubscription`](#resourcessubscribe) **synchronously** (refcount + `[Symbol.dispose]()` behave exactly as `subscribe`); the underlying server subscribe is deferred until the create commits, so `.snapshot` resolves with the **freshly-created snapshot**.
+The ergonomic form of the **create-then-subscribe** pattern: this method sequences a `create` [transaction](#resourcestransaction) followed by a `subscribe`, client-side, so you get one call and a `using`-compatible handle. A plain [`subscribe`](#resourcessubscribe) sent first would resolve `null` and then hear the create. Returns the [`ResourceSubscription`](#resourcessubscribe) **synchronously** (refcount + `[Symbol.dispose]()` behave exactly as `subscribe`); the underlying server subscribe is deferred until the create commits, so `.snapshot` resolves with the **freshly-created snapshot**.
 
 If the create does **not** commit (the resource already exists, or a permission / validation failure), `.snapshot` **rejects** with the transaction's own Error, such as `TransactionRefusedError` — use plain `subscribe` for a resource that already exists. Disposing the handle before the create lands cancels the pending subscription (the already-submitted create is not unwound). It routes to the active scope's Star binding like every other resource call (so it works against a dev Star too).
 
@@ -985,7 +983,7 @@ The factory writes to these paths on every transition; user code never registers
 
 **Tag**: `new-in-v3`
 
-Public profiles keyed by `profileId`, delivered on a dedicated channel (never `store.resources.*`). **Reading a path auto-subscribes** the profile (refcounted, grace-period-aware, windowed) — the same auto-subscribe as resources.
+Public profiles keyed by `profileId`, delivered on a dedicated channel (never `store.resources.*`). **Reading a path auto-subscribes** the profile (refcounted, grace-period-aware, windowed) — the same auto-subscribe as resources. The entry reads `undefined` until the profile's first answer arrives, so read it as `store.lmz.profiles[profileId]?.value?.nickname`.
 
 | Path | Type | Notes |
 | --- | --- | --- |
@@ -1224,7 +1222,7 @@ Fires on every write through the Proxy `set` trap — and on intercepted collect
 - `'local'` — user-driven write (v-model, direct assignment). Synced-state middleware processes these.
 - `'remote'` — server fanout. Synced-state middleware skips.
 - `'rollback'` — framework restoring a pre-write value after a failed transaction. Synced-state middleware skips.
-- `'computed'` — framework vivifying intermediate containers under `store.resources.*` so descendant access works before snapshot arrival. Synced-state middleware skips.
+- `'computed'` — framework vivifying a type's map under `store.resources.*`, so `store.resources.<rt>[rid]` reads `undefined` rather than throwing before any snapshot arrives. An id's entry is never vivified. Synced-state middleware skips.
 
 Register additional middleware via `use()` from the factory return. Synced-state middleware is always-on and runs LAST, after the user chain: a user middleware abort (throw) therefore also aborts the submission, and synced-state sees the final post-substitution value.
 

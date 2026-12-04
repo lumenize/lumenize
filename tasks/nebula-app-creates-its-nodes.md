@@ -320,6 +320,7 @@ The decisions this file inherits from nebula-galaxy-builds-its-tree.md are liste
 | **D48. The Galaxy commits `_platform.d.ts` each time it writes a changed copy** (Larry, 2026-12-02). The Workspace's history then holds every file a version covers, so `git rev-parse <commit>:src/ontology` prints the version a build at that commit named. The Galaxy writes the file only when a deploy changed the platform's declarations, so a commit is rare. No person's name is on it, as none is on the scaffold's. `writeSource` adds only its own path, so the file never rides in an edit commit | Leaving it untracked, as today (C23): each row still carries the text it compiled with, but a version is then the tree id of a folder no commit holds. Committing at every build: a commit per build for a file that changes once per deploy |
 | **D49. Nothing revokes the object a run was handed, since deleting the facet stops the run's code** (Larry, 2026-12-02, from Stage 2's second pass). After an overrun or a replacement the delete leaves no code running to call back (C21, D45). A call the hook forgot to await has answered before `run` returns, so its write is done before the version records (D50). A throw or an overrun records nothing, and its writes stay (D35). A late call from a replaced run lands during the new run, whose `ensureNode` resolves `created: false` for it | Revoking the object when the run settles, as D35 said until this decision: a second guard on what the delete already stops, and no criterion could fail with the delete in place |
 | **D50. `run` returns only once none of the hook's calls is in flight, and the Star logs the calls it waited for at `warn`** (Larry, 2026-12-03, after a check of C27 against Cloudflare's docs). Workers RPC keeps the order of calls on one stub and promises none between two, so a call the hook forgot to await could reach the Star after `run()`'s return, and the version would record without its node (C27). Waiting makes the order irrelevant, since a call answers only once the Star has run it. A call among them that rejects discards nothing, since the hook did not let it throw (D40) | Leaving the order to Workers RPC: a forgotten `await` breaks Goal 1 until the call lands. Rejecting the run when a call it waited for rejects: D40 already logs the refusal, and a discarded version would keep the Star off every later version making that call |
+| **D51. A read of an id nothing holds reads `undefined` until the host answers, and `null` after, and its subscription stays alive, so the create that makes the id is pushed** (Larry, 2026-12-04, at the hand-off). The store makes up no entry for an id or a profile, and the host keeps the subscription's row. A `null` that arrives while a write of this page's is pending there is ignored, and the write's answer settles the entry. A deleted resource is not absent: its subscribe answers the tombstone | Keeping the host's refusal of an absent id: the entry stays `undefined`, so a page cannot tell not-found from loading, and a create made after the read never reaches it. Keeping the `{}` the store made up before: an entry that exists reads as a loaded resource with no value, and the tree's walk had to skip it |
 
 ## Open questions
 
@@ -615,6 +616,7 @@ Every phase is committed, and so are the verifier panel's fixes (`b0b827f`). Eac
   - Checked by loading `codegen-loop.ts` and `/errors` in Node under the harness's tsconfig. The same load of the root barrel fails on `cloudflare:`.
 - **`docs/vision/auth.md` keeps both clauses the verifier panel cut** (Larry, 2026-12-04): a system principal holds dominion *as an admin of that Galaxy does*, and the prefix `agent:` names an agent principal and `system:` a node's own. With both back, the file went over the 80,000-character budget for a vision doc. The tee-up said no budget needed the cut, measured on a copy outside `docs/vision/`, which that budget does not cover. The build's own sentence on the system principal's call was shortened to make room: its claims now *ride every call made under them*, and the Galaxy reaches its Star by dominion *to install a build it just landed*. The file is back within budget.
 - **The website documents `asSystemPrincipal`, `asAgentPrincipal` and `actFor` later, in two places** (Larry, 2026-12-04). The panel found them undocumented, and the two sentences in the Mesh docs that this build made false are fixed. Agent chat becomes a capability a user-developer's app includes before `mesh-1-alpha.md` begins, so the docs saying what an app's agent does, and under whose claims, come with it. `tasks/backlog.md` § *Other Nebula backlog* holds its row. The methods themselves are Mesh API, documented once in the Mesh 1.0 rewrite from a row in `mesh-1-alpha.md` § *Docs ideas*.
+- **A read of an id nothing holds reads `undefined`, then `null`, and the create that makes it is pushed** (Larry, 2026-12-04). D51 has the decision, and § *After the close-out: a read of an id nothing holds* has the build. The first recommendation rested on a false premise: it said the subscription to an absent id stayed open, when the host refused it and kept no row. The second made the host keep the row.
 
 **Open decisions:** none remain.
 
@@ -975,13 +977,59 @@ The closing suites ran after the hand-off's last decision. Mesh passed 1,151 tes
 - **`app-creates-its-nodes` limb 5 failed deployed, on a wait in the scenario.** The limb waited for an `installed` line naming v5, then asserted that the installs logged after the wipe were one first install. The landing's install of v5, before the wipe, already satisfied that wait, so deployed the limb read the log before the page load's install arrived and found none. The wait now asks for an `installed` line naming v5 logged after the wipe. The assertion is unchanged, so the limb's mutation, the wipe keeping the install record, still reds it. The scenario then passed locally and deployed, every limb green. Deployed, the new wait printed no long-wait notice, so the line arrived within 30 s of a read that had come too early. This is a fix to the scenario, not a flake, since the rerun ran on a changed scenario.
 - **The Workers Issues read found two new issues, and neither is a finding.** `onNewOntologyVersion failed` (×11) and `.dev answered a landing's install` (×1) both carry limb 4's deliberate throw, `limb four throws after its first call`. DI3 logs a hook's throw at `error`, and a `buildNow` landing's handler logs an `OntologyHookError` answer at `error`, so each raises an Issue by design. The rest are recurring: the header's standing issues on `test-nebula`, and `teardown failed` on a `Durable Object reset because its code was updated`, seen since 2026-10-14.
 
+### After the close-out: a read of an id nothing holds
+
+The retro found that a store read of an id the store was never sent answered `{}`, and subscribed to the id. D51 replaced that behaviour.
+
+- **The host.** `Subscriptions.subscribeResource` answers `{ snapshot: null }` for an id nothing holds, and keeps the row. It no longer refuses such an id as not found. The fan-out checks `read` for each row at each push, so a row for an absent id grants nothing. A subscriber who cannot read the node a create names is told that node, as a subscribe to an existing resource is told it.
+- **The Client.** `ClientResources.handleResourceUpdate` hands a `null` answer to the engine's new `notifyAbsent`. That calls the store adapter's new `applyAbsent` only while no write of this page's is pending at the id.
+- **The store.** The get trap vivifies a type's map, and never an id's entry or a profile's. When a list lets go of a row a component still reads, the row's own subscribe now replaces the entry with its answer. Only a `PermissionDeniedError` keeps the entry as it was.
+- **The docs.** coding-your-ui § *Loading and first paint* gains a `not-found` state, and its `@check-example` test copy matches. The API reference says what a subscribe to an absent id answers, and `createAndSubscribe` no longer claims a plain subscribe needs an existing resource. The platform embed is regenerated.
+- **The tests.** star-subscribe's refusal test now asserts the `null` answer and the kept row. nebula-client-subscribe's test of an absent id, which asserted the refusal, now asserts the `null` and the create pushed after it. star-fanout adds a create pushed to a subscriber answered `null`. The frontend project gains factory and engine tests, and the new container-free `/live` scenario `absent-read-is-null` drives a limb for each behaviour. app-creates-its-nodes' `nodeIn` reads the tree directly, since a read outside a scope makes no entry.
+- **Mutations, each caught by the test or limb named:**
+  - Vivify an id's entry in the get trap: the factory test, and limb 1.
+  - Vivify a profile's entry: the factory's profile test, and limb 4.
+  - Make `applyAbsent` write nothing: the factory test, and limb 1.
+  - Drop the Client's hand-off of a `null` answer: limb 1 alone, since the frontend tests drive a mock client.
+  - Let `notifyAbsent` write over a pending write: the engine test, and limb 3.
+  - Refuse an absent id at the host again: star-subscribe's and nebula-client-subscribe's tests.
+  - Answer `null` and keep no row: the star-fanout, star-subscribe and nebula-client-subscribe tests, and limb 2.
+  - Drop the entry on every let-go refusal, or keep it on every one: the factory's two let-go tests.
+- **The suites.** Resources passed 407 tests and skipped 1. `apps/nebula` passed 1,540 and skipped 2, and failed the nebula-client-subscribe test above, which asserted the refusal. That file then passed alone, and the repo type-checks.
+
+### After D51: a component's getter subscribes when it re-runs
+
+- **The defect.** The session building `nebula-resource-calls-name-their-mesh-node` asked whether dropping the `{}` widened `tasks/nebula-pre-alpha.md` § *A `computed()` misses its subscription*. It did. Vue re-runs a computed during the render's dirty check, with no scope and no instance active, so the read of a new id there subscribed nothing. The `{}` write had made Vue run the computed again inside the render, which rescued an id the store never held. Without the write, a computed that switched to any id subscribed nothing. A `watch` getter missed the same way, before D51 and after it.
+- **The fix.** A read with no scope is held by every scope that owns the Vue subscriber running it. `scopesOwning` walks up the subscriber's `subs`: Vue links an effect to the scope it was made in, and a computed to the effects and computeds that read it. The walk stops at the nearest scope on each path, since Vapor nests a `v-if` branch's scope in its component's. The store finds the running subscriber through `setActiveSub`, which Vue's runtime-core imports and Vue's types leave out.
+- **Why a walk, and not the scope a subscriber last read in.** The first fix remembered that scope, and the sweep failed `studio-overlays-by-url` and `signup-to-first-app`. Studio's `myProfile` computed reads no store path on its first run, since the client is not there yet, so no scope was remembered for it, and the profile it read later was never subscribed. The profile editor opened empty and the chat header showed no name. A computed two panes show had a second hole: it was held only by the scope it last read in, so hiding that pane released an id the other pane still showed.
+- **Why not `activeSub`.** Vue's runtime-vapor imports `activeSub`, and the jsdom tests passed with it. Node's import of Vue's CommonJS build reads it once, as `undefined`, so in the harness the fix did nothing. A probe under tsx showed it, and limb 5 below reds on it.
+- **What the walk no longer checks.** It first skipped a stopped scope, and no mutation could red that. Stopping a scope stops its effects, and Vue's `ReactiveEffect.stop` unlinks the effect from what it read and from its scope, so the walk never reaches a stopped one. The check went.
+- **What it closes.** The pre-alpha item is fixed for a computed and for a watch getter, whether the id is absent or held. Its section in `tasks/nebula-pre-alpha.md` still describes the bug, and that file holds Larry's uncommitted edits, so retiring the section is his. coding-your-ui already said that a read in a `computed` or a `watch` subscribes, and the fix makes it true.
+- **The tests.** `q-computed-switch.test.ts` mounts real Vue components in jsdom, since the defect lies in when Vue runs the getter. It covers these:
+  - a computed switching to an absent id and to a held one, and a watch getter;
+  - the release at a pane's unmount while its page stays;
+  - a computed two panes show, with either pane hidden and with the page re-rendering one pane in the switch's tick;
+  - a read in a nested scope released when that scope stops;
+  - Studio's `myProfile` shape, and a computed that outlives its component.
+
+  `absent-read-is-null` gains limb 5: a computed under an effect switches to an id nobody created, and hears the host's `null` and then the create.
+- **An in-DOM template must close each custom tag.** jsdom parses `<todo-pane />` as an open tag, so a second pane nested inside the first, and the two-pane test failed until each tag was closed.
+- **Mutations, each caught by the test or limb named:**
+  - Walk nothing: every switch test, the `myProfile` test, and limb 5.
+  - Keep climbing past the nearest scope: the nested-scope test.
+  - Keep only the first owner the walk finds: the two-pane test with the right pane hidden.
+  - Ask the component instance before the walk: the two-pane test whose page re-renders the left pane.
+  - Put the old `{}` rescue back in place of the walk: the held-id test.
+  - Find the subscriber through `activeSub`: limb 5.
+- **The suites.** `apps/nebula` passed 1,551 tests and skipped 2. Resources passed 407 and skipped 1. A local sweep of the walk's tree passed 85 of 85 in 60 minutes, with the redeploy scenarios parked and no flake, `studio-overlays-by-url` and `signup-to-first-app` among them.
+
 ## Phase Retro
 
 1. **What did we learn?**
    - **A facet that spins holds its Star until `limits.cpuMs` kills it,** about `HOOK_CPU_MS` plus 2.2 s, measured deployed. Local workerd enforces no `cpuMs`, so only a deploy shows it (`experiments/facet-callback/RESULTS.md`).
    - **The vitest-plugin lane drops a write made in the same task as `ctx.abort()`, as a deployed object does.** Deferring the abort by `setTimeout(…, 0)` kept it, and `durable-objects.md` now says so.
    - **A real hook's `read`, `query` and `transaction` meet the stale gate first,** since the Star records the version only after the hook settles. So the plain migrations `Error` is reached only at a version already installed, and the hook's calls log at `warn`.
-   - **A store read of an absent id answers `{}`, not `undefined`,** and subscribes to the id.
+   - **A store read of an absent id answered `{}`, not `undefined`,** and subscribed to the id. D51 replaced it: the read is `undefined` until the host answers, and `null` after.
    - **Code the harness loads in Node cannot import the root barrel of `@lumenize/resources`,** which reaches `cloudflare:workers`. `/errors` joins `/ontology-version`, `/platform-types` and `/query` as a subpath that loads there.
    - **`check-prose.mjs` picks a file's budgets from its path.** A copy of `docs/vision/auth.md` measured outside `docs/vision/` passed a budget the real file failed.
 2. **What did we struggle with?**
@@ -1003,6 +1051,7 @@ The closing suites ran after the hand-off's last decision. Mesh passed 1,151 tes
    - **`nebula-accounts-and-apps-have-names.md`** has the Universe's `onStart` create its nodes through the same object (D33). **`nebula-resource-calls-name-their-mesh-node.md`** edits files this build added.
    - **A publish installing into tenant Stars, and other `.dev` bookkeeping by a direct call,** are open now that a system principal's claims ride a call (`tasks/backlog.md`, the Galaxy's direct-call row).
    - **The hook's `read`, `query` and `transaction` wait for migrations,** which fast-follow Item 4 and § *Beyond this task* sketch.
+   - **A page can read an id before anyone creates it** (D51), and hears the create. Studio's guidance can now teach a not-found state, which coding-your-ui shows.
    - **The model twice ended `loop-detected` after writing the ontology folder's files twice.** Fast-follow Item 20 records it, and wants more runs before a wording change.
 5. **Process changes?** Each is marked made or proposed:
    - **Proposed: a scenario that seeds code as a string type-checks it before the run.** A helper in `harness/lib` runs `tsc` over the text with `@lumenize/resources/client` mapped, and `live-scenarios.md` gains a SHOULD naming it. Phase 6's limb 6 and Phase 7's seeded hooks are the cases.

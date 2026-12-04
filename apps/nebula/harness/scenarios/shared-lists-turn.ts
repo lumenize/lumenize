@@ -183,7 +183,7 @@ export async function run(stack: DevStack): Promise<void> {
     const lastWrite = Math.max(names.lastIndexOf('write_file'), names.lastIndexOf('edit_file'));
     const lastBuildAt = names.lastIndexOf('build');
     const tree = await askFrame(o.page, 'Preview', `
-      const t = Object.entries(store.resources._OrgNode).filter(([, n]) => n.value);
+      const t = Object.entries(store.resources._OrgNode).filter(([, n]) => n?.value);
       return {
         nodes: t.map(([id, n]) => ({ id, slug: n.value.slug })),
         edges: t.flatMap(([id, n]) => n.value.parents.map((parent) => parent + ':' + id)),

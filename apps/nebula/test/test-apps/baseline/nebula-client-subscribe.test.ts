@@ -83,17 +83,27 @@ describe('nebula-client.resources.subscribe (5.3.3a)', () => {
     a.client[Symbol.dispose]();
   });
 
-  it('subscribe() returns null-or-rejection on non-existent resource', async () => {
+  // A subscribe to an id nothing holds yet resolves `null`, as `read` does, and stays alive, so the
+  // create that makes the id is pushed to it.
+  // MUTATION: refuse an absent id at the host again → the snapshot rejects.
+  it('subscribe() to an id nothing holds resolves null, and hears the create', async () => {
     const star = uniqueStar();
-    const { a } = await twoAdminClients(star);
+    const { a, b } = await twoAdminClients(star);
+    const resourceId = crypto.randomUUID();
 
-    // Phase 5.3.1 makes subscribe-before-create reject. The Promise should
-    // reject; we should NOT get a null resolve.
-    await expect(
-      a.client.resources.subscribe('TestResource', crypto.randomUUID()).snapshot,
-    ).rejects.toThrow(/not found/);
+    const sub = a.client.resources.subscribe('TestResource', resourceId);
+    await expect(sub.snapshot).resolves.toBeNull();
 
+    const version = await createResource(b.client, star, resourceId, 'Made after');
+    await vi.waitFor(() => {
+      const pushed = a.client.pushes.map((m) => m.resources[resourceId]).filter(Boolean);
+      expect(pushed).toHaveLength(1);
+      expect((pushed[0] as { meta: { validFrom: string } }).meta.validFrom).toBe(version);
+    });
+
+    sub[Symbol.dispose]();
     a.client[Symbol.dispose]();
+    b.client[Symbol.dispose]();
   });
 
   it('coalesces concurrent subscribe() calls to the same (rt, rid)', async () => {

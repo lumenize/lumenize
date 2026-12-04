@@ -329,7 +329,7 @@ export async function run(stack: DevStack): Promise<void> {
     assert.equal(gerry!.actSub, oToken.sub, 'the opener rides in act');
     await o.page.getByTestId('tab-me').click();
     const tree = await askTab(o.page, 'me', `
-      const deals = Object.entries(store.resources._OrgNode).find(([, n]) => n.value && n.value.slug === 'deals');
+      const deals = Object.entries(store.resources._OrgNode).find(([, n]) => n?.value && n.value.slug === 'deals');
       return { deals: deals && deals[0], tier: deals && deals[1].value.grants[${JSON.stringify(gerry!.sub)}] };
     `);
     assert.equal(tree.ok, true, `O's page could not read the tree: ${tree.error}`);
@@ -374,7 +374,7 @@ export async function run(stack: DevStack): Promise<void> {
     type After = { deals?: string; tier?: string; granted?: number; lastSub?: string; titles: Array<{ id: string; title: string; sub: string; actSub?: string }> };
     const readAfter = async (): Promise<After | undefined> => {
       const read = await askTab(p.page, 'me', `
-        const deals = Object.entries(store.resources._OrgNode).find(([, n]) => n.value && n.value.slug === 'deals');
+        const deals = Object.entries(store.resources._OrgNode).find(([, n]) => n?.value && n.value.slug === 'deals');
         const q = client.resources.subscribeQuery({ typeName: 'Deal', nodeId: ${JSON.stringify(ROOT_NODE_ID)}, filter: {}, allowScan: true });
         await q.ready;
         const titles = [];

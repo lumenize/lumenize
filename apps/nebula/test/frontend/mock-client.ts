@@ -45,8 +45,9 @@ export class MockClient implements StoreClient {
   txnResponder: (sub: QueueSubmission) => MockServerResult =
     () => ({ result: 'committed', validFrom: `validFrom-auto-${versionCounter++}` });
 
-  /** Programmable subscribe response (reject to exercise the auto-subscribe error path). */
-  subscribeResponder: (rt: string, rid: string) => Promise<unknown> = async () => null;
+  /** Programmable subscribe response (reject to exercise the auto-subscribe error path). Default: no
+   *  answer yet, so the store holds what the test built; `null` would say the host holds nothing. */
+  subscribeResponder: (rt: string, rid: string) => Promise<unknown> = () => new Promise(() => {});
   /** Programmable profile-subscribe response. Default: the never-written profile, as a real Profile answers one. */
   profileSubscribeResponder: (profileId: string) => Promise<unknown> =
     async () => ({ value: {}, meta: { eTag: NEVER_WRITTEN_ETAG } });
@@ -80,6 +81,7 @@ export class MockClient implements StoreClient {
       // Snapshot the adapter expects (same cast NebulaClient uses).
       applyServer: (rt, rid, snap) => this.#adapter!.applyServer(rt, rid, snap as unknown as WireSnapshot),
       applyFanout: (rt, rid, snap) => this.#adapter!.applyFanout(rt, rid, snap as unknown as WireSnapshot),
+      applyAbsent: (rt, rid) => this.#adapter!.applyAbsent(rt, rid),
       applyCommit: (rt, rid, validFrom) => this.#adapter!.applyCommit(rt, rid, validFrom),
       rollbackTo: (rt, rid, value) => this.#adapter!.rollbackTo(rt, rid, value),
       applyResolvedValue: (rt, rid, value) => this.#adapter!.applyResolvedValue(rt, rid, value),
@@ -161,6 +163,8 @@ export class MockClient implements StoreClient {
     subscribe: (rt: string, rid: string): ResourceSubscription => {
       this.subscribes.push({ rt, rid });
       const snapshot = this.subscribeResponder(rt, rid) as Promise<never>;
+      // As the real client's answer does: `null` says nothing holds the id, and the store says so.
+      void snapshot.then((answer: unknown) => { if (answer === null) this.#engine.notifyAbsent(rt, rid); }, () => {});
       let disposed = false;
       return {
         snapshot,
