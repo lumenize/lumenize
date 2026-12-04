@@ -102,8 +102,9 @@ describe('newOntologyVersionContext', () => {
     expect(logged('warn', 'node differs').map((e) => e.data?.createdBy)).toEqual([[member.sub, admin.claims!.sub]]);
   });
 
-  // Mutation: let a refusal skip the log, and no line names the call.
-  it('refuses a create under a slug a sibling holds, and logs the call and the version', async () => {
+  // Mutations: let a refusal skip the log, and no line names the call. Log every rejection at
+  // `error`, and the refusal raises an Issue.
+  it('refuses a create under a slug a sibling holds, and logs the call and the version at warn', async () => {
     const universe = uniqueScope('ctx');
     using admin = await pageClient(await loginAt(universe), false);
     void admin;
@@ -113,8 +114,9 @@ describe('newOntologyVersionContext', () => {
 
     const error = await rejection(orgTree.ensureNode(uuid(), ROOT_NODE_ID, 'shared', 'Also shared'));
     expect(error?.name).toBe('SlugTakenError');
-    expect(logged('error', 'call refused').map((e) => [e.data?.call, e.data?.version, (e.data?.error as Error).name]))
+    expect(logged('warn', 'call refused').map((e) => [e.data?.call, e.data?.version, (e.data?.error as Error).name]))
       .toEqual([['ensureNode', ONTOLOGY_VERSION, 'SlugTakenError']]);
+    expect(logged('error', 'call failed')).toEqual([]);
   });
 
   // Mutation: answer for the caller rather than for `sub`, and the member's inherited read is false.
@@ -157,8 +159,9 @@ describe('newOntologyVersionContext', () => {
     }
   });
 
-  // Mutation: let an admitted call through to the plane, and `read` resolves `null`.
-  it('answers read, query and transaction at the installed version by saying they wait for migrations', async () => {
+  // Mutations: let an admitted call through to the plane, and `read` resolves `null`. Log every
+  // rejection at `warn`, and a plain Error, which only we can fix, raises no Issue.
+  it('answers read, query and transaction at the installed version by saying they wait for migrations, at error', async () => {
     const universe = uniqueScope('ctx');
     using admin = await pageClient(await loginAt(universe), true);
     void admin;
@@ -172,5 +175,7 @@ describe('newOntologyVersionContext', () => {
       const error = await rejection(run());
       expect([error?.name, error?.message]).toEqual(['Error', `${call} in onNewOntologyVersion waits for migrations, which are not built yet`]);
     }
+    expect(logged('error', 'call failed').map((e) => e.data?.call)).toEqual(['read', 'query', 'transaction']);
+    expect(logged('warn', 'call refused')).toEqual([]);
   });
 });

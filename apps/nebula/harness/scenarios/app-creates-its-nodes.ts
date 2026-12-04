@@ -19,7 +19,7 @@
  *     created it. *Reds if `ensureNode` puts back what the hook asked for, or logs nothing when a
  *     node stands unlike it.*
  *  3. **Another node under the root takes the slug `archive`, and a hook creates `archive` with
- *     `Promise.allSettled`.** The page reaches that version, and the log holds one `error` line
+ *     `Promise.allSettled`.** The page reaches that version, and the log holds one `warn` line
  *     naming `ensureNode`. *Reds if a refused call fails the run when the hook went on, or if the
  *     refusal is not logged.*
  *  4. **A hook creates a node and then throws.** The node is in the tree, the throw is at `error`
@@ -226,14 +226,14 @@ export async function run(stack: DevStack): Promise<void> {
       assert.equal(tree[ARCHIVE_NODE_ID], undefined, 'the hook\'s archive must not have been created');
     });
     page = await reload(page, v3);
-    await limb('limb 3 — the page reached the version, and the log holds one error naming ensureNode', async () => {
+    await limb('limb 3 — the page reached the version, and the log holds one warn naming ensureNode', async () => {
       assert.ok(await until(30_000, () => nodeIn(page, taken)?.value?.slug === 'archive'),
         `the page at the new version never held the tree: ${JSON.stringify(Object.keys(treeIn(page)))}`);
       assert.equal(nodeIn(page, ARCHIVE_NODE_ID), undefined, 'the hook\'s archive must not have been created');
       const all = await waitForDebugLines(stack, installedAt(v3), `the Star's install of ${v3}`);
       const refused = linesOf(all, 'nebula.Resources.newOntologyVersion', 'call refused', v3);
-      assert.deepEqual(refused.map((l) => [l.level, l.data.call, l.data.error?.name]), [['error', 'ensureNode', 'SlugTakenError']],
-        `one error line must name the refused ensureNode: ${JSON.stringify(refused.map((l) => l.data))}`);
+      assert.deepEqual(refused.map((l) => [l.level, l.data.call, l.data.error?.name]), [['warn', 'ensureNode', 'SlugTakenError']],
+        `one warn line must name the refused ensureNode: ${JSON.stringify(refused.map((l) => l.data))}`);
       assert.match(String(refused[0]?.data.error?.message), /archive/, 'the refusal must name the slug');
     });
 

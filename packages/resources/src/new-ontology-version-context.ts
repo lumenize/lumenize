@@ -45,8 +45,17 @@ function creatorsOf(claims: RecordedClaims | null): string[] {
   return subs;
 }
 
-/** The one path every member takes: run as the host's system principal, and log and list a
- *  refusal before it rejects. */
+/** The names of the runtime's own Error classes. The tree refuses with a class of its own, so an
+ *  Error carrying one of these names signals a bug in our code rather than a refusal. */
+const BUILT_IN_ERRORS = new Set(['Error', 'TypeError', 'RangeError', 'ReferenceError', 'SyntaxError', 'EvalError', 'URIError', 'AggregateError']);
+
+/**
+ * The one path every member takes: run as the host's system principal, and log and list a
+ * rejection before it rejects. A refusal, such as a slug an admin has since given another node, is
+ * the design working: it is logged at `warn`, and a `.dev` install's answer carries it to the
+ * model. Any other rejection is logged at `error`, which raises a Workers Issue, since only we
+ * can fix it.
+ */
 class Calls {
   readonly outcome: NewOntologyVersionOutcome = { differs: [], refused: [] };
   readonly plane: NewOntologyVersionPlane;
@@ -61,9 +70,10 @@ class Calls {
     try {
       return this.plane.asSystemPrincipal(fn);
     } catch (error) {
-      debug('nebula.Resources.newOntologyVersion').error('call refused', {
-        instanceName: this.plane.hostName(), version: this.version, call, error,
-      });
+      const log = debug('nebula.Resources.newOntologyVersion');
+      const data = { instanceName: this.plane.hostName(), version: this.version, call, error };
+      if (error instanceof Error && !BUILT_IN_ERRORS.has(error.name)) log.warn('call refused', data);
+      else log.error('call failed', data);
       this.outcome.refused.push({ call, error });
       throw error;
     }
