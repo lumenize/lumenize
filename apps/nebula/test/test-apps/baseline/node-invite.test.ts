@@ -346,7 +346,7 @@ describe('Star.resources.invite — one invite names every grant it gives', () =
   afterEach(() => clearDebugSink());
 
   const treeOf = (client: NebulaClient): Promise<OrgNodes> =>
-    client.lmz.callAsync('STAR', client.claims.aud, client.ctn<Star>().resources.orgTree.getState());
+    client.lmz.callAsync('STAR', client.claims.aud, client.ctn<Star>().resources.orgTree().getState());
   /** A node under the root, created by `admin`. */
   async function node(admin: NebulaClient, slug: string, parent: string = ROOT_NODE_ID): Promise<string> {
     const id = crypto.randomUUID();

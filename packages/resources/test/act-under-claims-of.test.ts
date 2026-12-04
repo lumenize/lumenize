@@ -137,7 +137,7 @@ describe('Resources.actUnderClaimsOf', { timeout: 60000 }, () => {
     expect(member.admin).toBe(false);
     using adminClient = await pageClient(admin);
     using memberClient = await pageClient(member);
-    const tree = (adminClient.ctn() as any).resources.orgTree;
+    const tree = (adminClient.ctn() as any).resources.orgTree();
     await adminClient.lmz.callAsync('STAR', universe, tree.setPermission(ROOT_NODE_ID, member.sub, 'write'));
 
     const boardId = await boardBy(memberClient);

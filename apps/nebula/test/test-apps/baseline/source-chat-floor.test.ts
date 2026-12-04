@@ -22,12 +22,13 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { Browser } from '@lumenize/testing';
 import { setDebugSink, clearDebugSink } from '@lumenize/debug';
-import { MESSAGES_NODE_ID, CHAT_MESSAGE_ONTOLOGY_VERSION, DEFAULT_CHAT_ID, deriveKind } from '@lumenize/nebula';
+import { MESSAGES_NODE_ID, CHAT_MESSAGE_ONTOLOGY_VERSION, CHAT_MESSAGE_TYPES, DEFAULT_CHAT_ID, deriveKind } from '@lumenize/nebula';
 import type { Galaxy } from '@lumenize/nebula';
 import type { Snapshot } from '@lumenize/resources';
 import { ROW_PATH } from '../../../src/build-report';
 import { universeAdminClient, createSubject, createInvitedClient, addressOfClient, turnCallsOf } from '../../test-helpers';
 import { NebulaClientTest, StudioClientTest } from './index';
+import type { GalaxyTest } from './index';
 
 const uniqueScope = () => `scf-${crypto.randomUUID().slice(0, 8)}.app`;
 const PAIR = (_scope: string) => ({ resourceHostBinding: 'GALAXY' });
@@ -61,7 +62,7 @@ async function ownerAndMember(scope: string) {
   // anywhere — a co-minted `.dev` membership is a different `sub` on a different session.
   expect(payload.access?.scopeAdmin).toBeFalsy();
   const grantWrite = () => owner.lmz.callAsync('GALAXY', scope,
-    owner.ctn<Galaxy>().resources.orgTree.setPermission(MESSAGES_NODE_ID, payload.sub, 'write'));
+    owner.ctn<Galaxy>().resources.orgTree().setPermission(MESSAGES_NODE_ID, payload.sub, 'write'));
   return { owner, member, payload, grantWrite };
 }
 
@@ -94,6 +95,26 @@ describe('the source entries sit at the chat floor', () => {
     expect(path).toBe('src/App.vue');
     expect(await g.read('src/App.vue')).toBe('<template><p>granted</p></template>');
 
+    owner[Symbol.dispose](); member[Symbol.dispose]();
+  });
+
+  // The floor asks the tree with no version, so a host that has moved to a version this code does
+  // not name still answers the grant check, never a stale error. Mutation: have `requireChatFloor`
+  // pass the chat seed's version to `orgTree`, and this caller hears `OntologyStaleError`.
+  it('F1b: a caller with no grant hears PermissionDeniedError on a Galaxy that installed another version', async () => {
+    const scope = uniqueScope();
+    const { owner, member } = await ownerAndMember(scope);
+    const next = { version: 'chat-next', types: `${CHAT_MESSAGE_TYPES}\ninterface Extra { note: string }` };
+    await owner.lmz.callAsync('GALAXY', scope, owner.ctn<GalaxyTest>().setChatSourceForTest(next), { timeoutMs: 60_000 });
+    // An op pinned to the new version makes the Galaxy install it.
+    const posted = await owner.lmz.callAsync('GALAXY', scope, (owner.ctn() as any).resources.transaction('chat-next', {
+      [crypto.randomUUID()]: { op: 'create', typeName: 'Message', nodeId: MESSAGES_NODE_ID, value: { chat: DEFAULT_CHAT_ID, content: 'on next' } },
+    }), { timeoutMs: 60_000 }) as { ok: boolean };
+    expect(posted.ok).toBe(true);
+    expect(await owner.lmz.callAsync('GALAXY', scope, owner.ctn<GalaxyTest>().installedChatVersionForTest())).toBe('chat-next');
+
+    const error = await member.lmz.callAsync('GALAXY', scope, member.ctn<Galaxy>().readSource('src/App.vue')).then(() => null, (e: Error) => e);
+    expect(error?.name).toBe('PermissionDeniedError');
     owner[Symbol.dispose](); member[Symbol.dispose]();
   });
 
@@ -176,7 +197,7 @@ describe('the source entries sit at the chat floor', () => {
     ]);
     using sub = owner.resources.subscribeQuery(chatQuery); await sub.ready;
     const posted = await member.postUserMessage('are you there?');
-    await owner.lmz.callAsync('GALAXY', scope, owner.ctn<Galaxy>().resources.orgTree.revokePermission(MESSAGES_NODE_ID, payload.sub));
+    await owner.lmz.callAsync('GALAXY', scope, owner.ctn<Galaxy>().resources.orgTree().revokePermission(MESSAGES_NODE_ID, payload.sub));
     try {
       await vi.waitFor(async () => {
         const ids = [...sub.resourceIds];

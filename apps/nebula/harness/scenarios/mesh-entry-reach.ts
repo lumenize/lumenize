@@ -131,7 +131,7 @@ export async function run(stack: DevStack): Promise<void> {
     try {
       // `getGalaxyConfig()` is a `@mesh()`-decorated method handing back a PLAIN object, so its `constructor`
       // is `Object` and its `prototype` really is `Object.prototype` — a facade's own class
-      // prototype (`resources.orgTree`) pollutes only that facade's instances. The function argument
+      // prototype (`resources.orgTree()`) pollutes only that facade's instances. The function argument
       // arrives as a get-only nested marker on a `@mesh()`-decorated method, which is the one way a chain can
       // produce a function at all (a chain names `get` and `apply` and nothing else).
       await call((c) => c.getGalaxyConfig().constructor.prototype

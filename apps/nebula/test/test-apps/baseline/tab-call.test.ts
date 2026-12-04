@@ -77,7 +77,7 @@ async function cast(scope: string) {
   const austenBrowser = new Browser();
   const austen = await createInvitedClient(StudioClientTest, austenBrowser, scope, scope, austenEmail, V, PAIR(scope));
   await jennifer.client.lmz.callAsync('GALAXY', scope,
-    jennifer.client.ctn<Galaxy>().resources.orgTree.setPermission(MESSAGES_NODE_ID, austen.payload.sub, 'write'));
+    jennifer.client.ctn<Galaxy>().resources.orgTree().setPermission(MESSAGES_NODE_ID, austen.payload.sub, 'write'));
   const j = jennifer.client;
   const a = austen.client;
   const ran: Array<[who: string, tab: string, code: string]> = [];

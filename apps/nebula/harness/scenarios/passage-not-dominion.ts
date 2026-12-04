@@ -66,7 +66,7 @@ interface GalaxyMethods {
   resources: {
     transaction(ontologyVersion: string, ops: Record<string, unknown>): unknown;
     subscribeQuerySubscribers(ontologyVersion: string, query: unknown): void;
-    orgTree: { ensureNode(nodeId: string, parentNodeId: string, slug: string, label: string): EnsureNodeResult };
+    orgTree(): { ensureNode(nodeId: string, parentNodeId: string, slug: string, label: string): EnsureNodeResult };
   };
 }
 interface StarMethods {
@@ -186,7 +186,7 @@ export async function run(stack: DevStack): Promise<void> {
     // dominion, and exactly that half reds.
     const galaxyNode = crypto.randomUUID();
     await owner.client.lmz.callAsync('GALAXY', galaxy,
-      owner.client.ctn<GalaxyMethods>().resources.orgTree.ensureNode(galaxyNode, ROOT_NODE_ID, 'visible', 'Visible'));
+      owner.client.ctn<GalaxyMethods>().resources.orgTree().ensureNode(galaxyNode, ROOT_NODE_ID, 'visible', 'Visible'));
     let galaxyTree: Awaited<ReturnType<typeof treeOf>> | undefined;
     const treeRefusal = await refusal(treeOf(member.client, 'GALAXY', galaxy).then((tree) => { galaxyTree = tree; }));
     assert.equal(treeRefusal, null, `a Star member was refused the Galaxy's tree: ${treeRefusal}`);

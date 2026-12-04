@@ -64,7 +64,7 @@ const rowsOf = (universe: string, nodeId: string): Promise<NodeRow[]> => inHost(
     }));
 const rowCount = (universe: string): Promise<number> => inHost(universe, (ctx) => ctx.storage.sql.exec('SELECT COUNT(*) AS n FROM Snapshots').one().n as number);
 
-const tree = (client: NebulaClient) => (client.ctn() as any).resources.orgTree;
+const tree = (client: NebulaClient) => (client.ctn() as any).resources.orgTree();
 const state = (client: NebulaClient, universe: string) => client.lmz.callAsync('STAR', universe, tree(client).getState()) as Promise<OrgNodes>;
 /** The host's tree as a view, which leaves out an edge to a node the tree does not hold. */
 const viewOf = async (client: NebulaClient, universe: string): Promise<OrgTreeView> => buildOrgTreeView(await state(client, universe));

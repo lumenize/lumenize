@@ -152,7 +152,7 @@ export async function run(stack: DevStack): Promise<void> {
   assert.equal(fromO.claims.aud, dev, "Gerry's token is for the dev Star's host");
   const tab = await connectDriver(stack, { scope: dev, session: { accessToken: fromO.accessToken, sub: fromO.claims.sub } });
   try {
-    const tree = await tab.client.lmz.callAsync('STAR', dev, tab.client.ctn<Star>().resources.orgTree.getState());
+    const tree = await tab.client.lmz.callAsync('STAR', dev, tab.client.ctn<Star>().resources.orgTree().getState());
     assert.ok(tree, "Gerry's tab must reach his Star");
   } finally {
     tab.dispose();

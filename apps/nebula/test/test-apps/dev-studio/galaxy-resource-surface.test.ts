@@ -117,15 +117,15 @@ describe('Galaxy @mesh surface freeze — three guard tiers, and what the door h
     expect(meshMethods('dominion')).toEqual(['setGalaxyConfig']);
   });
 
-  it('what the door hands back is frozen: `requests`, `results`, and the `OrgTree` behind `requests.orgTree`', async () => {
+  it('what the door hands back is frozen: `requests`, `results`, and the `OrgTree` behind `requests.orgTree()`', async () => {
     // Past the gate nothing is checked, so every member here is wire-reachable (`requests`) or
     // reached by the node's own answers (`results`, behind an undecorated getter). Read off a live
     // Galaxy, since both are closures built per plane.
     const surfaces = await callGalaxyInDO(uniqueGalaxyScope(), (inst: any) => ({
       requests: surfaceNames(inst.resources),
       results: surfaceNames(inst.resourcesResults),
-      orgTreeOwn: Object.getOwnPropertyNames(inst.resources.orgTree),
-      orgTreeMethods: Object.getOwnPropertyNames(Object.getPrototypeOf(inst.resources.orgTree))
+      orgTreeOwn: Object.getOwnPropertyNames(inst.resources.orgTree()),
+      orgTreeMethods: Object.getOwnPropertyNames(Object.getPrototypeOf(inst.resources.orgTree()))
         .filter((n) => n !== 'constructor').sort(),
     }));
     // `installOntologyVersion` admits only the installer its source names, and the Galaxy's chat
@@ -140,7 +140,7 @@ describe('Galaxy @mesh surface freeze — three guard tiers, and what the door h
     // The OrgTree's own state is `#` fields only: a TypeScript-`private` field is an own property,
     // walked like any other, and would put the tree's cache on the wire.
     expect(surfaces.orgTreeOwn).toEqual([]);
-    // Every public method is wire-reachable as `resources.orgTree.<name>`; each checks itself.
+    // Every public method is wire-reachable as `resources.orgTree().<name>`; each checks itself.
     expect(surfaces.orgTreeMethods).toEqual([
       'addEdge', 'checkPermission', 'deleteNode', 'ensureNode', 'evaluatePermissions', 'getEffectivePermission',
       'getNodeAncestors', 'getNodeDescendants', 'getState', 'nodesAtOrAbove', 'nodesAtOrBelow', 'relabelNode', 'removeEdge', 'renameNode',

@@ -214,7 +214,7 @@ describe('the DAG permission plane is confined to its host', () => {
       // POSITIVE CONTROL: a covering admin grants write at the `messages` node → the SAME
       // caller's SAME op lands — the refusal above was the DAG's and nothing else's.
       await admin.lmz.callAsync('GALAXY', scope,
-        admin.ctn<Galaxy>().resources.orgTree.setPermission(MESSAGES_NODE_ID, payload.sub, 'write'));
+        admin.ctn<Galaxy>().resources.orgTree().setPermission(MESSAGES_NODE_ID, payload.sub, 'write'));
       const granted = await devAdmin.postUserMessage('now granted');
       expect(typeof granted).toBe('string');
 
@@ -243,7 +243,7 @@ describe('the DAG permission plane is confined to its host', () => {
         { resourceHostBinding: 'GALAXY' },
       );
       await admin.lmz.callAsync('GALAXY', scope,
-        admin.ctn<Galaxy>().resources.orgTree.setPermission(MESSAGES_NODE_ID, payload.sub, 'read'));
+        admin.ctn<Galaxy>().resources.orgTree().setPermission(MESSAGES_NODE_ID, payload.sub, 'read'));
 
       // Both principals subscribe the same seeded Message. The `.dev` admin is admitted
       // by the grant; the covering admin by dominion — so the stored verdicts must

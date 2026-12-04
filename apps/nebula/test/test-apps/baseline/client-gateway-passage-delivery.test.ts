@@ -60,7 +60,7 @@ describe('passage decides what reaches a tab', () => {
     const beforeUpdate = member.treeUpdateCount;
     // Star A's tree, which the tab watches — the admin's page is the galaxy's, so it names the Star.
     await admin.lmz.callAsync('STAR', starA,
-      admin.ctn<StarTest>().resources.orgTree.ensureNode(crypto.randomUUID(), ROOT_NODE_ID, 'pushed', 'Pushed'));
+      admin.ctn<StarTest>().resources.orgTree().ensureNode(crypto.randomUUID(), ROOT_NODE_ID, 'pushed', 'Pushed'));
     await vi.waitFor(() => expect(member.treeUpdateCount).toBe(beforeUpdate + 1));
     const update = member.pushOrigins.filter((p) => p.handler === 'handlePush').at(-1)!;
     expect(update).toEqual({ handler: 'handlePush', originSub: undefined, chain: ['STAR'] });

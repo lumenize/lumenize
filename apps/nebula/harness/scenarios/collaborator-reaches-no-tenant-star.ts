@@ -63,7 +63,7 @@ export async function run(stack: DevStack): Promise<void> {
     return driver;
   };
   const treeOf = (driver: Driver, star: string): Promise<OrgNodes> =>
-    driver.client.lmz.callAsync('STAR', star, driver.client.ctn<Star>().resources.orgTree.getState());
+    driver.client.lmz.callAsync('STAR', star, driver.client.ctn<Star>().resources.orgTree().getState());
 
   try {
     // The owner's one real login founds the app and the tenant Star.

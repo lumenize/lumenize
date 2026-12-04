@@ -136,7 +136,7 @@ describe('ClientResources restores its subscriptions', { timeout: 60000 }, () =>
     try {
       vi.setSystemTime(Date.now() + 20 * 60_000);
       // The org tree, which every member may read (ADR-008), so the call itself succeeds demoted.
-      await client.lmz.callAsync('STAR', universe, (client.ctn() as any).resources.orgTree.getState());
+      await client.lmz.callAsync('STAR', universe, (client.ctn() as any).resources.orgTree().getState());
       await vi.waitFor(async () => expect((await rowsOf(universe, address)).map((r) => [r.kind, r.dominion])).toEqual([['query', 1], ['resource', 0]]),
         { timeout: 10000 });
       expect(await byHand()).toEqual({ snapshots: [], deniedNodes: [other.nodeId] });

@@ -67,7 +67,7 @@ async function cast(scope: string) {
   );
   expect(austen.payload.access?.scopeAdmin).toBeFalsy();
   await jennifer.client.lmz.callAsync('GALAXY', scope,
-    jennifer.client.ctn<Galaxy>().resources.orgTree.setPermission(MESSAGES_NODE_ID, austen.payload.sub, 'write'));
+    jennifer.client.ctn<Galaxy>().resources.orgTree().setPermission(MESSAGES_NODE_ID, austen.payload.sub, 'write'));
   const j = jennifer.client;
   const a = austen.client;
   return {
@@ -253,7 +253,7 @@ describe('a waiting post is worked under its own poster\'s recorded claims, and 
     const started = entries.filter((e) => e.namespace === 'nebula.Galaxy.trigger' && e.message.endsWith('turn starts'));
     expect(started.map((e) => e.data?.resourceId)).toEqual([atMessages]);
 
-    await c.j.lmz.callAsync('GALAXY', scope, c.j.ctn<Galaxy>().resources.orgTree.revokePermission(CHAT_NODE_ID, NEBULA_SUB));
+    await c.j.lmz.callAsync('GALAXY', scope, c.j.ctn<Galaxy>().resources.orgTree().revokePermission(CHAT_NODE_ID, NEBULA_SUB));
     entries = [];
     expect(await c.waiting()).toEqual([]);
     expect(entries.filter((e) => e.namespace === 'nebula.Galaxy.thread' && e.level === 'warn').map((e) => e.data?.nodeId)).toEqual([MESSAGES_NODE_ID]);
@@ -918,7 +918,7 @@ describe('the agent invites, under the claims of the post its turn took up', () 
   it('an inviter with admin at the `messages` node and no dominion is refused within the turn, by the Galaxy\'s own check', async () => {
     const scope = uniqueScope();
     const c = await cast(scope);
-    await c.j.lmz.callAsync('GALAXY', scope, c.j.ctn<Galaxy>().resources.orgTree.setPermission(MESSAGES_NODE_ID, c.aSub, 'admin'));
+    await c.j.lmz.callAsync('GALAXY', scope, c.j.ctn<Galaxy>().resources.orgTree().setPermission(MESSAGES_NODE_ID, c.aSub, 'admin'));
     using sub = c.j.resources.subscribeQuery(chatQuery); await sub.ready;
     const friend = someone();
     await c.seed([call('invite', { email: friend }), say('I cannot invite them: that needs an admin of the app.')]);
@@ -941,7 +941,7 @@ describe('the agent invites, under the claims of the post its turn took up', () 
     const c = await cast(scope);
     // `admin` at every node the invite names, which is what its own door asks.
     for (const { nodeId } of COLLABORATOR_GRANTS) {
-      await c.j.lmz.callAsync('GALAXY', scope, c.j.ctn<Galaxy>().resources.orgTree.setPermission(nodeId, c.aSub, 'admin'));
+      await c.j.lmz.callAsync('GALAXY', scope, c.j.ctn<Galaxy>().resources.orgTree().setPermission(nodeId, c.aSub, 'admin'));
     }
     using sub = c.j.resources.subscribeQuery(chatQuery); await sub.ready;
     const [direct, viaNode] = [someone(), someone()];

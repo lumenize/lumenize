@@ -431,7 +431,7 @@ export async function run(stack: DevStack): Promise<void> {
       await waitDue(tab2);
       const id = tab2.lmz.instanceName!;
       const toldBefore = log2.statuses.length;
-      await tab2.lmz.callAsync('GALAXY', galaxy, (tab2.ctn() as any).resources.orgTree.getState());
+      await tab2.lmz.callAsync('GALAXY', galaxy, (tab2.ctn() as any).resources.orgTree().getState());
       await until(() => tab2.connectionState === 'connected' && log2.statuses.length > toldBefore, 15_000,
         'limb 2: the rotated tab never reconnected');
       const toldOnRotation = log2.statuses[toldBefore];
@@ -452,7 +452,7 @@ export async function run(stack: DevStack): Promise<void> {
     {
       await waitDue(tab6);
       const before = tab6.pushes;
-      await tab6.lmz.callAsync('GALAXY', galaxy, (tab6.ctn() as any).resources.orgTree.getState());
+      await tab6.lmz.callAsync('GALAXY', galaxy, (tab6.ctn() as any).resources.orgTree().getState());
       // The re-subscribe's answer is a resource update, as a push is.
       const resubscribed = await until(() => tab6.pushes > before, 15_000, '').then(() => true, () => false);
       await owner.client.orgTree.revokePermission(grantedNode, member6.sub);
@@ -468,7 +468,7 @@ export async function run(stack: DevStack): Promise<void> {
     {
       const before = tab7.lmz.instanceName!;
       await waitDue(tab7);
-      await tab7.lmz.callAsync('STAR', star, (tab7.ctn() as any).resources.orgTree.getState()).catch(() => {});
+      await tab7.lmz.callAsync('STAR', star, (tab7.ctn() as any).resources.orgTree().getState()).catch(() => {});
       await until(() => tab7.connectionState === 'connected' && tab7.lmz.instanceName !== before, 20_000, '').catch(() => {});
       const moved = tab7.lmz.instanceName !== before;
       const heardBefore = heard7;

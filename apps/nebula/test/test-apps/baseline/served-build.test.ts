@@ -45,7 +45,7 @@ async function collaborator(scope: string, ownerToken: string, ownerClient: Nebu
   );
   expect(payload.access?.scopeAdmin).toBeFalsy();
   await ownerClient.lmz.callAsync('GALAXY', scope,
-    ownerClient.ctn<Galaxy>().resources.orgTree.setPermission(MESSAGES_NODE_ID, payload.sub, 'write'));
+    ownerClient.ctn<Galaxy>().resources.orgTree().setPermission(MESSAGES_NODE_ID, payload.sub, 'write'));
   return { client, sub: payload.sub };
 }
 
@@ -122,7 +122,7 @@ describe('a landing records its build as .dev\'s newest ServedBuild', () => {
     const building = g(p.client, scope).build();
     // Inside the hold: the owner revokes the collaborator's grant outright.
     await new Promise((r) => setTimeout(r, 300));
-    await o.lmz.callAsync('GALAXY', scope, o.ctn<Galaxy>().resources.orgTree.revokePermission(MESSAGES_NODE_ID, p.sub));
+    await o.lmz.callAsync('GALAXY', scope, o.ctn<Galaxy>().resources.orgTree().revokePermission(MESSAGES_NODE_ID, p.sub));
     const report = await building;
     expect(report.preview.refreshed).toBe(true);
     const snap = await newestNaming(o, sub, report.bundle.indexSha256!);

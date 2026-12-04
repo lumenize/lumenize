@@ -153,7 +153,7 @@ export async function run(stack: DevStack): Promise<void> {
     closers.push(() => austenList[Symbol.dispose]());
     await austenList.ready;
     assert.ok(austenList.resourceIds.includes(two), 'Austen\'s list at the chat node must hold the chats beneath it');
-    const tree = jennifer.client.ctn<Galaxy>().resources.orgTree;
+    const tree = jennifer.client.ctn<Galaxy>().resources.orgTree();
     await jennifer.client.lmz.callAsync('GALAXY', SCOPE, tree.revokePermission(CHAT_NODE_ID, cast.austenSub));
     await until(10_000, () => (austenList.error as { nodeId?: string } | undefined)?.nodeId === CHAT_NODE_ID && austenList.resourceIds.length === 0,
       'Austen\'s list to end, empty, naming the node');

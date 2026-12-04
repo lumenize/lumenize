@@ -212,9 +212,17 @@ export interface NodeInviteOutcome { sent: string[]; failed: InviteeError[] }
  * Built from closures over the plane, so no member and no property leads back to it: a
  * TypeScript `private` field would be walked like any other property.
  *
- * Every op on data the ontology types takes the version its page was built against, and runs only
- * at that version (ADR-024), a query of the tree's own nodes included. The org tree's methods
- * and every `unsubscribe` take none, because nothing in them is typed by the ontology.
+ * Every member that names a type or a stored id takes an ontology version, the org tree's gate
+ * included, and one rule decides whether it runs (ADR-024). A call that carries a version runs
+ * only if it equals this host's own, whatever types it names, and is answered
+ * `OntologyStaleError` otherwise. A call that carries none runs only if everything it names is a
+ * platform type, one whose name starts with `_`, and is refused with `InvalidArgumentError`
+ * otherwise: a page sends none to a mesh node other than its own, where it holds no version that
+ * node could compare. A `create` and a query are judged by the type they name, and anything else
+ * by the type stored under its id, so naming `_OrgNode` for another type's id passes nothing.
+ *
+ * Each member reports that refusal where it reports a stale version. Every `unsubscribe` takes
+ * no version and names nothing to judge, so a stale page can still let go of its rows.
  */
 export interface ResourcesRequests {
   /** Returns a stale version's `OntologyStaleError` as a VALUE, as it always has. */
@@ -272,8 +280,12 @@ export interface ResourcesRequests {
   unsubscribeQuerySubscribers(queryHash: string): void;
   /** Throws a stale version's `OntologyStaleError`. */
   invite(ontologyVersion: string, invitees: NodeInvitee[]): Promise<NodeInviteAck>;
-  /** The org tree, whose own methods check each op; a getter, so the chain reads `resources.orgTree.setPermission(…)`. */
-  readonly orgTree: OrgTree;
+  /**
+   * The org tree, whose own methods check each op, so the chain reads
+   * `resources.orgTree(version).setPermission(…)`. A tree method names only `_OrgNode`, so a call
+   * with no version runs. Throws a stale version's `OntologyStaleError`.
+   */
+  orgTree(ontologyVersion?: string): OrgTree;
   /**
    * Erase a `.dev` Star's test data, for a caller holding dominion over it: every Resource, node,
    * grant and subscription, and the installed ontology. It throws on any other host, and before
@@ -304,6 +316,16 @@ function isValidInviteEmail(email: unknown): email is string {
   if (typeof email !== 'string') return false;
   const at = email.indexOf('@');
   return at > 0 && at < email.length - 1;
+}
+
+/** Whether `typeName` names a platform type, which every ontology compiles in and only the plane writes. */
+function isPlatformType(typeName: string): boolean {
+  return typeName.startsWith('_');
+}
+
+/** Whether a Client's op carries an ontology version: a non-empty string, and nothing else. */
+function hasVersion(pinned: unknown): pinned is string {
+  return typeof pinned === 'string' && pinned !== '';
 }
 
 /** The install history, with the installed version LAST, and one row per installed version. */
@@ -620,7 +642,7 @@ export class Resources {
    * One line per Client subscribe that reaches the host, refused or not, so a reader of the logs can
    * count how often a subscribe was sent and place it against the `installed` line.
    */
-  #subscribeArrived(kind: 'resource' | 'query' | 'roster', topic: string, clientAddress: string, stale: OntologyStaleError | null): void {
+  #subscribeArrived(kind: 'resource' | 'query' | 'roster', topic: string, clientAddress: string, stale: Error | null): void {
     debug('nebula.Resources.subscribe').debug('arrived', {
       instanceName: this.#lmz().instanceName, kind, topic, clientAddress, stale: stale !== null,
     });
@@ -636,30 +658,33 @@ export class Resources {
     return {
       transaction: (ontologyVersion, ops) => {
         const clientAddress = this.#caller();
-        const stale = this.#gateClientOp(ontologyVersion);
-        if (stale) return stale;
+        const refusal = this.#gateClientOp(ontologyVersion, () => this.#typesNamedBy(ops));
+        // A stale version is answered as a value, as it always has been; a bad argument throws,
+        // as the platform-type refusal below does.
+        if (isOntologyStaleError(refusal)) return refusal;
+        if (refusal) throw refusal;
         this.#refusePlatformTypes(ops);
         return this.#transaction(ontologyVersion, ops, clientAddress);
       },
       read: (ontologyVersion, resourceId) => {
-        const stale = this.#gateClientOp(ontologyVersion);
+        const stale = this.#gateClientOp(ontologyVersion, () => [this.#snapshots.currentTypeName(resourceId)]);
         if (stale) throw stale;
         return this.doRead(resourceId);
       },
       query: (ontologyVersion, query, cursor) => {
-        const stale = this.#gateClientOp(ontologyVersion);
+        const stale = this.#gateClientOp(ontologyVersion, () => [query?.typeName]);
         if (stale) throw stale;
         refuseListing(query);
         return this.doQuery(query, cursor);
       },
       querySnapshots: (ontologyVersion, selector, cursor) => {
-        const stale = this.#gateClientOp(ontologyVersion);
+        const stale = this.#gateClientOp(ontologyVersion, () => [selector?.typeName]);
         if (stale) throw stale;
         return this.doQuery(listingOf(selector), cursor);
       },
       subscribeSnapshots: (ontologyVersion, selector) => {
         const address = this.#caller();
-        const stale = this.#gateClientOp(ontologyVersion);
+        const stale = this.#gateClientOp(ontologyVersion, () => [selector?.typeName]);
         const listing = stale ? undefined : listingOf(selector);
         this.#subscribeArrived('query', listing ? canonicalQueryHash(listing) : '', address, stale);
         if (stale) throw stale;
@@ -667,7 +692,7 @@ export class Resources {
       },
       subscribe: (ontologyVersion, resourceType, resourceId) => {
         const address = this.#caller();
-        const stale = this.#gateClientOp(ontologyVersion);
+        const stale = this.#gateClientOp(ontologyVersion, () => [this.#snapshots.currentTypeName(resourceId)]);
         this.#subscribeArrived('resource', resourceId, address, stale);
         if (stale) throw stale;
         return this.doSubscribe(resourceType, resourceId, address);
@@ -678,7 +703,7 @@ export class Resources {
       },
       subscribeQuery: (ontologyVersion, query) => {
         const address = this.#caller();
-        const stale = this.#gateClientOp(ontologyVersion);
+        const stale = this.#gateClientOp(ontologyVersion, () => [query?.typeName]);
         this.#subscribeArrived('query', canonicalQueryHash(query), address, stale);
         if (stale) throw stale;
         refuseListing(query);
@@ -686,14 +711,27 @@ export class Resources {
       },
       catchUp: (ontologyVersion, requests) => {
         const address = this.#caller();
-        const stale = this.#gateClientOp(ontologyVersion);
+        // Judged request by request: with no version, a request naming an app's type is refused
+        // in its own entry, and the rest are answered.
+        const stale = this.#gateClientOp(ontologyVersion, () => []);
         if (stale) throw stale;
+        if (!hasVersion(ontologyVersion) && Array.isArray(requests)) {
+          const refused: Record<string, CatchUpEntry> = {};
+          const allowed: CatchUpRequest[] = [];
+          for (const request of requests) {
+            const refusal = this.#gateClientOp(ontologyVersion, () => [request?.query?.typeName]);
+            if (!refusal) { allowed.push(request); continue; }
+            try { refused[canonicalQueryHash(request.query)] = { refused: refusal }; } catch { /* a query that does not hash is dropped, as below */ }
+          }
+          const page = this.doCatchUp(allowed, address);
+          return { ...page, queries: { ...page.queries, ...refused } };
+        }
         return this.doCatchUp(requests, address);
       },
       unsubscribeQuery: (queryHash) => this.removeQuerySubscriber(queryHash, this.#caller()),
       subscribeQuerySubscribers: (ontologyVersion, query) => {
         const address = this.#caller();
-        const stale = this.#gateClientOp(ontologyVersion);
+        const stale = this.#gateClientOp(ontologyVersion, () => [query?.typeName]);
         this.#subscribeArrived('roster', canonicalQueryHash(query), address, stale);
         if (stale) {
           this.#sendRoster(tab(address), canonicalQueryHash(query), stale);
@@ -704,11 +742,17 @@ export class Resources {
       unsubscribeQuerySubscribers: (queryHash) =>
         this.removeQuerySubscriberListWatcher(queryHash, this.#caller()),
       invite: async (ontologyVersion, invitees) => {
-        const stale = this.#gateClientOp(ontologyVersion);
+        // An invite names only platform types, so it runs with a version or with none.
+        const stale = this.#gateClientOp(ontologyVersion, () => []);
         if (stale) throw stale;
         return this.invite(invitees);
       },
-      get orgTree() { return tree(); },
+      orgTree: (ontologyVersion) => {
+        // A tree method names only the tree's own nodes.
+        const stale = this.#gateClientOp(ontologyVersion, () => [ORG_NODE_TYPE]);
+        if (stale) throw stale;
+        return tree();
+      },
       resetDevData: () => {
         requireDominionHere({ lmz: this.#lmz() });
         this.#notifyStale(this.#wipe(), '');
@@ -791,13 +835,24 @@ export class Resources {
   #refusePlatformTypes(ops: Record<string, OperationDescriptor>): void {
     if (typeof ops !== 'object' || ops === null) return;
     for (const [resourceId, op] of Object.entries(ops)) {
-      const typeName = op?.op === 'create' ? op.typeName : this.#snapshots.currentTypeName(resourceId);
-      if (typeof typeName === 'string' && typeName.startsWith('_')) {
+      const typeName = this.#typeNamedBy(resourceId, op);
+      if (typeof typeName === 'string' && isPlatformType(typeName)) {
         throw new InvalidArgumentError(
           `${typeName} is a platform type, which only the platform writes, so no transaction may name '${resourceId}'. ` +
           'Change the org tree through client.orgTree, and invite through client.resources.invite');
       }
     }
+  }
+
+  /** The type an op is judged by: the one a `create` names, else the one stored under its id. */
+  #typeNamedBy(resourceId: string, op: OperationDescriptor | undefined): string | undefined {
+    return op?.op === 'create' ? op.typeName : this.#snapshots.currentTypeName(resourceId);
+  }
+
+  /** The type each op of a transaction is judged by, `undefined` for an id nothing is stored under. */
+  #typesNamedBy(ops: Record<string, OperationDescriptor>): Array<string | undefined> {
+    if (typeof ops !== 'object' || ops === null) return [];
+    return Object.entries(ops).map(([resourceId, op]) => this.#typeNamedBy(resourceId, op));
   }
 
   // ─── The ontology: one version rule for every host ──────────────────
@@ -849,14 +904,24 @@ export class Resources {
 
   /**
    * The version rule for a Client's op (ADR-024): `null` to proceed, or the error the op answers
-   * with. The op runs only at the version its page was built against. A missing version is answered
-   * stale without asking: the parameter is required in TypeScript, but mesh arguments are typed and
-   * not checked on the wire, so a raw caller can still send none.
+   * with. An op that carries a version runs only at that version, the one its page was built
+   * against, whatever it names. An op that carries none runs only if every type `named` yields is
+   * a platform type, and is refused with `InvalidArgumentError` otherwise; `named` is asked only
+   * then, since it may read a stored type. It yields `undefined` for an id nothing is stored
+   * under, which the op then answers as it does with a version. A version that is not a
+   * non-empty string counts as none: mesh arguments are typed and not checked on the wire.
    */
-  #gateClientOp(pinned: string): OntologyStaleError | null {
-    const installed = this.#installedVersion();
-    if (typeof pinned !== 'string' || pinned === '') return new OntologyStaleError('', installed);
-    if (pinned === installed) return null;
+  #gateClientOp(pinned: unknown, named: () => Iterable<unknown>): OntologyStaleError | InvalidArgumentError | null {
+    if (!hasVersion(pinned)) {
+      for (const typeName of named()) {
+        if (typeName === undefined || (typeof typeName === 'string' && isPlatformType(typeName))) continue;
+        return new InvalidArgumentError(
+          `A call that carries no ontology version reaches only the platform's types, and '${String(typeName)}' is not one. ` +
+          'A page reaches its app\'s types at its own mesh node, where its calls carry its version');
+      }
+      return null;
+    }
+    if (pinned === this.#installedVersion()) return null;
     return this.#settle(pinned);
   }
 
@@ -1767,7 +1832,7 @@ export class Resources {
   newOntologyVersionContext(version: string): NewOntologyVersionContextTarget {
     return new NewOntologyVersionContextTarget({
       tree: () => this.#orgTree,
-      gate: (pinned) => this.#gateClientOp(pinned),
+      gate: (pinned) => this.#gateClientOp(pinned, () => []) as OntologyStaleError | null,
       firstRecordedClaims: (resourceId) => this.#snapshots.firstRecordedClaims(resourceId),
       asSystemPrincipal: (fn) => this.#lmz().asSystemPrincipal(fn),
       hostName: () => this.#hostName() ?? '',

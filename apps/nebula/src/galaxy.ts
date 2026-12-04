@@ -394,7 +394,7 @@ function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
  * a boundary refusal is told apart by (`security.md`).
  */
 export function requireChatFloor(instance: Galaxy): void {
-  instance.resources.orgTree.requirePermission(MESSAGES_NODE_ID, 'write');
+  instance.resources.orgTree().requirePermission(MESSAGES_NODE_ID, 'write');
 }
 
 /**

@@ -13,7 +13,8 @@
  *     label is first bumped — and installs a second bump the same way;
  *   - what is installed survives a re-initialized DO, host × {upgrade, revert} — the rule's old
  *     failure was cold ("after eviction every operation threw index/row drift");
- *   - the source is asked only on a mismatch, and an op with no version is answered stale;
+ *   - the source is asked only on a mismatch;
+ *   - a call with no version runs on the platform's types only, and is refused for an app's type;
  *   - one ask per version change: every answer ends the ask, and an unanswered one expires;
  *   - each op's FIRST answer on an empty Star is `checking`, and on an empty Galaxy it is not;
  *   - the client's retries land each kind of subscribe, and when they run out it ends at the stale
@@ -205,34 +206,224 @@ describe('the source is asked only on a mismatch', () => {
     expect(asks(star)).toBe(1);
     admin[Symbol.dispose]();
   });
+});
 
-  // The version is required in TypeScript, but mesh arguments are typed and not checked on the
-  // wire, so a raw caller can still send none. Mutations: let `#gateClientOp` treat a missing
-  // version as the installed one, as the old optional parameter did; or check a list or roster
-  // subscription through `#gateServer`, which runs it at whatever is installed.
-  it('an op arriving with no version, on a Star with an ontology, is answered stale without asking', async () => {
-    const star = newStar();
-    const admin = await starAdmin(star);
-    await install(admin, star, 'v1', TYPES_V1);
-    sink = [];
-    const read = await answer(admin.lmz.callAsync('STAR', star, door(admin).read(undefined, uuid())));
-    const invite = await answer(admin.lmz.callAsync('STAR', star, door(admin).invite(undefined, [{ email: 'x@example.com', grants: [{ nodeId: ROOT_NODE_ID, tier: 'read' }] }])));
-    // A query subscribe answers its first page, or its refusal, as its call's result.
-    const query = { typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { 'value.parent': uuid() } };
-    const subscribed = await answer(admin.lmz.callAsync('STAR', star, door(admin).subscribeQuery(undefined, query)));
-    for (const e of [read, invite, subscribed]) {
-      expect(e?.name).toBe('OntologyStaleError');
-      expect((e as any).checking).toBeFalsy();
+/**
+ * The client door's gate, as a table of member by version by type, on a Galaxy, which holds a
+ * `Message` and a tree. A call that carries no version runs only when everything it names is a
+ * platform type; one that names an app's type is refused with `InvalidArgumentError`. A version is
+ * typed as required, but mesh arguments are not checked on the wire, and a page reaching another
+ * mesh node's tree sends none.
+ *
+ * Mutations, each caught by the row named for it: let a versionless call through whatever it names
+ * (every "refused" row); judge a read or a subscribe by the type the caller names and not the
+ * stored one (the `_OrgNode`-for-a-`Message` row); skip `#refusePlatformTypes` when the gate
+ * judged every op a platform type (the root's `put`); leave the tree gate ungated (the stale
+ * `ensureNode`); gate `unsubscribe` (the row that must go).
+ */
+describe('a call with no version reaches the platform\'s types only', () => {
+  const NONE = undefined;
+  const ORG_QUERY: QueryDescriptor = { typeName: '_OrgNode', nodeId: ROOT_NODE_ID, filter: {} };
+  const rows = (scope: string, where = '1 = 1') => (runInDurableObject as any)((env as any).GALAXY.getByName(scope), (_i: any, c: any) =>
+    c.storage.sql.exec(`SELECT COUNT(*) AS n FROM Subscriptions WHERE ${where}`).toArray()[0].n) as Promise<number>;
+  const rootRow = (scope: string) => (runInDurableObject as any)((env as any).GALAXY.getByName(scope), (_i: any, c: any) =>
+    JSON.stringify(c.storage.sql.exec(`SELECT validFrom, validTo FROM Snapshots WHERE resourceId = ? ORDER BY validFrom`, ROOT_NODE_ID).toArray())) as Promise<string>;
+  /**
+   * One Galaxy for the whole table, whose owner has posted one `Message`, and that Message's id.
+   * Shared because a file that claims many apps under one owner fails its later claims, so every
+   * row count below names the topic it is about.
+   */
+  let shared: ReturnType<typeof makeGalaxyWithMessage> | undefined;
+  const galaxyWithMessage = () => (shared ??= makeGalaxyWithMessage());
+  async function makeGalaxyWithMessage() {
+    const scope = newGalaxy();
+    const owner = await galaxyOwner(scope);
+    const messageId = uuid();
+    const txn = await owner.lmz.callAsync('GALAXY', scope, door(owner).transaction(CHAT_MESSAGE_ONTOLOGY_VERSION, {
+      [messageId]: { op: 'create', typeName: 'Message', nodeId: MESSAGES_NODE_ID, value: { chat: DEFAULT_CHAT_ID, content: 'first' } },
+    })) as TransactionResult;
+    expect(txn.ok).toBe(true);
+    const call = (remote: unknown) => owner.lmz.callAsync('GALAXY', scope, remote as never);
+    return { scope, owner, messageId, call };
+  }
+  const refusedNoVersion = (e: Error | null) => {
+    expect(e?.name).toBe('InvalidArgumentError');
+    expect(e?.message).toContain('carries no ontology version');
+  };
+
+  // One row per member that names a type: the app's type is refused, the platform's answers.
+  const SELECTOR = (typeName: string, nodeId: string) => ({ typeName, nodeId, deleted: true as const });
+  const BY_NAMED_TYPE = [
+    { member: 'query', holdsRoot: true, app: (d: any) => d.query(NONE, CHAT_QUERY), platform: (d: any) => d.query(NONE, ORG_QUERY) },
+    { member: 'subscribeQuery', holdsRoot: true, app: (d: any) => d.subscribeQuery(NONE, CHAT_QUERY), platform: (d: any) => d.subscribeQuery(NONE, ORG_QUERY) },
+    // A snapshots read lists what was deleted, and no node of this tree was.
+    { member: 'querySnapshots', holdsRoot: false, app: (d: any) => d.querySnapshots(NONE, SELECTOR('Message', MESSAGES_NODE_ID)), platform: (d: any) => d.querySnapshots(NONE, SELECTOR('_OrgNode', ROOT_NODE_ID)) },
+    { member: 'subscribeSnapshots', holdsRoot: false, app: (d: any) => d.subscribeSnapshots(NONE, SELECTOR('Message', MESSAGES_NODE_ID)), platform: (d: any) => d.subscribeSnapshots(NONE, SELECTOR('_OrgNode', ROOT_NODE_ID)) },
+  ] as const;
+  const messageRows = (scope: string) => rows(scope, `typeName = 'Message' OR kind = 'resource'`);
+  it.each(BY_NAMED_TYPE)('$member: an app type is refused and leaves no row; a platform type answers', async ({ app, platform, holdsRoot }) => {
+    const { scope, owner, call } = await galaxyWithMessage();
+    const before = await messageRows(scope);
+    refusedNoVersion(await answer(call(app(door(owner)))));
+    expect(await messageRows(scope)).toBe(before);
+    const page = await call(platform(door(owner))) as { snapshots: Array<{ resourceId: string }> };
+    expect(page.snapshots.map((s) => s.resourceId)).toEqual(holdsRoot ? expect.arrayContaining([ROOT_NODE_ID]) : []);
+  });
+
+  it('a read and a subscribe are judged by the stored type, not the one the caller names', async () => {
+    const { scope, owner, messageId, call } = await galaxyWithMessage();
+    const before = await rows(scope, `topic = '${messageId}'`);
+    refusedNoVersion(await answer(call(door(owner).read(NONE, messageId))));
+    // Naming a platform type for a `Message`'s id opens nothing.
+    refusedNoVersion(await answer(call(door(owner).subscribe(NONE, '_OrgNode', messageId))));
+    expect(await rows(scope, `topic = '${messageId}'`)).toBe(before);
+    // A node's id is stored under the platform's type, so both answer.
+    expect((await call(door(owner).read(NONE, ROOT_NODE_ID)) as any)?.value?.slug).toBe('root');
+    expect((await call(door(owner).subscribe(NONE, '_OrgNode', ROOT_NODE_ID)) as any)?.value?.slug).toBe('root');
+    // An id nothing is stored under answers as it does with a version.
+    const absent = uuid();
+    expect(await call(door(owner).read(NONE, absent))).toEqual(await call(door(owner).read(CHAT_MESSAGE_ONTOLOGY_VERSION, absent)));
+  });
+
+  it('the roster of an app type\'s query is refused by push and leaves no row; a platform type\'s is kept', async () => {
+    const { scope, owner, call } = await galaxyWithMessage();
+    await call(door(owner).subscribeQuerySubscribers(NONE, CHAT_QUERY));
+    await vi.waitFor(() => {
+      expect(owner.lastQuerySubscribersUpdate?.queryHash).toBe(canonicalQueryHash(CHAT_QUERY));
+      expect(owner.lastQuerySubscribersUpdate?.error?.name).toBe('InvalidArgumentError');
+    });
+    expect(await rows(scope, `kind = 'roster' AND topic = '${canonicalQueryHash(CHAT_QUERY)}'`)).toBe(0);
+    await call(door(owner).subscribeQuerySubscribers(NONE, ORG_QUERY));
+    await vi.waitFor(async () => expect(await rows(scope, `kind = 'roster' AND topic = '${canonicalQueryHash(ORG_QUERY)}'`)).toBe(1));
+  });
+
+  it('a write: an app type is refused for its missing version, a platform type by the platform-type check', async () => {
+    const { scope, owner, messageId, call } = await galaxyWithMessage();
+    const root = await rootRow(scope);
+    const create = (typeName: string, nodeId: string) => ({ op: 'create', typeName, nodeId, value: { chat: DEFAULT_CHAT_ID, content: 'x' } });
+    refusedNoVersion(await answer(call(door(owner).transaction(NONE, { [uuid()]: create('Message', MESSAGES_NODE_ID) }))));
+    // The gate lets these through, since each names only a platform type, and the second check
+    // refuses them, with a version or without.
+    const platformOps: Array<Record<string, unknown>> = [
+      { [ROOT_NODE_ID]: { op: 'put', value: { slug: 'root', label: 'Mine', parents: [], grants: {} } } },
+      { [ROOT_NODE_ID]: { op: 'delete' } },
+      { [uuid()]: create('_OrgNode', ROOT_NODE_ID) },
+    ];
+    for (const ops of platformOps) {
+      for (const version of [NONE, CHAT_MESSAGE_ONTOLOGY_VERSION]) {
+        const e = await answer(call(door(owner).transaction(version, ops)));
+        expect(e?.name).toBe('InvalidArgumentError');
+        expect(e?.message).toContain('is a platform type, which only the platform writes');
+      }
     }
-    // The roster answers by push, so the Star's own line says whether it refused it.
-    await admin.lmz.callAsync('STAR', star, door(admin).subscribeQuerySubscribers(undefined, query));
-    const arrived = (kind: string) => sink.filter((e) =>
-      e.namespace === 'nebula.Resources.subscribe' && e.message === 'arrived'
-      && e.data?.instanceName === star && e.data?.kind === kind).map((e) => e.data?.stale);
-    expect(arrived('query')).toEqual([true]);
-    expect(arrived('roster')).toEqual([true]);
-    expect(asks(star)).toBe(0);
-    admin[Symbol.dispose]();
+    // One op of each kind: the app's op refuses the whole call, so nothing is written.
+    const second = uuid();
+    refusedNoVersion(await answer(call(door(owner).transaction(NONE, {
+      [uuid()]: create('_OrgNode', ROOT_NODE_ID), [second]: create('Message', MESSAGES_NODE_ID),
+    }))));
+    expect(await call(door(owner).read(CHAT_MESSAGE_ONTOLOGY_VERSION, second))).toBeNull();
+    expect(await rootRow(scope)).toBe(root);
+  });
+
+  it('a catch-up is judged request by request', async () => {
+    const { scope, owner, call } = await galaxyWithMessage();
+    // Hold the tree's query first, so the catch-up has a row to answer from.
+    await call(door(owner).subscribeQuery(NONE, ORG_QUERY));
+    const page = await call(door(owner).catchUp(NONE, [{ query: ORG_QUERY }, { query: CHAT_QUERY }])) as
+      { queries: Record<string, { refused?: Error }> };
+    expect(page.queries[canonicalQueryHash(ORG_QUERY)]).toBeDefined();
+    expect(page.queries[canonicalQueryHash(ORG_QUERY)].refused).toBeUndefined();
+    refusedNoVersion(page.queries[canonicalQueryHash(CHAT_QUERY)].refused ?? null);
+    expect(await rows(scope, `topic = '${canonicalQueryHash(CHAT_QUERY)}'`)).toBe(0);
+  });
+
+  it('an invite runs with the host\'s version and with none', async () => {
+    const { owner, call } = await galaxyWithMessage();
+    for (const version of [CHAT_MESSAGE_ONTOLOGY_VERSION, NONE]) {
+      const ack = await call(door(owner).invite(version, [{ email: `vr-${uuid().slice(0, 8)}@example.com`, grants: [{ nodeId: ROOT_NODE_ID, tier: 'read' }] }])) as { accepted: number };
+      expect(ack.accepted).toBe(1);
+    }
+  });
+
+  it('the tree gate: a version that differs is stale, the host\'s version and none both write', async () => {
+    const { owner, call } = await galaxyWithMessage();
+    const ensure = (version: string | undefined, id: string) =>
+      call(door(owner).orgTree(version).ensureNode(id, ROOT_NODE_ID, `n-${id.slice(0, 8)}`, 'A node'));
+    const stale = uuid();
+    const e = await answer(ensure('v-other', stale));
+    expect(e?.name).toBe('OntologyStaleError');
+    expect(await call(door(owner).read(NONE, stale))).toBeNull();
+    for (const version of [CHAT_MESSAGE_ONTOLOGY_VERSION, NONE]) {
+      const id = uuid();
+      await ensure(version, id);
+      expect((await call(door(owner).read(NONE, id)) as any)?.value?.label).toBe('A node');
+    }
+  });
+
+  /**
+   * Every key the door hands the wire, each either gated or carrying the reason it is not. A
+   * gated member answers a version that differs with the stale error, in the channel that member
+   * reports through, and answers a call with no version that names an app's type with
+   * `InvalidArgumentError`. A member added to the door fails the key comparison until it has a row.
+   */
+  const WALK_QUERY: QueryDescriptor = { typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { 'value.chat': 'walk' } };
+  type Walked = { owner: NebulaClientTest; messageId: string; call: (remote: unknown) => Promise<unknown> };
+  /** A roster's refusal arrives by push, keyed by the query's hash. */
+  const rosterError = async ({ owner, call }: Walked, version: string | undefined, query: QueryDescriptor) => {
+    await call(door(owner).subscribeQuerySubscribers(version, query));
+    await vi.waitFor(() => expect(owner.lastQuerySubscribersUpdate?.queryHash).toBe(canonicalQueryHash(query)));
+    return (owner.lastQuerySubscribersUpdate?.error as Error | undefined) ?? null;
+  };
+  const GATED: Record<string, { withVersion: (w: Walked, v: string | undefined) => Promise<Error | null>; namesAppType: boolean }> = {
+    transaction: { namesAppType: true, withVersion: ({ owner, call }, v) => answer(call(door(owner).transaction(v, {
+      [uuid()]: { op: 'create', typeName: 'Message', nodeId: MESSAGES_NODE_ID, value: { chat: DEFAULT_CHAT_ID, content: 'walk' } } }))) },
+    read: { namesAppType: true, withVersion: ({ owner, call, messageId }, v) => answer(call(door(owner).read(v, messageId))) },
+    query: { namesAppType: true, withVersion: ({ owner, call }, v) => answer(call(door(owner).query(v, WALK_QUERY))) },
+    subscribe: { namesAppType: true, withVersion: ({ owner, call, messageId }, v) => answer(call(door(owner).subscribe(v, 'Message', messageId))) },
+    subscribeQuery: { namesAppType: true, withVersion: ({ owner, call }, v) => answer(call(door(owner).subscribeQuery(v, WALK_QUERY))) },
+    querySnapshots: { namesAppType: true, withVersion: ({ owner, call }, v) => answer(call(door(owner).querySnapshots(v, SELECTOR('Message', MESSAGES_NODE_ID)))) },
+    subscribeSnapshots: { namesAppType: true, withVersion: ({ owner, call }, v) => answer(call(door(owner).subscribeSnapshots(v, SELECTOR('Message', MESSAGES_NODE_ID)))) },
+    subscribeQuerySubscribers: { namesAppType: true, withVersion: (w, v) => rosterError(w, v, { ...WALK_QUERY, filter: { 'value.chat': `walk-${v ?? 'none'}` } }) },
+    // With no version a catch-up refuses request by request, inside the page it answers.
+    catchUp: { namesAppType: true, withVersion: async ({ owner, call }, v) => {
+      try {
+        const page = await call(door(owner).catchUp(v, [{ query: WALK_QUERY }])) as { queries: Record<string, { refused?: Error }> };
+        return page.queries[canonicalQueryHash(WALK_QUERY)]?.refused ?? null;
+      } catch (e) { return e as Error; }
+    } },
+    // These name only platform types, so with no version they run: the tree gate's test and the
+    // invite's hold that half.
+    invite: { namesAppType: false, withVersion: ({ owner, call }, v) => answer(call(door(owner).invite(v, []))) },
+    orgTree: { namesAppType: false, withVersion: ({ owner, call }, v) => answer(call(door(owner).orgTree(v).getState())) },
+  };
+  const UNGATED: Record<string, string> = {
+    unsubscribe: 'a stale page must still be able to drop its row',
+    unsubscribeQuery: 'as unsubscribe',
+    unsubscribeQuerySubscribers: 'as unsubscribe',
+    resetDevData: 'checks dominion over its host itself, and names no type',
+    installOntologyVersion: 'admits only the installer, and is what changes the version',
+  };
+  it('every member of the door is gated, or says why not', async () => {
+    const w = await galaxyWithMessage();
+    const keys = await (runInDurableObject as any)((env as any).GALAXY.getByName(w.scope), (inst: any) => Object.keys(inst.resources)) as string[];
+    expect(keys.sort()).toEqual([...Object.keys(GATED), ...Object.keys(UNGATED)].sort());
+    for (const [member, row] of Object.entries(GATED)) {
+      const stale = await row.withVersion(w, 'v-other');
+      expect(stale?.name, `${member} with a version that differs`).toBe('OntologyStaleError');
+      if (row.namesAppType) {
+        const refused = await row.withVersion(w, undefined);
+        expect(refused?.name, `${member} with no version`).toBe('InvalidArgumentError');
+        expect(refused?.message, `${member} with no version`).toContain('carries no ontology version');
+      }
+    }
+  });
+
+  it('unsubscribe carries no version and drops the row', async () => {
+    const { scope, owner, messageId, call } = await galaxyWithMessage();
+    await call(door(owner).subscribe(CHAT_MESSAGE_ONTOLOGY_VERSION, 'Message', messageId));
+    expect(await rows(scope, `kind = 'resource' AND topic = '${messageId}'`)).toBe(1);
+    await call(door(owner).unsubscribe('Message', messageId));
+    expect(await rows(scope, `kind = 'resource' AND topic = '${messageId}'`)).toBe(0);
   });
 });
 

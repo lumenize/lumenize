@@ -211,7 +211,7 @@ describe('a reset of the .dev Star', () => {
     await install(a, dev, { version: 'v2', types: V2 });
     const { rid, out } = await create(b, dev, 'v2');
     expect(out).toEqual({ ok: false, errors: { [rid]: { type: 'permission', requiredTier: 'write', nodeId: ROOT_NODE_ID } } });
-    const state = await a.lmz.callAsync('STAR', dev, door(a).orgTree.getState()) as Record<string, { value: { grants: object } }>;
+    const state = await a.lmz.callAsync('STAR', dev, door(a).orgTree().getState()) as Record<string, { value: { grants: object } }>;
     expect(Object.keys(state)).toEqual([ROOT_NODE_ID]);
     expect(state[ROOT_NODE_ID]!.value.grants).toEqual({});
     a[Symbol.dispose](); b[Symbol.dispose]();
@@ -241,7 +241,7 @@ describe('installing a version never wipes', () => {
     const kept = uuid();
     await a.orgTree.ensureNode(kept, ROOT_NODE_ID, 'kept', 'Kept');
     await install(a, dev, { version: 'v1', types: V1 });
-    const state = await a.lmz.callAsync('STAR', dev, door(a).orgTree.getState()) as Record<string, unknown>;
+    const state = await a.lmz.callAsync('STAR', dev, door(a).orgTree().getState()) as Record<string, unknown>;
     expect(Object.hasOwn(state, kept)).toBe(true);
     expect(wipes(dev)).toEqual([]);
     a[Symbol.dispose]();
@@ -261,7 +261,7 @@ describe('installing a version never wipes', () => {
     await install(a, dev, { version: 'v2', types: V2 });
     expect(wipes(dev)).toEqual([]);
     expect(((await a.lmz.callAsync('STAR', dev, door(a).read('v2', rid))) as Snapshot).value).toEqual({ title: 'x' });
-    expect(await a.lmz.callAsync('STAR', dev, door(a).orgTree.getEffectivePermission(node, 'grantee-sub'))).toBe('read');
+    expect(await a.lmz.callAsync('STAR', dev, door(a).orgTree().getEffectivePermission(node, 'grantee-sub'))).toBe('read');
     a[Symbol.dispose]();
   });
 });

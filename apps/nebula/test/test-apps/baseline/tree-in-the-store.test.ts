@@ -162,7 +162,7 @@ describe('a page\'s checkPermission answers as the host\'s', () => {
   let s: Awaited<ReturnType<typeof star>>;
   let p: Awaited<ReturnType<typeof page>>;
   const hostSays = (nodeId: string, tier: string, sub: string) =>
-    s.admin.lmz.callAsync('STAR', s.name, (s.admin.ctn() as any).resources.orgTree.checkPermission(nodeId, tier, sub)) as Promise<boolean>;
+    s.admin.lmz.callAsync('STAR', s.name, (s.admin.ctn() as any).resources.orgTree().checkPermission(nodeId, tier, sub)) as Promise<boolean>;
 
   beforeAll(async () => {
     s = await star();

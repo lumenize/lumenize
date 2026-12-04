@@ -1366,7 +1366,7 @@ const withClientTestCaptures = <TBase extends new (...args: any[]) => NebulaClie
 
   callStarOrgTreeGetState(starName: string): void {
     this.resetResults();
-    const remote = this.ctn<Star>().resources.orgTree.getState();
+    const remote = this.ctn<Star>().resources.orgTree().getState();
     this.lmz.call('STAR', starName, remote, this.ctn().handleResult(remote));
   }
 
@@ -1385,7 +1385,7 @@ const withClientTestCaptures = <TBase extends new (...args: any[]) => NebulaClie
   ): void {
     this.resetResults();
     this.lastEnsured = undefined;
-    const remote = this.ctn<Star>().resources.orgTree.ensureNode(nodeId, parentId, slug, label, grants);
+    const remote = this.ctn<Star>().resources.orgTree().ensureNode(nodeId, parentId, slug, label, grants);
     this.lmz.call('STAR', starName, remote, this.ctn().handleEnsureNode(nodeId, remote));
   }
 
@@ -1408,63 +1408,63 @@ const withClientTestCaptures = <TBase extends new (...args: any[]) => NebulaClie
 
   callStarAddEdge(starName: string, parentId: string, childId: string): void {
     this.resetResults();
-    const remote = this.ctn<Star>().resources.orgTree.addEdge(parentId, childId);
+    const remote = this.ctn<Star>().resources.orgTree().addEdge(parentId, childId);
     this.lmz.call('STAR', starName, remote, this.ctn().handleResult(remote));
   }
 
   callStarRemoveEdge(starName: string, parentId: string, childId: string): void {
     this.resetResults();
-    const remote = this.ctn<Star>().resources.orgTree.removeEdge(parentId, childId);
+    const remote = this.ctn<Star>().resources.orgTree().removeEdge(parentId, childId);
     this.lmz.call('STAR', starName, remote, this.ctn().handleResult(remote));
   }
 
   callStarReparentNode(starName: string, childId: string, oldParentId: string, newParentId: string): void {
     this.resetResults();
-    const remote = this.ctn<Star>().resources.orgTree.reparentNode(childId, oldParentId, newParentId);
+    const remote = this.ctn<Star>().resources.orgTree().reparentNode(childId, oldParentId, newParentId);
     this.lmz.call('STAR', starName, remote, this.ctn().handleResult(remote));
   }
 
   callStarDeleteNode(starName: string, nodeId: string): void {
     this.resetResults();
-    const remote = this.ctn<Star>().resources.orgTree.deleteNode(nodeId);
+    const remote = this.ctn<Star>().resources.orgTree().deleteNode(nodeId);
     this.lmz.call('STAR', starName, remote, this.ctn().handleResult(remote));
   }
 
   callStarUndeleteNode(starName: string, nodeId: string): void {
     this.resetResults();
-    const remote = this.ctn<Star>().resources.orgTree.undeleteNode(nodeId);
+    const remote = this.ctn<Star>().resources.orgTree().undeleteNode(nodeId);
     this.lmz.call('STAR', starName, remote, this.ctn().handleResult(remote));
   }
 
   callStarRenameNode(starName: string, nodeId: string, newSlug: string): void {
     this.resetResults();
-    const remote = this.ctn<Star>().resources.orgTree.renameNode(nodeId, newSlug);
+    const remote = this.ctn<Star>().resources.orgTree().renameNode(nodeId, newSlug);
     this.lmz.call('STAR', starName, remote, this.ctn().handleResult(remote));
   }
 
   callStarRelabelNode(starName: string, nodeId: string, newLabel: string): void {
     this.resetResults();
-    const remote = this.ctn<Star>().resources.orgTree.relabelNode(nodeId, newLabel);
+    const remote = this.ctn<Star>().resources.orgTree().relabelNode(nodeId, newLabel);
     this.lmz.call('STAR', starName, remote, this.ctn().handleResult(remote));
   }
 
   callStarSetPermission(starName: string, nodeId: string, targetSub: string, level: PermissionTier): void {
     this.resetResults();
-    const remote = this.ctn<Star>().resources.orgTree.setPermission(nodeId, targetSub, level);
+    const remote = this.ctn<Star>().resources.orgTree().setPermission(nodeId, targetSub, level);
     this.lmz.call('STAR', starName, remote, this.ctn().handleResult(remote));
   }
 
   callStarRevokePermission(starName: string, nodeId: string, targetSub: string): void {
     this.resetResults();
-    const remote = this.ctn<Star>().resources.orgTree.revokePermission(nodeId, targetSub);
+    const remote = this.ctn<Star>().resources.orgTree().revokePermission(nodeId, targetSub);
     this.lmz.call('STAR', starName, remote, this.ctn().handleResult(remote));
   }
 
   callStarCheckPermission(starName: string, nodeId: string, tier: PermissionTier, targetSub?: string): void {
     this.resetResults();
     const remote = targetSub
-      ? this.ctn<Star>().resources.orgTree.checkPermission(nodeId, tier, targetSub)
-      : this.ctn<Star>().resources.orgTree.checkPermission(nodeId, tier);
+      ? this.ctn<Star>().resources.orgTree().checkPermission(nodeId, tier, targetSub)
+      : this.ctn<Star>().resources.orgTree().checkPermission(nodeId, tier);
     this.lmz.call('STAR', starName, remote, this.ctn().handleResult(remote));
   }
 
@@ -1475,27 +1475,27 @@ const withClientTestCaptures = <TBase extends new (...args: any[]) => NebulaClie
     starName: string, nodeIds: string[], tier: PermissionTier, sub: string, hasDominionOverHost: boolean,
   ): void {
     this.resetResults();
-    const remote = this.ctn<Star>().resources.orgTree.evaluatePermissions(nodeIds, tier, sub, hasDominionOverHost);
+    const remote = this.ctn<Star>().resources.orgTree().evaluatePermissions(nodeIds, tier, sub, hasDominionOverHost);
     this.lmz.call('STAR', starName, remote, this.ctn().handleResult(remote));
   }
 
   callStarGetEffectivePermission(starName: string, nodeId: string, targetSub?: string): void {
     this.resetResults();
     const remote = targetSub
-      ? this.ctn<Star>().resources.orgTree.getEffectivePermission(nodeId, targetSub)
-      : this.ctn<Star>().resources.orgTree.getEffectivePermission(nodeId);
+      ? this.ctn<Star>().resources.orgTree().getEffectivePermission(nodeId, targetSub)
+      : this.ctn<Star>().resources.orgTree().getEffectivePermission(nodeId);
     this.lmz.call('STAR', starName, remote, this.ctn().handleResult(remote));
   }
 
   callStarGetNodeAncestors(starName: string, nodeId: string): void {
     this.resetResults();
-    const remote = this.ctn<Star>().resources.orgTree.getNodeAncestors(nodeId);
+    const remote = this.ctn<Star>().resources.orgTree().getNodeAncestors(nodeId);
     this.lmz.call('STAR', starName, remote, this.ctn().handleResult(remote));
   }
 
   callStarGetNodeDescendants(starName: string, nodeId: string): void {
     this.resetResults();
-    const remote = this.ctn<Star>().resources.orgTree.getNodeDescendants(nodeId);
+    const remote = this.ctn<Star>().resources.orgTree().getNodeDescendants(nodeId);
     this.lmz.call('STAR', starName, remote, this.ctn().handleResult(remote));
   }
 

@@ -898,7 +898,7 @@ describe('org-tree', () => {
       const bId = client.lastResult as string;
 
       const holdsWriteAtB = async (): Promise<boolean> =>
-        await client.lmz.callAsync('STAR', star, (client.ctn() as any).resources.orgTree.checkPermission(bId, 'write', member)) as boolean;
+        await client.lmz.callAsync('STAR', star, (client.ctn() as any).resources.orgTree().checkPermission(bId, 'write', member)) as boolean;
 
       await client.orgTree.setPermission(aId, member, 'write');
       expect(await holdsWriteAtB()).toBe(true);
@@ -1146,7 +1146,7 @@ describe('org-tree', () => {
       await vi.waitFor(() => expect(admin.callCompleted).toBe(true));
       expect(admin.lastError).toBeUndefined();
       user.resetResults();
-      const edit = (user.ctn<Star>() as any).resources.orgTree.getState()[ROOT_NODE_ID].value.parents.push(seed);
+      const edit = (user.ctn<Star>() as any).resources.orgTree().getState()[ROOT_NODE_ID].value.parents.push(seed);
       user.lmz.call('STAR', star, edit, user.ctn().handleResult(edit));
       await vi.waitFor(() => expect(user.callCompleted).toBe(true));
       // The chain RAN — so the refusal below is the copy at work, not a walk rule refusing `push`.
@@ -1188,7 +1188,7 @@ describe('org-tree', () => {
       await admin.orgTree.setPermission(a, payload.sub, 'admin');
 
       user.resetResults();
-      const chain = edit((user.ctn<Star>() as any).resources.orgTree, a, b, payload.sub);
+      const chain = edit((user.ctn<Star>() as any).resources.orgTree(), a, b, payload.sub);
       user.lmz.call('STAR', star, chain, user.ctn().handleResult(chain));
       await vi.waitFor(() => expect(user.callCompleted).toBe(true));
       expect(user.lastError).toBeUndefined(); // the chain ran, so what follows is the copy at work
@@ -1199,7 +1199,7 @@ describe('org-tree', () => {
       expect(user.lastError ?? 'no error — the edit let the member grant itself admin at B')
         .toContain('admin permission required');
       // The later answers: B has no ancestor A, A no descendant B, and B is still denied.
-      const tree = (admin.ctn<Star>() as any).resources.orgTree;
+      const tree = (admin.ctn<Star>() as any).resources.orgTree();
       expect([...await admin.lmz.callAsync('STAR', star, tree.getNodeAncestors(b)) as Set<string>]).toEqual([ROOT_NODE_ID]);
       expect([...await admin.lmz.callAsync('STAR', star, tree.getNodeDescendants(a)) as Set<string>]).toEqual([c]);
       const verdict = await admin.lmz.callAsync('STAR', star, tree.evaluatePermissions([b], 'admin', payload.sub, false)) as { allowed: Set<string>; denied: Set<string> };

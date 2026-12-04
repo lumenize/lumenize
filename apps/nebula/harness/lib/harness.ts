@@ -313,7 +313,7 @@ async function waitForConnected(client: NebulaClient, timeoutMs: number): Promis
  */
 export function treeOf(client: NebulaClient, binding: 'UNIVERSE' | 'GALAXY' | 'STAR', scope: string): Promise<OrgNodes> {
   return client.lmz.callAsync(binding, scope,
-    (client.ctn() as unknown as { resources: { orgTree: { getState(): never } } }).resources.orgTree.getState()) as Promise<OrgNodes>;
+    (client.ctn() as unknown as { resources: { orgTree(): { getState(): never } } }).resources.orgTree().getState()) as Promise<OrgNodes>;
 }
 
 /**

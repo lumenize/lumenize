@@ -177,7 +177,7 @@ export async function run(stack: DevStack): Promise<void> {
       await frame.locator('[data-testid="dev-tab-tree"]', { hasText: 'slugs:' }).waitFor({ state: 'visible', timeout: 30_000 });
       await frame.evaluate(() => { (window as unknown as { __mark?: string }).__mark = 'kept'; });
       await driver.client.lmz.callAsync('STAR', devStar,
-        driver.client.ctn<Star>().resources.orgTree.ensureNode(crypto.randomUUID(), ROOT_NODE_ID, 'pushed', 'Pushed'));
+        driver.client.ctn<Star>().resources.orgTree().ensureNode(crypto.randomUUID(), ROOT_NODE_ID, 'pushed', 'Pushed'));
       try {
         await frame.locator('[data-testid="dev-tab-tree"]', { hasText: 'pushed' }).waitFor({ state: 'visible', timeout: 30_000 });
       } catch (e) {

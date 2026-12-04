@@ -448,7 +448,7 @@ describe('Galaxy/Universe widening invariant (B5)', () => {
         }
         return [...seen].sort();
       };
-      return { requests: own(inst.resources), results: own(inst.resourcesResults), orgTree: own(inst.resources.orgTree) };
+      return { requests: own(inst.resources), results: own(inst.resourcesResults), orgTree: own(inst.resources.orgTree()) };
     });
     expect(names.requests).toEqual(Object.keys(REQUESTS_REASONS).sort());
     expect(names.orgTree).toEqual(Object.keys(ORG_TREE_REASONS).sort());
@@ -546,7 +546,7 @@ describe('the upward arm is bounded by the callee, not by the barrier (the host 
       expect(JSON.stringify(tx)).toContain('"permission"');
       expect(await call('GALAXY', galaxy, g().resources.invite(CHAT_MESSAGE_ONTOLOGY_VERSION, [{ email: 'x@example.com', grants: [{ nodeId: ROOT_NODE_ID, tier: 'read' }] }])))
         .toBe(`admin permission required on node ${ROOT_NODE_ID}`);
-      expect(await call('GALAXY', galaxy, g().resources.orgTree.ensureNode(crypto.randomUUID(), ROOT_NODE_ID, 'n', 'N')))
+      expect(await call('GALAXY', galaxy, g().resources.orgTree().ensureNode(crypto.randomUUID(), ROOT_NODE_ID, 'n', 'N')))
         .toBe(`write permission required on node ${ROOT_NODE_ID}`);
       // The response leg's door is unreachable from a request at all.
       for (const name of Object.keys(RESULTS_REASONS)) {

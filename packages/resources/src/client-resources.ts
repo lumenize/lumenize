@@ -1364,25 +1364,25 @@ export class ClientResources {
    */
   readonly orgTree = {
     ensureNode: (nodeId: string, parentNodeId: string, slug: string, label: string, grants?: NodeGrant[]): Promise<EnsureNodeResult> =>
-      this.#hostCallAsync(this.#client.ctn<ResourcesHostNode>().resources.orgTree.ensureNode(nodeId, parentNodeId, slug, label, grants), { idempotent: true }),
+      this.#hostCallAsync(this.#client.ctn<ResourcesHostNode>().resources.orgTree().ensureNode(nodeId, parentNodeId, slug, label, grants), { idempotent: true }),
     addEdge: (parentNodeId: string, childNodeId: string): Promise<void> =>
-      this.#orgTreeMutate(this.#client.ctn<ResourcesHostNode>().resources.orgTree.addEdge(parentNodeId, childNodeId)),
+      this.#orgTreeMutate(this.#client.ctn<ResourcesHostNode>().resources.orgTree().addEdge(parentNodeId, childNodeId)),
     removeEdge: (parentNodeId: string, childNodeId: string): Promise<void> =>
-      this.#orgTreeMutate(this.#client.ctn<ResourcesHostNode>().resources.orgTree.removeEdge(parentNodeId, childNodeId)),
+      this.#orgTreeMutate(this.#client.ctn<ResourcesHostNode>().resources.orgTree().removeEdge(parentNodeId, childNodeId)),
     reparentNode: (childNodeId: string, oldParentId: string, newParentId: string): Promise<void> =>
-      this.#orgTreeMutate(this.#client.ctn<ResourcesHostNode>().resources.orgTree.reparentNode(childNodeId, oldParentId, newParentId)),
+      this.#orgTreeMutate(this.#client.ctn<ResourcesHostNode>().resources.orgTree().reparentNode(childNodeId, oldParentId, newParentId)),
     deleteNode: (nodeId: string): Promise<void> =>
-      this.#orgTreeMutate(this.#client.ctn<ResourcesHostNode>().resources.orgTree.deleteNode(nodeId)),
+      this.#orgTreeMutate(this.#client.ctn<ResourcesHostNode>().resources.orgTree().deleteNode(nodeId)),
     undeleteNode: (nodeId: string): Promise<void> =>
-      this.#orgTreeMutate(this.#client.ctn<ResourcesHostNode>().resources.orgTree.undeleteNode(nodeId)),
+      this.#orgTreeMutate(this.#client.ctn<ResourcesHostNode>().resources.orgTree().undeleteNode(nodeId)),
     renameNode: (nodeId: string, newSlug: string): Promise<void> =>
-      this.#orgTreeMutate(this.#client.ctn<ResourcesHostNode>().resources.orgTree.renameNode(nodeId, newSlug)),
+      this.#orgTreeMutate(this.#client.ctn<ResourcesHostNode>().resources.orgTree().renameNode(nodeId, newSlug)),
     relabelNode: (nodeId: string, newLabel: string): Promise<void> =>
-      this.#orgTreeMutate(this.#client.ctn<ResourcesHostNode>().resources.orgTree.relabelNode(nodeId, newLabel)),
+      this.#orgTreeMutate(this.#client.ctn<ResourcesHostNode>().resources.orgTree().relabelNode(nodeId, newLabel)),
     setPermission: (nodeId: string, targetSub: string, level: PermissionTier): Promise<void> =>
-      this.#orgTreeMutate(this.#client.ctn<ResourcesHostNode>().resources.orgTree.setPermission(nodeId, targetSub, level)),
+      this.#orgTreeMutate(this.#client.ctn<ResourcesHostNode>().resources.orgTree().setPermission(nodeId, targetSub, level)),
     revokePermission: (nodeId: string, targetSub: string): Promise<void> =>
-      this.#orgTreeMutate(this.#client.ctn<ResourcesHostNode>().resources.orgTree.revokePermission(nodeId, targetSub)),
+      this.#orgTreeMutate(this.#client.ctn<ResourcesHostNode>().resources.orgTree().revokePermission(nodeId, targetSub)),
     /**
      * The tree's nodes, keyed by node id, each as its `_OrgNode` resource: what a page's
      * `store.resources._OrgNode` holds, and what the host's own `getState()` answers, so code
@@ -1393,7 +1393,7 @@ export class ClientResources {
      */
     getState: async (): Promise<OrgNodes> => {
       const ready = this.#openTree();
-      if (!ready) return this.#hostCallAsync(this.#client.ctn<ResourcesHostNode>().resources.orgTree.getState(), { idempotent: true }) as Promise<OrgNodes>;
+      if (!ready) return this.#hostCallAsync(this.#client.ctn<ResourcesHostNode>().resources.orgTree().getState(), { idempotent: true }) as Promise<OrgNodes>;
       await ready;
       return this.#treeSource?.() ?? structuredClone(this.#treeNodes()) ?? {};
     },

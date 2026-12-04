@@ -66,7 +66,7 @@ describe('NebulaClient re-subscribes when something was lost', () => {
       // The org tree, which every member may read (ADR-008): a read of the resource now needs a
       // grant, and the demoted admin holds none. So the re-subscribe is refused: the host removes
       // the row, and the handle ends with the Error naming the node (ADR-026).
-      await a.lmz.callAsync('STAR', star, (a.ctn() as any).resources.orgTree.getState());
+      await a.lmz.callAsync('STAR', star, (a.ctn() as any).resources.orgTree().getState());
       // MUTATION: skip the scopeAdmin comparison, and nothing is sent again: the row keeps the
       // admin verdict and the handle stays alive.
       await vi.waitFor(async () => {
@@ -111,7 +111,7 @@ describe('NebulaClient re-subscribes when something was lost', () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
       vi.setSystemTime(Date.now() + 20 * 60_000);
-      await b.lmz.callAsync('STAR', star, (b.ctn() as any).resources.orgTree.getState());
+      await b.lmz.callAsync('STAR', star, (b.ctn() as any).resources.orgTree().getState());
       // MUTATION: drop the pending re-send, and the snapshot never arrives.
       const snapshot = await Promise.race([
         subscription.snapshot,
@@ -202,9 +202,9 @@ describe('NebulaClient re-subscribes when something was lost', () => {
       vi.useFakeTimers({ shouldAdvanceTime: true });
       try {
         vi.setSystemTime(Date.now() + 20 * 60_000);
-        await client.lmz.callAsync('STAR', star, (client.ctn() as any).resources.orgTree.getState());
+        await client.lmz.callAsync('STAR', star, (client.ctn() as any).resources.orgTree().getState());
         // A second round trip on the new socket, so a catch-up the rotation sent has answered.
-        await client.lmz.callAsync('STAR', star, (client.ctn() as any).resources.orgTree.getState());
+        await client.lmz.callAsync('STAR', star, (client.ctn() as any).resources.orgTree().getState());
       } finally {
         vi.useRealTimers();
       }

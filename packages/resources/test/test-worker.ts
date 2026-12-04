@@ -313,7 +313,7 @@ export class ParserValidator extends HeldParserValidator {
     const ctx = new Proxy(this.ctx, { get: (target, prop) => prop === 'storage' ? storage : bound(target, prop) });
     const out: Record<string, number> = {};
     this.lmz.asSystemPrincipal(() => {
-      const tree = new Resources(ctx, () => this.lmz, this.ontologySource()).requests.orgTree;
+      const tree = new Resources(ctx, () => this.lmz, this.ontologySource()).requests.orgTree();
       const count = (name: string, run: () => unknown) => { written = 0; run(); out[name] = written; };
       const [a, b, c] = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()];
       count('ensureNode', () => tree.ensureNode(a, ROOT_NODE_ID, 'counted-a', 'A'));
@@ -404,7 +404,7 @@ export class SelfBuildingHostDO extends ResourcesHostDO {
       this.ctx.storage.kv.put(key, outcome);
     };
     this.lmz.asSystemPrincipal(() => {
-      const tree = plane.requests.orgTree;
+      const tree = plane.requests.orgTree();
       const ensured = (r: { created: boolean; node: { value: { parents: string[] } } }) => ({ created: r.created, parents: r.node.value.parents });
       keep('start_granted', () => ensured(tree.ensureNode(GRANTED_NODE_ID, ROOT_NODE_ID, 'granted', 'Granted', [{ sub: HOST_PRINCIPAL, tier: 'write' }])));
       keep('start_bare', () => ensured(tree.ensureNode(BARE_NODE_ID, ROOT_NODE_ID, 'bare', 'Bare')));
@@ -448,13 +448,13 @@ export class SelfBuildingHostDO extends ResourcesHostDO {
 
   /** Revoke the agent principal's grant at `granted`, as an admin's revoke does. */
   dropStartingGrant(): void {
-    this.lmz.asSystemPrincipal(() => this.plane.requests.orgTree.revokePermission(GRANTED_NODE_ID, HOST_PRINCIPAL));
+    this.lmz.asSystemPrincipal(() => this.plane.requests.orgTree().revokePermission(GRANTED_NODE_ID, HOST_PRINCIPAL));
   }
 
   /** Move the `granted` node from under the root to under `bare`, as an admin's move does, and
    *  answer every edge as stored. */
   moveGrantedUnderBare(): string[] {
-    this.lmz.asSystemPrincipal(() => this.plane.requests.orgTree.reparentNode(GRANTED_NODE_ID, ROOT_NODE_ID, BARE_NODE_ID));
+    this.lmz.asSystemPrincipal(() => this.plane.requests.orgTree().reparentNode(GRANTED_NODE_ID, ROOT_NODE_ID, BARE_NODE_ID));
     return this.edges();
   }
 

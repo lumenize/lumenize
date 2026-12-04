@@ -111,7 +111,7 @@ export async function run(stack: DevStack): Promise<void> {
     owner = await on(galaxy, (tree) => { pushed.push(tree); });
     const agentTierIn = (tree: OrgNodes) => tree[CHAT_NODE_ID]?.value.grants[NEBULA_SUB];
     const galaxyTree = (): Promise<OrgNodes> => owner!.client.lmz.callAsync('GALAXY', galaxy,
-      owner!.client.ctn<Galaxy>().resources.orgTree.getState());
+      owner!.client.ctn<Galaxy>().resources.orgTree().getState());
     const agentTier = async () => (await galaxyTree())[CHAT_NODE_ID]?.value.grants[NEBULA_SUB];
 
     // ── LIMB 1: the Galaxy's tree has `chat`, its children and the agent's grant; a Star's has none ──
@@ -131,7 +131,7 @@ export async function run(stack: DevStack): Promise<void> {
       for (const star of [dev, tenant]) {
         const atStar = await on(star);
         const starTree = await atStar.client.lmz.callAsync('STAR', star,
-          atStar.client.ctn<Star>().resources.orgTree.getState());
+          atStar.client.ctn<Star>().resources.orgTree().getState());
         assert.deepEqual(Object.keys(starTree), [ROOT_NODE_ID], `${star}'s tree must hold only its root`);
         assert.deepEqual(starTree[ROOT_NODE_ID]!.value.grants, {}, `${star}'s tree must hold no grant`);
       }

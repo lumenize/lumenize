@@ -530,7 +530,7 @@ export class OrgTree {
    *   - **One-time query read** (`Resources.doQuery`) computes the verdict live, through
    *     `hasDominionOverHost`, from the caller's own claims.
    *   - **Wire path** — every host's `resources` door is a bare `@mesh()` handing back
-   *     `resources.orgTree`, and mesh's "gate once, then chain" checks for `@mesh()` only on a chain's
+   *     `resources.orgTree()`, and mesh's "gate once, then chain" checks for `@mesh()` only on a chain's
    *     ENTRY op, so a caller can
    *     reach this method directly with an attacker-chosen `holdsDominion`. **That is harmless for a
    *     separate reason**: this method is read-only, non-throwing, and echoes back only the

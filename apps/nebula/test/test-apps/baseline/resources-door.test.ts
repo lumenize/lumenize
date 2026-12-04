@@ -400,7 +400,7 @@ describe('the Galaxy tells a Star-tier caller with no grant `permission`, and a 
     expect(readRefusal).toMatch(/read permission required on node/);
 
     await owner.lmz.callAsync('GALAXY', scope,
-      owner.ctn<Galaxy>().resources.orgTree.setPermission(MESSAGES_NODE_ID, payload.sub, 'write'));
+      owner.ctn<Galaxy>().resources.orgTree().setPermission(MESSAGES_NODE_ID, payload.sub, 'write'));
     rid = uuid();
     expect((await txn()).ok).toBe(true);
     owner[Symbol.dispose](); tenant[Symbol.dispose]();

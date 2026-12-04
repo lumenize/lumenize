@@ -151,7 +151,7 @@ describe('a component getter that switches ids', () => {
   it('a computed whose first run read nothing of the store subscribes the profile it reads later', async () => {
     const { store, client } = setupVueStore();
     const Vue = await loadVue();
-    const profileId = Vue.ref<string | undefined>(undefined);
+    const profileId = Vue.ref(undefined as string | undefined);
     document.body.innerHTML = `<div id="app"><me-badge /></div>`;
     const MeBadge = {
       name: 'MeBadge',

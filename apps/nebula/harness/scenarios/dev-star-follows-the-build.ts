@@ -529,7 +529,7 @@ export async function run(stack: DevStack): Promise<void> {
     };
     await write('src/ontology/types.d.ts', seed + DEAL_PIPELINE);
     await write('src/ontology/index.ts', INDEX_TS_HOLDING);
-    await studio.client.lmz.callAsync('STAR', dev, studio.client.ctn<Star>().resources.orgTree.ensureNode(
+    await studio.client.lmz.callAsync('STAR', dev, studio.client.ctn<Star>().resources.orgTree().ensureNode(
       crypto.randomUUID(), ROOT_NODE_ID, HOLD_SLUG, 'Limb 6 holds its install'), { timeoutMs: 30_000 });
     const pipelineBuild = await build();
     // It must land: a held-back build leaves the page on the old version, where no op is refused.
