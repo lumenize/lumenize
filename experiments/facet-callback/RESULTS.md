@@ -1,6 +1,6 @@
 # experiment-facet-callback — results
 
-**Run 2026-11-24, deployed, compatibility date 2026-10-01.** It measures the claim C3 in `tasks/nebula-app-creates-its-nodes.md`: whether a Star can hand code loaded through the Worker Loader an object to call back on, and what those calls cost.
+**Run 2026-11-24, deployed, compatibility date 2026-10-01.** It measures the claim C3 in `tasks/archive/nebula-app-creates-its-nodes.md`: whether a Star can hand code loaded through the Worker Loader an object to call back on, and what those calls cost.
 
 One Durable Object, `Probe`, stands in for a Star. It loads a module through `env.LOADER` with `globalOutbound: null`, and hands its `run` method an `RpcTarget` whose `createNode(id)` is one synchronous SQLite write. `run` calls `createNode` N times. The module is loaded two ways: as a facet (`ctx.facets.get`, the way the validator is loaded) and as a plain entrypoint (`worker.getEntrypoint`).
 
@@ -55,7 +55,7 @@ Every answer below held for both the facet and the entrypoint.
 
 ## A facet that spins, 2026-12-03
 
-**A facet stuck in a synchronous loop holds the object that loaded it until the facet's CPU limit kills it.** This arm asks the question D26 left open in `tasks/nebula-app-creates-its-nodes.md`: whether a hook that spins holds the Star. `mode=spin` loads a facet whose `spin()` is `for (;;) {}`, with `limits.cpuMs` or without, hands the call to `ctx.waitUntil` and races it against a 10 s `setTimeout`, as the Star runs a hook. `scripts/spin.mjs` then pings the object every 250 ms. Raw output is in `results/spin-*.txt`.
+**A facet stuck in a synchronous loop holds the object that loaded it until the facet's CPU limit kills it.** This arm asks the question D26 left open in `tasks/archive/nebula-app-creates-its-nodes.md`: whether a hook that spins holds the Star. `mode=spin` loads a facet whose `spin()` is `for (;;) {}`, with `limits.cpuMs` or without, hands the call to `ctx.waitUntil` and races it against a 10 s `setTimeout`, as the Star runs a hook. `scripts/spin.mjs` then pings the object every 250 ms. Raw output is in `results/spin-*.txt`.
 
 | `limits.cpuMs` | Reps | The object answered nothing for | How the spin ended |
 |---|---|---|---|

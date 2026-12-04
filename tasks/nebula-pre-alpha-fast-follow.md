@@ -74,7 +74,7 @@
 
 **Trigger:** the first pre-alpha user who wants to show their app to someone. It lands with Item 5, since a published Star needs its ontology and its `dist` at the same moment.
 
-**Today a Star other than `.dev` pulls lazily.** An operation pinned to a version the Star lacks asks its Galaxy for the current row with `getCurrentOntology()` and installs it. The answer lands in the Resources plane at `resourcesResults.onOntologyPulled`, behind a getter with no `@mesh()`. The Galaxy answers by kind of Star: `.dev` gets the last landed build's row, which the Galaxy keeps in its own storage, and every other Star gets the last published one, which does not exist until this item builds `publish()`. The pull beat a push on every change (Larry, 2026-07-25) because a Star converges only when a tab asks for a version it lacks, so a Star nobody uses costs nothing. `.dev` is handed each landed row as well: at a landing the Galaxy sends it the row through `installOntologyVersion`, and `.dev` installs it and runs the app's `onNewOntologyVersion` hook, which creates the nodes the app's code names ([nebula-app-creates-its-nodes.md](nebula-app-creates-its-nodes.md)).
+**Today a Star other than `.dev` pulls lazily.** An operation pinned to a version the Star lacks asks its Galaxy for the current row with `getCurrentOntology()` and installs it. The answer lands in the Resources plane at `resourcesResults.onOntologyPulled`, behind a getter with no `@mesh()`. The Galaxy answers by kind of Star: `.dev` gets the last landed build's row, which the Galaxy keeps in its own storage, and every other Star gets the last published one, which does not exist until this item builds `publish()`. The pull beat a push on every change (Larry, 2026-07-25) because a Star converges only when a tab asks for a version it lacks, so a Star nobody uses costs nothing. `.dev` is handed each landed row as well: at a landing the Galaxy sends it the row through `installOntologyVersion`, and `.dev` installs it and runs the app's `onNewOntologyVersion` hook, which creates the nodes the app's code names ([nebula-app-creates-its-nodes.md](archive/nebula-app-creates-its-nodes.md)).
 
 **What it must hold to:**
 
@@ -93,7 +93,7 @@
 
 A resource already at the tab's version comes back as it is. A tab on v2 reading the same `Deal` is behind, so it reloads; nothing migrates backwards. The `.dev` Star never migrates: it is wiped instead.
 
-**The app's `onNewOntologyVersion` hook is a second place a migration's code could run.** It runs once per Star when a version installs, and today it may only build the tree. [nebula-app-creates-its-nodes.md](nebula-app-creates-its-nodes.md) § *Beyond this task* sketches letting it read, write and query records at the new version, and lists the design considerations this item takes up with it.
+**The app's `onNewOntologyVersion` hook is a second place a migration's code could run.** It runs once per Star when a version installs, and today it may only build the tree. [nebula-app-creates-its-nodes.md](archive/nebula-app-creates-its-nodes.md) § *Beyond this task* sketches letting it read, write and query records at the new version, and lists the design considerations this item takes up with it.
 
 **What `publish()` records for that to work:**
 
