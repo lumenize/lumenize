@@ -622,7 +622,7 @@ Every phase is committed, and so are the verifier panel's fixes (`b0b827f`). Eac
 
 **Also fixed at the hand-off:** the sweep now removes the `workerd-nebula-…` proxy containers its stop leaves exited. Phase 5 found 1,062 of them; the helper's first run removed the 21 left since, and `live.md` says so.
 
-**Recorded for the close-out's backlog rows:** the flake in `query-holds-its-result.test.ts` (§ *Phase 1*), and the commit race between `#readOntology` and a direct `writeSource` (§ *Verifier panel*).
+**Moved to the backlog at the close-out:** the flake in `query-holds-its-result.test.ts` (§ *Phase 1*), to § *Testing & Quality*, and the commit race between `#readOntology` and a direct `writeSource` (§ *Verifier panel*), to § *Other Nebula backlog*.
 
 ### Phase 1
 
@@ -947,8 +947,7 @@ One verifier read each phase against its criteria. Phases 1, 2, 4 and 7 conforme
 
 **Recorded, not fixed:**
 
-- **`#readOntology`'s commit of the platform file and a direct `writeSource`'s commit share no lock.** If the first build after a deploy runs while a direct write is in flight, either commit can take the path the other staged. It needs an awaited git op between add and commit on both sides, and nothing exercises it. A failed add or commit there now refuses the landing instead of landing a page with no ontology version.
-- **`Calls.run` logs every refused call at `error`,** so an expected refusal, a stale version or migrations not built, becomes a Workers Issue. D40 chose that level for the hook's refusals.
+- **`#readOntology`'s commit of the platform file and a direct `writeSource`'s commit share no lock.** If the first build after a deploy runs while a direct write is in flight, either commit can take the path the other staged. It needs an awaited git op between add and commit on both sides, and nothing exercises it. A failed add or commit there now refuses the landing instead of landing a page with no ontology version. `tasks/backlog.md` § *Other Nebula backlog* holds it.
 - **An answer whose round moved on for any reason but an earlier answer leaves its turn waiting.** The `install:` job then also finds the round moved on and returns. No writer was found that changes the round in that window.
 - **`app-creates-its-nodes`'s `landed()` asserts no ask line names the version without a settle.** The wait for the installed line before the page-free tree read is what tells the cases apart.
 - **A failed `#record` at the end of a hook run is logged now,** `install record failed`, which no test reaches. A push's caller is then answered `OntologyHookError`, though the hook did not fail.
@@ -966,3 +965,47 @@ One verifier read each phase against its criteria. Phases 1, 2, 4 and 7 conforme
 - `pull-replaces`, a pull's answer for the installed version replacing the run: CAUGHT by the new late-pull test, answered `OntologyStaleError` naming the installed version.
 - `answer-always-continues`, continuing on any answer written during a live run: CAUGHT by `starts no second run…`, not by `reads the answer once…`, whose note claimed it. That test's run has ended before its answer lands. `answer-ignores-run` survived it too, and `no-installs-out` reds it, so its note now names that.
 - `stray-rejection`, run again on the reworked handler: `drive.ts` exits 1, keeps the capture and leaves no stack. The handler now prints the host-sleep line and gives a deployed capture its 10 s settle, which no run can arrange.
+
+### Phase 8
+
+The closing suites ran after the hand-off's last decision. Mesh passed 1,151 tests and skipped 4. Resources passed 407 and skipped 1. `apps/nebula` passed 1,535 and skipped 2. The local sweep then passed all 84 scenarios, with 2 parked, in 46.9 min, and named no flake.
+
+`deploy-test.sh` deployed `a77ea5b` and printed `Test worker live and matches HEAD`. The pass began at 2026-12-04T11:58:59Z. It ran the build's 11 scenarios two at a time, and 10 passed in 29.8 min.
+
+- **`app-creates-its-nodes` limb 5 failed deployed, on a wait in the scenario.** The limb waited for an `installed` line naming v5, then asserted that the installs logged after the wipe were one first install. The landing's install of v5, before the wipe, already satisfied that wait, so deployed the limb read the log before the page load's install arrived and found none. The wait now asks for an `installed` line naming v5 logged after the wipe. The assertion is unchanged, so the limb's mutation, the wipe keeping the install record, still reds it. The scenario then passed locally and deployed, every limb green. Deployed, the new wait printed no long-wait notice, so the line arrived within 30 s of a read that had come too early. This is a fix to the scenario, not a flake, since the rerun ran on a changed scenario.
+- **The Workers Issues read found two new issues, and neither is a finding.** `onNewOntologyVersion failed` (×11) and `.dev answered a landing's install` (×1) both carry limb 4's deliberate throw, `limb four throws after its first call`. DI3 logs a hook's throw at `error`, and a `buildNow` landing's handler logs an `OntologyHookError` answer at `error`, so each raises an Issue by design. The rest are recurring: the header's standing issues on `test-nebula`, and `teardown failed` on a `Durable Object reset because its code was updated`, seen since 2026-10-14.
+
+## Phase Retro
+
+1. **What did we learn?**
+   - **A facet that spins holds its Star until `limits.cpuMs` kills it,** about `HOOK_CPU_MS` plus 2.2 s, measured deployed. Local workerd enforces no `cpuMs`, so only a deploy shows it (`experiments/facet-callback/RESULTS.md`).
+   - **The vitest-plugin lane drops a write made in the same task as `ctx.abort()`, as a deployed object does.** Deferring the abort by `setTimeout(…, 0)` kept it, and `durable-objects.md` now says so.
+   - **A real hook's `read`, `query` and `transaction` meet the stale gate first,** since the Star records the version only after the hook settles. So the plain migrations `Error` is reached only at a version already installed, and the hook's calls log at `warn`.
+   - **A store read of an absent id answers `{}`, not `undefined`,** and subscribes to the id.
+   - **Code the harness loads in Node cannot import the root barrel of `@lumenize/resources`,** which reaches `cloudflare:workers`. `/errors` joins `/ontology-version`, `/platform-types` and `/query` as a subpath that loads there.
+   - **`check-prose.mjs` picks a file's budgets from its path.** A copy of `docs/vision/auth.md` measured outside `docs/vision/` passed a budget the real file failed.
+2. **What did we struggle with?**
+   - **Scenario drivers handed one access token failed past its 900 s,** twice, on hosts slowed by sweep load. The driver now keeps the refresh cookie the token came from.
+   - **Docker under a long sweep.** The sweeps had left 1,062 exited proxy containers, and computerd's health probe timed out at a load average near 16. The sweep now removes the exited ones.
+   - **The install's answer racing a run's read of its rounds.** The first test raced a woken run, which heals itself by reading the rounds again, so both mutations survived. A run's own `'waiting'` return duplicated what the loop's next read decides, so it went.
+   - **A hook written as a string in a scenario is type-checked by nobody** until the box holds its build back. The limb then fails later, on an error that names no build.
+3. **Did any tests fail unexpectedly?**
+   - **`query-holds-its-result.test.ts` flakes, and predates the build.** `tasks/backlog.md` § *Testing & Quality* holds it.
+   - **Two resources tests timed a tree call off a fixed wait against a held validator.** Each now waits for the held version's `facet cold load` line.
+   - **`inspectOntologyKv` read the new `ontology:_install` key as a version,** which only the package's full suite found.
+   - **`dev-star-follows-the-build` limb 6 lost its premise,** since `.dev` now installs at the landing, before the page's first subscribe. A hook that holds its install until the page adds a node restores the gap.
+   - **`galaxy-builds-its-tree` limb 2 counted Resend's reports too early,** once the webhook arrived 37 s after the send.
+   - **The loop's import of `isOntologyHookError` from the root barrel broke every `/live` scenario,** and no type check or suite saw it. A scenario mutation then reported CAUGHT on the load failure.
+   - **`app-creates-its-nodes` limb 5 failed deployed only,** since its wait for the post-wipe install was satisfied by the install logged before the wipe. Locally the line had always arrived by then. The wait now names the wipe, and the scenario passed in both venues.
+   - **The closing suites, the local sweep and the rest of the deployed pass were green,** with no flake. § *Phase 8* has the totals and the Workers Issues read.
+4. **Impact on follow-on work?**
+   - **Agent chat as a capability an app includes** builds on `newOntologyVersionContext`, since an app's chat nodes can come from its own hook. Its backlog row is new.
+   - **`nebula-accounts-and-apps-have-names.md`** has the Universe's `onStart` create its nodes through the same object (D33). **`nebula-resource-calls-name-their-mesh-node.md`** edits files this build added.
+   - **A publish installing into tenant Stars, and other `.dev` bookkeeping by a direct call,** are open now that a system principal's claims ride a call (`tasks/backlog.md`, the Galaxy's direct-call row).
+   - **The hook's `read`, `query` and `transaction` wait for migrations,** which fast-follow Item 4 and § *Beyond this task* sketch.
+   - **The model twice ended `loop-detected` after writing the ontology folder's files twice.** Fast-follow Item 20 records it, and wants more runs before a wording change.
+5. **Process changes?** Proposed, none made yet:
+   - **A scenario that seeds code as a string type-checks it before the run.** A helper in `harness/lib` runs `tsc` over the text with `@lumenize/resources/client` mapped, and `live-scenarios.md` gains a SHOULD naming it. Phase 6's limb 6 and Phase 7's seeded hooks are the cases.
+   - **The `test` script of `apps/nebula` loads in Node what the harness imports from `src`,** as `check-worker-graph.mjs` checks the Worker's graph. The barrel import would then have failed `npm test`, not only `/live`.
+   - **`scripts/mutate.mjs` over a scenario first runs it unmutated,** and reports CAUGHT only after that run passed. A load failure then reads as REFUSED.
+   - **`prose-voice.md`'s gate command says a file's genre comes from its path,** so a copy measured elsewhere is held to another budget.

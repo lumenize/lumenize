@@ -291,9 +291,14 @@ export async function run(stack: DevStack): Promise<void> {
     await limb('limb 5 — after a wipe, one page load brought lists back under its id, as a first install', async () => {
       assert.ok(await until(30_000, () => nodeIn(page, LISTS_NODE_ID)?.value?.slug === 'lists'),
         `the wiped Star's tree must hold lists again, as the hook asks for it: ${JSON.stringify(nodeIn(page, LISTS_NODE_ID))}`);
-      const all = await waitForDebugLines(stack, installedAt(v5), `the Star's install of ${v5}`);
-      const wipe = linesOf(all, 'nebula.Resources.wipe', 'wipe').at(-1);
-      assert.ok(wipe, 'the log holds no wipe of the Star');
+      // The landing's install of v5 is already in the log, so the wait is for one logged after the
+      // wipe: deployed, the page load's lines can arrive minutes after the page holds the tree.
+      const lastWipe = (all: DebugLine[]) => linesOf(all, 'nebula.Resources.wipe', 'wipe').at(-1);
+      const all = await waitForDebugLines(stack, (lines) => {
+        const w = lastWipe(lines);
+        return w !== undefined && linesOf(lines, 'nebula.Resources.ontology', 'installed', v5).some((l) => loggedAfter(l, w));
+      }, `the Star's install of ${v5} after the wipe`);
+      const wipe = lastWipe(all)!;
       const after = linesOf(all, 'nebula.Resources.ontology', 'installed').filter((l) => loggedAfter(l, wipe));
       // A first install names no prior version, which the line writes as `''`.
       assert.deepEqual(after.map((l) => [l.data.version, l.data.prior]), [[v5, '']], `the install after the wipe must be a first install: ${JSON.stringify(after.map((l) => l.data))}`);
