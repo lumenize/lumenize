@@ -1004,8 +1004,8 @@ The closing suites ran after the hand-off's last decision. Mesh passed 1,151 tes
    - **A publish installing into tenant Stars, and other `.dev` bookkeeping by a direct call,** are open now that a system principal's claims ride a call (`tasks/backlog.md`, the Galaxy's direct-call row).
    - **The hook's `read`, `query` and `transaction` wait for migrations,** which fast-follow Item 4 and § *Beyond this task* sketch.
    - **The model twice ended `loop-detected` after writing the ontology folder's files twice.** Fast-follow Item 20 records it, and wants more runs before a wording change.
-5. **Process changes?** Proposed, none made yet:
+5. **Process changes?** The last of these is made, and the rest are proposed:
    - **A scenario that seeds code as a string type-checks it before the run.** A helper in `harness/lib` runs `tsc` over the text with `@lumenize/resources/client` mapped, and `live-scenarios.md` gains a SHOULD naming it. Phase 6's limb 6 and Phase 7's seeded hooks are the cases.
    - **The `test` script of `apps/nebula` loads in Node what the harness imports from `src`,** as `check-worker-graph.mjs` checks the Worker's graph. The barrel import would then have failed `npm test`, not only `/live`.
    - **`scripts/mutate.mjs` over a scenario first runs it unmutated,** and reports CAUGHT only after that run passed. A load failure then reads as REFUSED.
-   - **`prose-voice.md`'s gate command says a file's genre comes from its path,** so a copy measured elsewhere is held to another budget.
+   - **`prose-voice.md`'s gate command says a file's genre comes from its path,** so a copy measured elsewhere is held to another budget. It now does, and names the gate's `--regression` mode, which compares a file with HEAD's copy where it lives.

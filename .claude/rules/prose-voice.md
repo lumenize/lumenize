@@ -149,8 +149,11 @@ reading_mode: register
 
 ```sh
 node scripts/check-prose.mjs <file>...    # gate: exits non-zero over budget, and lists the sentences to repair
+node scripts/check-prose.mjs --regression <file>   # fails only where the working copy is worse than HEAD
 npm run audit:prose                       # whole-tree report
 ```
+
+**The gate picks a file's budgets from its path in the repo, so measure the file where it lives.** A copy of `docs/vision/auth.md` measured in a scratchpad is plain prose to the gate, with no size budget, and passed the 80KB budget the real file failed (2026-12-04). To compare against HEAD, use `--regression`, which reads HEAD's copy itself.
 
 **You MUST run the gate on the prose files your own diff touches, MUST bring what you wrote within budget, and MUST leave each file no further over budget than you found it, before reporting the work done.** It is diff-scoped on purpose. Most of the repo predates this file: 50 of 97 governed files were over budget on 2026-08-20, and 25 of 120 on 2026-12-02, the day the comma gate arrived. A whole-tree gate would fail on day one and be switched off. You cannot make a file worse without the gate catching you, and what you write, you fix. A file's older sentences are reworded only when someone asks. Read as "bring the whole file within budget", this rule once had a verifier fail a build over an accepted ADR's original prose, which the build had only added to (2026-10-14).
 
