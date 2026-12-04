@@ -8,12 +8,14 @@
  *   node scripts/mutate.mjs run     <table.mjs> <name> -- <command> [args…]
  *
  * A table is a throwaway module, usually in a session's scratchpad, mapping each mutation's name
- * to one or more exact-match edits, with paths relative to the repo root:
+ * to one or more exact-match edits, with paths relative to the repo root, and optionally the
+ * failure `run` must see to call it caught:
  *
  *   export default {
  *     'no-grace': { edits: [{ file: 'packages/mesh/src/client-gateway.ts',
  *                             from: 'this.#startGracePeriod(name);',
- *                             to: '// MUTATION no-grace' }] },
+ *                             to: '// MUTATION no-grace' }],
+ *                   expect: /✗ limb 2 —/ },
  *   };
  *
  * The safety `.claude/rules/testing.md` asks for:
@@ -29,10 +31,16 @@
  *   waits on, so a signal is handled while it runs rather than after.
  *
  * `run` exits 0 when the command FAILED, meaning the mutation was caught, and 1 when it passed,
- * meaning the mutation survived. Whether the RIGHT test failed is still the caller's to read. It
- * exits 2 when it REFUSED, with no verdict: an edit failed its counts, or the command could not
- * start, as when it exits 126 or 127, a shell's codes for that. It exits 130 when interrupted. A loop around it must tell 2 from 1, or a mutation that
- * never ran reads as a survivor.
+ * meaning the mutation survived. It exits 2 when it REFUSED, with no verdict: an edit failed its
+ * counts, or the command could not start, as when it exits 126 or 127, a shell's codes for that.
+ * It exits 130 when interrupted. A loop around it must tell 2 from 1, or a mutation that never ran
+ * reads as a survivor.
+ *
+ * A command fails for reasons a mutation did not cause: a scenario that cannot load its imports,
+ * or vitest run from a directory where it collects no file. So an entry SHOULD name `expect`, a
+ * string or a RegExp its output must contain once ANSI colours are stripped. The command's output
+ * is then copied through and read, and a failure that never shows it exits 2, with no verdict.
+ * Without `expect`, whether the RIGHT test failed is the caller's to read.
  */
 import { createHash } from 'node:crypto';
 import { execSync, spawn } from 'node:child_process';
@@ -53,7 +61,7 @@ function fail(message) {
   process.exit(2);
 }
 
-/** @returns {Promise<Record<string, { edits: Array<{ file: string, from: string, to: string }> }>>} */
+/** @returns {Promise<Record<string, { edits: Array<{ file: string, from: string, to: string }>, expect?: string | RegExp }>>} */
 async function loadTable(path) {
   if (!path) fail('name a table module');
   const table = (await import(pathToFileURL(resolve(path)).href)).default;
@@ -66,7 +74,18 @@ function mutationOf(table, name) {
   if (!m || !Array.isArray(m.edits) || m.edits.length === 0) {
     fail(`no mutation "${name}"; the table has: ${Object.keys(table).join(', ')}`);
   }
+  if (m.expect !== undefined && !(m.expect instanceof RegExp) && (typeof m.expect !== 'string' || m.expect === '')) {
+    fail(`"${name}": expect must be a non-empty string or a RegExp`);
+  }
   return m;
+}
+
+/** Whether `output`, with ANSI colours stripped, shows `expect`. */
+function shows(output, expect) {
+  const plain = output.replace(/\x1b\[[0-9;]*m/g, '');
+  if (typeof expect === 'string') return plain.includes(expect);
+  expect.lastIndex = 0;
+  return expect.test(plain);
 }
 
 /** Rewrite every edit's file, checking every count before writing anything. */
@@ -127,7 +146,9 @@ const [command, tablePath, name, ...rest] = process.argv.slice(2);
 const table = await loadTable(tablePath);
 switch (command) {
   case 'list':
-    for (const [n, m] of Object.entries(table)) console.log(`${n}\t${m.edits.map((e) => e.file).join(', ')}`);
+    for (const [n, m] of Object.entries(table)) {
+      console.log(`${n}\t${m.edits.map((e) => e.file).join(', ')}${m.expect === undefined ? '' : `\texpects ${m.expect}`}`);
+    }
     break;
   case 'apply':
     apply(table, name);
@@ -138,15 +159,25 @@ switch (command) {
   case 'run': {
     const argv = rest[0] === '--' ? rest.slice(1) : rest;
     if (argv.length === 0) fail('run needs a command after --');
+    const { expect } = mutationOf(table, name);
     apply(table, name);
-    const child = spawn(argv[0], argv.slice(1), { stdio: 'inherit' });
+    // With `expect`, the output is copied through as it arrives and kept, so it can be read.
+    const child = spawn(argv[0], argv.slice(1), { stdio: expect === undefined ? 'inherit' : ['inherit', 'pipe', 'pipe'] });
+    let output = '';
+    if (expect !== undefined) {
+      child.stdout.on('data', (chunk) => { output += chunk; process.stdout.write(chunk); });
+      child.stderr.on('data', (chunk) => { output += chunk; process.stderr.write(chunk); });
+    }
     let interrupted;
     for (const signal of ['SIGINT', 'SIGTERM']) {
       process.on(signal, () => { interrupted = signal; child.kill(signal); });
     }
     let notStarted;
     const status = await new Promise((done) => {
-      child.on('exit', (code) => done(code));
+      // `close` comes once the piped output has drained. A grandchild still holding the pipe
+      // would delay it for good, so the exit's code is taken a few seconds later regardless.
+      child.on('exit', (code) => { setTimeout(() => done(code), 5_000); });
+      child.on('close', (code) => done(code));
       child.on('error', (e) => { notStarted = `could not start ${argv[0]}: ${e.message}`; done(null); });
     });
     restore(table, name);
@@ -157,7 +188,10 @@ switch (command) {
     }
     if (status === 126 || status === 127) fail(`the command exited ${status}, as a shell does for a command it could not run`);
     const caught = status !== 0;
-    console.error(`mutate: "${name}" ${caught ? `was CAUGHT (the command exited ${status})` : 'SURVIVED (the command passed)'}`);
+    if (caught && expect !== undefined && !shows(output, expect)) {
+      fail(`the command exited ${status}, but its output never showed ${expect}, so something else failed it`);
+    }
+    console.error(`mutate: "${name}" ${caught ? `was CAUGHT (the command exited ${status}${expect === undefined ? '' : ` and showed ${expect}`})` : 'SURVIVED (the command passed)'}`);
     process.exit(caught ? 0 : 1);
   }
   default:
