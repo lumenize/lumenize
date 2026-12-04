@@ -6,6 +6,7 @@
  *   npx tsx apps/nebula/harness/drive.ts all --fast   # …skipping the ones that need Docker
  *   npx tsx apps/nebula/harness/drive.ts all --rerun  # …only those without a pass on this tree
  *   npx tsx apps/nebula/harness/drive.ts a b c        # sweep only the scenarios named
+ *   npx tsx apps/nebula/harness/drive.ts --list       # load every scenario, boot nothing, list them
  *   HARNESS_DEBUG=1 npx tsx apps/nebula/harness/drive.ts   # stream wrangler-dev stdio
  *   HARNESS_LOG_WAIT_MS=60000 …                           # give up on a missing log line sooner
  *
@@ -693,6 +694,15 @@ installLocalhostLookup();
 
 async function main(): Promise<void> {
   const argv = process.argv.slice(2);
+  // Reaching here means Node loaded every scenario and everything each imports, `src` included.
+  // The `test` script of `apps/nebula` runs this, so a `src` import Node cannot load, such as the
+  // root barrel of `@lumenize/resources`, which reaches `cloudflare:workers`, fails `npm test`
+  // and CI. The harness's type check cannot see that: the types resolve, and only the load fails.
+  if (argv.includes('--list')) {
+    const names = Object.entries(SCENARIOS).map(([n, sc]) => (sc.skip === undefined ? n : `${n} (parked)`));
+    console.log(`[harness] loaded ${names.length} scenarios in Node: ${names.join(', ')}`);
+    return;
+  }
   const named = argv.filter((a) => !a.startsWith('-'));
   const name = named[0] ?? 'message-roundtrip';
   const unknown = named.filter((n) => n !== 'all' && !SCENARIOS[n]);
