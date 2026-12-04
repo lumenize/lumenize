@@ -141,14 +141,13 @@ describe('no subscription update carries the identity of the caller whose call c
 
     // ── Galaxy kind: a streaming chunk, caused by the admin's turn ────────────────────────────
     const scope = `ident-${uuid().slice(0, 8)}.app`;
-    const resourcePair = { resourceHostBinding: 'GALAXY' } as const;
     // Studio's class drives the turn, as Studio's page does.
     const { client: gAdmin, accessToken: gToken } = await universeAdminClient(
-      StudioClientTest, new Browser(), scope, scope, 'admin@example.com', CHAT_MESSAGE_ONTOLOGY_VERSION, resourcePair);
+      StudioClientTest, new Browser(), scope, scope, 'admin@example.com', CHAT_MESSAGE_ONTOLOGY_VERSION);
     const adminBrowser = new Browser();
     await createSubject(adminBrowser, scope, gToken, 'probe@example.com');
     const { client: gProbe, payload: gProbeP } = await createInvitedClient(
-      NebulaClientTest, new Browser(), scope, scope, 'probe@example.com', CHAT_MESSAGE_ONTOLOGY_VERSION, resourcePair);
+      NebulaClientTest, new Browser(), scope, scope, 'probe@example.com', CHAT_MESSAGE_ONTOLOGY_VERSION);
     await gAdmin.orgTree.setPermission(MESSAGES_NODE_ID, gProbeP.sub, 'read');
     using chat = gProbe.resources.subscribeQuery({ typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { 'value.chat': DEFAULT_CHAT_ID } });
     await chat.ready;

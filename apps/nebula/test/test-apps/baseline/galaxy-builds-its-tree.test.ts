@@ -76,7 +76,6 @@ async function app() {
   const scope = uniqueGalaxy();
   const { client: admin } = await universeAdminClient(
     StudioClientTest, new Browser(), scope, scope, email('admin'), V,
-    { resourceHostBinding: 'GALAXY', chatHostBinding: 'GALAXY', chatScope: scope },
   );
   const probe = async (remote: (g: any) => unknown): Promise<any> => {
     await vi.waitFor(() => expect(admin.connectionState).toBe('connected'), { timeout: 15_000 });
@@ -235,7 +234,7 @@ describe('one of the chat\'s own nodes is deleted', { timeout: 60_000 }, () => {
     expect(await a.admin.lmz.callAsync('GALAXY', a.scope, a.admin.ctn<GalaxyTest>().resources.invite(V, [{ email: address, grants: COLLABORATOR_GRANTS }])))
       .toEqual({ accepted: 1, errors: [] });
     const { client: collaborator, payload } = await createInvitedClient(
-      NebulaClientTest, new Browser(), a.scope, a.scope, address, V, { resourceHostBinding: 'GALAXY' },
+      NebulaClientTest, new Browser(), a.scope, a.scope, address, V,
     );
     await vi.waitFor(async () => expect((await a.probe((g) => g.grantsForTest(payload.sub))).length).toBeGreaterThan(0));
     const before = await nodeRows(a.scope, MESSAGES_NODE_ID);

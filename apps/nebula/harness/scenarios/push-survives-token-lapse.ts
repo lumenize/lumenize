@@ -33,7 +33,7 @@ import { RECOMMENDED_MIN_TTL_SECONDS } from '@lumenize/mesh/client';
 import { NebulaClient, ROOT_NODE_ID } from '@lumenize/resources/client';
 import { CHAT_MESSAGE_ONTOLOGY_VERSION } from '@lumenize/nebula/client';
 import type { DevStack } from '../lib/harness';
-import { constructionPairs, readDevVar, scopeUrlOf, waitForHost } from '../lib/harness';
+import { readDevVar, scopeUrlOf, waitForHost } from '../lib/harness';
 import { provisionAndLogin } from '../../test/lib/email-login';
 import { sharedApp } from '../lib/shared-app';
 import { clientIdIn, debugLines, settleForAbsence, waitForDebugLines } from '../lib/stdio';
@@ -107,7 +107,6 @@ export async function run(stack: DevStack): Promise<void> {
       baseUrl: page,
       platformOrigin: origin,
       ontologyVersion: CHAT_MESSAGE_ONTOLOGY_VERSION,
-      ...constructionPairs(galaxy),
       accessToken: session.accessToken,
       instanceName: `${session.sub}.${crypto.randomUUID().slice(0, 8)}`,
       fetch: ctx.fetch,

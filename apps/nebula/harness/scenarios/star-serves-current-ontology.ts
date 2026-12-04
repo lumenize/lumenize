@@ -127,7 +127,6 @@ export async function run(stack: DevStack): Promise<void> {
       baseUrl: scopeUrlOf(stack, scope),
       platformOrigin: origin,
       ontologyVersion: version,
-      resourceHostBinding: 'STAR',
       accessToken: session.accessToken,
       instanceName: `${session.sub}.${crypto.randomUUID().slice(0, 8)}`,
       fetch: ctx.fetch,

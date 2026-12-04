@@ -29,7 +29,6 @@ import { StudioClientTest } from './index';
 import type { GalaxyTest } from './index';
 
 const uniqueScope = () => `rit-${crypto.randomUUID().slice(0, 8)}.app`;
-const PAIR = (scope: string) => ({ resourceHostBinding: 'GALAXY', chatHostBinding: 'GALAXY', chatScope: scope });
 // The query Studio subscribes with, from the builder the Galaxy finds a tab's subscription by.
 const chatQuery = messagesOf(DEFAULT_CHAT_ID);
 
@@ -54,7 +53,6 @@ async function studioTab(browser: Browser, scope: string): Promise<StudioClientT
   const client = new StudioClientTest({
     baseUrl: pageOf(scope), platformOrigin: ORIGIN, ontologyVersion: CHAT_MESSAGE_ONTOLOGY_VERSION,
     fetch: ctx.fetch, WebSocket: ctx.WebSocket, sessionStorage: ctx.sessionStorage, BroadcastChannel: ctx.BroadcastChannel,
-    ...PAIR(scope),
   });
   await vi.waitFor(() => expect(client.connectionState).toBe('connected'));
   return client;
@@ -63,13 +61,13 @@ async function studioTab(browser: Browser, scope: string): Promise<StudioClientT
 /** Jennifer, who owns the app, and Austen, a collaborator with `write` at the `messages` node. */
 async function cast(scope: string) {
   const jennifer = await universeAdminClient(
-    StudioClientTest, new Browser(), scope, scope, `owner-${crypto.randomUUID().slice(0, 8)}@example.com`, CHAT_MESSAGE_ONTOLOGY_VERSION, PAIR(scope),
+    StudioClientTest, new Browser(), scope, scope, `owner-${crypto.randomUUID().slice(0, 8)}@example.com`, CHAT_MESSAGE_ONTOLOGY_VERSION,
   );
   const austenEmail = `member-${crypto.randomUUID().slice(0, 8)}@example.com`;
   await createSubject(new Browser(), scope, jennifer.accessToken, austenEmail);
   const austenBrowser = new Browser();
   const austen = await createInvitedClient(
-    StudioClientTest, austenBrowser, scope, scope, austenEmail, CHAT_MESSAGE_ONTOLOGY_VERSION, PAIR(scope),
+    StudioClientTest, austenBrowser, scope, scope, austenEmail, CHAT_MESSAGE_ONTOLOGY_VERSION,
   );
   // The dangerous shape, asserted: two people at the chat floor, one of them with no dominion.
   expect(austen.payload.access?.scopeAdmin).toBeFalsy();

@@ -105,7 +105,6 @@ export async function run(stack: DevStack): Promise<void> {
     // ── LIMB 4: the invited star admin acts on its tree through the bypass ──────────────────────────
     // Constructed by hand, on the invitee's own session. The Star has installed no version, so the
     // tree is read through the wire's `getState()`, which names none.
-    // `resourceHostBinding` is left to its default ('STAR'): the orgTree lives on the Star.
     const ctx = inviteeBrowser.context(scopeUrlOf(stack, star));
     invitee = new NebulaClient({
       baseUrl: scopeUrlOf(stack, star),

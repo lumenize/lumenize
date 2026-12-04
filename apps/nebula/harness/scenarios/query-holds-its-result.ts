@@ -61,7 +61,7 @@ export async function run(stack: DevStack): Promise<void> {
     const ctx = jennifer.browser.context(scopeUrlOf(stack, SCOPE));
     const page = createNebulaClient({
       baseUrl: scopeUrlOf(stack, SCOPE), platformOrigin: stack.baseUrl, ontologyVersion: CHAT_MESSAGE_ONTOLOGY_VERSION,
-      resourceHostBinding: 'GALAXY', fetch: ctx.fetch, sessionStorage: ctx.sessionStorage, BroadcastChannel: ctx.BroadcastChannel,
+      fetch: ctx.fetch, sessionStorage: ctx.sessionStorage, BroadcastChannel: ctx.BroadcastChannel,
       onShouldRefreshUI: () => {},
     });
     closers.push(() => page.client[Symbol.dispose]());
@@ -169,7 +169,7 @@ export async function run(stack: DevStack): Promise<void> {
     // ── LIMB 5: a commit past 256 KiB, and both lists match a second tab's ───────────────────
     const second = createNebulaClient({
       baseUrl: scopeUrlOf(stack, SCOPE), platformOrigin: stack.baseUrl, ontologyVersion: CHAT_MESSAGE_ONTOLOGY_VERSION,
-      resourceHostBinding: 'GALAXY', fetch: ctx.fetch, sessionStorage: ctx.sessionStorage, BroadcastChannel: ctx.BroadcastChannel,
+      fetch: ctx.fetch, sessionStorage: ctx.sessionStorage, BroadcastChannel: ctx.BroadcastChannel,
       onShouldRefreshUI: () => {},
     });
     closers.push(() => second.client[Symbol.dispose]());

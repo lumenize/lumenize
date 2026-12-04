@@ -115,7 +115,6 @@ describe('recognition reads nothing when the transaction already rules a repeat 
 describe('the agent-message commit, run twice with one id', () => {
   const devClient = (scope: string) => universeAdminClient(
     StudioClientTest, new Browser(), scope, scope, 'admin@example.com', CHAT_MESSAGE_ONTOLOGY_VERSION,
-    { resourceHostBinding: 'GALAXY', chatHostBinding: 'GALAXY', chatScope: scope },
   );
   const commit = (c: StudioClientTest, scope: string, id: string, content: string, replyTo: string) =>
     c.lmz.callAsync('GALAXY', scope, c.ctn<GalaxyTest>().commitAgentForTest(DEFAULT_CHAT_ID, id, content, MESSAGES_NODE_ID, replyTo),

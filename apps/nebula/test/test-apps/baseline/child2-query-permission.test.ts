@@ -114,10 +114,8 @@ describe('a permission change and a query subscriber', () => {
     // Where Studio grants a collaborator: the Galaxy hosts a tree like any plane, and the refusal
     // and the second subscribe go as they do on a Star.
     const scope = `${uniqueUniverse()}.app`;
-    const pair = { resourceHostBinding: 'GALAXY' };
     const { client: owner, accessToken } = await universeAdminClient(
       StudioClientTest, new Browser(), scope, scope, 'admin@example.com', CHAT_MESSAGE_ONTOLOGY_VERSION,
-      { ...pair, chatHostBinding: 'GALAXY', chatScope: scope },
     );
     const posted = await owner.postUserMessage('before the grant');
     const adminBrowser = new Browser();
@@ -126,7 +124,7 @@ describe('a permission change and a query subscriber', () => {
     const { payload } = await browserLogin(browser, scope, 'collaborator@example.com', scope);
     const ctx = browser.context(pageOf(scope));
     const member = createNebulaClient({
-      baseUrl: pageOf(scope), platformOrigin: ORIGIN, ontologyVersion: CHAT_MESSAGE_ONTOLOGY_VERSION, ...pair,
+      baseUrl: pageOf(scope), platformOrigin: ORIGIN, ontologyVersion: CHAT_MESSAGE_ONTOLOGY_VERSION,
       fetch: ctx.fetch, WebSocket: ctx.WebSocket,
       sessionStorage: ctx.sessionStorage, BroadcastChannel: ctx.BroadcastChannel,
       onShouldRefreshUI: () => {},

@@ -37,7 +37,6 @@ const chatQuery = {
 function devClient(scope: string, email = 'admin@example.com') {
   return universeAdminClient(
     StudioClientTest, new Browser(), scope, scope, email, CHAT_MESSAGE_ONTOLOGY_VERSION,
-    { resourceHostBinding: 'GALAXY', chatHostBinding: 'GALAXY', chatScope: scope },
   );
 }
 
@@ -116,7 +115,7 @@ describe('child3 Phase 4 — client posts the user Message', () => {
     await vi.waitFor(() => expect(admin.callCompleted).toBe(true));
     const reloads: unknown[] = [];
     const { client: poster } = await adminClientAt(StudioClientTest, new Browser(), star, star, email, 'v1',
-      { chatHostBinding: 'STAR', chatScope: star, onShouldRefreshUI: (info: unknown) => { reloads.push(info); } });
+      { onShouldRefreshUI: (info: unknown) => { reloads.push(info); } });
     await install('v0');
     await admin.lmz.callAsync('STAR', star, admin.ctn<StarTest>().holdOntologyAnswersForTest(true));
 
@@ -132,39 +131,6 @@ describe('child3 Phase 4 — client posts the user Message', () => {
       clearDebugSink();
       admin[Symbol.dispose](); poster[Symbol.dispose]();
     }
-  });
-
-  it('CHAT PAIR: no pair → loud throw on postUserMessage; a MIXED-pair client writes to the CHAT host, never the resource pair', async () => {
-    const scope = uniqueChatScope();
-    // ONE identity throughout — the subject here is ROUTING, and a claimed universe only
-    // logs its own admin back in (a second email would 401 at refresh).
-    const email = 'pairfence@example.com';
-
-    // (a) The loud throw — resource pair present (the tempting fallback), chat pair absent.
-    const { client: pairless } = await universeAdminClient(
-      StudioClientTest, new Browser(), scope, scope, email, CHAT_MESSAGE_ONTOLOGY_VERSION,
-      { resourceHostBinding: 'GALAXY' },
-    );
-    await expect(pairless.postUserMessage('hi')).rejects.toThrow(/no chat host/);
-
-    // (b) The misroute fence needs a fixture whose two pairs genuinely DIFFER (same-pair fixtures
-    // are the safe shape — a fallback would be invisible): resources at the STAR `.dev` tier,
-    // chat at the covering GALAXY. The posted Message must be readable on the GALAXY plane.
-    const { client: mixed, payload: mixedPayload } = await universeAdminClient(
-      StudioClientTest, new Browser(), `${scope}.dev`, `${scope}.dev`, email,
-      CHAT_MESSAGE_ONTOLOGY_VERSION,
-      { resourceHostBinding: 'STAR', chatHostBinding: 'GALAXY', chatScope: scope },
-    );
-    // From the `.dev` page this admin holds no dominion over the galaxy above it (the host rule),
-    // so its post needs the chat write a poster there is granted, given from the galaxy's page.
-    const { client: galaxyReader } = await devClient(scope, email);
-    await galaxyReader.orgTree.setPermission(MESSAGES_NODE_ID, mixedPayload.sub, 'write');
-    const posted = await mixed.postUserMessage('routed to the galaxy');
-    const snap = await galaxyReader.resources.read('Message', posted) as Snapshot;
-    expect((snap.value as { content?: string }).content).toBe('routed to the galaxy');
-    expect(snap.meta.nodeId).toBe(MESSAGES_NODE_ID);
-
-    pairless[Symbol.dispose](); mixed[Symbol.dispose](); galaxyReader[Symbol.dispose]();
   });
 
   it('SPOOF FENCE: smuggled author/role keys cannot alter the derived attribution', async () => {
@@ -220,8 +186,7 @@ describe('child3 Phase 4 — client posts the user Message', () => {
     const browser = new Browser();
     const ctx = browser.context(pageOf(scope));
     const impersonated = new StudioClientTest({
-      baseUrl: pageOf(scope), platformOrigin: ORIGIN,      ontologyVersion: CHAT_MESSAGE_ONTOLOGY_VERSION,
-      resourceHostBinding: 'GALAXY', chatHostBinding: 'GALAXY', chatScope: scope,
+      baseUrl: pageOf(scope), platformOrigin: ORIGIN, ontologyVersion: CHAT_MESSAGE_ONTOLOGY_VERSION,
       accessToken: access_token, instanceName: `${userSub}.${crypto.randomUUID().slice(0, 8)}`,
       fetch: ctx.fetch, WebSocket: ctx.WebSocket,
       sessionStorage: ctx.sessionStorage, BroadcastChannel: ctx.BroadcastChannel,

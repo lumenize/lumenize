@@ -154,7 +154,6 @@ export async function run(stack: DevStack): Promise<void> {
     const tab = driver.browser.context(pageUrl);
     page = createNebulaClient({
       baseUrl: pageUrl, platformOrigin: stack.baseUrl, ontologyVersion: CHAT_MESSAGE_ONTOLOGY_VERSION,
-      resourceHostBinding: 'GALAXY',
       fetch: tab.fetch, sessionStorage: tab.sessionStorage, BroadcastChannel: tab.BroadcastChannel,
       onShouldRefreshUI: () => {},
     });

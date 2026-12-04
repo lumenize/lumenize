@@ -34,7 +34,7 @@ import { Browser } from '@lumenize/testing';
 import { NebulaClient } from '@lumenize/resources/client';
 import { CHAT_MESSAGE_ONTOLOGY_VERSION } from '@lumenize/nebula/client';
 import type { DevStack } from '../lib/harness';
-import { constructionPairs, readDevVar, scopeUrlOf } from '../lib/harness';
+import { readDevVar, scopeUrlOf } from '../lib/harness';
 import { testSlug } from '../lib/test-scopes';
 import { launchChromium, bootStudioVite, instrumentedPage, signUpInBrowser } from '../lib/browser';
 import { debugLines, loggedAfter, settleForAbsence, waitForDebugLines, type DebugLine } from '../lib/stdio';
@@ -98,7 +98,6 @@ export async function run(stack: DevStack): Promise<void> {
       baseUrl: scopeUrlOf(stack, t1),
       platformOrigin: stack.baseUrl,
       ontologyVersion: CHAT_MESSAGE_ONTOLOGY_VERSION,
-      ...constructionPairs(t1),
       accessToken: onT1.accessToken,
       instanceName: `${onT1.sub}.${crypto.randomUUID().slice(0, 8)}`,
       fetch: ctx.fetch,

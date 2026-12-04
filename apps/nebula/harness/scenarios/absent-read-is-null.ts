@@ -62,7 +62,7 @@ export async function run(stack: DevStack): Promise<void> {
     const ctx = jennifer.browser.context(scopeUrlOf(stack, SCOPE));
     const page = createNebulaClient({
       baseUrl: scopeUrlOf(stack, SCOPE), platformOrigin: stack.baseUrl, ontologyVersion: CHAT_MESSAGE_ONTOLOGY_VERSION,
-      resourceHostBinding: 'GALAXY', fetch: ctx.fetch, sessionStorage: ctx.sessionStorage, BroadcastChannel: ctx.BroadcastChannel,
+      fetch: ctx.fetch, sessionStorage: ctx.sessionStorage, BroadcastChannel: ctx.BroadcastChannel,
       onShouldRefreshUI: () => {},
     });
     closers.push(() => page.client[Symbol.dispose]());

@@ -27,6 +27,7 @@ import { OrgTree, Resources, Subscriptions, Snapshots, ROOT_NODE_ID } from '@lum
 import { MESSAGES_NODE_ID, DEFAULT_CHAT_ID, CHAT_MESSAGE_ONTOLOGY_VERSION } from '@lumenize/nebula';
 import type { Galaxy } from '@lumenize/nebula';
 import type { CallContext } from '@lumenize/mesh';
+import type { TransactionResult } from '@lumenize/resources';
 import { Browser } from '@lumenize/testing';
 import { universeAdminClient, createSubject, createInvitedClient, addressOfClient, pageOf, ORIGIN } from '../../test-helpers';
 import { NebulaClientTest, StudioClientTest } from './index';
@@ -177,7 +178,6 @@ describe('the DAG permission plane is confined to its host', () => {
       const scope = `cab-${crypto.randomUUID().slice(0, 8)}.app`;
       const { client: admin, accessToken } = await universeAdminClient(
         StudioClientTest, new Browser(), scope, scope, 'admin@example.com', CHAT_MESSAGE_ONTOLOGY_VERSION,
-        { resourceHostBinding: 'GALAXY', chatHostBinding: 'GALAXY', chatScope: scope },
       );
       // Seed real content at the `messages` node (two model rounds: the seed turn + the
       // granted post's turn below), so the denial withholds something that exists.
@@ -197,7 +197,6 @@ describe('the DAG permission plane is confined to its host', () => {
       const { client: devAdmin, payload } = await createInvitedClient(
         StudioClientTest, new Browser(), `${scope}.dev`, `${scope}.dev`, 'devadmin@example.com',
         CHAT_MESSAGE_ONTOLOGY_VERSION,
-        { resourceHostBinding: 'GALAXY', chatHostBinding: 'GALAXY', chatScope: scope },
       );
       // The fixture guard: the claim must BE the dangerous shape — the bare bit set, the
       // scope strictly below the host — or the denial below cannot fail for the right reason.
@@ -209,14 +208,21 @@ describe('the DAG permission plane is confined to its host', () => {
       // MESSAGE — a boundary refusal and a DAG refusal are indistinguishable as booleans,
       // and the /permission/i match is itself proof the call passed the boundary (passage
       // admits the `.dev` caller upward as a tenant; disclosure is T4's, in chat-trigger).
-      await expect(devAdmin.postUserMessage('as the dev admin')).rejects.toThrow(/permission/i);
+      // Each post is a direct mesh call on the chat host: a Client's own `postUserMessage` goes to
+      // the mesh node hosting its page, the `.dev` Star here, so only a raw caller has this shape.
+      const postAtGalaxy = (content: string) => devAdmin.lmz.callAsync('GALAXY', scope,
+        devAdmin.ctn<Galaxy>().resources.transaction(CHAT_MESSAGE_ONTOLOGY_VERSION, {
+          [crypto.randomUUID()]: { op: 'create', typeName: 'Message', nodeId: MESSAGES_NODE_ID, value: { chat: DEFAULT_CHAT_ID, content } },
+        })) as Promise<TransactionResult>;
+      const refused = await postAtGalaxy('as the dev admin');
+      expect(refused.ok).toBe(false);
+      expect(Object.values((refused as { ok: false; errors: Record<string, { type: string }> }).errors)[0]!.type).toBe('permission');
 
       // POSITIVE CONTROL: a covering admin grants write at the `messages` node → the SAME
       // caller's SAME op lands — the refusal above was the DAG's and nothing else's.
       await admin.lmz.callAsync('GALAXY', scope,
         admin.ctn<Galaxy>().resources.orgTree().setPermission(MESSAGES_NODE_ID, payload.sub, 'write'));
-      const granted = await devAdmin.postUserMessage('now granted');
-      expect(typeof granted).toBe('string');
+      expect((await postAtGalaxy('now granted')).ok).toBe(true);
 
       admin[Symbol.dispose](); devAdmin[Symbol.dispose]();
     });
@@ -225,7 +231,6 @@ describe('the DAG permission plane is confined to its host', () => {
       const scope = `cab-${crypto.randomUUID().slice(0, 8)}.app`;
       const { client: admin, accessToken } = await universeAdminClient(
         StudioClientTest, new Browser(), scope, scope, 'admin@example.com', CHAT_MESSAGE_ONTOLOGY_VERSION,
-        { resourceHostBinding: 'GALAXY', chatHostBinding: 'GALAXY', chatScope: scope },
       );
       admin.callGalaxySeedChatScript(scope, [
         { choices: [{ message: { content: 'seeded', reasoning_content: '', tool_calls: [] } }] },
@@ -240,7 +245,6 @@ describe('the DAG permission plane is confined to its host', () => {
       const { client: devAdmin, payload } = await createInvitedClient(
         NebulaClientTest, new Browser(), `${scope}.dev`, `${scope}.dev`, 'devadmin@example.com',
         CHAT_MESSAGE_ONTOLOGY_VERSION,
-        { resourceHostBinding: 'GALAXY' },
       );
       await admin.lmz.callAsync('GALAXY', scope,
         admin.ctn<Galaxy>().resources.orgTree().setPermission(MESSAGES_NODE_ID, payload.sub, 'read'));
@@ -285,7 +289,6 @@ describe('the DAG permission plane is confined to its host', () => {
       const adminBrowser = new Browser();
       const { client: admin, accessToken } = await universeAdminClient(
         StudioClientTest, adminBrowser, scope, scope, 'admin@example.com', CHAT_MESSAGE_ONTOLOGY_VERSION,
-        { resourceHostBinding: 'GALAXY', chatHostBinding: 'GALAXY', chatScope: scope },
       );
       admin.callGalaxySeedChatScript(scope, [
         { choices: [{ message: { content: 'seeded', reasoning_content: '', tool_calls: [] } }] },
@@ -307,7 +310,7 @@ describe('the DAG permission plane is confined to its host', () => {
       await createSubject(new Browser(), scope, accessToken, 'devadmin@example.com');
       const { client: devAdmin, payload } = await createInvitedClient(
         NebulaClientTest, new Browser(), `${scope}.dev`, `${scope}.dev`, 'devadmin@example.com',
-        CHAT_MESSAGE_ONTOLOGY_VERSION, { resourceHostBinding: 'GALAXY' },
+        CHAT_MESSAGE_ONTOLOGY_VERSION,
       );
       expect([payload.access.scopeAdmin, payload.access.authScope]).toEqual([true, `${scope}.dev`]);
       expect(await query(devAdmin)).toEqual({ snapshots: [], deniedNodes: [MESSAGES_NODE_ID] });
@@ -318,7 +321,6 @@ describe('the DAG permission plane is confined to its host', () => {
       const adminOnDev = new NebulaClientTest({
         baseUrl: pageOf(`${scope}.dev`), platformOrigin: ORIGIN, ontologyVersion: CHAT_MESSAGE_ONTOLOGY_VERSION,
         fetch: ctx.fetch, WebSocket: ctx.WebSocket, sessionStorage: ctx.sessionStorage, BroadcastChannel: ctx.BroadcastChannel,
-        resourceHostBinding: 'GALAXY',
       });
       await vi.waitFor(() => expect(adminOnDev.connectionState).toBe('connected'));
       expect([adminOnDev.claims?.sub, adminOnDev.claims?.aud, adminOnDev.claims?.access.scopeAdmin])

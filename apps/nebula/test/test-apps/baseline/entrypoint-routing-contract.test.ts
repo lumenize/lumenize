@@ -57,7 +57,6 @@ describe('entrypoint routing contract — exhaustive + collision-free', () => {
     const scope = `erc-${crypto.randomUUID().slice(0, 8)}.app`;
     const { client } = await universeAdminClient(
       NebulaClientTest, new Browser(), scope, scope, 'serve@example.com', CHAT_MESSAGE_ONTOLOGY_VERSION,
-      { resourceHostBinding: 'GALAXY' },
     );
     await client.lmz.callAsync('GALAXY', scope, client.ctn<GalaxyTest>().setBuildFaultsForTest(
       { distFiles: { 'assets/index-AbCdEf12.js': 'console.log(1)' } }));
@@ -122,7 +121,6 @@ describe('entrypoint routing contract — exhaustive + collision-free', () => {
     const scope = `erc-${crypto.randomUUID().slice(0, 8)}.app`;
     const { client } = await universeAdminClient(
       NebulaClientTest, new Browser(), scope, scope, 'assets@example.com', CHAT_MESSAGE_ONTOLOGY_VERSION,
-      { resourceHostBinding: 'GALAXY' },
     );
     const logo = 'assets/logo-a1b2c3d4.png';
     const landWith = async (bytes: string) => {
@@ -145,7 +143,6 @@ describe('entrypoint routing contract — exhaustive + collision-free', () => {
     const scope = `erc-${crypto.randomUUID().slice(0, 8)}.app`;
     const { client } = await universeAdminClient(
       NebulaClientTest, new Browser(), scope, scope, 'escape@example.com', CHAT_MESSAGE_ONTOLOGY_VERSION,
-      { resourceHostBinding: 'GALAXY' },
     );
     await client.lmz.callAsync('GALAXY', scope, client.ctn<GalaxyTest>().setBuildFaultsForTest({ distFiles: { '../escape.js': 'out' } }));
     const report = await client.lmz.callAsync('GALAXY', scope, client.ctn<Galaxy>().buildNow({}));

@@ -276,24 +276,6 @@ export interface Driver<C extends NebulaClient = NebulaClient> {
   dispose: () => void;
 }
 
-/**
- * The resource pair for a client at `scope`: resources live on the DO that OWNS the scope
- * (3 segments = a Star, 2 = a Galaxy). A scenario exercising a different plane overrides it.
- */
-export function constructionPairs(scope: string): { resourceHostBinding: string } {
-  return { resourceHostBinding: scope.split('.').length >= 3 ? 'STAR' : 'GALAXY' };
-}
-
-/**
- * The chat pair a `StudioClient` at `scope` posts through: chat always lives at the covering Galaxy
- * (`{u}.{g}`). A universe-tier scope gets none, so a post there throws loudly rather than
- * misrouting, by design.
- */
-export function chatPairOf(scope: string): { chatHostBinding?: string; chatScope?: string } {
-  const parts = scope.split('.');
-  return parts.length >= 2 ? { chatHostBinding: 'GALAXY', chatScope: `${parts[0]}.${parts[1]}` } : {};
-}
-
 /** Poll until the client reaches `connected`, or throw on timeout. */
 async function waitForConnected(client: NebulaClient, timeoutMs: number): Promise<void> {
   const start = Date.now();
@@ -317,8 +299,7 @@ export function treeOf(client: NebulaClient, binding: 'UNIVERSE' | 'GALAXY' | 'S
 }
 
 /**
- * Connect a real-WS `NebulaClient` for `scope`, with the post-collapse construction pairs derived
- * from the scope's tier (see {@link constructionPairs}). Resolves once connected.
+ * Connect a real-WS `NebulaClient` for `scope`, on a page of that scope's own host. Resolves once connected.
  *
  * ⚠️ **Identity comes from a REAL email login by default** (rung 1, ADR-009). This harness is the
  * artifact the ADR names as *"the path design reasoning grounds on"*, so running it on a synthetic
@@ -345,8 +326,7 @@ export async function connectDriver<C extends NebulaClient = NebulaClient>(
     scope: string;
     /**
      * The class to build, `NebulaClient` by default — the class a generated app's page builds. A
-     * scenario that posts to chat or uploads a picture passes `StudioClient`, as Studio's page does,
-     * and gets the chat pair for its scope.
+     * scenario that posts to chat or uploads a picture passes `StudioClient`, as Studio's page does.
      */
     Client?: new (config: NebulaClientConfig) => C;
     /** Login identity. Defaults to a fresh `test-<uuid>@lumenize-test.dev` (routed by the catch-all). */
@@ -420,13 +400,10 @@ export async function connectDriver<C extends NebulaClient = NebulaClient>(
   await waitForHost(scopeUrlOf(stack, scope));
   const ctx = browser.context(scopeUrlOf(stack, scope));
   const Client = opts.Client ?? (NebulaClient as unknown as new (config: NebulaClientConfig) => C);
-  const studio = (Client as unknown) === StudioClient || Client.prototype instanceof StudioClient;
   const client = new Client({
     baseUrl: scopeUrlOf(stack, scope),
     platformOrigin: stack.baseUrl,
     ontologyVersion: opts.ontologyVersion ?? CHAT_MESSAGE_ONTOLOGY_VERSION,
-    ...constructionPairs(scope),
-    ...(studio ? chatPairOf(scope) : {}),
     accessToken: access_token,
     instanceName: `${sub}.${crypto.randomUUID().slice(0, 8)}`,
     fetch: ctx.fetch,

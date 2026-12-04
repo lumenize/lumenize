@@ -27,13 +27,11 @@ import { NebulaClientTest, StudioClientTest } from './index';
 import type { GalaxyTest } from './index';
 
 const uniqueScope = () => `sbt-${crypto.randomUUID().slice(0, 8)}.app`;
-const PAIR = { resourceHostBinding: 'GALAXY' };
 const SERVED = { typeName: 'ServedBuild', nodeId: MESSAGES_NODE_ID, filter: { 'value.chat': DEFAULT_CHAT_ID } };
 type Report = { bundle: { indexSha256?: string }; preview: { refreshed: boolean } };
 
 async function owner(scope: string, version = CHAT_MESSAGE_ONTOLOGY_VERSION) {
-  return universeAdminClient(StudioClientTest, new Browser(), scope, scope, 'admin@example.com', version,
-    { ...PAIR, chatHostBinding: 'GALAXY', chatScope: scope });
+  return universeAdminClient(StudioClientTest, new Browser(), scope, scope, 'admin@example.com', version);
 }
 
 /** A collaborator holding `write` at the `messages` node and no admin bit, as an invited person does. */
@@ -41,7 +39,6 @@ async function collaborator(scope: string, ownerToken: string, ownerClient: Nebu
   await createSubject(new Browser(), scope, ownerToken, 'member@example.com');
   const { client, payload } = await createInvitedClient(
     StudioClientTest, new Browser(), scope, scope, 'member@example.com', CHAT_MESSAGE_ONTOLOGY_VERSION,
-    { ...PAIR, chatHostBinding: 'GALAXY', chatScope: scope },
   );
   expect(payload.access?.scopeAdmin).toBeFalsy();
   await ownerClient.lmz.callAsync('GALAXY', scope,

@@ -54,6 +54,34 @@ import type { NebulaClient } from './nebula-client';
 
 const log = debug('lumenize.nebula-client');
 
+/** A mesh node a Client's calls reach, such as `{ bindingName: 'GALAXY', instanceName: 'acme.crm' }`. */
+interface MeshNodeAddress {
+  bindingName: string;
+  instanceName: string;
+}
+/** The Client's own mesh node, the one hosting its connection, whose address the connection gives. */
+const OWN = Symbol('the Client\'s own mesh node');
+type MeshNodeRef = MeshNodeAddress | typeof OWN;
+
+/**
+ * What a call waiting for the Client's own binding rejects with when the Client is disconnected
+ * first: the `AbortError` Mesh rejects a call it had queued with, in Mesh's own words.
+ */
+function disconnectedBeforeAccept(): Error {
+  const error = new Error('MeshClient disconnected before the callAsync result arrived');
+  error.name = 'AbortError';
+  return error;
+}
+
+/** A promise settled from outside, with a handler attached so a rejection nobody waits on is not unhandled. */
+function newWait<T>(): { promise: Promise<T>; resolve: (value: T) => void; reject: (err: unknown) => void } {
+  let resolve!: (value: T) => void;
+  let reject!: (err: unknown) => void;
+  const promise = new Promise<T>((res, rej) => { resolve = res; reject = rej; });
+  promise.catch(() => {});
+  return { promise, resolve, reject };
+}
+
 // The conflict-outcome engine (`./frontend/conflict-outcome`) owns the resolution vocabulary.
 // ClientResources instantiates it, injects a store adapter (the factory swaps in a Vue-reactive
 // one), and re-exports its types as the public surface. api-reference.md is the contract.
@@ -393,8 +421,6 @@ function createInMemoryStoreAdapter(): NebulaStoreAdapter {
 export interface ClientResourcesOptions {
   /** The app version every resource op pins; absent until a build lands an ontology. */
   ontologyVersion?: string;
-  /** The binding hosting this Client's Resources, `STAR` by default. */
-  resourceHostBinding?: string;
   /** How long a subscribe waits for its first push; Mesh's default when absent. */
   subscribeTimeoutMs?: number;
   /** Called when the host names a version other than this page's, at most once from one version
@@ -469,8 +495,14 @@ export class ClientResources {
   readonly #client: NebulaClient;
   /** Absent until a build lands an ontology — see `NebulaClientConfig.ontologyVersion`. */
   #ontologyVersion?: string;
-  /** Binding hosting this client's Resources (default 'STAR'; the resource pair). */
-  #resourceHostBinding: string;
+  /** The binding of the mesh node hosting this Client, `'GALAXY'` on an app's page, once its first
+   *  connection was accepted. Mesh's `lmz.bindingName` throws before then, so it is read only there. */
+  #ownBindingName?: string;
+  /** What a call to the Client's own mesh node waits on until {@link #ownBindingName} is known. It
+   *  rejects when the Client is disconnected or stops first, and a fresh one then takes its place. */
+  #ownBindingWait = newWait<string>();
+  /** The reason the Client stopped for good, until its next connect. */
+  #stoppedWith?: Error;
   /** Retries used per subscribe channel (`resource:`, `query:` or `roster:` plus its key) while
    *  its host asks what is current — see {@link #onPushStale}. */
   #checkingAttempts = new Map<string, number>();
@@ -589,7 +621,6 @@ export class ClientResources {
   constructor(client: NebulaClient, options: ClientResourcesOptions = {}) {
     this.#client = client;
     this.#ontologyVersion = options.ontologyVersion;
-    this.#resourceHostBinding = options.resourceHostBinding ?? 'STAR';
     this.#subscribeTimeoutMs = options.subscribeTimeoutMs;
     this.#onShouldRefreshUI = options.onShouldRefreshUI;
     this.#sessionStorage = options.sessionStorage ?? pageSessionStorage();
@@ -613,11 +644,6 @@ export class ClientResources {
     });
   }
 
-  /** The binding hosting these Resources, `STAR` unless the config named another. */
-  get resourceHostBinding(): string {
-    return this.#resourceHostBinding;
-  }
-
   /** The app version every resource op pins, or `undefined` before a build lands an ontology. */
   get ontologyVersion(): string | undefined {
     return this.#ontologyVersion;
@@ -636,6 +662,21 @@ export class ClientResources {
    * the transaction again.
    */
   onConnectionStateChange(state: ConnectionState): void {
+    if (state === 'connecting') this.#stoppedWith = undefined;
+    if (state === 'connected' && this.#ownBindingName === undefined) {
+      this.#ownBindingName = this.#client.lmz.bindingName;
+      this.#ownBindingWait.resolve(this.#ownBindingName);
+    }
+    // The Client was disconnected, or stopped, before any connection was accepted. Mesh rejects
+    // the calls it queued, and the calls waiting here for the binding reject the same way. A stop
+    // names its reason through `onStopped`, which runs just after this, hence the microtask.
+    if (state === 'disconnected' && this.#ownBindingName === undefined) {
+      queueMicrotask(() => {
+        const wait = this.#ownBindingWait;
+        this.#ownBindingWait = newWait<string>();
+        wait.reject(this.#stoppedWith ?? disconnectedBeforeAccept());
+      });
+    }
     if (state !== 'connected') this.#restoredOnThisConnection = false;
     if (state === 'connected') {
       if (this.#connectedBefore) queueMicrotask(() => this.#afterReconnect());
@@ -656,7 +697,8 @@ export class ClientResources {
    * so the engine sends each now and the Client refuses it, which rolls it back and rejects its
    * transaction with the Client's reason.
    */
-  onStopped(): void {
+  onStopped(error: Error): void {
+    this.#stoppedWith = error;
     this.#engine.clientStopped();
   }
 
@@ -701,28 +743,49 @@ export class ClientResources {
   }
 
   /**
-   * A one-way call to this page's resource host; one made before the first token waits for it.
-   * Every one is a roster subscribe or an unsubscribe, so `onRefused` hears only an Error:
+   * The address of `node`. The Client's own is known once its first connection was accepted, and a
+   * call made sooner waits for that and for the first token. The wait rejects when the Client is
+   * disconnected or stops first, with the Error a call Mesh had queued rejects with.
+   */
+  #addressOf(node: MeshNodeRef): MeshNodeAddress | Promise<MeshNodeAddress> {
+    if (node !== OWN) return node;
+    const instanceName = this.#client.activeScope;
+    if (this.#ownBindingName !== undefined) {
+      if (instanceName !== undefined) return { bindingName: this.#ownBindingName, instanceName };
+    } else if (this.#stoppedWith) {
+      return Promise.reject(this.#stoppedWith);
+    }
+    return Promise.all([this.#ownBindingWait.promise, this.#client.activeScopeKnown])
+      .then(([bindingName, scope]) => ({ bindingName, instanceName: scope }));
+  }
+
+  /**
+   * A one-way call to a mesh node; one to the Client's own made before its address is known waits
+   * for it. Every one is a roster subscribe or an unsubscribe, so `onRefused` hears only an Error:
    * a roster subscribe's goes to the push handler a host-reported error uses, and the rest are
    * logged.
    */
-  #hostCall(remote: unknown, onRefused: ClientContinuation<any>, onUnsendable?: (err: unknown) => void): void {
+  #hostCall(node: MeshNodeRef, remote: unknown, onRefused: ClientContinuation<any>, onUnsendable?: (err: unknown) => void): void {
     // `lmz.call` throws for a continuation it cannot send, a function in an argument say, and a
     // caller with something to undo hears it through `onUnsendable`.
-    const send = (scope: string): void => {
+    const send = (to: MeshNodeAddress): void => {
       try {
-        this.#client.lmz.call(this.#resourceHostBinding, scope, remote as never, onRefused, { onErrorOnly: true });
+        this.#client.lmz.call(to.bindingName, to.instanceName, remote as never, onRefused, { onErrorOnly: true });
       } catch (err) {
         if (!onUnsendable) throw err;
         onUnsendable(err);
       }
     };
-    const scope = this.#client.activeScope;
-    if (scope !== undefined) {
-      send(scope);
+    const to = this.#addressOf(node);
+    if (!(to instanceof Promise)) {
+      send(to);
       return;
     }
-    void this.#client.activeScopeKnown.then(send);
+    // The Client went away before its address was known, so nothing is sent.
+    to.then(send, (err) => {
+      if (onUnsendable) onUnsendable(err);
+      else log.debug('call not sent', { error: err });
+    });
   }
 
   /**
@@ -755,11 +818,19 @@ export class ClientResources {
    * {@link #hostCall}, awaiting the answer. `options` go to `callAsync` as given. A read passes
    * `idempotent`, and so does a write that only creates what is absent: a new socket sends either
    * again when its answer may have been lost. Any other write leaves it off, since a repeat landing
-   * late could undo a change someone made meanwhile.
+   * late could undo a change someone made meanwhile. A call whose address is known is sent in the
+   * caller's own task.
    */
-  async #hostCallAsync<T = any>(remote: unknown, options?: { timeoutMs?: number; signal?: AbortSignal; idempotent?: boolean }): Promise<T> {
-    const scope = this.#client.activeScope ?? await this.#client.activeScopeKnown;
-    return this.#client.lmz.callAsync<T>(this.#resourceHostBinding, scope, remote as never, options);
+  #hostCallAsync<T = any>(node: MeshNodeRef, remote: unknown, options?: { timeoutMs?: number; signal?: AbortSignal; idempotent?: boolean }): Promise<T> {
+    const send = (to: MeshNodeAddress): Promise<T> =>
+      this.#client.lmz.callAsync<T>(to.bindingName, to.instanceName, remote as never, options) as Promise<T>;
+    const to = this.#addressOf(node);
+    return to instanceof Promise ? to.then(send) : send(to);
+  }
+
+  /** {@link #hostCallAsync} to the Client's own mesh node, for `NebulaClient.callOwnMeshNode`. */
+  callOwnMeshNode<T>(remote: unknown, options?: { timeoutMs?: number; signal?: AbortSignal; idempotent?: boolean }): Promise<T> {
+    return this.#hostCallAsync<T>(OWN, remote, options);
   }
 
   /**
@@ -812,7 +883,7 @@ export class ClientResources {
     // Ontology-stale is a version-skew signal, not an infrastructure error, so it is answered here
     // rather than thrown on; any other Error stays the engine's infrastructure-error. A send the
     // engine stopped waiting for is not sent again on a `checking` answer.
-    const outcome = await this.#versioned(() => this.#hostCallAsync(
+    const outcome = await this.#versioned(() => this.#hostCallAsync(OWN,
       this.#client.ctn<ResourcesHostNode>().resources.transaction(version, this.#buildMeshOps(subs)),
       { timeoutMs: 0, signal },
     ), () => !signal.aborted);
@@ -879,27 +950,6 @@ export class ClientResources {
       return { resources: subs.map(() => ({ result: 'committed', validFrom: result.validFrom })) };
     }
     return { resources: subs.map((s) => resultOfOp(result.errors[s.rid])) };
-  }
-
-  /**
-   * Send one transaction to the plane of a host this Client does not write to by default, such as
-   * the Galaxy's chat, through the path `transaction` takes: a stale answer is decided in
-   * {@link #handleStale}, and a `checking` one is sent again. The ops go as given, with no store
-   * paint and no handler. Resolves the moment it committed at; rejects with `TransactionRefusedError`
-   * carrying each op's fate, mapped as `transaction`'s are, a conflict ending `use-server` as no
-   * handler answered it; with `OntologyStaleError` once the stale answer is decided; or with the
-   * send's own Error.
-   */
-  async transactionAt(binding: string, instance: string, ops: Record<string, WireOp>, operation: string): Promise<{ validFrom: string }> {
-    const version = this.requireOntologyVersion(operation);
-    const outcome = await this.#versioned(() => this.#client.lmz.callAsync<TransactionResult>(binding, instance,
-      this.#client.ctn<ResourcesHostNode>().resources.transaction(version, ops) as never));
-    if ('stale' in outcome) throw outcome.stale;
-    const result = outcome.value;
-    if (result.ok) return { validFrom: result.validFrom };
-    const fates: Record<string, TransactionResourceResolution> = {};
-    for (const rid of Object.keys(ops)) fates[rid] = fateWithNoHandler(resultOfOp(result.errors[rid]));
-    throw new TransactionRefusedError(fates);
   }
 
   /** What a reconnect the host node does not report as a loss still restores. */
@@ -984,7 +1034,7 @@ export class ClientResources {
     // The standalone subscriber-list watchers; the roster re-arrives via handleQuerySubscribersUpdate.
     for (const [queryHash, entry] of this.#querySubscriberEntries) {
       if (!all && entry.ready.settled) continue;
-      this.#hostCall(
+      this.#hostCall(OWN,
         this.#client.ctn<ResourcesHostNode>().resources.subscribeQuerySubscribers(version, entry.query),
         this.#client.ctn<NebulaClient>().onRosterSubscribeRefused(queryHash));
     }
@@ -996,250 +1046,273 @@ export class ClientResources {
    */
   _restoreSubscriptionsForTest(): void { this.#restoreSubscriptions(); }
 
+  /**
+   * `resources` and `orgTree` for one mesh node. `client.resources` and `client.orgTree` are what
+   * this builds for the Client's own.
+   */
+  #surfaceOf(node: MeshNodeRef) {
+    return { resources: this.#resourcesOf(node), orgTree: this.#orgTreeOf(node) };
+  }
+
+  // Built before the constructor's body runs: every member is a closure, and none runs until called.
+  readonly #ownSurface = this.#surfaceOf(OWN);
+
   /** Resource namespace — entry point for subscribe / read / transaction; `NebulaClient.resources`. */
-  readonly api = {
-    /**
-     * The factory's debounced v-model path: enqueue a debounced put of the
-     * resource's CURRENT (optimistic) store value. The optimistic paint has
-     * already landed in the store (the factory's synced-state middleware writes
-     * the value first, then calls this); `write` only drives WHEN the
-     * transaction submits — quiet/maxWait windows, serial-per-resource
-     * buffering, connection gating. `preWriteValue` is the first-divergence
-     * baseline (the value the store held before the first keystroke of the
-     * burst). Delegates to the engine's debounce queue.
-     */
-    write: (
-      resourceType: string,
-      resourceId: string,
-      opts?: { quietMs?: number; preWriteValue?: unknown },
-    ): void => {
-      this.#engine.write(resourceType, resourceId, opts);
-    },
+  get api() {
+    return this.#ownSurface.resources;
+  }
 
-    /**
-     * Subscribe to a resource. Returns a `using`-compatible
-     * {@link ResourceSubscription} handle synchronously (the subscriber row is
-     * registered immediately); the initial snapshot arrives asynchronously on
-     * `.snapshot`, which resolves on the first `handleResourceUpdate` for
-     * `(rt, rid)` (subsequent fanout pushes write through to bound state but do
-     * not re-resolve). Each call increments the per-`(rt, rid)` handle refcount;
-     * `[Symbol.dispose]()` decrements (per-handle, idempotent) and issues
-     * `Star.resources.unsubscribe` only when the last handle releases.
-     *
-     * Each call sends its own subscribe and settles `.snapshot` from its own
-     * answer, so a second call while the first is in flight is answered too.
-     * The host keeps one row per `(rt, rid)` and Client, by `INSERT OR REPLACE`.
-     */
-    subscribe: (resourceType: string, resourceId: string): ResourceSubscription => {
-      const refused = this.#refuseResourceSubscribe('subscribe', resourceType, resourceId);
-      if (refused) return refused;
-      this.#holdResource(resourceType, resourceId);
-      return this.#resourceHandle(resourceType, resourceId, this.#subscribeResource(resourceType, resourceId));
-    },
+  /** The tree's namespace for the Client's own mesh node; `NebulaClient.orgTree`. */
+  get orgTree() {
+    return this.#ownSurface.orgTree;
+  }
 
-    /**
-     * Create a resource and subscribe to it in one call. Returns a `using`-compatible
-     * {@link ResourceSubscription} **synchronously** — refcount + `[Symbol.dispose]`
-     * behave exactly as {@link resources.subscribe} — but the underlying
-     * `Star.resources.subscribe` is deferred until the `create` transaction commits, so
-     * `.snapshot` resolves with the freshly-created snapshot, where a plain `subscribe`
-     * sent first would resolve `null` and then hear the create. If the create does
-     * NOT commit (already exists, permission, validation), `.snapshot` **rejects**
-     * with the transaction's Error — use plain `subscribe` for a resource that already exists.
-     *
-     * Pure client-side sequencing over the two existing primitives (`transaction`
-     * then `subscribe`); no special server path, and it routes to the active
-     * scope's Star binding like every other resource call. Disposing before the
-     * create lands cancels the pending subscription (the already-submitted create
-     * is not unwound). A create that does not commit rejects `.snapshot` with the
-     * transaction's own Error.
-     */
-    createAndSubscribe: (
-      resourceType: string,
-      resourceId: string,
-      nodeId: string,
-      value: unknown,
-    ): ResourceSubscription => {
-      const refused = this.#refuseResourceSubscribe('createAndSubscribe', resourceType, resourceId, nodeId);
-      if (refused) return refused;
-      this.#holdResource(resourceType, resourceId);
-      let disposed = false;
-      const snapshot = (async (): Promise<Snapshot | null> => {
-        // A create that did not commit rejects `snapshot` with the transaction's own Error.
-        await this.api.transaction({
-          [resourceId]: { op: 'create', typeName: resourceType, nodeId, value },
-        });
-        if (disposed) return null; // disposed before the create landed — don't arm the subscription
-        return this.#subscribeResource(resourceType, resourceId);
-      })();
-      return this.#resourceHandle(resourceType, resourceId, snapshot, () => { disposed = true; });
-    },
+  #resourcesOf(node: MeshNodeRef) {
+    const resources = {
+      /**
+       * The factory's debounced v-model path: enqueue a debounced put of the
+       * resource's CURRENT (optimistic) store value. The optimistic paint has
+       * already landed in the store (the factory's synced-state middleware writes
+       * the value first, then calls this); `write` only drives WHEN the
+       * transaction submits — quiet/maxWait windows, serial-per-resource
+       * buffering, connection gating. `preWriteValue` is the first-divergence
+       * baseline (the value the store held before the first keystroke of the
+       * burst). Delegates to the engine's debounce queue.
+       */
+      write: (
+        resourceType: string,
+        resourceId: string,
+        opts?: { quietMs?: number; preWriteValue?: unknown },
+      ): void => {
+        this.#engine.write(resourceType, resourceId, opts);
+      },
 
-    /**
-     * Ad-hoc read of a resource. Each call gets its own `requestId`; concurrent
-     * reads to the same `(rt, rid)` are independently correlated. Does NOT
-     * write to bound state — `read` is for scripting / ad-hoc inspection.
-     * Use `subscribe` for reactive UIs.
-     */
-    read: (resourceType: string, resourceId: string, options?: ReadOptions): Promise<Snapshot | null> => {
-      return this.#readResource(resourceType, resourceId, options);
-    },
+      /**
+       * Subscribe to a resource. Returns a `using`-compatible
+       * {@link ResourceSubscription} handle synchronously (the subscriber row is
+       * registered immediately); the initial snapshot arrives asynchronously on
+       * `.snapshot`, which resolves on the first `handleResourceUpdate` for
+       * `(rt, rid)` (subsequent fanout pushes write through to bound state but do
+       * not re-resolve). Each call increments the per-`(rt, rid)` handle refcount;
+       * `[Symbol.dispose]()` decrements (per-handle, idempotent) and issues
+       * `Star.resources.unsubscribe` only when the last handle releases.
+       *
+       * Each call sends its own subscribe and settles `.snapshot` from its own
+       * answer, so a second call while the first is in flight is answered too.
+       * The host keeps one row per `(rt, rid)` and Client, by `INSERT OR REPLACE`.
+       */
+      subscribe: (resourceType: string, resourceId: string): ResourceSubscription => {
+        const refused = this.#refuseResourceSubscribe('subscribe', resourceType, resourceId);
+        if (refused) return refused;
+        this.#holdResource(resourceType, resourceId);
+        return this.#resourceHandle(resourceType, resourceId, this.#subscribeResource(resourceType, resourceId));
+      },
 
-    /**
-     * Read a query's current result once: every result's snapshot as it stood when the read began,
-     * by latest write, oldest first, or none. A long result arrives in pages, and this resolves
-     * after the last. Nothing is subscribed, so nothing arrives later, and the snapshots do NOT enter
-     * the store. Subscribe to what stays on screen and can change (`subscribeQuery`); read once what
-     * will not change or will not stay. Rejects, never throws (ADR-026): with `PermissionDeniedError`
-     * naming the query's node for a person who cannot read it, with `QueryError` for a query either
-     * side refuses, and with `NoOntologyInstalledError` on a page with no version.
-     */
-    query: async (query: QueryDescriptor): Promise<QueryReadResult> => {
-      this.#hashOf(query);
-      refuseListing(query);
-      this.#warnWriterFilter(query);
-      return this.#queryOnce(query);
-    },
+      /**
+       * Create a resource and subscribe to it in one call. Returns a `using`-compatible
+       * {@link ResourceSubscription} **synchronously** — refcount + `[Symbol.dispose]`
+       * behave exactly as {@link resources.subscribe} — but the underlying
+       * `Star.resources.subscribe` is deferred until the `create` transaction commits, so
+       * `.snapshot` resolves with the freshly-created snapshot, where a plain `subscribe`
+       * sent first would resolve `null` and then hear the create. If the create does
+       * NOT commit (already exists, permission, validation), `.snapshot` **rejects**
+       * with the transaction's Error — use plain `subscribe` for a resource that already exists.
+       *
+       * Pure client-side sequencing over the two existing primitives (`transaction`
+       * then `subscribe`); no special server path, and it routes to the active
+       * scope's Star binding like every other resource call. Disposing before the
+       * create lands cancels the pending subscription (the already-submitted create
+       * is not unwound). A create that does not commit rejects `.snapshot` with the
+       * transaction's own Error.
+       */
+      createAndSubscribe: (
+        resourceType: string,
+        resourceId: string,
+        nodeId: string,
+        value: unknown,
+      ): ResourceSubscription => {
+        const refused = this.#refuseResourceSubscribe('createAndSubscribe', resourceType, resourceId, nodeId);
+        if (refused) return refused;
+        this.#holdResource(resourceType, resourceId);
+        let disposed = false;
+        const snapshot = (async (): Promise<Snapshot | null> => {
+          // A create that did not commit rejects `snapshot` with the transaction's own Error.
+          await resources.transaction({
+            [resourceId]: { op: 'create', typeName: resourceType, nodeId, value },
+          });
+          if (disposed) return null; // disposed before the create landed — don't arm the subscription
+          return this.#subscribeResource(resourceType, resourceId);
+        })();
+        return this.#resourceHandle(resourceType, resourceId, snapshot, () => { disposed = true; });
+      },
 
-    /**
-     * Submit a transaction. Resolves `{ kind: 'committed', resources }` only when every op
-     * committed, and rejects otherwise (ADR-026): with `TransactionRefusedError` carrying each op's
-     * fate when the host refused one or a conflict did not end with the caller's value written, a
-     * `TimeoutError`, the send's own Error, an `OntologyStaleError`, or an `InvalidArgumentError` for
-     * a put, move or delete that names no version and has none in the local store. Per-resource
-     * detail is delivered first to the per-type `onTransactionResourceResolution` handler (or the
-     * per-call override). `ops` is keyed by `resourceId`.
-     *
-     * A write made while offline stays pending by design, with no timeout running, and settles
-     * after the connection returns (ADR-026 § *A write waits while the Client is offline*).
-     */
-    transaction: (
-      ops: Record<string, OperationDescriptor>,
-      options?: TransactionOptions,
-    ): Promise<TransactionOutcome> => {
-      // An empty transaction commits nothing, so it settles at once; sent through the queue it
-      // would occupy no key and never conclude.
-      if (typeof ops !== 'object' || ops === null) {
-        return Promise.reject(new InvalidArgumentError('transaction takes its ops keyed by resource id, and this is no object'));
-      }
-      if (Object.keys(ops).length === 0) return Promise.resolve({ kind: 'committed', resources: {} });
-      const engineOps: Record<string, { rt: string } & EngineOp> = {};
-      for (const [rid, op] of Object.entries(ops)) {
-        // resourceType === typeName (the store path is resources.{typeName}.{rid}). The engine
-        // derives each version and rejects an op with none before anything paints.
-        engineOps[rid] = { rt: op?.typeName, ...op } as { rt: string } & EngineOp;
-      }
-      return this.#engine.transactionOps(engineOps, {
-        onTransactionResourceResolution: options?.onTransactionResourceResolution,
-        maxRetries: options?.maxRetries,
-      });
-    },
+      /**
+       * Ad-hoc read of a resource. Each call gets its own `requestId`; concurrent
+       * reads to the same `(rt, rid)` are independently correlated. Does NOT
+       * write to bound state — `read` is for scripting / ad-hoc inspection.
+       * Use `subscribe` for reactive UIs.
+       */
+      read: (resourceType: string, resourceId: string, options?: ReadOptions): Promise<Snapshot | null> => {
+        return this.#readResource(resourceType, resourceId, options);
+      },
 
-    /**
-     * Register a per-type resolution handler (api-reference
-     * § onTransactionResourceResolution) — replaces the shipped `onETagConflict`.
-     * The handler returns a `ConflictResolverVerdict` on `'conflict-pending'`
-     * and reacts to terminal branches for UX side-effects. Later registrations
-     * replace earlier ones (per-type, single handler).
-     */
-    onTransactionResourceResolution: (
-      resourceType: string,
-      handler: ResourceHandler,
-      options?: { maxRetries?: number },
-    ): void => {
-      this.#engine.onTransactionResourceResolution(resourceType, handler, { maxRetries: options?.maxRetries });
-    },
-
-    /**
-     * Runtime per-type debounce override (quiet / maxWait windows). Normal
-     * config is ontology-declared; this is the escape hatch.
-     */
-    transactionDebounce: (
-      resourceType: string,
-      opts: { quietMs?: number; maxWaitMs?: number },
-    ): void => {
-      this.#engine.transactionDebounce(resourceType, opts);
-    },
-
-    /**
-     * Release a subscription. **Equivalent to one `[Symbol.dispose]()`** on a
-     * {@link ResourceSubscription} handle — decrements the per-`(rt, rid)` handle
-     * refcount and issues `Star.resources.unsubscribe` only when the last handle releases.
-     * Use this standalone form when the subscribe and release sites legitimately
-     * differ; otherwise prefer the `using` handle.
-     */
-    unsubscribe: (resourceType: string, resourceId: string): void => {
-      this.#disposeSubscription(resourceType, resourceId);
-    },
-
-    /**
-     * Read once the deleted resources of a type under a node, each as its tombstone: the value it
-     * deleted, and who deleted it and when in `meta`. What {@link query} is to current resources,
-     * under the same check, `read` at the node. `{ typeName, nodeId, deleted: true }` is the one
-     * selector, and any other is refused by message.
-     */
-    querySnapshots: async (selector: SnapshotsSelector): Promise<QueryReadResult> => this.#queryOnce(listingOf(selector)),
-
-    /**
-     * Hold that listing live, as {@link subscribeQuery} holds a query: a delete enters it and an
-     * undelete leaves it, with the change that caused it. Each tombstone sits in the store at its
-     * type and id, where a read of a deleted resource by id puts one. Dispose the handle when
-     * nobody is looking, as a page does when its "Deleted" branch is collapsed.
-     */
-    subscribeSnapshots: (selector: SnapshotsSelector): QuerySubscription => {
-      let query: QueryDescriptor;
-      try {
-        query = listingOf(selector);
-        this.requireOntologyVersion('subscribeSnapshots');
-      } catch (err) {
-        return refusedQueryHandle(err);
-      }
-      return this.#subscribeQuery(query);
-    },
-
-    /**
-     * Subscribe to the resources of one type under one node that match a filter, such as
-     * `{ typeName: 'Deal', nodeId, filter: { 'value.stage': 'open' } }`. Returns a `using`-compatible
-     * {@link QuerySubscription} synchronously, keyed by the canonical `queryHash` the client
-     * computes itself. The whole result is read in pages and held, each snapshot in the store's
-     * entry for its resource, and `ready` resolves once it is; a commit that touches it arrives as
-     * a patch. A query the host refuses rejects `ready` with the host's message, and a subscribe
-     * made after that refusal reads the query again under a `ready` of its own. A person who
-     * cannot read the query's node is refused with `PermissionDeniedError` naming it. One who loses
-     * `read` later ends the subscription, with that Error as the handle's `error`. Refcounted:
-     * `[Symbol.dispose]()` releases `unsubscribeQuery` on the last handle.
-     */
-    subscribeQuery: (query: QueryDescriptor): QuerySubscription => {
-      try {
+      /**
+       * Read a query's current result once: every result's snapshot as it stood when the read began,
+       * by latest write, oldest first, or none. A long result arrives in pages, and this resolves
+       * after the last. Nothing is subscribed, so nothing arrives later, and the snapshots do NOT enter
+       * the store. Subscribe to what stays on screen and can change (`subscribeQuery`); read once what
+       * will not change or will not stay. Rejects, never throws (ADR-026): with `PermissionDeniedError`
+       * naming the query's node for a person who cannot read it, with `QueryError` for a query either
+       * side refuses, and with `NoOntologyInstalledError` on a page with no version.
+       */
+      query: async (query: QueryDescriptor): Promise<QueryReadResult> => {
         this.#hashOf(query);
         refuseListing(query);
-        this.requireOntologyVersion('subscribeQuery');
-      } catch (err) {
-        return refusedQueryHandle(err);
-      }
-      this.#warnWriterFilter(query);
-      return this.#subscribeQuery(query);
-    },
+        this.#warnWriterFilter(query);
+        return this.#queryOnce(query);
+      },
 
-    /**
-     * Invite people onto nodes of this host's org tree. Each invitee names every grant the invite
-     * gives them, `{ email, grants: [{ nodeId, tier }] }`: DAG grants, never `scopeAdmin`. The
-     * caller needs `admin` at each node named. Distinct from the Client's own `invite`, which
-     * reaches the Registry and invites into a SCOPE; the `resources.` prefix tells them apart. Resolves with the submission ack; each invitee's row
-     * reaches the members panel through its query subscription. Retried while the host installs its
-     * ontology, which it answers before writing anything.
-     */
-    invite: (invitees: NodeInvitee[]): Promise<NodeInviteAck> =>
-      this.#inviteToNodes(invitees),
+      /**
+       * Submit a transaction. Resolves `{ kind: 'committed', resources }` only when every op
+       * committed, and rejects otherwise (ADR-026): with `TransactionRefusedError` carrying each op's
+       * fate when the host refused one or a conflict did not end with the caller's value written, a
+       * `TimeoutError`, the send's own Error, an `OntologyStaleError`, or an `InvalidArgumentError` for
+       * a put, move or delete that names no version and has none in the local store. Per-resource
+       * detail is delivered first to the per-type `onTransactionResourceResolution` handler (or the
+       * per-call override). `ops` is keyed by `resourceId`.
+       *
+       * A write made while offline stays pending by design, with no timeout running, and settles
+       * after the connection returns (ADR-026 § *A write waits while the Client is offline*).
+       */
+      transaction: (
+        ops: Record<string, OperationDescriptor>,
+        options?: TransactionOptions,
+      ): Promise<TransactionOutcome> => {
+        // An empty transaction commits nothing, so it settles at once; sent through the queue it
+        // would occupy no key and never conclude.
+        if (typeof ops !== 'object' || ops === null) {
+          return Promise.reject(new InvalidArgumentError('transaction takes its ops keyed by resource id, and this is no object'));
+        }
+        if (Object.keys(ops).length === 0) return Promise.resolve({ kind: 'committed', resources: {} });
+        const engineOps: Record<string, { rt: string } & EngineOp> = {};
+        for (const [rid, op] of Object.entries(ops)) {
+          // resourceType === typeName (the store path is resources.{typeName}.{rid}). The engine
+          // derives each version and rejects an op with none before anything paints.
+          engineOps[rid] = { rt: op?.typeName, ...op } as { rt: string } & EngineOp;
+        }
+        return this.#engine.transactionOps(engineOps, {
+          onTransactionResourceResolution: options?.onTransactionResourceResolution,
+          maxRetries: options?.maxRetries,
+        });
+      },
 
-    /**
-     * Erase a `.dev` Star's test data: every Resource, node, grant and subscription, and the
-     * installed ontology. Memberships survive, so a persona is still a member afterwards, with
-     * no grants. The caller needs dominion over the Star, and any other Star refuses. This
-     * client's own subscriptions are dropped with the rest, and it takes them again.
-     */
-    resetDevData: (): Promise<void> =>
-      this.#hostCallAsync<void>(this.#client.ctn<ResourcesHostNode>().resources.resetDevData()),
+      /**
+       * Register a per-type resolution handler (api-reference
+       * § onTransactionResourceResolution) — replaces the shipped `onETagConflict`.
+       * The handler returns a `ConflictResolverVerdict` on `'conflict-pending'`
+       * and reacts to terminal branches for UX side-effects. Later registrations
+       * replace earlier ones (per-type, single handler).
+       */
+      onTransactionResourceResolution: (
+        resourceType: string,
+        handler: ResourceHandler,
+        options?: { maxRetries?: number },
+      ): void => {
+        this.#engine.onTransactionResourceResolution(resourceType, handler, { maxRetries: options?.maxRetries });
+      },
+
+      /**
+       * Runtime per-type debounce override (quiet / maxWait windows). Normal
+       * config is ontology-declared; this is the escape hatch.
+       */
+      transactionDebounce: (
+        resourceType: string,
+        opts: { quietMs?: number; maxWaitMs?: number },
+      ): void => {
+        this.#engine.transactionDebounce(resourceType, opts);
+      },
+
+      /**
+       * Release a subscription. **Equivalent to one `[Symbol.dispose]()`** on a
+       * {@link ResourceSubscription} handle — decrements the per-`(rt, rid)` handle
+       * refcount and issues `Star.resources.unsubscribe` only when the last handle releases.
+       * Use this standalone form when the subscribe and release sites legitimately
+       * differ; otherwise prefer the `using` handle.
+       */
+      unsubscribe: (resourceType: string, resourceId: string): void => {
+        this.#disposeSubscription(resourceType, resourceId);
+      },
+
+      /**
+       * Read once the deleted resources of a type under a node, each as its tombstone: the value it
+       * deleted, and who deleted it and when in `meta`. What {@link query} is to current resources,
+       * under the same check, `read` at the node. `{ typeName, nodeId, deleted: true }` is the one
+       * selector, and any other is refused by message.
+       */
+      querySnapshots: async (selector: SnapshotsSelector): Promise<QueryReadResult> => this.#queryOnce(listingOf(selector)),
+
+      /**
+       * Hold that listing live, as {@link subscribeQuery} holds a query: a delete enters it and an
+       * undelete leaves it, with the change that caused it. Each tombstone sits in the store at its
+       * type and id, where a read of a deleted resource by id puts one. Dispose the handle when
+       * nobody is looking, as a page does when its "Deleted" branch is collapsed.
+       */
+      subscribeSnapshots: (selector: SnapshotsSelector): QuerySubscription => {
+        let query: QueryDescriptor;
+        try {
+          query = listingOf(selector);
+          this.requireOntologyVersion('subscribeSnapshots');
+        } catch (err) {
+          return refusedQueryHandle(err);
+        }
+        return this.#subscribeQuery(query);
+      },
+
+      /**
+       * Subscribe to the resources of one type under one node that match a filter, such as
+       * `{ typeName: 'Deal', nodeId, filter: { 'value.stage': 'open' } }`. Returns a `using`-compatible
+       * {@link QuerySubscription} synchronously, keyed by the canonical `queryHash` the client
+       * computes itself. The whole result is read in pages and held, each snapshot in the store's
+       * entry for its resource, and `ready` resolves once it is; a commit that touches it arrives as
+       * a patch. A query the host refuses rejects `ready` with the host's message, and a subscribe
+       * made after that refusal reads the query again under a `ready` of its own. A person who
+       * cannot read the query's node is refused with `PermissionDeniedError` naming it. One who loses
+       * `read` later ends the subscription, with that Error as the handle's `error`. Refcounted:
+       * `[Symbol.dispose]()` releases `unsubscribeQuery` on the last handle.
+       */
+      subscribeQuery: (query: QueryDescriptor): QuerySubscription => {
+        try {
+          this.#hashOf(query);
+          refuseListing(query);
+          this.requireOntologyVersion('subscribeQuery');
+        } catch (err) {
+          return refusedQueryHandle(err);
+        }
+        this.#warnWriterFilter(query);
+        return this.#subscribeQuery(query);
+      },
+
+      /**
+       * Invite people onto nodes of this host's org tree. Each invitee names every grant the invite
+       * gives them, `{ email, grants: [{ nodeId, tier }] }`: DAG grants, never `scopeAdmin`. The
+       * caller needs `admin` at each node named. Distinct from the Client's own `invite`, which
+       * reaches the Registry and invites into a SCOPE; the `resources.` prefix tells them apart. Resolves with the submission ack; each invitee's row
+       * reaches the members panel through its query subscription. Retried while the host installs its
+       * ontology, which it answers before writing anything.
+       */
+      invite: (invitees: NodeInvitee[]): Promise<NodeInviteAck> =>
+        this.#inviteToNodes(invitees),
+
+      /**
+       * Erase a `.dev` Star's test data: every Resource, node, grant and subscription, and the
+       * installed ontology. Memberships survive, so a persona is still a member afterwards, with
+       * no grants. The caller needs dominion over the Star, and any other Star refuses. This
+       * client's own subscriptions are dropped with the rest, and it takes them again.
+       */
+      resetDevData: (): Promise<void> =>
+        this.#hostCallAsync<void>(node, this.#client.ctn<ResourcesHostNode>().resources.resetDevData()),
+    };
+    return resources;
   };
 
   /** The queries already told that their filter names who last wrote a resource, by hash. */
@@ -1312,7 +1385,7 @@ export class ClientResources {
     do {
       const page = cursor;
       const door = this.#client.ctn<ResourcesHostNode>().resources;
-      const outcome = await this.#versioned(() => this.#hostCallAsync<QueryPage>(query.deleted
+      const outcome = await this.#versioned(() => this.#hostCallAsync<QueryPage>(OWN, query.deleted
         ? door.querySnapshots(version, { typeName: query.typeName, nodeId: query.nodeId, deleted: true }, page)
         : door.query(version, query, page), { idempotent: true }));
       if ('stale' in outcome) throw outcome.stale;
@@ -1337,7 +1410,7 @@ export class ClientResources {
 
   async #inviteToNodes(invitees: NodeInvitee[]): Promise<NodeInviteAck> {
     const version = this.requireOntologyVersion('invite');
-    const outcome = await this.#versioned(() => this.#hostCallAsync<NodeInviteAck>(
+    const outcome = await this.#versioned(() => this.#hostCallAsync<NodeInviteAck>(OWN,
       this.#client.ctn<ResourcesHostNode>().resources.invite(version, invitees)));
     if ('stale' in outcome) throw outcome.stale;
     return outcome.value;
@@ -1362,65 +1435,68 @@ export class ClientResources {
    * other mutators are not sent again, since a repeat landing late could undo a change someone else
    * made while this Client was away.
    */
-  readonly orgTree = {
-    ensureNode: (nodeId: string, parentNodeId: string, slug: string, label: string, grants?: NodeGrant[]): Promise<EnsureNodeResult> =>
-      this.#hostCallAsync(this.#client.ctn<ResourcesHostNode>().resources.orgTree().ensureNode(nodeId, parentNodeId, slug, label, grants), { idempotent: true }),
-    addEdge: (parentNodeId: string, childNodeId: string): Promise<void> =>
-      this.#orgTreeMutate(this.#client.ctn<ResourcesHostNode>().resources.orgTree().addEdge(parentNodeId, childNodeId)),
-    removeEdge: (parentNodeId: string, childNodeId: string): Promise<void> =>
-      this.#orgTreeMutate(this.#client.ctn<ResourcesHostNode>().resources.orgTree().removeEdge(parentNodeId, childNodeId)),
-    reparentNode: (childNodeId: string, oldParentId: string, newParentId: string): Promise<void> =>
-      this.#orgTreeMutate(this.#client.ctn<ResourcesHostNode>().resources.orgTree().reparentNode(childNodeId, oldParentId, newParentId)),
-    deleteNode: (nodeId: string): Promise<void> =>
-      this.#orgTreeMutate(this.#client.ctn<ResourcesHostNode>().resources.orgTree().deleteNode(nodeId)),
-    undeleteNode: (nodeId: string): Promise<void> =>
-      this.#orgTreeMutate(this.#client.ctn<ResourcesHostNode>().resources.orgTree().undeleteNode(nodeId)),
-    renameNode: (nodeId: string, newSlug: string): Promise<void> =>
-      this.#orgTreeMutate(this.#client.ctn<ResourcesHostNode>().resources.orgTree().renameNode(nodeId, newSlug)),
-    relabelNode: (nodeId: string, newLabel: string): Promise<void> =>
-      this.#orgTreeMutate(this.#client.ctn<ResourcesHostNode>().resources.orgTree().relabelNode(nodeId, newLabel)),
-    setPermission: (nodeId: string, targetSub: string, level: PermissionTier): Promise<void> =>
-      this.#orgTreeMutate(this.#client.ctn<ResourcesHostNode>().resources.orgTree().setPermission(nodeId, targetSub, level)),
-    revokePermission: (nodeId: string, targetSub: string): Promise<void> =>
-      this.#orgTreeMutate(this.#client.ctn<ResourcesHostNode>().resources.orgTree().revokePermission(nodeId, targetSub)),
-    /**
-     * The tree's nodes, keyed by node id, each as its `_OrgNode` resource: what a page's
-     * `store.resources._OrgNode` holds, and what the host's own `getState()` answers, so code
-     * written for either reads one shape. On a page it resolves once the tree's query is ready,
-     * with the store's own object where a store is bound, which refuses a write. With no store it
-     * resolves a copy, so a write to it changes nothing the Client holds. A Client built with no
-     * ontology version holds no query, and asks the host.
-     */
-    getState: async (): Promise<OrgNodes> => {
-      const ready = this.#openTree();
-      if (!ready) return this.#hostCallAsync(this.#client.ctn<ResourcesHostNode>().resources.orgTree().getState(), { idempotent: true }) as Promise<OrgNodes>;
-      await ready;
-      return this.#treeSource?.() ?? structuredClone(this.#treeNodes()) ?? {};
-    },
-    /**
-     * Whether `sub` holds `tier` at `nodeId`, through a grant there or above it, answered from the
-     * nodes {@link getState} resolves by the function the host's own check calls. It reads grants
-     * alone, so a scope admin holding none gets `false` though the host lets them act; a page
-     * choosing what to offer its viewer reads `tierAt`. It rejects with `NodeNotFoundError` for a
-     * node the tree does not hold.
-     */
-    checkPermission: async (nodeId: string, tier: PermissionTier, sub: string): Promise<boolean> => {
-      if (typeof sub !== 'string' || sub === '') {
-        throw new InvalidArgumentError('checkPermission names whose permission it checks, and no sub was given');
-      }
-      if (typeof nodeId !== 'string' || nodeId === '') {
-        throw new InvalidArgumentError('A node id is required, and none was given');
-      }
-      const view = buildOrgTreeView(await this.orgTree.getState());
-      if (!nodeOf(view, nodeId)) throw new NodeNotFoundError(nodeId);
-      return resolvePermission(view, sub, nodeId, tier);
-    },
-    /**
-     * Hold the tree's query and answer its `ready`, or `undefined` for a Client with no ontology
-     * version. A page's factory calls it at its start; anything that must wait for the tree
-     * awaits what it answers.
-     */
-    open: (): Promise<void> | undefined => this.#openTree(),
+  #orgTreeOf(node: MeshNodeRef) {
+    const orgTree = {
+      ensureNode: (nodeId: string, parentNodeId: string, slug: string, label: string, grants?: NodeGrant[]): Promise<EnsureNodeResult> =>
+        this.#hostCallAsync(node, this.#client.ctn<ResourcesHostNode>().resources.orgTree().ensureNode(nodeId, parentNodeId, slug, label, grants), { idempotent: true }),
+      addEdge: (parentNodeId: string, childNodeId: string): Promise<void> =>
+        this.#orgTreeMutate(node, this.#client.ctn<ResourcesHostNode>().resources.orgTree().addEdge(parentNodeId, childNodeId)),
+      removeEdge: (parentNodeId: string, childNodeId: string): Promise<void> =>
+        this.#orgTreeMutate(node, this.#client.ctn<ResourcesHostNode>().resources.orgTree().removeEdge(parentNodeId, childNodeId)),
+      reparentNode: (childNodeId: string, oldParentId: string, newParentId: string): Promise<void> =>
+        this.#orgTreeMutate(node, this.#client.ctn<ResourcesHostNode>().resources.orgTree().reparentNode(childNodeId, oldParentId, newParentId)),
+      deleteNode: (nodeId: string): Promise<void> =>
+        this.#orgTreeMutate(node, this.#client.ctn<ResourcesHostNode>().resources.orgTree().deleteNode(nodeId)),
+      undeleteNode: (nodeId: string): Promise<void> =>
+        this.#orgTreeMutate(node, this.#client.ctn<ResourcesHostNode>().resources.orgTree().undeleteNode(nodeId)),
+      renameNode: (nodeId: string, newSlug: string): Promise<void> =>
+        this.#orgTreeMutate(node, this.#client.ctn<ResourcesHostNode>().resources.orgTree().renameNode(nodeId, newSlug)),
+      relabelNode: (nodeId: string, newLabel: string): Promise<void> =>
+        this.#orgTreeMutate(node, this.#client.ctn<ResourcesHostNode>().resources.orgTree().relabelNode(nodeId, newLabel)),
+      setPermission: (nodeId: string, targetSub: string, level: PermissionTier): Promise<void> =>
+        this.#orgTreeMutate(node, this.#client.ctn<ResourcesHostNode>().resources.orgTree().setPermission(nodeId, targetSub, level)),
+      revokePermission: (nodeId: string, targetSub: string): Promise<void> =>
+        this.#orgTreeMutate(node, this.#client.ctn<ResourcesHostNode>().resources.orgTree().revokePermission(nodeId, targetSub)),
+      /**
+       * The tree's nodes, keyed by node id, each as its `_OrgNode` resource: what a page's
+       * `store.resources._OrgNode` holds, and what the host's own `getState()` answers, so code
+       * written for either reads one shape. On a page it resolves once the tree's query is ready,
+       * with the store's own object where a store is bound, which refuses a write. With no store it
+       * resolves a copy, so a write to it changes nothing the Client holds. A Client built with no
+       * ontology version holds no query, and asks the host.
+       */
+      getState: async (): Promise<OrgNodes> => {
+        const ready = this.#openTree();
+        if (!ready) return this.#hostCallAsync(node, this.#client.ctn<ResourcesHostNode>().resources.orgTree().getState(), { idempotent: true }) as Promise<OrgNodes>;
+        await ready;
+        return this.#treeSource?.() ?? structuredClone(this.#treeNodes()) ?? {};
+      },
+      /**
+       * Whether `sub` holds `tier` at `nodeId`, through a grant there or above it, answered from the
+       * nodes {@link getState} resolves by the function the host's own check calls. It reads grants
+       * alone, so a scope admin holding none gets `false` though the host lets them act; a page
+       * choosing what to offer its viewer reads `tierAt`. It rejects with `NodeNotFoundError` for a
+       * node the tree does not hold.
+       */
+      checkPermission: async (nodeId: string, tier: PermissionTier, sub: string): Promise<boolean> => {
+        if (typeof sub !== 'string' || sub === '') {
+          throw new InvalidArgumentError('checkPermission names whose permission it checks, and no sub was given');
+        }
+        if (typeof nodeId !== 'string' || nodeId === '') {
+          throw new InvalidArgumentError('A node id is required, and none was given');
+        }
+        const view = buildOrgTreeView(await orgTree.getState());
+        if (!nodeOf(view, nodeId)) throw new NodeNotFoundError(nodeId);
+        return resolvePermission(view, sub, nodeId, tier);
+      },
+      /**
+       * Hold the tree's query and answer its `ready`, or `undefined` for a Client with no ontology
+       * version. A page's factory calls it at its start; anything that must wait for the tree
+       * awaits what it answers.
+       */
+      open: (): Promise<void> | undefined => this.#openTree(),
+    };
+    return orgTree;
   };
 
   /** Where a bound store keeps the tree's nodes, set by the factory, so `getState` answers the
@@ -1511,7 +1587,7 @@ export class ClientResources {
     this.#subscribeRefcount.delete(key);
     this.#subscriptionRegistry.delete(key);
     this.#resourceAccess.delete(key);
-    this.#hostCall(this.#client.ctn<ResourcesHostNode>().resources.unsubscribe(resourceType, resourceId), this.#client.ctn<NebulaClient>().logRefusal('unsubscribe'));
+    this.#hostCall(OWN, this.#client.ctn<ResourcesHostNode>().resources.unsubscribe(resourceType, resourceId), this.#client.ctn<NebulaClient>().logRefusal('unsubscribe'));
   }
 
   /**
@@ -1529,7 +1605,7 @@ export class ClientResources {
     entry.joining = undefined;
     this.#setResult(entry, new Set());
     void this.#drain();
-    this.#hostCall(this.#client.ctn<ResourcesHostNode>().resources.unsubscribeQuery(queryHash), this.#client.ctn<NebulaClient>().logRefusal('unsubscribeQuery'));
+    this.#hostCall(OWN, this.#client.ctn<ResourcesHostNode>().resources.unsubscribeQuery(queryHash), this.#client.ctn<NebulaClient>().logRefusal('unsubscribeQuery'));
   }
 
   /**
@@ -1557,7 +1633,7 @@ export class ClientResources {
       attempt.settled = true;
       if (this.#pendingSubscribes.get(key) === attempt) this.#pendingSubscribes.delete(key);
     };
-    void this.#versioned(() => this.#hostCallAsync<Snapshot | ResourceDenied | null>(
+    void this.#versioned(() => this.#hostCallAsync<Snapshot | ResourceDenied | null>(OWN,
       this.#client.ctn<ResourcesHostNode>().resources.subscribe(version, resourceType, resourceId), { timeoutMs: this.#subscribeTimeoutMs },
     ), () => this.#subscriptionRegistry.has(key)).then((outcome) => {
       if ('stale' in outcome) throw outcome.stale;
@@ -1604,7 +1680,7 @@ export class ClientResources {
           const door = this.#client.ctn<ResourcesHostNode>().resources;
           // A listing of the deleted goes through the snapshots read, by its selector.
           const listing = entry.query.deleted ? { typeName: entry.query.typeName, nodeId: entry.query.nodeId, deleted: true as const } : undefined;
-          const outcome = await this.#versioned(() => this.#hostCallAsync<QueryPage>(cursor === undefined
+          const outcome = await this.#versioned(() => this.#hostCallAsync<QueryPage>(OWN, cursor === undefined
             ? (listing ? door.subscribeSnapshots(version, listing) : door.subscribeQuery(version, entry.query))
             : (listing ? door.querySnapshots(version, listing, cursor) : door.query(version, entry.query, cursor)), { timeoutMs: this.#subscribeTimeoutMs }));
           if (entry.read !== read) return;
@@ -1963,7 +2039,7 @@ export class ClientResources {
           if (this.#catchUpRun !== run) return;
           if (asked.length === 0) break;
           log.debug('catch up', { queries: asked.map((entry) => entry.queryHash), page });
-          const outcome = await this.#versioned(() => this.#hostCallAsync<CatchUpPage>(
+          const outcome = await this.#versioned(() => this.#hostCallAsync<CatchUpPage>(OWN,
             this.#client.ctn<ResourcesHostNode>().resources.catchUp(version, requests), { timeoutMs: this.#subscribeTimeoutMs }));
           // A page answered after its run was replaced is dropped, since the replacement may have
           // asked already, from the moments this page would move. One replaced while it is worked
@@ -2072,7 +2148,7 @@ export class ClientResources {
       const made: QuerySubscriberEntry = { query, subscribers: [], listeners: new Set(), refcount: 0, ready: { promise, resolve, reject, settled: false } };
       entry = made;
       this.#querySubscriberEntries.set(queryHash, made);
-      this.#hostCall(
+      this.#hostCall(OWN,
         this.#client.ctn<ResourcesHostNode>().resources.subscribeQuerySubscribers(version, query),
         this.#client.ctn<NebulaClient>().onRosterSubscribeRefused(queryHash),
         (err) => {
@@ -2104,7 +2180,7 @@ export class ClientResources {
     if (!entry) return;
     if (entry.refcount > 1) { entry.refcount--; return; } // other handles still hold it open
     this.#querySubscriberEntries.delete(queryHash);
-    this.#hostCall(
+    this.#hostCall(OWN,
       this.#client.ctn<ResourcesHostNode>().resources.unsubscribeQuerySubscribers(queryHash),
       this.#client.ctn<NebulaClient>().logRefusal('unsubscribeQuerySubscribers'));
   }
@@ -2142,7 +2218,7 @@ export class ClientResources {
     // `callAsync` returns the snapshot (framework fire-back) — resilient across
     // reconnect/freeze, bounded by the default timeout. Concurrent reads are correlated by the
     // primitive's `callId`. A stale version is decided in `#handleStale` and rejects the read.
-    const outcome = await this.#versioned(() => this.#hostCallAsync<Snapshot | null>(
+    const outcome = await this.#versioned(() => this.#hostCallAsync<Snapshot | null>(OWN,
       this.#client.ctn<ResourcesHostNode>().resources.read(version, resourceId), { idempotent: true },
     ));
     if ('stale' in outcome) throw outcome.stale;
@@ -2248,8 +2324,8 @@ export class ClientResources {
    * so a lost RESULT rejects rather than hanging. No per-call `requestId` / settler handler — the
    * primitive owns correlation + dedup.
    */
-  #orgTreeMutate(remote: any): Promise<any> {
-    return this.#hostCallAsync(remote);
+  #orgTreeMutate(node: MeshNodeRef, remote: any): Promise<any> {
+    return this.#hostCallAsync(node, remote);
   }
 
   /**
@@ -2371,7 +2447,7 @@ export class ClientResources {
       if (entry.read || entry.query.typeName === ORG_NODE_TYPE || entry.moment === undefined) continue;
       if (resolvePermission(view, claims.sub, entry.query.nodeId, 'read')) continue;
       ended.push(...this.#endQuery(entry, deniedError([entry.query.nodeId])));
-      this.#hostCall(this.#client.ctn<ResourcesHostNode>().resources.unsubscribeQuery(entry.queryHash),
+      this.#hostCall(OWN, this.#client.ctn<ResourcesHostNode>().resources.unsubscribeQuery(entry.queryHash),
         this.#client.ctn<NebulaClient>().logRefusal('unsubscribeQuery'));
     }
     for (const cb of ended) {
@@ -2398,7 +2474,7 @@ export class ClientResources {
           const live = this.#querySubscriberEntries.get(queryHash);
           const version = this.#ontologyVersion;
           if (!live || !version) return false;
-          this.#hostCall(this.#client.ctn<ResourcesHostNode>().resources.subscribeQuerySubscribers(version, live.query),
+          this.#hostCall(OWN, this.#client.ctn<ResourcesHostNode>().resources.subscribeQuerySubscribers(version, live.query),
             this.#client.ctn<NebulaClient>().onRosterSubscribeRefused(queryHash));
           return true;
         }, settle);

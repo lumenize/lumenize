@@ -537,7 +537,14 @@ export function createConflictOutcomeEngine(config: ConflictOutcomeEngineConfig)
     }
     const heldSnapshot = heldFanouts.get(key);
     if (heldSnapshot) {
-      if (held === 'drop-held') {
+      // A push held at the commit's own moment is the server's copy of this commit. It carries
+      // what only the server writes, such as `meta.recordedClaims`, so it is applied, not dropped.
+      if (resolution?.kind === 'committed' && heldSnapshot.meta.validFrom === resolution.validFrom
+          && queue.isIdle(s.rt, s.rid)) {
+        heldFanouts.delete(key);
+        config.applyFanout(s.rt, s.rid, heldSnapshot);
+        queue.noteRemoteSnapshot(s.rt, s.rid);
+      } else if (held === 'drop-held') {
         heldFanouts.delete(key);
       } else if (queue.isIdle(s.rt, s.rid)) {
         heldFanouts.delete(key);

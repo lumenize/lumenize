@@ -24,7 +24,7 @@ import { Browser } from '@lumenize/testing';
 import { NebulaClient } from '@lumenize/resources/client';
 import { CHAT_MESSAGE_ONTOLOGY_VERSION } from '@lumenize/nebula/client';
 import type { DevStack } from '../lib/harness';
-import { constructionPairs, readDevVar, scopeUrlOf } from '../lib/harness';
+import { readDevVar, scopeUrlOf } from '../lib/harness';
 import { provisionAndLogin } from '../../test/lib/email-login';
 import { sharedApp } from '../lib/shared-app';
 
@@ -73,7 +73,6 @@ export async function run(stack: DevStack): Promise<void> {
       baseUrl: scopeUrlOf(stack, app.galaxy),
       platformOrigin: stack.baseUrl,
       ontologyVersion: CHAT_MESSAGE_ONTOLOGY_VERSION,
-      ...constructionPairs(app.galaxy),
       accessToken: session.accessToken,
       instanceName,
       fetch: ctx.fetch,

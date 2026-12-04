@@ -36,7 +36,6 @@ async function app() {
   const scope = uniqueGalaxy();
   const { client: admin } = await universeAdminClient(
     StudioClientTest, new Browser(), scope, scope, email('admin'), V,
-    { resourceHostBinding: 'GALAXY', chatHostBinding: 'GALAXY', chatScope: scope },
   );
   const probe = (remote: (g: any) => unknown): Promise<any> =>
     admin.lmz.callAsync('GALAXY', scope, remote(admin.ctn<GalaxyTest>()) as never);
@@ -116,7 +115,7 @@ describe('a turn is stored as a row and its rounds', { timeout: 90_000 }, () => 
     const memberEmail = email('collab');
     expect(await a.admin.lmz.callAsync('GALAXY', a.scope, a.admin.ctn<Galaxy>().resources.invite(V, [{ email: memberEmail, grants: COLLABORATOR_GRANTS }])))
       .toEqual({ accepted: 1, errors: [] });
-    const { client: member } = await createInvitedClient(NebulaClientTest, new Browser(), a.scope, a.scope, memberEmail, V, { resourceHostBinding: 'GALAXY' });
+    const { client: member } = await createInvitedClient(NebulaClientTest, new Browser(), a.scope, a.scope, memberEmail, V);
 
     await a.probe((g) => g.seedChatScriptForTest([
       reply([toolCall('read_file', { path: 'AGENTS.md' }, 'r1')], 'one'),
@@ -216,7 +215,7 @@ describe('a turn is stored as a row and its rounds', { timeout: 90_000 }, () => 
     const memberEmail = email('collab');
     expect(await a.admin.lmz.callAsync('GALAXY', a.scope, a.admin.ctn<Galaxy>().resources.invite(V, [{ email: memberEmail, grants: COLLABORATOR_GRANTS }])))
       .toEqual({ accepted: 1, errors: [] });
-    const { client: member } = await createInvitedClient(NebulaClientTest, new Browser(), a.scope, a.scope, memberEmail, V, { resourceHostBinding: 'GALAXY' });
+    const { client: member } = await createInvitedClient(NebulaClientTest, new Browser(), a.scope, a.scope, memberEmail, V);
     await a.probe((g) => g.seedChatScriptForTest([
       reply([toolCall('build', {}, 'b1')], 'Building.'),
       reply([toolCall('mark_complete', {}, 'c1')], 'Done, untouched.'),

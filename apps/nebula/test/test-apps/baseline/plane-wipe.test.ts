@@ -33,7 +33,6 @@ import type { StarTest } from './index';
 const uuid = () => crypto.randomUUID();
 const V1 = 'interface TestResource { title: string }\ninterface Parent { name: string }\ninterface Child {\n/** @index */\nparent: Parent; label: string }';
 const V2 = 'interface TestResource { title: string; note?: string }\ninterface Parent { name: string }\ninterface Child {\n/** @index */\nparent: Parent; label: string }';
-const GALAXY_PAIR = (_scope: string) => ({ resourceHostBinding: 'GALAXY' });
 const COMPILE_TIMEOUT_MS = 60_000;
 
 type SinkEntry = { namespace: string; level: string; message: string; data?: Record<string, any> };
@@ -224,7 +223,7 @@ describe('the reset behind a Galaxy\'s `resources` door', () => {
   // Mutation: drop that check → the Galaxy's tree loses its chat nodes.
   it('is refused to the app\'s owner, and the Galaxy\'s plane keeps every row', async () => {
     const { galaxy } = newDev();
-    const owner = await admin(galaxy, galaxy, CHAT_MESSAGE_ONTOLOGY_VERSION, GALAXY_PAIR(galaxy));
+    const owner = await admin(galaxy, galaxy, CHAT_MESSAGE_ONTOLOGY_VERSION);
     const before = await planeRows('GALAXY', galaxy);
     expect(before.nodes).toBe(4); // the root, `chat`, and `messages` and `rounds` under it
     await expect(owner.lmz.callAsync('GALAXY', galaxy, owner.ctn<Galaxy>().resources.resetDevData()))
@@ -368,7 +367,7 @@ describe('a read in pages that a reset falls between', () => {
 describe('a reset records no ontology, so the next op installs once and wipes nothing', () => {
   it('the index is empty, the next op is first told `checking`, and it installs without a second wipe', async () => {
     const { galaxy, dev } = newDev();
-    const owner = await admin(galaxy, galaxy, CHAT_MESSAGE_ONTOLOGY_VERSION, GALAXY_PAIR(galaxy));
+    const owner = await admin(galaxy, galaxy, CHAT_MESSAGE_ONTOLOGY_VERSION);
     // A real build over the faked job lands V1 as the `.dev` Star's current row.
     await owner.lmz.callAsync('GALAXY', galaxy, owner.ctn<Galaxy>().writeSource('src/ontology/types.d.ts', V1));
     await owner.lmz.callAsync('GALAXY', galaxy, owner.ctn<Galaxy>().buildNow({}), { timeoutMs: COMPILE_TIMEOUT_MS });

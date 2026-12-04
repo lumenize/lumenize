@@ -43,7 +43,8 @@ let clients: NebulaClientTest[] = [];
  */
 async function connect(opts: {
   star: string; sub?: string; profileId?: string; scopeAdmin?: boolean; reads?: boolean; tab?: string;
-  binding?: 'STAR' | 'GALAXY';
+  /** The page is a Galaxy's, so the client pins the chat version. */
+  galaxy?: boolean;
 }): Promise<NebulaClientTest> {
   const sub = opts.sub ?? uuid();
   const { access_token } = await createTestToken({
@@ -55,10 +56,9 @@ async function connect(opts: {
   const browser = new Browser();
   const ctx = browser.context(pageOf(opts.star));
   const client = new NebulaClientTest({
-    // A Galaxy runs the chat ontology, so a client on its host pins the chat version.
     baseUrl: pageOf(opts.star), platformOrigin: ORIGIN,
-    ontologyVersion: opts.binding === 'GALAXY' ? CHAT_MESSAGE_ONTOLOGY_VERSION : VERSION,
-    resourceHostBinding: opts.binding ?? 'STAR', accessToken: access_token,
+    ontologyVersion: opts.galaxy ? CHAT_MESSAGE_ONTOLOGY_VERSION : VERSION,
+    accessToken: access_token,
     instanceName: `${sub}.${opts.tab ?? uuid().slice(0, 8)}`,
     fetch: ctx.fetch, WebSocket: ctx.WebSocket,
     sessionStorage: ctx.sessionStorage, BroadcastChannel: ctx.BroadcastChannel,
@@ -287,12 +287,12 @@ describe('subscriber-list — the STANDALONE roster of a query subscription', ()
     const query: QueryDescriptor = {
       typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { 'value.chat': DEFAULT_CHAT_ID },
     };
-    // A WATCHER on the Galaxy host (resourceHostBinding routes subscribeQuerySubscribers to GALAXY).
-    const w = await connect({ star: galaxy, binding: 'GALAXY' });
+    // A watcher on the Galaxy's host.
+    const w = await connect({ star: galaxy, galaxy: true });
     await w.subscribeQuerySubscribers(query).ready;
 
     const bSub = uuid();
-    const b = await connect({ star: galaxy, sub: bSub, binding: 'GALAXY', reads: true });
+    const b = await connect({ star: galaxy, sub: bSub, galaxy: true, reads: true });
     await b.resources.subscribeQuery(query).ready;
     // The watcher sees the grown roster → the plane's roster send works on the Galaxy (ADR-007 composition).
     await vi.waitFor(() => expect(rosterSubs(w).has(bSub)).toBe(true));

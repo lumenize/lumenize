@@ -33,7 +33,6 @@ const chatQuery = {
 function devClient(scope: string, email = 'admin@example.com') {
   return universeAdminClient(
     StudioClientTest, new Browser(), scope, scope, email, CHAT_MESSAGE_ONTOLOGY_VERSION,
-    { resourceHostBinding: 'GALAXY', chatHostBinding: 'GALAXY', chatScope: scope },
   );
 }
 

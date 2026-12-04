@@ -26,7 +26,6 @@ import type { GalaxyTest } from './index';
 
 const V = CHAT_MESSAGE_ONTOLOGY_VERSION;
 const uniqueScope = () => `tc-${crypto.randomUUID().slice(0, 8)}.app`;
-const PAIR = (scope: string) => ({ resourceHostBinding: 'GALAXY', chatHostBinding: 'GALAXY', chatScope: scope });
 const chatQuery = { typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { 'value.chat': DEFAULT_CHAT_ID } };
 const POST_MOVED = 'The post I was working on was changed while I worked, so I stopped. I will take it up again as it reads now.';
 const ROUND_CONFLICT = 'Someone else changed my record of this turn while I worked, so I stopped. Ask again and I will start over.';
@@ -61,7 +60,6 @@ async function studioTab(browser: Browser, scope: string): Promise<StudioClientT
   const client = new StudioClientTest({
     baseUrl: pageOf(scope), platformOrigin: ORIGIN, ontologyVersion: V,
     fetch: ctx.fetch, WebSocket: ctx.WebSocket, sessionStorage: ctx.sessionStorage, BroadcastChannel: ctx.BroadcastChannel,
-    ...PAIR(scope),
   });
   await vi.waitFor(() => expect(client.connectionState).toBe('connected'));
   return client;
@@ -70,12 +68,12 @@ async function studioTab(browser: Browser, scope: string): Promise<StudioClientT
 /** Jennifer, who owns the app, and Austen, a collaborator with `write` at the `messages` node. */
 async function cast(scope: string) {
   const jennifer = await universeAdminClient(
-    StudioClientTest, new Browser(), scope, scope, `owner-${crypto.randomUUID().slice(0, 8)}@example.com`, V, PAIR(scope),
+    StudioClientTest, new Browser(), scope, scope, `owner-${crypto.randomUUID().slice(0, 8)}@example.com`, V,
   );
   const austenEmail = `member-${crypto.randomUUID().slice(0, 8)}@example.com`;
   await createSubject(new Browser(), scope, jennifer.accessToken, austenEmail);
   const austenBrowser = new Browser();
-  const austen = await createInvitedClient(StudioClientTest, austenBrowser, scope, scope, austenEmail, V, PAIR(scope));
+  const austen = await createInvitedClient(StudioClientTest, austenBrowser, scope, scope, austenEmail, V);
   await jennifer.client.lmz.callAsync('GALAXY', scope,
     jennifer.client.ctn<Galaxy>().resources.orgTree().setPermission(MESSAGES_NODE_ID, austen.payload.sub, 'write'));
   const j = jennifer.client;

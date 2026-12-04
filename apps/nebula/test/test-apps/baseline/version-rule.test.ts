@@ -41,7 +41,6 @@ const uuid = () => crypto.randomUUID();
 const TYPES_V1 = 'interface TestResource { title: string }\ninterface Parent { name: string }\ninterface Child {\n/** @index */\nparent: Parent; label: string }';
 const TYPES_V2 = 'interface TestResource { title: string; note?: string }\ninterface Parent { name: string }\ninterface Child {\n/** @index */\nparent: Parent; label: string }';
 const CHAT_V2 = { version: 'chat-v2', types: `${CHAT_MESSAGE_TYPES}\ninterface Extra { note: string }` };
-const GALAXY_PAIR = (scope: string) => ({ resourceHostBinding: 'GALAXY' });
 const CHAT_QUERY: QueryDescriptor = { typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { 'value.chat': DEFAULT_CHAT_ID } };
 /** The Galaxy's install and the faked build's compile run in place (typia); a hang still reds. */
 const COMPILE_TIMEOUT_MS = 60_000;
@@ -72,7 +71,7 @@ async function install(admin: NebulaClientTest, star: string, version: string, t
 }
 async function galaxyOwner(scope: string, ontologyVersion = CHAT_MESSAGE_ONTOLOGY_VERSION) {
   return (await universeAdminClient(
-    NebulaClientTest, new Browser(), scope, scope, 'admin@example.com', ontologyVersion, GALAXY_PAIR(scope),
+    NebulaClientTest, new Browser(), scope, scope, 'admin@example.com', ontologyVersion,
   )).client;
 }
 const newGalaxy = () => `vr-${uuid().slice(0, 8)}.app`;

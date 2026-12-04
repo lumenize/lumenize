@@ -41,7 +41,6 @@ const FOUR_HUNDRED_LINES = Array.from({ length: 400 }, (_, i) => `<!-- line ${i}
 async function devClient(scope: string, email = 'admin@example.com') {
   return universeAdminClient(
     StudioClientTest, new Browser(), scope, scope, email, CHAT_MESSAGE_ONTOLOGY_VERSION,
-    { resourceHostBinding: 'GALAXY', chatHostBinding: 'GALAXY', chatScope: scope },
   );
 }
 async function seed(client: StudioClientTest, scope: string, script: unknown[]) {

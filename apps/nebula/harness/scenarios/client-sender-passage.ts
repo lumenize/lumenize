@@ -35,7 +35,7 @@ import { GatewayMessageType } from '@lumenize/mesh/client';
 import { NebulaClient } from '@lumenize/resources/client';
 import { CHAT_MESSAGE_ONTOLOGY_VERSION } from '@lumenize/nebula/client';
 import type { DevStack, Driver } from '../lib/harness';
-import { connectDriver, constructionPairs, readDevVar, scopeUrlOf } from '../lib/harness';
+import { connectDriver, readDevVar, scopeUrlOf } from '../lib/harness';
 import { provisionAndLogin, refreshAccessToken, acceptInviteAndLogin, foundTenantStar } from '../../test/lib/email-login';
 import { sharedApp } from '../lib/shared-app';
 import { testSlug } from '../lib/test-scopes';
@@ -137,7 +137,6 @@ export async function run(stack: DevStack): Promise<void> {
       baseUrl: scopeUrlOf(stack, starA),
       platformOrigin: stack.baseUrl,
       ontologyVersion: CHAT_MESSAGE_ONTOLOGY_VERSION,
-      ...constructionPairs(starA),
       accessToken: memberA.accessToken,
       instanceName: `${memberA.sub}.${crypto.randomUUID().slice(0, 8)}`,
       fetch: garblerCtx.fetch,

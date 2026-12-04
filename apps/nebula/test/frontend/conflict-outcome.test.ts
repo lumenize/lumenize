@@ -686,6 +686,20 @@ describe('held-fanout disposition matrix (Mn7)', () => {
     expect(h.store.get('doc:r1')!.validFrom).toBe('e2');
   });
 
+  // The push for a client's own commit can land before the commit's answer. It is the server's
+  // copy of that version, with what only the server stamps, so the store takes it whole. A mock
+  // server lets the held value differ from the local one, which makes the apply visible.
+  it("APPLY: committed at the held push's own moment", async () => {
+    const h = makeHarness();
+    const d = deferredResponder();
+    h.setResponder(d.responder);
+    await inFlightWithHeldFanout(h);
+    d.pending[0]!.resolve({ resources: [{ result: 'committed', validFrom: HELD.meta.validFrom }] });
+    await flushMicrotasks();
+    expect(h.valueOf('doc', 'r1')).toEqual({ body: 'HELD' });
+    expect(h.store.get('doc:r1')!.validFrom).toBe(HELD.meta.validFrom);
+  });
+
   it("DROP: use-server", async () => {
     const h = makeHarness();
     const d = deferredResponder();

@@ -31,7 +31,6 @@ import { NebulaClientTest, StudioClientTest } from './index';
 import type { GalaxyTest } from './index';
 
 const uniqueScope = () => `scf-${crypto.randomUUID().slice(0, 8)}.app`;
-const PAIR = (_scope: string) => ({ resourceHostBinding: 'GALAXY' });
 const OID_RE = /^[0-9a-f]{40}$/;
 const chatQuery = { typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { 'value.chat': DEFAULT_CHAT_ID } };
 
@@ -49,14 +48,13 @@ async function refusal(p: Promise<unknown>): Promise<string | null> {
  *  passage yes, chat-node grant NO, and no admin bit on this session (the fixture guard). */
 async function ownerAndMember(scope: string) {
   const { client: owner, accessToken } = await universeAdminClient(
-    NebulaClientTest, new Browser(), scope, scope, 'admin@example.com', CHAT_MESSAGE_ONTOLOGY_VERSION, PAIR(scope),
+    NebulaClientTest, new Browser(), scope, scope, 'admin@example.com', CHAT_MESSAGE_ONTOLOGY_VERSION,
   );
   const adminBrowser = new Browser();
   await createSubject(adminBrowser, scope, accessToken, 'member@example.com');
   const { client: member, payload } = await createInvitedClient(
     // A collaborator in Studio, so one test can post as them.
     StudioClientTest, new Browser(), scope, scope, 'member@example.com', CHAT_MESSAGE_ONTOLOGY_VERSION,
-    { ...PAIR(scope), chatHostBinding: 'GALAXY', chatScope: scope },
   );
   // The dangerous shape, asserted: the chat floor is reachable by a grant, and NO dominion
   // anywhere — a co-minted `.dev` membership is a different `sub` on a different session.

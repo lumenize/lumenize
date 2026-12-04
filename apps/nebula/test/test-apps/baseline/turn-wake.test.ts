@@ -54,7 +54,6 @@ async function app() {
   const scope = uniqueGalaxy();
   const { client: admin } = await universeAdminClient(
     StudioClientTest, new Browser(), scope, scope, email('admin'), V,
-    { resourceHostBinding: 'GALAXY', chatHostBinding: 'GALAXY', chatScope: scope },
   );
   const probe = async (remote: (g: any) => unknown): Promise<any> => {
     await vi.waitFor(() => expect(admin.connectionState).toBe('connected'), { timeout: 15_000 });
@@ -89,8 +88,7 @@ async function app() {
     const address = email('collab');
     expect(await probe(() => admin.ctn<Galaxy>().resources.invite(V, [{ email: address, grants: COLLABORATOR_GRANTS }])))
       .toEqual({ accepted: 1, errors: [] });
-    return (await createInvitedClient(StudioClientTest, new Browser(), scope, scope, address, V,
-      { resourceHostBinding: 'GALAXY', chatHostBinding: 'GALAXY', chatScope: scope })).client;
+    return (await createInvitedClient(StudioClientTest, new Browser(), scope, scope, address, V)).client;
   };
   return {
     scope, admin, probe, thread, agentMessages, replyTo, rounds, row, calls, source, collaborator,

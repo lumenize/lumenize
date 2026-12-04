@@ -63,13 +63,6 @@ export interface NebulaClientConfig extends Omit<MeshClientConfig, 'refresh' | '
    */
   onShouldRefreshUI?: (info: OntologyStaleInfo | BuildStaleInfo) => void;
   /**
-   * Which mesh binding hosts this client's Resources — every `client.resources.*` op,
-   * `client.orgTree.*`, and the tree's query. Default `'STAR'`. Every host serves the
-   * same surface through its one `resources` door, so a client pointed at the Galaxy reads its
-   * tree the same way. Studio's posts route by `StudioClient`'s chat pair, never this field.
-   */
-  resourceHostBinding?: string;
-  /**
    * Where this deployment's personas receive mail, which {@link NebulaClient.personaAddress}
    * spells an address at. `createNebulaClient` reads it from the meta a dev Star's page is served
    * with, so only such a page has one.
@@ -123,7 +116,6 @@ export class NebulaClient extends MeshClient<AuthClaims> {
     const {
       ontologyVersion,
       onShouldRefreshUI,
-      resourceHostBinding,
       onConnectionStateChange: userOnConnectionStateChange,
       personaMailDomain,
       ...meshConfig
@@ -146,7 +138,6 @@ export class NebulaClient extends MeshClient<AuthClaims> {
     this.#personaMailDomain = personaMailDomain;
     this.#resources = new ClientResources(this, {
       ontologyVersion,
-      resourceHostBinding,
       subscribeTimeoutMs: config.subscribeTimeoutMs,
       onShouldRefreshUI,
       sessionStorage: config.sessionStorage,
@@ -263,21 +254,20 @@ export class NebulaClient extends MeshClient<AuthClaims> {
   }
 
   /**
-   * Send one transaction to another host's plane through the path `client.resources.transaction`
-   * takes: a stale answer is decided once for the page, a `checking` one is sent again, and a
-   * refusal rejects with `TransactionRefusedError` carrying each op's fate (ADR-026). Protected, for
-   * a subclass whose own resources live on another host, as Studio's chat does on its Galaxy.
+   * Call a `@mesh()`-decorated method of the mesh node hosting this Client and await its answer,
+   * as `lmz.callAsync` does. Mesh knows a Client's own address only once a connection was
+   * accepted, so a call made sooner waits for that here. Protected, for a subclass whose host has
+   * methods of its own, as Studio's Galaxy has `readCast`.
    */
-  protected transactionAt(binding: string, instance: string, ops: Record<string, OperationDescriptor>, operation: string): Promise<{ validFrom: string }> {
-    return this.#resources.transactionAt(binding, instance, ops, operation);
+  protected callOwnMeshNode<T>(remote: unknown, options?: { timeoutMs?: number; signal?: AbortSignal; idempotent?: boolean }): Promise<T> {
+    return this.#resources.callOwnMeshNode<T>(remote, options);
   }
 
-  /** A child from `impersonate()` reads the same app version on the same resource host. */
+  /** A child from `impersonate()` reads the same app version. */
   protected override childConfig(): NebulaClientConfig {
     return {
       ...super.childConfig(),
       ontologyVersion: this.#resources.ontologyVersion,
-      resourceHostBinding: this.#resources.resourceHostBinding,
     } as NebulaClientConfig;
   }
 
@@ -291,7 +281,7 @@ export class NebulaClient extends MeshClient<AuthClaims> {
 
   /** The Client stopped for good: Resources ends the writes it held for a later connection. */
   override onStopped(error: Error): void {
-    this.#resources.onStopped();
+    this.#resources.onStopped(error);
     super.onStopped(error);
   }
 

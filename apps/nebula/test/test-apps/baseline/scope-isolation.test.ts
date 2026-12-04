@@ -460,16 +460,14 @@ describe('Galaxy/Universe widening invariant (B5)', () => {
     // galaxy invite's co-minted `.dev` admin, whose dominion stops at the `.dev` Star — passes the
     // Galaxy's passage check and the door, and is refused by the op's own grant check.
     const scope = `b5-${crypto.randomUUID().slice(0, 8)}.app`;
-    const pair = { resourceHostBinding: 'GALAXY' };
     const { client: owner, accessToken } = await universeAdminClient(
       StudioClientTest, new Browser(), scope, scope, 'admin@example.com', CHAT_MESSAGE_ONTOLOGY_VERSION,
-      { ...pair, chatHostBinding: 'GALAXY', chatScope: scope },
     );
     const posted = await owner.postUserMessage('behind the door');
     const adminBrowser = new Browser();
     await createSubject(adminBrowser, scope, accessToken, 'descendant@example.com');
     const { client: descendant } = await createInvitedClient(
-      NebulaClientTest, new Browser(), `${scope}.dev`, `${scope}.dev`, 'descendant@example.com', CHAT_MESSAGE_ONTOLOGY_VERSION, pair,
+      NebulaClientTest, new Browser(), `${scope}.dev`, `${scope}.dev`, 'descendant@example.com', CHAT_MESSAGE_ONTOLOGY_VERSION,
     );
     let refusal = '';
     try {

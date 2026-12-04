@@ -26,7 +26,7 @@ import { NebulaClient } from '@lumenize/resources/client';
 import type { NebulaStoreAdapter } from '@lumenize/resources/client';
 import { CHAT_MESSAGE_ONTOLOGY_VERSION, MESSAGES_NODE_ID, StudioClient } from '@lumenize/nebula/client';
 import type { DevStack } from '../lib/harness';
-import { chatPairOf, connectDriver, constructionPairs, inviteViaMesh, readDevVar, scopeUrlOf } from '../lib/harness';
+import { connectDriver, inviteViaMesh, readDevVar, scopeUrlOf } from '../lib/harness';
 import {
   provisionStarAdmin, loginViaEmail, refreshAccessToken, acceptInviteAndLogin,
 } from '../../test/lib/email-login';
@@ -399,8 +399,7 @@ export async function run(stack: DevStack): Promise<void> {
 
   // ── 9. The child is its parent's own class, and reads and posts through what that class adds ────
   // `impersonate()` builds the child with `new this.constructor(…)`, so a `StudioClient`'s child is
-  // a `StudioClient`, with a `ClientResources` of its own and the chat pair `childConfig()` passes
-  // on. On the galaxy's page, where the chat lives, the subject is an admin of the galaxy, invited
+  // a `StudioClient`, with a `ClientResources` of its own. On the galaxy's page, where the chat lives, the subject is an admin of the galaxy, invited
   // as one, so the galaxy's Chats are theirs to read and its thread theirs to post in. The two
   // checks each run and report, so a mutation that breaks both shows both.
   // Mutation: build the child as a bare `MeshClient` → it has no `resources` and no
@@ -413,8 +412,6 @@ export async function run(stack: DevStack): Promise<void> {
       baseUrl: scopeUrlOf(stack, galaxy),
       platformOrigin: stack.baseUrl,
       ontologyVersion: CHAT_MESSAGE_ONTOLOGY_VERSION,
-      ...constructionPairs(galaxy),
-      ...chatPairOf(galaxy),
       accessToken: galaxyToken.accessToken,
       instanceName: `${galaxyToken.sub}.${crypto.randomUUID().slice(0, 8)}`,
       fetch: galaxyPage.fetch,

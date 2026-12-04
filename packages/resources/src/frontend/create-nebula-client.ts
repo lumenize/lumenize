@@ -1204,7 +1204,7 @@ export function defaultOnHostDeleted(platformOrigin: string): () => void {
  * first connect whose refresh is refused rejects it as well as a session lost later.
  *
  * `Client` names the class to build, `NebulaClient` by default; the config and the returned
- * `client` are typed by it, so `createNebulaClient({ Client: StudioClient, chatHostBinding, … })`
+ * `client` are typed by it, so `createNebulaClient({ Client: StudioClient, … })`
  * returns a `StudioClient`.
  *
  * @see https://lumenize.com/docs/nebula/api-reference#createnebulaclient

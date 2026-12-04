@@ -40,7 +40,6 @@ const chatQuery = {
 function devClient(scope: string, email = 'admin@example.com') {
   return universeAdminClient(
     StudioClientTest, new Browser(), scope, scope, email, CHAT_MESSAGE_ONTOLOGY_VERSION,
-    { resourceHostBinding: 'GALAXY', chatHostBinding: 'GALAXY', chatScope: scope },
   );
 }
 
@@ -172,7 +171,6 @@ describe('the commit IS the codegen trigger (Phase 4)', () => {
     await createSubject(adminBrowser, scope, accessToken, 'member@example.com');
     const { client: member } = await createInvitedClient(
       StudioClientTest, new Browser(), scope, scope, 'member@example.com', CHAT_MESSAGE_ONTOLOGY_VERSION,
-      { resourceHostBinding: 'GALAXY', chatHostBinding: 'GALAXY', chatScope: scope },
     );
 
     // POSITIVE CONTROL first: the member REACHES the chat query surface (passage +

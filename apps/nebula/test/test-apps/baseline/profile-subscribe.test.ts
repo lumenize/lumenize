@@ -111,7 +111,7 @@ async function nebulaClient(opts: { activeScope: string; profileId?: string }): 
   const ctx = browser.context(pageOf(opts.activeScope));
   const client = new NebulaClientTest({
     baseUrl: pageOf(opts.activeScope), platformOrigin: ORIGIN, ontologyVersion: 'v1',
-    resourceHostBinding: 'STAR', accessToken: access_token,
+    accessToken: access_token,
     instanceName: `${sub}.${uuid().slice(0, 8)}`,
     fetch: ctx.fetch, WebSocket: ctx.WebSocket,
     sessionStorage: ctx.sessionStorage, BroadcastChannel: ctx.BroadcastChannel,

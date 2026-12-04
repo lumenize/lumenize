@@ -30,7 +30,6 @@ import type { GalaxyTest, StarTest } from './index';
 const V = CHAT_MESSAGE_ONTOLOGY_VERSION;
 const uuid = () => crypto.randomUUID();
 const uniqueScope = () => `ia-${uuid().slice(0, 8)}.app`;
-const PAIR = (scope: string) => ({ resourceHostBinding: 'GALAXY', chatHostBinding: 'GALAXY', chatScope: scope });
 const chatQuery = { typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { 'value.chat': DEFAULT_CHAT_ID } };
 /** The types each build lands, a field apart so each is a new ontology version. */
 const TYPES = (field: string) => `interface Deal { title: string; ${field}?: string }`;
@@ -64,7 +63,7 @@ async function owner() {
   const scope = uniqueScope();
   const dev = `${scope}.dev`;
   const { client: j } = await universeAdminClient(
-    StudioClientTest, new Browser(), scope, scope, `owner-${uuid().slice(0, 8)}@example.com`, V, PAIR(scope),
+    StudioClientTest, new Browser(), scope, scope, `owner-${uuid().slice(0, 8)}@example.com`, V,
   );
   const probe = async (remote: (g: any) => unknown): Promise<any> => {
     await vi.waitFor(() => expect(j.connectionState).toBe('connected'), { timeout: 15_000 });

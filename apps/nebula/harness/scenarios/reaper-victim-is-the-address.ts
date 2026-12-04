@@ -150,7 +150,6 @@ export async function run(stack: DevStack): Promise<void> {
       baseUrl: scopeUrlOf(stack, SCOPE),
       platformOrigin: origin,
       ontologyVersion: CHAT_MESSAGE_ONTOLOGY_VERSION,
-      resourceHostBinding: 'GALAXY',
       accessToken,
       instanceName: clientId,
       fetch: ctx.fetch,

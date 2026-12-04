@@ -425,22 +425,6 @@ async function onPictureChosen(e: Event) {
   }
 }
 const previewStar = (s: string) => `${s}.dev`;
-// Chat lives at the GALAXY ({u}.{g}) post-collapse — one thread shared across the galaxy's
-// stars. A universe-only scope has no galaxy, so no chat pair is passed and the client's
-// #chatHost() throws loudly if a chat call is attempted there.
-const galaxyOf = (s?: string) => {
-  const parts = (s ?? "").split(".");
-  return parts.length >= 2 ? `${parts[0]}.${parts[1]}` : undefined;
-};
-const chatPair = (s?: string) => {
-  const g = galaxyOf(s);
-  // Post-collapse Studio's DATA plane is the galaxy too: the thread subscription and its
-  // per-message content reads ride `client.resources.*`, so the RESOURCE pair must point
-  // at the GALAXY alongside the chat pair (the 'STAR' default stays for generated apps —
-  // Studio is a specific consumer choosing its plane, the same shape every baseline
-  // fixture and harness driver uses).
-  return g ? { resourceHostBinding: "GALAXY", chatHostBinding: "GALAXY", chatScope: g } : {};
-};
 // Stage content: the live preview (inside a workspace) > the Universe page (a one-segment account
 // scope, where you create and open apps). Until the client connects the stage says it is signing in;
 // with no session at all the client sends this page to log in and brings it back.
@@ -699,7 +683,6 @@ async function connect() {
     // Studio's own class: it posts to the build thread and uploads pictures.
     Client: StudioClient,
     ontologyVersion: CHAT_MESSAGE_ONTOLOGY_VERSION,
-    ...chatPair(activeScope),
     // This page's own scope was deleted, from here or elsewhere, and the client has stopped: an
     // app's page leaves as a delete of it does, and an account's page for Home.
     onHostDeleted: () => (activeScope?.includes(".") ? onAppDeleted() : leaveTo(platformUrl("/"))),

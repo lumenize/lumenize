@@ -54,7 +54,7 @@ import { personaAddress } from '@lumenize/mesh/client';
 import { CHAT_MESSAGE_ONTOLOGY_VERSION } from '@lumenize/nebula/client';
 import type { Galaxy, Star } from '@lumenize/nebula';
 import type { DevStack, Driver } from '../lib/harness';
-import { connectDriver, constructionPairs, inviteViaMesh, readDevVar, scopeUrlOf } from '../lib/harness';
+import { connectDriver, inviteViaMesh, readDevVar, scopeUrlOf } from '../lib/harness';
 import { provisionAndLogin, refreshAccessToken, refreshCookie, scopeOriginFrom, foundTenantStar } from '../../test/lib/email-login';
 import { sharedApp } from '../lib/shared-app';
 import { testSlug } from '../lib/test-scopes';
@@ -203,7 +203,6 @@ export async function run(stack: DevStack): Promise<void> {
       baseUrl: pageUrl,
       platformOrigin: origin,
       ontologyVersion: CHAT_MESSAGE_ONTOLOGY_VERSION,
-      ...constructionPairs(scope),
       accessToken,
       instanceName: instanceName ?? `${sub}.${crypto.randomUUID().slice(0, 8)}`,
       fetch: ctx.fetch,

@@ -199,7 +199,6 @@ describe('the impersonation mint — the DAG verdict', () => {
       const ctx = browser.context(pageOf(star));
       const client = new NebulaClientTest({
         baseUrl: pageOf(star), platformOrigin: ORIGIN, ontologyVersion: 'v1',
-        resourceHostBinding: 'STAR',
         accessToken: (await createTestToken({
           issuer: platformOrigin(deploymentOrigin(env)),
           privateKey: (env as any).JWT_PRIVATE_KEY_BLUE,

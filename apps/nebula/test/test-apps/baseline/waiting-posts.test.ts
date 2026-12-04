@@ -31,7 +31,6 @@ import { StudioClientTest } from './index';
 import type { GalaxyTest } from './index';
 
 const uniqueScope = () => `hpt-${crypto.randomUUID().slice(0, 8)}.app`;
-const PAIR = (scope: string) => ({ resourceHostBinding: 'GALAXY', chatHostBinding: 'GALAXY', chatScope: scope });
 const chatQuery = { typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { 'value.chat': DEFAULT_CHAT_ID } };
 const AGENT = { sub: NEBULA_SUB, profileId: NEBULA_SUB };
 
@@ -58,12 +57,12 @@ async function cast(scope: string) {
   // memberships: Austen's from the thirteenth test on, and the owner's once the file passed
   // twenty tests. With an address per test neither does. Why is not established.
   const jennifer = await universeAdminClient(
-    StudioClientTest, new Browser(), scope, scope, `owner-${crypto.randomUUID().slice(0, 8)}@example.com`, CHAT_MESSAGE_ONTOLOGY_VERSION, PAIR(scope),
+    StudioClientTest, new Browser(), scope, scope, `owner-${crypto.randomUUID().slice(0, 8)}@example.com`, CHAT_MESSAGE_ONTOLOGY_VERSION,
   );
   const austenEmail = `member-${crypto.randomUUID().slice(0, 8)}@example.com`;
   await createSubject(new Browser(), scope, jennifer.accessToken, austenEmail);
   const austen = await createInvitedClient(
-    StudioClientTest, new Browser(), scope, scope, austenEmail, CHAT_MESSAGE_ONTOLOGY_VERSION, PAIR(scope),
+    StudioClientTest, new Browser(), scope, scope, austenEmail, CHAT_MESSAGE_ONTOLOGY_VERSION,
   );
   expect(austen.payload.access?.scopeAdmin).toBeFalsy();
   await jennifer.client.lmz.callAsync('GALAXY', scope,
@@ -856,7 +855,7 @@ describe('the agent invites, under the claims of the post its turn took up', () 
     const morganEmail = `morgan-${crypto.randomUUID().slice(0, 8)}@example.com`;
     await createSubject(new Browser(), scope, c.jToken, morganEmail, { scopeAdmin: true });
     const morgan = await createInvitedClient(
-      StudioClientTest, new Browser(), scope, scope, morganEmail, CHAT_MESSAGE_ONTOLOGY_VERSION, PAIR(scope),
+      StudioClientTest, new Browser(), scope, scope, morganEmail, CHAT_MESSAGE_ONTOLOGY_VERSION,
     );
     expect(morgan.payload.access?.scopeAdmin).toBe(true);
     using sub = c.j.resources.subscribeQuery(chatQuery); await sub.ready;

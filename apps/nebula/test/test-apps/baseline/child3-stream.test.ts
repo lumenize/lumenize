@@ -54,7 +54,6 @@ const chatQuery = {
 function devClient(scope: string, email = 'admin@example.com') {
   return universeAdminClient(
     NebulaClientTest, new Browser(), scope, scope, email, CHAT_MESSAGE_ONTOLOGY_VERSION,
-    { resourceHostBinding: 'GALAXY' },
   );
 }
 
@@ -106,7 +105,7 @@ describe('child3 — transient progress stream + durable Message', () => {
     const adminBrowser = new Browser();
     await createSubject(adminBrowser, scope, accessToken, 'denied@example.com');
     const { client: denied, payload: deniedP } = await createInvitedClient(
-      NebulaClientTest, new Browser(), scope, scope, 'denied@example.com', CHAT_MESSAGE_ONTOLOGY_VERSION, { resourceHostBinding: 'GALAXY' });
+      NebulaClientTest, new Browser(), scope, scope, 'denied@example.com', CHAT_MESSAGE_ONTOLOGY_VERSION);
     await admin.orgTree.setPermission(MESSAGES_NODE_ID, deniedP.sub, 'read');
 
     using sa = admin.resources.subscribeQuery(chatQuery); await sa.ready;

@@ -36,7 +36,6 @@ async function app() {
   const scope = uniqueGalaxy();
   const session = await universeAdminClient(
     StudioClientTest, new Browser(), scope, scope, email('admin'), V,
-    { resourceHostBinding: 'GALAXY', chatHostBinding: 'GALAXY', chatScope: scope },
   );
   const admin = session.client;
   // The first op installs the chat ontology.
@@ -57,7 +56,7 @@ async function inviteWith(a: App, grants: Grants, address: string, as: App['admi
   const ack = await as.lmz.callAsync('GALAXY', a.scope, as.ctn<Galaxy>().resources.invite(V, [{ email: address, grants }]));
   expect(ack).toEqual({ accepted: 1, errors: [] });
   const { client, payload } = await createInvitedClient(
-    NebulaClientTest, new Browser(), a.scope, a.scope, address, V, { resourceHostBinding: 'GALAXY' },
+    NebulaClientTest, new Browser(), a.scope, a.scope, address, V,
   );
   await vi.waitFor(async () => expect((await a.probe((g) => g.grantsForTest(payload.sub))).length).toBeGreaterThan(0));
   return { client, sub: payload.sub as string };
@@ -161,7 +160,7 @@ describe('an invite to the conversation names its read at chat beside its write 
     const address = email('collab');
     expect(await a.probe((g) => g.inviteForTest(address))).toMatchObject({ invited: address, as: 'collaborator' });
     const { client, payload } = await createInvitedClient(
-      NebulaClientTest, new Browser(), a.scope, a.scope, address, V, { resourceHostBinding: 'GALAXY' },
+      NebulaClientTest, new Browser(), a.scope, a.scope, address, V,
     );
     await vi.waitFor(async () => expect(await a.probe((g) => g.grantsForTest(payload.sub))).toEqual(BOTH));
     expect(issuedTo(address).map((e) => e.data?.universeGalaxyStarId)).toEqual([a.scope]);

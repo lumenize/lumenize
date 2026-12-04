@@ -54,7 +54,6 @@ const BUILD_THEN_COMPLETE = [
 function devClient(scope: string, email = 'admin@example.com') {
   return universeAdminClient(
     NebulaClientTest, new Browser(), scope, scope, email, CHAT_MESSAGE_ONTOLOGY_VERSION,
-    { resourceHostBinding: 'GALAXY' },
   );
 }
 
@@ -63,20 +62,19 @@ describe('child3 — a turn\'s chunks reach the readers of the `messages` node, 
     const scope = uniqueChatScope();
     const { client: admin, accessToken } = await devClient(scope);
     const query: QueryDescriptor = { typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { 'value.chat': DEFAULT_CHAT_ID } };
-    const resourcePair = { resourceHostBinding: 'GALAXY' } as const;
 
     // Non-admin "granted": explicit read on the `messages` node.
     const adminBrowser = new Browser();
     await createSubject(adminBrowser, scope, accessToken, 'granted@example.com');
     const { client: granted, payload: grantedP } = await createInvitedClient(
-      NebulaClientTest, new Browser(), scope, scope, 'granted@example.com', CHAT_MESSAGE_ONTOLOGY_VERSION, resourcePair);
+      NebulaClientTest, new Browser(), scope, scope, 'granted@example.com', CHAT_MESSAGE_ONTOLOGY_VERSION);
     await admin.orgTree.setPermission(MESSAGES_NODE_ID, grantedP.sub, 'read');
 
     // Non-admin "denied": reads MESSAGES_NODE_ID when it subscribes, and its row is then left
     // naming a subscriber who holds nothing, a row the chunk's recheck has to exclude.
     await createSubject(adminBrowser, scope, accessToken, 'denied@example.com');
     const { client: denied, payload: deniedP } = await createInvitedClient(
-      NebulaClientTest, new Browser(), scope, scope, 'denied@example.com', CHAT_MESSAGE_ONTOLOGY_VERSION, resourcePair);
+      NebulaClientTest, new Browser(), scope, scope, 'denied@example.com', CHAT_MESSAGE_ONTOLOGY_VERSION);
     await admin.orgTree.setPermission(MESSAGES_NODE_ID, deniedP.sub, 'read');
 
     // All three subscribe the chat query → three query rows, each carrying its own sub +

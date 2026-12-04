@@ -6,22 +6,8 @@ import type { NebulaClientConfig } from '@lumenize/resources/client';
 import { DEFAULT_CHAT_ID, MESSAGES_NODE_ID } from './chat-constants';
 import type { Galaxy } from './galaxy';
 
-export interface StudioClientConfig extends NebulaClientConfig {
-  /**
-   * The CHAT host pair — which binding + instance host this client's chat
-   * ({@link StudioClient.postUserMessage}). Chat `Chat`/`Message` Resources live on
-   * **GALAXY `{u}.{g}`** (the app-level brain) while app resources stay on the Star, so
-   * the two planes are separate construction pairs — PER CLIENT INSTANCE, never per op.
-   *
-   * ⚠️ NO default, deliberately — a post with the pair unset THROWS loudly, which is what
-   * kills the silent misroute (chat falling back to the resource pair would write the user
-   * `Message` to the Star's plane). `Profile` subs ride NEITHER pair (the fixed `PROFILE`
-   * binding with the profileId as instance, ADR-012).
-   */
-  chatHostBinding?: string;
-  /** The chat host's instance — the galaxy `{u}.{g}` (see {@link chatHostBinding}). */
-  chatScope?: string;
-}
+/** What a {@link StudioClient} is built with: a `NebulaClient`'s config, with nothing added. */
+export type StudioClientConfig = NebulaClientConfig;
 
 /**
  * Studio's own Client: a {@link NebulaClient} plus what only Studio does — post to the build
@@ -38,9 +24,6 @@ export interface StudioClientConfig extends NebulaClientConfig {
 export const NO_PREVIEW_ERROR = 'NoPreviewError';
 
 export class StudioClient extends NebulaClient {
-  /** The chat host pair — NO default; a post throws when unset (see the config JSDoc). */
-  #chatHostBinding?: string;
-  #chatScope?: string;
   /** The page this client was built for; `undefined` when the browser auto-detected it, and an
    *  upload then falls back to the current origin. */
   #baseUrl?: string;
@@ -48,26 +31,18 @@ export class StudioClient extends NebulaClient {
   #runInTab?: (tab: string, code: string) => Promise<RunAnswer>;
 
   constructor(config: StudioClientConfig) {
-    const { chatHostBinding, chatScope, ...nebulaConfig } = config;
-    super(nebulaConfig);
-    this.#chatHostBinding = chatHostBinding;
-    this.#chatScope = chatScope;
+    super(config);
     this.#baseUrl = config.baseUrl;
-  }
-
-  /** A child from `impersonate()` chats where its parent does. */
-  protected override childConfig(): StudioClientConfig {
-    return { ...super.childConfig(), chatHostBinding: this.#chatHostBinding, chatScope: this.#chatScope };
   }
 
   /**
    * The cast the app's `docs/personas.md` names: each persona's slug and name, which Studio's
    * preview turns into a tab per persona. Read at the chat floor, as everyone who sees the tabs is
-   * there; an app whose file names no cast answers an empty list.
+   * there; an app whose file names no cast answers an empty list. It asks the mesh node hosting
+   * this page, which is a Galaxy wherever Studio is served; any other host refuses the call.
    */
   async readCast(): Promise<CastEntry[]> {
-    const { binding, scope } = this.#chatHost();
-    return await this.lmz.callAsync(binding, scope, this.ctn<Galaxy>().readCast(), { idempotent: true }) as CastEntry[];
+    return await this.callOwnMeshNode<CastEntry[]>(this.ctn<Galaxy>().readCast(), { idempotent: true });
   }
 
   /** Say how this Studio runs code in a preview tab. The page holding the frames calls it once. */
@@ -119,24 +94,8 @@ export class StudioClient extends NebulaClient {
   }
 
   /**
-   * The chat host pair, or a LOUD throw when unset — the guard that kills the silent
-   * misroute (a post falling back to the resource pair would land the user `Message` on the
-   * Star's plane and the chat's subscription would watch the wrong host). Construct the
-   * client with `chatHostBinding: 'GALAXY', chatScope: '{u}.{g}'` to chat.
-   */
-  #chatHost(): { binding: string; scope: string } {
-    if (!this.#chatHostBinding || !this.#chatScope) {
-      throw new Error(
-        'This client has no chat host: construct it with chatHostBinding + chatScope ' +
-        "(chat lives on GALAXY at the {u}.{g} tier) — chat never falls back to the resource pair.",
-      );
-    }
-    return { binding: this.#chatHostBinding, scope: this.#chatScope };
-  }
-
-  /**
-   * Post a human `Message` to the build thread — a single atomic create on the CHAT host's data
-   * plane (the chat pair — throws without one). The committed `Message` IS the codegen trigger:
+   * Post a human `Message` to the build thread — a single atomic create on the data plane
+   * of the mesh node hosting this page, the app's Galaxy. The committed `Message` IS the codegen trigger:
    * the Galaxy's commit hook starts the turn under the poster's own authority, and completion
    * arrives on the `Message` subscription.
    *
@@ -145,21 +104,20 @@ export class StudioClient extends NebulaClient {
    * author spoofing impossible — a client-written `author`/`role` would be a second, forgeable
    * source of truth. Returns the client-minted message id (idempotency, ADR-010); the agent reply
    * links back to it via `replyTo`. Rides the `Message where chat==DEFAULT_CHAT_ID` query, so the
-   * sender AND every other subscriber see it via the fanout (no optimistic echo). A post the host
+   * sender and every other subscriber see it via the fanout. A post the host
    * refuses, such as one by a person with no `write` at the messages node, rejects with
    * `TransactionRefusedError` carrying the op's fate.
    */
   async postUserMessage(content: string): Promise<string> {
-    const { binding, scope } = this.#chatHost();
     const messageId = crypto.randomUUID();
-    // The Client's versioned send: a stale answer is decided where every write's is (ADR-024),
-    // and a refusal rejects with the `TransactionRefusedError` a transaction's would (ADR-026).
-    await this.transactionAt(binding, scope, {
+    // An ordinary transaction: a stale answer is decided where every write's is (ADR-024), and a
+    // refusal rejects with `TransactionRefusedError` (ADR-026).
+    await this.resources.transaction({
       [messageId]: {
         op: 'create', typeName: 'Message', nodeId: MESSAGES_NODE_ID,
         value: { chat: DEFAULT_CHAT_ID, content },
       },
-    }, 'postUserMessage');
+    });
     return messageId;
   }
 }

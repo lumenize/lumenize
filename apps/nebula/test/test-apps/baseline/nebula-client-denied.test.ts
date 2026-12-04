@@ -201,9 +201,8 @@ describe('a subscriber who cannot read a resource is refused, and one that loses
 
   it('a refused resource subscribe leaves no row — on a Galaxy', async () => {
     const scope = `den-${uuid().slice(0, 8)}.app`;
-    const resourcePair = { resourceHostBinding: 'GALAXY' } as const;
     const { client: admin, accessToken } = await universeAdminClient(
-      NebulaClientTest, new Browser(), scope, scope, 'admin@example.com', CHAT_MESSAGE_ONTOLOGY_VERSION, resourcePair);
+      NebulaClientTest, new Browser(), scope, scope, 'admin@example.com', CHAT_MESSAGE_ONTOLOGY_VERSION);
     const chat = uuid();
     const nodeB = uuid();
     await admin.orgTree.ensureNode(nodeB, ROOT_NODE_ID, 'b', 'B');
@@ -218,7 +217,7 @@ describe('a subscriber who cannot read a resource is refused, and one that loses
     const adminBrowser = new Browser();
     await createSubject(adminBrowser, scope, accessToken, 'doomed@example.com');
     const { client: doomed } = await createInvitedClient(
-      NebulaClientTest, new Browser(), scope, scope, 'doomed@example.com', CHAT_MESSAGE_ONTOLOGY_VERSION, resourcePair);
+      NebulaClientTest, new Browser(), scope, scope, 'doomed@example.com', CHAT_MESSAGE_ONTOLOGY_VERSION);
     expect((await deniedAt(doomed.resources.subscribe('Message', m).snapshot))[0]).toBe('PermissionDeniedError');
     expect(await rows(addressOfClient(doomed))).toBe(0);
   });

@@ -1,8 +1,8 @@
 /**
  * Galaxy resource data-plane — real-NebulaClient e2e (Child 1; host re-homed by the collapse).
  *
- * A `NebulaClient` configured `resourceHostBinding: 'GALAXY'` hosts the chat
- * `Chat`/`Message` Resources on the **Galaxy** DO — exercised through the **public**
+ * A `NebulaClient` on a Galaxy's page reaches the chat `Chat`/`Message` Resources on the
+ * **Galaxy** DO — exercised through the **public**
  * API (`client.resources.*` / `client.orgTree.*`) over the full integration path
  * (real JWTs minted locally + verified normally — NOT a test-mode bypass):
  *   - CRUD + the ADR-006 `Message.chat` FK in one atomic transaction (client UUIDs);
@@ -33,11 +33,10 @@ const uniqueChatScope = () => `acme-${crypto.randomUUID().slice(0, 8)}.app`;
 function devAdmin(scope: string, ontologyVersion = CHAT_MESSAGE_ONTOLOGY_VERSION) {
   return universeAdminClient(
     NebulaClientTest, new Browser(), scope, scope, 'admin@example.com', ontologyVersion,
-    { resourceHostBinding: 'GALAXY' },
   );
 }
 
-describe('Galaxy resources e2e (real NebulaClient, resourceHostBinding: GALAXY)', () => {
+describe('Galaxy resources e2e (real NebulaClient on the page of a Galaxy)', () => {
   it('UNIFORMITY GATE: an arbitrary "studio-ui"-style version gets OntologyStaleError; the REAL version works and is server-stamped', async () => {
     const scope = uniqueChatScope();
     // The OLD arbitrary-string behavior ("studio-ui" / "harness-v0") must now be REFUSED —
@@ -116,7 +115,6 @@ describe('Galaxy resources e2e (real NebulaClient, resourceHostBinding: GALAXY)'
     await createSubject(adminBrowser, scope, accessToken, 'coach@example.com');
     const { client: user, payload } = await createInvitedClient(
       NebulaClientTest, new Browser(), scope, scope, 'coach@example.com', CHAT_MESSAGE_ONTOLOGY_VERSION,
-      { resourceHostBinding: 'GALAXY' },
     );
 
     // DENIED: read the existing Message (exists but no grant) → rejects with permission.

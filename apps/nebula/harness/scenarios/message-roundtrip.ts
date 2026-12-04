@@ -23,7 +23,7 @@ import { CHAT_MESSAGE_ONTOLOGY_VERSION, MESSAGES_NODE_ID } from '@lumenize/nebul
 import type { Snapshot } from '@lumenize/resources/client';
 import type { DevStack } from '../lib/harness';
 import {
-  connectDriver, mintDegradedToken, assertTokenRejected, scopeUrlOf, constructionPairs, readDevVar,
+  connectDriver, mintDegradedToken, assertTokenRejected, scopeUrlOf, readDevVar,
 } from '../lib/harness';
 import { sharedApp } from '../lib/shared-app';
 
@@ -112,7 +112,6 @@ export async function run(stack: DevStack): Promise<void> {
         baseUrl: page,
         platformOrigin: stack.baseUrl,
         ontologyVersion: CHAT_MESSAGE_ONTOLOGY_VERSION,
-        ...constructionPairs(SCOPE),
         fetch: ctx.fetch,
         sessionStorage: ctx.sessionStorage,
         BroadcastChannel: ctx.BroadcastChannel,

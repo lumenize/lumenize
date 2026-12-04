@@ -77,7 +77,7 @@ describe('an app hook behind its Galaxy\'s build', () => {
   // Mutation: drop the run id from the hook's bundle id, and the install after the wipe counts two.
   it('loads the hook\'s module fresh for the first install after a `.dev` wipe, so its counter reads one', async () => {
     const { galaxy, dev } = newDev();
-    const owner = await admin(galaxy, galaxy, CHAT_MESSAGE_ONTOLOGY_VERSION, { resourceHostBinding: 'GALAXY' });
+    const owner = await admin(galaxy, galaxy, CHAT_MESSAGE_ONTOLOGY_VERSION);
     const counted = uuid();
     const hookBundle = `let runs = 0;
 export async function onNewOntologyVersion({ orgTree, rootNodeId }) {

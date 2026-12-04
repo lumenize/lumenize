@@ -56,7 +56,7 @@ export async function run(stack: DevStack): Promise<void> {
   const handles: QuerySubscription[] = [];
 
   // ── ONE real email login; every connection below rides the token the server minted ──
-  // The run's shared app: galaxy-tier, so resources host on the GALAXY (`constructionPairs`).
+  // The run's shared app: galaxy-tier, so a client on its page reaches the Galaxy's resources.
   const app = await sharedApp(stack, testToken);
   const SCOPE = app.galaxy;
   const { accessToken, sub } = await provisionAndLogin({

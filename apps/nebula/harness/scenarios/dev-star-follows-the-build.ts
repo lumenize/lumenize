@@ -312,7 +312,6 @@ export async function run(stack: DevStack): Promise<void> {
         baseUrl: scopeUrlOf(stack, scope),
         platformOrigin: stack.baseUrl,
         ontologyVersion: version,
-        resourceHostBinding: 'STAR',
         accessToken: token.accessToken,
         instanceName: `${token.sub}.${crypto.randomUUID().slice(0, 8)}`,
         fetch: ctx.fetch,
