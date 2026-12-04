@@ -23,7 +23,7 @@
  * @see tasks/archive/nebula-codegen-loop.md
  */
 import type { RecordedClaims } from '@lumenize/mesh/auth';
-import { isOntologyHookError } from '@lumenize/resources/client';
+import { isOntologyHookError } from '@lumenize/resources/errors';
 import type { InstallOntologyVersionAnswer } from '@lumenize/resources';
 import type { MessageSnapshot } from './chat-constants';
 import { stepFailed } from './build-report';

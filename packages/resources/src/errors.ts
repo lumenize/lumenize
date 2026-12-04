@@ -1,5 +1,7 @@
 /**
- * Shared error types crossing the Star → NebulaClient boundary.
+ * Shared error types crossing the Star → NebulaClient boundary. The module imports only types,
+ * so it is also `@lumenize/resources/errors`, for server code that loads in Node and cannot take
+ * the root barrel: Studio's agent loop, which a `/live` scenario imports.
  *
  * Errors are serialized via `@lumenize/structured-clone`'s preprocess/
  * postprocess pipeline. The pipeline preserves `name`, `message`, `stack`,

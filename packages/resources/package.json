@@ -9,6 +9,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./client": "./src/client-index.ts",
+    "./errors": "./src/errors.ts",
     "./frontend": "./src/frontend-index.ts",
     "./ontology-version": "./src/ontology-version.ts",
     "./platform-types": "./src/platform-types.ts",
