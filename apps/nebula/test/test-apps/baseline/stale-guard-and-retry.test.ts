@@ -179,4 +179,17 @@ describe('a `checking` answer', () => {
     await vi.waitFor(() => expect([admitted(star, ids[0]), admitted(star, ids[1])]).toEqual([2, 2]));
     client[Symbol.dispose]();
   });
+
+  // Mutation: send a tree mutator past the Client's stale decision; the first `checking` answer
+  // then rejects the write.
+  it('on a tree write sends it again, and the write lands once the Star holds the page\'s version', async () => {
+    const { star, client, calls } = await starAtAnotherVersion();
+    const node = crypto.randomUUID();
+    const written = client.orgTree.ensureNode(node, ROOT_NODE_ID, 'held', 'Held');
+    written.catch(() => { /* asserted below */ });
+    await install(client, star, 'v1');
+    await expect(written).resolves.toMatchObject({ created: true });
+    expect(calls).toEqual([]);
+    client[Symbol.dispose]();
+  });
 });

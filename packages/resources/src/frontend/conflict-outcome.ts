@@ -40,6 +40,7 @@ import type { ConflictResolverVerdict } from './text-merge';
 import { InvalidArgumentError, createTimeoutError } from '@lumenize/mesh/client';
 import { OntologyStaleError, TransactionRefusedError } from '../errors';
 import type { PermissionTier } from '../org-ops';
+import { resourceKey } from '../resource-key';
 
 export interface Snapshot {
   value: unknown;
@@ -122,6 +123,9 @@ const DEFAULT_MAX_RETRIES = 5;
 const CREATE_SENTINEL = '__lumenize_create__';
 
 export interface ConflictOutcomeEngineConfig {
+  /** Spells the key a resource is kept under, from its id: the Client's `resourceKey` for the mesh
+   *  node this serves. Absent, the key is the Client's own mesh node's. */
+  keyOf?: (rid: string) => string;
   /** The server (mock in tests). A throw rejects the transaction with the Error thrown. `signal`
    *  aborts once the engine stops waiting for this send; the send sets no time limit of its own. */
   submitBatch: (subs: QueueSubmission[], signal: AbortSignal) => Promise<ServerBatchResponse>;
@@ -195,9 +199,12 @@ export function createConflictOutcomeEngine(config: ConflictOutcomeEngineConfig)
   };
   const cloneValue = config.clone ?? ((v: unknown) => (v === undefined ? undefined : structuredClone(v)));
 
-  const keyOf = (rt: string, rid: string) => `${rt}:${rid}`;
+  // One key per resource, the Client's own spelling of it: the type is no part of a resource's identity.
+  const resourceKeyFor = config.keyOf ?? ((rid: string) => resourceKey(undefined, rid));
+  const keyOf = (_rt: string, rid: string) => resourceKeyFor(rid);
 
   const queue = createDebounceQueue({
+    keyOf: resourceKeyFor,
     quietMs: config.quietMs,
     maxWaitMs: config.maxWaitMs,
     timeoutMs: config.timeoutMs,

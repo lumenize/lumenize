@@ -48,8 +48,8 @@ export interface StoreClient {
   /** Register the factory's connection-state listener (mirrors to lmz.connection.*). */
   onConnectionStateChange(handler: (state: ConnectionState) => void): void;
   /** The tree: `open()` holds the tree's query, whose nodes reach the store as `_OrgNode`
-   *  resources, and answers its `ready`, or `undefined` for a client with no ontology version. */
-  readonly orgTree: { open(): Promise<void> | undefined };
+   *  resources, and answers its `ready`. */
+  readonly orgTree: { open(): Promise<void> };
   /** Hand the client the store's `_OrgNode` entries, which its `orgTree.getState()` answers. */
   setTreeSource(source: (() => unknown) | null): void;
   /** Register the factory's listener for when a live query comes to hold a resource and when the

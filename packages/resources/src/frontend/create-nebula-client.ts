@@ -49,6 +49,7 @@ import type { Middleware, NebulaStore, StoreClient, WriteContext } from './types
 import { NebulaClient } from '../nebula-client';
 import { deploymentOriginOfPage, platformOriginOf, InvalidArgumentError } from '@lumenize/mesh/client';
 import { isPermissionDeniedError } from '../errors';
+import { resourceKey } from '../resource-key';
 import type { NebulaStoreAdapter, ResourceSubscription, OntologyStaleInfo, BuildStaleInfo, NebulaClientConfig } from '../nebula-client';
 import { decideReloadRequest } from './reload-request';
 import { guardFor, readReloadGuard, writeReloadGuard } from '../reload-guard';
@@ -221,12 +222,8 @@ export function createNebulaStore(
   // entry a live query holds holds no handle, since the query keeps the entry current.
   const componentHandles = new Map<string, HeldHandle>();
 
-  function resourceKey(rt: string, rid: string): string {
-    return `${rt}:${rid}`;
-  }
-
   // Distinct keyspace for global-Profile auto-subscribes so a profile can never share a refcount/handle
-  // slot with a resource. A `${rt}:${rid}` resource key can't collide — no dev-user type name is `lmz.profiles`.
+  // slot with a resource, whose key starts with its mesh node's address.
   function profileKey(profileId: string): string {
     return `lmz.profiles:${profileId}`;
   }
@@ -282,10 +279,10 @@ export function createNebulaStore(
   // page still reads, a pane on a deal that leaves a list of open deals, and releases that
   // subscription when a query comes to hold the resource again.
   function trackResourceRead(rt: string, rid: string): void {
-    trackRead(resourceKey(rt, rid), () => (client.isHeldByQuery(rid) ? null : client.resources.subscribe(rt, rid)));
+    trackRead(resourceKey(undefined, rid), () => (client.isHeldByQuery(rid) ? null : client.resources.subscribe(rt, rid)));
   }
   client.onQueryHoldChange((rt, rid, held) => {
-    const key = resourceKey(rt, rid);
+    const key = resourceKey(undefined, rid);
     if (held) {
       componentHandles.get(key)?.[Symbol.dispose]();
       componentHandles.delete(key);
@@ -717,8 +714,9 @@ export function createNebulaStore(
   // skips them (no resubmission loop). `readResource` returns toRaw'd values so
   // the engine's default `structuredClone` clone works on the Proxy-free raw
   // tree (NebulaClient stays vue-free and passes no custom clone).
-  const adapter: NebulaStoreAdapter = {
-    readResource(rt, rid) {
+  // The Client's own mesh node's entries, each named by its resource id.
+  const ownEntries = {
+    readResource(rt: string, rid: string) {
       const entry = (root as any)?.resources?.[rt]?.[rid];
       const value = entry?.value;
       return {
@@ -730,31 +728,31 @@ export function createNebulaStore(
     // store's `meta` in place, and an edit writes into its `value` in place. The snapshot handed here
     // is also the one a subscriber's `.snapshot` resolved with and the one the engine keeps to put
     // back, so neither may change under them.
-    applyServer(rt, rid, snapshot: Snapshot) {
+    applyServer(rt: string, rid: string, snapshot: Snapshot) {
       const copy = structuredClone(snapshot);
       withContext({ source: 'remote' }, () => {
         internalDeepWrite(['resources', rt, rid, 'value'], copy.value);
         internalDeepWrite(['resources', rt, rid, 'meta'], copy.meta);
       });
     },
-    applyFanout(rt, rid, snapshot: Snapshot) {
+    applyFanout(rt: string, rid: string, snapshot: Snapshot) {
       const copy = structuredClone(snapshot);
       withContext({ source: 'remote' }, () => {
         internalDeepWrite(['resources', rt, rid, 'value'], copy.value);
         internalDeepWrite(['resources', rt, rid, 'meta'], copy.meta);
       });
     },
-    applyCommit(rt, rid, validFrom) {
+    applyCommit(rt: string, rid: string, validFrom: string) {
       withContext({ source: 'remote' }, () => {
         internalDeepWrite(['resources', rt, rid, 'meta', 'validFrom'], validFrom);
       });
     },
-    applyAbsent(rt, rid) {
+    applyAbsent(rt: string, rid: string) {
       withContext({ source: 'remote' }, () => {
         internalDeepWrite(['resources', rt, rid], null);
       });
     },
-    applyError(rt, rid, error) {
+    applyError(rt: string, rid: string, error: Error | undefined) {
       // Written only when it changes, so a stream of readable pushes writes nothing here. An Error
       // drops `value` and `meta`: the entry keeps nothing its person cannot read, and with no
       // `meta.validFrom` the synced-state middleware drops any write to it.
@@ -767,19 +765,19 @@ export function createNebulaStore(
         if (entry?.meta !== undefined) internalDeepWrite(['resources', rt, rid, 'meta'], undefined);
       });
     },
-    rollbackTo(rt, rid, value) {
+    rollbackTo(rt: string, rid: string, value: unknown) {
       withContext({ source: 'rollback' }, () => {
         internalDeepWrite(['resources', rt, rid, 'value'], value);
       });
     },
-    applyResolvedValue(rt, rid, value) {
+    applyResolvedValue(rt: string, rid: string, value: unknown) {
       // `use-this`: a fresh optimistic paint of the merged verdict value. Marked
       // 'remote' so it doesn't re-enqueue — the engine drives its re-submission.
       withContext({ source: 'remote' }, () => {
         internalDeepWrite(['resources', rt, rid, 'value'], value);
       });
     },
-    applyOptimistic(rt, rid, value, validFrom, created) {
+    applyOptimistic(rt: string, rid: string, value: unknown, validFrom: string, created?: { nodeId: string; typeName: string }) {
       // Explicit transactionOps create/put paint (value + baseline version).
       withContext({ source: 'remote' }, () => {
         internalDeepWrite(['resources', rt, rid, 'value'], value);
@@ -793,6 +791,19 @@ export function createNebulaStore(
         }
       });
     },
+  };
+  // What the Client hands the store. An entry of the Client's own mesh node lands above; one of
+  // another mesh node, reached through `client.at`, is held by the Client and not yet by the store.
+  const adapter: NebulaStoreAdapter = {
+    readResource: (rt, at) => at.node ? { value: undefined } : ownEntries.readResource(rt, at.resourceId),
+    applyServer: (rt, at, snapshot) => { if (!at.node) ownEntries.applyServer(rt, at.resourceId, snapshot); },
+    applyFanout: (rt, at, snapshot) => { if (!at.node) ownEntries.applyFanout(rt, at.resourceId, snapshot); },
+    applyCommit: (rt, at, validFrom) => { if (!at.node) ownEntries.applyCommit(rt, at.resourceId, validFrom); },
+    applyAbsent: (rt, at) => { if (!at.node) ownEntries.applyAbsent(rt, at.resourceId); },
+    applyError: (rt, at, error) => { if (!at.node) ownEntries.applyError(rt, at.resourceId, error); },
+    rollbackTo: (rt, at, value) => { if (!at.node) ownEntries.rollbackTo(rt, at.resourceId, value); },
+    applyResolvedValue: (rt, at, value) => { if (!at.node) ownEntries.applyResolvedValue(rt, at.resourceId, value); },
+    applyOptimistic: (rt, at, value, validFrom, created) => { if (!at.node) ownEntries.applyOptimistic(rt, at.resourceId, value, validFrom, created); },
     detach(value) {
       return detachFromStore(value, new Map());
     },
@@ -821,10 +832,9 @@ export function createNebulaStore(
 
   // ─── The org tree ─────────────────────────────────────────────────────────
   // A page holds the tree as one live query of `_OrgNode`, opened here, so its nodes sit at
-  // `store.resources._OrgNode` like any list's and a tree change is a patch. A client with no
-  // ontology version opens nothing. Its `ready` rejects with the page's lists', on a stale
-  // version, which the client's own notice handles.
-  client.orgTree.open()?.catch(() => { /* handled where every query's refusal is */ });
+  // `store.resources._OrgNode` like any list's and a tree change is a patch. Its `ready` rejects
+  // with the page's lists', on a stale version, which the client's own notice handles.
+  client.orgTree.open().catch(() => { /* handled where every query's refusal is */ });
   client.setTreeSource(() => (store as { resources?: Record<string, unknown> }).resources?._OrgNode);
 
   // ─── Profile surfacing ────────────────────────────────────────────────────
@@ -970,12 +980,11 @@ function inFrame(): boolean {
  *
  * ⚠️ **A missing `ontologyVersion` is NOT an error here.** An app no build has landed an ontology
  * for has no version to pin, and it is still an app — it connects, authenticates and renders. The
- * resource plane refuses per operation with `NoOntologyInstalledError` instead, which is the
+ * client rejects a call on a type of the app's with `InvalidArgumentError` instead, which is the
  * difference between a counter app that works and a blank page. Requiring it here is what blanked
  * a freshly generated Studio preview until 2026-09-25: the serving layer injects the version the
- * page was built against, and before a build lands an ontology there is none. Such a client opens
- * no tree query either, since a query names a version: its store holds no `_OrgNode`, and its
- * `client.orgTree.getState()` asks the host.
+ * page was built against, and before a build lands an ontology there is none. Such a client still
+ * holds its tree, whose nodes are a platform type and need no version.
  */
 export function resolveNebulaClientConfig(config: CreateNebulaClientConfig): {
   baseUrl?: string;

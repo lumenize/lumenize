@@ -74,7 +74,7 @@ export async function run(stack: DevStack): Promise<void> {
     }
   };
   const driver = async (scope: string, session: { accessToken: string; sub: string }) => {
-    const d = await connectDriver(stack, { scope, session, ontologyVersion: CHAT_MESSAGE_ONTOLOGY_VERSION });
+    const d = await connectDriver(stack, { scope, session });
     drivers.push(d);
     return d;
   };

@@ -545,8 +545,11 @@ export async function run(stack: DevStack): Promise<void> {
     const listAnswer = within(45_000, list.ready); // observed from the start, so a refusal is reported
     const rows = createdDeals.slice(-2).map((id) => current.resources.subscribe('Deal', id));
     const rowsAnswer = within(30_000, Promise.all(rows.map((r) => r.snapshot)));
-    // The tree holds no version, so this write runs during the install.
-    await current.orgTree.ensureNode(crypto.randomUUID(), ROOT_NODE_ID, GO_SLUG, 'Limb 6 lets its install end');
+    // Sent from Studio's client, whose call to the Star carries no version, so it runs during the
+    // install. The page's own tree write carries its version and would wait for the install it is
+    // meant to end.
+    await studio.client.lmz.callAsync('STAR', dev, studio.client.ctn<Star>().resources.orgTree().ensureNode(
+      crypto.randomUUID(), ROOT_NODE_ID, GO_SLUG, 'Limb 6 lets its install end'), { timeoutMs: 30_000 });
     const [listTaken, rowsTaken] = [await listAnswer, await rowsAnswer];
     const taken = listTaken !== 'ok' ? `the list: ${listTaken}` : rowsTaken !== 'ok' ? `the rows: ${rowsTaken}` : 'ok';
     const writer = await openPage(dev, vP);

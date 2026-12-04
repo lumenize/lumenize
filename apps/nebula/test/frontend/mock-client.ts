@@ -25,6 +25,7 @@ import type { ConnectionState } from '@lumenize/mesh/client';
 import { NEVER_WRITTEN_ETAG } from '@lumenize/mesh/client';
 import type { QueueSubmission } from '../../../../packages/resources/src/frontend/debounce';
 import type { Snapshot as WireSnapshot } from '../../../../packages/resources/src/snapshots';
+import { resourceKeyOf } from '../../../../packages/resources/src/resource-key';
 
 /** Per-resource server fact (what `Star.resources.transaction` resolves to per op). */
 export type MockServerResult = ServerResourceResult;
@@ -59,7 +60,7 @@ export class MockClient implements StoreClient {
   #connHandler: ((state: ConnectionState) => void) | null = null;
   /** How many times the factory opened the tree's query, and the `ready` a test has it answer. */
   treeOpens = 0;
-  treeReady: Promise<void> | undefined = Promise.resolve();
+  treeReady: Promise<void> = Promise.resolve();
   /** The reader the factory handed over for its store's `_OrgNode` entries. */
   treeSource: (() => unknown) | null = null;
   #profileHandler: ((profileId: string, snapshot: ProfileChannelSnapshot) => void) | null = null;
@@ -76,18 +77,18 @@ export class MockClient implements StoreClient {
       maxWaitMs: opts.maxWaitMs,
       timeoutMs: opts.timeoutMs,
       submitBatch: (subs) => this.#submit(subs),
-      readResource: (rt, rid) => this.#adapter!.readResource(rt, rid),
+      readResource: (rt, rid) => this.#adapter!.readResource(rt, resourceKeyOf(undefined, rid)),
       // The engine's structural Snapshot is satisfied at runtime by the wire
       // Snapshot the adapter expects (same cast NebulaClient uses).
-      applyServer: (rt, rid, snap) => this.#adapter!.applyServer(rt, rid, snap as unknown as WireSnapshot),
-      applyFanout: (rt, rid, snap) => this.#adapter!.applyFanout(rt, rid, snap as unknown as WireSnapshot),
-      applyAbsent: (rt, rid) => this.#adapter!.applyAbsent(rt, rid),
-      applyCommit: (rt, rid, validFrom) => this.#adapter!.applyCommit(rt, rid, validFrom),
-      rollbackTo: (rt, rid, value) => this.#adapter!.rollbackTo(rt, rid, value),
-      applyResolvedValue: (rt, rid, value) => this.#adapter!.applyResolvedValue(rt, rid, value),
-      applyOptimistic: (rt, rid, value, validFrom, created) => this.#adapter!.applyOptimistic(rt, rid, value, validFrom, created),
+      applyServer: (rt, rid, snap) => this.#adapter!.applyServer(rt, resourceKeyOf(undefined, rid), snap as unknown as WireSnapshot),
+      applyFanout: (rt, rid, snap) => this.#adapter!.applyFanout(rt, resourceKeyOf(undefined, rid), snap as unknown as WireSnapshot),
+      applyAbsent: (rt, rid) => this.#adapter!.applyAbsent(rt, resourceKeyOf(undefined, rid)),
+      applyCommit: (rt, rid, validFrom) => this.#adapter!.applyCommit(rt, resourceKeyOf(undefined, rid), validFrom),
+      rollbackTo: (rt, rid, value) => this.#adapter!.rollbackTo(rt, resourceKeyOf(undefined, rid), value),
+      applyResolvedValue: (rt, rid, value) => this.#adapter!.applyResolvedValue(rt, resourceKeyOf(undefined, rid), value),
+      applyOptimistic: (rt, rid, value, validFrom, created) => this.#adapter!.applyOptimistic(rt, resourceKeyOf(undefined, rid), value, validFrom, created),
       detach: (value) => this.#adapter!.detach(value),
-      flash: (rt, rid, cls) => this.#adapter!.flash(rt, rid, cls),
+      flash: (rt, rid, cls) => this.#adapter!.flash(rt, resourceKeyOf(undefined, rid), cls),
     });
   }
 
@@ -99,7 +100,7 @@ export class MockClient implements StoreClient {
     this.#connHandler = handler;
   }
 
-  readonly orgTree = { open: (): Promise<void> | undefined => { this.treeOpens++; return this.treeReady; } };
+  readonly orgTree = { open: (): Promise<void> => { this.treeOpens++; return this.treeReady; } };
 
   setTreeSource(source: (() => unknown) | null): void {
     this.treeSource = source;

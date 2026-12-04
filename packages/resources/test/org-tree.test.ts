@@ -218,7 +218,9 @@ describe('each node is one _OrgNode resource the host writes and reads', { timeo
     // No tree query here, since opening one would install the host's version before the first node.
     using admin = await pageClient(await loginAt(universe), 'tab1', false);
     const [before, after] = [uuid(), uuid()];
-    await admin.orgTree.ensureNode(before, ROOT_NODE_ID, 'before', 'Before', [{ sub: 'someone', tier: 'write' }]);
+    // Sent with no version, as a call from another mesh node's page is: the Client's own tree
+    // calls carry its version, which would install the host's before this node too.
+    await admin.lmz.callAsync('STAR', universe, tree(admin).ensureNode(before, ROOT_NODE_ID, 'before', 'Before', [{ sub: 'someone', tier: 'write' }]));
     expect((await rowsOf(universe, before)).map((r) => r.ontologyVersion)).toEqual(['']);
     // The first data op installs the host's version.
     const made = await wireTransaction(admin, universe, { [uuid()]: { op: 'create', typeName: 'Deal', nodeId: ROOT_NODE_ID, value: { title: 'D', stage: 'open' } } });
@@ -322,9 +324,12 @@ describe('a tree call and a transaction issued together', { timeout: 120000 }, (
     const admin = await pageClient(await loginAt(universe), 'tab1', false);
     await admin.orgTree.relabelNode(ROOT_NODE_ID, 'Root'); // build and stamp the host
     await env.STAR.getByName(universe).installHeldTypesForTest(HELD, HOLD_MS);
+    // The host now runs HELD and the client was built for another version, so its own tree calls
+    // would be refused as stale. Each tree call below goes with no version, which the tree takes.
+    const orgTree = <T = void>(remote: unknown) => admin.lmz.callAsync('STAR', universe, remote as never) as Promise<T>;
     const transaction = (ops: Record<string, OperationDescriptor>) =>
       refusal(admin.lmz.callAsync('STAR', universe, client_tx(admin, HELD, ops), { timeoutMs: 20_000 }).then((r) => { if (!(r as TransactionResult).ok) throw new Error(JSON.stringify(r)); }));
-    return { universe, admin, transaction };
+    return { universe, admin, transaction, orgTree };
   }
   const client_tx = (client: NebulaClient, version: string, ops: Record<string, OperationDescriptor>) =>
     client.ctn<ResourcesHostDO>().resources.transaction(version, ops);
@@ -343,13 +348,13 @@ describe('a tree call and a transaction issued together', { timeout: 120000 }, (
     const x = uuid();
     const pending = h.transaction({ [x]: { op: 'create', typeName: 'Board', nodeId: ROOT_NODE_ID, value: { title: 'X' } } });
     await settle(h.universe);
-    expect((await h.admin.orgTree.ensureNode(x, ROOT_NODE_ID, 'x', 'X')).created).toBe(true);
+    expect((await h.orgTree<{ created: boolean }>(tree(h.admin).ensureNode(x, ROOT_NODE_ID, 'x', 'X'))).created).toBe(true);
     expect(await pending).toContain(`Resource '${x}' already exists`);
     expect((await rowsOf(h.universe, x)).length).toBe(1);
 
     const y = uuid();
     expect(await h.transaction({ [y]: { op: 'create', typeName: 'Board', nodeId: ROOT_NODE_ID, value: { title: 'Y' } } })).toBe('done');
-    expect(await refusal(h.admin.orgTree.ensureNode(y, ROOT_NODE_ID, 'y', 'Y'))).toMatch(/^InvalidArgumentError: The id .* is held by a Board resource/);
+    expect(await refusal(h.orgTree(tree(h.admin).ensureNode(y, ROOT_NODE_ID, 'y', 'Y')))).toMatch(/^InvalidArgumentError: The id .* is held by a Board resource/);
     expect(Object.hasOwn(await state(h.admin, h.universe), y)).toBe(false);
     h.admin[Symbol.dispose]();
   });
@@ -358,11 +363,11 @@ describe('a tree call and a transaction issued together', { timeout: 120000 }, (
   it('a write at N and a deleteNode of N: the write is refused when the delete commits first', async () => {
     const h = await held();
     const n = uuid();
-    await h.admin.orgTree.ensureNode(n, ROOT_NODE_ID, 'n', 'N');
+    await h.orgTree(tree(h.admin).ensureNode(n, ROOT_NODE_ID, 'n', 'N'));
     const board = uuid();
     const pending = h.transaction({ [board]: { op: 'create', typeName: 'Board', nodeId: n, value: { title: 'at N' } } });
     await settle(h.universe);
-    await h.admin.orgTree.deleteNode(n);
+    await h.orgTree(tree(h.admin).deleteNode(n));
     expect(await pending).toContain(`Node ${n} not found`);
     expect(await inHost(h.universe, (ctx) => ctx.storage.sql.exec('SELECT COUNT(*) AS c FROM Snapshots WHERE resourceId = ?', board).one().c)).toBe(0);
     h.admin[Symbol.dispose]();

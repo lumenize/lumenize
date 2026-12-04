@@ -15,9 +15,11 @@
 // and fails outside Workers. The same applies to types.
 import { MeshClient, mesh, personaAddress, personaSlugOfAddress, InvalidArgumentError } from '@lumenize/mesh/client';
 import type { AuthClaims, ConnectionState, MeshClientConfig } from '@lumenize/mesh/client';
+import { debug } from '@lumenize/debug';
 import { ClientResources } from './client-resources';
 import type {
-  BuildStaleInfo, NebulaStoreAdapter, OntologyStaleInfo, ResourceDenied, SubscriberListSubscription,
+  BuildStaleInfo, MeshNodeAddress, MeshNodeSurface, MeshNodeTarget, MeshNodeTier, NebulaStoreAdapter, OntologyStaleInfo,
+  ResourceDenied, SubscriberListSubscription,
 } from './client-resources';
 import type { OperationDescriptor, Snapshot } from './snapshots';
 import type { PushMessage, QueryDescriptor, SubscriberRosterPayload } from './query-hash';
@@ -29,7 +31,10 @@ export type {
   OperationDescriptor, ResourceSubscription, ResourceDenied, ResourceStoreEntry,
   QuerySubscription, SubscriberListSubscription, OntologyStaleInfo,
   BuildStaleInfo, TransactionOptions, ReadOptions, NebulaStoreAdapter,
+  MeshNodeAddress, MeshNodeSurface, MeshNodeTarget, MeshNodeTier, ResourceKey,
 } from './client-resources';
+
+const log = debug('lumenize.nebula-client');
 export type { ProfileChannelSnapshot, ProfileSubscription } from '@lumenize/mesh/client';
 
 export interface NebulaClientConfig extends Omit<MeshClientConfig, 'refresh' | 'platformOrigin'> {
@@ -46,11 +51,16 @@ export interface NebulaClientConfig extends Omit<MeshClientConfig, 'refresh' | '
    *
    * **Optional, because an app with no resources is a first-class app.** Until a build lands an
    * ontology there is no version to pin, and a client without one still connects, authenticates, chats and reads
-   * profiles — only the resource plane is unavailable, and it refuses per operation with
-   * `NoOntologyInstalledError` rather than refusing to construct. Requiring it here is what used to
-   * blank a freshly generated app's preview at mount.
+   * profiles, and holds its tree and adds nodes to it. Only a call on a type of the app's needs one, and
+   * it rejects with `InvalidArgumentError` rather than the client refusing to construct. Requiring it
+   * here is what used to blank a freshly generated app's preview at mount.
    */
   ontologyVersion?: string;
+  /**
+   * The binding of the mesh node at each tier, which `at('galaxy')` resolves through. Where
+   * absent: `UNIVERSE`, `GALAXY` and `STAR`.
+   */
+  tierBindings?: Partial<Record<MeshNodeTier, string>>;
   /**
    * Called when the page is on an old build: with an `OntologyStaleInfo` when the host names a
    * version other than this page's, and, in a page framed in Studio, with a `BuildStaleInfo` when
@@ -93,6 +103,7 @@ export interface NewOntologyVersionContext {
  */
 export class NebulaClient extends MeshClient<AuthClaims> {
   readonly #resources: ClientResources;
+  readonly #tierBindings: NebulaClientConfig['tierBindings'];
   readonly #personaMailDomain?: string;
 
   /**
@@ -115,6 +126,7 @@ export class NebulaClient extends MeshClient<AuthClaims> {
   constructor(config: NebulaClientConfig) {
     const {
       ontologyVersion,
+      tierBindings,
       onShouldRefreshUI,
       onConnectionStateChange: userOnConnectionStateChange,
       personaMailDomain,
@@ -136,13 +148,29 @@ export class NebulaClient extends MeshClient<AuthClaims> {
     });
 
     this.#personaMailDomain = personaMailDomain;
+    this.#tierBindings = tierBindings;
     this.#resources = new ClientResources(this, {
       ontologyVersion,
+      tierBindings,
       subscribeTimeoutMs: config.subscribeTimeoutMs,
       onShouldRefreshUI,
       sessionStorage: config.sessionStorage,
       random: config.random,
     });
+  }
+
+  /**
+   * The resources and tree of another mesh node, shaped as `resources` and `orgTree` are:
+   * `client.at('galaxy').orgTree.getState()` on a Star's page reads the tree of the Galaxy above
+   * it, and `client.at({ bindingName: 'PROFILE', instanceName: profileId })` names a mesh node by
+   * its address. A tier is resolved from this page's own scope, and the page's own tier or
+   * address is `client.resources` and `client.orgTree` themselves. It never throws: a target it
+   * cannot read rejects each call made through it with `InvalidArgumentError`. A call to any mesh
+   * node but the page's own carries no ontology version, so it reaches only the platform's types,
+   * and one naming a type of an app's rejects with `InvalidArgumentError` and sends nothing.
+   */
+  at(target: MeshNodeTarget): MeshNodeSurface {
+    return this.#resources.at(target);
   }
 
   /** Resource namespace — subscribe, read and transaction. Local: no member reaches the wire. */
@@ -243,7 +271,7 @@ export class NebulaClient extends MeshClient<AuthClaims> {
    */
   _restoreSubscriptionsForTest(): void { this.#resources._restoreSubscriptionsForTest(); }
   /** @internal Test-only — the server's copy of a resource a live query on this page holds. */
-  _heldForTest(resourceId: string): Snapshot | undefined { return this.#resources._heldForTest(resourceId); }
+  _heldForTest(resourceId: string, from?: MeshNodeAddress): Snapshot | undefined { return this.#resources._heldForTest(resourceId, from); }
 
   /**
    * The ontology version this op pins, or a refusal naming why there is none — see
@@ -268,6 +296,7 @@ export class NebulaClient extends MeshClient<AuthClaims> {
     return {
       ...super.childConfig(),
       ontologyVersion: this.#resources.ontologyVersion,
+      tierBindings: this.#tierBindings,
     } as NebulaClientConfig;
   }
 
@@ -319,34 +348,62 @@ export class NebulaClient extends MeshClient<AuthClaims> {
   // Top-level methods, so the wire names them as it always has (`ctn<NebulaClient>()
   // .handleResourceUpdate(…)`); the bodies are `ClientResources`'.
 
-  /** A resource update the host sends on its own: the stale notice after an install or a wipe. */
+  /**
+   * The mesh node whose push this is, read from the call's chain before anything is awaited, or
+   * `undefined` when the last hop names no mesh node, which no host's push does.
+   */
+  #sender(): MeshNodeAddress | undefined {
+    let last: { type?: unknown; bindingName?: unknown; instanceName?: unknown } | undefined;
+    try {
+      last = this.lmz.callContext.callChain.at(-1);
+    } catch {
+      return undefined;
+    }
+    if (last?.type !== 'LumenizeDO' || typeof last.bindingName !== 'string' || typeof last.instanceName !== 'string' || last.instanceName === '') return undefined;
+    return { bindingName: last.bindingName, instanceName: last.instanceName };
+  }
+
+  /** A resource update a mesh node sends on its own: the stale notice after an install or a wipe. */
   @mesh()
   handleResourceUpdate(resourceType: string, resourceId: string, result: Snapshot | ResourceDenied | null | Error): void {
-    this.applyResourceUpdate(resourceType, resourceId, result);
+    const from = this.#sender();
+    if (!from) { log.warn('a resource update named no sender, and was dropped'); return; }
+    this.applyResourceUpdate(resourceType, resourceId, result, from);
   }
 
   /**
    * Apply one resource update to the store and the resource's handles: a subscribe's answer, a
-   * resource in a push, or a host's notice. The one path every resource update takes.
+   * resource in a push, or a host's notice. The one path every resource update takes. `from` is
+   * the mesh node that holds the resource, absent for the Client's own; an update from a mesh
+   * node this Client holds nothing at is dropped.
    */
-  applyResourceUpdate(resourceType: string, resourceId: string, result: Snapshot | ResourceDenied | null | Error): void {
-    this.#resources.handleResourceUpdate(resourceType, resourceId, result);
+  applyResourceUpdate(resourceType: string, resourceId: string, result: Snapshot | ResourceDenied | null | Error, from?: MeshNodeAddress): void {
+    this.#resources.handleResourceUpdate(from, resourceType, resourceId, result);
   }
 
   /**
-   * One message from the host: an entry for each of this tab's live queries a commit touched or a
-   * grant change shut it out of, and each resource it subscribes to alone that was written. It is
-   * answered on receipt and applied after, as one step.
+   * One message from a mesh node: an entry for each of this tab's live queries there a commit
+   * touched or a grant change shut it out of, and each resource it subscribes to alone that was
+   * written. It is answered on receipt and applied after, as one step.
    */
   @mesh()
   handlePush(message: PushMessage): void {
-    this.#resources.handlePush(message);
+    const from = this.#sender();
+    if (!from) { log.warn('a push named no sender, and was dropped'); return; }
+    this.applyPush(message, from);
   }
 
-  /** A subscriber-list roster push for a watcher this client holds. */
+  /** Queue one message under the mesh node that sent it. The one path every push takes. */
+  applyPush(message: PushMessage, from: MeshNodeAddress): void {
+    this.#resources.handlePush(from, message);
+  }
+
+  /** A subscriber-list roster push for a watcher this client holds at the sending mesh node. */
   @mesh()
   handleQuerySubscribersUpdate(queryHash: string, result: SubscriberRosterPayload | Error): void {
-    this.#resources.handleQuerySubscribersUpdate(queryHash, result);
+    const from = this.#sender();
+    if (!from) { log.warn('a roster push named no sender, and was dropped'); return; }
+    this.#resources.handleQuerySubscribersUpdate(from, queryHash, result);
   }
 
   /** A transient assistant-progress chunk for `messageId`, the Client's end of `streamProgress`. */
@@ -359,8 +416,8 @@ export class NebulaClient extends MeshClient<AuthClaims> {
   //
   // No `@mesh()`: each runs only as this client's own continuation, at the response door.
 
-  onRosterSubscribeRefused(queryHash: string, result?: unknown): void {
-    this.#resources.onRosterSubscribeRefused(queryHash, result);
+  onRosterSubscribeRefused(nodeKey: string, queryHash: string, result?: unknown): void {
+    this.#resources.onRosterSubscribeRefused(nodeKey, queryHash, result);
   }
 
   // No onBeforeCall override — NebulaClient inherits MeshClient's default, which refuses a call

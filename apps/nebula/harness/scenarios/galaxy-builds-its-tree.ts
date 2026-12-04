@@ -96,7 +96,7 @@ export async function run(stack: DevStack): Promise<void> {
   const drivers: Driver[] = [];
   const on = async (scope: string, onTree?: (tree: OrgNodes) => void): Promise<Driver> => {
     const session = await refreshAccessToken(origin, login.session, scope);
-    const driver = await connectDriver(stack, { scope, session, ontologyVersion: CHAT_MESSAGE_ONTOLOGY_VERSION, ...(onTree ? { onTree } : {}) });
+    const driver = await connectDriver(stack, { scope, session, ...(onTree ? { onTree } : {}) });
     drivers.push(driver);
     return driver;
   };

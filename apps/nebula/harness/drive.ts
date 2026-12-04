@@ -101,6 +101,7 @@ import * as unwrittenProfileHeals from './scenarios/unwritten-profile-heals';
 import * as forgedContinuation from './scenarios/forged-continuation';
 import * as lateAnswerDropped from './scenarios/late-answer-dropped';
 import * as resubscribeWhenLost from './scenarios/resubscribe-when-lost';
+import * as galaxyTreeFromAStar from './scenarios/galaxy-tree-from-a-star';
 import * as pushSurvivesTokenLapse from './scenarios/push-survives-token-lapse';
 import * as scopeHostsItsClients from './scenarios/scope-hosts-its-clients';
 import * as deleteFromItsOwnPage from './scenarios/delete-from-its-own-page';
@@ -244,6 +245,7 @@ const SCENARIOS: Record<string, Scenario> = {
   'forged-continuation': forgedContinuation, // a Client aims its continuation only at itself; only `lmz` offered → 426 (no Docker)
   'late-answer-dropped': lateAnswerDropped, // an answer meant for an earlier load is dropped by the Client that receives it (no Docker)
   'resubscribe-when-lost': resubscribeWhenLost, // a Client re-subscribes exactly when its host node says it lost something: a 4408, past the grace period, a new admin verdict or sub (no Docker)
+  'galaxy-tree-from-a-star': galaxyTreeFromAStar, // a Star's page holds its Galaxy's tree under the Galaxy's address: subscribe, version, pair, refusals, roster, repair, reconnect, reaper (no Docker)
   'push-survives-token-lapse': pushSurvivesTokenLapse, // a push that meets an expired token waits for the reconnect; a revoked session's never arrives (no Docker, ~3 min)
   'scope-hosts-its-clients': scopeHostsItsClients, // /gateway/{id} on a scope's host lands on that scope's node; refusals wake none; a deletion closes 4410 (no Docker)
   'delete-from-its-own-page': deleteFromItsOwnPage, // deleting an app or an account from its own page lands somewhere that exists; the scope's pages stop (no Docker)

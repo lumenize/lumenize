@@ -22,7 +22,7 @@ import { createNebulaClient } from '@lumenize/resources/frontend';
 
 interface NebulaScope {
   // ABSENT until a build lands an ontology. An app with no resources never needs one and boots
-  // without it; the resource plane refuses per op with NoOntologyInstalledError.
+  // without it; a call naming one of the app's types rejects with InvalidArgumentError.
   ontologyVersion?: string;
 }
 

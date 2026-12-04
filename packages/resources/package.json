@@ -19,7 +19,7 @@
     "src/**/*"
   ],
   "scripts": {
-    "test": "vitest --run",
+    "test": "tsx scripts/gen-platform-fields.ts --check && vitest --run",
     "coverage": "vitest --run --coverage",
     "types": "bash ../../scripts/generate-types.sh"
   },

@@ -202,7 +202,8 @@ export async function run(stack: DevStack): Promise<void> {
     const tab = new HostedTab({
       baseUrl: pageUrl,
       platformOrigin: origin,
-      ontologyVersion: CHAT_MESSAGE_ONTOLOGY_VERSION,
+      // The chat version on a Galaxy's page, which runs it, and none on a Star's, which has installed none.
+      ontologyVersion: scope.split('.').length === 2 ? CHAT_MESSAGE_ONTOLOGY_VERSION : undefined,
       accessToken,
       instanceName: instanceName ?? `${sub}.${crypto.randomUUID().slice(0, 8)}`,
       fetch: ctx.fetch,

@@ -64,6 +64,7 @@ import type { NewOntologyVersionOutcome } from './new-ontology-version-context';
 import { HOOK_BOUND_MS, HOOK_CPU_MS, HOOK_FACET_NAME, HOOK_HOST_SOURCE } from './ontology-hook';
 import type { OntologyHookHost } from './ontology-hook';
 import { QueryError } from './query/errors';
+import { PLATFORM_FIELDS } from './platform-fields';
 
 /**
  * Where a host's ontology comes from — the one ontology decision a host keeps (ADR-007's
@@ -226,23 +227,23 @@ export interface NodeInviteOutcome { sent: string[]; failed: InviteeError[] }
  */
 export interface ResourcesRequests {
   /** Returns a stale version's `OntologyStaleError` as a VALUE, as it always has. */
-  transaction(ontologyVersion: string, ops: Record<string, OperationDescriptor>): Promise<TransactionResult | OntologyStaleError> | OntologyStaleError;
+  transaction(ontologyVersion: string | undefined, ops: Record<string, OperationDescriptor>): Promise<TransactionResult | OntologyStaleError> | OntologyStaleError;
   /** Throws a stale version's `OntologyStaleError`. */
-  read(ontologyVersion: string, resourceId: string): Snapshot | null;
+  read(ontologyVersion: string | undefined, resourceId: string): Snapshot | null;
   /**
    * A page of a query's result, read once: no subscriber row and no live query. Pass the cursor
    * the last page carried, unchanged, for the next. Throws a stale version's `OntologyStaleError`,
    * the refusal a subscription would push for the query, and a refusal of a cursor this host did
    * not make or can no longer continue.
    */
-  query(ontologyVersion: string, query: QueryDescriptor, cursor?: string): QueryPage;
+  query(ontologyVersion: string | undefined, query: QueryDescriptor, cursor?: string): QueryPage;
   /**
    * Subscribe to one resource, answered with its snapshot, `null` for an id nothing holds yet,
    * whose create is then pushed, or the node in `deniedNodes` for a caller who cannot read it, for
    * whom no subscription is kept. Throws a stale version's `OntologyStaleError`, and the refusal of a
    * resource of another type.
    */
-  subscribe(ontologyVersion: string, resourceType: string, resourceId: string): Snapshot | null | { deniedNodes: string[] };
+  subscribe(ontologyVersion: string | undefined, resourceType: string, resourceId: string): Snapshot | null | { deniedNodes: string[] };
   unsubscribe(resourceType: string, resourceId: string): void;
   /**
    * Subscribe to a query, answered with the first page of its result, as {@link query} answers,
@@ -250,7 +251,7 @@ export interface ResourcesRequests {
    * pushed. A caller who cannot read the query's node is answered the node in `deniedNodes` and
    * holds no row. Throws a stale version's `OntologyStaleError` and a refused query's error.
    */
-  subscribeQuery(ontologyVersion: string, query: QueryDescriptor): QueryPage;
+  subscribeQuery(ontologyVersion: string | undefined, query: QueryDescriptor): QueryPage;
   /**
    * One page of the deleted resources of a type under a node, each as its tombstone, read once:
    * what {@link query} is to current resources. It asks what a query asks, `read` at the node, and
@@ -258,13 +259,13 @@ export interface ResourcesRequests {
    * is listed where the node it was deleted from is beneath the selector's node in today's tree.
    * Throws a stale version's `OntologyStaleError`, and a refusal by message for any other selector.
    */
-  querySnapshots(ontologyVersion: string, selector: SnapshotsSelector, cursor?: string): QueryPage;
+  querySnapshots(ontologyVersion: string | undefined, selector: SnapshotsSelector, cursor?: string): QueryPage;
   /**
    * Subscribe to that listing, as {@link subscribeQuery} subscribes a query: a delete enters it
    * and an undelete leaves it, in the commit's own message. Its row is a query's, so it is caught
    * up, re-checked and drained as one, and `unsubscribeQuery` ends it.
    */
-  subscribeSnapshots(ontologyVersion: string, selector: SnapshotsSelector): QueryPage;
+  subscribeSnapshots(ontologyVersion: string | undefined, selector: SnapshotsSelector): QueryPage;
   /**
    * Catch up the caller's queries from the moments it holds, a page at a time: each query's patch
    * to the page's moment, its node in `deniedNodes` for a caller who no longer reads it, `readWhole`
@@ -273,13 +274,13 @@ export interface ResourcesRequests {
    * differ from the row's, under the checks a subscribe makes, so a row reaped between two pages
    * comes back. Throws a stale version's `OntologyStaleError`.
    */
-  catchUp(ontologyVersion: string, requests: CatchUpRequest[]): CatchUpPage;
+  catchUp(ontologyVersion: string | undefined, requests: CatchUpRequest[]): CatchUpPage;
   unsubscribeQuery(queryHash: string): void;
   /** Pushes a stale version's `OntologyStaleError` on the roster channel. */
-  subscribeQuerySubscribers(ontologyVersion: string, query: QueryDescriptor): void;
+  subscribeQuerySubscribers(ontologyVersion: string | undefined, query: QueryDescriptor): void;
   unsubscribeQuerySubscribers(queryHash: string): void;
   /** Throws a stale version's `OntologyStaleError`. */
-  invite(ontologyVersion: string, invitees: NodeInvitee[]): Promise<NodeInviteAck>;
+  invite(ontologyVersion: string | undefined, invitees: NodeInvitee[]): Promise<NodeInviteAck>;
   /**
    * The org tree, whose own methods check each op, so the chain reads
    * `resources.orgTree(version).setPermission(…)`. A tree method names only `_OrgNode`, so a call
@@ -664,7 +665,7 @@ export class Resources {
         if (isOntologyStaleError(refusal)) return refusal;
         if (refusal) throw refusal;
         this.#refusePlatformTypes(ops);
-        return this.#transaction(ontologyVersion, ops, clientAddress);
+        return this.#transaction(ontologyVersion ?? '', ops, clientAddress);
       },
       read: (ontologyVersion, resourceId) => {
         const stale = this.#gateClientOp(ontologyVersion, () => [this.#snapshots.currentTypeName(resourceId)]);
@@ -1939,7 +1940,7 @@ export class Resources {
    */
   #readPage(query: QueryDescriptor, compiled: CompiledQuery, cursorText?: unknown): PageRead {
     if (query.deleted) return this.#readDeletedPage(query, cursorText);
-    const fields = this.#ensureFacetOrGate().row.fields!;
+    const fields = this.#queryRow(query.typeName).fields!;
     const plan = this.#readPlan(query, compiled, fields);
     const ofTree = query.typeName === ORG_NODE_TYPE;
     const latest = this.#snapshots.latestMoment();
@@ -2375,7 +2376,7 @@ export class Resources {
           throw new QueryError('A catch-up names `deleted` only as a snapshots read does: { typeName, nodeId, deleted: true }, with no filter', 'deleted');
         }
         this.#compile(query);
-        clause = query.deleted ? { sql: '', params: [] } : compileWhere(this.#ensureFacet().row.fields ?? {}, query.typeName, query.filter);
+        clause = query.deleted ? { sql: '', params: [] } : compileWhere(this.#queryRow(query.typeName).fields ?? {}, query.typeName, query.filter);
       } catch (error) {
         // A query at a node deleted while its tab was away is denied, as the delete's own push
         // tells a tab that was there, so the tab asks again once the node is back.
@@ -2588,7 +2589,7 @@ export class Resources {
     if (!this.#orgTree.nodesAtOrBelow(query.nodeId)) {
       throw new NodeNotFoundError(query.nodeId, `The node ${query.nodeId} is not in this tree, so no query can read under it`);
     }
-    const { row } = this.#ensureFacetOrGate();
+    const row = this.#queryRow(query.typeName);
     if (!row.fields) {
       throw new QueryError('This app was built before queries could filter. Build it again, and its queries will run');
     }
@@ -2600,7 +2601,21 @@ export class Resources {
     }
     // A tree is small and read whole through its own index, so a filter over its nodes scans it.
     return compileQuery(row.fields, query.typeName, query.filter, row.indexes ?? [],
-      { allowScan: query.allowScan === true || query.typeName === ORG_NODE_TYPE });
+      { allowScan: query.allowScan === true || query.typeName === ORG_NODE_TYPE || row.scans === true });
+  }
+
+  /**
+   * The field map and indexes a query on `typeName` compiles against: the installed row's. A host
+   * with nothing installed answers a query on a platform type from the platform's own field map,
+   * which every row holds a copy of, so a page built with no version holds its tree on a Star
+   * nobody has built for (ADR-024). It has built no index, and holds only what the plane itself
+   * wrote, so such a query scans. Any other type goes by the version rule's path.
+   */
+  #queryRow(typeName: string): { fields?: OntologyVersionRow['fields']; indexes?: OntologyVersionRow['indexes']; scans?: boolean } {
+    if (!this.#installedVersion() && typeof typeName === 'string' && Object.hasOwn(PLATFORM_FIELDS, typeName)) {
+      return { fields: PLATFORM_FIELDS, indexes: [], scans: true };
+    }
+    return this.#ensureFacetOrGate().row;
   }
 
   /** The installed row, by the version rule's path when nothing is installed yet. */
@@ -2728,7 +2743,7 @@ export class Resources {
           if (changes.length > 0) patched.push({ queryHash, query, rows, changes });
           continue;
         }
-        const clause = compileWhere(this.#ensureFacet().row.fields ?? {}, query.typeName, query.filter);
+        const clause = compileWhere(this.#queryRow(query.typeName).fields ?? {}, query.typeName, query.filter);
         changes = [];
         for (const row of this.#rowsAt(query, clause, entered)) {
           if (row.matches) changes.push({ resourceId: row.resourceId as string, kind: 'entered', after: row });
@@ -2801,7 +2816,7 @@ export class Resources {
     if (query.deleted) return this.#deletedChanges(query, resourceIds, moment);
     let clause: CompiledWhere;
     try {
-      clause = compileWhere(this.#ensureFacet().row.fields ?? {}, query.typeName, query.filter);
+      clause = compileWhere(this.#queryRow(query.typeName).fields ?? {}, query.typeName, query.filter);
     } catch (err) {
       debug('nebula.Resources.query').warn('a live query no longer compiles', { typeName: query.typeName, error: err });
       return null;

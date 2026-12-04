@@ -70,9 +70,9 @@ export async function run(stack: DevStack): Promise<void> {
     // Every answer a subscribe of the page's brings back, recorded before the page applies it.
     const answers: Array<{ resourceId: string; result: unknown }> = [];
     const apply = page.client.applyResourceUpdate.bind(page.client);
-    page.client.applyResourceUpdate = (resourceType, resourceId, result) => {
+    page.client.applyResourceUpdate = (resourceType, resourceId, result, from) => {
       answers.push({ resourceId, result });
-      apply(resourceType, resourceId, result);
+      apply(resourceType, resourceId, result, from);
     };
     const chats = () => (page.store.resources as Record<string, Record<string, unknown>>).Chat;
     /** Read the entry in a component-like scope, recording each value it takes. */

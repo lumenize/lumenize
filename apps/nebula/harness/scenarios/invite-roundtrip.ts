@@ -32,7 +32,6 @@ import assert from 'node:assert/strict';
 import { Browser } from '@lumenize/testing';
 import { waitForEmail, uniqueTestEmail } from '@lumenize/email-test/client';
 import { NebulaClient, ROOT_NODE_ID, type OrgNodes } from '@lumenize/resources/client';
-import { CHAT_MESSAGE_ONTOLOGY_VERSION } from '@lumenize/nebula/client';
 import type { DevStack, Driver } from '../lib/harness';
 import { connectDriver, readDevVar, scopeUrlOf, treeOf } from '../lib/harness';
 import {
@@ -109,8 +108,8 @@ export async function run(stack: DevStack): Promise<void> {
     invitee = new NebulaClient({
       baseUrl: scopeUrlOf(stack, star),
       platformOrigin: stack.baseUrl,
-      // Inert — the invitee only reads and changes the org tree here, never a resource.
-      ontologyVersion: CHAT_MESSAGE_ONTOLOGY_VERSION,
+      // No ontology version: the Star has installed none, and the invitee only reads and changes
+      // the org tree, which a call with no version reaches.
       accessToken: inviteeSession.accessToken,
       instanceName: `${inviteeSession.sub}.${crypto.randomUUID().slice(0, 8)}`,
       fetch: ctx.fetch,

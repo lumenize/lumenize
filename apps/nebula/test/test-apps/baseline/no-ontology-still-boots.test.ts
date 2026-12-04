@@ -6,13 +6,16 @@
  * without one, which meant that app could not render: the Studio preview served its shell and sat
  * on `<div id="app"></div>` with a mount-time throw as the only trace.
  *
- * The version is now required by the RESOURCE OPS rather than by construction. This file pins both
- * halves of that split — the client boots, and the resource plane refuses by name.
+ * The version is required only by a call on one of the app's own types (ADR-024). This file pins
+ * each half: the client boots and holds its tree, which is made of a platform type, and a call
+ * naming an app's type is refused by the Client before anything is sent.
+ *
+ * This lane builds a client with no version in one line. A scenario's page always holds one.
  */
 import { describe, it, expect, vi } from 'vitest';
 import { env, runInDurableObject } from 'cloudflare:test';
 import { Browser } from '@lumenize/testing';
-import { ROOT_NODE_ID, isNoOntologyInstalledError } from '@lumenize/resources';
+import { ROOT_NODE_ID } from '@lumenize/resources';
 import type { TransactionResult } from '@lumenize/resources';
 import { adminClientAt } from '../../test-helpers';
 import { NebulaClientTest } from './index';
@@ -32,67 +35,87 @@ async function versionlessClientAt(star: string) {
     // shape `readInjectedScope()` produces when no build has landed a row and the meta omits it.
     { ontologyVersion: undefined },
   );
-  return client;
+  return { client };
 }
+
+/** How a promise settled: its Error, or `undefined` for one that resolved. */
+const refusal = (settles: Promise<unknown>): Promise<unknown> => settles.then(() => undefined, (err: unknown) => err);
+
+const subscriptionRows = (star: string) =>
+  (runInDurableObject as any)((env as any).STAR.getByName(star), (_i: unknown, c: DurableObjectState) =>
+    c.storage.sql.exec(`SELECT COUNT(*) AS n FROM Subscriptions`).toArray()[0].n) as Promise<number>;
 
 describe('a client with no ontology version', () => {
   it('BOOTS and connects — the whole point', async () => {
     // `adminClientAt` waits for `connectionState === 'connected'`, so reaching this line already
     // proves it; asserting anyway so the failure names the property rather than timing out in a
     // helper. Under the old rule the constructor threw and this never got a connection at all.
-    const client = await versionlessClientAt(uniqueStar());
+    const { client } = await versionlessClientAt(uniqueStar());
     expect(client.connectionState).toBe('connected');
     expect(client.claims?.sub, 'a versionless client still authenticates').toBeTruthy();
     client[Symbol.dispose]();
   });
 
-  // A page's factory opens the tree's query at its start. A client with no version has none to
-  // name, so it opens nothing and throws nothing, and reads the tree by asking the host.
-  // MUTATION: throw for a client with no version where the tree's query is opened, and `open()` throws.
-  it('opens no tree query, and reads the tree through getState', async () => {
+  // The tree is made of `_OrgNode`, a platform type, so its query and its writes need no version.
+  // MUTATION: return early from `#openTree` for a client with no version, and the Star holds no
+  // row for the query and the new node never arrives.
+  it('holds its tree by the tree\'s query, and adds a node', async () => {
     const star = uniqueStar();
-    const client = await versionlessClientAt(star);
-    expect(client.orgTree.open()).toBeUndefined();
-    const tree = await client.orgTree.getState();
-    expect(Object.keys(tree)).toEqual([ROOT_NODE_ID]);
-    expect(tree[ROOT_NODE_ID]!.value.slug).toBe('root');
-    const rows = await (runInDurableObject as any)((env as any).STAR.getByName(star), (_i: unknown, c: DurableObjectState) =>
-      c.storage.sql.exec(`SELECT COUNT(*) AS n FROM Subscriptions`).toArray()[0].n);
-    expect(rows).toBe(0);
+    const { client } = await versionlessClientAt(star);
+    await client.orgTree.open();
+    expect(await subscriptionRows(star)).toBe(1);
+    expect(Object.keys(await client.orgTree.getState())).toEqual([ROOT_NODE_ID]);
+
+    const nodeId = crypto.randomUUID();
+    await client.orgTree.ensureNode(nodeId, ROOT_NODE_ID, 'notes', 'Notes');
+    // The new node arrives by the query's push, with no second read.
+    await vi.waitFor(async () => {
+      expect((await client.orgTree.getState())[nodeId]?.value.slug).toBe('notes');
+    });
     client[Symbol.dispose]();
   });
 
-  it('refuses a resource op BY NAME, without touching client state', async () => {
-    const client = await versionlessClientAt(uniqueStar());
-
-    // Through the handle, never a throw at the call (ADR-026), and before any bookkeeping: a
-    // refused subscribe leaves no entry and no armed abandon timer.
+  // Each call names `TestResource`, an app's type, and the Client refuses it before anything is
+  // held or sent (ADR-026: through the promise, never a throw at the call).
+  // MUTATION: drop `requireOntologyVersion` from any one of them in `client-resources.ts`.
+  it('refuses every call on an app\'s type with InvalidArgumentError, and sends nothing', async () => {
+    const star = uniqueStar();
+    const { client } = await versionlessClientAt(star);
     const id = crypto.randomUUID();
-    const handle = client.resources.subscribe('TestResource', id);
-    const thrown = await handle.snapshot.then(() => undefined, (err: unknown) => err);
-    expect(client.isSubscribed('TestResource', id)).toBe(false);
-    expect(isNoOntologyInstalledError(thrown), `expected NoOntologyInstalledError, got ${thrown}`).toBe(true);
-    expect((thrown as { operation: string }).operation).toBe('subscribe');
-    expect((thrown as Error).message).toMatch(/Define its data types in src\/ontology\/types\.d\.ts and build/);
-
-    client[Symbol.dispose]();
-  });
-
-  // The three ops that took no version until the version rule covered every op on typed data.
-  // Mutation: drop `requireOntologyVersion` from any of the three in `client-resources.ts`.
-  it('refuses a list subscription, a roster subscription and a node invite BY NAME too', async () => {
-    const client = await versionlessClientAt(uniqueStar());
     const query = { typeName: 'TestResource', nodeId: ROOT_NODE_ID, filter: { 'value.parent': crypto.randomUUID() } };
-    const refusal = (ready: Promise<unknown>): Promise<unknown> => ready.then(() => undefined, (err: unknown) => err);
+    const sent: unknown[] = [];
+    const lmz = client.lmz as unknown as { callAsync: (...args: unknown[]) => unknown; call: (...args: unknown[]) => unknown };
+    const { callAsync, call } = lmz;
+    lmz.callAsync = (...args) => { sent.push(args); return callAsync.apply(lmz, args); };
+    lmz.call = (...args) => { sent.push(args); return call.apply(lmz, args); };
 
-    const list = await refusal(client.resources.subscribeQuery(query).ready);
-    const roster = await refusal(client.subscribeQuerySubscribers(query).ready);
-    const invite = await client.resources.invite([{ email: 'x@example.com', grants: [{ nodeId: ROOT_NODE_ID, tier: 'read' }] }])
-      .then(() => undefined, (err: unknown) => err);
-    for (const [thrown, operation] of [[list, 'subscribeQuery'], [roster, 'subscribeQuerySubscribers'], [invite, 'invite']] as const) {
-      expect(isNoOntologyInstalledError(thrown), `expected NoOntologyInstalledError from ${operation}, got ${thrown}`).toBe(true);
-      expect((thrown as { operation: string }).operation).toBe(operation);
+    const handle = client.resources.subscribe('TestResource', id);
+    const deleted = { typeName: 'TestResource', nodeId: ROOT_NODE_ID, deleted: true as const };
+    // Each call, and the operation its refusal names: a snapshots read once is refused as the query it runs as.
+    const refusals: Array<[call: string, operation: string, thrown: unknown]> = [
+      ['read', 'read', await refusal(client.resources.read('TestResource', id))],
+      ['subscribe', 'subscribe', await refusal(handle.snapshot)],
+      ['query', 'query', await refusal(client.resources.query(query))],
+      ['subscribeQuery', 'subscribeQuery', await refusal(client.resources.subscribeQuery(query).ready)],
+      ['querySnapshots', 'query', await refusal(client.resources.querySnapshots(deleted))],
+      ['subscribeSnapshots', 'subscribeSnapshots', await refusal(client.resources.subscribeSnapshots(deleted).ready)],
+      ['subscribeQuerySubscribers', 'subscribeQuerySubscribers', await refusal(client.subscribeQuerySubscribers(query).ready)],
+      ['transaction', 'transaction', await refusal(client.resources.transaction({
+        [id]: { op: 'create', typeName: 'TestResource', nodeId: ROOT_NODE_ID, value: { title: 'never sent' } },
+      }))],
+    ];
+    for (const [call, operation, thrown] of refusals) {
+      expect((thrown as Error | undefined)?.name, `${call}: ${thrown}`).toBe('InvalidArgumentError');
+      expect((thrown as Error).message, call).toContain(`${operation} names a type of this app's`);
+      expect((thrown as Error).message).toMatch(/Define the app's data types in src\/ontology\/types\.d\.ts and build/);
     }
+    expect(client.isSubscribed('TestResource', id)).toBe(false);
+    expect(sent).toEqual([]);
+
+    // The recorder sees what the Client sends, so the empty list above can fail.
+    await client.resources.read('_OrgNode', ROOT_NODE_ID);
+    expect(sent.length).toBe(1);
+    expect(await subscriptionRows(star)).toBe(0);
     client[Symbol.dispose]();
   });
 

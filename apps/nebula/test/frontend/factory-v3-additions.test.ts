@@ -107,7 +107,7 @@ describe('auto-subscribe error path', () => {
   it('a page\'s first read that is refused logs once at error, leaves the path undefined, and raises no unhandled rejection', async () => {
     const { store, client } = setup({});
     client.subscribeResponder = async () => {
-      throw Object.assign(new Error('subscribe needs an ontology version and this app has none'), { name: 'NoOntologyInstalledError' });
+      throw Object.assign(new Error('subscribe names a type of this app\'s, which needs an ontology version'), { name: 'InvalidArgumentError' });
     };
 
     const scope = effectScope();

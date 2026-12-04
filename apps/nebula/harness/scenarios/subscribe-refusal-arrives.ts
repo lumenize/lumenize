@@ -3,20 +3,24 @@
  *
  * Every subscribe a `NebulaClient` sends names a result handler, sent `onErrorOnly`, which hands a
  * refusal to the push handler a host-reported error uses. So the subscribe's promise rejects as soon
- * as the refusal arrives, rather than when its 30 s timer gives up. A client's `resources` reach
- * only the mesh node hosting its page, which passage always admits, so limb 1 sends the door's
- * subscribe itself with `lmz.callAsync`, naming a binding that refuses it.
+ * as the refusal arrives, rather than when its 30 s timer gives up. The mesh node hosting a page
+ * always admits it, so limbs 1 and 3 subscribe through `client.at` at a `PROFILE`, which holds no
+ * Resources plane. They subscribe to `_InviteStatus`, a platform type, since the Client itself
+ * refuses an app's type at another mesh node and sends nothing.
  *
- * Two limbs, both run, with the verdict at the end (`live-scenarios.md`):
- *  1. **`'PROFILE'`, from a tab on the galaxy's host: refused at the Gateway.** The `PROFILE` route
- *     serves nodes named by an id, and the galaxy's name is a scope's, so the tab's own host
- *     refuses the frame and hands the refusal straight back to the call.
+ * Every limb runs, with the verdict at the end (`live-scenarios.md`):
+ *  1. **`'PROFILE'` under the galaxy's name, from a tab on the galaxy's host: refused at the
+ *     Gateway.** The `PROFILE` route serves nodes named by an id, and the galaxy's name is a
+ *     scope's, so the tab's own host refuses the frame and hands the refusal straight back.
  *  2. **`'UNIVERSE'`, from a tab on the Universe's host: refused after the ack.** The call is for
  *     the tab's own host, which runs it in place, admits it, then finds no member named
  *     `resources`, and the refusal rides the fire-back.
  *     Mutation: drop the subscribe's handler, and the refusal arrives only at the 30 s timer.
+ *  3. **`'PROFILE'` under a profile's id, from the galaxy's host: refused after the ack.** The id
+ *     parses as no scope. The Client files the subscribe under that address all the same, and
+ *     the Profile's refusal reaches its promise.
  *
- * Each limb is its own positive control for the other: the same subscribe, the same owner, a
+ * Each limb is a positive control for the others: a subscribe by the same owner, on a
  * different road. Real logins throughout (ADR-009 rung 1): the run's shared app's owner, signed in
  * by email on the galaxy's host and on the Universe's. `needsContainer = false`.
  */
@@ -66,22 +70,12 @@ export async function run(stack: DevStack): Promise<void> {
     return client;
   }
 
-  /** Send the door's subscribe to `binding` under the tab's own scope's name, and report the same. */
-  async function callOutcome(client: NebulaClient, binding: string, scope: string): Promise<{ refusal: string | null; ms: number }> {
-    const started = Date.now();
-    const door = client.ctn() as unknown as { resources: { subscribe(version: string, type: string, id: string): never } };
-    try {
-      await client.lmz.callAsync(binding, scope, door.resources.subscribe(CHAT_MESSAGE_ONTOLOGY_VERSION, 'Chat', crypto.randomUUID()));
-      return { refusal: null, ms: Date.now() - started };
-    } catch (e) {
-      return { refusal: e instanceof Error ? e.message : String(e), ms: Date.now() - started };
-    }
-  }
-
   /** Subscribe, and report how the subscribe settled and how long it took. */
-  async function subscribeOutcome(client: NebulaClient): Promise<{ refusal: string | null; ms: number }> {
+  async function subscribeOutcome(client: NebulaClient, profileName?: string): Promise<{ refusal: string | null; ms: number }> {
     const started = Date.now();
-    const subscription = client.resources.subscribe('Chat', crypto.randomUUID());
+    const subscription = profileName === undefined
+      ? client.resources.subscribe('Chat', crypto.randomUUID())
+      : client.at({ bindingName: 'PROFILE', instanceName: profileName }).resources.subscribe('_InviteStatus', crypto.randomUUID());
     try {
       await subscription.snapshot;
       return { refusal: null, ms: Date.now() - started };
@@ -92,18 +86,18 @@ export async function run(stack: DevStack): Promise<void> {
     }
   }
 
-  const limbs: Array<{ n: number; scope: string; binding: string; road: string; expected: RegExp }> = [
-    { n: 1, scope: app.galaxy, binding: 'PROFILE', road: 'at the Gateway',
+  const limbs: Array<{ n: number; scope: string; binding: string; profileName?: string; road: string; expected: RegExp }> = [
+    { n: 1, scope: app.galaxy, binding: 'PROFILE', profileName: app.galaxy, road: 'at the Gateway',
       expected: new RegExp(`^"${app.galaxy.replace(/\./g, '\\.')}" parses as a scope, and an UnscopedMeshDO never runs under a scope's name`) },
     { n: 2, scope: app.universe, binding: 'UNIVERSE', road: 'after the ack',
+      expected: /^No member named 'resources' exists on this node/ },
+    { n: 3, scope: app.galaxy, binding: 'PROFILE', profileName: crypto.randomUUID(), road: 'after the ack, at a Profile',
       expected: /^No member named 'resources' exists on this node/ },
   ];
   for (const limb of limbs) {
     const client = await tabOn(limb.scope);
     try {
-      const { refusal, ms } = limb.binding === 'PROFILE'
-        ? await callOutcome(client, limb.binding, limb.scope)
-        : await subscribeOutcome(client);
+      const { refusal, ms } = await subscribeOutcome(client, limb.profileName);
       if (refusal !== null && limb.expected.test(refusal) && ms < PROMPT_MS) {
         console.log(`  ✓ limb ${limb.n} — a subscribe refused ${limb.road} rejects in ${ms} ms`);
       } else {

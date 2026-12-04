@@ -238,7 +238,8 @@ describe('installing a version never wipes', () => {
     const { galaxy, dev } = newDev();
     const a = await admin(galaxy, dev);
     const kept = uuid();
-    await a.orgTree.ensureNode(kept, ROOT_NODE_ID, 'kept', 'Kept');
+    // The wire call, with no ontology version: nothing is installed yet, so a versioned one is stale.
+    await a.lmz.callAsync('STAR', dev, door(a).orgTree().ensureNode(kept, ROOT_NODE_ID, 'kept', 'Kept'));
     await install(a, dev, { version: 'v1', types: V1 });
     const state = await a.lmz.callAsync('STAR', dev, door(a).orgTree().getState()) as Record<string, unknown>;
     expect(Object.hasOwn(state, kept)).toBe(true);

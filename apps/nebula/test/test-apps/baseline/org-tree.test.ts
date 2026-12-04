@@ -29,6 +29,12 @@ async function adminClient(star: string) {
   return adminClientAt(NebulaClientTest, browser, star, star, adminOf(star));
 }
 
+// A tree write sent as the wire call, with no ontology version. `client.orgTree` sends the Client's
+// version, and a Star with nothing installed answers that with OntologyStaleError.
+async function treeCall(client: NebulaClientTest, star: string, op: (tree: any) => unknown): Promise<unknown> {
+  return client.lmz.callAsync('STAR', star, op((client.ctn() as any).resources.orgTree()) as any);
+}
+
 // Helper: create a non-admin user client
 async function userClient(star: string, adminToken: string, email = 'user@example.com') {
   const adminBrowser = new Browser();
@@ -900,13 +906,13 @@ describe('org-tree', () => {
       const holdsWriteAtB = async (): Promise<boolean> =>
         await client.lmz.callAsync('STAR', star, (client.ctn() as any).resources.orgTree().checkPermission(bId, 'write', member)) as boolean;
 
-      await client.orgTree.setPermission(aId, member, 'write');
+      await treeCall(client, star, (t) => t.setPermission(aId, member, 'write'));
       expect(await holdsWriteAtB()).toBe(true);
 
-      await client.orgTree.deleteNode(aId);
+      await treeCall(client, star, (t) => t.deleteNode(aId));
       expect(await holdsWriteAtB()).toBe(false);
 
-      await client.orgTree.undeleteNode(aId);
+      await treeCall(client, star, (t) => t.undeleteNode(aId));
       expect(await holdsWriteAtB()).toBe(true);
 
       client[Symbol.dispose]();
@@ -1153,7 +1159,7 @@ describe('org-tree', () => {
       expect(user.lastError).toBeUndefined();
       // A node's next write is built from what the tree holds, so a parent pushed onto that would
       // be written with it: the root would sit under the member's own node.
-      await admin.orgTree.relabelNode(ROOT_NODE_ID, 'Root, relabelled');
+      await treeCall(admin, star, (t) => t.relabelNode(ROOT_NODE_ID, 'Root, relabelled'));
       admin[Symbol.dispose]();
 
       user.callStarSetPermission(star, ROOT_NODE_ID, payload.sub, 'admin');
@@ -1177,15 +1183,15 @@ describe('org-tree', () => {
       const star = uniqueStar();
       const { client: admin, accessToken } = await adminClient(star);
       const a = crypto.randomUUID();
-      await admin.orgTree.ensureNode(a, ROOT_NODE_ID, 'a', 'A');
+      await treeCall(admin, star, (t) => t.ensureNode(a, ROOT_NODE_ID, 'a', 'A'));
       const b = crypto.randomUUID();
-      await admin.orgTree.ensureNode(b, ROOT_NODE_ID, 'b', 'B');
+      await treeCall(admin, star, (t) => t.ensureNode(b, ROOT_NODE_ID, 'b', 'B'));
       // A child under A, so A's descendants are a set the tree keeps — an empty answer would be
       // built fresh whatever the read returned, and could not show an edit landing.
       const c = crypto.randomUUID();
-      await admin.orgTree.ensureNode(c, a, 'c', 'C');
+      await treeCall(admin, star, (t) => t.ensureNode(c, a, 'c', 'C'));
       const { client: user, payload } = await userClient(star, accessToken);
-      await admin.orgTree.setPermission(a, payload.sub, 'admin');
+      await treeCall(admin, star, (t) => t.setPermission(a, payload.sub, 'admin'));
 
       user.resetResults();
       const chain = edit((user.ctn<Star>() as any).resources.orgTree(), a, b, payload.sub);

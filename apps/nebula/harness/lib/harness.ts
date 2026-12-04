@@ -332,9 +332,11 @@ export async function connectDriver<C extends NebulaClient = NebulaClient>(
     /** Login identity. Defaults to a fresh `test-<uuid>@lumenize-test.dev` (routed by the catch-all). */
     email?: string;
     /**
-     * The INSTALLED ontology version this driver's resource ops ride (the host enforces it —
-     * `OntologyStaleError` on a mismatch). Default: the platform chat version, right for the
-     * galaxy chat plane; a Star-plane scenario that installs its own version passes it here.
+     * The INSTALLED ontology version every call this driver sends its own mesh node carries, tree
+     * calls included (the host enforces it — `OntologyStaleError` on a mismatch). Default: the
+     * platform chat version on a Galaxy's host, which runs it, and none on any other host, where
+     * the driver then reaches the platform's types alone. A Star-plane scenario that installs its
+     * own version passes it here.
      */
     ontologyVersion?: string;
     connectTimeoutMs?: number;
@@ -403,7 +405,7 @@ export async function connectDriver<C extends NebulaClient = NebulaClient>(
   const client = new Client({
     baseUrl: scopeUrlOf(stack, scope),
     platformOrigin: stack.baseUrl,
-    ontologyVersion: opts.ontologyVersion ?? CHAT_MESSAGE_ONTOLOGY_VERSION,
+    ontologyVersion: opts.ontologyVersion ?? (scope.split('.').length === 2 ? CHAT_MESSAGE_ONTOLOGY_VERSION : undefined),
     accessToken: access_token,
     instanceName: `${sub}.${crypto.randomUUID().slice(0, 8)}`,
     fetch: ctx.fetch,

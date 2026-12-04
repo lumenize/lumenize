@@ -43,6 +43,8 @@
  * - multi-resource explicit batches (m9) occupy all their keys, fold pending
  *   debounced writes for those keys in, and park until every key is free.
  */
+import { resourceKey } from '../resource-key';
+
 /**
  * Synthesized by the queue itself when no usable server outcome exists:
  * the in-flight timer fired (while connected), or the submit fn threw.
@@ -104,6 +106,9 @@ export interface NonCommitEntry {
 }
 
 export interface DebounceQueueConfig {
+  /** Spells the key a resource is kept under, from its id: the Client's `resourceKey` for the mesh
+   *  node this serves. Absent, the key is the Client's own mesh node's. */
+  keyOf?: (rid: string) => string;
   /** Send a batch (usually length 1). One outcome per submission, same order.
    *  A throw becomes a per-submission `{ queueSignal: 'infrastructure-error' }`. `signal` aborts
    *  once the queue stops waiting for this send: the batch settled, or {@link resendInFlight} sent
@@ -217,8 +222,9 @@ export function createDebounceQueue(config: DebounceQueueConfig) {
     return connected || clientHasStopped;
   }
 
-  function keyOf(rt: string, rid: string): string {
-    return `${rt}:${rid}`;
+  const resourceKeyFor = config.keyOf ?? ((rid: string) => resourceKey(undefined, rid));
+  function keyOf(_rt: string, rid: string): string {
+    return resourceKeyFor(rid);
   }
 
   function getKey(rt: string, rid: string): KeyState {

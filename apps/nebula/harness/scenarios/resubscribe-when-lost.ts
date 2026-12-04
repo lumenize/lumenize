@@ -66,10 +66,10 @@ class TabClient extends NebulaClient {
   pushes = 0;
   last: unknown;
   /** The one path a resource update takes, a pushed one or a subscribe's answer, and no `@mesh()`. */
-  override applyResourceUpdate(resourceType: string, resourceId: string, result: any): void {
+  override applyResourceUpdate(resourceType: string, resourceId: string, result: any, from?: Parameters<NebulaClient['applyResourceUpdate']>[3]): void {
     this.pushes += 1;
     this.last = result;
-    return super.applyResourceUpdate(resourceType, resourceId, result);
+    return super.applyResourceUpdate(resourceType, resourceId, result, from);
   }
 }
 

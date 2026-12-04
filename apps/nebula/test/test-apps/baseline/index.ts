@@ -1668,8 +1668,8 @@ const withClientTestCaptures = <TBase extends new (...args: any[]) => NebulaClie
   }
 
   /** Every resource update the client applies, a pushed one or a subscribe's answer, is counted. */
-  override applyResourceUpdate(resourceType: string, resourceId: string, result: Snapshot | ResourceDenied | null | Error): void {
-    super.applyResourceUpdate(resourceType, resourceId, result);
+  override applyResourceUpdate(resourceType: string, resourceId: string, result: Snapshot | ResourceDenied | null | Error, from?: Parameters<NebulaClient['applyResourceUpdate']>[3]): void {
+    super.applyResourceUpdate(resourceType, resourceId, result, from);
     this.#recordResource(resourceType, resourceId, result);
   }
 

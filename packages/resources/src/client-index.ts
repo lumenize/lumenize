@@ -7,6 +7,8 @@
 // Client class + config
 export { NebulaClient } from './nebula-client';
 export type { NebulaClientConfig, NebulaStoreAdapter, OntologyStaleInfo, BuildStaleInfo, NewOntologyVersionContext } from './nebula-client';
+// What `client.at(target)` takes and answers: a mesh node by tier or by address, and its surface.
+export type { MeshNodeAddress, MeshNodeSurface, MeshNodeTarget, MeshNodeTier, ResourceKey } from './nebula-client';
 // The Client's half of the Resources plane, which NebulaClient composes.
 export { ClientResources } from './client-resources';
 export type { ClientResourcesOptions } from './client-resources';

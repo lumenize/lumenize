@@ -22,9 +22,9 @@ import type { ResourcesHostDO } from './test-worker';
 /** A page's client that keeps every resource update it is sent, in order. */
 class RecordingClient extends NebulaClient {
   readonly updates: Array<{ resourceId: string; result: unknown }> = [];
-  override applyResourceUpdate(resourceType: string, resourceId: string, result: Parameters<NebulaClient['applyResourceUpdate']>[2]): void {
+  override applyResourceUpdate(resourceType: string, resourceId: string, result: Parameters<NebulaClient['applyResourceUpdate']>[2], from?: Parameters<NebulaClient['applyResourceUpdate']>[3]): void {
     this.updates.push({ resourceId, result });
-    super.applyResourceUpdate(resourceType, resourceId, result);
+    super.applyResourceUpdate(resourceType, resourceId, result, from);
   }
 }
 
