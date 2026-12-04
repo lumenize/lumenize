@@ -13,11 +13,13 @@
  * The Client is a real `NebulaClient`, refreshing off the platform host's cookie as a page's does,
  * logged in through Mesh's Registry (ADR-009 rung 2) and connected to `ResourcesHostDO`.
  */
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { env, runInDurableObject } from 'cloudflare:test';
 import { Browser } from '@lumenize/testing';
 import { REGISTRY_INSTANCE_NAME } from '@lumenize/mesh/auth';
-import { NebulaClient, ROOT_NODE_ID } from '@lumenize/resources/client';
+import { setDebugSink, clearDebugSink } from '@lumenize/debug';
+import { NebulaClient, ROOT_NODE_ID, ORG_TREE_QUERY } from '@lumenize/resources/client';
+import { canonicalQueryHash } from '@lumenize/resources';
 import type { QueryDescriptor } from '@lumenize/resources';
 import { PLATFORM } from '../../mesh/test/auth/test-helpers';
 import { loginAt, uniqueScope, type Login } from '../../mesh/test/support/login';
@@ -151,6 +153,61 @@ describe('ClientResources restores its subscriptions', { timeout: 60000 }, () =>
  * refuses holds nothing (ADR-026). In this lane because a Client with no ontology version, and a
  * count of the calls a Client sent, are states of the Client alone.
  */
+describe('a query whose first read was refused', { timeout: 60000 }, () => {
+  const firstReads: string[] = [];
+  beforeEach(() => {
+    firstReads.length = 0;
+    setDebugSink((entry) => {
+      if (entry.namespace === 'lumenize.nebula-client' && entry.message === 'first read') firstReads.push((entry.data as { queryHash: string }).queryHash);
+    });
+  });
+  afterEach(() => clearDebugSink());
+
+  // In-lane rather than `/live`: the refusal is a read that outlasts the Client's wait, which only
+  // holding the host's input gate from inside it arranges. `ontology-hook.test.ts` drives the other
+  // refusal, a slow hook's stale answer.
+  // Mutations: let `#readyFor` hand back the refused `ready`, and the second `getState` rejects with
+  // the first's TimeoutError. Let it start no read, and the second `getState` never settles. Leave
+  // `refusal` set once a later read resolves, and the calls after it read the tree again.
+  it('reads the tree again for a call made after the refusal, and once read, reads it no more', async () => {
+    const universe = uniqueScope('rr');
+    const login = await loginAt(universe);
+    const browser = new Browser();
+    browser.setCookie(login.cookie.name, login.cookie.value, { domain: new URL(PLATFORM).hostname, path: '/' });
+    const page = browser.context(login.baseUrl);
+    using client = new NebulaClient({
+      instanceName: `${login.sub}.tab1`, baseUrl: login.baseUrl, platformOrigin: PLATFORM,
+      ontologyVersion: ONTOLOGY_VERSION, fetch: page.fetch, WebSocket: page.WebSocket, subscribeTimeoutMs: 500,
+    });
+    await vi.waitFor(() => expect(client.connectionState).toBe('connected'), { timeout: 10000 });
+    // A versioned read first, so the host has installed its version before it is held.
+    expect(await client.resources.read('Board', crypto.randomUUID())).toBeNull();
+
+    // Hold the host past the Client's 500 ms wait, so the tree's first read times out while the
+    // socket stays up. The call into the host answers only once the hold ends.
+    let holding = false;
+    const held = runInDurableObject(env.STAR.getByName(universe), (_i: unknown, ctx: DurableObjectState) => {
+      holding = true;
+      void ctx.blockConcurrencyWhile(() => new Promise((r) => setTimeout(r, 2000)));
+    });
+    await vi.waitFor(() => expect(holding).toBe(true));
+    const first = await client.orgTree.getState().then(() => undefined, (e: Error) => e);
+    expect(first?.name).toBe('TimeoutError');
+    expect(client.connectionState).toBe('connected');
+    await held;
+
+    expect(Object.keys(await client.orgTree.getState())).toContain(ROOT_NODE_ID);
+    const tree = canonicalQueryHash(ORG_TREE_QUERY);
+    const reads = firstReads.filter((h) => h === tree).length;
+    expect(reads).toBe(2);
+    expect(await client.orgTree.checkPermission(ROOT_NODE_ID, 'read', login.sub)).toBeTypeOf('boolean');
+    using again = client.resources.subscribeQuery(ORG_TREE_QUERY);
+    await again.ready;
+    expect(again.resourceIds).toContain(ROOT_NODE_ID);
+    expect(firstReads.filter((h) => h === tree).length).toBe(reads);
+  });
+});
+
 describe('a method refuses through what it returns, never by throwing', { timeout: 60000 }, () => {
   /** A connected `NebulaClient` with no ontology version, as a page of an app with no resources. */
   async function versionlessClient(login: Login): Promise<NebulaClient> {

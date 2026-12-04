@@ -179,6 +179,14 @@ interface QuerySubscriberEntry {
 /** The hash of the tree's query, the key of the entry a tab holds the tree under. */
 const TREE_HASH = canonicalQueryHash(ORG_TREE_QUERY);
 
+/** A query's `ready` before any read has settled it. */
+function pendingReady(): QueryEntry['ready'] {
+  let resolve!: () => void;
+  let reject!: (e: unknown) => void;
+  const promise = new Promise<void>((res, rej) => { resolve = res; reject = rej; });
+  return { promise, resolve, reject, settled: false };
+}
+
 /**
  * What one step changes, worked out before any of it is applied, and then applied at once: the
  * first reads it joins, the messages or catch-up page it applies, and what each sends elsewhere.
@@ -221,6 +229,8 @@ interface QueryEntry {
   joining?: { moment: string; snapshots: Map<string, Snapshot> } | { deniedNodes: string[] };
   refcount: number;
   ready: { promise: Promise<void>; resolve: () => void; reject: (e: unknown) => void; settled: boolean };
+  /** What the last first read was refused with, until a `ready` handed out after it resolves. */
+  refusal?: unknown;
   listeners: Set<() => void>;
 }
 
@@ -1189,7 +1199,8 @@ export class ClientResources {
      * {@link QuerySubscription} synchronously, keyed by the canonical `queryHash` the client
      * computes itself. The whole result is read in pages and held, each snapshot in the store's
      * entry for its resource, and `ready` resolves once it is; a commit that touches it arrives as
-     * a patch. A query the host refuses rejects `ready` with the host's message, and a person who
+     * a patch. A query the host refuses rejects `ready` with the host's message, and a subscribe
+     * made after that refusal reads the query again under a `ready` of its own. A person who
      * cannot read the query's node is refused with `PermissionDeniedError` naming it. One who loses
      * `read` later ends the subscription, with that Error as the handle's `error`. Refcounted:
      * `[Symbol.dispose]()` releases `unsubscribeQuery` on the last handle.
@@ -1250,21 +1261,16 @@ export class ClientResources {
     const queryHash = canonicalQueryHash(query);
     let entry = this.#queryEntries.get(queryHash);
     if (!entry) {
-      let resolve!: () => void;
-      let reject!: (e: unknown) => void;
-      const promise = new Promise<void>((res, rej) => { resolve = res; reject = rej; });
-      entry = {
-        query, queryHash, resourceIds: new Set(), refcount: 0,
-        ready: { promise, resolve, reject, settled: false }, listeners: new Set(),
-      };
+      entry = { query, queryHash, resourceIds: new Set(), refcount: 0, ready: pendingReady(), listeners: new Set() };
       this.#queryEntries.set(queryHash, entry);
       this.#firstRead(entry);
     }
     entry.refcount++;
     const e = entry;
+    const ready = this.#readyFor(e);
     let disposed = false;
     return {
-      ready: e.ready.promise,
+      ready,
       get resourceIds() { return [...e.resourceIds]; },
       get error() { return e.error; },
       onChange: (cb: () => void): void => { if (!e.error) e.listeners.add(cb); },
@@ -1274,6 +1280,19 @@ export class ClientResources {
         this.#disposeQuerySubscription(e);
       },
     };
+  }
+
+  /**
+   * The `ready` a caller asking for a query now waits on. When the query's last first read was
+   * refused, the caller gets a `ready` of its own, and the query is read again unless a read is
+   * already under way. A handle handed out before the refusal keeps its rejection.
+   */
+  #readyFor(entry: QueryEntry): Promise<void> {
+    if (entry.refusal !== undefined && entry.ready.settled) {
+      entry.ready = pendingReady();
+      if (!entry.read) this.#firstRead(entry);
+    }
+    return entry.ready.promise;
   }
 
   /**
@@ -1606,6 +1625,7 @@ export class ClientResources {
         entry.read = undefined;
         if (entry.ready.settled) { this.#refusedWhileReady(entry, error); return; }
         log.warn('a query read was refused', { typeName: entry.query.typeName, nodeId: entry.query.nodeId, error });
+        entry.refusal = error;
         entry.ready.settled = true;
         entry.ready.reject(error);
       } finally {
@@ -1713,11 +1733,14 @@ export class ClientResources {
    * Hold the tree's query, as a page's factory does at its start, and answer its `ready`. `undefined` for a Client built with no ontology
    * version, which opens no query and reads the tree through `orgTree.getState()`. The handle is
    * this Client's own and is kept for its life, so the tree stays held while lists come and go.
+   * A call after the tree's first read was refused reads it again, as a subscribe would.
    */
   #openTree(): Promise<void> | undefined {
     if (!this.#ontologyVersion) return undefined;
     this.#treeHandle ??= this.api.subscribeQuery(ORG_TREE_QUERY);
-    return this.#treeHandle.ready;
+    const entry = this.#queryEntries.get(TREE_HASH);
+    // A tree query that has ended answers the error it ended with.
+    return entry ? this.#readyFor(entry) : this.#treeHandle.ready;
   }
 
   /** The tree's nodes this tab holds, keyed by node id, or `undefined` until its query has read. */
@@ -1873,6 +1896,7 @@ export class ClientResources {
       if (entry.read || entry.ready.settled) continue;
       entry.ready.settled = true;
       entry.ready.resolve();
+      entry.refusal = undefined;
     }
     // The tree's patch and the lists' patches were applied above as one step, so a list the tree
     // now shuts its person out of is ended on the tree as the step leaves it.

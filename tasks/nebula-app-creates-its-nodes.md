@@ -601,11 +601,14 @@ Each phase leaves the suites green, and a doc changes in the phase that changes 
 
 Every phase is committed, and so are the verifier panel's fixes (`b0b827f`). Each phase's notes below keep what it changed from this file. This section holds what is still open, ordered by dependency and then by risk.
 
-**Decided at the hand-off:** a hook stuck in a loop may hold its Star for about 3.3 s, and `HOOK_CPU_MS` stays at 1,000 ms (Larry, 2026-12-03). D26's row now says so.
+**Decided at the hand-off:**
+
+- **A hook stuck in a loop may hold its Star for about 3.3 s, and `HOOK_CPU_MS` stays at 1,000 ms** (Larry, 2026-12-03). D26's row now says so.
+- **A query whose first read was refused is read again for the next caller** (Larry, 2026-12-03). `ClientResources` keeps the refusal on the query. A subscribe or a tree read made after it gets a `ready` of its own, and the query is read again unless a read is under way. A handle handed out before keeps its rejection. So `getState()` and `checkPermission()` no longer reject for a page's life after one refused read. The backlog row is gone.
+  - Mutations, each caught: hand back the refused `ready`, and the second `getState` rejects with the first read's `TimeoutError`. Start no read, and it never settles. Record no refusal, and it rejects as before. Keep the refusal once a later read resolves, and the tree is read four times, not twice. Answer the tree's first handle, and `getState` rejects. The slow-hook test's `getState` rejects with the stale error under the first.
 
 **Open decisions, teed up one per turn:**
 
-2. **A page's tree query stays rejected after its first read is refused.** A hook slower than a page's `checking` retries reaches it (§ *Phase 5*). It is a backlog row now, and the question is whether to fix it in this build.
 3. **The hook's refusals are logged at `error`.** D40 chose that level, so a stale version or a call waiting for migrations becomes a Workers Issue. `coding-style.md` asks for `warn` on an expected refusal.
 4. **The installer refusal is a `PermissionDeniedError` for `admin` at the root.** The check reads neither a tier nor a node (§ *Phase 6*). A typed `InstallerRequiredError` would name it exactly.
 5. **`OntologyHookError` is exported from `@lumenize/resources/client`.** The loop reads it in Node, and no Client does (§ *Phase 6*). A narrower subpath for errors that load in Node is the alternative.
@@ -762,7 +765,7 @@ Every phase is committed, and so are the verifier panel's fixes (`b0b827f`). Eac
 - **The D45 test reaches the facet's storage through `DurableObject.prototype`, not through the dynamic import.** The criterion said a hook reaches `ctx.storage` through a computed dynamic import of `host.js`. That import hands the hook the class, not the instance, so it reaches no `ctx`. App code reaches it by defining a `ctx` setter on `DurableObject.prototype` before the facet builds its object. The test does that, and keeps the import as the criterion asked.
 - **Local workerd does not enforce `limits.cpuMs`.** The spinning hook ran on past the run's bound and the file's, holding workerd at full CPU. The test is `it.skip` with "Needs a deploy to Cloudflare", and § *Verifier panel* has the deployed measurement.
 - **A hook slower than a page's `checking` retries makes a page at the new version reload once.** The retries span about 2 s. When they run out, the refusal names the installed version, which is not the page's own, so the page reloads. The reloaded page's guard holds, so its call settles on that refusal. The criterion's "no manual reload" holds, since the page reloads itself.
-- **That page's tree query then stays rejected, though its data arrives.** The query's `ready` rejects with the stale error. The run's notice then sends the query again, and the store fills. But `ready` stays rejected, and `getState()` keeps rejecting with it. A fix would let a restore that succeeds settle the query's `ready` afresh. I have not made it, since it changes what a Client's method promises (ADR-026). It is a backlog row now, and § *Hand-off* asks whether to fix it here.
+- **That page's tree query then stays rejected, though its data arrives.** The query's `ready` rejects with the stale error. The run's notice then sends the query again, and the store fills. But `ready` stays rejected, and `getState()` keeps rejecting with it. § *Hand-off* records the fix.
 - **The both-ways test is in `packages/resources/test/ontology-hook.test.ts`, not the baseline lane.** Running the hook in-process needs the plane's object, which a Star keeps private. The plane's own test host reaches it through `runInDurableObject`. The checks only the facet can make are a test of their own beside it.
 - **A scenario whose Studio driver is handed one access token fails once it outlasts the token.** `dev-star-follows-the-build` mints that token from the owner's cookie and passes it as `session`, so the driver has nothing to refresh with. On a slow host the run passes 900 s and fails on a 401, as this phase's sweep found. § *Hand-off* records the fix.
 - **The module counter's cases are split by lane.** Two Stars and the rerun after a throw are in `packages/resources`. The first install after a `.dev` wipe needs a Star and its Galaxy, so it is in `apps/nebula/test/test-apps/baseline/app-hook.test.ts`, beside the invite flip held across an install.
@@ -947,7 +950,7 @@ One verifier read each phase against its criteria. Phases 1, 2, 4 and 7 conforme
 - **`app-creates-its-nodes`'s `landed()` asserts no ask line names the version without a settle.** The wait for the installed line before the page-free tree read is what tells the cases apart.
 - **A failed `#record` at the end of a hook run is logged now,** `install record failed`, which no test reaches. A push's caller is then answered `OntologyHookError`, though the hook did not fail.
 - **`cast-from-a-tab` limb 3 tells the hook from a tab only while no grant is on `deals`.** A page sees a node's last writer, never its first, so the limb checks that writer is a `system:` principal when `deals` holds no grant. Once the turn builds the cast again, the grant's snapshot hides the creator, and the limb logs the writer it saw. It has not run since the edit; Phase 8's sweep runs it.
-- **A page's tree query that meets a refused first read stays rejected,** a slow hook's stale answer among the refusals. `tasks/backlog.md` § *Other Nebula backlog* carries it, since the fix changes what a Client's method promises (ADR-026).
+- **A page's tree query that meets a refused first read stays rejected,** a slow hook's stale answer among the refusals. § *Hand-off* records the fix.
 
 **Mutations run:**
 
