@@ -1,6 +1,13 @@
 # A Client's resource calls name the mesh node they reach, as `lmz.call` does
 
-**Status:** Pass 1, drafted 2026-12-03. Stage 1 ran on 2026-12-03 and again on 2026-12-04, and Larry read Pass 1 on 2026-12-04. The phases are written. Stage 2 ran on 2026-12-04, and Larry answered what it left for him the same day (D15 to D19). It is ready for `/build-task`. Larry set its direction (§ *Decisions*). It builds after [nebula-app-creates-its-nodes.md](archive/nebula-app-creates-its-nodes.md) and before [nebula-accounts-and-apps-have-names.md](nebula-accounts-and-apps-have-names.md) (§ *Relationships*). It changes no shape a server stores (C9), so it can land before or after the wipe.
+**Status:** Built and archived on 2026-12-05. § *Build notes* holds each phase's note, the verifier panel's findings, the closing runs, the hand-off and the retro. What follows in this line is the status at "go".
+
+> **Known false after the build (2026-12-05).**
+> - The notes before the hand-off say `client.addressOf`. The method is `client.resolveAddress`.
+> - The last phase's note says none of its proposed `security.md` sentences is edited, and quotes them. `security.md` carries reworded ones, which the hand-off's note describes.
+> - The panel's note asks whether `transaction` should return the refusal of a call with no version. It throws it, by Larry's decision.
+
+Pass 1, drafted 2026-12-03. Stage 1 ran on 2026-12-03 and again on 2026-12-04, and Larry read Pass 1 on 2026-12-04. The phases are written. Stage 2 ran on 2026-12-04, and Larry answered what it left for him the same day (D15 to D19). It is ready for `/build-task`. Larry set its direction (§ *Decisions*). It builds after [nebula-app-creates-its-nodes.md](nebula-app-creates-its-nodes.md) and before [nebula-accounts-and-apps-have-names.md](../nebula-accounts-and-apps-have-names.md) (§ *Relationships*). It changes no shape a server stores (C9), so it can land before or after the wipe.
 
 ## Conventions
 
@@ -18,7 +25,7 @@ A few more words are used one way throughout:
 - A **pair** is the same binding and instance name as the object `client.at` takes, `{ bindingName: 'GALAXY', instanceName: 'acme.crm' }`. A Client's own address has a third part, the Client's id: `GALAXY/acme.crm/alice.9f2c41aa`.
 - The **bucket** is the one map in which the Client's store keeps every resource entry.
 - A **view** is a path an app reads, such as `store.resources.Todo`. It reads the bucket and holds nothing of its own.
-- **The names file** is [nebula-accounts-and-apps-have-names.md](nebula-accounts-and-apps-have-names.md), and **the client door** is the `@mesh()`-decorated `resources` gate a Client's calls enter a plane through.
+- **The names file** is [nebula-accounts-and-apps-have-names.md](../nebula-accounts-and-apps-have-names.md), and **the client door** is the `@mesh()`-decorated `resources` gate a Client's calls enter a plane through.
 
 ## Objective
 
@@ -70,14 +77,14 @@ The sections that follow say what each call, store entry and push carries once n
 
 ## Relationships
 
-- **After [nebula-app-creates-its-nodes.md](archive/nebula-app-creates-its-nodes.md).** It edits `client-resources.ts` and `nebula-client.ts`, and adds `new-ontology-version-context.ts`, whose object hands an app's hook the page's tree calls (its D33). This file adds `at` to that object (DI13).
+- **After [nebula-app-creates-its-nodes.md](nebula-app-creates-its-nodes.md).** It edits `client-resources.ts` and `nebula-client.ts`, and adds `new-ontology-version-context.ts`, whose object hands an app's hook the page's tree calls (its D33). This file adds `at` to that object (DI13).
 - **Before the names file.** Its Q5 asks how an app's page reads its account's name, and this file is the answer: `client.at('universe').resources.read('_About', id)`. D4 here makes that name the platform type `_About`, which its D11 records. Which platform types a page may write is the names file's to decide (its Q9), with the change to `security.md`'s rule on the client door, because `_About` is the first one a page writes. This task leaves the door refusing a write to every `_` type. The names file also gives the Universe its Resources plane, and grants `anyone` `read` at each `meta` node.
-- **[nebula-pre-alpha.md](nebula-pre-alpha.md) § *What remains*** gains a row for this file ahead of Shared pages.
+- **[nebula-pre-alpha.md](../nebula-pre-alpha.md) § *What remains*** gains a row for this file ahead of Shared pages.
 - **ADR-024 changes.** Its Decision has every data-op a page sends carry the page's version. D8 has every call to the page's own mesh node carry it, and a call to any other carry none. Phase 4 edits that sentence and the ADR's line in `workflow.md`'s index, and holds the wording Larry approved for the ADR. The index line's wording is his to give: the line is over its budget today, so the edit has to cut as well as add. The ADR also has a platform type keep its old shape beside the new until each host has migrated. A page that reads the type from another mesh node is checked against no version, so that host's migration does not reach it. D14 makes a Galaxy or a Universe wait for every Star beneath it. The ADR stays Proposed.
-- **A `computed()` that missed its subscription**, in [nebula-pre-alpha.md](nebula-pre-alpha.md) § *Shipped* under 2026-12-04, was fixed in `trackRead` at the close-out of [nebula-app-creates-its-nodes.md](archive/nebula-app-creates-its-nodes.md). A view of another mesh node goes through the same `trackRead` (DI14).
-- **[backlog.md](backlog.md) § *Nebula*, the row on the scope and admin gates throwing a bare `Error`.** DI6 types the Gateway's own bad-address refusals. A passage refusal stays a plain `Error` and stays that row's.
-- **[backlog.md](backlog.md), the row *Query and resource subscriptions share one intake*.** This task keys both kinds of subscription by mesh node and walks them together on reconnect (DI5). It leaves the one intake to that row.
-- **[backlog.md](backlog.md), the row on a client-side cache in IndexedDB.** D5's key is the key that cache stores under.
+- **A `computed()` that missed its subscription**, in [nebula-pre-alpha.md](../nebula-pre-alpha.md) § *Shipped* under 2026-12-04, was fixed in `trackRead` at the close-out of [nebula-app-creates-its-nodes.md](nebula-app-creates-its-nodes.md). A view of another mesh node goes through the same `trackRead` (DI14).
+- **[backlog.md](../backlog.md) § *Nebula*, the row on the scope and admin gates throwing a bare `Error`.** DI6 types the Gateway's own bad-address refusals. A passage refusal stays a plain `Error` and stays that row's.
+- **[backlog.md](../backlog.md), the row *Query and resource subscriptions share one intake*.** This task keys both kinds of subscription by mesh node and walks them together on reconnect (DI5). It leaves the one intake to that row.
+- **[backlog.md](../backlog.md), the row on a client-side cache in IndexedDB.** D5's key is the key that cache stores under.
 
 ## Current state
 
@@ -191,7 +198,7 @@ store.resources['GALAXY/acme.crm']._OrgNode[ROOT_NODE_ID]  // the same view, by 
 - **D8 and DI9 bind the client door only.** The context's `orgTree` runs inside the mesh node, before the version being installed is recorded, so no version gate stands in front of it.
 - **The context's `resources` rejects every call today,** and waits for migrations. This task leaves that as it is.
 
-**DI14. A first read of an id through any view behaves as the page's own store does: it makes up no entry, and subscribes at that view's mesh node (D20).** The entry reads `undefined` until that mesh node answers. It then holds the snapshot, or `null` when nothing there holds the id, and a later create replaces the `null` ([nebula-app-creates-its-nodes.md](archive/nebula-app-creates-its-nodes.md) D51). `trackRead` binds the read to a scope, and a read with no scope uses the scope its running subscriber last read in (C15). So a `computed()` that switches to an id at `store.at('galaxy')` subscribes it there, as one that switches to a `Todo` subscribes it at the page's own mesh node. Every view calls the one `trackRead`, with Phase 4's key.
+**DI14. A first read of an id through any view behaves as the page's own store does: it makes up no entry, and subscribes at that view's mesh node (D20).** The entry reads `undefined` until that mesh node answers. It then holds the snapshot, or `null` when nothing there holds the id, and a later create replaces the `null` ([nebula-app-creates-its-nodes.md](nebula-app-creates-its-nodes.md) D51). `trackRead` binds the read to a scope, and a read with no scope uses the scope its running subscriber last read in (C15). So a `computed()` that switches to an id at `store.at('galaxy')` subscribes it there, as one that switches to a `Todo` subscribes it at the page's own mesh node. Every view calls the one `trackRead`, with Phase 4's key.
 
 Checkable claims:
 
@@ -236,7 +243,7 @@ Checkable claims:
 - ⚠️ Design consideration: an unscoped mesh node may compose Resources one day, such as a document shared from `acme` with a user at `globex` (`docs/vision/auth.md` § *How the claims travel*). Its instance name is an id, not a scope. So nothing keyed by mesh node may assume the instance name parses as a scope, and the repair's dominion test must answer "no dominion" for one that does not. The Profile is the likely first (Larry, 2026-12-03). Permissions hold it back: the tree's checks rest on the scope hierarchy, which a Profile sits outside of. D5's key holds for it as it stands, as `PROFILE/<profileId>/<resourceId>`.
 - ⚠️ Design consideration: a cache in IndexedDB stores the bucket under the same key (D5). IndexedDB belongs to an origin, and every scope has its own host (ADR-021). So a resource read on two hosts is stored twice under one key, and never conflicts. One database per `sub`, named when it is opened, keeps two people on one browser apart at no cost.
 - ⚠️ Design consideration: a page below a Galaxy may one day post into its chat, or write another of the Galaxy's types. That is D4 reopened for a named type: the Galaxy would say which of its types a page below it may write, and at what version. It is built on `client.at('galaxy')`, and the pair D13 removes would not help build it.
-- ⚠️ Design consideration: visitors who never log in ([nebula-pre-alpha-fast-follow.md](nebula-pre-alpha-fast-follow.md) § *Item 24: Visitors read what anyone may*) reach a mesh node by the same call.
+- ⚠️ Design consideration: visitors who never log in ([nebula-pre-alpha-fast-follow.md](../nebula-pre-alpha-fast-follow.md) § *Item 24: Visitors read what anyone may*) reach a mesh node by the same call.
 
 ## Open questions
 
@@ -272,7 +279,7 @@ Each phase leaves every suite green. A phase's rationale is in § *Design intent
 
 - **No ID from this file ships in source.** A comment cites an ADR, a rule file, or says the thing in a clause. Each phase ends with `grep -nE '\b(DI|[SDQCB])(1[0-9]|[1-9])\b|\bPhase[ -][0-9]+\b'` over its changed source files, read by eye.
 - **A test in a vitest lane says in its header why it needed no running system.** The reasons are given per row below.
-- **Symbols are named, never line numbers.** [nebula-app-creates-its-nodes.md](archive/nebula-app-creates-its-nodes.md) was still in close-out when these phases were written. It edits `resources.ts`, `new-ontology-version-context.ts` and the `app-creates-its-nodes` scenario, so Phases 2 and 6 start by reading those files as they then stand.
+- **Symbols are named, never line numbers.** [nebula-app-creates-its-nodes.md](nebula-app-creates-its-nodes.md) was still in close-out when these phases were written. It edits `resources.ts`, `new-ontology-version-context.ts` and the `app-creates-its-nodes` scenario, so Phases 2 and 6 start by reading those files as they then stand.
 
 1. **The Gateway answers a bad address with `InvalidArgumentError`.** In `#routeRefusal` in `packages/mesh/src/client-gateway.ts`, each refusal the function builds itself constructs `InvalidArgumentError` from `client-errors.ts` and keeps its message. For a scoped route it takes `hostInstanceOf(instance)` and leaves the reserved `_platform` scope to `requirePassage`. Any other name that `parseId` refuses is answered with `InvalidArgumentError`. What `requirePassage` throws for `_platform`, and for a scope the caller has no passage into, is returned unchanged (DI6). `#routeRefusal`'s JSDoc is brought in line.
    - **Success criteria (capable of failing):**
@@ -637,7 +644,7 @@ Larry's answer on 2026-12-05 was to fix it inside the build.
 - **A page writing a platform type.** The door keeps refusing a write to every `_` type. The names file's Q9 decides which a page may write.
 - **The Universe's Resources plane, and `_About`.** The names file adds both, and the guidance that teaches `at('universe')` and `at('galaxy')` to a generated app. It also owns the first test of `client.at('universe')`, since what a page hears from a declared mesh node with no plane is not worth pinning.
 - **A change to `trackRead`.** The `computed()` fix landed before this build (DI14), and this build only passes it Phase 4's key.
-- **A typed Error for a passage refusal.** [backlog.md](backlog.md) § *Nebula*, the row on the scope and admin gates.
-- **One intake for query and resource subscriptions.** [backlog.md](backlog.md), the row of that name.
+- **A typed Error for a passage refusal.** [backlog.md](../backlog.md) § *Nebula*, the row on the scope and admin gates.
+- **One intake for query and resource subscriptions.** [backlog.md](../backlog.md), the row of that name.
 - **A cache in IndexedDB,** and a digest of the platform types on a call to another mesh node (§ *Beyond this task*).
 - **A page below a Galaxy writing one of the Galaxy's types** (§ *Beyond this task*).

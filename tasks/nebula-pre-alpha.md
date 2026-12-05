@@ -21,7 +21,6 @@
 
 | # | Item | Specified in | Gate |
 |---|---|---|---|
-| — | **A Client's resource calls name the mesh node they reach** — `client.at('galaxy')` returns `resources` and `orgTree` for any mesh node the page has passage into, and the store keys every entry by that mesh node | [nebula-resource-calls-name-their-mesh-node.md](nebula-resource-calls-name-their-mesh-node.md), reviewed through Stage 2 on 2026-12-04, ready to build | deploy |
 | — | **Shared pages** — a new founder names the account and its first app on the account's page after accepting, Galaxy create asks for each later app's name, Studio shows each account's and app's name and picture, and each page decides whether an app forwards to ours or runs its own | § *Shared pages*. The names are [nebula-accounts-and-apps-have-names.md](nebula-accounts-and-apps-have-names.md), waiting on Larry's read of its Pass 1 | deploy |
 | — | **Denied access shows in the app** — a generated app shows what a subscriber cannot read and who can grant it | § *Denied access in generated apps* | deploy |
 | — | **Generated apps are pure Vapor** | § *Generated apps are pure Vapor* | deploy |
@@ -176,6 +175,7 @@ One line each. The archived file is the record, and the code is the authority.
 
 Newest first. Where a build's own date was not recorded, the date is the day its task file was archived.
 
+- 2026-12-05 — A Client's resource calls name the mesh node they are sent to: `client.at('galaxy')` returns `resources` and `orgTree` for any mesh node the caller has passage into, `store.at` holds that mesh node's entries, and a platform type is read there with no ontology version → [archive/nebula-resource-calls-name-their-mesh-node.md](archive/nebula-resource-calls-name-their-mesh-node.md)
 - 2026-12-04 — An app's code creates its nodes: its ontology is the folder `src/ontology/`, and the `onNewOntologyVersion` hook it exports runs in a facet when a Star moves onto a new ontology version, so its pages can name their nodes in every Star → [archive/nebula-app-creates-its-nodes.md](archive/nebula-app-creates-its-nodes.md)
 - 2026-12-04 — A `computed()` or `watch` getter that switches to another resource id subscribes it, whether the store holds the id or not; found 2026-10-03, when a getter that Vue re-ran outside its component subscribed nothing. No task file: commit `adb66fd`, at the close-out of [archive/nebula-app-creates-its-nodes.md](archive/nebula-app-creates-its-nodes.md)
 - 2026-12-02 — A Client's method resolves only when it did what its name says: a transaction resolves only `committed`, and a refusal rejects with a typed Error naming what each op became; a read or a subscription the caller cannot read rejects with `PermissionDeniedError`, and a subscription that loses `read` ends with `error` on its handle and store entry; nothing throws at the call; an Error says by `retryable` whether to try again; a write whose answer was lost is sent again; a Client whose session ended stops; and the tree's create is `ensureNode` → [archive/nebula-client-resolves-its-outcome-or-rejects.md](archive/nebula-client-resolves-its-outcome-or-rejects.md)
