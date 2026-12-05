@@ -558,6 +558,22 @@ The panel read each phase against its criteria. Phases 1 to 5 and 7 conformed. P
   - In `create-nebula-client.ts`: check the type only once an id is named. Drop the delete's check. Drop `store.at`'s `set` trap. Drop the check on an address's whole view.
   - In `client-resources.ts`: test a tier's name with `in`. Replace the wait inside the microtask. Have an early surface wait once. Have an early surface never read the instance it resolved to. Drop the stop's reason from the wait being rejected.
 
+### The closing runs
+
+Each ran on `68df35d`, the commit that holds the panel's fixes.
+
+- **The suites.** Resources passed 410 with 1 skipped. Nebula passed 1593 across 151 files with 2 skipped. `npm run type-check`, the harness's own type check, `npm run test:doc` and `gen-platform.mjs --check` each passed.
+- **The local sweep.** `drive.ts all` passed 86 of 86 in 53.6 minutes with 2 parked. No scenario failed first, and the host did not sleep.
+- **The deploy.** `deploy-test.sh` ended with `Test worker live and matches HEAD`.
+- **The deployed pass.** The build's 29 scenarios ran two at a time in 79.2 minutes. The first run passed 25.
+  - `client-routes` failed while the host slept under it, so it carries no verdict. It passed when run again.
+  - **Flake: `dev-star-follows-the-build`.** A `buildNow` got no answer in 240 s. The Worker's log shows the Galaxy's `onStart` four seconds after the build's cycle began, so the platform restarted the Galaxy during the build. It passed on the rerun.
+  - **Flake: `push-survives-token-lapse`.** Limb 1 counted 3 subscribes where 4 were owed. The platform reset the Galaxy while the scenario read its counts, and the tab's reconnect was told `true`. Workers Logs show the tab's subscribe and catch-up half a second after that connect, later than the capture's last line. So the tab did what it owed, and the scenario read too early. It passed on the rerun.
+  - **Flake: `delete-from-its-own-page`.** Limb 2's barrier line never arrived in 11 minutes. The deletion's line arrived, and the Star started 0 times after it. It passed on the rerun.
+  - `redeploy-strands-no-client` passed, run alone with `HARNESS_REDEPLOY=1`. Its redeploy put `d5b2151` on the target, which differs from `68df35d` only in `tasks/nebula-pre-alpha.md`.
+- **Workers Issues.** `issues.mjs --worker test-nebula` listed 9 issues since the pass began, each one recurring from before it. None is new.
+- **For Larry: `push-survives-token-lapse` can fail when the platform resets its host late.** It counts the tab's subscribes from the Worker's log, then reads what the tab was told. A reset between the two leaves the count one short. Waiting for a subscribe line after each connect told `true` would close it.
+
 ## Non-goals
 
 - **A page writing a platform type.** The door keeps refusing a write to every `_` type. The names file's Q9 decides which a page may write.
