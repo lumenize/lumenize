@@ -508,6 +508,22 @@ Built 2026-12-04, unattended through every phase at Larry's word. Each phase's n
 - **Mutations in `packages/resources/test/new-ontology-version-context.test.ts`, each caught.** Answer the hook's own tree for any target. Decide a tier from the constant `'star'`. Compare a pair's name alone. Compare a pair's binding alone. Accept a pair with an empty binding. Run a refused call outside `Calls.run`, so it is not logged or listed. Lend the context an empty binding.
 - **Runs.** Resources: 409 passed, 1 skipped. Nebula: 1588 passed, 2 skipped. The repo type check passed. `app-creates-its-nodes` passed on a local stack. The whole registry was not swept for this phase: Phase 7 sweeps it on the tree the build ends on, and this phase changed only what a hook's `at` answers, which that one scenario's hook runs beside.
 
+### Phase 7: the docs teach `at`
+
+- **What landed.** `website/docs/nebula/api-reference.md` has a `client.at` section and a `store.at` section, each in the summary table: the tiers, the pair, `client.addressOf`, the platform types a page reaches at another mesh node, and that a platform type's fields are only added. § *Reserved state paths* names `store.at`, and § *Middleware* says how a path quotes a segment that holds a dot and where another mesh node's address sits in it. `ontology.md` gains one bullet: the hook's `at` reaches only the Star it runs in. `src/platform-embed.ts` is regenerated. A new test in `for-docs.test.ts` runs every documented call on a real Star and its Galaxy.
+- **For Larry: `client.addressOf` is now documented.** The page had to show a pair without cutting a scope's name apart, and `addressOf('galaxy')` is where a page gets one. The name is on the list of new names awaiting your approval.
+- **For Larry: the signature blocks mirror source, not a sketch.** A new `@skip-check` block needs your say, so the two signatures are `@check-example` blocks on `resource-key.ts` and `frontend/types.ts`.
+- **For Larry: the middleware section's `'computed'` line was false since Phase 5.** It said the factory vivifies a type's map. The store's views answer that read now, and the one write with that source files an app's initial `resources`. The line says so.
+- **For Larry: sentences in `.claude/rules/` that no longer hold, each with its replacement.** None is edited.
+  - `security.md`, on an app's hook: "Each call on that object MUST be the server call a page's call reaches, with every check that call makes, run as the host's system principal." Add after it: "A call through its `at` that names any mesh node but the host MUST reject and reach no node."
+  - `security.md`, on the factory: "The factory refuses a write to the store's `_` slices before anything is sent". Replace with: "The factory refuses a write beneath a `_` type's entry through every view of the store, another mesh node's included, before anything is sent".
+  - `security.md`, on the door: "The client door's `transaction` MUST refuse an op on a type whose name starts with `_`". Add: "whether the call carries an ontology version or none".
+  - `mesh.md` § *Nebula reaches its resources the way an app does* still holds. The Galaxy builds its own tree through the hook's context, whose `at` answers the Galaxy's own tier as its own.
+- **Retro.** The new test passed on first write. Its empty list of sent calls proved nothing until a control showed that a platform type's read through the same wrapper is sent.
+- **Close-out.** The names file's `at('universe')` and `at('galaxy')` guidance has its reference page. Nothing in `tasks/backlog.md` closes.
+- **Mutations, each caught.** In `for-docs.test.ts`: read `at('star')` where the test reads `at('galaxy')`, on the client and on the store. In `api-reference.md`: the same change in each doc block, which the example checker refuses.
+- **Runs.** `npm run type-check` and the harness's own type check passed. `npm test` passed, with `test:doc` and `gen-platform.mjs --check`. `grep -rnE "resources\[['\"][A-Z_]+/" apps/nebula/platform website/docs/nebula` prints the middleware path alone. `drive.ts all` passed locally, 86 of 86 with the two redeploy scenarios parked, in 44.5 minutes, and no scenario failed first. The harness's deployed-only paths match no refusal's message: `drive.ts`, `lib/harness.ts`, `lib/browser.ts`, `lib/stdio.ts` and `lib/wait-for-host.ts` read an Error only to print it.
+
 ## Non-goals
 
 - **A page writing a platform type.** The door keeps refusing a write to every `_` type. The names file's Q9 decides which a page may write.

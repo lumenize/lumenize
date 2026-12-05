@@ -36,6 +36,8 @@ Each surface below carries one tag describing its provenance. The tags captured 
 | `client.orgTree.*` (org/permission tree changes, and two reads) | new-in-v3 | [client.orgTree](#clientorgtree) |
 | org/permission tree at `store.resources._OrgNode` (read-only resources) | new-in-v3 | [The tree's nodes](#orgnode) |
 | `tierAt` (the tier a person holds at a node) | new-in-v3 | [tierAt](#tierat) |
+| `client.at(target)` (another mesh node's resources and tree, by tier or address) | new-in-v3 | [client.at](#clientat) |
+| `store.at(target)` (another mesh node's entries, live) | new-in-v3 | [store.at](#storeat) |
 | `ROOT_NODE_ID` (sentinel UUID) constant | new-in-v3 | [The tree's nodes](#orgnode) |
 | Reserved state paths (`store.resources.*`, `store.lmz.*`) | implemented-in-spike | [Reserved state paths](#reserved-state-paths) |
 | `store.lmz.connection.{state, connected, lastConnectedAt}` | implemented-in-spike | [lmz.connection](#lmzconnection) |
@@ -779,7 +781,7 @@ interface _OrgNode {
 }
 ```
 
-- **Read-only.** A write to `store.resources._OrgNode`, or to any type whose name starts with `_`, throws `InvalidArgumentError` in the page before anything is sent, since an assignment has no Promise to reject. Change the tree with [`client.orgTree.*`](#clientorgtree), never with `transaction()`, which refuses those types too.
+- **Read-only.** A write to `store.resources._OrgNode`, or to any type whose name starts with `_`, throws `InvalidArgumentError` in the page before anything is sent, since an assignment has no Promise to reject. That holds through [`store.at`](#storeat) too. Change the tree with [`client.orgTree.*`](#clientorgtree), never with `transaction()`, which refuses those types too.
 - **A deleted node is not there.** `deleteNode` takes the node out, and `undeleteNode` brings it back. The deleted ones are listed by [`subscribeSnapshots`](#resourcessubscribesnapshots). An edge to a deleted parent stays in the child's `parents`, and a view leaves it out.
 - **Every node is held, wherever it sits,** one with no path to the root included.
 - **Walk the tree through a view.** An entry is not always a live node: a read of an id the tree does not hold leaves an entry with no `value`, and a deleted node a page has read by id is its tombstone, with `meta.deleted`. `buildOrgTreeView` leaves both out, so `view.nodes` holds the live nodes alone.
@@ -800,6 +802,62 @@ tierAt(view: OrgTreeView, claims: typeof client.claims, nodeId: string): 'admin'
 The tier a person holds at a node, worked out in the page with no call. It answers `'admin'` at every node for an admin of the page's scope, who holds no grant and acts through their token, and otherwise the person's best grant at the node or above it. `null` means they hold nothing there, or the tree is not yet held.
 
 Build a node's menu from it: `write` renames, relabels, adds a child or deletes, and `admin` also grants, invites and moves the node. It decides what a page offers and never what a call may do: the host checks every call, so after a demotion a menu can offer an action until the token's next refresh, and the call is refused. `resolvePermission` and `getEffectivePermission`, exported beside it, read grants alone, for a view of who was granted what.
+
+## `client.at` {#clientat}
+
+**Tag**: `new-in-v3`
+
+```typescript @check-example('packages/resources/src/resource-key.ts')
+export interface MeshNodeAddress {
+  bindingName: string;
+  instanceName: string;
+}
+
+export type MeshNodeTier = 'universe' | 'galaxy' | 'star';
+
+export type MeshNodeTarget = MeshNodeAddress | MeshNodeTier;
+```
+
+`client.at(target)` takes a `MeshNodeTarget` and answers an object with `resources` and `orgTree`, each shaped as the client's own.
+
+Every call on `client.resources` and `client.orgTree` reaches the page's own mesh node, the one its address spells: a workspace's page reaches that workspace's Star. `client.at(target)` hands back the same two namespaces for another mesh node, so a workspace's page reads the tree of the app above it with the call it already knows.
+
+```js @check-example('apps/nebula/test/test-apps/baseline/for-docs.test.ts')
+// On a workspace's page: the tree of the app above it, read once.
+const appTree = await client.at('galaxy').orgTree.getState();
+const appRoot = appTree[ROOT_NODE_ID];
+```
+
+**A tier names a mesh node at or above the page's own.** The page's address is its scope, and each tier is a prefix of it:
+
+| Tier | The mesh node it names | From the page `tenant1.crm.acme.lumenize.dev` |
+| --- | --- | --- |
+| `'universe'` | the account's | `acme` |
+| `'galaxy'` | the app's | `acme.crm` |
+| `'star'` | the workspace's | `acme.crm.tenant1` |
+
+The page's own tier is the page's own mesh node, so on a workspace's page `client.at('star').orgTree` is `client.orgTree`. A tier below the page's own names nothing, since an app's page sits above many workspaces: each call made through it rejects with `InvalidArgumentError`.
+
+**An address names a mesh node outright.** It is the pair every mesh call takes, a binding's name and an instance's name. `client.addressOf(tier)` answers the pair a tier resolves to, so no code cuts a scope's name apart. It answers `undefined` until the page has connected:
+
+```js @check-example('apps/nebula/test/test-apps/baseline/for-docs.test.ts')
+const address = client.addressOf('galaxy');
+const sameTree = await client.at(address).orgTree.getState();
+```
+
+**`at` never throws.** It can be called before the page has connected, and a call made through it waits for the page's address as a call on `client.resources` does. A target it cannot read, such as a pair with an empty name, rejects each call made through it with `InvalidArgumentError` ([How a call fails](#how-a-call-fails)).
+
+**At another mesh node a page reaches the platform's types alone**, the ones whose names start with `_`, such as [`_OrgNode`](#orgnode). An app's own types belong to the version of the app the page was built with, and only the page's own mesh node runs that version. So a call that names one of the app's types rejects in the page with `InvalidArgumentError`, and nothing is sent:
+
+```js @check-example('apps/nebula/test/test-apps/baseline/for-docs.test.ts')
+const refused = await client.at('galaxy').resources.read('Deal', dealId).catch((err) => err);
+```
+
+A platform type is the same at every version: a field is only ever added to one, as optional, so code written against today's `_OrgNode` reads tomorrow's.
+
+**The other mesh node decides what the call may do, as the page's own does.** Passage runs upward, so anyone a workspace admits reaches the app's and the account's mesh nodes, and reads their trees, which are visible to everyone admitted. A change there, such as `client.at('galaxy').orgTree.ensureNode(...)`, needs the permission that node's tree asks, and rejects with `PermissionDeniedError` without it.
+
+For data a component shows, read [`store.at`](#storeat), which stays current, rather than calling `getState()` again.
 
 ## `client.resources.invite` {#resourcesinvite}
 
@@ -952,7 +1010,8 @@ onBeforeUnmount(() => here[Symbol.dispose]());
 
 Two top-level prefixes on the store are framework-reserved — but "reserved" doesn't mean read-only. `store.resources.<rt>.<rid>.value.*` is the **primary write surface**: `v-model` and assignments there flow through the synced-state middleware → optimistic apply + transaction (see the `set`-trap note below). What's restricted is narrower: `meta.*` is server-owned (writes pass through but are warned in debug builds), a type whose name starts with `_` is the platform's and read-only, so a write under `store.resources._OrgNode` throws (the org tree is changed via [`client.orgTree.*`](#clientorgtree)), and `store.lmz.*` is framework-written only (user writes dropped) — this prefix holds `store.lmz.connection.*` (connection state) and `store.lmz.profiles`. For when to read off `store` vs when to call methods on `client`, see [Coding your UI § `store` vs `client`](./coding-your-ui.md#store-vs-client--what-goes-where).
 
-- **`store.resources.*`** — Synced resource snapshots, written by the framework on every server push. `store.resources.{type}.{id}.value` holds the resource value; `store.resources.{type}.{id}.meta` holds the version (`validFrom`), change metadata, etc.
+- **`store.resources.*`** — Synced resource snapshots, written by the framework on every server push. `store.resources.{type}.{id}.value` holds the resource value; `store.resources.{type}.{id}.meta` holds the version (`validFrom`), change metadata, etc. Another mesh node's entries are read through [`store.at`](#storeat).
+- **`store.at`** — the store's own function, which no app state can replace.
 - **`store.lmz.*`** — Other framework-owned state, each on its own dedicated channel: `store.lmz.connection.*` (connection state — see [below](#lmzconnection)), `store.lmz.profiles[profileId]` (public profiles — see [store.lmz.profiles](#lmzprofiles)). Future framework-meta paths land under this prefix too.
 
 Every other top-level segment is yours. Common conventions:
@@ -964,6 +1023,29 @@ Every other top-level segment is yours. Common conventions:
 The factory pre-seeds `store.ui` and `store.app` as empty objects so first-level access works with no setup. They are conveniences, not reserved — the framework never touches them after seeding. Deeper intermediate objects are app-created (no auto-vivification under non-reserved prefixes).
 
 The factory's `set` trap routes writes under `store.resources.<rt>.<rid>.value(\.|$)` to the synced-state middleware. Writes to `store.resources.<rt>.<rid>.meta.*` pass through middleware unchanged (server-owned, intentional) — but those paths are still server-managed in practice; user-code writes to `meta.validFrom` will be warned-on in debug builds.
+
+## `store.at` {#storeat}
+
+**Tag**: `new-in-v3`
+
+```typescript @check-example('packages/resources/src/frontend/types.ts')
+readonly at: (target: MeshNodeTarget) => MeshNodeView;
+```
+
+Another mesh node's entries, shaped as `store.resources` is: the type, then the id, so the app's root node is `store.at('galaxy')._OrgNode[ROOT_NODE_ID]`. It takes what [`client.at`](#clientat) takes. Reading an entry subscribes to it at that mesh node, as a read under `store.resources` subscribes at the page's own, and the subscription is let go when the last reader unmounts.
+
+```js @check-example('apps/nebula/test/test-apps/baseline/for-docs.test.ts')
+const appRootNode = computed(() => store.at('galaxy')._OrgNode[ROOT_NODE_ID]);
+```
+
+- **It holds the platform's types alone,** for the reason `client.at` reaches only those.
+- **It is read-only.** Every type in it is the platform's, so an assignment beneath it throws `InvalidArgumentError`, as one under `store.resources._OrgNode` does. Change another mesh node's tree with `client.at(target).orgTree.*`.
+- **An id names one resource per mesh node.** Every tree's root has the id `ROOT_NODE_ID`, so `store.at('galaxy')._OrgNode[ROOT_NODE_ID]` and `store.resources._OrgNode[ROOT_NODE_ID]` are two entries: the app's root and the page's own.
+- **It can be read before the page has connected.** The view is empty until the page's address is known, and a `computed` or a template that read it then fills in when the address arrives.
+- **A tier the page's scope lacks is an empty view.** A read cannot reject, so the `InvalidArgumentError` is logged once at `warn`.
+- **`at` is the store's own name.** An app's state cannot use it, and assigning `store.at` throws.
+
+The view `store.at(target)` hands back also sits in the store under the mesh node's address, beside the page's own types. An app reads it through `store.at`, and meets the address only as a [middleware](#middleware)'s `path`.
 
 ## `store.lmz.connection` {#lmzconnection}
 
@@ -1222,8 +1304,10 @@ Fires on every write through the Proxy `set` trap — and on intercepted collect
 - `'local'` — user-driven write (v-model, direct assignment). Synced-state middleware processes these.
 - `'remote'` — server fanout. Synced-state middleware skips.
 - `'rollback'` — framework restoring a pre-write value after a failed transaction. Synced-state middleware skips.
-- `'computed'` — framework vivifying a type's map under `store.resources.*`, so `store.resources.<rt>[rid]` reads `undefined` rather than throwing before any snapshot arrives. An id's entry is never vivified. Synced-state middleware skips.
+- `'computed'` — the factory filing the `resources` an app passed as its initial state. Synced-state middleware skips.
 
 Register additional middleware via `use()` from the factory return. Synced-state middleware is always-on and runs LAST, after the user chain: a user middleware abort (throw) therefore also aborts the submission, and synced-state sees the final post-substitution value.
+
+**`path` is a lodash-style path, and a segment that holds a dot is quoted.** An entry of the page's own mesh node is `resources.Todo.<id>.value.title`, and an id with a dot in it is `resources.Todo["list.1"]`. An entry of another mesh node carries that node's address as its second segment, the binding's name and the instance's name joined by `/`: `resources["GALAXY/acme.crm"]._OrgNode.<id>.value`. lodash's `toPath` splits either back into its segments.
 
 **Contract**: a middleware MUST NOT write to its own path inside its callback (would re-enter the `set` trap). Cross-path writes from inside a middleware ARE allowed and fire their own middleware chains.

@@ -24,7 +24,9 @@ import { Browser } from '@lumenize/testing';
 import { ROOT_NODE_ID, buildOrgTreeView, tierAt, type SubscriberEntry } from '@lumenize/resources';
 import { createNebulaClient, isPersonSub, textMerge } from '@lumenize/resources/frontend';
 import { computed, shallowRef } from '@vue/reactivity';
-import { foundAndLogin, adminClientAt, browserLogin, createSubject, ORIGIN, ownerOf, pageOf } from '../../test-helpers';
+import { CHAT_MESSAGE_ONTOLOGY_VERSION } from '@lumenize/nebula';
+import { effect, effectScope } from '@vue/reactivity';
+import { foundAndLogin, adminClientAt, browserLogin, createSubject, ORIGIN, ownerOf, pageOf, universeAdminClient } from '../../test-helpers';
 import { NebulaClientTest } from './index';
 
 const ONTOLOGY_VERSION = 'v1';
@@ -556,6 +558,70 @@ describe('for-docs runtime examples (real Star)', () => {
 
     await bf.dispose();
     admin.client[Symbol.dispose]();
+  });
+
+  // MUTATIONS: read `at('star')` where the doc reads `at('galaxy')`, and the root's label is the
+  // workspace's. Send the `Deal` read, and the Galaxy answers a different refusal or a value.
+  it('api-reference § client.at and store.at: a workspace\'s page reads the app above it', async () => {
+    const appName = `fd-${crypto.randomUUID().slice(0, 8)}.app`;
+    const star = `${appName}.tenant-a`;
+    const installer = (await universeAdminClient(NebulaClientTest, new Browser(), star, star, 'admin@example.com', ONTOLOGY_VERSION)).client;
+    installer.callStarInstallOntology(star, { version: ONTOLOGY_VERSION, types: ONTOLOGY });
+    await vi.waitFor(() => { expect(installer.callCompleted).toBe(true); });
+    // The app's owner, on the app's own page, labels its root so the two roots can be told apart.
+    const owner = (await universeAdminClient(NebulaClientTest, new Browser(), appName, appName, 'admin@example.com', CHAT_MESSAGE_ONTOLOGY_VERSION)).client;
+    await owner.orgTree.relabelNode(ROOT_NODE_ID, 'The app');
+
+    const browser = new Browser();
+    await foundAndLogin(browser, star, 'admin@example.com', star);
+    const bf = makeFactoryClient(star, browser);
+    await bf.ready;
+    const client = bf.client;
+    const store = bf.store;
+    const dealId = crypto.randomUUID();
+
+    // @doc api-reference.md § client.at
+    // On a workspace's page: the tree of the app above it, read once.
+    const appTree = await client.at('galaxy').orgTree.getState();
+    const appRoot = appTree[ROOT_NODE_ID];
+    expect(appRoot.value.label).toBe('The app');
+    // The page's own tier is the page's own mesh node.
+    const ownTree = await client.at('star').orgTree.getState();
+    expect(ownTree[ROOT_NODE_ID].value.label).toBe('Root');
+
+    // @doc api-reference.md § client.at — a mesh node by its address
+    const address = client.addressOf('galaxy');
+    const sameTree = await client.at(address).orgTree.getState();
+    expect(address).toEqual({ bindingName: 'GALAXY', instanceName: appName });
+    expect(sameTree[ROOT_NODE_ID].value.label).toBe('The app');
+
+    // @doc api-reference.md § client.at — only the platform's types
+    const sent = [];
+    const callAsync = client.lmz.callAsync;
+    client.lmz.callAsync = (...args) => { sent.push(args); return callAsync.apply(client.lmz, args); };
+    const refused = await client.at('galaxy').resources.read('Deal', dealId).catch((err) => err);
+    expect(refused.name).toBe('InvalidArgumentError');
+    expect(sent).toEqual([]);
+    // The control: a platform type's read is sent, so the empty list above is the refusal's doing.
+    expect((await client.at('galaxy').resources.read('_OrgNode', ROOT_NODE_ID)).value.label).toBe('The app');
+    expect(sent).toHaveLength(1);
+    client.lmz.callAsync = callAsync;
+
+    // @doc api-reference.md § store.at
+    const appRootNode = computed(() => store.at('galaxy')._OrgNode[ROOT_NODE_ID]);
+    const scope = effectScope();
+    scope.run(() => effect(() => { void appRootNode.value; }));
+    await vi.waitFor(() => expect(appRootNode.value?.value?.label).toBe('The app'));
+    // The page's own root is another entry, under the same id.
+    expect(store.resources._OrgNode[ROOT_NODE_ID].value.label).toBe('Root');
+    // Another mesh node's view is read-only, as every `_` type is.
+    expect(() => { store.at('galaxy')._OrgNode[ROOT_NODE_ID].value.label = 'Mine'; }).toThrow(/store\.resources\._OrgNode is read-only/);
+    await owner.orgTree.relabelNode(ROOT_NODE_ID, 'Renamed');
+    await vi.waitFor(() => expect(appRootNode.value.value.label).toBe('Renamed'));
+    scope.stop();
+    bf.client[Symbol.dispose]();
+    installer[Symbol.dispose]();
+    owner[Symbol.dispose]();
   });
 
   it('createNebulaClient admin/scripting config shape (api-reference)', async () => {
