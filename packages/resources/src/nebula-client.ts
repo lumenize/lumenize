@@ -181,8 +181,8 @@ export class NebulaClient extends MeshClient<AuthClaims> {
    * page's own address is known. Throws the `InvalidArgumentError` a call through `at(target)`
    * rejects with. The store's views read their mesh node here.
    */
-  addressOf(target?: MeshNodeTarget): MeshNodeAddress | undefined {
-    return this.#resources.addressOf(target);
+  resolveAddress(target?: MeshNodeTarget): MeshNodeAddress | undefined {
+    return this.#resources.resolveAddress(target);
   }
 
   /** Resource namespace — subscribe, read and transaction. Local: no member reaches the wire. */

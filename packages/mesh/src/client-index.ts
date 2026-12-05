@@ -22,7 +22,7 @@
  */
 
 // MeshClient and related error types
-export { MeshClient, LoginRequiredError, HostDeletedError, TOKEN_REFRESH_AHEAD_SECONDS } from './mesh-client';
+export { MeshClient, LoginRequiredError, HostDeletedError, TOKEN_REFRESH_AHEAD_SECONDS, DEFAULT_CALLASYNC_TIMEOUT_MS } from './mesh-client';
 // The Errors a Client makes itself (ADR-026): told apart by `name`, retried when `retryable`.
 export { InvalidArgumentError, createTimeoutError, createQuotaExceededError } from './client-errors';
 export type { ClientError } from './client-errors';

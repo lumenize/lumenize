@@ -111,8 +111,8 @@ export class MockClient implements StoreClient {
     this.treeSource = source;
   }
 
-  /** As `ClientResources.addressOf`: a tier is cut from the page's own scope, and one the scope lacks throws. */
-  addressOf(target?: MeshNodeTarget): MeshNodeAddress | undefined {
+  /** As `ClientResources.resolveAddress`: a tier is cut from the page's own scope, and one the scope lacks throws. */
+  resolveAddress(target?: MeshNodeTarget): MeshNodeAddress | undefined {
     if (target !== undefined && typeof target === 'string' && !['universe', 'galaxy', 'star'].includes(target)) {
       throw new InvalidArgumentError(`at takes a tier or a mesh node's address, and '${target}' is neither`);
     }
@@ -127,7 +127,7 @@ export class MockClient implements StoreClient {
 
   /** Another mesh node's half: its subscribes are recorded with its address, and its pushes come through `simulateFanoutAt`. */
   at(target: MeshNodeTarget) {
-    const address = this.addressOf(target)!;
+    const address = this.resolveAddress(target)!;
     const node = `${address.bindingName}/${address.instanceName}`;
     return {
       isHeldByQuery: (): boolean => false,

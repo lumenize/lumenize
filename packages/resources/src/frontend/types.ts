@@ -58,7 +58,7 @@ export interface StoreClient {
   onQueryHoldChange(handler: (typeName: string, resourceId: string, held: boolean, node?: MeshNodeAddress) => void): void;
   /** The address `at(target)` reaches, or the page's own with no target; `undefined` until the
    *  page's own is known. Throws `InvalidArgumentError` for a target `at` cannot read. */
-  addressOf(target?: MeshNodeTarget): MeshNodeAddress | undefined;
+  resolveAddress(target?: MeshNodeTarget): MeshNodeAddress | undefined;
   /** Another mesh node's half of what the store drives, which a view of that mesh node reads through. */
   at(target: MeshNodeTarget): {
     isHeldByQuery(resourceId: string): boolean;

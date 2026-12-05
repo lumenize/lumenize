@@ -20,7 +20,7 @@ import { hasDominionOver } from '@lumenize/mesh/client';
 import type { ClientContinuation, ConnectionState } from '@lumenize/mesh/client';
 import type { AuthClaims } from '@lumenize/mesh/client';
 import { isOntologyStaleError, NodeNotFoundError, PermissionDeniedError, TransactionRefusedError } from './errors';
-import { InvalidArgumentError } from '@lumenize/mesh/client';
+import { InvalidArgumentError, createTimeoutError, DEFAULT_CALLASYNC_TIMEOUT_MS } from '@lumenize/mesh/client';
 import type { OntologyStaleError } from './errors';
 import { decideStale } from './stale-decision';
 import { guardFor, readReloadGuard, writeReloadGuard } from './reload-guard';
@@ -78,6 +78,45 @@ function newWait<T>(): { promise: Promise<T>; resolve: (value: T) => void; rejec
   const promise = new Promise<T>((res, rej) => { resolve = res; reject = rej; });
   promise.catch(() => {});
   return { promise, resolve, reject };
+}
+
+/**
+ * `wait` under the bound a `callAsync` has, for a call that waits before it can be sent: it
+ * rejects with `TimeoutError` after `timeoutMs`, Mesh's default when absent, and with the signal's
+ * reason on an abort. `0` or `Infinity` waits without a bound. It resolves with the value and the
+ * time left, which the call then passes on, so the wait and the call share one bound.
+ */
+function boundedWait<T>(wait: Promise<T>, options?: { timeoutMs?: number; signal?: AbortSignal }): Promise<{ value: T; timeoutMs: number }> {
+  const timeoutMs = options?.timeoutMs ?? DEFAULT_CALLASYNC_TIMEOUT_MS;
+  const bounded = timeoutMs > 0 && Number.isFinite(timeoutMs);
+  const signal = options?.signal;
+  if (signal?.aborted) {
+    // The wait is left with nobody listening, and its own rejection must not go unhandled.
+    wait.catch(() => {});
+    return Promise.reject(signal.reason);
+  }
+  const startedAt = Date.now();
+  return new Promise((resolve, reject) => {
+    let waiting = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const onAbort = (): void => { if (stop()) reject(signal!.reason); };
+    // Whichever of the three comes first ends the wait, and the other two then do nothing.
+    const stop = (): boolean => {
+      if (!waiting) return false;
+      waiting = false;
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', onAbort);
+      return true;
+    };
+    if (bounded) timer = setTimeout(() => { if (stop()) reject(createTimeoutError(`No answer within ${timeoutMs} ms`)); }, timeoutMs);
+    // As `AbortSignal.timeout` does in `callAsync`, the timer holds no Node process open.
+    (timer as { unref?: () => void } | undefined)?.unref?.();
+    signal?.addEventListener('abort', onAbort, { once: true });
+    wait.then(
+      (value) => { if (stop()) resolve({ value, timeoutMs: bounded ? Math.max(1, timeoutMs - (Date.now() - startedAt)) : timeoutMs }); },
+      (err) => { if (stop()) reject(err); },
+    );
+  });
 }
 
 // The conflict-outcome engine (`./frontend/conflict-outcome`) owns the resolution vocabulary.
@@ -900,13 +939,15 @@ class MeshNodeResources {
    * `idempotent`, and so does a write that only creates what is absent: a new socket sends either
    * again when its answer may have been lost. Any other write leaves it off, since a repeat landing
    * late could undo a change someone made meanwhile. A call whose address is known is sent in the
-   * caller's own task.
+   * caller's own task. One that waits for the address waits under the call's own `timeoutMs` and
+   * `signal`, and is sent with the time left.
    */
   #hostCallAsync<T = any>(remote: unknown, options?: { timeoutMs?: number; signal?: AbortSignal; idempotent?: boolean }): Promise<T> {
-    const send = (to: MeshNodeAddress): Promise<T> =>
-      this.#client.lmz.callAsync<T>(to.bindingName, to.instanceName, remote as never, options) as Promise<T>;
+    const send = (to: MeshNodeAddress, opts = options): Promise<T> =>
+      this.#client.lmz.callAsync<T>(to.bindingName, to.instanceName, remote as never, opts) as Promise<T>;
     const to = this.#addressOf();
-    return to instanceof Promise ? to.then(send) : send(to);
+    if (!(to instanceof Promise)) return send(to);
+    return boundedWait(to, options).then(({ value, timeoutMs }) => send(value, { ...options, timeoutMs }));
   }
 
   /** {@link #hostCallAsync} to the Client's own mesh node, for `NebulaClient.callOwnMeshNode`. */
@@ -2806,7 +2847,7 @@ export class ClientResources {
    * rejects with, for a target `at` cannot read or a tier the page's scope lacks. The store reads
    * its views' mesh nodes here, since a view has no call to reject through.
    */
-  addressOf(target?: MeshNodeTarget): MeshNodeAddress | undefined {
+  resolveAddress(target?: MeshNodeTarget): MeshNodeAddress | undefined {
     const refusal = target === undefined ? undefined : refuseTarget(target);
     if (refusal) throw refusal;
     const own = this.#ownAddress.known();
@@ -2948,19 +2989,22 @@ function surfaceOf(instance: MeshNodeResources): MeshNodeSurface {
 /**
  * The surface of a mesh node still being resolved, or one `at` could not read. Each member waits
  * for the instance and then does what {@link surfaceOf}'s does; where the wait rejects, a Promise
- * or a handle rejects with it, and a member that answers nothing does nothing.
+ * or a handle rejects with it, and a member that answers nothing does nothing. A member that
+ * answers a Promise waits under Mesh's default bound, since a surface cannot read a call's own
+ * options, and the call it then makes has its own.
  */
 function lazySurfaceOf(pick: () => Promise<MeshNodeResources>, now: () => MeshNodeResources | undefined): MeshNodeSurface {
   type Fn = (...args: any[]) => any;
   // Each call asks again, so a surface taken before a disconnect answers after the next connect.
   const wait = { then: <T>(run: (instance: MeshNodeResources) => T): Promise<Awaited<T>> => pick().then(run) as Promise<Awaited<T>> };
+  const bounded = (): Promise<MeshNodeResources> => boundedWait(pick()).then(({ value }) => value);
   const later = (run: (instance: MeshNodeResources) => void): void => {
     wait.then(run).catch((error) => log.warn('a call through at() was dropped', { error }));
   };
   const resources: Record<string, Fn> = {};
   for (const [name, kind] of Object.entries(RESOURCES_KINDS) as Array<[keyof MeshNodeResources['api'], MemberKind]>) {
     const call = (instance: MeshNodeResources, args: unknown[]) => (instance.api[name] as Fn)(...args);
-    resources[name] = kind === 'async' ? (...args) => wait.then((instance) => call(instance, args))
+    resources[name] = kind === 'async' ? (...args) => bounded().then((instance) => call(instance, args))
       : kind === 'void' ? (...args) => later((instance) => call(instance, args))
       : kind === 'resource' ? (...args) => deferredResourceHandle(wait.then((instance) => call(instance, args)))
       : (...args) => deferredListHandle<QuerySubscription>(wait.then((instance) => call(instance, args)),
@@ -2968,7 +3012,7 @@ function lazySurfaceOf(pick: () => Promise<MeshNodeResources>, now: () => MeshNo
   }
   const orgTree: Record<string, Fn> = {};
   for (const name of ORG_TREE_MEMBERS) {
-    orgTree[name] = (...args) => wait.then((instance) => (instance.orgTree[name] as Fn)(...args));
+    orgTree[name] = (...args) => bounded().then((instance) => (instance.orgTree[name] as Fn)(...args));
   }
   return {
     resources: resources as MeshNodeSurface['resources'],

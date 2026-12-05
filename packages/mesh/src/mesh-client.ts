@@ -129,7 +129,7 @@ const MAX_QUEUE_SIZE = 1000;
  * construction. `0`/`Infinity` disables (rare long awaits). 30s matches the mesh→client push budget
  * (`CLIENT_CALL_TIMEOUT_MS`, `client-gateway.ts`).
  */
-const DEFAULT_CALLASYNC_TIMEOUT_MS = 30_000;
+export const DEFAULT_CALLASYNC_TIMEOUT_MS = 30_000;
 
 /**
  * How many recent answers a Client keeps, by `callId`. The Gateway sends a call again when the

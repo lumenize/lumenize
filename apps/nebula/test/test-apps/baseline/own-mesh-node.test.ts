@@ -38,8 +38,17 @@ const galaxy = () => (shared ??= (async () => {
   return { scope, accessToken, sub: payload.sub, owner };
 })());
 
+/** A socket that never opens and never closes: a page still trying to connect, as one offline is. */
+class NeverOpens extends EventTarget {
+  static readonly CONNECTING = 0; static readonly OPEN = 1; static readonly CLOSING = 2; static readonly CLOSED = 3;
+  readonly readyState = 0;
+  onopen = null; onmessage = null; onclose = null; onerror = null;
+  send(): void { throw new Error('a socket that never opened was sent a frame'); }
+  close(): void {}
+}
+
 /** A second tab of the owner's, not yet connected, and every frame its socket sends. */
-async function earlyTab(session: 'held' | 'none' = 'held') {
+async function earlyTab(session: 'held' | 'none' = 'held', socket: 'real' | 'never-opens' = 'real') {
   const { scope, accessToken, sub } = await galaxy();
   const ctx = new Browser().context(pageOf(scope));
   const sent: unknown[] = [];
@@ -53,7 +62,7 @@ async function earlyTab(session: 'held' | 'none' = 'held') {
   const client = new StudioClientTest({
     baseUrl: pageOf(scope), platformOrigin: ORIGIN, ontologyVersion: CHAT_MESSAGE_ONTOLOGY_VERSION,
     ...(session === 'held' ? { accessToken } : {}), instanceName,
-    fetch: ctx.fetch, WebSocket: RecordingWebSocket,
+    fetch: ctx.fetch, WebSocket: socket === 'real' ? RecordingWebSocket : NeverOpens as unknown as typeof WebSocket,
     sessionStorage: ctx.sessionStorage, BroadcastChannel: ctx.BroadcastChannel,
   });
   expect(client.connectionState).not.toBe('connected');
@@ -172,5 +181,97 @@ describe('a call made before the connection is accepted', () => {
     await expect(client.resources.read('_OrgNode', ROOT_NODE_ID)).rejects.toMatchObject({ name: 'LoginRequiredError' });
     await expect(client.readCast()).rejects.toMatchObject({ name: 'LoginRequiredError' });
     expect(sent).toEqual([]);
+  });
+});
+
+// A call that waits for the Client's address has the bound a `callAsync` has. `callOwnMeshNode` is
+// `protected`, the way a subclass such as `StudioClient` reaches it, so these call it through a cast.
+describe('a call that waits for a connection that never comes', () => {
+  type Opts = { timeoutMs?: number; signal?: AbortSignal };
+  const castOf = (client: StudioClientTest, opts: Opts) =>
+    (client as unknown as { callOwnMeshNode(remote: unknown, opts: Opts): Promise<unknown> })
+      .callOwnMeshNode((client as any).ctn().readCast(), opts);
+
+  // MUTATION: wait for the address with no bound, and this test times out with the call pending.
+  it('rejects with TimeoutError after its own timeoutMs', async () => {
+    const { client } = await earlyTab('held', 'never-opens');
+    try {
+      await expect(castOf(client, { timeoutMs: 150 })).rejects.toMatchObject({ name: 'TimeoutError', message: 'No answer within 150 ms' });
+      expect(client.connectionState).not.toBe('connected');
+    } finally {
+      client[Symbol.dispose]();
+    }
+  });
+
+  // MUTATIONS: leave the signal out of the wait, and the call stays pending past the abort. Leave
+  // the abandoned wait with no handler, and the dispose's rejection of it goes unhandled.
+  it('rejects with the signal\'s reason on an abort, and at once for a signal already aborted', async () => {
+    const { client } = await earlyTab('held', 'never-opens');
+    try {
+      const abort = new AbortController();
+      const call = castOf(client, { timeoutMs: 0, signal: abort.signal });
+      const reason = new Error('the pane closed');
+      abort.abort(reason);
+      await expect(call).rejects.toBe(reason);
+      await expect(castOf(client, { timeoutMs: 0, signal: abort.signal })).rejects.toBe(reason);
+      // The second call never listened to the wait for the address, which the dispose rejects.
+      // This project's config lets a run pass with an unhandled rejection, so it is asserted here.
+      const unhandled: unknown[] = [];
+      const onUnhandled = (event: Event) => { unhandled.push((event as PromiseRejectionEvent).reason); };
+      addEventListener('unhandledrejection', onUnhandled);
+      try {
+        client[Symbol.dispose]();
+        await new Promise((r) => setTimeout(r, 50));
+        expect(unhandled).toEqual([]);
+      } finally {
+        removeEventListener('unhandledrejection', onUnhandled);
+      }
+    } finally {
+      client[Symbol.dispose]();
+    }
+  });
+
+  // A surface from `at` cannot read a call's own options, so its wait has Mesh's default bound.
+  // Fake timers stand in for the 30 s: nothing here does I/O, since the socket never opens.
+  // MUTATION: have the surface wait with no bound, and the read is still pending after 30 s.
+  it('a read and a tree call through `at` reject with TimeoutError after Mesh\'s default', async () => {
+    const { client } = await earlyTab('held', 'never-opens');
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      let outcome: unknown = 'pending';
+      let treeOutcome: unknown = 'pending';
+      client.at('galaxy').resources.read('_OrgNode', ROOT_NODE_ID).then(() => { outcome = 'resolved'; }, (e) => { outcome = e; });
+      client.at('galaxy').orgTree.getState().then(() => { treeOutcome = 'resolved'; }, (e) => { treeOutcome = e; });
+      await vi.advanceTimersByTimeAsync(29_000);
+      expect([outcome, treeOutcome]).toEqual(['pending', 'pending']);
+      await vi.advanceTimersByTimeAsync(1_500);
+      expect(outcome).toMatchObject({ name: 'TimeoutError' });
+      expect(treeOutcome).toMatchObject({ name: 'TimeoutError' });
+    } finally {
+      vi.useRealTimers();
+      client[Symbol.dispose]();
+    }
+  });
+
+  // The wait and the call share one bound. The clock is moved by hand so the time the wait took
+  // is known: the real accept takes a few milliseconds, which would leave the assertion to chance.
+  // MUTATION: send the call with its options as given, and it is sent with the whole 5000 ms.
+  it('a call sent after the wait is given the time left', async () => {
+    const { client } = await earlyTab();
+    const realNow = Date.now.bind(Date);
+    let skew = 0;
+    const now = vi.spyOn(Date, 'now').mockImplementation(() => realNow() + skew);
+    try {
+      const sentWith = vi.spyOn(client.lmz, 'callAsync');
+      const call = castOf(client, { timeoutMs: 5_000 });
+      skew = 1_234;
+      await call;
+      const options = sentWith.mock.calls[0][3] as Opts;
+      expect(options.timeoutMs).toBeGreaterThan(0);
+      expect(options.timeoutMs).toBeLessThanOrEqual(5_000 - 1_234);
+    } finally {
+      now.mockRestore();
+      client[Symbol.dispose]();
+    }
   });
 });

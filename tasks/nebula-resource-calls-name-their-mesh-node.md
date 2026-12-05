@@ -574,6 +574,27 @@ Each ran on `68df35d`, the commit that holds the panel's fixes.
 - **Workers Issues.** `issues.mjs --worker test-nebula` listed 9 issues since the pass began, each one recurring from before it. None is new.
 - **For Larry: `push-survives-token-lapse` can fail when the platform resets its host late.** It counts the tab's subscribes from the Worker's log, then reads what the tab was told. A reset between the two leaves the count one short. Waiting for a subscribe line after each connect told `true` would close it.
 
+### The hand-off: a call that waits for the address is bounded
+
+Larry's answer on 2026-12-05 was to fix it inside the build.
+
+- **The gap.** A call to the Client's own mesh node made before the first connection waited for its address with no bound. Before this build Mesh queued such a call, and its 30 s default ran from the call.
+- **The fix.** `boundedWait` in `client-resources.ts` waits under the call's own `timeoutMs` and `signal`. `#hostCallAsync` then sends the call with the time left, so the wait and the call share one bound.
+- **Through `at`.** A surface taken before the first connection cannot read a call's own options. Its reads, writes and tree calls wait under Mesh's default, and the call that follows has its own bound.
+- **Mesh.** `DEFAULT_CALLASYNC_TIMEOUT_MS` is exported from `@lumenize/mesh/client`, so Resources keeps no second copy. That is the one Mesh change outside `#routeRefusal`, which Larry approved.
+- **Found by the tests.** A call made with a signal already aborted left the wait with no handler, and a dispose then rejected it unhandled. `boundedWait` now handles it.
+- **The tests.** `own-mesh-node.test.ts` gains a `describe` of its own, on a socket that never opens.
+- **Mutations, each caught.**
+  - Wait with no timer. Leave the signal out of the wait. Send the call with its options as given.
+  - Have a surface's read wait with no bound, and likewise its tree call. Leave the abandoned wait with no handler.
+- **Not changed: a subscription taken through `at` before the first connection waits with no bound.** Its handle is returned at once and fills when the connection arrives. For Larry, if a bound is wanted there too.
+- **Renamed: `client.addressOf` is `client.resolveAddress`** (Larry, 2026-12-05). Mesh exports an `addressOf` that answers a string, and the Client's answered a pair. The notes above this section use the old name. Larry approved the build's other names as they stand, `MeshNodeSurface` and `MeshNodeView` among them.
+- **The runs on the fix and the rename.** Mesh's suite passed with 1162 tests, Resources' with 410 and Nebula's with 1597. `npm run type-check` and `npm run test:doc` passed. The local sweep passed 86 of 86 in 61.5 minutes, and named no flake. No deployed pass was repeated: the wait is the Client's own code, which a local tab runs as a deployed one does.
+- **`security.md` carries the sentences Larry approved on 2026-12-05.** They replace the proposals in the last phase's note, which said a call "reaches" and made a page the subject. The hook's sentence names the server method a Client's call runs, and says its `at` sends nothing for any mesh node but the host. The door's sentence covers a call with an ontology version and one with none. The factory's sentence says the door's refusal is the control.
+- **The `_` prefix stays a rule for the namespace alone** (Larry, 2026-12-05). The door refuses a write to every `_` type today, and the reason is `_OrgNode`'s: a `put` there would turn `write` into `admin`. Which platform types a Client may write is the names file's Q9, with `_About`.
+- **ADR-024 lost two restated passages and stays a little over its budget** (Larry, 2026-12-05). The Decision's opening no longer says which way data moves, which its own section says. The open item on a stale build version no longer describes how Studio's frames reload on `.dev`. That description is in no ADR now.
+- **For Larry: Nebula's vitest config sets `dangerouslyIgnoreUnhandledErrors`.** A run with an unhandled rejection exits 0, so the new test listens for one itself.
+
 ## Non-goals
 
 - **A page writing a platform type.** The door keeps refusing a write to every `_` type. The names file's Q9 decides which a page may write.

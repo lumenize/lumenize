@@ -838,10 +838,10 @@ const appRoot = appTree[ROOT_NODE_ID];
 
 The page's own tier is the page's own mesh node, so on a workspace's page `client.at('star').orgTree` is `client.orgTree`. A tier below the page's own names nothing, since an app's page sits above many workspaces: each call made through it rejects with `InvalidArgumentError`.
 
-**An address names a mesh node outright.** It is the pair every mesh call takes, a binding's name and an instance's name. `client.addressOf(tier)` answers the pair a tier resolves to, so no code cuts a scope's name apart. It answers `undefined` until the page has connected, and throws `InvalidArgumentError` for a target it cannot read or a tier beneath the page's own:
+**An address names a mesh node outright.** It is the pair every mesh call takes, a binding's name and an instance's name. `client.resolveAddress(tier)` answers the pair a tier resolves to, so no code cuts a scope's name apart. It answers `undefined` until the page has connected, and throws `InvalidArgumentError` for a target it cannot read or a tier beneath the page's own:
 
 ```js @check-example('apps/nebula/test/test-apps/baseline/for-docs.test.ts')
-const address = client.addressOf('galaxy');
+const address = client.resolveAddress('galaxy');
 const sameTree = await client.at(address).orgTree.getState();
 ```
 

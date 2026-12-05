@@ -766,7 +766,7 @@ export function createNebulaStore(
       const own = ownAddress.value;
       let address: MeshNodeAddress | undefined;
       try {
-        address = client.addressOf(target);
+        address = client.resolveAddress(target);
       } catch (error) {
         const name = typeof target === 'string' ? target : JSON.stringify(target);
         if (!loggedTargets.has(name)) {
@@ -1074,7 +1074,7 @@ export function createNebulaStore(
     });
     // The page's binding arrives with its first accepted connection, and its scope came with the
     // token that connection needed, so its own address is known from here on.
-    if (!ownAddress.value) ownAddress.value = client.addressOf();
+    if (!ownAddress.value) ownAddress.value = client.resolveAddress();
   }
   // Replay current state at creation, then observe transitions — so factory /
   // connect ordering is irrelevant.

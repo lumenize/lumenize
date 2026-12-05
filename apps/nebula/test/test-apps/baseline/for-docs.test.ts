@@ -590,7 +590,7 @@ describe('for-docs runtime examples (real Star)', () => {
     expect(ownTree[ROOT_NODE_ID].value.label).toBe('Root');
 
     // @doc api-reference.md § client.at — a mesh node by its address
-    const address = client.addressOf('galaxy');
+    const address = client.resolveAddress('galaxy');
     const sameTree = await client.at(address).orgTree.getState();
     expect(address).toEqual({ bindingName: 'GALAXY', instanceName: appName });
     expect(sameTree[ROOT_NODE_ID].value.label).toBe('The app');
