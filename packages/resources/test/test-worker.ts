@@ -13,7 +13,8 @@ import type {
 } from '@lumenize/resources';
 import type { OntologyVersionRow } from '@lumenize/resources/ontology-version';
 import { PLATFORM_RESOURCE_TYPES } from '@lumenize/resources/platform-types';
-import type { NewOntologyVersionContextTarget } from '../src/new-ontology-version-context';
+import { NewOntologyVersionContextTarget } from '../src/new-ontology-version-context';
+import type { NewOntologyVersionOutcome } from '../src/new-ontology-version-context';
 import { extractTypeMetadata, generateParseModule } from '@lumenize/ts-runtime-parser-validator/compile';
 // Mesh's own test auth, so a login here runs the Registry, its routes and the hosted upgrade exactly
 // as Mesh's suites do.
@@ -130,6 +131,13 @@ export class ResourcesHostDO extends ScopedMeshDO<Env> implements ResourcesHost 
    *  as a Star's hook reaches it from its facet. */
   hookContextForTest(version: string): NewOntologyVersionContextTarget {
     return this.plane.newOntologyVersionContext(version);
+  }
+
+  /** What one context's calls came to after a `getState` through `at(target)`, as an install's answer reads it. */
+  async hookOutcomeForTest(version: string, target: 'universe' | 'galaxy' | 'star'): Promise<NewOntologyVersionOutcome> {
+    const context = this.plane.newOntologyVersionContext(version);
+    await context.at(target).orgTree.getState().catch(() => {});
+    return NewOntologyVersionContextTarget.outcomeOf(context);
   }
 
   /**

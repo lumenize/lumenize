@@ -1,6 +1,6 @@
 /**
  * What an app's `onNewOntologyVersion` hook is handed: a page's tree calls, its `read`, `query`
- * and `transaction`, and the root's id, each call run as the host's own system principal. The
+ * and `transaction`, its `at`, and the root's id, each call run as the host's own system principal. The
  * hook reaches it across a facet, so it is an `RpcTarget` whose members are getters and methods,
  * the only members Workers RPC reaches. A Galaxy calls the same object in-process to build its own
  * tree, so an app's nodes and the platform's come from one set of calls.
@@ -10,6 +10,7 @@ import { debug } from '@lumenize/debug';
 import { InvalidArgumentError } from '@lumenize/mesh/client';
 import type { RecordedClaims } from '@lumenize/mesh/client';
 import type { NewOntologyVersionContext } from './nebula-client';
+import type { MeshNodeTarget } from './resource-key';
 import type { OrgTree } from './org-tree';
 import type { EnsureNodeResult, NodeGrant, OrgNodes, PermissionTier } from './org-ops';
 import { ROOT_NODE_ID } from './org-ops';
@@ -24,10 +25,15 @@ export interface NewOntologyVersionPlane {
   firstRecordedClaims(resourceId: string): RecordedClaims | null;
   asSystemPrincipal<T>(fn: () => T): T;
   hostName(): string;
+  /** The binding the host is reached by, or `''` until a call has stamped it. */
+  bindingName(): string;
 }
 
 type TreeApi = NewOntologyVersionContext['orgTree'];
 type ResourcesApi = NewOntologyVersionContext['resources'];
+
+/** The tier a scope's name spells, by its number of segments. */
+const TIERS = ['universe', 'galaxy', 'star'] as const;
 
 /** What one object's calls came to, for the answer an install sends back. */
 export interface NewOntologyVersionOutcome {
@@ -57,13 +63,14 @@ const BUILT_IN_ERRORS = new Set(['Error', 'TypeError', 'RangeError', 'ReferenceE
  * can fix it.
  */
 class Calls {
-  readonly outcome: NewOntologyVersionOutcome = { differs: [], refused: [] };
+  readonly outcome: NewOntologyVersionOutcome;
   readonly plane: NewOntologyVersionPlane;
   readonly version: string;
 
-  constructor(plane: NewOntologyVersionPlane, version: string) {
+  constructor(plane: NewOntologyVersionPlane, version: string, outcome: NewOntologyVersionOutcome = { differs: [], refused: [] }) {
     this.plane = plane;
     this.version = version;
+    this.outcome = outcome;
   }
 
   run<T>(call: string, fn: () => T): T {
@@ -77,6 +84,27 @@ class Calls {
       this.outcome.refused.push({ call, error });
       throw error;
     }
+  }
+}
+
+/**
+ * The calls made through `at` for any mesh node but the host: each rejects with
+ * `InvalidArgumentError` and is logged and listed as the host's own refusals are. A mesh node
+ * never awaits a call to another (ADR-003), so the hook has no call there to wait on.
+ */
+class CallsElsewhere extends Calls {
+  readonly #target: unknown;
+
+  constructor(own: Calls, target: unknown) {
+    super(own.plane, own.version, own.outcome);
+    this.#target = target;
+  }
+
+  override run<T>(call: string, _fn: () => T): T {
+    return super.run(call, () => {
+      throw new InvalidArgumentError(`${call} through at(${JSON.stringify(this.#target)}) in onNewOntologyVersion names a mesh node other than `
+        + `${this.plane.hostName()}, the one the hook runs in, and a mesh node never awaits another`);
+    });
   }
 }
 
@@ -196,6 +224,26 @@ class ContextResources extends RpcTarget implements ResourcesApi {
   }
 }
 
+/** What `at` hands back: one mesh node's `resources` and `orgTree`. */
+class ContextMeshNode extends RpcTarget {
+  readonly #orgTree: ContextOrgTree;
+  readonly #resources: ContextResources;
+
+  constructor(orgTree: ContextOrgTree, resources: ContextResources) {
+    super();
+    this.#orgTree = orgTree;
+    this.#resources = resources;
+  }
+
+  get orgTree(): ContextOrgTree {
+    return this.#orgTree;
+  }
+
+  get resources(): ContextResources {
+    return this.#resources;
+  }
+}
+
 /**
  * The object `Resources.newOntologyVersionContext` returns. Its calls' outcome stays out of RPC's
  * reach, read through {@link NewOntologyVersionContextTarget.outcomeOf}, since a static member is
@@ -223,6 +271,23 @@ export class NewOntologyVersionContextTarget extends RpcTarget implements NewOnt
 
   get rootNodeId(): string {
     return ROOT_NODE_ID;
+  }
+
+  /**
+   * A page's `at`, for a hook: the host's own tier or pair is this object's `resources` and
+   * `orgTree`. It never throws. Any other target, a malformed one included, hands back an object
+   * whose every call rejects with `InvalidArgumentError`, since a mesh node never awaits another.
+   */
+  at(target: MeshNodeTarget): ContextMeshNode {
+    const { plane } = this.#calls;
+    const host = plane.hostName();
+    const own = typeof target === 'string'
+      ? target === TIERS[host.split('.').length - 1]
+      : target !== null && typeof target === 'object' && target.bindingName !== ''
+        && target.instanceName === host && target.bindingName === plane.bindingName();
+    if (own) return new ContextMeshNode(this.#orgTree, this.#resources);
+    const elsewhere = new CallsElsewhere(this.#calls, target);
+    return new ContextMeshNode(new ContextOrgTree(elsewhere), new ContextResources(elsewhere));
   }
 
   /** The nodes that resolved unlike what was asked for, and the calls refused, so far. */

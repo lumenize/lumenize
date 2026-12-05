@@ -1837,6 +1837,7 @@ export class Resources {
       firstRecordedClaims: (resourceId) => this.#snapshots.firstRecordedClaims(resourceId),
       asSystemPrincipal: (fn) => this.#lmz().asSystemPrincipal(fn),
       hostName: () => this.#hostName() ?? '',
+      bindingName: () => this.#lmz().bindingName ?? '',
     }, version);
   }
 

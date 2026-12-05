@@ -13,6 +13,7 @@ import { NebulaClient, ROOT_NODE_ID } from '@lumenize/resources/client';
 import { PLATFORM } from '../../mesh/test/auth/test-helpers';
 import { loginAt, uniqueScope, type Login } from '../../mesh/test/support/login';
 import { ONTOLOGY_VERSION } from './test-worker';
+import type { NewOntologyVersionOutcome } from '../src/new-ontology-version-context';
 
 /** A page's client at the login's host. Holding the tree's query is its first versioned op, which
  *  installs the host's version. */
@@ -137,6 +138,89 @@ describe('newOntologyVersionContext', () => {
     expect((await rejection(orgTree.checkPermission(uuid(), 'read', member)))?.name).toBe('NodeNotFoundError');
     expect((await rejection(orgTree.checkPermission(team, 'read', '')))?.name).toBe('InvalidArgumentError');
     expect(await rejection(orgTree.checkPermission('', 'read', member))).toMatchObject({ name: 'InvalidArgumentError', message: 'A node id is required, and none was given' });
+  });
+
+  /** The refusal a call through `at` for another mesh node rejects with. */
+  const elsewhere = (call: string, target: unknown, host: string) => ({
+    name: 'InvalidArgumentError',
+    message: `${call} through at(${JSON.stringify(target)}) in onNewOntologyVersion names a mesh node other than ${host}, `
+      + 'the one the hook runs in, and a mesh node never awaits another',
+  });
+  /** A Star's and a Galaxy's host, each named as its tier is. A host's tier is its name's segments. */
+  const hosts = () => { const universe = uniqueScope('ctx'); return { galaxy: `${universe}.app`, star: `${universe}.app.tenant` }; };
+
+  // Mutations: return the object's own tree for any target, and `ensureNode` through
+  // `at('galaxy')` writes a node in the Star. Decide the host's tier from a constant `'star'`, and
+  // the Galaxy's rows redden. Compare a pair's name alone, and the pair naming another binding writes.
+  it('at: the host\'s own tier and pair are its own tree, and any other target rejects each call, writes nothing and is listed', async () => {
+    const { star, galaxy } = hosts();
+    // A page's connection stamps the Star's binding, as the call that starts an install does.
+    using page = await pageClient(await loginAt(star.split('.')[0]!, { page: star }), false);
+    void page;
+    using context = await contextAt(star, ONTOLOGY_VERSION);
+    const [byTier, byPair, refused] = [uuid(), uuid(), uuid()];
+    using ownTier = await context.at('star');
+    using ownTree = await ownTier.orgTree;
+    expect((await ownTree.ensureNode(byTier, ROOT_NODE_ID, 'by-tier', 'By tier')).created).toBe(true);
+    using ownPair = await context.at({ bindingName: 'STAR', instanceName: star });
+    using pairTree = await ownPair.orgTree;
+    expect((await pairTree.ensureNode(byPair, ROOT_NODE_ID, 'by-pair', 'By pair')).created).toBe(true);
+    expect(logged('warn', 'call refused')).toEqual([]);
+
+    const otherStar = { bindingName: 'STAR', instanceName: `${galaxy}.other` };
+    const otherBinding = { bindingName: 'GALAXY', instanceName: star };
+    const calls: Array<[string, unknown, (tree: Awaited<typeof context.orgTree>) => Promise<unknown>]> = [
+      ['getState', 'galaxy', (tree) => tree.getState()],
+      ['ensureNode', 'galaxy', (tree) => tree.ensureNode(refused, ROOT_NODE_ID, 'refused', 'Refused')],
+      ['ensureNode', 'universe', (tree) => tree.ensureNode(refused, ROOT_NODE_ID, 'refused', 'Refused')],
+      ['ensureNode', otherStar, (tree) => tree.ensureNode(refused, ROOT_NODE_ID, 'refused', 'Refused')],
+      ['ensureNode', otherBinding, (tree) => tree.ensureNode(refused, ROOT_NODE_ID, 'refused', 'Refused')],
+      ['checkPermission', { bindingName: 'STAR', instanceName: '' }, (tree) => tree.checkPermission(ROOT_NODE_ID, 'read', 'someone')],
+      ['getState', { bindingName: 'STAR', instanceName: 7 }, (tree) => tree.getState()],
+      ['getState', { bindingName: 'STAR' }, (tree) => tree.getState()],
+    ];
+    for (const [call, target, run] of calls) {
+      using node = await context.at(target as never);
+      using tree = await node.orgTree;
+      expect([call, target, await rejection(run(tree))]).toEqual([call, target, expect.objectContaining(elsewhere(call, target, star))]);
+    }
+    // Its `resources` rejects the same way, ahead of the version gate.
+    using atGalaxy = await context.at('galaxy');
+    using galaxyResources = await atGalaxy.resources;
+    expect(await rejection(galaxyResources.read('Board', uuid()))).toMatchObject(elsewhere('read', 'galaxy', star));
+
+    using tree = await context.orgTree;
+    const state = await tree.getState();
+    expect(Object.keys(state).sort()).toEqual([ROOT_NODE_ID, byTier, byPair].sort());
+    // Each refused call is logged at warn and listed, as the tree's own refusals are.
+    expect(logged('warn', 'call refused').map((e) => [e.data?.call, (e.data?.error as Error).name]))
+      .toEqual([...calls.map(([call]) => [call, 'InvalidArgumentError']), ['read', 'InvalidArgumentError']]);
+    expect(logged('error', 'call failed')).toEqual([]);
+    // An Error has no place in a stub's return type, so the outcome's own type is restored here.
+    const outcome = await env.STAR.getByName(star).hookOutcomeForTest(ONTOLOGY_VERSION, 'galaxy') as unknown as NewOntologyVersionOutcome;
+    expect(outcome.refused.map((r) => [r.call, (r.error as Error).name])).toEqual([['getState', 'InvalidArgumentError']]);
+  });
+
+  // Mutation: drop the empty-binding test, and the unnamed pair writes on a host no call has stamped.
+  it('at: on a Galaxy\'s host the galaxy tier is its own, and the star and universe tiers reject', async () => {
+    const { galaxy } = hosts();
+    using context = await contextAt(galaxy, ONTOLOGY_VERSION);
+    const [made, refused] = [uuid(), uuid()];
+    using own = await context.at('galaxy');
+    using ownTree = await own.orgTree;
+    expect((await ownTree.ensureNode(made, ROOT_NODE_ID, 'made', 'Made')).created).toBe(true);
+    for (const tier of ['star', 'universe'] as const) {
+      using node = await context.at(tier);
+      using tree = await node.orgTree;
+      expect(await rejection(tree.ensureNode(refused, ROOT_NODE_ID, 'refused', 'Refused'))).toMatchObject(elsewhere('ensureNode', tier, galaxy));
+    }
+    // No call has stamped this host's binding, so a pair with an empty one must not pass for its own.
+    const unnamed = { bindingName: '', instanceName: galaxy };
+    using node = await context.at(unnamed);
+    using unnamedTree = await node.orgTree;
+    expect(await rejection(unnamedTree.ensureNode(refused, ROOT_NODE_ID, 'refused', 'Refused'))).toMatchObject(elsewhere('ensureNode', unnamed, galaxy));
+    using tree = await context.orgTree;
+    expect(Object.keys(await tree.getState()).sort()).toEqual([ROOT_NODE_ID, made].sort());
   });
 
   // The stub's call carries no claims. The gate reads none, so these answers are the same with the
