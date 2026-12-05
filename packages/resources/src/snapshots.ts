@@ -679,7 +679,8 @@ export class Snapshots {
    * The current type name of a resource, or `undefined` if it has no live snapshot — with NO
    * permission check and nothing else from the snapshot. A resource subscribe denied on the node
    * uses it to refuse a subscriber who named the wrong type without saying what the right one
-   * is; nothing reaches it from the wire.
+   * is, and the version gate uses it to judge a call that carries no version by the type stored
+   * under each id it names. Neither answers the name to its caller.
    */
   currentTypeName(resourceId: string): string | undefined {
     const row = this.#ctx.storage.sql.exec(

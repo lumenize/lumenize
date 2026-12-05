@@ -128,6 +128,44 @@ describe('a call made before the connection is accepted', () => {
     }
   });
 
+  // MUTATION: replace the wait in the microtask that rejects it, and this read takes the wait
+  // the disconnect is about to reject.
+  it('a call made after a disconnect and a connect in one task waits for the new connection', async () => {
+    const { client } = await earlyTab();
+    try {
+      const refused = client.resources.read('_OrgNode', ROOT_NODE_ID);
+      client.disconnect();
+      client.connect();
+      const read = client.resources.read('_OrgNode', ROOT_NODE_ID);
+      await expect(refused).rejects.toMatchObject({ name: 'AbortError' });
+      expect(((await read) as Snapshot).value).toMatchObject({ slug: 'root' });
+    } finally {
+      client[Symbol.dispose]();
+    }
+  });
+
+  // MUTATION: have the surface wait for the address once, when `at` is called, and its second
+  // read rejects with the first wait's AbortError.
+  it('a surface taken from `at` before a disconnect answers after the next connect', async () => {
+    const { client } = await earlyTab();
+    try {
+      const atGalaxy = client.at('galaxy');
+      const refused = atGalaxy.resources.read('_OrgNode', ROOT_NODE_ID);
+      client.disconnect();
+      await expect(refused).rejects.toMatchObject({ name: 'AbortError' });
+      expect(atGalaxy.isSubscribed('_OrgNode', ROOT_NODE_ID)).toBe(false);
+      client.connect();
+      expect(((await atGalaxy.resources.read('_OrgNode', ROOT_NODE_ID)) as Snapshot).value).toMatchObject({ slug: 'root' });
+      const subscription = atGalaxy.resources.subscribe('_OrgNode', ROOT_NODE_ID);
+      await subscription.snapshot;
+      // The early surface reads the mesh node it now resolves to.
+      expect(atGalaxy.isSubscribed('_OrgNode', ROOT_NODE_ID)).toBe(true);
+      subscription[Symbol.dispose]();
+    } finally {
+      client[Symbol.dispose]();
+    }
+  });
+
   // A browser holding no session's cookie is refused its first token, which stops the Client.
   it('rejects with the stop\'s own Error, and so does a call made after the stop', async () => {
     const { client, sent } = await earlyTab('none');

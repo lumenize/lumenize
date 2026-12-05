@@ -106,6 +106,19 @@ describe('a call to the Client\'s own mesh node carries its version, tree calls 
   });
 });
 
+describe('a target that is neither a tier nor a pair', () => {
+  // The refusal is the Client's own, so it needs no second node; the Star's page is the fixture
+  // at hand. MUTATION: test the name with `in`, and `toString` is taken for a tier.
+  it('a name every object inherits is refused with InvalidArgumentError, as any other string is', async () => {
+    using a = await app();
+    for (const name of ['toString', 'constructor', 'planet']) {
+      const thrown = await refusal(a.onStar.at(name as never).orgTree.getState());
+      expect(thrown?.name, name).toBe('InvalidArgumentError');
+      expect(thrown?.message, name).toContain(`'${name}' is neither`);
+    }
+  });
+});
+
 describe('a call to another mesh node carries no version', () => {
   // The refusal is the Client's own, so no system is reached and the proof is what was not sent.
   // MUTATION: drop `#refuseVersionOption`, and each call is sent.

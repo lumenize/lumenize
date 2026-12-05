@@ -60,7 +60,7 @@ const slugs = async (universe: string): Promise<string[]> =>
 
 /** A hook module: `body` runs inside `onNewOntologyVersion`, after `head` at module level. */
 const hookOf = (body: string, head = '') =>
-  `${head}\nexport async function onNewOntologyVersion({ resources, orgTree, rootNodeId }) {\n${body}\n}\n`;
+  `${head}\nexport async function onNewOntologyVersion({ resources, orgTree, rootNodeId, at }) {\n${body}\n}\n`;
 
 /** What a call rejected with, or `undefined` when it resolved. */
 const rejection = (call: Promise<unknown>): Promise<Error | undefined> => call.then(() => undefined, (e: Error) => e);
@@ -413,6 +413,46 @@ describe('a Star runs an app hook before it records the version', { timeout: 600
     expect(named(await nodes(inProcess.universe))).toEqual(named(facetTree));
     viaFacet.page[Symbol.dispose]();
     inProcess.page[Symbol.dispose]();
+  });
+
+  // The host here is named by one segment, so `'universe'` is its own tier and `'galaxy'` is not.
+  // Mutations: leave `at` out of what the facet hands the hook, and the hook throws on its first
+  // line. Hand `at`'s pair over uncounted, and the version records before the late node is made.
+  it('hands a hook `at` across the facet: its own tier writes, another rejects and is logged, and a call left in flight through it is waited for', async () => {
+    const { universe, page } = await fresh('hk');
+    const version = versionOf('at-');
+    const [own, late, report] = [uuid(), uuid(), uuid()];
+    let atRecord: number | undefined;
+    const storage = await inHost(universe, (ctx) => ctx.storage);
+    setDebugSink((entry) => {
+      entries.push(entry as never);
+      const e = entry as unknown as Entry;
+      if (e.message === 'installed' && e.data?.version === version) {
+        atRecord = storage.sql.exec('SELECT COUNT(*) AS n FROM Snapshots WHERE resourceId = ?', late).one().n as number;
+      }
+    });
+    await host(universe).setCurrentForTest(version, hookOf(`
+      const made = await at('universe').orgTree.ensureNode('${own}', rootNodeId, 'own', 'Own').then((r) => r.created, (e) => e.message);
+      const elsewhere = await at('galaxy').orgTree.getState().then(() => 'resolved', (e) => ({ name: e.name, message: e.message }));
+      const read = await at('galaxy').resources.read('Todo', 'x').then(() => 'resolved', (e) => e.name);
+      await orgTree.ensureNode('${report}', rootNodeId, 'report', JSON.stringify({ made, elsewhere, read }));
+      at('universe').orgTree.getState().then(() => at('universe').orgTree.ensureNode('${late}', rootNodeId, 'late', 'Late'));
+    `), true);
+    await vi.waitFor(async () => expect(await installed(universe)).toBe(version), { timeout: 10000 });
+    const tree = await nodes(universe);
+    expect(JSON.parse(tree[report]!.value.label)).toEqual({
+      made: true,
+      elsewhere: {
+        name: 'InvalidArgumentError',
+        message: `getState through at("galaxy") in onNewOntologyVersion names a mesh node other than ${universe}, the one the hook runs in, and a mesh node never awaits another`,
+      },
+      read: 'InvalidArgumentError',
+    });
+    expect(tree[own]!.value.slug).toBe('own');
+    expect(atRecord).toBe(1);
+    expect(lines('nebula.Resources.ontology', 'onNewOntologyVersion left calls in flight', universe).map((e) => e.data))
+      .toEqual([{ instanceName: universe, version, calls: ['getState', 'ensureNode'] }]);
+    page[Symbol.dispose]();
   });
 
   // Mutation: drop `globalOutbound: null`, and the hook's fetch leaves the facet.

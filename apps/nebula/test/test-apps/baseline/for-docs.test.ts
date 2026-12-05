@@ -615,7 +615,9 @@ describe('for-docs runtime examples (real Star)', () => {
     // The page's own root is another entry, under the same id.
     expect(store.resources._OrgNode[ROOT_NODE_ID].value.label).toBe('Root');
     // Another mesh node's view is read-only, as every `_` type is.
-    expect(() => { store.at('galaxy')._OrgNode[ROOT_NODE_ID].value.label = 'Mine'; }).toThrow(/store\.resources\._OrgNode is read-only/);
+    expect(() => { store.at('galaxy')._OrgNode[ROOT_NODE_ID].value.label = 'Mine'; }).toThrow(expect.objectContaining({
+      name: 'InvalidArgumentError', message: expect.stringMatching(/store\.resources\._OrgNode is read-only/),
+    }));
     await owner.orgTree.relabelNode(ROOT_NODE_ID, 'Renamed');
     await vi.waitFor(() => expect(appRootNode.value.value.label).toBe('Renamed'));
     scope.stop();

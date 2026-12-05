@@ -370,7 +370,7 @@ export async function run(stack: DevStack): Promise<void> {
       await until(() => versioned.connectionState === 'reconnecting', 5_000, 'limb 9: the tab never saw its socket drop');
       const inGap = await addGalaxyNode('limb 9, in the gap'); // answered ClientDisconnectedError once the grace runs out
       await until(() => versioned.connectionState === 'connected', 20_000, 'limb 9: the tab never came back');
-      // Its tree query is read again from its start, so the gap's node is there with the next one.
+      // Its tree query catches up from its moment, once, so the gap's node is there with the next one.
       const next = await addGalaxyNode('limb 9, after the reconnect');
       await until(() => galaxyOfVersioned.resourceIds.includes(next), 15_000, '').catch(() => {});
       await waitForDebugLines(stack, () => reaps() > 0, 'limb 9\'s reap').catch(() => {});

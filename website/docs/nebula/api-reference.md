@@ -838,7 +838,7 @@ const appRoot = appTree[ROOT_NODE_ID];
 
 The page's own tier is the page's own mesh node, so on a workspace's page `client.at('star').orgTree` is `client.orgTree`. A tier below the page's own names nothing, since an app's page sits above many workspaces: each call made through it rejects with `InvalidArgumentError`.
 
-**An address names a mesh node outright.** It is the pair every mesh call takes, a binding's name and an instance's name. `client.addressOf(tier)` answers the pair a tier resolves to, so no code cuts a scope's name apart. It answers `undefined` until the page has connected:
+**An address names a mesh node outright.** It is the pair every mesh call takes, a binding's name and an instance's name. `client.addressOf(tier)` answers the pair a tier resolves to, so no code cuts a scope's name apart. It answers `undefined` until the page has connected, and throws `InvalidArgumentError` for a target it cannot read or a tier beneath the page's own:
 
 ```js @check-example('apps/nebula/test/test-apps/baseline/for-docs.test.ts')
 const address = client.addressOf('galaxy');
@@ -1038,8 +1038,8 @@ Another mesh node's entries, shaped as `store.resources` is: the type, then the 
 const appRootNode = computed(() => store.at('galaxy')._OrgNode[ROOT_NODE_ID]);
 ```
 
-- **It holds the platform's types alone,** for the reason `client.at` reaches only those.
-- **It is read-only.** Every type in it is the platform's, so an assignment beneath it throws `InvalidArgumentError`, as one under `store.resources._OrgNode` does. Change another mesh node's tree with `client.at(target).orgTree.*`.
+- **Another mesh node's view holds the platform's types alone,** for the reason `client.at` reaches only those. The page's own tier, `store.at('star')` on a workspace's page, is `store.resources`: the app's types too, and writable.
+- **Another mesh node's view is read-only.** Every type in it is the platform's, so an assignment beneath it throws `InvalidArgumentError`, as one under `store.resources._OrgNode` does. Change another mesh node's tree with `client.at(target).orgTree.*`.
 - **An id names one resource per mesh node.** Every tree's root has the id `ROOT_NODE_ID`, so `store.at('galaxy')._OrgNode[ROOT_NODE_ID]` and `store.resources._OrgNode[ROOT_NODE_ID]` are two entries: the app's root and the page's own.
 - **It can be read before the page has connected.** The view is empty until the page's address is known, and a `computed` or a template that read it then fills in when the address arrives.
 - **A tier the page's scope lacks is an empty view.** A read cannot reject, so the `InvalidArgumentError` is logged once at `warn`.

@@ -503,6 +503,8 @@ class OwnAddress {
   #wait = newWait<string>();
   /** The reason the Client stopped for good, until its next connect. */
   #stoppedWith?: Error;
+  /** The wait a disconnect is about to reject, which a stop arriving just after names its reason on. */
+  #rejecting?: { reason?: Error };
 
   constructor(client: NebulaClient) {
     this.#client = client;
@@ -516,18 +518,23 @@ class OwnAddress {
     }
     // The Client was disconnected, or stopped, before any connection was accepted. Mesh rejects
     // the calls it queued, and the calls waiting here for the binding reject the same way. A stop
-    // names its reason through `onStopped`, which runs just after this, hence the microtask.
+    // names its reason through `onStopped`, which runs just after this, hence the microtask. The
+    // wait is replaced at once, so a call made after a connect in this same task waits on the new one.
     if (state === 'disconnected' && this.#bindingName === undefined) {
+      const wait = this.#wait;
+      const rejecting: { reason?: Error } = {};
+      this.#wait = newWait<string>();
+      this.#rejecting = rejecting;
       queueMicrotask(() => {
-        const wait = this.#wait;
-        this.#wait = newWait<string>();
-        wait.reject(this.#stoppedWith ?? disconnectedBeforeAccept());
+        if (this.#rejecting === rejecting) this.#rejecting = undefined;
+        wait.reject(rejecting.reason ?? disconnectedBeforeAccept());
       });
     }
   }
 
   onStopped(error: Error): void {
     this.#stoppedWith = error;
+    if (this.#rejecting) this.#rejecting.reason = error;
   }
 
   /** The address, once both its parts are known; `undefined` until then. */
@@ -1070,7 +1077,8 @@ class MeshNodeResources {
   }
 
   /**
-   * The resource, query and roster subscribes, each pinning the page's version: on `all`, every
+   * The resource, query and roster subscribes, each pinning the page's version at the Client's
+   * own mesh node and carrying none at another: on `all`, every
    * one, which catches every query up from its moment and reads one mid-read from the start; on
    * `pending`, only the rosters still awaiting their first answer.
    */
@@ -1183,8 +1191,8 @@ class MeshNodeResources {
        * with the transaction's Error — use plain `subscribe` for a resource that already exists.
        *
        * Pure client-side sequencing over the two existing primitives (`transaction`
-       * then `subscribe`); no special server path, and it routes to the active
-       * scope's Star binding like every other resource call. Disposing before the
+       * then `subscribe`); no special server path, and both go to the mesh node the
+       * surface names, as its every other resource call does. Disposing before the
        * create lands cancels the pending subscription (the already-submitted create
        * is not unwound). A create that does not commit rejects `.snapshot` with the
        * transaction's own Error.
@@ -1490,7 +1498,8 @@ class MeshNodeResources {
    * `checkPermission()`. A page reads the tree as the `_OrgNode` resources of the tree's query,
    * which its store holds read-only.
    * Each mutator fires a resilient `call()`
-   * ({@link #orgTreeMutate} → `callAsync`) through the host's `resources` door and returns a
+   * ({@link #orgTreeMutate} → `callAsync`) through the host's `resources` door, where a stale
+   * answer is decided as a data-op's is ({@link #treeCall}), and returns a
    * resilient Promise — reject-on-failure, NO optimistic local write-through (the node's own
    * push, sent to the writer's tab too, is the only store update path). `callAsync`
    * holds the Promise in-heap keyed by callId and its delivery re-resolves to the
@@ -1575,7 +1584,7 @@ class MeshNodeResources {
 
   /**
    * A handle already refused, for a resource subscribe the page refuses itself: an empty type, id
-   * or, for a create, node, or a page with no version. Decided before anything is held or sent. `undefined` when the
+   * or, for a create, node, or an app's type the page holds no version for. Decided before anything is held or sent. `undefined` when the
    * subscribe may go ahead.
    */
   #refuseResourceSubscribe(operation: string, resourceType: string, resourceId: string, nodeId?: string): ResourceSubscription | undefined {
@@ -1679,7 +1688,7 @@ class MeshNodeResources {
 
   /**
    * Subscribe to one resource and apply its answer. Refuses synchronously, before any bookkeeping,
-   * when the page has no version. Rejects with `PermissionDeniedError` for a resource its person
+   * an app's type the page holds no version for. Rejects with `PermissionDeniedError` for a resource its person
    * cannot read, which ends the subscription, for a refused subscribe and for a stale version, and
    * the registry entry goes, so a reconnect does not send it again. One still unanswered when the Client reconnects is sent again, since a frame
    * sent as a socket closed may never have reached its host, and the first answer settles it.
@@ -2195,8 +2204,8 @@ class MeshNodeResources {
    * only; does NOT subscribe to the query's DATA). Returns a `using`-compatible {@link SubscriberListSubscription}
    * whose `ready` resolves on the first roster push and whose `subscribers` holds the latest roster.
    * Refcounted (a 2nd subscribe of the same canonical query coalesces) + reconnect-safe (re-sent on any
-   * reconnect until its first roster arrives, and re-fired whenever subscriptions may be gone). Routes to
-   * the active-scope host (Star/Galaxy). tasks/nebula-subscriber-lists.md.
+   * reconnect until its first roster arrives, and re-fired whenever subscriptions may be gone). It goes
+   * to the mesh node this instance holds resources for.
    */
   subscribeQuerySubscribers(query: QueryDescriptor): SubscriberListSubscription {
     let version: string | undefined;
@@ -2658,7 +2667,7 @@ const ORG_TREE_MEMBERS: Array<keyof MeshNodeResources['orgTree']> = [
 /** The refusal of a target `at` cannot read, or nothing for one it can. */
 function refuseTarget(target: unknown): InvalidArgumentError | undefined {
   if (typeof target === 'string') {
-    return target in TIER_DEPTH ? undefined
+    return Object.hasOwn(TIER_DEPTH, target) ? undefined
       : new InvalidArgumentError(`at takes a tier, 'universe', 'galaxy' or 'star', or a mesh node's bindingName and instanceName, and '${target}' is neither`);
   }
   const pair = target as Partial<MeshNodeAddress> | null;
@@ -2762,20 +2771,21 @@ export class ClientResources {
    */
   at(target: MeshNodeTarget): MeshNodeSurface {
     const refusal = refuseTarget(target);
-    let picked: MeshNodeResources | Promise<MeshNodeResources>;
-    if (refusal) {
-      picked = Promise.reject(refusal);
-    } else {
-      const own = this.#ownAddress.known();
-      try {
-        picked = own ? this.#resolve(target, own) : Promise.resolve(this.#ownAddress.resolve()).then((address) => this.#resolve(target, address));
-      } catch (err) {
-        picked = Promise.reject(err);
-      }
+    if (refusal) return lazySurfaceOf(() => Promise.reject(refusal), () => undefined);
+    const own = this.#ownAddress.known();
+    if (own) {
+      let picked: MeshNodeResources | undefined;
+      let thrown: unknown;
+      try { picked = this.#resolve(target, own); } catch (err) { thrown = err; }
+      return picked ? surfaceOf(picked) : lazySurfaceOf(() => Promise.reject(thrown), () => undefined);
     }
-    if (!(picked instanceof Promise)) return surfaceOf(picked);
-    picked.catch(() => {});
-    return lazySurfaceOf(picked);
+    // The Client's own address is not known yet. Each call made through the surface waits for it
+    // afresh, so a disconnect that rejects one call's wait does not settle the next call's.
+    const now = (): MeshNodeResources | undefined => {
+      const address = this.#ownAddress.known();
+      try { return address && this.#resolve(target, address); } catch { return undefined; }
+    };
+    return lazySurfaceOf(async () => now() ?? this.#resolve(target, await this.#ownAddress.resolve()), now);
   }
 
   /** The address `target` names, given the Client's own. Throws for a tier the scope lacks. */
@@ -2940,8 +2950,10 @@ function surfaceOf(instance: MeshNodeResources): MeshNodeSurface {
  * for the instance and then does what {@link surfaceOf}'s does; where the wait rejects, a Promise
  * or a handle rejects with it, and a member that answers nothing does nothing.
  */
-function lazySurfaceOf(wait: Promise<MeshNodeResources>): MeshNodeSurface {
+function lazySurfaceOf(pick: () => Promise<MeshNodeResources>, now: () => MeshNodeResources | undefined): MeshNodeSurface {
   type Fn = (...args: any[]) => any;
+  // Each call asks again, so a surface taken before a disconnect answers after the next connect.
+  const wait = { then: <T>(run: (instance: MeshNodeResources) => T): Promise<Awaited<T>> => pick().then(run) as Promise<Awaited<T>> };
   const later = (run: (instance: MeshNodeResources) => void): void => {
     wait.then(run).catch((error) => log.warn('a call through at() was dropped', { error }));
   };
@@ -2958,13 +2970,11 @@ function lazySurfaceOf(wait: Promise<MeshNodeResources>): MeshNodeSurface {
   for (const name of ORG_TREE_MEMBERS) {
     orgTree[name] = (...args) => wait.then((instance) => (instance.orgTree[name] as Fn)(...args));
   }
-  let resolved: MeshNodeResources | undefined;
-  wait.then((instance) => { resolved = instance; }, () => {});
   return {
     resources: resources as MeshNodeSurface['resources'],
     orgTree: orgTree as MeshNodeSurface['orgTree'],
-    isSubscribed: (resourceType, resourceId) => resolved?.isSubscribed(resourceType, resourceId) ?? false,
-    isHeldByQuery: (resourceId) => resolved?.isHeldByQuery(resourceId) ?? false,
+    isSubscribed: (resourceType, resourceId) => now()?.isSubscribed(resourceType, resourceId) ?? false,
+    isHeldByQuery: (resourceId) => now()?.isHeldByQuery(resourceId) ?? false,
     flush: (resourceType, resourceId) => later((instance) => instance.flush(resourceType, resourceId)),
     subscribeQuerySubscribers: (query) => deferredListHandle<SubscriberListSubscription>(
       wait.then((instance) => instance.subscribeQuerySubscribers(query)), (real) => ({ subscribers: real?.subscribers ?? [] })),

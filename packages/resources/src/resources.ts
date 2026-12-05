@@ -222,7 +222,9 @@ export interface NodeInviteOutcome { sent: string[]; failed: InviteeError[] }
  * node could compare. A `create` and a query are judged by the type they name, and anything else
  * by the type stored under its id, so naming `_OrgNode` for another type's id passes nothing.
  *
- * Each member reports that refusal where it reports a stale version. Every `unsubscribe` takes
+ * Each member reports that refusal where it reports a stale version, except `transaction`,
+ * which returns a stale version as a value and throws this refusal, as it throws its refusal
+ * of a platform type's op: both are a bad argument. Every `unsubscribe` takes
  * no version and names nothing to judge, so a stale page can still let go of its rows.
  */
 export interface ResourcesRequests {
@@ -1825,7 +1827,7 @@ export class Resources {
 
   /**
    * What an app's `onNewOntologyVersion` is handed when `version` installs here: a page's tree
-   * calls, its `read`, `query` and `transaction`, and the root's id, each call run as this host's
+   * calls, its `read`, `query` and `transaction`, its `at`, and the root's id, each call run as this host's
    * system principal. Host code calls it in-process; it is on neither surface a host hands the
    * wire. A Galaxy builds its own tree through it, so the platform's nodes and an app's come from
    * the same calls.

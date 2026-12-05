@@ -29,8 +29,8 @@ export interface OntologyHookHost extends DurableObject {
 /**
  * The platform's class, `OntologyHookHost`. `run` awaits what the context hands the hook and
  * passes it to the app's `onNewOntologyVersion`, when `app.js` exports one as a function. It wraps
- * `resources` and `orgTree` so it counts each call until the call settles, and the hook still gets
- * the call's own Promise. When the hook returns, `run` waits until no call is in flight, a call a
+ * `resources` and `orgTree`, and the pair `at` answers, so it counts each call until the call
+ * settles, and the hook still gets the call's own Promise. When the hook returns, `run` waits until no call is in flight, a call a
  * callback makes when another answers included, and resolves with the names of the calls it waited
  * for. A throw from the hook rejects at once. Written as source, not built from a function's
  * `toString()`, since the Worker's bundler may wrap a nested function in a helper the facet lacks.
@@ -63,7 +63,13 @@ export class OntologyHookHost extends DurableObject {
         };
       },
     });
-    await hook({ resources: counted(resources), orgTree: counted(orgTree), rootNodeId });
+    // Another mesh node's pair is reached by pipelining on the one call that names it, so a hook
+    // writes at(target).orgTree.getState() as a page does, and each call is counted as its own are.
+    const at = (target) => {
+      const node = context.at(target);
+      return { resources: counted(node.resources), orgTree: counted(node.orgTree) };
+    };
+    await hook({ resources: counted(resources), orgTree: counted(orgTree), rootNodeId, at });
     returned = true;
     waited.push(...inFlight.values());
     for (;;) {

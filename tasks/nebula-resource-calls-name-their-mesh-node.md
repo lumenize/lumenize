@@ -524,6 +524,40 @@ Built 2026-12-04, unattended through every phase at Larry's word. Each phase's n
 - **Mutations, each caught.** In `for-docs.test.ts`: read `at('star')` where the test reads `at('galaxy')`, on the client and on the store. In `api-reference.md`: the same change in each doc block, which the example checker refuses.
 - **Runs.** `npm run type-check` and the harness's own type check passed. `npm test` passed, with `test:doc` and `gen-platform.mjs --check`. `grep -rnE "resources\[['\"][A-Z_]+/" apps/nebula/platform website/docs/nebula` prints the middleware path alone. `drive.ts all` passed locally, 86 of 86 with the two redeploy scenarios parked, in 44.5 minutes, and no scenario failed first. The harness's deployed-only paths match no refusal's message: `drive.ts`, `lib/harness.ts`, `lib/browser.ts`, `lib/stdio.ts` and `lib/wait-for-host.ts` read an Error only to print it.
 
+### The verifier panel: what it found, and what changed
+
+The panel read each phase against its criteria. Phases 1 to 5 and 7 conformed. Phase 6 did not.
+
+- **A real hook was never handed `at`.** The facet's wrapper, `HOOK_HOST_SOURCE` in `ontology-hook.ts`, passed the hook `resources`, `orgTree` and `rootNodeId` alone. Phase 6's tests reached the context through an RPC stub, which skips that wrapper, so each passed. The wrapper now hands over `at`, and counts the calls made through the pair it answers. `ontology-hook.test.ts` runs a hook across the facet that writes through its own tier and is refused through another.
+- **A platform type could be wiped locally above an entry.** `store.resources._OrgNode = {}` and `delete store.resources._OrgNode[id]` emptied the page's copy of the tree without a throw, and sent nothing. The check sat after the test for an id. It now runs first, and a delete, an assignment to an address's whole view and a write through `store.at` each throw. `store-views.test.ts` holds each.
+- **A call made after `disconnect()` and `connect()` in one task was rejected.** The wait for the page's address was replaced in a microtask, so that call took the wait about to be rejected. `OwnAddress` now replaces it at once and rejects only the old one. A stop arriving just after still names its reason on the old wait.
+- **A surface taken from `at` before the first connection waited once.** A disconnect before that connection left the surface rejecting every later call. It now waits afresh at each call, as `client.resources` does.
+- **`at('toString')` passed for a tier.** `refuseTarget` tested the name with `in`. It tests with `Object.hasOwn`.
+- **Comments and docs the build left false.** Each is corrected.
+  - In `client-errors.ts`: its header and `asInvalidArgument`'s comment.
+  - In the plane: the JSDoc of `currentTypeName`, of `ResourcesRequests`, of `Resources.newOntologyVersionContext` and of `HOOK_HOST_SOURCE`.
+  - In `client-resources.ts`, the JSDoc of the subscribes: `createAndSubscribe`, `subscribeQuerySubscribers`, `#resendVersioned` and `#subscribeResource`.
+  - In the same file, the JSDoc of `#refuseResourceSubscribe` and of `#buildOrgTree`.
+  - In tests: the header of `new-ontology-version-context.test.ts` and limb 9's comment in `galaxy-tree-from-a-star`.
+  - In `api-reference.md`: `store.at` for the page's own tier is `store.resources`, and `client.addressOf` throws for a target it cannot read.
+- **Not changed: the hook's tier rule on a host with no name.** A host named `''` would read `'universe'` as its own tier. No scoped host has that name: the plane falls back to the name the Durable Object was addressed by, and `asSystemPrincipal` refuses a node with no scope. A guard for it could not be made to fail.
+- **Not changed: three tests the panel called weak.** `conclude`'s `queue.isIdle` conjunct has no mutation. The panel called `own-mesh-node.test.ts`'s empty list of sent frames weak. The `keyOf` wiring into `conflict-outcome.ts` and `debounce.ts` has no test that can fail, since each mesh node has an engine of its own.
+- **For Larry: `transaction` reports the no-version refusal by a throw, and a stale version by a value.** Phase 2's text says each member reports the refusal where it reports a stale version. The code throws it, as it throws the refusal of a platform type's op, and the interface's JSDoc now says so. Say if `transaction` should return it instead.
+- **For Larry: a call to the Client's own mesh node made before the first connection honours neither `timeoutMs` nor `signal` while it waits for its address.** It rejects on a disconnect, a stop or a dispose. A page that never connects and never stops leaves it waiting.
+- **For Larry: a `subscribe` with no version, for an id nothing is stored under, leaves a row.** A resource of an app's type created later under that id is pushed to it. The tree's `read` check still applies, and a Client refuses an app's type at another mesh node before it sends, so a page's own Client does not send one.
+- **For Larry: `ClientResources` never lets go of another mesh node's instance.** A page that names many addresses through `at` holds one `MeshNodeResources` for each until it is disposed.
+- **For Larry: the Gateway's refusal of a wrong tier has no vitest test.** `client-routes` limb 4 is its one witness.
+- **For Larry: `galaxy-tree-from-a-star` assumes the shared app's `.dev` Star runs no version**, in limbs 2 and 9. Limb 10 shows a push did not arrive by a barrier on the client's side.
+- **For Larry: `coding-your-ui.md` does not teach `store.at`.** Phase 5's note said Phase 7 owed it there. Phase 7's criteria name `api-reference.md` alone, so the page is unchanged. The names file's guidance for a generated app is where it would land.
+- **For Larry: a write refused through `store.at('galaxy')` names itself `store.resources._OrgNode`.** The message is the one every view shares.
+- **For Larry: `npm run audit:mesh-vocab` fails on `tasks/nebula-time-series-cube.md`, line 274,** a file this build did not touch.
+- **For Larry: a new name, `platformTypeIsReadOnly`,** the factory's one maker of the read-only refusal.
+- **Retro.** A test that reaches an object by a shorter path than production does proves the object and not the path. Phase 6's criterion named the facet, and its tests went around it. The panel read the wrapper's source and saw three names where the context has four.
+- **Mutations, each caught.**
+  - In `ontology-hook.ts`: leave `at` out of what the hook is handed. Hand over `at`'s pair uncounted.
+  - In `create-nebula-client.ts`: check the type only once an id is named. Drop the delete's check. Drop `store.at`'s `set` trap. Drop the check on an address's whole view.
+  - In `client-resources.ts`: test a tier's name with `in`. Replace the wait inside the microtask. Have an early surface wait once. Have an early surface never read the instance it resolved to. Drop the stop's reason from the wait being rejected.
+
 ## Non-goals
 
 - **A page writing a platform type.** The door keeps refusing a write to every `_` type. The names file's Q9 decides which a page may write.

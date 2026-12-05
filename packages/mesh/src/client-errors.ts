@@ -8,7 +8,8 @@
  * - `QuotaExceededError`, `retryable`: the Client already held its limit of unsent calls.
  * - `AbortError`: the caller's `AbortSignal` fired, or the Client stopped while the call waited.
  * - `NetworkError`, `retryable`: an authed HTTP call got no response.
- * - `InvalidArgumentError`: the page asked for something the method refuses.
+ * - `InvalidArgumentError`: the page asked for something the method refuses. A Client's host makes
+ *   this one too, for a frame naming a target it cannot read.
  *
  * Each the Client makes is an `Error`, not a `DOMException`, so `instanceof Error` holds. An abort
  * by the caller's own signal rejects with that signal's reason, as `fetch` does.
@@ -70,8 +71,8 @@ export function createNetworkError(message: string, cause?: unknown): ClientErro
 
 /** `err` as an {@link InvalidArgumentError}: itself when it already is one, else wrapped with its message. */
 export function asInvalidArgument(err: unknown): InvalidArgumentError {
-  // `instanceof` is safe here, unlike across the mesh: `err` was thrown in this Client's own
-  // module graph, never decoded from a wire, so its class is this module's own.
+  // `instanceof` is safe here, unlike across the mesh: every caller hands this an error thrown in
+  // its own module graph, never one decoded from a wire, so its class is this module's own.
   if (err instanceof InvalidArgumentError) return err;
   return new InvalidArgumentError(err instanceof Error ? err.message : String(err), { cause: err });
 }

@@ -1,6 +1,7 @@
 /**
  * `Resources.newOntologyVersionContext`: the object an app's `onNewOntologyVersion` hook is handed,
- * reached here through an RPC stub as the hook reaches it from its facet. What it does is its own
+ * reached here through an RPC stub, which is what a hook's facet is handed; `ontology-hook.test.ts`
+ * runs the facet's own wrapper around it. What it does is its own
  * wiring, each member one call run as the host's system principal, so it needs no running system;
  * the `app-creates-its-nodes` scenario runs it across the facet, behind a real build. An admin
  * logs in through Mesh's Registry (ADR-009 rung 2) for the rename and the grant the object reads.

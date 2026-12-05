@@ -6,18 +6,18 @@
  *
  *   1. **Middleware in `set` trap.** Every write — at any depth — flows through
  *      a middleware chain before forwarding to the underlying reactive. The
- *      built-in synced-state middleware sees writes under
- *      `resources.<rt>.<rid>.value.*` with context.source === 'local' and
- *      enqueues a debounced transaction via `client.resources.write(...)`.
+ *      built-in synced-state middleware sees writes under an entry's `value`,
+ *      through any view of the store, with context.source === 'local' and
+ *      enqueues a debounced transaction at that view's mesh node.
  *
  *   2. **Top-level deep-equal dedup.** If the write's `newValue` deep-equals
  *      the current value, the write is skipped entirely. Middleware never
  *      runs; no Vue trigger fires.
  *
- *   3. **effectScope-driven auto-subscribe.** When a read on
- *      `resources.<rt>.<rid>.*` happens inside an active effectScope, the
- *      factory refcounts the (rt, rid). 0→1 triggers `client.resources.subscribe`;
- *      scope-dispose → grace → 1→0 triggers `client.resources.unsubscribe`.
+ *   3. **effectScope-driven auto-subscribe.** When a read of an entry happens
+ *      inside an active effectScope, the factory refcounts the entry by its mesh
+ *      node and id. 0→1 subscribes at that mesh node; scope-dispose → grace →
+ *      1→0 unsubscribes there.
  *
  *   4. **Connection-state surfacing.** The factory mirrors the client's
  *      connection state into `store.lmz.connection.*` (and replays the current
@@ -689,6 +689,7 @@ export function createNebulaStore(
         return true;
       },
       deleteProperty(_t, id) {
+        if (typeName.startsWith('_') && currentContext.source === 'local') throw platformTypeIsReadOnly(typeName);
         const at = resolve();
         if (at && typeof id === 'string' && recordOf(at, id)) removeRecord(resourceKey(at.node, id));
         return true;
@@ -726,6 +727,8 @@ export function createNebulaStore(
       },
       set(_t, key, value) {
         if (typeof key !== 'string') return false;
+        // Another mesh node's whole view holds the platform's types alone, so it is never assigned.
+        if (addresses && key.includes('/') && currentContext.source === 'local') throw platformTypeIsReadOnly(key);
         const at = resolve();
         if (!at) return true;
         const view = cachedTypeView(slot, key, resolve);
@@ -780,6 +783,9 @@ export function createNebulaStore(
       has: (_t, key) => key in view(),
       ownKeys: () => Reflect.ownKeys(view()),
       getOwnPropertyDescriptor: (_t, key) => (key in view() ? EMPTY_DESCRIPTOR : undefined),
+      // A write goes to the view it names, which refuses a platform type's as `store.resources` does.
+      set: (_t, key, value) => Reflect.set(view(), key, value),
+      deleteProperty: (_t, key) => Reflect.deleteProperty(view(), key),
     });
   }
 
@@ -877,6 +883,12 @@ export function createNebulaStore(
   // the active element. WeakMap: entries clear when the element is GC'd.
   const boundEditTargets = new WeakMap<EventTarget, { rt: string; rid: string; node?: MeshNodeAddress }>();
 
+  /** What a local write to a platform type's entries is refused with, through any view. */
+  function platformTypeIsReadOnly(name: string): InvalidArgumentError {
+    return new InvalidArgumentError(`store.resources.${name} is read-only: a page changes the org tree through client.orgTree `
+      + `(ensureNode, renameNode, relabelNode, addEdge, setPermission and the rest), and invites through client.resources.invite`);
+  }
+
   // Routes a local write under an entry's `value`, through any view, to the client's debounce
   // queue at that view's mesh node. Optimistic apply: the write lands immediately (`writeThrough`
   // applies it AFTER this); debounce gates only the submission; rollback on terminal failure
@@ -886,15 +898,13 @@ export function createNebulaStore(
     // `resources.<type>.<id>…` is the page's own, `resources.<address>.<type>.<id>…` another mesh node's.
     const addressed = path[1]?.includes('/') ?? false;
     const [rt, rid, field] = path.slice(addressed ? 2 : 1);
-    if (rid === undefined) return;
-    const node = addressed ? nodeOfAddress(path[1])?.node : undefined;
     // A platform type is written only by the mesh node that holds it: the tree's nodes through
     // `client.orgTree`, an invite's status through `client.resources.invite`. The throw stops the
-    // write before it lands in the store, through any view, so nothing is shown and nothing is sent.
-    if (rt.startsWith('_')) {
-      throw new InvalidArgumentError(`store.resources.${rt} is read-only: a page changes the org tree through client.orgTree `
-        + `(ensureNode, renameNode, relabelNode, addEdge, setPermission and the rest), and invites through client.resources.invite`);
-    }
+    // write before it lands in the store, through any view and at any depth, the type's whole
+    // map included, so nothing is shown and nothing is sent.
+    if (rt?.startsWith('_')) throw platformTypeIsReadOnly(rt);
+    if (rid === undefined) return;
+    const node = addressed ? nodeOfAddress(path[1])?.node : undefined;
     if (field !== 'value') return;
     const entry = toRaw(bucket)[resourceKey(node, rid)]?.entry as { value?: unknown; meta?: { validFrom?: string }; error?: Error } | null | undefined;
     const validFrom = entry?.meta?.validFrom;
@@ -1081,8 +1091,8 @@ export function createNebulaStore(
   // ─── Profile surfacing ────────────────────────────────────────────────────
   // Mirror each pushed global-Profile snapshot into store.lmz.profiles[profileId].value/meta — the
   // DEDICATED profile channel (never handleResourceUpdate, so a dev-user `Profile` type can't collide).
-  // Reads of store.lmz.profiles[id] auto-subscribe via `subscribeProfile` (the read-matcher above); this
-  // is the write-back. lmz.* is invisible to the `^resources\.` transaction matcher.
+  // Reads of store.lmz.profiles[id] auto-subscribe via `subscribeProfile`, from the root proxy's `get`;
+  // this is the write-back. The synced-state middleware acts only under `resources`, so it never sees `lmz.*`.
   client.onProfileUpdate((profileId, snapshot) => {
     withContext({ source: 'remote' }, () => {
       internalDeepWrite(['lmz', 'profiles', profileId, 'value'], snapshot.value);

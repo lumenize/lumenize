@@ -92,6 +92,35 @@ describe('store.at for a tier the page\'s scope lacks', () => {
   });
 });
 
+describe('a platform type is read-only above an entry too', () => {
+  // The middleware's check sits in the page, so a refusal here sends nothing by construction;
+  // what these read is that the entries are still held, which a wiped slice would not show.
+  // MUTATIONS: check the type only once an id is named, and the replace wipes the tree. Drop the
+  // delete's check, and the root is gone. Drop `store.at`'s `set` trap, and the assignment is silent.
+  it('replacing the type\'s map, deleting an entry and assigning through store.at each throw, and the entries stay', () => {
+    const { client, store } = pageAt(STAR);
+    client.simulateFanout('_OrgNode', ROOT_NODE_ID, node('Own root'));
+    client.simulateFanoutAt(GALAXY, '_OrgNode', ROOT_NODE_ID, node('App root'));
+    const refusal = /store\.resources\._OrgNode is read-only/;
+    expect(() => { store.resources._OrgNode = {}; }).toThrow(refusal);
+    expect(() => { delete store.resources._OrgNode[ROOT_NODE_ID]; }).toThrow(refusal);
+    expect(() => { store.at('galaxy')._OrgNode = {} as never; }).toThrow(refusal);
+    expect(() => { delete store.at('galaxy')._OrgNode[ROOT_NODE_ID]; }).toThrow(refusal);
+    expect(() => { store.resources['GALAXY/acme.crm']._OrgNode = {} as never; }).toThrow(refusal);
+    expect(() => { (store.resources as Record<string, unknown>)['GALAXY/acme.crm'] = {}; }).toThrow(/is read-only/);
+    try { store.resources._OrgNode = {}; } catch (e) { expect((e as Error).name).toBe('InvalidArgumentError'); }
+    expect(store.resources._OrgNode[ROOT_NODE_ID].value.label).toBe('Own root');
+    expect(store.at('galaxy')._OrgNode[ROOT_NODE_ID].value.label).toBe('App root');
+    // The control: an app's type is replaced and deleted as before.
+    client.simulateFanout('Todo', 't1', { value: { title: 'a' }, meta: { validFrom: 'v1', nodeId: ROOT_NODE_ID, typeName: 'Todo' } } as never);
+    delete store.resources.Todo.t1;
+    expect(Object.keys(store.resources.Todo)).toEqual([]);
+    // And the server's own push still replaces a node.
+    client.simulateFanoutAt(GALAXY, '_OrgNode', ROOT_NODE_ID, node('Renamed'));
+    expect(store.at('galaxy')._OrgNode[ROOT_NODE_ID].value.label).toBe('Renamed');
+  });
+});
+
 describe('the store owns the name `at`', () => {
   // The compiler's refusal is the assertion: with `at` left out of `NebulaStore`, the index
   // signature takes the assignment, the directive below goes unused, and the type check fails.
