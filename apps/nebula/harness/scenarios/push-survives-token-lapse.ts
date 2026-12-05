@@ -195,6 +195,7 @@ export async function run(stack: DevStack): Promise<void> {
     // A fresh tab's subscribe is the barrier: once its marker is in, the live tab's would be too, and
     // deployed the settle covers a line from another invocation arriving after it.
     let subscribes: number;
+    let owed: number;
     let catchUps: number;
     let listSubscribes: number;
     {
@@ -204,17 +205,21 @@ export async function run(stack: DevStack): Promise<void> {
       await waitForDebugLines(stack, (all) => all.some((l) => l.message === 'subscribe-resource'
         && clientIdIn(l.data) === barrierId), 'the barrier subscribe');
       await settleForAbsence();
-      subscribes = debugLines(stack.logs()).filter((l) => l.message === 'subscribe-resource'
+      // The first subscribe is the tab's own; each later connect told `true` owes one more, as when
+      // the platform resets the host during the wait. A reset just now leaves its subscribe's line
+      // still on the way, so wait for the lines owed, then read both in one task.
+      const owedNow = (): number => 1 + liveTold.slice(1).filter(Boolean).length;
+      const liveSubscribes = (all: ReturnType<typeof debugLines>): number => all.filter((l) => l.message === 'subscribe-resource'
         && clientIdIn(l.data) === live.lmz.instanceName).length;
+      await waitForDebugLines(stack, (all) => liveSubscribes(all) >= owedNow(), 'the live tab\'s owed subscribes').catch(() => {});
+      subscribes = liveSubscribes(debugLines(stack.logs()));
+      owed = owedNow();
       // Past the longest a catch-up a reconnect sets off may wait.
       await new Promise((r) => setTimeout(r, 2_500));
       const lines = debugLines(stack.logs()).filter((l) => clientIdIn(l.data) === live.lmz.instanceName);
       catchUps = lines.filter((l) => l.message === 'catch-up answered').length;
       listSubscribes = lines.filter((l) => l.message === 'subscribe' && l.data.event === 'subscribe').length;
     }
-    // The first subscribe is the tab's own; each later connect told `true` owes one more, as when the
-    // platform resets the host during the wait.
-    const owed = 1 + liveTold.slice(1).filter(Boolean).length;
     limb('limb 1 — a push to a tab whose token lapsed', pushed && renewed && later && toldOnReturn === false && subscribes === owed,
       `the push ${pushed ? 'arrived' : 'was LOST'}; token ${renewed ? 'renewed' : 'NOT renewed'}; the next write ${later ? 'arrived' : 'never arrived'}; `
         + `the return was told ${toldOnReturn}; subscribes ${subscribes}, owed ${owed} (told ${JSON.stringify(liveTold)})`);

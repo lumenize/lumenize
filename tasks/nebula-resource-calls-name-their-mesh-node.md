@@ -598,7 +598,39 @@ Larry's answer on 2026-12-05 was to fix it inside the build.
   - Mutations, each caught: keep the refused subscription held; ask under no other name at the refusal; ask under no name that arrives later; forget a refused name.
   - The first cut recorded a name after the count a scope keeps of its keys, so two reads in one scope recorded one name. The test failed on it at first run.
   - Nebula's suite passed with 1598 tests. Resources' suite failed one test of 411, `client-resources.test.ts`'s "a query whose first read was refused", on its own 500 ms timeout. That file imports nothing the change touched, and it passed three times alone with nothing changed, so it is a flake under the suite's load.
-- **For Larry: Nebula's vitest config sets `dangerouslyIgnoreUnhandledErrors`.** A run with an unhandled rejection exits 0, so the new test listens for one itself.
+- **A subscription through `at` stays unbounded before the first connection** (Larry, 2026-12-05). The Client sends it again on every connect, so a bound would reject a handle that later fills.
+- **Nebula's vitest config keeps `dangerouslyIgnoreUnhandledErrors`** (Larry, 2026-12-05). A run with an unhandled rejection exits 0, so the new test listens for one itself. `tasks/backlog.md` § *Testing & Quality* has a row for failing a test on its own unhandled rejection.
+- **The names file owns teaching `store.at` in `coding-your-ui.md`** (Larry, 2026-12-05), with `_About` as its example. Its entry for this file says so.
+- **`push-survives-token-lapse` reads its count and what the tab was told in one task.** It waits for the subscribe lines the tab owes first. A reset between the two reads left the count one short on the deployed pass.
+- **`security.md` gains a sentence on a call made through `client.at`.** The Gateway's route check and the named mesh node's passage step judge it as they judge any `lmz.call`. `MeshNodeResources` sends through `lmz.call` and `lmz.callAsync`, which is the check behind it.
+- **The closing runs.** `npm run type-check` passed. The local sweep passed 86 of 86 in 55.2 minutes on the final tree, and named no flake. The suites ran once after the registry change, as its bullet says, and the scenario's change is harness code the sweep ran.
+
+### Retro
+
+- **What we learned.**
+  - A test that reaches an object by a shorter path than production proves the object and not the path. A real hook was never handed `at`, because the tests went around the facet's wrapper.
+  - A push for a Client's own commit can arrive before the commit's answer. The engine dropped it and kept `validFrom` alone, so the stored entry lost `meta.recordedClaims`. Every app's page had the gap for its own creates.
+  - A registry keyed by id has to remember the type names its readers gave. Two reads in one scope count once, so the name is recorded ahead of that count.
+  - The `_` prefix does separate jobs: it reserves a namespace, it lets a call carry no version, and it refuses a Client's write. Only the first needs the prefix.
+- **What we struggled with.**
+  - A mutation's `expect` that matches the test's name is met by any failure. One was reported caught on a `ReferenceError`.
+  - A mutation that removed the hold on a new subscription left the subscribe itself in place, so it survived for a reason unrelated to the test.
+  - The hand-off described an ADR cut as removing only restated text. One clause of it was said nowhere else, and I had not checked each clause.
+  - Rule sentences drafted with "reaches" and "a page's call" had to be written again as statements about calls.
+- **Tests that failed unexpectedly.**
+  - The first sweep of the Studio phase failed `signup-to-first-app` and `waiting-posts-answered`, from the dropped push above.
+  - The deployed pass named three flakes, each traced to a platform reset or a lost log line. § *The closing runs* has them.
+  - `client-resources.test.ts` failed once on a 500 ms timeout under the full suite's load, and passed three times alone.
+  - The bounded wait left a rejection unhandled, and the suite exited 0 on it.
+- **Impact on follow-on work.**
+  - The names file owns which platform types a Client may write, the guidance for `store.at`, and the first test of `client.at('universe')`.
+  - `tasks/backlog.md` gains the row on unhandled rejections.
+  - `npm run audit:mesh-vocab` fails on `tasks/nebula-time-series-cube.md`, a file this build did not touch.
+  - The door's error messages and `api-reference.md` still say a call "reaches" a type. A sweep of that wording is not started.
+- **Process changes proposed.**
+  - `/build-task` § *Mutation-check every new test*: a mutation's `expect` matches the assertion's own message, never the test's name.
+  - The same section: when a criterion names a wrapper, a facet or a route, one test crosses it as production does.
+  - `prose-voice.md`: a rule sentence states what a call does, and does not use "reach" for it.
 
 ## Non-goals
 
