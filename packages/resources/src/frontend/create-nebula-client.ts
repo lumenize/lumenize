@@ -268,6 +268,11 @@ export function createNebulaStore(
   // client's per-handle refcount (explicit `using` handles contribute independently). A read of an
   // entry a live query holds holds no handle, since the query keeps the entry current.
   const componentHandles = new Map<string, HeldHandle>();
+  // The type names a key's readers asked under, each with its subscribe. One id holds one resource
+  // of one type, so readers almost always agree. When the mesh node refuses the name the held
+  // subscription asked under, the registry asks again under another reader's. A refused name
+  // stays, holding `null`, so a reader that runs again does not ask under it again.
+  const askedUnder = new Map<string, Map<string, (() => HeldHandle | null) | null>>();
 
   // Distinct keyspace for global-Profile auto-subscribes so a profile can never share a refcount/handle
   // slot with a resource, whose key starts with its mesh node's address.
@@ -278,7 +283,7 @@ export function createNebulaStore(
   // Generic read-tracker: bind an auto-subscribe keyed by `key` to the current effect/component scope, so
   // 0→1 subscribes (via `subscribe()`) and scope-dispose decrements → grace → dispose. Shared by resource
   // (`store.resources.<rt>.<rid>`) and global-Profile (`store.lmz.profiles[id]`) reads.
-  function trackRead(key: string, subscribe: () => HeldHandle | null): void {
+  function trackRead(key: string, subscribe: () => HeldHandle | null, typeName = ''): void {
     // Every scope that owns the running subscriber holds the read: a render's
     // component, a watcher's, and each component showing a computed, wherever Vue
     // runs it (`scopesOwning`'s comment says why). A read no subscriber owns falls
@@ -292,10 +297,10 @@ export function createNebulaStore(
       if (!scope) return; // read outside any tracked context — no auto-subscribe
       owners.push(scope);
     }
-    for (const owner of owners) trackInScope(owner, key, subscribe);
+    for (const owner of owners) trackInScope(owner, key, subscribe, typeName);
   }
 
-  function trackInScope(scope: EffectScope, key: string, subscribe: () => HeldHandle | null): void {
+  function trackInScope(scope: EffectScope, key: string, subscribe: () => HeldHandle | null, typeName: string): void {
     let seenInScope = scopeReads.get(scope);
     if (!seenInScope) {
       seenInScope = new Set();
@@ -316,9 +321,10 @@ export function createNebulaStore(
         });
       });
     }
+    noteTypeName(key, subscribe, typeName);
     if (seenInScope.has(key)) return; // already counted in this scope
     seenInScope.add(key);
-    incrementRefcount(key, subscribe);
+    incrementRefcount(key, subscribe, typeName);
   }
 
   // A read of an entry a live query holds subscribes to nothing, since the query keeps the entry
@@ -329,7 +335,7 @@ export function createNebulaStore(
     trackRead(resourceKey(node, rid), () => {
       const half = node ? client.at(node) : client;
       return half.isHeldByQuery(rid) ? null : half.resources.subscribe(rt, rid);
-    });
+    }, rt);
   }
   client.onQueryHoldChange((rt, rid, held, node) => {
     const key = resourceKey(node, rid);
@@ -368,7 +374,23 @@ export function createNebulaStore(
     trackRead(profileKey(profileId), () => client.subscribeProfile(profileId));
   }
 
-  function incrementRefcount(key: string, subscribe: () => HeldHandle | null): void {
+  /**
+   * Record the type name a read of `key` gave. A scope counts a key once whatever names its reads
+   * give, so this runs ahead of that count. A name no reader gave before, on a key that is read
+   * and holds no subscription, is asked under at once: the subscription that was held was refused
+   * for its type name. A key a live query holds answers `null` to that ask.
+   */
+  function noteTypeName(key: string, subscribe: () => HeldHandle | null, typeName: string): void {
+    let asked = askedUnder.get(key);
+    if (!asked) askedUnder.set(key, asked = new Map());
+    if (asked.has(typeName)) return;
+    asked.set(typeName, subscribe);
+    if ((refcount.get(key) ?? 0) === 0 || componentHandles.has(key)) return;
+    const handle = subscribe();
+    if (handle) holdHandle(key, handle, 'error', typeName);
+  }
+
+  function incrementRefcount(key: string, subscribe: () => HeldHandle | null, typeName: string): void {
     const pending = pendingUnsubscribes.get(key);
     if (pending) {
       // Grace-cancel: a new binding showed up before unsubscribe fired, so a subscription still held
@@ -379,7 +401,7 @@ export function createNebulaStore(
       refcount.set(key, (refcount.get(key) ?? 0) + 1);
       if (!componentHandles.has(key)) {
         const handle = subscribe();
-        if (handle) holdHandle(key, handle, 'error');
+        if (handle) holdHandle(key, handle, 'error', typeName);
       }
       return;
     }
@@ -391,7 +413,7 @@ export function createNebulaStore(
       // `PermissionDeniedError` on its entry as `error` (the adapter's `applyError`). Any refusal
       // also reaches the developer through the handle's `.snapshot` instead of being swallowed.
       const handle = subscribe();
-      if (handle) holdHandle(key, handle, 'error');
+      if (handle) holdHandle(key, handle, 'error', typeName);
     }
   }
 
@@ -400,13 +422,30 @@ export function createNebulaStore(
    * with no version, is logged at `error`, where a developer looks; the store's own re-subscribe of
    * a row a list let go is refused when its person can no longer read it, which is expected, and
    * logged at `debug`.
+   *
+   * A subscription the mesh node refuses as a bad argument keeps nothing current, and the id's
+   * stored type is the one argument a reader can get wrong. So the registry lets go of it and
+   * asks again under a type name another reader of the key gave, when one did. The component
+   * that named the wrong type still has its Error logged.
    */
-  function holdHandle(key: string, handle: HeldHandle, level: 'error' | 'debug'): void {
+  function holdHandle(key: string, handle: HeldHandle, level: 'error' | 'debug', typeName?: string): void {
     handle.snapshot.catch((err: unknown) => {
       log[level]('auto-subscribe failed', {
         key,
         error: err,
       });
+      if (typeName === undefined || (err as Error | undefined)?.name !== 'InvalidArgumentError') return;
+      if (componentHandles.get(key) !== handle) return;
+      componentHandles.delete(key);
+      handle[Symbol.dispose]();
+      const asked = askedUnder.get(key);
+      asked?.set(typeName, null);
+      for (const [otherName, subscribe] of asked ?? []) {
+        if (!subscribe) continue;
+        const next = subscribe();
+        if (next) holdHandle(key, next, 'error', otherName);
+        break;
+      }
     });
     componentHandles.set(key, handle);
   }
@@ -421,6 +460,7 @@ export function createNebulaStore(
         pendingUnsubscribes.delete(key);
         componentHandles.get(key)?.[Symbol.dispose]();
         componentHandles.delete(key);
+        askedUnder.delete(key);
       }, unsubscribeGraceMs);
       pendingUnsubscribes.set(key, timer);
     } else {
@@ -1135,6 +1175,7 @@ export function createNebulaStore(
     for (const t of pendingUnsubscribes.values()) clearTimeout(t);
     pendingUnsubscribes.clear();
     refcount.clear();
+    askedUnder.clear();
     componentHandles.clear(); // server subscriptions release via client.dispose's WS disconnect
     // Flush pending writes; resolves once open submissions settle, then the WS
     // disconnects (client.dispose). Nothing submits after this resolves.

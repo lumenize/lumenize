@@ -192,6 +192,40 @@ describe('the page\'s own entries of one type', () => {
   });
 });
 
+describe('an id read under a wrong type name and under its own', () => {
+  // MUTATIONS: keep the refused subscription held, and neither Todo arrives. Ask again only for a
+  // reader that comes later, and the Todo read in the same task never arrives. Let go of a
+  // subscription on any refusal's name but the bad argument's, and the same. Forget a refused
+  // name where the registry marks it, and the `Note` read asks again each time its effect runs.
+  it('the read under its own type arrives, whether it is made in the same task or after the refusal', async () => {
+    using a = await app();
+    const p = await page(a.star);
+    await p.ready;
+    const store = p.store as AnyStore;
+    const [together, later] = [await createTodo(a.admin, 'together'), await createTodo(a.admin, 'later')];
+    const asks: string[] = [];
+    const resources = p.client.resources as unknown as { subscribe: (type: string, id: string) => unknown };
+    const subscribe = resources.subscribe;
+    resources.subscribe = (type, id) => { asks.push(`${type} ${id}`); return subscribe.call(resources, type, id); };
+    const scope = effectScope();
+    // The wrong name is read first, so its subscribe is the one the registry holds.
+    scope.run(() => effect(() => { void store.resources.Note[together]; void store.resources.Note[later]; }));
+    scope.run(() => effect(() => { void store.resources.Todo[together]; }));
+    await vi.waitFor(() => expect(store.resources.Todo[together]?.value?.title).toBe('together'));
+    // By now the Star has refused `later` under `Note` as well: both subscribes left in one task.
+    scope.run(() => effect(() => { void store.resources.Todo[later]; }));
+    await vi.waitFor(() => expect(store.resources.Todo[later]?.value?.title).toBe('later'));
+    expect(Object.keys(store.resources.Note)).toEqual([]);
+    // The subscription asked again under `Todo` is live: a later write arrives.
+    await a.admin.resources.transaction({ [together]: { op: 'put', typeName: 'Todo', ifValidFromMatches: store.resources.Todo[together].meta.validFrom, value: { title: 'renamed' } } });
+    await vi.waitFor(() => expect(store.resources.Todo[together]?.value?.title).toBe('renamed'));
+    // Each name was asked under once for each id, however often the effects ran.
+    expect(asks.sort()).toEqual([`Note ${together}`, `Note ${later}`, `Todo ${together}`, `Todo ${later}`].sort());
+    scope.stop();
+    await p.dispose();
+  });
+});
+
 describe('a computed() that switches from a held id to an unseen one', () => {
   // MUTATION: have another mesh node's view skip `trackRead`, and the Galaxy's node never arrives.
   it('subscribes the new id at the page\'s own mesh node and at the Galaxy, and stopping the scope releases each', async () => {
