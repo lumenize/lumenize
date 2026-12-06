@@ -234,6 +234,22 @@ const isAppAdmin = computed(() => client.resources.permissionAt(ROOT_NODE_ID) ==
 
 `client.claims` is the client-side counterpart of `originAuth.claims` server-side. See [mesh: the Client](/docs/mesh/lumenize-client#client-identity-clientclaims) for the surface and [Nebula auth flows](./auth-flows.md) for how the JWT is issued.
 
+## Reading another mesh node: `store.at`
+
+A page reads its own mesh node through `store.resources`. Above a workspace's Star sit its app's mesh node and its account's, and a page reads their platform types through `store.at`, which takes the tier: `'galaxy'` for the app, `'universe'` for the account. Every tree holds one `_About` at the id `ABOUT_ID`, with the name, picture and description its admins gave it, and anyone at all may read it. So a page shows its app's name like this:
+
+```js @check-example('apps/nebula/test/test-apps/baseline/for-docs.test.ts')
+import { ABOUT_ID } from '@lumenize/resources/frontend';
+
+const appName = computed(() => store.at('galaxy')._About[ABOUT_ID]?.value?.name);
+```
+
+- **Reading the entry subscribes to it,** as a read under `store.resources` does, so a rename arrives on an open page.
+- **The entry reads `undefined` until it arrives, and its `name` is absent until an admin writes one.** Show the app's slug in the meantime.
+- **Another mesh node's view holds the platform's types alone,** the ones whose names start with `_`. The app's own types live at the page's own mesh node, under `store.resources`.
+
+[API reference § `store.at`](./api-reference.md#storeat) has the rest.
+
 ## Subscription lifecycle
 
 Auto-subscribe is already at work in the examples above — any `store.resources.*` read inside a component (`setup()`, `computed`, template, `watch`) subscribes that resource, with no manual `subscribe` call. This section is about the rest of the lifecycle: how live subscriptions are coalesced, and how they're released when components go away.

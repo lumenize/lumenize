@@ -6,8 +6,10 @@
  * no caller but a host's own code, so a fixture on the host stands for it. `galaxy-builds-its-tree`
  * reads the tree a real Galaxy builds, through real logins.
  */
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { env } from 'cloudflare:test';
+import { setDebugSink, clearDebugSink } from '@lumenize/debug';
+import { ABOUT_ID, ABOUT_NODE_ID, ANYONE, ROOT_NODE_ID } from '@lumenize/resources';
 import type { SelfBuildingHostDO } from './test-worker';
 import { BARE_NODE_ID, GRANTED_NODE_ID, HOST_PRINCIPAL } from './test-worker';
 
@@ -36,8 +38,11 @@ describe('a host that creates its nodes in onStart, as its own system principal'
     expect(await host.startOutcome('start_granted')).toBe(CREATED);
     expect(await host.startOutcome('start_bare')).toBe(CREATED);
     expect(await host.treeRows()).toEqual({
-      slugs: ['bare', 'granted', 'root'],
-      grants: [{ nodeId: GRANTED_NODE_ID, sub: HOST_PRINCIPAL, permission: 'write' }],
+      slugs: ['about', 'bare', 'granted', 'root'],
+      grants: [
+        { nodeId: GRANTED_NODE_ID, sub: HOST_PRINCIPAL, permission: 'write' },
+        { nodeId: ABOUT_NODE_ID, sub: ANYONE, permission: 'read' },
+      ],
     });
     // A query in the same block runs too, and finds nothing: it reads the host's name the same way.
     expect(await host.startOutcome('start_query')).toBe('0');
@@ -68,10 +73,66 @@ describe('a host that creates its nodes in onStart, as its own system principal'
   // that exists → the revoked grant is back, and the count is 1.
   it('does not write a starting grant back once it is gone', async () => {
     const host = unstamped();
-    expect((await host.treeRows()).grants).toHaveLength(1);
+    expect((await host.treeRows()).grants).toHaveLength(2);
     await host.dropStartingGrant();
     expect(await host.rowsWrittenBySecondConstruction()).toBe(0);
-    expect((await host.treeRows()).grants).toEqual([]);
+    expect((await host.treeRows()).grants).toEqual([{ nodeId: ABOUT_NODE_ID, sub: ANYONE, permission: 'read' }]);
+  });
+});
+
+describe('the plane writes the about node and its _About wherever it builds a tree', () => {
+  const entries: Array<{ namespace: string; level: string; message: string }> = [];
+  beforeEach(() => { entries.length = 0; setDebugSink((entry) => { entries.push(entry as never); }); });
+  afterEach(() => clearDebugSink());
+  const treeLog = (level: string) => entries.filter((e) => e.namespace === 'nebula.Resources.tree' && e.level === level);
+  const ABOUT_NODE = { slug: 'about', label: 'About', parents: [ROOT_NODE_ID], grants: { [ANYONE]: 'read' } };
+
+  // A construction on cue runs here, since a local `wrangler dev` cannot restart a Durable Object
+  // and keep its storage. Mutation: write the node only when the root is new, and the restart
+  // over a standing root finds no node.
+  it('gives a tree built before them the node, its grant to anyone and an empty _About, at its next construction', async () => {
+    const host = unstamped();
+    expect((await host.aboutRowsForTest()).node?.value).toEqual(ABOUT_NODE);
+    await host.forgetAboutForTest();
+    expect((await host.aboutRowsForTest()).node).toBeNull();
+    await host.restartForTest();
+    const rows = await host.aboutRowsForTest();
+    expect(rows.node).toEqual({ deleted: false, value: ABOUT_NODE });
+    expect(rows.about).toMatchObject({ typeName: '_About', nodeId: ABOUT_NODE_ID, value: {} });
+    expect(rows.about!.sub).toMatch(/^system:/);
+    expect(treeLog('error')).toEqual([]);
+  });
+
+  // Mutation: skip a node whose latest snapshot is a tombstone, and the node stays deleted.
+  it('brings back an about node an admin deleted, with the grants it had', async () => {
+    const host = unstamped();
+    const sub = crypto.randomUUID();
+    await host.grantThenDeleteAboutForTest(sub);
+    expect((await host.aboutRowsForTest()).node?.deleted).toBe(true);
+    await host.restartForTest();
+    expect((await host.aboutRowsForTest()).node).toEqual({ deleted: false, value: { ...ABOUT_NODE, grants: { [ANYONE]: 'read', [sub]: 'write' } } });
+  });
+
+  // An app's own node took the slug: while ours was deleted, or before ours was ever written.
+  // Mutation: let `SlugTakenError` out of the build, and the restart throws. Mutation: log it at
+  // `error`, and the levels differ.
+  it('keeps an app\'s node slugged about, whether ours was deleted or never existed, with one warn and no error each time', async () => {
+    const deleted = unstamped();
+    await deleted.grantThenDeleteAboutForTest(crypto.randomUUID());
+    const app = await deleted.appAboutForTest();
+    entries.length = 0;
+    await deleted.restartForTest();
+    expect((await deleted.aboutRowsForTest())).toMatchObject({ node: { deleted: true }, slugged: [app] });
+    expect([treeLog('warn').length, treeLog('error').length]).toEqual([1, 0]);
+
+    const never = unstamped();
+    await never.grantThenDeleteAboutForTest(crypto.randomUUID());
+    const own = await never.appAboutForTest();
+    await never.forgetAboutForTest();
+    entries.length = 0;
+    await never.restartForTest();
+    expect((await never.aboutRowsForTest())).toEqual({ node: null, about: null, slugged: [own] });
+    expect([treeLog('warn').length, treeLog('error').length]).toEqual([1, 0]);
   });
 });
 

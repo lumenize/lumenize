@@ -8,7 +8,7 @@
  */
 import { describe, it, expect, vi } from 'vitest';
 import { Browser } from '@lumenize/testing';
-import { ROOT_NODE_ID } from '@lumenize/resources';
+import { ABOUT_NODE_ID, ROOT_NODE_ID } from '@lumenize/resources';
 import { adminClientAt } from '../../test-helpers';
 import { NebulaClientTest } from './index';
 
@@ -45,7 +45,7 @@ describe('the tree is held as the query of its nodes', () => {
     const { a, b } = await twoAdminClients(star);
     await a.client.holdTree();
     await b.client.holdTree();
-    expect(Object.keys(a.client.tree!)).toEqual([ROOT_NODE_ID]);
+    expect(Object.keys(a.client.tree!).sort()).toEqual([ROOT_NODE_ID, ABOUT_NODE_ID].sort());
     a.client.callStarInspectTreeSubscribers(star);
     expect(await waitForSuccess(a.client)).toHaveLength(2);
 

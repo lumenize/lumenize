@@ -170,7 +170,7 @@ describe('a Star runs an app hook before it records the version', { timeout: 600
       // The throw recorded nothing, so the next row for the version runs the hook again.
       await host(universe).setCurrentForTest(version, hook, true);
       await vi.waitFor(async () => expect(await installed(universe)).toBe(version));
-      expect(await slugs(universe)).toEqual(['root', 'runs-1', 'thrown'].sort());
+      expect(await slugs(universe)).toEqual(['about', 'root', 'runs-1', 'thrown'].sort());
       expect(runs(universe, version)).toBe(2);
       page[Symbol.dispose]();
     }

@@ -7,7 +7,7 @@
  * connects to it under the `STAR` binding, the one `NebulaClient` names by default.
  */
 import { defineRoutes, mesh, ScopedMeshDO } from '@lumenize/mesh';
-import { Resources, ROOT_NODE_ID } from '@lumenize/resources';
+import { ABOUT_ID, ABOUT_NODE_ID, Resources, ROOT_NODE_ID } from '@lumenize/resources';
 import type {
   InstallOntologyVersionAnswer, OntologySource, ResourcesHost, ResourcesRequests, ResourcesResults, TransactionResult,
 } from '@lumenize/resources';
@@ -507,6 +507,56 @@ export class SelfBuildingHostDO extends ResourcesHostDO {
     return this.lmz.asAgentPrincipal(HOST_PRINCIPAL, () =>
       this.plane.ensureResource(resourceId, 'Board', nodeId, { title: 'ensured' })
         .then(() => 'created', (error: Error) => error.message));
+  }
+
+  /** Run `onStart` again over this object's storage, as the construction after an eviction does. */
+  restartForTest(): void {
+    this.onStart();
+  }
+
+  /** Remove every snapshot of the `about` node and of its `_About`, as a tree built before the
+   *  plane wrote them holds. */
+  forgetAboutForTest(): void {
+    this.ctx.storage.sql.exec('DELETE FROM Snapshots WHERE resourceId IN (?, ?)', ABOUT_NODE_ID, ABOUT_ID);
+  }
+
+  /** Grant `sub` `write` at `about` and delete the node, as an admin may, through the tree. */
+  grantThenDeleteAboutForTest(sub: string): void {
+    this.lmz.asSystemPrincipal(() => {
+      const tree = this.plane.requests.orgTree();
+      tree.setPermission(ABOUT_NODE_ID, sub, 'write');
+      tree.deleteNode(ABOUT_NODE_ID);
+    });
+  }
+
+  /** Create an app's own node slugged `about` beneath the root, as an app's hook would, and
+   *  answer its id. */
+  appAboutForTest(): string {
+    const nodeId = crypto.randomUUID();
+    this.lmz.asSystemPrincipal(() => this.plane.requests.orgTree().ensureNode(nodeId, ROOT_NODE_ID, 'about', 'Our about page'));
+    return nodeId;
+  }
+
+  /** The latest stored snapshot of the `about` node and of the `_About`, each `null` when none,
+   *  and the ids of the current nodes slugged `about`. */
+  aboutRowsForTest(): {
+    node: { deleted: boolean; value: { slug: string; parents: string[]; grants: Record<string, string> } } | null;
+    about: { typeName: string; nodeId: string; value: Record<string, string>; sub: string } | null;
+    slugged: string[];
+  } {
+    const latest = (id: string) => this.ctx.storage.sql.exec(
+      'SELECT typeName, nodeId, deleted, value, recordedClaims FROM Snapshots WHERE resourceId = ? ORDER BY validFrom DESC LIMIT 1', id,
+    ).toArray()[0];
+    const node = latest(ABOUT_NODE_ID);
+    const about = latest(ABOUT_ID);
+    return {
+      node: node ? { deleted: Boolean(node.deleted), value: JSON.parse(node.value as string) } : null,
+      about: about ? {
+        typeName: about.typeName as string, nodeId: about.nodeId as string, value: JSON.parse(about.value as string),
+        sub: (JSON.parse(about.recordedClaims as string) as { sub: string }).sub,
+      } : null,
+      slugged: this.#storedNodes().filter(({ value }) => value.slug === 'about').map(({ nodeId }) => nodeId),
+    };
   }
 
   /** Who the stored snapshot of `resourceId` records as having written it. */

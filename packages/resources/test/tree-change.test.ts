@@ -12,7 +12,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { env } from 'cloudflare:test';
 import { Browser } from '@lumenize/testing';
 import { mesh } from '@lumenize/mesh/client';
-import { NebulaClient, ROOT_NODE_ID } from '@lumenize/resources/client';
+import { ABOUT_NODE_ID, NebulaClient, ROOT_NODE_ID } from '@lumenize/resources/client';
 import { canonicalQueryHash } from '@lumenize/resources';
 import type { CatchUpPage, PushMessage, QueryDescriptor, QueryPage, Snapshot } from '@lumenize/resources';
 import { PLATFORM } from '../../mesh/test/auth/test-helpers';
@@ -74,7 +74,7 @@ describe('a member with no grant anywhere reads the tree', { timeout: 120000 }, 
     const { universe, admin, member, team } = await hostWithMember();
     const page = await member.resources.query(TREE) as QueryPage;
     expect(page.deniedNodes).toBeUndefined();
-    expect(page.snapshots.map((x) => x.resourceId).sort()).toEqual([ROOT_NODE_ID, team].sort());
+    expect(page.snapshots.map((x) => x.resourceId).sort()).toEqual([ROOT_NODE_ID, ABOUT_NODE_ID, team].sort());
 
     const node = await member.resources.read('_OrgNode', team) as Snapshot;
     expect((node.value as { slug: string }).slug).toBe('team');
@@ -112,7 +112,7 @@ describe('a member with no grant anywhere reads the tree', { timeout: 120000 }, 
     await admin.orgTree.removeEdge(team, orphan);
     using tree = member.resources.subscribeQuery(TREE);
     await tree.ready;
-    expect([...tree.resourceIds].sort()).toEqual([ROOT_NODE_ID, team, orphan].sort());
+    expect([...tree.resourceIds].sort()).toEqual([ROOT_NODE_ID, ABOUT_NODE_ID, team, orphan].sort());
     expect(tree.error).toBeUndefined();
 
     let seen = member.pushes.length;
@@ -122,7 +122,7 @@ describe('a member with no grant anywhere reads the tree', { timeout: 120000 }, 
     seen = member.pushes.length;
     await admin.orgTree.deleteNode(team);
     expect((await treeEntry(member, seen)).patch).toEqual({ [team]: null });
-    await vi.waitFor(() => expect([...tree.resourceIds].sort()).toEqual([ROOT_NODE_ID, orphan].sort()));
+    await vi.waitFor(() => expect([...tree.resourceIds].sort()).toEqual([ROOT_NODE_ID, ABOUT_NODE_ID, orphan].sort()));
     admin[Symbol.dispose](); member[Symbol.dispose]();
   });
 

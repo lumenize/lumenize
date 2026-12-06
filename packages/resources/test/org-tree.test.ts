@@ -13,7 +13,7 @@ import { env, runInDurableObject } from 'cloudflare:test';
 import { Browser } from '@lumenize/testing';
 import { mesh } from '@lumenize/mesh/client';
 import { setDebugSink, clearDebugSink } from '@lumenize/debug';
-import { NebulaClient, ROOT_NODE_ID, END_OF_TIME, buildOrgTreeView, canonicalQueryHash, ORG_TREE_QUERY } from '@lumenize/resources/client';
+import { ABOUT_NODE_ID, NebulaClient, ROOT_NODE_ID, END_OF_TIME, buildOrgTreeView, canonicalQueryHash, ORG_TREE_QUERY } from '@lumenize/resources/client';
 import type { OrgNodes, OrgTreeView, PushMessage, TransactionResult } from '@lumenize/resources';
 import { CURRENT_NODES_SQL } from '../src/snapshots';
 import type { OperationDescriptor } from '../src/snapshots';
@@ -233,8 +233,9 @@ describe('each node is one _OrgNode resource the host writes and reads', { timeo
     const read = await inHost(universe, (ctx) => ctx.storage.sql.exec(
       `SELECT resourceId, ontologyVersion, value FROM Snapshots WHERE typeName = '_OrgNode' ORDER BY validFrom`).toArray()
       .map((r) => ({ id: r.resourceId as string, version: r.ontologyVersion as string, value: JSON.parse(r.value as string) })));
-    expect(read.map((r) => [r.id === ROOT_NODE_ID ? 'root' : r.id === before ? 'before' : 'after', r.version])).toEqual([
-      ['root', ''], ['before', ''], ['after', ONTOLOGY_VERSION], ['before', ONTOLOGY_VERSION], ['after', ONTOLOGY_VERSION], ['after', ONTOLOGY_VERSION],
+    const named = (id: string) => id === ROOT_NODE_ID ? 'root' : id === ABOUT_NODE_ID ? 'about' : id === before ? 'before' : 'after';
+    expect(read.map((r) => [named(r.id), r.version])).toEqual([
+      ['root', ''], ['about', ''], ['before', ''], ['after', ONTOLOGY_VERSION], ['before', ONTOLOGY_VERSION], ['after', ONTOLOGY_VERSION], ['after', ONTOLOGY_VERSION],
     ]);
     const host = env.STAR.getByName(universe);
     for (const r of read) expect(await host.validForTest('_OrgNode', r.value), JSON.stringify(r.value)).toBe(true);

@@ -15,7 +15,7 @@
  */
 import { describe, it, expect, vi } from 'vitest';
 import { Browser } from '@lumenize/testing';
-import { ROOT_NODE_ID } from '@lumenize/resources';
+import { ABOUT_NODE_ID, ROOT_NODE_ID } from '@lumenize/resources';
 import type { PushMessage, TransactionResult } from '@lumenize/resources';
 import type { MeshNodeAddress } from '@lumenize/resources/client';
 import { MESSAGES_NODE_ID, CHAT_MESSAGE_ONTOLOGY_VERSION, CHAT_MESSAGE_TYPES, DEFAULT_CHAT_ID } from '@lumenize/nebula';
@@ -102,7 +102,7 @@ describe('a call to the Client\'s own mesh node carries its version, tree calls 
 
     // Read from the Galaxy's host, whose call to the Star carries no version: no node was made.
     const tree = await a.onGalaxy.at({ bindingName: 'STAR', instanceName: a.star }).orgTree.getState();
-    expect(Object.keys(tree).sort()).toEqual([ROOT_NODE_ID, first].sort());
+    expect(Object.keys(tree).sort()).toEqual([ROOT_NODE_ID, ABOUT_NODE_ID, first].sort());
   });
 });
 

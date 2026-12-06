@@ -602,23 +602,39 @@ export class Snapshots {
    * caller is the tree.
    */
   writeNode(nodeId: string, value: unknown, deleted: boolean): string {
+    return this.#writeAsPlane(nodeId, nodeId, ORG_NODE_TYPE, value, deleted);
+  }
+
+  /**
+   * Create a resource of a platform type that the plane writes for itself, such as the empty
+   * `_About` it puts on the `about` node, as {@link writeNode} writes a node: one synchronous
+   * step, stamped with the version the host runs and the claims of the call in context. It runs
+   * no validator, since the plane writes it before any ontology may be installed, and no
+   * permission check, since no person asked for it (ADR-025). Answers the moment.
+   */
+  createPlatformResource(resourceId: string, nodeId: string, typeName: string, value: unknown): string {
+    return this.#writeAsPlane(resourceId, nodeId, typeName, value, false);
+  }
+
+  /** The write behind {@link writeNode} and {@link createPlatformResource}. */
+  #writeAsPlane(resourceId: string, nodeId: string, typeName: string, value: unknown, deleted: boolean): string {
     const recordedClaims = JSON.stringify(this.#buildRecordedClaims());
     const stored = stringify(value);
     let moment = '';
     this.#ctx.storage.transactionSync(() => {
       moment = this.#nextMoment();
       const latest = this.#ctx.storage.sql.exec(
-        `SELECT validFrom, deleted FROM Snapshots WHERE resourceId = ? ORDER BY validFrom DESC LIMIT 1`, nodeId,
+        `SELECT validFrom, deleted FROM Snapshots WHERE resourceId = ? ORDER BY validFrom DESC LIMIT 1`, resourceId,
       ).toArray()[0];
       if (latest && !latest.deleted) {
         this.#ctx.storage.sql.exec(
-          `UPDATE Snapshots SET validTo = ? WHERE resourceId = ? AND validFrom = ?`, moment, nodeId, latest.validFrom,
+          `UPDATE Snapshots SET validTo = ? WHERE resourceId = ? AND validFrom = ?`, moment, resourceId, latest.validFrom,
         );
       }
       this.#ctx.storage.sql.exec(
         `INSERT INTO Snapshots (resourceId, nodeId, typeName, ontologyVersion, validFrom, validTo, recordedClaims, deleted, value)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        nodeId, nodeId, ORG_NODE_TYPE, this.#installedVersion(), moment, deleted ? moment : END_OF_TIME,
+        resourceId, nodeId, typeName, this.#installedVersion(), moment, deleted ? moment : END_OF_TIME,
         recordedClaims, deleted ? 1 : 0, stored,
       );
       this.#ctx.storage.kv.put(LATEST_MOMENT_KEY, moment);

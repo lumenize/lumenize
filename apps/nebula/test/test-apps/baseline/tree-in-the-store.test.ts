@@ -14,7 +14,7 @@
 import { afterAll, beforeAll, describe, it, expect, vi } from 'vitest';
 import { Browser } from '@lumenize/testing';
 import { setDebugSink, clearDebugSink } from '@lumenize/debug';
-import { ROOT_NODE_ID, ORG_TREE_QUERY, buildOrgTreeView, canonicalQueryHash } from '@lumenize/resources';
+import { ABOUT_NODE_ID, ROOT_NODE_ID, ORG_TREE_QUERY, buildOrgTreeView, canonicalQueryHash } from '@lumenize/resources';
 import type { OrgNodes } from '@lumenize/resources';
 import { createNebulaClient } from '@lumenize/resources/frontend';
 import { browserLogin, createInvitedClient, createSubject, foundAndLogin, ORIGIN, pageOf, universeAdminClient } from '../../test-helpers';
@@ -62,8 +62,8 @@ describe('a page holds the tree in its store', () => {
       if (e.message === 'subscribe' && e.data?.event === 'subscribe' && e.data.queryHash === canonicalQueryHash(ORG_TREE_QUERY)) reads.push(String(e.data.clientAddress));
     });
     const [a, b] = [await page(s.name), await page(s.name)];
-    await vi.waitFor(() => expect(Object.keys(nodesOf(a.store) ?? {})).toEqual([ROOT_NODE_ID]));
-    await vi.waitFor(() => expect(Object.keys(nodesOf(b.store) ?? {})).toEqual([ROOT_NODE_ID]));
+    await vi.waitFor(() => expect(Object.keys(nodesOf(a.store) ?? {}).sort()).toEqual([ROOT_NODE_ID, ABOUT_NODE_ID].sort()));
+    await vi.waitFor(() => expect(Object.keys(nodesOf(b.store) ?? {}).sort()).toEqual([ROOT_NODE_ID, ABOUT_NODE_ID].sort()));
     const root = nodesOf(b.store)![ROOT_NODE_ID];
     clearDebugSink();
     expect(reads.sort()).toEqual([a, b].map((p) => `STAR/${s.name}/${p.client.lmz.instanceName}`).sort());
@@ -84,7 +84,7 @@ describe('a page holds the tree in its store', () => {
     // MUTATION: keep an entry no query holds and nothing reads, and the node stays in each store.
     await a.client.orgTree.deleteNode(team);
     for (const store of [a.store, b.store]) {
-      await vi.waitFor(() => expect(Object.keys(buildOrgTreeView(nodesOf(store)).nodes)).toEqual([ROOT_NODE_ID]));
+      await vi.waitFor(() => expect(Object.keys(buildOrgTreeView(nodesOf(store)).nodes).sort()).toEqual([ROOT_NODE_ID, ABOUT_NODE_ID].sort()));
       expect(nodesOf(store)![team]?.value).toBeUndefined();
     }
     await a.dispose(); await b.dispose(); s.admin[Symbol.dispose]();

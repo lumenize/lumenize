@@ -52,6 +52,7 @@ A page imports the ids from the same place, `import { DEALS_NODE_ID } from './on
 - **A grant the app needs at every version goes through `setPermission`, after `checkPermission` says it is missing.** The check lets an admin's raised permission stand. A starting grant an admin may change later goes in `ensureNode`'s `grants` instead, since `ensureNode` writes nothing to a node that is already there.
 - **The folder imports nothing from outside itself, except types with `import type`.** The hook runs on the Star, with no network, so an import of a package or of a file outside `src/ontology/` fails the build with a message naming it.
 - **A node the app's code names is not offered for deletion on any page.** An admin can still delete one. The hook's next `ensureNode` of it is then refused, and the platform logs that.
+- **Every Star's tree already holds a node slugged `about` beneath the root, and anyone at all can read what sits on it.** It holds the Star's `_About`, its name, picture and description, at the id `ABOUT_ID`. So the slug `about` is taken beneath the root: an `ensureNode` that asks for it there is refused with `SlugTakenError`. Give the app's own node another slug, and put none of the app's data on `about`, since its grant would let anyone read it.
 
 ## Defining a type
 

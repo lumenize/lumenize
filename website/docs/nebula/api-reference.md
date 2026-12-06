@@ -783,7 +783,7 @@ interface _OrgNode {
 }
 ```
 
-- **Read-only.** A write to `store.resources._OrgNode`, or to any type whose name starts with `_`, throws `InvalidArgumentError` in the page before anything is sent, since an assignment has no Promise to reject. That holds through [`store.at`](#storeat) too. Change the tree with [`client.orgTree.*`](#clientorgtree), never with `transaction()`, which refuses those types too.
+- **Read-only.** A write to `store.resources._OrgNode`, or to any type whose name starts with `_` except `_About`, throws `InvalidArgumentError` in the page before anything is sent, since an assignment has no Promise to reject. That holds through [`store.at`](#storeat) too. Change the tree with [`client.orgTree.*`](#clientorgtree), never with `transaction()`, which refuses those types too.
 - **A deleted node is not there.** `deleteNode` takes the node out, and `undeleteNode` brings it back. The deleted ones are listed by [`subscribeSnapshots`](#resourcessubscribesnapshots). An edge to a deleted parent stays in the child's `parents`, and a view leaves it out.
 - **Every node is held, wherever it sits,** one with no path to the root included.
 - **Walk the tree through a view.** An entry is not always a live node: a read of an id the tree does not hold leaves an entry with no `value`, and a deleted node a page has read by id is its tombstone, with `meta.deleted`. `buildOrgTreeView` leaves both out, so `view.nodes` holds the live nodes alone.

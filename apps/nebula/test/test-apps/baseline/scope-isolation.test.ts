@@ -372,7 +372,8 @@ const dominionMeshMethods = (ctor: { prototype: object }) => meshEntries(ctor)
   .filter(({ guard }) => guard === requireDominionHere).map(({ name }) => name);
 
 /**
- * Why a stranger from a descendant Star may reach each member behind the Galaxy's door. The
+ * Why a stranger from a descendant Star may reach each member behind the Galaxy's and the Universe's
+ * doors, which are one plane's door on two hosts. The
  * widening is sound only if every such member either checks the caller itself or shows only what
  * passage already shows, so a new member fails the classification test below until its reason is
  * written here. Past a gate nothing is checked, which is why the door's members — not the host's —
@@ -393,7 +394,7 @@ const REQUESTS_REASONS: Record<string, string> = {
   unsubscribeQuerySubscribers: 'drops only the caller\'s own row, by the id the door derives',
   invite: 'requires `admin` at the node',
   resetDevData: 'requires dominion over the host, and refuses any host but a `.dev` Star',
-  installOntologyVersion: 'admits only the installer the host\'s source names, and the Galaxy\'s chat source names none',
+  installOntologyVersion: 'admits only the installer the host\'s source names, and the chat source the Galaxy and the Universe hand the plane names none',
   orgTree: 'each OrgTree method checks itself — classified below',
 };
 const ORG_TREE_REASONS: Record<string, string> = {
@@ -435,12 +436,15 @@ describe('Galaxy/Universe widening invariant (B5)', () => {
   });
 
   it('B5: the Universe\'s surface equals the frozen lists — no `teardown`, which is `@rawRpc()` only', () => {
-    expect(nonAdminMeshMethods(Universe)).toEqual(['getUniverseConfig']);
+    expect(nonAdminMeshMethods(Universe)).toEqual(['getUniverseConfig', 'resources']);
     expect(dominionMeshMethods(Universe)).toEqual(['setUniverseConfig']);
   });
 
-  it('B5: every member behind the Galaxy\'s door carries a written reason a descendant Star may reach it', async () => {
-    const names = await (runInDurableObject as any)((env as any).GALAXY.getByName(uniqueGalaxyScope().galaxy), (inst: any) => {
+  it.each([
+    { host: 'Galaxy', stub: () => (env as any).GALAXY.getByName(uniqueGalaxyScope().galaxy) },
+    { host: 'Universe', stub: () => (env as any).UNIVERSE.getByName(uniqueGalaxyScope().universe) },
+  ])('B5: every member behind the $host\'s door carries a written reason a descendant Star may reach it', async ({ stub }) => {
+    const names = await (runInDurableObject as any)(stub(), (inst: any) => {
       const own = (o: object) => {
         const seen = new Set<string>();
         for (let x: object | null = o; x && x !== Object.prototype; x = Object.getPrototypeOf(x)) {
@@ -474,6 +478,15 @@ describe('Galaxy/Universe widening invariant (B5)', () => {
       await descendant.lmz.callAsync('GALAXY', scope, descendant.ctn<Galaxy>().resources.read(CHAT_MESSAGE_ONTOLOGY_VERSION, posted));
     } catch (e) { refusal = (e as Error).message; }
     expect(refusal).toMatch(/read permission required on node/);
+    // The same caller through the Universe's door: passage admits them, and the tree's own check
+    // refuses a node they hold no `write` above.
+    const universe = scope.split('.')[0]!;
+    let atUniverse = '';
+    try {
+      await descendant.lmz.callAsync('UNIVERSE', universe,
+        descendant.ctn<Universe>().resources.orgTree(CHAT_MESSAGE_ONTOLOGY_VERSION).ensureNode(crypto.randomUUID(), ROOT_NODE_ID, 'n', 'N'));
+    } catch (e) { atUniverse = (e as Error).message; }
+    expect(atUniverse).toBe(`write permission required on node ${ROOT_NODE_ID}`);
     owner[Symbol.dispose](); descendant[Symbol.dispose]();
   });
 });
@@ -530,7 +543,7 @@ describe('the upward arm is bounded by the callee, not by the barrier (the host 
         expect(await call('GALAXY', galaxy, g()[name]())).toBe(`write permission required on node ${MESSAGES_NODE_ID}`);
       }
       // Open: each carries a written reason, and answers.
-      const open = [...nonAdminMeshMethods(Galaxy).filter((n) => n !== 'resources'), ...nonAdminMeshMethods(Universe)];
+      const open = [...nonAdminMeshMethods(Galaxy), ...nonAdminMeshMethods(Universe)].filter((n) => n !== 'resources');
       expect(open.sort()).toEqual(Object.keys(OPEN_REASONS).sort());
       expect(await call('GALAXY', galaxy, g().getCurrentOntology())).toBe('(admitted)');
       expect(await call('GALAXY', galaxy, g().getGalaxyConfig())).toBe('(admitted)');

@@ -14,7 +14,7 @@
  * universe, its app and a tenant Star, and the collaborator's grants come from the real node
  * invite, so nothing here is built for an assertion to be wrong about.
  *
- *  1. **A new Galaxy has its tree, and a Star's holds only a root.** `chat` hangs under the root,
+ *  1. **A new Galaxy has its tree, and a Star's holds only a root and its about node.** `chat` hangs under the root,
  *     `messages` and `rounds` under `chat`, the agent holds `write` at `chat` and nothing at the
  *     root, and no grant names a system principal. The Galaxy logged no failed setup step. The
  *     owner's page asks `client.orgTree.checkPermission` for the agent's `write` at `chat`, and
@@ -52,7 +52,7 @@
 import assert from 'node:assert/strict';
 import { uniqueTestEmail, waitForEmail } from '@lumenize/email-test/client';
 import { NEBULA_SUB } from '@lumenize/mesh/client';
-import { ROOT_NODE_ID } from '@lumenize/resources/client';
+import { ABOUT_NODE_ID, ANYONE, ROOT_NODE_ID } from '@lumenize/resources/client';
 import type { NodeInviteAck, OrgNodes } from '@lumenize/resources';
 import { CHAT_MESSAGE_ONTOLOGY_VERSION, CHAT_NODE_ID, MESSAGES_NODE_ID, ROUNDS_NODE_ID, COLLABORATOR_GRANTS, DEFAULT_CHAT_ID } from '@lumenize/nebula/client';
 import type { Galaxy, Star } from '@lumenize/nebula';
@@ -114,7 +114,7 @@ export async function run(stack: DevStack): Promise<void> {
       owner!.client.ctn<Galaxy>().resources.orgTree().getState());
     const agentTier = async () => (await galaxyTree())[CHAT_NODE_ID]?.value.grants[NEBULA_SUB];
 
-    // ── LIMB 1: the Galaxy's tree has `chat`, its children and the agent's grant; a Star's has none ──
+    // ── LIMB 1: the Galaxy's tree has `chat`, its children and the agent's grant; a Star's has neither ──
     {
       const tree = await galaxyTree();
       assert.equal(tree[CHAT_NODE_ID]?.value.slug, 'chat', 'the Galaxy\'s tree must hold its chat node');
@@ -132,8 +132,9 @@ export async function run(stack: DevStack): Promise<void> {
         const atStar = await on(star);
         const starTree = await atStar.client.lmz.callAsync('STAR', star,
           atStar.client.ctn<Star>().resources.orgTree().getState());
-        assert.deepEqual(Object.keys(starTree), [ROOT_NODE_ID], `${star}'s tree must hold only its root`);
-        assert.deepEqual(starTree[ROOT_NODE_ID]!.value.grants, {}, `${star}'s tree must hold no grant`);
+        assert.deepEqual(Object.keys(starTree).sort(), [ROOT_NODE_ID, ABOUT_NODE_ID].sort(), `${star}'s tree must hold only its root and its about node`);
+        assert.deepEqual(starTree[ROOT_NODE_ID]!.value.grants, {}, `${star}'s root must hold no grant`);
+        assert.deepEqual(starTree[ABOUT_NODE_ID]!.value.grants, { [ANYONE]: 'read' }, `${star}'s about node must hold anyone's read alone`);
       }
 
       // The Galaxy started before this read, so a failed step is logged by now. The restore the
@@ -145,7 +146,7 @@ export async function run(stack: DevStack): Promise<void> {
       assert.equal(ours(all, 'nebula.Galaxy.agentGrant', 'restored')[0]!.data.recordedClaims?.sub, `system:${galaxy}`, 'the grant\'s first write names the Galaxy\'s system principal');
       assert.equal(await owner.client.orgTree.checkPermission(CHAT_NODE_ID, 'write', NEBULA_SUB), true,
         'the owner\'s page must find the agent\'s write at chat');
-      console.error('  ✓ limb 1 — the Galaxy built chat over messages and rounds, with the agent\'s write and no grant of its own; .dev and a tenant Star have only a root');
+      console.error('  ✓ limb 1 — the Galaxy built chat over messages and rounds, with the agent\'s write and no grant of its own; .dev and a tenant Star have only a root and an about node anyone reads');
     }
 
     // ── LIMB 2: one invite brings both grants, and one mail ───────────────────────────────────

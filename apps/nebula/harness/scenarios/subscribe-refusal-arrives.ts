@@ -6,15 +6,17 @@
  * as the refusal arrives, rather than when its 30 s timer gives up. The mesh node hosting a page
  * always admits it, so limbs 1 and 3 subscribe through `client.at` at a `PROFILE`, which holds no
  * Resources plane. They subscribe to `_InviteStatus`, a platform type, since the Client itself
- * refuses an app's type at another mesh node and sends nothing.
+ * refuses an app's type at another mesh node and sends nothing. Every page's host holds a plane, so
+ * limb 2 is refused by its plane instead.
  *
  * Every limb runs, with the verdict at the end (`live-scenarios.md`):
  *  1. **`'PROFILE'` under the galaxy's name, from a tab on the galaxy's host: refused at the
  *     Gateway.** The `PROFILE` route serves nodes named by an id, and the galaxy's name is a
  *     scope's, so the tab's own host refuses the frame and hands the refusal straight back.
  *  2. **`'UNIVERSE'`, from a tab on the Universe's host: refused after the ack.** The call is for
- *     the tab's own host, which runs it in place, admits it, then finds no member named
- *     `resources`, and the refusal rides the fire-back.
+ *     the tab's own host, which runs it in place and admits it. It names `Chat` for the id of the
+ *     account's `_About`, so the plane refuses it as the wrong type, and the refusal rides the
+ *     fire-back.
  *     Mutation: drop the subscribe's handler, and the refusal arrives only at the 30 s timer.
  *  3. **`'PROFILE'` under a profile's id, from the galaxy's host: refused after the ack.** The id
  *     parses as no scope. The Client files the subscribe under that address all the same, and
@@ -26,7 +28,7 @@
  */
 import assert from 'node:assert/strict';
 import { Browser } from '@lumenize/testing';
-import { NebulaClient } from '@lumenize/resources/client';
+import { ABOUT_ID, NebulaClient } from '@lumenize/resources/client';
 import { CHAT_MESSAGE_ONTOLOGY_VERSION } from '@lumenize/nebula/client';
 import type { DevStack } from '../lib/harness';
 import { readDevVar, scopeUrlOf } from '../lib/harness';
@@ -71,10 +73,10 @@ export async function run(stack: DevStack): Promise<void> {
   }
 
   /** Subscribe, and report how the subscribe settled and how long it took. */
-  async function subscribeOutcome(client: NebulaClient, profileName?: string): Promise<{ refusal: string | null; ms: number }> {
+  async function subscribeOutcome(client: NebulaClient, profileName?: string, resourceId: string = crypto.randomUUID()): Promise<{ refusal: string | null; ms: number }> {
     const started = Date.now();
     const subscription = profileName === undefined
-      ? client.resources.subscribe('Chat', crypto.randomUUID())
+      ? client.resources.subscribe('Chat', resourceId)
       : client.at({ bindingName: 'PROFILE', instanceName: profileName }).resources.subscribe('_InviteStatus', crypto.randomUUID());
     try {
       await subscription.snapshot;
@@ -86,18 +88,18 @@ export async function run(stack: DevStack): Promise<void> {
     }
   }
 
-  const limbs: Array<{ n: number; scope: string; binding: string; profileName?: string; road: string; expected: RegExp }> = [
+  const limbs: Array<{ n: number; scope: string; binding: string; profileName?: string; resourceId?: string; road: string; expected: RegExp }> = [
     { n: 1, scope: app.galaxy, binding: 'PROFILE', profileName: app.galaxy, road: 'at the Gateway',
       expected: new RegExp(`^"${app.galaxy.replace(/\./g, '\\.')}" parses as a scope, and an UnscopedMeshDO never runs under a scope's name`) },
-    { n: 2, scope: app.universe, binding: 'UNIVERSE', road: 'after the ack',
-      expected: /^No member named 'resources' exists on this node/ },
+    { n: 2, scope: app.universe, binding: 'UNIVERSE', resourceId: ABOUT_ID, road: 'after the ack',
+      expected: new RegExp(`^Resource type mismatch: '${ABOUT_ID}' is type '_About', requested 'Chat'$`) },
     { n: 3, scope: app.galaxy, binding: 'PROFILE', profileName: crypto.randomUUID(), road: 'after the ack, at a Profile',
       expected: /^No member named 'resources' exists on this node/ },
   ];
   for (const limb of limbs) {
     const client = await tabOn(limb.scope);
     try {
-      const { refusal, ms } = await subscribeOutcome(client, limb.profileName);
+      const { refusal, ms } = await subscribeOutcome(client, limb.profileName, limb.resourceId);
       if (refusal !== null && limb.expected.test(refusal) && ms < PROMPT_MS) {
         console.log(`  ✓ limb ${limb.n} — a subscribe refused ${limb.road} rejects in ${ms} ms`);
       } else {

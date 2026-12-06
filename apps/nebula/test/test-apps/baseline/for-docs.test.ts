@@ -22,7 +22,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { Browser } from '@lumenize/testing';
 import { ROOT_NODE_ID, buildOrgTreeView, type SubscriberEntry } from '@lumenize/resources';
-import { createNebulaClient, isPersonSub, textMerge } from '@lumenize/resources/frontend';
+import { ABOUT_ID, createNebulaClient, isPersonSub, textMerge } from '@lumenize/resources/frontend';
 import { computed, shallowRef } from '@vue/reactivity';
 import { CHAT_MESSAGE_ONTOLOGY_VERSION } from '@lumenize/nebula';
 import { effect, effectScope } from '@vue/reactivity';
@@ -613,7 +613,7 @@ describe('for-docs runtime examples (real Star)', () => {
     await vi.waitFor(() => expect(appRootNode.value?.value?.label).toBe('The app'));
     // The page's own root is another entry, under the same id.
     expect(store.resources._OrgNode[ROOT_NODE_ID].value.label).toBe('Root');
-    // Another mesh node's view is read-only, as every `_` type is.
+    // Another mesh node's `_OrgNode` is read-only, since only the platform writes it.
     expect(() => { store.at('galaxy')._OrgNode[ROOT_NODE_ID].value.label = 'Mine'; }).toThrow(expect.objectContaining({
       name: 'InvalidArgumentError', message: expect.stringMatching(/store\.resources\._OrgNode is read-only/),
     }));
@@ -622,6 +622,51 @@ describe('for-docs runtime examples (real Star)', () => {
     scope.stop();
     bf.client[Symbol.dispose]();
     installer[Symbol.dispose]();
+    owner[Symbol.dispose]();
+  });
+
+  // MUTATIONS: create the about node with no grant to anyone, and the founder's read is refused,
+  // so the name never arrives. Name `'star'` in the doc block, and the checker refuses the block.
+  it('coding-your-ui § Reading another mesh node: a workspace\'s founder reads the app\'s name with no grant of its own', async () => {
+    const app = `fd-${crypto.randomUUID().slice(0, 8)}.app`;
+    const star = `${app}.tenant-a`;
+    const email = `founder-${crypto.randomUUID().slice(0, 8)}@example.com`;
+    // The workspace's founder is a member of the Star alone. Someone else owns the app above it.
+    const browser = new Browser();
+    const founded = await adminClientAt(NebulaClientTest, browser, star, star, email, ONTOLOGY_VERSION);
+    const founder = founded.client;
+    founder.callStarInstallOntology(star, { version: ONTOLOGY_VERSION, types: ONTOLOGY });
+    await vi.waitFor(() => { expect(founder.callCompleted).toBe(true); });
+
+    // The app's owner, on the app's own page, names the app.
+    const owner = (await universeAdminClient(NebulaClientTest, new Browser(), app, app, ownerOf(email), CHAT_MESSAGE_ONTOLOGY_VERSION)).client;
+    const galaxy = (call) => owner.lmz.callAsync('GALAXY', app, call);
+    const putName = async (name) => {
+      const latest = await galaxy(owner.ctn().resources.read(CHAT_MESSAGE_ONTOLOGY_VERSION, ABOUT_ID));
+      return galaxy(owner.ctn().resources.transaction(CHAT_MESSAGE_ONTOLOGY_VERSION, {
+        [ABOUT_ID]: { op: 'put', ifValidFromMatches: latest.meta.validFrom, value: { name } },
+      }));
+    };
+    expect((await putName('Customer Tracker')).ok).toBe(true);
+    // The founder holds no grant anywhere in the app's tree, so only the grant to anyone admits its read.
+    const appTree = await galaxy(owner.ctn().resources.orgTree().getState());
+    expect(Object.values(appTree).filter((node) => founded.payload.sub in node.value.grants)).toEqual([]);
+
+    const bf = makeFactoryClient(star, browser);
+    await bf.ready;
+    const store = bf.store;
+    const scope = effectScope();
+    // @doc coding-your-ui.md § Reading another mesh node: store.at
+    const appName = computed(() => store.at('galaxy')._About[ABOUT_ID]?.value?.name);
+    // @end-doc
+    scope.run(() => effect(() => { void appName.value; }));
+    await vi.waitFor(() => expect(appName.value).toBe('Customer Tracker'));
+    // A rename arrives on the open page.
+    expect((await putName('Deal Desk')).ok).toBe(true);
+    await vi.waitFor(() => expect(appName.value).toBe('Deal Desk'));
+    scope.stop();
+    bf.client[Symbol.dispose]();
+    founder[Symbol.dispose]();
     owner[Symbol.dispose]();
   });
 

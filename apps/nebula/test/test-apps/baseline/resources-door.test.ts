@@ -31,11 +31,12 @@ import { isMeshCallable } from '@lumenize/mesh';
 import {
   Star,
   Galaxy,
+  Universe,
   MESSAGES_NODE_ID,
   CHAT_MESSAGE_ONTOLOGY_VERSION,
   DEFAULT_CHAT_ID,
 } from '@lumenize/nebula';
-import { Resources, ROOT_NODE_ID, canonicalQueryHash } from '@lumenize/resources';
+import { ABOUT_ID, ABOUT_NODE_ID, Resources, ROOT_NODE_ID, canonicalQueryHash } from '@lumenize/resources';
 import type { QueryDescriptor, TransactionResult } from '@lumenize/resources';
 import { adminClientAt, universeAdminClient, createSubject, createInvitedClient, addressOfClient } from '../../test-helpers';
 import { NebulaClientTest, StudioClientTest } from './index';
@@ -154,6 +155,7 @@ describe('each host has one door, and the per-op entries are gone', () => {
       'readCast', 'readSource', 'resources', 'setGalaxyConfig', 'writeSource',
     ]);
     expect(meshSurface(Star)).toEqual(['getStarConfig', 'resources', 'setStarConfig']);
+    expect(meshSurface(Universe)).toEqual(['getUniverseConfig', 'resources', 'setUniverseConfig']);
   });
 
   it.each(HOSTS)('$name: `requests` exposes exactly its members, and none of them leads back to the plane', async ({ make }) => {
@@ -190,7 +192,7 @@ async function surfaceOf(host: Host, getter: 'resources' | 'resourcesResults'): 
 describe('the response leg reaches `results`, and the wire does not', () => {
   const REAPERS = ['onPushResult'];
 
-  it.each([{ name: 'Star', ctor: Star }, { name: 'Galaxy', ctor: Galaxy }])('$name: `resourcesResults` is an UNDECORATED getter, read as the entry rule looks for `@mesh()`', ({ ctor }) => {
+  it.each([{ name: 'Star', ctor: Star }, { name: 'Galaxy', ctor: Galaxy }, { name: 'Universe', ctor: Universe }])('$name: `resourcesResults` is an UNDECORATED getter, read as the entry rule looks for `@mesh()`', ({ ctor }) => {
     const d = Object.getOwnPropertyDescriptor(ctor.prototype, 'resourcesResults');
     // Positive control: it exists, and as a getter — or the absence below would prove nothing.
     expect(d).toBeDefined();
@@ -200,7 +202,7 @@ describe('the response leg reaches `results`, and the wire does not', () => {
     expect(isMeshCallable((d!.get ?? d!.value) as (...a: unknown[]) => unknown)).toBe(false);
   });
 
-  it.each([{ name: 'Star', ctor: Star }, { name: 'Galaxy', ctor: Galaxy }])('$name: no reaper and no forward is left on the host', ({ ctor }) => {
+  it.each([{ name: 'Star', ctor: Star }, { name: 'Galaxy', ctor: Galaxy }, { name: 'Universe', ctor: Universe }])('$name: no reaper and no forward is left on the host', ({ ctor }) => {
     // Undecorated members fall out of every `@mesh()` inventory, so each is asserted absent by name —
     // anywhere on the chain, which is where dispatch would find it.
     for (const name of [...REAPERS, 'onInviteResult', 'onOntologyPulled', 'onPushUndelivered']) {
@@ -228,6 +230,60 @@ describe('the response leg reaches `results`, and the wire does not', () => {
     // The positive control: the same caller reaches the door.
     expect((await commit(client, host, { [uuid()]: host.createOp() })).ok).toBe(true);
     client[Symbol.dispose]();
+  });
+});
+
+/**
+ * The Universe composes the plane, so its door is the plane's door whole: each member checks itself
+ * there as at any host. An account's admin on the account's page is the caller, since that page's
+ * own mesh node is the Universe.
+ */
+describe('the Universe\'s door is the plane\'s whole, and each member checks itself there', () => {
+  async function accountAdmin() {
+    const universe = `door-${uuid().slice(0, 8)}`;
+    const { client } = await universeAdminClient(
+      NebulaClientTest, new Browser(), universe, universe, 'admin@example.com', CHAT_MESSAGE_ONTOLOGY_VERSION,
+    );
+    const door = () => client.ctn<Universe>().resources;
+    return { universe, client, door };
+  }
+
+  // The plane's own refusals, by message: a wipe is a `.dev` Star's alone, and the chat source the
+  // Universe hands the plane names no installer. The control is the same caller's door answering.
+  it('refuses `resetDevData` and a Client\'s `installOntologyVersion` by message, while the same caller reads through the door', async () => {
+    const { universe, client, door } = await accountAdmin();
+    expect(await refusal(client.lmz.callAsync('UNIVERSE', universe, door().resetDevData())))
+      .toBe('A wipe is only permitted on the .dev sandbox Star');
+    expect(await refusal(client.lmz.callAsync('UNIVERSE', universe, door().installOntologyVersion({ version: 'v-mine', types: 'interface Mine { a: string }' } as never))))
+      .toBe('only the installer this host names may hand it an ontology version');
+    const about = await client.lmz.callAsync('UNIVERSE', universe, door().read(CHAT_MESSAGE_ONTOLOGY_VERSION, ABOUT_ID)) as { meta: { typeName: string } } | null;
+    expect(about?.meta.typeName).toBe('_About');
+    client[Symbol.dispose]();
+  });
+
+  // An account's admin invites at a node of the account's tree. The invitee becomes a member of the
+  // account with no dominion, and holds the grant the invite named. Mutation: skip the grant the
+  // invite's answer writes, and the tree never holds `write` at the about node.
+  it('`invite` makes a member of the account who holds no dominion, and holds the grant it named', async () => {
+    const { universe, client, door } = await accountAdmin();
+    const invitee = `uni-${uuid().slice(0, 8)}@example.com`;
+    const ack = await client.lmz.callAsync('UNIVERSE', universe,
+      door().invite(CHAT_MESSAGE_ONTOLOGY_VERSION, [{ email: invitee, grants: [{ nodeId: ABOUT_NODE_ID, permission: 'write' }] }]));
+    expect(ack).toEqual({ accepted: 1, errors: [] });
+    await vi.waitFor(async () => {
+      const tree = await client.lmz.callAsync('UNIVERSE', universe, door().orgTree(CHAT_MESSAGE_ONTOLOGY_VERSION).getState()) as Record<string, { value: { grants: Record<string, string> } }>;
+      expect(Object.values(tree[ABOUT_NODE_ID]!.value.grants)).toContain('write');
+    }, { timeout: 10000 });
+
+    const member = await createInvitedClient(NebulaClientTest, new Browser(), universe, universe, invitee, CHAT_MESSAGE_ONTOLOGY_VERSION);
+    expect(member.payload.access.scopeAdmin).toBeUndefined();
+    const current = await member.client.lmz.callAsync('UNIVERSE', universe,
+      member.client.ctn<Universe>().resources.read(CHAT_MESSAGE_ONTOLOGY_VERSION, ABOUT_ID)) as { meta: { validFrom: string } };
+    const put = await member.client.lmz.callAsync('UNIVERSE', universe, member.client.ctn<Universe>().resources.transaction(
+      CHAT_MESSAGE_ONTOLOGY_VERSION, { [ABOUT_ID]: { op: 'put', ifValidFromMatches: current.meta.validFrom, value: { name: 'Acme' } } },
+    )) as TransactionResult;
+    expect(put.ok).toBe(true);
+    member.client[Symbol.dispose](); client[Symbol.dispose]();
   });
 });
 

@@ -29,9 +29,9 @@
  *     the owner made reads back before the run and is gone after it. *Reds when Studio shows a
  *     Wipe button, and when the reset leaves the Star's rows.*
  *  5. **A version change on `.dev` counts the rows its validator refuses.** On the wiped Star, five
- *     `Deal`s, two with a `stage`, beside the tree's root node, which is a row like any other; a
- *     build adding an optional field counts 0 of 6, and a build retyping `stage` counts exactly 2
- *     of 6 (locally, from the Star's log line). *Reds when the
+ *     `Deal`s, two with a `stage`, beside the tree's root and `about` nodes and the empty `_About`
+ *     the plane writes, each a row like any other; a build adding an optional field counts 0 of 8,
+ *     and a build retyping `stage` counts exactly 2 of 8 (locally, from the Star's log line). *Reds when the
  *     count covers every row or every type.*
  *  6. **A page current at the new version waits out the change without reloading.** A build adds
  *     `Pipeline`, and its `onNewOntologyVersion` holds the install `.dev` is handed at the landing
@@ -488,7 +488,8 @@ export async function run(stack: DevStack): Promise<void> {
       `before ${before}; the run answered ${JSON.stringify(ran)}; after ${after}`);
 
     // ── LIMB 5: a version change on `.dev` counts the rows its validator refuses ────────────
-    // Limb 4's wipe left the Star empty, so these five are the only rows it holds.
+    // Limb 4's wipe left the Star holding only what the plane writes, the root and `about` nodes
+    // and the empty `_About`, so these five make eight rows.
     const seeded = await openPage(dev, v3!);
     for (const value of [
       { title: 'a', stage: 'won' }, { title: 'b', stage: 'lost' }, { title: 'c' }, { title: 'd' }, { title: 'e' },
@@ -509,8 +510,8 @@ export async function run(stack: DevStack): Promise<void> {
     };
     const control = await countAfter(DEAL_OWNER);
     const retyped = await countAfter(DEAL_STAGE_NUMBER);
-    await logHalf('limb 5 — an added optional field counts 0 of 6, and retyping stage counts 2 of 6', async () => [
-      control.line === '0 of 6' && retyped.line === '2 of 6',
+    await logHalf('limb 5 — an added optional field counts 0 of 8, and retyping stage counts 2 of 8', async () => [
+      control.line === '0 of 8' && retyped.line === '2 of 8',
       `adding owner: ${control.line}; retyping stage: ${retyped.line}`,
     ]);
 

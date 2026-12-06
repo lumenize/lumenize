@@ -118,17 +118,17 @@ describe('Dev-data lifecycle — in-dev data (.dev Star)', () => {
 
     client.callStarInspectReset(dev);
     let census = await waitForSuccess(client) as { snapshotCount: number; nodeCount: number; orphanCount: number };
-    expect(census.snapshotCount).toBe(1);
+    expect(census.snapshotCount).toBe(2); // the Todo, and the empty _About every tree holds
 
     client.callStarResetDevData(dev);
     await waitForResult(client);
     expect(client.lastError).toBeUndefined();
 
-    // Snapshots emptied; Nodes re-seeds ROOT only; no FK orphans.
+    // Only what every tree holds is left: the root, the about node and its empty _About; no orphans.
     client.callStarInspectReset(dev);
     census = await waitForSuccess(client) as { snapshotCount: number; nodeCount: number; orphanCount: number };
-    expect(census.snapshotCount).toBe(0);
-    expect(census.nodeCount).toBe(1);
+    expect(census.snapshotCount).toBe(1);
+    expect(census.nodeCount).toBe(2);
     expect(census.orphanCount).toBe(0);
 
     // resetDevData wipes the ontology too; re-apply it as Flow 1b does (reset → install). The DO

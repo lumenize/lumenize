@@ -38,7 +38,7 @@ import type { ParserValidator } from '@lumenize/ts-runtime-parser-validator/runt
 import type { InviteSummary, InviteeError, AuthClaims } from '@lumenize/mesh/auth';
 import { toRecordedClaims, InvalidArgumentError, createQuotaExceededError, createTimeoutError } from '@lumenize/mesh/client';
 import type { OrgNodes, OrgNodeValue, OrgTreeView, PermissionTier } from './org-ops';
-import { ANYONE, buildOrgTreeView, getNodeAncestors, getNodeDescendants, isPermissionTier, nodeOf, resolveOwnPermission, ROOT_NODE_ID } from './org-ops';
+import { ABOUT_ID, ABOUT_NODE_ID, ABOUT_TYPE, ANYONE, buildOrgTreeView, checkSlugUniqueness, getNodeAncestors, getNodeDescendants, isPermissionTier, nodeOf, resolveOwnPermission, ROOT_NODE_ID } from './org-ops';
 import { OrgTree } from './org-tree';
 import type { TreeChange } from './org-tree';
 import { END_OF_TIME, metaOfRow, OLDEST_MOMENT_KEY, ORG_NODE_TYPE, SNAPSHOT_COLUMNS, Snapshots, snapshotOfRow } from './snapshots';
@@ -57,7 +57,7 @@ import type { OperationDescriptor, TransactionResult, Snapshot } from './snapsho
 import type { OntologyVersionRow } from './ontology-version';
 import {
   InstallerRequiredError, NodeNotFoundError, NoOntologyInstalledError, OntologyHookError, OntologyStaleError,
-  ResourceMovedOnError, StaleMidTransactionError, isOntologyStaleError,
+  ResourceMovedOnError, SlugTakenError, StaleMidTransactionError, isOntologyStaleError,
 } from './errors';
 import { NewOntologyVersionContextTarget } from './new-ontology-version-context';
 import type { NewOntologyVersionOutcome } from './new-ontology-version-context';
@@ -584,6 +584,7 @@ export class Resources {
     });
     this.#subscriptions = new Subscriptions(this.#ctx, getCallContext, this.#snapshots, getHostName);
     this.#ensureRoot();
+    this.#ensureAbout();
   }
 
   /**
@@ -605,6 +606,49 @@ export class Resources {
       // A host whose name spells no scope has no system principal, so it holds no tree: every tree
       // call then finds no root. Nothing may escape, since a throw here fails every call to the host.
       debug('nebula.Resources.tree').error('the root could not be written', { instanceName: this.#hostName(), error });
+    }
+  }
+
+  /**
+   * Write the `about` node beneath the root, which grants `anyone` `read`, and the empty `_About`
+   * on it, wherever the plane builds a tree: at each construction and at the rebuild after a wipe,
+   * as it writes the root. So every tree holds an account's or app's name at fixed ids, which a
+   * page reads with no lookup. Both are bookkeeping no one person asked for (ADR-025), so they are
+   * recorded as the host's own system principal, and a person's `put` fills the name later.
+   *
+   * A node of this id that never existed is created. One an admin deleted is written back with
+   * the grants and the place its tombstone holds. One that stands is left as it is, an admin's
+   * rename and grants included. A child of the node's parent that already holds its slug, an app's
+   * own node, keeps it: the plane logs that at `warn`, since the app's owner chose it and it is no
+   * fault to raise as a Workers Issue, and goes on without the node. The empty `_About` is written
+   * whenever the node stands and no resource has its id. No tab is told, as for the root: nothing
+   * can subscribe before the plane is built. Nothing may escape, since a throw here fails every
+   * call to the host.
+   */
+  #ensureAbout(): void {
+    try {
+      const latest = this.#snapshots.latestRow(ABOUT_NODE_ID);
+      if (!latest || latest.deleted) {
+        const node: OrgNodeValue = latest
+          ? latest.value as OrgNodeValue
+          : { slug: 'about', label: 'About', parents: [ROOT_NODE_ID], grants: { [ANYONE]: 'read' } };
+        const nodes: OrgNodes = {};
+        for (const { nodeId, value } of this.#snapshots.currentNodes()) nodes[nodeId] = { value: value as OrgNodeValue };
+        const view = buildOrgTreeView(nodes);
+        for (const parentId of node.parents) {
+          if (nodeOf(view, parentId)) checkSlugUniqueness(view, parentId, node.slug, ABOUT_NODE_ID);
+        }
+        this.#lmz().asSystemPrincipal(() => { this.#snapshots.writeNode(ABOUT_NODE_ID, node, false); });
+      }
+      if (!this.#snapshots.latestRow(ABOUT_ID)) {
+        this.#lmz().asSystemPrincipal(() => { this.#snapshots.createPlatformResource(ABOUT_ID, ABOUT_NODE_ID, ABOUT_TYPE, {}); });
+      }
+    } catch (error) {
+      if (error instanceof SlugTakenError) {
+        debug('nebula.Resources.tree').warn('the about node was not written: another node holds its slug', { instanceName: this.#hostName(), error });
+        return;
+      }
+      debug('nebula.Resources.tree').error('the about node could not be written', { instanceName: this.#hostName(), error });
     }
   }
 

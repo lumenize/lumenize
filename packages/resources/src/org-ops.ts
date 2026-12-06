@@ -32,6 +32,9 @@ export const ABOUT_NODE_ID = '286d17f2-d5ce-4f57-abe1-fc1a81575feb'
  */
 export const ABOUT_ID = '6fc25475-e069-42a3-a586-6c64f5d72fb7'
 
+/** The type of the {@link ABOUT_ID} Resource, a platform type. */
+export const ABOUT_TYPE = '_About'
+
 export type PermissionTier = 'admin' | 'write' | 'read'
 
 /**

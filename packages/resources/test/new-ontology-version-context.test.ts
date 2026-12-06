@@ -10,7 +10,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { env } from 'cloudflare:test';
 import { Browser } from '@lumenize/testing';
 import { setDebugSink, clearDebugSink } from '@lumenize/debug';
-import { NebulaClient, ROOT_NODE_ID } from '@lumenize/resources/client';
+import { ABOUT_NODE_ID, NebulaClient, ROOT_NODE_ID } from '@lumenize/resources/client';
 import { PLATFORM } from '../../mesh/test/auth/test-helpers';
 import { loginAt, uniqueScope, type Login } from '../../mesh/test/support/login';
 import { ONTOLOGY_VERSION } from './test-worker';
@@ -192,7 +192,7 @@ describe('newOntologyVersionContext', () => {
 
     using tree = await context.orgTree;
     const state = await tree.getState();
-    expect(Object.keys(state).sort()).toEqual([ROOT_NODE_ID, byTier, byPair].sort());
+    expect(Object.keys(state).sort()).toEqual([ROOT_NODE_ID, ABOUT_NODE_ID, byTier, byPair].sort());
     // Each refused call is logged at warn and listed, as the tree's own refusals are.
     expect(logged('warn', 'call refused').map((e) => [e.data?.call, (e.data?.error as Error).name]))
       .toEqual([...calls.map(([call]) => [call, 'InvalidArgumentError']), ['read', 'InvalidArgumentError']]);
@@ -221,7 +221,7 @@ describe('newOntologyVersionContext', () => {
     using unnamedTree = await node.orgTree;
     expect(await rejection(unnamedTree.ensureNode(refused, ROOT_NODE_ID, 'refused', 'Refused'))).toMatchObject(elsewhere('ensureNode', unnamed, galaxy));
     using tree = await context.orgTree;
-    expect(Object.keys(await tree.getState()).sort()).toEqual([ROOT_NODE_ID, made].sort());
+    expect(Object.keys(await tree.getState()).sort()).toEqual([ROOT_NODE_ID, ABOUT_NODE_ID, made].sort());
   });
 
   // The stub's call carries no claims. The gate reads none, so these answers are the same with the

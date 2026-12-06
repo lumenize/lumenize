@@ -12,9 +12,10 @@
  * holds the rest of the run's properties against the plane's own test host.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { env, runInDurableObject } from 'cloudflare:test';
 import { Browser } from '@lumenize/testing';
 import { setDebugSink, clearDebugSink } from '@lumenize/debug';
-import { ROOT_NODE_ID } from '@lumenize/resources';
+import { ABOUT_ID, ABOUT_NODE_ID, ANYONE, ROOT_NODE_ID } from '@lumenize/resources';
 import type { NebulaClient, OntologyVersionConfig, Snapshot } from '@lumenize/resources';
 import { CHAT_MESSAGE_ONTOLOGY_VERSION } from '@lumenize/nebula';
 import type { Galaxy } from '@lumenize/nebula';
@@ -100,6 +101,51 @@ export async function onNewOntologyVersion({ orgTree, rootNodeId }) {
     await vi.waitFor(async () => expect(await ontologyIndex(a, dev)).toEqual([version]), { timeout: 15_000 });
     expect((await node(a, dev, version, counted))?.value).toMatchObject({ slug: 'runs-1' });
     expect(marks('nebula.Resources.hook', 'run').filter((e) => e.data?.instanceName === dev).length).toBe(2);
+    for (const c of [owner, a]) c[Symbol.dispose]();
+  }, 120_000);
+
+  // Every Star's tree holds the plane's `about` node, written wherever the plane builds a tree:
+  // at the Star's first start, and again straight after a wipe, with no start between. So the
+  // app's hook meets the slug taken both times. Mutation: write the node at construction alone,
+  // and the read straight after the wipe finds none. Mutation: skip the plane's create in a Star,
+  // and the hook's node lands.
+  it('refuses a hook\'s root child slugged `about`, and a wipe leaves ours, its grant and an empty _About with no restart', async () => {
+    const { galaxy, dev } = newDev();
+    const owner = await admin(galaxy, galaxy, CHAT_MESSAGE_ONTOLOGY_VERSION);
+    const theirs = uuid();
+    const hookBundle = `export async function onNewOntologyVersion({ orgTree, rootNodeId }) {
+  await Promise.allSettled([orgTree.ensureNode('${theirs}', rootNodeId, 'about', 'Our about page')]);
+}
+`;
+    await owner.lmz.callAsync('GALAXY', galaxy, owner.ctn<GalaxyTest>().setBuildFaultsForTest({ hookBundle }));
+    await owner.lmz.callAsync('GALAXY', galaxy, owner.ctn<Galaxy>().writeSource('src/ontology/types.d.ts', V1));
+    await owner.lmz.callAsync('GALAXY', galaxy, owner.ctn<Galaxy>().buildNow({}), { timeoutMs: COMPILE_TIMEOUT_MS });
+    const version = await scaffoldVersionWith(V1);
+    const a = await admin(galaxy, dev, version);
+    const refused = () => marks('nebula.Resources.newOntologyVersion', 'call refused')
+      .filter((e) => e.data?.instanceName === dev).map((e) => [e.data?.call, e.data?.error?.name]);
+    /** The latest stored snapshot of `id` on the `.dev` Star, read in place, so nothing starts it. */
+    const latest = (id: string) => (runInDurableObject as any)((env as any).STAR.getByName(dev), (_i: unknown, c: DurableObjectState) => {
+      const row = c.storage.sql.exec('SELECT typeName, nodeId, deleted, value, recordedClaims FROM Snapshots WHERE resourceId = ? ORDER BY validFrom DESC LIMIT 1', id).toArray()[0];
+      return row ? { typeName: row.typeName, nodeId: row.nodeId, deleted: row.deleted, value: JSON.parse(row.value as string), sub: JSON.parse(row.recordedClaims as string).sub } : null;
+    });
+
+    await answer(a.lmz.callAsync('STAR', dev, door(a).read(version, uuid())));
+    await vi.waitFor(async () => expect(await ontologyIndex(a, dev)).toEqual([version]), { timeout: 15_000 });
+    expect(refused()).toEqual([['ensureNode', 'SlugTakenError']]);
+    expect(await latest(theirs)).toBeNull();
+
+    await a.lmz.callAsync('STAR', dev, a.ctn<StarTest>().resources.resetDevData());
+    expect(await latest(ABOUT_NODE_ID)).toEqual({
+      typeName: '_OrgNode', nodeId: ABOUT_NODE_ID, deleted: 0, sub: `system:${dev}`,
+      value: { slug: 'about', label: 'About', parents: [ROOT_NODE_ID], grants: { [ANYONE]: 'read' } },
+    });
+    expect(await latest(ABOUT_ID)).toEqual({ typeName: '_About', nodeId: ABOUT_NODE_ID, deleted: 0, sub: `system:${dev}`, value: {} });
+
+    await answer(a.lmz.callAsync('STAR', dev, door(a).read(version, uuid())));
+    await vi.waitFor(async () => expect(await ontologyIndex(a, dev)).toEqual([version]), { timeout: 15_000 });
+    expect(refused()).toEqual([['ensureNode', 'SlugTakenError'], ['ensureNode', 'SlugTakenError']]);
+    expect(await latest(theirs)).toBeNull();
     for (const c of [owner, a]) c[Symbol.dispose]();
   }, 120_000);
 

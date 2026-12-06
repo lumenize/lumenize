@@ -286,13 +286,13 @@ One thing sits outside all of this: the Profile, deliberately — § *Profiles*.
 
 ### Why upward exists
 
-Upward passage exists primarily so a caller can read what the scope above them offers. For example, there is one app definition and many tenant Stars, so anything belonging to the app rather than to a tenant has to be readable from below.
+Upward passage exists primarily so a caller can read what the scope above them offers. For example, there is one app definition and many tenant Stars, so anything belonging to the app rather than to a tenant has to be readable from below. The account's name is another: the Universe holds a Resources plane, and a page beneath it reads the account's `_About` there.
 
-Another example is the **guidance hierarchy**. Standing guidance — `AGENTS.md`, skills, rules — lives at three levels, each owned by different people and serving a different purpose: we own the platform layer, a Universe's admins own what holds across that organization's apps, a Galaxy's admins own what holds for one app. Anyone designing an app needs the whole stack upward.
+Another example is the **guidance hierarchy**. Standing guidance (`AGENTS.md`, skills, rules) lives at three levels. We own the platform layer, a Universe's admins own what holds across their organization's apps, and a Galaxy's admins own what holds for one app. Anyone designing an app needs the whole stack upward.
 
 Reading the whole stack is free; **a layer's write floor is the write floor of the thing it describes.** The Galaxy layer is a file in the app's source tree — `AGENTS.md` beside `src/App.vue` — so it takes source's floor: DAG `write` at the chat's `messages` node, the door a message passes to land in the thread. A collaborator who can change `App.vue` can change the guidance beside it, and the agent's own edit of that file on their turn runs under that same floor. The Universe layer describes an organisation's practices, so **editing it takes dominion over the Universe**. When a retro turns up something that would help every app in the organization, lifting it to the Universe layer is a Universe admin's edit. That is the product improving itself recursively — the same loop we run on this repo.
 
-At the Universe layer that is a limit on who *writes*, not on who *proposes*. Nothing here would stop a feature that lets a Galaxy admin suggest a Universe-level change and routes it for attention over email.
+That limits who *writes* the Universe layer, not who *proposes* to it: a Galaxy admin could still suggest a change by email.
 
 > **Today's code differs.** The platform and Galaxy layers are built and read on every Studio turn; the Universe layer is not. Upward passage works, but no Universe DO holds a Workspace yet, so nothing stores, reads, or writes that layer, and the guidance hierarchy has no consumer of upward passage in the running system.
 

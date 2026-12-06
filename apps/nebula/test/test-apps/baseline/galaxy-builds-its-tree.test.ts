@@ -13,7 +13,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { env, runInDurableObject } from 'cloudflare:test';
 import { Browser } from '@lumenize/testing';
 import { setDebugSink, clearDebugSink } from '@lumenize/debug';
-import { ROOT_NODE_ID } from '@lumenize/resources';
+import { ABOUT_NODE_ID, ROOT_NODE_ID } from '@lumenize/resources';
 import type { TransactionResult } from '@lumenize/resources';
 import { CHAT_MESSAGE_ONTOLOGY_VERSION, CHAT_NODE_ID, MESSAGES_NODE_ID, ROUNDS_NODE_ID, DEFAULT_CHAT_ID, COLLABORATOR_GRANTS } from '@lumenize/nebula';
 import { NEBULA_SUB } from '@lumenize/mesh';
@@ -96,7 +96,7 @@ describe('a Galaxy builds its tree at every start', { timeout: 60_000 }, () => {
   // writes a `Nodes` row.
   it('creates the chat\'s nodes and the agent\'s grant, and a start that finds them writes nothing', async () => {
     const a = await app();
-    expect(await slugs(a.scope)).toEqual({ [ROOT_NODE_ID]: 'root', [CHAT_NODE_ID]: 'chat', [MESSAGES_NODE_ID]: 'messages', [ROUNDS_NODE_ID]: 'rounds' });
+    expect(await slugs(a.scope)).toEqual({ [ROOT_NODE_ID]: 'root', [ABOUT_NODE_ID]: 'about', [CHAT_NODE_ID]: 'chat', [MESSAGES_NODE_ID]: 'messages', [ROUNDS_NODE_ID]: 'rounds' });
     expect(await agentGrants(a.scope)).toEqual({ [CHAT_NODE_ID]: 'write' });
     expect(setupFailures(a.scope)).toEqual([]);
 
@@ -115,7 +115,7 @@ describe('a Galaxy builds its tree at every start', { timeout: 60_000 }, () => {
     await watchTree(a.scope);
     await reset(a.scope);
     expect(await treeWrites(a.scope)).toEqual([]);
-    expect(await slugs(a.scope)).toEqual({ [ROOT_NODE_ID]: 'root', [CHAT_NODE_ID]: 'chat', [MESSAGES_NODE_ID]: 'thread', [ROUNDS_NODE_ID]: 'rounds' });
+    expect(await slugs(a.scope)).toEqual({ [ROOT_NODE_ID]: 'root', [ABOUT_NODE_ID]: 'about', [CHAT_NODE_ID]: 'chat', [MESSAGES_NODE_ID]: 'thread', [ROUNDS_NODE_ID]: 'rounds' });
     expect(setupFailures(a.scope)).toEqual([]);
     a.admin[Symbol.dispose]();
   });
