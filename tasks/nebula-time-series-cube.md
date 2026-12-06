@@ -1,6 +1,6 @@
 # A time-series query aggregates a host's resources per tick and rolls them up through today's orgTree
 
-**Status:** Pass 1, the design intent. `/review-task` Stage 1 ran twice on 2026-11-29, and every finding is applied, those Larry decided as D12 to D26. Q7 is open against the migration design. Phases are next, and none are written before the build in another session finishes. It is [nebula-pre-alpha-fast-follow.md](nebula-pre-alpha-fast-follow.md)'s Item 28.
+**Status:** Pass 1, the design intent. `/review-task` Stage 1 ran twice on 2026-11-29, and every finding is applied, those Larry decided as D12 to D26. Q7 is open against the migration design. Phases are next, and none are written before the build in another session finishes. It is [nebula-after-agent-generalization.md](nebula-after-agent-generalization.md)'s Item 28.
 
 ## Conventions
 

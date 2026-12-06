@@ -21,7 +21,7 @@
 
 | # | Item | Specified in | Gate |
 |---|---|---|---|
-| — | **Shared pages** — a new founder names the account and its first app on the account's page after accepting, Galaxy create asks for each later app's name, Studio shows each account's and app's name and picture, and each page decides whether an app forwards to ours or runs its own | § *Shared pages*. The names are [nebula-accounts-and-apps-have-names.md](nebula-accounts-and-apps-have-names.md), waiting on Larry's read of its Pass 1 | deploy |
+| — | **Shared pages** — a new founder is asked for the account's name on the account's page and for the first app's in Studio, Galaxy create asks for each later app's name, Studio shows each account's and app's name and picture, and each page decides whether an app forwards to ours or runs its own | § *Shared pages*. The names are [nebula-accounts-and-apps-have-names.md](nebula-accounts-and-apps-have-names.md) | deploy |
 | — | **Denied access shows in the app** — a generated app shows what a subscriber cannot read and who can grant it | § *Denied access in generated apps* | deploy |
 | — | **Generated apps are pure Vapor** | § *Generated apps are pure Vapor* | deploy |
 | ③ | **Use the turn record** — Claude Code reads turns back from production, and the first invite waits on it reading one | § *③ Use the turn record* | deploy |
@@ -163,7 +163,7 @@ The code is the authority for each of these, so do not re-derive them.
 ## Links
 
 - **Engine design**, reference only: `tasks/reference/nebula-agentic-engine-design.md`. Dev and publish flows: `tasks/reference/nebula-dev-flows.md`.
-- **Fast-follow**, picked up on demand after the core: [nebula-pre-alpha-fast-follow.md](nebula-pre-alpha-fast-follow.md), where each item carries its own trigger. Outside-world connectivity has its own design file, [nebula-outside-world.md](nebula-outside-world.md).
+- **Fast-follow**, picked up on demand after the core: [nebula-pre-alpha-fast-follow.md](nebula-pre-alpha-fast-follow.md), where each item carries its own trigger. Two files follow it, each with a branch of its own (Larry, 2026-12-05): [nebula-agent-generalization.md](nebula-agent-generalization.md), then [nebula-after-agent-generalization.md](nebula-after-agent-generalization.md). Outside-world connectivity has its own design file, [nebula-outside-world.md](nebula-outside-world.md).
 - **Deferred out of pre-alpha:** `tasks/on-hold/`. Each file's status line says why it waits and what would bring it back.
 - **The live harness.** Local runs use `apps/nebula/harness/`, through the `/live` skill and the `live.md` rule. Production is driven and read through `apps/nebula/harness/prod.ts`, with standing authorization when Larry asks; writes and deploys stay deliberate. Findings are in `apps/nebula/harness/FINDINGS.md`.
 - **Turnstile is off in production** (`TURNSTILE_SECRET_KEY` is unset). The `AUTH_TURNSTILE_BYPASS_TOKEN` header exists for when it is turned on.

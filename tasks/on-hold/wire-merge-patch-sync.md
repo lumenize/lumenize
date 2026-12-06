@@ -1,6 +1,6 @@
 # Wire Merge-Patch Synchronization (DAG + Resources)
 
-**Status**: On hold — picked up as [nebula-pre-alpha-fast-follow.md](../nebula-pre-alpha-fast-follow.md) § *Item 14*, after pre-alpha
+**Status**: On hold — picked up as [nebula-after-agent-generalization.md](../nebula-after-agent-generalization.md) § *Item 14*, after pre-alpha
 **Depends on**:
 - W4 wire format + `diff` / `applyMergePatch` utilities — shipped in [PR #11](https://github.com/lumenize/lumenize/pull/11) (merge commit `260c242`)
 - DAG normalization (originally Phase 3 of the wire-format task) — ✅ shipped 2026-05-16, archived at [tasks/archive/nebula-dag-normalize.md](../archive/nebula-dag-normalize.md)
@@ -38,7 +38,7 @@ From [PR #11](https://github.com/lumenize/lumenize/pull/11):
 
 For a resource, the ETag in this chain is its `validFrom`; the org tree's stays a content hash.
 
-Both use cases use an **ETag chain**: `{ patch, fromETag, toETag }`. ⚠️ `diff` now answers `same`, a list of patches, or `full`, so the envelope carries a list, or the full value ([nebula-pre-alpha-fast-follow.md](../nebula-pre-alpha-fast-follow.md) § *Item 14* designs it). Receiver applies patch iff `currentETag === fromETag`. On any mismatch (or apply failure, or postprocess-produces-wrong-ETag), receiver requests a full snapshot.
+Both use cases use an **ETag chain**: `{ patch, fromETag, toETag }`. ⚠️ `diff` now answers `same`, a list of patches, or `full`, so the envelope carries a list, or the full value ([nebula-after-agent-generalization.md](../nebula-after-agent-generalization.md) § *Item 14* designs it). Receiver applies patch iff `currentETag === fromETag`. On any mismatch (or apply failure, or postprocess-produces-wrong-ETag), receiver requests a full snapshot.
 
 **Decided 2026-10-14 (Larry): a subscription push is the same for every subscriber.** A client whose version does not match the push's base sends a read with its last version and gets a patch bridging the versions it missed. For a resource, ADR-004 keeps every version, so the base is still stored while it is in hot storage. The retention strategies below are for the org tree, whose state keeps no history.
 
@@ -92,7 +92,7 @@ Cons / unknowns:
 
 ### Applying and building a patch
 
-`experiments/merge-patch-sql` answers [nebula-pre-alpha-fast-follow.md](../nebula-pre-alpha-fast-follow.md) § *Item 14*'s question, whether SQLite's `json_patch` beats `applyMergePatch` where the server applies a patch. It ran deployed only, on 2026-11-15, on org trees from 10 to 10,000 nodes encoded as Resources would store them. Its [RESULTS.md](../../experiments/merge-patch-sql/RESULTS.md) has the tables.
+`experiments/merge-patch-sql` answers [nebula-after-agent-generalization.md](../nebula-after-agent-generalization.md) § *Item 14*'s question, whether SQLite's `json_patch` beats `applyMergePatch` where the server applies a patch. It ran deployed only, on 2026-11-15, on org trees from 10 to 10,000 nodes encoded as Resources would store them. Its [RESULTS.md](../../experiments/merge-patch-sql/RESULTS.md) has the tables.
 
 - **`diff` stays in JavaScript.** SQLite has no diff, and both diffs built from JSON1 lost in every condition: by 1.2× at best, and by over a second on a change spread across a hundred nodes.
 - **`json_patch` applies a narrow patch about twice as cheaply as JavaScript, 3.5× with the value stored as JSONB.** Moving one node in the 10,000-node tree cost 15 ms of CPU in SQL against 28 ms in JavaScript.

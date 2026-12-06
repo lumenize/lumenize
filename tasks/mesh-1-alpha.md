@@ -1,6 +1,6 @@
 # Mesh 1.0.0-alpha.1
 
-**Status:** a holding file, like `backlog.md` and [nebula-pre-alpha-fast-follow.md](nebula-pre-alpha-fast-follow.md), for what must be done or decided before `@lumenize/mesh` 1.0.0-alpha.1 is published. Not a build commitment as a whole: each item becomes a task file of its own, or joins one, when it starts. Work starts once Nebula pre-alpha ships, since [mesh-is-built-on-the-scope-tree.md](archive/mesh-is-built-on-the-scope-tree.md) landed 2026-10-08, and the npm publish in [nebula-pre-alpha.md](nebula-pre-alpha.md)'s close-out waits for it.
+**Status:** a holding file, like `backlog.md` and [nebula-pre-alpha-fast-follow.md](nebula-pre-alpha-fast-follow.md), for what must be done or decided before `@lumenize/mesh` 1.0.0-alpha.1 is published. Not a build commitment as a whole: each item becomes a task file of its own, or joins one, when it starts. Work starts after Nebula pre-alpha ships and after the files that follow it (Larry, 2026-12-05). [nebula-pre-alpha-fast-follow.md](nebula-pre-alpha-fast-follow.md) § *Items in other files* names them in order. It could start once pre-alpha shipped, since [mesh-is-built-on-the-scope-tree.md](archive/mesh-is-built-on-the-scope-tree.md) landed 2026-10-08, and the npm publish in [nebula-pre-alpha.md](nebula-pre-alpha.md)'s close-out waits for it.
 
 ## Objective
 
