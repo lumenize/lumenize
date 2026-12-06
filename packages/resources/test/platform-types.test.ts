@@ -8,7 +8,8 @@
 import { describe, it, expect } from 'vitest';
 import { extractTypeMetadata } from '@lumenize/ts-runtime-parser-validator/compile';
 import type { FieldInfo } from '@lumenize/ts-runtime-parser-validator/compile';
-import { PLATFORM_RESOURCE_TYPES, SNAPSHOT_META_TYPE } from '../src/platform-types';
+import { PLATFORM_RESOURCE_TYPES, PLATFORM_TYPE_DECLARATIONS, SNAPSHOT_META_TYPE } from '../src/platform-types';
+import { PLATFORM_FIELDS } from '../src/platform-fields';
 import type { SnapshotMeta } from '../src/snapshots';
 
 /** A type's fields as the ontology describes them, each kind and `?` taken from the type itself. */
@@ -61,7 +62,7 @@ function expectSame(declared: Record<string, FieldInfo>, expected: Record<string
 }
 
 describe("the platform's declaration of a snapshot's meta", () => {
-  const fields = extractTypeMetadata(PLATFORM_RESOURCE_TYPES.join('\n')).fields;
+  const fields = extractTypeMetadata(PLATFORM_TYPE_DECLARATIONS).fields;
 
   // Mutation: drop `aud?` from the declaration, make `scopeAdmin` a string there, or add a field
   // `SnapshotMeta` lacks → the key list or the kind differs.
@@ -72,5 +73,18 @@ describe("the platform's declaration of a snapshot's meta", () => {
   it('declares every platform type under a name starting with _', () => {
     expect(Object.keys(fields).length).toBeGreaterThan(0);
     for (const name of Object.keys(fields)) expect(name.startsWith('_'), name).toBe(true);
+  });
+});
+
+describe("the platform's declarations as one text", () => {
+  const fields = extractTypeMetadata(PLATFORM_TYPE_DECLARATIONS).fields;
+
+  // MUTATION: join the entries themselves, and the text holds `[object Object]`, which declares
+  // no type at all.
+  it('compile to each entry\'s type, _About.name and _OrgNode.slug among them, as the generated PLATFORM_FIELDS holds them', () => {
+    for (const { name } of PLATFORM_RESOURCE_TYPES) expect(fields[name], name).toBeDefined();
+    expect(fields._About!.name).toMatchObject({ kind: 'string', optional: true });
+    expect(fields._OrgNode!.slug).toMatchObject({ kind: 'string', optional: false });
+    expect(PLATFORM_FIELDS).toEqual(fields);
   });
 });

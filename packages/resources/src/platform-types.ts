@@ -1,29 +1,76 @@
 /**
- * The platform's own type declarations, as text: what the Resources plane writes on every host's
- * data plane, and the shape of the meta every snapshot carries. A host compiles them beside its
- * app's types into one ontology (ADR-024), so the plane's engine reads them from the same field
- * map as an app's types. This module imports nothing, so a Worker, a build container and a script
- * all take it. `apps/nebula/src/platform-types.ts` says where a Workspace keeps the text and why
- * every name here starts with `_`.
+ * The platform's own types: what the Resources plane writes on every host's data plane, and the
+ * shape of the meta every snapshot carries. Each entry names a type, lists the ops a Client's
+ * `transaction` may send for it, and holds its declaration as text. A host compiles the
+ * declarations beside its app's types into one ontology (ADR-024), so the plane's engine reads
+ * them from the same field map as an app's types. This module imports nothing, so a Worker, a
+ * page, a build container and a script all take it. `apps/nebula/src/platform-types.ts` says
+ * where a Workspace keeps the text and why every name here starts with `_`.
  */
-export const PLATFORM_RESOURCE_TYPES: readonly string[] = [
-  `export interface _OrgNode {
+
+/** An op a Client's `transaction` sends. */
+export type ClientTransactionOp = 'create' | 'put' | 'move' | 'delete';
+
+/** One platform type. */
+export interface PlatformTypeEntry {
+  /** The name the declaration exports, which starts with `_`. */
+  readonly name: string;
+  /**
+   * The ops a Client's `transaction` may send for the type. The client door and the store factory
+   * both ask this list, and refuse any other op on the type. The tree's permission at the
+   * resource's node decides an op the list holds, as it decides an op on an app's type (ADR-025).
+   * Empty for a type only the plane writes.
+   */
+  readonly clientTransaction: readonly ClientTransactionOp[];
+  /** The declaration, as every ontology compiles it. */
+  readonly dts: string;
+}
+
+export const PLATFORM_RESOURCE_TYPES: readonly PlatformTypeEntry[] = [
+  {
+    // A page changes a node through `client.orgTree`. A `put` through a transaction asks only
+    // `write` at the node, so it would let a member holding `write` there grant themselves `admin`.
+    name: '_OrgNode',
+    clientTransaction: [],
+    dts: `export interface _OrgNode {
   slug: string;
   label: string;
   parents: _OrgNode[];
   grants: Record<string, 'admin' | 'write' | 'read'>;
 }`,
-  // The members panel subscribes to a node's invites, so `node` declares its index.
-  `export interface _InviteStatus {
+  },
+  {
+    // Only the invite writes a row. The members panel subscribes to a node's invites, so `node`
+    // declares its index.
+    name: '_InviteStatus',
+    clientTransaction: [],
+    dts: `export interface _InviteStatus {
   /** @index */
   node: _OrgNode;
   email: string; tier: string; state: string; error?: string }`,
-  // A snapshot's meta, which every resource carries and no app declares. It is no Resource type: no
-  // snapshot is ever written under this name. It is declared here so a filter on `meta.…` resolves
-  // against the ontology as a filter on `value.…` does, and so a change to meta changes every
-  // app's ontology version. `_ActLink` is an alias because an interface named in a field is read
-  // as a reference by id, and the `act` chain is nested, not referenced.
-  `export interface _SnapshotMeta {
+  },
+  {
+    // An account's or app's name, picture and description, one Resource at a fixed id
+    // (`ABOUT_ID` in `org-ops.ts`), which the plane writes when it creates the `about` node. A
+    // Client only puts it: a create would make a second `_About` where no page reads, and a delete
+    // would leave an id no later op can fill.
+    name: '_About',
+    clientTransaction: ['put'],
+    dts: `export interface _About {
+  name?: string;
+  picture?: string;
+  description?: string;
+}`,
+  },
+  {
+    // A snapshot's meta, which every resource carries and no app declares. It is no Resource type:
+    // no snapshot is ever written under this name. It is declared here so a filter on `meta.…`
+    // resolves against the ontology as a filter on `value.…` does, and so a change to meta changes
+    // every app's ontology version. `_ActLink` is an alias because an interface named in a field
+    // is read as a reference by id, and the `act` chain is nested, not referenced.
+    name: '_SnapshotMeta',
+    clientTransaction: [],
+    dts: `export interface _SnapshotMeta {
   nodeId: _OrgNode;
   typeName: string;
   ontologyVersion: string;
@@ -39,7 +86,22 @@ export const PLATFORM_RESOURCE_TYPES: readonly string[] = [
   };
 }
 export type _ActLink = { sub: string; profileId: string; act?: _ActLink };`,
+  },
 ];
+
+/** The platform's declarations as one text, as every ontology compiles them and its readers take them. */
+export const PLATFORM_TYPE_DECLARATIONS: string = PLATFORM_RESOURCE_TYPES.map((type) => type.dts).join('\n');
+
+/** The entry for `typeName`, or `undefined` for a name the list does not hold. */
+export function platformTypeEntry(typeName: string): PlatformTypeEntry | undefined {
+  return PLATFORM_RESOURCE_TYPES.find((type) => type.name === typeName);
+}
+
+/** Whether a Client's `transaction` may send `op` for the platform type `typeName`. A name the list
+ *  does not hold answers `false`. */
+export function clientMayTransact(typeName: string, op: ClientTransactionOp): boolean {
+  return platformTypeEntry(typeName)?.clientTransaction.includes(op) ?? false;
+}
 
 /** The name of the declaration above that describes a snapshot's meta. */
 export const SNAPSHOT_META_TYPE = '_SnapshotMeta';

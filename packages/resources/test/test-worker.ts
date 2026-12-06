@@ -12,7 +12,7 @@ import type {
   InstallOntologyVersionAnswer, OntologySource, ResourcesHost, ResourcesRequests, ResourcesResults, TransactionResult,
 } from '@lumenize/resources';
 import type { OntologyVersionRow } from '@lumenize/resources/ontology-version';
-import { PLATFORM_RESOURCE_TYPES } from '@lumenize/resources/platform-types';
+import { PLATFORM_TYPE_DECLARATIONS } from '@lumenize/resources/platform-types';
 import { NewOntologyVersionContextTarget } from '../src/new-ontology-version-context';
 import type { NewOntologyVersionOutcome } from '../src/new-ontology-version-context';
 import { extractTypeMetadata, generateParseModule } from '@lumenize/ts-runtime-parser-validator/compile';
@@ -31,7 +31,7 @@ export const ONTOLOGY_VERSION = 'v1';
  * `at`, `big` and `also` carry what JSON cannot: a `Date`, a `BigInt`, and a second field that can
  * name the same `Map` as `scores`.
  */
-export const TYPES = `${PLATFORM_RESOURCE_TYPES.join('\n')}
+export const TYPES = `${PLATFORM_TYPE_DECLARATIONS}
 interface Board { title: string; }
 interface Note {
   title: string;
@@ -124,6 +124,14 @@ export class ResourcesHostDO extends ScopedMeshDO<Env> implements ResourcesHost 
   seedInviteStatusForTest(resourceId: string): Promise<TransactionResult> {
     return this.lmz.asSystemPrincipal(() => this.plane.doTransaction({
       [resourceId]: { op: 'create', typeName: '_InviteStatus', nodeId: ROOT_NODE_ID, value: { node: ROOT_NODE_ID, email: 'x@example.com', tier: 'read', state: 'sent' } },
+    }, ''));
+  }
+
+  /** Create an `_About` at `nodeId` as the host's own system principal, through the plane's write
+   *  path: a Client may only `put` the type, so something else has to write it first. */
+  seedAboutForTest(resourceId: string, nodeId: string): Promise<TransactionResult> {
+    return this.lmz.asSystemPrincipal(() => this.plane.doTransaction({
+      [resourceId]: { op: 'create', typeName: '_About', nodeId, value: {} },
     }, ''));
   }
 

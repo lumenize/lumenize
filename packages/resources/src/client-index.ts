@@ -36,6 +36,8 @@ export type {
 // takes an `OrgTree` prefix here, since a client imports it beside its own types.
 export {
   ROOT_NODE_ID,
+  ABOUT_NODE_ID,
+  ABOUT_ID,
   validateSlug,
   checkSlugUniqueness,
   detectCycle,

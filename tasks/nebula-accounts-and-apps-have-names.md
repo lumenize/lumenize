@@ -358,3 +358,31 @@ The three config pairs are deleted, and every test and scenario that probed thro
 - **The URL-synced store** is [nebula-pre-alpha-fast-follow.md](nebula-pre-alpha-fast-follow.md) § *Item 32*. `?about` is a flag in Studio's existing module.
 - **A page that asks for a Star's name.** The node exists (D17), and § *Beyond this task* has the rest.
 - **Editing another scope's name from a page,** apart from the name Galaxy create's form takes (DI10).
+
+## Build notes
+
+### Before Phase 1: the rename of bare "tier" (2026-12-06)
+
+**What landed** (`1b51a90`). `tierAt` became `client.resources.permissionAt(nodeId)`, which reads the Client's own tree and claims. A `client.at(…)` surface does not carry it. The field `tier` became `permission` in a grant, in an invite's grant and in a `permission-denied` fate. `PermissionTier`, `isPermissionTier` and `_InviteStatus.tier` stay, as the backlog row said.
+
+**For the human:** `PermissionDeniedError.tier` stayed too. The backlog row's list did not name the error's field, so the rename left it.
+
+**Gate.** The resources suite passed 410 tests. Nebula's `npm test` failed once: a row in `org-tree.test.ts` sat behind `as any`, and the regex missed its `tier: 'owner'`. It passed after the fix. A full `drive.ts all` passed every scenario but `identity-convergence`, which failed waiting for an email that Resend had accepted. It passed on `--rerun` with the tree unchanged, so it is a **flake**, not a pass.
+
+### Phase 1 (2026-12-06)
+
+**What landed.** Each entry of `PLATFORM_RESOURCE_TYPES` is now `{ name, clientTransaction, dts }`, and `_About` lists `put`. `PLATFORM_TYPE_DECLARATIONS` joins the entries' `dts`, and `gen-platform-fields.ts`, Nebula's `platform-types.ts` and the resources test fixtures read it. `platformTypeEntry` and `clientMayTransact` answer the door and the store factory. `ABOUT_NODE_ID` and `ABOUT_ID` are exported beside `ROOT_NODE_ID`. The client door refuses a `_` name the list does not hold with a message of its own, and a type that lists some ops names them in its refusal. The store factory lets a write beneath an `_About` entry's `value` through, and `platformTypeIsReadOnly` became `platformTypeRefusal`. `security.md`'s door rule now has a bullet for the door and one for the store factory, and `api-reference.md` and `coding-your-ui.md` no longer call every `_` type read-only.
+
+**Gate.** `npm run type-check` passes. The resources suite passed 412 tests and Nebula's `npm test` 1600. `client-outcome` passed with its new limb. No sweep ran, since this build's first falls after Phase 3.
+
+**Retro:**
+
+- **Without the door's check, a `_Secret` create is still refused,** by the validator as an unknown type. The door's refusal therefore supplies the message the criterion names, and is not the only thing between a Client and the type. The `/live` mutation showed it: the create with no version resolved `ok: false` with a validation error.
+- **The task file's mutation for `move` and `delete` reds at the wrong limb.** Adding `move` to `_About`'s entry also changes the refusal of a `create` to "may only put or move", and the test checks the `create` first. The mutation run instead lets the one op through at the door's check, which has the same effect on `_About`.
+- **The criterion's mutation for the store's delete says the delete "sends an op the door refuses".** A store delete removes the entry locally and sends nothing. The test asserts the throw, and the entry still being there.
+
+**Mutations,** each red at its own assertion:
+
+- At the door: refuse every `_` type again, and the `put` is refused. Let `create`, `move` or `delete` through for `_About`, and each lands. Add `put` to `_OrgNode`'s entry, and that `put` lands. Let a `_` name the list does not hold through, and the create is not refused by the door's message, in the lane and in `client-outcome`. Give `#gateClientOp` the entry's op list, and the read of the root with no version is refused, in the lane and in `client-outcome`.
+- In the declarations: join the entries themselves, and the text fails to parse. Add a field to `_About`'s declaration without regenerating, and `PLATFORM_FIELDS` differs.
+- In the store factory: keep the refusal for every `_` type, and the field write throws. Let `_About` through at the delete, at a replace of the type's map or at a whole-entry assignment, and each stops throwing. Drop the address's whole-view check, and that assignment throws the wrong message.

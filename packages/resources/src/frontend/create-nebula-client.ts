@@ -54,6 +54,7 @@ import { resourceKey, resourceKeyOf } from '../resource-key';
 import type { MeshNodeAddress, MeshNodeTarget, ResourceKey } from '../resource-key';
 import type { NebulaStoreAdapter, ResourceSubscription, OntologyStaleInfo, BuildStaleInfo, NebulaClientConfig } from '../nebula-client';
 import { decideReloadRequest } from './reload-request';
+import { clientMayTransact } from '../platform-types';
 import { guardFor, readReloadGuard, writeReloadGuard } from '../reload-guard';
 
 /** What the factory holds and disposes for a read: a resource's or a profile's subscription, whose
@@ -729,7 +730,9 @@ export function createNebulaStore(
         return true;
       },
       deleteProperty(_t, id) {
-        if (typeName.startsWith('_') && currentContext.source === 'local') throw platformTypeIsReadOnly(typeName);
+        if (typeName.startsWith('_') && !clientMayTransact(typeName, 'delete') && currentContext.source === 'local') {
+          throw platformTypeRefusal(typeName);
+        }
         const at = resolve();
         if (at && typeof id === 'string' && recordOf(at, id)) removeRecord(resourceKey(at.node, id));
         return true;
@@ -768,7 +771,7 @@ export function createNebulaStore(
       set(_t, key, value) {
         if (typeof key !== 'string') return false;
         // Another mesh node's whole view holds the platform's types alone, so it is never assigned.
-        if (addresses && key.includes('/') && currentContext.source === 'local') throw platformTypeIsReadOnly(key);
+        if (addresses && key.includes('/') && currentContext.source === 'local') throw platformTypeRefusal(key);
         const at = resolve();
         if (!at) return true;
         const view = cachedTypeView(slot, key, resolve);
@@ -923,8 +926,16 @@ export function createNebulaStore(
   // the active element. WeakMap: entries clear when the element is GC'd.
   const boundEditTargets = new WeakMap<EventTarget, { rt: string; rid: string; node?: MeshNodeAddress }>();
 
-  /** What a local write to a platform type's entries is refused with, through any view. */
-  function platformTypeIsReadOnly(name: string): InvalidArgumentError {
+  /**
+   * What a local write to a platform type's entries is refused with, through any view. A type whose
+   * entry in `PLATFORM_RESOURCE_TYPES` lists `put`, `_About`, takes a write beneath an entry's
+   * value and nothing else. Every other type, and another mesh node's whole view, takes none.
+   */
+  function platformTypeRefusal(name: string): InvalidArgumentError {
+    if (clientMayTransact(name, 'put')) {
+      return new InvalidArgumentError(`store.resources.${name} takes only a write beneath an entry's value, which the page `
+        + `sends as a put: no page deletes an entry of it or assigns one whole`);
+    }
     return new InvalidArgumentError(`store.resources.${name} is read-only: a page changes the org tree through client.orgTree `
       + `(ensureNode, renameNode, relabelNode, addEdge, setPermission and the rest), and invites through client.resources.invite`);
   }
@@ -938,11 +949,15 @@ export function createNebulaStore(
     // `resources.<type>.<id>…` is the page's own, `resources.<address>.<type>.<id>…` another mesh node's.
     const addressed = path[1]?.includes('/') ?? false;
     const [rt, rid, field] = path.slice(addressed ? 2 : 1);
-    // A platform type is written only by the mesh node that holds it: the tree's nodes through
-    // `client.orgTree`, an invite's status through `client.resources.invite`. The throw stops the
-    // write before it lands in the store, through any view and at any depth, the type's whole
-    // map included, so nothing is shown and nothing is sent.
-    if (rt?.startsWith('_')) throw platformTypeIsReadOnly(rt);
+    // A page writes a platform type only as its entry in `PLATFORM_RESOURCE_TYPES` allows. The
+    // tree's nodes change through `client.orgTree` and an invite's status through
+    // `client.resources.invite`, so their entries list no op. `_About`'s lists `put`, so a write
+    // beneath an entry's value passes and is sent as one. The throw stops any other write before it
+    // lands in the store, through any view and at any depth, the type's whole map included, so
+    // nothing is shown and nothing is sent.
+    if (rt?.startsWith('_') && !(rid !== undefined && field === 'value' && clientMayTransact(rt, 'put'))) {
+      throw platformTypeRefusal(rt);
+    }
     if (rid === undefined) return;
     const node = addressed ? nodeOfAddress(path[1])?.node : undefined;
     if (field !== 'value') return;

@@ -596,7 +596,7 @@ The example pulls together: reading the built-in org tree from the store, walkin
 
 The page holds the tree as one live query from the moment it connects, so a change is a patch to the one node it wrote: the other entries keep their identity, and a `computed` over one node does not re-run for another's change. Every member of the app holds the same tree, the person who made the change included. `client.orgTree.*` has no optimistic local write, so the host's answer is what updates your own store. A tree change and the lists it moves arrive together, so a template never sees a list under a node without its rows.
 
-`store.resources._OrgNode` is **read-only**, like every type whose name starts with `_`: a write there throws `InvalidArgumentError` in the page. Change the tree through [`client.orgTree`](./api-reference.md#clientorgtree).
+`store.resources._OrgNode` is **read-only**, like every type whose name starts with `_` except `_About`: a write there throws `InvalidArgumentError` in the page. Change the tree through [`client.orgTree`](./api-reference.md#clientorgtree).
 
 **Multi-parent rendering**: a node with parents `[A, B]` renders once under each. The derivation walks every parent edge; each rendered position is its own `OrgTreeNode` instance with independent per-instance state automatically.
 

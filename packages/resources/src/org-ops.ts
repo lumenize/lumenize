@@ -19,6 +19,19 @@ import type { SnapshotMeta } from './snapshots'
  */
 export const ROOT_NODE_ID = '00000000-0000-4000-8000-000000000000'
 
+/**
+ * The id of the node, slugged `about` beneath the root, that holds an account's or app's
+ * {@link ABOUT_ID} Resource. A random UUID written into the source (ADR-010), so it cannot meet
+ * the root's id or a chat id, which count up from zero.
+ */
+export const ABOUT_NODE_ID = '286d17f2-d5ce-4f57-abe1-fc1a81575feb'
+
+/**
+ * The id of an account's or app's `_About` Resource, its name, picture and description, in every
+ * tree. A constant, so a page reads it with no lookup.
+ */
+export const ABOUT_ID = '6fc25475-e069-42a3-a586-6c64f5d72fb7'
+
 export type PermissionTier = 'admin' | 'write' | 'read'
 
 /** The type every org tree node's resource has. A platform type, declared for every app. */

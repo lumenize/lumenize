@@ -17,6 +17,7 @@ import { ROOT_NODE_ID } from '@lumenize/resources/client';
 import type { Snapshot } from '@lumenize/resources/client';
 import type { TransactionOutcome } from '@lumenize/resources/frontend';
 import { StudioClient } from '@lumenize/nebula/client';
+import type { Galaxy } from '@lumenize/nebula';
 import type { DevStack, Driver } from '../lib/harness';
 import { connectDriver, readDevVar } from '../lib/harness';
 import { sharedApp } from '../lib/shared-app';
@@ -468,6 +469,24 @@ export async function run(stack: DevStack): Promise<void> {
       assert.equal(err.name, 'InvalidArgumentError', `rejected with ${err.name}: ${err.message}`);
       assert.match(err.message, /^_OrgNode is a platform type/);
       assert.equal((await owner.client.orgTree.getState())[id], undefined, 'no node may have been made');
+    });
+
+    // Mutation: refuse only the `_` types the list holds, and the create passes the door, with a
+    // version and with none. Mutation: give the door's version check the entry's op list, and the
+    // read of the root with no version is refused.
+    await limb('a create naming a _ type the list does not hold is refused, with a version and with none, and a versionless read of the root runs', async () => {
+      const root = await owner.client.lmz.callAsync('GALAXY', app.galaxy,
+        owner.client.ctn<Galaxy>().resources.read(undefined as never, ROOT_NODE_ID)) as Snapshot | null;
+      assert.equal((root?.value as { slug?: string } | undefined)?.slug, 'root', 'a read of the root with no version must run');
+      const id = crypto.randomUUID();
+      const ops = { [id]: { op: 'create', typeName: '_Secret', nodeId: writable, value: {} } } as const;
+      const pinned = await rejectionOf(owner.client.resources.transaction(ops), 'the _Secret create with a version');
+      const bare = await rejectionOf(owner.client.lmz.callAsync('GALAXY', app.galaxy,
+        owner.client.ctn<Galaxy>().resources.transaction(undefined as never, ops)), 'the _Secret create with none');
+      for (const err of [pinned, bare]) {
+        assert.equal(err.name, 'InvalidArgumentError', `rejected with ${err.name}: ${err.message}`);
+        assert.match(err.message, /^_Secret is no platform type, and a type name starting with '_' is reserved for the platform's/);
+      }
     });
 
     if (failures.length > 0) {

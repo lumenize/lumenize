@@ -53,6 +53,8 @@ export type { PermissionTier, OrgTreeView, OrgNodeValue, OrgNodeEntry, OrgNodes,
 export type { NodeInviteOutcome } from './resources';
 export {
   ROOT_NODE_ID,
+  ABOUT_NODE_ID,
+  ABOUT_ID,
   validateSlug,
   checkSlugUniqueness,
   detectCycle,

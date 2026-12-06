@@ -1,4 +1,4 @@
-import { PLATFORM_RESOURCE_TYPES } from '@lumenize/resources/platform-types';
+import { PLATFORM_RESOURCE_TYPES, PLATFORM_TYPE_DECLARATIONS } from '@lumenize/resources/platform-types';
 import { ONTOLOGY_PATH, PLATFORM_TYPES_FILE } from './build-report';
 
 /**
@@ -32,6 +32,9 @@ import { ONTOLOGY_PATH, PLATFORM_TYPES_FILE } from './build-report';
  *   opaque ids (ADR-010) with (email, node) as the uniqueness/query dimension, converged by the
  *   writer, never keyed on. `state`/`tier` stay `string` in the schema — the enum lives in the
  *   writing code, not a second schema language (the `Message.status` precedent).
+ * - `_About` — an account's or app's name, picture and description, one Resource at a fixed id
+ *   (`ABOUT_ID`). The one platform type a Client's `transaction` writes: its entry lists `put`
+ *   alone, so the record names whoever typed the name.
  *
  * - `_SnapshotMeta` — the meta every snapshot carries: its node, type, version and moments, and the
  *   claims it was written under. No resource has this type. It is declared so a filter on a
@@ -55,12 +58,14 @@ export { PLATFORM_RESOURCE_TYPES };
 
 // Every platform type must live in the reserved `_` namespace — the prefix guard in the compile
 // protects nothing outside it, so an entry without the prefix would silently reopen the
-// app-collision hazard the guard exists to close. Each is exported, so a page's types can name it.
-for (const decl of PLATFORM_RESOURCE_TYPES) {
-  const name = /^export interface\s+([A-Za-z0-9_]+)/.exec(decl)?.[1];
-  if (!name) throw new Error(`PLATFORM_RESOURCE_TYPES entry is not an exported interface declaration: ${decl}`);
+// app-collision hazard the guard exists to close. Each declaration exports the interface its entry
+// names, so a page's types can name it and the door's lookup by name finds the type it compiles.
+for (const { name, dts } of PLATFORM_RESOURCE_TYPES) {
   if (!name.startsWith('_')) {
-    throw new Error(`PLATFORM_RESOURCE_TYPES entry is outside the reserved "_" namespace: ${decl}`);
+    throw new Error(`PLATFORM_RESOURCE_TYPES entry is outside the reserved "_" namespace: ${name}`);
+  }
+  if (!new RegExp(`^export interface ${name}\\b`).test(dts)) {
+    throw new Error(`PLATFORM_RESOURCE_TYPES entry ${name} does not declare an exported interface of that name`);
   }
 }
 
@@ -74,6 +79,6 @@ export const PLATFORM_TYPES_PATH = `${ONTOLOGY_PATH}/${PLATFORM_TYPES_FILE}`;
  */
 export const PLATFORM_TYPES_DTS: string = [
   '// Written by Lumenize before each build, from the platform\'s own types. Edits here are overwritten.',
-  ...PLATFORM_RESOURCE_TYPES,
+  PLATFORM_TYPE_DECLARATIONS,
   '',
 ].join('\n');

@@ -572,7 +572,7 @@ describe('a deleted node leaves the tree until it is undeleted', { timeout: 1200
     t.dispose();
   });
 
-  // Only the plane writes a platform type: the tree its nodes, and the invite its status rows.
+  // Only the plane writes `_OrgNode` and `_InviteStatus`: the tree its nodes, and the invite its status rows.
   // MUTATION: judge an op by `op.typeName` alone → a `delete` of the root's id writes its tombstone.
   it('a Client\'s transaction naming an _OrgNode or an _InviteStatus is refused, and writes nothing', async () => {
     const t = await chain();
@@ -598,6 +598,55 @@ describe('a deleted node leaves the tree until it is undeleted', { timeout: 1200
     expect(await state(admin, universe)).toEqual(before);
     // The positive control: the same door takes a write of the app's own type.
     expect((await wireTransaction(member, universe, { [uuid()]: { op: 'create', typeName: 'Board', nodeId: b, value: { title: 'mine' } } })).ok).toBe(true);
+    t.dispose();
+  });
+
+  // A Client may send an op on a platform type only where the type's entry lists it, and `_About`'s
+  // lists `put`. The fixture's own server code creates the `_About`, since no Client can.
+  // MUTATIONS: refuse every `_` type again, and the put is refused. Add `create`, `move` or `delete`
+  // to `_About`'s entry, and that op lands. Add `put` to `_OrgNode`'s entry, and that put lands.
+  // Refuse only the types the list holds, and the unknown type's create passes the door. Give
+  // `#gateClientOp` the entry's op list, and the versionless read of the root is refused.
+  it('a Client\'s put of an _About lands, and its create, move and delete and any op on an unknown _ type are refused', async () => {
+    const t = await chain();
+    const { admin, member, universe, b, x } = t;
+    const about = uuid();
+    expect((await (env.STAR.getByName(universe) as unknown as DurableObjectStub<ResourcesHostDO>).seedAboutForTest(about, b)).ok).toBe(true);
+    const latest = async () => (await inHost(universe, (ctx) => ctx.storage.sql.exec(
+      'SELECT validFrom, value FROM Snapshots WHERE resourceId = ? ORDER BY validFrom DESC LIMIT 1', about).one())) as { validFrom: string; value: string };
+    const versionless = (client: NebulaClient, ops: Record<string, OperationDescriptor>) =>
+      client.lmz.callAsync('STAR', universe, client.ctn<ResourcesHostDO>().resources.transaction(undefined as never, ops)) as Promise<TransactionResult>;
+
+    // A call with no version still reads `_OrgNode`, a type only the platform writes.
+    const root = await member.lmz.callAsync('STAR', universe, member.ctn<ResourcesHostDO>().resources.read(undefined as never, ROOT_NODE_ID)) as { value: { slug: string } };
+    expect(root.value.slug).toBe('root');
+
+    const put = (name: string, validFrom: string): Record<string, OperationDescriptor> =>
+      ({ [about]: { op: 'put', ifValidFromMatches: validFrom, value: { name } } });
+    expect((await wireTransaction(member, universe, put('Acme', (await latest()).validFrom))).ok).toBe(true);
+    expect(JSON.parse((await latest()).value)).toEqual({ name: 'Acme' });
+    expect((await versionless(member, put('Acme Inc', (await latest()).validFrom))).ok).toBe(true);
+    expect(JSON.parse((await latest()).value)).toEqual({ name: 'Acme Inc' });
+
+    const rows = await rowCount(universe);
+    const onlyPut = /^InvalidArgumentError: _About is a platform type a Client may only put, so no transaction may (create|move|delete) '/;
+    const refused: Array<[string, Record<string, OperationDescriptor>, RegExp]> = [
+      ['a create of an _About', { [uuid()]: { op: 'create', typeName: '_About', nodeId: b, value: { name: 'Mine' } } }, onlyPut],
+      ['a move of the _About', { [about]: { op: 'move', ifValidFromMatches: (await latest()).validFrom, nodeId: x } }, onlyPut],
+      ['a delete of the _About', { [about]: { op: 'delete', ifValidFromMatches: (await latest()).validFrom } }, onlyPut],
+      ['a put of a node', { [b]: { op: 'put', ifValidFromMatches: (await rowsOf(universe, b)).at(-1)!.validFrom, value: { slug: 'b', label: 'B', parents: [], grants: { [member.claims.sub]: 'admin' } } } },
+        /^InvalidArgumentError: _OrgNode is a platform type, which only the platform writes/],
+      ['a create of an unknown _ type', { [uuid()]: { op: 'create', typeName: '_Secret', nodeId: b, value: {} } },
+        /^InvalidArgumentError: _Secret is no platform type, and a type name starting with '_' is reserved for the platform's/],
+    ];
+    for (const client of [member, admin]) {
+      for (const [name, ops, message] of refused) {
+        expect(await refusal(wireTransaction(client, universe, ops)), `${name}, with a version`).toMatch(message);
+        expect(await refusal(versionless(client, ops)), `${name}, with none`).toMatch(message);
+      }
+    }
+    expect(await rowCount(universe)).toBe(rows);
+    expect(JSON.parse((await latest()).value)).toEqual({ name: 'Acme Inc' });
     t.dispose();
   });
 

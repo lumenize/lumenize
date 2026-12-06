@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 // @ts-expect-error lodash ships no types. It is in the tree as another package's dependency.
 import lodashToPath from 'lodash/toPath.js';
 import { setDebugSink, clearDebugSink } from '@lumenize/debug';
-import { ROOT_NODE_ID } from '../../../../packages/resources/src/org-ops';
+import { ABOUT_ID, ABOUT_NODE_ID, ROOT_NODE_ID } from '../../../../packages/resources/src/org-ops';
 import { createNebulaStore } from '../../../../packages/resources/src/frontend/create-nebula-client';
 import type { NebulaStore } from '../../../../packages/resources/src/frontend/types';
 import { MockClient } from './mock-client';
@@ -92,7 +92,7 @@ describe('store.at for a tier the page\'s scope lacks', () => {
   });
 });
 
-describe('a platform type is read-only above an entry too', () => {
+describe('a platform type no Client writes is read-only above an entry too', () => {
   // The middleware's check sits in the page, so a refusal here sends nothing by construction;
   // what these read is that the entries are still held, which a wiped slice would not show.
   // MUTATIONS: check the type only once an id is named, and the replace wipes the tree. Drop the
@@ -118,6 +118,50 @@ describe('a platform type is read-only above an entry too', () => {
     // And the server's own push still replaces a node.
     client.simulateFanoutAt(GALAXY, '_OrgNode', ROOT_NODE_ID, node('Renamed'));
     expect(store.at('galaxy')._OrgNode[ROOT_NODE_ID].value.label).toBe('Renamed');
+  });
+});
+
+describe('a page writes an `_About` only beneath an entry\'s value', () => {
+  const about = (name: string) => ({
+    value: { name },
+    meta: { validFrom: '2026-12-06T09:00:00.000Z', nodeId: ABOUT_NODE_ID, typeName: '_About' },
+  }) as never;
+  const refusal = /store\.resources\._About takes only a write beneath an entry's value/;
+
+  // The factory's check runs in the page and sends nothing when it throws, so each site is read
+  // here with no running system. The door's refusal of the same ops is
+  // `packages/resources/test/org-tree.test.ts`.
+  // MUTATION: keep the refusal for every `_` type in the middleware, and the field write throws.
+  it('a write to a field is sent as a write, at the page\'s own mesh node and at another', async () => {
+    const { client, store } = pageAt(STAR);
+    client.simulateFanout('_About', ABOUT_ID, about('Acme'));
+    client.simulateFanoutAt(GALAXY, '_About', ABOUT_ID, about('Customer Tracker'));
+    store.resources._About[ABOUT_ID].value.name = 'Acme Inc';
+    store.at('galaxy')._About[ABOUT_ID].value.description = 'Who our customers are';
+    expect(client.writesAt).toEqual([{ rt: '_About', rid: ABOUT_ID, node: 'GALAXY/acme.crm' }]);
+    await vi.waitFor(() => expect(client.txns).toMatchObject([{ rt: '_About', rid: ABOUT_ID, value: { name: 'Acme Inc' } }]));
+    expect(store.resources._About[ABOUT_ID].value.name).toBe('Acme Inc');
+    expect(store.at('galaxy')._About[ABOUT_ID].value.description).toBe('Who our customers are');
+  });
+
+  // MUTATION: let `_About` through at the delete, and the entry is gone. Let it through at the
+  // type's map, and the replace wipes it. Let the address's whole view through, and the assignment
+  // is silent. An `_OrgNode` at each site is the control: its refusal still names client.orgTree.
+  it('its delete, a replace of its map and an assignment to an address\'s whole view each throw, and the entry stays', () => {
+    const { client, store } = pageAt(STAR);
+    client.simulateFanout('_About', ABOUT_ID, about('Acme'));
+    client.simulateFanoutAt(GALAXY, '_About', ABOUT_ID, about('Customer Tracker'));
+    expect(() => { delete store.resources._About[ABOUT_ID]; }).toThrow(refusal);
+    expect(() => { delete store.at('galaxy')._About[ABOUT_ID]; }).toThrow(refusal);
+    expect(() => { store.resources._About = {}; }).toThrow(refusal);
+    expect(() => { store.resources._About[ABOUT_ID] = about('Mine'); }).toThrow(refusal);
+    expect(() => { (store.resources as Record<string, unknown>)['GALAXY/acme.crm'] = { _About: {} }; }).toThrow(/is read-only/);
+    expect(store.resources._About[ABOUT_ID].value.name).toBe('Acme');
+    expect(store.at('galaxy')._About[ABOUT_ID].value.name).toBe('Customer Tracker');
+    client.simulateFanout('_OrgNode', ROOT_NODE_ID, node('Own root'));
+    expect(() => { store.resources._OrgNode[ROOT_NODE_ID].value.label = 'Mine'; }).toThrow(/read-only.*client\.orgTree/);
+    expect(() => { delete store.resources._OrgNode[ROOT_NODE_ID]; }).toThrow(/read-only.*client\.orgTree/);
+    expect(client.writesAt).toEqual([]);
   });
 });
 

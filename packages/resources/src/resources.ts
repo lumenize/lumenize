@@ -65,6 +65,8 @@ import { HOOK_BOUND_MS, HOOK_CPU_MS, HOOK_FACET_NAME, HOOK_HOST_SOURCE } from '.
 import type { OntologyHookHost } from './ontology-hook';
 import { QueryError } from './query/errors';
 import { PLATFORM_FIELDS } from './platform-fields';
+import { platformTypeEntry } from './platform-types';
+import type { ClientTransactionOp } from './platform-types';
 
 /**
  * Where a host's ontology comes from — the one ontology decision a host keeps (ADR-007's
@@ -321,7 +323,8 @@ function isValidInviteEmail(email: unknown): email is string {
   return at > 0 && at < email.length - 1;
 }
 
-/** Whether `typeName` names a platform type, which every ontology compiles in and only the plane writes. */
+/** Whether `typeName` names a platform type, which every ontology compiles in. A call that carries no
+ *  version may name any of them, and `#refusePlatformTypes` decides which a Client may write. */
 function isPlatformType(typeName: string): boolean {
   return typeName.startsWith('_');
 }
@@ -826,24 +829,39 @@ export class Resources {
   }
 
   /**
-   * Refuse a Client's transaction that names a resource of a platform type, one whose name starts
-   * with `_`. Only the plane writes those: the tree its `_OrgNode` nodes, and the invite its
-   * `_InviteStatus` rows, neither through this door. Without the refusal a member holding `write`
-   * at a node could `put` that node's resource with a grant of their own in it, since a `put`
-   * asks only `write` at the resource's node, and so turn `write` into `admin` past every check
-   * the tree makes. Only a `create` names its type, so a `put`, a `move` and a `delete` are judged
-   * by the stored type of the id they name: a `delete` of a node's id would otherwise write its
-   * tombstone past `deleteNode`'s checks, the root's included.
+   * Refuse a Client's op on a platform type, one whose name starts with `_`, unless the type's
+   * entry in `PLATFORM_RESOURCE_TYPES` lists the op. The plane writes what no entry opens: the
+   * tree its `_OrgNode` nodes, and the invite its `_InviteStatus` rows, neither through this door.
+   * Without the refusal a member holding `write` at a node could `put` that node's resource with a
+   * grant of their own in it, since a `put` asks only `write` at the resource's node, and so turn
+   * `write` into `admin` past every check the tree makes. An op an entry lists, an `_About`'s
+   * `put`, goes on to the tree's check as an op on an app's type does. Only a `create` names its
+   * type, so a `put`, a `move` and a `delete` are judged by the stored type of the id they name: a
+   * `delete` of a node's id would otherwise write its tombstone past `deleteNode`'s checks, the
+   * root's included. A `create` that names a `_` type the list does not hold is refused as well,
+   * since the prefix is reserved for the platform.
    */
   #refusePlatformTypes(ops: Record<string, OperationDescriptor>): void {
     if (typeof ops !== 'object' || ops === null) return;
     for (const [resourceId, op] of Object.entries(ops)) {
       const typeName = this.#typeNamedBy(resourceId, op);
-      if (typeof typeName === 'string' && isPlatformType(typeName)) {
+      if (typeof typeName !== 'string' || !isPlatformType(typeName)) continue;
+      const entry = platformTypeEntry(typeName);
+      if (!entry) {
         throw new InvalidArgumentError(
-          `${typeName} is a platform type, which only the platform writes, so no transaction may name '${resourceId}'. ` +
-          'Change the org tree through client.orgTree, and invite through client.resources.invite');
+          `${typeName} is no platform type, and a type name starting with '_' is reserved for the platform's, ` +
+          `so no transaction may name '${resourceId}'`);
       }
+      const kind = (op as { op?: unknown } | undefined)?.op;
+      if (entry.clientTransaction.includes(kind as ClientTransactionOp)) continue;
+      if (entry.clientTransaction.length > 0) {
+        throw new InvalidArgumentError(
+          `${typeName} is a platform type a Client may only ${entry.clientTransaction.join(' or ')}, ` +
+          `so no transaction may ${String(kind)} '${resourceId}'`);
+      }
+      throw new InvalidArgumentError(
+        `${typeName} is a platform type, which only the platform writes, so no transaction may name '${resourceId}'. ` +
+        'Change the org tree through client.orgTree, and invite through client.resources.invite');
     }
   }
 

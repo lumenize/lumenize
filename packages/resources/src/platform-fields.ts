@@ -48,6 +48,20 @@ export const PLATFORM_FIELDS: FieldsMap = {
       "optional": true
     }
   },
+  "_About": {
+    "name": {
+      "kind": "string",
+      "optional": true
+    },
+    "picture": {
+      "kind": "string",
+      "optional": true
+    },
+    "description": {
+      "kind": "string",
+      "optional": true
+    }
+  },
   "_SnapshotMeta": {
     "nodeId": {
       "kind": "id",
