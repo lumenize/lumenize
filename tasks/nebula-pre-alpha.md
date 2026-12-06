@@ -28,7 +28,7 @@
 
 **Why this order.** The riskiest goes first, and risk here is unresolved design, not hard implementation (Larry, 2026-09-02). Our hosts' lifecycle hooks went first, so the Galaxy dropped its seed before the query change built on it (Larry, 2026-11-22). The query change followed, since its open questions were the most unresolved design left, and denied access renders what it decided a caller without `read` is answered. The org tree's history is next, placed there by Larry on 2026-11-24. An app's `onNewOntologyVersion` hook comes after it, so a generated app can name its own nodes in the queries the change introduced. Resource calls that name their mesh node come before Shared pages, whose app page reads its account's name from the Universe (Larry, 2026-12-03). The `computed()` fix comes before Vapor, so Vapor builds on a store whose every read subscribes. ③ comes last because its check reads a turn back from the deploy itself.
 
-**The first invite waits on both tables, and on ③ reading a turn back from production.** Larry then provisions and invites ~4–5 users, each with a first-app idea chosen for them (Sydney: secret santa with a wishlist).
+**The first invite waits on both tables, and on ③ reading a turn back from production.** Larry then sends ~4–5 users a link to Universe Signup. Each signs up for a Universe of their own, and he recommends their name or nickname as its address. Each has a first-app idea chosen for them (Sydney: secret santa with a wishlist).
 
 **What needs users waits for them, in [nebula-pre-alpha-fast-follow.md](nebula-pre-alpha-fast-follow.md):** the superuser join scenario (Item 18), the feedback loop (Item 19), data-bound generation (Item 20), the model's own findings (Item 22) and the preview's error channel (Item 23).
 
@@ -97,7 +97,7 @@ These change:
 
 ### Scope full names
 
-**[nebula-accounts-and-apps-have-names.md](nebula-accounts-and-apps-have-names.md) holds the design.** An account's or app's name, picture and description are one Resource, on a node slugged `meta` by convention, which each host's `onStart` creates, which everyone with passage reads through a grant to `anyone` there. Its gate is `deploy`: a start creates the node in a tree that already exists, and a page that finds no name asks the next admin who opens it, so a scope created before it is named the same way as a new one.
+**[nebula-accounts-and-apps-have-names.md](nebula-accounts-and-apps-have-names.md) holds the design.** An account's or app's name, picture and description are one Resource, on a node slugged `about` by convention, which each host's `onStart` creates, which everyone with passage reads through a grant to `anyone` there. Its gate is `deploy`: a start creates the node in a tree that already exists, and a page that finds no name asks the next admin who opens it, so a scope created before it is named the same way as a new one.
 
 ## ⑥ The wipe
 
@@ -137,7 +137,7 @@ After pre-alpha ships (Larry, 2026-09-02). Reviewing is not ratifying, and no AD
 
 **The turn record is where involvement and feedback meet.** Every turn is stored from the first one. Involvement runs through the wipe (⑥) to the first invite, which waits on ③ reading a turn back from production. Feedback reads the same record, in ③ and in fast-follow Item 19.
 
-**Pre-alpha users are Universe admins.** Larry invites each one and picks their slug and name beforehand. This shrinks the security story, because acting as anyone beneath you is not an escalation. The cleanup it leaves, dropping `AuthorizedActors` for admins-only, is [on-hold/delegation-hardening.md](on-hold/delegation-hardening.md).
+**Pre-alpha users are Universe admins.** Each signs up for a Universe of their own through a link Larry sends, and so is its admin. Each picks the address, for which Larry recommends their name or nickname, and is asked for the account's and the app's name on its own page ([nebula-accounts-and-apps-have-names.md](nebula-accounts-and-apps-have-names.md)). This shrinks the security story, because acting as anyone beneath you is not an escalation. The cleanup it leaves, dropping `AuthorizedActors` for admins-only, is [on-hold/delegation-hardening.md](on-hold/delegation-hardening.md). Signing up creates the first app, at an address the user picks, so no starter Galaxy is provisioned for them (Larry, 2026-12-06).
 
 **What that leaves unproven:**
 
@@ -158,8 +158,7 @@ The code is the authority for each of these, so do not re-derive them.
 
 ## Open decisions
 
-1. **Starter scaffold on invite.** Does the Universe invite also provision a starter Galaxy, so the first build takes no setup, or does the user create one as a Universe admin? Lean: provision it, since a non-coder should not hit a naming decision at first login.
-2. **A second wipe between pre-alpha and alpha.** An option kept open, not a plan (Larry, 2026-08-24). Before it, stash each user's Workspace repo, which holds the code and the ontology's git history, and the codegen corpus: the Galaxy's `Message`s with their `codegen` value objects and their `Round`s, the record ③ reads. Then wipe and restore. Their `.dev` data is lost, and we say so up front. Identities are minted again on re-invite, and stamped attribution degrades to display-only. It eases the squeeze on structural work without licensing deferral, because every wipe spends user goodwill.
+1. **A second wipe between pre-alpha and alpha.** An option kept open, not a plan (Larry, 2026-08-24). Before it, stash each user's Workspace repo, which holds the code and the ontology's git history, and the codegen corpus: the Galaxy's `Message`s with their `codegen` value objects and their `Round`s, the record ③ reads. Then wipe and restore. Their `.dev` data is lost, and we say so up front. Identities are minted again on re-invite, and stamped attribution degrades to display-only. It eases the squeeze on structural work without licensing deferral, because every wipe spends user goodwill.
 
 ## Links
 
