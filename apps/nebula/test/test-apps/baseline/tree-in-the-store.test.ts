@@ -5,7 +5,7 @@
  * `store.resources._OrgNode` like any list's entries, read-only, and a page walks them with the
  * exported walks. These run here rather than against a running stack for what each reads that a
  * running page does not show on demand: the identity of a store entry across a push, a write
- * refused before it lands, and one person's tier at each node of a tree built for the case. So
+ * refused before it lands, and one person's permission at each node of a tree built for the case. So
  * are a client that asks before it connects, holding no query, and a write to the nodes
  * `getState` resolves, made from a Client with no store bound, which no page in a running stack
  * is. The
@@ -14,7 +14,7 @@
 import { afterAll, beforeAll, describe, it, expect, vi } from 'vitest';
 import { Browser } from '@lumenize/testing';
 import { setDebugSink, clearDebugSink } from '@lumenize/debug';
-import { ROOT_NODE_ID, ORG_TREE_QUERY, buildOrgTreeView, canonicalQueryHash, tierAt } from '@lumenize/resources';
+import { ROOT_NODE_ID, ORG_TREE_QUERY, buildOrgTreeView, canonicalQueryHash } from '@lumenize/resources';
 import type { OrgNodes } from '@lumenize/resources';
 import { createNebulaClient } from '@lumenize/resources/frontend';
 import { browserLogin, createInvitedClient, createSubject, foundAndLogin, ORIGIN, pageOf, universeAdminClient } from '../../test-helpers';
@@ -106,7 +106,7 @@ describe('a page holds the tree in its store', () => {
   });
 });
 
-describe('tierAt answers what a person holds at a node, in the tab', () => {
+describe('permissionAt answers what a person holds at a node, in the tab', () => {
   // MUTATIONS: read grants alone, and the admin holding no grant holds nothing; stop at a node's
   // own grants, and a grant above it gives nothing beneath.
   it('admin everywhere for the host\'s admin with no grant; a member\'s best grant at the node or above; null elsewhere and with no tree', async () => {
@@ -119,26 +119,27 @@ describe('tierAt answers what a person holds at a node, in the tab', () => {
     await createSubject(new Browser(), s.name, s.accessToken, 'member@example.com');
     const { client: member, payload } = await createInvitedClient(NebulaClientTest, new Browser(), s.name, s.name, 'member@example.com', VERSION);
     await s.admin.orgTree.setPermission(granted, payload.sub, 'write');
-    await s.admin.holdTree();
-    await member.holdTree();
     const every = [ROOT_NODE_ID, granted, beneath, elsewhere, above];
 
-    // The admin holds no grant anywhere: every tier comes from dominion over the page's host.
-    const adminView = buildOrgTreeView(s.admin.tree);
-    expect(Object.values(s.admin.tree!).some((node) => Object.hasOwn(node.value.grants, s.admin.claims!.sub))).toBe(false);
-    expect(every.map((node) => tierAt(adminView, s.admin.claims, node))).toEqual(every.map(() => 'admin'));
+    // A tree not yet held holds no node.
+    expect(member.resources.permissionAt(granted)).toBeNull();
+    await s.admin.holdTree();
+    await member.holdTree();
 
-    const tiers = () => every.map((node) => tierAt(buildOrgTreeView(member.tree), member.claims, node));
-    await vi.waitFor(() => expect(tiers()).toEqual([null, 'write', 'write', null, null]));
+    // The admin holds no grant anywhere: every permission comes from dominion over the page's host.
+    expect(Object.values(s.admin.tree!).some((node) => Object.hasOwn(node.value.grants, s.admin.claims!.sub))).toBe(false);
+    expect(every.map((node) => s.admin.resources.permissionAt(node))).toEqual(every.map(() => 'admin'));
+
+    const permissions = () => every.map((node) => member.resources.permissionAt(node));
+    await vi.waitFor(() => expect(permissions()).toEqual([null, 'write', 'write', null, null]));
 
     // An edge gives the member `admin` at the granted node through a parent.
     await s.admin.orgTree.setPermission(above, payload.sub, 'admin');
     await s.admin.orgTree.addEdge(above, granted);
-    await vi.waitFor(() => expect(tiers()).toEqual([null, 'admin', 'admin', null, 'admin']));
+    await vi.waitFor(() => expect(permissions()).toEqual([null, 'admin', 'admin', null, 'admin']));
 
-    // A tree not yet held holds no node, and a caller with no claims holds nothing.
-    expect(tierAt(buildOrgTreeView(undefined), member.claims, granted)).toBeNull();
-    expect(tierAt(buildOrgTreeView(member.tree), null, granted)).toBeNull();
+    // A node the tree does not hold answers null.
+    expect(member.resources.permissionAt(uuid())).toBeNull();
     member[Symbol.dispose](); s.admin[Symbol.dispose]();
   });
 });
@@ -216,11 +217,12 @@ describe('a page\'s checkPermission answers as the host\'s', () => {
     fresh[Symbol.dispose]();
   });
 
-  // MUTATION: let checkPermission count dominion over the host, as tierAt does, and the admin
+  // MUTATION: let checkPermission count dominion over the host, as permissionAt does, and the admin
   // gets true.
-  it('a scope admin holding no grant gets false from checkPermission and admin from tierAt', async () => {
+  it('a scope admin holding no grant gets false from checkPermission and admin from permissionAt', async () => {
     const sub = s.admin.claims!.sub;
     expect(await s.admin.orgTree.checkPermission(child, 'read', sub)).toBe(false);
-    expect(tierAt(buildOrgTreeView(await s.admin.orgTree.getState()), s.admin.claims, child)).toBe('admin');
+    await s.admin.orgTree.getState();
+    expect(s.admin.resources.permissionAt(child)).toBe('admin');
   });
 });

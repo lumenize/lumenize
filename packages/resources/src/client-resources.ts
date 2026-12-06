@@ -46,7 +46,7 @@ import { writerNote, writerPathIn } from './query/writer-note';
 import { QueryError } from './query/errors';
 import { applyMergePatch, postprocess, preprocess, stringify } from '@lumenize/structured-clone';
 import type { JsonValue, MergePatch } from '@lumenize/structured-clone';
-import { buildOrgTreeView, nodeOf, ORG_NODE_TYPE, ORG_TREE_QUERY, resolvePermission } from './org-ops';
+import { buildOrgTreeView, getEffectivePermission, nodeOf, ORG_NODE_TYPE, ORG_TREE_QUERY, resolvePermission } from './org-ops';
 import type { OrgNodes, OrgNodeValue, PermissionTier, NodeGrant, EnsureNodeResult } from './org-ops';
 import type { NodeInvitee, NodeInviteAck, ResourcesRequests } from './resources';
 // Type-only: the Client this composes into, whose forwarders every result handler is rooted at.
@@ -510,7 +510,7 @@ function resultOfOp(err: TransactionError | undefined): ServerResourceResult {
   switch (err.type) {
     case 'conflict': return { result: 'conflict', snapshot: err.currentSnapshot as unknown as EngineSnapshot };
     case 'validation': return { result: 'validation-failed', errors: err.errors };
-    case 'permission': return { result: 'permission-denied', nodeId: err.nodeId, tier: err.requiredTier };
+    case 'permission': return { result: 'permission-denied', nodeId: err.nodeId, permission: err.requiredTier };
     case 'deleted': return { result: 'deleted', tombstone: err.tombstone as unknown as EngineSnapshot };
   }
 }
@@ -521,7 +521,7 @@ function fateWithNoHandler(r: ServerResourceResult): TransactionResourceResoluti
     case 'committed': return { kind: 'committed', validFrom: r.validFrom, value: undefined };
     case 'conflict': return { kind: 'use-server', snapshot: r.snapshot };
     case 'validation-failed': return { kind: 'validation-failed', errors: r.errors };
-    case 'permission-denied': return { kind: 'permission-denied', nodeId: r.nodeId, tier: r.tier };
+    case 'permission-denied': return { kind: 'permission-denied', nodeId: r.nodeId, permission: r.permission };
     case 'sibling-refused': return { kind: 'sibling-refused' };
     case 'deleted': return { kind: 'deleted', tombstone: r.tombstone };
   }
@@ -1413,7 +1413,7 @@ class MeshNodeResources {
 
       /**
        * Invite people onto nodes of this host's org tree. Each invitee names every grant the invite
-       * gives them, `{ email, grants: [{ nodeId, tier }] }`: DAG grants, never `scopeAdmin`. The
+       * gives them, `{ email, grants: [{ nodeId, permission }] }`: DAG grants, never `scopeAdmin`. The
        * caller needs `admin` at each node named. Distinct from the Client's own `invite`, which
        * reaches the Registry and invites into a SCOPE; the `resources.` prefix tells them apart. Resolves with the submission ack; each invitee's row
        * reaches the members panel through its query subscription. Retried while the host installs its
@@ -1430,6 +1430,25 @@ class MeshNodeResources {
        */
       resetDevData: (): Promise<void> =>
         this.#hostCallAsync<void>(this.#client.ctn<ResourcesHostNode>().resources.resetDevData()),
+
+      /**
+       * The permission the person on this page holds at `nodeId` of the page's own mesh node,
+       * worked out in the tab with no call, from the tree and the claims the Client holds:
+       * `'admin'` everywhere for one who holds dominion over the page's host, as the host lets such
+       * an admin act with no grant; otherwise their best grant at the node or above it. `null`
+       * where they hold nothing, where the tree this tab holds has no such node or is not held yet,
+       * and before the first token. It answers for the page's own mesh node alone, since that is
+       * the one tree the Client holds; a call to another mesh node is made and left to fail. Read
+       * inside a `computed`, it follows the store's tree. The host still checks every call, so this
+       * decides what a page offers and never what a call may do.
+       */
+      permissionAt: (nodeId: string): PermissionTier | null => {
+        const claims = this.#client.claims as Readonly<AuthClaims> | null;
+        const view = buildOrgTreeView(this.#treeSource?.() ?? this.#treeNodes());
+        if (!claims?.sub || !nodeOf(view, nodeId)) return null;
+        if (this.#holdsDominionHere(claims as AuthClaims)) return 'admin';
+        return getEffectivePermission(view, claims.sub, nodeId);
+      },
     };
     return resources;
   };
@@ -1588,11 +1607,12 @@ class MeshNodeResources {
         return this.#treeSource?.() ?? structuredClone(this.#treeNodes()) ?? {};
       },
       /**
-       * Whether `sub` holds `tier` at `nodeId`, through a grant there or above it, answered from the
-       * nodes {@link getState} resolves by the function the host's own check calls. It reads grants
-       * alone, so a scope admin holding none gets `false` though the host lets them act; a page
-       * choosing what to offer its viewer reads `tierAt`. It rejects with `NodeNotFoundError` for a
-       * node the tree does not hold.
+       * Whether `sub` holds the permission `tier` at `nodeId`, through a grant there or above it,
+       * answered from the nodes {@link getState} resolves by the function the host's own check
+       * calls. It reads grants alone, so a scope admin holding none gets `false` though the host
+       * lets them act; a page choosing what to offer its viewer reads
+       * `client.resources.permissionAt`. It rejects with `NodeNotFoundError` for a node the tree
+       * does not hold.
        */
       checkPermission: async (nodeId: string, tier: PermissionTier, sub: string): Promise<boolean> => {
         if (typeof sub !== 'string' || sub === '') {
@@ -2681,7 +2701,8 @@ class MeshNodeResources {
  * `client.resources` and `client.orgTree` are, and what a page asks of what it holds there.
  */
 export interface MeshNodeSurface {
-  resources: MeshNodeResources['api'];
+  /** The resources namespace, less `permissionAt`, which answers only for the page's own mesh node. */
+  resources: Omit<MeshNodeResources['api'], 'permissionAt'>;
   orgTree: MeshNodeResources['orgTree'];
   isSubscribed(resourceType: string, resourceId: string): boolean;
   isHeldByQuery(resourceId: string): boolean;
@@ -2694,7 +2715,7 @@ const DEFAULT_TIER_BINDINGS: Record<MeshNodeTier, string> = { universe: 'UNIVERS
 
 /** How each member of a mesh node's surface answers, which says how it waits for an address. */
 type MemberKind = 'async' | 'void' | 'resource' | 'query';
-const RESOURCES_KINDS: Record<keyof MeshNodeResources['api'], MemberKind> = {
+const RESOURCES_KINDS: Record<keyof MeshNodeSurface['resources'], MemberKind> = {
   write: 'void', onTransactionResourceResolution: 'void', transactionDebounce: 'void', unsubscribe: 'void',
   subscribe: 'resource', createAndSubscribe: 'resource',
   subscribeSnapshots: 'query', subscribeQuery: 'query',
@@ -2976,8 +2997,10 @@ export class ClientResources {
 
 /** The surface of a mesh node whose instance is in hand. */
 function surfaceOf(instance: MeshNodeResources): MeshNodeSurface {
+  // `permissionAt` answers for the page's own tree alone, so no surface `at` hands back carries it.
+  const { permissionAt: _ownTreeOnly, ...resources } = instance.api;
   return {
-    resources: instance.api,
+    resources,
     orgTree: instance.orgTree,
     isSubscribed: (resourceType, resourceId) => instance.isSubscribed(resourceType, resourceId),
     isHeldByQuery: (resourceId) => instance.isHeldByQuery(resourceId),
@@ -3002,7 +3025,7 @@ function lazySurfaceOf(pick: () => Promise<MeshNodeResources>, now: () => MeshNo
     wait.then(run).catch((error) => log.warn('a call through at() was dropped', { error }));
   };
   const resources: Record<string, Fn> = {};
-  for (const [name, kind] of Object.entries(RESOURCES_KINDS) as Array<[keyof MeshNodeResources['api'], MemberKind]>) {
+  for (const [name, kind] of Object.entries(RESOURCES_KINDS) as Array<[keyof MeshNodeSurface['resources'], MemberKind]>) {
     const call = (instance: MeshNodeResources, args: unknown[]) => (instance.api[name] as Fn)(...args);
     resources[name] = kind === 'async' ? (...args) => bounded().then((instance) => call(instance, args))
       : kind === 'void' ? (...args) => later((instance) => call(instance, args))

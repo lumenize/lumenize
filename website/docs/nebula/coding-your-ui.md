@@ -216,15 +216,14 @@ The same `client.claims.sub` keying works in script too — the [Forms](#forms-e
 - **App admin** — a user holding `admin` on the relevant org-tree node. App-wide admin is `admin` on the root node; per-area admin is `admin` (directly or cascaded) on that area's node. The grants live on the nodes at `store.resources._OrgNode`, so the UI tracks them as they change.
 - **Scope admin** — an admin of this page's scope, which the token carries. They have effective admin over the scope and everything beneath it, but — being a scope property, not a node grant — they appear in no node's `grants` (see [the note in Resources](./access-control.md)). So you can't discover them from the tree.
 
-[`tierAt`](./api-reference.md#tierat) answers the tier the person on the page holds at a node, `'admin'`, `'write'`, `'read'` or `null`, counting both. It runs in the page with no call, so a template can ask it for every node it draws:
+[`client.resources.permissionAt`](./api-reference.md#resourcespermissionat) answers the permission the person on the page holds at a node, `'admin'`, `'write'`, `'read'` or `null`, counting both. It runs in the page with no call, so a template can ask it for every node it draws:
 
 ```typescript @check-example('apps/nebula/test/test-apps/baseline/for-docs.test.ts')
 import { computed } from 'vue';
-import { ROOT_NODE_ID, buildOrgTreeView, tierAt } from '@lumenize/resources/frontend';
-import { store, client } from './nebula';
+import { ROOT_NODE_ID } from '@lumenize/resources/frontend';
+import { client } from './nebula';
 
-const tree = computed(() => buildOrgTreeView(store.resources._OrgNode));
-const isAppAdmin = computed(() => tierAt(tree.value, client.claims, ROOT_NODE_ID) === 'admin');
+const isAppAdmin = computed(() => client.resources.permissionAt(ROOT_NODE_ID) === 'admin');
 ```
 
 ```html @skip-check
@@ -543,7 +542,7 @@ Mount the recursive component from any parent at a known root id: `<TreeNode :no
 
 ## Mutating the org/permission tree
 
-The tree itself is mutable through `client.orgTree.*` methods. Each method that changes it requires the caller to hold a specific permission on the target node — `admin` for permission grants, `write` for structural changes (create, reparent, delete, rename, relabel; edge ops check the parent). The one hybrid is `addEdge`, which also requires `admin` on the *child*: adding a parent edge widens who has access to the child's subtree, so the child side demands `setPermission`'s tier. Failures reject the returned Promise.
+The tree itself is mutable through `client.orgTree.*` methods. Each method that changes it requires the caller to hold a specific permission on the target node — `admin` for permission grants, `write` for structural changes (create, reparent, delete, rename, relabel; edge ops check the parent). The one hybrid is `addEdge`, which also requires `admin` on the *child*: adding a parent edge widens who has access to the child's subtree, so the child side demands the permission `setPermission` demands, `admin`. Failures reject the returned Promise.
 
 A grant you write is keyed by a person's `sub`, a bare UUID. A grant you read back from the tree can also be keyed by what holds it, as `agent:lumenize` is, so a view asks `isPersonSub` before it treats a key as a person: a roster of who something is shared with keeps the people, and a view of every grant shows any other key as what it names (see [Access control § Permissions table and resolution](./access-control.md#permissions-table-and-resolution)).
 
@@ -589,11 +588,11 @@ The full surface (`reparentNode`, `deleteNode`, `undeleteNode`, `renameNode`, `r
 
 **Every Nebula app receives the same built-in org/permission tree** — the structure that resources are attached to for permissions and tenancy. Every connected client holds the full tree at `store.resources._OrgNode` — structure *and* the full permissions table (opaque-ID-keyed; see [Resources § Access control](./access-control.md) for what that exposes and why). Visibility is intentionally not restricted — the sub-second-RTT permission UX wants every client to know the full shape locally, to grey out inaccessible nodes and resolve who to ask for access. Most apps will surface it somewhere in their UI; rendering it as a tree view is the most common form (others: a flat list of accessible nodes, a breadcrumb selector for the current scope, a permission-grant dialog).
 
-The example pulls together: reading the built-in org tree from the store, walking it in a `computed`, recursive Vue components, per-instance state, a context menu built from the person's tier at each node, and `provide` / `inject` to broadcast a derived signal down the tree. It includes multi-parent rendering (the tree allows a node to have more than one parent — see [Resources § Access control](./access-control.md) for why and the tradeoffs), virtual "Deleted" and "Orphaned" branches, and search with match highlighting + auto-expand of ancestors of matches.
+The example pulls together: reading the built-in org tree from the store, walking it in a `computed`, recursive Vue components, per-instance state, a context menu built from the person's permission at each node, and `provide` / `inject` to broadcast a derived signal down the tree. It includes multi-parent rendering (the tree allows a node to have more than one parent — see [Resources § Access control](./access-control.md) for why and the tradeoffs), virtual "Deleted" and "Orphaned" branches, and search with match highlighting + auto-expand of ancestors of matches.
 
 ### The tree shape
 
-`store.resources._OrgNode` holds an entry for each node of the tree, keyed by the node's UUID, like any list of resources. An entry's `value` is `{ slug, label, parents, grants }`: `parents` is the ids of the node's parents, so adjacency lives on the child, and `grants` is `sub → tier`. For O(1) parent/child lookups while walking, build an `OrgTreeView` with `buildOrgTreeView(store.resources._OrgNode)` (exported from `@lumenize/resources/frontend`); the `tree.ts` helpers below use it.
+`store.resources._OrgNode` holds an entry for each node of the tree, keyed by the node's UUID, like any list of resources. An entry's `value` is `{ slug, label, parents, grants }`: `parents` is the ids of the node's parents, so adjacency lives on the child, and `grants` is `sub → permission`. For O(1) parent/child lookups while walking, build an `OrgTreeView` with `buildOrgTreeView(store.resources._OrgNode)` (exported from `@lumenize/resources/frontend`); the `tree.ts` helpers below use it.
 
 The page holds the tree as one live query from the moment it connects, so a change is a patch to the one node it wrote: the other entries keep their identity, and a `computed` over one node does not re-run for another's change. Every member of the app holds the same tree, the person who made the change included. `client.orgTree.*` has no optimistic local write, so the host's answer is what updates your own store. A tree change and the lists it moves arrive together, so a template never sees a list under a node without its rows.
 
@@ -646,7 +645,6 @@ export function walkAndCollectAncestorsOfMatches(
 <!-- OrgTreeNode.vue — recursive tree row + child list. -->
 <script setup lang="ts">
 import { computed, ref, inject, watch, type Ref } from 'vue';
-import { tierAt, type OrgTreeView } from '@lumenize/resources/frontend';
 import { client } from './nebula';
 import type { TreeNodeData } from './tree';
 
@@ -655,13 +653,12 @@ const props = defineProps<{ node: TreeNodeData }>();
 // What the person on this page may do at this node, worked out here with no call,
 // and only for a node that is drawn. `write` renames, relabels, adds a child or
 // deletes; `admin` also grants, invites and moves the node.
-const view = inject<Ref<OrgTreeView>>('orgTreeView')!;
-const tier = computed(() => tierAt(view.value, client.claims, props.node.id));
+const permission = computed(() => client.resources.permissionAt(props.node.id));
 const menu = computed(() => [
-  ...(tier.value === 'admin' || tier.value === 'write' ? ['Rename', 'Add a child', 'Delete'] : []),
-  ...(tier.value === 'admin' ? ['Share', 'Move'] : []),
-  ...(tier.value === 'read' ? ['Request write'] : []),
-  ...(tier.value === null ? ['Request read'] : []),
+  ...(permission.value === 'admin' || permission.value === 'write' ? ['Rename', 'Add a child', 'Delete'] : []),
+  ...(permission.value === 'admin' ? ['Share', 'Move'] : []),
+  ...(permission.value === 'read' ? ['Request write'] : []),
+  ...(permission.value === null ? ['Request read'] : []),
 ]);
 
 // Per-instance state: each OrgTreeNode instance has its own isOpen.
@@ -773,8 +770,6 @@ const tree = computed<TreeNodeData | null>(() => {
   if (!nodes || Object.keys(nodes).length === 0) return null;
   return deriveTreeWithVirtuals(nodes, (store.ui.search?.query ?? '').toLowerCase());
 });
-// One view for every row's `tierAt`, rebuilt only when the tree changes.
-provide('orgTreeView', computed(() => buildOrgTreeView(store.resources._OrgNode)));
 
 // Pure derivation (returns a Set, doesn't mutate component state) — every
 // OrgTreeNode instance rendered at the same id (multi-parent positions) sees

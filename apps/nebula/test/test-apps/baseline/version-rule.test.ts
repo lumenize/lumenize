@@ -339,7 +339,7 @@ describe('a call with no version reaches the platform\'s types only', () => {
   it('an invite runs with the host\'s version and with none', async () => {
     const { owner, call } = await galaxyWithMessage();
     for (const version of [CHAT_MESSAGE_ONTOLOGY_VERSION, NONE]) {
-      const ack = await call(door(owner).invite(version, [{ email: `vr-${uuid().slice(0, 8)}@example.com`, grants: [{ nodeId: ROOT_NODE_ID, tier: 'read' }] }])) as { accepted: number };
+      const ack = await call(door(owner).invite(version, [{ email: `vr-${uuid().slice(0, 8)}@example.com`, grants: [{ nodeId: ROOT_NODE_ID, permission: 'read' }] }])) as { accepted: number };
       expect(ack.accepted).toBe(1);
     }
   });
@@ -519,7 +519,7 @@ describe('every op on an empty host takes the same path', () => {
       [uuid()]: { op: 'create', typeName: 'TestResource', nodeId: ROOT_NODE_ID, value: { title: 'x' } },
     })));
     const read = await answer(admin.lmz.callAsync('STAR', star, door(admin).read('v1', uuid())));
-    const invite = await answer(admin.lmz.callAsync('STAR', star, door(admin).invite('v1', [{ email: 'x@example.com', grants: [{ nodeId: ROOT_NODE_ID, tier: 'read' }] }])));
+    const invite = await answer(admin.lmz.callAsync('STAR', star, door(admin).invite('v1', [{ email: 'x@example.com', grants: [{ nodeId: ROOT_NODE_ID, permission: 'read' }] }])));
     for (const e of [txn, read, invite]) {
       expect(e?.name).toBe('OntologyStaleError');
       expect((e as any).checking).toBe(true);

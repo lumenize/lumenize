@@ -163,7 +163,7 @@ export async function run(stack: DevStack): Promise<void> {
       closers.push(() => waiter.cleanup());
       // The first invite is the Star's first call naming the version, so it waits for the install.
       const ack = await whileInstalling(() => owner!.client.lmz.callAsync(
-        'STAR', star, owner!.client.ctn<Star>().resources.invite(version, [{ email, grants: [{ nodeId, tier: 'admin' }] }]),
+        'STAR', star, owner!.client.ctn<Star>().resources.invite(version, [{ email, grants: [{ nodeId, permission: 'admin' }] }]),
       ) as Promise<NodeInviteAck>);
       assert.deepEqual(ack, { accepted: 1, errors: [] }, `node invite ack: ${JSON.stringify(ack)}`);
       const mail = await waiter.emailPromise;

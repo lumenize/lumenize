@@ -59,9 +59,9 @@ export const ROUNDS_NODE_ID = '00000000-0000-4000-8000-000000000003';
  * `read` at `chat`, to read each turn's rounds as well as the thread. One invite names both, so a
  * revoke at `messages` ends the posting and leaves the reading, which a revoke at `chat` ends.
  */
-export const COLLABORATOR_GRANTS: Array<{ nodeId: string; tier: 'read' | 'write' }> = [
-  { nodeId: MESSAGES_NODE_ID, tier: 'write' },
-  { nodeId: CHAT_NODE_ID, tier: 'read' },
+export const COLLABORATOR_GRANTS: Array<{ nodeId: string; permission: 'read' | 'write' }> = [
+  { nodeId: MESSAGES_NODE_ID, permission: 'write' },
+  { nodeId: CHAT_NODE_ID, permission: 'read' },
 ];
 
 /**

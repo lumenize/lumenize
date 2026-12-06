@@ -35,13 +35,13 @@ Each surface below carries one tag describing its provenance. The tags captured 
 | `client.logout()` | new-in-v3 | [client.logout](#clientlogout) |
 | `client.orgTree.*` (org/permission tree changes, and two reads) | new-in-v3 | [client.orgTree](#clientorgtree) |
 | org/permission tree at `store.resources._OrgNode` (read-only resources) | new-in-v3 | [The tree's nodes](#orgnode) |
-| `tierAt` (the tier a person holds at a node) | new-in-v3 | [tierAt](#tierat) |
+| `client.resources.permissionAt(nodeId)` (the permission a person holds at a node) | new-in-v3 | [resources.permissionAt](#resourcespermissionat) |
 | `client.at(target)` (another mesh node's resources and tree, by tier or address) | new-in-v3 | [client.at](#clientat) |
 | `store.at(target)` (another mesh node's entries, live) | new-in-v3 | [store.at](#storeat) |
 | `ROOT_NODE_ID` (sentinel UUID) constant | new-in-v3 | [The tree's nodes](#orgnode) |
 | Reserved state paths (`store.resources.*`, `store.lmz.*`) | implemented-in-spike | [Reserved state paths](#reserved-state-paths) |
 | `store.lmz.connection.{state, connected, lastConnectedAt}` | implemented-in-spike | [lmz.connection](#lmzconnection) |
-| `client.resources.invite(invitees)` (a person onto one node or several, at a tier each) | new-in-v3 | [resources.invite](#resourcesinvite) |
+| `client.resources.invite(invitees)` (a person onto one node or several, at a permission each) | new-in-v3 | [resources.invite](#resourcesinvite) |
 | `client.invite(scope, invitees)` (a person into a scope) | inherited from `MeshClient` | [client.invite](#clientinvite) |
 | `client.subscribeProfile(id)` (+ auto-subscribe on read) | new-in-v3 | [subscribeProfile](#subscribeprofile) |
 | `client.patchMyProfile(patch)` (a merge patch: `null` removes a field) | inherited from `MeshClient` | [patchMyProfile](#patchmyprofile) |
@@ -80,8 +80,8 @@ try {
 
 | `err.name` | When | `retryable` |
 | --- | --- | --- |
-| `TransactionRefusedError` | A transaction ended without committing. `err.resources` holds each op's [fate](#transactionresourceresolution) by resource id, such as `{ kind: 'permission-denied', nodeId, tier }`, and `{ kind: 'sibling-refused' }` for a sound op that another op of the batch sank. | `true` only when every op that did not commit is `retries-exhausted` or `sibling-refused` |
-| `PermissionDeniedError` | The call needs a tier you do not hold: a `read` or a one-time query of a node you cannot read, a tree change without `write` or `admin`. `err.nodeId` and `err.tier` say which node and tier to ask for. | — |
+| `TransactionRefusedError` | A transaction ended without committing. `err.resources` holds each op's [fate](#transactionresourceresolution) by resource id, such as `{ kind: 'permission-denied', nodeId, permission }`, and `{ kind: 'sibling-refused' }` for a sound op that another op of the batch sank. | `true` only when every op that did not commit is `retries-exhausted` or `sibling-refused` |
+| `PermissionDeniedError` | The call needs a permission you do not hold: a `read` or a one-time query of a node you cannot read, a tree change without `write` or `admin`. `err.nodeId` and `err.tier` say which node and permission to ask for. | — |
 | `NodeNotFoundError` | The call names a node the tree does not hold, a deleted node included. `err.nodeId` names it. | — |
 | `SlugTakenError` | `ensureNode`, `renameNode` or a move asks for a slug a sibling already has. | — |
 | `InvalidArgumentError` | The Client or the host refuses an argument: an empty label, an id that is no UUID, a platform type such as `_OrgNode` in a transaction, a type of the app's named by a Client built with no ontology version, or a `put` on a resource the page never subscribed to with no `ifValidFromMatches`. `err.code` names the refusal where it has a code, as a picture upload's `too_large` does. | — |
@@ -375,7 +375,7 @@ function whoCanGrant(nodeId: string): string[] {
   let level = [nodeId];
   while (level.length > 0) {
     const admins = level.flatMap((id) => Object.entries(tree.nodes[id]?.value.grants ?? {}))
-      .filter(([sub, tier]) => tier === 'admin' && isPersonSub(sub)).map(([sub]) => sub);
+      .filter(([sub, permission]) => permission === 'admin' && isPersonSub(sub)).map(([sub]) => sub);
     if (admins.length > 0) return [...new Set(admins)];
     level = level.flatMap((id) => [...(tree.parentsByChild.get(id) ?? [])]);
   }
@@ -688,9 +688,9 @@ Distinct from [`client.dispose()`](#clientdispose), which tears down the client/
 
 Calls that change the app's **org/permission tree** (the DAG that resources attach to for tenancy and access control). The conceptual model — cascading permissions, the two sharing approaches — is in [Resources § Access control](./access-control.md); the usage patterns and worked examples are in [Coding your UI § Mutating the org/permission tree](./coding-your-ui.md#mutating-the-orgpermission-tree).
 
-**A page reads the tree from its store.** Every node is a resource at [`store.resources._OrgNode`](#orgnode), held from the moment the page connects and kept current. Bind to it reactively rather than asking for it. Two calls read it for code written to run where there is no store. `client.orgTree.getState()` answers that same object once the tree is ready. `client.orgTree.checkPermission(nodeId, tier, sub)` answers whether `sub` holds `tier` at `nodeId`, through a grant there or above it. Everything else in this namespace changes the tree.
+**A page reads the tree from its store.** Every node is a resource at [`store.resources._OrgNode`](#orgnode), held from the moment the page connects and kept current. Bind to it reactively rather than asking for it. Two calls read it for code written to run where there is no store. `client.orgTree.getState()` answers that same object once the tree is ready. `client.orgTree.checkPermission(nodeId, permission, sub)` answers whether `sub` holds `permission` at `nodeId`, through a grant there or above it. Everything else in this namespace changes the tree.
 
-**`checkPermission` reads grants alone, from the page's copy of the tree.** A scope admin who holds no grant at a node gets `false`, though the host lets them act there. A page deciding what to offer its viewer reads [`tierAt`](#tierat), which counts that. The answer can trail the host's by a push. It waits for the tree as `getState()` does, so a page that asks at mount gets the host's answer. It rejects with `NodeNotFoundError` for a node the tree does not hold, and `sub` is required: pass `client.claims.sub` to ask about the current user.
+**`checkPermission` reads grants alone, from the page's copy of the tree.** A scope admin who holds no grant at a node gets `false`, though the host lets them act there. A page deciding what to offer its viewer reads [`permissionAt`](#resourcespermissionat), which counts that. The answer can trail the host's by a push. It waits for the tree as `getState()` does, so a page that asks at mount gets the host's answer. It rejects with `NodeNotFoundError` for a node the tree does not hold, and `sub` is required: pass `client.claims.sub` to ask about the current user.
 
 **Each method that changes the tree resolves when the tree changed, and rejects otherwise** ([How a call fails](#how-a-call-fails)): a missing permission with `PermissionDeniedError`, a cycle or a bad argument with `InvalidArgumentError`, a slug a sibling holds with `SlugTakenError`, and a node the tree does not hold with `NodeNotFoundError`.
 
@@ -711,7 +711,7 @@ Every method that changes the tree requires the caller to hold a permission on t
 // `grants` requires `admin` on the parent, as setPermission does.
 ensureNode(
   nodeId: string, parentNodeId: string, slug: string, label: string,
-  grants?: Array<{ sub: string; tier: 'read' | 'write' | 'admin' }>,
+  grants?: Array<{ sub: string; permission: 'read' | 'write' | 'admin' }>,
 ): Promise<{ created: boolean; node: { value: _OrgNode; meta: SnapshotMeta } }>;
 
 // Add a second parent edge (the co-ownership pattern — see Resources §
@@ -719,7 +719,7 @@ ensureNode(
 // the new parent AND `admin` on the child: adding a parent edge is an access
 // grant in structural clothing (everyone with grants on/above the new parent
 // gains cascaded access to the child's subtree), so the child side demands
-// setPermission's tier. Idempotent; cycle- and sibling-slug-uniqueness-checked.
+// the permission setPermission demands. Idempotent; cycle- and sibling-slug-uniqueness-checked.
 addEdge(parentNodeId: string, childNodeId: string): Promise<void>;
 
 // Remove a parent edge ("remove from my account"). Idempotent.
@@ -757,7 +757,7 @@ The `write` permission is checked on the node being changed — for `ensureNode`
 ### Permission management (require `admin`)
 
 ```typescript @skip-check
-// Grant or upsert a permission tier for `sub` on `nodeId`. Cascades to all
+// Grant or upsert a permission for `sub` on `nodeId`. Cascades to all
 // descendants.
 setPermission(nodeId: string, sub: string, level: 'admin' | 'write' | 'read'): Promise<void>;
 
@@ -777,7 +777,7 @@ interface _OrgNode {
   slug: string;
   label: string;
   parents: string[];                                // the ids of this node's parents
-  grants: Record<string, 'admin' | 'write' | 'read'>;   // sub → tier, the direct grants here
+  grants: Record<string, 'admin' | 'write' | 'read'>;   // sub → permission, the direct grants here
 }
 ```
 
@@ -791,17 +791,19 @@ For O(1) parent/child lookups during a tree walk, build an `OrgTreeView` with `b
 
 `ROOT_NODE_ID` (a reserved sentinel UUID, the root node every Star is provisioned with) is also exported from `@lumenize/resources/frontend` — the bootstrap and admin-gating examples in Coding your UI import it.
 
-### `tierAt` {#tierat}
+### `resources.permissionAt` {#resourcespermissionat}
 
 **Tag**: `new-in-v3`
 
 ```typescript @skip-check
-tierAt(view: OrgTreeView, claims: typeof client.claims, nodeId: string): 'admin' | 'write' | 'read' | null;
+client.resources.permissionAt(nodeId: string): 'admin' | 'write' | 'read' | null;
 ```
 
-The tier a person holds at a node, worked out in the page with no call. It answers `'admin'` at every node for an admin of the page's scope, who holds no grant and acts through their token, and otherwise the person's best grant at the node or above it. `null` means they hold nothing there, or the tree is not yet held.
+The permission the person on this page holds at a node of the page's own tree, worked out in the page with no call. It reads the tree and the claims the Client already holds, so it takes the node id alone. It answers `'admin'` at every node for an admin of the page's scope, who holds no grant and acts through their token, and otherwise the person's best grant at the node or above it. `null` means they hold nothing there, the tree does not hold the node, or the tree is not yet held. Read inside a `computed`, it follows the tree as it changes.
 
-Build a node's menu from it: `write` renames, relabels, adds a child or deletes, and `admin` also grants, invites and moves the node. It decides what a page offers and never what a call may do: the host checks every call, so after a demotion a menu can offer an action until the token's next refresh, and the call is refused. `resolvePermission` and `getEffectivePermission`, exported beside it, read grants alone, for a view of who was granted what.
+It answers for the page's own mesh node alone, since that is the only tree a page holds. `client.at(target).resources` has no `permissionAt`: to act at another mesh node, make the call, and the mesh node refuses it if the caller lacks the permission.
+
+Build a node's menu from it: `write` renames, relabels, adds a child or deletes, and `admin` also grants, invites and moves the node. It decides what a page offers and never what a call may do: the host checks every call, so after a demotion a menu can offer an action until the token's next refresh, and the call is refused. `resolvePermission` and `getEffectivePermission`, exported from `@lumenize/resources/frontend`, read grants alone, for a view of who was granted what.
 
 ## `client.at` {#clientat}
 
@@ -867,32 +869,32 @@ For data a component shows, read [`store.at`](#storeat), which stays current, ra
 client.resources.invite(
   invitees: Array<{
     email: string;
-    grants: Array<{ nodeId: string; tier: 'admin' | 'write' | 'read' }>;
+    grants: Array<{ nodeId: string; permission: 'admin' | 'write' | 'read' }>;
   }>,
 ): Promise<{ accepted: number; errors: Array<{ email: string; error: string }> }>;
 ```
 
-Invite people onto **nodes** of the org tree. Each invitee names every grant the invite gives them: a node and a tier there, which cascades to everything beneath it. Each becomes a member of the page's scope, if they are not one already, and gets one email however many grants they are given. The caller needs `admin` on every node named, and an invite that names a node where they lack it is refused whole.
+Invite people onto **nodes** of the org tree. Each invitee names every grant the invite gives them: a node and a permission there, which cascades to everything beneath it. Each becomes a member of the page's scope, if they are not one already, and gets one email however many grants they are given. The caller needs `admin` on every node named, and an invite that names a node where they lack it is refused whole.
 
-The Promise resolves once the invites are submitted, with how many were accepted and why any was not. The membership, the grants and the email land a moment later. Inviting someone who is already a member adds the grants and sends them no new link. An invite never lowers a grant: where the person already holds the tier, or a higher one, at the node or above it, nothing is written there.
+The Promise resolves once the invites are submitted, with how many were accepted and why any was not. The membership, the grants and the email land a moment later. Inviting someone who is already a member adds the grants and sends them no new link. An invite never lowers a grant: where the person already holds the permission, or a higher one, at the node or above it, nothing is written there.
 
 ```typescript @skip-check
 // One person, one node.
 const ack = await client.resources.invite([
-  { email: 'pat@example.com', grants: [{ nodeId: listsNodeId, tier: 'write' }] },
+  { email: 'pat@example.com', grants: [{ nodeId: listsNodeId, permission: 'write' }] },
 ]);
 // { accepted: 1, errors: [] }
 
 // One person, two nodes: read the list, and write its items.
 await client.resources.invite([
   { email: 'sam@example.com', grants: [
-    { nodeId: listNodeId, tier: 'read' },
-    { nodeId: itemsNodeId, tier: 'write' },
+    { nodeId: listNodeId, permission: 'read' },
+    { nodeId: itemsNodeId, permission: 'write' },
   ] },
 ]);
 ```
 
-A malformed address is reported in `errors` and the other invitees go on. The call is refused whole for an invitee with no grants, a tier outside the three, an address named twice, or one node named twice for one address.
+A malformed address is reported in `errors` and the other invitees go on. The call is refused whole for an invitee with no grants, a permission outside the three, an address named twice, or one node named twice for one address.
 
 ## `client.invite` {#clientinvite}
 
@@ -1193,7 +1195,7 @@ What `transaction()` rejects with when the host answered and nothing committed:
 
 Each op's fate says what to show:
 
-- **`'permission-denied'`, with `nodeId` and `tier`:** whom to ask, found by climbing the org tree from that node to the nearest person holding `admin` there.
+- **`'permission-denied'`, with `nodeId` and `permission`:** whom to ask, found by climbing the org tree from that node to the nearest person holding `admin` there.
 - **`'validation-failed'`, with `errors`:** the fields to fix.
 - **`'use-server'` and `'human-in-the-loop'`, with the server's `snapshot`:** a conflict ended with the server's value, or was left for the person to merge. Neither carries `retryable`, since a blind resubmit would overwrite the value the page chose to keep.
 - **`'deleted'`, with its `tombstone`:** the resource is gone.
@@ -1234,7 +1236,7 @@ type TransactionResourceResolution =
   | { kind: 'human-in-the-loop'; snapshot: Snapshot }
   | { kind: 'retries-exhausted'; snapshot: Snapshot; attempts: number }
   | { kind: 'validation-failed'; errors: unknown }
-  | { kind: 'permission-denied'; nodeId: string; tier: PermissionTier }   // the node and tier to ask for
+  | { kind: 'permission-denied'; nodeId: string; permission: PermissionTier }   // the node and permission to ask for
   | { kind: 'sibling-refused' }                                          // sunk by another op of the batch
   | { kind: 'deleted';           tombstone: Snapshot };
 ```
@@ -1249,7 +1251,7 @@ Effect on the optimistic store, per branch:
 | `'human-in-the-loop'` | Optimistic stays painted; no flash class. | App owns the eventual resolution submission (typically a "review later" UI). |
 | `'retries-exhausted'` | Roll back to the baseline (the value at the version the failed submission named; for a `use-this` chain, the last conflict's server snapshot). Framework adds default `lumenize-conflict-revert` flash. `snapshot` is the latest server snapshot; `attempts` is how many `'use-this'` re-submits ran. | Surface to user. |
 | `'validation-failed'` | Roll back to the baseline (the value at the version the failed submission named; for a `use-this` chain, the last conflict's server snapshot). Framework adds default `lumenize-conflict-revert` flash. `errors` carries the server's per-field messages. | Surface validation messages. |
-| `'permission-denied'` | Roll back to the baseline (the value at the version the failed submission named; for a `use-this` chain, the last conflict's server snapshot). Framework adds default `lumenize-conflict-revert` flash. | Surface "not authorized", naming whom to ask from `nodeId` and `tier`. |
+| `'permission-denied'` | Roll back to the baseline (the value at the version the failed submission named; for a `use-this` chain, the last conflict's server snapshot). Framework adds default `lumenize-conflict-revert` flash. | Surface "not authorized", naming whom to ask from `nodeId` and `permission`. |
 | `'sibling-refused'` | Roll back to the baseline, or, for an op whose conflict a handler was merging when another op's verdict sank the batch, the server's value is written through. Framework adds default `lumenize-conflict-revert` flash. | Another op of the batch was refused, and nothing committed. |
 | `'deleted'` | The tombstone is written through, so `meta.deleted` is `true`. Framework adds default `lumenize-conflict-revert` flash. No resolver runs and nothing is sent again. | The resource was deleted before the write arrived. Tell the user it is gone. |
 

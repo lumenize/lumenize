@@ -688,7 +688,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
     await tree.setPermission(CHAT_NODE_ID, NEBULA_SUB, 'write');
     const claims = this.#claimsIfAny();
     debug('nebula.Galaxy.agentGrant').info('restored', {
-      name: this.ctx.id.name, nodeId: CHAT_NODE_ID, tier: 'write', grantee: NEBULA_SUB,
+      name: this.ctx.id.name, nodeId: CHAT_NODE_ID, permission: 'write', grantee: NEBULA_SUB,
       ...(claims ? { recordedClaims: toRecordedClaims(claims) } : {}),
     });
   }

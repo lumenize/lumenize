@@ -44,7 +44,6 @@ export {
   getNodeAncestors,
   getNodeDescendants,
   buildOrgTreeView,
-  tierAt,
   ORG_NODE_TYPE,
   ORG_TREE_QUERY,
 } from './org-ops';

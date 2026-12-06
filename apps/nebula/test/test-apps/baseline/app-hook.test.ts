@@ -116,7 +116,7 @@ export async function onNewOntologyVersion({ orgTree, rootNodeId }) {
     const grantees = async () => Object.keys(((await node(a, dev, held, ROOT_NODE_ID))!.value as { grants: Record<string, string> }).grants);
     const before = (await grantees()).length;
     const email = `flip-${uuid().slice(0, 6)}@example.com`;
-    const sent = answer(holder.lmz.callAsync('STAR', dev, door(holder).invite(held, [{ email, grants: [{ nodeId: ROOT_NODE_ID, tier: 'read' }] }]),
+    const sent = answer(holder.lmz.callAsync('STAR', dev, door(holder).invite(held, [{ email, grants: [{ nodeId: ROOT_NODE_ID, permission: 'read' }] }]),
       { timeoutMs: 30_000 }));
     await vi.waitFor(async () => expect((await grantees()).length).toBe(before + 1), { timeout: 15_000 });
     const next = `next-${uuid().slice(0, 6)}`;

@@ -48,7 +48,7 @@ async function app() {
 
 type App = Awaited<ReturnType<typeof app>>;
 
-type Grants = Array<{ nodeId: string; tier: 'read' | 'write' | 'admin' }>;
+type Grants = Array<{ nodeId: string; permission: 'read' | 'write' | 'admin' }>;
 
 /** Invite `address` with `grants` through the plane's own node invite, as `chat-cast.ts` sends a
  *  collaborator's, and log them in once the invite's grants are written. */
@@ -172,7 +172,7 @@ describe('an invite to the conversation names its read at chat beside its write 
   // invite at `messages`, as the tree's seed once declared, and the invitee holds two.
   it('and an invite naming messages alone leaves the invitee nothing at chat', async () => {
     const a = await app();
-    const member = await inviteWith(a, [{ nodeId: MESSAGES_NODE_ID, tier: 'write' }], email('poster'));
+    const member = await inviteWith(a, [{ nodeId: MESSAGES_NODE_ID, permission: 'write' }], email('poster'));
     // The row at `messages` reads `sent` once every grant the invite named has been written.
     await vi.waitFor(async () => expect(await a.probe((g) => g.inviteStatesForTest(MESSAGES_NODE_ID))).toEqual(['sent']));
     expect(await a.probe((g) => g.grantsForTest(member.sub))).toEqual([{ nodeId: MESSAGES_NODE_ID, permission: 'write' }]);

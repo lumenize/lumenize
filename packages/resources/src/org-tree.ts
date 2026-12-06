@@ -28,17 +28,17 @@ import { PermissionDeniedError, NodeNotFoundError, SlugTakenError } from './erro
 import { InvalidArgumentError } from '@lumenize/mesh/client';
 import { hasDominionOverHost } from './host-dominion';
 
-/** Refuse `grants` that are not an array of `{ sub, tier }`, before anything is written. */
+/** Refuse `grants` that are not an array of `{ sub, permission }`, before anything is written. */
 function requireNodeGrants(grants: unknown): asserts grants is NodeGrant[] {
   if (!Array.isArray(grants)) {
-    throw new InvalidArgumentError('ensureNode\'s grants are an array of { sub, tier }, and this is no array')
+    throw new InvalidArgumentError('ensureNode\'s grants are an array of { sub, permission }, and this is no array')
   }
   for (const grant of grants) {
     if (typeof grant?.sub !== 'string' || grant.sub === '') {
       throw new InvalidArgumentError('Each of ensureNode\'s grants names who holds it, as a non-empty `sub`')
     }
-    if (!isPermissionTier(grant.tier)) {
-      throw new InvalidArgumentError(`A grant's tier is 'read', 'write' or 'admin', and ${JSON.stringify(grant.tier)} is none of them`)
+    if (!isPermissionTier(grant.permission)) {
+      throw new InvalidArgumentError(`A grant's permission is 'read', 'write' or 'admin', and ${JSON.stringify(grant.permission)} is none of them`)
     }
   }
 }
@@ -252,10 +252,10 @@ export class OrgTree {
     checkSlugUniqueness(this.#view, parentNodeId, slug)
 
     const granted: Record<string, PermissionTier> = {}
-    for (const { sub, tier } of grants) {
-      // A `sub` named twice would otherwise keep whichever tier came last.
+    for (const { sub, permission } of grants) {
+      // A `sub` named twice would otherwise keep whichever permission came last.
       if (Object.hasOwn(granted, sub)) throw new InvalidArgumentError(`ensureNode's grants name "${sub}" twice`)
-      granted[sub] = tier
+      granted[sub] = permission
     }
     this.#commit(nodeId, { slug, label, parents: [parentNodeId], grants: granted }, { moved: true })
     return { created: true, node: this.#entryOf(nodeId) }
@@ -292,8 +292,8 @@ export class OrgTree {
     this.requirePermission(parentNodeId, 'write')
     // Adding a parent edge is an access grant in structural clothing: everyone
     // holding grants on/above the new parent gains cascaded access to the
-    // child's subtree. So it demands setPermission's tier, held on the child —
-    // 'write' here would let any write-tier collaborator self-promote to admin
+    // child's subtree. So it demands the permission setPermission demands, held on the child —
+    // 'write' here would let any collaborator holding `write` self-promote to admin
     // by grafting the node under a subtree they control.
     this.requirePermission(childNodeId, 'admin')
     detectCycle(this.#view, parentNodeId, childNodeId)
@@ -358,8 +358,8 @@ export class OrgTree {
     // Re-parenting adds a parent edge (newParent→child), so it carries addEdge's
     // access-widening property: everyone holding grants on/above newParent gains
     // cascaded access to the child's subtree. Like addEdge, it therefore demands
-    // setPermission's tier held on the child — write@newParent alone would let a
-    // write-tier collaborator graft the node under a subtree they control and
+    // the permission setPermission demands, held on the child — write@newParent alone would let a
+    // collaborator holding `write` graft the node under a subtree they control and
     // self-promote to admin. Removing the old edge is net-neutral for the actor
     // but doesn't undo the grant handed to newParent's other grantees.
     this.#requireIn(view, childNodeId, 'admin')
@@ -474,11 +474,11 @@ export class OrgTree {
       throw new InvalidArgumentError('A grant names who holds it, as a non-empty `sub`')
     }
     if (!isPermissionTier(level)) {
-      throw new InvalidArgumentError(`A grant's tier is 'read', 'write' or 'admin', and ${JSON.stringify(level)} is none of them`)
+      throw new InvalidArgumentError(`A grant's permission is 'read', 'write' or 'admin', and ${JSON.stringify(level)} is none of them`)
     }
     const node = nodeOf(this.#view, nodeId)!
 
-    // The tier the person already holds here: nothing to write, and no tab to tell.
+    // The permission the person already holds here: nothing to write, and no tab to tell.
     if (Object.hasOwn(node.grants, targetSub) && node.grants[targetSub] === level) return
     this.#commit(nodeId, { ...node, grants: { ...node.grants, [targetSub]: level } }, { grant: targetSub })
   }

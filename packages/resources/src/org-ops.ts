@@ -5,7 +5,7 @@
  * No storage, no CallContext dependency: each works on a view built from the `_OrgNode` resources.
  */
 
-import { hasDominionOver, isValidSlug, MAX_SLUG_LENGTH, InvalidArgumentError } from '@lumenize/mesh/client'
+import { isValidSlug, MAX_SLUG_LENGTH, InvalidArgumentError } from '@lumenize/mesh/client'
 import { NodeNotFoundError, SlugTakenError } from './errors'
 import type { SnapshotMeta } from './snapshots'
 
@@ -34,7 +34,7 @@ export const ORG_TREE_QUERY = { typeName: ORG_NODE_TYPE, nodeId: ROOT_NODE_ID, f
 /**
  * What a node's `_OrgNode` resource holds. An edge is a member of its child's `parents`, and a
  * grant an entry of its node's `grants`, keyed by `sub`, so a node has each parent once and a
- * person one tier at a node, by construction.
+ * person one permission at a node, by construction.
  */
 export interface OrgNodeValue {
   slug: string;
@@ -115,8 +115,8 @@ export function isPermissionTier(tier: unknown): tier is PermissionTier {
   return typeof tier === 'string' && Object.hasOwn(TIER_RANK, tier)
 }
 
-/** A grant written with its node when `ensureNode` creates it: who holds it, and at which tier. */
-export interface NodeGrant { sub: string; tier: PermissionTier }
+/** A grant written with its node when `ensureNode` creates it: who holds it, and which permission. */
+export interface NodeGrant { sub: string; permission: PermissionTier }
 
 /**
  * What `ensureNode` resolves with: whether this call created the node, and the node as it stands,
@@ -234,24 +234,6 @@ export function getEffectivePermission(
   }
 
   return best
-}
-
-/**
- * The tier the person `claims` names holds at `nodeId`, worked out in the tab with no call:
- * `'admin'` everywhere for one who holds dominion over the page's host, which is the token's
- * `aud`, as the host lets such an admin act with no grant; otherwise their best grant at the node
- * or above it. `null` where they hold nothing, where the view does not hold the node, and where
- * there are no claims. The host still checks every call, so this decides what a page offers and
- * never what a call may do.
- */
-export function tierAt(
-  view: OrgTreeView,
-  claims: { sub?: string; aud?: string } | null | undefined,
-  nodeId: string,
-): PermissionTier | null {
-  if (!claims?.sub || !nodeOf(view, nodeId)) return null
-  if (typeof claims.aud === 'string' && claims.aud !== '' && hasDominionOver(claims as never, claims.aud)) return 'admin'
-  return getEffectivePermission(view, claims.sub, nodeId) ?? null
 }
 
 // ─── Traversal ──────────────────────────────────────────────────────

@@ -268,9 +268,9 @@ nothing, the trace is the control.
 
 ## 16. You will keep a second grant in step where a parent node would carry it
 
-**What you'll do:** when the same people need different tiers on two nodes of an orgTree, give each node its own grant and then build machinery to keep them agreeing: a revoke that also revokes, a permission worked out from another node's grant, a check of who wrote a resource. Each reads as a small, careful fix.
+**What you'll do:** when the same people need different permissions on two nodes of an orgTree, give each node its own grant and then build machinery to keep them agreeing: a revoke that also revokes, a permission worked out from another node's grant, a check of who wrote a resource. Each reads as a small, careful fix.
 
-**What to do instead:** draw the tree from its audiences. A grant gives one tier to everything beneath it, so put a node over every set of nodes that share an audience at some tier, grant that tier there once, and grant the narrower audience at the child where it narrows. [ADR-025](../../docs/adr/025-fine-grained-access-is-the-orgtree.md) makes the orgTree a node's one fine-grained control, so a check beside it is the second store it rules out.
+**What to do instead:** draw the tree from its audiences. A grant gives one permission to everything beneath it, so put a node over every set of nodes that share an audience at some permission, grant that permission there once, and grant the narrower audience at the child where it narrows. [ADR-025](../../docs/adr/025-fine-grained-access-is-the-orgtree.md) makes the orgTree a node's one fine-grained control, so a check beside it is the second store it rules out.
 
 **Where it bit (2026-11-17 to 2026-11-19, `tasks/archive/nebula-turn-stored-round-by-round.md`):** a turn's rounds first sat at `chat` behind a check of who wrote each one, then at a `turns` node beside `chat`, whose `read` an invite paired with the grant at `chat`. A revoke at `chat` left that `read` behind, and the fix recommended was to work it out from `chat`'s grant at each check. Larry: *"the hierarchy in the orgTree is not being used to its fullest."* A parent above `chat` and `turns` carries the read, and a revoke at `chat` now means only that the person can no longer post.
 

@@ -414,7 +414,7 @@ export class SelfBuildingHostDO extends ResourcesHostDO {
     this.lmz.asSystemPrincipal(() => {
       const tree = plane.requests.orgTree();
       const ensured = (r: { created: boolean; node: { value: { parents: string[] } } }) => ({ created: r.created, parents: r.node.value.parents });
-      keep('start_granted', () => ensured(tree.ensureNode(GRANTED_NODE_ID, ROOT_NODE_ID, 'granted', 'Granted', [{ sub: HOST_PRINCIPAL, tier: 'write' }])));
+      keep('start_granted', () => ensured(tree.ensureNode(GRANTED_NODE_ID, ROOT_NODE_ID, 'granted', 'Granted', [{ sub: HOST_PRINCIPAL, permission: 'write' }])));
       keep('start_bare', () => ensured(tree.ensureNode(BARE_NODE_ID, ROOT_NODE_ID, 'bare', 'Bare')));
       keep('start_query', () => plane.doQuery({ typeName: 'Board', nodeId: ROOT_NODE_ID, filter: {}, allowScan: true }).snapshots.length);
     });

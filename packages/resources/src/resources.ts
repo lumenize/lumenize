@@ -191,8 +191,8 @@ function placeAfter(keys: string[], at: Position): { sql: string; params: Positi
   return { sql: `(${terms.join(' OR ')})`, params };
 }
 
-/** One grant an invite gives: the node, and the tier there. */
-export interface NodeInviteGrant { nodeId: string; tier: PermissionTier }
+/** One grant an invite gives: the node, and the permission there. */
+export interface NodeInviteGrant { nodeId: string; permission: PermissionTier }
 
 /** One requested node invitee: the address, and every grant the invite gives them. */
 export interface NodeInvitee { email: string; grants: NodeInviteGrant[] }
@@ -309,7 +309,7 @@ export interface ResourcesRequests {
   installOntologyVersion(row: OntologyVersionRow): Promise<InstallOntologyVersionAnswer>;
 }
 
-/** The DAG tier vocabulary, as a runtime gate — mesh args are compile-time typed but
+/** The DAG permission vocabulary, as a runtime gate — mesh args are compile-time typed but
  *  runtime-unchecked, and `invite`'s eventual caller is Studio-GENERATED app code (ADR-001: the
  *  mesh method is the validation boundary). */
 
@@ -1272,7 +1272,7 @@ export class Resources {
    * Invite people onto nodes of this host's tree — the two-plane operation, written ONCE for every
    * host (Star + Galaxy) so the security logic cannot fork. Each invitee names every grant the
    * invite gives them:
-   * `invite([{ email, grants: [{ nodeId: LIST, tier: 'read' }, { nodeId: ITEMS, tier: 'write' }] }])`.
+   * `invite([{ email, grants: [{ nodeId: LIST, permission: 'read' }, { nodeId: ITEMS, permission: 'write' }] }])`.
    * It initiates here, where the inviter's authority lives: `admin` at every node any grant names,
    * the only authz decision on this path, because the facade cannot evaluate a DAG grant by design.
    * It writes a `pending` `_InviteStatus` row for each address and node, fires the membership mint
@@ -1284,20 +1284,20 @@ export class Resources {
    *
    * What refuses the WHOLE call, before any side effect, since each is a caller's bug and not a
    * condition of one address: invitees that are no array, an invitee with no grants, a grant whose
-   * node is no string or whose tier is outside the vocabulary, an address named twice, and a node
+   * node is no string or whose permission is outside the vocabulary, an address named twice, and a node
    * named twice for one address. A malformed address joins the per-invitee errors and the rest go on.
    *
    * An invite never lowers a grant, and writes none that changes nothing: a grant is written only
    * where it raises what the invitee already holds at that node, through the node's ancestors.
    *
    * The facade call NEVER requests a `scopeAdmin` bit — the cap rule in its degenerate form: a
-   * node inviter's authority is a DAG grant, and a `tier` governs the DAG grant only.
+   * node inviter's authority is a DAG grant, and a grant's `permission` governs the DAG grant only.
    * On a Galaxy the Registry still co-mints the invitee's `{galaxy}.dev` workspace membership,
    * with the admin bit, so a collaborator can work in the preview; `four-party-chat` asserts it.
    * That is why only dominion invites into a Galaxy: the facade refuses an inviter without it,
    * though this method's own DAG gate admitted them, and the refusal arrives in the result
    * handler. Convergence: one `_InviteStatus` row per (email, node) — a re-invite
-   * converges on the existing row (fresh `tier`, back to `pending`) rather than
+   * converges on the existing row (fresh permission, back to `pending`) rather than
    * duplicating, so a second admin sees one coherent state (ADR-008 org-visibility).
    *
    * Precondition: the host must hold a WORKING ontology — the `_InviteStatus` rows ride
@@ -1310,7 +1310,7 @@ export class Resources {
     // "admin permission required on node …") and from every facade refusal.
     if (typeof invitees === 'string') {
       // The call took a node id first until an invite could span nodes; code written then sends one.
-      throw new InvalidArgumentError('Invalid node invite: the first argument is a node id, and invite now takes only invitees, each naming its grants: invite([{ email, grants: [{ nodeId, tier }] }])');
+      throw new InvalidArgumentError('Invalid node invite: the first argument is a node id, and invite now takes only invitees, each naming its grants: invite([{ email, grants: [{ nodeId, permission }] }])');
     }
     if (!Array.isArray(invitees)) {
       throw new InvalidArgumentError('Invalid node invite: invitees must be an array');
@@ -1326,15 +1326,15 @@ export class Resources {
       }
       const { email, grants } = entry as { email: unknown; grants: unknown };
       if (!Array.isArray(grants) || grants.length === 0) {
-        throw new InvalidArgumentError('Invalid node invite: each invitee names its grants, as a non-empty array of { nodeId, tier }');
+        throw new InvalidArgumentError('Invalid node invite: each invitee names its grants, as a non-empty array of { nodeId, permission }');
       }
       const named = new Set<string>();
-      for (const grant of grants as Array<{ nodeId?: unknown; tier?: unknown } | null>) {
+      for (const grant of grants as Array<{ nodeId?: unknown; permission?: unknown } | null>) {
         if (typeof grant?.nodeId !== 'string' || grant.nodeId.length === 0) {
           throw new InvalidArgumentError('Invalid node invite: each grant names its node, as a node id string');
         }
-        if (!isPermissionTier(grant.tier)) {
-          throw new InvalidArgumentError(`Invalid node invite: tier "${String(grant.tier)}" is not one of admin | write | read`);
+        if (!isPermissionTier(grant.permission)) {
+          throw new InvalidArgumentError(`Invalid node invite: permission "${String(grant.permission)}" is not one of admin | write | read`);
         }
         if (named.has(grant.nodeId)) {
           throw new InvalidArgumentError(`Invalid node invite: one invitee names node ${grant.nodeId} twice`);
@@ -1353,7 +1353,7 @@ export class Resources {
         throw new InvalidArgumentError(`Invalid node invite: ${address} is named twice`);
       }
       addresses.add(address);
-      valid.push({ email: address, grants: (grants as NodeInviteGrant[]).map(({ nodeId, tier }) => ({ nodeId, tier })) });
+      valid.push({ email: address, grants: (grants as NodeInviteGrant[]).map(({ nodeId, permission }) => ({ nodeId, permission })) });
     }
 
     // The DAG gate at the door: `admin` at every node any invitee's grants name, before any write.
@@ -1365,9 +1365,10 @@ export class Resources {
       // included) and subscriber fan-out all apply. Server-side write → no originating client ('').
       const ops: Record<string, OperationDescriptor> = {};
       for (const v of valid) {
-        for (const { nodeId, tier } of v.grants) {
+        for (const { nodeId, permission } of v.grants) {
           const existing = this.#findInviteStatus(nodeId, v.email);
-          const value = { node: nodeId, email: v.email, tier, state: 'pending' };
+          // `_InviteStatus` keeps the field's old name, `tier`: a platform type never renames one (ADR-024).
+          const value = { node: nodeId, email: v.email, tier: permission, state: 'pending' };
           if (existing) {
             ops[existing.resourceId] = { op: 'put', ifValidFromMatches: existing.meta.validFrom, value };
           } else {
@@ -1453,14 +1454,14 @@ export class Resources {
         // Every grant is weighed against what the invitee holds before any is written, so a
         // grant on a parent written a moment ago cannot make the one beneath it look redundant
         // or needed. `checkPermission` answers through the node's ancestors: a grant is written
-        // only where it raises the tier that reaches the node.
+        // only where it raises the permission that reaches the node.
         const raises = named.map((grant) => {
-          try { return !this.#orgTree.checkPermission(grant.nodeId, grant.tier, r.sub); } catch { return true; }
+          try { return !this.#orgTree.checkPermission(grant.nodeId, grant.permission, r.sub); } catch { return true; }
         });
         let refusal: string | undefined;
         named.forEach((grant, i) => {
           try {
-            if (raises[i]) this.#orgTree.setPermission(grant.nodeId, r.sub, grant.tier);
+            if (raises[i]) this.#orgTree.setPermission(grant.nodeId, r.sub, grant.permission);
             flips.push({ nodeId: grant.nodeId, email: r.email, state: 'sent' });
           } catch (err) {
             // One grant's refusal is its own: an inviter who lost `admin` at this node since the

@@ -142,7 +142,7 @@ describe('a Galaxy builds its tree at every start', { timeout: 60_000 }, () => {
     const [record, ...more] = restores(a.scope);
     expect(more).toEqual([]);
     expect(record?.data).toMatchObject({
-      nodeId: CHAT_NODE_ID, tier: 'write', grantee: NEBULA_SUB,
+      nodeId: CHAT_NODE_ID, permission: 'write', grantee: NEBULA_SUB,
       recordedClaims: { sub: `system:${a.scope}`, aud: a.scope, access: { authScope: a.scope, scopeAdmin: true } },
     });
     a.admin[Symbol.dispose]();

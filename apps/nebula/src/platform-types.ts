@@ -23,9 +23,9 @@ import { ONTOLOGY_PATH, PLATFORM_TYPES_FILE } from './build-report';
  * starts from that boundary.
  *
  * - `_OrgNode` — one node of a host's org tree: its slug and label, the ids of its parents, and
- *   its grants, a tier for each `sub`. An edge is a member of its child's `parents`, and a grant
- *   an entry of its node's `grants`, so a node has each parent once and a person one tier at a
- *   node, by construction.
+ *   its grants, a permission for each `sub`. An edge is a member of its child's `parents`, and a
+ *   grant an entry of its node's `grants`, so a node has each parent once and a person one
+ *   permission at a node, by construction.
  * - `_InviteStatus` — one row per (email, node) a node invite has targeted (`Star.resources.invite`), the
  *   live submission state the members panel query-subscribes (`pending` → `sent` /
  *   `submission-failed`). Org-visible like everything else at its node (ADR-008); rows get random

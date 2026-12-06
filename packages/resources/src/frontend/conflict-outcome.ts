@@ -62,8 +62,9 @@ export type TransactionResourceResolution =
   | { kind: 'human-in-the-loop'; snapshot: Snapshot }
   | { kind: 'retries-exhausted'; snapshot: Snapshot; attempts: number }
   | { kind: 'validation-failed'; errors: unknown }
-  /** The writer lacks `tier` at `nodeId`, the fields `PermissionDeniedError` carries (ADR-008). */
-  | { kind: 'permission-denied'; nodeId: string; tier: PermissionTier }
+  /** The writer lacks `permission` at `nodeId`, which `PermissionDeniedError` carries as its
+   *  `tier` (ADR-008). */
+  | { kind: 'permission-denied'; nodeId: string; permission: PermissionTier }
   /** Not written, because another op of the batch was refused. A sound op rolls back to the value
    *  at the version it named; a conflict its handler was merging takes the server's value. */
   | { kind: 'sibling-refused' }
@@ -88,7 +89,7 @@ export type ServerResourceResult =
   | { result: 'committed'; validFrom: string }
   | { result: 'conflict'; snapshot: Snapshot }
   | { result: 'validation-failed'; errors: unknown }
-  | { result: 'permission-denied'; nodeId: string; tier: PermissionTier }
+  | { result: 'permission-denied'; nodeId: string; permission: PermissionTier }
   /** The host named no error for this op: another op of the atomic batch sank it. */
   | { result: 'sibling-refused' }
   | { result: 'deleted'; tombstone: Snapshot };
@@ -352,7 +353,7 @@ export function createConflictOutcomeEngine(config: ConflictOutcomeEngineConfig)
       case 'permission-denied': {
         const resolution: TransactionResourceResolution = r.result === 'validation-failed'
           ? { kind: 'validation-failed', errors: r.errors }
-          : { kind: 'permission-denied', nodeId: r.nodeId, tier: r.tier };
+          : { kind: 'permission-denied', nodeId: r.nodeId, permission: r.permission };
         config.rollbackTo(s.rt, s.rid, s.base);
         config.flash(s.rt, s.rid, FLASH_REVERT);
         await deliverTerminal(ctx, s, resolution);

@@ -142,7 +142,7 @@ async function rejectionOf(p: Promise<unknown>): Promise<Error & Record<string, 
 }
 
 const NODE = '00000000-0000-4000-8000-0000000000aa';
-const denied = { result: 'permission-denied' as const, nodeId: NODE, tier: 'write' as const };
+const denied = { result: 'permission-denied' as const, nodeId: NODE, permission: 'write' as const };
 
 // ─── 1. Single resource — every terminal kind ───────────────────────────────
 
@@ -233,7 +233,7 @@ describe('single resource terminal kinds', () => {
     expect(h.valueOf('doc', 'r1')).toEqual({ body: 'orig' });
     expect(h.flashes).toContainEqual({ key: 'doc:r1', cls: 'lumenize-conflict-revert' });
     expect(err.name).toBe('TransactionRefusedError');
-    expect(err.resources).toEqual({ r1: { kind: 'permission-denied', nodeId: NODE, tier: 'write' } });
+    expect(err.resources).toEqual({ r1: { kind: 'permission-denied', nodeId: NODE, permission: 'write' } });
     expect('retryable' in err).toBe(false);
   });
 
@@ -402,7 +402,7 @@ describe('a batch decides as one (whole-batch resend)', () => {
       B: { rt: 'doc', op: 'put', typeName: 'Doc', value: { v: 'b1' } },
     }));
     expect(err.resources.A).toEqual({ kind: 'sibling-refused' });
-    expect(err.resources.B).toEqual({ kind: 'permission-denied', nodeId: NODE, tier: 'write' });
+    expect(err.resources.B).toEqual({ kind: 'permission-denied', nodeId: NODE, permission: 'write' });
     expect('retryable' in err).toBe(false);
     expect(h.submitted).toHaveLength(2); // nothing went again
     expect(h.valueOf('doc', 'A')).toEqual({ v: 'a-srv' });

@@ -49,7 +49,7 @@ const settleTurns = () => new Promise((r) => setTimeout(r, 300));
 describe('a store write that ends without a commit', () => {
   const ends: Array<[string, () => Promise<ServerBatchResponse>, number?]> = [
     ['a refused validation', async () => ({ resources: [{ result: 'validation-failed', errors: {} }] })],
-    ['a refused permission', async () => ({ resources: [{ result: 'permission-denied', nodeId: NODE, tier: 'write' }] })],
+    ['a refused permission', async () => ({ resources: [{ result: 'permission-denied', nodeId: NODE, permission: 'write' }] })],
     ['a conflict past its retries', async () => ({ resources: [{ result: 'conflict', snapshot: { value: { v: 'srv' }, meta: { validFrom: 'e2' } } }] })],
     ['a write to a deleted resource', async () => ({ resources: [{ result: 'deleted', tombstone: TOMB }] })],
     ['a failed send', async () => { throw new Error('the socket failed'); }],

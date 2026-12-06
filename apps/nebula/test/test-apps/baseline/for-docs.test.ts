@@ -21,7 +21,7 @@
  */
 import { describe, it, expect, vi } from 'vitest';
 import { Browser } from '@lumenize/testing';
-import { ROOT_NODE_ID, buildOrgTreeView, tierAt, type SubscriberEntry } from '@lumenize/resources';
+import { ROOT_NODE_ID, buildOrgTreeView, type SubscriberEntry } from '@lumenize/resources';
 import { createNebulaClient, isPersonSub, textMerge } from '@lumenize/resources/frontend';
 import { computed, shallowRef } from '@vue/reactivity';
 import { CHAT_MESSAGE_ONTOLOGY_VERSION } from '@lumenize/nebula';
@@ -365,8 +365,7 @@ describe('for-docs runtime examples (real Star)', () => {
 
     // ── coding-your-ui § Gating admin-only UI ──
     // @doc coding-your-ui.md § Gating admin-only UI
-    const tree = computed(() => buildOrgTreeView(store.resources._OrgNode));
-    const isAppAdmin = computed(() => tierAt(tree.value, client.claims, ROOT_NODE_ID) === 'admin');
+    const isAppAdmin = computed(() => client.resources.permissionAt(ROOT_NODE_ID) === 'admin');
     // @end-doc
     expect(isAppAdmin.value).toBe(true);
 
@@ -759,12 +758,12 @@ describe('for-docs runtime examples (real Star)', () => {
     const myNodeId = computed(() => nodes().find(([, node]) =>
       node.value.grants[me] === 'admin' && node.value.parents.includes(ROOT_NODE_ID))?.[0]);
 
-    // Every node someone granted Bob that is not yet among his own, with the tier they chose
+    // Every node someone granted Bob that is not yet among his own, with the permission they chose
     const sharedWithMe = computed(() => nodes()
       .filter(([nodeId, node]) => node.value.grants[me] && nodeId !== myNodeId.value
         && !node.value.parents.includes(myNodeId.value))
-      .map(([nodeId, node]) => ({ nodeId, tier: node.value.grants[me], label: node.value.label })));
-    const offers = computed(() => sharedWithMe.value.filter((shared) => shared.tier === 'admin'));
+      .map(([nodeId, node]) => ({ nodeId, permission: node.value.grants[me], label: node.value.label })));
+    const offers = computed(() => sharedWithMe.value.filter((shared) => shared.permission === 'admin'));
 
     // "Alice made you a co-owner of Shopping. Add it to your lists?"   [Add]  [Not now]
     // The edge carries Bob's admin to the list, so the offer's grant goes.
@@ -815,7 +814,7 @@ describe('for-docs runtime examples (real Star)', () => {
         let level = [nodeId];
         while (level.length > 0) {
           const admins = level.flatMap((id) => Object.entries(tree.nodes[id]?.value.grants ?? {}))
-            .filter(([sub, tier]) => tier === 'admin' && isPersonSub(sub)).map(([sub]) => sub);
+            .filter(([sub, permission]) => permission === 'admin' && isPersonSub(sub)).map(([sub]) => sub);
           if (admins.length > 0) return [...new Set(admins)];
           level = level.flatMap((id) => [...(tree.parentsByChild.get(id) ?? [])]);
         }

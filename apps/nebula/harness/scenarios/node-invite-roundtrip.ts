@@ -97,7 +97,7 @@ export async function run(stack: DevStack): Promise<void> {
       try {
         ack = await admin.client.lmz.callAsync(
           'STAR', star,
-          admin.client.ctn<Star>().resources.invite(landed.version, [{ email: inviteeEmail, grants: [{ nodeId: ROOT_NODE_ID, tier: 'write' }] }]),
+          admin.client.ctn<Star>().resources.invite(landed.version, [{ email: inviteeEmail, grants: [{ nodeId: ROOT_NODE_ID, permission: 'write' }] }]),
         );
       } catch (e) {
         const stale = (e as Error)?.name === 'OntologyStaleError' && (e as { checking?: boolean }).checking;

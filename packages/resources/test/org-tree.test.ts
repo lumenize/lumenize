@@ -82,8 +82,8 @@ async function cast() {
   const alice = await pageClient(await loginAt(universe));
   const bob = await pageClient(await loginAt(universe));
   const [userAlice, userBob] = [uuid(), uuid()];
-  await admin.orgTree.ensureNode(userAlice, ROOT_NODE_ID, 'user-alice', 'Alice', [{ sub: alice.claims.sub, tier: 'admin' }]);
-  await admin.orgTree.ensureNode(userBob, ROOT_NODE_ID, 'user-bob', 'Bob', [{ sub: bob.claims.sub, tier: 'admin' }]);
+  await admin.orgTree.ensureNode(userAlice, ROOT_NODE_ID, 'user-alice', 'Alice', [{ sub: alice.claims.sub, permission: 'admin' }]);
+  await admin.orgTree.ensureNode(userBob, ROOT_NODE_ID, 'user-bob', 'Bob', [{ sub: bob.claims.sub, permission: 'admin' }]);
   const dispose = () => { for (const c of [admin, alice, bob]) c[Symbol.dispose](); };
   return { universe, admin, alice, bob, userAlice, userBob, dispose };
 }
@@ -220,7 +220,7 @@ describe('each node is one _OrgNode resource the host writes and reads', { timeo
     const [before, after] = [uuid(), uuid()];
     // Sent with no version, as a call from another mesh node's page is: the Client's own tree
     // calls carry its version, which would install the host's before this node too.
-    await admin.lmz.callAsync('STAR', universe, tree(admin).ensureNode(before, ROOT_NODE_ID, 'before', 'Before', [{ sub: 'someone', tier: 'write' }]));
+    await admin.lmz.callAsync('STAR', universe, tree(admin).ensureNode(before, ROOT_NODE_ID, 'before', 'Before', [{ sub: 'someone', permission: 'write' }]));
     expect((await rowsOf(universe, before)).map((r) => r.ontologyVersion)).toEqual(['']);
     // The first data op installs the host's version.
     const made = await wireTransaction(admin, universe, { [uuid()]: { op: 'create', typeName: 'Deal', nodeId: ROOT_NODE_ID, value: { title: 'D', stage: 'open' } } });
@@ -402,7 +402,7 @@ describe('a deleted node leaves the tree until it is undeleted', { timeout: 1200
     const member = await pageClient(await loginAt(universe));
     const [a, b, c, x] = [uuid(), uuid(), uuid(), uuid()];
     await admin.orgTree.ensureNode(a, ROOT_NODE_ID, 'a', 'A');
-    await admin.orgTree.ensureNode(b, a, 'b', 'B', [{ sub: member.claims.sub, tier: 'write' }]);
+    await admin.orgTree.ensureNode(b, a, 'b', 'B', [{ sub: member.claims.sub, permission: 'write' }]);
     await admin.orgTree.ensureNode(c, b, 'c', 'C');
     await admin.orgTree.ensureNode(x, ROOT_NODE_ID, 'x', 'X');
     // The first data op installs the host's version.

@@ -20,7 +20,7 @@ Read `.platform/docs/access-control.md` — *Worked example: sharing in a todo-l
 4. **Record each decision.** In `docs/permissions.md`, one row per relationship in the Decisions table: the relationship, the shape chosen, the alternative rejected and why. For example: *the organizer and a participant's wishlist — a grant, participant `write` on their own list and organizer `read`; co-ownership rejected, because the organizer must never edit a wish.* Add the prose that explains the model above the table.
 5. **Write the cast and its steps.** In `docs/personas.md`, with `edit_file`. A data wipe keeps the cast's memberships and drops their grants and data, and these steps are what give both back:
    - Under *The cast*, one list line for each persona, opening with its slug in backticks: `` - `ollie` — Ollie Organizer. Runs the exchange and sees every list. `` Studio shows a tab for each such line.
-   - Under *Building the cast*, numbered steps in plain words: the nodes to create for one person or one record, each under a node the app's code names by its constant in `src/ontology/index.ts`, and which persona is invited onto which node at which tier. The app's own nodes are not steps: the `onNewOntologyVersion` hook makes them (`define-ontology`).
+   - Under *Building the cast*, numbered steps in plain words: the nodes to create for one person or one record, each under a node the app's code names by its constant in `src/ontology/index.ts`, and which persona is invited onto which node with which permission. The app's own nodes are not steps: the `onNewOntologyVersion` hook makes them (`define-ontology`).
    - A limited share is a grant on a node, so each thing shared on its own needs its own node: one per list, not one per person holding every list. Say so in the steps, as "create a node for the list under `user-sally`".
    - Under *Sample data*, numbered steps in plain words, each naming the persona whose tab makes the record.
 6. **Build the cast and its data,** as the next section says, following the steps you wrote.
@@ -43,8 +43,8 @@ The preview has a tab for the person you are working for, `me`, and a tab for ea
    await client.orgTree.ensureNode(pats, LISTS, 'pat', "Pat's lists");
    // One invite, each persona naming only the node that is theirs.
    const invited = await client.resources.invite([
-     { email: await client.personaAddress('ollie'), grants: [{ nodeId: LISTS, tier: 'admin' }] },
-     { email: await client.personaAddress('pat'), grants: [{ nodeId: pats, tier: 'admin' }] },
+     { email: await client.personaAddress('ollie'), grants: [{ nodeId: LISTS, permission: 'admin' }] },
+     { email: await client.personaAddress('pat'), grants: [{ nodeId: pats, permission: 'admin' }] },
    ]);
    return { pats, invited };
    ```

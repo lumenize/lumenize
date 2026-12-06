@@ -80,7 +80,7 @@ export async function run(stack: DevStack): Promise<void> {
     const waiter = waitForEmail({ testToken, instance: app.galaxy, to: memberEmail, timeout: 60_000 });
     try {
       const ack = await owner.client.resources.invite([{ email: memberEmail, grants: [
-        { nodeId: writable, tier: 'write' }, { nodeId: readable, tier: 'read' },
+        { nodeId: writable, permission: 'write' }, { nodeId: readable, permission: 'read' },
       ] }]);
       assert.deepEqual(ack, { accepted: 1, errors: [] }, `invite ack: ${JSON.stringify(ack)}`);
       const mail = await waiter.emailPromise;
@@ -114,7 +114,7 @@ export async function run(stack: DevStack): Promise<void> {
       const no = create(readable, 'refused');
       const err = await rejectionOf(m.client.resources.transaction({ ...ok.op, ...no.op }), 'the member\'s batch');
       assert.equal(err.name, 'TransactionRefusedError', `rejected with ${err.name}: ${err.message}`);
-      assert.deepEqual(err.resources?.[no.id], { kind: 'permission-denied', nodeId: readable, tier: 'write' });
+      assert.deepEqual(err.resources?.[no.id], { kind: 'permission-denied', nodeId: readable, permission: 'write' });
       assert.deepEqual(err.resources?.[ok.id], { kind: 'sibling-refused' });
       assert.equal('retryable' in err, false, 'a refusal for a permission carries no retryable');
       assert.ok(!(await listed(writable)).includes(ok.id), 'the sound op must not have landed');
@@ -422,7 +422,7 @@ export async function run(stack: DevStack): Promise<void> {
       assert.deepEqual([third.created, third.node.value.label], [false, 'Renamed by an admin']);
       const noWrite = await rejectionOf(m.client.orgTree.ensureNode(x, ROOT_NODE_ID, `co-x-${tag}`, 'Team'), 'the member\'s call at a parent it cannot write');
       assert.equal(noWrite.name, 'PermissionDeniedError', `rejected with ${noWrite.name}: ${noWrite.message}`);
-      const noAdmin = await rejectionOf(m.client.orgTree.ensureNode(x, writable, `co-x-${tag}`, 'Team', [{ sub: m.sub, tier: 'read' }]),
+      const noAdmin = await rejectionOf(m.client.orgTree.ensureNode(x, writable, `co-x-${tag}`, 'Team', [{ sub: m.sub, permission: 'read' }]),
         'the member\'s call passing grants where it holds no admin');
       assert.equal(noAdmin.name, 'PermissionDeniedError', `rejected with ${noAdmin.name}: ${noAdmin.message}`);
     });
@@ -453,7 +453,7 @@ export async function run(stack: DevStack): Promise<void> {
     // Mutation: a plain `Error` at the invite's check for a node named twice → the name reds.
     await limb('an invite naming one node twice for one invitee rejects with InvalidArgumentError', async () => {
       const err = await rejectionOf(owner.client.resources.invite([{ email: uniqueTestEmail(), grants: [
-        { nodeId: writable, tier: 'write' }, { nodeId: writable, tier: 'read' },
+        { nodeId: writable, permission: 'write' }, { nodeId: writable, permission: 'read' },
       ] }]), 'the invite');
       assert.equal(err.name, 'InvalidArgumentError', `rejected with ${err.name}: ${err.message}`);
       assert.match(err.message, /names node .* twice$/);

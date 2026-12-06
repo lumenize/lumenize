@@ -42,8 +42,8 @@ function invite(client: NebulaClient, invitees: unknown): Promise<NodeInviteAck>
 }
 
 /** An invite whose every invitee gets one grant, at `nodeId`. */
-function nodeInvite(client: NebulaClient, nodeId: string, invitees: Array<{ email: unknown; tier: unknown }>): Promise<NodeInviteAck> {
-  return invite(client, invitees.map(({ email, tier }) => ({ email, grants: [{ nodeId, tier }] })));
+function nodeInvite(client: NebulaClient, nodeId: string, invitees: Array<{ email: unknown; permission: unknown }>): Promise<NodeInviteAck> {
+  return invite(client, invitees.map(({ email, permission }) => ({ email, grants: [{ nodeId, permission }] })));
 }
 
 /** Admin at `star` with the test ontology installed (_InviteStatus rides any version — it is
@@ -115,7 +115,7 @@ describe('Star.resources.invite — scenario 5 end to end', () => {
     const { client: admin } = await starWithOntology(star);
     const invitee = em('node-invitee');
     try {
-      const ack = await nodeInvite(admin, ROOT_NODE_ID, [{ email: invitee, tier: 'write' }]);
+      const ack = await nodeInvite(admin, ROOT_NODE_ID, [{ email: invitee, permission: 'write' }]);
       expect(ack).toEqual({ accepted: 1, errors: [] });
 
       // The handler's flip to `sent` is the observable "both planes written" moment.
@@ -166,7 +166,7 @@ describe('Star.resources.invite — scenario 5 end to end', () => {
 
         // Node-invite the SAME address: the summary outcome is `already-member`, and the grant is
         // still written — reds against skipping the grant for already-member outcomes.
-        const ack = await nodeInvite(admin, ROOT_NODE_ID, [{ email: member, tier: 'write' }]);
+        const ack = await nodeInvite(admin, ROOT_NODE_ID, [{ email: member, permission: 'write' }]);
         expect(ack.accepted).toBe(1);
         await vi.waitFor(async () => {
           const outcome = await preGrant.client.resources.transaction({
@@ -200,7 +200,7 @@ describe('Star.resources.invite — the first-touch gate (no ontology installed)
     const browser = new Browser();
     const admin = await adminClientAt(NebulaClientTest, browser, star, star, em('fresh'));
     try {
-      const err = await nodeInvite(admin.client, ROOT_NODE_ID, [{ email: em('inv'), tier: 'write' }])
+      const err = await nodeInvite(admin.client, ROOT_NODE_ID, [{ email: em('inv'), permission: 'write' }])
         .then(() => { throw new Error('invite on an ontology-less Star must not succeed'); },
           (e: unknown) => e as Error & { checking?: boolean });
       expect(err.name).toBe('OntologyStaleError');
@@ -217,7 +217,7 @@ describe('Star.resources.invite — the validation boundary', () => {
     const { client: admin } = await starWithOntology(star);
     const good = em('good');
     try {
-      const grants = [{ nodeId: ROOT_NODE_ID, tier: 'read' }];
+      const grants = [{ nodeId: ROOT_NODE_ID, permission: 'read' }];
       const ack = await invite(admin, [{ email: good, grants }, { email: 'not-an-email', grants }, 42]);
       expect(ack.accepted).toBe(1);
       expect(ack.errors).toHaveLength(2);
@@ -232,8 +232,8 @@ describe('Star.resources.invite — the validation boundary', () => {
     const { client: admin } = await starWithOntology(star);
     const victim = em('never-minted');
     try {
-      const refused = await nodeInvite(admin, ROOT_NODE_ID, [{ email: victim, tier: 'owner' }]).then(() => undefined, (e: Error) => e);
-      expect(refused?.message).toContain('Invalid node invite: tier "owner" is not one of admin | write | read');
+      const refused = await nodeInvite(admin, ROOT_NODE_ID, [{ email: victim, permission: 'owner' }]).then(() => undefined, (e: Error) => e);
+      expect(refused?.message).toContain('Invalid node invite: permission "owner" is not one of admin | write | read');
       expect(refused?.name).toBe('InvalidArgumentError');
 
       // BEFORE any side effect: no pending row was written for the refused batch…
@@ -241,7 +241,7 @@ describe('Star.resources.invite — the validation boundary', () => {
       expect(statuses[victim]).toBeUndefined();
       // …and the positive control: the SAME entry with a legal tier goes all the way through, so
       // the refusal above was the tier gate, not a broken path.
-      const probe = await nodeInvite(admin, ROOT_NODE_ID, [{ email: victim, tier: 'read' }]);
+      const probe = await nodeInvite(admin, ROOT_NODE_ID, [{ email: victim, permission: 'read' }]);
       expect(probe.accepted).toBe(1);
       await vi.waitFor(async () => {
         expect((await inviteStatuses(admin, ROOT_NODE_ID))[victim]?.state).toBe('sent');
@@ -261,7 +261,7 @@ describe('Star.resources.invite — the validation boundary', () => {
       try {
         // A member with no DAG grant: `requirePermission(nodeId, 'admin')` refuses with ITS
         // message — never a facade wording (mutation: collapse the messages → reds).
-        await expect(nodeInvite(member.client, ROOT_NODE_ID, [{ email: em('x'), tier: 'read' }]))
+        await expect(nodeInvite(member.client, ROOT_NODE_ID, [{ email: em('x'), permission: 'read' }]))
           .rejects.toThrow(`admin permission required on node ${ROOT_NODE_ID}`);
       } finally {
         member.client.disconnect();
@@ -282,12 +282,12 @@ describe('_InviteStatus — org-visible live state', () => {
     const { client: adminB } = await createPlatformAdminClient(NebulaClientTest, new Browser(), star);
     const target = em('twice-invited');
     try {
-      await nodeInvite(adminA, ROOT_NODE_ID, [{ email: target, tier: 'read' }]);
+      await nodeInvite(adminA, ROOT_NODE_ID, [{ email: target, permission: 'read' }]);
       await vi.waitFor(async () => {
         expect((await inviteStatuses(adminA, ROOT_NODE_ID))[target]?.state).toBe('sent');
       });
 
-      await nodeInvite(adminB, ROOT_NODE_ID, [{ email: target, tier: 'write' }]);
+      await nodeInvite(adminB, ROOT_NODE_ID, [{ email: target, permission: 'write' }]);
       await vi.waitFor(async () => {
         const statuses = await inviteStatuses(adminB, ROOT_NODE_ID);
         expect(statuses[target]?.state).toBe('sent');
@@ -323,7 +323,7 @@ describe('_InviteStatus — org-visible live state', () => {
       });
       await sub.ready;
 
-      await nodeInvite(adminA, ROOT_NODE_ID, [{ email: invitee, tier: 'read' }]);
+      await nodeInvite(adminA, ROOT_NODE_ID, [{ email: invitee, permission: 'read' }]);
       // Membership push reaches B…
       await vi.waitFor(() => { expect(sub.resourceIds.length).toBeGreaterThan(0); });
       // …and the row reaches `sent` (reds against never flipping from `pending`).
@@ -382,7 +382,7 @@ describe('Star.resources.invite — one invite names every grant it gives', () =
     try {
       const [list, items] = [await node(admin, 'list'), await node(admin, 'items')];
       const invitee = em('two-nodes');
-      expect(await invite(admin, [{ email: invitee, grants: [{ nodeId: list, tier: 'read' }, { nodeId: items, tier: 'write' }] }]))
+      expect(await invite(admin, [{ email: invitee, grants: [{ nodeId: list, permission: 'read' }, { nodeId: items, permission: 'write' }] }]))
         .toEqual({ accepted: 1, errors: [] });
       await vi.waitFor(async () => {
         expect((await inviteStatuses(admin, list))[invitee]).toEqual({ state: 'sent', tier: 'read' });
@@ -402,8 +402,8 @@ describe('Star.resources.invite — one invite names every grant it gives', () =
       const [a, b] = [await node(admin, 'a'), await node(admin, 'b')];
       const [reader, writer] = [em('reader'), em('writer')];
       expect(await invite(admin, [
-        { email: reader, grants: [{ nodeId: a, tier: 'read' }] },
-        { email: writer, grants: [{ nodeId: b, tier: 'write' }] },
+        { email: reader, grants: [{ nodeId: a, permission: 'read' }] },
+        { email: writer, grants: [{ nodeId: b, permission: 'write' }] },
       ])).toEqual({ accepted: 2, errors: [] });
       expect(await grantsOf(admin, await mintedAt(admin, a))).toEqual({ [a]: 'read' });
       expect(await grantsOf(admin, await mintedAt(admin, b))).toEqual({ [b]: 'write' });
@@ -423,8 +423,8 @@ describe('Star.resources.invite — one invite names every grant it gives', () =
       await admin.orgTree.setPermission(theirs, inviter.sub, 'write');
       const [first, second] = [em('first'), em('second')];
       const refused = await invite(inviter.client, [
-        { email: first, grants: [{ nodeId: mine, tier: 'read' }] },
-        { email: second, grants: [{ nodeId: theirs, tier: 'read' }] },
+        { email: first, grants: [{ nodeId: mine, permission: 'read' }] },
+        { email: second, grants: [{ nodeId: theirs, permission: 'read' }] },
       ]).then(() => undefined, (error: Error) => error);
       expect(refused?.name).toBe('PermissionDeniedError');
       expect(refused?.message).toBe(`admin permission required on node ${theirs}`);
@@ -451,7 +451,7 @@ describe('Star.resources.invite — one invite names every grant it gives', () =
       await admin.orgTree.setPermission(kept, inviter.sub, 'admin');
       await admin.orgTree.setPermission(lost, inviter.sub, 'admin');
       const invitee = em('half');
-      const sent = invite(inviter.client, [{ email: invitee, grants: [{ nodeId: lost, tier: 'read' }, { nodeId: kept, tier: 'read' }] }]);
+      const sent = invite(inviter.client, [{ email: invitee, grants: [{ nodeId: lost, permission: 'read' }, { nodeId: kept, permission: 'read' }] }]);
       const revoked = inviter.client.orgTree.revokePermission(lost, inviter.sub);
       expect(await sent).toEqual({ accepted: 1, errors: [] });
       await revoked;
@@ -488,7 +488,7 @@ describe('Star.resources.invite — one invite names every grant it gives', () =
       await admin.orgTree.setPermission(kept, inviter.sub, 'admin');
       await admin.orgTree.setPermission(lost, inviter.sub, 'admin');
       const invitee = em('demoted');
-      const sent = invite(inviter.client, [{ email: invitee, grants: [{ nodeId: lost, tier: 'read' }, { nodeId: kept, tier: 'read' }] }]);
+      const sent = invite(inviter.client, [{ email: invitee, grants: [{ nodeId: lost, permission: 'read' }, { nodeId: kept, permission: 'read' }] }]);
       const lowered = inviter.client.orgTree.setPermission(lost, inviter.sub, 'write');
       expect(await sent).toEqual({ accepted: 1, errors: [] });
       await lowered;
@@ -518,19 +518,19 @@ describe('Star.resources.invite — one invite names every grant it gives', () =
       const settled = async (nodeId: string, tier: string) => vi.waitFor(async () =>
         expect((await inviteStatuses(admin, nodeId))[person]).toEqual({ state: 'sent', tier }));
 
-      await nodeInvite(admin, parent, [{ email: person, tier: 'read' }]);
+      await nodeInvite(admin, parent, [{ email: person, permission: 'read' }]);
       const sub = await mintedAt(admin, parent);
-      await nodeInvite(admin, parent, [{ email: person, tier: 'write' }]);
+      await nodeInvite(admin, parent, [{ email: person, permission: 'write' }]);
       await settled(parent, 'write');
       expect(await grantsOf(admin, sub)).toEqual({ [parent]: 'write' });
 
-      await nodeInvite(admin, parent, [{ email: person, tier: 'admin' }]);
+      await nodeInvite(admin, parent, [{ email: person, permission: 'admin' }]);
       await settled(parent, 'admin');
-      await nodeInvite(admin, parent, [{ email: person, tier: 'read' }]);
+      await nodeInvite(admin, parent, [{ email: person, permission: 'read' }]);
       await settled(parent, 'read');
       expect(await grantsOf(admin, sub)).toEqual({ [parent]: 'admin' });
 
-      await nodeInvite(admin, child, [{ email: person, tier: 'write' }]);
+      await nodeInvite(admin, child, [{ email: person, permission: 'write' }]);
       await settled(child, 'write');
       expect(await grantsOf(admin, sub)).toEqual({ [parent]: 'admin' });
     } finally {
@@ -541,14 +541,14 @@ describe('Star.resources.invite — one invite names every grant it gives', () =
   // MUTATION: drop any one check, and its row's invite lands or fails on another message.
   // The two-cases row names the upper-case spelling first: compare the addresses as they were sent,
   // and only that order gets past the check.
-  const g = (nodeId: string, tier: unknown = 'read') => ({ nodeId, tier });
+  const g = (nodeId: string, permission: unknown = 'read') => ({ nodeId, permission });
   it.each([
     ['invitees that are no array', (a: string) => ({ email: a, grants: [g(ROOT_NODE_ID)] }), /invitees must be an array/],
     ['a node id where the invitees go, as the call was before', () => ROOT_NODE_ID, /invite now takes only invitees, each naming its grants/],
     ['an invitee with no grants', (a: string) => [{ email: a }], /each invitee names its grants/],
     ['an invitee with an empty grants list', (a: string) => [{ email: a, grants: [] }], /each invitee names its grants/],
     ['a grant whose node is no string', (a: string) => [{ email: a, grants: [g(42 as never)] }], /each grant names its node/],
-    ['a tier outside the vocabulary', (a: string) => [{ email: a, grants: [g(ROOT_NODE_ID, 'owner')] }], /tier "owner" is not one of/],
+    ['a tier outside the vocabulary', (a: string) => [{ email: a, grants: [g(ROOT_NODE_ID, 'owner')] }], /permission "owner" is not one of/],
     ['one address named twice, in two cases', (a: string) => [{ email: a.toUpperCase(), grants: [g(ROOT_NODE_ID)] }, { email: a, grants: [g(ROOT_NODE_ID)] }], /is named twice/],
     ['one node named twice for one address', (a: string) => [{ email: a, grants: [g(ROOT_NODE_ID), g(ROOT_NODE_ID, 'write')] }], /names node .* twice/],
   ])('refuses the whole call for %s, before any row is written', async (_what, build, message) => {
@@ -562,7 +562,7 @@ describe('Star.resources.invite — one invite names every grant it gives', () =
       expect(refused?.name).toBe('InvalidArgumentError');
       // A well-formed invite afterwards lands, and its row is the address's first.
       expect(await inviteStatuses(admin, ROOT_NODE_ID)).toEqual({});
-      expect(await nodeInvite(admin, ROOT_NODE_ID, [{ email: address, tier: 'read' }])).toEqual({ accepted: 1, errors: [] });
+      expect(await nodeInvite(admin, ROOT_NODE_ID, [{ email: address, permission: 'read' }])).toEqual({ accepted: 1, errors: [] });
       await vi.waitFor(async () => expect((await inviteStatuses(admin, ROOT_NODE_ID))[address]?.state).toBe('sent'));
     } finally {
       admin.disconnect();

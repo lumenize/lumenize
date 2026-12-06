@@ -1381,7 +1381,7 @@ const withClientTestCaptures = <TBase extends new (...args: any[]) => NebulaClie
 
   callStarEnsureNodeWithId(
     starName: string, nodeId: string, parentId: string, slug: string, label: string,
-    grants?: Array<{ sub: string; tier: 'read' | 'write' | 'admin' }>,
+    grants?: Array<{ sub: string; permission: 'read' | 'write' | 'admin' }>,
   ): void {
     this.resetResults();
     this.lastEnsured = undefined;

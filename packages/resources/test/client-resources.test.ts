@@ -224,7 +224,7 @@ describe('a method refuses through what it returns, never by throwing', { timeou
 
   /** Each member, what it returns, and arguments it refuses. A member added later fails the pinned
    *  set until it is named here with its refusal. */
-  const RESOURCES: Record<string, ['promise' | 'handle' | 'void', unknown[]]> = {
+  const RESOURCES: Record<string, ['promise' | 'handle' | 'void' | 'value', unknown[]]> = {
     write: ['void', ['Deal', 'nothing-subscribed']],
     subscribe: ['handle', ['Deal', crypto.randomUUID()]],
     createAndSubscribe: ['handle', ['Deal', crypto.randomUUID(), ROOT_NODE_ID, { title: 'x' }]],
@@ -239,6 +239,8 @@ describe('a method refuses through what it returns, never by throwing', { timeou
     subscribeQuery: ['handle', [{ typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: {} }]],
     invite: ['promise', [[{ email: 'someone@example.com', grants: [] }]]],
     resetDevData: ['promise', []],
+    // A Client with no version holds no tree, so it holds nothing at any node.
+    permissionAt: ['value', [crypto.randomUUID()]],
   };
   const ORG_TREE: Record<string, ['promise' | 'maybe-promise', unknown[]]> = {
     ensureNode: ['promise', ['', ROOT_NODE_ID, '', '']],
@@ -259,18 +261,24 @@ describe('a method refuses through what it returns, never by throwing', { timeou
 
   // Mutations: restore the throw in any one method, such as `query`'s `refuseListing` outside the
   // Promise, and it throws here; add a member to `client.orgTree` and the pinned set reds.
-  it('each member of client.resources and client.orgTree returns a Promise, a handle or nothing, and throws nothing', async () => {
+  it('each member of client.resources and client.orgTree returns a Promise, a handle, a value or nothing, and throws nothing', async () => {
     using client = await versionlessClient(await loginAt(uniqueScope('t')));
     const resources = client.resources as unknown as Record<string, (...a: unknown[]) => unknown>;
     const tree = client.orgTree as unknown as Record<string, (...a: unknown[]) => unknown>;
     expect(Object.keys(resources).sort()).toEqual(Object.keys(RESOURCES).sort());
     expect(Object.keys(tree).sort()).toEqual(Object.keys(ORG_TREE).sort());
+    // `permissionAt` answers for the page's own tree alone, so another mesh node's surface has none.
+    // Mutation: hand `instance.api` back whole in `surfaceOf`, and each surface has it.
+    for (const target of [{ bindingName: 'GALAXY', instanceName: 'acme.crm' }, client.resolveAddress()!]) {
+      expect(Object.keys(client.at(target).resources), JSON.stringify(target)).not.toContain('permissionAt');
+    }
 
     const settled: Array<Promise<unknown>> = [];
     for (const [name, [kind, args]] of Object.entries(RESOURCES)) {
       let returned: unknown;
       expect(() => { returned = resources[name]!(...args); }, name).not.toThrow();
       if (kind === 'void') expect(returned, name).toBeUndefined();
+      if (kind === 'value') expect(returned, name).toBeNull();
       if (kind === 'promise') {
         expect(returned, name).toBeInstanceOf(Promise);
         settled.push((returned as Promise<unknown>).then(() => `${name} resolved`, () => undefined));

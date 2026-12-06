@@ -539,7 +539,7 @@ describe('nebula-client.resources.onTransactionResourceResolution (v3)', () => {
 
     // Whole batch refused on permission (nothing says to retry); ridB names the node and tier.
     expect('retryable' in refusal).toBe(false);
-    expect(refusal.resources[ridB]).toEqual({ kind: 'permission-denied', nodeId: n2, tier: 'write' });
+    expect(refusal.resources[ridB]).toEqual({ kind: 'permission-denied', nodeId: n2, permission: 'write' });
     // ridA's conflict was NEVER disclosed: the handler never fired, and ridA is only the sibling
     // the refusal sank, never a resolvable conflict.
     expect(conflictCalls).toBe(0);

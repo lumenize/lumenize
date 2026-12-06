@@ -205,8 +205,8 @@ export async function run(stack: DevStack): Promise<void> {
       const gerry = await client.personaAddress('gerry');
       const sally = await client.personaAddress('sally');
       const ack = await client.resources.invite([
-        { email: gerry, grants: [{ nodeId: node, tier: 'write' }] },
-        { email: sally, grants: [{ nodeId: node, tier: 'read' }] },
+        { email: gerry, grants: [{ nodeId: node, permission: 'write' }] },
+        { email: sally, grants: [{ nodeId: node, permission: 'read' }] },
       ]);
       return { node, held: held && { slug: held.value.slug, parents: held.value.parents }, gerry, sally, ack, me: client.claims.sub };
     `);

@@ -314,7 +314,7 @@ describe('org-tree', () => {
     /** Run one create and answer what came back, once the call has completed. */
     async function create(
       client: NebulaClientTest, star: string, nodeId: string, parentId: string, slug: string,
-      grants?: Array<{ sub: string; tier: 'read' | 'write' | 'admin' }>,
+      grants?: Array<{ sub: string; permission: 'read' | 'write' | 'admin' }>,
     ) {
       client.callStarEnsureNodeWithId(star, nodeId, parentId, slug, slug.toUpperCase(), grants);
       await vi.waitFor(() => expect(client.callCompleted).toBe(true));
@@ -424,7 +424,7 @@ describe('org-tree', () => {
       await settle(admin);
       const withGrant = crypto.randomUUID();
       for (const [id, slug] of [[withGrant, 'granted'], [there, 'there']]) {
-        const refused = await create(user, star, id, parent, slug, [{ sub: GRANTEE, tier: 'read' }]);
+        const refused = await create(user, star, id, parent, slug, [{ sub: GRANTEE, permission: 'read' }]);
         expect(refused.name).toBe('PermissionDeniedError');
         expect(refused.error).toContain('admin permission required');
       }
@@ -433,12 +433,12 @@ describe('org-tree', () => {
 
       admin.callStarSetPermission(star, parent, payload.sub, 'admin');
       await settle(admin);
-      expect((await create(user, star, withGrant, parent, 'granted', [{ sub: GRANTEE, tier: 'read' }])).created).toBe(true);
+      expect((await create(user, star, withGrant, parent, 'granted', [{ sub: GRANTEE, permission: 'read' }])).created).toBe(true);
       expect((await treeOf(admin, star))[withGrant]?.value.grants[GRANTEE]).toBe('read');
 
       admin.callStarRevokePermission(star, withGrant, GRANTEE);
       await settle(admin);
-      expect((await create(user, star, withGrant, parent, 'granted', [{ sub: GRANTEE, tier: 'read' }])).created).toBe(false);
+      expect((await create(user, star, withGrant, parent, 'granted', [{ sub: GRANTEE, permission: 'read' }])).created).toBe(false);
       expect((await treeOf(admin, star))[withGrant]?.value.grants[GRANTEE]).toBeUndefined();
 
       admin[Symbol.dispose]();
@@ -448,9 +448,9 @@ describe('org-tree', () => {
     // MUTATION: drop any one shape check, and its row creates the node or fails on another message.
     it.each([
       ['grants that are no array', 'everyone', /this is no array/],
-      ['a grant with no sub', [{ tier: 'read' }], /names who holds it/],
-      ['a grant with an empty sub', [{ sub: '', tier: 'read' }], /names who holds it/],
-      ['a tier outside the vocabulary', [{ sub: 'agent:helper', tier: 'owner' }], /"owner" is none of them/],
+      ['a grant with no sub', [{ permission: 'read' }], /names who holds it/],
+      ['a grant with an empty sub', [{ sub: '', permission: 'read' }], /names who holds it/],
+      ['a permission outside the vocabulary', [{ sub: 'agent:helper', permission: 'owner' }], /"owner" is none of them/],
     ])('refuses %s, and creates no node', async (_what, grants, message) => {
       const star = uniqueStar();
       const { client } = await adminClient(star);
@@ -468,7 +468,7 @@ describe('org-tree', () => {
       const { client } = await adminClient(star);
       const node = crypto.randomUUID();
       const refused = await create(client, star, node, ROOT_NODE_ID, 'team',
-        [{ sub: 'agent:helper', tier: 'read' }, { sub: 'agent:helper', tier: 'write' }]);
+        [{ sub: 'agent:helper', permission: 'read' }, { sub: 'agent:helper', permission: 'write' }]);
       expect(refused.error).toContain('name "agent:helper" twice');
       expect(refused.name).toBe('InvalidArgumentError');
       const tree = await treeOf(client, star);
