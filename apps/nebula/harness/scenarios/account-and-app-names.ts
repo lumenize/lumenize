@@ -114,7 +114,7 @@ export async function run(stack: DevStack): Promise<void> {
   try {
     // The owner's one real login claims the account and the app.
     const ownerEmail = uniqueTestEmail();
-    const owner = await provisionAndLogin({ baseUrl: origin, scope: APP, testToken, email: ownerEmail });
+    const owner = await provisionAndLogin({ baseUrl: origin, scope: APP, testToken, email: ownerEmail, names: false });
     const onAccount = await refreshAccessToken(origin, owner.session, UNIVERSE);
     const accountPage = await connect(UNIVERSE, onAccount, CHAT_MESSAGE_ONTOLOGY_VERSION);
     const ownerOnApp = await connect(APP, await refreshAccessToken(origin, owner.session, APP), CHAT_MESSAGE_ONTOLOGY_VERSION);
@@ -154,7 +154,7 @@ export async function run(stack: DevStack): Promise<void> {
     const collaboratorOnDev = await refreshAccessToken(origin, { refreshToken: devCookie, authScope: DEV }, DEV, fetch);
 
     // A tenant's founder: a stranger to the app, who claims a Star of their own beneath it.
-    const tenantFounder = await provisionStarAdmin({ baseUrl: origin, testToken, scope: TENANT, ownerEmail });
+    const tenantFounder = await provisionStarAdmin({ baseUrl: origin, testToken, scope: TENANT, ownerEmail, names: false });
 
     // The shapes the limbs rest on, asserted: who is an admin where, and the founder's split token.
     const claimsOf = (token: string) => parseJwtUnsafe(token)!.payload as unknown as { aud: string; access: { authScope: string; scopeAdmin?: boolean } };

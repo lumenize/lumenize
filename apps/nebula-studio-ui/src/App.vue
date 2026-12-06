@@ -1,13 +1,16 @@
 <script setup lang="ts">
 import { viewState, navigate, leaveTo, pageScope, scopeUrl, personaUrl, platformUrl } from "./view-state";
 import { ref, shallowRef, shallowReactive, computed, watch, watchEffect, onMounted, onUnmounted, nextTick } from "vue";
-import { Send, RotateCw, Loader2, User, UserRound, LogOut, Home, Mail, Settings, X, Plus, ExternalLink, Copy, Check } from "lucide-vue-next";
+import { Send, RotateCw, Loader2, User, UserRound, LogOut, Home, Mail, Settings, Info, X, Plus, ExternalLink, Copy, Check } from "lucide-vue-next";
 import UniverseView from "./UniverseView.vue";
 import AppSettings from "./AppSettings.vue";
 import ConfirmDelete from "./ConfirmDelete.vue";
 import HostWait from "./HostWait.vue";
+import AboutForm from "./AboutForm.vue";
+import type { AboutValue } from "./AboutForm.vue";
+import { askForNameWhenMissing, mayWriteAbout } from "./about-form";
 import { needsFreshLogin } from "./auth/home-logic";
-import { ABOUT_ID, createNebulaClient } from "@lumenize/resources/frontend";
+import { ABOUT_ID, ABOUT_NODE_ID, createNebulaClient } from "@lumenize/resources/frontend";
 import { hasDominionOver } from "@lumenize/mesh/client";
 import { StudioClient, CHAT_MESSAGE_ONTOLOGY_VERSION, DEFAULT_CHAT_ID, MESSAGES_NODE_ID, deriveParticipants, deriveKind, toolCallMarks, roundsOf, messagesOf, postAnswered, messageByline, startTurn, signalTurn, signalOtherTurn, settleTurn, evaluateTurn, deriveTurnDisplay, previewLocked, streamSteps, formatElapsed, decidePreviewFrame, LANDING_ECHO_MS, BUTTON_ECHO_MS, LOAD_SILENCE_MS, TabRunner, ME_TAB, aboutDisplay, picturePath } from "@lumenize/nebula/client";
 import type { StoredMessage, ToolCallMark } from "@lumenize/nebula/client";
@@ -367,6 +370,32 @@ watchEffect(() => {
  */
 const accountDominion = computed(() => !!activeScope && !isWorkspace(activeScope) &&
   hasDominionOver((nebula.value?.client.claims ?? undefined) as Parameters<typeof hasDominionOver>[0], activeScope));
+
+// ── The page's own name: the `?about` form (ADR-017) ─────────────────────────────────────────────
+/** The `_About` of this page's own mesh node, as the store holds it: the app's in Studio, the account's on its page. */
+const ownAbout = computed(() => nebula.value?.store.resources._About?.[ABOUT_ID]);
+/** The viewer's permission at this page's `about` node, worked out in the tab from the tree it holds. */
+const aboutPermission = computed(() => nebula.value?.client.resources.permissionAt(ABOUT_NODE_ID) ?? null);
+const canWriteAbout = computed(() => mayWriteAbout(aboutPermission.value));
+/** The URL opens the form, and only for a viewer who may write; for anyone else `?about` opens nothing. */
+const aboutOpen = computed(() => overlay.value.about && connected.value && canWriteAbout.value);
+// A page whose name is missing asks for it once in each load, by putting `?about` in its URL in
+// place, as the empty account's create form does.
+askForNameWhenMissing(
+  () => ({ entry: activeScope ? ownAbout.value : undefined, permission: aboutPermission.value }),
+  () => navigate({ about: true }, { replace: true }),
+);
+/** Shrink a picked picture and upload it through the picture route, as the profile's is. */
+async function uploadAboutPicture(file: File): Promise<string> {
+  return await nebula.value!.client.uploadProfilePicture(await downscaleImage(file));
+}
+/** Save is one put at this page's own mesh node, with the viewer's own token, from the version the form was filled from. */
+async function saveAbout(value: AboutValue): Promise<void> {
+  const entry = ownAbout.value as StoreEntry<unknown> | null | undefined;
+  await nebula.value!.client.resources.transaction({
+    [ABOUT_ID]: { op: "put", typeName: "_About", ...(entry?.meta?.validFrom ? { ifValidFromMatches: entry.meta.validFrom } : {}), value },
+  });
+}
 
 /** MY live public profile — the same slot every byline reads, so a save here re-renders them all. */
 const myProfile = computed<{ name?: string; nickname?: string; picture?: string } | undefined>(() => {
@@ -1127,6 +1156,8 @@ const confirmingAccount = ref(false);
         <div v-if="menuOpen" class="absolute right-0 top-10 z-20 w-60 p-1 rounded-box border border-base-300 bg-base-200 shadow-lg flex flex-col">
           <button class="btn btn-sm btn-ghost justify-start" @click="goHome"><Home class="size-4" /> Home</button>
           <button class="btn btn-sm btn-ghost justify-start" data-testid="menu-profile" @click="openProfile"><UserRound class="size-4" /> Profile</button>
+          <button v-if="canWriteAbout" class="btn btn-sm btn-ghost justify-start" data-testid="menu-about"
+            @click="menuOpen = false; navigate({ about: true })"><Info class="size-4" /> {{ isWorkspace(activeScope) ? "About this app" : "About this account" }}</button>
           <button v-if="isWorkspace(activeScope)" class="btn btn-sm btn-ghost justify-start" data-testid="menu-app"
             @click="menuOpen = false; navigate({ app: true })"><Settings class="size-4" /> App settings</button>
           <a class="btn btn-sm btn-ghost justify-start" :href="platformUrl('/auth/emails')"><Mail class="size-4" /> Email addresses</a>
@@ -1236,5 +1267,17 @@ const confirmingAccount = ref(false);
         </div>
       </div>
     </section>
+    <!-- This page's own name, picture and description: the account's on its page, the app's in Studio.
+         Last in the page, so it stacks above the empty account's create form, which opens beneath it. -->
+    <AboutForm
+      v-if="activeScope"
+      :open="aboutOpen"
+      :kind="isWorkspace(activeScope) ? 'app' : 'account'"
+      :slug="isWorkspace(activeScope) ? (activeScope.split('.')[1] ?? activeScope) : activeScope"
+      :entry="ownAbout"
+      :upload="uploadAboutPicture"
+      :save="saveAbout"
+      @close="navigate({ about: false })"
+    />
   </div>
 </template>

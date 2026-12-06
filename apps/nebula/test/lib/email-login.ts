@@ -20,6 +20,7 @@
  */
 import { waitForEmail, extractMagicLink, uniqueTestEmail } from '@lumenize/email-test/client';
 import { MeshClient } from '@lumenize/mesh/client';
+import { NebulaClient, ABOUT_ID } from '@lumenize/resources/client';
 import { hostOrigin } from '@lumenize/mesh/client';
 import type { AuthFacade } from '@lumenize/mesh/auth/facade';
 
@@ -442,6 +443,8 @@ export async function provisionStarAdmin(
     /** Who owns the account above, when it exists already, such as a `/live` run's shared app;
      *  otherwise a stranger, `owner-{email}`, claims it. */
     ownerEmail?: string;
+    /** The names the owner writes on the account and app above, passed to {@link provisionAndLogin}. */
+    names?: false | { account?: string; app?: string };
   },
 ): Promise<{ accessToken: string; sub: string; session: EmailSession }> {
   // `nickname` is the Star's admin's, never the owner's above it, so it stays out of `rest`.
@@ -624,7 +627,15 @@ export async function refreshAccessToken(
  *              universe is created in order.
  */
 export async function provisionAndLogin(
-  options: Omit<EmailLoginOptions, 'authScope'> & { scope: string },
+  options: Omit<EmailLoginOptions, 'authScope'> & {
+    scope: string;
+    /**
+     * The names the founder writes on the account and its app, as their pages would ask them to:
+     * each defaults to its slug made into words ({@link nameOfSlug}). `false` writes none, for a
+     * scenario about a scope with no name. Either way a name already there is kept.
+     */
+    names?: false | { account?: string; app?: string };
+  },
 ): Promise<{ accessToken: string; sub: string; session: EmailSession; link: string }> {
   const { scope, baseUrl, testToken, fetchImpl = fetch, bypassToken, timeout } = options;
   const email = options.email ?? uniqueTestEmail();
@@ -698,7 +709,18 @@ export async function provisionAndLogin(
     await foundTenantStar({ baseUrl: origin, star: scope, testToken, bypassToken, channel: options.channel, timeout });
   }
 
-  // 4. Re-issue at the requested scope. `aud` becomes `scope`; reach stays the admin's.
+  // 4. Name the account and its app as their founder, the way their pages ask for it, so a page an
+  //    admin opens later finds a name and asks for none.
+  const app = galaxy ?? (claimedFresh ? 'first' : undefined);
+  if (options.names !== false) {
+    await nameAccountAndApp({
+      baseUrl: origin, accessToken, sub, universe,
+      account: options.names?.account ?? nameOfSlug(universe),
+      ...(app ? { app: { slug: app, name: options.names?.app ?? nameOfSlug(app) } } : {}),
+    });
+  }
+
+  // 5. Re-issue at the requested scope. `aud` becomes `scope`; dominion stays the admin's.
   if (scope !== universe) {
     ({ accessToken, sub } = await refreshAccessToken(origin, session, scope, fetchImpl));
   }
@@ -733,6 +755,59 @@ export async function foundTenantStar(options: {
     return founder;
   } finally {
     waiter?.cleanup();
+  }
+}
+
+/** A slug made into words, the name a founder types when a scenario does not say: `inventory-counts` is "Inventory Counts". */
+export function nameOfSlug(slug: string): string {
+  return slug.split('-').map((w) => (w ? w[0]!.toUpperCase() + w.slice(1) : w)).join(' ');
+}
+
+/**
+ * Write the account's name, and its app's, as their founder: one Client on the account's host,
+ * holding a token whose `aud` is the account, puts the account's `_About` at its own mesh node and
+ * the app's at its Galaxy through `client.at`. A Client on the app's host could not write the
+ * account's, since passage runs upward and dominion downward. Each is written only where it holds
+ * no name, so scenarios that share an app write once; a put that loses a race to another writer's
+ * name keeps theirs.
+ */
+export async function nameAccountAndApp(options: {
+  baseUrl: string; accessToken: string; sub: string; universe: string;
+  account: string; app?: { slug: string; name: string }; WebSocket?: unknown;
+}): Promise<void> {
+  const origin = options.baseUrl.replace(/\/$/, '');
+  const client = new NebulaClient({
+    baseUrl: scopeOriginFrom(origin, options.universe),
+    platformOrigin: origin,
+    instanceName: `${options.sub}.${crypto.randomUUID().slice(0, 8)}`,
+    accessToken: options.accessToken,
+    ...(options.WebSocket ? { WebSocket: options.WebSocket } : {}),
+  } as ConstructorParameters<typeof NebulaClient>[0]);
+  try {
+    await nameIfMissing(client.resources, options.account);
+    if (options.app) {
+      await nameIfMissing(client.at({ bindingName: 'GALAXY', instanceName: `${options.universe}.${options.app.slug}` }).resources, options.app.name);
+    }
+  } finally {
+    client[Symbol.dispose]();
+  }
+}
+
+/** Put `name` on the `_About` `resources` reaches, unless it holds one already. */
+async function nameIfMissing(resources: Pick<NebulaClient['resources'], 'read' | 'transaction'>, name: string): Promise<void> {
+  const named = (entry: { value?: unknown } | null | undefined) => {
+    const current = (entry?.value as { name?: unknown } | undefined)?.name;
+    return typeof current === 'string' && current.trim() !== '';
+  };
+  const entry = await resources.read('_About', ABOUT_ID);
+  if (!entry) throw new Error('no _About to name: the plane writes one on every mesh node');
+  if (named(entry)) return;
+  try {
+    await resources.transaction({
+      [ABOUT_ID]: { op: 'put', typeName: '_About', ifValidFromMatches: entry.meta.validFrom, value: { ...(entry.value as object), name } },
+    });
+  } catch (error) {
+    if (!named(await resources.read('_About', ABOUT_ID))) throw error;
   }
 }
 

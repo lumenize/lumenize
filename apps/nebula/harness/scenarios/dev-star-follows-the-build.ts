@@ -461,7 +461,7 @@ export async function run(stack: DevStack): Promise<void> {
     await austen.page.waitForURL((u) => u.hostname === studioHost, { timeout: 60_000 });
 
     // Studio has no Wipe button: a wipe goes through the agent, which runs it in the asker's tab.
-    await austen.page.getByRole('heading', { name: 'Lumenize Studio' }).waitFor({ state: 'visible', timeout: 60_000 });
+    await austen.page.getByTestId('studio-app-name').waitFor({ state: 'visible', timeout: 60_000 });
     const wipeButtons = await austen.page.getByRole('button', { name: 'Wipe' }).count();
     // A Deal to lose, made and read back by the owner.
     const witness = await openPage(dev, v3!);

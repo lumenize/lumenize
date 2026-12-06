@@ -18,7 +18,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium, type Browser, type Page } from 'playwright';
 import { createServer as createViteServer, type ViteDevServer } from 'vite';
 import { hostOrigin } from '@lumenize/mesh/client';
-import { claimedUniverses } from '../../test/lib/email-login';
+import { claimedUniverses, nameOfSlug } from '../../test/lib/email-login';
 import { NEW_HOST_TIMEOUT_MS } from './wait-for-host';
 // @ts-expect-error — plain JS with JSDoc types (no build in dev, workflow.md); shared with `npm run dev`.
 import { LOCAL_ORIGIN } from '../../scripts/local-config.mjs';
@@ -202,13 +202,15 @@ export async function captureArtifacts(inst: InstrumentedPage, label: string): P
  * Sign a NEW account up through the rendered auth screens, exactly as a person does: the login
  * form's create-account affordance naming the account and its first app, the letter that really
  * arrives, the link followed AS SENT, consent with a nickname on the link's own page. Ends in the
- * first app's Studio, where the claim's link returns. Performs only steps production performs — a
- * helper here MUST NOT bridge a difference between this stack and production (`live.md`).
+ * first app's Studio, where the claim's link returns, and answers the form Studio opens there for
+ * the app's name: with `appName`, the slug made into words by default, or with Later when `later` is
+ * set, leaving the app showing its slug. Performs only steps production performs — a helper here
+ * MUST NOT bridge a difference between this stack and production (`live.md`).
  */
 export async function signUpInBrowser(
   inst: InstrumentedPage,
   viteBaseUrl: string,
-  opts: { universe: string; appSlug: string; email: string; nickname: string; testToken: string },
+  opts: { universe: string; appSlug: string; email: string; nickname: string; testToken: string; appName?: string; later?: boolean },
 ): Promise<void> {
   const { page } = inst;
   await page.goto(`${viteBaseUrl}/auth/login`, { waitUntil: 'domcontentloaded' });
@@ -237,4 +239,20 @@ export async function signUpInBrowser(
   const deployed = process.env.HARNESS_TARGET_URL !== undefined;
   const app = new URL(hostOrigin({ kind: 'scope', scope: `${opts.universe}.${opts.appSlug}` }, deployed ? TEST_ORIGIN : LOCAL_ORIGIN, viteBaseUrl)).hostname;
   await page.waitForURL((u) => u.hostname === app, { timeout: NEW_HOST_TIMEOUT_MS });
+  await answerAboutForm(page, opts.later ? 'later' : (opts.appName ?? nameOfSlug(opts.appSlug)));
+}
+
+/**
+ * Answer the form a page opens for its own name once it finds none: type `name` and Save, or press
+ * Later. Waits for the form to open and then to close.
+ */
+export async function answerAboutForm(page: Page, answer: string | 'later'): Promise<void> {
+  await page.getByTestId('about-name').waitFor({ state: 'visible', timeout: 30_000 });
+  if (answer === 'later') {
+    await page.getByTestId('about-later').click();
+  } else {
+    await page.getByTestId('about-name').fill(answer);
+    await page.getByTestId('about-save').click();
+  }
+  await page.getByTestId('about-name').waitFor({ state: 'hidden', timeout: 30_000 });
 }

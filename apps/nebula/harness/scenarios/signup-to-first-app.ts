@@ -71,7 +71,7 @@ import { waitForEmail, extractMagicLink, uniqueTestEmail } from '@lumenize/email
 import type { DevStack } from '../lib/harness';
 import { readDevVar, NEW_HOST_TIMEOUT_MS } from '../lib/harness';
 import { testSlug } from '../lib/test-scopes';
-import { launchChromium, bootStudioVite, instrumentedPage, captureArtifacts } from '../lib/browser';
+import { launchChromium, bootStudioVite, instrumentedPage, captureArtifacts, answerAboutForm } from '../lib/browser';
 import { waitForDebugLines, type DebugLine } from '../lib/stdio';
 import { claimedUniverses, requestMagicLink } from '../../test/lib/email-login';
 
@@ -156,6 +156,8 @@ export async function run(stack: DevStack): Promise<void> {
     const studioHost = new URL(vite.scopeUrl(galaxy)).host;
     await page.waitForURL((u) => u.host === studioHost, { timeout: NEW_HOST_TIMEOUT_MS });
     console.error(`  ✓ limb 3 — the box alone did not suffice; consent + nickname lands in ${galaxy}'s Studio`);
+    // Studio asks its admin for the app's name, which has none yet, and the founder gives one.
+    await answerAboutForm(page, 'Wishlist');
 
     // ── LIMB 5: Studio connects on a LIVE session ──────────────────────────────────────────────
     try {
@@ -263,10 +265,12 @@ export async function run(stack: DevStack): Promise<void> {
     console.error('  ✓ limb 8 — the profile editor renames an existing byline live, the uploaded picture reaches the avatar, and an emptied full name is removed alone');
 
     // ── LIMB 4: the Universe page lists the app the claim wrote, with NOTHING blocking it ──────
-    // No name modal here — the nickname was taken at consent, so a person arrives ready to work. The
-    // dialog count is the regression guard against a blocking gate coming back.
+    // The account has no name yet, so its page asks its founder once, and they give one. After that,
+    // the dialog count is the regression guard against a blocking gate coming back. The row shows
+    // the name the founder gave the app in Studio.
     await page.goto(`${vite.scopeUrl(universe)}/`, { waitUntil: 'domcontentloaded' });
-    const appRow = page.getByRole('button', { name: appSlug, exact: true });
+    await answerAboutForm(page, 'Wish Co');
+    const appRow = page.locator(`[data-testid="universe-app"][data-scope="${galaxy}"]`);
     try {
       await appRow.waitFor({ state: 'visible', timeout: 30_000 });
     } catch (e) {

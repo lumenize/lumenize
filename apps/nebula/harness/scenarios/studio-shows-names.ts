@@ -5,8 +5,9 @@
  * The owner signs the account up in a browser, which claims it and its first app, `tracker`, and
  * creates a second app, `desk`. Everyone else joins by a real email followed as sent: a collaborator
  * by the node invite to `tracker`'s conversation, a Galaxy admin of `tracker` by a scope invite, and a
- * member of the account who holds no dominion by a scope invite to the account. No form for a name
- * exists yet, so each name is written through a Client, as the owner's page would.
+ * member of the account who holds no dominion by a scope invite to the account. Each admin presses
+ * Later on the form a page opens for a missing name, and each name is written through a Client, as
+ * that form would write it.
  *
  *  1. **An app with no name shows its slug in all three places:** the collaborator's Studio shows
  *     `tracker` in the upper left and as the tab's title, and the owner's account page lists
@@ -48,7 +49,7 @@ import type { Galaxy } from '@lumenize/nebula';
 import type { DevStack, Driver } from '../lib/harness';
 import { connectDriver, readDevVar } from '../lib/harness';
 import { testSlug } from '../lib/test-scopes';
-import { launchChromium, bootStudioVite, instrumentedPage, signUpInBrowser, type InstrumentedPage } from '../lib/browser';
+import { launchChromium, bootStudioVite, instrumentedPage, signUpInBrowser, answerAboutForm, type InstrumentedPage } from '../lib/browser';
 import { refreshAccessToken } from '../../test/lib/email-login';
 
 export const needsContainer = false;
@@ -145,7 +146,7 @@ export async function run(stack: DevStack): Promise<void> {
     // ── The owner: the account and `tracker`, claimed through the rendered sign-up ──────────────
     const ownerEmail = uniqueTestEmail();
     const o = watch(await instrumentedPage(browser));
-    await signUpInBrowser(o, vite.viteBaseUrl, { universe: UNIVERSE, appSlug: 'tracker', email: ownerEmail, nickname: 'Olive', testToken });
+    await signUpInBrowser(o, vite.viteBaseUrl, { universe: UNIVERSE, appSlug: 'tracker', email: ownerEmail, nickname: 'Olive', testToken, later: true });
     const cookie = (await o.page.context().cookies()).find((c) => c.name === `__Host-refresh-token.${UNIVERSE}`);
     assert.ok(cookie, "the owner's sign-up set no refresh cookie for the account");
     const ownerOn = (scope: string) => refreshAccessToken(stack.baseUrl, { refreshToken: cookie.value, authScope: UNIVERSE }, scope);
@@ -189,6 +190,7 @@ export async function run(stack: DevStack): Promise<void> {
         const asMember = await accountPage.client.invite(UNIVERSE, [{ email: memberEmail }]);
         assert.deepEqual(asMember.errors, [], `the member's invite failed: ${JSON.stringify(asMember.errors)}`);
         await acceptIn(g, adminWaiter.emailPromise, TRACKER, 'Gale');
+        await answerAboutForm(g.page, 'later');
         await acceptIn(m, memberWaiter.emailPromise, UNIVERSE, 'Milo');
       } finally {
         adminWaiter.cleanup();
@@ -202,6 +204,7 @@ export async function run(stack: DevStack): Promise<void> {
       await until('the collaborator\'s tab title', 'tracker', () => c.page.title());
       await until('the account beneath', UNIVERSE, () => textOf(c.page, 'studio-account-name'));
       await o.page.goto(`${vite.scopeUrl(UNIVERSE)}/`, { waitUntil: 'domcontentloaded' });
+      await answerAboutForm(o.page, 'later');
       await until('the account page\'s list', ['desk', 'tracker'], async () =>
         (await o.page.getByTestId('universe-app-name').allTextContents()).map((t) => t.trim()).sort());
       assert.deepEqual([...pageErrors(c), ...pageErrors(o)], [], 'no page may throw while it waits for its entry');

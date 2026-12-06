@@ -36,7 +36,7 @@ import { CHAT_MESSAGE_ONTOLOGY_VERSION } from '@lumenize/nebula/client';
 import type { DevStack } from '../lib/harness';
 import { readDevVar, scopeUrlOf } from '../lib/harness';
 import { testSlug } from '../lib/test-scopes';
-import { launchChromium, bootStudioVite, instrumentedPage, signUpInBrowser } from '../lib/browser';
+import { launchChromium, bootStudioVite, instrumentedPage, signUpInBrowser, answerAboutForm } from '../lib/browser';
 import { debugLines, loggedAfter, settleForAbsence, waitForDebugLines, type DebugLine } from '../lib/stdio';
 import { foundTenantStar, refreshAccessToken } from '../../test/lib/email-login';
 
@@ -163,7 +163,9 @@ export async function run(stack: DevStack): Promise<void> {
     }
 
     // ── LIMB 3: O deletes the account from its own page and lands on Home ─────────────────────
-    // The account has no apps now, so its page opens the Create form over everything on its own.
+    // The account has no name, so its page asks for one first, and the owner presses Later. It has
+    // no apps now either, so its page opens the Create form over everything on its own.
+    await answerAboutForm(page, 'later');
     await page.getByTestId('create-cancel').waitFor({ state: 'visible', timeout: 30_000 });
     await page.getByTestId('create-cancel').click();
     await page.getByTestId('universe-delete').waitFor({ state: 'visible', timeout: 10_000 });

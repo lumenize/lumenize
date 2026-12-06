@@ -41,7 +41,7 @@ export async function run(stack: DevStack): Promise<void> {
   try {
     const inst = await instrumentedPage(browser);
     const { page } = inst;
-    const rail = () => page.getByRole('heading', { name: 'Lumenize Studio' });
+    const rail = () => page.getByTestId('studio-app-name');
     const composer = () => page.getByPlaceholder('Describe a change…');
     const onLogin = (u: URL) => u.origin === vite.viteBaseUrl && u.pathname === '/auth/login';
 

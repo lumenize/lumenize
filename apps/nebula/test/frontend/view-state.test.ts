@@ -14,12 +14,16 @@ describe('parseOverlay / parsePreviewTabs / withView', () => {
   it('round-trips every overlay and ignores unknown parameters', () => {
     const q = withView('?utm=1', { profile: true, transcript: 'm1' });
     expect(q).toBe('?utm=1&profile&transcript=m1');
-    expect(parseOverlay(q)).toEqual({ profile: true, transcript: 'm1', create: false, app: false });
+    expect(parseOverlay(q)).toEqual({ profile: true, transcript: 'm1', create: false, app: false, about: false });
     expect(withView(q, { profile: false, transcript: undefined })).toBe('?utm=1');
     // An app's settings ride the URL like any other overlay a person would link to.
     expect(withView('', { app: true })).toBe('?app');
     expect(parseOverlay('?app').app).toBe(true);
     expect(withView('?app&create', { app: false })).toBe('?create');
+    // So does the form for this page's name, which the page may put there itself.
+    expect(withView('?tab=sally', { about: true })).toBe('?tab=sally&about');
+    expect(parseOverlay('?about').about).toBe(true);
+    expect(withView('?about&profile', { about: false })).toBe('?profile');
   });
 
   // The preview's tabs: the one in view and the closed ones ride the URL as slugs, and an empty

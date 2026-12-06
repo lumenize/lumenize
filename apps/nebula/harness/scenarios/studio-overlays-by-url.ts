@@ -40,7 +40,7 @@ import type { DevStack } from '../lib/harness';
 import { connectDriver, readDevVar, NEW_HOST_TIMEOUT_MS } from '../lib/harness';
 import { testSlug } from '../lib/test-scopes';
 import { refreshAccessToken, refreshCookie } from '../../test/lib/email-login';
-import { launchChromium, bootStudioVite, instrumentedPage, signUpInBrowser } from '../lib/browser';
+import { launchChromium, bootStudioVite, instrumentedPage, signUpInBrowser, answerAboutForm } from '../lib/browser';
 
 export const needsContainer = false;
 
@@ -107,6 +107,8 @@ export async function run(stack: DevStack): Promise<void> {
       owner.dispose();
     }
     await page.goto(`${vite.scopeUrl(universe)}/`, { waitUntil: 'domcontentloaded' });
+    // The account has no name, so its page asks for one over the Create form, and the person presses Later.
+    await answerAboutForm(page, 'later');
     await page.waitForURL(/\?create(?:[&#]|$)/, { timeout: 30_000 });
     await page.getByText('No apps yet. Create your first one to start building.')
       .waitFor({ state: 'visible', timeout: 20_000 });
@@ -126,6 +128,8 @@ export async function run(stack: DevStack): Promise<void> {
     }
     await page.waitForURL((u) => u.origin === studio, { timeout: NEW_HOST_TIMEOUT_MS });
     await page.getByPlaceholder(COMPOSER).waitFor({ state: 'visible', timeout: 60_000 });
+    // The form gave the new app no name, so its Studio asks, and the person names it.
+    await answerAboutForm(page, 'Wishlist');
     console.error('  ✓ limb 3 — the app exists and its workspace is open');
 
     // ── LIMB 4: ?profile by URL alone ──────────────────────────────────────────────────────────

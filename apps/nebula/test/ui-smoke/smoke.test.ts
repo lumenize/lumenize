@@ -98,7 +98,7 @@ describe.runIf(HAS_DOCKER)('Studio UI smoke (wrangler dev + Docker)', () => {
     //    connect needs this host's refresh to find the universe's cookie on the platform host. The
     //    nickname is collected once at the consent modal, so Studio has no blocking gate of its
     //    own — asserted as the absence of an open dialog, which is what would red if one came back.
-    await page.getByRole('heading', { name: 'Lumenize Studio' }).waitFor({ state: 'visible' });
+    await page.getByTestId('studio-app-name').waitFor({ state: 'visible' });
     expect(await page.locator('dialog.modal[open]').count()).toBe(0);
     expect(await page.locator('iframe[title="Preview"]').count()).toBe(1);
     // The preview renders on connect with NO refresh cue: `dist/` serves from the Galaxy's VFS, so

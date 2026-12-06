@@ -3,7 +3,7 @@
  *
  * What a person is LOOKING AT rides the URL: the scope in the HOST (`crm.acme.lumenize.dev` is
  * `acme.crm`, ADR-021), the overlays in the query (`?profile`, `?transcript={messageId}`,
- * `?create`, `?app`), and the preview's tabs (`?tab=mary&closed=gerry`). An overlay someone would send a
+ * `?create`, `?app`, `?about`), and the preview's tabs (`?tab=mary&closed=gerry`). An overlay someone would send a
  * link to has the URL as its ONLY opener: a button navigates, Back closes, a reload keeps it, and
  * the page renders it from the URL — or declines it when the state does not allow. What a person
  * is DOING — a menu, a confirmation, a toast, work in flight — never touches the URL.
@@ -31,6 +31,8 @@ export interface Overlay {
   create: boolean;
   /** An app's settings — its tenants, and the app's own delete. */
   app: boolean;
+  /** The form that fills the `_About` of this page's own mesh node: its name, picture and description. */
+  about: boolean;
 }
 
 /**
@@ -56,7 +58,7 @@ export interface ViewState {
 /** What `navigate` may change: overlays, and the preview's tabs. */
 export type ViewPatch = Partial<Overlay> & Partial<PreviewTabs>;
 
-const FLAGS = ['profile', 'create', 'app'] as const;
+const FLAGS = ['profile', 'create', 'app', 'about'] as const;
 
 /** The overlays a URL's query names. Unknown parameters are ignored, not errors. */
 export function parseOverlay(search: string): Overlay {
@@ -66,6 +68,7 @@ export function parseOverlay(search: string): Overlay {
     transcript: q.get('transcript') ?? undefined,
     create: q.has('create'),
     app: q.has('app'),
+    about: q.has('about'),
   };
 }
 

@@ -69,7 +69,7 @@ import { testSlug } from '../lib/test-scopes';
 import { checkedTurnCallsOf, turnCallsOf } from '../lib/turn-calls';
 import { LOG_WAIT_MS, loggedAfter } from '../lib/stdio';
 import { launchChromium, bootStudioVite, instrumentedPage, captureArtifacts } from '../lib/browser';
-import { provisionAndLogin, requestMagicLink } from '../../test/lib/email-login';
+import { provisionAndLogin, requestMagicLink, nameOfSlug } from '../../test/lib/email-login';
 import { NOTHING_BUILT_TEXT } from '../../src/serve';
 
 /** The build box is the subject — this one genuinely needs Docker. */
@@ -211,12 +211,19 @@ export async function run(stack: DevStack): Promise<void> {
       (r) => r.url.endsWith('/auth/refresh-token') && (r.status === 401 || r.status === 'failed'),
     );
     assert.deepEqual(refusals, [], `Studio's refresh at the galaxy was refused: ${JSON.stringify(refusals)}`);
-    // Studio names the app it is for, and its account beneath. Neither has a name yet, so each
-    // shows its slug.
-    const [account, app] = galaxy.split('.');
-    const named = [await page.getByTestId('studio-app-name').textContent(), await page.getByTestId('studio-account-name').textContent()]
+    // Studio names the app it is for, and its account beneath: the names their founder wrote while
+    // provisioning, each the slug made into words. Each arrives on its subscription, so the slug can
+    // show first.
+    const [account = '', app = ''] = galaxy.split('.');
+    const nameShown = async () => [await page.getByTestId('studio-app-name').textContent(), await page.getByTestId('studio-account-name').textContent()]
       .map((t) => t?.replace(/\s+/g, ' ').trim());
-    assert.deepEqual(named, [app, account], 'Studio must show which app it is working on');
+    const namesBy = Date.now() + 15_000;
+    let named = await nameShown();
+    while (JSON.stringify(named) !== JSON.stringify([nameOfSlug(app), nameOfSlug(account)]) && Date.now() < namesBy) {
+      await new Promise((r) => setTimeout(r, 250));
+      named = await nameShown();
+    }
+    assert.deepEqual(named, [nameOfSlug(app), nameOfSlug(account)], 'Studio must show which app it is working on');
     console.error(`  ✓ limb 1 — clicked into ${galaxy}; Studio connected on a live session and names the app`);
 
     // Before any build has landed, the preview says so on a page of its own; a bare 404 body read
