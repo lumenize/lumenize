@@ -1199,19 +1199,21 @@ export class AuthRegistry extends DurableObject {
    * One more level of the tree, on demand — what the universe page and App settings call to list a
    * scope's children.
    *
-   * ⚠️ **Authorization is re-derived here, from the caller's own memberships** — never trusted from
-   * the request. The caller must hold an ACCEPTED admin membership at or above `parent`, which is
-   * the same rule the eager descent applies, asked again because this is a separate entry point.
+   * ⚠️ **Coverage is re-derived here, from the caller's own memberships** — never trusted from the
+   * request. Any ACCEPTED membership at or above `parent` covers it, admin or not. The list is the
+   * Registry's own data and holds no tenant's, so a member of an account sees its apps and a member
+   * of an app sees its tenants' slugs. A member of a Star alone sees no level above it, since a
+   * membership below the page covers nothing there.
    */
   expandScope(callerClaims: AuthClaims, after?: string): { children: ScopeNode[]; nextCursor?: string } {
     // The page's own scope is the parent: a universe page lists its own apps, whatever else its
     // holder administers.
     const profileId = callerClaims.profileId;
     const parent = callerClaims.aud;
-    const admins = this.#sql`
+    const memberships = this.#sql`
       SELECT m.universeGalaxyStarId AS scope FROM Memberships m JOIN Emails e ON e.emailId = m.emailId
-      WHERE e.profileId = ${profileId} AND m.scopeAdmin = 1 AND m.acceptedAt IS NOT NULL`;
-    const covered = admins.some(a => {
+      WHERE e.profileId = ${profileId} AND m.acceptedAt IS NOT NULL`;
+    const covered = memberships.some(a => {
       const s = a.scope as string;
       return isPlatformScope(s) || s === parent || parent.startsWith(`${s}.`);
     });

@@ -1,14 +1,15 @@
 <script setup lang="ts">
 import { viewState, navigate, leaveTo, pageScope, scopeUrl, personaUrl, platformUrl } from "./view-state";
-import { ref, shallowRef, shallowReactive, computed, watch, onMounted, onUnmounted, nextTick } from "vue";
+import { ref, shallowRef, shallowReactive, computed, watch, watchEffect, onMounted, onUnmounted, nextTick } from "vue";
 import { Send, RotateCw, Loader2, User, UserRound, LogOut, Home, Mail, Settings, X, Plus, ExternalLink, Copy, Check } from "lucide-vue-next";
 import UniverseView from "./UniverseView.vue";
 import AppSettings from "./AppSettings.vue";
 import ConfirmDelete from "./ConfirmDelete.vue";
 import HostWait from "./HostWait.vue";
 import { needsFreshLogin } from "./auth/home-logic";
-import { createNebulaClient } from "@lumenize/resources/frontend";
-import { StudioClient, CHAT_MESSAGE_ONTOLOGY_VERSION, DEFAULT_CHAT_ID, MESSAGES_NODE_ID, deriveParticipants, deriveKind, toolCallMarks, roundsOf, messagesOf, postAnswered, messageByline, startTurn, signalTurn, signalOtherTurn, settleTurn, evaluateTurn, deriveTurnDisplay, previewLocked, streamSteps, formatElapsed, decidePreviewFrame, LANDING_ECHO_MS, BUTTON_ECHO_MS, LOAD_SILENCE_MS, TabRunner, ME_TAB } from "@lumenize/nebula/client";
+import { ABOUT_ID, createNebulaClient } from "@lumenize/resources/frontend";
+import { hasDominionOver } from "@lumenize/mesh/client";
+import { StudioClient, CHAT_MESSAGE_ONTOLOGY_VERSION, DEFAULT_CHAT_ID, MESSAGES_NODE_ID, deriveParticipants, deriveKind, toolCallMarks, roundsOf, messagesOf, postAnswered, messageByline, startTurn, signalTurn, signalOtherTurn, settleTurn, evaluateTurn, deriveTurnDisplay, previewLocked, streamSteps, formatElapsed, decidePreviewFrame, LANDING_ECHO_MS, BUTTON_ECHO_MS, LOAD_SILENCE_MS, TabRunner, ME_TAB, aboutDisplay, picturePath } from "@lumenize/nebula/client";
 import type { StoredMessage, ToolCallMark } from "@lumenize/nebula/client";
 import type { FactoryResult, StoreEntry } from "@lumenize/resources/frontend";
 import type { QueryDescriptor } from "@lumenize/resources/client";
@@ -170,7 +171,7 @@ function participantTitle(p: { kind: "agent" | "human"; profileId?: string }): s
 }
 function participantPicture(p: { kind: "agent" | "human"; profileId?: string }): string | undefined {
   const prof = p.profileId ? (nebula.value?.store.lmz.profiles as Record<string, { value?: { picture?: string } }>)?.[p.profileId]?.value : undefined;
-  return prof?.picture || undefined;
+  return picturePath(prof?.picture);
 }
 function participantName(p: { kind: "agent" | "human"; profileId?: string }): string {
   const prof = p.profileId ? (nebula.value?.store.lmz.profiles as Record<string, { value?: { name?: string; nickname?: string } }>)?.[p.profileId]?.value : undefined;
@@ -277,11 +278,6 @@ const elapsedSec = computed(() =>
 );
 // The strip's clock and step count. My own turn counts from my post, and a turn I am only
 // watching from its first chunk, since nothing here saw its post land.
-/** The app this Studio is for, read from the host: `acme.crm` is the app `crm` in the account `acme`. */
-const appLabel = computed(() => {
-  const [account = "", app = ""] = (activeScope ?? "").split(".");
-  return { account, app };
-});
 /** A turn is running, mine or another's, so the preview is locked. A failed turn unlocks it. */
 const agentWorking = computed(() => previewLocked(turnDisplay.value));
 const streamSeenAt = ref<{ id: string; at: number } | null>(null);
@@ -342,6 +338,36 @@ const log = (role: Msg["role"], text: string) => messages.value.push({ role, tex
 // is per-STAR, composed as the galaxy + `.dev` — the one surface where the split is real.
 const isWorkspace = (s?: string) => !!s && s.split(".").length === 2;
 
+/**
+ * The app this Studio is for and its account, as Studio's upper left and the tab's title show them.
+ * Each `_About` is read through the store, at this page's own mesh node and at the Universe, so the
+ * read is a subscription and a rename arrives on an open page. Until a name arrives, and for a
+ * viewer who cannot read it, each shows the slug its host spells: `acme.crm` is `crm` in `acme`.
+ */
+const appAbout = computed(() => {
+  const [account = "", app = ""] = (activeScope ?? "").split(".");
+  const store = nebula.value?.store;
+  return {
+    app: aboutDisplay(store?.resources._About?.[ABOUT_ID], app),
+    account: aboutDisplay(store?.at("universe")._About?.[ABOUT_ID], account),
+    accountUrl: scopeUrl(account),
+  };
+});
+/** The account's own page reads its `_About` here for the tab's title; UniverseView reads it too. */
+const accountAbout = computed(() => aboutDisplay(nebula.value?.store.resources._About?.[ABOUT_ID], activeScope ?? ""));
+// The tab's title is the name of the scope this page is for: the app's in Studio, the account's on
+// its own page.
+watchEffect(() => {
+  if (!activeScope) return;
+  document.title = isWorkspace(activeScope) ? appAbout.value.app.name : accountAbout.value.name;
+});
+/**
+ * Whether this viewer holds dominion over the account whose page this is, which is what lets its
+ * page read an app's `_About`: passage runs upward, so only dominion opens a call down into an app.
+ */
+const accountDominion = computed(() => !!activeScope && !isWorkspace(activeScope) &&
+  hasDominionOver((nebula.value?.client.claims ?? undefined) as Parameters<typeof hasDominionOver>[0], activeScope));
+
 /** MY live public profile — the same slot every byline reads, so a save here re-renders them all. */
 const myProfile = computed<{ name?: string; nickname?: string; picture?: string } | undefined>(() => {
   const pid = (nebula.value?.client as { claims?: { profileId?: string } } | undefined)?.claims?.profileId;
@@ -349,6 +375,9 @@ const myProfile = computed<{ name?: string; nickname?: string; picture?: string 
   return (nebula.value?.store.lmz.profiles as
     Record<string, { value?: { name?: string; nickname?: string; picture?: string } }> | undefined)?.[pid]?.value;
 });
+
+/** My picture as the account control shows it: only a path the picture route returned. */
+const myPicture = computed(() => picturePath(myProfile.value?.picture));
 
 /** Seed the form from the live snapshot each time it opens — never from stale local refs. */
 function openProfile() {
@@ -366,7 +395,7 @@ watch([profileOpen, myProfile], ([open, mine]) => {
   if (profileDirty.value) return;
   profileNickname.value = mine?.nickname ?? "";
   profileFullName.value = mine?.name ?? "";
-  profilePicture.value = mine?.picture;
+  profilePicture.value = picturePath(mine?.picture);
 }, { immediate: true });
 
 const canSaveProfile = computed(() => profileNickname.value.trim().length > 0 && !profileSaving.value);
@@ -962,13 +991,15 @@ const confirmingAccount = ref(false);
     <!-- The chat rail exists only inside a workspace on a live session. A Universe has no chat — it
          renders UniverseView full-width in the stage — so it renders the stage alone. -->
     <section v-if="connected && isWorkspace(activeScope)" class="w-112 shrink-0 flex flex-col border-r border-base-300 bg-base-200">
-      <header class="p-4 border-b border-base-300 flex items-center justify-between">
-        <h1 class="text-lg font-bold">Lumenize Studio</h1>
-        <!-- Which app this is: its own name, then the account it belongs to. -->
-        <span class="min-w-0 truncate text-sm" data-testid="studio-app-name" :title="`${appLabel.app} in ${appLabel.account}`">
-          <span class="font-mono font-semibold">{{ appLabel.app }}</span>
-          <span class="opacity-60"> in {{ appLabel.account }}</span>
-        </span>
+      <!-- Which app this is: its picture and name, then the account it belongs to, linked to the
+           account's page. -->
+      <header class="p-4 border-b border-base-300 flex items-center gap-3">
+        <img v-if="appAbout.app.picture" :src="appAbout.app.picture" alt="" class="size-10 shrink-0 rounded-box object-cover" data-testid="studio-app-picture" />
+        <div class="min-w-0 flex flex-col">
+          <h1 class="text-lg font-bold truncate" data-testid="studio-app-name" :title="appAbout.app.name">{{ appAbout.app.name }}</h1>
+          <a class="link link-hover text-sm opacity-70 truncate" :href="appAbout.accountUrl" data-testid="studio-account-name"
+            :title="appAbout.account.name">{{ appAbout.account.name }}</a>
+        </div>
       </header>
 
       <div class="flex-1 overflow-y-auto p-4 flex flex-col gap-3">
@@ -1090,7 +1121,7 @@ const confirmingAccount = ref(false);
           <Loader2 class="size-3.5 animate-spin" /> Working…
         </span>
         <button class="btn btn-sm btn-ghost gap-2" title="Account" @click="menuOpen = !menuOpen">
-          <img v-if="myProfile?.picture" :src="myProfile.picture" :alt="myProfile?.name ?? ''" :title="myProfile?.name" class="size-7 rounded-full object-cover" data-testid="account-picture" />
+          <img v-if="myPicture" :src="myPicture" :alt="myProfile?.name ?? ''" :title="myProfile?.name" class="size-7 rounded-full object-cover" data-testid="account-picture" />
           <span v-else class="inline-flex items-center justify-center size-7 rounded-full bg-primary text-primary-content"><User class="size-4" /></span>
         </button>
         <div v-if="menuOpen" class="absolute right-0 top-10 z-20 w-60 p-1 rounded-box border border-base-300 bg-base-200 shadow-lg flex flex-col">
@@ -1135,6 +1166,8 @@ const confirmingAccount = ref(false);
         <UniverseView
           v-else-if="stageMode === 'universe' && activeScope"
           :universe="activeScope"
+          :store="nebula?.store"
+          :dominion="accountDominion"
           :apps="universeApps"
           :ready="universeAppsLoaded"
           :create="overlay.create"

@@ -90,6 +90,7 @@ import * as starServesCurrentOntology from './scenarios/star-serves-current-onto
 import * as grantNeedsANewSubscribe from './scenarios/grant-needs-a-new-subscribe';
 import * as anyoneReads from './scenarios/anyone-reads';
 import * as accountAndAppNames from './scenarios/account-and-app-names';
+import * as studioShowsNames from './scenarios/studio-shows-names';
 import * as queryByFilter from './scenarios/query-by-filter';
 import * as treeChangeMovesLists from './scenarios/tree-change-moves-lists';
 import * as queryHoldsItsResult from './scenarios/query-holds-its-result';
@@ -235,6 +236,7 @@ const SCENARIOS: Record<string, Scenario> = {
   'grant-needs-a-new-subscribe': grantNeedsANewSubscribe, // a refused subscribe holds its Error, and a grant reaches the page only when it subscribes again (Docker — one real build)
   'anyone-reads': anyoneReads, // a grant to anyone gives read to a member no admin named, and nothing more; an invite beneath it writes its own grant (Docker — one real build)
   'account-and-app-names': accountAndAppNames, // anyone reads the account's name and the app's through client.at; only the tree at their own mesh node lets a put land
+  'studio-shows-names': studioShowsNames, // Studio and the account's page show each name read through the store, a slug where there is none, and a picture only from the picture route
   'query-by-filter': queryByFilter, // a member's filter delivers the Deals he may read, and a write moves one out of it (Docker — one real build)
   'tree-change-moves-lists': treeChangeMovesLists, // an edge, a delete and an undelete move todos through members' open lists, awake and asleep (Docker — one real build)
   'query-holds-its-result': queryHoldsItsResult, // a page's lists hold their result: rows draw with no subscription, a commit is one message (no Docker)

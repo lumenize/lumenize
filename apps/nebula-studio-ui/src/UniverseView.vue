@@ -13,18 +13,29 @@
  * confirmation that is component state and never the URL, since a confirmation is something a person
  * is doing rather than looking at.
  *
- * ⚠️ **Slug only — there is no app NAME to collect.** `createGalaxy(universe, slug)` takes a slug and
- * the schema stores no galaxy label, so the form asks for the one thing that exists. The server is
- * the final arbiter of the slug's shape (same as the signup screen); a rejected slug comes back as
+ * The header shows the account's name, picture and description, and each app's row shows its own,
+ * each read from its `_About` through the store: the account's at this page's own mesh node, and an
+ * app's at its Galaxy, only for a viewer who holds dominion over the account. A scope with no name
+ * shows its slug.
+ *
+ * The create form asks for the slug, which `createGalaxy(universe, slug)` takes. The server is the
+ * final arbiter of the slug's shape (same as the signup screen); a rejected slug comes back as
  * `error` for the person to correct.
  */
 import { ref, computed, watch } from 'vue';
 import { Plus, Loader2, Rocket, Trash2 } from 'lucide-vue-next';
+import { ABOUT_ID } from '@lumenize/resources/frontend';
+import type { NebulaStore } from '@lumenize/resources/frontend';
+import { aboutDisplay } from '@lumenize/nebula/client';
 import DataUseNotice from './DataUseNotice.vue';
 
 const props = defineProps<{
   /** The one-segment universe scope this page manages (e.g. `acme`). */
   universe: string;
+  /** The page's store, read here for the account's `_About` and each app's; absent until connected. */
+  store?: NebulaStore;
+  /** The viewer holds dominion over the account, so a call down into an app's Galaxy is admitted. */
+  dominion: boolean;
   /** Galaxies directly under this universe — `{ scope: '{u}.{g}' }`. Empty for a fresh account. */
   apps: readonly { scope: string }[];
   /** True once the scope load has COMPLETED, so an empty `apps` means an empty ACCOUNT rather than
@@ -54,6 +65,19 @@ const slug = ref('');
 /** The galaxy slug shown to the person — the part after `{universe}.`. */
 function slugOf(scope: string): string {
   return scope.startsWith(`${props.universe}.`) ? scope.slice(props.universe.length + 1) : scope;
+}
+
+/** The account's name, picture and description, read at this page's own mesh node, the Universe. */
+const account = computed(() => aboutDisplay(props.store?.resources._About?.[ABOUT_ID], props.universe));
+
+/**
+ * An app as its row shows it. Each read is a subscription at the app's Galaxy, which wakes it, and
+ * is made only for a viewer who holds dominion over the account: anyone else has no passage down
+ * into an app, so the Gateway would refuse the call, and they see its slug.
+ */
+function appAbout(scope: string) {
+  const entry = props.dominion ? props.store?.at({ bindingName: 'GALAXY', instanceName: scope })._About?.[ABOUT_ID] : undefined;
+  return aboutDisplay(entry, slugOf(scope));
 }
 
 const canCreate = computed(() => slug.value.trim().length > 0 && !props.busy);
@@ -92,9 +116,12 @@ watch(
   <div class="w-full h-full overflow-y-auto">
     <div class="max-w-2xl mx-auto p-8 flex flex-col gap-6">
       <header class="flex items-center justify-between gap-4">
-        <div>
-          <h1 class="text-xl font-bold">{{ universe }}</h1>
-          <p class="text-sm opacity-70">Your account. Everything you build lives here.</p>
+        <div class="flex items-center gap-3 min-w-0">
+          <img v-if="account.picture" :src="account.picture" alt="" class="size-12 shrink-0 rounded-box object-cover" data-testid="universe-picture" />
+          <div class="min-w-0">
+            <h1 class="text-xl font-bold truncate" data-testid="universe-name">{{ account.name }}</h1>
+            <p class="text-sm opacity-70" data-testid="universe-description">{{ account.description ?? 'Your account. Everything you build lives here.' }}</p>
+          </div>
         </div>
         <div class="flex items-center gap-2">
           <button class="btn btn-ghost btn-sm gap-2" :disabled="busy" data-testid="universe-delete" @click="emit('delete-account')">
@@ -115,12 +142,18 @@ watch(
           <ul v-else class="space-y-1">
             <li v-for="a in apps" :key="a.scope">
               <button
-                class="btn btn-ghost btn-block justify-start gap-2"
+                class="btn btn-ghost btn-block h-auto min-h-12 justify-start gap-3 py-2 text-left"
                 :disabled="busy"
+                :data-scope="a.scope"
+                data-testid="universe-app"
                 @click="emit('open', a.scope)"
               >
-                <Rocket class="size-4 opacity-70" />
-                <span class="font-mono">{{ slugOf(a.scope) }}</span>
+                <img v-if="appAbout(a.scope).picture" :src="appAbout(a.scope).picture" alt="" class="size-8 shrink-0 rounded-box object-cover" data-testid="universe-app-picture" />
+                <Rocket v-else class="size-4 shrink-0 opacity-70" />
+                <span class="min-w-0 flex flex-col">
+                  <span class="font-semibold truncate" data-testid="universe-app-name">{{ appAbout(a.scope).name }}</span>
+                  <span v-if="appAbout(a.scope).description" class="text-xs font-normal opacity-70 truncate" data-testid="universe-app-description">{{ appAbout(a.scope).description }}</span>
+                </span>
               </button>
             </li>
           </ul>

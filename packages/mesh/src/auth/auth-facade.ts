@@ -9,7 +9,8 @@
  *
  * **Every method decides on the verified claims**, with the facade's own message. Most refuse before
  * their hop; `impersonate` must first read its subject's scope from the Registry, and `expandScope`
- * answers an empty level rather than refusing. Where the Registry acts on a caller's authority it
+ * leaves the whole decision to the Registry, which answers an empty level rather than refusing.
+ * Where the Registry acts on a caller's authority it
  * keeps its own check, as the invariant against a caller that skipped the facade. A call carrying no
  * claims at all is refused once, in {@link AuthFacade.onBeforeCall}.
  *
@@ -246,15 +247,12 @@ export abstract class AuthFacade extends MeshWorker {
   /**
    * One more level of the tree below the page's own scope — the universe page's list of its apps,
    * and Studio's list of an app's tenants. The parent is the caller's `aud`, never an argument, so a page
-   * lists its own scope's children whatever else its holder administers.
-   *
-   * A caller without dominion over its page's scope gets an empty level without a Registry hop — the
-   * same answer the Registry gives, since it re-derives coverage from accepted memberships.
+   * lists its own scope's children whatever else its holder administers. The Registry decides who
+   * may see the level, from the caller's accepted memberships, admin or not.
    */
   @mesh()
   async expandScope(options?: { after?: string }): Promise<{ children: ScopeNode[]; nextCursor?: string }> {
     const claims = this.#claims();
-    if (!hasDominionOver(claims, claims.aud)) return { children: [] };
     const after = typeof options?.after === 'string' ? options.after : undefined;
     return await this.#registry().expandScope(claims, after);
   }

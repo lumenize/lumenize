@@ -211,7 +211,7 @@ describe('the summary is the whole picture, bounded', () => {
     expect(seen.size + second.children.length).toBe(WIDE + 1);
   });
 
-  it('`expand` returns one more level, and refuses a caller with no accepted admin above it', async () => {
+  it('`expand` returns one more level to any accepted member at or above its page, and nothing to anyone else', async () => {
     const u = uni();
     const admin = await foundUniverse(SELF, u, addr());
     await createGalaxy(`${u}.app`, admin.access_token);
@@ -220,7 +220,23 @@ describe('the summary is the whole picture, bounded', () => {
       ((await registryStub().expandScope(claims)) as any).children.map((c: any) => c.scope);
     expect(await expand(await verifiedClaims(admin.access_token))).toContain(`${u}.app`);
 
-    // A stranger with their own universe holds no admin membership above `${u}`. The Registry
+    // A member of the account who holds no admin bit sees its apps: the list is the Registry's own,
+    // and a membership at the page's scope covers it.
+    // Mutation: require `scopeAdmin = 1` of the covering membership → reds.
+    const member = await inviteAndLogin(SELF, u, admin.access_token, addr());
+    expect(member.parsed.access.scopeAdmin).toBeUndefined();
+    expect(await expand(await verifiedClaims(member.access_token))).toContain(`${u}.app`);
+
+    // A member of the app sees its tenants' slugs from the app's page. From the account's page they
+    // see nothing, since their membership sits below it.
+    // Mutation: let a membership below the parent cover it → reds.
+    const appMember = await inviteAndLogin(SELF, `${u}.app`, admin.access_token, addr());
+    const appClaims = await verifiedClaims(appMember.access_token);
+    expect(appMember.parsed.access.scopeAdmin).toBeUndefined();
+    expect(await expand(appClaims)).toEqual([`${u}.app.dev`]);
+    expect(await expand({ ...appClaims, aud: u })).toEqual([]);
+
+    // A stranger with their own universe holds no membership at or above `${u}`. The Registry
     // re-derives that from memberships rather than trusting the claims it is handed — the check a
     // caller that skipped the facade would meet — so a claims object naming `${u}` as its page,
     // which no verified token of theirs could carry, still gets nothing.

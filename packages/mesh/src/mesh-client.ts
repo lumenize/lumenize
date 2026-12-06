@@ -1268,7 +1268,8 @@ export abstract class MeshClient<TClaims extends AuthClaims = AuthClaims> {
     return {
       /**
        * One more level beneath this Client's own page: a universe page's apps. The parent is the
-       * token's `aud`, never an argument. Pass the previous answer's `nextCursor` as `after` to go
+       * token's `aud`, never an argument, and anyone holding an accepted membership at or above it
+       * gets the level, admin or not. Pass the previous answer's `nextCursor` as `after` to go
        * on; its absence means the level is exhausted.
        */
       expand: (after?: string): Promise<{ children: ScopeNode[]; nextCursor?: string }> =>

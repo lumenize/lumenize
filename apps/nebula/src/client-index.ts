@@ -13,6 +13,11 @@
 export { StudioClient } from './studio-client';
 export type { StudioClientConfig } from './studio-client';
 
+// What a page shows for a scope and for any stored picture: a name or the slug, and a picture only
+// when it is a path the picture route returned. Pure.
+export { aboutDisplay, type AboutDisplay } from './about-display';
+export { picturePath } from './picture-path';
+
 // Scope-deletion wire types — re-exported so Studio, which depends on `@lumenize/nebula`, can type
 // the confirm screen against the SHARED shape instead of hand-copying it. A hand-copy silently
 // rots: `nebula-studio-ui` has no `vue-tsc` and is the sole `SKIP_PACKAGES` entry, so a field

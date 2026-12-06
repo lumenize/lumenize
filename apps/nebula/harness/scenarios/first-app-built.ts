@@ -211,10 +211,12 @@ export async function run(stack: DevStack): Promise<void> {
       (r) => r.url.endsWith('/auth/refresh-token') && (r.status === 401 || r.status === 'failed'),
     );
     assert.deepEqual(refusals, [], `Studio's refresh at the galaxy was refused: ${JSON.stringify(refusals)}`);
-    // Studio names the app it is for: its own name, then its account.
+    // Studio names the app it is for, and its account beneath. Neither has a name yet, so each
+    // shows its slug.
     const [account, app] = galaxy.split('.');
-    const named = (await page.getByTestId('studio-app-name').textContent())?.replace(/\s+/g, ' ').trim();
-    assert.equal(named, `${app} in ${account}`, 'Studio must show which app it is working on');
+    const named = [await page.getByTestId('studio-app-name').textContent(), await page.getByTestId('studio-account-name').textContent()]
+      .map((t) => t?.replace(/\s+/g, ' ').trim());
+    assert.deepEqual(named, [app, account], 'Studio must show which app it is working on');
     console.error(`  ✓ limb 1 — clicked into ${galaxy}; Studio connected on a live session and names the app`);
 
     // Before any build has landed, the preview says so on a page of its own; a bare 404 body read

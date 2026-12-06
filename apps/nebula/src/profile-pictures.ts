@@ -24,14 +24,13 @@
  */
 import { debug } from '@lumenize/debug';
 import { verifyAccessToken } from '@lumenize/mesh/auth';
+import { PICTURES_PREFIX, isPictureKey } from './picture-path';
 
-export const PICTURES_PREFIX = '/pictures';
+export { PICTURES_PREFIX, isPictureKey };
 /** A display avatar, not an archive — the SPA downscales before upload, so this is a hard ceiling
  *  against a raw camera file, not a target. */
 export const PICTURE_MAX_BYTES = 2 * 1024 * 1024;
 const KEY_PREFIX = 'profile-pictures/';
-/** `{uuid}.{ext}` and nothing else — no `/`, no `..`, no query. */
-const KEY_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(png|jpg|gif|webp)$/;
 const IMMUTABLE = 'public, max-age=31536000, immutable';
 
 export interface ImageKind { mime: 'image/png' | 'image/jpeg' | 'image/gif' | 'image/webp'; ext: 'png' | 'jpg' | 'gif' | 'webp' }
@@ -46,11 +45,6 @@ export function sniffImage(b: Uint8Array): ImageKind | undefined {
   if (b.length >= 12 && b[0] === 0x52 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x46 &&
       b[8] === 0x57 && b[9] === 0x45 && b[10] === 0x42 && b[11] === 0x50) return { mime: 'image/webp', ext: 'webp' };
   return undefined;
-}
-
-/** The public URL segment (`{uuid}.{ext}`) is exactly what may follow `/pictures/`. */
-export function isPictureKey(segment: string): boolean {
-  return KEY_RE.test(segment);
 }
 
 function refuse(status: number, error: string, description: string): Response {
