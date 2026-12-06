@@ -386,3 +386,20 @@ The three config pairs are deleted, and every test and scenario that probed thro
 - At the door: refuse every `_` type again, and the `put` is refused. Let `create`, `move` or `delete` through for `_About`, and each lands. Add `put` to `_OrgNode`'s entry, and that `put` lands. Let a `_` name the list does not hold through, and the create is not refused by the door's message, in the lane and in `client-outcome`. Give `#gateClientOp` the entry's op list, and the read of the root with no version is refused, in the lane and in `client-outcome`.
 - In the declarations: join the entries themselves, and the text fails to parse. Add a field to `_About`'s declaration without regenerating, and `PLATFORM_FIELDS` differs.
 - In the store factory: keep the refusal for every `_` type, and the field write throws. Let `_About` through at the delete, at a replace of the type's map or at a whole-entry assignment, and each stops throwing. Drop the address's whole-view check, and that assignment throws the wrong message.
+
+### Phase 2 (2026-12-06)
+
+**What landed.** `ANYONE` is exported from `org-ops.ts`, and `getEffectivePermission` counts a grant to it beside the caller's own. `getOwnPermission` and `resolveOwnPermission` count the caller's grants alone. `#requireMayGrant` takes the grants it is asked to write, so `setPermission` and `ensureNode`'s starting grants share the refusal of `write` or `admin` for `anyone`. The invite weighs each grant with `resolveOwnPermission` over the tree as it stood before any grant was written. A changed grant to `anyone` re-checks every query row at or below its node, through `queryRowsAt`. `auth.md` § *The data plane and fine-grained access control* and § *Grants* name the grantee, with nearby sentences tightened to stay within the 80KB budget. `api-reference.md` and `access-control.md` say what the grant covers. The new `anyone-reads` scenario carries the `/live` criteria.
+
+**Retro:**
+
+- **The push check needed no edit.** Each push reads `evaluatePermissions`, which calls `resolvePermission`, so it counts `anyone` once `getEffectivePermission` does. The mutation therefore points that one call at `resolveOwnPermission`.
+- **The first write of the unit test was in the safe shape.** Keeping the first grant met in place of the highest passed, since the caller's grant sat nearer than `anyone`'s or on the same node, where the caller is checked first. A case with `anyone`'s grant on the nearer node reds it.
+- **A refused write rejects, it does not resolve "refused".** The scenario's first draft read the outcome of Bo's put, and failed on the rejection ADR-026 prescribes. It now matches the `TransactionRefusedError` and its `permission-denied` fate.
+- **The first cut added `holdsOwnPermission` to `OrgTree`, and two surface inventories went red.** Every public method of `OrgTree` is on the wire behind the door. The invite now builds its own view instead, so the wire gains nothing.
+- **No other reader of grants is keyed by `sub`.** Studio shows no grants. A generated app's members panel filters keys through `isPersonSub`, which `anyone` fails.
+
+**Mutations,** each red at its own assertion:
+
+- In the unit test: drop `anyone` from `getEffectivePermission`, and a `sub` with no grant reads `null`. Keep the first grant met, and the caller's `write` reads `read`. Count `anyone` in `getOwnPermission`, and it reads `read`.
+- In `anyone-reads`: drop `anyone` from `getEffectivePermission`, and Bo's read at `open` is refused. Check in `setPermission` alone, and `ensureNode` creates its node with `write` for `anyone`. Refuse `admin` alone, and `setPermission` grants `write`. Leave the invite on `checkPermission`, and Ann's grant at `inner` is not written and her read fails after the revoke. Key the re-check by the grant's `sub`, and Bo's tab is sent no `deniedNodes`. Leave `anyone` out of the push check, and Bo's change never arrives.

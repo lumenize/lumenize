@@ -16,6 +16,7 @@ import {
   checkSlugUniqueness,
   detectCycle,
   resolvePermission,
+  ANYONE,
   getEffectivePermission as getEffectivePermissionPure,
   getNodeAncestors as getNodeAncestorsPure,
   getNodeDescendants as getNodeDescendantsPure,
@@ -238,7 +239,7 @@ export class OrgTree {
       throw new InvalidArgumentError(`A node needs a label, the name people see, and '${slug}' has none`)
     }
     requireNodeGrants(grants)
-    if (grants.length > 0) this.#requireMayGrant(parentNodeId)
+    if (grants.length > 0) this.#requireMayGrant(parentNodeId, grants)
 
     if (nodeOf(this.#view, nodeId)) return { created: false, node: this.#entryOf(nodeId) }
     // Read by key, in the synchronous step that writes: a deleted node, or any other resource.
@@ -269,10 +270,19 @@ export class OrgTree {
     return entry
   }
 
-  /** What a caller must hold to write a grant at `nodeId`: one check, for `setPermission` and for
-   *  a create that names starting grants, so a rule added here binds both. */
-  #requireMayGrant(nodeId: string): void {
+  /**
+   * What a caller must hold to write `grants` at `nodeId`, and which grants may be written: one
+   * check, for `setPermission` and for a create that names starting grants, so a rule added here
+   * binds both. A grant to `anyone` is `read` alone (see {@link ANYONE}).
+   */
+  #requireMayGrant(nodeId: string, grants: readonly NodeGrant[]): void {
     this.requirePermission(nodeId, 'admin')
+    for (const { sub, permission } of grants) {
+      if (sub === ANYONE && permission !== 'read') {
+        throw new InvalidArgumentError(`A grant to ${ANYONE} is 'read' alone, so ${JSON.stringify(permission)} cannot be granted to it: `
+          + `${ANYONE} covers callers no admin named, and every write is made by someone an admin named or under dominion`)
+      }
+    }
   }
 
   addEdge(parentNodeId: string, childNodeId: string): void {
@@ -469,7 +479,7 @@ export class OrgTree {
 
   setPermission(nodeId: string, targetSub: string, level: PermissionTier): void {
     this.#requireNodeExists(nodeId)
-    this.#requireMayGrant(nodeId)
+    this.#requireMayGrant(nodeId, [{ sub: targetSub, permission: level }])
     if (typeof targetSub !== 'string' || targetSub === '') {
       throw new InvalidArgumentError('A grant names who holds it, as a non-empty `sub`')
     }

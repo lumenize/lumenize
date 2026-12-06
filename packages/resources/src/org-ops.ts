@@ -34,6 +34,15 @@ export const ABOUT_ID = '6fc25475-e069-42a3-a586-6c64f5d72fb7'
 
 export type PermissionTier = 'admin' | 'write' | 'read'
 
+/**
+ * The grantee that covers every caller with passage into the scope. Written as a key of a node's
+ * `grants`, beside the `sub`s there, it gives `read` to anyone at all: a member or not, and once
+ * a visitor has passage, with a login or without one. Never a person's `sub`, which is a UUID, nor
+ * an agent's or a node's, which name their kind. Only `read` is ever granted to it, since every
+ * write has to be made by someone an admin named or under dominion.
+ */
+export const ANYONE = 'anyone'
+
 /** The type every org tree node's resource has. A platform type, declared for every app. */
 export const ORG_NODE_TYPE = '_OrgNode'
 
@@ -209,12 +218,45 @@ export function resolvePermission(
 }
 
 /**
- * Get the highest effective permission for `sub` on `nodeId` by climbing all ancestor paths.
- * Returns null if no grant found on any ancestor.
+ * Get the highest effective permission for `sub` on `nodeId` by climbing all ancestor paths,
+ * counting a grant to {@link ANYONE} beside `sub`'s own. Returns null if no grant found on any
+ * ancestor.
  */
 export function getEffectivePermission(
   view: OrgTreeView,
   sub: string,
+  nodeId: string,
+): PermissionTier | null {
+  return highestGrant(view, [sub, ANYONE], nodeId)
+}
+
+/**
+ * {@link getEffectivePermission} from `sub`'s own grants alone, with no grant to {@link ANYONE}
+ * counted: what an admin gave this person, which a revoke of `anyone` leaves standing.
+ */
+export function getOwnPermission(
+  view: OrgTreeView,
+  sub: string,
+  nodeId: string,
+): PermissionTier | null {
+  return highestGrant(view, [sub], nodeId)
+}
+
+/** {@link resolvePermission} from `sub`'s own grants alone, with no grant to {@link ANYONE} counted. */
+export function resolveOwnPermission(
+  view: OrgTreeView,
+  sub: string,
+  nodeId: string,
+  requiredTier: PermissionTier,
+): boolean {
+  const own = getOwnPermission(view, sub, nodeId)
+  return own !== null && TIER_RANK[own] >= TIER_RANK[requiredTier]
+}
+
+/** The highest permission any of `grantees` holds on `nodeId` or an ancestor of it. */
+function highestGrant(
+  view: OrgTreeView,
+  grantees: readonly string[],
   nodeId: string,
 ): PermissionTier | null {
   let best: PermissionTier | null = null
@@ -226,17 +268,15 @@ export function getEffectivePermission(
     if (visited.has(current)) continue
     visited.add(current)
 
-    // Check direct grant on this node
+    // Check each grantee's direct grant on this node
     const grants = nodeOf(view, current)?.grants
     if (grants) {
-      const grant = Object.hasOwn(grants, sub) ? grants[sub] : undefined
-      if (grant) {
-        if (!best || TIER_RANK[grant] > TIER_RANK[best]) {
-          best = grant
-        }
-        // If we already found admin, no need to keep searching
-        if (best === 'admin') return best
+      for (const grantee of grantees) {
+        const grant = Object.hasOwn(grants, grantee) ? grants[grantee] : undefined
+        if (grant && (!best || TIER_RANK[grant] > TIER_RANK[best])) best = grant
       }
+      // If we already found admin, no need to keep searching
+      if (best === 'admin') return best
     }
 
     // Climb to parents

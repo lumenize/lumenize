@@ -767,6 +767,8 @@ revokePermission(nodeId: string, sub: string): Promise<void>;
 
 `setPermission` only manages grants attached directly to `nodeId`; a user can still hold an effective permission via a grant on an ancestor. To narrow effective access, attach the resource deeper rather than revoking ancestor grants.
 
+**A grant to `anyone` lets anyone at all read what the node and its descendants hold:** a member or not, with a login or without one. The key is `ANYONE`, exported from `@lumenize/resources/frontend`. It is only ever `read`, so `setPermission` and `ensureNode`'s starting grants refuse `write` or `admin` for it with `InvalidArgumentError`. An app that means every member names its members in grants.
+
 ### The tree's nodes: `_OrgNode` {#orgnode}
 
 **Tag**: `new-in-v3`. Each node of the tree is a resource of the platform type `_OrgNode`, and a page holds them all at `store.resources._OrgNode`, keyed by node id. Every client `createNebulaClient` builds holds the tree as one live query from the moment it connects, so a change arrives as a patch to the one node it wrote. The tree is visible by design to anyone with passage into the host, whatever they hold in it (see [Access control](./access-control.md)).

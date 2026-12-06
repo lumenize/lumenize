@@ -38,7 +38,7 @@ import type { ParserValidator } from '@lumenize/ts-runtime-parser-validator/runt
 import type { InviteSummary, InviteeError, AuthClaims } from '@lumenize/mesh/auth';
 import { toRecordedClaims, InvalidArgumentError, createQuotaExceededError, createTimeoutError } from '@lumenize/mesh/client';
 import type { OrgNodes, OrgNodeValue, OrgTreeView, PermissionTier } from './org-ops';
-import { buildOrgTreeView, getNodeAncestors, getNodeDescendants, isPermissionTier, nodeOf, ROOT_NODE_ID } from './org-ops';
+import { ANYONE, buildOrgTreeView, getNodeAncestors, getNodeDescendants, isPermissionTier, nodeOf, resolveOwnPermission, ROOT_NODE_ID } from './org-ops';
 import { OrgTree } from './org-tree';
 import type { TreeChange } from './org-tree';
 import { END_OF_TIME, metaOfRow, OLDEST_MOMENT_KEY, ORG_NODE_TYPE, SNAPSHOT_COLUMNS, Snapshots, snapshotOfRow } from './snapshots';
@@ -1462,6 +1462,9 @@ export class Resources {
       const flips: Flip[] = [];
       const failed: InviteeError[] = [...summary.errors];
       const sent: string[] = [];
+      // The tree as it stands before any grant is written, so a grant on a parent written a moment
+      // ago cannot make the one beneath it look redundant or needed.
+      const before = this.#currentTree();
       for (const r of summary.results) {
         const named = grants[r.email];
         if (!named) {
@@ -1469,13 +1472,12 @@ export class Resources {
           log.error('node invite summary named an unrequested address — no grant written');
           continue;
         }
-        // Every grant is weighed against what the invitee holds before any is written, so a
-        // grant on a parent written a moment ago cannot make the one beneath it look redundant
-        // or needed. `checkPermission` answers through the node's ancestors: a grant is written
-        // only where it raises the permission that reaches the node.
-        const raises = named.map((grant) => {
-          try { return !this.#orgTree.checkPermission(grant.nodeId, grant.permission, r.sub); } catch { return true; }
-        });
+        // Every grant is weighed against that tree. `resolveOwnPermission` answers through the
+        // node's ancestors: a grant is written only where it raises the permission the invitee's
+        // own grants give the node. A grant to `anyone` does not count, or the invitee's read
+        // would end when an admin revoked it. A node the tree lacks raises, and `setPermission`
+        // refuses it below.
+        const raises = named.map((grant) => !resolveOwnPermission(before, r.sub, grant.nodeId, grant.permission));
         let refusal: string | undefined;
         named.forEach((grant, i) => {
           try {
@@ -2217,6 +2219,14 @@ export class Resources {
     return query.typeName === ORG_NODE_TYPE || this.#readsNode(query.nodeId, sub, dominion);
   }
 
+  /** The tree as it stands, built from copies of today's nodes, so the tree's own view is untouched
+   *  and nothing written after the build changes it. */
+  #currentTree(): OrgTreeView {
+    const nodes: OrgNodes = {};
+    for (const { nodeId, value } of this.#snapshots.currentNodes()) nodes[nodeId] = { value: value as OrgNodeValue };
+    return buildOrgTreeView(nodes);
+  }
+
   /**
    * The tree as it stood at `moment`, or, with `justBefore`, ahead of a change made at `moment`:
    * today's nodes with each node written since put back as it was, read by its key, so the cost
@@ -2907,14 +2917,15 @@ export class Resources {
   }
 
   /**
-   * A grant set or revoked: re-check the rows of its `sub` whose queries sit at or below its node,
-   * the only rows it can change, and tell each one it shut out. One it let in learns from the tree,
-   * where its client sees that it reads the node and subscribes.
+   * A grant set or revoked: re-check the rows whose queries sit at or below its node and that it
+   * can change, and tell each one it shut out. Those are the rows of its `sub`, and every row for a
+   * grant to `anyone`, which counts for every subscriber. One it let in learns from the tree, where
+   * its client sees that it reads the node and subscribes.
    */
   #recheckGrant(grant: { nodeId: string; sub: string }): void {
     const under = this.#orgTree.nodesAtOrBelow(grant.nodeId);
     if (!under) return;
-    const rows = this.#subscriptions.queryRowsOf(grant.sub, under);
+    const rows = grant.sub === ANYONE ? this.#subscriptions.queryRowsAt(under) : this.#subscriptions.queryRowsOf(grant.sub, under);
     const groups = new Map<string, { query: QueryDescriptor; rows: QuerySubscriberRow[] }>();
     for (const row of rows) {
       let group = groups.get(row.queryHash);

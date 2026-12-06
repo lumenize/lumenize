@@ -18,7 +18,7 @@ Both uses get the same mechanics. The "org" in "org tree" reads more as a verb (
 
 ## Permissions table and resolution
 
-Each node carries a permissions table — `sub` → `'admin' | 'write' | 'read'`. A grant's key is one of two things: a person's `sub`, the subject claim from their JWT, which is a bare UUID minted by Mesh's auth layer; or a key that names what holds the grant, as `agent:lumenize` does for Lumenize's own agent. `isPersonSub`, imported from `@lumenize/resources/frontend`, tells them apart. Grants are matched by exact string equality against the caller's `sub`. Effective permission for `(sub, nodeId)` is the **highest grant found on any ancestor path** from the resource's attached node up to root.
+Each node carries a permissions table — `sub` → `'admin' | 'write' | 'read'`. A grant's key is a person's `sub`, the subject claim from their JWT, which is a bare UUID minted by Mesh's auth layer; a key that names what holds the grant, as `agent:lumenize` does for Lumenize's own agent; or `anyone`. `isPersonSub`, imported from `@lumenize/resources/frontend`, tells them apart. Grants are matched by exact string equality against the caller's `sub`, and a grant to `anyone` matches every caller. Effective permission for `(sub, nodeId)` is the **highest grant found on any ancestor path** from the resource's attached node up to root.
 
 ```typescript @skip-check
 // Conceptual — actual API surface lives on client.orgTree. A person's key is a
@@ -27,8 +27,11 @@ node.permissions = new Map([
   [aliceSub, 'admin'],
   [bobSub,   'write'],
   ['agent:lumenize', 'write'],   // not a person: the key names what holds the grant
+  ['anyone', 'read'],            // anyone at all, and only ever 'read'
 ]);
 ```
+
+**A grant to `anyone` lets anyone at all read what sits on the node and beneath it:** a member or not, with a login or without one. Import the key as `ANYONE` from `@lumenize/resources/frontend`. It is only ever `read`. `setPermission` and `ensureNode` refuse `write` and `admin` for it, since every write has to be made by someone an admin named. An app that means every member names its members in grants instead, as Approach 1 below does.
 
 Three properties follow:
 
@@ -97,7 +100,7 @@ const sharedWith = computed(() =>
 ```
 
 - **The tree is the only record of who has access.** Keep no `members` or `sharedWith` field in a resource's value. A second copy drifts from the grants, and it is the grants that are enforced.
-- **A grant's key is a person's only when `isPersonSub` says so.** A view that lists a node's grants shows any other key as what it names, the agent for `agent:lumenize`, and never looks it up as a profile. A count of admins skips it, and so does a climb to the nearest admin to ask for access, since nobody reads a request sent there.
+- **A grant's key is a person's only when `isPersonSub` says so.** A view that lists a node's grants shows any other key as what it names, the agent for `agent:lumenize` and anyone at all for `anyone`, and never looks it up as a profile. A count of admins skips it, and so does a climb to the nearest admin to ask for access, since nobody reads a request sent there.
 - **`meta.nodeId` is on every store entry**, a resource the page has just created included, so the page never stores a node's id in a value either.
 - **When you have a person's address and not their `sub`**, `client.resources.invite([{ email, grants: [{ nodeId, permission }] }])` makes the same grant, and makes them a member of the app first if they are not one. One invite can name several nodes for one person, `read` on a list and `write` on its items say, and sends one email.
 
