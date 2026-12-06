@@ -1,6 +1,6 @@
 # Every account and app has a name, a picture and a description
 
-**Status:** Pass 1, with no phases and no open question. Stage 1 ran on 2026-12-05 and again on 2026-12-06. It builds after the rename of bare "tier" (§ *Relationships*) and needs no wipe (C1, C6). Awaiting Larry's read are Claude's calls: D18, D19 and D24, and the parts of D17, D23 and D26 their rows mark as Claude's.
+**Status:** Pass 2. The phases were written on 2026-12-06, after Stage 1 ran on 2026-12-05 and again on 2026-12-06. No question is open, and Stage 2 has not run. It builds after the rename of bare "tier" (§ *Relationships*) and needs no wipe (C1, C6). Awaiting Larry's read are Claude's calls: D18, D19 and D24, and the parts of D17, D23 and D26 their rows mark as Claude's.
 
 ## Conventions
 
@@ -120,7 +120,7 @@ Missing:
   - **The type.** It has a `name`, and an optional `picture` and `description`. A later field, a tagline say, is one more optional field, the only change ADR-024 allows a platform type. A change keeps its history (ADR-004) and reaches open pages through the Resource's subscription.
 
   ```ts
-  // The declaration every ontology carries. Constant names are Pass 2's.
+  // The declaration every ontology carries
   interface _About {
     name: string;
     picture?: string;       // a path the picture route returned
@@ -219,7 +219,7 @@ None open.
 
 ## Decisions
 
-Only what is settled; Pass 2 adds the rest. A row that replaced an earlier one says so once, and describes what it rejected.
+A row that replaced an earlier one says so once, and describes what it rejected.
 
 | ID | Decision | Rejected alternative — why |
 |---|---|---|
@@ -250,34 +250,88 @@ Only what is settled; Pass 2 adds the rest. A row that replaced an earlier one s
 | D28 | **The form is the overlay `?about`, and the URL is its only opener** (Larry, 2026-12-06, on Stage 1's finding). ADR-017 is a universal rule: whoever is sent a URL sees what its sender saw, apart from differences in permission. The page opens the form by itself the way the create form opens for an account with no apps, by putting the flag in the URL in place. For a viewer who may not write, the flag opens nothing. | Component state, as a confirmation has: the form would differ from the overlays beside it in the same menu, and no link could open it. |
 | D29 | **The grantee is spelled `anyone`, and this file, Item 24 and the grant's guidance say "anyone at all" where they said "public"** (Larry, 2026-12-06, on Stage 1's finding that a design item existed only to translate the one word into the other). With no second word there is nothing to translate. The guidance states the reach literally, a member or not and with a login or without, and then a consequence. | `public` as the spelling: ADR-012 already calls a profile's fields public when reading them needs a login, so the word would carry two reaches, as "tier" carried two senses. `everyone`: it reads as "every member", the misreading D21 blocks. Taking "public" out of the whole repo: ADR-012's use is its own defined term, and that is a rename of its own. |
 
-## Criteria to carry into the phases
+## Phases
 
-A draft, for Pass 2. Each criterion needs a fixture, a mutation and a positive control.
+Numbered in build order. The rename of bare "tier" lands before Phase 1 (§ *Relationships*). Every phase runs `npm run type-check` and the suites of the workspaces it touched. A full `drive.ts all` runs where a phase says so, and `drive.ts all --rerun` after any failure there. A criterion's tier is `/live` unless it says otherwise.
 
-- **A founder who accepts a real claim lands on the account's page, whose form asks for the account's name, and after clicking their app is in Studio, whose form asks for the app's.** Both names are recorded under the founder, and Studio shows both. Mutation: return the link to Studio, and no page asks the founder for the account's name.
-- **An admin who opens an account or app with no name is shown the form, and a plain member is not.** The member sees the slug. Mutation: open the form for every viewer, and the member's Save is refused.
-- **Later closes the form and writes nothing, and the avatar menu's entry opens the same form at `?about`.** A name saved from the menu shows without a reload, and each of Save and Later takes the flag out of the URL. Mutation: write an empty name on Later, and the next load no longer asks.
-- **A link with `?about` opens the form for an admin and opens nothing for a plain member**, and `npm run audit:urls` passes. Mutation: open the form from component state, and the admin's pasted link shows no form.
-- **Galaxy create writes the new app's name at its Galaxy, and Studio does not ask for it.** Mutation: drop the write, and the new app's Studio opens its form.
-- **A founder's `_About` create passes the client door, and a `put` naming an `_OrgNode` is still refused.** Mutation: restore the refusal of every `_` type, and the founder's name is refused. Mutation: give `_OrgNode`'s entry `'allowed'`, and the `put` lands.
-- **An admin's Save recovers an `_About` that someone created on another node.** The fixture is a collaborator's create at the fixed id on `messages`. The admin's page opens the form by itself. After the Save the Resource sits at `about`, and a tenant's member reads the name. Mutation: save with no move, and the member still sees the slug.
+### Phase 1: a Client may write `_About`
+
+`_About` joins the platform types, and each entry of `PLATFORM_RESOURCE_TYPES` says whether a Client's `transaction` may name it (DI1's type, DI13, D19). The client door and the store factory ask that list. The Resource's id and the node's id are declared and exported (DI1). `PLATFORM_FIELDS` and the chat ontology's seed row are generated again in the same change (C6, C11). The guidance changes with it: `security.md`'s rule on the client door's `transaction`, and the sentences in `api-reference.md` that call a `_` type read-only.
+
+- **A founder's `_About` create passes the client door, and a `put` naming an `_OrgNode` is still refused.** The create is at a node of the founder's own in a Galaxy, since `about` does not exist yet. Mutation: restore the refusal of every `_` type, and the founder's create is refused. Mutation: give `_OrgNode`'s entry `'allowed'`, and the `put` lands.
 - **A `create` naming a `_` type the list does not hold is refused.** Mutation: refuse only the entries that say `'refused'`, and the create passes the door.
-- **The account's page sends the chat ontology's version to the Universe, and its `_About` calls run.** Mutation: give the Universe a row of its own, and it refuses the read as stale.
+- **The store factory lets a component write `_About` and refuses a write to `_OrgNode`.** This one is a lane test, since the factory's check runs in the page with no call. Mutation: keep `platformTypeIsReadOnly` for every `_` type, and the `_About` write throws.
+
+### Phase 2: a grant to `anyone`
+
+`getEffectivePermission` counts a grant to `anyone` beside the caller's own `sub` (DI2, D5). `setPermission` and `ensureNode`'s starting grants share one check, which refuses `write` or `admin` for it (D7, C9). The guidance says what the grant covers (DI12), beside `setPermission` in `api-reference.md` and in `access-control.md`. `docs/vision/auth.md` § *Grants* and § *The data plane and fine-grained access control* gain the grantee.
+
+- **A tenant's member with no grant of their own reads a Resource at a node that grants `anyone` `read`,** and is refused at a sibling node that does not. Mutation: drop `anyone` from `getEffectivePermission`, and the first read is refused.
+- **A grant of `write` to `anyone` is refused**, matched by message, and a tenant's member then cannot write at that node. Mutation: drop the check on which permission is granted, and the grant lands and the write passes.
+- **`ensureNode` refuses `admin` for `anyone` among its starting grants.** Mutation: check in `setPermission` alone, and the node is created with the grant.
+- **`getEffectivePermission` answers `read` for a `sub` with no grant where an ancestor grants `anyone`, and the caller's own `write` still wins.** A unit test, since the function is pure. Mutation: return the `anyone` grant first, and the caller's `write` reads as `read`.
+
+### Phase 3: every mesh node has an `about` node, and the Universe has a plane
+
+The Universe composes `Resources` on the chat ontology's row and exposes the `resources` door and the `resourcesResults` gate (DI4, D18). Each mesh node's `onStart` creates `about` with `read` for `anyone`, as its system principal, and brings back one an admin deleted (DI1, D17). The Star's part starts by checking C12. The guidance tells the model about the Star's node (DI15), and `coding-your-ui.md` gains the `store.at` lesson (DI14). `docs/vision/auth.md` § *Why upward exists* gains that the Universe holds a plane.
+
+- **A tree created before the `about` node existed gains it, and its grant, at its next start.** Mutation: create it only in a tree with no other node, and the read finds no node.
+- **A start brings back an `about` node an admin deleted, with the grants it had.** Mutation: create it only where no node of that id ever existed, and the next read finds no node.
 - **A Star whose tree already holds a root child slugged `about` starts, keeps the app's node and logs the collision at `warn`.** Mutation: let the rejection out of `onStart`, and the Star does not start.
 - **An app whose hook asks for a root child slugged `about`, in a Star that holds ours, is refused with `SlugTakenError`, and the guidance names the slug as taken.** Mutation: skip the Star's own create, and the app's node lands.
-- **A start brings back an `about` node an admin deleted, with the grants it had.** Mutation: create it only where no node of that id ever existed, and the next read finds no node.
-- **A collaborator's Studio shows the account's name, and a tenant's member's page shows the app's, with no grant of their own.** Each is read in a component, through `store.at('universe')` and `store.at('galaxy')`. Mutation: drop `anyone` from `getEffectivePermission`, and both show the slug.
-- **`client.at('universe')` answers.** A one-time `read` of the account's `_About` from an app's page resolves with it, which is the first test of that tier. Mutation: remove the Universe's `resources` door, and the read rejects.
-- **The account's page shows each app's name to the account's admin, and each app's slug to an app's member.** The fixture has two apps. Mutation: subscribe for every viewer, and the member's page sends a subscribe that each Galaxy refuses.
-- **An app's admin on the app's page sees the account's name as text, with a link to the account's page, and is never asked for it.** Mutation: open Studio's form on the account's entry, and its Save rejects with the account's refusal.
-- **`coding-your-ui.md` teaches `store.at` with `_About`, in a block the example checker runs.** Mutation: name `'star'` in the block, and the checker refuses it.
-- **A page open before the first name was written shows the name without a reload, and a named account never opens the form while it loads.** Mutation: open the form whenever the entry holds no name, and a named account's page opens it before its name arrives.
-- **A change reaches another open page without a reload.** Mutation: stop the Resource's fan-out, and the second page keeps the old name.
-- **A grant of `write` to `anyone` is refused**, matched by message, and a tenant's member then cannot write at that node. Mutation: drop the check on which permission is granted, and the grant lands and the write passes.
-- **A Galaxy admin cannot change the account's**, matched by message. Mutation: let the write pass on passage, and it lands.
-- **A tree created before the `about` node existed gains it, and its grant, at its next start.** Mutation: create it only in a tree with no other node, and the read finds no node.
+- **`client.at('universe')` answers.** The account's admin creates the account's `_About`, and a one-time `read` of it from an app's page resolves with the name. Mutation: remove the Universe's `resources` door, and the read rejects.
+- **The account's page sends the chat ontology's version to the Universe, and its `_About` calls run.** Mutation: give the Universe a row of its own, and it refuses the read as stale.
+- **A collaborator reads the account's name, and a tenant's member reads the app's, with no grant of their own.** Mutation: create `about` with no starting grant, and both reads are refused.
+- **A Galaxy admin cannot change the account's `_About`**, matched by message. Mutation: let the write pass on passage, and it lands.
 - **A collaborator still reads the name after an admin renames the `about` node.** Mutation: find the Resource by its node's slug, and the read after the rename finds nothing.
-- **The Universe exposes one door.** Its mesh entries, derived with `meshEntries(Universe)` (`apps/nebula/test/test-apps/mesh-surface.ts`), are exactly the `resources` getter. `resourcesResults` has no `@mesh()`, read off the property's descriptor, since reading the getter itself throws.
-- **The registry still passes with a claim landing on the account's page.** `drive.ts all` passes after the landing change, before the config pairs go. Mutation: leave the signup helper waiting for the app's host, and every scenario that signs up in a browser times out.
-- **`docs/vision/auth.md` is true after the build.** Its sentences on what a grant names, on what the Universe stores and on `/pictures` each match the code, read against it by hand.
-- **No limb lost its control when the config pairs went.** `drive.ts all` passes, and each re-pointed limb still reds under its own mutation.
+- **`coding-your-ui.md` teaches `store.at` with `_About`, in a block the example checker runs.** Mutation: name `'star'` in the block, and the checker refuses it.
+
+### Phase 4: Studio shows the names
+
+Studio shows name, picture and description in its upper left, in the tab's title and on the account's page (DI10, D2). Each is read in the component that shows it (D12, D15), and a scope with no name shows its slug (DI6). The scenario writes each name through a Client, since no form exists yet.
+
+- **A collaborator's Studio shows the app's name large with the account's beneath, and the tab's title is the app's name.** Each is read through the store, at the page's own mesh node and at `store.at('universe')`. Mutation: read the account's with a one-time `read`, and a rename made while the page is open does not show.
+- **An app with no name shows its slug in all three places.** Mutation: render `about.value.value.name` unguarded, and the page throws before its entry arrives.
+- **An app's admin on the app's page sees the account's name as text, with a link to the account's page.** Mutation: link to the app's own host, and the click stays in Studio.
+- **The account's page shows each app's name to the account's admin, and each app's slug to an app's member.** The fixture has two apps. Mutation: subscribe for every viewer, and the member's page sends a subscribe that each Galaxy refuses.
+- **A page open before the first name was written shows the name without a reload,** and a change reaches another open page the same way. Mutation: stop the Resource's fan-out, and the second page keeps what it had.
+
+### Phase 5: each page asks for its name
+
+The form is the overlay `?about` on the account's page and in Studio, with its entry in the avatar menu (DI7, D26, D28). Save is the one transaction DI7 describes, and the picture goes through the route as it stands (DI5, D24). The provisioning helper writes both names with the founder's own Client, and `signUpInBrowser` answers Studio's form (§ *Current state*). `docs/vision/auth.md` § *Routes outside both sequences* gains the account's and app's picture. This phase ends with a full `drive.ts all`, since it changes a helper most of the registry uses.
+
+- **An admin who opens an account or app with no name is shown the form, and a plain member is not.** The member sees the slug. Mutation: open the form for every viewer, and the member's Save is refused.
+- **A named account never opens the form while it loads.** Mutation: open the form whenever the entry holds no name, and a named account's page opens it before its name arrives.
+- **Save records the name, picture and description under the admin, and Studio shows them without a reload.** The picture is a real upload. Mutation: write the picked file's name in place of the route's path, and the image does not load.
+- **Later closes the form and writes nothing, and the next load asks again.** Each of Save and Later takes `?about` out of the URL. Mutation: write an empty name on Later, and the next load no longer asks.
+- **The avatar menu's entry opens the same form at `?about`, filled with what the Resource holds.** A link with `?about` opens it for an admin and opens nothing for a plain member, and `npm run audit:urls` passes. Mutation: open the form from component state, and the admin's pasted link shows no form.
+- **An admin's Save recovers an `_About` that someone created on another node.** The fixture is a collaborator's create at the fixed id on `messages`. The admin's page opens the form by itself. After the Save the Resource sits at `about`, and a tenant's member reads the name. Mutation: save with no move, and the member still sees the slug.
+- **An app's admin is never asked for the account's name in Studio.** Mutation: open Studio's form on the account's entry, and its Save rejects with the account's refusal.
+- **The registry passes with the form in place.** Mutation: leave the provisioning helper writing no names, and a scenario that opens Studio as an admin stops at the form.
+
+### Phase 6: a founder lands on the account's page, and the forms that take addresses
+
+A claim returns its founder to the account's page, whether it was accepted from the emailed link or as a ticket on Home (D9, C10). The founder clicks through to their app (D27). Universe Signup labels its fields as addresses, and Galaxy create asks for a name, derives the address and writes the name at the new Galaxy (DI11, D1). `signUpInBrowser`, `signup-to-first-app` and `signup-one-email` follow (§ *Current state*). This phase ends with a full `drive.ts all`.
+
+- **A founder who accepts a real claim lands on the account's page, whose form asks for the account's name, and after clicking their app is in Studio, whose form asks for the app's.** Both names are recorded under the founder, and Studio shows both. Mutation: return the link to Studio, and no page asks the founder for the account's name.
+- **A ticket claim accepted on Home lands on the account's page too.** Mutation: change the emailed link's return alone, and the ticket's founder arrives in Studio.
+- **Galaxy create derives `inventory-counts` from "Inventory Counts", writes the name at the new Galaxy, and the new app's Studio does not ask for it.** Mutation: drop the write, and the new app's Studio opens its form.
+- **Signup shows each address with the host it spells.** Mutation: keep the label *Account name*, and the assertion on the label fails.
+- **The registry passes with a claim landing on the account's page.** Mutation: leave the signup helper waiting for the app's host, and every scenario that signs up in a browser times out.
+
+### Phase 7: the config pairs leave
+
+The three config pairs are deleted, and every test and scenario that probed through one reads or writes `_About` instead (DI9, C3). `security.md`, `galaxy.ts`'s header comment and the `/live` skill lose their mentions. This phase ends the build, so it also carries the checks on the whole.
+
+- **No limb lost its control when the config pairs went.** A full `drive.ts all` passes, and each re-pointed limb still reds under its own mutation, which the phase records beside the limb.
+- **The Universe exposes one door.** Its mesh entries, derived with `meshEntries(Universe)` (`apps/nebula/test/test-apps/mesh-surface.ts`), are exactly the `resources` getter. `resourcesResults` has no `@mesh()`, read off the property's descriptor, since reading the getter itself throws. Mutation: decorate `resourcesResults`, and the descriptor check fails.
+- **C3's grep finds no config pair outside `tasks/archive`.** Mutation: leave one scenario calling `getGalaxyConfig`, and the grep lists it and the scenario fails to type-check.
+- **`docs/vision/auth.md` is true after the build.** Its sentences on what a grant names, on what the Universe holds and on `/pictures` each match the code, read against it by hand.
+- **A deployed pass of this build's scenarios passes,** after `deploy-test.sh` prints that the test worker matches `HEAD`. A founder's landing and the wait for an app's certificate show only there, since every local probe answers at once. The pass ends by reading the target's Workers Issues since it began.
+
+## Non-goals
+
+- **The rename of bare "tier"** is its own sweep, ahead of this build (D25).
+- **The URL-synced store** is [nebula-pre-alpha-fast-follow.md](nebula-pre-alpha-fast-follow.md) § *Item 32*. `?about` is a flag in Studio's existing module.
+- **A page that asks for a Star's name.** The node exists (D17), and § *Beyond this task* has the rest.
+- **Editing another scope's name from a page,** apart from the name Galaxy create's form takes (DI10).
