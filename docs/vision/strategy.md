@@ -1,187 +1,290 @@
 ---
 status: rough draft
-status_dated: 2026-09-20
+status_dated: 2026-12-05
+working_agreement: |
+  Rewritten whole on 2026-12-05, when the product took the one name Lumenize.
+  "Nebula" is a code name and appears here only inside a path or an identifier.
+  The MIT packages are "Lumenize Mesh". "Studio" describes the app a
+  user-developer builds in. It is not a second brand.
+
+  The prose states the TARGET in present tense. Anything true only of today's
+  code goes in a blockquote opening with "**Today's code differs.**", as
+  auth.md does, so every gap is listed by one command:
+
+      grep -n '^> \*\*Today' docs/vision/strategy.md
+
+  This doc, enterprise.md and self-improving-platform.md are dual-purpose: a
+  pitch leave-behind AND the /review-task product-vision lens. Files prefixed
+  `_` are internal-only and feed the lens, not the pitch. deck-workplan.md is
+  the internal pitch-process gap list.
+
+  Pitch-process and evidence-confidence notes belong in deck-workplan.md.
+  Here, state the position. Where a position rests on thin evidence, attach a
+  "TODO: CONSIDER" with the evidence in [square brackets], never an inline
+  hedge. Claim-boundary notes (how a claim must be worded) stay here.
+
+  The strategic checks are cited by number from other files. Their numbers
+  are append-only: never renumber or reuse one.
 ---
 
-# Nebula Product Strategy
+# Lumenize Product Strategy
 
-> **Nebula is where domain experts build secure SaaS apps — and get paid.**
+> **Lumenize is where domain experts build secure SaaS apps — and get paid.**
 
-| | |
-|---|---|
-| **Status** | Living doc — current strategy as of 2026-06-21. Update in place; note material pivots with a dated line. |
-| **Audience** | Internal. Also a `/review-task` product-vision lens — tasks that optimize against the checks below should get flagged. |
-| **Scope** | Nebula the SaaS platform. The MIT packages (Mesh and friends) are the substrate, not the subject. |
-| **Convention** | This doc, `enterprise.md`, and `self-improving-platform.md` are **dual-purpose** (VC pitch / leave-behind **and** the `/review-task` lens). Files in this folder prefixed `_` (e.g. `_review-lens.md`) are **internal-only** — they feed the review lens but are **not** part of the external narrative. Ignore `_`-files for the deck. `deck-workplan.md` is a third kind: the internal pitch-process gap list for the CEO — not a leave-behind, not a lens. ⚠️ **Pitch-process and evidence-confidence notes belong in `deck-workplan.md`, not in the dual-purpose docs** (added 2026-07-31): here, state the position. When a position rests on evidence thin enough to be worth flagging, attach a **`TODO: CONSIDER`** annotation with the evidence in *[square brackets]* — never inline hedging, which reads as the position itself being tentative. Claim-boundary notes (*Deck discipline*, *Claim discipline*) are a different genus and stay. |
+The macro thesis is that AI is the earthquake creating fissures that the traditional software development factory and roles are collapsing into, and at the same time creating new higher ground for the rise of the solopreneur/intrapreneur.
 
-The macro thesis is that AI is the earthquake creating fissures that the traditional software development factory and roles are collapsing into, and at the same time creating new higher ground for the rise of the solopreneur/intrapreneur. 
+This document is internal. It covers Lumenize the platform. Lumenize Mesh, the MIT-licensed packages underneath it, is the substrate here and not the subject. `/review-task` also reads this document as its product-vision lens, and flags a task that works against the checks near the end.
+
+The document opens with the positioning and why the timing is right. It then covers who buys and when, and how a domain expert gets to a shipped app. It ends with what protects the business, how the money moves, the checks and the open questions.
 
 ---
 
 ## The positioning, in one line
 
-**Nebula is where domain experts build secure SaaS apps and get paid.**
+**Lumenize is where domain experts build secure SaaS apps and get paid.**
 
-Three load-bearing words, none optional:
+Each of these words carries weight:
 
-- **Secure** — security is the default, not a feature you remember to turn on; the same access control even governs the built-in end-user-facing AI chat, so it answers only from data the user may already see. This is the wedge (see § *Why now*).
-- **SaaS apps** — real products with real end users, not toys or demos. The unit of value is a deployed, multi-tenant, revenue-capable application.
-- **Get paid** — the builder can charge their customers. This is the motivator that outlasts novelty, and it's what makes Nebula a *business platform* rather than a hobby gallery.
+- **Secure.** Security is the default, not a feature someone remembers to turn on. The same access control governs the agent in the chat, so it answers only from data the asking person may already see. This is the wedge (§ *Why now*).
+- **SaaS apps.** Real products with real end users, not toys or demos. The unit of value is a deployed, multi-tenant app that can earn revenue.
+- **Get paid.** The builder can charge their customers. This motive outlasts novelty, and it makes Lumenize a business platform and not a hobby gallery.
 
-The persona is always the **user-developer**: a solopreneur or intrapreneur who is a *domain expert*, who may not be an experienced coder. Never "vibe-coder."
+**The persona is the user-developer.** A user-developer is a solopreneur or intrapreneur who is a domain expert and may not be an experienced coder. We never say "vibe-coder".
 
-**The design center is one visionary — not one person in the room (corrected 2026-07-31; supersedes "~90% solo").** The user-developer is whoever *has the idea and drives it*: one visionary, one decision-maker, one buyer. They are **not** assumed to work alone. The earlier "~90% solo user-developers" estimate is **retired** — it measured headcount, which was never the load-bearing property, and the only real evidence we have runs against it. **Three of the four builders we can observe brought in a second person**: Jennifer wants Austen on Gigi's Almanac, Sydney wants Cass on the Secret Santa idea, and Timothy invited his brother Matthew — that one on a *competing* agentic builder, which makes it the cleanest of the three, since the pull toward a collaborator came from the work rather than from anything we built or pitched. Morgan is the fourth, and intends to work alone.
+**The design center is one visionary, not one person in the room.** The user-developer is whoever has the idea and drives it: one decision-maker and one buyer. They are not assumed to work alone. So "bring in whoever you need" is part of the pitch to the visionary, and inviting a collaborator is a normal thing a user-developer does. We still do not sell to teams, and the product must be worth paying for before anyone else is invited.
 
-**TODO: CONSIDER** — revisit this framing once there are more than a handful of real user-developers. *[Evidence today is 3 of 4, against a retired estimate that predicted roughly 1 in 10 — strong on direction, thin on magnitude. `deck-workplan.md` item 2 carries the sample's composition and the metric that would settle it.]*
+**TODO: CONSIDER** *[Three of the four builders we can observe brought in a second person. That is strong on direction and thin on magnitude. `deck-workplan.md` item 2 has the sample and the metric that would settle it.]*
 
-**What follows, and what does not.** **The buyer is one person; the workspace is multiplayer.** So "bring in whoever you need" is a legitimate part of the pitch *to the visionary*, and inviting a collaborator is a normal thing a user-developer does rather than an exception to the persona. ⚠️ **This is a correction to the persona's shape, not to the sequencing.** We still do not **sell to teams** (per-seat plans, team procurement, org-chart UI), and density-dependent business surface stays gated behind single-player value (checks 2, 3 and 7 below; `enterprise.md` *Timing gates*). **Solo-capable remains non-negotiable** — the product must be worth paying for before anyone else is invited.
+**Each part of the pitch has one job:**
 
-**Which word does which job — committed 2026-07-02 (formerly an open question):** **get paid** (plus agentic speed) is the *acquisition hook* — it's why a builder shows up, because solopreneurs choose tools on outcome, not on liability fear. **Secure** is the *trust moat* — why they stay, why their end users pay, and the entire enterprise expansion. The **coach loop** (see § *The coach in the loop* below) is the *conversion layer* in between — how a domain expert who showed up for the outcome actually gets to a shipped, paying app. Don't pitch security as the reason to sign up; pitch it as the reason you can charge money on day one and never look back.
+- **Get paid, with agentic speed, is the acquisition hook.** A builder shows up for it, because solopreneurs choose tools on outcome and not on fear of liability.
+- **Secure is the trust moat.** It is why they stay, why their end users pay, and the whole of the enterprise expansion.
+- **The coach loop is the conversion layer between them.** It is how a domain expert who came for the outcome gets to a shipped, paying app (§ *The coach in the loop*).
+
+Do not pitch security as the reason to sign up. Pitch it as the reason a builder can charge money on day one and never look back.
 
 ---
 
 ## Why now
 
-The agentic-build space is a red ocean (Replit, Lovable, Cursor, v0, Bolt, Claude, …), all converging on integrated deployment. Differentiating on "agent builds your app" is a losing feature war against better-funded incumbents.
+The agentic-build space is a red ocean. Replit and Lovable lead a field that includes Cursor, v0, Bolt and Claude, and all of them are converging on integrated deployment. "An agent builds your app" is a feature war against better-funded incumbents, and we would lose it.
 
-**The wedge is that those apps aren't secure.** The tools reliably generate a working UI — and ship it wide open. The failure compounds at every layer:
+**The wedge is that those apps aren't secure.** The tools reliably generate a working UI and ship it wide open. The failure compounds at every layer:
 
-- **Authentication** — independent scans find most vulnerabilities in vibe-coded apps are reachable with no authentication at all. ([Escape.tech](https://escape.tech/blog/methodology-how-we-discovered-vulnerabilities-apps-built-with-vibe-coding/), 5,600+ apps, 2025.)
-- **Access control** — missing row-level security is endemic: Lovable's [`CVE-2025-48757`](https://nvd.nist.gov/vuln/detail/CVE-2025-48757) (CVSS 9.3) let anyone read and write arbitrary tables, and one [scan](https://mattpalmer.io/posts/cve-2025-48757/) found **170 live projects** leaking emails, phone numbers, payment data, and API keys.
-- **The agentic layer** — the rung no one has solved: there's no reliable way to stop an AI assistant from answering with data the asking user shouldn't see. [OWASP's LLM Top 10](https://genai.owasp.org/llmrisk/llm01-prompt-injection/) states there is *no fool-proof prevention* for prompt injection; benchmarks find no built-in defense fully blocks exfiltration; and it has already shipped — [`CVE-2025-32711`](https://msrc.microsoft.com/update-guide/vulnerability/CVE-2025-32711) ("EchoLeak") was a **zero-click** leak from *Microsoft 365 Copilot*, the most heavily-resourced AI product on earth.
+- **Authentication.** Independent scans find that most vulnerabilities in vibe-coded apps can be reached with no authentication at all. ([Escape.tech](https://escape.tech/blog/methodology-how-we-discovered-vulnerabilities-apps-built-with-vibe-coding/), 5,600+ apps, 2025.)
+- **Access control.** Missing row-level security is endemic. Lovable's [`CVE-2025-48757`](https://nvd.nist.gov/vuln/detail/CVE-2025-48757) (CVSS 9.3) let anyone read and write arbitrary tables. One [scan](https://mattpalmer.io/posts/cve-2025-48757/) found **170 live projects** leaking emails, phone numbers, payment data and API keys.
+- **The agentic layer.** Nobody has a reliable way to stop an AI assistant from answering with data the asking user shouldn't see. [OWASP's LLM Top 10](https://genai.owasp.org/llmrisk/llm01-prompt-injection/) states there is *no fool-proof prevention* for prompt injection. It has already shipped: [`CVE-2025-32711`](https://msrc.microsoft.com/update-guide/vulnerability/CVE-2025-32711) ("EchoLeak") was a **zero-click** leak from Microsoft 365 Copilot.
 
-If Microsoft can't bolt this on safely, a domain expert on Replit can't either. Secure-by-default is the wedge because the entire field is insecure-by-default — and the agentic rung is one nobody else is even structurally attempting.
+If Microsoft can't bolt this on safely, a domain expert on Replit can't either. The entire field is insecure by default, and nobody else is structurally attempting the agentic layer.
 
-**And the industry's answer to it is pointed at the wrong place.** The obvious counter to our wedge — *just run a scanner over the generated code* — assumes the pipeline "shift left" was built for: a human writes code, opens a pull request, a scanner reads what came out. Generated code never arrives that way. It arrives from an agent taking hundreds of actions nobody reads, already installed, already wired, and in most of these products already deployed. AI coding tools also write past the parts a platform team hardened, hand-rolling a raw handler where an authenticated abstraction already existed. So the scanner runs on the far side of the event, and what it finds is what is already broken and already live. **Building the platform so the default is not broken is the only control that acts before that** — which is the same argument, one layer down, for why the wedge has to be the foundation rather than a checker bolted above it. *(Framing from Chris Hughes, Resilient Cyber, 2026-09-10. Deck discipline: the write-past-hardened-abstractions claim is our own observation — it needs a citation or a named example before it goes in front of a buyer, and the sourcing pass that killed the round-number ladder is why.)*
+**The industry's answer is pointed at the wrong place.** The obvious counter is to run a scanner over the generated code. That assumes the pipeline "shift left" was built for: a human writes code, opens a pull request, and a scanner reads what came out. Generated code never arrives that way. It arrives from an agent taking hundreds of actions nobody reads, already installed, wired, and often deployed. So the scanner finds what is already broken and already live. Building the platform so the default is not broken is the only control that acts before that. *(Framing from Chris Hughes, Resilient Cyber, 2026-09-10.)*
 
-**And the cost of that insecurity just went up.** Two shifts turn an insecure app from an embarrassment into an existential risk for the builder:
+**The cost of that insecurity just went up.** These shifts turn an insecure app from an embarrassment into an existential risk for its builder:
 
-1. **The liability regime is turning against the shipper.** The EU Product Liability Directive (2024/2853, member-state transposition due Dec 2026) extends strict product liability to software, the Cyber Resilience Act adds security-by-design obligations, and NIS2 adds personal executive liability. The exact reach into pure SaaS is still being transposed and tested — but the direction is one-way: "reasonable and customary practice" is eroding as a shield, and the domain expert who ships is exposed in a way they weren't three years ago.
-2. **Attacks run at machine speed.** Autonomous exploitation agents now work the application/API/auth layer — exactly the surface these generated apps leave open — at a speed and cost that makes every exposed app worth probing. *(Deck discipline: any specific success-rate number used externally must carry a citation — the widely-repeated ones don't survive sourcing.)*
+1. **The liability regime is turning against the shipper.** The EU Product Liability Directive (2024/2853) extends strict product liability to software, and member states must transpose it by 9 December 2026. The Cyber Resilience Act adds security-by-design obligations, and NIS2 adds personal executive liability. How far each reaches into pure SaaS is still being tested. The direction is one-way: "reasonable and customary practice" is eroding as a shield.
+2. **Attacks run at machine speed.** Autonomous exploitation agents now work the application, API and auth layer, which is what these generated apps leave open. Their speed and cost make every exposed app worth probing.
 
-A domain expert building their own SaaS app cannot personally secure it, and the law no longer forgives them for failing to. **Nebula's answer: they don't have to.** The platform's substrate — relationship-based access control woven into the data model, a secure-by-default node core, lossless data handling, non-destructive versioned storage, and correctness under concurrency and retries — makes the *default* app a secure app. That is a claim our competitors structurally cannot make, because they let you deploy anywhere and write arbitrary server code.
+*(Deck discipline: state the liability claims as direction of travel only. Any attack success rate used externally must carry a citation, because the widely repeated ones don't survive sourcing.)*
+
+A domain expert building their own SaaS app cannot personally secure it, and the law no longer forgives them for failing to. **Lumenize's answer is that they don't have to.** The platform makes the default app a secure app. Our competitors cannot make that claim, because they let you deploy anywhere and write arbitrary server code.
 
 ### The substrate, in plain English
 
-- **Every piece of data knows who may see it.** Relationship-based access control is woven into the data model itself, not checked at the edges — and the built-in AI chat inherits it automatically (the agentic rung, below).
-- **Nothing is ever silently destroyed.** Every change is a new version; full history and a "who changed what, when" audit trail are properties of the storage model, not a logging feature someone must remember to add.
-- **Concurrent edits can't silently clobber each other, and retried requests can't double-apply.** Correctness under failure is the default, not an advanced setting.
-- **Data survives the wire intact.** No lossy translation layers between client, network, and storage — the seams where type confusion (a classic vulnerability source) creeps in.
-- **Every node speaks through one guarded core.** There is exactly one implementation of "receive a call, verify who's calling, enforce what they may do" — new capabilities compose it; nobody hand-rolls their own security check.
+- **One tenant cannot reach another.** Every account, app and tenant has its own address, such as `tenant1.crm.acme.lumenize.dev`, and its own storage. A call made from one tenant's page is refused at another tenant's door, before any app code runs.
+- **Inside a tenant, every piece of data knows who may see it.** Access control is a graph of relationships, not a list of roles. A shared shopping list is one node: its creator holds `admin`, and each person it is shared with holds `write`. The same graph gates what a person may do as well as what they may read, and there is no second permission store to drift from it.
+- **Nothing is silently destroyed.** Every change is a new version. When a mistake marks 400 invoices paid instead of one, the old values are still there to write back. The same history answers how something changed over time.
+- **Every change names who made it.** When the agent acts, the record names the person it acted for and the agent as well. Nobody has to remember to add an audit log.
+- **Concurrent edits can't silently overwrite each other, and a retried request can't apply twice.**
+- **Data survives the wire intact.** No lossy translation sits between client, network and storage. Those seams are where type confusion, a classic source of vulnerabilities, creeps in.
+- **Every node speaks through one guarded core.** One implementation receives a call, verifies who is calling and enforces what they may do. A new capability composes it, and nobody hand-rolls a security check.
 
-Each of these is pinned as an **Architecture Decision Record** — a short written commitment that our automated review process checks every piece of work against, so the guarantees can't erode one convenient exception at a time. *(Internally: ADR-002, -004, -005, -007 in `docs/adr/`; the `/review-task` lens reads them in full.)*
+Each of these is written down as an Architecture Decision Record, a short commitment that our automated review checks every piece of work against. So the guarantees can't erode one convenient exception at a time. *(Internally: ADR-002 · 004 · 005 · 007 · 015 · 016 · 025 in `docs/adr/`.)*
 
-**Secure *and* agentic — one claim, not two.** That last rung — the agentic one — is the one Nebula closes by construction. Every app ships with a chat that lets end users query their own data in natural language, and the same ReBAC/DAG substrate that secures the app governs what that chat can read, so it answers only from data the user already has access to. Everyone else bolts AI on after the fact and the model sees more than the user should; here, an AI that **can never read what the asking user can't read** is the default, not a hardening project. (State the claim exactly that way — it is the bounded, defensible one. Prompt injection can still misuse data *within* the user's legitimate scope; what the substrate guarantees is that the blast radius of any such attack is capped at what that user could already see. "An AI that can't leak," unqualified, is an absolute a CISO-grade reviewer will break.)
+### Secure and agentic are one claim
 
-**Least-privilege without the quality tax.** The obvious objection — if the AI only sees what the user may see, aren't its answers worse than one that sees everything? — has two answers. First, DAG-based ReBAC makes the user's *legitimate* reach precise rather than coarse: they automatically get everything their relationships entitle them to, so the model rarely lacks data it should have had. Second, when an answer would be materially better with data the user *can't* yet see, the system doesn't silently degrade — it routes a just-in-time access request to whoever holds that grant authority up the org tree (the [access-request flow](enterprise.md)). The security boundary stops being a dead end and becomes a junction: the refusal arrives naming the person who can lift it, and the track onward gets laid as soon as they say yes. Secure-by-default and best-answer stop being a tradeoff — which is the part competitors with no real access model can't follow.
+**An agent on Lumenize can never read what the asking user can't read.** The agent has no login and no access of its own to an app's data. It works under the permissions of the person whose message it is answering, and it says so in the chat: *"I'm going to proceed under Austen's authority because she asked."* Everyone else bolts AI on afterward, and the model sees more than the user should.
 
-### Independent corroboration — YC's Fall 2026 RFS (added 2026-07-31)
+The agent runs in a pair of places, under the same rule. In Studio it builds the app with the user-developer. In a finished app it answers that app's end users from their own data.
 
-Y Combinator's [Fall 2026 Requests for Startups](https://www.ycombinator.com/rfs) names **A Cloud for Small Software** (Pete Koomen, YC group partner) as a category it wants funded, and its framing is ours: this class of software is now easy to *build* and still hard to *deploy and share*, because the incumbent clouds were designed for software that scales to many users and charge complexity for it — so a cloud designed for the small case could delete most of that complexity.
+> **Today's code differs.** Studio's agent works this way. An app's own agent is not built yet: Studio's chat is first being split into a core any app can include, and the tools only Studio needs.
 
-The load-bearing part for us is the **hard problems it names**. The RFS lists three, and two are precisely what Nebula's substrate exists to solve: that *"auth & permissions are hard"*, and that letting nontechnical users share arbitrary code is hard to do securely. That is an investor-side statement, arrived at independently of us, that the bottleneck under agentic building is the access model and the safe-sharing boundary — § *The substrate, in plain English* above, and the walled garden below. The third named problem — every company wanting to customize the environment its software runs in — is the **garden ceiling**, stated by someone with no stake in our answer to it; we take that trade deliberately (see § *Honest about the ceiling*).
+**State the claim exactly that way.** It is the bounded, defensible one. Prompt injection can still misuse data inside the user's legitimate reach. What the platform guarantees is that the damage from any such attack stops at what that user could already see. "An AI that can't leak", unqualified, is an absolute that a CISO-grade reviewer will break.
 
-⚠️ **Two disciplines before using this externally.**
+**We do not make the agent safe by making it weak.** The usual advice is to give an agent as little power as possible and put a person in front of each action. People approve nearly every prompt, and the friction sends them to tools that ask less. We rank an action by whether it can be undone, not by how much it can do. Almost everything on Lumenize can be undone and traced to a person, so the agent is free to act. Approval is kept for the few actions that cannot be undone, such as a payment taken or an email sent. The [Manifesto for AI Agency](manifesto.md) states this as seven lines, and [`_ai-security.md`](_ai-security.md) argues it.
 
-1. **It corroborates the infrastructure thesis, not the positioning.** YC's small software is *bespoke tools with one or a handful of users*; our unit of value is a multi-tenant, revenue-capable app (§ *What we are NOT*). Cite the RFS for "the category is real and its named hard problems are ours" — never let it pull the product toward internal-tools-for-one-team, which would undercut the get-paid crown jewel.
-2. **Security is not that RFS's headline** — it appears as a hard *sub*-problem beneath a deployment-simplicity headline. That is independent confirmation of our own wedge sequencing (§ *The positioning*, committed 2026-07-02): builders show up for the outcome and the speed; secure is why they can charge money and stay. Read it as evidence *for* that ordering, not as evidence the wedge is wrong.
+### A refusal names who can say yes
+
+The obvious objection is that an agent which sees only what the user may see gives worse answers than one which sees everything. These answer it:
+
+- **The user's legitimate reach is precise, not coarse.** A graph of relationships gives a person everything their relationships entitle them to. So the agent rarely lacks data it should have had.
+- **A refusal is a junction, not a dead end.** Every member can see who holds which grant. So when Sam asks a shopping app's agent for a list he can't read, the agent knows whom to ask. The owner's yes adds Sam to that list. An owner can also share a single answer without granting access to the data behind it.
+
+Secure-by-default and best-answer stop being a tradeoff. Competitors with no real access model can't follow.
+
+> **Today's code differs.** A generated app does not yet show a person what they cannot read or who can grant it. The request flow is designed in `tasks/on-hold/nebula-request-access.md`.
+
+### Independent corroboration: YC's Fall 2026 RFS
+
+Y Combinator's [Fall 2026 Requests for Startups](https://www.ycombinator.com/rfs) names **A Cloud for Small Software** (Pete Koomen) as a category it wants funded. Its framing is ours: this software is now easy to build and still hard to deploy and share, because the incumbent clouds were designed for software that scales to many users.
+
+The part that matters to us is the hard problems it names. One is that *"auth & permissions are hard"*. Another is that letting nontechnical users share arbitrary code securely is hard. Both are what our substrate exists to solve. A third is every company wanting to customize the environment its software runs in. That is our garden's ceiling, stated by someone with no stake in our answer (§ *Honest about the ceiling*).
+
+Hold to this discipline before using it externally:
+
+1. **It corroborates the infrastructure thesis, not the positioning.** YC's small software is bespoke tools with a handful of users. Our unit of value is a multi-tenant app that earns revenue. Never let the RFS pull the product toward internal tools for one team.
+2. **Security is not that RFS's headline.** It appears as a hard sub-problem beneath deployment simplicity. That confirms our own ordering: builders show up for the outcome and the speed, and secure is why they can charge money and stay.
+
+---
+
+## Chat over components
+
+**An app's first draft can be read-only views and a chat.** Most of what a form or a button does, a person can ask an agent for in a sentence. So a domain expert reaches a useful app before any screen design exists. A control earns its place when a person does the same thing many times a session, like checking off a grocery item.
+
+This matters to the strategy in a specific way. The form builders and low-code tools we will be compared with sell precise control over screens. We sell the outcome, and the chat is the fastest path to it. [`agent-first-ui.md`](agent-first-ui.md) carries the argument.
 
 ---
 
 ## Segments & sequencing — one wedge, two buyers
 
-Nebula is **one product with one wedge (secure-by-default), sold to two buyers in sequence** — not two strategies.
+Lumenize is **one product with one wedge, sold to two buyers in sequence**. It is not a pair of strategies.
 
-- **Now: the self-serve wedge.** Solopreneurs and intrapreneurs — the same domain-expert persona — adopt Nebula bottoms-up to build a secure app, ship it, and get paid. An intrapreneur is just a solopreneur with an employer.
-- **Later: the enterprise expansion.** Once the model is proven and mature, the enterprise *buys* — to govern, secure, and scale what its people are already doing on Nebula.
+- **Now: the self-serve wedge.** Solopreneurs and intrapreneurs adopt Lumenize bottom-up to build a secure app, ship it and get paid. An intrapreneur is a solopreneur with an employer.
+- **Later: the enterprise expansion.** Once the model is proven, the enterprise buys, to govern, secure and scale what its people are already doing on Lumenize.
 
-This is the dominant enterprise-SaaS pattern of the last 15 years — Slack, Dropbox, Figma, Notion, Datadog, GitHub itself: **individual users adopt → the org buys to govern, secure, and scale it.** The bottoms-up motion *is* the enterprise land motion; intrapreneurs are the wedge into their own companies. We don't run a separate enterprise play — we let the wedge grow into one.
+This is the dominant enterprise-SaaS pattern of the last 15 years, and Slack, Dropbox, Figma and GitHub all grew by it. Individuals adopt, then the org buys to govern what they adopted. The bottom-up motion is the enterprise land motion, and we run no separate enterprise play.
 
-**Why the expansion eventually dwarfs the wedge:** enterprises already know their domain experts are building on insecure tools (Replit, Lovable, …) and that enforcement fails — the best people always route around a ban. The resolution is never a better ban; it's a *sanctioned, secure way to do the thing they're already doing*. That is the arc that turned "shadow IT" into cloud-native and DevSecOps. Nebula is that move for agentic/citizen development. (Full thesis, buyer, and timing gates: [`enterprise.md`](enterprise.md).)
+**The expansion eventually dwarfs the wedge.** Enterprises already know their domain experts are building on insecure tools, and that enforcement fails because the best people route around a ban. The resolution is never a better ban. It is a sanctioned, secure way to do what they are already doing, which is the arc that turned shadow IT into cloud-native and DevSecOps. [`enterprise.md`](enterprise.md) has the full thesis, the buyer and the timing gates.
 
-**Sequencing discipline:** the enterprise-governance surface (SSO, audit logs, admin/org controls, compliance) is **gated behind a proven self-serve wedge.** Building it early is the same premature-investment error as shipping density-dependent features before there's density. The expansion is real and probably the larger market — but it is an *expansion*, not a parallel track competing for focus today.
+**The enterprise-governance surface is gated behind a proven self-serve wedge.** It means SSO, audit logs, admin and org controls, and compliance. Building it early is the same error as shipping features that need density before density exists.
 
 ---
 
 ## The coach in the loop — how a domain expert actually ships
 
-Every citizen-development thesis has the same credibility hole: most non-coders stall, and the incumbent answer (templates, docs, community forums) doesn't unstall them. Nebula's answer is structural: **the agentic chat where the user-developer builds is multi-participant by construction.** A human coach can join that chat at any moment, see exactly what the builder is struggling with — full context, no "can you describe the problem" — and unblock them in place.
+Every citizen-development thesis has the same credibility hole: most non-coders stall, and templates, docs and forums don't unstall them. Our answer is structural. **The chat where the user-developer builds is multi-participant by construction.**
 
-⚠️ **The mechanism is general; the coach is one use of it.** What's built is an open invitation: the builder invites whoever they need into the thread with Nebula — a coach, a designer, a subject-matter peer, a teammate — and **participation is a uniform floor** (post, subscribe, and trigger Nebula) rather than a coach-shaped support channel with observers. Permissions *above* that floor still vary per person; participation itself does not. Say it that way round. Describing this as "a coach can join your chat" is how the capability gets undersold — it names the case instead of the thing, makes a general substrate sound like a service offering, and is the framing to correct on sight (the mechanics are pinned in [`nebula-galaxy-collapse-and-chat`](../../tasks/archive/nebula-galaxy-collapse-and-chat.md)). The rest of this section is about a *go-to-market motion* that rides this substrate — not about a limit on who may be in the room.
+**What is built is an open invitation.** The builder invites whoever they need into the thread: a coach, a designer, a subject-matter peer, a teammate. Everyone invited can post, follow the thread and ask the agent to act. Permissions above that floor vary by person, and participation does not. A coach is one use of the invitation. Describing it as "a coach can join your chat" undersells it, because it names one case and makes a general capability sound like a support service.
 
-The coaching is nominally success-enablement, and it is that. But its primary value is that it is the **highest-bandwidth product-feedback loop available**: every intervention yields one of two concrete artifacts —
+**The coach is our go-to-market motion on top of it.** A human coach joins a builder's chat, sees exactly what they are struggling with, and unblocks them in place. Coaching is success-enablement, and it is also the highest-bandwidth product feedback loop available. Every intervention yields one of these:
 
-- a **workaround**, which is by definition a Nebula change proposal (the coach just proved the gap *and* the fix in a live session), or
-- a **discoverability/learning gap** — the capability existed and the builder couldn't find it — a different, equally concrete class of product improvement.
+- **A workaround**, which is a change proposal for Lumenize. The coach just proved the gap and the fix in a live session.
+- **A discoverability gap.** The capability existed and the builder couldn't find it.
 
-Every product Larry has shipped has had this loop; it has been hard to sell in advance and decisive in practice every time. What's new is that the market just got a reference point: **Anthropic's Claude Tag** ([announced June 2026](https://www.anthropic.com/news/introducing-claude-tag)) is the same interaction model — one shared agentic chat, multiple humans, anyone can see the work and pick it up where the last person left off — and Anthropic reports tagging Claude is now one of the main ways it gets its own work done (~65% of its product team's code, per the announcement). Claude Tag targets small teams, so it lands slightly off our solopreneur center — but it maps one-for-one onto the coach-joins-your-chat mechanic, and it carries over *directly* to the **intrapreneur working inside an enterprise team**, which is precisely the expansion persona ([`enterprise.md`](enterprise.md)).
+Every product Larry has shipped has had this loop. It has been hard to sell in advance and decisive in practice every time.
 
-**A second, independent reference point — and this one is investor-side (added 2026-07-31).** Y Combinator's [Fall 2026 RFS](https://www.ycombinator.com/rfs) asks for **Multiplayer AI** (Aaron Epstein, YC group partner): anyone on a team should be able to drop into the same live agent session, watch it work, redirect it, and hand it off. Note what is being asked for — *anyone*, and full participation (redirect, hand off), not a spectator channel. That is our participation floor, described by someone who has never seen Nebula. Three things follow. First, it retires the "will anyone want more than one human in the agent chat?" objection — a vendor (Anthropic) shipped it and an investor is asking to fund it, which is a stronger pair than either alone. Second, it is direct support for the 2026-07-19 substrate decision below: shared-thread-by-construction is where the category is going, so building the single-participant version first would be building the thing we'd have to tear out. Third — and this is the one to hold onto — **the match is to the general invitation, not to coaching.** A doc (or a demo) that presents this as "a coach can join" understates what is built and reads as a support feature; the RFS is asking for the uniform thing we already pinned. It is also outside evidence for the **persona** correction in § *The positioning* — an investor betting that agent sessions are multiplayer by nature is betting against the lone-builder picture, the same way our first two prospective user-developers did. **Sequencing discipline is unchanged** — we still do not sell to teams (§ *What we are NOT*).
+**The market now has reference points for the shared chat:**
 
-**What this changed — the substrate, not the positioning (updated 2026-07-19).** Anthropic's number is precisely why the chat is **multi-participant from day one** rather than something team collaboration inherits later: Nebula + the owner + a coach + an invited collaborator share one thread **pre-alpha**. That substrate is now core, and we will not ship the single-participant version. The **sequencing discipline is unchanged**: we do not sell to teams, and density-dependent business surface stays gated behind single-player value. *(Corrected 2026-07-31 — this line's persona half read "the persona is still the ~90%-solo user-developer"; see* The positioning *. The sequencing half stands.)*
+- **A vendor shipped it.** [Anthropic's Claude Tag](https://www.anthropic.com/news/introducing-claude-tag), announced June 2026, is one shared agentic chat with several humans, where anyone can pick up the work where the last person left off. Anthropic reports that about 65% of its product team's code now comes that way. It targets small teams, so it carries over directly to the intrapreneur inside an enterprise team ([`enterprise.md`](enterprise.md)).
+- **An investor is asking to fund it.** YC's Fall 2026 RFS asks for **Multiplayer AI** (Aaron Epstein): anyone on a team can drop into the same live agent session, watch it work, redirect it and hand it off. That is our participation floor, described by someone who has never seen Lumenize. The match is to the general invitation and not to coaching.
 
-Economically, coaching is a scale question (human touch doesn't scale like software), and that's fine at wedge stage: the coach loop is how the wedge *converts and compounds* while the platform is young, not a permanent COGS line — over time the same feedback loop trains the platform's own agents, docs, and defaults — the compounding *self-improving-platform* moat ([`self-improving-platform.md`](self-improving-platform.md)). (Coach economics is a research item in `deck-workplan.md`.)
+**Coaching is a scale question, and that is fine at wedge stage.** Human touch doesn't scale like software. The coach loop is how the wedge converts and compounds while the platform is young. Over time the same feedback trains the platform's own agents, docs and defaults ([`self-improving-platform.md`](self-improving-platform.md)).
 
 ---
 
 ## The walled garden is the moat (and its own ceiling)
 
-Nebula is intentionally constrained:
+Lumenize is intentionally constrained:
 
-- You deploy to Nebula. Full stop.
-- Server-side code is limited and sandboxed (external connectivity runs in governed Cloudflare Dynamic Worker sandboxes — a future capability).
-- The creative surface is the client side.
+- **You deploy to Lumenize.** Full stop.
+- **An app's server-side code is small and sandboxed.** It is the app's data types and a few hooks that run inside the app's own tenant.
+- **The outside world is reached through one governed door.** Email, webhooks, scheduled work and other services' APIs go through a secrets vault and an egress broker that the platform owns.
+- **The creative surface is the client side and the chat.**
 
-**Why the constraint is an asset:** homogeneity. Every app runs on the same secure substrate. That makes two things possible that fragmented competitors cannot cleanly do:
+> **Today's code differs.** The governed door is designed in `tasks/nebula-outside-world.md` and not built. A generated app cannot yet reach an outside service.
 
-1. **Real one-click remix-and-run.** No "works on my infrastructure," no deployment-target fragmentation. Any app is deployable by anyone.
-2. **Remix without inheriting risk.** Fork a stranger's app on any other platform and you inherit their security bugs and access-control mistakes. On Nebula, the substrate keeps a fork secure *even if the original author was careless*. "Remix without footguns" is the fusion of our two strengths — secure-by-default makes remixing **safe**, homogeneity makes it **trivial**.
+**The constraint is an asset because it makes every app the same underneath.** Fragmented competitors cannot cleanly do what follows from that:
 
-**Honest about the ceiling:** the garden caps what can be built (the most valuable apps often need exactly the server-side flexibility we sandbox), and "you deploy to Nebula, full stop" *is* the platform-risk story competitors will tell. We accept this trade deliberately. Our bet is that the secure-default + get-paid value, for this persona, outweighs the lock-in objection — and that the homogeneity it buys is worth more than the flexibility it costs.
+1. **Real one-click remix-and-run.** There is no "works on my infrastructure". Anyone can deploy any app.
+2. **Remix without inheriting risk.** Fork a stranger's app on another platform and you inherit their access-control mistakes. Here the platform keeps a fork secure even if the original author was careless.
 
-**"Why won't the platform beneath you just do this?"** Because the moat is not the deploy target — it's the substrate (§ *The substrate, in plain English*, above) — years of opinionated engineering that exists *because* we refuse arbitrary server code. Cloudflare Workers infrastructure is our substrate, not our competitor: they win when we win. And the agentic-builder incumbents (Replit, Lovable, …) can't follow without first abandoning deploy-anywhere and arbitrary server code — i.e., breaking their core promise to their existing base — and then rebuilding this substrate from scratch.
+> **Today's code differs.** Remix is not built.
 
-⚠️ **The old form of that answer is RETIRED (surfaced 2026-08-05).** It used to read *"Cloudflare sells neutral primitives to developers; Nebula sells an opinionated app platform to domain experts."* The first clause is now false: [Cloudflare OS](https://blog.cloudflare.com/cloudflare-os/) is an open-source agentic build-and-automate platform aimed explicitly at non-developers, on Workers, Durable Object facets, and AI Gateway. **Assume they will keep building up-stack wherever it drives consumption** — the platform-risk objection is sharper now, not softer, and a pitch that leans on "different DNA" will get caught. The distinction that survives is narrower, more concrete, and **they drew it**:
+### Honest about the ceiling
 
-- **They protect the org from the agent; we protect an app's end users from each other and from the agent.** Their control point is the **Gatekeeper** — a Worker per external service, *hand-written by the adopting organization*, handing agents typed bindings instead of raw credentials. That is real security and it is the right design for their customer. But it is perimeter mediation somebody must author correctly per service, and there is **no row-level, record-level, or relationship-based access control inside an app built on it** — because there is nothing to isolate: everyone is an employee behind Cloudflare Access. Ours is substrate enforcement woven into the data model that nobody hand-writes. A policy you must get right per service, versus a default you inherit.
-- **No external end users, so no "get paid."** The crown-jewel flywheel (§ *Three flywheels*) requires multi-tenancy, payments, payouts, discovery, and trust & safety. Cloudflare monetizes consumption; none of that business is on their path, and it is the whole of ours.
-- **A kit you operate, not a product you buy.** It is self-hosted into your own Cloudflare account with your own Access policies and integrations. That difference is the sharpest one for the enterprise expansion — depth in [`enterprise.md`](enterprise.md), *The newer objection*.
+The garden caps what can be built. The most valuable apps often need the server-side flexibility we sandbox, and "you deploy to Lumenize, full stop" is the platform-risk story competitors will tell. We accept this trade deliberately. Our bet is that secure-by-default plus get-paid outweighs the lock-in objection for this persona.
+
+### Why the platform beneath us won't just do this
+
+**The moat is the substrate, not the deploy target.** It is years of opinionated engineering that exists because we refuse arbitrary server code. The agentic-builder incumbents can't follow without first abandoning deploy-anywhere and arbitrary server code. That would break their core promise to their existing base.
+
+**Assume Cloudflare keeps building up-stack wherever it drives consumption.** [Cloudflare OS](https://blog.cloudflare.com/cloudflare-os/) is an open-source agentic build-and-automate platform aimed at non-developers. A pitch that leans on "they sell primitives, we sell a platform" will get caught. The distinction that survives is narrower, and they drew it:
+
+- **They protect the org from the agent. We protect an app's end users from each other and from the agent.** Their control point is the Gatekeeper, a Worker per external service that the adopting organization writes by hand. That is the right design for their customer. It has no access control inside an app, because everyone using it is an employee behind Cloudflare Access. Ours is a default you inherit, not a policy you must get right per service.
+- **They have no external end users, so no "get paid".** The business in § *Three flywheels* needs many tenants per app, payments and payouts, discovery, and trust and safety. Cloudflare monetizes consumption, and none of that is on their path.
+- **Theirs is a kit you operate, not a product you buy.** It is self-hosted into your own Cloudflare account. [`enterprise.md`](enterprise.md) § *The newer objection* has the depth.
+
+Cloudflare Workers is our infrastructure and not our competitor on this ground: they win when we win.
 
 ---
 
 ## Three flywheels — know which one is the business
 
-A recurring strategic error is conflating these. They are different network effects and the first does **not** spin the third.
+A recurring strategic error is to conflate these. They are different network effects, and the first does not spin the second.
 
-| Flywheel | Mechanic | Role for Nebula |
+| Flywheel | Mechanic | Role for Lumenize |
 |---|---|---|
-| **Builder → builder** | fork / remix / shared components / lineage | *Acquisition & inspiration.* Long-tail (most artifacts are never forked). Real, but not the business. |
-| **Builder → user** | a builder's app reaches paying end users | **This is the business.** Two-sided marketplace: payments, payouts, trust, discovery, distribution. Where "get paid" lives. |
-| **User → user** | the apps themselves are social | Only matters for apps that happen to be social. Not a platform-level effect. |
+| **Builder → builder** | fork, remix, shared components, lineage | Acquisition and inspiration. Real, but not the business: most artifacts are never forked. |
+| **Builder → user** | a builder's app reaches paying end users | **This is the business.** A two-sided marketplace: payments, payouts, trust, discovery, distribution. |
+| **User → user** | the apps themselves are social | Matters only for apps that happen to be social. Not a platform-level effect. |
 
-The crown jewel is **builder → user**: a domain expert builds a SaaS app and *reaches paying customers* on a secure substrate. Remix and discovery (builder → builder) are an acquisition mechanic feeding that marketplace — not a substitute for it.
+The crown jewel is **builder → user**: a domain expert builds a SaaS app and reaches paying customers on a secure substrate. These mechanics attach to it:
 
-Two mechanics attach to the crown jewel:
+- **Commerce enforces security.** The moment an app charges real customers, its security stops being optional. Paying end users demand it, and processors like Stripe suspend merchants who get breached. A solopreneur cannot pass that bar alone, and the platform passes it for them. So "get paid" and "secure" are one product, not a pair of features.
+- **Every deployed app is distribution.** A builder's app reaches end users who are themselves potential builders. They can see it runs on Lumenize and remix it into their own. This is the Shopify and Calendly loop, and it does not make the product a social network.
 
-- **Commerce enforces security — "get paid" and "secure" are one motion.** The moment an app charges real customers, its security stops being optional: paying end users demand it, and the payment rails police it (processors like Stripe suspend merchants who get breached). A solopreneur cannot pass that bar alone; the substrate passes it for them. Secure-by-default is what makes "get paid" *sustainable* — the wedge and the crown jewel are the same product, not two features.
-- **Every deployed app is distribution (the powered-by loop).** A builder's app reaches end users who are themselves potential builders — they can see it runs on Nebula and remix it into their own app (safely, per the walled-garden section). This is the Shopify/Calendly-style loop that feeds builder acquisition off the back of builder→user success, without making the product a social network.
+### How the money moves: one wallet, spent in any app
+
+*Proposed 2026-12-05. Not yet decided.*
+
+**An end user buys usage from Lumenize once and spends it in any app on the platform.** Lumenize then pays each user-developer for what was spent in their app.
+
+Dana buys a $50 usage pack. This month she spends $12 in a bookkeeping app and $3 in a scheduling app, at the prices each user-developer set. Lumenize keeps its cut of the $15 and pays the rest to those user-developers. The other $35 stays with Dana for next month, or for an app she has not found yet.
+
+The proposal uses these terms:
+
+- **Wallet.** The dollar balance one person holds with Lumenize. It belongs to the person and not to an app, because a person already has one session and one profile across the platform.
+- **Usage pack.** A one-time purchase that adds to the wallet. A $50 pack adds $50.
+- **Allowance.** The usage an app includes each month in its own price or its free tier. An app spends its allowance first and draws on the wallet after that.
+
+The wallet does these things for the business:
+
+- **The user-developer never sets up payments.** Lumenize is the merchant of record. It takes the card, handles tax, refunds and chargebacks, and sends the payout. A domain expert sets prices and does nothing else to get paid.
+- **The user-developer never fronts the cost of the model.** Under a flat subscription, one heavy user of an AI feature can cost more than they pay. Here the wallet pays for each use as it happens, at a price that covers the model and the user-developer's margin.
+- **The second app has no checkout.** A person with a balance can pay a stranger's app the first time they use it. This is the one benefit that needs many apps, and it costs nothing to carry until they exist, because the wallet already does the other jobs for a single app.
+
+These choices shape it:
+
+- **Each app sets its own prices, and the wallet is never a pool.** A pool charges one fee and divides it among apps by share of usage. Usage is not value: a payroll app opened twice a month is worth far more than its share of minutes. A pool also pays for farmed usage, which is the anti-slop problem with money attached.
+- **The wallet is counted in dollars.** An app shows its prices in dollars, such as `$0.40 per report` or `$20 a month`. A unit of our own would leave a buyer unable to say what a $50 pack buys.
+- **A subscription is a monthly draw on the wallet.** An app that charges `$20 a month` takes $20 from the wallet each month. So the wallet is the only way to pay from the first paid app, and no per-app billing exists to replace later.
+
+These questions are open:
+
+- **Who holds the wallet when a business buys.** A firm wants an invoice and a balance its staff share. That assumes an org buying, which strategic check 3 holds back until single-player value exists. The wallet starts as one person's.
+- **Whether a balance expires.** An expiry limits how long unspent money sits on our books. The law on expiring prepaid credit differs by country and by US state.
+- **What the law calls a wallet.** Holding a balance and paying it out to third parties can fall under stored-value and money-transmission rules. This needs a lawyer before launch.
+- **Lumenize's cut, and whether the end user sees it.**
+- **App stores.** An app wrapped for Apple's or Google's store sells credit under their rules and their cut.
+
+**TODO: CONSIDER** *[The evidence is one launch. In November 2026 Apple began selling a one-time $49.99 usage pack in Logic Pro, with its other Creator Studio apps expected to follow. The pack is drawn on after a monthly allowance, rolls over, and expires 12 months after purchase. Apple did not publish what $50 buys. Only Apple's own apps draw on the pack, so it shows nothing about paying third parties.]*
 
 ### Sequencing: single-player value first
 
-Community and discovery are an *outcome* of density, never a shortcut to it — they accrue only once the platform is full of apps worth finding. Three disciplines follow:
+Community and discovery are an outcome of density and never a shortcut to it. They accrue once the platform is full of apps worth finding. These disciplines follow:
 
-- **Single-player value first.** Nebula must be the best place to build a secure, paying SaaS app *even if you are the only user on it* — DX, security, the agentic loop, getting paid. Everything network-effect-driven comes after.
-- **Density-dependent features ship late.** Leaderboards, trending, collections, hackathons are worthless empty and *signal failure* when empty — not early bets.
-- **Anti-slop is a day-one constraint.** Agentic generation drives creation cost to ~zero, so discovery is a spam-filtering problem from the first week; any ranking or reputation signal must be hard to game and actually mean something.
+- **Single-player value first.** Lumenize must be the best place to build a secure, paying SaaS app even if you are the only user-developer on it.
+- **Features that need density ship late.** Leaderboards, trending, collections and hackathons are worthless when empty, and they signal failure when empty.
+- **Anti-slop is a day-one constraint.** Agentic generation drives the cost of creating an app to about zero. So discovery is a spam-filtering problem from the first week, and any ranking or reputation signal must be hard to game.
 
 ---
 
 ## What we are NOT
 
 - **Not a deployment-flexibility play.** "Deploy anywhere" is the opposite of our moat.
-- **Not a social-network play.** Remix and discovery are an acquisition funnel, not the product; forks and "trending" are not success metrics — retained, user-developers producing money-making apps are.
-- **Not collaboration-*sold*.** We don't sell to teams — no per-seat plans, no team procurement, no org-chart UI — and we don't build density-dependent business surface before single-player value exists. The **buyer is one person; the workspace is multiplayer** (§ *The positioning*): the multi-participant chat is core and ships pre-alpha, and a user-developer inviting a collaborator is the persona working as intended, not an exception to it.
-- **Not a toy gallery.** The unit of value is a deployable, revenue-capable SaaS app.
+- **Not a social-network play.** Remix and discovery are an acquisition funnel. Forks and "trending" are not success metrics. Retained user-developers with money-making apps are.
+- **Not sold to teams.** We have no per-seat plans, no team procurement and no org-chart UI. The buyer is one person and the workspace is multiplayer, so the shared chat is core and a user-developer inviting a collaborator is the persona working as intended.
+- **Not a toy gallery.** The unit of value is a deployable SaaS app that can earn revenue.
+- **Not an agent kept on a short leash.** We do not sell approval prompts as safety (§ *Secure and agentic are one claim*).
 
 ---
 
@@ -189,23 +292,24 @@ Community and discovery are an *outcome* of density, never a shortcut to it — 
 
 Flag a task that:
 
-1. **Trades away security defaults for flexibility, speed, or AI answer quality** — the wedge is secure-by-default; if the AI needs more data, the answer is just-in-time elevation up the org tree, never broader default access. A footgun is a strategy violation, not just a bug.
-2. **Optimizes a vanity metric** (forks, trending, stars) as if it were the business, or builds density-dependent features before single-player value exists.
-3. **Sells to teams, or builds density-dependent business surface** (per-seat/team billing, seat management, team procurement, org-chart UI) **before single-player value exists.** The test is whether the task assumes **an org buying** — *not* whether more than one person is in the room. The buyer is one visionary; the workspace is multiplayer (§ *The positioning*), so multi-participant chat, shared threads, invited collaborators, and presence are **substrate** and never trip this check. *(Rewritten 2026-07-31 — previously keyed off a "~90%-solo" persona estimate, now retired.)*
-4. **Weakens the "get-paid" path** — anything that makes it harder for a user-developer to reach or charge end users undercuts the crown-jewel flywheel.
-5. **Erodes homogeneity** — special-casing, escape hatches to "deploy elsewhere," or per-app infrastructure divergence dissolves the moat.
-6. **Treats discovery as a someday problem** — adds publishable artifacts without an anti-slop/quality story.
-7. **Builds enterprise-governance surface before the wedge is proven** (SSO, audit, admin/org controls, compliance) — the enterprise expansion is gated behind a proven self-serve wedge (see [`enterprise.md`](enterprise.md)); premature enterprise build is the same error as premature social features.
+1. **Weakens a default the substrate enforces**, for flexibility, speed or AI answer quality. When an agent needs data the asking person cannot read, it asks someone who can, and it never reads past them. A footgun is a strategy violation, not just a bug.
+2. **Optimizes a vanity metric** (forks, trending, stars) as if it were the business, or builds features that need density before single-player value exists.
+3. **Sells to teams, or builds business surface that needs density, before single-player value exists.** That means per-seat or team billing, seat management, team procurement and org-chart UI. The test is whether the task assumes an org buying, not whether more than one person is in the room. Shared chat, invited collaborators and presence are substrate and never trip this check.
+4. **Weakens the get-paid path.** Anything that makes it harder for a user-developer to reach or charge end users undercuts the business.
+5. **Erodes homogeneity.** Special-casing, an escape hatch to deploy elsewhere, or infrastructure that differs per app dissolves the moat.
+6. **Treats discovery as a someday problem**, by adding publishable artifacts without an anti-slop story.
+7. **Builds enterprise-governance surface before the wedge is proven** (SSO, audit, admin and org controls, compliance). See [`enterprise.md`](enterprise.md).
+8. **Puts a gate in front of an action that can be undone and traced.** A confirm step, a staging area or a cap on what the agent may do is friction against the wedge unless the action cannot be undone. [`_review-lens.md`](_review-lens.md) has the companion check for security friction in general.
 
 ---
 
 ## Open questions
 
-- **Monetization mechanics — designed, release-gated, not yet written down.** The architecture is largely worked out and external launch is gated on it (we do not release without the get-paid path). What remains genuinely open: discovery — *getting end users to find and pay for a stranger's agentic app* — and the operational tail (refunds, fraud, taxes). This is the next sibling vision doc to write (`monetization.md`), and the deck needs its hypothesis-grade business-model slide now (see `deck-workplan.md`).
-- **Anti-slop / durable reputation.** What makes a ranking or reputation signal meaningful when output is machine-generated and near-free to produce?
-- **The garden ceiling.** Where exactly is the line between "secure sandbox" and "too constrained to build anything valuable"? The Dynamic Worker sandbox story (governed external connectivity) is the current answer — its limits define the addressable app space.
-- ~~**Wedge sequencing.**~~ **Resolved 2026-07-02** — committed in § *The positioning* above: get-paid (+ agentic speed) is the acquisition hook, secure is the trust moat, the coach loop is the conversion layer between them.
+- **Monetization.** § *How the money moves* proposes the wallet. Still open are its own questions and discovery: getting end users to find and pay for a stranger's agentic app. A sibling doc, `monetization.md`, is where this grows.
+- **Anti-slop and durable reputation.** What makes a ranking or reputation signal meaningful when output is machine-generated and nearly free to produce?
+- **The garden ceiling.** Where is the line between a secure sandbox and one too constrained to build anything valuable? The governed door to the outside world is the current answer, and its limits define which apps can be built here.
+- **How far chat goes.** § *Chat over components* bets that a first draft can be views and a chat. We do not yet know which apps that fails for.
 
 ---
 
-*Add sibling vision docs under `docs/vision/` as the strategy decomposes (e.g. `monetization.md`, `discovery-and-trust.md`). Each becomes another `/review-task` lens.*
+*Add sibling vision docs under `docs/vision/` as the strategy decomposes (for example `monetization.md` and `discovery-and-trust.md`). Each becomes another `/review-task` lens.*

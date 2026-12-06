@@ -636,8 +636,8 @@ wall and the identical offer to route it upward. Level 2 and level 3 differ in w
 in what stops them (§ *Three places AI runs*).
 
 ⇒ **The security boundary is a junction, not a dead end** — a refusal that arrives with the name of
-the person who can lift it, and a one-click path to asking them. `strategy.md` § *Least-privilege
-without the quality tax* is where this claim is made in the abstract; this is what it looks like
+the person who can lift it, and a one-click path to asking them. `strategy.md` § *A refusal names
+who can say yes* is where this claim is made in the abstract; this is what it looks like
 from inside. The reason it can be laid quickly is that the track and the switch are the same
 mechanism the app already runs on: a grant on a DAG node, requested by a climb the client computes
 locally.
