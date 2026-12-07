@@ -57,7 +57,7 @@ import type { OperationDescriptor, TransactionResult, Snapshot } from './snapsho
 import type { OntologyVersionRow } from './ontology-version';
 import {
   InstallerRequiredError, NodeNotFoundError, NoOntologyInstalledError, OntologyHookError, OntologyStaleError,
-  ResourceMovedOnError, SlugTakenError, StaleMidTransactionError, isOntologyStaleError,
+  PermissionDeniedError, ResourceMovedOnError, SlugTakenError, StaleMidTransactionError, isOntologyStaleError,
 } from './errors';
 import { NewOntologyVersionContextTarget } from './new-ontology-version-context';
 import type { NewOntologyVersionOutcome } from './new-ontology-version-context';
@@ -1912,15 +1912,15 @@ export class Resources {
 
   /** Read a resource (DAG read-permission enforced in `Snapshots.read`) and RETURN it — the framework
    *  fires the value back to the originating client's `callAsync`; a permission/not-found
-   *  throw propagates → `callAsync` rejects. Logged for server-side observability, then re-thrown. */
+   *  throw propagates → `callAsync` rejects. Logged for server-side observability, then re-thrown:
+   *  a refusal as a warning, since the caller hears it as its answer, and anything else as an error. */
   doRead(resourceId: string): Snapshot | null {
     try {
       return this.#snapshots.read(resourceId);
     } catch (err) {
-      debug('nebula.Resources.doRead').error('handler threw', {
-        resourceId,
-        error: err,
-      });
+      const log = debug('nebula.Resources.doRead');
+      if (err instanceof PermissionDeniedError) log.warn('read refused', { resourceId, error: err });
+      else log.error('handler threw', { resourceId, error: err });
       throw err instanceof Error ? err : new Error(String(err));
     }
   }

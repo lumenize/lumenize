@@ -6,6 +6,7 @@
  * and rich type round-trip (Map, Set, Date, cycle).
  */
 import { describe, it, expect, vi } from 'vitest';
+import { setDebugSink, clearDebugSink, type DebugLogOutput } from '@lumenize/debug';
 import { Browser } from '@lumenize/testing';
 import { ROOT_NODE_ID, END_OF_TIME } from '@lumenize/resources';
 import type { Snapshot, TransactionResult, TransactionError } from '@lumenize/resources';
@@ -619,8 +620,18 @@ describe('star-resources', () => {
 
       // (1) permission-denied READ → PermissionDeniedError via doRead's catch.
       const { client: user } = await userClient(star, accessToken);
-      user.callStarRead(star, ONTOLOGY_VERSION, resourceId);
-      await waitForError(user);
+      const entries: DebugLogOutput[] = [];
+      setDebugSink((e) => entries.push(e));
+      try {
+        user.callStarRead(star, ONTOLOGY_VERSION, resourceId);
+        await waitForError(user);
+      } finally {
+        clearDebugSink();
+      }
+      // A refused read is the caller's answer, so it is logged as a warning: an error line would
+      // raise a Workers Issue for every refusal. Mutation: log it at error, and the warning is missing.
+      const doRead = entries.filter((e) => e.namespace === 'nebula.Resources.doRead');
+      expect(doRead.map((e) => `${e.level} ${e.message}`), 'a refused read must log one warning and no error').toEqual(['warn read refused']);
       const permErr = user.lastErrorObject!;
       expect(permErr.name).toBe('PermissionDeniedError');
       // property check (the detection contract is name + property, not instanceof)

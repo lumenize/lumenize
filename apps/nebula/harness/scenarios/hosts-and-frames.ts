@@ -91,8 +91,10 @@ export async function run(stack: DevStack): Promise<void> {
     await page.getByTestId('consent-checkbox').check();
     await page.getByTestId('consent-nickname').fill('Sue');
     await page.getByTestId('consent-accept').click();
-    // A claim's Accept lands on the account's page.
+    // A claim's Accept lands on the account's page. The app is new, so on a deployed target its host
+    // answers only once its certificate is issued, which a person clicking in waits out in `HostWait`.
     await page.waitForURL((u) => u.origin === vite.scopeUrl(universe), { timeout: NEW_HOST_TIMEOUT_MS });
+    await waitForHost(vite.scopeUrl(galaxy));
     await page.goto(`${origin}/`, { waitUntil: 'domcontentloaded' });
     // Pending on every local boot. A deployed target keeps its superuser between runs, so after the
     // first run the platform membership is accepted already and its row has nothing to open.
@@ -110,8 +112,8 @@ export async function run(stack: DevStack): Promise<void> {
     /** Load `host`'s page and read the refresh its client sends: the token's `aud`, and the CORS. */
     const refreshOn = async (host: string) => {
       const answered = page.waitForResponse((r) => r.url() === `${origin}/auth/refresh-token` && r.request().method() === 'POST');
-      await page.goto(`${vite.scopeUrl(host)}/`, { waitUntil: 'domcontentloaded' });
-      const res = await answered;
+      // Awaited together, so a navigation that fails reports its own error.
+      const [res] = await Promise.all([answered, page.goto(`${vite.scopeUrl(host)}/`, { waitUntil: 'domcontentloaded' })]);
       const body = await res.json() as { access_token?: string };
       return {
         aud: body.access_token ? (parseJwtUnsafe(body.access_token)!.payload as { aud: string }).aud : undefined,
