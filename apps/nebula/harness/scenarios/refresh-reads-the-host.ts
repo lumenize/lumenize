@@ -44,7 +44,7 @@ import assert from 'node:assert/strict';
 import { Browser } from '@lumenize/testing';
 import { parseJwtUnsafe } from '@lumenize/crypto';
 import { waitForEmail, extractMagicLink, uniqueTestEmail } from '@lumenize/email-test/client';
-import type { Star } from '@lumenize/nebula';
+import { ABOUT_NODE_ID } from '@lumenize/resources/client';
 import type { DevStack } from '../lib/harness';
 import { connectDriver, inviteViaMesh, readDevVar, scopeUrlOf } from '../lib/harness';
 import { testSlug } from '../lib/test-scopes';
@@ -149,10 +149,10 @@ export async function run(stack: DevStack): Promise<void> {
     "Y's token on t1's host must rest on the admin membership at acme");
   const yDriver = await connectDriver(stack, { scope: t1, session: { accessToken: yOnT1Token.accessToken, sub: yOnT1.sub } });
   try {
-    // `setStarConfig` is `@mesh()`-decorated with `requireDominionHere`, so it lands only under
-    // dominion at t1: a plain member there is refused with "Admin access required". An invite would
-    // not do — a plain member may invite peers into their own scope.
-    await yDriver.client.lmz.callAsync('STAR', t1, yDriver.client.ctn<Star>().setStarConfig('refresh-reads-the-host', true));
+    // A relabel of t1's `about` node needs `write` there, which Y holds by no grant, so it lands
+    // only under dominion at t1: a plain member there is refused with "write permission required on
+    // node". An invite would not do — a plain member may invite peers into their own scope.
+    await yDriver.client.orgTree.relabelNode(ABOUT_NODE_ID, 'refresh-reads-the-host');
   } finally {
     yDriver.dispose();
   }

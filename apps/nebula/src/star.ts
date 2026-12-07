@@ -6,7 +6,7 @@
  * {@link Resources} plane (ADR-007 — composition, not reimplementation), which the
  * Galaxy composes the same way. The plane owns the op, the ontology it validates
  * against and the one version rule; the Star keeps only where its ontology comes from
- * (its parent Galaxy's current row for it, asked by fire-back) and its configuration.
+ * (its parent Galaxy's current row for it, asked by fire-back).
  *
  * **One door.** `@mesh() get resources` returns the plane's request surface, whose
  * members derive the caller's own address and check each op; the Star has no per-op
@@ -15,7 +15,7 @@
 
 import { mesh } from '@lumenize/mesh';
 import { debug } from '@lumenize/debug';
-import { ScopedMeshDO, requireDominionHere } from '@lumenize/mesh';
+import { ScopedMeshDO } from '@lumenize/mesh';
 import { Resources } from '@lumenize/resources';
 import type { OntologySource, ResourcesHost, ResourcesRequests, ResourcesResults } from '@lumenize/resources';
 import type { Galaxy } from './galaxy';
@@ -98,19 +98,5 @@ export class Star extends ScopedMeshDO implements ResourcesHost {
    */
   get resourcesResults(): ResourcesResults {
     return this.#resources.results
-  }
-
-  // ─── Config ────────────────────────────────────────────────────────
-
-  @mesh(requireDominionHere) // dominion over this Star
-  setStarConfig(key: string, value: unknown) {
-    const config = this.ctx.storage.kv.get<Record<string, unknown>>('config') ?? {};
-    config[key] = value;
-    this.ctx.storage.kv.put('config', config);
-  }
-
-  @mesh() // any member with passage: the Star's config is shared with its members
-  getStarConfig(): Record<string, unknown> {
-    return this.ctx.storage.kv.get<Record<string, unknown>>('config') ?? {};
   }
 }

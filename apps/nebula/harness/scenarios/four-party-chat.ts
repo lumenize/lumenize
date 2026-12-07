@@ -20,6 +20,7 @@ import assert from 'node:assert/strict';
 import { DEFAULT_CHAT_ID, MESSAGES_NODE_ID, COLLABORATOR_GRANTS, CHAT_MESSAGE_ONTOLOGY_VERSION } from '@lumenize/nebula/client';
 import type { Galaxy } from '@lumenize/nebula';
 import type { Snapshot, NodeInviteAck } from '@lumenize/resources';
+import { ABOUT_ID } from '@lumenize/resources/client';
 import { deriveKind, deriveParticipants, StudioClient } from '@lumenize/nebula/client';
 import { NEBULA_SUB } from '@lumenize/mesh/client';
 import { waitForEmail } from '@lumenize/email-test/client';
@@ -212,13 +213,23 @@ export async function run(stack: DevStack): Promise<void> {
 
     // ── The chat floor on the SOURCE entries (`security.md`'s design-floor line) ──
     // The sub whose turn already writes and builds — Austen's GALAXY session, write at the
-    // chat node, no admin bit — can make the same calls directly; Galaxy configuration
-    // stays behind dominion. Every refusal is matched on its MESSAGE: a boundary refusal
-    // (`No passage from …`), a DAG refusal and a dominion refusal are indistinguishable
-    // as booleans, and collapsing them is exactly what this limb exists to catch.
+    // chat node, no admin bit — can make the same calls directly; the Galaxy's `_About`
+    // stays behind dominion or a grant at `about`. Every refusal is matched on its MESSAGE: a
+    // boundary refusal (`No passage from …`), a DAG refusal and a dominion refusal are
+    // indistinguishable as booleans, and collapsing them is exactly what this limb exists to catch.
     const refusal = async (p: Promise<unknown>): Promise<string | null> => {
       try { await p; return null; } catch (e) { return e instanceof Error ? e.message : String(e); }
     };
+    /** A put of the Galaxy's `_About` through `client.at`, from the version it reads, as a page writes it. */
+    const putAbout = async (client: Driver['client']) => {
+      const at = client.at({ bindingName: 'GALAXY', instanceName: SCOPE });
+      const current = await at.resources.read('_About', ABOUT_ID);
+      assert.ok(current, 'the Galaxy holds an _About');
+      return at.resources.transaction({
+        [ABOUT_ID]: { op: 'put', typeName: '_About', ifValidFromMatches: current.meta.validFrom, value: { name: 'pwned' } },
+      });
+    };
+    const aboutRefused = `Transaction refused: ${ABOUT_ID} permission-denied`;
     const g = austen.client;
     const app = await g.lmz.callAsync('GALAXY', SCOPE, g.ctn<Galaxy>().readSource('src/App.vue')) as string;
     assert.ok(app.includes('<template>'), 'Austen (chat write) reads src/App.vue directly');
@@ -229,9 +240,8 @@ export async function run(stack: DevStack): Promise<void> {
     assert.ok(report && typeof report.container === 'object',
       'Austen (chat write) runs buildNow directly and gets a per-step report (container-free here, so its container step fails and says so)');
     assert.equal(
-      await refusal(g.lmz.callAsync('GALAXY', SCOPE, g.ctn<Galaxy>().setGalaxyConfig('pwned', true))),
-      'Admin access required',
-      'Galaxy configuration stays behind DOMINION — the bare-non-admin message, since Austen holds no bit at all',
+      await refusal(putAbout(g)), aboutRefused,
+      'the Galaxy\'s _About stays behind dominion — Austen\'s grant at the chat node gives her no write at `about`',
     );
     // Austen's `.dev` session is a DIFFERENT sub with no grant on the Galaxy's tree: passage
     // admits it upward, the chat floor refuses it, and dominion names both scopes.
@@ -242,11 +252,10 @@ export async function run(stack: DevStack): Promise<void> {
       'the .dev session holds no chat floor on the Galaxy host — refused by the DAG, not the boundary',
     );
     assert.equal(
-      await refusal(d.lmz.callAsync('GALAXY', SCOPE, d.ctn<Galaxy>().setGalaxyConfig('pwned', true))),
-      `Admin access required for ${SCOPE} — the calling host's scope is ${SCOPE}.dev, and the token rests on the membership at ${SCOPE}.dev`,
-      'the .dev admin bit is not dominion over the Galaxy — the confined message names both scopes',
+      await refusal(putAbout(d)), aboutRefused,
+      'the .dev admin bit is not dominion over the Galaxy — the tree refuses the put of its _About',
     );
-    console.error('  ✓ the chat floor: Austen reads, writes and builds directly; config refused by dominion; her .dev session refused by the DAG');
+    console.error('  ✓ the chat floor: Austen reads, writes and builds directly; the Galaxy\'s _About refused to both her sessions');
 
     console.error('[four-party-chat] all four parties live + attributed; the reply ran under Austen\'s authority');
   } finally {

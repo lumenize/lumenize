@@ -355,9 +355,7 @@ describe('the Star\'s @mesh surface', () => {
     const tier = (guard: unknown) => (guard === requireDominionHere ? 'dominion' : guard === undefined ? 'bare' : 'other');
     const byTier: Record<string, string[]> = {};
     for (const { name, guard } of meshEntries(Star)) (byTier[tier(guard)] ??= []).push(name);
-    expect(byTier).toEqual({
-      bare: ['getStarConfig', 'resources'],
-      dominion: ['setStarConfig'],
-    });
+    // No entry carries a guard: the dominion the wipe asks is checked behind the door.
+    expect(byTier).toEqual({ bare: ['resources'] });
   });
 });

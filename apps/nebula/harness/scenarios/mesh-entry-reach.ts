@@ -79,7 +79,7 @@ export async function run(stack: DevStack): Promise<void> {
       {
         name: 'a nested svc chain as an argument to a `@mesh()`-decorated method',
         pattern: NOT_MESH_CALLABLE,
-        run: () => call((c) => c.getGalaxyConfig(c.svc.sql(['SELECT 1']))),
+        run: () => call((c) => c.getCurrentOntology(c.svc.sql(['SELECT 1']))),
       },
 
       // ── the walk rules: past a real gate, the doors JavaScript opens on every object ──────
@@ -129,13 +129,14 @@ export async function run(stack: DevStack): Promise<void> {
     //    is inherited by the DO instance itself, which is what makes the read-back possible at all.
     let wrote = 'not attempted';
     try {
-      // `getGalaxyConfig()` is a `@mesh()`-decorated method handing back a PLAIN object, so its `constructor`
-      // is `Object` and its `prototype` really is `Object.prototype` — a facade's own class
-      // prototype (`resources.orgTree()`) pollutes only that facade's instances. The function argument
+      // `resources` is a `@mesh()`-decorated getter handing back a PLAIN object, the object literal
+      // the plane builds its request surface as, so its `constructor` is `Object` and its
+      // `prototype` really is `Object.prototype` — a facade's own class prototype
+      // (`resources.orgTree()`) pollutes only that facade's instances. The function argument
       // arrives as a get-only nested marker on a `@mesh()`-decorated method, which is the one way a chain can
       // produce a function at all (a chain names `get` and `apply` and nothing else).
-      await call((c) => c.getGalaxyConfig().constructor.prototype
-        .__defineGetter__(PROBE_KEY, c.getGalaxyConfig));
+      await call((c) => c.resources.constructor.prototype
+        .__defineGetter__(PROBE_KEY, c.getCurrentOntology));
       wrote = 'the write was PERMITTED';
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);

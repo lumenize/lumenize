@@ -9,10 +9,11 @@
  * Limbs, each isolated (`live.md` — per limb):
  *
  *  1. **From a tenant's page, dominion stops at the tenant.** O's token from `t1` is refused a
- *     dominion-gated call on the sibling `t2` (passage), on the galaxy and on the universe
- *     (dominion), each matched by its message naming `t1`. *Reds if the checks read `authScope`
- *     again — all three pass.*
- *  2. **From the universe's page, the same membership holds all three.** The positive control.
+ *     relabel of the sibling `t2`'s `about` node by passage, its message naming `t1`, and a put of
+ *     the galaxy's and the universe's `_About` by the tree, which holds no grant for O at `about`
+ *     and reads dominion from the host. *Reds if the checks read `authScope` again — all three
+ *     pass.*
+ *  2. **From the universe's page, the same membership lands all three.** The positive control.
  *  3. **The facade refuses below the target's parent.** From the `.dev` Star's page, O's deletion of
  *     the galaxy and creation of a second app are refused with the facade's own messages, naming
  *     the `.dev` Star. *Reds if the facade's pre-check is skipped — the Registry's message arrives
@@ -23,8 +24,8 @@
  * `needsContainer = false` — auth, the facade and the tier Durable Objects only.
  */
 import assert from 'node:assert/strict';
-import type { Galaxy, Star, Universe } from '@lumenize/nebula';
-import type { DevStack } from '../lib/harness';
+import { ABOUT_ID, ABOUT_NODE_ID } from '@lumenize/resources/client';
+import type { DevStack, Driver } from '../lib/harness';
 import { connectDriver, readDevVar } from '../lib/harness';
 import { testSlug } from '../lib/test-scopes';
 import { provisionAndLogin, foundTenantStar, refreshAccessToken } from '../../test/lib/email-login';
@@ -47,20 +48,30 @@ export async function run(stack: DevStack): Promise<void> {
   const outcome = async (p: Promise<unknown>) => { try { await p; return '(admitted)'; } catch (e) { return (e as Error).message; } };
   const authScope = owner.session.authScope;
   assert.equal(authScope, universe, "fixture guard: O's cookie is the universe membership");
+  /** A relabel of a Star's `about` node: its dominion probe, which needs `write` there and no ontology. */
+  const relabel = (c: Driver['client'], star: string) =>
+    c.at({ bindingName: 'STAR', instanceName: star }).orgTree.relabelNode(ABOUT_NODE_ID, 'host-rule');
+  /** A put of a name on the `_About` at a galaxy or the universe, through `client.at` from the
+   *  version it reads, as a page writes it: their dominion probe. */
+  const putName = async (c: Driver['client'], bindingName: 'GALAXY' | 'UNIVERSE', node: string) => {
+    const at = c.at({ bindingName, instanceName: node });
+    const current = await at.resources.read('_About', ABOUT_ID);
+    assert.ok(current, `${node} must hold an _About to put`);
+    return at.resources.transaction({
+      [ABOUT_ID]: { op: 'put', typeName: '_About', ifValidFromMatches: current.meta.validFrom, value: { name: 'host-rule' } },
+    });
+  };
+  const treeRefusal = `Transaction refused: ${ABOUT_ID} permission-denied`;
 
   // ── LIMB 1: from a tenant's page, dominion stops at the tenant ─────────────────────────────
   const fromT1 = await on(t1);
   try {
     const c = fromT1.client;
-    assert.equal(await outcome(c.lmz.callAsync('STAR', t2, c.ctn<Star>().setStarConfig('host-rule', 1))),
+    assert.equal(await outcome(relabel(c, t2)),
       `No passage from "${t1}" into "${t2}"`, 'a tenant page must have no passage into its sibling');
-    const dominion = (node: string) =>
-      `Admin access required for ${node} — the calling host's scope is ${t1}, and the token rests on the membership at ${universe}`;
-    assert.equal(await outcome(c.lmz.callAsync('GALAXY', galaxy, c.ctn<Galaxy>().setGalaxyConfig('host-rule', 1))),
-      dominion(galaxy), 'a tenant page must hold no dominion over the galaxy');
-    assert.equal(await outcome(c.lmz.callAsync('UNIVERSE', universe, c.ctn<Universe>().setUniverseConfig('host-rule', 1))),
-      dominion(universe), 'a tenant page must hold no dominion over the universe');
-    console.error("  ✓ limb 1 — from t1's page, t2 was refused by passage and the galaxy and universe by dominion");
+    assert.equal(await outcome(putName(c, 'GALAXY', galaxy)), treeRefusal, 'a tenant page must hold no dominion over the galaxy');
+    assert.equal(await outcome(putName(c, 'UNIVERSE', universe)), treeRefusal, 'a tenant page must hold no dominion over the universe');
+    console.error("  ✓ limb 1 — from t1's page, t2 was refused by passage and the galaxy's and universe's _About by the tree");
 
     // ── LIMB 4: a tenant page cannot invite into the galaxy above it ─────────────────────────
     assert.equal(await outcome(c.invite(galaxy, [{ email: `invitee-${universe}@lumenize-test.dev` }])),
@@ -75,10 +86,10 @@ export async function run(stack: DevStack): Promise<void> {
   const fromU = await on(universe);
   try {
     const c = fromU.client;
-    assert.equal(await outcome(c.lmz.callAsync('STAR', t2, c.ctn<Star>().setStarConfig('host-rule', 1))), '(admitted)');
-    assert.equal(await outcome(c.lmz.callAsync('GALAXY', galaxy, c.ctn<Galaxy>().setGalaxyConfig('host-rule', 1))), '(admitted)');
-    assert.equal(await outcome(c.lmz.callAsync('UNIVERSE', universe, c.ctn<Universe>().setUniverseConfig('host-rule', 1))), '(admitted)');
-    console.error("  ✓ limb 2 — the same membership from the universe's page held all three");
+    assert.equal(await outcome(relabel(c, t2)), '(admitted)');
+    assert.equal(await outcome(putName(c, 'GALAXY', galaxy)), '(admitted)');
+    assert.equal(await outcome(putName(c, 'UNIVERSE', universe)), '(admitted)');
+    console.error("  ✓ limb 2 — the same membership from the universe's page landed all three");
   } finally {
     fromU.dispose();
   }

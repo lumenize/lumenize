@@ -114,7 +114,7 @@ describe('abuse cases at a host node', () => {
       const clientAddress = addressOfClient(adminClient);
 
       // Initialize the Star so it knows its binding
-      adminClient.callStarSetConfig(star, 'test', 'value');
+      adminClient.callStarWhoAmI(star);
       await vi.waitFor(() => {
         expect(adminClient.callCompleted).toBe(true);
       });
@@ -148,7 +148,7 @@ describe('abuse cases at a host node', () => {
       const clientAddress = addressOfClient(adminClient);
 
       // Initialize the Star so it knows its binding
-      adminClient.callStarSetConfig(star, 'test', 'value');
+      adminClient.callStarWhoAmI(star);
       await vi.waitFor(() => {
         expect(adminClient.callCompleted).toBe(true);
       });

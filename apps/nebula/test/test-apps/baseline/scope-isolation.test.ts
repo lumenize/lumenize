@@ -20,11 +20,11 @@
 import { describe, it, expect, vi } from 'vitest';
 import { env, runInDurableObject } from 'cloudflare:test';
 import { Browser } from '@lumenize/testing';
-import { preprocess, postprocess } from '@lumenize/structured-clone';
+import { preprocess, postprocess, parse } from '@lumenize/structured-clone';
 import { setDebugSink, clearDebugSink, type DebugSink } from '@lumenize/debug';
 import { Galaxy, Universe, requireChatFloor, CHAT_MESSAGE_ONTOLOGY_VERSION, MESSAGES_NODE_ID, DEFAULT_CHAT_ID } from '@lumenize/nebula';
 import { requireDominionHere } from '@lumenize/mesh';
-import { ROOT_NODE_ID } from '@lumenize/resources';
+import { ABOUT_ID, ABOUT_NODE_ID, ROOT_NODE_ID } from '@lumenize/resources';
 import { isAtOrAbove } from '@lumenize/mesh/auth';
 import type { AuthClaims } from '@lumenize/mesh/auth';
 import { meshEntries } from '../mesh-surface';
@@ -164,13 +164,13 @@ describe('structural scope isolation (Fix 1)', () => {
     expect(client.lastError).toBeUndefined();
     expect(client.lastResult).toBe('admitted');
 
-    // Negative: the SAME admin calls an admin method on foreign Galaxy Y.
-    // The Gateway's passage check refuses it before Y wakes, so requireDominionHere never runs →
-    // 'No passage from …'.
-    client.callGalaxySetConfig(galaxyY, 'k', 'v');
+    // Negative: the SAME admin puts foreign Galaxy Y's `_About`. The Gateway's passage check
+    // refuses it before Y wakes, so the tree's check never runs → 'No passage from …'. Nothing is
+    // read first, so the version the put names is one no snapshot has.
+    client.callPutAbout('GALAXY', galaxyY, '2026-01-01T00:00:00.000Z', { name: 'k' });
     await vi.waitFor(() => { expect(client.callCompleted).toBe(true); });
     expect(client.lastError).toContain('No passage from');
-    expect(client.lastError).not.toContain('Admin');
+    expect(client.lastError).not.toContain('permission required');
     client[Symbol.dispose]();
   });
 
@@ -290,7 +290,7 @@ describe('structural scope isolation (Fix 1)', () => {
     const { client } = await adminClientAt(
       NebulaClientTest, browser, scope, scope, 'user@example.com',
     );
-    client.callUniverseGetConfig('_platform');
+    client.callReadAbout('UNIVERSE', '_platform');
     await vi.waitFor(() => { expect(client.callCompleted).toBe(true); });
     expect(client.lastError).toContain('is the reserved platform scope');
     client[Symbol.dispose]();
@@ -420,9 +420,11 @@ describe('Galaxy/Universe widening invariant (B5)', () => {
   // shared data any descendant Star may read, or checks the caller itself. The host's own bare
   // set is frozen here; what the `resources` door hands back is classified member by member.
   it('B5: Galaxy non-admin @mesh surface equals the frozen shared-data allow-list', () => {
-    // The ontology read serves a Star's upward pull; the config read is shared galaxy data; the door
-    // is where every resource op, the tree and the node invite live, each checking itself.
-    expect(nonAdminMeshMethods(Galaxy)).toEqual(['getCurrentOntology', 'getGalaxyConfig', 'resources']);
+    // The ontology read serves a Star's upward pull; the door is where every resource op, the
+    // tree and the node invite live, each checking itself.
+    expect(nonAdminMeshMethods(Galaxy)).toEqual(['getCurrentOntology', 'resources']);
+    // No entry carries the dominion guard: the plane's `resetDevData` calls it from behind the door.
+    expect(dominionMeshMethods(Galaxy)).toEqual([]);
   });
 
   it('B5: the Galaxy CHAT-FLOOR surface (requireChatFloor) equals the frozen source-entry list', () => {
@@ -435,9 +437,11 @@ describe('Galaxy/Universe widening invariant (B5)', () => {
     expect(chatFloorMeshMethods(Universe)).toEqual([]);
   });
 
-  it('B5: the Universe\'s surface equals the frozen lists — no `teardown`, which is `@rawRpc()` only', () => {
-    expect(nonAdminMeshMethods(Universe)).toEqual(['getUniverseConfig', 'resources']);
-    expect(dominionMeshMethods(Universe)).toEqual(['setUniverseConfig']);
+  it('B5: the Universe exposes one door — no `teardown`, which is `@rawRpc()` only', () => {
+    // Every mesh entry over the whole prototype chain, by name and guard: the bare `resources` getter.
+    expect(meshEntries(Universe)).toEqual([{ name: 'resources', guard: undefined }]);
+    expect(nonAdminMeshMethods(Universe)).toEqual(['resources']);
+    expect(dominionMeshMethods(Universe)).toEqual([]);
   });
 
   it.each([
@@ -498,8 +502,6 @@ describe('Galaxy/Universe widening invariant (B5)', () => {
  */
 const OPEN_REASONS: Record<string, string> = {
   getCurrentOntology: 'a descendant Star pulls its row upward; only the `.dev` Star gets one',
-  getGalaxyConfig: 'shared galaxy configuration, the read beside the dominion-gated write',
-  getUniverseConfig: 'shared universe configuration, the read beside the dominion-gated write',
 };
 
 describe('the upward arm is bounded by the callee, not by the barrier (the host rule)', () => {
@@ -533,10 +535,18 @@ describe('the upward arm is bounded by the callee, not by the barrier (the host 
       const dominionRefusal = (node: string) =>
         `Admin access required for ${node} — the calling host's scope is ${dev}, and the token rests on the membership at ${authScope}`;
 
-      // Dominion: refused on both hosts, by the message naming the host and the membership.
-      for (const name of dominionMeshMethods(Galaxy)) expect(await call('GALAXY', galaxy, g()[name]())).toBe(dominionRefusal(galaxy));
-      for (const name of dominionMeshMethods(Universe)) {
-        expect(await call('UNIVERSE', universe, (c.ctn<Universe>() as any)[name]())).toBe(dominionRefusal(universe));
+      // Dominion: refused on both hosts. The one call that asks it, the plane's wipe, is refused
+      // by the message naming the host and the membership, before it looks at what the host is.
+      expect(await call('GALAXY', galaxy, g().resources.resetDevData())).toBe(dominionRefusal(galaxy));
+      expect(await call('UNIVERSE', universe, (c.ctn<Universe>() as any).resources.resetDevData())).toBe(dominionRefusal(universe));
+      // A put of each host's `_About` reads first, as a page does, and the tree refuses it: no
+      // dominion here, and no grant of `write` at `about`.
+      for (const [binding, node] of [['GALAXY', galaxy], ['UNIVERSE', universe]] as const) {
+        const about = await c.lmz.callAsync(binding, node, (c.ctn() as any).resources.read(undefined, ABOUT_ID)) as { meta: { validFrom: string } };
+        const put = await c.lmz.callAsync(binding, node, (c.ctn() as any).resources.transaction(undefined, {
+          [ABOUT_ID]: { op: 'put', typeName: '_About', ifValidFromMatches: about.meta.validFrom, value: { name: 'pwned' } },
+        }));
+        expect(put).toEqual({ ok: false, errors: { [ABOUT_ID]: { type: 'permission', requiredTier: 'write', nodeId: ABOUT_NODE_ID } } });
       }
       // The chat floor: held to a DAG grant above the page, never waved through by the membership.
       for (const name of chatFloorMeshMethods(Galaxy)) {
@@ -546,8 +556,6 @@ describe('the upward arm is bounded by the callee, not by the barrier (the host 
       const open = [...nonAdminMeshMethods(Galaxy), ...nonAdminMeshMethods(Universe)].filter((n) => n !== 'resources');
       expect(open.sort()).toEqual(Object.keys(OPEN_REASONS).sort());
       expect(await call('GALAXY', galaxy, g().getCurrentOntology())).toBe('(admitted)');
-      expect(await call('GALAXY', galaxy, g().getGalaxyConfig())).toBe('(admitted)');
-      expect(await call('UNIVERSE', universe, (c.ctn<Universe>() as any).getUniverseConfig())).toBe('(admitted)');
       // The door: `transaction` is callable at all (the positive control), and answers each op by
       // grant; the node invite needs `admin` at the node before the facade ever sees it, and the
       // facade bounds a holder who has one; the tree's writes need their grants.
@@ -726,12 +734,20 @@ describe('access.scopeAdmin is confined to the node it covers', () => {
 
   // Drive the Universe DO directly with the star-scoped admin token's REAL claims. Isolated-DO tier: the claims
   // come from a real login; only the transport is synthetic (a NebulaClient refreshes from a
-  // Path-scoped cookie at the STAR, so it cannot drive the Universe DO under these claims).
-  const driveUniverse = (universe: string, claims: AuthClaims, method: string, args: unknown[] = []) =>
+  // Path-scoped cookie at the STAR, so it cannot drive the Universe DO under these claims). The
+  // chain is a put of the Universe's `_About` through its door, from the version it holds now. The
+  // plane serves only a Client's call, so the chain opens on a Client the Universe would host.
+  const driveUniverse = (universe: string, claims: AuthClaims, ifValidFromMatches: string, value: Record<string, unknown>) =>
     (env as any).UNIVERSE.getByName(universe).__executeOperation({
       version: 1,
-      chain: preprocess([{ type: 'get', key: method }, { type: 'apply', args }]),
-      callContext: { callChain: [], originAuth: { sub: 'deleg', claims } },
+      chain: preprocess([
+        { type: 'get', key: 'resources' }, { type: 'get', key: 'transaction' },
+        { type: 'apply', args: [undefined, { [ABOUT_ID]: { op: 'put', ifValidFromMatches, value } }] },
+      ]),
+      callContext: {
+        callChain: [{ type: 'LumenizeClient', bindingName: 'UNIVERSE', instanceName: `${universe}/${claims.sub}.drive` }],
+        originAuth: { sub: claims.sub, claims },
+      },
       metadata: { callee: { type: 'LumenizeDO', bindingName: 'UNIVERSE', instanceName: universe } },
     });
 
@@ -745,31 +761,43 @@ describe('access.scopeAdmin is confined to the node it covers', () => {
     expect(isAtOrAbove(star, universe)).toBe(false);
   });
 
-  // ⚠️ Assert the EFFECT, not the returned error. A `@mesh` guard runs POST-ack, so a
-  // `requireDominionHere` denial is never in the synchronous response — that silence is the hazard this
-  // task documents. Reading the DO's own storage is both the only way to see it and the stronger
-  // assertion: it proves no privileged mutation occurred, not merely that a message was produced.
-  const readConfig = (universe: string) =>
+  // ⚠️ Assert the EFFECT, not the returned error. The chain runs POST-ack, so a refusal is never in
+  // the synchronous response — that silence is the hazard this task documents. Reading the DO's own
+  // storage is both the only way to see it and the stronger assertion: it proves no privileged
+  // mutation occurred, not merely that a message was produced.
+  const readAbout = (universe: string) =>
     (runInDurableObject as any)(
       (env as any).UNIVERSE.getByName(universe),
-      (inst: any) => inst.ctx.storage.kv.get('config'),
-    );
+      (_inst: unknown, ctx: DurableObjectState) => {
+        const row = ctx.storage.sql.exec(
+          `SELECT value, validFrom FROM Snapshots WHERE resourceId = ? ORDER BY validFrom DESC LIMIT 1`, ABOUT_ID,
+        ).toArray()[0];
+        return row ? { value: parse(row.value as string) as Record<string, unknown>, validFrom: row.validFrom as string } : undefined;
+      },
+    ) as Promise<{ value: Record<string, unknown>; validFrom: string } | undefined>;
 
-  it('a star-scoped admin CANNOT setUniverseConfig on the Universe DO (was: full admin)', async () => {
+  it('a star-scoped admin CANNOT put the Universe\'s _About (was: full admin)', async () => {
     const { universe, starAdmin } = await starAdminPrincipal();
 
-    // Control: the covering universe admin CAN write — so the DO is reachable and the method works.
+    // Control: the covering universe admin CAN write — so the DO is reachable and the put works.
     const browser = new Browser();
     const { payload: uniAdmin } = await foundAndLogin(browser, universe, ownerOf('admin@example.com'), universe);
-    await driveUniverse(universe, uniAdmin, 'setUniverseConfig', ['owner', 'universe-admin']);
-    await vi.waitFor(async () => expect(await readConfig(universe)).toMatchObject({ owner: 'universe-admin' }));
+    const empty = await readAbout(universe);
+    expect(empty?.value).toEqual({}); // fixture guard: the plane wrote the empty `_About`
+    await driveUniverse(universe, uniAdmin, empty!.validFrom, { name: 'universe-admin' });
+    await vi.waitFor(async () => expect((await readAbout(universe))?.value).toEqual({ name: 'universe-admin' }));
+    const named = (await readAbout(universe))!;
 
-    // The escalation: same DO, descendant-scope admin, admitted by the tenant branch.
-    await driveUniverse(universe, starAdmin.payload, 'setUniverseConfig', ['owner', 'star-admin']);
+    // The escalation: same DO, descendant-scope admin, admitted by the tenant branch, putting from
+    // the version it would have read.
+    await driveUniverse(universe, starAdmin.payload, named.validFrom, { name: 'star-admin' });
 
-    // Give the post-ack chain a chance to run, then assert it did NOT take effect.
-    // Pre-fix this wrote the descendant's value; post-fix `requireDominionHere` denies before the write.
-    await vi.waitFor(async () => expect(await readConfig(universe)).toMatchObject({ owner: 'universe-admin' }));
-    expect(await readConfig(universe)).not.toMatchObject({ owner: 'star-admin' });
+    // The chain runs after the ack, so watch the row across a window the admitted put lands well
+    // inside. Pre-fix this wrote the descendant's value; post-fix the tree's dominion check reads
+    // the host, and the star admin holds none over the Universe.
+    for (let i = 0; i < 10; i++) {
+      await new Promise((r) => setTimeout(r, 50));
+      expect(await readAbout(universe)).toEqual(named);
+    }
   });
 });

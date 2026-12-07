@@ -24,7 +24,7 @@
  */
 import assert from 'node:assert/strict';
 import { Browser } from '@lumenize/testing';
-import { NebulaClient } from '@lumenize/resources/client';
+import { ABOUT_ID, NebulaClient } from '@lumenize/resources/client';
 import { CHAT_MESSAGE_ONTOLOGY_VERSION } from '@lumenize/nebula/client';
 import { NEVER_WRITTEN_ETAG } from '@lumenize/mesh/client';
 import type { ProfileChannelSnapshot } from '@lumenize/mesh/client';
@@ -153,7 +153,7 @@ export async function run(stack: DevStack): Promise<void> {
     assert.ok(firstExp < Math.floor(Date.now() / 1000), 'fixture guard: Alice\'s first token must really have expired');
 
     // A call renews the token, and the renewed token opens a new socket.
-    await alice.lmz.callAsync('STAR', star, alice.ctn<Star>().getStarConfig());
+    await alice.lmz.callAsync('STAR', star, alice.ctn<Star>().resources.read(undefined, ABOUT_ID));
     const aliceHealed = await waitFor('Alice hears the name', () =>
       (aliceHeard.get(profileId) ?? []).some((s) => nicknameOf(s) === nickname), PUSH_MS);
     limb('limb 2 — Alice\'s page shows Bob\'s nickname after its new socket', aliceHealed,

@@ -20,7 +20,6 @@
  * `writeSource`, `buildNow` — carry `@mesh(requireChatFloor)`,
  * the chat floor: DAG `write` at the `messages` node, the same check a Message create passes
  * at the door, so a collaborator's direct call and the turn their message triggers agree.
- * Galaxy configuration (`setGalaxyConfig`) keeps `@mesh(requireDominionHere)`.
  * The resources door is bare `@mesh()` — chat participants are non-admin but
  * DAG-granted, and the per-op check lives inside the plane.
  */
@@ -38,7 +37,7 @@ import {
 import { NEBULA_SUB, toRecordedClaims, type RecordedClaims } from '@lumenize/mesh/auth';
 import type { AuthClaims, InviteSummary } from '@lumenize/mesh/auth';
 import type { AuthFacade } from '@lumenize/mesh/auth/facade';
-import { GATEWAY_PREFIX, ScopedMeshDO, hasDominionOver, requireDominionHere, splitAddress } from '@lumenize/mesh';
+import { GATEWAY_PREFIX, ScopedMeshDO, hasDominionOver, splitAddress } from '@lumenize/mesh';
 // Types only — the COMPILE itself runs in the container build job
 // (tasks/archive/nebula-move-compilers-out-of-the-worker.md: the Worker orchestrates and
 // stores, and does not build). No value import of the compile half may return here;
@@ -388,8 +387,8 @@ function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
  * claims — can make the same calls directly. A Galaxy admin passes through the confined
  * scope-admin bypass inside `requirePermission`, so nothing changes for the owner.
  *
- * Distinct from {@link requireDominionHere}, which stays on the Galaxy's configuration
- * entries: this guard reads the DAG grant, so it inherits `OrgTree.requirePermission`'s
+ * Distinct from `requireDominionHere`, which the plane's `resetDevData` calls: this guard reads
+ * the DAG grant, so it inherits `OrgTree.requirePermission`'s
  * obligations — the host-confined dominion bypass and the `PermissionDeniedError` message
  * a boundary refusal is told apart by (`security.md`).
  */
@@ -753,20 +752,6 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
    *  the installed facet directly. */
   protected chatOntology(): { version: string; facet: ParserValidator; relationships: OntologyVersionRow['relationships'] } {
     return this.#resources.installedOntology();
-  }
-
-  // ─── Config ─────────────────────────────────────────────────────────
-
-  @mesh(requireDominionHere) // a descendant Star's member is refused: dominion never flows up
-  setGalaxyConfig(key: string, value: unknown) {
-    const config = this.ctx.storage.kv.get<Record<string, unknown>>('config') ?? {};
-    config[key] = value;
-    this.ctx.storage.kv.put('config', config);
-  }
-
-  @mesh() // open to a descendant Star's member: shared galaxy config, read-only
-  getGalaxyConfig(): Record<string, unknown> {
-    return this.ctx.storage.kv.get<Record<string, unknown>>('config') ?? {};
   }
 
   // ─── The ontology each Star runs ────────────────────────────────────

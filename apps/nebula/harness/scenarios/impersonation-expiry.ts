@@ -41,7 +41,7 @@
  */
 import assert from 'node:assert/strict';
 import { Browser } from '@lumenize/testing';
-import { NebulaClient } from '@lumenize/resources/client';
+import { ABOUT_ID, NebulaClient } from '@lumenize/resources/client';
 import { CHAT_MESSAGE_ONTOLOGY_VERSION } from '@lumenize/nebula/client';
 import type { DevStack } from '../lib/harness';
 import { readDevVar, scopeUrlOf } from '../lib/harness';
@@ -136,11 +136,12 @@ export async function run(stack: DevStack): Promise<void> {
   // since ontologies install only by lazy pull (2026-08-30) a fresh Star has none, so ANY resource
   // read is refused as `OntologyStaleError` before the lookup — a refusal this scenario could not
   // see while the transport bug it exists for (2026-09-03: a post-lapse call sent on the stale
-  // socket, dropped at its host node) was timing it out first. `getStarConfig` is a read a subject
-  // themselves can make — `@mesh()` with no dominion guard, ontology-free, no seeded data — and it
-  // rides the very same refresh-then-send path.
-  const config = await child.lmz.callAsync('STAR', star, child.ctn<Star>().getStarConfig());
-  assert.ok(config !== null && typeof config === 'object', 'the child must still act after its token lapsed');
+  // socket, dropped at its host node) was timing it out first. A read of the Star's `_About` is a
+  // read a subject themselves can make: the `about` node grants anyone `read`, a call with no
+  // version reaches the platform's types with no ontology installed, and the plane writes the
+  // Resource itself. It rides the very same refresh-then-send path.
+  const about = await child.lmz.callAsync('STAR', star, child.ctn<Star>().resources.read(undefined, ABOUT_ID));
+  assert.deepEqual(about?.value, {}, 'the child must still read after its token lapsed');
 
   // ⚠️ THE assertion. `exp` ADVANCING proves a re-mint actually happened rather than a cached token
   // being reused, and `sub` holding proves the re-mint went through the parent's mint helper and NOT

@@ -54,11 +54,10 @@ export class ProfileTest extends Profile {
 // Import classes needed for test subclasses
 import {
   Star,
-  Universe,
   Galaxy,
   StudioClient,
 } from '@lumenize/nebula';
-import { NebulaClient, END_OF_TIME, canonicalQueryHash, ORG_TREE_QUERY, InstallerRequiredError } from '@lumenize/resources';
+import { NebulaClient, END_OF_TIME, canonicalQueryHash, ORG_TREE_QUERY, InstallerRequiredError, ABOUT_ID, ABOUT_NODE_ID } from '@lumenize/resources';
 import { parse } from '@lumenize/structured-clone';
 // The compile fn left the barrel with the Worker's compilers — a test Worker may
 // still carry it (this app never deploys), imported from the leaf directly.
@@ -1298,15 +1297,31 @@ const withClientTestCaptures = <TBase extends new (...args: any[]) => NebulaClie
     this.lmz.call('STAR', starInstanceName, remote, this.ctn().handleResult(remote));
   }
 
-  callStarGetConfig(starInstanceName: string): void {
+  /** Read the `_About` of a mesh node, which its `about` node lets anyone with passage read: a
+   *  passage probe that writes nothing. */
+  callReadAbout(binding: 'STAR' | 'GALAXY' | 'UNIVERSE', instanceName: string): void {
     this.resetResults();
-    const remote = this.ctn<Star>().getStarConfig();
-    this.lmz.call('STAR', starInstanceName, remote, this.ctn().handleResult(remote));
+    const remote = this.ctn<{ resources: ResourcesRequests }>().resources.read(undefined, ABOUT_ID);
+    this.lmz.call(binding, instanceName, remote, this.ctn().handleResult(remote));
   }
 
-  callStarSetConfig(starInstanceName: string, key: string, value: unknown): void {
+  /** Put `value` on a mesh node's `_About` from the version the caller read: a dominion probe at a
+   *  Galaxy or the Universe, where only an admin or a grant of `write` at `about` lands it. The
+   *  tree's refusal is the result's `errors`, never a throw; passage's refusal is a throw. */
+  callPutAbout(binding: 'GALAXY' | 'UNIVERSE', instanceName: string, ifValidFromMatches: string, value: Record<string, unknown>): void {
     this.resetResults();
-    const remote = this.ctn<Star>().setStarConfig(key, value);
+    const remote = this.ctn<{ resources: ResourcesRequests }>().resources.transaction(undefined, {
+      [ABOUT_ID]: { op: 'put', ifValidFromMatches, value },
+    });
+    this.lmz.call(binding, instanceName, remote, this.ctn().handleResult(remote));
+  }
+
+  /** Relabel a Star's `about` node: its dominion probe, which needs `write` there and no ontology.
+   *  A put of a Star's `_About` would not do: a Star with no built app refuses it on its ontology
+   *  before any permission check, so an admin and a member would get the same error. */
+  callStarRelabelAbout(starInstanceName: string, label: string): void {
+    this.resetResults();
+    const remote = this.ctn<Star>().resources.orgTree().relabelNode(ABOUT_NODE_ID, label);
     this.lmz.call('STAR', starInstanceName, remote, this.ctn().handleResult(remote));
   }
 
@@ -1330,35 +1345,11 @@ const withClientTestCaptures = <TBase extends new (...args: any[]) => NebulaClie
     this.lmz.call('STAR', starName, remote, this.ctn().handleResult(remote));
   }
 
-  callUniverseGetConfig(instanceName: string): void {
-    this.resetResults();
-    const remote = this.ctn<Universe>().getUniverseConfig();
-    this.lmz.call('UNIVERSE', instanceName, remote, this.ctn().handleResult(remote));
-  }
-
-  callUniverseSetConfig(instanceName: string, key: string, value: unknown): void {
-    this.resetResults();
-    const remote = this.ctn<Universe>().setUniverseConfig(key, value);
-    this.lmz.call('UNIVERSE', instanceName, remote, this.ctn().handleResult(remote));
-  }
-
-  callGalaxyGetConfig(instanceName: string): void {
-    this.resetResults();
-    const remote = this.ctn<Galaxy>().getGalaxyConfig();
-    this.lmz.call('GALAXY', instanceName, remote, this.ctn().handleResult(remote));
-  }
-
   /** Reach `GalaxyTest.admitted`, which checks nothing past the passage step: a positive control
    *  for "this caller reaches that Galaxy" that reads no stored state. */
   callGalaxyAdmitted(instanceName: string): void {
     this.resetResults();
     const remote = this.ctn<GalaxyTest>().admitted();
-    this.lmz.call('GALAXY', instanceName, remote, this.ctn().handleResult(remote));
-  }
-
-  callGalaxySetConfig(instanceName: string, key: string, value: unknown): void {
-    this.resetResults();
-    const remote = this.ctn<Galaxy>().setGalaxyConfig(key, value);
     this.lmz.call('GALAXY', instanceName, remote, this.ctn().handleResult(remote));
   }
 

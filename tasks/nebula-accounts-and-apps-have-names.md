@@ -514,7 +514,7 @@ The three config pairs are deleted, and every test and scenario that probed thro
 - **The accent range was written as literal combining marks**, invisible in an editor, and is now `\u0300-\u036f`.
 - **Scenarios answered the account's form where the account is now named at signup.** `delete-from-its-own-page` and `studio-overlays-by-url` pressed Later on a form that no longer opens, and the presses are gone.
 - **The full sweep found scenarios that accept a claim by hand.** `logout-ends-every-host`, at both of its claims, and `hosts-and-frames` accepted a claim's link and waited for the app's host. My diff walk had followed the callers of `signUpInBrowser`, not every caller of `requestUniverseClaim`. Both now wait for the account's host.
-- **The sweep had flakes.** `identity-convergence` timed out on the email-test Worker's replay. In `first-app-built` the model's build turn ended on an error, with its build held back on type findings, so the preview limb found no new dist. Each passed when run again with nothing changed.
+- **The sweep had flakes.** `identity-convergence` timed out on the email-test Worker's replay. In `first-app-built` the model's build turn ended on an error, with its build held back on type findings, so the preview limb found no new dist. Each passed when run again with nothing changed. With those reruns, every scenario the sweep runs passed on the tree this phase commits; the two that redeploy the test Worker stay parked.
 - **Some first cuts of the mutation table left no verdict.** A `//` marker swallowed the closing `});` of a one-line watch, so Vue did not compile. Bare inputs with no placeholders timed out limb 12's fill before its label assertion. Both now red at their assertion.
 
 **Close-out:** `website/docs/nebula/auth-flows.md` § *First-time login (self-signup — founding a Universe)* now returns the claim to the account's page, and its diagram's participants are the account's page and the Universe. `docs/vision/auth.md` § *What authenticates each route* no longer says a new account lands in Studio.
@@ -536,3 +536,50 @@ The three config pairs are deleted, and every test and scenario that probed thro
 - In `logout-everywhere`: leave `signUpInBrowser` waiting for the app's host, and the sign-up times out before any limb.
 - In `slug-from-name.test.ts`: drop the accent strip, the leading trim, the cap or the trailing trim, and the case for each fails.
 - In `home-logic.test.ts`: fast-forward with a membership pending, or with a second profile, and the assertion for each fails.
+
+### Phase 7 (2026-12-06)
+
+**What landed.** The config pairs are gone from the Galaxy, the Star and the Universe, with the KV key they shared. The Universe's one mesh entry is the `resources` getter. The Galaxy's bare `@mesh()` surface is `getCurrentOntology` and `resources`, and no class in `apps/nebula/src` has a `@mesh(requireDominionHere)` entry. Every test and scenario that probed through a pair now probes through `_About`:
+
+- **A passage probe** reads `_About` through `resources.read`, with no version.
+- **A dominion probe on a Galaxy or the Universe** reads `_About`, then puts a name on it.
+- **A dominion probe on a Star** relabels the `about` node.
+
+`scope-isolation.test.ts` asserts each class's dominion list with `toEqual([])`, and its loops over those lists are gone. Its host-rule sweep still matches the message that names the host and the membership, through the one call that asks dominion, `resources.resetDevData()`. `requireDominionHere`'s JSDoc and `requireChatFloor`'s now name `resetDevData` as its caller. `security.md`, the `/live` skill and `nebula-outside-world.md` no longer mention the pairs.
+
+**For the human:**
+
+- **`mesh-entry-reach` walks past the `resources` getter.** The criterion asks for another bare `@mesh()` entry of the Galaxy that hands back a plain object. The getter hands back the object literal the plane builds its request surface as, so its `constructor.prototype` is `Object.prototype`. The criterion's stop-and-ask did not fire. This is my call.
+- **The task file is the one file C3's grep still lists.** It names the pairs it retires, and it archives with this build.
+- **`docs/vision/auth.md` said any valid token reads `/pictures`.** `profile-pictures.ts` answers 403 to a token with no `profileId`, so the sentence now says a valid one carrying a `profileId`. The sentences on what a grant names and on what the Universe holds match the code as written.
+- **Two scenarios now match the tree's refusal.** `host-rule` limb 1 and `four-party-chat`'s chat-floor limb expect `Transaction refused: … permission-denied`, where the config setter answered with the message that names the host and the membership. That message is still matched in the vitest lane, through `resetDevData`.
+- **`nebula-outside-world.md`'s secrets line dropped "in Galaxy config"**, since a Galaxy has no config to put a mode in.
+- **`gateway-abuse.test.ts` used `setStarConfig` only to wake the Star**, and now calls `whoAmI`. No control rode on it.
+
+**Retro:**
+
+- **The confinement test's control put never landed.** It drove the Universe's door with an empty call chain, and the plane serves only a Client's call: `#caller()` throws when `callChain[0]` is no Client. The chain now opens on a Client the Universe would host. The same edit dropped the put's `typeName`; the host-rule sweep's raw put carries one and reaches the permission check, so the key was not the cause.
+- **A put on the plane's door takes no `typeName`.** The type check caught it in `callPutAbout`. A Client's put through `client.at` names one.
+- **Provisioning names each account and app with a put at `about`.** A mutation that refuses an admin's write there, or breaks the read, therefore also kills every scenario's setup. Those mutations switch the naming off with a second edit, and the limb under test is unchanged.
+- **The criterion's C3 mutation could not fail a type check in `mesh-entry-reach`**, whose `call` takes `c: any`. The mutation leaves the config call in `scope-hosts-its-clients`, where the call is typed.
+- **Some first cuts of the mutation table left no verdict.** Vitest shortens a long string with `…`, and chai words a `toContain` on `undefined` as an invalid combination of arguments, so an `expect` naming the full message never matched. A read refused everywhere also stopped `passage-not-dominion` at limb 1b, whose put reads first. Each entry now matches what the run prints, and the read mutation refuses on a Star only.
+
+**Close-out:** C3 holds outside this task file. Nothing reads or writes the pairs' KV key, and the pre-alpha wipe clears any stored copy. `requireDominionHere` stays: it is Mesh's exported dominion guard for any subclass method, and `resetDevData` calls it.
+
+**The full sweep passed every scenario on this tree,** with no flake and no rerun; the two that redeploy the test Worker stay parked. The drive the panel saw running beside its read, pid 29861, was this sweep's own.
+
+**Mutations,** each red at its own assertion:
+
+- **The surfaces and the instruments:**
+  - Leave `getUniverseConfig` on the Universe, and B5's entry list holds a second entry.
+  - Put a `@mesh(requireDominionHere)` entry back on the Galaxy, and its dominion list reads `[ 'setGalaxyConfig' ]`.
+  - Leave `scope-hosts-its-clients` calling `getGalaxyConfig`, and C3's grep lists the file and the harness fails to type-check.
+  - Drop `resetDevData`'s dominion check, and the host-rule sweep gets the wipe's own refusal where it expects the dominion message.
+- **Take an admin's dominion away at `about`, the system principal's kept:** guards' two admin relabels fail, and the confinement test's control put never lands. `host-rule` limb 2 and `refresh-reads-the-host` limb 3 each have their relabel refused, and `passage-not-dominion` limb 2's owner is refused.
+- **Read dominion at `about` from the bare admin bit:** the star admin's put lands on the Universe. `host-rule` limb 1's put on the galaxy is admitted, and so is the `.dev` session's put in `four-party-chat`.
+- **Grant anyone `write` at `about`:** the guards member's relabel lands, and so do `passage-not-dominion` limb 1b's put and Austen's in `four-party-chat`. The host-rule sweep's put answers `ok: true`.
+- **Grant anyone nothing at `about`:** the guards member's read is refused. The same mutation leaves `impersonation-expiry` and `unwritten-profile-heals` green, since each reader is a star-scoped admin whose read rests on dominion; the next two cover them.
+- **Make the read answer `null`:** `scope-binding`'s positives fail, and so do `impersonation-expiry`'s read and `scope-hosts-its-clients` limb 5.
+- **Make a Star refuse the read:** `passage-not-dominion` limb 3's positive control fails, and `unwritten-profile-heals`'s trigger call rejects.
+- **Open passage to every caller:** `scope-binding`'s refusals and `scope-isolation`'s T2 are admitted. `host-rule` limb 1's relabel of the sibling meets the tree instead of passage, and `passage-not-dominion` limb 3's outsider is admitted.
+- **In `mesh-entry-reach`:** unfence `constructor`, and the write limb is refused on the wrong message. Let a nested chain skip the entry rule, and the nested `svc` chain is permitted.

@@ -151,11 +151,10 @@ describe('each host has one door, and the per-op entries are gone', () => {
     // neither is written as one: the Galaxy's source entries and ontology read are its own. No
     // reaper is left on either host; they answer through `resourcesResults`.
     expect(meshSurface(Galaxy)).toEqual([
-      'buildNow', 'getCurrentOntology', 'getGalaxyConfig',
-      'readCast', 'readSource', 'resources', 'setGalaxyConfig', 'writeSource',
+      'buildNow', 'getCurrentOntology', 'readCast', 'readSource', 'resources', 'writeSource',
     ]);
-    expect(meshSurface(Star)).toEqual(['getStarConfig', 'resources', 'setStarConfig']);
-    expect(meshSurface(Universe)).toEqual(['getUniverseConfig', 'resources', 'setUniverseConfig']);
+    expect(meshSurface(Star)).toEqual(['resources']);
+    expect(meshSurface(Universe)).toEqual(['resources']);
   });
 
   it.each(HOSTS)('$name: `requests` exposes exactly its members, and none of them leads back to the plane', async ({ make }) => {

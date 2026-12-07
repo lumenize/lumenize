@@ -58,17 +58,17 @@ describe('structural tier-DO scope binding', () => {
 
       // Own star → accepted, and specifically BY the tenant branch (the caller is non-admin, so
       // the dominion clause is gated off entirely).
-      clientA.callStarGetConfig(starA);
+      clientA.callReadAbout('STAR', starA);
       await vi.waitFor(() => { expect(clientA.callCompleted).toBe(true); });
       expect(clientA.lastError).toBeUndefined();
-      expect(clientA.lastResult).toBeDefined();
+      expect((clientA.lastResult as { value?: unknown } | undefined)?.value).toEqual({});
 
       // A different star's aud reaching star A → rejected.
       const browserB = new Browser();
       const { client: clientB } = await createInvitedClient(
         NebulaClientTest, browserB, starB, starB, 'bob@example.com',
       );
-      clientB.callStarGetConfig(starA);
+      clientB.callReadAbout('STAR', starA);
       await vi.waitFor(() => { expect(clientB.callCompleted).toBe(true); });
       expect(clientB.lastError).toContain('No passage from');
 
@@ -94,10 +94,10 @@ describe('structural tier-DO scope binding', () => {
       // Fixture guard: the COVERING universe scope is the premise of this case.
       expect(payload.access?.authScope).toBe(`${universe}`);
       expect(payload.access?.scopeAdmin).toBe(true);
-      adminClient.callStarGetConfig(star);
+      adminClient.callReadAbout('STAR', star);
       await vi.waitFor(() => { expect(adminClient.callCompleted).toBe(true); });
       expect(adminClient.lastError).toBeUndefined();
-      expect(adminClient.lastResult).toBeDefined();
+      expect((adminClient.lastResult as { value?: unknown } | undefined)?.value).toEqual({});
 
       adminClient[Symbol.dispose]();
     });
@@ -140,7 +140,7 @@ describe('structural tier-DO scope binding', () => {
       const { client: clientOther } = await universeAdminClient(
         NebulaClientTest, browserOther, otherGalaxy, otherGalaxy, 'carol@example.com',
       );
-      clientOther.callGalaxyGetConfig(galaxy);
+      clientOther.callReadAbout('GALAXY', galaxy);
       await vi.waitFor(() => { expect(clientOther.callCompleted).toBe(true); });
       expect(clientOther.lastError).toContain('No passage from');
       clientOther[Symbol.dispose]();
@@ -192,10 +192,10 @@ describe('structural tier-DO scope binding', () => {
       const { client: clientA } = await universeAdminClient(
         NebulaClientTest, browser, universe, universe, 'admin@example.com',
       );
-      clientA.callUniverseGetConfig(universe);
+      clientA.callReadAbout('UNIVERSE', universe);
       await vi.waitFor(() => { expect(clientA.callCompleted).toBe(true); });
       expect(clientA.lastError).toBeUndefined();
-      expect(clientA.lastResult).toEqual({});
+      expect((clientA.lastResult as { value?: unknown } | undefined)?.value).toEqual({});
       clientA[Symbol.dispose]();
 
       // A different universe's aud reaching this Universe → rejected.
@@ -203,7 +203,7 @@ describe('structural tier-DO scope binding', () => {
       const { client: clientB } = await universeAdminClient(
         NebulaClientTest, browserB, otherUniverse, otherUniverse, 'bob@example.com',
       );
-      clientB.callUniverseGetConfig(universe);
+      clientB.callReadAbout('UNIVERSE', universe);
       await vi.waitFor(() => { expect(clientB.callCompleted).toBe(true); });
       expect(clientB.lastError).toContain('No passage from');
       clientB[Symbol.dispose]();

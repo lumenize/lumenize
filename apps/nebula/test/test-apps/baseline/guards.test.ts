@@ -1,7 +1,7 @@
 /**
  * Guard enforcement tests
  *
- * Tests @mesh(guard) decorators: admin-only methods, guard rejection,
+ * Tests the checks a call meets: a member refused an admin-only write and admitted a read,
  * lifecycle ordering (a call with no passage is refused before any guard runs),
  * and cross-admin access.
  */
@@ -11,11 +11,15 @@ import {
   adminClientAt, universeAdminClient, createInvitedClient, foundAndLogin, createSubject, ownerOf,
 } from '../../test-helpers';
 import { NebulaClientTest } from './index';
+import { ABOUT_NODE_ID } from '@lumenize/resources';
+import type { OrgNodes } from '@lumenize/resources';
 
 describe('guard enforcement', () => {
 
   describe('star-level guards', () => {
-    it('non-admin cannot call setStarConfig, can call getStarConfig and whoAmI', async () => {
+    // A Star's dominion probe relabels its `about` node, which needs `write` there and no ontology.
+    // Anyone with passage reads its `_About`, which the `about` node grants anyone.
+    it('a member is refused a relabel of the Star\'s about node, and reads its _About and calls whoAmI', async () => {
       const browser = new Browser();
       const star = `acme-${crypto.randomUUID().slice(0, 8)}.app.tenant-a`;
 
@@ -29,18 +33,16 @@ describe('guard enforcement', () => {
         NebulaClientTest, userBrowser, star, star, 'user@example.com',
       );
 
-      // Non-admin calls setStarConfig → rejected by requireDominionHere guard
-      userClient.callStarSetConfig(star, 'key', 'value');
-      await vi.waitFor(() => {
-        expect(userClient.lastError).toContain('Admin access required');
-      });
+      // The tree refuses the member: no dominion, and no grant of `write` at `about`.
+      userClient.callStarRelabelAbout(star, 'About us');
+      await vi.waitFor(() => { expect(userClient.callCompleted).toBe(true); });
+      expect(userClient.lastError).toBe(`write permission required on node ${ABOUT_NODE_ID}`);
 
-      // Non-admin calls getStarConfig → succeeds (no guard beyond @mesh())
-      userClient.callStarGetConfig(star);
-      await vi.waitFor(() => {
-        expect(userClient.lastResult).toBeDefined();
-        expect(userClient.lastError).toBeUndefined();
-      });
+      // The read passes on passage alone, and finds the empty `_About` the plane writes.
+      userClient.callReadAbout('STAR', star);
+      await vi.waitFor(() => { expect(userClient.callCompleted).toBe(true); });
+      expect(userClient.lastError).toBeUndefined();
+      expect((userClient.lastResult as { value?: unknown } | undefined)?.value).toEqual({});
 
       // Non-admin calls whoAmI → succeeds
       userClient.callStarWhoAmI(star);
@@ -51,7 +53,7 @@ describe('guard enforcement', () => {
       userClient[Symbol.dispose]();
     });
 
-    it('star-level admin can call setStarConfig', async () => {
+    it('a star-level admin relabels the Star\'s about node', async () => {
       const browser = new Browser();
       const star = `acme-${crypto.randomUUID().slice(0, 8)}.app.tenant-a`;
 
@@ -60,25 +62,22 @@ describe('guard enforcement', () => {
         NebulaClientTest, browser, star, star, 'admin@example.com',
       );
 
-      // Admin calls setStarConfig → succeeds
-      adminClient.callStarSetConfig(star, 'theme', 'dark');
-      await vi.waitFor(() => {
-        expect(adminClient.callCompleted).toBe(true);
-      });
+      adminClient.callStarRelabelAbout(star, 'About us');
+      await vi.waitFor(() => { expect(adminClient.callCompleted).toBe(true); });
+      expect(adminClient.lastError).toBeUndefined();
 
-      // Read it back — config bag also contains defaults bootstrapped by Snapshots
-      adminClient.callStarGetConfig(star);
-      await vi.waitFor(() => {
-        expect(adminClient.lastResult).toMatchObject({ theme: 'dark' });
-      });
+      // Read it back from the tree
+      adminClient.callStarOrgTreeGetState(star);
+      await vi.waitFor(() => { expect(adminClient.callCompleted).toBe(true); });
+      expect((adminClient.lastResult as OrgNodes)[ABOUT_NODE_ID]!.value.label).toBe('About us');
 
       adminClient[Symbol.dispose]();
     });
 
     // The second client holds aud = the UNIVERSE while calling a STAR DO, so admission comes from
     // the *dominion* branch (its host's scope sits above the callee) rather than the tenant branch,
-    // which is what "universe admin reaches star-level admin methods" means.
-    it('universe admin (wildcard) can call star-level setStarConfig', async () => {
+    // which is what "universe admin reaches a Star's admin-only writes" means.
+    it('a universe admin relabels a Star\'s about node (cross-tier dominion)', async () => {
       const browser = new Browser();
       const universe = `uni-${crypto.randomUUID().slice(0, 8)}`;
       const star = `${universe}.app.tenant-a`;
@@ -88,7 +87,7 @@ describe('guard enforcement', () => {
       const { client: starClient } = await adminClientAt(
         NebulaClientTest, starBrowser, star, star, 'admin@example.com',
       );
-      starClient.callStarSetConfig(star, 'initial', 'value');
+      starClient.callStarWhoAmI(star);
       await vi.waitFor(() => {
         expect(starClient.callCompleted).toBe(true);
       });
@@ -103,17 +102,14 @@ describe('guard enforcement', () => {
       expect(payload.aud).toBe(universe);
       expect(payload.access?.authScope).toBe(`${universe}`);
 
-      // Universe admin calls star-level setStarConfig → succeeds (cross-admin access)
-      universeAdmin.callStarSetConfig(star, 'cross', 'admin');
-      await vi.waitFor(() => {
-        expect(universeAdmin.callCompleted).toBe(true);
-      });
+      universeAdmin.callStarRelabelAbout(star, 'cross');
+      await vi.waitFor(() => { expect(universeAdmin.callCompleted).toBe(true); });
+      expect(universeAdmin.lastError).toBeUndefined();
 
       // Read it back
-      universeAdmin.callStarGetConfig(star);
-      await vi.waitFor(() => {
-        expect(universeAdmin.lastResult).toMatchObject({ cross: 'admin' });
-      });
+      universeAdmin.callStarOrgTreeGetState(star);
+      await vi.waitFor(() => { expect(universeAdmin.callCompleted).toBe(true); });
+      expect((universeAdmin.lastResult as OrgNodes)[ABOUT_NODE_ID]!.value.label).toBe('cross');
 
       universeAdmin[Symbol.dispose]();
     });

@@ -15,14 +15,15 @@
  *
  * Three limbs:
  *  1. **Upward passage confers no dominion.** A star-scoped member reaches its parent Galaxy:
- *     `Galaxy.getCurrentOntology` (bare `@mesh()`) RETURNS, while `Galaxy.setGalaxyConfig`
- *     (`@mesh(requireDominionHere)`) REFUSES. Collapse either direction and exactly one flips.
+ *     `Galaxy.getCurrentOntology` (bare `@mesh()`) RETURNS, while a put of the Galaxy's `_About`,
+ *     which only dominion or a grant of `write` at `about` lands, REFUSES. Collapse either
+ *     direction and exactly one flips.
  *     Through the Galaxy's one `resources` door, the same member's transaction is ADMITTED and told
  *     `permission` as a resolved result, while the per-op entry it replaced is refused as ABSENT; and
  *     its subscribe to the Galaxy's tree and roster both land, since what a tree or roster shows is
  *     visible to anyone with passage (checks happen where an action is taken, never at the view).
- *  2. **Downward is total for an admin.** The Galaxy admin's own `setGalaxyConfig` succeeds, so
- *     limb 1's refusal is about the CALLER's dominion rather than a method nobody can call.
+ *  2. **Downward is total for an admin.** The Galaxy admin's own put of the `_About` lands, so
+ *     limb 1's refusal is about the CALLER's dominion rather than a write nobody can make.
  *  3. **A non-admin reaches its own scope and nothing beneath it.** A galaxy-tier non-admin gets no
  *     token on a tenant Star's host beneath their galaxy — the refresh mints a plain membership on
  *     its own host only — and the token their galaxy's page does get is refused at the Star's
@@ -37,7 +38,7 @@
  */
 import assert from 'node:assert/strict';
 import { waitForEmail, uniqueTestEmail } from '@lumenize/email-test/client';
-import type { DevStack } from '../lib/harness';
+import type { DevStack, Driver } from '../lib/harness';
 import { connectDriver, readDevVar, treeOf } from '../lib/harness';
 import { testSlug } from '../lib/test-scopes';
 import {
@@ -45,7 +46,7 @@ import {
   requestStarClaim,
 } from '../../test/lib/email-login';
 import { MESSAGES_NODE_ID, CHAT_MESSAGE_ONTOLOGY_VERSION, DEFAULT_CHAT_ID } from '@lumenize/nebula/client';
-import { ROOT_NODE_ID } from '@lumenize/resources/client';
+import { ABOUT_ID, ROOT_NODE_ID } from '@lumenize/resources/client';
 import type { EnsureNodeResult } from '@lumenize/resources';
 
 export const needsContainer = false;
@@ -60,8 +61,6 @@ export const needsContainer = false;
 interface GalaxyMethods {
   /** Bare `@mesh()` — reachable on upward PASSAGE alone. */
   getCurrentOntology(): unknown;
-  /** `@mesh(requireDominionHere)` — needs DOMINION, which upward passage does not confer. */
-  setGalaxyConfig(key: string, value: unknown): void;
   /** The one bare `@mesh()` door onto the resource plane; each op behind it checks itself. */
   resources: {
     transaction(ontologyVersion: string, ops: Record<string, unknown>): unknown;
@@ -70,8 +69,8 @@ interface GalaxyMethods {
   };
 }
 interface StarMethods {
-  /** Bare `@mesh()` — reachable by any caller with passage into the Star. */
-  getStarConfig(): Record<string, unknown>;
+  /** The Star's door. Its `_About` is readable by any caller with passage: `about` grants anyone `read`. */
+  resources: { read(ontologyVersion: undefined, resourceId: string): { value: unknown } | null };
 }
 
 /**
@@ -85,6 +84,17 @@ interface StarMethods {
  */
 async function refusal(op: Promise<unknown>): Promise<string | null> {
   try { await op; return null; } catch (e) { return e instanceof Error ? e.message : String(e); }
+}
+
+/** A put of a name on the Galaxy's `_About`, through `client.at` from the version it reads, as a
+ *  page writes it. A refusal rejects with the tree's message. */
+async function putGalaxyName(client: Driver['client'], galaxy: string, name: string): Promise<unknown> {
+  const at = client.at({ bindingName: 'GALAXY', instanceName: galaxy });
+  const current = await at.resources.read('_About', ABOUT_ID);
+  assert.ok(current, `the Galaxy ${galaxy} must hold an _About to put`);
+  return at.resources.transaction({
+    [ABOUT_ID]: { op: 'put', typeName: '_About', ifValidFromMatches: current.meta.validFrom, value: { name } },
+  });
 }
 
 export async function run(stack: DevStack): Promise<void> {
@@ -152,17 +162,15 @@ export async function run(stack: DevStack): Promise<void> {
     // Same caller, same node, one call apart. That is what makes this pair capable of catching a
     // collapse: a change that granted dominion upward reds here while limb 1a stays green, and a
     // change that refused passage upward reds there while this stays green.
-    const write = member.client.lmz.callAsync(
-      'GALAXY', galaxy, member.client.ctn<GalaxyMethods>().setGalaxyConfig('pwned', true),
-    );
-    // ⚠️ Match the DOMINION message. A bare "rejected" would also be satisfied by a boundary
+    // The member holds no grant at the Galaxy's `about`, so only dominion would land the put.
+    // ⚠️ Match the TREE's message. A bare "rejected" would also be satisfied by a boundary
     // refusal, i.e. by the caller never reaching the Galaxy at all — which would mean limb 1a is
     // broken and this limb is silently agreeing with it.
-    const writeRefusal = await refusal(write);
-    assert.match(
-      writeRefusal ?? '(succeeded)', /Admin access required/,
-      'a Star member must be refused setGalaxyConfig by DOMINION (requireDominionHere), not by the ' +
-      `passage boundary — upward dominion is nil (ADR-015 clause 2). Got: ${writeRefusal}`,
+    const writeRefusal = await refusal(putGalaxyName(member.client, galaxy, 'pwned'));
+    assert.equal(
+      writeRefusal ?? '(succeeded)', `Transaction refused: ${ABOUT_ID} permission-denied`,
+      'a Star member must be refused a put of the Galaxy\'s _About by the tree, which reads its ' +
+      `dominion from its host, not by the passage boundary — upward dominion is nil (ADR-015 clause 2). Got: ${writeRefusal}`,
     );
 
     // ── LIMB 1c: the resources door ADMITS, and the entry it replaced is ABSENT ─────────────────
@@ -210,13 +218,11 @@ export async function run(stack: DevStack): Promise<void> {
       `the Galaxy's roster watch did not settle with a roster: ${roster instanceof Error ? roster.message : String(roster)}`);
 
     // ── LIMB 2: the control — the Galaxy's OWN admin may write it ───────────────────────────────
-    // Without this, limb 1b stays green against a `setGalaxyConfig` nobody can call at all.
-    const ownerWrite = owner.client.lmz.callAsync(
-      'GALAXY', galaxy, owner.client.ctn<GalaxyMethods>().setGalaxyConfig('ok', true),
-    );
+    // Without this, limb 1b stays green against an `_About` nobody can write at all. The owner
+    // holds no grant at `about` either, so dominion is what lands it.
     assert.equal(
-      await refusal(ownerWrite), null,
-      'the Galaxy\'s own admin was refused its own guarded method — limb 1b would then be vacuous',
+      await refusal(putGalaxyName(owner.client, galaxy, 'ok')), null,
+      'the Galaxy\'s own admin was refused a put of its _About — limb 1b would then be vacuous',
     );
 
     // ── LIMB 3: a non-admin reaches its own scope and NOTHING BENEATH it ────────────────────────
@@ -264,21 +270,20 @@ export async function run(stack: DevStack): Promise<void> {
       session: { accessToken: onGalaxy.accessToken, sub: onGalaxy.sub },
     });
     try {
-      // ⚠️ **The positive control comes FIRST, and it is not optional.** `getStarConfig` is a bare
-      // `@mesh()` method on Star; the Star's OWN member must be able to call it, or the refusal
-      // below would prove only that the method is unreachable — which is how this limb was first
+      // ⚠️ **The positive control comes FIRST, and it is not optional.** A read of the Star's
+      // `_About` asks passage alone; the Star's OWN member must be able to make it, or the refusal
+      // below would prove only that the read is unreachable — which is how this limb was first
       // written (against a Galaxy method Star does not have) and why it could not fail.
       const ownRead = member.client.lmz.callAsync(
-        'STAR', star, member.client.ctn<StarMethods>().getStarConfig(),
+        'STAR', star, member.client.ctn<StarMethods>().resources.read(undefined, ABOUT_ID),
       );
       assert.equal(
         await refusal(ownRead), null,
-        'the Star\'s own member could not call a bare @mesh() method on it — the refusal below ' +
-        'would then be vacuous',
+        'the Star\'s own member could not read its _About — the refusal below would then be vacuous',
       );
 
       const descend = outsider.client.lmz.callAsync(
-        'STAR', star, outsider.client.ctn<StarMethods>().getStarConfig(),
+        'STAR', star, outsider.client.ctn<StarMethods>().resources.read(undefined, ABOUT_ID),
       );
       // ⚠️ Match the PASSAGE message. This limb is about never reaching the node at all; a
       // dominion refusal here would mean the caller DID get in and was stopped by a method guard,

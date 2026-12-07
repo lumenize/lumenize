@@ -16,7 +16,7 @@
 
 import { mesh } from '@lumenize/mesh';
 import { debug } from '@lumenize/debug';
-import { ScopedMeshDO, requireDominionHere } from '@lumenize/mesh';
+import { ScopedMeshDO } from '@lumenize/mesh';
 import { Resources } from '@lumenize/resources';
 import type { ResourcesHost, ResourcesRequests, ResourcesResults } from '@lumenize/resources';
 import { chatOntologySeedRow } from './chat-ontology';
@@ -55,17 +55,5 @@ export class Universe extends ScopedMeshDO implements ResourcesHost {
    */
   get resourcesResults(): ResourcesResults {
     return this.#resources.results;
-  }
-
-  @mesh(requireDominionHere) // a descendant's member is refused: dominion never flows up
-  setUniverseConfig(key: string, value: unknown) {
-    const config = this.ctx.storage.kv.get<Record<string, unknown>>('config') ?? {};
-    config[key] = value;
-    this.ctx.storage.kv.put('config', config);
-  }
-
-  @mesh() // open to a descendant's member: shared universe config, read-only
-  getUniverseConfig(): Record<string, unknown> {
-    return this.ctx.storage.kv.get<Record<string, unknown>>('config') ?? {};
   }
 }

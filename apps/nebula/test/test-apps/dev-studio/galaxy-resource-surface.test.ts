@@ -64,13 +64,13 @@ function surfaceNames(surface: object): string[] {
 
 describe('Galaxy @mesh surface freeze — three guard tiers, and what the door hands back', () => {
   // Freeze the bare surface: a resource method accidentally shipped with a guard LEAVES
-  // this set (→ red); a source or config method accidentally shipped bare ENTERS it (→ red).
+  // this set (→ red); a source method accidentally shipped bare ENTERS it (→ red).
   it('bare @mesh surface == the resource + ontology-read surface, exactly', () => {
     expect(meshMethods('bare')).toEqual(
       [
-        // Passage-gated reads: getCurrentOntology is what a Star's pull reads (every member of a
-        // descendant scope reaches it, and only the `.dev` Star is answered a row), and the config.
-        'getCurrentOntology', 'getGalaxyConfig',
+        // The passage-gated read a Star's pull makes: every member of a descendant scope reaches
+        // it, and only the `.dev` Star is answered a row.
+        'getCurrentOntology',
         // The one door onto the resource plane — every op, the org tree and the node invite
         // behind it check themselves (chat participants are non-admin but DAG-granted).
         'resources',
@@ -110,11 +110,11 @@ describe('Galaxy @mesh surface freeze — three guard tiers, and what the door h
     }
   });
 
-  it('the DOMINION list is exactly Galaxy configuration', () => {
-    // A source entry accidentally shipped with requireDominionHere ENTERS this set → red;
-    // a config method dropped to the chat floor LEAVES it → red. `ScopedMeshDO.teardownScope` carries
-    // `@rawRpc()`, never `@mesh()`, so the walk up the whole chain does not find it.
-    expect(meshMethods('dominion')).toEqual(['setGalaxyConfig']);
+  it('the DOMINION list is empty', () => {
+    // A source entry accidentally shipped with requireDominionHere ENTERS this set → red. The plane's
+    // `resetDevData` calls the guard from behind the door, and `ScopedMeshDO.teardownScope` carries
+    // `@rawRpc()`, never `@mesh()`, so the walk up the whole chain finds neither.
+    expect(meshMethods('dominion')).toEqual([]);
   });
 
   it('what the door hands back is frozen: `requests`, `results`, and the `OrgTree` behind `requests.orgTree()`', async () => {

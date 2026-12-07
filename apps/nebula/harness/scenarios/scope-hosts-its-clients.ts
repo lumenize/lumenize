@@ -48,7 +48,7 @@ import assert from 'node:assert/strict';
 import { request as httpRequest } from 'node:http';
 import { request as httpsRequest } from 'node:https';
 import { Browser } from '@lumenize/testing';
-import { NebulaClient, ORG_TREE_QUERY, ROOT_NODE_ID, canonicalQueryHash } from '@lumenize/resources/client';
+import { ABOUT_ID, NebulaClient, ORG_TREE_QUERY, ROOT_NODE_ID, canonicalQueryHash } from '@lumenize/resources/client';
 import type { PushMessage } from '@lumenize/resources';
 import { personaAddress } from '@lumenize/mesh/client';
 import { CHAT_MESSAGE_ONTOLOGY_VERSION } from '@lumenize/nebula/client';
@@ -304,9 +304,9 @@ export async function run(stack: DevStack): Promise<void> {
     // ── LIMB 5: a save runs in place on the tab's own Star; its read of the Galaxy is relayed ──
     beforeSave = new Date().toISOString();
     await tab.orgTree.ensureNode(crypto.randomUUID(), ROOT_NODE_ID, testSlug('n'), 'Saved in place');
-    const config = await tab.lmz.callAsync('GALAXY', app.galaxy, tab.ctn<Galaxy>().getGalaxyConfig());
-    limb('limb 5 — the save and the Galaxy read both answer', typeof config === 'object' && config !== null,
-      `the Galaxy answered ${JSON.stringify(config)}`);
+    const about = await tab.lmz.callAsync('GALAXY', app.galaxy, tab.ctn<Galaxy>().resources.read(undefined, ABOUT_ID));
+    limb('limb 5 — the save and the Galaxy read both answer', about?.meta.typeName === '_About',
+      `the Galaxy answered ${JSON.stringify(about)}`);
     limb('limb 5 — the save ran in place on the Star', await eventually(() => entries().some((e) =>
       e.namespace === 'lmz.mesh.ClientGateway.route' && e.data.outcome === 'ran in place' && e.data.instance === star), LOG_WAIT_MS),
     `no frame line with the outcome \`ran in place\` names ${star}`);

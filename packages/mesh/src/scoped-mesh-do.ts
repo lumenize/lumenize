@@ -33,7 +33,8 @@ type HasCallContext = { lmz: { callContext: CallContext; instanceName?: string }
 
 /**
  * Guard: require admin access **over the node this call is running on**.
- * Used with @mesh(requireDominionHere) on subclass methods.
+ * A subclass method may carry it as `@mesh(requireDominionHere)`. No `@mesh()` entry in
+ * `apps/nebula/src` does today; the Resources plane's `resetDevData` calls it, which is why it stays.
  *
  * Orthogonal to the passage step's tenant boundary: the passage step decides *which tenant* may
  * call, `requireDominionHere` decides *whether the caller holds dominion here*.
