@@ -32,9 +32,9 @@ import type { AuthClaims } from './auth/types';
 type HasCallContext = { lmz: { callContext: CallContext; instanceName?: string } };
 
 /**
- * Guard: require admin access **over the node this call is running on**.
- * A subclass method may carry it as `@mesh(requireDominionHere)`. No `@mesh()` entry in
- * `apps/nebula/src` does today; the Resources plane's `resetDevData` calls it, which is why it stays.
+ * Guard: require admin access **over the node this call is running on**. It is Mesh's exported
+ * dominion guard: any subclass method may carry it as `@mesh(requireDominionHere)`, and code a
+ * gate hands out may call it, as the Resources plane's `resetDevData` does.
  *
  * Orthogonal to the passage step's tenant boundary: the passage step decides *which tenant* may
  * call, `requireDominionHere` decides *whether the caller holds dominion here*.

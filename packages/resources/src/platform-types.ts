@@ -1,6 +1,7 @@
 /**
- * The platform's own types: what the Resources plane writes on every host's data plane, and the
- * shape of the meta every snapshot carries. Each entry names a type, lists the ops a Client's
+ * The platform's own types: what the Resources plane keeps on every host's data plane, and the
+ * shape of the meta every snapshot carries. The plane writes them, except the value of `_About`,
+ * which a person writes. Each entry names a type, lists the ops a Client's
  * `transaction` may send for it, and holds its declaration as text. A host compiles the
  * declarations beside its app's types into one ontology (ADR-024), so the plane's engine reads
  * them from the same field map as an app's types. This module imports nothing, so a Worker, a

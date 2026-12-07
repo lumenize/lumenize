@@ -31,7 +31,7 @@ node.permissions = new Map([
 ]);
 ```
 
-**A grant to `anyone` lets anyone at all read what sits on the node and beneath it:** a member or not, with a login or without one. Import the key as `ANYONE` from `@lumenize/resources/frontend`. It is only ever `read`. `setPermission` and `ensureNode` refuse `write` and `admin` for it, since every write has to be made by someone an admin named. An app that means every member names its members in grants instead, as Approach 1 below does.
+**A grant to `anyone` lets anyone at all read what sits on the node and beneath it:** a member or not, with a login or without one. Until a page opens for a visitor with no login, a reader still has to log in first. Import the key as `ANYONE` from `@lumenize/resources/frontend`. It is only ever `read`. `setPermission` and `ensureNode` refuse `write` and `admin` for it, since every write has to be made by someone an admin named. An app that means every member names its members in grants instead, as Approach 1 below does.
 
 **Every tree holds a node slugged `about` beneath the root, and it grants `anyone` `read`.** It holds the tree's `_About`, the name, picture and description of the account, the app or the workspace whose tree it is, at the id `ABOUT_ID`. So anyone at all reads what sits there. Put none of an app's own data on `about`, and give an app's own node beneath the root another slug, since `about` is taken there.
 

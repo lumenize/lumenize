@@ -325,15 +325,6 @@ export class Subscriptions {
     ).toArray();
   }
 
-  /** Every query row whose node is one of `nodeIds`: the rows a grant to `anyone` there can change. */
-  queryRowsAt(nodeIds: readonly string[]): QuerySubscriberRow[] {
-    return this.#ctx.storage.sql.exec<QuerySubscriberRow>(
-      `SELECT topic AS queryHash, query, clientAddress, sub, profileId, dominionOverHostAtSubscribe, subscribedAt
-       FROM Subscriptions WHERE kind = 'query' AND nodeId IN (SELECT value FROM json_each(?))`,
-      JSON.stringify(nodeIds),
-    ).toArray();
-  }
-
   /** The query rows of `sub` whose node is one of `nodeIds`: the rows a grant there can change. */
   queryRowsOf(sub: string, nodeIds: readonly string[]): QuerySubscriberRow[] {
     return this.#ctx.storage.sql.exec<QuerySubscriberRow>(
@@ -399,8 +390,8 @@ export class Subscriptions {
 
   /**
    * The query rows of every type but `exceptType` whose node is one of `nodeIds`: the rows a
-   * change to the tree's shape there can change. It reads every query row, since no index leads
-   * with the node, which a tree change, rare beside a write, can afford.
+   * change to the tree's shape there can change, or a grant to `anyone` there. It reads every query
+   * row, since no index leads with the node, which a tree change, rare beside a write, can afford.
    */
   queryRowsAtNodes(nodeIds: readonly string[], exceptType: string): QuerySubscriberRow[] {
     return this.#ctx.storage.sql.exec<QuerySubscriberRow>(

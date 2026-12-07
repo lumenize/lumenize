@@ -28,12 +28,26 @@
  *     and the owner's pasted link shows no form.
  *  6. **A named account never opens the form while it loads, and neither does a named app.** Once
  *     the owner names the account through its form, a fresh page on it shows no URL with `?about`.
+ *  7. **A Save from a form someone else saved past is refused, keeps the form open, and the next
+ *     Save replaces theirs.** The owner opens the app's form and types; the Galaxy admin saves
+ *     another name meanwhile, which the owner's Studio shows. The owner's Save writes nothing and
+ *     says why, and the second Save lands the owner's name. Mutations: save without the version the
+ *     form was filled from, and the first Save writes over the admin's; read no conflict from the
+ *     refusal, and the form does not say why.
  *
- * Whether the tree reaches a page before or after its `_About` is a race no page can be steered
- * into, so two cases gate in the jsdom lane (`about-form.test.ts`): an admin whose tree arrives
- * second, and a page that would ask while its entry loads. On every load here the permission read
- * `admin` only once the `_About` had arrived, so a page asking during the load survives limb 6, and
- * the lane's table reds it.
+ *  8. **An admin whose tree reaches the page after its `_About` is still shown the form.** The
+ *     owner's fresh page on the account, still unnamed, has its tree's frames held until the
+ *     account's `_About` has arrived (`holdFrames`). It runs after limb 2, while the account has no
+ *     name. Mutation: work out the permission once, when the entry first arrives, and the form never
+ *     opens.
+ *  9. **A named account never asks while its `_About` loads.** A fresh page on the named account has
+ *     its `_About` frames held until its tree has arrived, so for a few seconds the owner may write
+ *     and the entry is not in. The page shows no URL with `?about`. Mutation: ask while the entry
+ *     loads, and the page goes to `?about`.
+ *
+ * Unsteered, every load here read the permission `admin` only once the `_About` had arrived, so
+ * limbs 8 and 9 steer the order with the frames the server sent. `about-form.test.ts` holds the same
+ * orders as a table, and a form opened before its entry arrived.
  *
  * Each limb keeps its failure under its name, so a red one hides none after it.
  *
@@ -49,7 +63,9 @@ import type { Galaxy } from '@lumenize/nebula';
 import type { DevStack, Driver } from '../lib/harness';
 import { connectDriver, readDevVar } from '../lib/harness';
 import { testSlug } from '../lib/test-scopes';
-import { launchChromium, bootStudioVite, instrumentedPage, signUpInBrowser, answerAboutForm, type InstrumentedPage } from '../lib/browser';
+import {
+  launchChromium, bootStudioVite, instrumentedPage, signUpInBrowser, answerAboutForm, holdFrames, type FrameHold, type InstrumentedPage,
+} from '../lib/browser';
 import { refreshAccessToken } from '../../test/lib/email-login';
 
 export const needsContainer = false;
@@ -107,6 +123,14 @@ async function aboutUrls(page: Page): Promise<string[]> {
 
 /** Whether the form is showing on `page` now. */
 const formShows = (page: Page) => page.getByTestId('about-name').isVisible();
+
+/** Wait for `hold` to let its frames go, and check a frame it waited for did, after it held some. */
+async function released(hold: FrameHold): Promise<void> {
+  const deadline = Date.now() + 30_000;
+  while (hold.releasedBy === undefined && Date.now() < deadline) await new Promise((r) => setTimeout(r, 100));
+  assert.equal(hold.releasedBy, 'until', `the frames must be held until the one waited for arrived: ${hold.seen.join(' | ')}`);
+  assert.ok(hold.held > 0, `the hold must hold at least one frame: ${hold.seen.join(' | ')}`);
+}
 
 export async function run(stack: DevStack): Promise<void> {
   const testToken = readDevVar('TEST_TOKEN');
@@ -224,6 +248,22 @@ export async function run(stack: DevStack): Promise<void> {
       await answerAboutForm(o.page, 'later');
     });
 
+    // Limb 8 runs here, while the account still has no name.
+    await limb('limb 8 — with its tree held until the account\'s _About had arrived, the owner\'s fresh page still opened the form', async () => {
+      const fresh = await o.page.context().newPage();
+      try {
+        // The account's page also reads each app's `_About`, whose frames name the app.
+        const hold = await holdFrames(fresh, { hold: (f) => f.includes('_OrgNode'), until: (f) => f.includes('_About') && !f.includes(APP), settleMs: 2_000 });
+        await fresh.goto(accountUrl, { waitUntil: 'domcontentloaded' });
+        await released(hold);
+        await fresh.getByTestId('about-name').waitFor({ state: 'visible', timeout: 30_000 });
+        assert.ok(new URL(fresh.url()).searchParams.has('about'), `the page must be at ?about, is ${fresh.url()}`);
+        await answerAboutForm(fresh, 'later');
+      } finally {
+        await fresh.close();
+      }
+    });
+
     let adminSub = '';
     await limb('limb 3 — the Galaxy admin\'s Save recorded the app\'s name, picture and description under them, and Studio showed them without a reload', async () => {
       const adminCookie = (await g.page.context().cookies()).find((k) => k.name === `__Host-refresh-token.${APP}`);
@@ -301,6 +341,47 @@ export async function run(stack: DevStack): Promise<void> {
         await new Promise((r) => setTimeout(r, 2_000));
         assert.deepEqual(await aboutUrls(fresh), [], `a fresh page at ${url} must show no URL with ?about`);
         assert.equal(await formShows(fresh), false, `a fresh page at ${url} must open no form`);
+        await fresh.close();
+      }
+    });
+
+    await limb('limb 7 — the owner\'s Save, filled before the Galaxy admin saved, was refused and said why, and the next Save landed the owner\'s name', async () => {
+      await o.page.goto(`${studioUrl}?about`, { waitUntil: 'domcontentloaded' });
+      await o.page.getByTestId('about-name').waitFor({ state: 'visible', timeout: 30_000 });
+      await until('the owner\'s form, filled', 'Field Notes', () => o.page.getByTestId('about-name').inputValue());
+      await o.page.getByTestId('about-name').fill('Owner Notes');
+
+      await g.page.goto(`${studioUrl}?about`, { waitUntil: 'domcontentloaded' });
+      await g.page.getByTestId('about-name').waitFor({ state: 'visible', timeout: 30_000 });
+      await answerAboutForm(g.page, 'Gale Notes');
+      await until('the owner\'s upper left, after the admin saved', 'Gale Notes', () => textOf(o.page, 'studio-app-name'));
+
+      await o.page.getByTestId('about-save').click();
+      await until('the owner\'s form error', 'Someone else saved a change while this was open. Save again to replace it with yours, or press Later to keep theirs.',
+        () => textOf(o.page, 'about-error'));
+      assert.equal(await formShows(o.page), true, 'a refused Save must keep the form open');
+      assert.equal(await o.page.getByTestId('about-name').inputValue(), 'Owner Notes', 'a refused Save must keep what the owner typed');
+      assert.equal(((await aboutOf(ownerOnApp))?.value as { name?: string } | undefined)?.name, 'Gale Notes', 'a refused Save must write nothing');
+
+      await o.page.getByTestId('about-save').click();
+      await o.page.getByTestId('about-name').waitFor({ state: 'hidden', timeout: 20_000 });
+      await until('the owner\'s upper left, after the second Save', 'Owner Notes', () => textOf(o.page, 'studio-app-name'));
+      const about = await aboutOf(ownerOnApp);
+      assert.equal((about?.value as { name?: string } | undefined)?.name, 'Owner Notes');
+      assert.equal(about?.meta.recordedClaims?.sub, ownerOnApp.sub, 'the record must name the owner who saved');
+    });
+
+    await limb('limb 9 — with its _About held until its tree had arrived, a fresh page on the named account showed no URL with ?about', async () => {
+      const fresh = await o.page.context().newPage();
+      try {
+        const hold = await holdFrames(fresh, { hold: (f) => f.includes('_About'), until: (f) => f.includes('_OrgNode'), settleMs: 3_000 });
+        await fresh.goto(accountUrl, { waitUntil: 'domcontentloaded' });
+        await released(hold);
+        await until('the fresh page\'s account name', 'Acme Labs', () => textOf(fresh, 'universe-name'), 30_000);
+        await new Promise((r) => setTimeout(r, 2_000));
+        assert.deepEqual(await aboutUrls(fresh), [], 'a page whose entry is still loading must show no URL with ?about');
+        assert.equal(await formShows(fresh), false, 'a named account must open no form');
+      } finally {
         await fresh.close();
       }
     });

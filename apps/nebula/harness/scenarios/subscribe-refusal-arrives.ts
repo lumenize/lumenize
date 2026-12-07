@@ -1,9 +1,9 @@
 /**
  * **A refused subscribe reaches the tab at once, on either road a refusal takes.**
  *
- * Every subscribe a `NebulaClient` sends names a result handler, sent `onErrorOnly`, which hands a
- * refusal to the push handler a host-reported error uses. So the subscribe's promise rejects as soon
- * as the refusal arrives, rather than when its 30 s timer gives up. The mesh node hosting a page
+ * A `NebulaClient` sends a resource subscribe by `callAsync`. The refusal comes back as the call's
+ * outcome, so the subscribe's promise rejects as soon as the refusal arrives, rather than when its
+ * 30 s timer gives up. The mesh node hosting a page
  * always admits it, so limbs 1 and 3 subscribe through `client.at` at a `PROFILE`, which holds no
  * Resources plane. They subscribe to `_InviteStatus`, a platform type, since the Client itself
  * refuses an app's type at another mesh node and sends nothing. Every page's host holds a plane, so
@@ -17,7 +17,8 @@
  *     the tab's own host, which runs it in place and admits it. It names `Chat` for the id of the
  *     account's `_About`, so the plane refuses it as the wrong type, and the refusal rides the
  *     fire-back.
- *     Mutation: drop the subscribe's handler, and the refusal arrives only at the 30 s timer.
+ *     Mutations: answer a type mismatch with `null`, and the subscribe resolves; hold the Client's
+ *     rejection for eight seconds, and the refusal arrives past the limb's five-second bound.
  *  3. **`'PROFILE'` under a profile's id, from the galaxy's host: refused after the ack.** The id
  *     parses as no scope. The Client files the subscribe under that address all the same, and
  *     the Profile's refusal reaches its promise.

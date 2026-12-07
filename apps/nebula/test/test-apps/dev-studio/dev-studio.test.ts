@@ -450,11 +450,11 @@ describe('the .dev Star runs the last landed build\'s row; nothing else moves it
   });
 });
 
-describe('Galaxy command surface is admin-gated (requireDominionHere)', () => {
-  // The @mesh(requireDominionHere) guard, tested PURE (the guard function directly). WIRING — which
-  // methods carry requireDominionHere (writeSource/compileAndInstallOntology/chat/…) — is the static
-  // frozen-surface test in devstudio-resource-surface.test.ts ("codegen/source methods stay
-  // requireDominionHere"); the framework invoking a wired guard is covered in @lumenize/mesh.
+describe('requireDominionHere, tested pure', () => {
+  // The guard function called directly. No Galaxy `@mesh()` entry carries it, which
+  // galaxy-resource-surface.test.ts asserts; the Resources plane's `resetDevData` calls it, which
+  // scope-isolation.test.ts's host-rule sweep drives. The framework invoking a wired guard is
+  // covered in @lumenize/mesh.
   // The guard has THREE independent operands; each gets its own probe so a mutation to one reds a
   // distinct test (testing.md § compound conditions). Node under test: the galaxy `u.y`.
   const NODE = 'u.y';

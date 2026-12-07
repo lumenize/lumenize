@@ -2,8 +2,8 @@ import { PLATFORM_RESOURCE_TYPES, PLATFORM_TYPE_DECLARATIONS } from '@lumenize/r
 import { ONTOLOGY_PATH, PLATFORM_TYPES_FILE } from './build-report';
 
 /**
- * The platform's own Resource types: what the platform writes on every host's data plane, whatever
- * the app defines. The declarations themselves live in `@lumenize/resources/platform-types`, beside
+ * The platform's own Resource types: what the platform keeps on every host's data plane, whatever
+ * the app defines. The plane writes each, except the value of `_About`, which a person writes. The declarations themselves live in `@lumenize/resources/platform-types`, beside
  * the plane that writes them. Both are leaf modules, so the Worker may take them: the Galaxy writes
  * {@link PLATFORM_TYPES_DTS} into each Workspace as `src/ontology/_platform.d.ts`, and the build compiles
  * an app's ontology from that file beside the app's own types. The compile module itself stays out
@@ -23,7 +23,7 @@ import { ONTOLOGY_PATH, PLATFORM_TYPES_FILE } from './build-report';
  * starts from that boundary.
  *
  * - `_OrgNode` — one node of a host's org tree: its slug and label, the ids of its parents, and
- *   its grants, a permission for each `sub`. An edge is a member of its child's `parents`, and a
+ *   its grants, a permission for each `sub` and for `anyone`. An edge is a member of its child's `parents`, and a
  *   grant an entry of its node's `grants`, so a node has each parent once and a person one
  *   permission at a node, by construction.
  * - `_InviteStatus` — one row per (email, node) a node invite has targeted (`Star.resources.invite`), the

@@ -1,8 +1,11 @@
 /**
- * Profile pictures — the platform's first blob: uploaded behind a bearer, served in public.
+ * Pictures — the platform's first blob: uploaded behind a bearer, served in public. A profile's
+ * picture and an account's or app's go through the same route, and each is stored where it
+ * belongs: in the Profile, or in the scope's `_About`.
  *
- * `picture` is a PUBLIC profile field (ADR-012): anyone holding the profileId may read it, and it
- * is rendered by `<img>` tags on every surface — Studio, a built app, Home — each on its own host.
+ * A profile's `picture` is a PUBLIC field (ADR-012): anyone holding the profileId may read it. An
+ * `_About`'s is readable by anyone its `about` node's grants reach, `anyone` by default. Either is
+ * rendered by `<img>` tags on every surface — Studio, a built app, Home — each on its own host.
  * Serving is unauthenticated because holding the URL is the capability, exactly as holding the
  * profileId is for the field itself (`calibration.md` § 1 — do not gate a public thing). There is
  * little to gate it by in any case: an image load carries no bearer, and on a scope host no cookie of

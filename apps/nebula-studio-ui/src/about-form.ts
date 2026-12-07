@@ -6,6 +6,7 @@
  */
 import { watchEffect } from 'vue';
 import type { OrgTreePermissionTier } from '@lumenize/resources/frontend';
+import { isTransactionRefusedError } from '@lumenize/resources/client';
 
 /**
  * Whether this viewer may fill the form: their permission at the page's own `about` node is `write`
@@ -54,4 +55,40 @@ export function askForNameWhenMissing(
     asked = true;
     ask();
   });
+}
+
+/**
+ * Whether the `?about` form is open: the URL asks for it, the page is connected, the viewer may
+ * write, and the entry has arrived. The form fills its fields once, as it opens, so it waits for
+ * the entry: opened sooner, it would show blank fields over a stored name, and Save would write the
+ * blanks over it. `entry` is read as {@link asksForName} reads it, and a refused read keeps the form
+ * shut, since its fields would be blank too.
+ */
+export function aboutFormOpens(input: {
+  overlay: boolean;
+  connected: boolean;
+  entry: unknown;
+  permission: OrgTreePermissionTier | null | undefined;
+}): boolean {
+  const { overlay, connected, entry, permission } = input;
+  if (!overlay || !connected || !mayWriteAbout(permission)) return false;
+  return entry !== undefined && entry !== null && (entry as { error?: unknown }).error === undefined;
+}
+
+/** The version an entry the store holds was read at, which a put from that entry names. */
+export function versionOf(entry: unknown): string | undefined {
+  const validFrom = (entry as { meta?: { validFrom?: unknown } } | null | undefined)?.meta?.validFrom;
+  return typeof validFrom === 'string' ? validFrom : undefined;
+}
+
+/**
+ * The version someone else saved, when `err` refused the transaction because the resource at
+ * `resourceId` had moved on since the version the put named. Every way a conflict is settled
+ * carries the server's snapshot, and nothing else does. `undefined` for any other refusal.
+ */
+export function conflictingVersion(err: unknown, resourceId: string): string | undefined {
+  if (!isTransactionRefusedError(err)) return undefined;
+  const fate = err.resources[resourceId];
+  const validFrom = fate && 'snapshot' in fate ? fate.snapshot?.meta?.validFrom : undefined;
+  return typeof validFrom === 'string' ? validFrom : undefined;
 }

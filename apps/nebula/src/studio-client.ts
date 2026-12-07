@@ -70,12 +70,12 @@ export class StudioClient extends NebulaClient {
   }
 
   /**
-   * Upload a profile picture — the platform's first blob — and return its public URL.
+   * Upload a picture, a profile's or an account's or app's, and return the path it is served at.
    *
-   * Upload ONLY, on purpose: the caller then writes the URL into the Profile with
-   * {@link NebulaClient.patchMyProfile}, which changes only the fields it names (App.vue's
-   * editor does). Two steps rather than one keeps the write on the
-   * one owner-authorized path that already exists, instead of widening the auth Worker's seam.
+   * Upload ONLY, on purpose: the caller then writes the path where the picture belongs, into the
+   * Profile with {@link NebulaClient.patchMyProfile}, or into an `_About` with a put, each of which
+   * checks its own writer (App.vue does both). Two steps rather than one keep each write on the
+   * path that already authorizes it, instead of widening the auth Worker's seam.
    * The bearer never leaves the client (`authedFetch`); the server derives WHOSE picture from the
    * verified claims and sniffs the bytes — the Content-Type sent here is a courtesy.
    *
@@ -84,7 +84,7 @@ export class StudioClient extends NebulaClient {
    * after a fresh token; an `Error` carrying `status` and `retryable: true` for a 429 or a 5xx, and
    * `status` alone for any other; `NetworkError` when no response came.
    */
-  async uploadProfilePicture(image: Blob): Promise<string> {
+  async uploadPicture(image: Blob): Promise<string> {
     const base = this.#baseUrl ?? (typeof window !== 'undefined' ? window.location.origin : '');
     const res = await this.authedFetch(`${base}/pictures`, {
       method: 'PUT', body: image, headers: image.type ? { 'content-type': image.type } : {},

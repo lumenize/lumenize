@@ -712,8 +712,10 @@ describe('local-executor path does not run the passage step (T-local-skip, B3)',
 // The escalation this closes, end to end, with a REAL principal:
 //   1. `requirePassage`'s TENANT branch admits a caller whose `aud` sits BELOW this node —
 //      intended (a member of a child may reach its parent).
-//   2. `requireDominionHere` used to key on the bare `access.scopeAdmin` bit with no reference to which node it
-//      was running in → that admitted descendant-scope admin acted as admin on the ANCESTOR.
+//   2. A dominion check that keyed on the bare `access.scopeAdmin` bit, with no reference to which
+//      node it ran in, would let that admitted descendant-scope admin act as admin on the ANCESTOR.
+//      `requireDominionHere` once did. The check under test here is the tree's, which a put of the
+//      Universe's `_About` meets at its `about` node, and which reads dominion from the host.
 //
 // The principal is a **real star-scoped admin** (`claimStar` stamps `scopeAdmin=1` at the full 3-segment id),
 // whose exact-star `authScope` is inert at every ancestor (ADR-015): admitted-but-not-admin at
@@ -736,8 +738,10 @@ describe('access.scopeAdmin is confined to the node it covers', () => {
   // come from a real login; only the transport is synthetic (a NebulaClient refreshes from a
   // Path-scoped cookie at the STAR, so it cannot drive the Universe DO under these claims). The
   // chain is a put of the Universe's `_About` through its door, from the version it holds now. The
-  // plane serves only a Client's call, so the chain opens on a Client the Universe would host.
-  const driveUniverse = (universe: string, claims: AuthClaims, ifValidFromMatches: string, value: Record<string, unknown>) =>
+  // plane serves only a Client's call, so the chain opens on a Client the Universe would host. Given
+  // a `callId`, the call asks for its answer, which the Universe fires back to that Client once the
+  // chain has run; the Client has no socket, so the Gateway drops it and logs the `callId`.
+  const driveUniverse = (universe: string, claims: AuthClaims, ifValidFromMatches: string, value: Record<string, unknown>, callId?: string) =>
     (env as any).UNIVERSE.getByName(universe).__executeOperation({
       version: 1,
       chain: preprocess([
@@ -749,6 +753,15 @@ describe('access.scopeAdmin is confined to the node it covers', () => {
         originAuth: { sub: claims.sub, claims },
       },
       metadata: { callee: { type: 'LumenizeDO', bindingName: 'UNIVERSE', instanceName: universe } },
+      ...(callId ? {
+        response: {
+          kind: 'mesh',
+          returnAddr: { type: 'LumenizeClient', bindingName: 'UNIVERSE', instanceName: `${universe}/${claims.sub}.drive` },
+          handler: preprocess([{ type: 'get', key: 'answered' }]),
+          callId,
+          loadId: 'drive',
+        },
+      } : {}),
     });
 
   it('the star-scoped admin really is a sub-universe admin (fixture guard)', async () => {
@@ -789,15 +802,21 @@ describe('access.scopeAdmin is confined to the node it covers', () => {
     const named = (await readAbout(universe))!;
 
     // The escalation: same DO, descendant-scope admin, admitted by the tenant branch, putting from
-    // the version it would have read.
-    await driveUniverse(universe, starAdmin.payload, named.validFrom, { name: 'star-admin' });
-
-    // The chain runs after the ack, so watch the row across a window the admitted put lands well
-    // inside. Pre-fix this wrote the descendant's value; post-fix the tree's dominion check reads
-    // the host, and the star admin holds none over the Universe.
-    for (let i = 0; i < 10; i++) {
-      await new Promise((r) => setTimeout(r, 50));
-      expect(await readAbout(universe)).toEqual(named);
+    // the version it would have read. The chain runs after the ack, so the barrier is its answer:
+    // the Universe fires it back only once the chain has run, and the Gateway logs the drop.
+    const callId = crypto.randomUUID();
+    const answered: Parameters<DebugSink>[0][] = [];
+    setDebugSink((entry) => {
+      if (entry.namespace === 'lmz.mesh.ClientGateway.receiveFireBack' && entry.data?.callId === callId) answered.push(entry);
+    });
+    try {
+      await driveUniverse(universe, starAdmin.payload, named.validFrom, { name: 'star-admin' }, callId);
+      await vi.waitFor(() => expect(answered, 'the put was answered').toHaveLength(1));
+    } finally {
+      clearDebugSink();
     }
+    // A bare-bit check would have written the descendant's value; the tree's reads the host, and the
+    // star admin holds no dominion over the Universe.
+    expect(await readAbout(universe)).toEqual(named);
   });
 });

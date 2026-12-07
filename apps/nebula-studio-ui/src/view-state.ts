@@ -22,7 +22,7 @@
  * `parsePreviewTabs`, pure functions a test can flip.
  */
 import { readonly, shallowRef } from 'vue';
-import { deploymentOriginOfPage, hostOrigin, isPersonaSlug, parseHost, type HostTarget } from '@lumenize/mesh/client';
+import { deploymentOriginOfPage, hostOrigin, isPersonaSlug, isValidSlug, parseHost, type HostTarget } from '@lumenize/mesh/client';
 
 /** Every overlay the shell knows. `transcript` carries the message id whose stream it shows. */
 export interface Overlay {
@@ -131,6 +131,17 @@ export const pageScope: string | undefined = pageHost?.kind === 'scope' ? pageHo
 /** A URL on `scope`'s own host. */
 export function scopeUrl(scope: string, path = '/'): string {
   return `${hostOrigin({ kind: 'scope', scope }, deployment ?? '', hasWindow ? location.origin : undefined)}${path}`;
+}
+
+/**
+ * The host `scope` spells, `crm.acme.lumenize.dev` for `acme.crm`, or `undefined` when one of its
+ * labels is no slug, as a half-typed address often is. It never throws, so a form can show it on
+ * every keystroke: `new URL` throws on a host holding a space or a `%`, and a computed that throws
+ * during render removes the whole component in a production build.
+ */
+export function scopeHost(scope: string): string | undefined {
+  if (!scope.split('.').every(isValidSlug)) return undefined;
+  return new URL(scopeUrl(scope)).host;
 }
 
 /** A URL on the host of `persona` in the Star `scope`: `mary--dev.crm.acme.lumenize.dev`. */

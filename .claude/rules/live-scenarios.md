@@ -40,6 +40,14 @@ handler as it arrived. Cloudflare delivers mail only to a deployed Worker, so no
 environment or the code could be fixed instead. The stack starts it, in the harness and under
 `npm run dev` alike, and no scenario calls it, so a scenario stays the same in both venues.
 
+**A scenario MAY hold back a page's frames to choose which of two answers arrives first.** That is
+not compensating: the network can deliver either order in either venue, every frame is the
+server's own, and no state is built. `holdFrames` in `harness/lib/browser.ts` holds the frames
+that match one test until a frame matching another has reached the page. A limb that holds frames
+MUST assert that the hold held something and was released by the frame it waited for. A predicate
+that matches nothing leaves the order to chance, and the limb then passes whatever the code does.
+Decided 2026-12-06, when `pages-ask-for-names` had to deliver a page's tree after its `_About`.
+
 ## Reading the Worker's logs
 
 **`DevStack.logs` holds the Worker's own lines in both venues: a local stack's stdio, or on a

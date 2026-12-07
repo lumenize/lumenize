@@ -58,8 +58,8 @@ export const ORG_TREE_QUERY = { typeName: ORG_NODE_TYPE, nodeId: ROOT_NODE_ID, f
 
 /**
  * What a node's `_OrgNode` resource holds. An edge is a member of its child's `parents`, and a
- * grant an entry of its node's `grants`, keyed by `sub`, so a node has each parent once and a
- * person one permission at a node, by construction.
+ * grant an entry of its node's `grants`, keyed by a principal's `sub` or by {@link ANYONE}, so a
+ * node has each parent once and a grantee one permission at a node, by construction.
  */
 export interface OrgNodeValue {
   slug: string;

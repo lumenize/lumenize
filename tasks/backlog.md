@@ -693,6 +693,7 @@ Strengthen the case that Nebula's data layer is an *ontology* (not just a typed 
 
 ### Other Nebula backlog
 
+- **A put on an id that holds nothing yet could land on an `_OrgNode` created meanwhile** (raised by the `nebula-accounts-and-apps-have-names` verifier panel, 2026-12-06). The door judges a put by the type stored under its id when the call arrives, and passes when nothing is stored. A put on an empty id also skips validation. When another op in the same transaction needs validating, the transaction waits on `facet.parseBatch`, and other requests run meanwhile. The commit then writes the put under whatever type the id holds by then. So a holder of `write` at a node could send a transaction putting `{ grants: { self: 'admin' } }` at a child id, create that child with `ensureNode` while it waits, and have the put land on the new `_OrgNode` unvalidated: the write-to-admin turn the door exists to stop. The put must name the new node's `validFrom` to the millisecond, and a wrong guess conflicts and writes nothing. A fix would judge the put again at the commit by the type it lands on. Found by reading `resources.ts`' `#typeNamedBy` and the commit in `snapshots.ts`; not reproduced.
 - **Moved 2026-12-05 to [nebula-agent-generalization.md](nebula-agent-generalization.md):** the rows on Studio's agent and an app's agent.
   - Agent chat as a capability an app includes, now Item 29.
   - The model writing code that runs in a sandboxed Dynamic Worker, now Item 30.

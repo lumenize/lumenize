@@ -582,7 +582,7 @@ export class AuthRegistry extends DurableObject {
     if (appSlugRefusal(appSlug)) throw new RegistryError(400, 'invalid_app_slug', 'Invalid app slug format');
     if (!this.checkSlugAvailable(slug)) {
       // ⚠️ **The same-address RESUME, which `claimStar` has always had and this path did not.** The
-      // affordance names the workspace and derives the slug from that name, so a double-click posts
+      // form takes the account's address as typed, so a double-click posts
       // the SAME slug twice — and a bare 409 would tell a brand-new user their workspace is "already
       // claimed" by themselves. Resuming re-sends the link to an unfinished claim's own claimer; a
       // DIFFERENT address still gets the conflict, so a pending claim cannot be taken over. (m6's

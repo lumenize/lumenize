@@ -133,7 +133,7 @@ sequenceDiagram
     end
 ```
 
-Home, at `https://platform.lumenize.dev/`, lists every membership of each person the browser's cookies name, whichever browser accepted it. It reads them by cookie through `POST /auth/home-summary`, never by token, and each row links to its scope's host. A row no cookie in this browser covers is marked "Sign in again", and goes through login on its way to that host. An account claimed from the signup page with a ticket is accepted here, and Home's move into its new app waits on the same count-up as the link page.
+Home, at `https://platform.lumenize.dev/`, lists every membership of each person the browser's cookies name, whichever browser accepted it. It reads them by cookie through `POST /auth/home-summary`, never by token, and each row links to its scope's host. A row no cookie in this browser covers is marked "Sign in again", and goes through login on its way to that host. An account claimed from the signup page with a ticket is accepted here, and its Accept goes to the account's page, as a claim's emailed link does.
 
 :::tip[Bookmarked URLs]
 
@@ -218,7 +218,7 @@ sequenceDiagram
     participant EP as Entrypoint<br/>(hostedUpgrade)
     participant GW as Host node<br/>(ClientGateway)
     participant DO as ScopedMeshDO<br/>(passage step)
-    participant M as mesh guard<br/>(e.g. requireDominionHere)
+    participant M as mesh guard<br/>(e.g. requireChatFloor)
 
     rect rgba(200, 220, 240, 0.3)
         Note over C,EP: Layer 1 — Entrypoint JWT verification
@@ -260,9 +260,9 @@ sequenceDiagram
 
     rect rgba(200, 240, 200, 0.3)
         Note over DO,M: Layer 5 — Method-level guard
-        Note over M: requireDominionHere(instance):<br/>scopeAdmin, and the host's scope (aud)<br/>at or above this node
+        Note over M: requireChatFloor(instance):<br/>write at the Galaxy's messages node,<br/>or dominion over the Galaxy from the host's scope (aud)
         alt Guard rejects
-            M-->>DO: Error: Admin access required for this node, naming the host's scope
+            M-->>DO: Error: write permission required on node, naming the node
             DO-->>GW: Error propagated
             GW-->>C: Error propagated
         else Guard passes

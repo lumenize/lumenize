@@ -265,3 +265,60 @@ export async function answerAboutForm(page: Page, answer: string | 'later'): Pro
   }
   await page.getByTestId('about-name').waitFor({ state: 'hidden', timeout: 30_000 });
 }
+
+/** What {@link holdFrames} did, filled in as the page's frames arrive. */
+export interface FrameHold {
+  /** How many frames it held back. */
+  held: number;
+  /** Whether a frame matching `until` let them go, or the give-up timer did. */
+  releasedBy?: 'until' | 'timeout';
+  /** The start of each frame it held, and of the frame that let them go, to read when a limb fails. */
+  seen: string[];
+}
+
+/**
+ * Hold back the frames a page's mesh socket receives that match `hold`, until a frame matching
+ * `until` has reached the page, and let them through `settleMs` after it, in the order they came.
+ * This picks which of two answers reaches the page first, an order the network can produce in
+ * either venue. It builds no state: every frame is the server's own, sent whole, and what the page
+ * sends goes through untouched. Call it before the page loads. A limb asserts on what it returns,
+ * since a predicate that matches nothing would leave the order to chance.
+ */
+export async function holdFrames(
+  page: Page,
+  opts: { hold: (frame: string) => boolean; until: (frame: string) => boolean; settleMs: number; giveUpMs?: number },
+): Promise<FrameHold> {
+  const result: FrameHold = { held: 0, seen: [] };
+  await page.routeWebSocket(/\/gateway\//, (ws) => {
+    const server = ws.connectToServer();
+    const held: (string | Buffer)[] = [];
+    let holding = true;
+    let releasing = false;
+    const release = (by: 'until' | 'timeout') => {
+      if (releasing) return;
+      releasing = true;
+      result.releasedBy ??= by;
+      setTimeout(() => {
+        holding = false;
+        for (const frame of held.splice(0)) ws.send(frame);
+      }, by === 'until' ? opts.settleMs : 0);
+    };
+    const giveUp = setTimeout(() => release('timeout'), opts.giveUpMs ?? 20_000);
+    server.onMessage((frame) => {
+      const text = typeof frame === 'string' ? frame : frame.toString();
+      if (holding && opts.hold(text)) {
+        held.push(frame);
+        result.held++;
+        result.seen.push(`held: ${text.slice(0, 160)}`);
+        return;
+      }
+      ws.send(frame);
+      if (holding && !releasing && opts.until(text)) {
+        result.seen.push(`until: ${text.slice(0, 160)}`);
+        clearTimeout(giveUp);
+        release('until');
+      }
+    });
+  });
+  return result;
+}

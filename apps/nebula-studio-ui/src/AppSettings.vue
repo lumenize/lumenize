@@ -6,7 +6,8 @@
  * A tenant is a Star beneath the app's galaxy, listed through `client.scopes.expand()`, whose parent
  * is this page's own scope. The `.dev` Star is the app's workspace rather than a tenant, so it is
  * not offered. Each delete opens {@link ConfirmDelete}, which says who else loses access and never
- * rides the URL; the facade decides, refusing a caller without dominion over the target.
+ * rides the URL; the facade decides, refusing a caller without dominion over the target. A viewer
+ * without dominion over the app sees its tenants and no delete, since the facade would refuse each.
  *
  * Every action here lives on the app's own host, so a galaxy's admin can delete their app without
  * holding anything at the account above it.
@@ -19,6 +20,8 @@ import type { DeletionPlan as Plan } from './delete-summary';
 const props = defineProps<{
   /** This page's galaxy, e.g. `acme.crm`. */
   galaxy: string;
+  /** Whether the viewer holds dominion over `galaxy` from this host, and so may delete it and its tenants. */
+  dominion: boolean;
   scopes: {
     expand(after?: string): Promise<{ children: { scope: string; tier: string }[]; nextCursor?: string }>;
     deletePlan(target: string): Promise<Plan>;
@@ -78,6 +81,7 @@ onMounted(load);
           <li v-for="t in tenants" :key="t" class="flex items-center gap-2" data-testid="app-tenant" :data-scope="t">
             <span class="font-mono text-sm flex-1">{{ slugOf(t) }}</span>
             <button
+              v-if="dominion"
               class="btn btn-ghost btn-sm btn-square"
               title="Delete this tenant"
               data-testid="app-tenant-delete"
@@ -89,7 +93,7 @@ onMounted(load);
         </ul>
       </section>
 
-      <section class="space-y-2 border-t border-base-300 pt-4">
+      <section v-if="dominion" class="space-y-2 border-t border-base-300 pt-4">
         <button class="btn btn-error btn-sm" data-testid="app-delete" @click="confirming = { target: galaxy, what: 'this app' }">
           Delete this app
         </button>

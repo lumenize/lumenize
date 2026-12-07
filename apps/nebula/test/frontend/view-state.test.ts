@@ -7,7 +7,8 @@
  * now rides the login's `return_to`, which the server checks where it stores it
  * (`hosts-and-frames` limb 7, and `studio-overlays-by-url` limb 8 across browsers).
  */
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import { LUMENIZE_ORIGIN_META } from '@lumenize/mesh/client';
 import { parseOverlay, parsePreviewTabs, withView } from '../../../nebula-studio-ui/src/view-state';
 
 describe('parseOverlay / parsePreviewTabs / withView', () => {
@@ -41,5 +42,37 @@ describe('parseOverlay / parsePreviewTabs / withView', () => {
   it('names no tab the URL spells as anything but a persona slug', () => {
     expect(parsePreviewTabs('?tab=evil.example%2Fx%23')).toEqual({ tab: undefined, closed: [] });
     expect(parsePreviewTabs('?tab=x%40evil.example%2F&closed=sally,evil.example%3F,ed')).toEqual({ tab: undefined, closed: ['sally'] });
+  });
+});
+
+describe('scopeHost', () => {
+  // The module reads the deployment's origin from the page's meta as it loads, so each test puts
+  // the meta on the page and loads a fresh copy.
+  async function load() {
+    const meta = document.createElement('meta');
+    meta.name = LUMENIZE_ORIGIN_META;
+    meta.content = 'https://lumenize.dev';
+    document.head.appendChild(meta);
+    vi.resetModules();
+    return import('../../../nebula-studio-ui/src/view-state');
+  }
+  afterEach(() => { document.head.querySelectorAll(`meta[name="${LUMENIZE_ORIGIN_META}"]`).forEach((m) => m.remove()); });
+
+  it('spells the host of a valid address, the labels in reverse', async () => {
+    const { scopeHost } = await load();
+    expect(scopeHost('acme.crm')).toMatch(/^crm\.acme\.lumenize\.dev(:\d+)?$/);
+    expect(scopeHost('acme')).toMatch(/^acme\.lumenize\.dev(:\d+)?$/);
+  });
+
+  // `new URL` throws on a host holding a space or a `%`, and a computed that throws during render
+  // removes the whole form in a production build. Mutation: drop the slug check, and the first
+  // row throws instead of answering undefined.
+  it('answers undefined for an address no host can spell, and never throws', async () => {
+    const { scopeHost } = await load();
+    expect(scopeHost('Northwind T'), 'a space').toBeUndefined();
+    expect(scopeHost('a%b'), 'a percent sign').toBeUndefined();
+    expect(scopeHost('acme.'), 'an empty label').toBeUndefined();
+    expect(scopeHost('Acme'), 'a capital letter, which no slug holds').toBeUndefined();
+    expect(scopeHost(''), 'nothing typed yet').toBeUndefined();
   });
 });

@@ -294,8 +294,8 @@ export interface ResourcesRequests {
   /**
    * Erase a `.dev` Star's test data, for a caller holding dominion over it: every Resource, node,
    * grant and subscription, and the installed ontology. It throws on any other host, and before
-   * it changes anything. Memberships live in the Registry and survive, as does what the host
-   * keeps outside the plane, a Star's config say. The app's source is the Galaxy's, so a wipe
+   * it changes anything. Memberships live in the Registry and survive it. The app's source is the
+   * Galaxy's, so a wipe
    * destroys throwaway test data and never code; a breaking ontology edit is what it is for,
    * since stored snapshots are not migrated on `.dev`.
    */
@@ -592,9 +592,9 @@ export class Resources {
    * the plane builds a host's tree and again at the rebuild after a wipe. Creating a tree is
    * bookkeeping no one person asked for (ADR-025), so it is recorded as the host's own system
    * principal: the rebuild after a wipe runs inside the resetter's request, and would otherwise
-   * record the resetter. Every other node is created through `ensureNode`, by a caller the tree
-   * admits. A later construction finds the root and writes nothing. No tab is told: nothing can
-   * subscribe before the plane is built.
+   * record the resetter. Every other node but `about`, which `#ensureAbout` writes beside it, is
+   * created through `ensureNode`, by a caller the tree admits. A later construction finds the root
+   * and writes nothing. No tab is told: nothing can subscribe before the plane is built.
    */
   #ensureRoot(): void {
     if (this.#snapshots.latestRow(ROOT_NODE_ID)) return;
@@ -621,8 +621,10 @@ export class Resources {
    * rename and grants included. A child of the node's parent that already holds its slug, an app's
    * own node, keeps it: the plane logs that at `warn`, since the app's owner chose it and it is no
    * fault to raise as a Workers Issue, and goes on without the node. The empty `_About` is written
-   * whenever the node stands and no resource has its id. No tab is told, as for the root: nothing
-   * can subscribe before the plane is built. Nothing may escape, since a throw here fails every
+   * whenever the node stands and no resource has its id. No tab is told. After a wipe none can be
+   * subscribed yet. A node brought back from its tombstone at an ordinary construction leaves an
+   * open tab holding a tree without it until the tab loads again, which arises only after an admin
+   * deleted the node, and no page offers that. Nothing may escape, since a throw here fails every
    * call to the host.
    */
   #ensureAbout(): void {
@@ -2969,7 +2971,8 @@ export class Resources {
   #recheckGrant(grant: { nodeId: string; sub: string }): void {
     const under = this.#orgTree.nodesAtOrBelow(grant.nodeId);
     if (!under) return;
-    const rows = grant.sub === ANYONE ? this.#subscriptions.queryRowsAt(under) : this.#subscriptions.queryRowsOf(grant.sub, under);
+    // A query of the tree's own nodes asks passage alone, so no grant can shut out its rows.
+    const rows = grant.sub === ANYONE ? this.#subscriptions.queryRowsAtNodes(under, ORG_NODE_TYPE) : this.#subscriptions.queryRowsOf(grant.sub, under);
     const groups = new Map<string, { query: QueryDescriptor; rows: QuerySubscriberRow[] }>();
     for (const row of rows) {
       let group = groups.get(row.queryHash);

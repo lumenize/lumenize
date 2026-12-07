@@ -188,7 +188,7 @@ CREATE TABLE IF NOT EXISTS MagicLinks (
  *  - **`purpose` admits `'invite'`**, so the activity log still tells an invite from a sign-in. It
  *    still decides nothing.
  *  - **`returnTo` is where the consume sends the person**: a scope host's URL the login page passed
- *    and the server checked through `parseHost`, or one the server chose — a claim's first Studio host,
+ *    and the server checked through `parseHost`, or one the server chose — a claim's account host,
  *    an invite's own scope host. `NULL` lands on Home.
  *  - **`spentAt` is set when the link's page `POST`s.** The page every link opens changes nothing on
  *    load, so a scanner, an `<img>` or a redirector loading it consumes nothing; the `POST` spends it

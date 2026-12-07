@@ -27,8 +27,10 @@
  *     member's socket carries the Gateway's refusal.
  *  6. **A page renders a picture only when its value is a path the picture route returns.** A real
  *     upload's path shows in the collaborator's Studio. An off-site URL in `_About.picture`, and one
- *     in the owner's profile, send no request from any page. Mutation: bind the value straight to
- *     the image, and the request leaves.
+ *     in the owner's profile, send no request from any page. The account's is `//ab.test/{uuid}.png`,
+ *     whose first ten characters are as many as `/pictures/` has. Mutations: bind the value straight
+ *     to the image, and the request leaves; drop `picturePath`'s check of the prefix, and the
+ *     account's picture asks `ab.test`.
  *  7. **The collaborator's Studio keeps working after the owner revokes `anyone` at `about`.** A
  *     resource subscriber sees a revoke at the resource's next update, so the owner renames the app
  *     after the revoke. The open page then shows the slug, never the new name, with no error in the
@@ -60,6 +62,8 @@ const DESK = `${UNIVERSE}.desk`;
 const COMPOSER = 'Describe a change…';
 /** A host no page of ours should ever ask for. */
 const OFFSITE = 'pictures.example.invalid';
+/** Another, short enough that `//ab.test/` is exactly as long as the `/pictures/` prefix. */
+const SHORT_OFFSITE = 'ab.test';
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==', 'base64');
 
 type Session = { accessToken: string; sub: string };
@@ -122,10 +126,13 @@ export async function run(stack: DevStack): Promise<void> {
       [ABOUT_ID]: { op: 'put', typeName: '_About', ifValidFromMatches: current.meta.validFrom, value: { ...(current.value as object), ...value } },
     });
   };
-  /** Every request any page sends to the off-site host. */
+  /** Every request any page sends to an off-site host. */
   const offsite: string[] = [];
   const watch = (inst: InstrumentedPage) => {
-    inst.page.context().on('request', (req) => { if (new URL(req.url()).hostname === OFFSITE) offsite.push(req.url()); });
+    inst.page.context().on('request', (req) => {
+      const host = new URL(req.url()).hostname;
+      if (host === OFFSITE || host === SHORT_OFFSITE) offsite.push(req.url());
+    });
     return inst;
   };
   /** Follow an invite's letter as sent, accept on its page, and wait to land on `scope`'s host. */
@@ -258,11 +265,11 @@ export async function run(stack: DevStack): Promise<void> {
     });
 
     await limb('limb 6 — a picture rendered only as a path the picture route returned, and an off-site URL sent no request', async () => {
-      const path = await (ownerOnTracker.client as StudioClient).uploadProfilePicture(new Blob([PNG], { type: 'image/png' }));
+      const path = await (ownerOnTracker.client as StudioClient).uploadPicture(new Blob([PNG], { type: 'image/png' }));
       await putAbout(ownerOnTracker, 'galaxy', { picture: path });
       await until('the collaborator\'s app picture', path, () => c.page.getByTestId('studio-app-picture').getAttribute('src').catch(() => null));
       await putAbout(ownerOnTracker, 'galaxy', { picture: `https://${OFFSITE}/logo.png` });
-      await putAbout(accountPage, 'universe', { picture: `https://${OFFSITE}/account.png` });
+      await putAbout(accountPage, 'universe', { picture: `//${SHORT_OFFSITE}/${crypto.randomUUID()}.png` });
       await ownerOnTracker.client.patchMyProfile({ picture: `https://${OFFSITE}/olive.png` });
       await until('the collaborator\'s app picture after the off-site write', 0, () => c.page.getByTestId('studio-app-picture').count());
       await o.page.reload({ waitUntil: 'domcontentloaded' });

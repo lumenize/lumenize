@@ -107,7 +107,7 @@ describe('a platform type no Client writes is read-only above an entry too', () 
     expect(() => { store.at('galaxy')._OrgNode = {} as never; }).toThrow(refusal);
     expect(() => { delete store.at('galaxy')._OrgNode[ROOT_NODE_ID]; }).toThrow(refusal);
     expect(() => { store.resources['GALAXY/acme.crm']._OrgNode = {} as never; }).toThrow(refusal);
-    expect(() => { (store.resources as Record<string, unknown>)['GALAXY/acme.crm'] = {}; }).toThrow(/is read-only/);
+    expect(() => { (store.resources as Record<string, unknown>)['GALAXY/acme.crm'] = {}; }).toThrow(/GALAXY\/acme\.crm'\] holds another mesh node's platform types and is never assigned whole/);
     try { store.resources._OrgNode = {}; } catch (e) { expect((e as Error).name).toBe('InvalidArgumentError'); }
     expect(store.resources._OrgNode[ROOT_NODE_ID].value.label).toBe('Own root');
     expect(store.at('galaxy')._OrgNode[ROOT_NODE_ID].value.label).toBe('App root');
@@ -155,7 +155,7 @@ describe('a page writes an `_About` only beneath an entry\'s value', () => {
     expect(() => { delete store.at('galaxy')._About[ABOUT_ID]; }).toThrow(refusal);
     expect(() => { store.resources._About = {}; }).toThrow(refusal);
     expect(() => { store.resources._About[ABOUT_ID] = about('Mine'); }).toThrow(refusal);
-    expect(() => { (store.resources as Record<string, unknown>)['GALAXY/acme.crm'] = { _About: {} }; }).toThrow(/is read-only/);
+    expect(() => { (store.resources as Record<string, unknown>)['GALAXY/acme.crm'] = { _About: {} }; }).toThrow(/GALAXY\/acme\.crm'\] holds another mesh node's platform types and is never assigned whole/);
     expect(store.resources._About[ABOUT_ID].value.name).toBe('Acme');
     expect(store.at('galaxy')._About[ABOUT_ID].value.name).toBe('Customer Tracker');
     client.simulateFanout('_OrgNode', ROOT_NODE_ID, node('Own root'));

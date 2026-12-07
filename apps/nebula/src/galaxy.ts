@@ -16,7 +16,7 @@
  *    stateless build-box, never `extends Container` (containers.md).
  *
  * `extends ScopedMeshDO` for the structural tenant isolation its passage step enforces (passage into
- * `{u}.{g}`). Three guard tiers sit on top of it. The source entries — `readSource`,
+ * `{u}.{g}`). Two guard tiers sit on top of it. The source entries — `readSource`,
  * `writeSource`, `buildNow` — carry `@mesh(requireChatFloor)`,
  * the chat floor: DAG `write` at the `messages` node, the same check a Message create passes
  * at the door, so a collaborator's direct call and the turn their message triggers agree.

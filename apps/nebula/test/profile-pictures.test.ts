@@ -50,6 +50,9 @@ describe('picturePath', () => {
     expect(picturePath(`/pictures/${uuid}.webp`)).toBe(`/pictures/${uuid}.webp`);
   });
   it('answers nothing for any other value, so no page renders it', () => {
+    // `//ab.test/` is as long as `/pictures/`, so cutting the prefix's length off this URL leaves a
+    // bare key. Mutation: drop the check of the prefix, and this row passes.
+    expect(picturePath(`//ab.test/${uuid}.png`), 'an off-site host as long as the prefix').toBeUndefined();
     expect(picturePath(`https://pictures.example.invalid/${uuid}.png`)).toBeUndefined();
     expect(picturePath(`//pictures.example.invalid/pictures/${uuid}.png`)).toBeUndefined();
     expect(picturePath('data:image/png;base64,iVBORw0KGgo=')).toBeUndefined();

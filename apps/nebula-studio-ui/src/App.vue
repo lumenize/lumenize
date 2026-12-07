@@ -8,7 +8,7 @@ import ConfirmDelete from "./ConfirmDelete.vue";
 import HostWait from "./HostWait.vue";
 import AboutForm from "./AboutForm.vue";
 import type { AboutValue } from "./AboutForm.vue";
-import { askForNameWhenMissing, mayWriteAbout } from "./about-form";
+import { aboutFormOpens, askForNameWhenMissing, mayWriteAbout } from "./about-form";
 import { needsFreshLogin } from "./auth/home-logic";
 import { ABOUT_ID, ABOUT_NODE_ID, createNebulaClient } from "@lumenize/resources/frontend";
 import { hasDominionOver } from "@lumenize/mesh/client";
@@ -370,6 +370,9 @@ watchEffect(() => {
  */
 const accountDominion = computed(() => !!activeScope && !isWorkspace(activeScope) &&
   hasDominionOver((nebula.value?.client.claims ?? undefined) as Parameters<typeof hasDominionOver>[0], activeScope));
+/** Whether this viewer holds dominion over the app whose Studio this is, which App settings' deletes need. */
+const appDominion = computed(() => !!activeScope && isWorkspace(activeScope) &&
+  hasDominionOver((nebula.value?.client.claims ?? undefined) as Parameters<typeof hasDominionOver>[0], activeScope));
 
 // ── The page's own name: the `?about` form (ADR-017) ─────────────────────────────────────────────
 /** The `_About` of this page's own mesh node, as the store holds it: the app's in Studio, the account's on its page. */
@@ -377,8 +380,10 @@ const ownAbout = computed(() => nebula.value?.store.resources._About?.[ABOUT_ID]
 /** The viewer's permission at this page's `about` node, worked out in the tab from the tree it holds. */
 const aboutPermission = computed(() => nebula.value?.client.resources.permissionAt(ABOUT_NODE_ID) ?? null);
 const canWriteAbout = computed(() => mayWriteAbout(aboutPermission.value));
-/** The URL opens the form, and only for a viewer who may write; for anyone else `?about` opens nothing. */
-const aboutOpen = computed(() => overlay.value.about && connected.value && canWriteAbout.value);
+/** The URL opens the form, only for a viewer who may write and once the entry has arrived; for anyone else `?about` opens nothing. */
+const aboutOpen = computed(() => aboutFormOpens({
+  overlay: overlay.value.about, connected: connected.value, entry: activeScope ? ownAbout.value : undefined, permission: aboutPermission.value,
+}));
 // A page whose name is missing asks for it once in each load, by putting `?about` in its URL in
 // place, as the empty account's create form does.
 askForNameWhenMissing(
@@ -387,13 +392,16 @@ askForNameWhenMissing(
 );
 /** Shrink a picked picture and upload it through the picture route, as the profile's is. */
 async function uploadAboutPicture(file: File): Promise<string> {
-  return await nebula.value!.client.uploadProfilePicture(await downscaleImage(file));
+  return await nebula.value!.client.uploadPicture(await downscaleImage(file));
 }
-/** Save is one put at this page's own mesh node, with the viewer's own token, from the version the form was filled from. */
-async function saveAbout(value: AboutValue): Promise<void> {
-  const entry = ownAbout.value as StoreEntry<unknown> | null | undefined;
+/**
+ * Save is one put at this page's own mesh node, with the viewer's own token, from `validFrom`, the
+ * version the form was filled from. So a change someone else saved meanwhile is refused as a
+ * conflict, which the form shows, instead of being overwritten.
+ */
+async function saveAbout(value: AboutValue, validFrom: string | undefined): Promise<void> {
   await nebula.value!.client.resources.transaction({
-    [ABOUT_ID]: { op: "put", typeName: "_About", ...(entry?.meta?.validFrom ? { ifValidFromMatches: entry.meta.validFrom } : {}), value },
+    [ABOUT_ID]: { op: "put", typeName: "_About", ...(validFrom ? { ifValidFromMatches: validFrom } : {}), value },
   });
 }
 
@@ -475,7 +483,7 @@ async function onPictureChosen(e: Event) {
   if (!file || !nebula.value) return;
   pictureUploading.value = true;
   try {
-    profilePicture.value = await nebula.value.client.uploadProfilePicture(await downscaleImage(file));
+    profilePicture.value = await nebula.value.client.uploadPicture(await downscaleImage(file));
   } catch (err) {
     log("error", `Could not upload that picture: ${(err as Error).message}`);
   } finally {
@@ -1210,6 +1218,7 @@ const confirmingAccount = ref(false);
         <AppSettings
           v-if="appSettingsOpen && activeScope && nebula"
           :galaxy="activeScope"
+          :dominion="appDominion"
           :scopes="nebula.client.scopes"
           @close="navigate({ app: false })"
           @app-deleted="onAppDeleted"

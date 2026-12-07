@@ -154,7 +154,8 @@ describe('REGISTRY_MIGRATIONS (greenfield)', () => {
     // Read through `expandScope`, whose descent is the same `Scopes` walk the summary uses. It takes
     // the caller's claims, and lists the children of their page, `aud`.
     const seeded = await (runInDurableObject as any)(stub, (_i: any, ctx: any) => {
-      // A minimal accepted admin at the parent, so the descent is authorized to look.
+      // A minimal accepted membership at the parent, so the descent is authorized to look. Any
+      // accepted membership at or above `aud` authorizes it, admin or not.
       ctx.storage.sql.exec("INSERT OR IGNORE INTO Emails (emailId, email, profileId, emailVerified, createdAt) VALUES ('e-tree','tree@x','p-tree',1,'2020-01-01T00:00:00.000Z')");
       ctx.storage.sql.exec("INSERT OR IGNORE INTO Memberships (sub, emailId, universeGalaxyStarId, scopeAdmin, acceptedAt, createdAt) VALUES ('s-tree','e-tree','memberless',1,'2020-01-01T00:00:00.000Z','2020-01-01T00:00:00.000Z')");
       return 'p-tree';

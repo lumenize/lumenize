@@ -5,10 +5,10 @@
  * Two things, neither needing a client:
  *  1. **Frozen surface, in THREE tiers plus what the door hands back.** Every entry reachable
  *     on the Galaxy's whole prototype chain: the bare `@mesh()` door `resources` and the
- *     ontology and config reads; the source entries, which are every `@mesh()`-decorated entry
+ *     ontology read; the source entries, which are every `@mesh()`-decorated entry
  *     `LOOP_TOOL_ENTRIES` names, and `readCast`, at the CHAT FLOOR (`requireChatFloor`, the door
- *     a Message create passes); and
- *     configuration at dominion; the inherited `teardown` is `@rawRpc()`, on no tier. Past the door the plane's
+ *     a Message create passes); and nothing at dominion, a tier kept empty so an entry that gains
+ *     `requireDominionHere` reds; the inherited `teardown` is `@rawRpc()`, on no tier. Past the door the plane's
  *     `requests` and `results` member lists are frozen, and so is `OrgTree`'s, which `requests`
  *     hands out as `orgTree` — past a gate nothing is checked, so a member added there is on the
  *     wire the moment it is written. The deleted initial-load cue (`warmPreview`) stays deleted

@@ -5,14 +5,18 @@
  * puts the flag there itself when the name is missing (`asksForName`), and the avatar menu's entry
  * navigates there to change it later. Each time it opens it is filled with what the Resource holds.
  *
- * Save needs a name, and the page writes it as one put with the viewer's own token. Later writes
- * nothing. Both close the form, and nothing remembers Later, so the next load asks again until a
- * name exists. The picture is uploaded through the picture route as the profile's is, and only the
- * path it returns is stored.
+ * Save needs a name, and the page writes it as one put with the viewer's own token, naming the
+ * version the form was filled from. A change someone else saved while the form was open comes back
+ * as a conflict: the form says so, keeps what was typed, and a second Save replaces their change.
+ * Later writes nothing. Both close the form, and nothing remembers Later, so the next load asks
+ * again until a name exists. The picture is uploaded through the picture route as the profile's
+ * is, and only the path it returns is stored.
  */
 import { ref, computed, watch } from 'vue';
 import { Loader2, ImagePlus } from 'lucide-vue-next';
+import { ABOUT_ID } from '@lumenize/resources/frontend';
 import { picturePath } from '@lumenize/nebula/client';
+import { conflictingVersion, versionOf } from './about-form';
 
 /** What Save writes: every field of `_About` is optional, and a blank one is left out. */
 export interface AboutValue {
@@ -22,7 +26,7 @@ export interface AboutValue {
 }
 
 const props = defineProps<{
-  /** Open exactly when the URL says `?about` and the viewer may write (the page decides). */
+  /** Open exactly when the URL says `?about`, the viewer may write and the entry has arrived (`aboutFormOpens`). */
   open: boolean;
   /** Whose form this is, for its heading. */
   kind: 'account' | 'app';
@@ -32,8 +36,8 @@ const props = defineProps<{
   entry: unknown;
   /** Shrinks and uploads a picked file, resolving with the path the picture route returned. */
   upload: (file: File) => Promise<string>;
-  /** Writes the value, rejecting with the host's refusal. */
-  save: (value: AboutValue) => Promise<void>;
+  /** Writes the value as a put from `validFrom`, rejecting with the host's refusal. */
+  save: (value: AboutValue, validFrom: string | undefined) => Promise<void>;
 }>();
 
 const emit = defineEmits<{
@@ -47,6 +51,8 @@ const description = ref('');
 const uploading = ref(false);
 const saving = ref(false);
 const error = ref<string | undefined>();
+/** The version the fields were filled from, which Save names; a conflict moves it to the newer one. */
+const filledFrom = ref<string | undefined>();
 
 // Filled from the Resource each time the form opens, never from what was typed last time.
 watch(
@@ -57,6 +63,7 @@ watch(
     name.value = typeof value.name === 'string' ? value.name : '';
     picture.value = picturePath(value.picture);
     description.value = typeof value.description === 'string' ? value.description : '';
+    filledFrom.value = versionOf(props.entry);
     error.value = undefined;
   },
   { immediate: true },
@@ -86,10 +93,16 @@ async function onSave() {
   error.value = undefined;
   try {
     const text = description.value.trim();
-    await props.save({ name: name.value.trim(), ...(picture.value ? { picture: picture.value } : {}), ...(text ? { description: text } : {}) });
+    await props.save({ name: name.value.trim(), ...(picture.value ? { picture: picture.value } : {}), ...(text ? { description: text } : {}) }, filledFrom.value);
     emit('close');
   } catch (err) {
-    error.value = (err as Error).message || 'Could not save.';
+    const theirs = conflictingVersion(err, ABOUT_ID);
+    if (theirs) {
+      filledFrom.value = theirs;
+      error.value = 'Someone else saved a change while this was open. Save again to replace it with yours, or press Later to keep theirs.';
+    } else {
+      error.value = (err as Error).message || 'Could not save.';
+    }
   } finally {
     saving.value = false;
   }

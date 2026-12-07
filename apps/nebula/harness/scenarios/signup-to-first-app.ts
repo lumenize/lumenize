@@ -17,10 +17,12 @@
  * Limbs, each isolated (`live.md` — mutation-check PER LIMB, not per scenario):
  *
  *  1. **The declared-newbie form shows each address as the host it spells, and sends one letter
- *     naming the account and its first app.** *Reds if a field goes back to a bare label such as
- *     "Account", if the create-account affordance stops reaching `claim-universe` — the newbie then
- *     spends two emails, or none — or stops sending the first app's slug, which the claim then
- *     refuses.*
+ *     naming the account and its first app.** An address no host can spell, such as `Northwind T`,
+ *     shows "Not a valid address" where its host would show. *Reds if a field goes back to a bare
+ *     label such as "Account", if the create-account affordance stops reaching `claim-universe` —
+ *     the newbie then spends two emails, or none — or stops sending the first app's slug, which the
+ *     claim then refuses. Reds too if spelling the host throws on such an address, which in a
+ *     production build takes the whole form down.*
  *  2. **The letter names the origin the person is browsing.** *Reds on the links-point-at-prod class
  *     of bug — the one a compensating helper hid from every lane until 2026-09-02.*
  *  3. **Consent on the letter's page needs the box AND a nickname, and Accept lands on the account's
@@ -28,9 +30,10 @@
  *     else, Studio included — no page would then ask the founder for the account's name — and, via
  *     the disabled-Accept half, against the nickname silently becoming optional.* The account's host
  *     answers at once in both venues, since its certificate is the wildcard's.
- *  4. **The Universe page lists the app the claim wrote, unblocked once its form is answered.**
- *     *Reds if the claim stops writing its first app (no row), and, by the dialog count, if a
- *     blocking gate returns to this screen.*
+ *  4. **The Universe page lists the app the claim wrote, unblocked once its form is answered, and
+ *     nothing moves the founder on from it.** *Reds if the claim stops writing its first app (no
+ *     row), by the dialog count if a blocking gate returns to this screen, and if the page leaves
+ *     for the app within 3 s of the row showing.*
  *  5. **Studio connects on a LIVE session.** Its refresh from the galaxy's page is not refused, and
  *     no `session expired` banner shows. *Reds if the cookie the Accept set does not mint on the
  *     app's host. Asserted as the absence of a refused refresh, not just of the banner.*
@@ -69,9 +72,10 @@
  *     then shows both names, each recorded under the founder.** *Reds if Studio's form never asks,
  *     if either name is not read back where Studio shows it, or if a record names anyone else.*
  * 15. **Galaxy create derives `inventory-counts` from "Inventory Counts", writes the name at the new
- *     Galaxy, and the new app's Studio shows it without asking.** *Reds if the form stops deriving
- *     the address, if an address the person edited still follows the name, or if the page drops
- *     the write, when the new Studio opens its form at `?about`.*
+ *     Galaxy, and the new app's Studio shows it without asking.** An address the person types with
+ *     a space shows "Not a valid address" in place of a host. *Reds if the form stops deriving the
+ *     address, if an address the person edited still follows the name, if spelling the host throws,
+ *     or if the page drops the write, when the new Studio opens its form at `?about`.*
  *
  * `needsContainer = false` — signup, routing and auth only. Nothing here builds an app; that is
  * `first-app-built`, which picks up where limb 6 leaves off.
@@ -140,6 +144,9 @@ export async function run(stack: DevStack): Promise<void> {
     await page.goto(`${vite.viteBaseUrl}/auth/login`, { waitUntil: 'domcontentloaded' });
     await page.getByRole('button', { name: /Create a new account/ }).click();
     await page.getByPlaceholder('you@example.com').fill(person);
+    await page.getByPlaceholder('acme').fill('Northwind T');
+    assert.equal((await page.getByTestId('signup-account-host').textContent({ timeout: 5_000 }))?.trim(), 'Not a valid address',
+      'an address no host can spell must say so where its host would show');
     await page.getByPlaceholder('acme').fill(universe);
     await page.getByPlaceholder('crm').fill(appSlug);
     await assertAddressLabels(page, universe, appSlug, vite.scopeUrl, 'the login page');
@@ -207,7 +214,9 @@ export async function run(stack: DevStack): Promise<void> {
     }
     assert.equal(await page.locator('dialog.modal[open]').count(), 0,
       'a fresh account with its first app must open on the list, interrupted by no dialog once named');
-    assert.equal(new URL(page.url()).host, accountHost, 'no page may move the founder on from the account page by itself');
+    // A move that starts once the list has shown would pass a single read of the URL, so wait for one.
+    const movedOn = await page.waitForURL((u) => u.host !== accountHost, { timeout: 3_000 }).then(() => true, () => false);
+    assert.equal(movedOn, false, 'no page may move the founder on from the account page by itself');
     console.error('  ✓ limb 4 — the Universe page lists the claim\'s first app, unblocked');
 
     // ── LIMB 14: the founder's click opens Studio, which asks for the app's name ──────────────
@@ -383,6 +392,9 @@ export async function run(stack: DevStack): Promise<void> {
       await page.getByTestId('create-name').fill('Inventory Counts');
       assert.equal(await page.getByTestId('create-slug').inputValue(), 'inventory-counts', 'the form must derive the address from the name');
       assert.equal((await page.getByTestId('create-host').textContent())?.trim(), hostIn(vite.scopeUrl(counts)), 'the form must show the host the address spells');
+      await page.getByTestId('create-slug').fill('Inventory Counts');
+      assert.equal((await page.getByTestId('create-host').textContent({ timeout: 5_000 }))?.trim(), 'Not a valid address',
+        'an address no host can spell must say so in place of a host');
       // Once the person edits the address, a change to the name leaves it alone.
       await page.getByTestId('create-slug').fill('inventory-counts');
       await page.getByTestId('create-name').fill('Inventory Counts 2026');

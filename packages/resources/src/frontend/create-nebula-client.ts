@@ -771,7 +771,7 @@ export function createNebulaStore(
       set(_t, key, value) {
         if (typeof key !== 'string') return false;
         // Another mesh node's whole view holds the platform's types alone, so it is never assigned.
-        if (addresses && key.includes('/') && currentContext.source === 'local') throw platformTypeRefusal(key);
+        if (addresses && key.includes('/') && currentContext.source === 'local') throw addressViewRefusal(key);
         const at = resolve();
         if (!at) return true;
         const view = cachedTypeView(slot, key, resolve);
@@ -929,7 +929,7 @@ export function createNebulaStore(
   /**
    * What a local write to a platform type's entries is refused with, through any view. A type whose
    * entry in `PLATFORM_RESOURCE_TYPES` lists `put`, `_About`, takes a write beneath an entry's
-   * value and nothing else. Every other type, and another mesh node's whole view, takes none.
+   * value and nothing else. Every other type takes none.
    */
   function platformTypeRefusal(name: string): InvalidArgumentError {
     if (clientMayTransact(name, 'put')) {
@@ -938,6 +938,12 @@ export function createNebulaStore(
     }
     return new InvalidArgumentError(`store.resources.${name} is read-only: a page changes the org tree through client.orgTree `
       + `(ensureNode, renameNode, relabelNode, addEdge, setPermission and the rest), and invites through client.resources.invite`);
+  }
+
+  /** What an assignment to another mesh node's whole view is refused with: it holds that node's platform types. */
+  function addressViewRefusal(key: string): InvalidArgumentError {
+    return new InvalidArgumentError(`store.resources['${key}'] holds another mesh node's platform types and is never assigned `
+      + `whole: write beneath one of its entries' values`);
   }
 
   // Routes a local write under an entry's `value`, through any view, to the client's debounce

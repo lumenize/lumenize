@@ -47,7 +47,7 @@ function clientAnswering(status: number): StudioClient {
 }
 
 const refusalOf = (client: StudioClient) =>
-  client.uploadProfilePicture(new Blob(['x'], { type: 'image/png' })).then(
+  client.uploadPicture(new Blob(['x'], { type: 'image/png' })).then(
     () => { throw new Error('the upload resolved'); },
     (e: Error & { status?: number; retryable?: boolean }) => e,
   );

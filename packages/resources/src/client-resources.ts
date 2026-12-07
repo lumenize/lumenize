@@ -1435,7 +1435,8 @@ class MeshNodeResources {
        * The permission the person on this page holds at `nodeId` of the page's own mesh node,
        * worked out in the tab with no call, from the tree and the claims the Client holds:
        * `'admin'` everywhere for one who holds dominion over the page's host, as the host lets such
-       * an admin act with no grant; otherwise their best grant at the node or above it. `null`
+       * an admin act with no grant; otherwise their best grant at the node or above it, a grant to
+       * `anyone` counted beside their own. `null`
        * where they hold nothing, where the tree this tab holds has no such node or is not held yet,
        * and before the first token. It answers for the page's own mesh node alone, since that is
        * the one tree the Client holds; a call to another mesh node is made and left to fail. Read

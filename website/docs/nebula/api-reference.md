@@ -767,7 +767,7 @@ revokePermission(nodeId: string, sub: string): Promise<void>;
 
 `setPermission` only manages grants attached directly to `nodeId`; a user can still hold an effective permission via a grant on an ancestor. To narrow effective access, attach the resource deeper rather than revoking ancestor grants.
 
-**A grant to `anyone` lets anyone at all read what the node and its descendants hold:** a member or not, with a login or without one. The key is `ANYONE`, exported from `@lumenize/resources/frontend`. It is only ever `read`, so `setPermission` and `ensureNode`'s starting grants refuse `write` or `admin` for it with `InvalidArgumentError`. An app that means every member names its members in grants.
+**A grant to `anyone` lets anyone at all read what the node and its descendants hold:** a member or not, with a login or without one. Until a page opens for a visitor with no login, a reader still has to log in first. The key is `ANYONE`, exported from `@lumenize/resources/frontend`. It is only ever `read`, so `setPermission` and `ensureNode`'s starting grants refuse `write` or `admin` for it with `InvalidArgumentError`. An app that means every member names its members in grants.
 
 ### The tree's nodes: `_OrgNode` {#orgnode}
 

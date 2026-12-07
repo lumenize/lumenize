@@ -30,7 +30,7 @@ import { ABOUT_ID } from '@lumenize/resources/frontend';
 import type { NebulaStore } from '@lumenize/resources/frontend';
 import { aboutDisplay } from '@lumenize/nebula/client';
 import { MAX_SLUG_LENGTH } from '@lumenize/mesh/client';
-import { scopeUrl } from './view-state';
+import { scopeHost } from './view-state';
 import { slugFromName } from './slug-from-name';
 import DataUseNotice from './DataUseNotice.vue';
 
@@ -75,8 +75,8 @@ function editSlug(value: string) {
   slug.value = value;
   slugEdited.value = true;
 }
-/** The host the address spells: `inventory-counts.acme.lumenize.dev`. */
-const appHost = computed(() => new URL(scopeUrl(`${props.universe}.${slug.value.trim() || 'crm'}`)).host);
+/** The host the address spells, `inventory-counts.acme.lumenize.dev`, or `undefined` when none can. */
+const appHost = computed(() => scopeHost(`${props.universe}.${slug.value.trim() || 'crm'}`));
 
 /** The galaxy slug shown to the person — the part after `{universe}.`. */
 function slugOf(scope: string): string {
@@ -209,7 +209,7 @@ watch(
               :disabled="busy"
               @input="editSlug(($event.target as HTMLInputElement).value)"
             />
-            <p class="label" data-testid="create-host">{{ appHost }}</p>
+            <p class="label" :class="{ 'text-error': !appHost }" data-testid="create-host">{{ appHost ?? 'Not a valid address' }}</p>
             <p class="label">Lowercase letters, numbers and hyphens, up to {{ MAX_SLUG_LENGTH }} characters.</p>
           </fieldset>
           <DataUseNotice />

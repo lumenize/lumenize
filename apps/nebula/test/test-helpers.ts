@@ -452,7 +452,7 @@ async function connectClient<T extends NebulaClient, C extends NebulaClientConfi
  * (`{u}`) regardless of what you asked for; that interim is gone.
  *
  * ⚠️ **This principal cannot act ABOVE its star.** If a test needs to write the Galaxy's ontology,
- * read a Universe config, or otherwise reach an ancestor, it needs {@link universeAdminClient} —
+ * name the Universe, or otherwise act on an ancestor, it needs {@link universeAdminClient} —
  * and under the old body it got that by accident. A test that breaks on this change is telling you
  * it was relying on authority the scenario never described.
  *
