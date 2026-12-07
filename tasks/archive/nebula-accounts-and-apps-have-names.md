@@ -1,6 +1,6 @@
 # Every account and app has a name, a picture and a description
 
-**Status:** Pass 2. The phases were written on 2026-12-06, after Stage 1 ran on 2026-12-05 and again on 2026-12-06. Stage 2 ran on 2026-12-06 and its findings are applied. No question is open. It builds after the rename of bare "tier" (§ *Relationships*) and needs no wipe (C1, C6). Awaiting Larry's read are Claude's calls. Whole rows: D18, D19, D24 and D30 to D32. Parts their rows mark: D17, D23 and D26.
+**Status:** Built and archived 2026-12-07. Phases 1 to 7 are committed, with the verifier panel's fixes in `c926c8c` and the deployed pass's in `8ee3fb3`. Larry read the retro on 2026-12-07. Claude's calls are listed under § *Build notes*, each phase's *For the human*.
 
 ## Conventions
 
@@ -26,9 +26,9 @@ Items carry IDs, numbered in the order they were raised and never reused. D3 is 
 
 ## Context
 
-**A Universe, Galaxy or Star has no human-friendly name anywhere, so its slug does two jobs.** It is the scope's identity, spelled into its host, and it is the only thing a page can show the person who made it. Every slug is capped at 30 characters, because a persona and a Star share one 63-character DNS label ([the domain-allocation record](archive/decision-domain-allocation.md) § *C — nested scope labels*), so a person whose business is "Northwind Traders International" is told their name is too long.
+**A Universe, Galaxy or Star has no human-friendly name anywhere, so its slug does two jobs.** It is the scope's identity, spelled into its host, and it is the only thing a page can show the person who made it. Every slug is capped at 30 characters, because a persona and a Star share one 63-character DNS label ([the domain-allocation record](decision-domain-allocation.md) § *C — nested scope labels*), so a person whose business is "Northwind Traders International" is told their name is too long.
 
-**Larry asked for the names in Studio on 2026-11-18** ([small-ui-tweaks-from-driving.md](small-ui-tweaks-from-driving.md), T1): the app's name large in the upper left, the account's name beneath it, and the app's name as the tab's title. The same day he asked for room for a logo and a description, readable by anyone with passage into the account or app. Eventually that includes a visitor with no login, which Jennifer's calendar needs, since she wants anyone to open it from a link.
+**Larry asked for the names in Studio on 2026-11-18** ([small-ui-tweaks-from-driving.md](../small-ui-tweaks-from-driving.md), T1): the app's name large in the upper left, the account's name beneath it, and the app's name as the tab's title. The same day he asked for room for a logo and a description, readable by anyone with passage into the account or app. Eventually that includes a visitor with no login, which Jennifer's calendar needs, since she wants anyone to open it from a link.
 
 What stands in the way today:
 
@@ -58,23 +58,23 @@ The design below runs in this order:
 
 ## Relationships
 
-- **After [nebula-galaxy-builds-its-tree.md](archive/nebula-galaxy-builds-its-tree.md), whose D3 and D11 this file's design follows.** A mesh node's own nodes come from its own code, never a seed. That file built it for the Galaxy's `chat`, `messages` and `rounds`, and removed the seed. The `about` node is in every tree, as the root is, so the plane creates it where it creates the root (D30).
-- **After [archive/nebula-app-creates-its-nodes.md](archive/nebula-app-creates-its-nodes.md)**, now built and archived. Its D33 has the Galaxy's `onStart` create its nodes through the object an app's `onNewOntologyVersion` hook is handed. It also edits `galaxy.ts` and `star.ts`, where this file deletes the config pairs.
-- **After [nebula-resource-calls-name-their-mesh-node.md](archive/nebula-resource-calls-name-their-mesh-node.md)**, built and archived. It landed `client.at` and `store.at`, through which a page reads a platform type at another mesh node (§ *Current state*). It left these to this file: the first platform type a Client may write (DI13), the lesson that teaches `store.at` (DI14), and the first test of `client.at('universe')`.
-- **Edits [docs/vision/auth.md](../docs/vision/auth.md), whose status is `accepted`.** This file changes what these sections say, so its build edits them:
+- **After [nebula-galaxy-builds-its-tree.md](nebula-galaxy-builds-its-tree.md), whose D3 and D11 this file's design follows.** A mesh node's own nodes come from its own code, never a seed. That file built it for the Galaxy's `chat`, `messages` and `rounds`, and removed the seed. The `about` node is in every tree, as the root is, so the plane creates it where it creates the root (D30).
+- **After [archive/nebula-app-creates-its-nodes.md](nebula-app-creates-its-nodes.md)**, now built and archived. Its D33 has the Galaxy's `onStart` create its nodes through the object an app's `onNewOntologyVersion` hook is handed. It also edits `galaxy.ts` and `star.ts`, where this file deletes the config pairs.
+- **After [nebula-resource-calls-name-their-mesh-node.md](nebula-resource-calls-name-their-mesh-node.md)**, built and archived. It landed `client.at` and `store.at`, through which a page reads a platform type at another mesh node (§ *Current state*). It left these to this file: the first platform type a Client may write (DI13), the lesson that teaches `store.at` (DI14), and the first test of `client.at('universe')`.
+- **Edits [docs/vision/auth.md](../../docs/vision/auth.md), whose status is `accepted`.** This file changes what these sections say, so its build edits them:
   - **§ *Grants*** says a data-plane grant names a `sub`. It may also name `anyone` (DI2).
   - **§ *The data plane and fine-grained access control*** knows no grant that covers every caller with passage (DI2).
   - **§ *Why upward exists*** carries a note that no Universe holds a Workspace. The note stays, and gains that the Universe now holds a plane.
   - **§ *Routes outside both sequences*** calls `PUT /pictures` the upload of a profile's picture. It also takes an account's or app's (DI5).
 - **After the rename of bare "tier"** (`tasks/backlog.md` § *Immediate work backlog*, D25). It lands `client.resources.permissionAt(nodeId)` and the `permission` field of a grant, which this file is written against.
-- **Before [nebula-pre-alpha-fast-follow.md](nebula-pre-alpha-fast-follow.md) § *Item 24: Visitors read what anyone may*.** The `anyone` grantee lands here and covers anyone at all from its first day (D21). Item 24 gives a visitor passage, and changes no grant's meaning. It removes the guidance's sentence that a reader still needs a login (DI12).
-- **Rows in [backlog.md](backlog.md) this build touches, each of which stays where it is:**
+- **Before [nebula-pre-alpha-fast-follow.md](../nebula-pre-alpha-fast-follow.md) § *Item 24: Visitors read what anyone may*.** The `anyone` grantee lands here and covers anyone at all from its first day (D21). Item 24 gives a visitor passage, and changes no grant's meaning. It removes the guidance's sentence that a reader still needs a login (DI12).
+- **Rows in [backlog.md](../backlog.md) this build touches, each of which stays where it is:**
   - **A build's commit of the platform types shares no lock with a direct `writeSource`.** `_About` changes `_platform.d.ts` once, so every app's next build makes that commit. The residual is accepted.
   - **`HostWait` counts with no bound, and a new app's host can fail TLS on a fresh connection.** A founder's click runs the same wait, unchanged (D27).
   - **The new app's certificate wait is an onboarding slot.** A founder now fills the account's form while the certificate is issued, so the wait they watch is shorter. The slot is still there.
   - **Per-instance email branding.** A mail keeps the slug here (§ *Beyond this task*). That row is where a mail gains a name, which it would read from `_About`.
-- **[nebula-pre-alpha.md](nebula-pre-alpha.md) § *Shared pages*** carries this as a `deploy` row, and its § *Scope full names* points here.
-- **Takes T1** from [small-ui-tweaks-from-driving.md](small-ui-tweaks-from-driving.md).
+- **[nebula-pre-alpha.md](../nebula-pre-alpha.md) § *Shared pages*** carries this as a `deploy` row, and its § *Scope full names* points here.
+- **Takes T1** from [small-ui-tweaks-from-driving.md](../small-ui-tweaks-from-driving.md).
 
 ## Current state
 
@@ -167,7 +167,7 @@ Missing:
 - **DI9. The config pairs leave all three mesh nodes, as this file's last phase.** A test or scenario that probed passage through a `get…Config` reads the new Resource instead, and one that probed dominion through a `set…Config` writes it. Each still tells a refusal apart by its message, so no limb loses its control.
   - **The phase has a gate of its own:** the whole registry's sweep, and a mutation for each limb it re-pointed. Those tests and scenarios are the net under passage and dominion, and a limb that passes while it controls nothing is the quiet failure.
   - **The pairs are named outside the code too.** `security.md` says Galaxy configuration stays behind dominion, `galaxy.ts`'s header comment says the same, and the `/live` skill uses `setGalaxyConfig` as its example. The phase edits each.
-  - **[nebula-outside-world.md](nebula-outside-world.md) plans to keep a secret's mode in Galaxy config.** That plan needs another home for it. D10 leaves `Settings` free for an admin-only type, and that file decides.
+  - **[nebula-outside-world.md](../nebula-outside-world.md) plans to keep a secret's mode in Galaxy config.** That plan needs another home for it. D10 leaves `Settings` free for an admin-only type, and that file decides.
 - **DI10. Studio shows them, as text.** On an app's page the upper left shows the app's picture and its name large, with the account's name beneath, and the tab's title is the app's name. On the account's page the header shows the account's, and each app in its list shows its picture, name and description. Each is changed in its own page's form (DI7). No page edits another scope's, apart from the name Galaxy create's form takes.
   - **On an app's page the account's name is linked to the account's page.** Studio never asks for the account's name, and it computes nothing about the account's tree.
   - **The account's page reads each listed app's `_About` at its Galaxy,** with one subscription for each app, which wakes that app's Galaxy when the page loads. It reads them only for a viewer who holds dominion over the account. Anyone else has no passage down into an app, and sees its slug.
@@ -198,12 +198,12 @@ Claims the design rests on:
 
 ## Constraints
 
-- **[ADR-004](../docs/adr/004-snodgrass-temporal-resources.md)**: the Resource keeps every change.
-- **[ADR-008](../docs/adr/008-full-org-tree-visibility.md)**: the tree stays visible to members. A grant to `anyone` covers what its node holds, and leaves the tree's own visibility unchanged.
-- **[ADR-015](../docs/adr/015-passage-and-dominion.md)**: changing follows dominion, downward only.
-- **[ADR-017](../docs/adr/017-the-url-is-the-view-state.md)**: all view state is in the URL, so the form is the overlay `?about`, opened only through `navigate` in `view-state.ts` (`ui-routing.md`). **[ADR-021](../docs/adr/021-every-scope-has-its-own-host.md)**: the host spells the scope, and the name never enters a URL.
-- **[ADR-018](../docs/adr/018-singleton-is-the-scarce-resource.md)**: nothing here is stored on or read from the Registry, since every page that shows a name would read it.
-- **[ADR-025](../docs/adr/025-fine-grained-access-is-the-orgtree.md)**: the grant to `anyone` is a grant in the tree, checked by the same check, and our own server code never skips that check on its own say-so for work a person sees. A name is written by a person (D8), so no server code writes one. The plane writes the empty Resource as it writes the root: bookkeeping no person asked for.
+- **[ADR-004](../../docs/adr/004-snodgrass-temporal-resources.md)**: the Resource keeps every change.
+- **[ADR-008](../../docs/adr/008-full-org-tree-visibility.md)**: the tree stays visible to members. A grant to `anyone` covers what its node holds, and leaves the tree's own visibility unchanged.
+- **[ADR-015](../../docs/adr/015-passage-and-dominion.md)**: changing follows dominion, downward only.
+- **[ADR-017](../../docs/adr/017-the-url-is-the-view-state.md)**: all view state is in the URL, so the form is the overlay `?about`, opened only through `navigate` in `view-state.ts` (`ui-routing.md`). **[ADR-021](../../docs/adr/021-every-scope-has-its-own-host.md)**: the host spells the scope, and the name never enters a URL.
+- **[ADR-018](../../docs/adr/018-singleton-is-the-scarce-resource.md)**: nothing here is stored on or read from the Registry, since every page that shows a name would read it.
+- **[ADR-025](../../docs/adr/025-fine-grained-access-is-the-orgtree.md)**: the grant to `anyone` is a grant in the tree, checked by the same check, and our own server code never skips that check on its own say-so for work a person sees. A name is written by a person (D8), so no server code writes one. The plane writes the empty Resource as it writes the root: bookkeeping no person asked for.
 - **`ui-theming.md`** and **`ui-routing.md`** for the Studio change; the tab's title is derived from what the page shows. Studio says *account* and *app*, never *scope*.
 
 ## Beyond this task
@@ -357,7 +357,7 @@ The three config pairs are deleted, and every test and scenario that probed thro
 ## Non-goals
 
 - **The rename of bare "tier"** is its own sweep, ahead of this build (D25).
-- **The URL-synced store** is [nebula-pre-alpha-fast-follow.md](nebula-pre-alpha-fast-follow.md) § *Item 32*. `?about` is a flag in Studio's existing module.
+- **The URL-synced store** is [nebula-pre-alpha-fast-follow.md](../nebula-pre-alpha-fast-follow.md) § *Item 32*. `?about` is a flag in Studio's existing module.
 - **A page that asks for a Star's name.** The node exists (D17), and § *Beyond this task* has the rest.
 - **Editing another scope's name from a page,** apart from the name Galaxy create's form takes (DI10).
 
@@ -641,3 +641,57 @@ The three config pairs are deleted, and every test and scenario that probed thro
 - **In `studio-app-settings`:** show the tenant's delete, the app's delete, or both to every viewer, and limb 4 fails.
 
 **A few entries needed re-aiming, none for its code.** The founder's click first fired before the account's form was answered, then waited for the form's input to leave the page, which it never does: the form hides with CSS. It now waits for `?about` to leave the URL. The app's delete matched its own replacement twice.
+
+### Closing sweep and deployed pass (2026-12-07)
+
+- **The closing sweep passed 90 of 90 on `c926c8c`,** with the two scenarios that redeploy the test Worker parked, in 53.3 min. `shared-lists-turn` passed in 654.6 s, though the model asked a question and built nothing; the scenario only observes what the model chooses.
+- **The deployed pass ran this build's scenarios on `test-nebula` at `c926c8c`,** after the deploy's self-check matched `HEAD`. 30 of 31 passed.
+- **`hosts-and-frames` failed deployed,** reporting that Playwright's page had closed. Phase 6 made it wait for the account's host after a claim, where it had waited for the app's. The page had waited out the app's certificate before entering Studio, so the scenario had never met an app host still without one. It now waits for the app's host with `waitForHost`, as `logout-ends-every-host` does for a new app, and a person clicking in waits in `HostWait`. `refreshOn` now awaits the navigation and the refresh together, so a navigation that fails reports its own error. It passed deployed and locally after the fix.
+- **The Workers Issues since the pass began held one new issue,** a `PermissionDeniedError` logged as `handler threw` by a Star. `Resources.doRead` logged every refused read at error, so each refusal raised an Issue, where a refused subscribe or query logs a warning. `anyone-reads` refuses one by design. A refused read now logs `read refused` as a warning, and any other throw stays an error.
+- **Both fixes are `8ee3fb3`.** `test-nebula` was deployed again at it, with the self-check matching `HEAD`. `hosts-and-frames` and `anyone-reads` passed there, and the Issues since that deploy held only the standing `scope-deleted`. The other 29 scenarios ran on `c926c8c`, whose Worker differs from `8ee3fb3`'s only in that log level.
+- **A local `drive.ts all --rerun` passed 90 of 90 on `8ee3fb3`,** with the same two parked, in 48.1 min, since the log level is a source change.
+- **A later read of the Issues showed `the about node could not be written`,** first seen at 04:10 UTC. Its request named `www.app.test-1014-….lumenize-test.dev`, a host from a run in October, whose Galaxy's tables have no `recordedClaims` column. That is the standing class `scripts/issues.mjs`' header lists beside `the root could not be written`, and the header now names it too.
+
+**Mutations:**
+
+- In `doRead`: log the refusal as an error, and `star-resources.test.ts`'s m6 test fails with its message that a refused read must log one warning and no error.
+- In `hosts-and-frames`: the deployed run before the fix is the mutation, since a local host answers at once and cannot red it.
+
+## Phase Retro
+
+**What did we learn?**
+
+- **An unsteered load delivers a page's tree after its `_About`, and `routeWebSocket` can deliver them in either order.** The build first wrote that no scenario could steer the order, and moved two criteria to jsdom on that claim. A verifier checked it and found it false, and limbs 8 and 9 now steer it.
+- **A form that fills its fields once must not open before its entry arrives.** Opened sooner, it showed blank fields, and Save wrote them over the stored name. Every limb opened the form after its entry had arrived, so only the panel saw it.
+- **A computed that throws removes its whole component.** `new URL` on an address with a space blanked Signup's form. No limb typed such an address until the panel's fixes, so no run showed it.
+- **A wait can carry a second wait that no local run sees.** A local host answers at once, so only a deploy showed that the old wait for the app's host was also the wait for its certificate.
+- **The deployed pass's Workers Issues found what every scenario passed over.** `doRead` logged a refused read as an error, so each refusal raised an Issue, and no scenario reads the level a refusal is logged at.
+- **One list served every reader of a writable platform type.** The door, the store and the generated fields all read `PLATFORM_RESOURCE_TYPES`' entries, and no phase needed a second list.
+
+**What did we struggle with?**
+
+- **Mutation `expect`s needed the assertion's own text,** since vitest truncates a long message and chai rewords one. A mutation that injects a delayed click also had to wait for the state its limb checks, which took a few tries: the form's input stays in the page after the form closes.
+- **Phase 4's new heading broke a container scenario,** and only Phase 5's full sweep runs it.
+- **The config pairs had many readers in tests and scenarios,** each moved to `_About` by hand.
+
+**Did any tests fail unexpectedly?**
+
+- `dev-star-follows-the-build` waited for Studio's old heading.
+- `logout-ends-every-host` and `hosts-and-frames` waited for the app's host after a claim, which now lands on the account's.
+- `hosts-and-frames` then failed only deployed. Waiting for the app's host had also waited out its certificate, and the new wait for the account's host did not, so it met an app host with no certificate yet.
+- **Flakes,** each of which passed on a rerun with nothing changed: `identity-convergence` twice, `first-app-built` and `shared-lists-turn` in sweeps, and `client-resources`' timeout and `query-holds-its-result`'s reconnect under the full Nebula suite.
+
+**Impact on follow-on work?**
+
+- `nebula-our-own-pages-are-pure-vapor.md` waited on this build, which edited `App.vue`, `UniverseView.vue` and the avatar menu.
+- The fast-follow's page for a visitor with no login builds on the `anyone` grant.
+- The backlog gains a row on a put naming an id that holds nothing yet. The driving list's T1 is done, and its favicon half is T5.
+
+**Process changes?**
+
+- **Made:** `live-scenarios.md` says a scenario may hold back frames to choose an order, and must assert the hold held something. The quiet failure behind it was a belief that no scenario could steer the order, which is `calibration.md` §6's "I cannot run that here" in a new form.
+- **None for the certificate wait or the log level.** The deployed pass that `live.md` requires of this build caught both, which is the job it exists for.
+- **None for the mutation friction.** Each mutation that was aimed wrong reported REFUSED, so it announced itself, and `calibration.md` §9 says a loud failure needs no guard.
+- **Larry's read of the retro (2026-12-07) asked what the waiting bugs share.** Two of them had one cause: a value that means "not loaded yet" also means "empty". `permissionAt` answers `null` for both, and a query's `resourceIds` reads `[]` for both. Each fix in this build guarded one reader. The form's own copy of its entry caused the other two guards, `aboutFormOpens` and `conflictingVersion`.
+- **A task file of its own follows the Vapor build.** The store answers loading and refusal as values everywhere, a query and `permissionAt` included. An overlay mounts by `v-if`. The About form binds the store with no copy. Each loading value shows a skeleton, and the seed sets Vue's `errorHandler`. What Cancel and Later mean for a form that writes as it is typed is that file's open question, which Larry wants to work on.
+- **`/build-task`'s history** gains a data point for this build.

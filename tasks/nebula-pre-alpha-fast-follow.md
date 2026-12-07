@@ -260,7 +260,7 @@ This item replaces [icebox/nebula-ontology-history-file.md](icebox/nebula-ontolo
 
 **Trigger:** Jennifer's app needs a reader who never logs in.
 
-**What it builds on.** [nebula-accounts-and-apps-have-names.md](nebula-accounts-and-apps-have-names.md) adds `anyone` as a grantee, which covers every caller with passage into the host. A visitor is a caller with passage and no membership, so this item widens who `anyone` covers and adds no second kind of grant. That file's D5 says why `anyone` is neither a permission nor a visitor's `sub`.
+**What it builds on.** [nebula-accounts-and-apps-have-names.md](archive/nebula-accounts-and-apps-have-names.md), built 2026-12-07, added `anyone` as a grantee, which covers every caller with passage into the host. A visitor is a caller with passage and no membership, so this item widens who `anyone` covers and adds no second kind of grant. That file's D5 says why `anyone` is neither a permission nor a visitor's `sub`.
 
 **What it has to answer:**
 
