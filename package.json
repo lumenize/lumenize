@@ -54,15 +54,15 @@
     "audit:dep-direction": "node scripts/audit-dep-direction.mjs",
     "audit:roadmap-ids": "node scripts/next-roadmap-id.mjs --check"
   },
-  "//devDependencies": "vite is declared here so the copy npm hoists to the root is vite 8. @vitejs/plugin-vue and @tailwindcss/vite hoist to the root and resolve their vite peer there, and plugin-vue 6.1.1 imports isFileLoadingAllowed, which vite 5 lacks. Without this entry the lockfile kept a vite 5.4.21 that met both peer ranges, and Studio's dev server failed on its first request.",
+  "//devDependencies": "vite and vitest are declared here to choose the copies npm hoists to the root. @vitejs/plugin-vue and @tailwindcss/vite hoist to the root and resolve their vite peer there, and plugin-vue 6.1.1 imports isFileLoadingAllowed, which vite 5 lacks. Without the vite entry the lockfile kept a vite 5.4.21 that met both peer ranges, and Studio's dev server failed on its first request. @cloudflare/vitest-plugin also hoists to the root, and imports vitest, vitest/node, vitest/runtime and vitest/worker from there. So the vitest entry is the exact version every workspace pins, and moves with them. Until 2026-12-07 the root held @vitest/coverage-istanbul ^4.1.4 instead, which put vitest 4.1.4 at the root: the plugin loaded it beside the 4.1.10 each workspace ran.",
   "devDependencies": {
     "@aws-sdk/client-s3": "^3.934.0",
     "@types/node": "^24.13.3",
-    "@vitest/coverage-istanbul": "^4.1.4",
     "lerna": "9.0.7",
     "terser": "^5.44.0",
     "typescript": "^5.9.2",
     "vite": "^8.2.0",
+    "vitest": "4.1.10",
     "vue": "3.6.0-rc.18"
   },
   "//overrides": "Lets lucide-vue-next, whose vue peer range admits no prerelease, accept the 3.6.0-rc.18 pinned above. @vitejs/plugin-vue's range admits it since 6.1.1. $vue follows the root's own vue devDependency, which exists only for it, so a bump edits that entry and never this block. When Vue 3.6.0 ships, delete this block and that devDependency, then confirm npm install re-resolves.",
