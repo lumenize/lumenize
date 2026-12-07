@@ -200,17 +200,21 @@ export async function captureArtifacts(inst: InstrumentedPage, label: string): P
 
 /**
  * Sign a NEW account up through the rendered auth screens, exactly as a person does: the login
- * form's create-account affordance naming the account and its first app, the letter that really
- * arrives, the link followed AS SENT, consent with a nickname on the link's own page. Ends in the
- * first app's Studio, where the claim's link returns, and answers the form Studio opens there for
- * the app's name: with `appName`, the slug made into words by default, or with Later when `later` is
- * set, leaving the app showing its slug. Performs only steps production performs — a helper here
- * MUST NOT bridge a difference between this stack and production (`live.md`).
+ * form's create-account affordance taking the account's and its first app's addresses, the letter
+ * that really arrives, the link followed AS SENT, consent with a nickname on the link's own page.
+ * The claim's link returns to the account's page, whose form asks for the account's name; the
+ * founder clicks their app there, and Studio's form asks for the app's. Each form is answered with
+ * the name given, the slug made into words by default, or with Later on both when `later` is set,
+ * leaving each showing its slug. Ends in the app's Studio. Performs only steps production performs
+ * — a helper here MUST NOT bridge a difference between this stack and production (`live.md`).
  */
 export async function signUpInBrowser(
   inst: InstrumentedPage,
   viteBaseUrl: string,
-  opts: { universe: string; appSlug: string; email: string; nickname: string; testToken: string; appName?: string; later?: boolean },
+  opts: {
+    universe: string; appSlug: string; email: string; nickname: string; testToken: string;
+    accountName?: string; appName?: string; later?: boolean;
+  },
 ): Promise<void> {
   const { page } = inst;
   await page.goto(`${viteBaseUrl}/auth/login`, { waitUntil: 'domcontentloaded' });
@@ -234,11 +238,16 @@ export async function signUpInBrowser(
   await page.getByTestId('consent-checkbox').check();
   await page.getByTestId('consent-nickname').fill(opts.nickname);
   await page.getByTestId('consent-accept').click();
+  const deployed = process.env.HARNESS_TARGET_URL !== undefined;
+  const hostOf = (scope: string) => new URL(hostOrigin({ kind: 'scope', scope }, deployed ? TEST_ORIGIN : LOCAL_ORIGIN, viteBaseUrl)).hostname;
+  const galaxy = `${opts.universe}.${opts.appSlug}`;
+  // The account's host answers as soon as the account exists, in both venues.
+  await page.waitForURL((u) => u.hostname === hostOf(opts.universe), { timeout: 30_000 });
+  await answerAboutForm(page, opts.later ? 'later' : (opts.accountName ?? nameOfSlug(opts.universe)));
   // A deployed app's host answers once its certificate is issued, which the page waits out with a
   // count-up. A local host answers at once.
-  const deployed = process.env.HARNESS_TARGET_URL !== undefined;
-  const app = new URL(hostOrigin({ kind: 'scope', scope: `${opts.universe}.${opts.appSlug}` }, deployed ? TEST_ORIGIN : LOCAL_ORIGIN, viteBaseUrl)).hostname;
-  await page.waitForURL((u) => u.hostname === app, { timeout: NEW_HOST_TIMEOUT_MS });
+  await page.locator(`[data-testid="universe-app"][data-scope="${galaxy}"]`).click({ timeout: 30_000 });
+  await page.waitForURL((u) => u.hostname === hostOf(galaxy), { timeout: NEW_HOST_TIMEOUT_MS });
   await answerAboutForm(page, opts.later ? 'later' : (opts.appName ?? nameOfSlug(opts.appSlug)));
 }
 

@@ -107,8 +107,6 @@ export async function run(stack: DevStack): Promise<void> {
       owner.dispose();
     }
     await page.goto(`${vite.scopeUrl(universe)}/`, { waitUntil: 'domcontentloaded' });
-    // The account has no name, so its page asks for one over the Create form, and the person presses Later.
-    await answerAboutForm(page, 'later');
     await page.waitForURL(/\?create(?:[&#]|$)/, { timeout: 30_000 });
     await page.getByText('No apps yet. Create your first one to start building.')
       .waitFor({ state: 'visible', timeout: 20_000 });

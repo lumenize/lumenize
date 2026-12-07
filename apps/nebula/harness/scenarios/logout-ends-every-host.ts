@@ -93,8 +93,9 @@ export async function run(stack: DevStack): Promise<void> {
     const l = uniqueTestEmail();
     const context = await browser.newContext();
     const first = await context.newPage();
+    // A claim's Accept lands on the account's page.
     await acceptLink(first, await letterTo(l, () => requestUniverseClaim({ baseUrl: origin, universe: one, appSlug: 'crm', email: l })),
-      vite.scopeUrl(`${one}.crm`));
+      vite.scopeUrl(one));
     const owner = await provisionAndLogin({ baseUrl: origin, scope: `${two}.web`, testToken });
     const atTwo = await refreshAccessToken(origin, owner.session, `${two}.web`);
     // Before the waiter is armed: on a deployed target this app's host answers only once its certificate
@@ -144,7 +145,7 @@ export async function run(stack: DevStack): Promise<void> {
     const sPage = await sContext.newPage();
     const own = testSlug('lo3');
     await acceptLink(sPage, await letterTo(SUPERUSER, () => requestUniverseClaim({ baseUrl: origin, universe: own, appSlug: 'crm', email: SUPERUSER })),
-      vite.scopeUrl(`${own}.crm`));
+      vite.scopeUrl(own));
     // The claim's consume placed the platform membership's cookie too, pending; Home lists it under
     // S's address with a Confirm badge, and its Accept takes it up.
     // Pending on every local boot; a deployed target keeps its superuser, so after the first run the

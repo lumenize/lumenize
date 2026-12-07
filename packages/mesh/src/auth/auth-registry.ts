@@ -586,11 +586,10 @@ export class AuthRegistry extends DurableObject {
       // the SAME slug twice — and a bare 409 would tell a brand-new user their workspace is "already
       // claimed" by themselves. Resuming re-sends the link to an unfinished claim's own claimer; a
       // DIFFERENT address still gets the conflict, so a pending claim cannot be taken over. (m6's
-      // convergence covers the other double-submit shape: two different slugs.)
-      const firstApp = this.#galaxiesAtOrBeneath(slug)[0];
-      const resumeTo = firstApp ? this.#scopeHome(firstApp, origin) : undefined;
+      // convergence covers the other double-submit shape: two different slugs.) The resumed link
+      // returns where the first one did, to the account's page.
       const lc = normalizeEmail(email);
-      if (this.#resumeClaimIfOwner(slug, lc, link, resumeTo)) {
+      if (this.#resumeClaimIfOwner(slug, lc, link, this.#scopeHome(slug, origin))) {
         // Deliver it exactly as a first claim does, awaited, so neither the answer nor its timing
         // tells a resume from an original, and a failed send fails both the same way.
         return this.#deliverMagicLink(link.rawToken, lc, slug, origin);
@@ -619,8 +618,10 @@ export class AuthRegistry extends DurableObject {
       // MINT the claiming admin identity (mint point), at the universe and nowhere below it: its
       // dominion reaches the first app, which needs no membership of its own.
       sub = this.#mintIdentity(email, slug, /* scopeAdmin */ true).sub;
-      // The claim's link returns to the first app's Studio, where a new person came to work.
-      this.#insertMagicLinkRow(link.tokenHash, lc, slug, 'claim', link.expiresAt, this.#scopeHome(galaxy, origin));
+      // The claim's link returns to the account's page, which asks the founder for the account's
+      // name and lists the app they click through to. The account's host answers at once, since
+      // the wildcard certificate covers it.
+      this.#insertMagicLinkRow(link.tokenHash, lc, slug, 'claim', link.expiresAt, this.#scopeHome(slug, origin));
     });
     log.info('Universe claimed', { email: lc, sub, universe: slug, galaxy, devStar: `${galaxy}.dev` });
 

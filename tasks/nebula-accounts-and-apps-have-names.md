@@ -495,3 +495,44 @@ The three config pairs are deleted, and every test and scenario that probed thro
 - In `about-form.test.ts`: work out the permission once, when the entry first arrives, and the tree that arrives second never asks. Each of these fails the table's case for it: ask again after the load asked, let any permission write, ask while the entry loads, or ask on a refused read.
 - In `view-state.test.ts`: drop `about` from the flags, and `?about` does not round-trip.
 - In `provisionAndLogin`: write no names, and `dev-tab-frame` stops at the form, which takes the click on Reload preview.
+
+### Phase 6 (2026-12-06)
+
+**What landed.** A claim's emailed link returns to the account's page, the resumed claim's included: the Registry's `claimUniverse` passes `#scopeHome(slug, origin)` on both paths. A ticket claim accepted on Home goes to the accepted row's own page, the account's, where Home once fast-forwarded into the lone app. The account's page asks for the account's name, and the founder clicks through to Studio, which asks for the app's. The login page's "Create a new account" and the signup page both take their addresses through `AddressFields.vue`, which labels each field as an address and shows the host it spells. Galaxy create asks for a name and offers the address `slugFromName` derives from it (`apps/nebula-studio-ui/src/slug-from-name.ts`), until the person edits the address. Once the Galaxy exists the page writes the name at its `_About`, through `client.at` with the Galaxy's binding and instance name. `signUpInBrowser` waits for the account's host, answers its form, clicks the app and answers Studio's. `signup-to-first-app` gains limbs 14 and 15, and `signup-one-email` gains limb 7, the resumed claim.
+
+**For the human:**
+
+- **The one helper covers the link paths, and the ticket's landing is Home's rule.** The criterion asks one helper to work out the return for the first claim, the resumed claim and the ticket's path. The ticket claim mints no link: it answers with Home, whose consent card takes the membership up, and Home's Accept then goes to the accepted row's own page through `surfaceFor`. Making it the Registry's helper would mean the ticket skipped Home's consent, so the ticket keeps Home's rule, and the second criterion's mutation checks it.
+- **`afterAcceptTarget` is gone.** With the fast-forward taken out it was `surfaceFor` under another name. An invited universe admin whose account has one app now also lands on the account's page after an Accept on Home, where they once went into the app.
+- **The name on Galaxy create may be left blank.** A blank name writes nothing, and the new Studio asks for it. A refused write shows on the form for 4 s before the page moves on (`NAME_REFUSAL_MS` in `App.vue`), since the founder already passed the create's dominion check. No test refuses the write; a founder's write cannot be made to fail. These are my calls.
+- **`slugFromName` strips accents**, so "Crème Brûlée" offers `creme-brulee`. Signup's hint says the names come later, once the person is in.
+- **The deployed waits on a claim's landing are gone (C10).** The account's host answers at once under the wildcard certificate. The app's host may still be waiting for its certificate when the founder clicks it, and the page counts up as before; no scenario asserts that count-up now, since by the click the certificate may be issued.
+
+**Retro:**
+
+- **A test case could not tell the accent strip from no strip.** NFKD splits "Café" into `Cafe` and a combining accent, which the hyphen rule makes a trailing hyphen and the trim removes, so "Café Orders" gave `cafe-orders` either way. The mutation table showed it before any run: an accent mid-word, "Crème Brûlée", needs the strip.
+- **The accent range was written as literal combining marks**, invisible in an editor, and is now `\u0300-\u036f`.
+- **Scenarios answered the account's form where the account is now named at signup.** `delete-from-its-own-page` and `studio-overlays-by-url` pressed Later on a form that no longer opens, and the presses are gone.
+- **The full sweep found scenarios that accept a claim by hand.** `logout-ends-every-host`, at both of its claims, and `hosts-and-frames` accepted a claim's link and waited for the app's host. My diff walk had followed the callers of `signUpInBrowser`, not every caller of `requestUniverseClaim`. Both now wait for the account's host.
+- **The sweep had flakes.** `identity-convergence` timed out on the email-test Worker's replay. In `first-app-built` the model's build turn ended on an error, with its build held back on type findings, so the preview limb found no new dist. Each passed when run again with nothing changed.
+- **Some first cuts of the mutation table left no verdict.** A `//` marker swallowed the closing `});` of a one-line watch, so Vue did not compile. Bare inputs with no placeholders timed out limb 12's fill before its label assertion. Both now red at their assertion.
+
+**Close-out:** `website/docs/nebula/auth-flows.md` § *First-time login (self-signup — founding a Universe)* now returns the claim to the account's page, and its diagram's participants are the account's page and the Universe. `docs/vision/auth.md` § *What authenticates each route* no longer says a new account lands in Studio.
+
+**Mutations,** each red at its own assertion:
+
+- In `signup-to-first-app`, each red at its own limb:
+  - Return the claim's link to Studio, and limb 3 waits for the account's host in vain.
+  - Let Home's Accept fast-forward into the lone app, and limb 13's founder never reaches the account's page.
+  - Drop the name's write on Galaxy create, and limb 15's new Studio asks for the name.
+  - Offer the name itself as the address, and limb 15 finds no derived address.
+  - Let the name rewrite an address the person edited, and limb 15 reads the name's address.
+  - Spell the create form's host without the address, and limb 15's host is wrong.
+  - Label the account field "Account name", and limb 1's label fails.
+  - Show the account's host for the app, and limb 1's app host is wrong.
+  - Put bare labels back on the signup page alone, and limb 12's label fails.
+- In `signup-one-email`: leave the resumed claim's return on the first app, and limb 7's Accept lands in Studio.
+- In `auth-routes.test.ts`: the same return to Studio and the same resumed return each fail the test written for them.
+- In `logout-everywhere`: leave `signUpInBrowser` waiting for the app's host, and the sign-up times out before any limb.
+- In `slug-from-name.test.ts`: drop the accent strip, the leading trim, the cap or the trailing trim, and the case for each fails.
+- In `home-logic.test.ts`: fast-forward with a membership pending, or with a second profile, and the assertion for each fails.

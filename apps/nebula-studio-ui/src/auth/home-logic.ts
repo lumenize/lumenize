@@ -199,15 +199,6 @@ export function homeFastForward(home: HomeSummary, urlFor: (scope: string) => st
 }
 
 /**
- * Where Home goes once a membership is accepted, given the summary re-read after it: where a fresh
- * visit would fast-forward, and otherwise the accepted row's own page. A ticket-backed signup is
- * accepted here, so this is what carries it into its first app, as a claim's link page does.
- */
-export function afterAcceptTarget(home: HomeSummary, node: ScopeNode, urlFor: (scope: string) => string): string | undefined {
-  return homeFastForward(home, urlFor) ?? surfaceFor(node, urlFor);
-}
-
-/**
  * The pending membership a login page should offer consent for instead of a login form, if any.
  *
  * A person who signed in through a plain link without accepting an invite holds that membership's

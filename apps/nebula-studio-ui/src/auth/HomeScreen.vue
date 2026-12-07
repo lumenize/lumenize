@@ -16,9 +16,10 @@
  * clickable, whether it needs a fresh login, and whether the whole screen fast-forwards all come from
  * `home-logic.ts`, so they are assertable. See that file's header for why.
  *
- * **Every move into a scope's host waits for that host to answer** (`HostWait`). A ticket-backed
- * signup is accepted here and then fast-forwards into its new app (`afterAcceptTarget`), whose
- * certificate is still being issued, so the count-up shows instead of a certificate error.
+ * **Every move into a scope's host waits for that host to answer** (`HostWait`). An Accept moves to
+ * the accepted row's own page, so a ticket-backed signup lands on its account's page, as a claim's
+ * link does. The account's host answers at once; an app's may still be waiting for its
+ * certificate, so the count-up shows instead of a certificate error.
  *
  * ⚠️ **Accept re-reads the summary before it navigates or re-renders.** Taking up a membership can
  * change what the tree contains rather than just how one row looks — accepting the platform root
@@ -32,7 +33,7 @@ import { LogOut, Plus, Trash2 } from 'lucide-vue-next';
 import ConsentModal from './ConsentModal.vue';
 import HostWait from '../HostWait.vue';
 import {
-  modalFlavorFor, surfaceFor, rendersExpanded, homeFastForward, afterAcceptTarget, needsFreshLogin, offersAccountActions, offersAppDelete,
+  modalFlavorFor, surfaceFor, rendersExpanded, homeFastForward, needsFreshLogin, offersAccountActions, offersAppDelete,
   type HomeSummary, type ScopeNode,
 } from './home-logic';
 
@@ -136,7 +137,9 @@ async function accept(names: { nickname: string; name?: string }) {
     // Re-read rather than patch — see the header.
     home.value = await loadHome();
     pending.value = undefined;
-    const target = afterAcceptTarget(home.value!, node, (s) => scopeUrl(s));
+    // The accepted row's own page, even where a fresh visit would fast-forward past it: a founder
+    // accepting a ticket's claim lands on the account's page, which asks for the account's name.
+    const target = surfaceFor(node, (s) => scopeUrl(s));
     if (target) { leaving = true; waitingFor.value = target; }
   } catch {
     error.value = 'Could not reach the server. Try again.';

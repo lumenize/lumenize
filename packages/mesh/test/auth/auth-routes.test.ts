@@ -222,7 +222,7 @@ describe('@lumenize/mesh/auth — Worker Router', () => {
 
     // ── Where a link sends the person: its record's `returnTo`, else Home ─────────────────────────
     //
-    // The server writes `returnTo` when it mints the link — a claim's first Studio host, a star
+    // The server writes `returnTo` when it mints the link — a universe claim's account host, a star
     // claim's own host, an invite's scope host, or a login page's checked `return_to` — and the
     // consume answers it. Nothing the page posts can change it.
     describe('where a consume sends the person', () => {
@@ -232,10 +232,19 @@ describe('@lumenize/mesh/auth — Worker Router', () => {
         return (await resp.json() as { redirect: string }).redirect;
       };
 
-      it('a universe claim lands in its first app\'s Studio', async () => {
+      it('a universe claim lands on its account\'s page', async () => {
         const u = uni();
-        expect(await redirectOf(await claimUniverse(SELF, u, `owner-${u}@example.com`, 'crm')))
-          .toBe(`${scopeOrigin(`${u}.crm`)}/`);
+        expect(await redirectOf(await claimUniverse(SELF, u, `owner-${u}@example.com`, 'crm')), 'claim return')
+          .toBe(`${scopeOrigin(u)}/`);
+      });
+
+      // A second submit from the same address re-sends a link, which must return where the first did.
+      it('a resumed universe claim lands on its account\'s page too', async () => {
+        const u = uni();
+        const email = `owner-${u}@example.com`;
+        await claimUniverse(SELF, u, email, 'crm');
+        const resumed = await claimUniverse(SELF, u, email, 'crm');
+        expect(await redirectOf(resumed), 'resumed claim return').toBe(`${scopeOrigin(u)}/`);
       });
 
       it('a star claim lands on the star\'s own host', async () => {
@@ -261,7 +270,7 @@ describe('@lumenize/mesh/auth — Worker Router', () => {
         const u = uni();
         const link = await claimUniverse(SELF, u, `owner-${u}@example.com`, 'crm');
         expect(await redirectOf(link, { return_to: 'https://evil.example/', returnTo: 'https://evil.example/' }))
-          .toBe(`${scopeOrigin(`${u}.crm`)}/`);
+          .toBe(`${scopeOrigin(u)}/`);
       });
 
       it('an unknown token is refused with 400 invalid_token and no cookie', async () => {

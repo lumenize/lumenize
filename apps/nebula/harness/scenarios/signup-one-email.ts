@@ -6,8 +6,9 @@
  * created. Both arms of the new design spend one, and they get there differently, so both are here:
  *
  *  - **The AFFORDANCE arm.** Someone who says up front that they are new uses "Create a new account",
- *    which names the account and its first app and sends the claim link in one call. The link opens
- *    a consent screen, and its Accept signs them in and lands in the first app's Studio.
+ *    which takes the addresses of the account and its first app and sends the claim link in one
+ *    call. The link opens a consent screen, and its Accept signs them in and lands on the account's
+ *    page.
  *  - **The FALLBACK arm.** Someone who does not — who just types their address into the login form —
  *    proves their mailbox and turns out to have nothing to enter. The link page's Continue issues a
  *    **signup ticket** and lands on the slug screen, whose claim spends that ticket and logs them
@@ -22,8 +23,8 @@
  * Limbs, each isolated (`live.md` — per limb):
  *
  *  1. **Affordance: one letter, whose page offers the new universe's consent, and whose Accept lands
- *     in the first app's Studio.** *Reds if the claim stops sending, or if Accept lands anywhere but
- *     the first app's host.*
+ *     on the account's page.** *Reds if the claim stops sending, or if Accept lands anywhere but the
+ *     account's host.*
  *  2. **Affordance: NO second letter.** *Reds against re-introducing a post-claim login send.*
  *  3. **Affordance: loading the link changes nothing, and Accept is what signs in and accepts.**
  *     The page's `GET` sets no cookie and leaves the link unspent and the membership pending; the
@@ -36,6 +37,10 @@
  *  6. **The letter says Lumenize.** Limb 1's real magic-link email names Lumenize in its subject and
  *     body and Nebula nowhere, since Nebula is a code name. *Reds if the sender's `appName` goes
  *     back to the code name.*
+ *  7. **A second submit from the same address re-sends the link, and the second letter's Accept
+ *     lands on the account's page too.** A double click posts the same account twice, and the
+ *     Registry resumes the unfinished claim rather than refusing it. *Reds if the resumed claim's
+ *     link returns anywhere else, such as the first app's Studio.*
  *
  * `needsContainer = false` — auth only, never a build.
  */
@@ -111,14 +116,14 @@ export async function run(stack: DevStack): Promise<void> {
     assert.equal(shown.spent, false, "the link page's GET spent the link");
     assert.equal(shown.pending?.scope, universe, 'the link page must offer consent to the new universe');
 
-    // ── LIMB 1: Accept lands in the first app's Studio ─────────────────────────────────────────
+    // ── LIMB 1: Accept lands on the account's page ─────────────────────────────────────────────
     const clicked = await consumeLink(link, fetch, { nickname: 'Aff' });
     assert.equal(clicked.status, 200, `the claim's Accept failed (${clicked.status})`);
     const { redirect } = await clicked.clone().json() as { redirect?: string };
-    const studio = `${scopeOriginFrom(origin, `${universe}.first`)}/`;
-    assert.equal(redirect, studio,
-      "a claim's Accept must land in the first app's Studio, never on Home or the universe page");
-    console.error(`  ✓ limb 1 — affordance: one letter, consent for ${universe}, Accept lands on ${studio}`);
+    const accountPage = `${scopeOriginFrom(origin, universe)}/`;
+    assert.equal(redirect, accountPage,
+      "a claim's Accept must land on the account's page, never on Home or the first app's Studio");
+    console.error(`  ✓ limb 1 — affordance: one letter, consent for ${universe}, Accept lands on ${accountPage}`);
 
     // ── LIMB 2: no second letter ───────────────────────────────────────────────────────────────
     await assertNoSecondLetter(testToken, person, 'affordance arm');
@@ -176,6 +181,42 @@ export async function run(stack: DevStack): Promise<void> {
 
     await assertNoSecondLetter(testToken, person, 'fallback arm');
     console.error('  ✓ limb 5 — fallback: claimed and signed in on one email, no second letter');
+  }
+
+  // ══ THE RESUMED CLAIM ══════════════════════════════════════════════════════════════════════════
+  {
+    const person = uniqueTestEmail();
+    const universe = testSlug('again');
+
+    // ── LIMB 7: the second submit's letter lands on the account's page too ─────────────────────
+    const first = waitForEmail({ testToken, instance: universe, to: person, timeout: 60_000 });
+    try {
+      const claimed = await requestUniverseClaim({ baseUrl: origin, universe, appSlug: 'first', email: person });
+      assert.notEqual(claimed, null, 'the first claim was refused — the slug should be free');
+      await first.emailPromise;
+    } finally {
+      first.cleanup();
+    }
+    // The same POST the form sends, again from the same address. The first claim's entry already
+    // asks the harness to delete the account.
+    const second = waitForEmail({ testToken, instance: universe, to: person, timeout: 60_000 });
+    let link: string;
+    try {
+      const again = await fetch(`${origin}/auth/claim-universe`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ slug: universe, appSlug: 'first', email: person }),
+      });
+      assert.equal(again.status, 200, `the same address's second submit must resume its claim (${again.status}): ${await again.text()}`);
+      link = extractMagicLink(await second.emailPromise);
+    } finally {
+      second.cleanup();
+    }
+    const clicked = await consumeLink(link, fetch, { nickname: 'Again' });
+    assert.equal(clicked.status, 200, `the resumed claim's Accept failed (${clicked.status})`);
+    const { redirect } = await clicked.clone().json() as { redirect?: string };
+    const accountPage = `${scopeOriginFrom(origin, universe)}/`;
+    assert.equal(redirect, accountPage, "a resumed claim's Accept must land on the account's page");
+    console.error(`  ✓ limb 7 — a second submit re-sent the link, and its Accept lands on ${accountPage}`);
   }
 
   console.error('  ── both newbie arms cost exactly one email');

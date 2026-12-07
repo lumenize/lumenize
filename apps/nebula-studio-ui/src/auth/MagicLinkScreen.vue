@@ -8,8 +8,9 @@
  * here signs nobody in. For a link that opens a pending membership, an invite or a claim, the page is
  * that membership's consent screen and its Accept signs in and accepts in one click; a plain login
  * link shows "Continue as {address}". Either way the answer names where to go next, and the page
- * goes there once that host answers (`HostWait`): accepting a claim orders its first app's
- * certificate, so the count-up runs here while it is issued.
+ * goes there once that host answers (`HostWait`). An invite to an app may name a host whose
+ * certificate is still being issued, so the count-up runs here meanwhile; a claim returns to the
+ * account's host, which answers at once.
  */
 import { onMounted, ref } from 'vue';
 import { viewState, forgetQuery, leaveTo } from '../view-state';

@@ -856,11 +856,30 @@ function enterScope(scope: string): void {
   waitingFor.value = scopeUrl(scope);
 }
 
-/** Create the app, then NAVIGATE to its Studio, whose host a person can share (ADR-017), once that
- *  host answers: creating it ordered its certificate, which takes minutes to issue. The scope to
- *  open is the server's returned `instanceName`, not the typed slug, so the host can never disagree
- *  with what was created. `busy` stays set while the page waits, so the form cannot submit again. */
-async function onCreateApp(slug: string) {
+/** How long a refused name write stays on the form before the page moves on to the new app. */
+const NAME_REFUSAL_MS = 4000;
+
+/** Name an app just created, at its own Galaxy: one read for the version of the `_About` its plane
+ *  wrote, then one put from that version. This is the one write the account's page sends to another
+ *  mesh node, named by binding and instance name since `at` takes no tier beneath the page's own. */
+async function nameNewApp(galaxy: string, name: string): Promise<void> {
+  const resources = nebula.value!.client.at({ bindingName: "GALAXY", instanceName: galaxy }).resources;
+  const about = await resources.read("_About", ABOUT_ID);
+  await resources.transaction({
+    [ABOUT_ID]: { op: "put", typeName: "_About", ...(about?.meta.validFrom ? { ifValidFromMatches: about.meta.validFrom } : {}), value: { name } },
+  });
+}
+
+/** Create the app, name it, then NAVIGATE to its Studio, whose host a person can share (ADR-017),
+ *  once that host answers: creating it ordered its certificate, which takes minutes to issue. The
+ *  scope to open is the server's returned `instanceName`, not the typed slug, so the host can never
+ *  disagree with what was created. `busy` stays set while the page waits, so the form cannot submit
+ *  again.
+ *
+ *  `createGalaxy` already needed dominion over the account, so no refusal of the name is expected.
+ *  One that comes shows on the form briefly, and the page moves on regardless: the new Studio finds
+ *  no name and asks for it. */
+async function onCreateApp(slug: string, name: string) {
   const universe = activeScope;
   if (!universe || busy.value) return;
   createError.value = undefined;
@@ -872,6 +891,14 @@ async function onCreateApp(slug: string) {
     createError.value = (e as Error).message || "Could not create the app.";
     busy.value = false;
     return;
+  }
+  if (name) {
+    try {
+      await nameNewApp(created, name);
+    } catch (e) {
+      createError.value = `The app was created, but its name was not saved: ${(e as Error).message}`;
+      await new Promise((resolve) => setTimeout(resolve, NAME_REFUSAL_MS));
+    }
   }
   enterScope(created);
 }

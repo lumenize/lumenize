@@ -49,7 +49,7 @@ export async function run(stack: DevStack): Promise<void> {
   const vite = await bootStudioVite(stack.baseUrl);
   const origin = vite.viteBaseUrl;
   try {
-    // A and B sign up in one browser, X; C in its own; each lands in its first app's Studio.
+    // A and B sign up in one browser, X; C in its own; each lands on its account's page and clicks into its first app.
     const x = await instrumentedPage(browser);
     await signUpInBrowser(x, origin, { universe: ua, appSlug: 'crm', email: a, nickname: 'Ay', testToken });
     await signUpInBrowser(x, origin, { universe: ub, appSlug: 'crm', email: b, nickname: 'Bee', testToken });

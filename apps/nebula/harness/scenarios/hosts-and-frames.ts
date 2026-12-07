@@ -91,7 +91,8 @@ export async function run(stack: DevStack): Promise<void> {
     await page.getByTestId('consent-checkbox').check();
     await page.getByTestId('consent-nickname').fill('Sue');
     await page.getByTestId('consent-accept').click();
-    await page.waitForURL((u) => u.origin === vite.scopeUrl(galaxy), { timeout: NEW_HOST_TIMEOUT_MS });
+    // A claim's Accept lands on the account's page.
+    await page.waitForURL((u) => u.origin === vite.scopeUrl(universe), { timeout: NEW_HOST_TIMEOUT_MS });
     await page.goto(`${origin}/`, { waitUntil: 'domcontentloaded' });
     // Pending on every local boot. A deployed target keeps its superuser between runs, so after the
     // first run the platform membership is accepted already and its row has nothing to open.

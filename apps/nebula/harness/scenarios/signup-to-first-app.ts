@@ -3,8 +3,8 @@
  *
  * This is the scenario the dead-end got past. Every other browser scenario provisions its galaxy
  * with `provisionAndLogin` and then logs the browser in, so the path a real first-time user walks —
- * sign up naming the account and its first app, open the letter, consent and name yourself, land in
- * that app's Studio — had no coverage at all. Four defects shipped behind a green suite because of
+ * sign up choosing the addresses of the account and its first app, open the letter, consent and name
+ * yourself, land on the account's page, click into the app's Studio — had no coverage at all. Four defects shipped behind a green suite because of
  * it: a Universe with no surface (an unclickable account row), a signed-out landing at bare `/`, a
  * `session expired` banner at the new galaxy, and the universe's page rendering Studio instead of
  * the Universe page.
@@ -16,20 +16,21 @@
  *
  * Limbs, each isolated (`live.md` — mutation-check PER LIMB, not per scenario):
  *
- *  1. **The declared-newbie form sends one letter, naming the account and its first app.** *Reds if
- *     the create-account affordance stops reaching `claim-universe` — the newbie then spends two
- *     emails, or none — or stops sending the first app's slug, which the claim then refuses.*
+ *  1. **The declared-newbie form shows each address as the host it spells, and sends one letter
+ *     naming the account and its first app.** *Reds if a field goes back to a bare label such as
+ *     "Account", if the create-account affordance stops reaching `claim-universe` — the newbie then
+ *     spends two emails, or none — or stops sending the first app's slug, which the claim then
+ *     refuses.*
  *  2. **The letter names the origin the person is browsing.** *Reds on the links-point-at-prod class
  *     of bug — the one a compensating helper hid from every lane until 2026-09-02.*
- *  3. **Consent on the letter's page needs the box AND a nickname, and Accept lands in the first
- *     app's Studio.** *Reds if the claim's link stops naming that Studio as where to land — the
- *     person would stop on Home or the Universe page and have to learn both first — and, via the
- *     disabled-Accept half, against the nickname silently becoming optional.* On the deployed
- *     target the app's host has no certificate yet, so the page first holds on the platform host
- *     behind the count-up. *Reds there if the page navigates as soon as consent returns.*
- *  4. **The Universe page lists the app the claim wrote, unblocked.** *Reds if the claim stops
- *     writing its first app (no row), and, by the dialog count, if a blocking gate returns to this
- *     screen.*
+ *  3. **Consent on the letter's page needs the box AND a nickname, and Accept lands on the account's
+ *     page, whose form asks for the account's name.** *Reds if the claim's link returns anywhere
+ *     else, Studio included — no page would then ask the founder for the account's name — and, via
+ *     the disabled-Accept half, against the nickname silently becoming optional.* The account's host
+ *     answers at once in both venues, since its certificate is the wildcard's.
+ *  4. **The Universe page lists the app the claim wrote, unblocked once its form is answered.**
+ *     *Reds if the claim stops writing its first app (no row), and, by the dialog count, if a
+ *     blocking gate returns to this screen.*
  *  5. **Studio connects on a LIVE session.** Its refresh from the galaxy's page is not refused, and
  *     no `session expired` banner shows. *Reds if the cookie the Accept set does not mint on the
  *     app's host. Asserted as the absence of a refused refresh, not just of the banner.*
@@ -46,34 +47,45 @@
  *  9. **The universe's host stays the Universe page, and its app row opens Studio.** *Reds against
  *     the auto-forward that sent a lone-galaxy account straight into Studio — a view the address
  *     did not name (ADR-017) — against the list flavour never rendering, and against a row that
- *     goes nowhere.*
+ *     goes nowhere.* On the deployed target the app's host may still be waiting for its
+ *     certificate, which the page counts up before entering.
  * 10. **A revisit does NOT re-open the create form.** *Reds if the auto-open reads `apps` before the
  *     scope load resolves: Flavour B is a list with Create one click away, not a modal in your face.*
  * 11. **The claim refuses a missing first app, and writes three scopes when given one.** A Node
  *     `POST` to `claim-universe` without `appSlug` is refused with the slug message; with it, the
  *     claim's record names the universe, the galaxy and its `.dev` Star. *Reds if the claim
  *     accepts no first app — it would write a universe alone.*
- * 12. **The ticket path's rendered signup page sends both slugs too.** In the same browser, a new
- *     address presses its link's Continue, lands on `/auth/signup`, fills the page's two fields and
- *     submits, and Home offers the new account's consent; the ticket claim's record names three
- *     scopes. `signup-one-email` posts its ticket claim from Node, so nothing else renders
- *     `SignupScreen.vue`. *Reds if that page drops the field.*
- * 13. **A ticket-backed signup accepted on Home enters its app.** In a browser holding only the new
- *     address's session, Home opens the lone account's consent and, once given, fast-forwards into
- *     the account's app; on the deployed target it holds behind the count-up first. *Reds there if
- *     Home fast-forwards at once.*
+ * 12. **The ticket path's rendered signup page shows each address as its host, and sends both slugs
+ *     too.** In the same browser, a new address presses its link's Continue, lands on
+ *     `/auth/signup`, fills the page's two fields and submits, and Home offers the new account's
+ *     consent; the ticket claim's record names three scopes. `signup-one-email` posts its ticket
+ *     claim from Node, so nothing else renders `SignupScreen.vue`. *Reds if that page drops the
+ *     field, or goes back to a bare label.*
+ * 13. **A ticket-backed signup accepted on Home lands on the account's page, as the link does.** In a
+ *     browser holding only the new address's session, Home opens the lone account's consent and,
+ *     once given, moves to the account's page, whose form asks for its name. *Reds if Home
+ *     fast-forwards past the account's page into its one app.*
+ * 14. **The founder's click on the app opens Studio, whose form asks for the app's name, and Studio
+ *     then shows both names, each recorded under the founder.** *Reds if Studio's form never asks,
+ *     if either name is not read back where Studio shows it, or if a record names anyone else.*
+ * 15. **Galaxy create derives `inventory-counts` from "Inventory Counts", writes the name at the new
+ *     Galaxy, and the new app's Studio shows it without asking.** *Reds if the form stops deriving
+ *     the address, if an address the person edited still follows the name, or if the page drops
+ *     the write, when the new Studio opens its form at `?about`.*
  *
  * `needsContainer = false` — signup, routing and auth only. Nothing here builds an app; that is
  * `first-app-built`, which picks up where limb 6 leaves off.
  */
 import assert from 'node:assert/strict';
 import { waitForEmail, extractMagicLink, uniqueTestEmail } from '@lumenize/email-test/client';
-import type { DevStack } from '../lib/harness';
-import { readDevVar, NEW_HOST_TIMEOUT_MS } from '../lib/harness';
+import type { DevStack, Driver } from '../lib/harness';
+import { readDevVar, connectDriver, NEW_HOST_TIMEOUT_MS } from '../lib/harness';
 import { testSlug } from '../lib/test-scopes';
 import { launchChromium, bootStudioVite, instrumentedPage, captureArtifacts, answerAboutForm } from '../lib/browser';
 import { waitForDebugLines, type DebugLine } from '../lib/stdio';
-import { claimedUniverses, requestMagicLink } from '../../test/lib/email-login';
+import { claimedUniverses, requestMagicLink, refreshAccessToken } from '../../test/lib/email-login';
+import { ABOUT_ID } from '@lumenize/resources/client';
+import { StudioClient } from '@lumenize/nebula/client';
 
 export const needsContainer = false;
 export const bootVars = {
@@ -82,6 +94,30 @@ export const bootVars = {
 
 /** The composer placeholder — Studio's "you are connected and can act" tell, in both scenarios. */
 const COMPOSER = 'Describe a change…';
+
+/**
+ * Records every URL a page shows in `window.__urls`: the one it loaded at, then each `pushState`
+ * and `replaceState`. A string, since `tsx` wraps a named function with a helper the page lacks.
+ */
+const RECORD_URLS = `(() => {
+  const urls = [location.href];
+  window.__urls = urls;
+  for (const k of ['pushState', 'replaceState']) {
+    const orig = history[k].bind(history);
+    history[k] = (s, t, u) => { orig(s, t, u); urls.push(location.href); };
+  }
+})()`;
+
+/** The host a scope's page is served on, as a page shows it. */
+const hostIn = (url: string) => new URL(url).host;
+
+/** Assert that a signup form labels its two fields as addresses and shows the host each spells. */
+async function assertAddressLabels(page: import('playwright').Page, universe: string, app: string, scopeUrl: (s: string) => string, where: string): Promise<void> {
+  assert.equal((await page.getByTestId('signup-account-label').textContent())?.trim(), 'Account address', `${where}: the account field's label`);
+  assert.equal((await page.getByTestId('signup-app-label').textContent())?.trim(), "Your first app's address", `${where}: the app field's label`);
+  assert.equal((await page.getByTestId('signup-account-host').textContent())?.trim(), hostIn(scopeUrl(universe)), `${where}: the account's host`);
+  assert.equal((await page.getByTestId('signup-app-host').textContent())?.trim(), hostIn(scopeUrl(`${universe}.${app}`)), `${where}: the app's host`);
+}
 
 export async function run(stack: DevStack): Promise<void> {
   const testToken = readDevVar('TEST_TOKEN');
@@ -92,13 +128,13 @@ export async function run(stack: DevStack): Promise<void> {
   const galaxy = `${universe}.${appSlug}`;
   const person = uniqueTestEmail();
   const NICKNAME = 'Robin Newcomer';
-  const deployed = process.env.HARNESS_TARGET_URL !== undefined;
 
   const browser = await launchChromium();
   const vite = await bootStudioVite(stack.baseUrl);
   try {
     const inst = await instrumentedPage(browser);
     const { page } = inst;
+    await page.context().addInitScript(RECORD_URLS);
 
     // ── LIMB 1: sign up through the rendered form ──────────────────────────────────────────────
     await page.goto(`${vite.viteBaseUrl}/auth/login`, { waitUntil: 'domcontentloaded' });
@@ -106,6 +142,7 @@ export async function run(stack: DevStack): Promise<void> {
     await page.getByPlaceholder('you@example.com').fill(person);
     await page.getByPlaceholder('acme').fill(universe);
     await page.getByPlaceholder('crm').fill(appSlug);
+    await assertAddressLabels(page, universe, appSlug, vite.scopeUrl, 'the login page');
 
     // ⚠️ Arm the waiter BEFORE the click — the EmailTestDO pushes to already-connected sockets and
     // never replays. Filtered by RECIPIENT only: the address is unique per run, which discriminates
@@ -122,7 +159,7 @@ export async function run(stack: DevStack): Promise<void> {
     } finally {
       waiter.cleanup();
     }
-    console.error('  ✓ limb 1 — the declared-newbie form, naming account and first app, sent exactly one letter');
+    console.error('  ✓ limb 1 — the declared-newbie form showed each address as its host, and sent exactly one letter');
 
     // ── LIMB 2: the link names the origin the person is on, and is followed AS SENT ────────────
     assert.ok(link.startsWith(vite.viteBaseUrl),
@@ -132,7 +169,7 @@ export async function run(stack: DevStack): Promise<void> {
     await page.goto(link, { waitUntil: 'domcontentloaded' });
     console.error('  ✓ limb 2 — the letter points at the origin being browsed; opened unmodified');
 
-    // ── LIMB 3: consent — the box AND a nickname — then Studio ─────────────────────────────────
+    // ── LIMB 3: consent — the box AND a nickname — then the account's page ─────────────────────
     // Opening the letter does NOT enrol its claimer: the link's page is the consent screen, and only
     // its Accept signs in (a mail scanner's fetch is not consent). It is also the ONE place a
     // nickname is collected, which is what lets every app surface drop its own blocking name modal.
@@ -149,15 +186,63 @@ export async function run(stack: DevStack): Promise<void> {
     assert.equal(await accept.isEnabled(), true,
       'Accept must enable once the box is ticked AND a nickname is present');
     await accept.click();
-    if (deployed) {
-      await page.getByTestId('host-wait').waitFor({ state: 'visible', timeout: 60_000 });
-      assert.equal(new URL(page.url()).origin, vite.viteBaseUrl, 'the count-up must hold on the platform host');
+    const studioHost = hostIn(vite.scopeUrl(galaxy));
+    const accountHost = hostIn(vite.scopeUrl(universe));
+    // The account's host answers at once, so this wait is no certificate's.
+    await page.waitForURL((u) => u.host === accountHost, { timeout: 30_000 });
+    await page.getByTestId('about-name').waitFor({ state: 'visible', timeout: 30_000 });
+    assert.equal(await page.getByRole('heading', { name: 'About this account' }).count(), 1, "the account's page must ask for the account's name");
+    console.error(`  ✓ limb 3 — the box alone did not suffice; consent + nickname lands on ${universe}'s page, which asks for its name`);
+    await answerAboutForm(page, 'Wish Co');
+
+    // ── LIMB 4: the Universe page lists the app the claim wrote, with NOTHING blocking it ──────
+    // The dialog count is the regression guard against a blocking gate coming back once the
+    // account's form is answered. Nothing moves the founder on from here; they click their app.
+    const appRow = page.locator(`[data-testid="universe-app"][data-scope="${galaxy}"]`);
+    try {
+      await appRow.waitFor({ state: 'visible', timeout: 30_000 });
+    } catch (e) {
+      await captureArtifacts(inst, 'signup-universe-list-failed');
+      throw e;
     }
-    const studioHost = new URL(vite.scopeUrl(galaxy)).host;
+    assert.equal(await page.locator('dialog.modal[open]').count(), 0,
+      'a fresh account with its first app must open on the list, interrupted by no dialog once named');
+    assert.equal(new URL(page.url()).host, accountHost, 'no page may move the founder on from the account page by itself');
+    console.error('  ✓ limb 4 — the Universe page lists the claim\'s first app, unblocked');
+
+    // ── LIMB 14: the founder's click opens Studio, which asks for the app's name ──────────────
+    await appRow.click();
     await page.waitForURL((u) => u.host === studioHost, { timeout: NEW_HOST_TIMEOUT_MS });
-    console.error(`  ✓ limb 3 — the box alone did not suffice; consent + nickname lands in ${galaxy}'s Studio`);
-    // Studio asks its admin for the app's name, which has none yet, and the founder gives one.
+    await page.getByTestId('about-name').waitFor({ state: 'visible', timeout: 30_000 });
+    assert.equal(await page.getByRole('heading', { name: 'About this app' }).count(), 1, "Studio must ask for the app's name");
     await answerAboutForm(page, 'Wishlist');
+    {
+      const textOf = async (testId: string) => (await page.getByTestId(testId).first().textContent())?.trim();
+      await page.waitForFunction(() => document.querySelector('[data-testid="studio-app-name"]')?.textContent?.trim() === 'Wishlist', undefined, { timeout: 20_000 })
+        .catch(async () => assert.fail(`Studio must show the app's name, shows ${JSON.stringify(await textOf('studio-app-name'))}`));
+      await page.waitForFunction(() => document.querySelector('[data-testid="studio-account-name"]')?.textContent?.trim() === 'Wish Co', undefined, { timeout: 20_000 })
+        .catch(async () => assert.fail(`Studio must show the account's name, shows ${JSON.stringify(await textOf('studio-account-name'))}`));
+      const cookie = (await page.context().cookies()).find((c) => c.name === `__Host-refresh-token.${universe}`);
+      assert.ok(cookie, "the founder's Accept set no refresh cookie for the account");
+      const founderOn = (scope: string) => refreshAccessToken(stack.baseUrl, { refreshToken: cookie.value, authScope: universe }, scope);
+      const onAccount = await founderOn(universe);
+      const drivers: Driver[] = [];
+      try {
+        const accountClient = await connectDriver(stack, { scope: universe, session: onAccount });
+        drivers.push(accountClient);
+        const appClient = await connectDriver(stack, { scope: galaxy, session: await founderOn(galaxy), Client: StudioClient });
+        drivers.push(appClient);
+        const accountAbout = await accountClient.client.resources.read('_About', ABOUT_ID);
+        const appAbout = await appClient.client.resources.read('_About', ABOUT_ID);
+        assert.equal((accountAbout?.value as { name?: string } | undefined)?.name, 'Wish Co', "the account's _About");
+        assert.equal((appAbout?.value as { name?: string } | undefined)?.name, 'Wishlist', "the app's _About");
+        assert.equal(accountAbout?.meta.recordedClaims?.sub, onAccount.sub, "the account's name must be recorded under the founder");
+        assert.equal(appAbout?.meta.recordedClaims?.sub, onAccount.sub, "the app's name must be recorded under the founder");
+      } finally {
+        for (const d of drivers) d.dispose();
+      }
+    }
+    console.error(`  ✓ limb 14 — the founder's click opened ${galaxy}'s Studio, which asked for its name, and shows both names, each recorded under the founder`);
 
     // ── LIMB 5: Studio connects on a LIVE session ──────────────────────────────────────────────
     try {
@@ -264,22 +349,14 @@ export async function run(stack: DevStack): Promise<void> {
       'the picture must stay when only the full name was removed');
     console.error('  ✓ limb 8 — the profile editor renames an existing byline live, the uploaded picture reaches the avatar, and an emptied full name is removed alone');
 
-    // ── LIMB 4: the Universe page lists the app the claim wrote, with NOTHING blocking it ──────
-    // The account has no name yet, so its page asks its founder once, and they give one. After that,
-    // the dialog count is the regression guard against a blocking gate coming back. The row shows
-    // the name the founder gave the app in Studio.
+    // ── The revisit: the account's page again, now that both are named ─────────────────────────
     await page.goto(`${vite.scopeUrl(universe)}/`, { waitUntil: 'domcontentloaded' });
-    await answerAboutForm(page, 'Wish Co');
-    const appRow = page.locator(`[data-testid="universe-app"][data-scope="${galaxy}"]`);
     try {
       await appRow.waitFor({ state: 'visible', timeout: 30_000 });
     } catch (e) {
       await captureArtifacts(inst, 'signup-universe-revisit-failed');
       throw e;
     }
-    assert.equal(await page.locator('dialog.modal[open]').count(), 0,
-      'a fresh account with its first app must open on the list, interrupted by no dialog');
-    console.error('  ✓ limb 4 — the Universe page lists the claim\'s first app, unblocked');
 
     // ── LIMB 10: a revisit does NOT re-open the create form ────────────────────────────────────
     // Flavour B is a list with Create one click away. An auto-open here means the modal fired off a
@@ -294,9 +371,37 @@ export async function run(stack: DevStack): Promise<void> {
     assert.equal(await page.getByPlaceholder(COMPOSER).count(), 0,
       "the URL is the view (ADR-017): the universe's host must render the Universe page, never a galaxy Studio");
     await appRow.click();
-    await page.waitForURL((u) => u.host === studioHost, { timeout: 30_000 });
+    await page.waitForURL((u) => u.host === studioHost, { timeout: NEW_HOST_TIMEOUT_MS });
     await page.getByPlaceholder(COMPOSER).waitFor({ state: 'visible', timeout: 30_000 });
     console.error("  ✓ limb 9 — the universe's host stays the Universe page, and its row opens Studio");
+
+    // ── LIMB 15: Galaxy create takes a name, derives the address, and names the new app ────────
+    {
+      const counts = `${universe}.inventory-counts`;
+      await page.goto(`${vite.scopeUrl(universe)}/`, { waitUntil: 'domcontentloaded' });
+      await page.getByRole('button', { name: 'Create app' }).click();
+      await page.getByTestId('create-name').fill('Inventory Counts');
+      assert.equal(await page.getByTestId('create-slug').inputValue(), 'inventory-counts', 'the form must derive the address from the name');
+      assert.equal((await page.getByTestId('create-host').textContent())?.trim(), hostIn(vite.scopeUrl(counts)), 'the form must show the host the address spells');
+      // Once the person edits the address, a change to the name leaves it alone.
+      await page.getByTestId('create-slug').fill('inventory-counts');
+      await page.getByTestId('create-name').fill('Inventory Counts 2026');
+      assert.equal(await page.getByTestId('create-slug').inputValue(), 'inventory-counts', 'an address the person edited must not follow the name');
+      await page.getByTestId('create-name').fill('Inventory Counts');
+      await page.getByRole('button', { name: 'Create', exact: true }).click();
+      const countsHost = hostIn(vite.scopeUrl(counts));
+      await page.waitForURL((u) => u.host === countsHost, { timeout: NEW_HOST_TIMEOUT_MS });
+      await page.getByPlaceholder(COMPOSER).waitFor({ state: 'visible', timeout: 30_000 });
+      const shown = await page.waitForFunction(
+        () => document.querySelector('[data-testid="studio-app-name"]')?.textContent?.trim() === 'Inventory Counts', undefined, { timeout: 20_000 },
+      ).then(() => true, () => false);
+      const asked = (await page.evaluate(() => (window as unknown as { __urls?: string[] }).__urls ?? []))
+        .filter((u) => new URL(u).searchParams.has('about'));
+      assert.deepEqual(asked, [], "the new app's Studio must not ask for the name the form wrote");
+      assert.ok(shown, `the new app's Studio must show the name the form wrote, shows ${JSON.stringify(await page.getByTestId('studio-app-name').first().textContent())}`);
+      assert.equal(await page.getByTestId('about-name').isVisible(), false, "the new app's Studio must not show its form");
+    }
+    console.error('  ✓ limb 15 — Galaxy create derived inventory-counts from "Inventory Counts", and the new Studio shows the name without asking');
 
     // ── LIMB 11: the claim refuses a missing first app, and writes three scopes with one ───────
     // Over HTTP from Node, through vite's port as the form posts. The record is the only place the
@@ -336,6 +441,7 @@ export async function run(stack: DevStack): Promise<void> {
     await page.waitForURL(/\/auth\/signup(?:[?#]|$)/, { timeout: 30_000 });
     await page.getByPlaceholder('acme').fill(ticketUniverse);
     await page.getByPlaceholder('crm').fill('notes');
+    await assertAddressLabels(page, ticketUniverse, 'notes', vite.scopeUrl, 'the signup page');
     await page.getByRole('button', { name: 'Create account', exact: true }).click();
     // Home, offering the new account's consent: a ticket-backed claim has no link to accept it on.
     // This browser also holds the first person's session, so Home lists the pending account rather
@@ -348,9 +454,9 @@ export async function run(stack: DevStack): Promise<void> {
       await waitForDebugLines(stack, recordNames(ticketNs, ticketUniverse, 'notes'),
         `${ticketNs} naming ${ticketUniverse}'s three scopes`);
     }
-    console.error(`  ✓ limb 12 — the rendered signup page claimed ${ticketUniverse} with its first app`);
+    console.error(`  ✓ limb 12 — the rendered signup page showed each address as its host, and claimed ${ticketUniverse} with its first app`);
 
-    // ── LIMB 13: a ticket-backed signup accepted on Home enters its app ─────────────────────────
+    // ── LIMB 13: a ticket-backed signup accepted on Home lands on the account's page ────────────
     const solo = await instrumentedPage(browser);
     try {
       const loner = uniqueTestEmail();
@@ -376,16 +482,13 @@ export async function run(stack: DevStack): Promise<void> {
       await p.getByTestId('consent-checkbox').check();
       await p.getByTestId('consent-nickname').fill('Solo');
       await p.getByTestId('consent-accept').click();
-      if (deployed) {
-        await p.getByTestId('host-wait').waitFor({ state: 'visible', timeout: 60_000 });
-        assert.equal(new URL(p.url()).origin, vite.viteBaseUrl, "Home's count-up must hold on the platform host");
-      }
-      const notesHost = new URL(vite.scopeUrl(`${lonerUniverse}.notes`)).host;
-      await p.waitForURL((u) => u.host === notesHost, { timeout: NEW_HOST_TIMEOUT_MS });
+      const lonerHost = hostIn(vite.scopeUrl(lonerUniverse));
+      await p.waitForURL((u) => u.host === lonerHost, { timeout: 30_000 });
+      await p.getByTestId('about-name').waitFor({ state: 'visible', timeout: 30_000 });
     } finally {
       await solo.page.context().close();
     }
-    console.error(`  ✓ limb 13 — a ticket-backed signup accepted on Home entered its app${deployed ? ', after the count-up' : ''}`);
+    console.error(`  ✓ limb 13 — a ticket-backed signup accepted on Home landed on the account's page, which asks for its name`);
 
     const { existsSync, statSync } = await import('node:fs');
     for (const cap of [created, revisit]) {

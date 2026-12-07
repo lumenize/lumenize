@@ -21,7 +21,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import {
-  modalFlavorFor, canAccept, surfaceFor, rendersExpanded, fastForwardTarget, pendingFor, homeFastForward, afterAcceptTarget,
+  modalFlavorFor, canAccept, surfaceFor, rendersExpanded, fastForwardTarget, pendingFor, homeFastForward,
   needsFreshLogin, offersAccountActions, offersAppDelete, RENDER_ALL_THRESHOLD, PLATFORM_SCOPE, type ScopeNode, type ScopeSummary, type HomeSummary,
 } from '../../../nebula-studio-ui/src/auth/home-logic';
 
@@ -180,23 +180,21 @@ describe('the fast-forward past Home', () => {
   });
 });
 
-describe('where Home goes after an Accept', () => {
+describe("Home's fast-forward across the browser's profiles", () => {
   const home = (groups: ScopeNode[][], pending: string[] = []): HomeSummary => ({
     groups: groups.map((memberships, i) => ({ profileId: `p${i}`, summary: { emails: [{ email: `${i}@example.com`, memberships }] } })),
     pending, held: [],
   });
   const account = node({ scope: 'acme', tier: 'universe', accepted: true, children: [node({ scope: 'acme.crm', tier: 'galaxy' })] });
 
-  it("a ticket-backed signup's Accept goes into its new app, as a fresh visit would", () => {
-    // The re-read summary holds the account and its first app, so the move is the lone-app
-    // fast-forward, whose host is the one still waiting for its certificate.
-    expect(afterAcceptTarget(home([[account]]), node({ scope: 'acme', tier: 'universe' }), urlFor)).toBe('host-of:acme.crm');
+  it('one profile with one membership and nothing pending skips Home', () => {
+    expect(homeFastForward(home([[account]]), urlFor), 'the lone account').toBe('host-of:acme.crm');
   });
 
-  it("with a choice still to make, the accepted row's own page", () => {
+  it('a pending membership, or a second profile, keeps Home', () => {
     const other = node({ scope: 'globex', tier: 'universe', accepted: true, children: [] });
-    expect(afterAcceptTarget(home([[account], [other]]), node({ scope: 'acme', tier: 'universe' }), urlFor)).toBe('host-of:acme');
-    expect(homeFastForward(home([[account]], ['initech']), urlFor)).toBeUndefined();
+    expect(homeFastForward(home([[account]], ['initech']), urlFor), 'with a membership pending').toBeUndefined();
+    expect(homeFastForward(home([[account], [other]]), urlFor), 'with a second profile').toBeUndefined();
   });
 });
 

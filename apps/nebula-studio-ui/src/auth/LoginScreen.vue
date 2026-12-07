@@ -7,8 +7,8 @@
  * to *before* anyone proved anything, which answered a question no unauthenticated caller should be
  * able to ask. There is deliberately nothing here that branches on who the address turns out to be.
  *
- * The "create an account" affordance is the declared-newbie path: it names the account and its
- * first app up front and sends the claim link, so a new user spends one email instead of two, and the
+ * The "create an account" affordance is the declared-newbie path: it takes the addresses of the
+ * account and its first app up front and sends the claim link, so a new user spends one email instead of two, and the
  * claim writes the app they came to build. Someone who does not declare themselves gets the same
  * single email and lands on the signup page instead.
  *
@@ -25,6 +25,7 @@ import { onMounted, ref } from 'vue';
 import { viewState, leaveTo } from '../view-state';
 import { parseHost, deploymentOriginOfPage } from '@lumenize/mesh/client';
 import ConsentModal from './ConsentModal.vue';
+import AddressFields from './AddressFields.vue';
 import { pendingFor } from './home-logic';
 
 const returnTo = new URLSearchParams(viewState.value.search).get('return_to') ?? undefined;
@@ -82,8 +83,8 @@ async function acceptPending(names: { nickname: string; name?: string }) {
 }
 
 const email = ref('');
-const accountName = ref('');
-const appName = ref('');
+const accountSlug = ref('');
+const appSlug = ref('');
 /** Open on the create form when the link here asked for it, as Home's does. */
 const creating = ref(new URLSearchParams(viewState.value.search).has('create'));
 const busy = ref(false);
@@ -103,10 +104,10 @@ async function submit() {
   busy.value = true;
   try {
     const resp = creating.value
-      // Each name IS its id — nothing is derived from it, so what the user typed is what they get,
-      // and a second attempt with the same account name resumes rather than colliding.
+      // Each address IS its id — nothing is derived from it, so what the user typed is what they get,
+      // and a second attempt with the same account address resumes rather than colliding.
       ? await post('/auth/claim-universe', {
-        slug: accountName.value.trim(), appSlug: appName.value.trim(), email: email.value.trim(),
+        slug: accountSlug.value.trim(), appSlug: appSlug.value.trim(), email: email.value.trim(),
       })
       : await post('/auth/email-magic-link', { email: email.value.trim(), ...(returnTo ? { return_to: returnTo } : {}) });
 
@@ -155,23 +156,7 @@ async function submit() {
           />
         </fieldset>
 
-        <template v-if="creating">
-          <fieldset class="fieldset">
-            <legend class="fieldset-legend">Account</legend>
-            <input
-              v-model="accountName" type="text" required
-              class="input w-full" placeholder="acme"
-            />
-          </fieldset>
-          <fieldset class="fieldset">
-            <legend class="fieldset-legend">Your first app</legend>
-            <input
-              v-model="appName" type="text" required
-              class="input w-full" placeholder="crm"
-            />
-            <p class="label">Lowercase letters, numbers and hyphens.</p>
-          </fieldset>
-        </template>
+        <AddressFields v-if="creating" v-model:account="accountSlug" v-model:app="appSlug" />
 
         <button class="btn btn-primary w-full" type="submit" :disabled="busy">
           {{ busy ? 'Sending…' : creating ? 'Create account' : 'Email me a link' }}

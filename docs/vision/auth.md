@@ -402,7 +402,7 @@ The seam stays clean, and it is worth being precise about what kind of clean. **
 
 The one exception is a Profile write, where the scoped-admin branch reads the Registry to confirm an accepted membership; the owner branch reads nothing (§ *Profiles*). The read happens inside a Profile method, which is where an unscoped node decides.
 
-Scope existence is independent of membership. Creating a Galaxy writes its scope row and its `.dev` Star's, and nothing else, so a real, working scope can have zero members — the creator's own dominion already covers it. Of the operations that *create a scope*, only the claim paths also mint an identity — because until one exists nobody holds a token for the new scope. A universe's claim also writes its first galaxy and that galaxy's `.dev` Star, so a new account lands in Studio. Invites mint identities too, but into a scope that already exists (§ *Grants*).
+Scope existence is independent of membership. Creating a Galaxy writes its scope row and its `.dev` Star's, and nothing else, so a real, working scope can have zero members — the creator's own dominion already covers it. Of the operations that *create a scope*, only the claim paths also mint an identity — because until one exists nobody holds a token for the new scope. A universe's claim also writes its first galaxy and that galaxy's `.dev` Star. Invites mint identities too, but into a scope that already exists (§ *Grants*).
 
 Everything else the Registry owns has its own section: sessions and their cookies, memberships and the addresses they hang off, and the scope and admin bit that the coarse-grained gate reads out of every token.
 

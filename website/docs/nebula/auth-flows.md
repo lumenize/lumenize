@@ -34,22 +34,22 @@ Login **never mints** a membership, with one exception: an address the deploymen
 
 ## First-time login (self-signup — founding a Universe)
 
-A new user arrives with no refresh cookie and no identity yet. They name an account and its first app (`claim-universe`), which mints the claiming admin identity and emails a magic link. The link opens a page that changes nothing; its Accept proves the mailbox, sets the cookies, orders the first app's certificate, and lands the person in Studio once the app's host answers.
+A new user arrives with no refresh cookie and no identity yet. They choose the addresses of an account and its first app (`claim-universe`), which mints the claiming admin identity and emails a magic link. The link opens a page that changes nothing. Its Accept proves the mailbox, sets the cookies, orders the first app's certificate, and lands the person on the account's page, whose host answers at once. That page asks for the account's name and lists the app. A click on the app waits for its host to answer and opens Studio, which asks for the app's name. A signup by ticket is accepted on Home, which moves to the same account page.
 
 ```mermaid
 sequenceDiagram
     participant P as Platform host page
-    participant S as Studio page
+    participant S as Account page
     participant W as Auth Worker
     participant R as Registry DO
     participant KV as Workers KV
-    participant GW as Galaxy DO
+    participant UN as Universe DO
 
     rect rgba(220, 220, 255, 0.3)
-        Note over P,R: 1. Name the account and its first app — MINTS the claiming admin identity
+        Note over P,R: 1. Choose the account's and the first app's addresses — MINTS the claiming admin identity
         P->>W: POST /auth/claim-universe { slug, appSlug, email }
         W->>R: claimUniverse(slug, appSlug, email)
-        Note over R: register the universe, its first app and that app's .dev Star<br/>mint the admin membership (scopeAdmin, NOT yet taken up)<br/>create a MagicLink returning to the app's Studio host
+        Note over R: register the universe, its first app and that app's .dev Star<br/>mint the admin membership (scopeAdmin, NOT yet taken up)<br/>create a MagicLink returning to the account's host
         R-->>W: send magic-link email
         W-->>P: Show "Check your email"
     end
@@ -74,22 +74,23 @@ sequenceDiagram
         W->>KV: put refresh:{tokenHash} per session
         W->>R: acceptMembership
         Note over W: the acceptance wakes the claim's Galaxy, which orders its certificate
-        W-->>P: one Set-Cookie per session + { redirect: the Studio host }
+        W-->>P: one Set-Cookie per session + { redirect: the account's host }
     end
 
     rect rgba(200, 240, 200, 0.3)
-        Note over S,GW: 4. Studio gets its access token and connects
-        Note over P: count the seconds up until the Studio host answers, then go there
-        P->>S: navigate to https://crm.acme.lumenize.dev/
-        S->>W: POST https://platform.lumenize.dev/auth/refresh-token<br/>Origin: the Studio host, with the cookies
-        W->>KV: get refresh:{tokenHash} for each cookie at or above acme.crm
+        Note over S,UN: 4. The account's page gets its access token and connects
+        Note over P: the account's host answers at once, under the wildcard certificate
+        P->>S: navigate to https://acme.lumenize.dev/
+        S->>W: POST https://platform.lumenize.dev/auth/refresh-token<br/>Origin: the account's host, with the cookies
+        W->>KV: get refresh:{tokenHash} for each cookie at or above acme
         KV-->>W: { sub, universeGalaxyStarId, scopeAdmin, accepted, profileId, expiresAt }
-        Note over W: mint JWT (aud = acme.crm, access from the record)<br/>NO Registry round-trip
-        W-->>S: access token, with CORS for the Studio host
+        Note over W: mint JWT (aud = acme, access from the record)<br/>NO Registry round-trip
+        W-->>S: access token, with CORS for the account's host
         Note over S: NebulaClient takes its scope from the token's aud
-        S->>W: WebSocket upgrade at /gateway/ on the Studio host (token in subprotocol)
-        W->>GW: Forward to the Galaxy acme.crm, which the host names and which hosts the client
-        GW-->>S: WebSocket connected
+        S->>W: WebSocket upgrade at /gateway/ on the account's host (token in subprotocol)
+        W->>UN: Forward to the Universe acme, which the host names and which hosts the client
+        UN-->>S: WebSocket connected
+        Note over S,R: ask for the account's name, then list the app.<br/>A click on it counts up until https://crm.acme.lumenize.dev/ answers,<br/>and Studio connects there the same way
     end
 ```
 
