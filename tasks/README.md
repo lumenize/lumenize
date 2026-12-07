@@ -17,6 +17,23 @@ A file moved to `tasks/archive/` is a point-in-time record — it starts going s
 
 `roadmap-backlog.md` tracks only OPEN work. When a row is done, **delete it** — never leave it as `[x]` / "DONE" (a completed row checked-in-place re-reads as live every session = clutter). If finishing a row leaves *residual* open work, lift that into its own fresh `[ ]` row and delete the original. Capture the completed work's durable nuggets where they actually live — an archived task file, an ADR/rule, a memory, or a status note in the relevant master plan — never as a checked backlog row.
 
+## Roadmap items: an `RM` number on every one
+
+Every item in a `roadmap-*.md` file starts with its `RM` number. A backlog row looks like this:
+
+```markdown
+- [ ] **RM317. A put on an empty id could land on a node created meanwhile** (found 2026-12-06 by a verifier panel). What is wrong, where it is in the code, and what would trigger the work.
+```
+
+A larger item is a section, `## RM20: Data-bound generation`, and a table of items carries the number in its first column.
+
+- **Get the number from `node scripts/next-roadmap-id.mjs`.** It reads git history, because an item that was built or dropped has left its file and taken its number with it. Do not take the highest number you can see and add one.
+- **A number says nothing about order.** It is assigned once and never reused, and the item keeps it when it moves to another roadmap file. A gap is an item that left.
+- **Another file cites the file and the number:** `tasks/roadmap-backlog.md`, row RM11. A quoted title breaks when the row is reworded.
+- **`npm run audit:roadmap-ids` fails when two items define one number.**
+
+`.claude/rules/workflow.md` § *Task files* holds the rule itself.
+
 ## Cut/deferred phases: confirm the home, then DELETE — don't tombstone
 
 Same principle inside an active task file. When a phase or section is **cut** (won't be built) or **deferred** (built later, elsewhere), delete it — don't leave a `~~struck~~ ✅ CUT/DEFERRED` tombstone. A tombstone is decision-history: it re-reads every session as "there was a Phase 4," and the suffix scars it leaves (`1a`/`4b` with no sibling) are numbering-history of their own. **One-step safety check first: confirm the still-to-do part has a home somewhere else** — a backlog row, another task file, an ADR/rule — *then* delete; the reasoning for a cut (the rejected alternative + why) belongs in the file's Decisions table as a single line, not a dead phase. After deleting, **renumber to a clean sequence** and grep every cross-reference (in-file *and* other files/backlog) so nothing is stranded. (The reflex to keep a stub "so git-history references keep resolving" is wrong — commit messages are point-in-time records read in their own context; the live doc owes them no fidelity.)
