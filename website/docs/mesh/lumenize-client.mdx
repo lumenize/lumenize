@@ -92,7 +92,7 @@ using client = new EditorClient({
 
 ## Client Identity (`client.claims`)
 
-`client.claims` is the decoded JWT payload — frozen, replaced on each refresh, and the client-side counterpart of [`originAuth.claims`](./security#originauth) on the server side.
+`client.claims` is the decoded JWT payload — frozen, replaced on each refresh, and the client-side counterpart of [`originAuth.claims`](./security#how-the-jwt-maps-to-callcontext) on the server side.
 
 ```typescript @skip-check-approved('conceptual')
 const userId = client.claims?.sub;        // JWT subject (the user's stable ID)
