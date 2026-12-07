@@ -22,7 +22,7 @@ Every Studio turn assembles a tree of guidance for the model: the tool contract,
 | State-dependent result reading | "likely the build timeout; retrying the same code will time out again" | the build report itself, on the step that failed (`galaxy.ts`, `#buildOnce`) |
 | Cross-turn harness policy | findings are advisory and the model judges; tools, not prose; every file, then one build; whose claims a tool runs under, and what a turn's message must answer | `TOOL_CONTRACT`, beside `CODEGEN_TOOLS` — the first system bundle |
 | What is waiting right now | the posts waiting for a decision; the posts that arrived while a turn ran | `renderDecisionRequest` and `renderClosingRequest` in `codegen-loop.ts`: each is a step's request. Nothing lists which posts can be acted on, since every waiting post can |
-| Reporting | a doc misled the model, or an API misbehaved | `TOOL_CONTRACT` — the line lands with the capture tool the master plan's ③ builds |
+| Reporting | a doc misled the model, or an API misbehaved | `TOOL_CONTRACT` — the line lands with the capture tool the master plan's RM47 builds |
 | Platform conventions and the tree | resources are the only data home; styling; the layer order; the declared files; the skills catalog | `apps/nebula/platform/AGENTS.md` |
 | Procedures | interview the user-developer about the ontology; wire a view to a resource | `apps/nebula/platform/skills/<name>/SKILL.md` |
 | Reference | the resources API, the store in a component | `website/docs/nebula/*.md`, embedded as `.platform/docs/` |
@@ -46,4 +46,4 @@ The self-correction message after a failed build says "Fix and call build again.
 
 ## Changing what the model is told
 
-There is no procedure yet for judging a guidance change, because "did this change help" is not answerable until the eval exists (`tasks/on-hold/studio-self-improvement.md`). Until then the steps are the generator, the drift tests, and the `/live` criteria — `studio-guidance-loop`, `four-party-chat`, `first-app-built` — which `/build-task` already runs; a change that moves a limb's outcome MUST be recorded in `tasks/roadmap-pre-alpha-fast-follow.md` § *Item 20: Data-bound generation* as a dated findings line.
+There is no procedure yet for judging a guidance change, because "did this change help" is not answerable until the eval exists (`tasks/on-hold/studio-self-improvement.md`). Until then the steps are the generator, the drift tests, and the `/live` criteria — `studio-guidance-loop`, `four-party-chat`, `first-app-built` — which `/build-task` already runs; a change that moves a limb's outcome MUST be recorded in `tasks/roadmap-pre-alpha-fast-follow.md` § *RM20: Data-bound generation* as a dated findings line.

@@ -4,9 +4,9 @@
 
 **Nothing here is done.** When an item is built it leaves this file: its archived task file, or pre-alpha's § *Shipped*, records it.
 
-**Item numbers are handles other files cite.** They are assigned once and never reused, so a gap is an item that left. Item 7 became pre-alpha's personas work, built on 2026-11-14 ([archive/nebula-personas-are-real-members.md](archive/nebula-personas-are-real-members.md)), Item 8 was built as [archive/nebula-build-reaches-every-studio.md](archive/nebula-build-reaches-every-studio.md), Item 9, a connected client that never re-checked its token, was fixed on 2026-09-03 (`4066b17`), Item 17, reading a user's turns, became pre-alpha's ③ on 2026-11-18, and Item 21, a query that names the node it reads under, became pre-alpha work in [nebula-query-upgrade.md](archive/nebula-query-upgrade.md) on 2026-11-20, built 2026-11-25.
+**`RM` numbers are handles other files cite.** One series runs through every `roadmap-*.md`. A number is assigned once and never reused, so it says nothing about order, a gap is an item that left, and an item keeps its number when it moves between these files. `node scripts/next-roadmap-id.mjs` prints the next free number. RM7 became pre-alpha's personas work, built on 2026-11-14 ([archive/nebula-personas-are-real-members.md](archive/nebula-personas-are-real-members.md)), RM8 was built as [archive/nebula-build-reaches-every-studio.md](archive/nebula-build-reaches-every-studio.md), RM9, a connected client that never re-checked its token, was fixed on 2026-09-03 (`4066b17`), RM17, reading a user's turns, became pre-alpha's RM47 on 2026-11-18, and RM21, a query that names the node it reads under, became pre-alpha work in [nebula-query-upgrade.md](archive/nebula-query-upgrade.md) on 2026-11-20, built 2026-11-25.
 
-**Items 1 and 2 came from the first user-developer spec**, on 2026-07-02: Jennifer's [Luminize Almanac vision, requirements and data model](https://docs.google.com/document/d/1P_YF2qVwQSAFYvg43qCvj3Nc170zBkpBboG8kcjdBGc/edit) and her [UX brief](https://docs.google.com/document/d/10UZ5KaZJXG2MdaHTwA2UPGrFKM_daGDdJaSbg6wGeFo/edit). The question asked of them was what the spec teaches Nebula, not whether the spec is right.
+**RM1 and RM2 came from the first user-developer spec**, on 2026-07-02: Jennifer's [Luminize Almanac vision, requirements and data model](https://docs.google.com/document/d/1P_YF2qVwQSAFYvg43qCvj3Nc170zBkpBboG8kcjdBGc/edit) and her [UX brief](https://docs.google.com/document/d/10UZ5KaZJXG2MdaHTwA2UPGrFKM_daGDdJaSbg6wGeFo/edit). The question asked of them was what the spec teaches Nebula, not whether the spec is right.
 
 **Not an item: spec drift across a user-developer's documents.** Jennifer's two documents contradict each other, photo-first required against text-first capture. Catching that is a question for Studio's coaching loop and needs its own framing; coaching covers it by hand during alpha. Revisit it when the Studio eval suite resumes.
 
@@ -14,20 +14,20 @@
 
 | When | Items |
 |---|---|
-| Before wrangler's support ends | 12 `cf` replaces `wrangler` |
-| At the first invite | 19 The feedback loop · 20 Data-bound generation · 22 The model reports what misled it · 23 The preview's error channel · 32 A URL-synced view-state store |
-| Jennifer needs them, so before the agent work | 1 Media storage · 24 Visitors read what anyone may · 4 A first publish's ontology · 5 The published tier |
-| When users ask, or a problem shows | 13 A person with no name · 18 The superuser join scenario · 25 The build checks templates |
+| Before wrangler's support ends | RM12 `cf` replaces `wrangler` |
+| At the first invite | RM19 The feedback loop · RM20 Data-bound generation · RM22 The model reports what misled it · RM23 The preview's error channel · RM32 A URL-synced view-state store |
+| Jennifer needs them, so before the agent work | RM1 Media storage · RM24 Visitors read what anyone may · RM4 A first publish's ontology · RM5 The published tier |
+| When users ask, or a problem shows | RM13 A person with no name · RM18 The superuser join scenario · RM25 The build checks templates |
 
 ## Items in other files
 
 On 2026-12-05 Larry split this file, and each part has a branch and a pull request of its own. This file comes first. [roadmap-agent-generalization.md](roadmap-agent-generalization.md) follows it, then [roadmap-after-agent-generalization.md](roadmap-after-agent-generalization.md), and [roadmap-mesh-1-alpha.md](roadmap-mesh-1-alpha.md) comes after them all. An item keeps its number and its name where it went:
 
-- **In [roadmap-agent-generalization.md](roadmap-agent-generalization.md):** Items 2, 6, 15, 16, 26, 29 and 30.
-- **In [roadmap-after-agent-generalization.md](roadmap-after-agent-generalization.md):** Items 3, 10, 14, 27 and 28.
-- **In [roadmap-backlog.md](roadmap-backlog.md) § *Other Nebula backlog*:** Item 11, the R2 archive for the build box's deps, deferred indefinitely, and Item 31, ontology migration, which expand and contract replaced on 2026-12-05.
+- **In [roadmap-agent-generalization.md](roadmap-agent-generalization.md):** RM2, RM6, RM15, RM16, RM26, RM29 and RM30.
+- **In [roadmap-after-agent-generalization.md](roadmap-after-agent-generalization.md):** RM3, RM10, RM14, RM27 and RM28.
+- **In [roadmap-backlog.md](roadmap-backlog.md) § *Other Nebula backlog*:** RM11, the R2 archive for the build box's deps, deferred indefinitely, and RM31, ontology migration, which expand and contract replaced on 2026-12-05.
 
-## Item 1: User-app media storage (photos/blobs)
+## RM1: User-app media storage (photos/blobs)
 
 **Goal:** a generated app accepts, stores and serves media its end users upload, photos first, under the same orgTree access control as every other resource.
 
@@ -50,13 +50,13 @@ On 2026-12-05 Larry split this file, and each part has a branch and a pull reque
 - An end user who cannot read the owning resource cannot fetch the photo, by direct URL included.
 - No app has R2 configuration of its own.
 
-## Item 4: The prod ontology install path
+## RM4: The prod ontology install path
 
 **Goal:** an ontology reaches a Star the Galaxy did not push to, with no install step per Star.
 
 **A user-developer's types change by expand and contract, and nothing migrates** (Larry, 2026-12-05; [ADR-024](../docs/adr/024-two-versions-keep-an-app-in-step.md)). A published version must be one that the data already stored still fits. Jennifer adds `dueDate?: string` to `Deal` and publishes, and every stored `Deal` is still valid. Making `dueDate` required is a contract step: Studio's agent first runs a script that gives every current `Deal` a due date, and the publish follows. Migration by the user-developer's own code was this item's plan until then, and is a row in [roadmap-backlog.md](roadmap-backlog.md) § *Other Nebula backlog*.
 
-**Trigger:** the first pre-alpha user who wants to show their app to someone. It lands with Item 5, since a published Star needs its ontology and its `dist` at the same moment.
+**Trigger:** the first pre-alpha user who wants to show their app to someone. It lands with RM5, since a published Star needs its ontology and its `dist` at the same moment.
 
 **Today a Star other than `.dev` pulls lazily.** An operation pinned to a version the Star lacks asks its Galaxy for the current row with `getCurrentOntology()` and installs it. The answer lands in the Resources plane at `resourcesResults.onOntologyPulled`, behind a getter with no `@mesh()`. The Galaxy answers by kind of Star: `.dev` gets the last landed build's row, which the Galaxy keeps in its own storage, and every other Star gets the last published one, which does not exist until this item builds `publish()`. The pull beat a push on every change (Larry, 2026-07-25) because a Star converges only when a tab asks for a version it lacks, so a Star nobody uses costs nothing. `.dev` is handed each landed row as well: at a landing the Galaxy sends it the row through `installOntologyVersion`, and `.dev` installs it and runs the app's `onNewOntologyVersion` hook, which creates the nodes the app's code names ([nebula-app-creates-its-nodes.md](archive/nebula-app-creates-its-nodes.md)).
 
@@ -64,7 +64,7 @@ On 2026-12-05 Larry split this file, and each part has a branch and a pull reque
 
 - **A tenant Star's source answers the published version**, never the Galaxy's current row, so an unpublished breaking row never reaches a tenant.
 - **A version that stored data does not fit never reaches a Star other than `.dev`, and a tenant's data is never wiped.** The publish checks it, as § *What it builds for expand and contract* says.
-- **The platform's types change the same way.** A platform type such as `_OrgNode` is hashed into every ontology version ([ADR-024](../docs/adr/024-two-versions-keep-an-app-in-step.md)), so a change to one reaches a Star as a new version. Its contract step is ours to write and to time ([roadmap-after-agent-generalization.md](roadmap-after-agent-generalization.md) § *Item 27: Retiring the code that writes an old platform shape*).
+- **The platform's types change the same way.** A platform type such as `_OrgNode` is hashed into every ontology version ([ADR-024](../docs/adr/024-two-versions-keep-an-app-in-step.md)), so a change to one reaches a Star as a new version. Its contract step is ours to write and to time ([roadmap-after-agent-generalization.md](roadmap-after-agent-generalization.md) § *RM27: Retiring the code that writes an old platform shape*).
 - **A tenant Star's tree holds only its root, stamped with no version, until a publish installs the app's version.** So nothing in the tree needs migrating before that install.
 - **A tenant Star moving to a newly published version runs that version's hook**, as `.dev` does at each landing, so the nodes a new version's code names exist before a page asks for them.
 - **A publish promotes the build's validator and `onNewOntologyVersion` bundle as the build compiled them**, with no second compile apart from the app's own code (Larry, 2026-10-12). [ADR-024](../docs/adr/024-two-versions-keep-an-app-in-step.md) § *Consequences* says why that risk is accepted.
@@ -74,7 +74,7 @@ On 2026-12-05 Larry split this file, and each part has a branch and a pull reque
 - **A check at publish that stored data fits the new version.** The question is whether every value valid under the published types is valid under the new ones. The types are the schema ([ADR-001](../docs/adr/001-typescript-as-schema.md)), so one candidate is to ask the type checker, in the build's own type check, whether each published type is assignable to its new one. Nobody has tried it. The validator lets a key the type does not declare through, so dropping an optional field passes.
 - **What Studio's agent does when the check fails.** It says what does not fit and offers the ways through: make the change an expand, or run a backfill script first and publish after it. It never offers to wipe a tenant's data.
 - **Guidance that teaches the agent the moves,** since the agent writes the ontology: add a field as optional, rename by adding the new field beside the old one, never retype a field in place.
-- **The backfill is a script the agent writes and runs under the user-developer's claims,** so it is attributed and can be undone. [roadmap-agent-generalization.md](roadmap-agent-generalization.md) § *Item 30: The agent writes code that runs in a Dynamic Worker* builds the way to run one. Jennifer's first publish needs none, since a tenant Star holds no data yet.
+- **The backfill is a script the agent writes and runs under the user-developer's claims,** so it is attributed and can be undone. [roadmap-agent-generalization.md](roadmap-agent-generalization.md) § *RM30: The agent writes code that runs in a Dynamic Worker* builds the way to run one. Jennifer's first publish needs none, since a tenant Star holds no data yet.
 
 **What `publish()` records:** the types, the compiled validator and the app's `dist`, for the published version. The check reads the published types, so no order of versions is needed.
 
@@ -93,18 +93,18 @@ On 2026-12-05 Larry split this file, and each part has a branch and a pull reque
 Its reasons rested on `.dev` holding only test data, so re-derive them here:
 
 - **A carried write was made at an older ontology version.** Under expand and contract it still fits the new one, unless a contract step landed in between, so the carry records the version each write was made at.
-- **It sits beside Mesh's durable outbox** ([roadmap-mesh-1-alpha.md](roadmap-mesh-1-alpha.md) § *Item 11: Durable calls*), which keeps a call already sent, where the carry keeps a value not yet sent. The two must not both resend one write.
+- **It sits beside Mesh's durable outbox** ([roadmap-mesh-1-alpha.md](roadmap-mesh-1-alpha.md) § *RM43: Durable calls*), which keeps a call already sent, where the carry keeps a value not yet sent. The two must not both resend one write.
 - **A crash fires no `pagehide`.**
 
 Rejected: the outbox as the whole answer, since it cannot hold a value in its quiet window or a write already refused ([on-hold/mesh-call-durable.md](on-hold/mesh-call-durable.md) § *Findings from the reload detour*). Also rejected: waiting for the queue to drain before reloading, since the queue has already dropped a refused write.
 
 This item replaces [icebox/ontology-history-file.md](icebox/ontology-history-file.md), iceboxed on 2026-10-11.
 
-## Item 5: The published tier serves one `dist` to every tenant Star
+## RM5: The published tier serves one `dist` to every tenant Star
 
 **Goal:** every Star but `.dev` serves its app's published build. One copy, `/dist-prod/`, serves every tenant Star, and a per-Star staged rollout is deliberately not a thing. Today a tenant Star's page answers 404 (`#serveBuiltApp` in `apps/nebula/src/galaxy.ts`).
 
-**Trigger:** Item 4's. The two land together.
+**Trigger:** RM4's. The two land together.
 
 **How it works:**
 
@@ -128,7 +128,7 @@ This item replaces [icebox/ontology-history-file.md](icebox/ontology-history-fil
 - **Custom domains**, where an app's Stars are served at its own domain. [ADR-021](../docs/adr/021-every-scope-has-its-own-host.md) § *Deliberately open* holds them.
 - **Scale**: an edge cache, the release herd, R2 as an escalation. Measured experience decides those, in [roadmap-backlog.md](roadmap-backlog.md) § *Future bigger things*.
 
-## Item 12: `cf` and `cloudflare.config.ts` replace `wrangler` and `wrangler.jsonc`
+## RM12: `cf` and `cloudflare.config.ts` replace `wrangler` and `wrangler.jsonc`
 
 **A toolchain move with a deadline, added 2026-10-08.** Cloudflare launched `cf` in open beta on 2026-09-28 ([launch post](https://blog.cloudflare.com/cloudflare-cf-cli-launch/)). When the beta ends, Cloudflare ships a last wrangler major that points at `cf`, then maintains wrangler for 18 months. Until a task file exists, `cf`'s source is the authority (`cloudflare/cf`, `packages/cli/src/commands/`).
 
@@ -164,7 +164,7 @@ This item replaces [icebox/ontology-history-file.md](icebox/ontology-history-fil
 
 `cf` cannot delete a Durable Object namespace, so `workflow.md` § *Experiments* keeps its rule to delete experiment Workers from the dashboard. That touches experiment cleanup, not adopting `cf`.
 
-## Item 13: A person with no name is asked for one
+## RM13: A person with no name is asked for one
 
 **Goal:** someone whose Profile has never been written is told their name is missing, and asked for it. Moved here from pre-alpha on 2026-10-09 (Larry), because nobody in pre-alpha reaches it. A never-written Profile answers with the empty profile and a fixed never-written `eTag`. A page watching it subscribes again at its next new socket, or at once after its own write ([archive/mesh-gateway-routes-client-calls.md](archive/mesh-gateway-routes-client-calls.md), its D5 and D7).
 
@@ -186,7 +186,7 @@ This item replaces [icebox/ontology-history-file.md](icebox/ontology-history-fil
 - **Generated apps: undecided, on purpose.** Either the guidance teaches the model to ask, or the scaffold ships the prompt as our code. Since 2026-11-14 `website/docs/nebula/api-reference.md` documents the write, `client.patchMyProfile`, and `define-the-cast` uses it to name a persona. Nothing yet has a generated app ask a real person for a name.
 - **If an empty byline is ever reported, write the Profile earlier**, before anyone else reads it. Studio could require a name on the way into the chat rather than offer *Remind me later*, and the codegen model could then be taught the same. A Client that re-asks on a timer was weighed and declined (Larry, 2026-10-09).
 
-## Item 18: The superuser join scenario
+## RM18: The superuser join scenario
 
 **Goal:** one `/live` scenario that chains a superuser's login, Home, a pre-alpha user's host, and impersonating that user there. That chain is a coaching session: Larry signs in as himself, opens a user's app, and sees it as they do.
 
@@ -198,7 +198,7 @@ This item replaces [icebox/ontology-history-file.md](icebox/ontology-history-fil
 
 **Moved here from [roadmap-pre-alpha.md](roadmap-pre-alpha.md) on 2026-11-12 (Larry).** Until it lands, the first coaching session is the first run of the whole chain.
 
-## Item 19: The feedback loop
+## RM19: The feedback loop
 
 **Goal:** Larry hears what pre-alpha users run into without asking each of them, so the near-daily conversations start from what they actually did. Moved here from [roadmap-pre-alpha.md](roadmap-pre-alpha.md) on 2026-11-12 (Larry), with the rest of the work that waits for users.
 
@@ -208,32 +208,32 @@ This item replaces [icebox/ontology-history-file.md](icebox/ontology-history-fil
 
 - **Inbound `claude@lumenize.io` lands in a durable store**, R2 or a Durable Object, readable through the Cloudflare MCP. It is the first real use of [outside-world.md](outside-world.md)'s inbound email.
 - **An in-Studio feedback button, v0**: "this broke" or "I wish", written into the same store. The store also records when a user undoes or abandons a turn, once Studio has an undo. A turn the user corrected or abandoned feeds the platform's own guidance too ([on-hold/studio-self-improvement.md](on-hold/studio-self-improvement.md) § *Part B*). The app's own conventions need no such signal, because the transcript in the prompt lets the model see a correction as it arrives.
-- **A daily digest by 7:30am, v1.** A cron gathers yesterday's turns and behavioural signals, a judge model scores them, and the result lands in the store. A scheduled morning Claude Code session then writes the digest for Larry, with a spend line and suggested prompt changes that are reviewed and never applied automatically. Build it only after reading turns by hand (pre-alpha's ③) shows what is worth automating.
+- **A daily digest by 7:30am, v1.** A cron gathers yesterday's turns and behavioural signals, a judge model scores them, and the result lands in the store. A scheduled morning Claude Code session then writes the digest for Larry, with a spend line and suggested prompt changes that are reviewed and never applied automatically. Build it only after reading turns by hand (pre-alpha's RM47) shows what is worth automating.
 
 **Open: how the digest is phased.** Manual inspection first and the automated digest later, which is the lean, or the 7:30am pipeline up front.
 
-## Item 22: The model reports what misled it
+## RM22: The model reports what misled it
 
-**Goal:** a codegen tool, `report_finding`, that the model calls when a doc misled it or an API misbehaved. The finding rides the turn's agent `Message`, so it joins the turn record pre-alpha's ③ reads. It stays inside the tenant, the digest removes duplicates, and a person reads it before anything reaches a public tracker.
+**Goal:** a codegen tool, `report_finding`, that the model calls when a doc misled it or an API misbehaved. The finding rides the turn's agent `Message`, so it joins the turn record pre-alpha's RM47 reads. It stays inside the tenant, the digest removes duplicates, and a person reads it before anything reaches a public tracker.
 
-**Trigger:** the daily digest (Item 19), which files what a person approves. Moved here from pre-alpha's ③ on 2026-11-18: the same doc gaps recur, so a few weeks unrecorded lose little.
+**Trigger:** the daily digest (RM19), which files what a person approves. Moved here from pre-alpha's RM47 on 2026-11-18: the same doc gaps recur, so a few weeks unrecorded lose little.
 
 - **It never files a GitHub issue from inside a tenant's Galaxy.** That would cross the tenant boundary carrying text someone may have injected, and its likeliest failure is pasting a user-developer's ontology into a public issue.
 - **Its parts have different homes.** The record field rides the `Message`. The filing a person approves belongs to the digest. The instruction telling the model when to report is guidance, and goes where `studio-guidance.md` places it.
 - **A broken link in the platform guidance is not its job.** That tree's generator resolves every link at build time and fails on a bad one.
 
-## Item 23: The preview's error channel
+## RM23: The preview's error channel
 
 **Goal:** a user-developer says "the preview screen is blank", and the model's first move is to read the app's log tail. Its first consumer was the personas work ([archive/nebula-personas-are-real-members.md](archive/nebula-personas-are-real-members.md)), where a denied persona tab and a broken one look the same without logs. That work built `run_in_tab`, the tool the model reads a tab with, so this item keeps a buffer and adds no tool of its own.
 
-**Trigger:** the first invite. Moved here from pre-alpha's ③ on 2026-11-18.
+**Trigger:** the first invite. Moved here from pre-alpha's RM47 on 2026-11-18.
 
 - **`@lumenize/debug` gains a second callback: filtered by `DEBUG`, and added to console output.** `setDebugSink` exists, but it is for tests: it bypasses the `DEBUG` filter and replaces console output. Production wants the opposite of both. A second slot beats a flag, since neither behaviour is then re-derived at the call site and no sink has to repeat the filter.
 - **The client factory installs it**, as it already starts `answerRunRequests` (`packages/resources/src/frontend/create-nebula-client.ts`). The factory is vendored into the build-box image, so every build takes the current one, and an app created before this lands gets the hook at its next build. The scaffold's `nebula.ts` is written once per app, so a hook installed there would never reach an earlier app.
 - **An entry carries the persona slug, decided before the buffer is written.** Several previews can be open at once, so an untagged tail is several streams interleaved. Tagging is cheap at the write and cannot be recovered afterwards.
 - A later tool that lets the model widen its own `DEBUG` filter adds to this and is not owed now.
 
-## Item 32: A URL-synced view-state store
+## RM32: A URL-synced view-state store
 
 **Goal:** a generated app's filter, selection and open record ride its URL without the model remembering to put them there. The scaffold ships a store, `useViewState('filter', 'String', '')` in Vue terms. A component reads and writes the store's value, and one query parameter stays in step with it in both directions.
 
@@ -254,7 +254,7 @@ This item replaces [icebox/ontology-history-file.md](icebox/ontology-history-fil
 - **How a variable's scope works** when an app's pages sit on more than one host.
 - **Studio's preview address bar is the store's second consumer** (Larry, 2026-11-17). The preview is drawn as a browser window. Its address bar shows where a tab was opened, `sally--dev.crm.acme.lumenize.dev/`, never where the person has since gone inside the app, because the app runs on another host and Studio cannot read its location. So its copy-link control copies the app's front page. The store's one writer is where the fix goes. On each change it posts the app's path and query to the window that framed it. Studio shows that in the bar and copies it, and a pasted address travels back the same way.
 
-## Item 24: Visitors read what anyone may
+## RM24: Visitors read what anyone may
 
 **Goal:** someone who never logs in reads what an app grants to `anyone`. Jennifer wants people to see her app's calendar from a link, with no login (raised 2026-10-02). An app's own login page needs the same thing to show the app's name and picture before anyone signs in. Moved here from [roadmap-backlog.md](roadmap-backlog.md) on 2026-11-18.
 
@@ -272,7 +272,7 @@ This item replaces [icebox/ontology-history-file.md](icebox/ontology-history-fil
 - **Abuse.** No mesh call is rate limited today (`archive/nebula-scope-moves-to-subdomain.md` § *Decisions*), on the premise that every caller holds a token naming them. A visitor breaks that premise. A visitor only reads, and a read costs a thousandth of a write, so the risk is load on one Star's object more than a bill: one object serves on the order of a thousand requests a second (ADR-018).
 - **Where they connect.** A visitor's socket sits on the Star its page's host names, beside every member's, and adds to that Star's load (2026-10-06, `nebula-clients-connect-to-their-scope`).
 
-## Item 25: The build checks templates
+## RM25: The build checks templates
 
 **Goal:** the build's type check catches a mistake in a generated app's template, and in the props one component passes another, the way `vue-tsc` does. Today `checkVueSfc` (`apps/nebula/container/compiler/sfc-check.ts`) runs tsc over each `.vue` file's `<script setup>` and nothing else, and types every imported `.vue` as `any`.
 
@@ -287,7 +287,7 @@ On 2026-11-20 a copy of the scaffold got these mistakes: `{{ name.toUpperCas() }
 - **It replaces Pass 2 rather than running beside it.** What Pass 1's template compile is still for, once `vue-tsc` reads templates, is part of the work.
 - **It changes the image.** The tooling goes in `apps/nebula/container/compiler/package.json`, which the image installs, so the change ends with a deployed pass (`live.md`).
 
-## Item 20: Data-bound generation
+## RM20: Data-bound generation
 
 **Goal:** the model builds better data-bound apps, by a loop measured against real turns. Moved here from [roadmap-pre-alpha.md](roadmap-pre-alpha.md) on 2026-11-12 (Larry), with the rest of the work that waits for users. It brings back [on-hold/offline-prompt-harness.md](on-hold/offline-prompt-harness.md) and [on-hold/skills.md](on-hold/skills.md), and is the first step of [on-hold/studio-self-improvement.md](on-hold/studio-self-improvement.md), which Larry names as the next big track once usage is dense enough.
 
@@ -366,8 +366,8 @@ One line per observation, appended and never edited: `date · limb · pass|fail 
 - 2026-09-05 · (d) · fail · a request naming data the app did not hold activated `wire-a-view`, not `define-ontology` — it wrote the ontology anyway, under the view skill; the two descriptions overlap on "data", and `define-ontology`'s trigger needs to win when the type is absent
 - 2026-09-05 · (f) · pass · asked what was requested first, the reply named the rule word for word
 - 2026-09-05 · (e) · pass · four-party "what does this app do so far?" — the reply named what the seed app has: the starter shell, the one `Item` type in the ontology, the placeholder page — and invented nothing
-- 2026-09-05 · (g) · pass · on the real `first-app-built` turn the first write landed 32.3 s before the `build` call (the hint had warmed 49.8 s ahead; the cycle then took 3.9 s) against a 3.2 s cold start — the write warm alone hides it, so the discriminator's hint is dead weight on this shape; n=1, so keep it through one more pass and drop it in ③'s edit if the second number agrees
-- 2026-09-05 · (g) · pass · second pass, same turn shape: the first write landed 7.5 s before the `build` call (the hint had warmed 52.9 s ahead; the cycle took 3.9 s) against the 3.2 s cold start — the second number agrees, so the hint is dead weight on this shape; n=2, and the drop goes in ③'s edit as the line above says
+- 2026-09-05 · (g) · pass · on the real `first-app-built` turn the first write landed 32.3 s before the `build` call (the hint had warmed 49.8 s ahead; the cycle then took 3.9 s) against a 3.2 s cold start — the write warm alone hides it, so the discriminator's hint is dead weight on this shape; n=1, so keep it through one more pass and drop it in RM47's edit if the second number agrees
+- 2026-09-05 · (g) · pass · second pass, same turn shape: the first write landed 7.5 s before the `build` call (the hint had warmed 52.9 s ahead; the cycle took 3.9 s) against the 3.2 s cold start — the second number agrees, so the hint is dead weight on this shape; n=2, and the drop goes in RM47's edit as the line above says
 - 2026-09-05 · (c) · pass · second pass: the convention landed in `AGENTS.md` and the reply named the file. The first pass's fail did not reproduce on an unchanged line of the platform file — variance, so the "say so" edit stays queued rather than urgent
 - 2026-09-05 · (a) · fail · second pass: no `App.vue` was written (stop=no-tool-calls, rounds=3). The turn read four platform files and the source, then replied without a write; the first pass wrote it. Variance, not the 09-03 shape — that one wrote user data outside resources
 - 2026-09-05 · (b1) · fail · second pass: not exercised — no `App.vue` this turn, which the limb now counts as a fail rather than a pass with nothing to judge

@@ -3,7 +3,7 @@
  *
  * This is the turn Larry drove by hand on 2026-11-16, kept so a change to the guidance can be
  * run against the request that showed what it lacked
- * (`tasks/roadmap-pre-alpha-fast-follow.md` § *Item 20: Data-bound generation*). O signs up through
+ * (`tasks/roadmap-pre-alpha-fast-follow.md` § *RM20: Data-bound generation*). O signs up through
  * the rendered screens and types the request into Studio's composer. P is a collaborator whose
  * client watches the thread, so the scenario reads the reply without opening a chat subscription
  * under O's name, which the Galaxy would take for a Studio tab of O's.

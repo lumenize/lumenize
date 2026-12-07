@@ -5,7 +5,7 @@
 **Answers.** Measured in Node 24 on 2026-11-27, with `@lumenize/structured-clone`'s `stringify` and `diff`, the encoding and the patch the wire uses. Byte figures are raw / `deflateRaw` of one message, the lower bound of what `permessage-deflate` saves.
 
 - **Every change costs a few hundred bytes as a query push, where today it resends the whole tree.** At 10,000 nodes today's push is 2.16 MB (758 KB deflated) for any change. One live query of nodes sends 350 to 650 bytes (200 to 380 deflated).
-- **A hand-built diff of the whole tree (fast-follow Item 14) is smaller still, about 100 to 230 bytes,** but it is a mechanism of its own, and needs the order column that item considers. A query push is two to five times its size and needs nothing new.
+- **A hand-built diff of the whole tree (fast-follow RM14) is smaller still, about 100 to 230 bytes,** but it is a mechanism of its own, and needs the order column that item considers. A query push is two to five times its size and needs nothing new.
 - **A tab applies a query push in about 10 µs, where today it rebuilds its view of the tree in about 19 ms,** on every change at 10,000 nodes.
 - **The first load costs more.** At 10,000 nodes: today 2.16 MB (758 KB deflated); one query of nodes 5.1 MB (1.06 MB deflated); three queries 11.1 MB (2.29 MB deflated). Each row carries the `meta` every snapshot carries, which is most of the difference.
 - **One row per node, with its parents and grants in its value, beats a row per node, edge and grant on every measure but one.** Half the first load, about two thirds the build time, and the same or smaller pushes. A revoke is the exception: under three queries it is a `null` of about 220 bytes, under one it is a patch of the node of about 390.

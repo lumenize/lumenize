@@ -1,6 +1,6 @@
 # Results — container-snapshot-deps (2026-09-30)
 
-**Snapshots do what `tasks/roadmap-pre-alpha-fast-follow.md` § *Item 11* needs.** A container restored
+**Snapshots do what `tasks/roadmap-pre-alpha-fast-follow.md` § *RM11* needs.** A container restored
 from a snapshot is ready in about a second, carries the whole installed tree, builds with internet
 off, and costs no more per build than today's baked image. A per-Galaxy delta on top of a shared
 snapshot is a 1 MB layer.

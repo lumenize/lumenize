@@ -132,9 +132,9 @@ CPU ms per patch. The ratios are paired, against the JS arm on the same storage,
 - **The tree diff costs 6–17× JavaScript whatever changed.** It enumerates every node of both values, about 55,000 rows each at 10,000 nodes, and pairs them with a sort.
 - **The walk is close on a one-record change and collapses on a spread one.** It runs one statement per changed object, and each statement re-reads both values. A one-node move needs three statements; relabelling 100 nodes needs about 103, which took 1.3–2.1 s. Past 300 it stops, and the verify call that ran it to 300 on the 10,000-node `relabel-100pct` was reset by Cloudflare: *"Durable Object storage operation exceeded timeout which caused object to be reset."*
 
-## What this says about Item 14
+## What this says about RM14
 
-`tasks/roadmap-pre-alpha-fast-follow.md` § *Item 14* asks for exactly this: SQLite's `json_patch` against `applyMergePatch` where the server applies a patch it receives, against a write path that may decode the merged value anyway to validate it.
+`tasks/roadmap-pre-alpha-fast-follow.md` § *RM14* asks for exactly this: SQLite's `json_patch` against `applyMergePatch` where the server applies a patch it receives, against a write path that may decode the merged value anyway to validate it.
 
 - **`diff` stays in JavaScript.** SQLite has none, and the ones JSON1 can build lose everywhere.
 - **`json_patch` saves about 13 ms per write on a 10,000-node tree, but only in a narrow case.** The write must never need the merged value in JavaScript, which validation does, and the patch must be narrow, since a wide one costs up to 20× more. `applyMergePatch`'s cost tracks the size of the value and nothing else.

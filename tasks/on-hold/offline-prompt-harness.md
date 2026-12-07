@@ -2,7 +2,7 @@
 
 **Status**: **ON HOLD** (parked 2026-06-23). Designed, partially reviewed (`/review-task` Stage 1 run
 2026-06-22), deferred. **Un-park trigger:** the **data-bound generation** work
-([`../roadmap-pre-alpha-fast-follow.md`](../roadmap-pre-alpha-fast-follow.md) § *Item 20: Data-bound generation*) is churning and hand-driven / local prompt
+([`../roadmap-pre-alpha-fast-follow.md`](../roadmap-pre-alpha-fast-follow.md) § *RM20: Data-bound generation*) is churning and hand-driven / local prompt
 iteration has become too slow — then this offline replay bench is the accelerator. Master home:
 [`../roadmap-pre-alpha-fast-follow.md`](../roadmap-pre-alpha-fast-follow.md).
 

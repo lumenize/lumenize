@@ -1,6 +1,6 @@
 # A time-series query aggregates a host's resources per tick and rolls them up through today's orgTree
 
-**Status:** Pass 1, the design intent. `/review-task` Stage 1 ran twice on 2026-11-29, and every finding is applied, those Larry decided as D12 to D26. Q7 is open against the migration design. Phases are next, and none are written before the build in another session finishes. It is [roadmap-after-agent-generalization.md](roadmap-after-agent-generalization.md)'s Item 28.
+**Status:** Pass 1, the design intent. `/review-task` Stage 1 ran twice on 2026-11-29, and every finding is applied, those Larry decided as D12 to D26. Q7 is open against the migration design. Phases are next, and none are written before the build in another session finishes. It is [roadmap-after-agent-generalization.md](roadmap-after-agent-generalization.md)'s RM28.
 
 ## Conventions
 
@@ -295,7 +295,7 @@ Blockers in today's code:
 
 ## Open questions
 
-**Q7. How does a fill read a snapshot written under an older ontology version?** A snapshot records its `ontologyVersion`, and a field may have been renamed or retyped since. Migrations ship before this task (D25), so the answer belongs to their design, in [roadmap-pre-alpha-fast-follow.md](roadmap-pre-alpha-fast-follow.md)'s Item 4. That design should know:
+**Q7. How does a fill read a snapshot written under an older ontology version?** A snapshot records its `ontologyVersion`, and a field may have been renamed or retyped since. Migrations ship before this task (D25), so the answer belongs to their design, in [roadmap-pre-alpha-fast-follow.md](roadmap-pre-alpha-fast-follow.md)'s RM4. That design should know:
 
 - **Its candidate mechanism saves a migrated resource as a new snapshot and keeps the old one,** so a tick before the migration still meets the old version.
 - **Larry's direction (2026-11-29) is a call to a facet and a write** before such a snapshot is aggregated. Every way of filling needs the fields of the same snapshots, those current at some requested tick, so the cost does not favour a seek or a sweep.
@@ -335,7 +335,7 @@ Edits to other files:
 - The backlog's row *Derived / denormalized-field invariants*, narrowed to aggregates stored on a current resource.
 - The backlog's row *Undo a bad turn's writes*, and `docs/vision/_ai-security.md`'s row that nothing reads a past snapshot, each pointed at the row-level read in § *Beyond this task*.
 - `docs/vision/strategy.md` § *The substrate, in plain English*: kept history also answers how something changed over time, seen through today's org tree.
-- [roadmap-pre-alpha.md](roadmap-pre-alpha.md) § *⑥ The wipe*: the toolchain bump that comes right before it.
+- [roadmap-pre-alpha.md](roadmap-pre-alpha.md) § *RM50: The wipe*: the toolchain bump that comes right before it.
 
 ## Decisions
 

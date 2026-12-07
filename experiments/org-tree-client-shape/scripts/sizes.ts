@@ -9,7 +9,7 @@
  * The shapes:
  *   T      today: the whole `OrgTreeState` on every change, its Maps in primary-key order, as
  *          `#buildState` reads them back
- *   Tdiff  fast-follow Item 14: a `diff` of `OrgTreeState`, the Maps in creation order (the order
+ *   Tdiff  fast-follow RM14: a `diff` of `OrgTreeState`, the Maps in creation order (the order
  *          column that item considers), so a new node appends
  *   Q3     three live queries, `_OrgNode`, `_OrgEdge`, `_OrgGrant`, each row a snapshot with the
  *          `meta` every resource carries, pushed as the query upgrade's DI14 patch

@@ -4,16 +4,16 @@
 
 **Where it sits.** It has a branch and a pull request of its own, after the agent work's. [roadmap-mesh-1-alpha.md](roadmap-mesh-1-alpha.md) comes after this file.
 
-**Item numbers continue fast-follow's.** These files share one series, and fast-follow's § *Items in other files* says where each item is.
+**`RM` numbers are handles other files cite.** One series runs through every `roadmap-*.md`. A number is assigned once and never reused, so it says nothing about order, a gap is an item that left, and an item keeps its number when it moves between these files. `node scripts/next-roadmap-id.mjs` prints the next free number. Fast-follow's § *Items in other files* says where each item split from it went.
 
 **Why each item waits:**
 
-- **Item 27, retiring an old platform shape.** It waits for the first platform type that must drop, rename or retype a field.
-- **Item 3, outside-world connectivity.** It wants the sandbox and the call path that Item 30 builds.
-- **Item 10, Studio drives the preview.** The agent loop's tools change under Items 29 and 30.
-- **Items 14 and 28.** Nothing forces them earlier. Each keeps the trigger it had.
+- **RM27, retiring an old platform shape.** It waits for the first platform type that must drop, rename or retype a field.
+- **RM3, outside-world connectivity.** It wants the sandbox and the call path that RM30 builds.
+- **RM10, Studio drives the preview.** The agent loop's tools change under RM29 and RM30.
+- **RM14 and RM28.** Nothing forces them earlier. Each keeps the trigger it had.
 
-## Item 27: Retiring the code that writes an old platform shape
+## RM27: Retiring the code that writes an old platform shape
 
 **Goal:** the plane stops writing a platform type's old shape once no Star runs a version that declares it, and knows that no Star does.
 
@@ -33,18 +33,18 @@
 - **Fewer breaking changes.** Several breaking changes batched into one deploy ride one backfill and one branch, and a platform type designed so that it grows by optional fields rarely needs this item at all.
 - **Where a branch lives.** One place per platform type, choosing the shape from the field the Star's installed row declares, rather than a check at each site that writes.
 
-## Item 3: Outside-world connectivity (`fetch` / email / search / webhooks / cron)
+## RM3: Outside-world connectivity (`fetch` / email / search / webhooks / cron)
 
-**Its design and phased plan are in [outside-world.md](outside-world.md).** Nebula builds a thin, secure substrate: a secrets vault, a server-side runtime for app code, an egress broker, an ingress router, a scheduler and a security library. Studio's agent then writes each integration, such as email, payments, Slack or search, as ordinary app code. The spikes are proven and mutation-checked, and the file waits on `/review-task`. Demand order is `fetch`, then email, then search, with secrets last. Item 19's inbound `claude@` email is its first real use.
+**Its design and phased plan are in [outside-world.md](outside-world.md).** Nebula builds a thin, secure substrate: a secrets vault, a server-side runtime for app code, an egress broker, an ingress router, a scheduler and a security library. Studio's agent then writes each integration, such as email, payments, Slack or search, as ordinary app code. The spikes are proven and mutation-checked, and the file waits on `/review-task`. Demand order is `fetch`, then email, then search, with secrets last. RM19's inbound `claude@` email is its first real use.
 
-## Item 10: Studio drives the preview — the model exercises the app it just wrote
+## RM10: Studio drives the preview — the model exercises the app it just wrote
 
 **Goal:** the model runs the app it just wrote, clicking and reading it, to check its own work. Larry, 2026-09-09: *"The LLM is eventually going to need to drive actual `.dev` Star usage at some point to check its own work."* Today its whole self-check is one `build`, whose steps are the ontology, an advisory type check, the container and the preview. It has never run the app, so it cannot see whether a button works, data loads or a denial renders.
 
 **Trigger: not until both cheaper answers have shipped and a gap remains.** Most of the motive is answered more cheaply:
 
 - **Does the permission model behave?** Personas answer it through the data plane, with no work on the page.
-- **Why is the screen blank?** The preview's error channel answers it ([roadmap-pre-alpha-fast-follow.md](roadmap-pre-alpha-fast-follow.md) § *Item 23: The preview's error channel*): the model reads the app's log tail, which probably answers "blank" better than a click driver.
+- **Why is the screen blank?** The preview's error channel answers it ([roadmap-pre-alpha-fast-follow.md](roadmap-pre-alpha-fast-follow.md) § *RM23: The preview's error channel*): the model reads the app's log tail, which probably answers "blank" better than a click driver.
 
 If the model still cannot close a loop it should, real turns will by then say what it needs to address on the page.
 
@@ -65,7 +65,7 @@ If the model still cannot close a loop it should, real turns will by then say wh
 
 Every dependency here needs Larry's approval. Selector generation in the style of `@medv/finder` is well under 1,000 lines, so it is copied with attribution rather than installed. All of it would ship in the preview's bundle rather than the Worker's, and whether it ships only on `.dev` is part of the re-derivation.
 
-## Item 14: A change travels as a merge patch, not a full value
+## RM14: A change travels as a merge patch, not a full value
 
 **Goal:** a resource's reads send a patch from the version the client holds, where today they send the whole value. The org tree's push is a live query's patch since [archive/nebula-org-tree-keeps-its-history.md](archive/nebula-org-tree-keeps-its-history.md) (its D2), so this item no longer patches the tree. The stored format it needs was built on 2026-10-14 ([archive/structured-clone-patches-small-and-exact.md](archive/structured-clone-patches-small-and-exact.md)): Larry made the format a pre-alpha must-have and sending patches fast-follow. The plan, the version chain it keys on and its open questions are in [on-hold/wire-merge-patch-sync.md](on-hold/wire-merge-patch-sync.md), which becomes this item's task file when it goes active.
 
@@ -83,7 +83,7 @@ Every dependency here needs Larry's approval. Selector generation in the style o
 
 **Answered: SQLite's `json_patch` against our `applyMergePatch`** where the server applies a patch it receives (asked by Larry 2026-10-14, measured deployed 2026-11-15). `json_patch` applies a narrow patch about twice as cheaply, but the lead is gone once the write needs the merged value back in JavaScript to validate or broadcast it, and a wide patch is far slower in SQLite. `diff` stays in JavaScript. [on-hold/wire-merge-patch-sync.md](on-hold/wire-merge-patch-sync.md) § *Applying and building a patch* has the conclusions, and `experiments/merge-patch-sql/RESULTS.md` the tables.
 
-## Item 28: Charts of how things changed over time
+## RM28: Charts of how things changed over time
 
 **Goal.** A page asks for a chart by naming what to count or measure, a node of the orgTree, and the moments it wants. It gets one aggregate per moment over every resource under that node in today's tree, so a unit that moved between divisions brings its history with it. This is the old Lumenize's `TimeSeriesCalculator` on Nebula's snapshots.
 

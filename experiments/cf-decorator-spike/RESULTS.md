@@ -1,6 +1,6 @@
 # Do `@mesh()` and `@rawRpc()` survive `cf`'s build? — RESULTS
 
-**Yes, deployed, on 2026-11-23.** A Worker built and deployed by `cf` 1.0.0-rc.4 made a real `lmz.call` to a `@mesh()`-decorated method, chained through a `@mesh()`-decorated getter gate, and was refused on an undecorated method. Nebula's real Worker entry also builds and parses under the same Vite + `unplugin-swc` build. This was the one blocker `tasks/roadmap-pre-alpha-fast-follow.md` § *Item 12* named; what is left there is cost.
+**Yes, deployed, on 2026-11-23.** A Worker built and deployed by `cf` 1.0.0-rc.4 made a real `lmz.call` to a `@mesh()`-decorated method, chained through a `@mesh()`-decorated getter gate, and was refused on an undecorated method. Nebula's real Worker entry also builds and parses under the same Vite + `unplugin-swc` build. This was the one blocker `tasks/roadmap-pre-alpha-fast-follow.md` § *RM12* named; what is left there is cost.
 
 ## The question
 
@@ -28,7 +28,7 @@ node scripts/drive.mjs   # or curl /meta, /start?id=<uuid>, /results?id=<uuid>
 
 **The control** (`vite.control.config.ts`) is the same build with no swc. It exits 0 and its bundle fails `node --check` on `@rawRpc() async teardownScope(…)`, with `@mesh() hello(who)` and the rest left verbatim. So the check can fail, and the swc arm passing it means something. Per the `reference-rolldown-no-tc39-decorators` memory, `node --check` is the detector, never a grep for `@mesh`, which minification renames.
 
-**Nebula's real entry** (`nebula/`) builds `apps/nebula/src/worker.ts` through the same plugins, with a build-only `cloudflare.config.ts` that names the entry, `nodejs_compat` and the five Durable Object classes and nothing else. It builds in about 0.2 s from 263 modules, every output chunk passes `node --check`, none holds a verbatim decorator, `index.js` carries 32 of swc's `_apply_decs_2203` calls, and its exports are the Worker's whole surface (`AuthRegistry`, `Galaxy`, `Profile`, `Star`, `Universe`, `NebulaAuthFacade`, `AuthEmailSender`, `PlatformHost`, `WorkspaceProxy`). It was not deployed or booted: that needs the real bindings, vars and secrets, which is Item 12's work, not this spike's.
+**Nebula's real entry** (`nebula/`) builds `apps/nebula/src/worker.ts` through the same plugins, with a build-only `cloudflare.config.ts` that names the entry, `nodejs_compat` and the five Durable Object classes and nothing else. It builds in about 0.2 s from 263 modules, every output chunk passes `node --check`, none holds a verbatim decorator, `index.js` carries 32 of swc's `_apply_decs_2203` calls, and its exports are the Worker's whole surface (`AuthRegistry`, `Galaxy`, `Profile`, `Star`, `Universe`, `NebulaAuthFacade`, `AuthEmailSender`, `PlatformHost`, `WorkspaceProxy`). It was not deployed or booted: that needs the real bindings, vars and secrets, which is RM12's work, not this spike's.
 
 ## Findings
 

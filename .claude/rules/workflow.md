@@ -2,7 +2,7 @@
 
 ## Task files
 Work is tracked in `tasks/`:
-- `tasks/roadmap-*.md` — standing lists that order work and are never archived: `roadmap-backlog.md` holds small tasks and ideas, and the others (`roadmap-pre-alpha.md`, `roadmap-pre-alpha-fast-follow.md`, …) each hold one milestone's items
+- `tasks/roadmap-*.md` — standing lists that order work and are never archived: `roadmap-backlog.md` holds small tasks and ideas, and the others (`roadmap-pre-alpha.md`, `roadmap-pre-alpha-fast-follow.md`, …) each hold one milestone's items. Every item in them carries an `RM` number from one series shared by all of these files (`RM20`, Larry, 2026-12-07): it is assigned once and never reused, so it says nothing about order, and an item keeps its number when it moves between the files. A new item's number MUST come from `node scripts/next-roadmap-id.mjs`, which reads git history, because an item that left took the highest number with it. `npm run audit:roadmap-ids` fails when two items define one number. Another file SHOULD cite an item as its file and number, `tasks/roadmap-backlog.md`, row RM11, and MUST NOT quote its title
 - `tasks/[project-name].md` — active multi-phase projects. A new file's name MUST NOT start with `nebula-`: everything here is Nebula, so the prefix separates nothing (Larry, 2026-12-07). `mesh-` stays where a file is about the package. Archived files keep the names they were frozen with
 - `tasks/on-hold/` — designed but paused, expected to resume
 - `tasks/icebox/` — parked indefinitely, no planned return (colder than on-hold)

@@ -4,21 +4,21 @@
 
 **Where it sits.** It has a branch and a pull request of its own. It follows fast-follow's, and [roadmap-after-agent-generalization.md](roadmap-after-agent-generalization.md) follows it. [roadmap-mesh-1-alpha.md](roadmap-mesh-1-alpha.md) comes after them all.
 
-**Item numbers continue fast-follow's.** These files share one series, so an item keeps its number when it moves between them, and fast-follow's § *Items in other files* says where each one is.
+**`RM` numbers are handles other files cite.** One series runs through every `roadmap-*.md`. A number is assigned once and never reused, so it says nothing about order, a gap is an item that left, and an item keeps its number when it moves between these files. `node scripts/next-roadmap-id.mjs` prints the next free number. Fast-follow's § *Items in other files* says where each item split from it went.
 
 
-**What the items are about.** Studio has an agent today, and every app a user-developer builds gets one of its own (Item 29). The items here are about the two together: what they share, and what stays Studio's alone. Larry set the direction on 2026-12-04 and 2026-12-05. None of it is designed yet.
+**What the items are about.** Studio has an agent today, and every app a user-developer builds gets one of its own (RM29). The items here are about the two together: what they share, and what stays Studio's alone. Larry set the direction on 2026-12-04 and 2026-12-05. None of it is designed yet.
 
 **What the two may share (Larry, 2026-12-05):**
 
 - **Components.** The chat's UI may become components that Studio and an app both use.
 - **The chat's data model.** An app should reuse it: the chat's nodes, a `Message`, a turn and its `Round`s.
 - **The agent loop.** An app may be able to reuse it. That is not decided.
-- **Docs for each piece of the surface, and not the standing guidance whole.** Studio's agent is told how to build an app, and an app's agent has no use for that. The docs for one piece of the surface are shared by every agent that has that piece. Both agents work with resources and make calls, so both read the same docs for those. Both must also know how and when to write code instead of calling a tool (Item 30).
+- **Docs for each piece of the surface, and not the standing guidance whole.** Studio's agent is told how to build an app, and an app's agent has no use for that. The docs for one piece of the surface are shared by every agent that has that piece. Both agents work with resources and make calls, so both read the same docs for those. Both must also know how and when to write code instead of calling a tool (RM30).
 
-**Order.** How the work breaks down is open: Item 30 may be small enough to land with Item 29. Items 2, 6, 15, 16 and 26 were written for Studio's chat and keep their own triggers. Each now has a second question to answer, which is whether an app's chat gets the same thing from the shared core.
+**Order.** How the work breaks down is open: RM30 may be small enough to land with RM29. RM2, RM6, RM15, RM16 and RM26 were written for Studio's chat and keep their own triggers. Each now has a second question to answer, which is whether an app's chat gets the same thing from the shared core.
 
-## Item 29: Every app includes an agent
+## RM29: Every app includes an agent
 
 **Goal:** Agent chat becomes a capability a user-developer's app includes. Studio's chat splits into a core any app composes and the Galaxy's own tools (Larry, 2026-12-04).
 
@@ -30,15 +30,15 @@
 - **Some of the loop's tools serve only Studio.** `read_file`, `write_file`, `edit_file` and `build` work on a Galaxy's source, and `run_in_tab` runs code in a dev Star's page. Which of the others, such as `invite`, an app's agent gets is part of the design.
 - **A step toward it has landed.** The Galaxy creates its chat's nodes through `newOntologyVersionContext`, the object an app's `onNewOntologyVersion` hook is handed ([nebula-app-creates-its-nodes.md](archive/nebula-app-creates-its-nodes.md)). So an app's chat nodes can come from its own hook.
 - **Every app includes the agent unless its user-developer opts out (Larry, 2026-12-05).** Asked to remove it, Studio's agent first proposes making it less visible, by moving it under the app's avatar menu. It removes the agent only when the user-developer confirms they want it gone. Until then it resists, and it complies only when it is convinced that removing the agent is the only way forward.
-- **The app's agent writes code instead of calling a tool per operation.** That is Item 30.
-- **It works in a tenant Star from the start, not only in `.dev`** (Larry, 2026-12-05). Jennifer is to include the agent in her app's first publish, so that she tests it. So the agent reads and writes a tenant's real data under the claims of the person who prompted it, which is what Item 30 decides.
+- **The app's agent writes code instead of calling a tool per operation.** That is RM30.
+- **It works in a tenant Star from the start, not only in `.dev`** (Larry, 2026-12-05). Jennifer is to include the agent in her app's first publish, so that she tests it. So the agent reads and writes a tenant's real data under the claims of the person who prompted it, which is what RM30 decides.
 - **Its docs say what an app's agent does, and under whose claims,** in `website/docs/nebula`. The Mesh methods underneath are documented once, in the Mesh 1.0 rewrite (`roadmap-mesh-1-alpha.md` § *Docs ideas*).
 
-## Item 30: The agent writes code that runs in a Dynamic Worker
+## RM30: The agent writes code that runs in a Dynamic Worker
 
 **Goal:** The model writes a script that runs in a sandboxed Dynamic Worker, instead of calling a purpose-built tool per operation. Cloudflare calls this code mode.
 
-**Why now (Larry, 2026-12-05):** It is for the app's agent, Item 29. On the AIA project, moving from tool calls to code mode made the agent both better and cheaper. Larry first raised it on 2026-10-09 as work for after pre-alpha, with tool-call limits as its trigger, which he expected to bite before cost did.
+**Why now (Larry, 2026-12-05):** It is for the app's agent, RM29. On the AIA project, moving from tool calls to code mode made the agent both better and cheaper. Larry first raised it on 2026-10-09 as work for after pre-alpha, with tool-call limits as its trigger, which he expected to bite before cost did.
 
 **Decided (Larry, 2026-12-05):**
 
@@ -83,7 +83,7 @@
 - Whether a plain Dynamic Worker can be stopped as `facets.delete` stops a facet.
 - Whether the per-ID charge also falls on the validator facet, one ID per tenant, and on each hook run.
 
-## Item 2: App-branded AI persona
+## RM2: App-branded AI persona
 
 **Goal:** the chat an app's end users see presents as the app's own assistant, with its own name, tone and limits, while staying the same orgTree-governed chat underneath. It still never reads what the asking user cannot, and nothing about the persona can change that.
 
@@ -101,7 +101,7 @@
 - A persona instruction that tries to read data out of scope does nothing, in a test that can fail.
 - Constraints from the spec, such as no gamification, visibly shape the chat's output.
 
-## Item 6: Mid-generation chat UX — the two-stage arrival pipeline
+## RM6: Mid-generation chat UX — the two-stage arrival pipeline
 
 **Goal:** a person can steer a turn while it generates, and the agent answers only the messages meant for it.
 
@@ -147,7 +147,7 @@ const { respond } = await env.AI.run('typesafe/jev', {
 - **ADR-001 is not in play.** The questions say what to ask about one state, never the shape of our data.
 - **Measure the calibration before trusting a threshold.** "Calibrated" is the vendor's word, and `calibration.md` §8 says a measurement outlasts a label.
 
-## Item 15: The wake check — a post no turn took up is answered on wake
+## RM15: The wake check — a post no turn took up is answered on wake
 
 **Goal:** when a Galaxy wakes and finds a person's post that no agent message answers, it schedules a turn that reads the thread and takes the post up, without waiting for someone to post again. The turn can do the work, because a post is stored with the claims its write carried and a turn runs under them ([nebula-agent-acts-on-a-posts-record.md](archive/nebula-agent-acts-on-a-posts-record.md)). [nebula-agent-posts-as-itself.md](archive/nebula-agent-posts-as-itself.md) specifies it as its item 6; the question that bounds it, that file's Q3, is the list below, and it moved here on 2026-11-11 (that file's D19).
 
@@ -165,7 +165,7 @@ const { respond } = await env.AI.run('typesafe/jev', {
 
 **A restart does nothing for a half-finished Workspace** (Larry, 2026-09-06). What makes one survivable is that the commits in the Galaxy's git and the messages in the chat are both durable, so the person can say "fix it" and the model sees what landed and what did not.
 
-## Item 16: Studio replies to a message, and never edits one
+## RM16: Studio replies to a message, and never edits one
 
 **Goal:** a person who wants to correct or build on an earlier chat message replies to it, and Studio shows the reply with the message it answers. Studio offers no way to edit a message, its author's own included (Larry, 2026-11-12).
 
@@ -179,7 +179,7 @@ const { respond } = await env.AI.run('typesafe/jev', {
 
 **Not this item:** refusing the edit below Studio. § *Rows moved from the backlog* has that row, *Only a message's author, or nobody, can change it*.
 
-## Item 26: A long chat is compacted
+## RM26: A long chat is compacted
 
 **Goal:** older posts of a chat become a summary the model reads in their place, so a chat of any length fits the model's context and the Galaxy's memory. Split out of [nebula-query-upgrade.md](archive/nebula-query-upgrade.md) on 2026-11-24, whose D8 and D10 wait on it.
 
@@ -197,11 +197,11 @@ const { respond } = await env.AI.run('typesafe/jev', {
 
 Each of these is smaller than an item, and is about the chat or the agent loop the two agents may share. They moved here on 2026-12-05.
 
-- **Nebula as permission broker in chat** (Larry, 2026-08-26 — the model that replaced the withdrawn ADR-019). When a participant's ask needs reads their `sub` lacks, Nebula is refused AS them (run-as-the-subject), then asks a permission holder: *"answer on your behalf and post it here, or upgrade {person}?"* — and acts on the reply. The loop itself lands in `tasks/archive/nebula-agent-posts-as-itself.md`: held claims, a yes acted on under its poster's claims, and the first refusal it brokers, an invite. **Still open here:** a tool that reads a tenant Star, so the questions in `docs/vision/agent-first-ui.md` § *Austen joins* can be answered, and offering to upgrade the person instead of answering for them.
-- **A reply UI like Discord's, in Studio's chat and in generated apps' (Larry, 2026-11-11).** A post quotes the post it replies to, and a click jumps to it. Today nothing writes `replyTo` on a person's post, and an agent message's byline stands in, *Lumenize, re: {author}* (`tasks/archive/nebula-agent-posts-as-itself.md`'s D23). It adds a reply affordance to the composer, a person's post naming the post it replies to, and the agent reading that in a decision. Design it with the structured yes that file defers to the first call that discloses tenant data, since a reply to the agent's proposal may be that control. Jumping to a post rides the URL ([ADR-017](../docs/adr/017-the-url-is-the-view-state.md)). **Trigger:** pre-alpha threads with three or more people getting hard to follow, or the structured yes being designed, whichever comes first.
-- **Only a message's author, or nobody, can change it — refused by Resources, not by Studio (Larry, 2026-11-12).** Every chat message lives at the one `chat` node, where a `put` needs only `write`, so any member can rewrite any message, the agent's included. A `ServedBuild` sits there too, and is as open. An agent turn's `Round`s sit at a node of their own where members cannot write ([archive/nebula-turn-stored-round-by-round.md](archive/nebula-turn-stored-round-by-round.md) D14). An edited agent message becomes the editor's post, the post it answered waits again, and the edit starts a turn under the editor's claims. Refusing it in the orgTree means each message, or each author's messages, sits at a node of its own with its own grant, so the chat's content moves down the tree. That is a large change and not soon. Until then Studio offers no edit control, which is Item 16.
-- **A decision's model call sends no heartbeat (2026-11-12, the agent-loop build's verifier panel).** `#decisionFor` in `apps/nebula/src/galaxy.ts` calls the model outside `withHeartbeat`, so a waiting post hears nothing from the end of the previous turn until the decision posts or its turn's first keepalive, 22.5 s in. A slow decision can then paint `failed` on a post about to be taken up. A heartbeat needs a message id and a post to name, and a decision has neither yet.
-- **A model's malformed tool-call arguments end the turn (seen 2026-10-04).** In `first-app-built` on the deployed target, round 4's tool call carried arguments that were not valid JSON, the loop replayed them in the next request's history, and Workers AI refused it with `8007: Assistant tool call function.arguments must be valid JSON`, so the turn stopped with no build. The loop could parse arguments when the call arrives and, on failure, answer the model with a tool error ("your arguments were not valid JSON") instead of replaying the raw string. Model output varies, so a `/live` limb would need a recorded bad call to stay red.
-- **`callModel` has no timeout — a hung model call runs to the 14-minute generation deadline.** `Galaxy.#callModelRest` is a bare `fetch` with no `signal`, and the deadline that eventually releases the single-flight latch never aborts the call. Today the client's idle window is the only thing that notices, and the turn heartbeat (`turn-heartbeat.ts`, 2026-09-03) is BOUNDED by that deadline precisely so it cannot mask this. A per-call `AbortSignal.timeout` would fail a dead model call in seconds rather than minutes — but it changes model-lane failure semantics (a slow-but-alive generation would be cut off), so it is a decision about the codegen loop, not a patch. Token streaming, which changes the same call, landed 2026-09-03 (`model-stream.ts`) without deciding this: a stalled stream still runs to the generation deadline exactly as a stalled whole response did, so the question is unchanged — and a per-call bound could now also be a per-idle-gap bound on the stream, which is the kinder form.
-- **`this.svc.ai` capability — wrap the hand-rolled Workers-AI REST call (Mesh product feedback from Nebula).** `apps/nebula/src/codegen-loop.ts` `callModel` now hand-rolls a `fetch()` to Workers AI (token-authed REST, `unwrapWorkersAiRest`) because the `env.AI` binding can't authenticate in the secret-less hosted lane (`tasks/archive/nebula-in-ci.md` Phase 2). Per ADR-007, the durable form is a **per-node `this.svc.ai` capability** composed in like `this.svc.sql`/`this.svc.email`. The wrap should NOT merely relocate the REST call — it should **move the blocking AI `fetch()` off the DO's wall-clock** (two-one-way to a Worker), so it isn't mistaken for a pure refactor (`mesh.md` § two-one-way + `durable-objects.md` § wall-clock). Deferred to its first real consumer; until then Nebula keeps the in-`callModel` REST seam.
-- **`NebulaWorker` — put Dynamic Worker calls on the mesh instead of raw RPC.** The validator wrapper uses raw Workers RPC (`using worker = loader.load(...)`), which is fine for riding Cloudflare's announcement but is the one place Nebula talks to a Worker outside `this.lmz.call`. A `NebulaWorker` base (the `LumenizeWorker` analogue) would wrap load/dispose, support `this.lmz.call('VALIDATOR', instanceName, ctn().validate(...))`, and handle the `using` lifecycle so a held stub cannot bill wall-clock. Worth building for code organization regardless; whether it also solves the memory constraint depends on whether Dynamic Workers get their own memory budget.
+- **RM55. Nebula as permission broker in chat** (Larry, 2026-08-26 — the model that replaced the withdrawn ADR-019). When a participant's ask needs reads their `sub` lacks, Nebula is refused AS them (run-as-the-subject), then asks a permission holder: *"answer on your behalf and post it here, or upgrade {person}?"* — and acts on the reply. The loop itself lands in `tasks/archive/nebula-agent-posts-as-itself.md`: held claims, a yes acted on under its poster's claims, and the first refusal it brokers, an invite. **Still open here:** a tool that reads a tenant Star, so the questions in `docs/vision/agent-first-ui.md` § *Austen joins* can be answered, and offering to upgrade the person instead of answering for them.
+- **RM56. A reply UI like Discord's, in Studio's chat and in generated apps' (Larry, 2026-11-11).** A post quotes the post it replies to, and a click jumps to it. Today nothing writes `replyTo` on a person's post, and an agent message's byline stands in, *Lumenize, re: {author}* (`tasks/archive/nebula-agent-posts-as-itself.md`'s D23). It adds a reply affordance to the composer, a person's post naming the post it replies to, and the agent reading that in a decision. Design it with the structured yes that file defers to the first call that discloses tenant data, since a reply to the agent's proposal may be that control. Jumping to a post rides the URL ([ADR-017](../docs/adr/017-the-url-is-the-view-state.md)). **Trigger:** pre-alpha threads with three or more people getting hard to follow, or the structured yes being designed, whichever comes first.
+- **RM57. Only a message's author, or nobody, can change it — refused by Resources, not by Studio (Larry, 2026-11-12).** Every chat message lives at the one `chat` node, where a `put` needs only `write`, so any member can rewrite any message, the agent's included. A `ServedBuild` sits there too, and is as open. An agent turn's `Round`s sit at a node of their own where members cannot write ([archive/nebula-turn-stored-round-by-round.md](archive/nebula-turn-stored-round-by-round.md) D14). An edited agent message becomes the editor's post, the post it answered waits again, and the edit starts a turn under the editor's claims. Refusing it in the orgTree means each message, or each author's messages, sits at a node of its own with its own grant, so the chat's content moves down the tree. That is a large change and not soon. Until then Studio offers no edit control, which is RM16.
+- **RM58. A decision's model call sends no heartbeat (2026-11-12, the agent-loop build's verifier panel).** `#decisionFor` in `apps/nebula/src/galaxy.ts` calls the model outside `withHeartbeat`, so a waiting post hears nothing from the end of the previous turn until the decision posts or its turn's first keepalive, 22.5 s in. A slow decision can then paint `failed` on a post about to be taken up. A heartbeat needs a message id and a post to name, and a decision has neither yet.
+- **RM59. A model's malformed tool-call arguments end the turn (seen 2026-10-04).** In `first-app-built` on the deployed target, round 4's tool call carried arguments that were not valid JSON, the loop replayed them in the next request's history, and Workers AI refused it with `8007: Assistant tool call function.arguments must be valid JSON`, so the turn stopped with no build. The loop could parse arguments when the call arrives and, on failure, answer the model with a tool error ("your arguments were not valid JSON") instead of replaying the raw string. Model output varies, so a `/live` limb would need a recorded bad call to stay red.
+- **RM60. `callModel` has no timeout — a hung model call runs to the 14-minute generation deadline.** `Galaxy.#callModelRest` is a bare `fetch` with no `signal`, and the deadline that eventually releases the single-flight latch never aborts the call. Today the client's idle window is the only thing that notices, and the turn heartbeat (`turn-heartbeat.ts`, 2026-09-03) is BOUNDED by that deadline precisely so it cannot mask this. A per-call `AbortSignal.timeout` would fail a dead model call in seconds rather than minutes — but it changes model-lane failure semantics (a slow-but-alive generation would be cut off), so it is a decision about the codegen loop, not a patch. Token streaming, which changes the same call, landed 2026-09-03 (`model-stream.ts`) without deciding this: a stalled stream still runs to the generation deadline exactly as a stalled whole response did, so the question is unchanged — and a per-call bound could now also be a per-idle-gap bound on the stream, which is the kinder form.
+- **RM61. `this.svc.ai` capability — wrap the hand-rolled Workers-AI REST call (Mesh product feedback from Nebula).** `apps/nebula/src/codegen-loop.ts` `callModel` now hand-rolls a `fetch()` to Workers AI (token-authed REST, `unwrapWorkersAiRest`) because the `env.AI` binding can't authenticate in the secret-less hosted lane (`tasks/archive/nebula-in-ci.md` Phase 2). Per ADR-007, the durable form is a **per-node `this.svc.ai` capability** composed in like `this.svc.sql`/`this.svc.email`. The wrap should NOT merely relocate the REST call — it should **move the blocking AI `fetch()` off the DO's wall-clock** (two-one-way to a Worker), so it isn't mistaken for a pure refactor (`mesh.md` § two-one-way + `durable-objects.md` § wall-clock). Deferred to its first real consumer; until then Nebula keeps the in-`callModel` REST seam.
+- **RM62. `NebulaWorker` — put Dynamic Worker calls on the mesh instead of raw RPC.** The validator wrapper uses raw Workers RPC (`using worker = loader.load(...)`), which is fine for riding Cloudflare's announcement but is the one place Nebula talks to a Worker outside `this.lmz.call`. A `NebulaWorker` base (the `LumenizeWorker` analogue) would wrap load/dispose, support `this.lmz.call('VALIDATOR', instanceName, ctn().validate(...))`, and handle the `using` lifecycle so a held stub cannot bill wall-clock. Worth building for code organization regardless; whether it also solves the memory constraint depends on whether Dynamic Workers get their own memory budget.
