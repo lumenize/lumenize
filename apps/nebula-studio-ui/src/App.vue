@@ -832,12 +832,10 @@ async function send() {
 const createError = ref<string | undefined>();
 
 /** The apps under the account this page manages: the galaxies directly beneath this page's own
- *  scope, read through `expand`, whose parent is the token's `aud`. Empty once an account's last app
- *  is deleted — a claim writes the first — which is what makes the create modal open. */
-const universeApps = ref<{ scope: string }[]>([]);
-/** True once the list has loaded — distinct from an empty list, which UniverseView's empty state
- *  depends on. */
-const universeAppsLoaded = ref(false);
+ *  scope, read through `expand`, whose parent is the token's `aud`. `undefined` until the list has
+ *  loaded. Empty once an account's last app is deleted — a claim writes the first — which is what
+ *  makes the create modal open. */
+const universeApps = ref<{ scope: string }[] | undefined>();
 
 async function loadUniverseApps() {
   const client = nebula.value?.client;
@@ -850,7 +848,6 @@ async function loadUniverseApps() {
     after = page.nextCursor;
   } while (after);
   universeApps.value = apps;
-  universeAppsLoaded.value = true;
 }
 
 /** The scope's page this page is entering once its host answers (`HostWait`). */
@@ -955,7 +952,7 @@ const confirmingAccount = ref(false);
     <!-- My profile — reached from the avatar menu, and the ONLY place these change after the
          consent screen collected them. NOT a gate: it opens on request and closes on Cancel, so it
          never stands between a person and their work the way the old completion modal did. -->
-    <dialog class="modal" :open="profileOpen">
+    <dialog v-if="profileOpen" class="modal" open>
       <div class="modal-box">
         <h3 class="text-lg font-bold">Your profile</h3>
         <p class="py-2 text-sm opacity-80">How you appear to everyone you work with.</p>
@@ -1040,7 +1037,7 @@ const confirmingAccount = ref(false);
     </dialog>
 
     <!-- The full live transcript — opened from the strip; scrolls with the stream. -->
-    <dialog class="modal" :open="streamModalOpen" @cancel.prevent="closeStreamModal">
+    <dialog v-if="streamModalOpen" class="modal" open @cancel.prevent="closeStreamModal">
       <div class="modal-box max-w-3xl">
         <h3 class="text-lg font-bold">What Lumenize is thinking</h3>
         <p v-if="transcriptMissing" class="mt-3 text-sm opacity-70" data-testid="stream-transcript-missing">This page did not see that message being written.</p>
@@ -1236,7 +1233,6 @@ const confirmingAccount = ref(false);
           :store="nebula?.store"
           :dominion="accountDominion"
           :apps="universeApps"
-          :ready="universeAppsLoaded"
           :create="overlay.create"
           :busy="busy"
           :error="createError"
@@ -1304,10 +1300,10 @@ const confirmingAccount = ref(false);
       </div>
     </section>
     <!-- This page's own name, picture and description: the account's on its page, the app's in Studio.
+         Mounted only while `aboutFormOpens` says so, so it starts fresh from the entry each time.
          Last in the page, so it stacks above the empty account's create form, which opens beneath it. -->
     <AboutForm
-      v-if="activeScope"
-      :open="aboutOpen"
+      v-if="activeScope && aboutOpen && ownAbout"
       :kind="isWorkspace(activeScope) ? 'app' : 'account'"
       :slug="isWorkspace(activeScope) ? (activeScope.split('.')[1] ?? activeScope) : activeScope"
       :entry="ownAbout"

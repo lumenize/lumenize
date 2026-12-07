@@ -3,7 +3,9 @@
  * The form that fills the `_About` of this page's own mesh node: the account's on its page, the
  * app's in Studio. It is the overlay `?about`, so the URL is its only opener (ADR-017): the page
  * puts the flag there itself when the name is missing (`asksForName`), and the avatar menu's entry
- * navigates there to change it later. Each time it opens it is filled with what the Resource holds.
+ * navigates there to change it later. Its page mounts it only while the URL asks and the entry has
+ * arrived (`aboutFormOpens`), so it copies its fields from the entry once, as it is set up, and a
+ * form with blank fields over a stored name cannot exist.
  *
  * Save needs a name, and the page writes it as one put with the viewer's own token, naming the
  * version the form was filled from. A change someone else saved while the form was open comes back
@@ -12,7 +14,7 @@
  * again until a name exists. The picture is uploaded through the picture route as the profile's
  * is, and only the path it returns is stored.
  */
-import { ref, computed, watch } from 'vue';
+import { ref, computed } from 'vue';
 import { Loader2, ImagePlus } from 'lucide-vue-next';
 import { ABOUT_ID } from '@lumenize/resources/frontend';
 import { picturePath } from '@lumenize/nebula/client';
@@ -25,15 +27,19 @@ export interface AboutValue {
   description?: string;
 }
 
+/** The `_About` as the store holds it once it has arrived. */
+export interface AboutEntry {
+  value?: { name?: unknown; picture?: unknown; description?: unknown };
+  meta?: { validFrom?: unknown };
+}
+
 const props = defineProps<{
-  /** Open exactly when the URL says `?about`, the viewer may write and the entry has arrived (`aboutFormOpens`). */
-  open: boolean;
   /** Whose form this is, for its heading. */
   kind: 'account' | 'app';
   /** The slug the scope shows while it has no name. */
   slug: string;
-  /** The `_About` as the store holds it, read each time the form opens. */
-  entry: unknown;
+  /** The entry the fields are copied from, once, as the form is set up. */
+  entry: AboutEntry;
   /** Shrinks and uploads a picked file, resolving with the path the picture route returned. */
   upload: (file: File) => Promise<string>;
   /** Writes the value as a put from `validFrom`, rejecting with the host's refusal. */
@@ -45,29 +51,16 @@ const emit = defineEmits<{
   (e: 'close'): void;
 }>();
 
-const name = ref('');
-const picture = ref<string | undefined>();
-const description = ref('');
+// Copied from the Resource once, here: the form is mounted fresh each time it opens.
+const opened = props.entry.value ?? {};
+const name = ref(typeof opened.name === 'string' ? opened.name : '');
+const picture = ref<string | undefined>(picturePath(opened.picture));
+const description = ref(typeof opened.description === 'string' ? opened.description : '');
 const uploading = ref(false);
 const saving = ref(false);
 const error = ref<string | undefined>();
-/** The version the fields were filled from, which Save names; a conflict moves it to the newer one. */
-const filledFrom = ref<string | undefined>();
-
-// Filled from the Resource each time the form opens, never from what was typed last time.
-watch(
-  () => props.open,
-  (open) => {
-    if (!open) return;
-    const value = ((props.entry as { value?: { name?: unknown; picture?: unknown; description?: unknown } } | null | undefined)?.value) ?? {};
-    name.value = typeof value.name === 'string' ? value.name : '';
-    picture.value = picturePath(value.picture);
-    description.value = typeof value.description === 'string' ? value.description : '';
-    filledFrom.value = versionOf(props.entry);
-    error.value = undefined;
-  },
-  { immediate: true },
-);
+/** The version the fields were copied from, which Save names; a conflict moves it to the newer one. */
+const filledFrom = ref<string | undefined>(versionOf(props.entry));
 
 const canSave = computed(() => name.value.trim() !== '' && !saving.value && !uploading.value);
 
@@ -110,7 +103,7 @@ async function onSave() {
 </script>
 
 <template>
-  <dialog class="modal" :open="open" data-testid="about-form">
+  <dialog class="modal" open data-testid="about-form">
     <div class="modal-box">
       <h3 class="text-lg font-bold">{{ kind === 'app' ? 'About this app' : 'About this account' }}</h3>
       <p class="py-2 text-sm opacity-80">

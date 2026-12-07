@@ -44,6 +44,12 @@
  *     its `_About` frames held until its tree has arrived, so for a few seconds the owner may write
  *     and the entry is not in. The page shows no URL with `?about`. Mutation: ask while the entry
  *     loads, and the page goes to `?about`.
+ * 10. **A list of apps that has not loaded shows a skeleton.** A fresh page on the account has the
+ *     answer to its list held back. It shows the skeleton, never "No apps yet", and opens no create
+ *     form. Mutation: start the list as an empty array, and the page says the account has no apps.
+ * 11. **A closed form is not in the page.** A settled account page and a settled Studio each hold no
+ *     `dialog` element. Mutation: bind a dialog's `open` attribute on a mounted element again, and
+ *     that page holds one.
  *
  * Unsteered, every load here read the permission `admin` only once the `_About` had arrived, so
  * limbs 8 and 9 steer the order with the frames the server sent. `about-form.test.ts` holds the same
@@ -384,6 +390,38 @@ export async function run(stack: DevStack): Promise<void> {
       } finally {
         await fresh.close();
       }
+    });
+
+    await limb('limb 10 — while its list of apps was held back, the account\'s page showed a skeleton, never "No apps yet", and opened no create form', async () => {
+      const fresh = await o.page.context().newPage();
+      try {
+        // The list is the answer to `scopes.expand`, the one frame that carries a `children` array.
+        const hold = await holdFrames(fresh, { hold: (f) => f.includes('"children"'), until: (f) => f.includes('_About') && !f.includes(APP), settleMs: 3_000 });
+        await fresh.goto(accountUrl, { waitUntil: 'domcontentloaded' });
+        await until('the fresh page\'s account name', 'Acme Labs', () => textOf(fresh, 'universe-name'), 30_000);
+        assert.equal(hold.releasedBy === undefined || hold.held > 0, true, `the list must still be held: ${hold.seen.join(' | ')}`);
+        assert.equal(await fresh.getByTestId('universe-apps-loading').isVisible(), true, 'a list that has not loaded must show its skeleton');
+        assert.equal(await fresh.getByText('No apps yet').count(), 0, 'a list that has not loaded must not say the account has no apps');
+        assert.equal(new URL(fresh.url()).searchParams.has('create'), false, `a list that has not loaded must open no create form, is ${fresh.url()}`);
+        await released(hold);
+        await fresh.locator(`[data-scope="${APP}"]`).waitFor({ state: 'visible', timeout: 30_000 });
+        assert.equal(await fresh.getByTestId('universe-apps-loading').count(), 0, 'the skeleton must go once the list has loaded');
+      } finally {
+        await fresh.close();
+      }
+    });
+
+    await limb('limb 11 — a closed form is not in the page: a settled account page and a settled Studio each hold no dialog', async () => {
+      const fresh = await o.page.context().newPage();
+      try {
+        await fresh.goto(accountUrl, { waitUntil: 'domcontentloaded' });
+        await fresh.locator(`[data-scope="${APP}"]`).waitFor({ state: 'visible', timeout: 30_000 });
+        assert.equal(await fresh.locator('dialog').count(), 0, 'the account\'s page must mount no dialog while none is open');
+      } finally {
+        await fresh.close();
+      }
+      await until('the owner\'s Studio heading', 'Owner Notes', () => textOf(o.page, 'studio-app-name'));
+      assert.equal(await o.page.locator('dialog').count(), 0, 'Studio must mount no dialog while none is open');
     });
   } finally {
     for (const d of drivers) d.dispose();

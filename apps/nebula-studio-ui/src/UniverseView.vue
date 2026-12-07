@@ -41,11 +41,9 @@ const props = defineProps<{
   store?: NebulaStore;
   /** The viewer holds dominion over the account, so a call down into an app's Galaxy is admitted. */
   dominion: boolean;
-  /** Galaxies directly under this universe — `{ scope: '{u}.{g}' }`. Empty for a fresh account. */
-  apps: readonly { scope: string }[];
-  /** True once the scope load has COMPLETED, so an empty `apps` means an empty ACCOUNT rather than
-   *  a list that has not arrived yet. The auto-open below cannot tell those apart without it. */
-  ready: boolean;
+  /** Galaxies directly under this universe — `{ scope: '{u}.{g}' }`. `undefined` until the list has
+   *  loaded, so an empty array always means an account with no apps. */
+  apps: readonly { scope: string }[] | undefined;
   /** The create form is open — decided by the URL (`?create`), never here (ADR-017). */
   create: boolean;
   /** True while a create is in flight — disables the form and shows a spinner. */
@@ -115,16 +113,15 @@ function submit() {
 // the account gone too: Cancel always shows, and closing the form leaves "Delete this account" in
 // reach. An account that has apps opens on the list, with Create one click away.
 //
-// ⚠️ **Gated on `ready`, and fires at most once.** On mount the list is always empty — the scope
-// load has not resolved yet — so an `onMounted` version popped the create form open on EVERY visit,
-// including a returning account's, which is the opposite of the list flavour it is supposed to show.
+// It fires at most once, when the list first arrives: `apps` is `undefined` until then, so a
+// returning account's page never opens the form while its list loads.
 let autoOpened = false;
 watch(
-  () => [props.ready, props.apps.length] as const,
-  () => {
-    if (autoOpened || !props.ready) return;
+  () => props.apps,
+  (apps) => {
+    if (autoOpened || apps === undefined) return;
     autoOpened = true;
-    if (props.apps.length === 0) openCreate(true);
+    if (apps.length === 0) openCreate(true);
   },
   { immediate: true },
 );
@@ -154,7 +151,11 @@ watch(
       <!-- The account's apps, each opening its Studio. -->
       <div class="card bg-base-200">
         <div class="card-body">
-          <p v-if="apps.length === 0" class="text-base-content/70">
+          <div v-if="apps === undefined" class="space-y-2" data-testid="universe-apps-loading" aria-busy="true">
+            <div class="skeleton h-12 w-full"></div>
+            <div class="skeleton h-12 w-full"></div>
+          </div>
+          <p v-else-if="apps.length === 0" class="text-base-content/70">
             No apps yet. Create your first one to start building.
           </p>
           <ul v-else class="space-y-1">
@@ -180,7 +181,7 @@ watch(
     </div>
 
     <!-- Create an app. -->
-    <dialog class="modal" :open="props.create">
+    <dialog v-if="props.create" class="modal" open>
       <div class="modal-box">
         <h3 class="text-lg font-bold">Create an app</h3>
         <p class="py-2 text-sm opacity-80">Name it, and check its address. You can build as many apps as you like.</p>
