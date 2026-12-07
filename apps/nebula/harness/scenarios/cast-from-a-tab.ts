@@ -19,7 +19,7 @@
  *
  *  1. **The cast is built from the asker's own tab.** O asks for the cast to be built as the file
  *     says. Gerry's tab comes to open as Gerry with O in `act`, and Gerry holds `write` on the
- *     node `deals`, which the hook made. Every `run_in_tab` call of the turn ran under O's claims, O's Studio
+ *     node `deals`, which the hook made. Every `run_in_tab` call the turn sent to a tab ran under O's claims, O's Studio
  *     heard its tabs answer, and P's Studio heard nothing. *Reds if the Galaxy asks a Studio of
  *     anyone but the person the turn works for.*
  *  2. **A persona's data is made in that persona's tab.** O asks for a deal as Gerry, one the file
@@ -270,6 +270,9 @@ export async function run(stack: DevStack): Promise<void> {
       return { ...(reply!.snap.value as Value), id: reply!.id, calls: await checkedTurnCallsOf(watcher.client, reply!.id, () => treeOf(driver.client, 'STAR', dev)) as ToolCall[] };
     };
     const runsOf = (reply: Value) => (reply.calls ?? []).filter((tc) => tc.name === 'run_in_tab');
+    // The calls that were sent to a tab. A call the model shaped wrongly, with no `tab` say, is
+    // refused before any tab is asked and records no claims, and the model's choice gates nothing.
+    const sentOf = (reply: Value) => runsOf(reply).filter((tc) => !/^invalid run_in_tab args/.test(tc.error ?? ''));
     const describe = (reply: Value) => JSON.stringify((reply.calls ?? []).map((tc) => [tc.name, tc.args?.tab, tc.result?.ok, tc.error?.slice(0, 160)]));
     /** Recorded, never gated: what the model ran in each tab and what came back. */
     const record = (turn: string, reply: Value): void => {
@@ -286,7 +289,7 @@ export async function run(stack: DevStack): Promise<void> {
     const builtRuns = runsOf(built);
     record('turn 1', built);
     assert.ok(builtRuns.some((tc) => tc.result?.ok === true), `the turn ran no code in a tab that returned: ${describe(built)}`);
-    assert.ok(builtRuns.every((tc) => tc.claims?.sub === oToken.sub), "every run_in_tab call must run under O's claims, whose post the turn took up");
+    assert.ok(sentOf(built).every((tc) => tc.claims?.sub === oToken.sub), `every run_in_tab call sent to a tab must run under O's claims, whose post the turn took up: ${describe(built)}`);
     // The call left the Galaxy, and nothing waited for it: the run that sent it ended, tearing its
     // box down, before the tab's answer reached the call's result handler, and the answer started
     // a run of its own. Each run's teardown names the run, so the turn's first answer sits between
@@ -340,7 +343,7 @@ export async function run(stack: DevStack): Promise<void> {
     // ── LIMB 2: a persona's data is made in that persona's tab ────────────────────────────────
     const made = await ask(`As gerry, add a Deal titled "${DEAL_TITLE}" at stage lead under deals. Change no code.`);
     record('turn 2', made);
-    assert.ok(runsOf(made).every((tc) => tc.claims?.sub === oToken.sub), "every run_in_tab call must run under O's claims");
+    assert.ok(sentOf(made).every((tc) => tc.claims?.sub === oToken.sub), `every run_in_tab call sent to a tab must run under O's claims: ${describe(made)}`);
     const found = await askTab(o.page, 'me', `
       const q = client.resources.subscribeQuery({ typeName: 'Deal', nodeId: ${JSON.stringify(ROOT_NODE_ID)}, filter: { 'value.stage': 'lead' } });
       await q.ready;
@@ -368,8 +371,8 @@ export async function run(stack: DevStack): Promise<void> {
     assert.ok(pOnDev?.sub, "P's me tab never showed the app as P");
     const wiped = await ask('Wipe the test data. Change no code.', { page: p.page, sub: pToken.sub });
     record('turn 3', wiped);
-    assert.ok(runsOf(wiped).length > 0 && runsOf(wiped).every((tc) => tc.claims?.sub === pToken.sub),
-      `every run_in_tab call must run under P's claims, whose post the turn took up: ${describe(wiped)}`);
+    assert.ok(sentOf(wiped).length > 0 && sentOf(wiped).every((tc) => tc.claims?.sub === pToken.sub),
+      `every run_in_tab call sent to a tab must run under P's claims, whose post the turn took up: ${describe(wiped)}`);
     assert.equal((await heard(o.page)).length, oHeardBefore, "O's Studio must have been asked to run nothing for P's turn");
     type After = { deals?: string; tier?: string; granted?: number; lastSub?: string; titles: Array<{ id: string; title: string; sub: string; actSub?: string }> };
     const readAfter = async (): Promise<After | undefined> => {
