@@ -21,7 +21,7 @@
 
 | # | Item | Specified in | Gate |
 |---|---|---|---|
-| — | **Shared pages** — a new founder is asked for the account's name on the account's page and for the first app's in Studio, Galaxy create asks for each later app's name, Studio shows each account's and app's name and picture, and each page decides whether an app forwards to ours or runs its own | § *Shared pages*. The names are [nebula-accounts-and-apps-have-names.md](nebula-accounts-and-apps-have-names.md) | deploy |
+| — | **Shared pages** — a new founder is asked for the account's name on the account's page and for the first app's in Studio, Galaxy create asks for each later app's name, Studio shows each account's and app's name and picture, and each page decides whether an app forwards to ours or runs its own | § *Shared pages*. The names are [nebula-accounts-and-apps-have-names.md](archive/nebula-accounts-and-apps-have-names.md) | deploy |
 | — | **Denied access shows in the app** — a generated app shows what a subscriber cannot read and who can grant it | § *Denied access in generated apps* | deploy |
 | — | **Generated apps are pure Vapor** | § *Generated apps are pure Vapor* | deploy |
 | ③ | **Use the turn record** — Claude Code reads turns back from production, and the first invite waits on it reading one | § *③ Use the turn record* | deploy |
@@ -97,7 +97,7 @@ These change:
 
 ### Scope full names
 
-**[nebula-accounts-and-apps-have-names.md](nebula-accounts-and-apps-have-names.md) holds the design.** An account's or app's name, picture and description are one Resource, on a node slugged `about` by convention, which each host's `onStart` creates, which everyone with passage reads through a grant to `anyone` there. Its gate is `deploy`: a start creates the node in a tree that already exists, and a page that finds no name asks the next admin who opens it, so a scope created before it is named the same way as a new one.
+**[nebula-accounts-and-apps-have-names.md](archive/nebula-accounts-and-apps-have-names.md) holds the design, and is built and archived.** An account's or app's name, picture and description are one Resource, on a node slugged `about` by convention, which each host's `onStart` creates, which everyone with passage reads through a grant to `anyone` there. Its gate is `deploy`: a start creates the node in a tree that already exists, and a page that finds no name asks the next admin who opens it, so a scope created before it is named the same way as a new one.
 
 ## ⑥ The wipe
 
@@ -137,7 +137,7 @@ After pre-alpha ships (Larry, 2026-09-02). Reviewing is not ratifying, and no AD
 
 **The turn record is where involvement and feedback meet.** Every turn is stored from the first one. Involvement runs through the wipe (⑥) to the first invite, which waits on ③ reading a turn back from production. Feedback reads the same record, in ③ and in fast-follow Item 19.
 
-**Pre-alpha users are Universe admins.** Each signs up for a Universe of their own through a link Larry sends, and so is its admin. Each picks the address, for which Larry recommends their name or nickname, and is asked for the account's and the app's name on its own page ([nebula-accounts-and-apps-have-names.md](nebula-accounts-and-apps-have-names.md)). This shrinks the security story, because acting as anyone beneath you is not an escalation. The cleanup it leaves, dropping `AuthorizedActors` for admins-only, is [on-hold/delegation-hardening.md](on-hold/delegation-hardening.md). Signing up creates the first app, at an address the user picks, so no starter Galaxy is provisioned for them (Larry, 2026-12-06).
+**Pre-alpha users are Universe admins.** Each signs up for a Universe of their own through a link Larry sends, and so is its admin. Each picks the address, for which Larry recommends their name or nickname, and is asked for the account's and the app's name on its own page ([nebula-accounts-and-apps-have-names.md](archive/nebula-accounts-and-apps-have-names.md)). This shrinks the security story, because acting as anyone beneath you is not an escalation. The cleanup it leaves, dropping `AuthorizedActors` for admins-only, is [on-hold/delegation-hardening.md](on-hold/delegation-hardening.md). Signing up creates the first app, at an address the user picks, so no starter Galaxy is provisioned for them (Larry, 2026-12-06).
 
 **What that leaves unproven:**
 
