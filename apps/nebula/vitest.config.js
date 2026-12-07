@@ -2,7 +2,8 @@ import { defineConfig } from 'vitest/config';
 import { cloudflareTest } from "@cloudflare/vitest-plugin";
 import { playwright } from '@vitest/browser-playwright';
 import swc from 'unplugin-swc';
-import { installLocalhostLookup } from './harness/lib/localhost-lookup';
+import vue from '@vitejs/plugin-vue';
+import { installLocalhostLookup } from './harness/lib/localhost-lookup.ts';
 
 // Every `*.lumenize.localhost` host resolves to loopback for this Node process, as it does on macOS
 // and in Chromium: global setup, the vite proxy and the chromium lane's server reach the local
@@ -260,10 +261,11 @@ export default defineConfig({
       // global-setup spawns its OWN wrangler-dev (separate --persist-to) and
       // Studio's vite in front of it. Distinct from the Node-side `browser`
       // project above (which lives under test/browser/**). swc for the @mesh()
-      // decorators NebulaClient carries.
+      // decorators NebulaClient carries. The vue plugin compiles every `.vue` file as
+      // Vapor, for the construct fixtures under test/chromium/vapor/.
       {
         extends: true,
-        plugins: [swcPlugin],
+        plugins: [vue({ features: { vapor: true } }), swcPlugin],
         // Single Vue reactivity graph: the factory imports @vue/reactivity +
         // @vue/runtime-core directly while the Q1–Q5 harness loads the
         // compiler-included vue.esm-bundler build. Dedupe defends against Vite's
@@ -272,7 +274,7 @@ export default defineConfig({
         // required under the current flat npm hoist (one copy of each @vue/*
         // already), but install-state-independent insurance.
         resolve: {
-          dedupe: ['vue', '@vue/runtime-dom', '@vue/runtime-core', '@vue/reactivity'],
+          dedupe: ['vue', '@vue/runtime-dom', '@vue/runtime-core', '@vue/runtime-vapor', '@vue/reactivity'],
         },
         // Vue's esm-bundler build expects these compile-time feature flags to be
         // bundler-injected; define them to silence the runtime warning + get

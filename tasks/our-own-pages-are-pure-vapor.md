@@ -373,3 +373,76 @@ A construct that works on the pinned version gets no refusal, and a row in the b
 
 - Leave `packages/resources` at `rc.10`: the DI1 grep prints both of its lines, and `npm ls @vue/reactivity` shows `rc.10` beside `rc.18`.
 - Put `rc.10` back into the scaffold's entry in `scaffold-seed.ts`, as a skipped regeneration leaves it: `gen-scaffold.mjs --check` exits 1 with `scaffold-seed DRIFT`.
+
+### Phase 2 (2026-12-07)
+
+**What landed.**
+
+- `apps/nebula/container/compiler/vapor-check.ts` holds the check. `checkVaporTree` walks a source tree, `checkVaporSource` checks one file, and `formatRefusal` writes the message DI8 describes. It reads a `.vue` through `@vue/compiler-sfc`'s `parse` and a script through `babelParse`, so the same word in a comment or a string is not refused.
+- `npm run audit:vapor` runs `scripts/audit-vapor.ts`, which checks `apps/nebula-studio-ui/src` and exits 1 on any refusal.
+- `scripts/check-vapor-dist.mjs` reads a built `dist/` for three names the virtual-DOM renderer uses: `dynamicChildren`, `shapeFlag` and `patchFlag`. Its selftest joins `apps/nebula`'s `test` chain.
+- `test/offline/vapor-check.test.ts` holds the check's fixtures. `test/chromium/vapor-constructs.test.ts` holds the measurements, with their components under `test/chromium/vapor/`.
+- The `chromium` project compiles each `.vue` as Vapor through `@vitejs/plugin-vue`, and dedupes `@vue/runtime-vapor` with the other Vue packages.
+- `vitest.config.js` imports `harness/lib/localhost-lookup.ts` with its extension. Vite 8 loads the config natively and warns on every run without it.
+
+**What each construct does on `rc.18`.** The development column is the `chromium` project, which runs Vue's development build, as the dev server and every `/live` scenario do. The production column is the same components built by `vite build` into a small app of their own and opened in Chromium.
+
+| Construct | Development build | Production build | The check |
+|---|---|---|---|
+| a plain `<script>`, as the root | throws `TypeError` at mount | throws the same | refuses it |
+| a plain `<script>`, as a child | throws `TypeError` at mount | draws nothing, with no error | refuses it |
+| `v-memo` | ignored: the subtree re-renders though the memo key did not change | ignored, where an ordinary build of the same component honours it | refuses it |
+| `@vue:mounted` on an element | never fires | never fires | refuses it |
+| `@vue:mounted` on a component | fires once | fires once | passes it |
+| `getCurrentInstance()` | `null` in setup, in `onMounted` and in an update, where `getCurrentScope()` is not | the same | refuses it |
+| a `lucide-vue-next` icon | throws `TypeError` at mount, and draws no `<svg>` | draws nothing, with no error: its holder has no child node | refuses it |
+| `createApp` on a Vapor-compiled component | throws `TypeError` at mount, warning that the Vapor interop is not installed | draws nothing, with no error | refuses it |
+
+Beside each row the test mounts a control, the form the refusal says to write, and sees it work. The icon has no control there: `~icons` needs `unplugin-icons`, which joins `apps/nebula-studio-ui` and not `apps/nebula` (D4). Phase 3's limb on Home's icon is its control.
+
+**Gate.**
+
+- `npx vitest run --project chromium` passes with `10 passed | 1 skipped (11)` files and `30 passed | 1 skipped (31)` tests. Before this phase it was `9 passed | 1 skipped (10)` and `23 passed | 1 skipped (24)`, so the plugin broke no file that ran before.
+- The `offline` file holds 18 tests. Each refusal is found at its file and line, and each refusal of an import or a call is found in a `.vue` and in a `.ts`.
+- Each word passes in a script comment, a string, a template comment and an attribute value.
+- The aliased, namespace, re-exported and dynamically imported forms of `createApp`, `getCurrentInstance` and `lucide-vue-next` are each refused.
+- These forms pass the check, each run through `checkVaporSource`: `export * from 'vue'`, `export * as V from 'vue'`, and an import of `createApp` from a local module that re-exports `vue`. The check reads each file alone and matches the module an import names, so a re-export through a local module escapes it. Phase 5 writes this into § *What the generated-app file takes* as a known gap.
+- `expectTeaches` asserts a *Write instead* line and a one-line *Why* on every refusal. The Options API test asserts DI8's message character for character.
+- `npm run audit:vapor` exits 1 with nine refusals: `createApp` in `src/main.ts` and `src/auth/main.ts`, and `lucide-vue-next` in each of the seven files `grep -rln lucide-vue-next apps/nebula-studio-ui/src` prints. The criterion says six. `AboutForm.vue` is the seventh, added by fb9acd7 on 2026-12-06.
+- The C10 test reads the module's import specifiers. It passes `node:` modules, relative paths the Dockerfile copies, and names in `container/compiler/package.json`'s `dependencies`.
+- `check-vapor-dist.mjs` exits 1 on a build of Studio as it is, naming `assets/home-logic-*.js` with all three names. Its selftest passes on every case. The names were chosen by building the probe app twice on `rc.18`: the pure Vapor build holds none of them, and the ordinary build holds all three.
+- No sweep ran. This phase added files that nothing the stack or the harness runs imports. A `grep -rln` for the module and both scripts over `src`, `harness`, `test/lib`, `container` and `scripts` prints only the files themselves. Phase 4's full sweep runs on the tree this phase leaves.
+
+**For the human:**
+
+- **The development build throws where the production build draws nothing.** An Options API child, a `lucide-vue-next` icon and `createApp` each throw a `TypeError` at mount under the dev server, and are silent in a built bundle. So a stray `lucide-vue-next` import is a thrown error to the local sweep, and a silent page only to a deployed run. DI7's example row says the icon rendered a comment node. On `rc.18` the built page holds no node at all where the icon belongs, and Phase 5's row says so. No decision is needed.
+- **`@vue:` events fire on a component now, so the check refuses them on an element only.** DI4 listed `@vue:` events whole, and said that a construct that now works leaves the list. The refusal's message names the hook that replaces each event.
+
+**Retro:**
+
+- **The first `chromium` run failed three tests, because they expected the production build's silence.** The probe app had been measured built, and the tests run on the development build. The tests now assert the throw, and the file's header records both builds.
+- **A mutation came back with no verdict, because its test crashed before its message.** The v-memo test read `r!.kind` from a refusal that was missing, so a `TypeError` came before the assertion `mutate.mjs` waited for. The test now asserts the whole list of refusals first.
+- **This package's `tsc` sees Workers' DOM types,** so a test that hands Vue an `HTMLElement` fails to type-check. The tests mount by selector, as `main.ts` does.
+- **C5 is still open.** `lucideFileName` turns `Loader2` into `loader-2` and `Home` into `home`, and Lucide renamed both. Phase 4 installs `@iconify-json/lucide` and finds out whether those names resolve. If they do not, the message was not enough, and the module gets a table of renamed icons.
+
+**Mutations,** each run with `scripts/mutate.mjs` and caught at its own assertion's message:
+
+- Delete the Options API refusal: *the Options API is refused* reds.
+- Delete the v-memo refusal: *v-memo is refused at its line* reds.
+- Match `vue-MUTATION:` in place of `vue:`: *@vue: on an element is refused* reds.
+- Refuse `@vue:` on a component too: *the component's event is not refused* reds.
+- Delete the `getCurrentInstance` refusal: *a call is refused at the call* reds.
+- Delete the `createApp` refusal: *the createApp import is refused* reds.
+- Delete the lucide refusal: *the lucide-vue-next import is refused* reds, and the audit no longer lists the seven files.
+- Delete the `createApp` refusal and run the audit: it no longer lists `src/main.ts`.
+- Drop `dynamicChildren` from `RENDERER_MARKERS`: the selftest's *(a) a bundle with the renderer must exit 1* reds.
+- Empty the v-memo refusal's *Write instead*: *the replacement says to delete it* reds.
+- Refuse `createApp` wherever a script's text holds it: *nothing in a script comment or string is refused* reds.
+- Refuse `v-memo` wherever a template's text holds it: *nothing in a template comment or attribute is refused* reds.
+- Import `@vue/compiler-dom` in the module: *an import the build box cannot resolve* reds.
+- Give `OptionsApi.vue` a `<script setup>`: *an Options API child throws at mount* reds.
+- Show `{{ 0 }}` in `VMemo.vue`'s span: *the memoized subtree shows the new value* reds.
+- Remove `ref="el"` from `HookControl.vue`: *each mount counted* reds.
+- Read `getCurrentScope()` in `Instance.vue`: *where an instance was seen* reds.
+- Replace the icon in `LucideIcon.vue` with an inline `<svg>`: *a lucide-vue-next icon throws at mount* reds.
+- Mount with `createVaporApp` in place of `createApp`: *createApp throws at mount* reds.
