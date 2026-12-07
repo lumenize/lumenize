@@ -96,7 +96,7 @@ sequenceDiagram
 
 :::note[Joining an existing scope]
 
-An invite's email links to the same page, `GET /auth/magic-link?token=…`. Its consent card names who invited them rather than warning them off, Accept takes the membership up, and the link returns them to the invited scope's host. A plain login (`email-magic-link`) never creates a membership: its page offers "Continue as {address}", proves the address, and hands back whatever that address already holds.
+An invite's email links to the same page, `GET /auth/magic-link?token=…`. Its consent card names who invited them rather than warning them off, Accept takes the membership up, and the link returns them to the invited scope's host. A plain login (`email-magic-link`) never creates a membership: its page offers "Continue as \{address\}", proves the address, and hands back whatever that address already holds.
 
 :::
 

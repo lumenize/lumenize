@@ -288,7 +288,7 @@ interface QueryDescriptor {
 }
 ```
 
-**The node** is where the query reads: what sits at it, and at every node beneath it along every parent a node has. A caller is checked once, for `read` at that node, and reads every result or none of them: one who cannot read it is refused with `PermissionDeniedError` naming the node. Query a list at the node its resources are created under. A query that names no node is refused with a `QueryError`, *A query names the node it reads under as nodeId: { typeName: 'Deal', nodeId, filter }*, and one naming a node the tree does not hold with a `NodeNotFoundError`, *The node 7c1e… is not in this tree, so no query can read under it*.
+**The node** is where the query reads: what sits at it, and at every node beneath it along every parent a node has. A caller is checked once, for `read` at that node, and reads every result or none of them: one who cannot read it is refused with `PermissionDeniedError` naming the node. Query a list at the node its resources are created under. A query that names no node is refused with a `QueryError`, *A query names the node it reads under as nodeId: \{ typeName: 'Deal', nodeId, filter \}*, and one naming a node the tree does not hold with a `NodeNotFoundError`, *The node 7c1e… is not in this tree, so no query can read under it*.
 
 **A type holds at most 200 different live queries at one node.** Every page subscribed to the same descriptor counts once, and a 201st is refused with a `QuotaExceededError`, *Deal already has 200 different live queries at this node, which is the most a type may have at one node. Filter one of them further in the page*. Filtering in the page, over a list the query already holds, keeps the count down.
 
