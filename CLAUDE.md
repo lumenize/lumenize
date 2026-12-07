@@ -1,12 +1,24 @@
 # Lumenize Project Context
 
-Lumenize is two things:
-1. A de✨light✨ful suite of MIT-licensed packages any developer can use on Cloudflare's Workers Development Platform, with particular focus on Durable Objects. Its foundation, `@lumenize/mesh`, is built on the scope tree Nebula runs on: Universe, Galaxy and Star, the passage and dominion checks between them, and the auth that mints the tokens those checks read.
-2. A SaaS platform, Nebula, for solopreneurs and intrapreneurs to agentically build products that are secure by default. Nebula's **user-developers** (always this term — never "vibe-coder") are domain experts who may not be experienced coders. Opinionated where it matters, flexible where it counts; no foot-guns — even when we let you break a rule, you're loudly warned. Nebula code, and the Resources plane it builds on (`@lumenize/resources`), is `UNLICENSED` until external launch.
+**Lumenize is one brand.** It is a SaaS platform where solopreneurs and intrapreneurs agentically build products that are secure by default. Its **user-developers** (always this term — never "vibe-coder") are domain experts who may not be experienced coders. Opinionated where it matters, flexible where it counts; no foot-guns — even when we let you break a rule, you're loudly warned.
+
+Four names, and each means one thing:
+
+| Name | What it is | Where it lives |
+|---|---|---|
+| **Lumenize** | The brand, and the product as a whole: what a user-developer signs up for and what a tenant's app runs on | every user-facing word |
+| **Lumenize Mesh** | The de✨light✨ful suite of MIT-licensed packages any developer can use on Cloudflare's Workers Development Platform, with particular focus on Durable Objects. Its foundation, `@lumenize/mesh`, is built on the scope tree the platform runs on: Universe, Galaxy and Star, the passage and dominion checks between them, and the auth that mints the tokens those checks read | `packages/` |
+| **Lumenize Studio** | Where a user-developer builds: the chat, the preview, and the account and app pages | `apps/nebula-studio-ui`, and the Galaxy's agent loop |
+| **Nebula** | The code name for the platform, in code and in these internal files. It is never user-facing | `apps/nebula`, `NebulaClient`, and the Resources plane it builds on (`@lumenize/resources`) |
+
+- **"Lumenize" alone does not mean the packages.** Say "Lumenize Mesh", or "Mesh" for short. Older files use "Lumenize" for the packages.
+- **"Studio" does not mean the platform.** Resources, the orgTree, hosts, sessions and the runtime under a generated app are Nebula, and a user knows them as Lumenize.
+- **A part gets a "Lumenize {something}" name only when it is offered on its own,** as Mesh is.
+- **Nebula's code and `@lumenize/resources` are `UNLICENSED` until external launch.**
 
 Nebula is the **only app** and the packages' **first consumer** — building Nebula is dogfooding Mesh and friends. When Nebula code fights a package API (missing capability *or* awkward ergonomics), that's product feedback for the package: surface it (backlog item, or extend the package), don't quietly work around it in Nebula.
  
-For both, the guiding principles are quality and great LLM DX. Prioritize clear patterns and guard against footguns. Security is on by default. Test coverage targets: Branch >80%, Statement >90%.
+For Mesh and Nebula alike, the guiding principles are quality and great LLM DX. Prioritize clear patterns and guard against footguns. Security is on by default. Test coverage targets: Branch >80%, Statement >90%.
 
 ---
 
