@@ -98,9 +98,9 @@ The rest of this file says what a page asks for, what a cell holds, how cells ar
 - **[archive/nebula-org-tree-keeps-its-history.md](archive/nebula-org-tree-keeps-its-history.md) is built (2026-12-01), and this file builds on what it did to deletes.** A delete writes a tombstone that covers no instant, so a read of what stood at a tick needs no condition on `deleted` (C1). A deleted node leaves today's tree and an undelete brings it back (C7).
 - **The order of the work is Larry's: the toolchain bump, the Timeline port, migrations, then this task.** Nothing this task builds touches Temporal, since its host is sent instants. The port rewrites tzTime's `Timeline` on Temporal, to turn a granularity, a timezone, work days, holidays and work hours into instants. The port is written and parked in `packages/timeline/` until the bump lets it join Resources, and DI17 says how a request uses it. Migrations ship before this task (D25).
 - **This file owns the per-tick aggregate, and only that.** [on-hold/resource-history-r2.md](on-hold/resource-history-r2.md) § *Reading the past: queries and time series* set out the aggregate's design on 2026-11-23, and the org-tree task's § *Beyond this task* points there. Its bullets on today's tree, a moved resource, the timeline and what a tick reads move here. Its retention rule and its rule that a filter never names `validTo` stay, since other files cite them by that section's name. A read of the past that returns rows has no owner yet (§ *Beyond this task*).
-- **Anything that removes or folds old snapshots must first compute, or refuse, the ticks that read them.** That binds the R2 offload in the on-hold file above, and the backlog's rows *Compaction* and *Progressive snapshot compression*. A fill is lazy, so a tick nobody has asked for yet would otherwise change without a sign.
-- **The backlog's row *Current-state aggregations have no design* splits.** Its historical half is answered here, on the host and not on R2. Its live half goes to the task for the partial last tick (D16).
-- **The backlog's row *Bulk demo-data load* is what makes a chart demonstrable.** A new or wiped `.dev` Star has nothing to count before its first write, so a thirteen-month chart there is empty.
+- **Anything that removes or folds old snapshots must first compute, or refuse, the ticks that read them.** That binds the R2 offload in the on-hold file above, and the backlog's rows RM172, compaction, and RM259, progressive snapshot compression. A fill is lazy, so a tick nobody has asked for yet would otherwise change without a sign.
+- **The backlog's row RM258, current-state aggregations, splits.** Its historical half is answered here, on the host and not on R2. Its live half goes to the task for the partial last tick (D16).
+- **The backlog's row RM261, a bulk demo-data load, is what makes a chart demonstrable.** A new or wiped `.dev` Star has nothing to count before its first write, so a thirteen-month chart there is empty.
 - **Later tasks build on this one:** time in state, and transitions if asked for (D12).
 - **[conditions-to-watch.md](conditions-to-watch.md) has what to watch once this runs:** W4, W5 and W7.
 
@@ -331,9 +331,9 @@ Docs and guidance, shipping with the call:
 Edits to other files:
 
 - [on-hold/resource-history-r2.md](on-hold/resource-history-r2.md) § *Reading the past: queries and time series*, and the org-tree task's pointer to it, as § *Relationships* says.
-- The backlog's rows *Current-state aggregations have no design*, *Compaction*, *Progressive snapshot compression* and *Bulk demo-data load*, as § *Relationships* says.
-- The backlog's row *Derived / denormalized-field invariants*, narrowed to aggregates stored on a current resource.
-- The backlog's row *Undo a bad turn's writes*, and `docs/vision/_ai-security.md`'s row that nothing reads a past snapshot, each pointed at the row-level read in § *Beyond this task*.
+- The backlog's rows RM258, RM172, RM259 and RM261, as § *Relationships* says.
+- The backlog's row RM213, derived and denormalized-field invariants, narrowed to aggregates stored on a current resource.
+- The backlog's row RM234, undoing a bad turn's writes, and `docs/vision/_ai-security.md`'s row that nothing reads a past snapshot, each pointed at the row-level read in § *Beyond this task*.
 - `docs/vision/strategy.md` § *The substrate, in plain English*: kept history also answers how something changed over time, seen through today's org tree.
 - [roadmap-pre-alpha.md](roadmap-pre-alpha.md) § *RM50: The wipe*: the toolchain bump that comes right before it.
 
