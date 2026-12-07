@@ -10,7 +10,7 @@
 #   ⚠️ Drive it in CHROME or FIREFOX, not Safari. Every auth cookie is `Secure`, and WebKit does not
 #     store Secure cookies on a plain-http *.localhost host (Chrome/Firefox do) — so in Safari the click
 #     "works" but the next POST is a 401 with no cookie in sight (bit 2026-09-02). The real fix is
-#     local https (tasks/backlog.md § Testing & Quality); the cookie attributes are not negotiable.
+#     local https (tasks/roadmap-backlog.md § Testing & Quality); the cookie attributes are not negotiable.
 #
 # Prereqs:
 #   • macOS Accessibility permission for your terminal (ttab drives Terminal.app / iTerm via AppleScript):

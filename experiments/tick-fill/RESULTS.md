@@ -1,6 +1,6 @@
 # What it costs to fill a chart's closed ticks from a host's history
 
-Run 2026-11-29, deployed as `experiment-tick-fill` (compatibility date 2026-10-01). It informs how a missing tick is computed in [tasks/nebula-time-series-cube.md](../../tasks/nebula-time-series-cube.md). The raw runs are in `results/`, and `results/analysis.md` has every case (`node scripts/analyze.mjs`).
+Run 2026-11-29, deployed as `experiment-tick-fill` (compatibility date 2026-10-01). It informs how a missing tick is computed in [tasks/time-series-cube.md](../../tasks/time-series-cube.md). The raw runs are in `results/`, and `results/analysis.md` has every case (`node scripts/analyze.mjs`).
 
 ## What was run
 

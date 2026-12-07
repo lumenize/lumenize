@@ -1,6 +1,6 @@
 # DevStudio Skills
 
-**Status**: on hold — un-parks with the data-bound generation work in [`nebula-pre-alpha-fast-follow.md`](../nebula-pre-alpha-fast-follow.md) § *Item 20: Data-bound generation*; design capture, **not started, not build-ready**. Un-park trigger below.
+**Status**: on hold — un-parks with the data-bound generation work in [`roadmap-pre-alpha-fast-follow.md`](../roadmap-pre-alpha-fast-follow.md) § *Item 20: Data-bound generation*; design capture, **not started, not build-ready**. Un-park trigger below.
 
 > **Edited 2026-09-05 — Phase 0 is absorbed, and four things below are settled by [nebula-guidance-file-tree.md](../archive/nebula-guidance-file-tree.md).** (1) *Phase 0 landed there*: the `SKILL.md` format with a three-line frontmatter, the always-on catalog generated from that frontmatter into the platform `AGENTS.md`, activation by the model through the `read_file` tool, and three seed skills — `define-ontology`, `wire-a-view`, `define-the-cast`. Sub-agents, executable steps, versioning and eval gating stay parked here. (2) *The Galaxy trust grade changed*: § *Ownership & trust split* treats a user-developer's files as data never instructions behind a Galaxy-tier product-alignment verifier; the built tree injects the Galaxy `AGENTS.md` as **instructions under the poster's own authority**, bounded by a property of the tool table — no loop tool sits above the chat floor — rather than by a verifier. The verifier stays the **Universe** tier's, where one file steers many apps. (3) *Discovery is decided*: the open question below — in-harness vs model-self-select — resolved as a catalog in the always-on layer that the model activates from through the read tool. (4) *`rules/*.md` did not ship*: integration point 1's tree is `AGENTS.md` + `skills/` this round; nothing in the platform layer is conditional yet, and the file is sectioned so a later split is mechanical. The un-park trigger's "registry-DO prompt tree" is rejected — the platform layer is files in code, embedded at deploy.
 **Origin**: Brainstorm 2026-06-19 (Larry + Claude), following the [Flue evaluation](#related) (borrow the `SKILL.md` standard, reject the runtime — [[project_flue_eval]]).
@@ -10,10 +10,10 @@
 
 **DevStudio** = the agentic-coding Durable Object — the thing that runs the LLM coding loop that builds a user-developer's app. It is the *agent*; it drives the rest of the dev cluster (current assumption, may change):
 - **DevContainer** — real-vite build/preview + command channel (`exec`/`writeFile`/`viteControl`) ([[project_studio_uibuild_pivot]]).
-- The **`.dev` Star** — dev DATA (a plain Star at the `.dev` slug; the separate "DevStar" node was collapsed — see [`reference/nebula-dev-flows.md`](../reference/nebula-dev-flows.md)).
+- The **`.dev` Star** — dev DATA (a plain Star at the `.dev` slug; the separate "DevStar" node was collapsed — see [`reference/dev-flows.md`](../reference/dev-flows.md)).
 - **Galaxy** — published-version registry.
 
-DevStudio **is** the source-of-truth for the user-developer's source (shell `Workspace` + git; it pushes into DevContainer to build/preview) and reads/writes the `.dev` Star; "publish" is a `vite build` → Galaxy. The **engine** is Kimi K2.7 ([[kimi-k27-adoption]]) — no Think/codemode. (Cast is canonical in [`reference/nebula-dev-flows.md`](../reference/nebula-dev-flows.md); this file stays wrapper-vague by design.)
+DevStudio **is** the source-of-truth for the user-developer's source (shell `Workspace` + git; it pushes into DevContainer to build/preview) and reads/writes the `.dev` Star; "publish" is a `vite build` → Galaxy. The **engine** is Kimi K2.7 ([[kimi-k27-adoption]]) — no Think/codemode. (Cast is canonical in [`reference/dev-flows.md`](../reference/dev-flows.md); this file stays wrapper-vague by design.)
 
 ## Core framing: skills are a three-tier prompt, not one growing blob
 
@@ -25,7 +25,7 @@ The mental model (and the thing to NOT get wrong): a skill is **not** permanentl
 | **Rules** | conditionally, by what the task/files touch | narrower patterns (e.g. "resources reference by id", "secure by default") | path-scoped rules-equivalent |
 | **Skills** | discovery=index always (~80 tok/skill); body on match; scripts/refs at execution | task-shaped procedures, may carry sub-agents + scripts | `.claude/skills/`-equivalent |
 
-**Consequence we design around:** what grows incrementally is the **skills library**; the always-on cost grows only by the discovery index (~80 tok/skill). "Improve the system prompt" = author/version/measure **individual skills** — A/B-able, regression-gated (see [`nebula-studio-self-improvement.md`](nebula-studio-self-improvement.md)), rollback-able — not editing a monolith.
+**Consequence we design around:** what grows incrementally is the **skills library**; the always-on cost grows only by the discovery index (~80 tok/skill). "Improve the system prompt" = author/version/measure **individual skills** — A/B-able, regression-gated (see [`studio-self-improvement.md`](studio-self-improvement.md)), rollback-able — not editing a monolith.
 
 ## Ownership & trust split (load-bearing)
 
@@ -77,9 +77,9 @@ The user-developer's files are **data the agent/sub-agents reference, never inst
 
 9. **Distribution / update** — skill changes propagate with **platform deploys**, independent of user-developer apps (a user's app doesn't pin our skills; we do). Define how a skill-version change reaches already-running DevStudio DOs.
 
-10. **Observability** — emit which skills activated per task, their token cost, and sub-agent verdicts (esp. product-alignment pass/fail). Ties into the tail-worker observability path ([[nebula-observability-tail-worker-r2-ae]]) and per-tenant cost ([[nebula-tenant-ai-billing]]).
+10. **Observability** — emit which skills activated per task, their token cost, and sub-agent verdicts (esp. product-alignment pass/fail). Ties into the tail-worker observability path ([[observability-tail-worker-r2-ae]]) and per-tenant cost ([[tenant-ai-billing]]).
 
-11. **Eval hook** — every skill/base-prompt change runs through the regression suite ([`nebula-studio-self-improvement.md`](nebula-studio-self-improvement.md)) before it ships. Skills are exactly the "system prompt" that suite exists to guard against regressing.
+11. **Eval hook** — every skill/base-prompt change runs through the regression suite ([`studio-self-improvement.md`](studio-self-improvement.md)) before it ships. Skills are exactly the "system prompt" that suite exists to guard against regressing.
 
 ## Phase sketch (when un-parked — wrapper-vague)
 
@@ -110,11 +110,11 @@ Confinement + injection hardening for every seam that touches dev-user content.
 
 ## Why parked / resumption trigger
 
-Skills earn their keep once DevStudio is a real, churning agent loop with real user-developer apps to align against. The loop itself has now landed (built — `tasks/archive/nebula-codegen-loop.md`). **Un-park when** [`nebula-pre-alpha-fast-follow.md`](../nebula-pre-alpha-fast-follow.md) **Item 20, data-bound generation,** is churning — i.e. the engine is generating real data-bound apps, the guidance tree (integration-point-1; built 2026-09-05 as files in code, embedded at deploy — never the registry-DO tree this sentence used to name) is carrying weight, and there's a vision doc to verify against. Before that there's no real app to align. (Same inflection family as the eval suite, which this should ship alongside.)
+Skills earn their keep once DevStudio is a real, churning agent loop with real user-developer apps to align against. The loop itself has now landed (built — `tasks/archive/nebula-codegen-loop.md`). **Un-park when** [`roadmap-pre-alpha-fast-follow.md`](../roadmap-pre-alpha-fast-follow.md) **Item 20, data-bound generation,** is churning — i.e. the engine is generating real data-bound apps, the guidance tree (integration-point-1; built 2026-09-05 as files in code, embedded at deploy — never the registry-DO tree this sentence used to name) is carrying weight, and there's a vision doc to verify against. Before that there's no real app to align. (Same inflection family as the eval suite, which this should ship alongside.)
 
 ## Related
 - [[project_flue_eval]] — the decision that produced this: borrow the `SKILL.md` standard, reject Flue's runtime.
 - [[project_studio_uibuild_pivot]] — the DevContainer/DevStar/Galaxy cluster DevStudio drives.
 - [[kimi-k27-adoption]] — the engine (Kimi K2.7, no Think/codemode).
-- [`nebula-studio-self-improvement.md`](nebula-studio-self-improvement.md) — the regression suite that gates skill/base-prompt changes; ships alongside.
-- [[nebula-observability-tail-worker-r2-ae]], [[nebula-tenant-ai-billing]] — observability + cost seams (integration points 10).
+- [`studio-self-improvement.md`](studio-self-improvement.md) — the regression suite that gates skill/base-prompt changes; ships alongside.
+- [[observability-tail-worker-r2-ae]], [[tenant-ai-billing]] — observability + cost seams (integration points 10).

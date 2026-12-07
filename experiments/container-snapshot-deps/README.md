@@ -4,7 +4,7 @@
 scheduling policy, replace baking dependencies into Nebula's build-box image?
 
 Findings, and the outline for the session that drafts the task file, are in [RESULTS.md](RESULTS.md).
-The item this feeds is `tasks/nebula-pre-alpha-fast-follow.md` § *Item 11*.
+The item this feeds is `tasks/roadmap-pre-alpha-fast-follow.md` § *Item 11*.
 
 ## What it measures
 

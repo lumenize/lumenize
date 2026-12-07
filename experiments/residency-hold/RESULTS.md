@@ -110,7 +110,7 @@ Over every 10-01 run, 23 of 24 detached instances held for the full window.
 1. **The flag does what the changelog says for every shape Nebula leans on.** `waitUntil`, a
    service binding and the `env.AI` binding all flip from evicted to held.
 2. **Before the flag, a plain `fetch()` already held a detached DO**, streamed or not, both runs.
-   That contradicts the `cf-long-stream-limits` memory and `tasks/backlog.md` § *keepAlive*,
+   That contradicts the `cf-long-stream-limits` memory and `tasks/roadmap-backlog.md` § *keepAlive*,
    which say plain `fetch()` gets nothing. Both came from reading the docs in June; neither was
    measured until now.
 3. **Before the flag, `ctx.waitUntil` on a DO really was a no-op** — it died exactly like

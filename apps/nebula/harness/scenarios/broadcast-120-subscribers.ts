@@ -11,7 +11,7 @@
  * and nothing below this scenario could see it.
  *
  * ⚠️ **The count stays above a hundred on purpose.** Rebuilding a tier is gated on a real workload
- * past about a hundred subscribers on one query (`tasks/backlog.md` § *Lumenize Mesh*), so a rebuilt
+ * past about a hundred subscribers on one query (`tasks/roadmap-backlog.md` § *Lumenize Mesh*), so a rebuilt
  * tier's cutoff would sit near there, and this scenario is what would see it throw or drop targets.
  *
  * **Capable of failing**: make `broadcast` throw above 100 targets and the commit below fails; the

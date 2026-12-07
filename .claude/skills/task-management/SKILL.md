@@ -35,7 +35,7 @@ description: Workflow selection for new tasks — docs-first vs task-file-first.
 **Docs-to-implementation handoff**: When the docs phases are done and implementation begins (often in a new session with fresh context), the docs are a *specification*, not a description of existing reality. Code examples with `@skip-check` don't work yet — they describe the target API. The task file should clearly mark this transition, and session prompts should state: "The docs in `website/docs/[package]/` are the spec — code examples describe the target API, not current behavior."
 
 ### If NO → Task-File-First
-1. Add to `tasks/backlog.md` (small) or create `tasks/[project-name].md` (multi-phase) — via `/write-task` for anything multi-phase
+1. Add to `tasks/roadmap-backlog.md` (small) or create `tasks/[project-name].md` (multi-phase) — via `/write-task` for anything multi-phase
 2. Define phases with goals + success criteria
 3. Review → go (see below; skip for small backlog items)
 4. Implement, updating task file as you go

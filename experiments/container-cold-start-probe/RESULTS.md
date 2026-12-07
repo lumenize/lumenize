@@ -114,6 +114,6 @@ totals 8.1–9.4.
 
 ## What this settles for the snapshot question
 
-Nothing changes the [backlog.md](../../tasks/backlog.md) verdict, and one thing strengthens it: the cost
+Nothing changes the [roadmap-backlog.md](../../tasks/roadmap-backlog.md) verdict, and one thing strengthens it: the cost
 snapshots would remove (cold start ~1 s, and at most the ~4 s install) is **not** where the time goes.
 The build is 70–90 % of every scenario, and neither snapshots nor restore mechanisms touch it.

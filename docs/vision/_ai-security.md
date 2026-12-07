@@ -424,7 +424,7 @@ move already made for the highest-volume action class, rather than a classificat
 
 #### Two gaps to close at the center, and two we accept
 
-The edge argument below describes the design. Today two gaps sit at the center, and both are rows in [`backlog.md`](../../tasks/backlog.md) § *Nebula*.
+The edge argument below describes the design. Today two gaps sit at the center, and both are rows in [`roadmap-backlog.md`](../../tasks/roadmap-backlog.md) § *Nebula*.
 
 - **Deleting a Star or Galaxy is permanent today.** `ScopedMeshDO.teardownScope` runs `ctx.storage.deleteAll()` the moment a deletion lands. The fix is soft delete: the scope is tombstoned and stops answering, an admin can undelete it during a grace window, and a reaper then deletes it for good. The permanent delete is automatic on purpose. A deleted scope's storage is cost nobody can be billed for, unlike a live Star's Resource history, which its owner pays for. It also softens a cost [ADR-015](../adr/015-passage-and-dominion.md) accepts, where a careless admin can destroy a scope others are using with only a UI warning in the way.
 - **History is kept, but nothing restores from it.** ADR-004 says restoring means re-addressing a prior snapshot, and no operation does that yet. Undo will be agentic, not a deterministic merge of the kind a CRDT does. When a tripwire fires, an agent finds the bad turn's writes through attribution, writes the prior values back as new snapshots, and leaves alone what others have written since. Where someone has since edited the same Resource, the agent can read both edits and ask in chat, which no merge rule can. This undo is what makes pulling a tripwire cheap.
@@ -454,7 +454,7 @@ exposure is a rim around an attributed core; theirs is the core.
 - **Used ephemerally** — never persisted, so there is nothing to version. What we keep is the **who and when**
   of the call, plus some of the **what** (the URL, the address) — deliberately not the full content, which
   would mean warehousing third-party data we chose not to keep. ⏳ *Designed, not built:* the hook is the
-  egress broker in [`nebula-outside-world.md`](../../tasks/nebula-outside-world.md) § *Egress broker*, which
+  egress broker in [`outside-world.md`](../../tasks/outside-world.md) § *Egress broker*, which
   already has to be an unbypassable choke point for every outbound `fetch` from generated code and already
   carries a metering hook. **A record there is an addition to machinery that must exist anyway, and one the
   generated app cannot evade** — which is what makes this a design property rather than a good intention.
@@ -582,7 +582,7 @@ What the platform owes a domain expert who is not an agentic-development expert:
 ⚠️ **The dependency half is NOT absent, and it is live.** The build box runs `npm install` over the open
 network against dependencies a model chose, so an invented package name is a real path into a generated app
 — the third bullet of § *The control point moved*, pointed at us. `apps/nebula/container/app/` also ships no
-committed lockfile, so the baked versions re-resolve at every image build. `tasks/backlog.md` § *Nebula*
+committed lockfile, so the baked versions re-resolve at every image build. `tasks/roadmap-backlog.md` § *Nebula*
 already carries both pieces, filed as build hygiene and as a security pass on widening the build box.
 **Neither is filed as this problem**, and § *What backs the position* now says so rather than leaving the
 gap where a reader would assume coverage.
@@ -625,7 +625,7 @@ request in Jennifer's turn, but only by answering Jennifer, on the record as her
 
 **The escalation is the same primitive, pointed up the tree.** Studio's agent does not invent an approval
 flow: it fires the ordinary request-access climb to the nearest ancestor holding `admin`
-(`tasks/on-hold/nebula-request-access.md`), which is resolvable client-side precisely because the org tree
+(`tasks/on-hold/request-access.md`), which is resolvable client-side precisely because the org tree
 and its grants are universally visible ([ADR-008](../adr/008-full-org-tree-visibility.md)). Nothing
 is auto-granted. A human with the authority decides, and options (b) and (c) are grants like any
 other — with (c) time-boxed, which is the option most reviewers forget exists.
@@ -706,7 +706,7 @@ without amendment; these are the additions specific to this document's argument.
   point at which "we told them" stops feeling sufficient to everyone but us.
 - **Who owns the codegen loop's own dependency surface?** § *Level 2* names what is exposed: the build box
   installs model-chosen packages over open egress against no lockfile, into apps that then ship to real
-  tenants. `tasks/backlog.md` § *Nebula* holds both pieces as hygiene, which is why nobody has had to decide
+  tenants. `tasks/roadmap-backlog.md` § *Nebula* holds both pieces as hygiene, which is why nobody has had to decide
   whether the answer is the egress broker, a registry allow-list, a committed lockfile, or advice to the
   user-developer. It is also the one place this document's own argument cuts against us: a hallucinated
   package is installed *once* and is permanent in the built image, so it lands on the irreversible side of

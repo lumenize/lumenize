@@ -2,7 +2,7 @@
 
 **Status**: On Hold — thinking settled (2026-06-09); Phase 3 (a repeat answered as committed) holds in `snapshots.ts`, by recognition since 2026-11-08; rest not started
 **Packages**: `packages/mesh/` (call boundary + WS upgrade), `apps/nebula/` (client UX + idempotency), `packages/structured-clone/` (only for the minted typed error)
-**Related**: `tasks/on-hold/mesh-resilience-testing.md` (how we'd test this), `tasks/nebula-tenant-ai-billing.md` (multi-tenant load is when this matters)
+**Related**: `tasks/on-hold/mesh-resilience-testing.md` (how we'd test this), `tasks/tenant-ai-billing.md` (multi-tenant load is when this matters)
 **Relevant engine**: `packages/mesh/src/lmz-api.ts` (`callRaw` boundary, `lmz-api.ts:305`), `packages/mesh/src/lumenize-client.ts` (reconnect backoff `:824`, wake-up sensing `:840`), `packages/mesh/src/lumenize-worker.ts` (WS upgrade), `packages/resources/src/nebula-client.ts` (serial txn queue `:751`, eTag idempotency / conflict retry `:1020`)
 
 ## Goal

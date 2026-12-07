@@ -21,7 +21,7 @@
  * Workers / miniflare convention where the response carries a `webSocket`
  * property, which a real-network undici fetch doesn't provide. The access
  * JWT rides in the `lmz.access-token.<jwt>` subprotocol either way, so we
- * don't need cookie-aware WS for our auth model. See backlog.md (Testing &
+ * don't need cookie-aware WS for our auth model. See roadmap-backlog.md (Testing &
  * Quality) for the option to upgrade the websocket-shim later.
  */
 

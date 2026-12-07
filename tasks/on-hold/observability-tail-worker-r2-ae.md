@@ -4,8 +4,8 @@
 **Packages**: none changed by the core decision — `@lumenize/debug` stays as-is. New work lands in a Tail Worker (likely `apps/nebula/` or a small dedicated package) + Cloudflare Pipelines/R2 config.
 **Related**:
 - [experiments/workers-issues/RESULTS.md](../../experiments/workers-issues/RESULTS.md) — what Workers Issues makes of our log lines, measured 2026-10-13.
-- [tasks/nebula-tenant-ai-billing.md](nebula-tenant-ai-billing.md) — already plans a **Tail Worker** for cpuTime/wallTime keyed by `durableObjectId`. Same Tail Worker should be the single egress point for *all* telemetry, including these logs.
-- [tasks/on-hold/nebula-resource-history-r2.md](./nebula-resource-history-r2.md) — separate R2 use (resource history); don't conflate the buckets/datasets.
+- [tasks/tenant-ai-billing.md](tenant-ai-billing.md) — already plans a **Tail Worker** for cpuTime/wallTime keyed by `durableObjectId`. Same Tail Worker should be the single egress point for *all* telemetry, including these logs.
+- [tasks/on-hold/resource-history-r2.md](./resource-history-r2.md) — separate R2 use (resource history); don't conflate the buckets/datasets.
 - [tasks/icebox/debug-production-transport.md](../icebox/debug-production-transport.md) — the in-process transport, iceboxed (§ *The transport task*).
 **Relevant code**:
 - [packages/debug/src/logger.ts](../../packages/debug/src/logger.ts) — `defaultOutput` writes `console.debug(JSON.stringify(log, ...))`. This is the harvest point, and the line Workers Issues reads; **nothing here changes**.
@@ -39,7 +39,7 @@ This **reverses** an earlier lean (2026-06-14, same session) to bake an Analytic
 - **Package needs zero changes** — no AE binding, no R2 binding; stays zero-dep and multi-runtime (no workerd-only path to tree-shake out of the browser / `@lumenize/mesh/client` bundle).
 - **Zero hot-path latency** — tail events are delivered out-of-band by the platform; the Tail Worker runs separately, **billed by CPU time, not request count**. Critically, this avoids a DO writing to the store directly, which would open the input gate **and** incur wall-clock billing (per `durable-objects.md`).
 - **Schema mapping lives in ONE place** (the Tail Worker), not every call site — dissolves the "would every `log.*()` call site change?" worry, and lets us swap R2↔AE later without touching any producer.
-- **Consistent with the roadmap** — `nebula-tenant-ai-billing` already needs a Tail Worker; make it the one egress point for all telemetry. Caveat to carry into that task: **tail delivery is best-effort / at-least-once** — fine for log analytics, but billing that needs exactness must reconcile.
+- **Consistent with the roadmap** — `tenant-ai-billing` already needs a Tail Worker; make it the one egress point for all telemetry. Caveat to carry into that task: **tail delivery is best-effort / at-least-once** — fine for log analytics, but billing that needs exactness must reconcile.
 
 ### 3. R2 vs Analytics Engine — pick at query time, not now
 | Axis | Analytics Engine | R2 (Pipelines → Iceberg → R2 SQL / DuckDB) |

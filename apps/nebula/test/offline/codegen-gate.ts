@@ -8,7 +8,7 @@
  * repo's `node_modules` to the Vue the build box installs and the workspace's own
  * `@lumenize/resources`. What survives here, and why:
  *
- *  - the offline prompt harness (tasks/on-hold/nebula-offline-prompt-harness.md)
+ *  - the offline prompt harness (tasks/on-hold/offline-prompt-harness.md)
  *    scores model output with {@link compileSource} in plain Node — seconds-fast,
  *    no Docker — so this module stays importable outside workerd (no mesh, no
  *    `cloudflare:workers`);

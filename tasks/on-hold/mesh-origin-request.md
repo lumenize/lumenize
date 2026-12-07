@@ -111,4 +111,4 @@ So only the Gateway can place a Star, by computing `cfToLocationHint(attachment.
 - **Gateway-derived hint on every resolution**: the Gateway could pass `cfToLocationHint(attachment.originRequest?.cf)` on its own `getDOStub` call (:586) so any client-created DO lands near its first user. Tempting, but first-toucher-wins placement deserves deliberate per-namespace thought — defer until a consumer beyond Star provisioning exists.
 - **Worker-origin chains**: a `LumenizeWorker` handling an eyeball request holds the `Request` and could self-populate `originRequest` on `newChain`. No consumer yet.
 - **`headers?: Record<string, string>` opt-in capture knob** (with cookie/authorization/`sec-*` denylist): only if a real consumer appears.
-- **Jurisdiction is deliberately not here** — it changes DO IDs and addressing everywhere; see tasks/backlog.md § Other Nebula backlog ("EU data residency for Stars").
+- **Jurisdiction is deliberately not here** — it changes DO IDs and addressing everywhere; see tasks/roadmap-backlog.md § Other Nebula backlog ("EU data residency for Stars").

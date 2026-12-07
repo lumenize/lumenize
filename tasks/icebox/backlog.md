@@ -2,7 +2,7 @@
 
 Small cross-cutting tasks parked indefinitely — colder than `tasks/on-hold/`, no planned return. Blocked on external tooling or speculative. Revisit only if the blocker clears or a concrete need appears.
 
-Moved here 2026-06-15 from `tasks/backlog.md` § "Blocked / Maybe later".
+Moved here 2026-06-15 from `tasks/roadmap-backlog.md` § "Blocked / Maybe later".
 
 - [ ] Consider always using a transactionSync for every continuation execution. Maybe make it a flag?
 

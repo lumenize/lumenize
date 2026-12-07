@@ -177,12 +177,12 @@ harness notes, not findings.)
 
 1. **Adopting backup/restore now remains wrong**, and the margin is bigger than the desk research
    suggested. Baked = 0.0 s restore; the best alternative mechanism ties it; `createBackup()` costs 50.7 s
-   per snapshot. Confirms the [backlog.md](../../tasks/backlog.md) verdict.
+   per snapshot. Confirms the [roadmap-backlog.md](../../tasks/roadmap-backlog.md) verdict.
 2. **The prize is ~1–4 s, against a ~6 s build.** Even a perfect restore mechanism saves less time than
    the build it precedes. Any complexity here should be justified by something other than latency.
 3. **User-supplied deps is an egress/security question, not a speed question.** Installing one is already
    1–4 s. What's missing is the decision to let a tenant container reach the npm registry (the Dockerfile
-   calls runtime egress "deferred"; `tasks/nebula-outside-world.md` designs an `EgressBroker` for the
+   calls runtime egress "deferred"; `tasks/outside-world.md` designs an `EgressBroker` for the
    app-server facet, not this). **A snapshot mechanism does not route around this** — the deps must be
    installed *somewhere* before there is anything to snapshot. Egress is upstream of, and unavoidable by,
    the whole snapshot question. That reordering is the most decision-relevant thing here.

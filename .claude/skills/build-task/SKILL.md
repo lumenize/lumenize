@@ -173,11 +173,11 @@ At the close-out (step 5), just before the archive move, from the per-phase retr
 
 Question 5 is about how we work, not what we work on next. Resist the urge to roll process insights into question 4 — they belong here, where the prompt forces a concrete edit proposal.
 
-Capture anything reusable (patterns, conventions, gotchas) in the appropriate place: `.claude/rules/`, `CLAUDE.md`, skill files, or `backlog.md`. Don't let hard-won knowledge stay only in the conversation transcript.
+Capture anything reusable (patterns, conventions, gotchas) in the appropriate place: `.claude/rules/`, `CLAUDE.md`, skill files, or `roadmap-backlog.md`. Don't let hard-won knowledge stay only in the conversation transcript.
 
 ## When NOT to use
 - Design isn't pinned yet — run `/review-task` first; `/build-task` assumes a reviewed task file.
 - Trivial single-file changes — just make the edit (and skip the verifier fan-out).
 
 ## Calibration
-The record of what each real build taught about this skill is [history.md](history.md), beside this file. It is not loaded when the skill runs. Read it when tuning the skill, and add a data point there after a build whose panel or retro says something about the skill itself. Tune the panel's strictness against real builds: `tasks/backlog.md` § *Testing & Quality* tracks the open calibration item, and the design record `tasks/archive/task-review-panel.md` is frozen. Each instruction above keeps the date of the failure behind it and at most a sentence about it.
+The record of what each real build taught about this skill is [history.md](history.md), beside this file. It is not loaded when the skill runs. Read it when tuning the skill, and add a data point there after a build whose panel or retro says something about the skill itself. Tune the panel's strictness against real builds: `tasks/roadmap-backlog.md` § *Testing & Quality* tracks the open calibration item, and the design record `tasks/archive/task-review-panel.md` is frozen. Each instruction above keeps the date of the failure behind it and at most a sentence about it.

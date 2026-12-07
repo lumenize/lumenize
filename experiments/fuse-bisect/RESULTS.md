@@ -49,7 +49,7 @@ symptom is the absence the job trips over (readdir 0, ontology ENOENT, vite
   `ws.git` op passes `dir: WS_ROOT`; the scaffold repo roots at `/workspace`.
 - `.claude/rules/containers.md` § *There is NO source-push step* — the subtree contract, and the
   quiet failure shape.
-- `tasks/backlog.md` § *Nebula* — the 🚨 row, resolved.
+- `tasks/roadmap-backlog.md` § *Nebula* — the 🚨 row, resolved.
 
 ## Addendum — LOCAL works too (same day)
 

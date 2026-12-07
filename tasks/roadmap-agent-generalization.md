@@ -1,8 +1,8 @@
 # Nebula: Studio's Agent and an App's Agent Share One Core
 
-**What this file is.** The work that makes the agent in Studio and the agent in every user-developer's app two uses of one core. It is a list of items, as [nebula-pre-alpha-fast-follow.md](nebula-pre-alpha-fast-follow.md) is, and it was split out of that file on 2026-12-05 (Larry). An item gets a task file of its own, drafted with `/write-task`, when it goes active.
+**What this file is.** The work that makes the agent in Studio and the agent in every user-developer's app two uses of one core. It is a list of items, as [roadmap-pre-alpha-fast-follow.md](roadmap-pre-alpha-fast-follow.md) is, and it was split out of that file on 2026-12-05 (Larry). An item gets a task file of its own, drafted with `/write-task`, when it goes active.
 
-**Where it sits.** It has a branch and a pull request of its own. It follows fast-follow's, and [nebula-after-agent-generalization.md](nebula-after-agent-generalization.md) follows it. [mesh-1-alpha.md](mesh-1-alpha.md) comes after them all.
+**Where it sits.** It has a branch and a pull request of its own. It follows fast-follow's, and [roadmap-after-agent-generalization.md](roadmap-after-agent-generalization.md) follows it. [roadmap-mesh-1-alpha.md](roadmap-mesh-1-alpha.md) comes after them all.
 
 **Item numbers continue fast-follow's.** These files share one series, so an item keeps its number when it moves between them, and fast-follow's § *Items in other files* says where each one is.
 
@@ -32,7 +32,7 @@
 - **Every app includes the agent unless its user-developer opts out (Larry, 2026-12-05).** Asked to remove it, Studio's agent first proposes making it less visible, by moving it under the app's avatar menu. It removes the agent only when the user-developer confirms they want it gone. Until then it resists, and it complies only when it is convinced that removing the agent is the only way forward.
 - **The app's agent writes code instead of calling a tool per operation.** That is Item 30.
 - **It works in a tenant Star from the start, not only in `.dev`** (Larry, 2026-12-05). Jennifer is to include the agent in her app's first publish, so that she tests it. So the agent reads and writes a tenant's real data under the claims of the person who prompted it, which is what Item 30 decides.
-- **Its docs say what an app's agent does, and under whose claims,** in `website/docs/nebula`. The Mesh methods underneath are documented once, in the Mesh 1.0 rewrite (`mesh-1-alpha.md` § *Docs ideas*).
+- **Its docs say what an app's agent does, and under whose claims,** in `website/docs/nebula`. The Mesh methods underneath are documented once, in the Mesh 1.0 rewrite (`roadmap-mesh-1-alpha.md` § *Docs ideas*).
 
 ## Item 30: The agent writes code that runs in a Dynamic Worker
 
@@ -75,7 +75,7 @@
 - **The callee enforces the version rule** (`#gateClientOp`, ADR-024). A call that carries a version runs only if the callee has that version installed. A call that carries none reaches only the platform's types. So a script at another mesh node reaches the tree and the platform's types, as a page does.
 - **One transport.** A facet's stub and a Dynamic Worker's entrypoint are both Workers RPC. The hook's object goes in as an argument to `run`, and a script's can too. A loaded Worker's `env` takes only clonable values and service bindings.
 - **Cost: $0.002 for each unique Dynamic Worker in a day, past 1,000 a month** (`developers.cloudflare.com/dynamic-workers/pricing/`, billed since 2026-05-26). A Worker is unique by its ID and its code, so each run of new code is one. An ID made from a hash of the code makes a second run of the same script free that day.
-- **`tasks/nebula-outside-world.md`'s claim that ADR-003 is not in play** holds only while a facet's calls end in its host.
+- **`tasks/outside-world.md`'s claim that ADR-003 is not in play** holds only while a facet's calls end in its host.
 
 **Not checked:**
 

@@ -3,7 +3,7 @@
 > **2026-07-30 — half of this experiment's motivation is retired; the other half stands.** Container egress is
 > no longer the path to **user-supplied npm dependencies**: those resolve in the *browser* from an ESM CDN, and
 > the container's `node_modules` stays frozen at the baked set — see
-> [`tasks/icebox/nebula-browser-resolved-deps.md`](../../tasks/icebox/nebula-browser-resolved-deps.md).
+> [`tasks/icebox/browser-resolved-deps.md`](../../tasks/icebox/browser-resolved-deps.md).
 > The **Artifacts/git** motivation below is untouched — `*.artifacts.cloudflare.net` was always the real target,
 > and the CA-trust recipe still serves the future Artifacts `git pull` that `apps/nebula/container/Dockerfile`
 > anticipates. Results below are point-in-time and unedited.
@@ -49,4 +49,4 @@ Tried to do the *real* Artifacts pull locally (the motivation: "Artifacts runs i
 - Distinct from the agent-app **runtime** egress (`globalOutbound`→`EgressBroker`, the outside-world task) — that's a separate, broader allow-list.
 
 ## Teardown
-Throwaway. Remove `experiments/container-egress-catrust` from root `package.json` `workspaces` and `git rm -r` once these findings are folded into `tasks/nebula-dev-flows.md` (done) + the Phase-3 egress note in `tasks/nebula-container-dev-loop.md`.
+Throwaway. Remove `experiments/container-egress-catrust` from root `package.json` `workspaces` and `git rm -r` once these findings are folded into `tasks/dev-flows.md` (done) + the Phase-3 egress note in `tasks/nebula-container-dev-loop.md`.

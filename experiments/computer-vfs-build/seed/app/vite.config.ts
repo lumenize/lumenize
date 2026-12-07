@@ -10,7 +10,7 @@ import tailwindcss from "@tailwindcss/vite";
 // DevContainer DO injects `PREVIEW_BASE` as a container env var BEFORE the container
 // starts (it knows the routed instance name); the command-server's vite child inherits
 // it. Falls back to `/` when unset (e.g. a bare standalone vite). See Decision 12 /
-// Flow 1d + tasks/nebula-dev-flows.md.
+// Flow 1d + tasks/dev-flows.md.
 const base = process.env.PREVIEW_BASE || "/";
 
 export default defineConfig({

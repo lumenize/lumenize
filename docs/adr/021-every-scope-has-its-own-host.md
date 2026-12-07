@@ -97,4 +97,4 @@ Every `lumenize.dev` host is a sibling under one registrable domain, so a browse
 ### Deliberately open
 
 - **Customer custom domains**, Beta at the soonest. The likely case is an app's own domain, serving the app's Stars to their members while Studio stays on `lumenize.dev`; a universe-level domain is unlikely (Larry, 2026-09-17).
-- **Mail enforcement.** DMARC on `lumenize.com` stays at `p=none` until one posture is set across all three zones, tracked in [`tasks/backlog.md`](../../tasks/backlog.md) § *Infrastructure*.
+- **Mail enforcement.** DMARC on `lumenize.com` stays at `p=none` until one posture is set across all three zones, tracked in [`tasks/roadmap-backlog.md`](../../tasks/roadmap-backlog.md) § *Infrastructure*.

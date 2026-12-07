@@ -235,7 +235,7 @@ If neither fits, that's a signal to extend Mesh itself — you MUST ask before d
 - A Client's code MUST import from **`@lumenize/mesh/client`, not the root barrel**, which re-exports
   `ScopedMeshDO` and so drags `cloudflare:workers` through it (`packaging.md`'s bare-`SyntaxError`).
 - ⚠️ **`packages/auth/src/hooks.ts` keeps a second copy of the `lmz.access-token.` prefix** until
-  [mesh-1-alpha.md](../../tasks/mesh-1-alpha.md) deletes the package: `auth` does not depend on
+  [roadmap-mesh-1-alpha.md](../../tasks/roadmap-mesh-1-alpha.md) deletes the package: `auth` does not depend on
   `mesh`, and Mesh's own `src/gateway-messages.ts` holds the copy its Client produces and its
   `hostedUpgrade` reads. The prefix is also a **published wire convention**
   (`website/docs/mesh/security.mdx` teaches third parties to hand-write it), so its value is pinned

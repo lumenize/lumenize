@@ -134,7 +134,7 @@ CPU ms per patch. The ratios are paired, against the JS arm on the same storage,
 
 ## What this says about Item 14
 
-`tasks/nebula-pre-alpha-fast-follow.md` § *Item 14* asks for exactly this: SQLite's `json_patch` against `applyMergePatch` where the server applies a patch it receives, against a write path that may decode the merged value anyway to validate it.
+`tasks/roadmap-pre-alpha-fast-follow.md` § *Item 14* asks for exactly this: SQLite's `json_patch` against `applyMergePatch` where the server applies a patch it receives, against a write path that may decode the merged value anyway to validate it.
 
 - **`diff` stays in JavaScript.** SQLite has none, and the ones JSON1 can build lose everywhere.
 - **`json_patch` saves about 13 ms per write on a 10,000-node tree, but only in a narrow case.** The write must never need the merged value in JavaScript, which validation does, and the patch must be narrow, since a wide one costs up to 20× more. `applyMergePatch`'s cost tracks the size of the value and nothing else.

@@ -63,14 +63,14 @@ The rest of this ADR takes each version in turn: what it names, who chooses it f
 
 ### Deliberately open
 
-- **How a publish records its ontology versions,** and where each published validator lives. A git tag per published version and a Galaxy compile-cache are the candidates, in [nebula-pre-alpha-fast-follow.md](../../tasks/nebula-pre-alpha-fast-follow.md) § *Item 4: The prod ontology install path*.
+- **How a publish records its ontology versions,** and where each published validator lives. A git tag per published version and a Galaxy compile-cache are the candidates, in [roadmap-pre-alpha-fast-follow.md](../../tasks/roadmap-pre-alpha-fast-follow.md) § *Item 4: The prod ontology install path*.
 - **How a publish checks that stored data fits.** The candidate is in the same section.
 - **How a Star builds the index columns an ontology version adds:** at install, and filled for existing rows then, is the candidate.
 - **Which other Stars follow the build as `.dev` does.** An environment Star with no real users, `test` say, could; until one does, every Star but `.dev` runs a published build.
 - **How a published Star's pages are kept from being served while a build's output is still arriving.** `.dev` serves only a copy made once a build is previewed, `index.html` written last and the ontology row right after it, as a published Star serves only `dist-prod/`. What stays open is how a publish makes that copy.
 - **How and when a page learns its build version is no longer current.** On `.dev`, what stays open is a page in a tab of its own. On a Star with real users it stays lazy or is spread out, so one publish never reloads every tab at once.
 - **What happens to an end user's write in flight when a change of either version reloads their page.** Sending it again after the reload is not enough, since the old page built it for the old types.
-- **How a published Star spreads the reloads** when one install tells every open tab at once ([nebula-pre-alpha-fast-follow.md](../../tasks/nebula-pre-alpha-fast-follow.md) § *Item 5*).
+- **How a published Star spreads the reloads** when one install tells every open tab at once ([roadmap-pre-alpha-fast-follow.md](../../tasks/roadmap-pre-alpha-fast-follow.md) § *Item 5*).
 
 ## Alternatives considered
 

@@ -30,7 +30,7 @@
 // `www.crm.test-1007-….lumenize-test.dev`, the Worker forwards it to that app's Galaxy though no
 // such app is registered, and its `onStart` meets tables in the shape October's code built. One
 // whose request names a host a run of the last two days created IS a finding, and so is any on
-// another Worker. `tasks/backlog.md` § *Other Nebula backlog* has the row for the request path.
+// another Worker. `tasks/roadmap-backlog.md` § *Other Nebula backlog* has the row for the request path.
 
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';

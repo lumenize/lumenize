@@ -4,7 +4,7 @@
 May. Is a Durable Object that holds its clients' sockets itself faster or slower than one reached
 through mesh's `LumenizeClientGateway`, one Gateway per client? The +14% in
 `website/docs/mesh/gateway.mdx` compared many Gateways with one shared Gateway, so it never
-answered this. The answer bears on `tasks/nebula-pre-alpha.md` § *Open decisions*, item 4.
+answered this. The answer bears on `tasks/roadmap-pre-alpha.md` § *Open decisions*, item 4.
 
 **Method.** `experiment-gateway-vs-hosted`, deployed 2026-10-04 and driven from one Node process
 in Pittsburgh (IAD colo).

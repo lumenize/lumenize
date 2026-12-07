@@ -44,4 +44,4 @@ Promote out of icebox if any of these become true:
 
 ## Discovered/refined during
 
-Originally captured in `tasks/backlog.md` as an experiment item. Refined and moved here on 2026-04-30 during the [What I got wrong about Durable Object throughput](../website/blog/2026-04-29-what-i-got-wrong-about-do-throughput/) blog post drafting, which traced the actual code paths and weakened the original throughput / billing premises.
+Originally captured in `tasks/roadmap-backlog.md` as an experiment item. Refined and moved here on 2026-04-30 during the [What I got wrong about Durable Object throughput](../website/blog/2026-04-29-what-i-got-wrong-about-do-throughput/) blog post drafting, which traced the actual code paths and weakened the original throughput / billing premises.

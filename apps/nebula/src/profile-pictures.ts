@@ -16,7 +16,7 @@
  * its page, every one of which answers `/pictures`.
  *
  * The bucket is the platform's ONE blob bucket (`BLOBS`), never per-app infrastructure
- * (nebula-pre-alpha-fast-follow § blob storage). Keys are random and opaque (ADR-010) under a
+ * (roadmap-pre-alpha-fast-follow § blob storage). Keys are random and opaque (ADR-010) under a
  * `profile-pictures/` prefix; a new picture is a NEW key, so every URL is immutable and cached
  * forever, and a changed picture propagates by the Profile's own fanout, not by cache expiry.
  *

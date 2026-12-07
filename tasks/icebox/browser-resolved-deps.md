@@ -131,7 +131,7 @@ Load-bearing claims, stated so review can falsify them:
   the gate's shim path so that swap does not require re-deciding the gate's structure.
 - ⚠️ **Design consideration — CF Container disk snapshots may reopen this, and settling it needs an experiment,
   not a reading of the announcement.** Snapshots (announced in CF Discord #containers-beta 2026-06-18, unshipped
-  as of 2026-07-20, shipped 2026-09-30 — see `tasks/nebula-pre-alpha-fast-follow.md` § *Item 11*) persist a
+  as of 2026-07-20, shipped 2026-09-30 — see `tasks/roadmap-pre-alpha-fast-follow.md` § *Item 11*) persist a
   container's disk across sleep/wake, which would
   make a user's `node_modules` survive and reduce `npm install` to once per dependency change rather than once
   per cold start. That kills the *conditional* half of the rejection above. **It does not touch the durable
@@ -229,14 +229,14 @@ Load-bearing claims, stated so review can falsify them:
      `experiments/container-dep-install-bench`'s *"a registry proxy / R2 mirror can't win"* is about restoring
      `node_modules` container-side and does **not** apply to browser-served ESM. Add its one-liner to
      `.claude/rules/workflow.md` § Architecture commitments — an ADR without an index line is invisible.
-   - Repoint the three live statements of the retired plan: the REFRAME bullet in `tasks/backlog.md`
+   - Repoint the three live statements of the retired plan: the REFRAME bullet in `tasks/roadmap-backlog.md`
      (*"what's missing is the decision to let a tenant container reach the npm registry"*), the out-of-scope entry
      in `tasks/archive/nebula-galaxy-collapse-and-chat.md` (*"runtime dependency installs (gated on container EGRESS…)"*),
      and the twin comments in `apps/nebula/container/Dockerfile` and `container/app/package.json`. The
      **instruction** in those comments survives — deps stay baked — but the **reason** changes from "for the demo"
      to a standing commitment; per `calibration.md` § 4 a comment with a dead justification misleads even when its
      instruction is right.
-   - Add the browser-resolved category to the baked-versus-pushed split in `tasks/reference/nebula-dev-flows.md`,
+   - Add the browser-resolved category to the baked-versus-pushed split in `tasks/reference/dev-flows.md`,
      and one pointer line in `.claude/rules/containers.md`.
    - **Success criteria (capable of failing):** no live file states that opening custom dependencies is gated on
      container egress; every ADR-conformance surface named above resolves to the new ADR rather than to a task
@@ -260,7 +260,7 @@ Load-bearing claims, stated so review can falsify them:
   its own pickup trigger is *"we're about to host untrusted multi-tenant apps."* This task is what fires it: the
   preview page moves from code our LLM wrote to code anyone on npm wrote, while still on the control plane's
   registrable domain. Its summary calls the work "pure edge translation," so this is a dependency, not a blocker.
-- **`tasks/backlog.md`** — the container-disk-snapshots row and this task point at each other, in **both**
+- **`tasks/roadmap-backlog.md`** — the container-disk-snapshots row and this task point at each other, in **both**
   directions. If this ships first, that row loses its dependency-install premise and narrows to source
   persistence (it had already concluded snapshots are not worth adopting on the numbers). If **snapshots ship
   first**, they are the single most likely reason to reopen this task — so whoever picks up either one should
@@ -271,13 +271,13 @@ Load-bearing claims, stated so review can falsify them:
 - **`experiments/container-egress-catrust`** — kept, not deleted. This task retires only its *npm-registry*
   motivation; its real target was `*.artifacts.cloudflare.net`, so the CA-trust recipe still serves the future
   Artifacts `git pull` the Dockerfile anticipates. A dated pointer was added to its `RESULTS.md` on 2026-07-30.
-- **`tasks/on-hold/nebula-offline-prompt-harness.md`** — Phase 4's fixtures are that harness's shape; check
+- **`tasks/on-hold/offline-prompt-harness.md`** — Phase 4's fixtures are that harness's shape; check
   whether it should own them before building a parallel path.
-- **`tasks/on-hold/nebula-studio-self-improvement.md`** — a dependency the model reaches for and gets wrong is outcome
+- **`tasks/on-hold/studio-self-improvement.md`** — a dependency the model reaches for and gets wrong is outcome
   signal for the scaffold; this task produces that signal but does not consume it.
 - **Measurement — and the gap in it.** `experiments/container-cold-start-probe` measured on real CF that
   `vite build` is **70–90%** of every scenario, the baked path is **8–10 s**, and the user-dep path is
-  **11–33 s**. ⚠️ **Every user-dep number there and in `tasks/backlog.md` is `n=1`** — the probe's `dep=1` arm
+  **11–33 s**. ⚠️ **Every user-dep number there and in `tasks/roadmap-backlog.md` is `n=1`** — the probe's `dep=1` arm
   adds a single package (`echarts`), and the backlog's 1–4 s figures are six *separate* one-dep measurements.
   **No experiment has measured a realistic multi-dependency tree.** The only multi-package anchor is
   `container-dep-install-bench`: the curated tree at **62 packages cost 20.1 s** cold at ½ vCPU — and CF has no

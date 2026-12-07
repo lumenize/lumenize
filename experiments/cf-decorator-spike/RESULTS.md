@@ -1,6 +1,6 @@
 # Do `@mesh()` and `@rawRpc()` survive `cf`'s build? — RESULTS
 
-**Yes, deployed, on 2026-11-23.** A Worker built and deployed by `cf` 1.0.0-rc.4 made a real `lmz.call` to a `@mesh()`-decorated method, chained through a `@mesh()`-decorated getter gate, and was refused on an undecorated method. Nebula's real Worker entry also builds and parses under the same Vite + `unplugin-swc` build. This was the one blocker `tasks/nebula-pre-alpha-fast-follow.md` § *Item 12* named; what is left there is cost.
+**Yes, deployed, on 2026-11-23.** A Worker built and deployed by `cf` 1.0.0-rc.4 made a real `lmz.call` to a `@mesh()`-decorated method, chained through a `@mesh()`-decorated getter gate, and was refused on an undecorated method. Nebula's real Worker entry also builds and parses under the same Vite + `unplugin-swc` build. This was the one blocker `tasks/roadmap-pre-alpha-fast-follow.md` § *Item 12* named; what is left there is cost.
 
 ## The question
 

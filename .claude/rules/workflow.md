@@ -2,8 +2,8 @@
 
 ## Task files
 Work is tracked in `tasks/`:
-- `tasks/backlog.md` — small tasks and ideas
-- `tasks/[project-name].md` — active multi-phase projects
+- `tasks/roadmap-*.md` — standing lists that order work and are never archived: `roadmap-backlog.md` holds small tasks and ideas, and the others (`roadmap-pre-alpha.md`, `roadmap-pre-alpha-fast-follow.md`, …) each hold one milestone's items
+- `tasks/[project-name].md` — active multi-phase projects. A new file's name MUST NOT start with `nebula-`: everything here is Nebula, so the prefix separates nothing (Larry, 2026-12-07). `mesh-` stays where a file is about the package. Archived files keep the names they were frozen with
 - `tasks/on-hold/` — designed but paused, expected to resume
 - `tasks/icebox/` — parked indefinitely, no planned return (colder than on-hold)
 - `tasks/archive/` — completed projects + point-in-time decision/research records (`decision-*.md`). **Frozen on entry — an archived file MUST NOT be updated** (no link fixups, no terminology syncs, no code-drift corrections); sole exception: a dated superseded banner at the top. See `tasks/README.md`.

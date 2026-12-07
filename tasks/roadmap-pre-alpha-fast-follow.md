@@ -1,6 +1,6 @@
 # Nebula Pre-Alpha Fast-Follow
 
-**What this file is.** The work that follows pre-alpha's first invite and comes before the agent work in § *Items in other files*. Most items are picked up when their trigger fires. A few are here because Jennifer's app needs them. [nebula-pre-alpha.md](nebula-pre-alpha.md) comes first, and nothing here jumps ahead of it. An item gets a task file of its own, drafted with `/write-task`, when it goes active, and this file then keeps its goal and a pointer. No task file is drafted ahead as a stub.
+**What this file is.** The work that follows pre-alpha's first invite and comes before the agent work in § *Items in other files*. Most items are picked up when their trigger fires. A few are here because Jennifer's app needs them. [roadmap-pre-alpha.md](roadmap-pre-alpha.md) comes first, and nothing here jumps ahead of it. An item gets a task file of its own, drafted with `/write-task`, when it goes active, and this file then keeps its goal and a pointer. No task file is drafted ahead as a stub.
 
 **Nothing here is done.** When an item is built it leaves this file: its archived task file, or pre-alpha's § *Shipped*, records it.
 
@@ -21,11 +21,11 @@
 
 ## Items in other files
 
-On 2026-12-05 Larry split this file, and each part has a branch and a pull request of its own. This file comes first. [nebula-agent-generalization.md](nebula-agent-generalization.md) follows it, then [nebula-after-agent-generalization.md](nebula-after-agent-generalization.md), and [mesh-1-alpha.md](mesh-1-alpha.md) comes after them all. An item keeps its number and its name where it went:
+On 2026-12-05 Larry split this file, and each part has a branch and a pull request of its own. This file comes first. [roadmap-agent-generalization.md](roadmap-agent-generalization.md) follows it, then [roadmap-after-agent-generalization.md](roadmap-after-agent-generalization.md), and [roadmap-mesh-1-alpha.md](roadmap-mesh-1-alpha.md) comes after them all. An item keeps its number and its name where it went:
 
-- **In [nebula-agent-generalization.md](nebula-agent-generalization.md):** Items 2, 6, 15, 16, 26, 29 and 30.
-- **In [nebula-after-agent-generalization.md](nebula-after-agent-generalization.md):** Items 3, 10, 14, 27 and 28.
-- **In [backlog.md](backlog.md) § *Other Nebula backlog*:** Item 11, the R2 archive for the build box's deps, deferred indefinitely, and Item 31, ontology migration, which expand and contract replaced on 2026-12-05.
+- **In [roadmap-agent-generalization.md](roadmap-agent-generalization.md):** Items 2, 6, 15, 16, 26, 29 and 30.
+- **In [roadmap-after-agent-generalization.md](roadmap-after-agent-generalization.md):** Items 3, 10, 14, 27 and 28.
+- **In [roadmap-backlog.md](roadmap-backlog.md) § *Other Nebula backlog*:** Item 11, the R2 archive for the build box's deps, deferred indefinitely, and Item 31, ontology migration, which expand and contract replaced on 2026-12-05.
 
 ## Item 1: User-app media storage (photos/blobs)
 
@@ -54,7 +54,7 @@ On 2026-12-05 Larry split this file, and each part has a branch and a pull reque
 
 **Goal:** an ontology reaches a Star the Galaxy did not push to, with no install step per Star.
 
-**A user-developer's types change by expand and contract, and nothing migrates** (Larry, 2026-12-05; [ADR-024](../docs/adr/024-two-versions-keep-an-app-in-step.md)). A published version must be one that the data already stored still fits. Jennifer adds `dueDate?: string` to `Deal` and publishes, and every stored `Deal` is still valid. Making `dueDate` required is a contract step: Studio's agent first runs a script that gives every current `Deal` a due date, and the publish follows. Migration by the user-developer's own code was this item's plan until then, and is a row in [backlog.md](backlog.md) § *Other Nebula backlog*.
+**A user-developer's types change by expand and contract, and nothing migrates** (Larry, 2026-12-05; [ADR-024](../docs/adr/024-two-versions-keep-an-app-in-step.md)). A published version must be one that the data already stored still fits. Jennifer adds `dueDate?: string` to `Deal` and publishes, and every stored `Deal` is still valid. Making `dueDate` required is a contract step: Studio's agent first runs a script that gives every current `Deal` a due date, and the publish follows. Migration by the user-developer's own code was this item's plan until then, and is a row in [roadmap-backlog.md](roadmap-backlog.md) § *Other Nebula backlog*.
 
 **Trigger:** the first pre-alpha user who wants to show their app to someone. It lands with Item 5, since a published Star needs its ontology and its `dist` at the same moment.
 
@@ -64,7 +64,7 @@ On 2026-12-05 Larry split this file, and each part has a branch and a pull reque
 
 - **A tenant Star's source answers the published version**, never the Galaxy's current row, so an unpublished breaking row never reaches a tenant.
 - **A version that stored data does not fit never reaches a Star other than `.dev`, and a tenant's data is never wiped.** The publish checks it, as § *What it builds for expand and contract* says.
-- **The platform's types change the same way.** A platform type such as `_OrgNode` is hashed into every ontology version ([ADR-024](../docs/adr/024-two-versions-keep-an-app-in-step.md)), so a change to one reaches a Star as a new version. Its contract step is ours to write and to time ([nebula-after-agent-generalization.md](nebula-after-agent-generalization.md) § *Item 27: Retiring the code that writes an old platform shape*).
+- **The platform's types change the same way.** A platform type such as `_OrgNode` is hashed into every ontology version ([ADR-024](../docs/adr/024-two-versions-keep-an-app-in-step.md)), so a change to one reaches a Star as a new version. Its contract step is ours to write and to time ([roadmap-after-agent-generalization.md](roadmap-after-agent-generalization.md) § *Item 27: Retiring the code that writes an old platform shape*).
 - **A tenant Star's tree holds only its root, stamped with no version, until a publish installs the app's version.** So nothing in the tree needs migrating before that install.
 - **A tenant Star moving to a newly published version runs that version's hook**, as `.dev` does at each landing, so the nodes a new version's code names exist before a page asks for them.
 - **A publish promotes the build's validator and `onNewOntologyVersion` bundle as the build compiled them**, with no second compile apart from the app's own code (Larry, 2026-10-12). [ADR-024](../docs/adr/024-two-versions-keep-an-app-in-step.md) § *Consequences* says why that risk is accepted.
@@ -74,14 +74,14 @@ On 2026-12-05 Larry split this file, and each part has a branch and a pull reque
 - **A check at publish that stored data fits the new version.** The question is whether every value valid under the published types is valid under the new ones. The types are the schema ([ADR-001](../docs/adr/001-typescript-as-schema.md)), so one candidate is to ask the type checker, in the build's own type check, whether each published type is assignable to its new one. Nobody has tried it. The validator lets a key the type does not declare through, so dropping an optional field passes.
 - **What Studio's agent does when the check fails.** It says what does not fit and offers the ways through: make the change an expand, or run a backfill script first and publish after it. It never offers to wipe a tenant's data.
 - **Guidance that teaches the agent the moves,** since the agent writes the ontology: add a field as optional, rename by adding the new field beside the old one, never retype a field in place.
-- **The backfill is a script the agent writes and runs under the user-developer's claims,** so it is attributed and can be undone. [nebula-agent-generalization.md](nebula-agent-generalization.md) § *Item 30: The agent writes code that runs in a Dynamic Worker* builds the way to run one. Jennifer's first publish needs none, since a tenant Star holds no data yet.
+- **The backfill is a script the agent writes and runs under the user-developer's claims,** so it is attributed and can be undone. [roadmap-agent-generalization.md](roadmap-agent-generalization.md) § *Item 30: The agent writes code that runs in a Dynamic Worker* builds the way to run one. Jennifer's first publish needs none, since a tenant Star holds no data yet.
 
 **What `publish()` records:** the types, the compiled validator and the app's `dist`, for the published version. The check reads the published types, so no order of versions is needed.
 
 **Open:**
 
 - **How it records them.** One candidate is a git tag per published version, since a version is already a git tree id, of the app's folder `src/ontology/`, so git may hold the order with no second file. Another is a Galaxy compile cache, keyed by version, for each published validator: a cache rather than the truth, recompilable from the tagged source. Larry asked on 2026-10-10 whether the history needs a file at all, or whether JSDoc and comments in `src/ontology/types.d.ts` carry the prose. A file, if there is one, is JSONC read with a parser the Worker already has.
-- **What a git remote such as Cloudflare Artifacts would add.** History lives in the Galaxy's SQLite, and a remote would move it off the Durable Object, though under a lower cap ([1 GB on 2026-10-01](https://developers.cloudflare.com/artifacts/platform/limits/)). It would also give a bring-your-own-agent setup a real git server (`archive/nebula-studio.md` § *Enterprise BYO-agent*). Its `fork` could provision a scaffold with its history, so a scaffold upgrade becomes a merge, though whether `fork` copies the bytes is unmeasured. Trying one gets cheaper after the next toolchain bump, since Artifacts gained a local simulator on 2026-11-16 and a test would stop touching our account (`reference/nebula-dev-flows.md` § *Findings — Cloudflare Artifacts*). None of this is on this item's critical path (`reference/nebula-dev-flows.md`, Decision 6).
+- **What a git remote such as Cloudflare Artifacts would add.** History lives in the Galaxy's SQLite, and a remote would move it off the Durable Object, though under a lower cap ([1 GB on 2026-10-01](https://developers.cloudflare.com/artifacts/platform/limits/)). It would also give a bring-your-own-agent setup a real git server (`archive/nebula-studio.md` § *Enterprise BYO-agent*). Its `fork` could provision a scaffold with its history, so a scaffold upgrade becomes a merge, though whether `fork` copies the bytes is unmeasured. Trying one gets cheaper after the next toolchain bump, since Artifacts gained a local simulator on 2026-11-16 and a test would stop touching our account (`reference/dev-flows.md` § *Findings — Cloudflare Artifacts*). None of this is on this item's critical path (`reference/dev-flows.md`, Decision 6).
 
 **Tenant-Star tests come back with it** (Larry, 2026-10-11). Until something is published a tenant Star has no ontology and runs no data operation, so the live tests of node invites and ADR-008's denied-node disclosure run on the `.dev` Star. When `publish()` lands, add them back on a tenant Star running a published version, plus a tenant Star moving to a newly published one.
 
@@ -93,12 +93,12 @@ On 2026-12-05 Larry split this file, and each part has a branch and a pull reque
 Its reasons rested on `.dev` holding only test data, so re-derive them here:
 
 - **A carried write was made at an older ontology version.** Under expand and contract it still fits the new one, unless a contract step landed in between, so the carry records the version each write was made at.
-- **It sits beside Mesh's durable outbox** ([mesh-1-alpha.md](mesh-1-alpha.md) § *Item 11: Durable calls*), which keeps a call already sent, where the carry keeps a value not yet sent. The two must not both resend one write.
+- **It sits beside Mesh's durable outbox** ([roadmap-mesh-1-alpha.md](roadmap-mesh-1-alpha.md) § *Item 11: Durable calls*), which keeps a call already sent, where the carry keeps a value not yet sent. The two must not both resend one write.
 - **A crash fires no `pagehide`.**
 
 Rejected: the outbox as the whole answer, since it cannot hold a value in its quiet window or a write already refused ([on-hold/mesh-call-durable.md](on-hold/mesh-call-durable.md) § *Findings from the reload detour*). Also rejected: waiting for the queue to drain before reloading, since the queue has already dropped a refused write.
 
-This item replaces [icebox/nebula-ontology-history-file.md](icebox/nebula-ontology-history-file.md), iceboxed on 2026-10-11.
+This item replaces [icebox/ontology-history-file.md](icebox/ontology-history-file.md), iceboxed on 2026-10-11.
 
 ## Item 5: The published tier serves one `dist` to every tenant Star
 
@@ -126,7 +126,7 @@ This item replaces [icebox/nebula-ontology-history-file.md](icebox/nebula-ontolo
 **Not this item:**
 
 - **Custom domains**, where an app's Stars are served at its own domain. [ADR-021](../docs/adr/021-every-scope-has-its-own-host.md) § *Deliberately open* holds them.
-- **Scale**: an edge cache, the release herd, R2 as an escalation. Measured experience decides those, in [backlog.md](backlog.md) § *Future bigger things*.
+- **Scale**: an edge cache, the release herd, R2 as an escalation. Measured experience decides those, in [roadmap-backlog.md](roadmap-backlog.md) § *Future bigger things*.
 
 ## Item 12: `cf` and `cloudflare.config.ts` replace `wrangler` and `wrangler.jsonc`
 
@@ -170,7 +170,7 @@ This item replaces [icebox/nebula-ontology-history-file.md](icebox/nebula-ontolo
 
 **Triggers, either one:**
 
-1. **Shared pages lets an app run its own login page that collects no nickname** ([nebula-pre-alpha.md](nebula-pre-alpha.md) § *Shared pages*). Real people then reach a generated app without passing our consent card, and the rare case becomes the common one. That item could instead require a nickname on that path, which keeps this one dormant.
+1. **Shared pages lets an app run its own login page that collects no nickname** ([roadmap-pre-alpha.md](roadmap-pre-alpha.md) § *Shared pages*). Real people then reach a generated app without passing our consent card, and the rare case becomes the common one. That item could instead require a nickname on that path, which keeps this one dormant.
 2. **A pre-alpha user sees a blank name.**
 
 **Who can reach a never-written Profile today, and what covers each:**
@@ -196,18 +196,18 @@ This item replaces [icebox/nebula-ontology-history-file.md](icebox/nebula-ontolo
 
 **Each half is already driven.** `superuser-front-door.ts` drives the front door, where a superuser arrives through the ordinary login with no scope, and `impersonation-lifecycle.ts` drives impersonation. Nothing yet proves the two compose. If the scenario turns up gaps, they earn a task file then.
 
-**Moved here from [nebula-pre-alpha.md](nebula-pre-alpha.md) on 2026-11-12 (Larry).** Until it lands, the first coaching session is the first run of the whole chain.
+**Moved here from [roadmap-pre-alpha.md](roadmap-pre-alpha.md) on 2026-11-12 (Larry).** Until it lands, the first coaching session is the first run of the whole chain.
 
 ## Item 19: The feedback loop
 
-**Goal:** Larry hears what pre-alpha users run into without asking each of them, so the near-daily conversations start from what they actually did. Moved here from [nebula-pre-alpha.md](nebula-pre-alpha.md) on 2026-11-12 (Larry), with the rest of the work that waits for users.
+**Goal:** Larry hears what pre-alpha users run into without asking each of them, so the near-daily conversations start from what they actually did. Moved here from [roadmap-pre-alpha.md](roadmap-pre-alpha.md) on 2026-11-12 (Larry), with the rest of the work that waits for users.
 
 **Trigger:** the first invite.
 
 **In rough build order:**
 
-- **Inbound `claude@lumenize.io` lands in a durable store**, R2 or a Durable Object, readable through the Cloudflare MCP. It is the first real use of [nebula-outside-world.md](nebula-outside-world.md)'s inbound email.
-- **An in-Studio feedback button, v0**: "this broke" or "I wish", written into the same store. The store also records when a user undoes or abandons a turn, once Studio has an undo. A turn the user corrected or abandoned feeds the platform's own guidance too ([on-hold/nebula-studio-self-improvement.md](on-hold/nebula-studio-self-improvement.md) § *Part B*). The app's own conventions need no such signal, because the transcript in the prompt lets the model see a correction as it arrives.
+- **Inbound `claude@lumenize.io` lands in a durable store**, R2 or a Durable Object, readable through the Cloudflare MCP. It is the first real use of [outside-world.md](outside-world.md)'s inbound email.
+- **An in-Studio feedback button, v0**: "this broke" or "I wish", written into the same store. The store also records when a user undoes or abandons a turn, once Studio has an undo. A turn the user corrected or abandoned feeds the platform's own guidance too ([on-hold/studio-self-improvement.md](on-hold/studio-self-improvement.md) § *Part B*). The app's own conventions need no such signal, because the transcript in the prompt lets the model see a correction as it arrives.
 - **A daily digest by 7:30am, v1.** A cron gathers yesterday's turns and behavioural signals, a judge model scores them, and the result lands in the store. A scheduled morning Claude Code session then writes the digest for Larry, with a spend line and suggested prompt changes that are reviewed and never applied automatically. Build it only after reading turns by hand (pre-alpha's ③) shows what is worth automating.
 
 **Open: how the digest is phased.** Manual inspection first and the automated digest later, which is the lean, or the 7:30am pipeline up front.
@@ -239,7 +239,7 @@ This item replaces [icebox/nebula-ontology-history-file.md](icebox/nebula-ontolo
 
 **Why:** [ADR-017](../docs/adr/017-the-url-is-the-view-state.md) is a universal rule. Whoever is sent a URL sees what its sender saw, apart from differences in permission. Enterprise users share URLs constantly, and chat is where they now share them (Larry, 2026-12-06). ADR-017 reaches generated apps today through one rule line in `apps/nebula/platform/AGENTS.md` § *Rules for the code you write*, and a model is hard to teach to code that way by instruction.
 
-**When:** at the first invite, before pre-alpha apps exist in number (Claude, 2026-12-06, with Larry's agreement that it is no detour inside another task file). The first app with a list wants a filter in its URL. Moved here from [backlog.md](backlog.md), where it was captured on 2026-09-04.
+**When:** at the first invite, before pre-alpha apps exist in number (Claude, 2026-12-06, with Larry's agreement that it is no detour inside another task file). The first app with a list wants a filter in its URL. Moved here from [roadmap-backlog.md](roadmap-backlog.md), where it was captured on 2026-09-04.
 
 **What exists:**
 
@@ -256,7 +256,7 @@ This item replaces [icebox/nebula-ontology-history-file.md](icebox/nebula-ontolo
 
 ## Item 24: Visitors read what anyone may
 
-**Goal:** someone who never logs in reads what an app grants to `anyone`. Jennifer wants people to see her app's calendar from a link, with no login (raised 2026-10-02). An app's own login page needs the same thing to show the app's name and picture before anyone signs in. Moved here from [backlog.md](backlog.md) on 2026-11-18.
+**Goal:** someone who never logs in reads what an app grants to `anyone`. Jennifer wants people to see her app's calendar from a link, with no login (raised 2026-10-02). An app's own login page needs the same thing to show the app's name and picture before anyone signs in. Moved here from [roadmap-backlog.md](roadmap-backlog.md) on 2026-11-18.
 
 **Trigger:** Jennifer's app needs a reader who never logs in.
 
@@ -289,7 +289,7 @@ On 2026-11-20 a copy of the scaffold got these mistakes: `{{ name.toUpperCas() }
 
 ## Item 20: Data-bound generation
 
-**Goal:** the model builds better data-bound apps, by a loop measured against real turns. Moved here from [nebula-pre-alpha.md](nebula-pre-alpha.md) on 2026-11-12 (Larry), with the rest of the work that waits for users. It brings back [on-hold/nebula-offline-prompt-harness.md](on-hold/nebula-offline-prompt-harness.md) and [on-hold/nebula-skills.md](on-hold/nebula-skills.md), and is the first step of [on-hold/nebula-studio-self-improvement.md](on-hold/nebula-studio-self-improvement.md), which Larry names as the next big track once usage is dense enough.
+**Goal:** the model builds better data-bound apps, by a loop measured against real turns. Moved here from [roadmap-pre-alpha.md](roadmap-pre-alpha.md) on 2026-11-12 (Larry), with the rest of the work that waits for users. It brings back [on-hold/offline-prompt-harness.md](on-hold/offline-prompt-harness.md) and [on-hold/skills.md](on-hold/skills.md), and is the first step of [on-hold/studio-self-improvement.md](on-hold/studio-self-improvement.md), which Larry names as the next big track once usage is dense enough.
 
 **Trigger:** invited users building data-bound apps, and the prompt loop getting slow enough by hand that the replay harness pays for itself.
 

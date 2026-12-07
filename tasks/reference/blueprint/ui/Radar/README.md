@@ -1,6 +1,6 @@
 # Blueprint's Radar, kept for the port
 
-This is the practice-adoption radar chart from Blueprint, copied from `~/Projects/blueprint-ng` ([transformation-dev/blueprint-ng](https://github.com/transformation-dev/blueprint-ng), commit `e98a798`). It gets ported into the Blueprint replacement that will be built on Lumenize after pre-alpha, which `tasks/backlog.md` § *Other Nebula backlog* tracks.
+This is the practice-adoption radar chart from Blueprint, copied from `~/Projects/blueprint-ng` ([transformation-dev/blueprint-ng](https://github.com/transformation-dev/blueprint-ng), commit `e98a798`). It gets ported into the Blueprint replacement that will be built on Lumenize after pre-alpha, which `tasks/roadmap-backlog.md` § *Other Nebula backlog* tracks.
 
 | File | What it is |
 |---|---|

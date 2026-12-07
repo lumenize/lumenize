@@ -5,7 +5,7 @@
 block inviting friends-and-family to a deployed app: registry-tarball reproducibility, CI automation, and
 rollback. **Un-park trigger:** the **alpha** milestone (real-use publish path + data migration), where a
 deploy must be reproducible and the manual laptop sequence is no longer acceptable. Master:
-[`../nebula-pre-alpha.md`](../nebula-pre-alpha.md).
+[`../roadmap-pre-alpha.md`](../roadmap-pre-alpha.md).
 
 > **Why deferred (rationale, do not re-litigate for pre-alpha):** `apps/nebula` is `private` (never
 > `npm publish`ed); `wrangler deploy` bundles its workspace `src/` directly — which is exactly what the

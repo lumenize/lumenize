@@ -2,17 +2,17 @@
 
 **This is a reference doc, not a task file** — the durable design substrate for Studio's codegen
 engine. It carries **no status, no done-tracking, no roadmap sequence**: the *what-runs-when*
-sequencing lives in the master plan ([`../nebula-pre-alpha.md`](../nebula-pre-alpha.md)); the
+sequencing lives in the master plan ([`../roadmap-pre-alpha.md`](../roadmap-pre-alpha.md)); the
 frozen build records live in [`../archive/nebula-codegen-loop.md`](../archive/nebula-codegen-loop.md)
 (the self-correcting loop) and [`../archive/decision-studio-codegen-viability-probe.md`](../archive/decision-studio-codegen-viability-probe.md)
 (the viability probe). This file is the *design companion* to the dev/publish architecture
-([`nebula-dev-flows.md`](nebula-dev-flows.md)) — read both together.
+([`dev-flows.md`](dev-flows.md)) — read both together.
 
 **Terminology**: "**agentic**", never "agent" (avoids confusion with Cloudflare Agents).
 **DevStudio** (the server node) *runs* the **agentic development engine** — the codegen loop.
 There is no separate "agent" actor.
 
-> **Refs:** dev/publish flows = [`nebula-dev-flows.md`](nebula-dev-flows.md) · vibesdk LLM-pattern
+> **Refs:** dev/publish flows = [`dev-flows.md`](dev-flows.md) · vibesdk LLM-pattern
 > mining (done) = [`vibesdk-llm-patterns.md`](vibesdk-llm-patterns.md) · model bake-off =
 > [`../archive/think-vs-cma-bakeoff.md`](../archive/think-vs-cma-bakeoff.md) · viability probe
 > (frozen) = [`../archive/decision-studio-codegen-viability-probe.md`](../archive/decision-studio-codegen-viability-probe.md).
@@ -66,7 +66,7 @@ The load-bearing lessons that shape the design:
 - **Thin, self-rolled native tool-calling loop**, run by **DevStudio** (the server node) — the
   model emits structured `tool_calls`, our code executes them; no LLM-authored code runs
   server-side, so the loop needs **no sandbox**. DevStudio is the home (facets deferred,
-  `nebula-dev-flows.md` Decision 8).
+  `dev-flows.md` Decision 8).
 - A `script-per-step` facet sandbox (model writes one orchestration script per step, run with a
   mesh/full-type bridge) is a **pocketed cost/latency optimization** — added only if per-call
   tool-calling proves too chatty; the AIA-proven win, rebuilt without codemode's JSON.
@@ -89,15 +89,15 @@ Two tiers of tools the codegen loop can call:
   `read_file(s)` / `get_recent_errors` as model-pulled tools are **deferred** there (current source
   + error-tail are pushed in the user layer).
 - **Outside-world tools (wishlist — deferred):** capabilities that reach the internet, so they
-  **ride the outside-world substrate** ([`../nebula-outside-world.md`](../nebula-outside-world.md)) —
+  **ride the outside-world substrate** ([`../outside-world.md`](../outside-world.md)) —
   the **`EgressBroker`** (`globalOutbound` → allow-list + SSRF deny) for egress, and the
   **Galaxy-governed secrets vault** for API keys. Starting the list:
   - **`web_search`** — "find inspiration / a recent development". Needs a paid search API (vibesdk
     uses **SerpApi/Google**, formatting knowledge-graph + answer-box + organic results into
     markdown — `worker/agents/tools/toolkit/web-search.ts`). Key → secrets vault (`galaxy-only`
-    mode = platform pays); per-tenant cost angle → `../on-hold/nebula-tenant-ai-billing.md`. *We'll pay
+    mode = platform pays); per-tenant cost angle → `../on-hold/tenant-ai-billing.md`. *We'll pay
     for a search API eventually.* (The generated-app-facing **search recipe** is the same
-    capability from the app side — see [`../nebula-outside-world.md`](../nebula-outside-world.md).)
+    capability from the app side — see [`../outside-world.md`](../outside-world.md).)
   - **`fetch_url`** — fetch a user-/LLM-supplied URL ("get inspiration from this", "read this
     recent doc"). **Not in vibesdk** (it only has `web_search`) — ours to design, and the bigger
     **SSRF** surface: the URL isn't ours, so it MUST route through the broker's deny
@@ -107,13 +107,13 @@ Two tiers of tools the codegen loop can call:
 
 These are **agent capabilities** (an engine concern) built **on** the connectivity substrate — the
 Studio AI is a *second consumer* of it, distinct from giving *generated apps* outside access
-(`../nebula-outside-world.md`'s primary subject). Tool *security* (an LLM choosing egress targets)
+(`../outside-world.md`'s primary subject). Tool *security* (an LLM choosing egress targets)
 is a trust-boundary review item when these are built.
 
 ## Resource-metadata conventions the engine consumes
 
 The engine reads the **raw `.d.ts` source** (LLMs read TypeScript natively; a bespoke JSON
-shape is strictly worse — the **source IS the spec**). **Re-homed (`nebula-dev-flows.md`
+shape is strictly worse — the **source IS the spec**). **Re-homed (`dev-flows.md`
 Decision 9):** DevStudio serves the *current* ontology `.d.ts` from **its own source tree** (the
 shell `Workspace`) — there is **no** Galaxy ontology-version registry / `getOntologySource(version?)`
 / `OntologyVersionRow.source` (eliminated). Three JSDoc annotations beyond what
@@ -134,7 +134,7 @@ shell `Workspace`) — there is **no** Galaxy ontology-version registry / `getOn
   multi-word names translate ambiguously; PascalCase has zero ambiguity.
 - **Runtime use (invisible to the AI):** `@title`/`@description` flow into validation error
   messages; `@inverse` feeds the post-demo query engine
-  ([`../on-hold/nebula-orm-and-queries.md`](../on-hold/nebula-orm-and-queries.md)); all three
+  ([`../on-hold/orm-and-queries.md`](../on-hold/orm-and-queries.md)); all three
   stored alongside `extractTypeMetadata()` output.
 - **Build step:** extend `extractTypeMetadata()` in `@lumenize/ts-runtime-parser-validator`
   (additive — it already walks JSDoc tags for `@default`); document at
@@ -166,7 +166,7 @@ bake-off. Claude as a baseline comparison. Tasks under eval = real generation jo
 kanban, simple CRM): does the model produce working ontology + UI that passes validation and
 runs with access-control + reactivity intact? The **rigorous regression suite** (deterministic
 gates first, LLM-judge only for fuzzy UI quality) is the parked eval suite
-([`../nebula-studio-self-improvement.md`](../on-hold/nebula-studio-self-improvement.md)).
+([`../studio-self-improvement.md`](../on-hold/studio-self-improvement.md)).
 
 ## Fidelity ladders (the design constraints that span the work)
 

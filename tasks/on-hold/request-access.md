@@ -43,7 +43,7 @@ This catches **both P1 and P2** at the moment the dangling grant actually causes
 
 **Recovery (independent of the above).** A Galaxy/Universe scope-admin can always re-seed a live root admin via `setPermission(ROOT, liveSub, 'admin')` through the `claims.access.admin` bypass — so an adminless org is never *permanently* bricked. The liveness filter is about **detecting and routing around** a dead-admin terminus gracefully, not about recovery.
 
-**Relation to the consistency sweep.** A future cross-DO data-consistency sweep ([backlog.md](../backlog.md) § Other Nebula backlog) is the broad janitor — reconcile *all* grants against live subjects, strip orphans, flag adminless Stars. This request-access filter is the targeted, user-facing handling at the one point the problem is observed. Either can land without the other; the filter is cheaper and higher-value first.
+**Relation to the consistency sweep.** A future cross-DO data-consistency sweep ([roadmap-backlog.md](../roadmap-backlog.md) § Other Nebula backlog) is the broad janitor — reconcile *all* grants against live subjects, strip orphans, flag adminless Stars. This request-access filter is the targeted, user-facing handling at the one point the problem is observed. Either can land without the other; the filter is cheaper and higher-value first.
 
 ## Last-admin protection — re-derive before building
 

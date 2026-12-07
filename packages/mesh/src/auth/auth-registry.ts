@@ -1656,7 +1656,7 @@ export class AuthRegistry extends DurableObject {
   //
   // ⚠️ Step 1 sits before validation on purpose: it guarantees no `await` ever lands between the
   // checks and the write, which would open the input gate and make the slug check a TOCTOU window.
-  // (A synchronous digest would dissolve the whole constraint — see `tasks/backlog.md` § sync digest.)
+  // (A synchronous digest would dissolve the whole constraint — see `tasks/roadmap-backlog.md` § sync digest.)
 
   /** Mint a link token + its hash. **Async** (`crypto.subtle`) — call BEFORE opening a transaction. */
   async #prepareMagicLink(): Promise<{ rawToken: string; tokenHash: string; expiresAt: string }> {
@@ -1717,7 +1717,7 @@ export class AuthRegistry extends DurableObject {
       // The provider refused or never answered, so no mail is coming. The link row is already
       // committed, and every caller's retry writes a fresh one and sends again, so the person is told
       // to retry rather than handed a bare 500. A bounce AFTER the provider accepts never reaches
-      // here; that is `tasks/backlog.md` § internal email reliability.
+      // here; that is `tasks/roadmap-backlog.md` § internal email reliability.
       debug('nebula-auth.Registry.email').error('Magic-link send failed', {
         to: lcEmail, instanceName, error: err,
       });

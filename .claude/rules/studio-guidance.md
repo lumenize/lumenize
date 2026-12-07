@@ -30,7 +30,7 @@ Every Studio turn assembles a tree of guidance for the model: the tool contract,
 | App declarations | vision, personas, permissions | the Workspace's `docs/`, seeded from `apps/nebula/container/app/docs/` |
 | Org practices | later | `.universe/AGENTS.md` — reserved; no Universe layer exists yet |
 
-The self-correction message after a failed build says "Fix and call build again." and nothing else — except when the CONTAINER step failed, where the message says the box did not run and not to build again this turn, because the model's code cannot fix that (a second failed container step ends the turn `build-unavailable`). How to read a failed step lives on the step; how to override the preview lives on the `build` tool; a "simplify" instruction MUST NOT be added to either, because a partial build is a product gap (`tasks/backlog.md` § *Other Nebula backlog*), not prompt text.
+The self-correction message after a failed build says "Fix and call build again." and nothing else — except when the CONTAINER step failed, where the message says the box did not run and not to build again this turn, because the model's code cannot fix that (a second failed container step ends the turn `build-unavailable`). How to read a failed step lives on the step; how to override the preview lives on the `build` tool; a "simplify" instruction MUST NOT be added to either, because a partial build is a product gap (`tasks/roadmap-backlog.md` § *Other Nebula backlog*), not prompt text.
 
 ## How the homes ship
 
@@ -46,4 +46,4 @@ The self-correction message after a failed build says "Fix and call build again.
 
 ## Changing what the model is told
 
-There is no procedure yet for judging a guidance change, because "did this change help" is not answerable until the eval exists (`tasks/on-hold/nebula-studio-self-improvement.md`). Until then the steps are the generator, the drift tests, and the `/live` criteria — `studio-guidance-loop`, `four-party-chat`, `first-app-built` — which `/build-task` already runs; a change that moves a limb's outcome MUST be recorded in `tasks/nebula-pre-alpha-fast-follow.md` § *Item 20: Data-bound generation* as a dated findings line.
+There is no procedure yet for judging a guidance change, because "did this change help" is not answerable until the eval exists (`tasks/on-hold/studio-self-improvement.md`). Until then the steps are the generator, the drift tests, and the `/live` criteria — `studio-guidance-loop`, `four-party-chat`, `first-app-built` — which `/build-task` already runs; a change that moves a limb's outcome MUST be recorded in `tasks/roadmap-pre-alpha-fast-follow.md` § *Item 20: Data-bound generation* as a dated findings line.

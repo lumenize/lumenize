@@ -114,7 +114,7 @@
   "ratelimits": [
     { "name": "AUTH_CONNECTION_RATE_LIMITER", "namespace_id": "1002", "simple": { "limit": 1000, "period": 60 } }
   ],
-  // R2 — the platform's ONE blob bucket (nebula-pre-alpha-fast-follow § blob storage: a uniform
+  // R2 — the platform's ONE blob bucket (roadmap-pre-alpha-fast-follow § blob storage: a uniform
   // capability, never per-app infrastructure). First tenant: profile pictures, keyed
   // `profile-pictures/{uuid}.{ext}` (`src/profile-pictures.ts`). Local `wrangler dev` serves it from
   // miniflare's R2 — no remote, no credential; deployed, `scripts/deploy.sh` creates it if missing.
@@ -167,7 +167,7 @@
   // wipe runbook — a full CF-DASHBOARD worker-delete (clears all DO storage + registry history —
   // [[wrangler-delete-leaves-do-data]]) then a FRESH deploy, at which point this `exports` map is the
   // clean starting state. Runbook: Phase 4 of the frozen archive tasks/archive/nebula-auth-surrogate-sub.md
-  // (reached via nebula-pre-alpha.md:88) — its `migrations`-shaped steps are superseded by the exports-aware
+  // (reached via roadmap-pre-alpha.md:88) — its `migrations`-shaped steps are superseded by the exports-aware
   // audit; follow do-exports-and-toolchain-upgrade.md Phase 4, not the frozen narration.
   "exports": {
     // Retired: each scope's node hosts its pages' Clients. The tombstone stays while any deployed

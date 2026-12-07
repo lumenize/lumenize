@@ -139,7 +139,7 @@ reading_mode: register
 ---
 ```
 
-`tasks/backlog.md` is the one that exists. Its metrics are still computed and printed, and the table marks it `[register]`. They just do not gate.
+`tasks/roadmap-backlog.md` is the one that exists. Its metrics are still computed and printed, and the table marks it `[register]`. They just do not gate.
 
 **Why it is exempt rather than merely over budget.** Everything above is calibrated on the reader described at the top of this file: one person, closely, usually once. A register has a different reader, and the mismatch is not a matter of degree. The longest-bullet budget prices a long bullet against a reader's pass *through the document*. In a register each row IS the unit. It is read alone, often months after it was written and with nothing around it. So a row that carries its own context is doing its job, and trimming it to hit a number makes it worse. That is the one repair this file already refuses to invite for the ⚠️ count, for the same reason.
 
@@ -147,7 +147,7 @@ reading_mode: register
 
 **Declared per file, never listed in the checker.** A filename list in `check-prose.mjs` would be an enumeration, wrong the first time a second register appears: the defect `calibration.md` § 2 keeps naming. The file says what it is, and the script reads the declaration. A `vocabulary` is declared the same way, for the same reason.
 
-⚠️ **`tasks/backlog.md` cannot be moved into an exempt DIRECTORY, so do not propose it** (raised and rejected 2026-08-21). It carries ~70 inbound links, **49 of them inside `tasks/archive/`**, which `workflow.md` freezes: *"an archived file MUST NOT be updated (no link fixups…)"*. Relocating it would either break those 49 or require editing frozen files. The declaration is what is available.
+⚠️ **`tasks/roadmap-backlog.md` cannot be moved into an exempt DIRECTORY, so do not propose it** (raised and rejected 2026-08-21). It carries ~70 inbound links, **49 of them inside `tasks/archive/`**, which `workflow.md` freezes: *"an archived file MUST NOT be updated (no link fixups…)"*. Relocating it would either break those 49 or require editing frozen files. The declaration is what is available.
 
 ```sh
 node scripts/check-prose.mjs <file>...    # gate: exits non-zero over budget, and lists the sentences to repair

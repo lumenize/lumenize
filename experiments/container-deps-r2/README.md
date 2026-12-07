@@ -2,7 +2,7 @@
 
 **Question:** where should a Galaxy's `node_modules` come from once a user-developer can add dependencies: the image, a container snapshot, an R2 archive, or an R2 FUSE mount?
 
-It follows `experiments/container-snapshot-deps`, which measured snapshots on a single host. A third-party report in Cloudflare's Discord #containers (2026-11-18) says a cold-host restore takes 30–40 s for a 0.5–1 GB snapshot, and that the host cache purges every 10–20 minutes. Findings are in [RESULTS.md](RESULTS.md). The item this feeds is `tasks/nebula-pre-alpha-fast-follow.md` § *Item 11: An R2 archive replaces the deps baked into the build-box image*.
+It follows `experiments/container-snapshot-deps`, which measured snapshots on a single host. A third-party report in Cloudflare's Discord #containers (2026-11-18) says a cold-host restore takes 30–40 s for a 0.5–1 GB snapshot, and that the host cache purges every 10–20 minutes. Findings are in [RESULTS.md](RESULTS.md). The item this feeds is `tasks/roadmap-pre-alpha-fast-follow.md` § *Item 11: An R2 archive replaces the deps baked into the build-box image*.
 
 ## What it measures
 

@@ -171,5 +171,5 @@ WORKERS_AI_TOKEN=
 CF_AI_GATEWAY=
 
 # An Anthropic API key. No code reads it yet: Claude Opus is an allowed eval judge in
-# tasks/on-hold/nebula-studio-self-improvement.md, and the coding agent can compare models with it.
+# tasks/on-hold/studio-self-improvement.md, and the coding agent can compare models with it.
 ANTHROPIC_API_KEY=sk-ant-...

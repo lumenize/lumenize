@@ -8,7 +8,7 @@
 #
 # Pre-alpha runs from a laptop with Cloudflare WARP on + Docker Desktop running (the container
 # image push needs both; cf-container-deploy-proxy). The headless/CI deploy is deferred
-# (on-hold/nebula-release-hardening.md).
+# (on-hold/release-hardening.md).
 #
 # Invoked via `npm run deploy` (apps/nebula) or `npm run deploy:nebula` (root).
 set -euo pipefail

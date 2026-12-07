@@ -2,7 +2,7 @@
   "name": "experiment-cf-decorator-spike",
   "private": true,
   "type": "module",
-  "//": "Spike: do @mesh()/@rawRpc() survive cf's build (Vite + @cloudflare/vite-plugin + unplugin-swc), deployed? See RESULTS.md and tasks/nebula-pre-alpha-fast-follow.md § Item 12.",
+  "//": "Spike: do @mesh()/@rawRpc() survive cf's build (Vite + @cloudflare/vite-plugin + unplugin-swc), deployed? See RESULTS.md and tasks/roadmap-pre-alpha-fast-follow.md § Item 12.",
   "scripts": {
     "build": "cf build",
     "deploy": "cf deploy",

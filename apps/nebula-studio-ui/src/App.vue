@@ -268,7 +268,7 @@ onUnmounted(() => clearInterval(turnTicker));
 // The model is called whole-response, so nothing CAN arrive from it for tens of seconds at a time
 // and the spinner is all a person has. An elapsed counter is truthful motion at 1 Hz, driven
 // locally from when the turn was posted — no server involvement, and no pretence of progress.
-// (Real cadence is token streaming, parked with the model-lane decision in backlog.md.)
+// (Real cadence is token streaming, parked with the model-lane decision in roadmap-backlog.md.)
 const turnStartedAt = ref<number | null>(null);
 const nowTick = ref(Date.now());
 let elapsedTicker: ReturnType<typeof setInterval> | undefined;

@@ -1,6 +1,6 @@
 # Results — container-snapshot-deps (2026-09-30)
 
-**Snapshots do what `tasks/nebula-pre-alpha-fast-follow.md` § *Item 11* needs.** A container restored
+**Snapshots do what `tasks/roadmap-pre-alpha-fast-follow.md` § *Item 11* needs.** A container restored
 from a snapshot is ready in about a second, carries the whole installed tree, builds with internet
 off, and costs no more per build than today's baked image. A per-Galaxy delta on top of a shared
 snapshot is a 1 MB layer.
@@ -102,7 +102,7 @@ sticky protection"* — `ERR_SWC_NATIVE_CACHE`. Measured:
   **`chown 0:0 /` at the start of the build does**; the probe's build command now carries it.
 
 The version arrived unasked: the probe app's lockfile was generated today and took the newest swc.
-Nebula's container app has no lockfile at all (`tasks/backlog.md` § *Nebula*, the committed-lockfile
+Nebula's container app has no lockfile at all (`tasks/roadmap-backlog.md` § *Nebula*, the committed-lockfile
 row), so its next cold image build takes 1.16.13 the same way.
 
 **8. Local runs the whole snapshot contract, so local stays the default venue.** Create, restore, an
@@ -165,7 +165,7 @@ section above is its source.
 1. **`@cloudflare/computer` passes `image` and `containerSnapshot` through `start()`**, or we wrap
    `ctx.container.start` (finding 5). Ask upstream first.
 2. **wrangler 4.135 or later**, which arrives with the `@cloudflare/vitest-plugin` move
-   (`tasks/nebula-pre-alpha.md` § *The test toolchain and the compatibility date*).
+   (`tasks/roadmap-pre-alpha.md` § *The test toolchain and the compatibility date*).
 3. **A new container application** — the policy cannot change in place. Ride the wipe gate.
 4. **`chown 0:0 /` before any build** under the new policy, until Cloudflare changes `/`'s owner or
    swc relaxes its check (finding 7). Worth reporting to both.

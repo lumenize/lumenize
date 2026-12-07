@@ -1,8 +1,8 @@
 # Nebula: After the Agent Work
 
-**What this file is.** The items that wait until Studio's agent and an app's agent share one core ([nebula-agent-generalization.md](nebula-agent-generalization.md)). It was split out of [nebula-pre-alpha-fast-follow.md](nebula-pre-alpha-fast-follow.md) on 2026-12-05 (Larry). An item gets a task file of its own, drafted with `/write-task`, when it goes active.
+**What this file is.** The items that wait until Studio's agent and an app's agent share one core ([roadmap-agent-generalization.md](roadmap-agent-generalization.md)). It was split out of [roadmap-pre-alpha-fast-follow.md](roadmap-pre-alpha-fast-follow.md) on 2026-12-05 (Larry). An item gets a task file of its own, drafted with `/write-task`, when it goes active.
 
-**Where it sits.** It has a branch and a pull request of its own, after the agent work's. [mesh-1-alpha.md](mesh-1-alpha.md) comes after this file.
+**Where it sits.** It has a branch and a pull request of its own, after the agent work's. [roadmap-mesh-1-alpha.md](roadmap-mesh-1-alpha.md) comes after this file.
 
 **Item numbers continue fast-follow's.** These files share one series, and fast-follow's § *Items in other files* says where each item is.
 
@@ -35,7 +35,7 @@
 
 ## Item 3: Outside-world connectivity (`fetch` / email / search / webhooks / cron)
 
-**Its design and phased plan are in [nebula-outside-world.md](nebula-outside-world.md).** Nebula builds a thin, secure substrate: a secrets vault, a server-side runtime for app code, an egress broker, an ingress router, a scheduler and a security library. Studio's agent then writes each integration, such as email, payments, Slack or search, as ordinary app code. The spikes are proven and mutation-checked, and the file waits on `/review-task`. Demand order is `fetch`, then email, then search, with secrets last. Item 19's inbound `claude@` email is its first real use.
+**Its design and phased plan are in [outside-world.md](outside-world.md).** Nebula builds a thin, secure substrate: a secrets vault, a server-side runtime for app code, an egress broker, an ingress router, a scheduler and a security library. Studio's agent then writes each integration, such as email, payments, Slack or search, as ordinary app code. The spikes are proven and mutation-checked, and the file waits on `/review-task`. Demand order is `fetch`, then email, then search, with secrets last. Item 19's inbound `claude@` email is its first real use.
 
 ## Item 10: Studio drives the preview — the model exercises the app it just wrote
 
@@ -44,7 +44,7 @@
 **Trigger: not until both cheaper answers have shipped and a gap remains.** Most of the motive is answered more cheaply:
 
 - **Does the permission model behave?** Personas answer it through the data plane, with no work on the page.
-- **Why is the screen blank?** The preview's error channel answers it ([nebula-pre-alpha-fast-follow.md](nebula-pre-alpha-fast-follow.md) § *Item 23: The preview's error channel*): the model reads the app's log tail, which probably answers "blank" better than a click driver.
+- **Why is the screen blank?** The preview's error channel answers it ([roadmap-pre-alpha-fast-follow.md](roadmap-pre-alpha-fast-follow.md) § *Item 23: The preview's error channel*): the model reads the app's log tail, which probably answers "blank" better than a click driver.
 
 If the model still cannot close a loop it should, real turns will by then say what it needs to address on the page.
 
@@ -69,7 +69,7 @@ Every dependency here needs Larry's approval. Selector generation in the style o
 
 **Goal:** a resource's reads send a patch from the version the client holds, where today they send the whole value. The org tree's push is a live query's patch since [archive/nebula-org-tree-keeps-its-history.md](archive/nebula-org-tree-keeps-its-history.md) (its D2), so this item no longer patches the tree. The stored format it needs was built on 2026-10-14 ([archive/structured-clone-patches-small-and-exact.md](archive/structured-clone-patches-small-and-exact.md)): Larry made the format a pre-alpha must-have and sending patches fast-follow. The plan, the version chain it keys on and its open questions are in [on-hold/wire-merge-patch-sync.md](on-hold/wire-merge-patch-sync.md), which becomes this item's task file when it goes active.
 
-**Trigger:** a full resend that costs something a user notices, such as a resource read that usually comes back unchanged. A third consumer is the MCP Events prototype on [backlog.md](backlog.md)'s MCP Events row, which would deliver a resource change as one patch.
+**Trigger:** a full resend that costs something a user notices, such as a resource read that usually comes back unchanged. A third consumer is the MCP Events prototype on [roadmap-backlog.md](roadmap-backlog.md)'s MCP Events row, which would deliver a resource change as one patch.
 
 **The protocol carries `diff`'s answers** ([archive/structured-clone-patches-small-and-exact.md](archive/structured-clone-patches-small-and-exact.md) § *Design intent*, rule 8): nothing changed, a list of patches applied in order, or the full value, which goes out as the existing full-snapshot message. A patch does not keep a plain object's key order, so a patched copy and a fresh read can order its keys differently.
 
@@ -87,6 +87,6 @@ Every dependency here needs Larry's approval. Selector generation in the style o
 
 **Goal.** A page asks for a chart by naming what to count or measure, a node of the orgTree, and the moments it wants. It gets one aggregate per moment over every resource under that node in today's tree, so a unit that moved between divisions brings its history with it. This is the old Lumenize's `TimeSeriesCalculator` on Nebula's snapshots.
 
-**Where it stands.** Larry placed it here on 2026-11-29, the day its design intent was written and went through `/review-task` Stage 1. [nebula-time-series-cube.md](nebula-time-series-cube.md) is the task file. Its phases wait on the build then running in another session.
+**Where it stands.** Larry placed it here on 2026-11-29, the day its design intent was written and went through `/review-task` Stage 1. [time-series-cube.md](time-series-cube.md) is the task file. Its phases wait on the build then running in another session.
 
 **What comes first.** The toolchain bump that makes Temporal available, which Larry will do right before the wipe. Then a port of [tzTime's `Timeline`](https://github.com/lmaccherone/tzTime) to Temporal, which turns a granularity, a timezone, work days and holidays into the moments a chart asks for. The port has no task file yet and gets one when it starts. Then the cube.

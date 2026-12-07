@@ -1,6 +1,6 @@
 # Which structure holds a cube cell's `values`
 
-Run 2026-11-29, deployed as `experiment-values-sketch` (workerd on Cloudflare, compatibility date 2026-10-01). It answers Q1 of [tasks/nebula-time-series-cube.md](../../tasks/nebula-time-series-cube.md). The raw run is `results/run-2026-11-29T16-22-29-980Z.json`, and every table it produces is in `results/analysis.md` (`node scripts/analyze.mjs <run>`).
+Run 2026-11-29, deployed as `experiment-values-sketch` (workerd on Cloudflare, compatibility date 2026-10-01). It answers Q1 of [tasks/time-series-cube.md](../../tasks/time-series-cube.md). The raw run is `results/run-2026-11-29T16-22-29-980Z.json`, and every table it produces is in `results/analysis.md` (`node scripts/analyze.mjs <run>`).
 
 ## What was run
 

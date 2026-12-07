@@ -873,7 +873,7 @@ export async function handleSignupClaim(request: Request, env: Env): Promise<Res
  * ⚠️ **The `@lumenize/debug` write is a PLACEHOLDER, not the design.** A log line is not queryable,
  * not aggregatable, and is dropped whenever `DEBUG` is off, so this records demand only in the loose
  * sense that someone could grep for it later. The durable sink this wants is tracked in
- * `tasks/backlog.md` § *Nebula*, row *"Coming-soon demand log needs a durable sink"* — cited by name
+ * `tasks/roadmap-backlog.md` § *Nebula*, row *"Coming-soon demand log needs a durable sink"* — cited by name
  * because line numbers move. Until that lands, treat the counts here as anecdotes.
  *
  * ⚠️ **The tag is validated against a closed server-side set** ({@link COMING_SOON_TAGS}). This route

@@ -2952,7 +2952,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
    * gateway turns on full request+response payload logging account-side (prompts and
    * generated source); what Studio *wants* recorded lives in its own Session/Message
    * objects instead. Adding a gateway id here is a data-handling decision — make it
-   * on purpose, and see `tasks/on-hold/nebula-tenant-ai-billing.md` first.
+   * on purpose, and see `tasks/on-hold/tenant-ai-billing.md` first.
    *
    * **Never log the token or the `Authorization` header** (critical.md); errors carry the
    * URL `pathname` + status only (the token rides the header, never the URL). A refused call

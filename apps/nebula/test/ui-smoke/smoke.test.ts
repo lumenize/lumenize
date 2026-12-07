@@ -110,7 +110,7 @@ describe.runIf(HAS_DOCKER)('Studio UI smoke (wrangler dev + Docker)', () => {
   });
 
   it("create an app from the account's page — the flow with zero automated coverage until now", async () => {
-    // ⚠️ **This is the create-app flow `backlog.md` § *Nebula* recorded as having NO automated
+    // ⚠️ **This is the create-app flow `roadmap-backlog.md` § *Nebula* recorded as having NO automated
     // coverage.** A break would surface as a user-developer unable to make their second app.
     expect(authed, 'login step must have established a session').not.toBeNull();
     // A second tab of the same person, so the workspace page the codegen case shares stays put.

@@ -2,9 +2,9 @@
 
 **Status**: **ON HOLD** (parked 2026-06-23). Designed, partially reviewed (`/review-task` Stage 1 run
 2026-06-22), deferred. **Un-park trigger:** the **data-bound generation** work
-([`../nebula-pre-alpha-fast-follow.md`](../nebula-pre-alpha-fast-follow.md) § *Item 20: Data-bound generation*) is churning and hand-driven / local prompt
+([`../roadmap-pre-alpha-fast-follow.md`](../roadmap-pre-alpha-fast-follow.md) § *Item 20: Data-bound generation*) is churning and hand-driven / local prompt
 iteration has become too slow — then this offline replay bench is the accelerator. Master home:
-[`../nebula-pre-alpha-fast-follow.md`](../nebula-pre-alpha-fast-follow.md).
+[`../roadmap-pre-alpha-fast-follow.md`](../roadmap-pre-alpha-fast-follow.md).
 
 > **Split note (2026-06-23):** this file used to bundle two capabilities. **Turn extraction** ("see the
 > turn logs") moved UP into the pre-alpha program as the cross-tenant **turn-log inspection instrument**
@@ -17,7 +17,7 @@ Re-run a recorded codegen turn — `(systemPrompt, message, currentSource[, onto
 **independently of the browser/Studio**, and **score** the output with the container-free Rung-1 gate
 (`compileSource` in `apps/nebula/src/codegen-gate.ts`). A fast, **directional** iterate loop on the
 **data-bound** prompt. It is **NOT** the regression suite (that's the parked eval suite,
-[`nebula-studio-self-improvement.md`](nebula-studio-self-improvement.md) — shares the `TurnRecord` fixture schema);
+[`studio-self-improvement.md`](studio-self-improvement.md) — shares the `TurnRecord` fixture schema);
 this is the exploratory bench.
 
 **Replay is side-effect-free over a frozen fixture** — the `TurnRecord` already carries its own
@@ -65,5 +65,5 @@ pure function; `writeFile` is an in-memory Map.
 ## Out of scope
 
 - **Turn extraction** → moved up to the pre-alpha program (the cross-tenant inspection instrument).
-- **Regression gates + LLM-judge** → the eval/reward-function core, folded into [`nebula-studio-self-improvement.md`](nebula-studio-self-improvement.md).
+- **Regression gates + LLM-judge** → the eval/reward-function core, folded into [`studio-self-improvement.md`](studio-self-improvement.md).
 - **Rung-2 runtime signal** → when the container path is on the critical path.

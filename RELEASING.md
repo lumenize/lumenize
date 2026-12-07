@@ -54,4 +54,4 @@ The deployed benchmark worker (`nebula-browser-test`) is a **separate** deploy:
 ## Deferred (un-park at the **alpha** milestone)
 
 Reproducibility-from-published-versions, CI deploys, and `wrangler rollback` →
-`tasks/on-hold/nebula-release-hardening.md`.
+`tasks/on-hold/release-hardening.md`.

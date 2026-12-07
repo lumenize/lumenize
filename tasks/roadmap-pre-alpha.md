@@ -4,7 +4,7 @@
 
 **Goal:** ~4–5 pre-alpha users — Larry's friends, family and business partners ("users," not "partners") — building their own data-bound, multi-user apps on a deployed Nebula, exercised through personas, with enough instrumentation for near-daily conversations as they build.
 
-**How to read this file.** § *What remains* is the plan, in order. Each section after it holds what one item needs and has no task file for yet. Once a task file exists it is the authority, and this file keeps one line. Built work is one line in § *Shipped*. Work deferred past pre-alpha is not tracked here: it lives in `tasks/on-hold/` and [backlog.md](backlog.md). Task files are written one at a time and archived when built.
+**How to read this file.** § *What remains* is the plan, in order. Each section after it holds what one item needs and has no task file for yet. Once a task file exists it is the authority, and this file keeps one line. Built work is one line in § *Shipped*. Work deferred past pre-alpha is not tracked here: it lives in `tasks/on-hold/` and [roadmap-backlog.md](roadmap-backlog.md). Task files are written one at a time and archived when built.
 
 **The circled numbers are handles other files cite.** They were assigned once and are never reused, so a gap is an item that left the plan: ①, ②, ④ and ⑤ are in § *Shipped*.
 
@@ -30,18 +30,18 @@
 
 **The first invite waits on both tables, and on ③ reading a turn back from production.** Larry then sends ~4–5 users a link to Universe Signup. Each signs up for a Universe of their own, and he recommends their name or nickname as its address. Each has a first-app idea chosen for them (Sydney: secret santa with a wishlist).
 
-**What needs users waits for them, in [nebula-pre-alpha-fast-follow.md](nebula-pre-alpha-fast-follow.md):** the superuser join scenario (Item 18), the feedback loop (Item 19), data-bound generation (Item 20), the model's own findings (Item 22) and the preview's error channel (Item 23).
+**What needs users waits for them, in [roadmap-pre-alpha-fast-follow.md](roadmap-pre-alpha-fast-follow.md):** the superuser join scenario (Item 18), the feedback loop (Item 19), data-bound generation (Item 20), the model's own findings (Item 22) and the preview's error channel (Item 23).
 
 **Cheap before invites, and never a gate.** Each has a backlog row with its reasoning. They are listed here because the chance closes once someone other than Larry reads the output:
 
-- Typed errors from the scope and admin gates, so "it's broken" can be told from "you were refused": [backlog.md](backlog.md) § *Nebula*, the bare-`Error` row.
-- `@lumenize/structured-clone`'s error rehydration and its published doc caveat: [backlog.md](backlog.md) § *Lumenize Mesh*, the `globalThis` row.
-- A runtime verify step for the codegen loop: [backlog.md](backlog.md) § *Nebula*, the runtime-verify row.
+- Typed errors from the scope and admin gates, so "it's broken" can be told from "you were refused": [roadmap-backlog.md](roadmap-backlog.md) § *Nebula*, the bare-`Error` row.
+- `@lumenize/structured-clone`'s error rehydration and its published doc caveat: [roadmap-backlog.md](roadmap-backlog.md) § *Lumenize Mesh*, the `globalThis` row.
+- A runtime verify step for the codegen loop: [roadmap-backlog.md](roadmap-backlog.md) § *Nebula*, the runtime-verify row.
 
 **Close-out, after pre-alpha ships.**
 
 - 👤 **Larry hand-reviews ADR-011 onward.** Its inputs are in § *ADR hand-review*.
-- **Mesh 1.0.0-alpha.1 ships** before the npm publish. [mesh-1-alpha.md](mesh-1-alpha.md) holds what an adopter needs that Nebula does not.
+- **Mesh 1.0.0-alpha.1 ships** before the npm publish. [roadmap-mesh-1-alpha.md](roadmap-mesh-1-alpha.md) holds what an adopter needs that Nebula does not.
 - **npm publish** from merged `main`, with `/release-workflow`. No package has been published from this branch yet.
 - **`pre-alpha` becomes `alpha`:** a PR from `pre-alpha` to `main`, a release, then a branch `alpha` off `main`. An open draft PR from `pre-alpha` to `main` gives continuous CI until then.
 
@@ -57,7 +57,7 @@
 
 **A notice to Larry when a turn ends badly.** The Galaxy knows as the turn ends. A turn past its deadline and a turn that throws already log at error level, so each raises a Workers Issue. A turn that stops on `max-depth`, `loop-detected` or `build-unavailable`, or whose last build had findings, ends through the loop's own commit and logs nothing at error. One error-level line there, naming the Galaxy and the stop, covers those, so no sink of ours is built. Whether an Issue can then reach Larry as an email or a push is still to check. With four or five testers, hearing of a stuck turn within the hour is most of what stepping in live would buy.
 
-**Later uses of the same record are in fast-follow:** the daily digest (Item 19), the model's own findings (Item 22), and the nightly replay loop, which runs testers' turns against the bench in [on-hold/nebula-offline-prompt-harness.md](on-hold/nebula-offline-prompt-harness.md).
+**Later uses of the same record are in fast-follow:** the daily digest (Item 19), the model's own findings (Item 22), and the nightly replay loop, which runs testers' turns against the bench in [on-hold/offline-prompt-harness.md](on-hold/offline-prompt-harness.md).
 
 ⚠️ Design consideration: after a turn ends badly, the Galaxy could run the next one on a stronger model, through the AI Gateway. It is the same agent on another model, and no second participant. That is routing, not a use of the record, so it is not owed here; the notice above is what tells us how often it would have helped.
 
@@ -67,7 +67,7 @@
 
 This item settles:
 
-- **What a generated app shows.** A subscription the person cannot read rejects its `ready` or its `snapshot` with `PermissionDeniedError`, whose `nodeId` names the node. One that loses `read` later ends, holding that Error as its handle's `error`, and a store entry holds it as `error`. The app shows the refusal where the data would be. It names what is missing, and who can grant it: the people holding `admin` at the nearest node at or above it. Nothing asks again by itself. Once an admin grants access, the page gets the data by subscribing again, as a reload does (`grant-needs-a-new-subscribe` drives this). Who to name when no admin is found, and how the request reaches them, are open in [on-hold/nebula-request-access.md](on-hold/nebula-request-access.md). This item needs only enough of that for the app to point somewhere.
+- **What a generated app shows.** A subscription the person cannot read rejects its `ready` or its `snapshot` with `PermissionDeniedError`, whose `nodeId` names the node. One that loses `read` later ends, holding that Error as its handle's `error`, and a store entry holds it as `error`. The app shows the refusal where the data would be. It names what is missing, and who can grant it: the people holding `admin` at the nearest node at or above it. Nothing asks again by itself. Once an admin grants access, the page gets the data by subscribing again, as a reload does (`grant-needs-a-new-subscribe` drives this). Who to name when no admin is found, and how the request reaches them, are open in [on-hold/request-access.md](on-hold/request-access.md). This item needs only enough of that for the app to point somewhere.
 - **What Studio's guidance says.** The model builds that UI by default, without being asked. Each piece lands where `studio-guidance.md` places it. The convention is in `apps/nebula/platform/AGENTS.md` § *Rules for the code you write*, and the reference with its example is in `api-reference.md` § *Show the refusal, and offer to ask*, both since 2026-12-02. A procedure in a skill is still open.
 
 ## Generated apps are pure Vapor
@@ -111,8 +111,8 @@ These change:
 
 **At the wipe:**
 
-- **Secrets.** `deploy.sh`'s preflight refuses to deploy without `AUTH_BOOTSTRAP_EMAIL`, the JWT key pair, `RESEND_API_KEY` and `CERTIFICATE_API_TOKEN`, and prints the command for each. `AUTH_BOOTSTRAP_EMAIL=larry@lumenize.com, claude@lumenize.io` seeds the superusers: Larry, and Claude acting as itself (Larry, 2026-10-03). Claude acting on Larry's behalf waits for the consent-gated support session in [backlog.md](backlog.md) § *Other Nebula backlog*.
-- **Production's JWT pair and certificate token are its own, set only as its secrets and never copied from `.dev.vars`.** A shared key pair would let an admin token minted on the test target or a local stack verify in production, and `.dev.vars` holds the test zone's certificate token, which would order packs on the wrong zone ([nebula-scope-moves-to-subdomain.md](archive/nebula-scope-moves-to-subdomain.md) § *Decisions*). Every other value still comes from `.dev.vars`. What stays open on email is in [backlog.md](backlog.md) § *Nebula Auth*, the Resend rows.
+- **Secrets.** `deploy.sh`'s preflight refuses to deploy without `AUTH_BOOTSTRAP_EMAIL`, the JWT key pair, `RESEND_API_KEY` and `CERTIFICATE_API_TOKEN`, and prints the command for each. `AUTH_BOOTSTRAP_EMAIL=larry@lumenize.com, claude@lumenize.io` seeds the superusers: Larry, and Claude acting as itself (Larry, 2026-10-03). Claude acting on Larry's behalf waits for the consent-gated support session in [roadmap-backlog.md](roadmap-backlog.md) § *Other Nebula backlog*.
+- **Production's JWT pair and certificate token are its own, set only as its secrets and never copied from `.dev.vars`.** A shared key pair would let an admin token minted on the test target or a local stack verify in production, and `.dev.vars` holds the test zone's certificate token, which would order packs on the wrong zone ([nebula-scope-moves-to-subdomain.md](archive/nebula-scope-moves-to-subdomain.md) § *Decisions*). Every other value still comes from `.dev.vars`. What stays open on email is in [roadmap-backlog.md](roadmap-backlog.md) § *Nebula Auth*, the Resend rows.
 - **DNS and certificates, after the worker-delete.** Production's `CERTIFICATE_ZONE_ID` var, and proxied `*.lumenize.dev` and apex records on `lumenize.dev`, whose Advanced Certificate Manager has been on since 2026-09-11. The same step gives `lumenize.dev` a null SPF record (`v=spf1 -all`) and a `p=reject` DMARC record, since the zone sends no mail and goes live here. Each of these is outward-facing ([nebula-scope-moves-to-subdomain.md](archive/nebula-scope-moves-to-subdomain.md) § *Constraints* has the test zone's matching list).
 - **The Galaxy's container application is created here, under the `durable_object` scheduling policy.** Production has never had one: its last deploy predates the Galaxy.
 - **`wrangler containers delete` the retired `nebula-devcontainer` application**, still listed on the account on 2026-10-08. A dashboard worker-delete removes Durable Object namespaces and leaves container applications.
@@ -132,7 +132,7 @@ After pre-alpha ships (Larry, 2026-09-02). Reviewing is not ratifying, and no AD
 ## Where pre-alpha sits
 
 - **Pre-alpha, this file:** user-developers build data-bound multi-user apps, which they and we evaluate through personas. There is no real third-party end-user signup and no migration testing, since users have the wipe.
-- **Alpha:** the publish path for real use, plus data migration. Writing migration code is easy. Testing it is the hard part, and probably needs Star branching (`tasks/icebox/nebula-branches.md`).
+- **Alpha:** the publish path for real use, plus data migration. Writing migration code is easy. Testing it is the hard part, and probably needs Star branching (`tasks/icebox/branches.md`).
 - **Beta:** automated testing, to near production-ready. Then production.
 
 **The turn record is where involvement and feedback meet.** Every turn is stored from the first one. Involvement runs through the wipe (⑥) to the first invite, which waits on ③ reading a turn back from production. Feedback reads the same record, in ③ and in fast-follow Item 19.
@@ -162,8 +162,8 @@ The code is the authority for each of these, so do not re-derive them.
 
 ## Links
 
-- **Engine design**, reference only: `tasks/reference/nebula-agentic-engine-design.md`. Dev and publish flows: `tasks/reference/nebula-dev-flows.md`.
-- **Fast-follow**, picked up on demand after the core: [nebula-pre-alpha-fast-follow.md](nebula-pre-alpha-fast-follow.md), where each item carries its own trigger. Two files follow it, each with a branch of its own (Larry, 2026-12-05): [nebula-agent-generalization.md](nebula-agent-generalization.md), then [nebula-after-agent-generalization.md](nebula-after-agent-generalization.md). Outside-world connectivity has its own design file, [nebula-outside-world.md](nebula-outside-world.md).
+- **Engine design**, reference only: `tasks/reference/agentic-engine-design.md`. Dev and publish flows: `tasks/reference/dev-flows.md`.
+- **Fast-follow**, picked up on demand after the core: [roadmap-pre-alpha-fast-follow.md](roadmap-pre-alpha-fast-follow.md), where each item carries its own trigger. Two files follow it, each with a branch of its own (Larry, 2026-12-05): [roadmap-agent-generalization.md](roadmap-agent-generalization.md), then [roadmap-after-agent-generalization.md](roadmap-after-agent-generalization.md). Outside-world connectivity has its own design file, [outside-world.md](outside-world.md).
 - **Deferred out of pre-alpha:** `tasks/on-hold/`. Each file's status line says why it waits and what would bring it back.
 - **The live harness.** Local runs use `apps/nebula/harness/`, through the `/live` skill and the `live.md` rule. Production is driven and read through `apps/nebula/harness/prod.ts`, with standing authorization when Larry asks; writes and deploys stay deliberate. Findings are in `apps/nebula/harness/FINDINGS.md`.
 - **Turnstile is off in production** (`TURNSTILE_SECRET_KEY` is unset). The `AUTH_TURNSTILE_BYPASS_TOKEN` header exists for when it is turned on.
@@ -183,7 +183,7 @@ Newest first. Where a build's own date was not recorded, the date is the day its
 - 2026-11-23 — The Galaxy builds its own tree: its `onStart` creates `chat`, `messages` and `rounds` and writes the agent's grant back, as its system principal; the tree seed and the protected grant are gone; `createNode` is idempotent; and an invite carries every grant it gives → [archive/nebula-galaxy-builds-its-tree.md](archive/nebula-galaxy-builds-its-tree.md)
 - 2026-11-19 — A turn is stored round by round: a turn is a row and a `Round` per model round, at a `turns` node under `chat`; the Galaxy's `onStart` continues a turn an eviction cut off; and a tab call leaves by its result handler → [archive/nebula-turn-stored-round-by-round.md](archive/nebula-turn-stored-round-by-round.md)
 - 2026-11-17 — From driving Studio by hand: the preview is drawn as a browser window, with tabs, Reload and an address bar, and locks while a turn runs; a running turn shows a clock and its steps; Home links to create an account and to log out; an app's page says nothing is built yet before its first build; the step limit is 64; and the platform guidance says what lives outside Resources and that an app imports no other package. No task file: commits `f203698`, `5641938`, `dfbcfeb`, `4ab5493`, `3c17dbb` and `a9be297`
-- 2026-11-16 — From hand-driven runs of a shared-lists request: the store is typed from the app's ontology, with a reference read as its id; an op missing a field its kind requires is refused by name; a created resource's meta names its node; and the guidance says a thing shared on its own gets its own node. No task file: commits `b5e7468`, `8352c22`, `05356f9`, `54c33dc` and `189cba9`; [fast-follow](nebula-pre-alpha-fast-follow.md) § *A hand-driven turn, traced from its record* has the runs
+- 2026-11-16 — From hand-driven runs of a shared-lists request: the store is typed from the app's ontology, with a reference read as its id; an op missing a field its kind requires is refused by name; a created resource's meta names its node; and the guidance says a thing shared on its own gets its own node. No task file: commits `b5e7468`, `8352c22`, `05356f9`, `54c33dc` and `189cba9`; [fast-follow](roadmap-pre-alpha-fast-follow.md) § *A hand-driven turn, traced from its record* has the runs
 - 2026-11-14 — ②, personas: a test user the model defines is a real member of the dev Star, in a preview tab of its own, and the agent works through a person's tab with `run_in_tab`. It replaced a first build reverted on 2026-11-13 → [archive/nebula-personas-are-real-members.md](archive/nebula-personas-are-real-members.md)
 - 2026-11-14 — Query subscriptions take a filter, so a persona can find what a teammate made → [archive/nebula-query-subscriptions-take-a-filter.md](archive/nebula-query-subscriptions-take-a-filter.md)
 - 2026-11-11 — The agent posts as itself and acts for several people in one chat. A turn its Galaxy's reset cuts off is answered at the next post, and the agent asks whether to proceed; answering on wake is fast-follow Item 15 → [archive/nebula-agent-posts-as-itself.md](archive/nebula-agent-posts-as-itself.md)
@@ -191,7 +191,7 @@ Newest first. Where a build's own date was not recorded, the date is the day its
 - 2026-10-15 — A build reaches every Studio, which tells each one which build landed → [archive/nebula-build-reaches-every-studio.md](archive/nebula-build-reaches-every-studio.md)
 - 2026-10-14 — Every stored value is in a form a merge patch can address. Sending patches is fast-follow Item 14 → [archive/structured-clone-patches-small-and-exact.md](archive/structured-clone-patches-small-and-exact.md)
 - 2026-10-12 — The `.dev` Star runs the last build's ontology, and its compiled row lives in the Galaxy's own storage. Where a published version's validator lives is fast-follow Item 4 → [archive/nebula-star-ontology.md](archive/nebula-star-ontology.md)
-- 2026-10-11 — ⑤, the ontology history file, was iceboxed. During development the ontology's history is the file's git history → [icebox/nebula-ontology-history-file.md](icebox/nebula-ontology-history-file.md)
+- 2026-10-11 — ⑤, the ontology history file, was iceboxed. During development the ontology's history is the file's git history → [icebox/ontology-history-file.md](icebox/ontology-history-file.md)
 - 2026-10-09 — The Gateway routes a Client's call, and a call it refuses wakes nothing → [archive/mesh-gateway-routes-client-calls.md](archive/mesh-gateway-routes-client-calls.md)
 - 2026-10-08 — Mesh is built on the scope tree: `@lumenize/mesh` took in what Nebula layered on it, and Resources ships beside it as `@lumenize/resources` → [archive/mesh-is-built-on-the-scope-tree.md](archive/mesh-is-built-on-the-scope-tree.md)
 - 2026-10-08 — The build box runs `@cloudflare/computer` 0.4 under the `durable_object` scheduling policy, with its deps still baked into the image. No task file: commit `4c6e1d4`, measurements in [experiments/container-snapshot-deps/RESULTS.md](../experiments/container-snapshot-deps/RESULTS.md). Snapshots replacing the baked deps is fast-follow Item 11
@@ -216,12 +216,12 @@ Newest first. Where a build's own date was not recorded, the date is the day its
 - 2026-07-07 — The `/mint-narrower-token` escalation fix → [archive/rfc-act-chains.md](archive/rfc-act-chains.md); `security.md` pins the delegation invariants
 - 2026-07-06 — Mesh continuation-only calls and `callAsync` → [archive/mesh-continuation-only-calls.md](archive/mesh-continuation-only-calls.md) · [archive/mesh-client-callasync.md](archive/mesh-client-callasync.md)
 - 2026-07-04 — The DevContainer wakeup fix → [archive/nebula-container-wakeup-fix.md](archive/nebula-container-wakeup-fix.md)
-- 2026-07-01 — Reactive AI chat → [archive/nebula-reactive-ai-chat.md](archive/nebula-reactive-ai-chat.md); its one deferral, the viewport window driver, is a [backlog.md](backlog.md) § *Nebula Studio UI* row
+- 2026-07-01 — Reactive AI chat → [archive/nebula-reactive-ai-chat.md](archive/nebula-reactive-ai-chat.md); its one deferral, the viewport window driver, is a [roadmap-backlog.md](roadmap-backlog.md) § *Nebula Studio UI* row
 - 2026-06-30 — Parent-child query subscriptions → [archive/nebula-query-subscriptions.md](archive/nebula-query-subscriptions.md)
 - 2026-06-30 — The data-use consent flag was removed, and no consent column exists anywhere → [archive/nebula-consent-flag.md](archive/nebula-consent-flag.md); `@lumenize/sql-migrations` → [archive/sql-migrations.md](archive/sql-migrations.md)
 - 2026-06-29 — DevStudio data-plane extraction → [archive/nebula-devstudio-data-plane.md](archive/nebula-devstudio-data-plane.md)
 - 2026-06-26 — The first production deploy → [archive/nebula-release-process.md](archive/nebula-release-process.md)
 - 2026-06-24 — Studio UI served from a single origin → [archive/nebula-studio-vite-proxy.md](archive/nebula-studio-vite-proxy.md)
-- 2026-06-24 — Local UI smoke, the `ui-smoke` Playwright lane → [archive/nebula-local-smoke.md](archive/nebula-local-smoke.md); [backlog.md](backlog.md) § *Testing & Quality* owns its `it.skip`s. `ui-smoke/smoke.test.ts` also drives the create-app flow
+- 2026-06-24 — Local UI smoke, the `ui-smoke` Playwright lane → [archive/nebula-local-smoke.md](archive/nebula-local-smoke.md); [roadmap-backlog.md](roadmap-backlog.md) § *Testing & Quality* owns its `it.skip`s. `ui-smoke/smoke.test.ts` also drives the create-app flow
 - 2026-06-23 — `onBeforeCall` downward dominion → [archive/nebula-onbeforecall-higher-admin-reach.md](archive/nebula-onbeforecall-higher-admin-reach.md)
 - 2026-06-22 — The self-correcting codegen loop → [archive/nebula-codegen-loop.md](archive/nebula-codegen-loop.md)

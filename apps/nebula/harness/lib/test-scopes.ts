@@ -13,7 +13,7 @@
  * account's owner (`lib/shared-app.ts`), but leaves its shared app, every claim nobody accepted, and
  * whatever a crashed run never reached — ten accounts after one deployed sweep on 2026-10-05. The
  * account sweep deletes those as the deployed superuser once they pass its window.
- * `test-` is also the marker the soft-delete reaper reserves (`tasks/backlog.md` § *Other Nebula
+ * `test-` is also the marker the soft-delete reaper reserves (`tasks/roadmap-backlog.md` § *Other Nebula
  * backlog*).
  *
  * Pure, so the unit lane checks the predicates and the sweeps' loops without a zone; `drive.ts`

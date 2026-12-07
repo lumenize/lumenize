@@ -152,7 +152,7 @@ Two premises in the original write-up were also **wrong**, corrected above: the 
 **hosted sandbox, not CI** (both GHA workflows set `CLOUDFLARE_API_TOKEN`), and it is **20**
 workspaces declaring the wrangler + pool-workers pair, not 13 (`doc-test/*/*` was missed).
 
-**What survives**, both now tracked in `tasks/backlog.md`:
+**What survives**, both now tracked in `tasks/roadmap-backlog.md`:
 1. **§ Testing & Quality** — use `evictDurableObject` in a `/live` scenario to verify **ADR-003**'s
    traveling-handler claim against the running stack, which nothing has ever forced. Runs on our
    current 4.111.0. This is the one capability worth having, and it needs no engine swap: boot via

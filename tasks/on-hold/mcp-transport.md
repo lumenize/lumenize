@@ -1,6 +1,6 @@
 # A standards-conformant MCP server: Streamable-HTTP + `subscriptions/listen`
 
-> ⚠️ **2026-10-13: re-derive the premise before this resumes.** Larry is moving the MCP plan toward webhook delivery under the MCP Events extension, which Cloudflare's API MCP server shipped against that day. The `tasks/backlog.md` row *Re-plan MCP push around MCP Events webhooks* holds what changes and why.
+> ⚠️ **2026-10-13: re-derive the premise before this resumes.** Larry is moving the MCP plan toward webhook delivery under the MCP Events extension, which Cloudflare's API MCP server shipped against that day. The `tasks/roadmap-backlog.md` row *Re-plan MCP push around MCP Events webhooks* holds what changes and why.
 
 **Status:** On hold (2026-07-28). Proof-of-principle to regain **MCP Transport working-group standing** — the WG abandoned WebSockets, so a conformant `subscriptions/listen` implementation is the re-entry currency. Pinned business decision: **ship to production but discourage adoption via true-cost pricing** (~$4/mo per continuously-connected gateway); efficiency is an explicit non-goal. Not on the pre-alpha critical path.
 
@@ -118,14 +118,14 @@ Invariants the phases must honor:
 - **A WebSocket (or other) MCP transport binding.** Dropped — the WG abandoned WS; the carrier-independent translation core keeps a future binding cheap (intent design consideration).
 - **Reviving the generic mesh `ResourcesHost` framework.** Dropped — `mesh-resources.md` is deleted; git history is the only home.
 - **The HTTP-REST resources transport.** Out of scope — home: `tasks/on-hold/http-transport.md` (the sibling; note it has *no* HTTP subscribe, which this task's SSE `subscriptions/listen` is the first to provide).
-- **Invoicing / billing UI.** Deferred — home: `tasks/on-hold/nebula-tenant-ai-billing.md`; this task only emits the metering signal (Phase 4).
+- **Invoicing / billing UI.** Deferred — home: `tasks/on-hold/tenant-ai-billing.md`; this task only emits the metering signal (Phase 4).
 - **Generic / non-Nebula-Star MCP exposure.** Deferred — binds to `Star` today; generalize later only with a consumer (YAGNI gates capability, not generality).
 
 ## Relationships
 - **Deletes** `tasks/icebox/mesh-resources.md` (unbuilt generic-framework design that lost to Nebula's implementation). Salvaged here: the lumenize-monolith prior-art pointers, the multi-transport "protocol skin dispatches to one handler" idea, and the `subscriptionRequired` re-subscribe recovery model. The rest is dropped; git history retains it.
 - **Moves** `tasks/icebox/http-transport.md` → `tasks/on-hold/http-transport.md` — the sibling non-WS transport, kept as adjacent reference. Gap to note: that file's REST design has no HTTP subscribe; this task's SSE `subscriptions/listen` is the first HTTP-side subscribe.
 - **References (does not duplicate)** `tasks/icebox/lmz-call-eviction-safe-by-default.md` — the framework-default form of the `call`-not-`callAsync` discipline applied manually here; MCP-as-systematic-consumer is one of that file's promote-out triggers.
-- **Feeds** `tasks/on-hold/nebula-tenant-ai-billing.md` — Phase 4's metering signal is the connected-time input to that lane; no invoicing here.
+- **Feeds** `tasks/on-hold/tenant-ai-billing.md` — Phase 4's metering signal is the connected-time input to that lane; no invoicing here.
 - **Backlog:** repointed the stale `tasks/icebox/http-transport.md` path (row 51) in `tasks/nightly/backlog.md` to `tasks/on-hold/`; the backlog has no `mesh-resources` reference.
 - **Prior art (read-only):** `lumenize-monolith/` MCP-over-WS server (`lumenize-server.ts`, `notification-service.ts`, `entity-uri-router.ts`, `entity-subscriptions.ts`) — legacy, not precedent.
 - **Un-skip obligations owned in other lanes:** none.

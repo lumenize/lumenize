@@ -2,7 +2,7 @@
 
 **Status**: On Hold — design captured, not started
 **App**: `apps/nebula/`
-**Supersedes**: `tasks/icebox/nebula-5.4-capability-tickets.md` (per-resource `ResourceHistory` DO + capability tickets — iceboxed)
+**Supersedes**: `tasks/icebox/5.4-capability-tickets.md` (per-resource `ResourceHistory` DO + capability tickets — iceboxed)
 **Master task file**: `tasks/archive/nebula.md` (archived)
 **Relevant engine**: `packages/resources/src/snapshots.ts` (`Snapshots` table, Snodgrass-style temporal storage in Star)
 **Version**: written when each snapshot carried an `eTag`. It now carries only `validFrom` ([ADR-005](../../docs/adr/005-optimistic-concurrency.md)), which is what each eTag check below compares.
@@ -110,7 +110,7 @@ async R2 fetch (it is sync-from-SQLite today); the Star needs an R2 binding.
 
 ## Supersedes / cleanup done alongside this task's creation
 
-- **Capability tickets (Phase 5.4) → iceboxed** at `tasks/icebox/nebula-5.4-capability-tickets.md`
+- **Capability tickets (Phase 5.4) → iceboxed** at `tasks/icebox/5.4-capability-tickets.md`
   (moved out of `tasks/on-hold/`). Its entire premise (clients talk *directly* to per-resource
   `ResourceHistory` DOs; HMAC tickets authorize that) evaporates when there are no per-resource
   history DOs. Reads stay single-hop through Star.
@@ -224,7 +224,7 @@ Noted 2026-11-23, while `nebula-query-upgrade.md` was in design. That task reads
 ## Out of scope
 
 - **Working-set ceiling.** If a Star's *live* (current-version) data alone exceeds ~10 GB, that's a
-  sharding/branching concern (deferred post-demo — `tasks/icebox/nebula-branches.md`), not this task.
+  sharding/branching concern (deferred post-demo — `tasks/icebox/branches.md`), not this task.
   This task removes the **history** growth axis only.
 - **Granularity compression** of history (merging old snapshots) — already rejected as a premature
   optimization in `docs/archive-and-outdated/nebula-resources-design.md`; debounce covers 90% of the benefit. R2's cheap

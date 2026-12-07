@@ -32,7 +32,7 @@ const uniq = (base: string) => `${base}-${crypto.randomUUID()}`;
  * ⚠️ **Skipped rather than deleted, because revival is live rather than theoretical.** The package
  * comes back if it ever supports streaming — the one case where proxying a fetch through a Worker
  * genuinely saves money — and a deleted suite would have to be rewritten from nothing to prove the
- * revived path. The break is flagged for the next release in `tasks/backlog.md` § *Lumenize Mesh*.
+ * revived path. The break is flagged for the next release in `tasks/roadmap-backlog.md` § *Lumenize Mesh*.
  *
  * ⓘ The package's ALARM/timeout path is untouched and still covered: it reaches the same method
  * through a locally-authored chain, which the entry rule's carve-out permits. And
