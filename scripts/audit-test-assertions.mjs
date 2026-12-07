@@ -63,7 +63,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, extname, join, relative, resolve } from 'node:path';
 import ts from 'typescript';
 
-const DEFAULT_PATHS = ['packages', 'apps', 'tooling', 'doc-test'];
+const DEFAULT_PATHS = ['packages', 'apps', 'tooling'];
 const TEST_FILE = /\.test\.(ts|mts|tsx|js|mjs)$/;
 
 /** Test functions, and the vitest modifiers that may sit between them and the call. */

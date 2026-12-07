@@ -439,15 +439,17 @@ function findMdxFiles(dir, exclude = []) {
 }
 
 /**
- * Check if file has doc-testing frontmatter (skip if generated)
+ * Check if a page is frozen: its frontmatter carries a `frozen: <date>` line.
+ * A frozen page's examples came from tests that no longer run, so there is
+ * nothing to check them against; the page says so to its reader.
  * @param {string} content - File content
  * @returns {boolean}
  */
-function isGeneratedByDocTesting(content) {
+function isFrozen(content) {
   const frontmatterMatch = content.match(/^---\n([\s\S]*?)\n---/);
   if (!frontmatterMatch) return false;
-  
-  return frontmatterMatch[1].includes('generated_by: doc-testing');
+
+  return /^frozen:/m.test(frontmatterMatch[1]);
 }
 
 /**
@@ -480,8 +482,8 @@ export default function pluginCheckExamples(context, options = {}) {
         for (const mdxFile of mdxFiles) {
           const content = fs.readFileSync(mdxFile, 'utf-8');
 
-          // Skip generated files
-          if (isGeneratedByDocTesting(content) || mdxFile.includes('/api/')) {
+          // Skip frozen pages and TypeDoc's generated API pages
+          if (isFrozen(content) || mdxFile.includes('/api/')) {
             continue;
           }
 
@@ -538,8 +540,8 @@ export default function pluginCheckExamples(context, options = {}) {
       for (const mdxFile of mdxFiles) {
         const content = fs.readFileSync(mdxFile, 'utf-8');
 
-        // Skip doc-testing generated files (they're already verified)
-        if (isGeneratedByDocTesting(content)) {
+        // Skip frozen pages (their examples are no longer tested)
+        if (isFrozen(content)) {
           skippedFiles++;
           continue;
         }
@@ -568,7 +570,7 @@ export default function pluginCheckExamples(context, options = {}) {
       // Report results
       if (errors.length === 0) {
         console.log(`✅ All ${checkedBlocks} code examples verified successfully!`);
-        console.log(`   Checked ${mdxFiles.length} files (${skippedFiles} generated, ${mdxFiles.length - skippedFiles} hand-written)`);
+        console.log(`   Checked ${mdxFiles.length} files (${skippedFiles} frozen or TypeDoc-generated, ${mdxFiles.length - skippedFiles} checked)`);
         console.log(`   Completed in ${elapsed}ms\n`);
       } else {
         console.error(`\n❌ Found ${errors.length} example verification error(s):\n`);

@@ -175,7 +175,6 @@ const sidebars: SidebarsConfig = {
         {
           type: 'category',
           label: 'Services (this.svc)',
-          link: { type: 'doc', id: 'mesh/services' },
           items: [
             'mesh/sql',
             'mesh/alarms',
@@ -221,20 +220,8 @@ const sidebars: SidebarsConfig = {
       type: 'category',
       label: 'Testing',
       items: [
-        {
-          type: 'doc',
-          id: 'testing/usage',
-          customProps: {
-            docTest: 'doc-test/testing/testing-plain-do/test/usage.test.ts'
-          }
-        },
-        {
-          type: 'doc',
-          id: 'testing/agents',
-          customProps: {
-            docTest: 'doc-test/testing/testing-agent-with-agent-client/test/agents.test.ts'
-          }
-        },
+        'testing/usage',
+        'testing/agents',
         ...(typedocTestingSidebar && typedocTestingSidebar.length > 0
           ? [wrapInApiReference(typedocTestingSidebar, 'API Reference')]
           : []),
@@ -245,37 +232,13 @@ const sidebars: SidebarsConfig = {
           collapsed: true,
           items: [
             'rpc/introduction',
-            {
-              type: 'doc',
-              id: 'rpc/quick-start',
-              customProps: {
-                docTest: 'doc-test/rpc/quick-start/test/quick-start.test.ts'
-              }
-            },
-            {
-              type: 'doc',
-              id: 'rpc/operation-chaining-and-nesting',
-              customProps: {
-                docTest: 'doc-test/rpc/operation-chaining-and-nesting/test/ocan.test.ts'
-              }
-            },
+            'rpc/quick-start',
+            'rpc/operation-chaining-and-nesting',
             'rpc/downstream-messaging',
             'rpc/security-patterns',
             'rpc/capn-web-comparison',
-            {
-              type: 'doc',
-              id: 'rpc/capn-web-comparison-just-works',
-              customProps: {
-                docTest: 'doc-test/rpc/capn-web-comparison-just-works/test/just-works.test.ts'
-              }
-            },
-            {
-              type: 'doc',
-              id: 'rpc/capn-web-comparison-basics-and-types',
-              customProps: {
-                docTest: 'doc-test/rpc/capn-web-comparison-basics-and-types/test/basics-and-types.test.ts'
-              }
-            },
+            'rpc/capn-web-comparison-just-works',
+            'rpc/capn-web-comparison-basics-and-types',
             ...(typedocRpcSidebar && typedocRpcSidebar.length > 0
               ? [wrapInApiReference(typedocRpcSidebar, 'API Reference')]
               : []),

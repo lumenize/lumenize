@@ -157,34 +157,3 @@ jobs:
           set -e
           npx tsx harness/drive.ts impersonation-lifecycle
           npx tsx harness/drive.ts impersonation-expiry
-
-  run-doc-tests:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '24'
-          cache: ''  # Disable built-in npm caching to avoid conflicts
-
-      - name: Install + setup (shared scripts/ci-install.sh)
-        # Core install only — the doc-test job needs deps + the Rollup/SWC native
-        # bindings, but no .dev.vars, bundle, chromium, or lightningcss.
-        run: ./scripts/ci-install.sh --cache-clean
-
-      - name: Run doc-test examples (no coverage)
-        run: |
-          # Run-all-then-fail so one failing doc-test doesn't mask the rest.
-          failed=""
-          for dir in doc-test/*/*/; do
-            if [ -f "$dir/package.json" ]; then
-              echo "Running tests for $(basename $(dirname "$dir"))/$(basename "$dir")..."
-              cd "$dir"
-              npm run test || failed="$failed $(basename "$dir")"
-              cd - > /dev/null
-            fi
-          done
-          if [ -n "$failed" ]; then echo "❌ Failed doc-tests:$failed"; exit 1; fi

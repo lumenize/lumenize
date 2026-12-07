@@ -54,9 +54,8 @@ generated=0
 # regenerates only what this loop covers.
 #
 # The list comes from git, tracked files plus new ones not yet added, never from `find`: a
-# `wrangler.jsonc` a .gitignore covers is generated output, not one of our Workers.
-# `tooling/doc-testing` writes one under its ignored `test/generated/`, and `wrangler types`
-# fails on it.
+# `wrangler.jsonc` a .gitignore covers is generated output, not one of our Workers, and
+# `wrangler types` can fail on one.
 while IFS= read -r wrangler_file; do
   wrangler_dir="$(dirname "$wrangler_file")"
   abs_dir="$PROJECT_ROOT/$wrangler_dir"

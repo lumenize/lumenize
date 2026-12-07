@@ -28,6 +28,11 @@ export default defineConfig({
         },
       },
       
+      // The for-docs mini-app behind website/docs/testing/usage.md. Its own
+      // config file is the vitest.config.js that page shows, so it runs as a
+      // project of its own, rooted in its directory.
+      './test/for-docs/usage/vitest.config.js',
+
       // Alarm simulation pedagogical tests
       {
         plugins: [cloudflareTest({
@@ -80,6 +85,7 @@ export default defineConfig({
         '**/build/**',
         '**/*.config.*',
         '**/scratch/**',
+        '**/test/for-docs/**',
         '**/test/**/*.test.ts'
       ],
       skipFull: false,

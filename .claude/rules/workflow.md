@@ -133,7 +133,7 @@ You MUST score each candidate on this, and MUST say so when you recommend:
 - `npm run type-check` — regenerates every Worker's types (`npm run types`), then type-checks every package; the generated files under `packages/` are gitignored, so nothing else keeps them fresh
 - `npm test` — `test:code`, then `test:doc`
 - `npm run test:code` — every workspace's own `test` script (`scripts/test-code.sh`)
-- `npm run test:doc` — first the `@check-example` checker (`documentation.md` § *Documentation workflow*), which fails the run on a stale doc block; then the legacy `doc-test/` suites `scripts/test-doc.sh` lists, which are advisory
+- `npm run test:doc` — the `@check-example` checker (`documentation.md` § *Documentation workflow*), which fails the run on a stale doc block
 - **CI does not run the checker**, decided 2026-09-18: CI never deploys the website, so it skips the website's doc check too. A stale block surfaces at a local `npm test` or at the website build.
 
 ## Dependencies
