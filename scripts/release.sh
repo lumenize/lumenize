@@ -99,7 +99,7 @@ if [ "$CAPNWEB_CURRENT" != "not installed" ]; then
   CAPNWEB_LATEST=$(npm view capnweb version 2>/dev/null || echo "unknown")
   echo "   Cap'n Web: installed v$CAPNWEB_CURRENT, latest v$CAPNWEB_LATEST"
   if [ "$CAPNWEB_CURRENT" != "$CAPNWEB_LATEST" ] && [ "$CAPNWEB_LATEST" != "unknown" ]; then
-    echo "   ⚠ Newer version available — refresh the comparison doc-test once we finish migrating off doc-test."
+    echo "   ⚠ Newer version available — bump capnweb in packages/structured-clone and run its type-support-table test, which re-checks the Cap'n Web column of the docs' type-support table."
   fi
 fi
 

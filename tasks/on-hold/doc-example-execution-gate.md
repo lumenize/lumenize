@@ -38,9 +38,7 @@ none.**
 
 1. **The annotation and the execution evidence are produced by systems that never meet.** Coverage
    runs in one CI job; `check-examples` runs in none. Nothing consumes both.
-2. **`check-examples` does not run in CI at all.** `ci.yml` § `run-doc-tests` iterates
-   `doc-test/*/*/` — the *legacy* `@lumenize/doc-testing` packages — and never invokes the plugin. The
-   plugin fires only from the Docusaurus `postBuild` hook or a local `cd website && npm run
+2. **`check-examples` does not run in CI at all.** The plugin fires only from the Docusaurus `postBuild` hook or a local `cd website && npm run
    check-examples`, and no workflow builds the website. So even the text match is ungated on a PR.
 3. **Every package's coverage `include` is `src/**`**, so the 53 fixture-targeted annotations across
    21 files are measured by nothing. Widening it has in-repo precedent — `auth`, `nebula-auth`, `rpc`,

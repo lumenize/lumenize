@@ -7,13 +7,14 @@
 // Cell meanings: ✅ round-trips · ⚠️ arrives, but loses something · ❌ throws.
 // For an arrow like ❌→✅ the left side is what the installed release does.
 //
-// The probes talk to their own RpcTarget over a MessageChannel rather than to
-// the DO in src/, whose source is printed on the docs page. Type support lives
-// in capnweb's serializer, which is the same whatever the transport.
+// The probes talk to their own RpcTarget over a MessageChannel. Type support
+// lives in capnweb's serializer, which is the same whatever the transport.
+// The table is shown on the Structured Clone page, where this package is its
+// Lumenize column, so the test lives here.
 import { it, expect } from 'vitest';
 import { newMessagePortRpcSession, RpcTarget } from 'capnweb';
 // @ts-expect-error - Vite resolves ?raw imports; this workspace has no vite/client types
-import table from '../../../../website/docs/_partials/_type-support-table.mdx?raw';
+import table from '../../../website/docs/_partials/_type-support-table.mdx?raw';
 
 type Outcome = 'round-trips' | 'partial' | 'throws' | 'lossy';
 
