@@ -21,14 +21,14 @@ reading_mode: register
   - **How to read it:** `ctx.storage.sql.databaseSize` inside the Star. Nothing reads it yet. The shape Larry sketched on 2026-11-08 is that each Star logs its size when it starts and a query over Workers Logs finds the large ones. The rate matters as much as the size, so the log line should let two readings be compared.
   - **The line:** 1 GB, a tenth of the limit, or a rate that reaches 10 GB within a year.
   - **What we do:** open the bound that [on-hold/resource-history-r2.md](on-hold/resource-history-r2.md) defers: moving old snapshots to R2, compaction, or both. The cube task's D9 keeps all history on the host, so that work must first say how old ticks are computed.
-  - **Where it came from:** [roadmap-backlog.md](roadmap-backlog.md) § *Infrastructure*, the row *Watch what Durable Object storage costs*.
+  - **Where it came from:** [roadmap-backlog.md](roadmap-backlog.md), row RM175.
 
 - **W2. How fast the Registry is filling, and how hard it is being hit.**
   - **Why:** the Registry is a global singleton, so it has the same 10 GB limit with every tenant's identities in it, and one object's request ceiling ([ADR-018](../docs/adr/018-singleton-is-the-scarce-resource.md) has the measurements).
   - **How to read it:** its `databaseSize`, and its request rate in Workers analytics. Nothing reads either yet.
   - **The line:** the same tenth of each limit.
   - **What we do:** move its storage to Postgres (Larry, 2026-11-29). That is why this one worries him less than W1.
-  - **Related:** [roadmap-backlog.md](roadmap-backlog.md) § *Nebula Auth* has a row for a per-`sub` limit, whose trigger is a looping client's traffic showing in the Registry's load.
+  - **Related:** [roadmap-backlog.md](roadmap-backlog.md), row RM285, is a per-`sub` limit, whose trigger is a looping client's traffic showing in the Registry's load.
 
 - **W3. A written row added to a path that runs on every request or every wake.**
   - **Why:** row writes dominate the storage bill, and a change that adds one to a hot path leaves every test green while the bill grows with usage.
@@ -56,7 +56,7 @@ reading_mode: register
   - **Why:** `lmz.broadcast` sends to every subscriber from the node that pushes, one call each. At 1,000 subscribers the last one waited about 5.4 s, deployed.
   - **How to read it:** nothing counts subscribers per resource yet.
   - **The line:** about 100.
-  - **What we do:** build the broadcast tier, to the spec in [roadmap-backlog.md](roadmap-backlog.md) § *Lumenize Mesh*, the row *Build a broadcast tier when a real workload needs one*.
+  - **What we do:** build the broadcast tier, to the spec in [roadmap-backlog.md](roadmap-backlog.md), row RM99.
 
 - **W7. How much CPU a chart's rollup takes.** Not built yet.
   - **Why:** a rollup merges one cell per node per tick, on the host, where it keeps other requests waiting. Merging cost about 10 µs for a 250-bucket cell and about 1 µs for a small one.
