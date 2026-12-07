@@ -55,6 +55,7 @@
     "audit:dep-direction": "node scripts/audit-dep-direction.mjs",
     "audit:roadmap-ids": "node scripts/next-roadmap-id.mjs --check"
   },
+  "//devDependencies": "vite is declared here so the copy npm hoists to the root is vite 8. @vitejs/plugin-vue and @tailwindcss/vite hoist to the root and resolve their vite peer there, and plugin-vue 6.1.1 imports isFileLoadingAllowed, which vite 5 lacks. Without this entry the lockfile kept a vite 5.4.21 that met both peer ranges, and Studio's dev server failed on its first request.",
   "devDependencies": {
     "@aws-sdk/client-s3": "^3.934.0",
     "@types/node": "^24.13.3",
@@ -62,9 +63,10 @@
     "lerna": "9.0.7",
     "terser": "^5.44.0",
     "typescript": "^5.9.2",
-    "vue": "3.6.0-rc.10"
+    "vite": "^8.2.0",
+    "vue": "3.6.0-rc.18"
   },
-  "//overrides": "Lets @vitejs/plugin-vue and lucide-vue-next, whose vue peer ranges admit no prerelease, accept the 3.6.0-rc.10 pinned above. $vue follows the root's own vue devDependency, which exists only for it, so a bump edits that entry and never this block. When Vue 3.6.0 ships, delete this block and that devDependency, then confirm npm install re-resolves.",
+  "//overrides": "Lets lucide-vue-next, whose vue peer range admits no prerelease, accept the 3.6.0-rc.18 pinned above. @vitejs/plugin-vue's range admits it since 6.1.1. $vue follows the root's own vue devDependency, which exists only for it, so a bump edits that entry and never this block. When Vue 3.6.0 ships, delete this block and that devDependency, then confirm npm install re-resolves.",
   "overrides": {
     "vue": "$vue"
   },

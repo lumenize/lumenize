@@ -15,12 +15,12 @@
     "@lumenize/resources": "*",
     "daisyui": "^5.0.0",
     "lucide-vue-next": "^0.469.0",
-    "vue": "3.6.0-rc.10"
+    "vue": "3.6.0-rc.18"
   },
   "devDependencies": {
     "@swc/core": "^1.13.5",
     "@tailwindcss/vite": "^4.3.3",
-    "@vitejs/plugin-vue": "^6.0.8",
+    "@vitejs/plugin-vue": "^6.1.1",
     "tailwindcss": "^4.3.3",
     "typescript": "^5.9.2",
     "unplugin-swc": "^1.5.10",

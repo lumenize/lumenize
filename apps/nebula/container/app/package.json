@@ -9,18 +9,18 @@
   "dependencies": {
     "daisyui": "^5.0.0",
     "lucide-vue-next": "^0.469.0",
-    "vue": "3.6.0-rc.10"
+    "vue": "3.6.0-rc.18"
   },
   "devDependencies": {
     "@swc/core": "^1.13.5",
     "@tailwindcss/vite": "^4.3.3",
-    "@vitejs/plugin-vue": "^6.0.8",
+    "@vitejs/plugin-vue": "^6.1.1",
     "tailwindcss": "^4.3.3",
     "typescript": "^5.9.2",
     "unplugin-swc": "^1.5.10",
     "vite": "^8.2.0"
   },
-  "//overrides": "Lets @vitejs/plugin-vue and lucide-vue-next, whose vue peer ranges admit no prerelease, accept the 3.6.0-rc.10 pinned above. $vue follows dependencies.vue, so a bump edits that entry and never this block. Delete this block when Vue 3.6.0 ships.",
+  "//overrides": "Lets lucide-vue-next, whose vue peer range admits no prerelease, accept the 3.6.0-rc.18 pinned above. @vitejs/plugin-vue's range admits it since 6.1.1. $vue follows dependencies.vue, so a bump edits that entry and never this block. Delete this block when Vue 3.6.0 ships.",
   "overrides": {
     "vue": "$vue"
   }
