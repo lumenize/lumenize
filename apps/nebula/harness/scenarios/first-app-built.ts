@@ -105,7 +105,7 @@ const chatQuery = { typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { 'va
 
 /** The latest durable agent reply and its manifest — what the model's turn actually did — for
  *  attributing a red: a stop with no successful build is the model's; a refreshed preview
- *  beside a 404 is a dist that never arrived (`tasks/roadmap-backlog.md`'s `build-box` row). A build
+ *  beside a 404 is a dist that never arrived (`containers.md` § *There is NO source-push step*). A build
  *  the turn ended on that was held back landed nothing, which `heldBack` says. */
 async function latestAgentTurn(stack: DevStack, galaxy: string, session: { accessToken: string; sub: string }): Promise<{ manifest: string; reply: string; heldBack: boolean }> {
   const driver = await connectDriver(stack, { scope: galaxy, session });
