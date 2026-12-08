@@ -170,6 +170,11 @@ WORKERS_AI_TOKEN=
 # decision (see `Galaxy#callModelRest`'s JSDoc). Empty and absent behave the same.
 CF_AI_GATEWAY=
 
-# An Anthropic API key. No code reads it yet: Claude Opus is an allowed eval judge in
-# tasks/on-hold/studio-self-improvement.md, and the coding agent can compare models with it.
+# An Anthropic API key. The Galaxy reads it only when STUDIO_ALT_MODEL_EFFORT is set. Claude Opus is
+# also an allowed eval judge in tasks/on-hold/studio-self-improvement.md.
 ANTHROPIC_API_KEY=sk-ant-...
+# STUDIO_ALT_MODEL_EFFORT: LEAVE EMPTY. A boot that sets it (`low` to `max`) sends every Studio model
+# call to STUDIO_ALT_MODEL (apps/nebula/src/studio-model.ts) at that effort, over the Messages API
+# with ANTHROPIC_API_KEY, to compare cost per finished turn. The harness sets it for one boot with
+# HARNESS_BOOT_VARS=STUDIO_ALT_MODEL_EFFORT:high, never in this file.
+STUDIO_ALT_MODEL_EFFORT=

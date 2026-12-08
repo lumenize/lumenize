@@ -702,6 +702,22 @@ function deployedStack(target: string): Omit<DevStack, 'logs'> {
 
 installLocalhostLookup();
 
+/**
+ * Boot variables from the shell, `HARNESS_BOOT_VARS=NAME:VALUE,NAME:VALUE`, laid over a scenario's
+ * own `bootVars` on every boot the run makes, a sweep's children included. They are for a choice no
+ * scenario owns, such as which model Studio calls, so one set of scenarios can be compared under
+ * two configurations. `bootDevStack` refuses a name the generated `Env` does not declare.
+ */
+function shellBootVars(): Record<string, string> {
+  const raw = process.env.HARNESS_BOOT_VARS;
+  if (!raw) return {};
+  return Object.fromEntries(raw.split(',').filter(Boolean).map((pair) => {
+    const i = pair.indexOf(':');
+    if (i <= 0) throw new Error(`HARNESS_BOOT_VARS: "${pair}" is not NAME:VALUE`);
+    return [pair.slice(0, i), pair.slice(i + 1)];
+  }));
+}
+
 async function main(): Promise<void> {
   const argv = process.argv.slice(2);
   // Reaching here means Node loaded every scenario and everything each imports, `src` included.
@@ -766,6 +782,12 @@ async function main(): Promise<void> {
   // rides the deployed worker's own issuer.
   //   npm run deploy:test && HARNESS_TARGET_URL=<url> npx tsx apps/nebula/harness/drive.ts build-box
   const target = process.env.HARNESS_TARGET_URL;
+  if (target && process.env.HARNESS_BOOT_VARS) {
+    // A deployed target boots nothing, so the variables would go unread and the run would read as theirs.
+    console.error('[harness] HARNESS_BOOT_VARS applies to a local boot; a deployed target runs its own vars.');
+    process.exitCode = 2;
+    return;
+  }
   if (!target && needsContainer && !HAS_DOCKER) {
     console.error('[harness] Docker Desktop is not reachable — the build-box image builds at boot. Start Docker and retry.');
     process.exitCode = 3;
@@ -782,7 +804,7 @@ async function main(): Promise<void> {
   }
   const stack: DevStack = target
     ? await withDeployedLogs(deployedStack(target))
-    : await bootDevStack({ withContainer: needsContainer, vars: scenario.bootVars });
+    : await bootDevStack({ withContainer: needsContainer, vars: { ...scenario.bootVars, ...shellBootVars() } });
   const t0 = Date.now();
   const secs = () => ((Date.now() - t0) / 1000).toFixed(1);
   const hostSleep = watchForHostSleep();

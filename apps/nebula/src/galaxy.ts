@@ -55,7 +55,8 @@ import type { InstallOntologyVersionAnswer, NewOntologyVersionContext, NodeInvit
 import type { QueryDescriptor, QueryPage, TransactionResult, WireOperationDescriptor as OperationDescriptor } from '@lumenize/resources';
 import { chatOntologySeedRow } from './chat-ontology';
 import { DEFAULT_CHAT_ID, CHAT_NODE_ID, MESSAGES_NODE_ID, ROUNDS_NODE_ID, COLLABORATOR_GRANTS, type MessageSnapshot } from './chat-constants';
-import { STUDIO_MODEL, STUDIO_MODEL_OPTIONS } from './studio-model';
+import { STUDIO_ALT_MODEL, STUDIO_MODEL, STUDIO_MODEL_OPTIONS } from './studio-model';
+import { chatUsageOf, reduceMessagesEvent, toMessagesRequest, type DeclaredTool, type MessagesUsage } from './messages-api';
 import { parseCast, type CastEntry } from './cast';
 import { NO_PREVIEW_ERROR } from './studio-client';
 import type { StudioClient } from './studio-client';
@@ -2858,7 +2859,9 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
    *   present. So a token-less hosted lane fails (the binding can't auth without creds),
    *   which is the point: a green hosted turn proves it went through REST.
    *
-   * The model id stays isolated to `STUDIO_MODEL` and is never surfaced.
+   * The model id stays isolated to `STUDIO_MODEL` and is never surfaced. A boot that sets
+   * `STUDIO_ALT_MODEL_EFFORT` sends every call to `STUDIO_ALT_MODEL` instead
+   * ({@link Galaxy.#callMessagesModel}), to compare the two on the same scenarios.
    */
   protected async callModel(
     messages: ChatMessage[], params: ModelParams, onDelta?: (text: string) => void,
@@ -2870,22 +2873,30 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
       instanceName: this.lmz.instanceName, step: offered.step ?? 'turn', postId: offered.postId ?? null,
       tools: tools.map((tool) => tool.function.name),
     });
-    const reply = await this.runModel(STUDIO_MODEL, {
-      ...STUDIO_MODEL_OPTIONS,
-      messages,
-      tools,
-      temperature: params.temperature,
-      max_tokens: params.max_tokens,
-    }, onDelta);
+    const altEffort = this.env.STUDIO_ALT_MODEL_EFFORT;
+    const reply = altEffort
+      ? await this.#callMessagesModel(messages, tools as ReadonlyArray<DeclaredTool>, params, altEffort, onDelta)
+      : await this.runModel(STUDIO_MODEL, {
+        ...STUDIO_MODEL_OPTIONS,
+        messages,
+        tools,
+        temperature: params.temperature,
+        max_tokens: params.max_tokens,
+      }, onDelta);
     // How each call ended, which no other record keeps: a round with no tool call and no text is a
     // stop, and only its finish reason and token counts say whether the budget ran out.
-    const r = reply as { choices?: Array<{ finish_reason?: string; message?: { content?: string | null; reasoning_content?: string; tool_calls?: unknown[] } }>; usage?: { prompt_tokens?: number; completion_tokens?: number } } | null;
+    // `cachedTokens` of `promptTokens` were read from the provider's cache, and `cacheWriteTokens`
+    // written to it, which is billed above the plain input price: a cost per turn needs the split.
+    const r = reply as { choices?: Array<{ finish_reason?: string; message?: { content?: string | null; reasoning_content?: string; tool_calls?: unknown[] } }>; usage?: { prompt_tokens?: number; completion_tokens?: number; prompt_tokens_details?: { cached_tokens?: number }; cache_creation_input_tokens?: number } } | null;
     const choice = r?.choices?.[0];
     debug('nebula.Galaxy.model').info('reply', {
       instanceName: this.lmz.instanceName, step: offered.step ?? 'turn', finish: choice?.finish_reason ?? null,
+      model: altEffort ? `${STUDIO_ALT_MODEL}@${altEffort}` : STUDIO_MODEL,
       toolCalls: choice?.message?.tool_calls?.length ?? 0, contentChars: choice?.message?.content?.length ?? 0,
       reasoningChars: choice?.message?.reasoning_content?.length ?? 0,
       promptTokens: r?.usage?.prompt_tokens ?? null, completionTokens: r?.usage?.completion_tokens ?? null,
+      cachedTokens: r?.usage?.prompt_tokens_details?.cached_tokens ?? null,
+      cacheWriteTokens: r?.usage?.cache_creation_input_tokens ?? null,
     });
     return reply;
   }
@@ -2970,20 +2981,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
     const url = `https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/run/${model}`;
     const headers = workersAiRestHeaders({ token, gateway: env.CF_AI_GATEWAY, extra: this.modelCallHeaders() });
     const payload = JSON.stringify(body);
-    // A refused call is retried twice with backoff (`Retry-After` when the service says,
-    // else 5 s then 15 s): Workers AI answers 429 under the sweep's call volume, and on
-    // 2026-09-06 one 429 ended a turn with no reply while the client waited on nothing.
-    // Past the retries it fails into the loop's controlled error, which still replies.
-    let resp: Response;
-    let attempt = 0;
-    for (; ; attempt++) {
-      resp = await this.restFetch(url, { method: 'POST', headers, body: payload });
-      if (resp.ok || attempt >= 2 || !(resp.status === 429 || resp.status >= 500)) break;
-      await resp.body?.cancel().catch(() => { /* nothing to free */ });
-      const retryAfter = Number(resp.headers.get('retry-after'));
-      const waitMs = Number.isFinite(retryAfter) && retryAfter >= 0 ? Math.min(retryAfter, 30) * 1000 : [5_000, 15_000][attempt]!;
-      await new Promise((r) => setTimeout(r, waitMs));
-    }
+    const { resp, attempt } = await this.#postModelCall(url, headers, payload);
     if (!resp.ok) {
       // A 400 is not retried and only its body says why. The error, which becomes the reply,
       // carries it bounded; the log carries it whole, because a nested `AiError` runs past
@@ -3004,6 +3002,75 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
     }
     if (onDelta && resp.body) return assembleStream(resp.body, onDelta);
     return unwrapWorkersAiRest(await resp.json());
+  }
+
+  /**
+   * POST one model call, retrying a refusal the service may lift: a refused call is retried twice
+   * with backoff (`Retry-After` when the service says, else 5 s then 15 s). Workers AI answers 429
+   * under the sweep's call volume, and on 2026-09-06 one 429 ended a turn with no reply while the
+   * client waited on nothing; the Messages API answers 529 when overloaded. Past the retries the
+   * last response comes back, and the caller fails it into the loop's controlled error, which
+   * still replies.
+   */
+  async #postModelCall(url: string, headers: Record<string, string>, payload: string): Promise<{ resp: Response; attempt: number }> {
+    let resp: Response;
+    let attempt = 0;
+    for (; ; attempt++) {
+      resp = await this.restFetch(url, { method: 'POST', headers, body: payload });
+      if (resp.ok || attempt >= 2 || !(resp.status === 429 || resp.status >= 500)) break;
+      await resp.body?.cancel().catch(() => { /* nothing to free */ });
+      const retryAfter = Number(resp.headers.get('retry-after'));
+      const waitMs = Number.isFinite(retryAfter) && retryAfter >= 0 ? Math.min(retryAfter, 30) * 1000 : [5_000, 15_000][attempt]!;
+      await new Promise((r) => setTimeout(r, waitMs));
+    }
+    return { resp, attempt };
+  }
+
+  /**
+   * One call to `STUDIO_ALT_MODEL` over the Messages API, at the effort the boot's
+   * `STUDIO_ALT_MODEL_EFFORT` names. It always streams, so a long reply is held to no single
+   * response's timeout, and `onDelta` hears the thinking summary and the text as they arrive. It
+   * sends no temperature, which the model refuses, and asks the provider to cache the prefix, so a
+   * round reads back what the round before it sent. The reply comes back in the chat-completions
+   * shape `parseModelTurn` reads, its usage in the names the `reply` log reads.
+   *
+   * **Never log the key or the request headers** (critical.md); a refusal logs its status and the
+   * provider's body, beside identifiers.
+   */
+  async #callMessagesModel(
+    messages: ChatMessage[], tools: ReadonlyArray<DeclaredTool>, params: ModelParams, effort: string,
+    onDelta?: (text: string) => void,
+  ): Promise<unknown> {
+    const key = this.env.ANTHROPIC_API_KEY;
+    if (!key) throw new Error('STUDIO_ALT_MODEL_EFFORT is set, and ANTHROPIC_API_KEY is not');
+    const url = 'https://api.anthropic.com/v1/messages';
+    const request = toMessagesRequest(messages, tools);
+    const payload = JSON.stringify({
+      model: STUDIO_ALT_MODEL,
+      max_tokens: params.max_tokens,
+      stream: true,
+      thinking: { type: 'adaptive', display: 'summarized' },
+      output_config: { effort },
+      cache_control: { type: 'ephemeral' },
+      ...request,
+    });
+    const headers = { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' };
+    const { resp, attempt } = await this.#postModelCall(url, headers, payload);
+    if (!resp.ok || !resp.body) {
+      const text = await resp.text().catch(() => '');
+      debug('nebula.Galaxy.model').warn('model call refused', {
+        instanceName: this.lmz.instanceName ?? this.ctx.id.name,
+        status: resp.status,
+        path: new URL(url).pathname,
+        attempts: attempt + 1,
+        requestBytes: payload.length,
+        messages: request.messages.length,
+        body: text,
+      });
+      throw new Error(`Messages API ${resp.status}: ${text.replace(/\s+/g, ' ').slice(0, 300)}`);
+    }
+    const out = await assembleStream(resp.body, onDelta, reduceMessagesEvent);
+    return { ...out, usage: chatUsageOf(out.usage as MessagesUsage | undefined) };
   }
 
   /** The REST lane's transport, a seam like {@link Galaxy.aiBinding}: a probe captures the

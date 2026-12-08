@@ -113,11 +113,13 @@ export function* sseEvents(text: string): Generator<unknown> {
 
 /**
  * Drain an SSE byte stream into a completion, calling `onDelta` with batched text along the way.
- * A line split across two reads is kept back until its remainder arrives.
+ * A line split across two reads is kept back until its remainder arrives. `reduce` folds one
+ * event; a Messages stream passes `reduceMessagesEvent` (`messages-api.ts`).
  */
 export async function assembleStream(
   body: ReadableStream<Uint8Array>,
   onDelta?: (text: string) => void,
+  reduce: (acc: StreamAccumulator, payload: unknown) => string | undefined = reduceChunk,
 ): Promise<AssembledCompletion> {
   const acc = newAccumulator();
   const decoder = new TextDecoder();
@@ -129,7 +131,7 @@ export async function assembleStream(
     const cut = done ? text.length : text.lastIndexOf('\n') + 1;
     carry = text.slice(cut);
     for (const payload of sseEvents(text.slice(0, cut))) {
-      const out = reduceChunk(acc, payload);
+      const out = reduce(acc, payload);
       if (out !== undefined) onDelta?.(out);
     }
     if (done) break;
