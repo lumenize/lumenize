@@ -1037,7 +1037,7 @@ const confirmingAccount = ref(false);
     </dialog>
 
     <!-- The full live transcript — opened from the strip; scrolls with the stream. -->
-    <dialog v-if="streamModalOpen" class="modal" open @cancel.prevent="closeStreamModal">
+    <dialog v-if="streamModalOpen" class="modal" open>
       <div class="modal-box max-w-3xl">
         <h3 class="text-lg font-bold">What Lumenize is thinking</h3>
         <p v-if="transcriptMissing" class="mt-3 text-sm opacity-70" data-testid="stream-transcript-missing">This page did not see that message being written.</p>
@@ -1186,7 +1186,7 @@ const confirmingAccount = ref(false);
           <span v-else class="inline-flex items-center justify-center size-7 rounded-full bg-primary text-primary-content"><User class="size-4" /></span>
         </button>
         <div v-if="menuOpen" class="absolute right-0 top-10 z-20 w-60 p-1 rounded-box border border-base-300 bg-base-200 shadow-lg flex flex-col">
-          <button class="btn btn-sm btn-ghost justify-start" @click="goHome"><Home class="size-4" /> Home</button>
+          <button class="btn btn-sm btn-ghost justify-start" data-testid="menu-home" @click="goHome"><Home class="size-4" /> Home</button>
           <button class="btn btn-sm btn-ghost justify-start" data-testid="menu-profile" @click="openProfile"><UserRound class="size-4" /> Profile</button>
           <button v-if="canWriteAbout" class="btn btn-sm btn-ghost justify-start" data-testid="menu-about"
             @click="menuOpen = false; navigate({ about: true })"><Info class="size-4" /> {{ isWorkspace(activeScope) ? "About this app" : "About this account" }}</button>

@@ -79,6 +79,7 @@ export async function run(stack: DevStack): Promise<void> {
     await p.page.goto(`${studio}/?profile`, { waitUntil: 'domcontentloaded' });
     await p.page.getByTestId('profile-logout-everywhere').click();
     await p.page.waitForURL((u) => u.origin === origin && u.pathname === '/auth/logout', { timeout: 30_000 });
+    await p.page.getByTestId('logout-everywhere').waitFor({ state: 'visible', timeout: 20_000 });
     assert.equal(await p.page.getByTestId('logout-everywhere').isChecked(), true,
       "the Profile page's link must open the logout page with every device chosen");
     console.error("  ✓ limb 1 — the Profile page's link opened the logout page with every device chosen");

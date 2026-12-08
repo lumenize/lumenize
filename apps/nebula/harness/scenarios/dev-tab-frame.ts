@@ -27,6 +27,11 @@
  *     wrong window, and Studio's own frame, navigated to a `data:` page, posts from the right window
  *     and the wrong origin. Neither shows a notice; limb 4's notice is the positive control. *Reds if
  *     Studio drops the source check, or the origin check.*
+ *  6. **Reload reaches the frame Studio holds, after Studio has replaced it.** With limb 3's frame
+ *     on a `data:` page, Reload asks, hears no echo, and replaces the iframe. Reload again then
+ *     reaches the new frame, which reloads in place: its window is new and its iframe is the same
+ *     element. *Reds if Studio's handle on a frame is lost when the frame is replaced: the second
+ *     ask then reaches no frame, and Studio replaces the iframe again.*
  *  4. **A sign-out inside the dev tab leaves Studio's session alive.** The frame's `logout()` posts
  *     its teardown to Studio, which says so; the top window's URL is unchanged and its composer is
  *     still there. The notice is still up a few seconds later, and gone once the frame loads
@@ -214,11 +219,41 @@ export async function run(stack: DevStack): Promise<void> {
       await new Promise((r) => setTimeout(r, 1_500));
       assert.equal(await page.getByTestId('preview-notice').count(), 0,
         'Studio must ignore its own frame once it shows another origin');
-      // The limbs after this one need the dev tab back.
-      await page.reload({ waitUntil: 'domcontentloaded' });
-      await page.getByPlaceholder(COMPOSER).waitFor({ state: 'visible', timeout: 60_000 });
-      frame = await devTabFrame(page);
       console.error("  ✓ limb 3 — Studio ignored its frame's origin from another window, and its own frame at another origin");
+
+      // ── LIMB 6: Reload reaches the frame Studio holds, after Studio has replaced it ───────────
+      // Studio's iframes are marked from outside, so a replaced element is one without the mark.
+      const markIframe = (mark: string) => page.evaluate(([src, m]) => {
+        const el = Array.from(document.querySelectorAll('iframe')).find((f) => f.getAttribute('src')?.startsWith(src));
+        if (el) el.dataset.harnessMark = m;
+        return el !== undefined;
+      }, [devTab, mark] as const);
+      const markedIframes = (mark: string) => page.locator(`iframe[data-harness-mark="${mark}"]`).count();
+      assert.ok(await markIframe('on-data'), "Studio's frame of the dev tab must be in the page");
+      // The frame on the `data:` page has no client to echo, so Reload ends in a new iframe.
+      await page.getByTitle('Reload preview').click();
+      for (const deadline = Date.now() + 30_000; ;) {
+        if (await markedIframes('on-data') === 0) break;
+        assert.ok(Date.now() < deadline, 'Studio never replaced a frame that did not answer its Reload');
+        await new Promise((r) => setTimeout(r, 250));
+      }
+      frame = await devTabFrame(page);
+      assert.ok(await markIframe('replaced'), 'the replaced frame of the dev tab must be in the page');
+      await frame.evaluate(() => { (window as unknown as { __mark?: string }).__mark = 'before-reload'; });
+      // The new frame has a client, so the second Reload is an ask it obeys in place.
+      await page.getByTitle('Reload preview').click();
+      for (const deadline = Date.now() + 30_000; ;) {
+        const current = page.frames().find((f) => f.url().startsWith(devTab));
+        const reloaded = current && await current.evaluate(() => (window as unknown as { __mark?: string }).__mark === undefined
+          && document.querySelector('[data-testid="dev-tab-tree"]') !== null).catch(() => false);
+        if (reloaded) break;
+        assert.ok(Date.now() < deadline, 'the dev tab never reloaded after the second Reload');
+        await new Promise((r) => setTimeout(r, 250));
+      }
+      assert.equal(await markedIframes('replaced'), 1,
+        "the second Reload must reach the frame Studio replaced, which reloads in place: Studio's post went to no frame, and it replaced the iframe again");
+      frame = await devTabFrame(page);
+      console.error('  ✓ limb 6 — after Studio replaced its frame, Reload reached the new frame, which reloaded in place');
 
       // ── LIMB 4: a sign-out inside the dev tab leaves Studio's session alive ──────────────────
       const before = page.url();

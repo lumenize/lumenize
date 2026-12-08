@@ -34,7 +34,7 @@ async function tellThem() {
 </script>
 
 <template>
-  <div class="card bg-base-200 max-w-md mx-auto">
+  <div class="card bg-base-200 max-w-md mx-auto" data-testid="coming-soon">
     <div class="card-body items-center text-center">
       <h2 class="card-title">{{ title }}</h2>
       <p v-if="blurb" class="text-base-content/70">{{ blurb }}</p>

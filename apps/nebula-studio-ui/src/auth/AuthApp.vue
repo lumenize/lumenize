@@ -26,7 +26,7 @@ const route = computed(() => screenForPath(viewState.value.pathname));
 </script>
 
 <template>
-  <main class="min-h-screen bg-base-100 flex items-center justify-center p-6">
+  <main class="min-h-screen bg-base-100 flex items-center justify-center p-6" data-testid="auth-app">
     <LoginScreen v-if="route.screen === 'login'" />
     <SignupScreen v-else-if="route.screen === 'signup'" />
     <HomeScreen v-else-if="route.screen === 'home'" />

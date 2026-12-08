@@ -446,3 +446,145 @@ Beside each row the test mounts a control, the form the refusal says to write, a
 - Read `getCurrentScope()` in `Instance.vue`: *where an instance was seen* reds.
 - Replace the icon in `LucideIcon.vue` with an inline `<svg>`: *a lucide-vue-next icon throws at mount* reds.
 - Mount with `createVaporApp` in place of `createApp`: *createApp throws at mount* reds.
+
+### Phase 3 (2026-12-07)
+
+**What landed.**
+
+- `AuthApp.vue`, `ComingSoon.vue`, `LoginScreen.vue` and `SignupScreen.vue` each gained a `data-testid` on their root. `App.vue`'s Home menu item gained `menu-home`.
+- `npm run audit:drawn` runs `apps/nebula-studio-ui/scripts/audit-drawn.mjs`, with a selftest first. On the tree before this phase it exits 1 and names exactly the four files the criterion lists. It now exits 0.
+- `test/chromium/host-wait.test.ts` mounts `HostWait.vue` with `createVaporApp` and asserts the wait drawn, its count rising, and the wait and its probes gone after an unmount.
+- These scenarios gained limbs, or a visible wait ahead of a `textContent` or `isChecked` read, which a hidden element would also answer:
+  - `auth-pages-render`
+  - `signup-to-first-app`
+  - `first-app-built`
+  - `dev-tab-frame`
+  - `home-lists-every-profile`
+  - `persona-tabs`
+  - `logout-everywhere`
+- `App.vue`'s stream modal lost `@cancel.prevent="closeStreamModal"`, which never ran (below).
+
+**Each component, and what sees it drawn.** Each row's element is asserted visible, not only attached. Each mutation adds `v-if="false"` to the component's root.
+
+| Component | Element | Test | Venue |
+|---|---|---|---|
+| `App.vue` | `menu-home`, the composer | `signup-to-first-app` limbs 5 and 16 | local `/live` |
+| `AboutForm.vue` | `about-name` | `signup-to-first-app` limb 3 | local `/live` |
+| `AppSettings.vue` | `app-tenant` | `studio-app-settings` limb 1 | local `/live` |
+| `ComingSoon.vue` | `coming-soon` | `auth-pages-render` limb 8 | local `/live` |
+| `ConfirmDelete.vue` | `confirm-delete` | `delete-from-its-own-page` | local `/live` |
+| `DataUseNotice.vue` | `data-use-notice` | `auth-pages-render` limb 5 | local `/live` |
+| `HostWait.vue` | `host-wait` | `test/chromium/host-wait.test.ts` | `chromium` component test |
+| `UniverseView.vue` | `universe-app` | `signup-to-first-app` limb 4 | local `/live` |
+| `auth/AddressFields.vue` | `signup-account-label` | `signup-to-first-app` limbs 1 and 12 | local `/live` |
+| `auth/AuthApp.vue` | `auth-app` | `auth-pages-render` limb 1 | local `/live` |
+| `auth/ConsentModal.vue` | `consent-checkbox` | `auth-pages-render` limb 3 | local `/live` |
+| `auth/HomeScreen.vue` | `home-pending` | `signup-to-first-app` limb 12 | local `/live` |
+| `auth/LoginScreen.vue` | `login-screen` | `auth-pages-render` limb 1 | local `/live` |
+| `auth/LogoutScreen.vue` | `logout-everywhere` | `logout-everywhere` limb 1 | local `/live` |
+| `auth/MagicLinkScreen.vue` | `link-used` | `links-sign-in-once` | local `/live` |
+| `auth/SignupScreen.vue` | `signup-screen` | `signup-to-first-app` limb 12 | local `/live` |
+
+The audit prints `profile-picture-input` as `App.vue`'s first id asked for. That element is a hidden file input, so the table names `menu-home` instead, which limb 16 waits for visible.
+
+**Each construct Vapor compiles on a path of its own.** The list comes from this grep, run in `apps/nebula-studio-ui`, then read for what it merges: `v-else` counts `v-else-if`, and `:ref` and `defineProps<` need the second line.
+
+```sh
+grep -rhoE '\bv-[a-z]+(:[a-zA-Z]+)?(\.[a-z]+)*|@[a-z]+(\.[a-z]+)+|<template v-[a-z]+|\b(ref|:ref)="|\b(onMounted|onUnmounted|onBeforeUnmount|onUpdated|watchEffect|watch|nextTick|defineProps|defineEmits|defineModel|useTemplateRef|provide|inject|computed|toRef|shallowRef)\(' --include='*.vue' src | sort | uniq -c | sort -rn
+grep -rnoE ':ref="|defineProps<|defineEmits<|defineModel<|v-else-if|v-html|v-text|v-once|v-memo|v-slot|<slot|<Teleport|<Transition|<KeepAlive|<Suspense|<component ' --include='*.vue' src
+```
+
+| Construct | Where | Limb that reds | Mutation |
+|---|---|---|---|
+| `v-if`, `v-else-if`, `v-else` | `AuthApp.vue`'s choice of page | `auth-pages-render` limbs 1 and 8, `signup-to-first-app` limb 12 | each component row above |
+| `<template v-if>` | Home's account actions | `home-lists-every-profile` limb 2 | `template-v-if-off` |
+| `<template v-else>`, `<template v-else-if>` | Home's body, the link's consent, the delete's plan | `home-lists-every-profile` limb 1, `signup-to-first-app` limb 3, `studio-app-settings` limb 2 | `home-screen`, `consent-modal` |
+| `v-for`, `<template v-for>` | the thread, an account's apps, Home's rows | `signup-to-first-app` limbs 4 and 7, `home-lists-every-profile` limb 1 | `universe-view` |
+| `v-model` | the composer, the consent nickname | `signup-to-first-app` limb 7, `auth-pages-render` limb 4 | none of its own |
+| `v-model:account`, `v-model:app`, `defineModel` | `AddressFields.vue` | `signup-to-first-app` limbs 1 and 12 | `address-fields` |
+| `v-show` | the preview's frames | `persona-tabs` limb 6 | `v-show-all` |
+| `@keydown.enter.exact.prevent` | the composer | `signup-to-first-app` limb 7 | `no-exact`, `no-prevent` |
+| `@submit.prevent` | the login form | `signup-to-first-app` limb 1 | `login-submit-no-prevent` |
+| `@click.stop` | a persona tab's close | `persona-tabs` limb 6 | `close-no-stop` |
+| `ref="…"`, `nextTick`, `watch` | the transcript's scroll | `first-app-built` limb 3 | `transcript-no-scroll` |
+| `:ref` with a function | the preview's frames | `dev-tab-frame` limb 6 | `frame-el-dropped-after-remount` |
+| `watchEffect` | the tab's title | `studio-shows-names` limb 1 | `watcheffect-title` |
+| `onMounted`, `defineProps` | `HostWait.vue`'s probe and its `url` | `host-wait.test.ts` | `host-wait` |
+| `onUnmounted` | `HostWait.vue`'s abort | `host-wait.test.ts` | `host-wait-no-abort` |
+| `defineEmits` | `ConsentModal.vue`'s accept | `signup-to-first-app` limb 3, whose Accept leads to the account's page | none of its own |
+| an icon's `class` | Home's icon, the thinking spinner | `signup-to-first-app` limbs 16 and 7 | `home-icon-no-class`, `spinner-no-class` |
+| `computed` | every derived value a page shows | `studio-shows-names` limb 2 | none of its own |
+
+The grep finds none of these:
+
+- `v-html`, `v-once` or `v-memo`;
+- a slot;
+- `<Teleport>` or `<Transition>`;
+- a modifier on a `v-model`.
+
+**Gate.**
+
+- `npm run audit:drawn` exits 0, with every component of 16 witnessed. On a copy of `HEAD`'s tree it exits 1 and names `ComingSoon.vue`, `AuthApp.vue`, `LoginScreen.vue` and `SignupScreen.vue`, the four the criterion names.
+- C9 holds. Before this phase a scenario opened each of Studio, the account's page and Home. One opened each of the login, signup and logout pages, and the emailed link's. `auth-pages-render` limb 8 now opens `/auth/emails`, the one page under `AuthApp.vue` none opened.
+- Every construct the grep lists has a row above.
+- Each scenario this phase touched passed locally and unmutated. They ran one at a time, and no other session changed watched source during the runs. They are the scenarios listed under *What landed*, and `studio-shows-names`.
+- `npx vitest run --project chromium` passes with `11 passed | 1 skipped (12)` files and `31 passed | 1 skipped (32)` tests, one file and one test more than Phase 2 left. `--project offline` passes `4` files and `67` tests.
+- `npm run audit:classes` and `npm run audit:urls` pass.
+- The local sweep, `drive.ts all` with its container scenarios, passed 90 of 90 in 55.1 min, with no scenario failing and no rerun. The two parked scenarios redeploy the test Worker and run only deployed.
+
+**For the human:**
+
+- **The stream modal's `@cancel.prevent` never ran, so this phase deleted it.** Studio opens every `<dialog>` by its `open` attribute. Chromium 145 fires no `cancel` on such a dialog when Escape is pressed: a probe with a listener counted 0, against 1 for a dialog opened by `showModal()`. So Escape closes none of Studio's dialogs today, the stream modal included. Making it do so would be a change of behaviour, and is not part of this file.
+- **Another session in this checkout was driving scenarios that open Studio pages, and editing `apps/nebula/src`.** A mutation of a `.vue` file hot-reloads its pages mid-run. Its edits hot-reload our stacks, and a sweep kills every workerd in the checkout. The question went to Larry through the session that started this build. He held the mutation runs and the sweep until that session stopped, and they ran after it did.
+
+**Retro:**
+
+- **The transcript limb's premise was wrong.** The task file says to post enough messages to overflow the transcript. `transcriptEl` is the stream modal's `<pre>`, which shows the stream of the turn in progress, not the thread. The limb opens the modal on a running turn at a 400 by 300 viewport and waits for the `<pre>` to overflow.
+- **`.prevent` on Enter shows only on an empty composer.** `send()` sets `busy` before its first await, which disables the textarea. So a newline Enter would have added is never seen once a message is posted. The limb presses Enter on the empty composer first.
+- **A named function inside `page.evaluate` fails under `tsx`.** esbuild's `keepNames` wraps it in a `__name` call that the page does not define, and the evaluate throws `ReferenceError: __name is not defined`. The transcript limb's observer uses inline arrows only, with a comment saying why.
+- **`HostWait.vue` needed no `/live` limb.** The local stack's hosts answer the first probe, so the wait never shows. Deployed, `studio-overlays-by-url` sees it only while a certificate is issued. A `.invalid` host never resolves (RFC 6761), so the component test holds the wait up for as long as it needs.
+- **An absence needs a clock.** The `onUnmounted` assertion waits for a second wait's count to reach 3, which is more than a probe interval, rather than for a fixed time.
+
+**Close-out:**
+
+- DI6 named three elements asserted nowhere. The preview's tabs are now asserted by `persona-tabs` limb 6. `MagicLinkScreen.vue` is witnessed by `link-used`, and its invalid state is not asserted. The avatar menu's Log out is still asserted nowhere. Neither is needed by the per-component criterion.
+
+**Mutations,** each run with `scripts/mutate.mjs`, one scenario run at a time:
+
+Run against `npx vitest run --project chromium test/chromium/host-wait.test.ts`, each CAUGHT at its own message:
+
+- `host-wait`: the dialog's `v-if` made `false`. *the wait shows once the first probe misses* reds.
+- `host-wait-no-tick`: the ticker made to count nothing. *the count rises each second* reds.
+- `host-wait-no-abort`: `gone.abort()` dropped from `onUnmounted`. *unmounting stops the probes* reds.
+
+Run against the local scenario in each row, each CAUGHT at the wait or assertion named:
+
+- `about-form`, in `signup-to-first-app`: the wait for `about-name`.
+- `app`, in `signup-to-first-app`: the wait for `about-name`. `App.vue` renders `AboutForm.vue`, so that wait comes before limb 16's `menu-home`.
+- `universe-view`, in `signup-to-first-app`: the wait for `universe-app`.
+- `address-fields`, in `signup-to-first-app`: the wait for `signup-account-label`.
+- `home-screen`, in `signup-to-first-app`: the wait for a `home-` element.
+- `signup-screen`, in `signup-to-first-app`: the wait for `signup-screen`.
+- Each of these, in `auth-pages-render`: the wait for that row's element.
+  - `coming-soon`
+  - `data-use-notice`
+  - `auth-app`
+  - `consent-modal`
+  - `login-screen`
+- `app-settings`, in `studio-app-settings`: the wait for `app-tenant`.
+- `confirm-delete`, in `delete-from-its-own-page`: the wait for `confirm-delete`.
+- `logout-screen`, in `logout-everywhere`: the wait for `logout-everywhere`.
+- `magic-link-screen`, in `links-sign-in-once`: the wait for `consent-checkbox`, which `MagicLinkScreen.vue` draws through `ConsentModal.vue`. Its first run was REFUSED, because its `expect` named only the `link-` ids. Widened to the checkbox, it was CAUGHT.
+- `no-exact`: *Shift+Enter must add a line and post nothing*.
+- `no-prevent`: *Enter on an empty composer must add nothing*.
+- `home-icon-no-class`: *the Home icon must carry size-4*.
+- `spinner-no-class`: *must carry animate-spin*.
+- `login-submit-no-prevent`: the wait for *Check your email*.
+- `watcheffect-title`, in `studio-shows-names`: *tab title: expected "tracker"*.
+- `template-v-if-off`, in `home-lists-every-profile`: the wait for `home-add-app`.
+- `frame-el-dropped-after-remount`, in `dev-tab-frame`: *the second Reload must reach the frame Studio replaced*.
+- `transcript-no-scroll`, in `first-app-built`: *must keep its last line in view*.
+- `close-no-stop`, in `persona-tabs`: *the URL must name the tab in view*.
+- `v-show-all`, in `persona-tabs`: *only the frame of the tab in view must be drawn*.
+
+The first five construct mutations ran in `signup-to-first-app`.

@@ -18,8 +18,9 @@
  *
  * Limbs, each isolated (`live.md` — per limb):
  *
- *  1. **`/auth/login` renders the form**, including the create-account affordance. *Reds if the
- *     bundle fails to mount — a blank 200 — or if the affordance is dropped.*
+ *  1. **`/auth/login` renders the form**, including the create-account affordance, inside the
+ *     auth app's own element and the login screen's. *Reds if the bundle fails to mount — a blank
+ *     200 — if either component draws nothing, or if the affordance is dropped.*
  *  2. **The affordance expands to a name field.** *Reds against a dead toggle: the control renders
  *     but the newbie path behind it does not open.*
  *  3. **A claim link's page renders the CONSENT SCREEN, and loading it signs nobody in**: the
@@ -38,6 +39,9 @@
  *  7. **The identity block: an optional full name, and a placeholder avatar that points at the
  *     editor.** *Reds if the consent screen grows an uploader (nothing here holds a session that
  *     could be authorized to store one) or regresses to the retired coming-soon stub.*
+ *  8. **`/auth/emails` draws its coming-soon card, and its button records the wish.** In a page of
+ *     its own, after limb 6's capture, so its request is not counted there. *Reds if the card
+ *     draws nothing, or if the button's click never reaches the Worker's closed set of tags.*
  *
  * `needsContainer = false` — auth screens only, never a build.
  */
@@ -64,7 +68,9 @@ export async function run(stack: DevStack): Promise<void> {
 
     // ── LIMB 1: the login form renders ─────────────────────────────────────────────────────────
     await page.goto(`${vite.viteBaseUrl}/auth/login`, { waitUntil: 'domcontentloaded' });
-    await page.getByPlaceholder('you@example.com').waitFor({ state: 'visible', timeout: 20_000 });
+    await page.getByTestId('auth-app').waitFor({ state: 'visible', timeout: 20_000 });
+    await page.getByTestId('login-screen').waitFor({ state: 'visible' });
+    await page.getByPlaceholder('you@example.com').waitFor({ state: 'visible' });
     await page.getByRole('button', { name: /Email me a link/ }).waitFor({ state: 'visible' });
     const affordance = page.getByRole('button', { name: /Create a new account/ });
     await affordance.waitFor({ state: 'visible' });
@@ -152,6 +158,16 @@ export async function run(stack: DevStack): Promise<void> {
     assert.deepEqual(capture.consoleErrors, [],
       `the auth screens logged console errors: ${capture.consoleErrors.join(' | ')}`);
     console.error(`  ✓ limb 6 — no failed requests, no console errors (capture: ${capture.dir})`);
+
+    // ── LIMB 8: the coming-soon card draws, and its button is heard ──────────────────────────────
+    const emails = await instrumentedPage(browser);
+    await emails.page.goto(`${vite.viteBaseUrl}/auth/emails`, { waitUntil: 'domcontentloaded' });
+    await emails.page.getByTestId('coming-soon').waitFor({ state: 'visible', timeout: 20_000 });
+    await emails.page.getByRole('heading', { name: 'Manage your email addresses' }).waitFor({ state: 'visible' });
+    await emails.page.getByRole('button', { name: 'I want this' }).click();
+    await emails.page.getByText('Noted — thank you.').waitFor({ state: 'visible', timeout: 10_000 });
+    assert.deepEqual(emails.consoleErrors, [], `/auth/emails logged console errors: ${emails.consoleErrors.join(' | ')}`);
+    console.error('  ✓ limb 8 — /auth/emails draws its card, and "I want this" is noted');
   } finally {
     await vite.close();
     await browser.close();

@@ -126,7 +126,7 @@ async function submit() {
 </script>
 
 <template>
-  <div class="card bg-base-200 w-full max-w-md mx-auto">
+  <div class="card bg-base-200 w-full max-w-md mx-auto" data-testid="login-screen">
     <div class="card-body">
       <h1 class="card-title">Sign in to Lumenize</h1>
 

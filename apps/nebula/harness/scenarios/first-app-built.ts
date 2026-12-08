@@ -29,6 +29,9 @@
  *     reads as a slow boot). The durable reply is identified by its thought disclosure, which the
  *     TRANSIENT streaming bubble does not render — so this cannot pass on a stream that died
  *     uncommitted, which is the precise failure `turn-liveness` exists to catch.
+ *     The transcript opened mid-stream keeps its last line in view as it grows: in a window small
+ *     enough that it overflows, the next chunk leaves it scrolled to its end. *Reds if its scroll
+ *     stops following the stream.*
  *  4. **No failure banner survives the completed turn.** *Reds on a `failed` that outlives its turn
  *     — the frozen-partial-reply hang.* A banner seen mid-turn is fine and expected: the idle window
  *     is deliberately short and self-heals, which is why this is asserted at the END only.
@@ -327,6 +330,30 @@ export async function run(stack: DevStack): Promise<void> {
             if (full.length <= tail.replace(/^…/, '').length) {
               await captureArtifacts(inst, 'first-app-built-transcript-short');
               throw new Error(`the transcript modal must hold MORE than the strip's tail (${full.length} vs ${tail.length} chars)`);
+            }
+            // A small window makes the transcript overflow, and the scroll is read after the next
+            // chunk lands while it does, two frames on, by which time its watch has scrolled.
+            const size = page.viewportSize();
+            await page.setViewportSize({ width: 400, height: 300 });
+            // No named function inside: tsx wraps one in a `__name` helper the page does not have.
+            const scroll = await transcript.evaluate((pre) => new Promise<{ top: number; client: number; height: number } | null>((resolve) => {
+              const observer = new MutationObserver(() => requestAnimationFrame(() => requestAnimationFrame(() => {
+                if (pre.scrollHeight <= pre.clientHeight + 4) return;
+                observer.disconnect();
+                clearTimeout(timer);
+                resolve({ top: pre.scrollTop, client: pre.clientHeight, height: pre.scrollHeight });
+              })));
+              const timer = setTimeout(() => { observer.disconnect(); resolve(null); }, 60_000);
+              observer.observe(pre, { characterData: true, childList: true, subtree: true });
+            }));
+            if (size) await page.setViewportSize(size);
+            if (!scroll) {
+              await captureArtifacts(inst, 'first-app-built-transcript-no-overflow');
+              throw new Error('the transcript modal never overflowed while the stream ran, so its scroll could not be read');
+            }
+            if (scroll.top + scroll.client < scroll.height - 2) {
+              await captureArtifacts(inst, 'first-app-built-transcript-not-at-end');
+              throw new Error(`the transcript modal must keep its last line in view as it grows: scrolled ${scroll.top} + ${scroll.client} of ${scroll.height}`);
             }
             await page.getByTestId('stream-transcript-close').click();
           }

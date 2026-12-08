@@ -34,7 +34,9 @@
  *  6. **The URL is the strip.** With `sally` in view and `gerry` closed, reloading Studio restores
  *     both, and the URL holds slugs and no token (ADR-017). Sally's reloaded tab holds the org
  *     tree. *Reds if the strip forgets the URL, or if a reloaded page waits on its host's word to
- *     ask for its tree.*
+ *     ask for its tree.* Before the close, every opened tab keeps its frame and only Sally's is
+ *     drawn; closing Gerry's leaves Sally in view. *Reds if `v-show` draws every frame, or if the
+ *     close's click also selects the tab it closed.*
  *  7. **A persona's page logs out by disconnecting.** On Gerry's own host, opened as a page of its
  *     own in O's browser, page script calls `client.logout()`: the client disconnects, the URL
  *     does not change, and O's session still mints. *Reds if the logout goes through `/auth/logout`.*
@@ -290,6 +292,11 @@ export async function run(stack: DevStack): Promise<void> {
     console.error("  ✓ limb 5 — Sally's tab found the open Deal Gerry made, by a filter");
 
     // ── LIMB 6: the URL is the strip ──────────────────────────────────────────────────────────
+    // Every opened tab keeps its frame in the page, and `v-show` draws only the one in view.
+    const frames = o.page.locator('iframe[title^="Preview"]');
+    const drawn = await frames.evaluateAll((els) => els.filter((el) => el.checkVisibility()).map((el) => el.getAttribute('title')));
+    assert.ok(await frames.count() >= 3, `Me's, Gerry's and Sally's frames must all stay in the page: ${await frames.count()}`);
+    assert.deepEqual(drawn, ['Preview as sally'], 'only the frame of the tab in view must be drawn');
     await o.page.getByTestId('close-gerry').click();
     assert.ok(await until(5_000, async () => !(await stripTabs(o.page)).includes('gerry')), "closing Gerry's tab left it in the strip");
     const url = new URL(o.page.url());

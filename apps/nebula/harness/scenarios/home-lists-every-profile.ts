@@ -18,7 +18,9 @@
  *     first cookie — B's group is missing.*
  *  2. **A membership this browser holds no cookie for is marked for a fresh login.** After A accepts
  *     C's invite in Y, Home in X lists that app under A, marked; A's own account is not. *Reds if
- *     every row reads as reachable from here.*
+ *     every row reads as reachable from here.* The account A founded also offers its add and its
+ *     delete, which sit in a `<template v-if>`, and C's app offers neither. *Reds if that template
+ *     draws nothing.*
  *  3. **Home's page sends no request but the summary and the consent pair.** Every request the page
  *     made across both loads was a `home-summary`, a `pending-membership` or an `accept-membership`
  *     `POST`, and it opened no socket. *Reds if Home gains an acting route.*
@@ -123,7 +125,11 @@ export async function run(stack: DevStack): Promise<void> {
       "the app A accepted elsewhere must be marked for a fresh login here");
     assert.equal(await row(ua).getByTestId('home-relogin').count(), 0,
       "A's own account, whose cookie this browser holds, must not be marked — the positive control");
-    console.error("  ✓ limb 2 — the app A accepted in another browser was marked; A's own account was not");
+    await row(ua).getByTestId('home-add-app').waitFor({ state: 'visible', timeout: 5_000 });
+    assert.ok(await row(ua).getByTestId('home-delete').isVisible(), 'the account A founded must offer its delete beside its add');
+    assert.equal(await row(`${uc}.crm`).getByTestId('home-add-app').count(), 0,
+      "C's app, where A is a plain member, must offer no account action — the control");
+    console.error("  ✓ limb 2 — the app A accepted in another browser was marked; A's own account was not, and offered its add and delete");
 
     // Home acts on nothing, so its two controls are links: to the create form, and to log out.
     assert.equal(await home.getByTestId('home-create-account').getAttribute('href'), '/auth/login?create',

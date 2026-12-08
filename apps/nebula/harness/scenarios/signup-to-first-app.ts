@@ -42,6 +42,11 @@
  *  7. **The nickname taken at consent is the byline on a posted message.** *Reds if the accept
  *     handler stops writing it — the byline falls back to "Someone", which nothing on the consent
  *     screen itself could detect. The only end-to-end proof that field reaches the Profile.*
+ *     The message is typed as a person types one: Enter on an empty composer adds nothing,
+ *     Shift+Enter adds a line and posts nothing, and Enter posts and empties the composer. *Reds if
+ *     the composer's Enter handler stops preventing the key's own newline, or fires on Shift+Enter.*
+ *     While the turn runs, the thinking bubble's spinner is an `<svg>` carrying `animate-spin`.
+ *     *Reds if an icon stops passing the class its tag was given.*
  *  8. **The profile editor, reached from the avatar menu, renames an existing byline LIVE — and a
  *     picture uploaded there is served back from R2 and reaches the avatar button.** *Reds if the
  *     editor opens blank (an edit that silently wipes what was on file), if a save stops reaching the
@@ -71,6 +76,9 @@
  * 14. **The founder's click on the app opens Studio, whose form asks for the app's name, and Studio
  *     then shows both names, each recorded under the founder.** *Reds if Studio's form never asks,
  *     if either name is not read back where Studio shows it, or if a record names anyone else.*
+ * 16. **The avatar menu's Home icon is an `<svg>` holding Lucide's paths, carrying `size-4`, and
+ *     drawn 16 by 16 CSS pixels.** *Reds if the icon draws nothing where it stands, as a
+ *     `lucide-vue-next` icon does in a pure Vapor app, or if it stops taking its tag's class.*
  * 15. **Galaxy create derives `inventory-counts` from "Inventory Counts", writes the name at the new
  *     Galaxy, and the new app's Studio shows it without asking.** An address the person types with
  *     a space shows "Not a valid address" in place of a host. *Reds if the form stops deriving the
@@ -117,6 +125,8 @@ const hostIn = (url: string) => new URL(url).host;
 
 /** Assert that a signup form labels its two fields as addresses and shows the host each spells. */
 async function assertAddressLabels(page: import('playwright').Page, universe: string, app: string, scopeUrl: (s: string) => string, where: string): Promise<void> {
+  // Drawn, not only attached: `textContent` reads a field a hidden form still holds.
+  await page.getByTestId('signup-account-label').waitFor({ state: 'visible', timeout: 20_000 });
   assert.equal((await page.getByTestId('signup-account-label').textContent())?.trim(), 'Account address', `${where}: the account field's label`);
   assert.equal((await page.getByTestId('signup-app-label').textContent())?.trim(), "Your first app's address", `${where}: the app field's label`);
   assert.equal((await page.getByTestId('signup-account-host').textContent())?.trim(), hostIn(scopeUrl(universe)), `${where}: the account's host`);
@@ -283,13 +293,30 @@ export async function run(stack: DevStack): Promise<void> {
     // accept handler stops writing it (the byline falls back to "Someone"), which no assertion on
     // the consent screen itself could see.
     const marker = `hello from ${NICKNAME} ${Date.now().toString(36)}`;
-    await page.getByPlaceholder(COMPOSER).fill(marker);
-    await page.getByPlaceholder(COMPOSER).press('Enter');
+    const composer = page.getByPlaceholder(COMPOSER);
+    // Enter on an empty composer posts nothing, so only the handler's `.prevent` keeps the key's own
+    // newline out of the textarea.
+    await composer.press('Enter');
+    assert.equal(await composer.inputValue(), '', 'Enter on an empty composer must add nothing — the key\'s newline must be prevented');
+    await composer.fill(`${marker} line one`);
+    await composer.press('Shift+Enter');
+    await composer.pressSequentially('line two');
+    assert.equal(await composer.inputValue(), `${marker} line one\nline two`,
+      'Shift+Enter must add a line and post nothing — the composer\'s Enter handler must fire on Enter alone');
+    await composer.press('Enter');
+    // The thinking bubble shows from the post until the agent's reply lands, which takes the model
+    // seconds, so its spinner is read while the turn runs.
+    const spinner = page.getByTestId('turn-thinking').locator('svg');
+    await spinner.waitFor({ state: 'visible', timeout: 20_000 });
+    const spinnerClass = (await spinner.getAttribute('class')) ?? '';
+    assert.ok(spinnerClass.split(/\s+/).includes('animate-spin'),
+      `the thinking bubble's spinner must carry animate-spin, got class="${spinnerClass}"`);
+    assert.equal(await composer.inputValue(), '', 'Enter must post the message and empty the composer');
     const myChat = page.locator('div.chat', { hasText: marker }).first();
     await myChat.waitFor({ state: 'visible', timeout: 30_000 });
     await myChat.locator('.chat-header').getByText(NICKNAME).first()
       .waitFor({ state: 'visible', timeout: 20_000 });
-    console.error('  ✓ limb 7 — the consent nickname renders as the byline on a posted message');
+    console.error('  ✓ limb 7 — the composer posts on Enter alone, the thinking spinner spins, and the consent nickname is the byline');
     const created = await captureArtifacts(inst, 'signup-to-first-app-studio');
 
     // ── LIMB 8: the profile editor renames the byline LIVE ────────────────────────────────────
@@ -299,6 +326,18 @@ export async function run(stack: DevStack): Promise<void> {
     // is where that coverage now lives.
     const RENAMED = 'Robin Renamed';
     await page.locator('button[title="Account"]').click();
+
+    // ── LIMB 16: the menu's Home icon draws, at its class's size ────────────────────────────────
+    const homeIcon = page.getByTestId('menu-home').locator('svg');
+    await homeIcon.waitFor({ state: 'visible', timeout: 10_000 });
+    const homeClass = (await homeIcon.getAttribute('class')) ?? '';
+    assert.ok(homeClass.split(/\s+/).includes('size-4'), `the Home icon must carry size-4, got class="${homeClass}"`);
+    const homeBox = await homeIcon.boundingBox();
+    assert.deepEqual(homeBox && { width: homeBox.width, height: homeBox.height }, { width: 16, height: 16 },
+      'the Home icon must be drawn 16 by 16 CSS pixels, the size size-4 gives it');
+    assert.ok(await homeIcon.locator('path').count() > 0, "the Home icon's <svg> must hold Lucide's paths");
+    console.error('  ✓ limb 16 — the avatar menu\'s Home icon is an <svg> with paths, carrying size-4, drawn 16×16');
+
     await page.getByTestId('menu-profile').click();
     const nicknameField = page.getByTestId('profile-nickname');
     await nicknameField.waitFor({ state: 'visible', timeout: 20_000 });
@@ -451,6 +490,7 @@ export async function run(stack: DevStack): Promise<void> {
     await page.goto(ticketLink, { waitUntil: 'domcontentloaded' });
     await page.getByTestId('link-continue').click();
     await page.waitForURL(/\/auth\/signup(?:[?#]|$)/, { timeout: 30_000 });
+    await page.getByTestId('signup-screen').waitFor({ state: 'visible', timeout: 20_000 });
     await page.getByPlaceholder('acme').fill(ticketUniverse);
     await page.getByPlaceholder('crm').fill('notes');
     await assertAddressLabels(page, ticketUniverse, 'notes', vite.scopeUrl, 'the signup page');

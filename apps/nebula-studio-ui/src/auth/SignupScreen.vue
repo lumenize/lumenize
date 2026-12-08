@@ -47,7 +47,7 @@ async function claim() {
 </script>
 
 <template>
-  <div class="card bg-base-200 w-full max-w-md mx-auto">
+  <div class="card bg-base-200 w-full max-w-md mx-auto" data-testid="signup-screen">
     <div class="card-body">
       <h1 class="card-title">Choose your addresses</h1>
       <p class="text-base-content/70">

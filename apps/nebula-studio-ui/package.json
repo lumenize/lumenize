@@ -7,7 +7,8 @@
     "dev": "vite --configLoader runner",
     "build": "vite build --configLoader runner",
     "audit:classes": "vite build --configLoader runner --logLevel silent && node scripts/audit-classes.mjs",
-    "audit:urls": "node scripts/audit-urls.mjs"
+    "audit:urls": "node scripts/audit-urls.mjs",
+    "audit:drawn": "node scripts/audit-drawn.mjs --selftest && node scripts/audit-drawn.mjs"
   },
   "dependencies": {
     "@lumenize/mesh": "*",
