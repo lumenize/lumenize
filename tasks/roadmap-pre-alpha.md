@@ -6,7 +6,7 @@
 
 **How to read this file.** § *What remains* is the plan, in order. Each section after it holds what one item needs and has no task file for yet. Once a task file exists it is the authority, and this file keeps one line. Built work is one line in § *Shipped*. Work deferred past pre-alpha is not tracked here: it lives in `tasks/on-hold/` and [roadmap-backlog.md](roadmap-backlog.md). Task files are written one at a time and archived when built.
 
-**`RM` numbers are handles other files cite.** One series runs through every `roadmap-*.md`. A number is assigned once and never reused, so it says nothing about order, a gap is an item that left, and an item keeps its number when it moves between these files. `node scripts/next-roadmap-id.mjs` prints the next free number. RM45, RM46, RM48 and RM49 are in § *Shipped*.
+**`RM` numbers are handles other files cite.** One series runs through every `roadmap-*.md`. A number is assigned once and never reused, so it says nothing about order, a gap is an item that left, and an item keeps its number when it moves between these files. `node scripts/next-roadmap-id.mjs` prints the next free number. RM45, RM46, RM48, RM49 and RM53 are in § *Shipped*.
 
 ## What remains
 
@@ -23,7 +23,8 @@
 |---|---|---|---|
 | RM51 | **Shared pages** — a new founder is asked for the account's name on the account's page and for the first app's in Studio, Galaxy create asks for each later app's name, Studio shows each account's and app's name and picture, and each page decides whether an app forwards to ours or runs its own | § *Shared pages*. The names are [nebula-accounts-and-apps-have-names.md](archive/nebula-accounts-and-apps-have-names.md) | deploy |
 | RM52 | **Denied access shows in the app** — a generated app shows what a subscriber cannot read and who can grant it | § *Denied access in generated apps* | deploy |
-| RM54 | **Generated apps are pure Vapor** | § *Generated apps are pure Vapor* | deploy |
+| RM317 | **The store answers in values** — a page reads a value and needs only `v-if`, with a skeleton while a value loads and a toast for a failure | [the-store-answers-in-values.md](the-store-answers-in-values.md) | deploy |
+| RM54 | **Generated apps are pure Vapor** | [generated-apps-are-pure-vapor.md](generated-apps-are-pure-vapor.md) | deploy |
 | RM47 | **Use the turn record** — Claude Code reads turns back from production, and the first invite waits on it reading one | § *RM47: Use the turn record* | deploy |
 
 **Why this order.** The riskiest goes first, and risk here is unresolved design, not hard implementation (Larry, 2026-09-02). Our hosts' lifecycle hooks went first, so the Galaxy dropped its seed before the query change built on it (Larry, 2026-11-22). The query change followed, since its open questions were the most unresolved design left, and denied access renders what it decided a caller without `read` is answered. The org tree's history is next, placed there by Larry on 2026-11-24. An app's `onNewOntologyVersion` hook comes after it, so a generated app can name its own nodes in the queries the change introduced. Resource calls that name their mesh node come before Shared pages, whose app page reads its account's name from the Universe (Larry, 2026-12-03). The `computed()` fix comes before Vapor, so Vapor builds on a store whose every read subscribes. RM47 comes last because its check reads a turn back from the deploy itself.
@@ -72,19 +73,7 @@ This item settles:
 
 ## Generated apps are pure Vapor
 
-**A generated app should be a pure Vapor app before the first user builds one, so that nobody's app needs migrating afterwards** (Larry, 2026-10-03). The repo is on Vue 3.6.0-rc.10, and the store's auto-subscribe works inside a Vapor component, checked with a mutation in [experiments/vue-vapor-autosubscribe/RESULTS.md](../experiments/vue-vapor-autosubscribe/RESULTS.md). Mixing the modes is what to avoid: a Vapor component inside an ordinary app ships both runtimes and roughly doubles the scaffold's bundle, while a pure Vapor app shrinks it (that file's § *Bundle size*).
-
-These change:
-
-- **Icons.** `lucide-vue-next`, the one import `apps/nebula/platform/AGENTS.md` allows, renders nothing in a pure Vapor app, with no error and a green build. So do its renamed successor `@lucide/vue` and `@iconify/vue`. `unplugin-icons` with `compiler: 'vue-vapor'` compiles Lucide's set into Vapor components at build time, imported as `import House from '~icons/lucide/house'`. It replaces `lucide-vue-next` in the scaffold's `vite.config.ts`, in the dependencies baked into the image, and in that guidance line. Studio's own UI keeps `lucide-vue-next`.
-- **A check for what the compiler lets through.** Under `vapor`, `v-memo` compiles and is silently dropped, and `@vue:` events and `getCurrentInstance()` compile too. Only the Options API fails. The guidance names all of these, and a check over the generated source refuses each one loudly. Whether the check sits in `container/compiler/sfc-check.ts` or in the codegen loop is this item's call.
-- **The scaffold and the prompt.** `main.ts` mounts with `createVaporApp`, `App.vue` takes `vapor`, `scaffold-seed.ts` is regenerated, and `TOOL_CONTRACT` in `codegen-loop.ts` says Vapor. The build's type check needs no change, since it reads the installed Vue's own types.
-- **The store's subscription inside a getter.** A `computed()` or `watch` getter that switches ids subscribes the new id since 2026-12-04, and `apps/nebula/test/frontend/q-computed-switch.test.ts` holds each case in Node, on ordinary components. Those cases run again under Vapor in a real browser, and the one where the store already holds the id is among them. The fix finds the running getter through Vue's `setActiveSub`, which Vue does not type, so a Vue bump is checked by the same run.
-- **The docs.** `using-vue.md`'s CDN example compiles its templates in the browser, which Vapor cannot do, so it is marked as the ordinary mode or removed. `coding-your-ui.md`'s "render-function modules" stops being true.
-
-**The proof is `first-app-built` building a pure Vapor app whose icons render.** That needs a new limb checking that the `<svg>` is present, because a broken icon fails silently.
-
-**If Vue 3.6.0 has shipped by then, the pins move to it first.** Every `3.6.0-rc.10` pin becomes `3.6.0`, and both `"overrides": { "vue": "$vue" }` blocks go, in the root and the scaffold `package.json`. They exist only because no plugin's `vue` peer range admits a prerelease.
+**[generated-apps-are-pure-vapor.md](generated-apps-are-pure-vapor.md) holds the design.** A generated app mounts with `createVaporApp`, the build compiles every component as Vapor with no word in the file, icons are compiled into Vapor components at build time, and the build refuses what the Vapor compiler lets through in silence. Its gate is `deploy`: no stored shape changes, and a Workspace seeded before it is nobody's but Larry's.
 
 ## Shared pages
 
@@ -174,6 +163,7 @@ One line each. The archived file is the record, and the code is the authority.
 
 Newest first. Where a build's own date was not recorded, the date is the day its task file was archived.
 
+- 2026-12-08 — RM53, our own pages are a pure Vapor app: Studio and the auth screens compile every component as Vapor and mount with `createVaporApp`, each icon is compiled into a Vapor component at build time, `npm run audit:vapor` refuses what the Vapor compiler accepts and Vapor does not run, and each deploy refuses a bundle that ships the virtual-DOM renderer → [our-own-pages-are-pure-vapor.md](our-own-pages-are-pure-vapor.md)
 - 2026-12-05 — A Client's resource calls name the mesh node they are sent to: `client.at('galaxy')` returns `resources` and `orgTree` for any mesh node the caller has passage into, `store.at` holds that mesh node's entries, and a platform type is read there with no ontology version → [archive/nebula-resource-calls-name-their-mesh-node.md](archive/nebula-resource-calls-name-their-mesh-node.md)
 - 2026-12-04 — An app's code creates its nodes: its ontology is the folder `src/ontology/`, and the `onNewOntologyVersion` hook it exports runs in a facet when a Star moves onto a new ontology version, so its pages can name their nodes in every Star → [archive/nebula-app-creates-its-nodes.md](archive/nebula-app-creates-its-nodes.md)
 - 2026-12-04 — A `computed()` or `watch` getter that switches to another resource id subscribes it, whether the store holds the id or not; found 2026-10-03, when a getter that Vue re-ran outside its component subscribed nothing. No task file: commit `adb66fd`, at the close-out of [archive/nebula-app-creates-its-nodes.md](archive/nebula-app-creates-its-nodes.md)
