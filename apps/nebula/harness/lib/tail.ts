@@ -23,7 +23,7 @@ import { fileURLToPath } from 'node:url';
 import { STDIO_KEEP } from './harness';
 
 /** The parts of a `wrangler tail --format json` event this module reads. */
-export interface TailEvent {
+interface TailEvent {
   durableObjectId?: string;
   /** `ok`, or how the invocation ended otherwise: `exception`, `exceededCpu`, `canceled`, and so on. */
   outcome?: string;
@@ -55,16 +55,16 @@ function accessLine(event: TailEvent['event']): string | undefined {
   return `[wrangler:info] ${request.method} ${new URL(request.url).pathname} ${status ?? '(no response)'}${status === 200 ? ' OK' : ''}\n`;
 }
 
-/**
- * @param admit Whether to keep one console line of an event; a line it refuses is left out of the
- *   capture, for a reader that already holds that line from another channel.
- */
-export async function startTail(
-  worker: string,
-  ping: () => Promise<unknown>,
-  onEvent?: (event: TailEvent) => void,
-  admit?: (line: string) => boolean,
-): Promise<Tail> {
+export interface TailOptions {
+  /** Whether to keep one console line of an event; a line it refuses is left out of the capture,
+   *  for a reader that already holds that line from another channel. */
+  admit?: (line: string) => boolean;
+  /** Handed every piece of text the capture gains, `append`'s included, in order and never trimmed,
+   *  so a sweep can keep the whole capture in a file its scenarios read (`lib/deployed-logs.ts`). */
+  tee?: (text: string) => void;
+}
+
+export async function startTail(worker: string, ping: () => Promise<unknown>, { admit, tee }: TailOptions = {}): Promise<Tail> {
   const appDir = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
   const child = spawn('npx', ['wrangler', 'tail', worker, '--format', 'json'], { cwd: appDir, stdio: ['ignore', 'pipe', 'pipe'] });
   let captured = '';
@@ -74,6 +74,7 @@ export async function startTail(
   const append = (text: string) => {
     captured += text;
     if (captured.length > STDIO_KEEP) captured = captured.slice(-STDIO_KEEP);
+    tee?.(text);
   };
   child.stderr.setEncoding('utf8').on('data', (chunk: string) => {
     stderr = (stderr + chunk).slice(-2_000);
@@ -112,7 +113,6 @@ export async function startTail(
       if (event.truncated) append('[harness tail] the event above was truncated: some of its lines are missing\n');
       const access = accessLine(event.event);
       if (access) append(access);
-      onEvent?.(event);
     }
   });
   for (const t = Date.now(); !live; await new Promise((r) => setTimeout(r, PING_EVERY_MS))) {
@@ -122,5 +122,12 @@ export async function startTail(
     }
     await ping().catch(() => undefined);
   }
-  return { text: () => captured, append, stop: () => child.kill() };
+  // A tail that ends on its own leaves only Workers Logs, which lags by up to ten minutes, so the
+  // capture says so. Wrangler reconnects a dropped tail itself and prints that on stderr, kept above.
+  // A reconnect is a new attach, so it resets running objects as the first one does.
+  let stopped = false;
+  child.on('exit', (code, signal) => {
+    if (!stopped) append(`[harness tail] the tail exited (${signal ?? `code ${code}`}): from here only Workers Logs fills the capture\n`);
+  });
+  return { text: () => captured, append, stop: () => { stopped = true; child.kill(); } };
 }

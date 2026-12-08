@@ -52,7 +52,10 @@ function asPrinted(source: Record<string, unknown>): string {
   return `${JSON.stringify(line, null, 2)}\n`;
 }
 
-interface LogsEvent { source?: unknown; timestamp?: number; $metadata?: { id?: string; requestId?: string } }
+interface LogsEvent {
+  source?: unknown; timestamp?: number; $metadata?: { id?: string; requestId?: string };
+  $workers?: { durableObjectId?: string };
+}
 
 /**
  * What tells one Workers Logs event from every other. `$metadata.id` alone does not: it is the
@@ -86,6 +89,42 @@ async function query(account: string, token: string, worker: string, from: numbe
 }
 
 /**
+ * Every page of `worker`'s events in `[from, to]`, newest first. A full page is followed by the
+ * window up to its oldest event's millisecond, which it repeats in part, so a reader drops repeats by
+ * {@link eventKey}; paging by an event's id would skip events sharing it.
+ */
+async function* pages(account: string, token: string, worker: string, from: number, to: number): AsyncGenerator<LogsEvent[]> {
+  for (let page = 0; page < 50; page++) {
+    const events = await query(account, token, worker, from, to);
+    yield events;
+    const oldest = events.at(-1)?.timestamp;
+    // A page one millisecond deep cannot be narrowed further; what it leaves out stays out.
+    if (events.length < PAGE || oldest === undefined || oldest + 1 >= to) return;
+    to = oldest + 1;
+  }
+}
+
+/**
+ * The id of the Durable Object that logged a line `matches` accepts since `sinceMs`, read off the
+ * Workers Logs event that holds the line, or undefined while Workers Logs holds none. Node cannot
+ * compute `idFromName`, and the capture's text carries no object ids, so this is how a scenario
+ * learns which of Cloudflare's listed objects is the one its scope named.
+ */
+export async function objectIdOf(
+  worker: string, sinceMs: number, matches: (line: Record<string, any>) => boolean,
+): Promise<string | undefined> {
+  const account = readDevVar('CLOUDFLARE_ACCOUNT_ID');
+  const token = readDevVar('CLOUDFLARE_NOTIFICATIONS_AND_OBSERVABILITY_TOKEN');
+  for await (const events of pages(account, token, worker, sinceMs, Date.now())) {
+    for (const event of events) {
+      const id = event.$workers?.durableObjectId;
+      if (id && event.source && typeof event.source === 'object' && matches(event.source as Record<string, any>)) return id;
+    }
+  }
+  return undefined;
+}
+
+/**
  * Poll Workers Logs for `worker`'s lines logged since `sinceMs`, handing each new one to `onLine`
  * once, and each failed poll after the first to `onNote` as a line for the capture. The first poll
  * runs before this returns and throws if the API refuses, so a missing token or permission fails the
@@ -101,13 +140,10 @@ export async function startLogsBackfill(
   let polling = false;
   let stopped = false;
 
-  // A full page is followed by the window up to its oldest event's millisecond, which it repeats in
-  // part; `seen` drops the repeats. Paging by an event's id would skip events sharing it.
   const poll = async () => {
-    let to = Date.now();
-    const from = Math.max(sinceMs, to - WINDOW_MS);
-    for (let page = 0; page < 50 && !stopped; page++) {
-      const events = await query(account, token, worker, from, to);
+    const to = Date.now();
+    if (stopped) return;
+    for await (const events of pages(account, token, worker, Math.max(sinceMs, to - WINDOW_MS), to)) {
       for (const event of events) {
         const id = eventKey(event);
         if (id === undefined || seen.has(id)) continue;
@@ -115,10 +151,7 @@ export async function startLogsBackfill(
         const key = debugLineKey(event.source);
         if (key) onLine({ key, text: asPrinted(event.source as Record<string, unknown>) });
       }
-      const oldest = events.at(-1)?.timestamp;
-      // A page one millisecond deep cannot be narrowed further; what it leaves out stays out.
-      if (events.length < PAGE || oldest === undefined || oldest + 1 >= to) return;
-      to = oldest + 1;
+      if (stopped) return;
     }
   };
 

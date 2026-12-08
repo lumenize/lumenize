@@ -14,12 +14,12 @@
  *     ⚠️ So that mutation really deletes the zone's Universal pack, every host on the zone fails TLS,
  *     and Cloudflare does not reissue it: toggle Universal SSL off and on through the zone's API.
  *  4. **A deleted app's Galaxy holds no stored data.** Node cannot compute `idFromName`, so the
- *     scenario tails the Worker while it creates the app and reads the Galaxy's id off the event that
- *     logs its own creation teardown. The `.dev` Star holds nothing after that teardown, so Cloudflare
+ *     scenario reads the Galaxy's id off the Workers Logs event that holds its own creation
+ *     teardown's line. The `.dev` Star holds nothing after that teardown, so Cloudflare
  *     never lists it with data and there is nothing of it to see go; it runs the same `teardown`.
  *     Cloudflare's object listing trails the objects by minutes, six to 25 so far (see `LISTING_LAG_MS`), so
  *     the limb waits for the Galaxy to be listed holding data — the positive control — before it
- *     deletes, and for it to be listed without data after. The tail also shows the deletion's
+ *     deletes, and for it to be listed without data after. The Worker's logs also show the deletion's
  *     teardown of each object reading the abort's rejection as the reset it ordered, never as a
  *     failure. *Reds if teardown skips `deleteAll()`, or counts the abort's rejection a failure.*
  *     Dropping the macrotask yield before `ctx.abort()` did not red it on 2026-10-03. Slow by
@@ -29,8 +29,8 @@
  * Deployed only. A local stack's `http` origin orders no pack, and miniflare's abort wipes storage
  * by itself, so locally nothing here can red; `scope-teardown` covers the deletion's in-Worker
  * half in both venues. It reads the test zone with `TEST_CERTIFICATE_API_TOKEN`, the account's
- * Durable Objects with `CLOUDFLARE_WORKERS_READ_TOKEN`, both from `.dev.vars`, and the Worker's
- * events with `wrangler tail`, on the local `wrangler login` session.
+ * Durable Objects with `CLOUDFLARE_WORKERS_READ_TOKEN`, and Workers Logs with
+ * `CLOUDFLARE_NOTIFICATIONS_AND_OBSERVABILITY_TOKEN`, all from `.dev.vars`.
  *
  * `needsContainer = false` — nothing here builds.
  */
@@ -38,9 +38,9 @@ import assert from 'node:assert/strict';
 import { packNamesGalaxy, cloudflareCertificateApi } from '../../src/certificate';
 import type { DevStack, Driver } from '../lib/harness';
 import { connectDriver, readDevVar, scopeUrlOf } from '../lib/harness';
-import { LOG_WAIT_MS } from '../lib/stdio';
-import { startTail } from '../lib/tail';
+import { debugLines, LOG_WAIT_MS } from '../lib/stdio';
 import { testSlug } from '../lib/test-scopes';
+import { objectIdOf } from '../lib/workers-logs';
 // @ts-expect-error — plain JS with JSDoc types (no build in dev, workflow.md); shared with deploy-test.sh.
 import { TEST_ORIGIN } from '../../scripts/test-deploy-config.mjs';
 
@@ -61,9 +61,6 @@ const LISTING_LAG_MS = 35 * 60_000;
 const WORKER = process.env.TEST_WORKER_NAME ?? 'test-nebula';
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
-/** One of our `@lumenize/debug` lines, as the tail carries it. */
-interface TailLine { namespace?: string; message?: string; level?: string; data?: Record<string, unknown> }
 
 /** The account's Durable Objects of one class on the test Worker: each object's id, and whether it holds data. */
 function durableObjects(): (className: string) => Promise<Map<string, boolean>> {
@@ -96,26 +93,18 @@ function durableObjects(): (className: string) => Promise<Map<string, boolean>> 
 }
 
 /**
- * `wrangler tail` on the test Worker, mapping each Durable Object's `instanceName`, as its own log
- * lines name it, to the `durableObjectId` the event carries.
+ * The id of `instanceName`'s Durable Object, from the Workers Logs event holding its own `tearing
+ * down` line, logged since `sinceMs`. Only the object itself logs that line naming itself, so the
+ * event is its own. Workers Logs lags by up to about ten minutes, so this polls for `LOG_WAIT_MS`.
  */
-async function tailObjectIds(ping: () => Promise<unknown>): Promise<{
-  idOf: (instanceName: string) => string | undefined; lines: TailLine[]; stop: () => void;
-}> {
-  const ids = new Map<string, string>();
-  const lines: TailLine[] = [];
-  const tail = await startTail(WORKER, ping, (event) => {
-    for (const log of event.logs ?? []) {
-      try {
-        const line = JSON.parse(String(log.message?.[0])) as TailLine;
-        lines.push(line);
-        // Only an object's own teardown line, which names that object and runs in its own event.
-        if (event.durableObjectId && line.namespace === 'nebula.scope.teardown' && line.message === 'tearing down'
-          && typeof line.data?.instanceName === 'string') ids.set(line.data.instanceName, event.durableObjectId);
-      } catch { /* not one of our JSON lines */ }
-    }
-  });
-  return { idOf: (name) => ids.get(name), lines, stop: tail.stop };
+async function objectIdFromLogs(instanceName: string, sinceMs: number, signal: AbortSignal): Promise<string> {
+  for (const t = Date.now(); !signal.aborted; await sleep(30_000)) {
+    const id = await objectIdOf(WORKER, sinceMs, (line) => line.namespace === 'nebula.scope.teardown'
+      && line.message === 'tearing down' && line.data?.instanceName === instanceName);
+    if (id) return id;
+    if (Date.now() - t > LOG_WAIT_MS) throw new Error(`Workers Logs never held ${instanceName}'s own teardown line`);
+  }
+  throw new Error(`the lookup of ${instanceName}'s id was stopped`);
 }
 
 export async function run(stack: DevStack): Promise<void> {
@@ -124,7 +113,6 @@ export async function run(stack: DevStack): Promise<void> {
       + "and miniflare's abort wipes storage by itself");
     return;
   }
-  const origin = stack.baseUrl.replace(/\/$/, '');
   const zoneHost = new URL(TEST_ORIGIN).hostname;
   const certificates = cloudflareCertificateApi(readDevVar('TEST_CERTIFICATE_ZONE_ID'), readDevVar('TEST_CERTIFICATE_API_TOKEN'));
   const hostOf = (galaxy: string) => new URL(scopeUrlOf(stack, galaxy)).hostname;
@@ -142,7 +130,7 @@ export async function run(stack: DevStack): Promise<void> {
   const universe = testSlug('doc');
   const first = `${universe}.first`; // the claim's first app
   const kept = `${universe}.kept`; // limb 4's app, deleted once the listing has caught up
-  const tail = await tailObjectIds(async () => (await fetch(`${origin}/_version`)).body?.cancel());
+  const lookups = new AbortController();
   let driver: Driver | undefined;
   try {
     // Claimed and signed in through the driver's own cookie jar, so its token renews: the limb-4
@@ -164,17 +152,12 @@ export async function run(stack: DevStack): Promise<void> {
     };
 
     // Limb 4's app, created first so the listing's lag runs while the pack limbs do. Its creation
-    // teardown logs each object's name, which is where the tail learns their ids.
+    // teardown logs each object's name, which is where Workers Logs gives up the Galaxy's id; the
+    // lookup runs while the pack limbs do, and limb 4 awaits it.
+    const created = Date.now() - 60_000; // a margin for clock skew with Cloudflare
     assert.deepEqual(await scopes.createGalaxy(universe, 'kept'), { instanceName: kept });
-    let keptIds: { galaxy: string } | undefined;
-    for (const t = Date.now(); !keptIds; await sleep(1_000)) {
-      const galaxy = tail.idOf(kept);
-      if (galaxy) keptIds = { galaxy };
-      else if (Date.now() - t > 150_000) {
-        const named = [...new Set(tail.lines.map((l) => l.data?.instanceName).filter((n) => typeof n === 'string'))];
-        throw new Error(`the tail never named ${kept}'s Galaxy; it named ${named.join(', ')}`);
-      }
-    }
+    const keptGalaxyId = objectIdFromLogs(kept, created, lookups.signal);
+    keptGalaxyId.catch(() => undefined); // awaited at limb 4; a failure before then is not unhandled
 
     // ── 1. Created, then deleted at once ────────────────────────────────────────────────────────
     assert.deepEqual(await scopes.createGalaxy(universe, 'gone'), { instanceName: `${universe}.gone` });
@@ -198,6 +181,7 @@ export async function run(stack: DevStack): Promise<void> {
     console.error("  ✓ limb 3 — the first app's pack and the Universal pack stayed after each delete");
 
     // ── 4. The deleted app's Durable Objects hold no stored data ────────────────────────────────
+    const keptIds = { galaxy: await keptGalaxyId };
     const listed = async () => ({ galaxy: await objectsOf('Galaxy') });
     for (const t = Date.now(); (await listed()).galaxy.get(keptIds.galaxy) !== true; await sleep(30_000)) {
       if (Date.now() - t > LISTING_LAG_MS) throw new Error(`Cloudflare never listed ${kept}'s Galaxy holding data`);
@@ -205,10 +189,10 @@ export async function run(stack: DevStack): Promise<void> {
     await scopes.delete(kept);
     // The deletion's own teardown of each object: the abort's rejection, as Cloudflare delivers it,
     // must read as the reset the teardown ordered, never as a failure.
-    const teardownOf = (name: string, message: string) => tail.lines.some((l) => l.namespace === 'nebula.scope.teardown'
-      && l.message === message && l.data?.instanceName === name && l.data?.cause === 'deletion');
+    const teardownOf = (name: string, message: string) => debugLines(stack.logs()).some((l) => l.namespace === 'nebula.scope.teardown'
+      && l.message === message && l.data.instanceName === name && l.data.cause === 'deletion');
     for (const t = Date.now(); ![kept, `${kept}.dev`].every((n) => teardownOf(n, 'reset as ordered')); await sleep(1_000)) {
-      if (Date.now() - t > LOG_WAIT_MS) throw new Error(`the tail never showed ${kept}'s objects reset as ordered`);
+      if (Date.now() - t > LOG_WAIT_MS) throw new Error(`the Worker's logs never showed ${kept}'s objects reset as ordered`);
     }
     assert.deepEqual([kept, `${kept}.dev`].filter((n) => teardownOf(n, 'teardown failed')), [],
       'the deletion must log no teardown failure');
@@ -235,7 +219,7 @@ export async function run(stack: DevStack): Promise<void> {
     assert.ok((await certificates.list()).some((p) => !DELETING.has(p.status) && p.hosts.includes(`*.${zoneHost}`)), 'the Universal pack must stay');
     console.error('  ✓ limb 5 — the account deleted with two apps left neither pack');
   } finally {
-    tail.stop();
+    lookups.abort();
     driver?.dispose();
   }
 }

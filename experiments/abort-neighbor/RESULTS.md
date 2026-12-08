@@ -149,9 +149,20 @@ Two probes then copied parts of that shape. The Worker gained `/spawn`, which ma
 
 **Neither reproduced the reset.** A neighbor's abort does not land a pending update on an isolate, and busybox on the pair's schedule resets nothing.
 
+## Pairs under one tail
+
+The harness now attaches one tail for a whole deployed sweep, and each scenario reads that capture (`readSweepCapture` in `harness/lib/deployed-logs.ts`). Two runs on `test-nebula` used it on 2026-12-08, with nothing deployed since 87f1128:
+
+- **Eight `build-box` pairs, 20 s apart, under one tail.** The tail attached at 18:55:12, and the first pair started 6 minutes later, so the attach found nothing of ours running. All 16 runs passed. In six of the pairs, the first run's app was deleted while its partner was still building. No Galaxy started again mid-build, no teardown failed, and no line read *code was updated*. The one Galaxy that started again did so after its own app's deletion, when a request to the deleted host brought it back.
+- **A sweep of four scenarios at `--concurrency=2`.** `deleted-on-cloudflare` ran beside `scope-teardown`, `build-box` and `forged-continuation`, and all four passed in 16.9 minutes. One `wrangler tail` stayed attached throughout. `build-box` built while `deleted-on-cloudflare` deleted apps.
+
+That morning, with a tail per run, 9 of 30 `build-box` runs lost their build. At that rate, 16 runs would all pass about 0.3% of the time.
+
+**So the reset around an app's deletion needs an update pending.** With no attach or detach during the pairs, no deletion reset a Galaxy beside it. Outside the harness, only a deploy leaves an update pending.
+
 ## What is left
 
-- **The tail is a cause.** Every deployed run's tail resets every object running on `test-nebula` when it attaches and when it detaches, about 5 minutes later.
-- **These are not:** the certificate pack's deletion, and one object's `ctx.abort()` or container destroy resetting another in its isolate, with or without an update pending.
-- **The reset around an app's deletion fits a tail's pending update only in part.** In two of the three pairs checked, the deleting Galaxy ran code a tail's update was pending for. In the third, it had begun a new instance after that tail. The losing Galaxy never had an update pending from an attach. A busybox copy of the pair did not reproduce the reset.
-- **Whether the tail is necessary is the next test.** It runs `build-box` pairs on `test-nebula` at `--concurrency=2` with no tail attached between them, which a change to the harness's capture provides. If no build is lost, a pending update is necessary for the reset, and outside the harness only a deploy pends one. If builds are still lost, the next probe runs the real `build-box` image under `@cloudflare/computer` on the pair's schedule.
+- **A tail is a code update.** Attaching or detaching one resets every object running on `test-nebula` about 5 minutes later, and so does each reconnect wrangler makes for a dropped tail. A deployed sweep now attaches one tail before its first request, so it resets nothing of its own.
+- **An app's deletion resets a Galaxy beside it only while an update is pending.** Under a tail per run, the deleting Galaxy ran code an update was pending for in two of the three pairs traced. Under one tail, six deletions mid-build reset nothing. How the deletion reaches a Galaxy that had no update pending is not known, and the 07:49 pair does not fit it.
+- **These are not causes:** the certificate pack's deletion, one object's `ctx.abort()` or container destroy resetting another in its isolate, and busybox on the pair's schedule.
+- **What production keeps is the window after a deploy.** In the minutes after one, an app's deletion may reset a Galaxy building beside it, and a turn in flight would wake in `onStart`. No probe has measured that window.

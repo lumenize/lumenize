@@ -25,7 +25,7 @@
  *
  * @see tasks/archive/claude-live-verification.md
  */
-import { writeFileSync } from 'node:fs';
+import { closeSync, openSync, writeFileSync, writeSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -41,7 +41,7 @@ import { superuserAccounts } from './lib/superuser-accounts';
 import { installLocalhostLookup } from './lib/localhost-lookup';
 import { deleteClaimedUniverses, sharedApp } from './lib/shared-app';
 import { readSharedApp, RUN_ID } from './lib/shared-app-record';
-import { startDeployedLogs } from './lib/deployed-logs';
+import { readSweepCapture, startDeployedLogs } from './lib/deployed-logs';
 import { waiting } from './lib/stdio';
 
 /** A signal this soon after the first is the same stop, passed on by another process. */
@@ -354,14 +354,20 @@ async function sweep(fast: boolean, concurrency: number, rerun: boolean, only?: 
     process.exitCode = 2;
     return;
   }
-  await sweepStalePacks();
-  if (deployed) await sweepStaleAccounts(process.env.HARNESS_TARGET_URL!);
-  const runId = RUN_ID;
-  const sweepStarted = Date.now();
   const { spawn, spawnSync } = await import('node:child_process');
   const { mkdirSync, writeFileSync, readdirSync, readFileSync } = await import('node:fs');
   const { tmpdir } = await import('node:os');
   const { join, resolve, dirname } = await import('node:path');
+  const logDir = join(tmpdir(), 'lumenize-sweep', new Date().toISOString().replace(/[:.]/g, '-'));
+  mkdirSync(logDir, { recursive: true });
+  // Before any request of the sweep's own, so no object of this run is running when the tail
+  // attaches, which would reset it about five minutes later (`startSweepCapture`).
+  const capture = deployed ? await startSweepCapture(logDir, process.env.HARNESS_TARGET_URL!) : undefined;
+  process.on('exit', () => capture?.stop());
+  await sweepStalePacks();
+  if (deployed) await sweepStaleAccounts(process.env.HARNESS_TARGET_URL!);
+  const runId = RUN_ID;
+  const sweepStarted = Date.now();
   const registered = (only ?? Object.keys(SCENARIOS))
     .filter((n) => !fast || (SCENARIOS[n].needsContainer ?? true) === false);
   // PARKED scenarios are reported, never omitted — a limb held back by absence is a limb nobody
@@ -403,8 +409,6 @@ async function sweep(fast: boolean, concurrency: number, rerun: boolean, only?: 
   }
   const flakes: string[] = [];
 
-  const logDir = join(tmpdir(), 'lumenize-sweep', new Date().toISOString().replace(/[:.]/g, '-'));
-  mkdirSync(logDir, { recursive: true });
   console.error(`[harness] sweeping ${toRun.length} scenario(s)${fast ? ' (container-free only)' : ''} — each one's output kept under ${logDir}`);
   for (const n of parked) console.error(`⏭️  ${n.padEnd(26)} PARKED — ${SCENARIOS[n].skip}`);
   console.error('');
@@ -476,7 +480,11 @@ async function sweep(fast: boolean, concurrency: number, rerun: boolean, only?: 
       {
         // The parent swept stale packs once already, so each child skips it; and every child is
         // one run, so on a deployed target they share one app (lib/shared-app.ts).
-        env: { ...process.env, ...SCENARIOS[name].sweepEnv, HARNESS_PACKS_SWEPT: '1', HARNESS_RUN_ID: runId },
+        // On a deployed target each child reads the sweep's capture rather than attaching a tail.
+        env: {
+          ...process.env, ...SCENARIOS[name].sweepEnv, HARNESS_PACKS_SWEPT: '1', HARNESS_RUN_ID: runId,
+          ...(capture && { HARNESS_SWEEP_CAPTURE: capture.path }),
+        },
         // Its own process group, so a signal reaches it once, from the sweep, and reaches its stack too.
         detached: true,
       },
@@ -519,6 +527,7 @@ async function sweep(fast: boolean, concurrency: number, rerun: boolean, only?: 
       await (signsInAsSuperuser(next) ? inSuperuserTurn(() => runScenario(next)) : runScenario(next));
     }
   }));
+  capture?.stop();
   // The last scenario's containers, which no later scenario's cleanup will stop.
   if (!process.env.HARNESS_TARGET_URL) stopOrphanedContainers();
   // On a deployed target, what the run left. Its shared app keeps its pack until the stale-pack
@@ -677,12 +686,46 @@ const TEST_WORKER = process.env.TEST_WORKER_NAME ?? 'test-nebula';
 
 /**
  * A deployed stack whose `logs` is the test Worker's own lines, from a `wrangler tail` filled in by
- * Workers Logs (`lib/deployed-logs.ts`), so a limb that reads them runs in both venues. The tail is
- * live before the scenario's first request, and both stop with the stack.
+ * Workers Logs (`lib/deployed-logs.ts`), so a limb that reads them runs in both venues. Under a sweep
+ * it reads the sweep's capture from where it stood when the scenario started; run alone, it starts
+ * a capture of its own, live before the scenario's first request. Either stops with the stack.
  */
 async function withDeployedLogs(stack: Omit<DevStack, 'logs'>): Promise<DevStack> {
-  const logs = await startDeployedLogs(TEST_WORKER, () => fetch(`${stack.baseUrl}/_version?sha=tail-probe`));
+  const shared = process.env.HARNESS_SWEEP_CAPTURE;
+  const logs = shared !== undefined
+    ? readSweepCapture(shared)
+    : await startDeployedLogs(TEST_WORKER, () => fetch(`${stack.baseUrl}/_version?sha=tail-probe`));
   return { ...stack, logs: logs.text, cleanup: async () => { logs.stop(); await stack.cleanup(); } };
+}
+
+/**
+ * A deployed sweep's one capture of the test Worker's lines, kept in `<logDir>/<worker>.log`, which
+ * each scenario reads through `HARNESS_SWEEP_CAPTURE`. One tail serves the whole sweep because a tail
+ * attaching or detaching is a code update for the Worker, which resets every object running on it
+ * about five minutes later (`experiments/abort-neighbor/RESULTS.md`). A tail per scenario reset
+ * whichever scenario ran beside it.
+ */
+async function startSweepCapture(logDir: string, target: string): Promise<{ path: string; stop: () => void }> {
+  const path = join(logDir, `${TEST_WORKER}.log`);
+  let fd: number | undefined = openSync(path, 'a');
+  try {
+    const logs = await startDeployedLogs(TEST_WORKER,
+      () => fetch(`${deployedStack(target).baseUrl}/_version?sha=tail-probe`),
+      (text) => { if (fd !== undefined) writeSync(fd, text); });
+    console.error(`[harness] one tail of ${TEST_WORKER} for the sweep, kept in ${path}`);
+    return {
+      path,
+      stop: () => {
+        if (fd === undefined) return;
+        logs.stop();
+        closeSync(fd);
+        fd = undefined;
+      },
+    };
+  } catch (e) {
+    closeSync(fd);
+    throw e;
+  }
 }
 
 /** The deployed target as a stack: nothing booted, so nothing to tear down. */
