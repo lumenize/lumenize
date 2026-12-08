@@ -1,6 +1,6 @@
 # Our own pages are a pure Vapor app
 
-**Status:** Pass 1, written 2026-12-06 on Larry's ask of the same day. Stage 1 ran that day and its findings are applied. Larry read Pass 1 that day, and the phases were written after. Stage 2 ran that day and its findings are applied. No question is open. It builds after [nebula-accounts-and-apps-have-names.md](archive/nebula-accounts-and-apps-have-names.md) and before [generated-apps-are-pure-vapor.md](generated-apps-are-pure-vapor.md). Claude's calls are D2, D3 and D5 to D11.
+**Status:** Built 2026-12-07 and 2026-12-08, and archived 2026-12-08. Pass 1 was written 2026-12-06 on Larry's ask of the same day. Stage 1 ran that day and its findings are applied. Larry read Pass 1 that day, and the phases were written after. Stage 2 ran that day and its findings are applied. No question is open. It builds after [nebula-accounts-and-apps-have-names.md](nebula-accounts-and-apps-have-names.md) and before [generated-apps-are-pure-vapor.md](../generated-apps-are-pure-vapor.md). Claude's calls are D2, D3 and D5 to D11.
 
 ## Conventions
 
@@ -34,7 +34,7 @@ Items carry IDs, numbered in the order they were raised and never reused. D3 is 
 
 The package is about a dozen components, and `App.vue` is nearly half its lines.
 
-**A pure Vapor app is one mounted with `createVaporApp`, with no `vaporInteropPlugin`, whose bundle holds no virtual-DOM runtime.** Vue 3.6 compiles a component in one of two modes. The ordinary mode builds a virtual DOM. Vapor compiles a template to code that touches the DOM directly. An app that mixes the modes ships both runtimes. The experiment measured 50.58 KB for a Vapor component in an ordinary app, against 25.31 KB ordinary and 14.66 KB pure Vapor ([experiments/vue-vapor-autosubscribe/RESULTS.md](../experiments/vue-vapor-autosubscribe/RESULTS.md) § *Bundle size*).
+**A pure Vapor app is one mounted with `createVaporApp`, with no `vaporInteropPlugin`, whose bundle holds no virtual-DOM runtime.** Vue 3.6 compiles a component in one of two modes. The ordinary mode builds a virtual DOM. Vapor compiles a template to code that touches the DOM directly. An app that mixes the modes ships both runtimes. The experiment measured 50.58 KB for a Vapor component in an ordinary app, against 25.31 KB ordinary and 14.66 KB pure Vapor ([experiments/vue-vapor-autosubscribe/RESULTS.md](../../experiments/vue-vapor-autosubscribe/RESULTS.md) § *Bundle size*).
 
 **A generated app proves less than our pages can.** The seed page of a generated app is one component with one icon. Our pages are full of `computed()` and `watch` getters, `v-for` lists and `v-model` bindings. They also hold overlays the URL opens and a chat that streams. About half the `/live` scenarios drive them in a browser. Their source is fixed in git and no model writes it, so a scenario that reds after the switch reds again on the next run, and the diff is its cause.
 
@@ -64,13 +64,13 @@ The design below runs in this order:
 
 ## Relationships
 
-- **After [nebula-accounts-and-apps-have-names.md](archive/nebula-accounts-and-apps-have-names.md)**, which is built and archived, and edited `App.vue`, `UniverseView.vue` and the avatar menu. This file converts those files as that build leaves them.
-- **Before [generated-apps-are-pure-vapor.md](generated-apps-are-pure-vapor.md).** That file's Pass 1 is revised from this build's notes, and its phases are written after. The two divide the work this way:
+- **After [nebula-accounts-and-apps-have-names.md](nebula-accounts-and-apps-have-names.md)**, which is built and archived, and edited `App.vue`, `UniverseView.vue` and the avatar menu. This file converts those files as that build leaves them.
+- **Before [generated-apps-are-pure-vapor.md](../generated-apps-are-pure-vapor.md).** That file's Pass 1 is revised from this build's notes, and its phases are written after. The two divide the work this way:
   - **This file owns** the Vue pin (DI1), the check's module with its list of refusals and its rule of reading parsed source (DI4), the message a refusal carries (DI8), and the check that reads a `dist/` for the virtual-DOM runtime (DI6).
   - **That file owns** failing a generated app's build on a refusal, delivering the refusal to Studio's model, and the scaffold's own files.
   - **If this build stops at DI3**, that file still builds, from the defect this file records. Its seed page is one component the experiment already measured, so the first invite does not wait on a Vue fix.
-- **Before [the-store-answers-in-values.md](the-store-answers-in-values.md)**, which builds between the two Vapor files. It edits `App.vue` and both entries as this build leaves them, so its pages are Vapor components from its first line.
-- **[roadmap-pre-alpha.md](roadmap-pre-alpha.md)** carries this as row RM53, gated `deploy`, ahead of the generated-app row, RM54.
+- **Before [the-store-answers-in-values.md](../the-store-answers-in-values.md)**, which builds between the two Vapor files. It edits `App.vue` and both entries as this build leaves them, so its pages are Vapor components from its first line.
+- **[roadmap-pre-alpha.md](../roadmap-pre-alpha.md)** carries this as row RM53, gated `deploy`, ahead of the generated-app row, RM54.
 
 ## Current state
 
@@ -212,7 +212,7 @@ The generated-app file's Pass 1 is revised from that section, and its own list o
 ## Beyond this task
 
 - **The generated-app file builds next**, on a check that has run and a Vue pin that has held.
-- ⚠️ Design consideration: the chat components the app's own agent will share with Studio ([roadmap-agent-generalization.md](roadmap-agent-generalization.md)) are then Vapor components already.
+- ⚠️ Design consideration: the chat components the app's own agent will share with Studio ([roadmap-agent-generalization.md](../roadmap-agent-generalization.md)) are then Vapor components already.
 
 ## Open questions
 
@@ -329,19 +329,19 @@ A construct that works on the pinned version gets no refusal, and a row in the b
   - The full sweep passes deployed, at `--concurrency=2` (D11). A scenario that fails and then passes with nothing changed is reported as a flake.
   - `node scripts/issues.mjs --worker test-nebula --since <the pass's start>` shows no new issue.
   - The build notes hold § *What the generated-app file takes*. It has a row for each construct measured in Phase 2, each surprise met in Phase 4, each message that was not enough, and each build the runtime check did not red on. If there was no surprise, its one row says so.
-  - [generated-apps-are-pure-vapor.md](generated-apps-are-pure-vapor.md)'s Pass 1 is revised from that section, and its status line says so.
+  - [generated-apps-are-pure-vapor.md](../generated-apps-are-pure-vapor.md)'s Pass 1 is revised from that section, and its status line says so.
   - No source file this build changed carries a handle of this file: `grep -nE '\b(DI|[SDQCB])(1[0-9]|[1-9])\b|\bPhase[ -][0-9]+\b'` over the changed files prints nothing that is one.
   - `apps/nebula-studio-ui/package.json`'s `//` note describes the packages as they now are, and each `//overrides` note names only the packages that still need the block.
-  - [roadmap-pre-alpha.md](roadmap-pre-alpha.md) moves row RM53 to § *Shipped*.
+  - [roadmap-pre-alpha.md](../roadmap-pre-alpha.md) moves row RM53 to § *Shipped*.
 - **Mutation note:** the deployed pass is the only run on the built bundle. Its capacity to fail is the runtime check in `deploy-test.sh`, which a `createApp` mount stops before the upload, and the limbs of Phase 3, each of which has its own mutation.
 
 ## Non-goals
 
-- **The scaffold's own files.** Its `main.ts`, `App.vue`, `vite.config.ts` and icon line change in [generated-apps-are-pure-vapor.md](generated-apps-are-pure-vapor.md). Here only its `vue` pin moves, with the seed regenerated.
+- **The scaffold's own files.** Its `main.ts`, `App.vue`, `vite.config.ts` and icon line change in [generated-apps-are-pure-vapor.md](../generated-apps-are-pure-vapor.md). Here only its `vue` pin moves, with the seed regenerated.
 - **Failing a generated app's build on a refusal, and Studio's model reading one.** Both are that file's.
 - **A Vapor reference page for Studio's model.** That file's DI12 writes it from this build's notes.
 - **Removing `lucide-vue-next` from `apps/nebula/package.json`.** That file removes it with the image's copy.
-- **Favicons and the platform pages' colors.** They are T3 and T4 of [small-ui-tweaks-from-driving.md](small-ui-tweaks-from-driving.md).
+- **Favicons and the platform pages' colors.** They are T3 and T4 of [small-ui-tweaks-from-driving.md](../small-ui-tweaks-from-driving.md).
 
 ## Build notes
 
@@ -534,7 +534,7 @@ The grep finds none of these:
 
 **For the human:**
 
-- **The stream modal's `@cancel.prevent` never ran, so this phase deleted it.** Studio opens every `<dialog>` by its `open` attribute. Chromium 145 fires no `cancel` on such a dialog when Escape is pressed: a probe with a listener counted 0, against 1 for a dialog opened by `showModal()`. So Escape closes none of Studio's dialogs today, the stream modal included. Making it do so would be a change of behaviour, and is not part of this file. [roadmap-backlog.md](roadmap-backlog.md), row RM319, holds it.
+- **The stream modal's `@cancel.prevent` never ran, so this phase deleted it.** Studio opens every `<dialog>` by its `open` attribute. Chromium 145 fires no `cancel` on such a dialog when Escape is pressed: a probe with a listener counted 0, against 1 for a dialog opened by `showModal()`. So Escape closes none of Studio's dialogs today, the stream modal included. Making it do so would be a change of behaviour, and is not part of this file. [roadmap-backlog.md](../roadmap-backlog.md), row RM319, holds it.
 - **Another session in this checkout was driving scenarios that open Studio pages, and editing `apps/nebula/src`.** A mutation of a `.vue` file hot-reloads its pages mid-run. Its edits hot-reload our stacks, and a sweep kills every workerd in the checkout. The question went to Larry through the session that started this build. He held the mutation runs and the sweep until that session stopped, and they ran after it did.
 
 **Retro:**
@@ -677,7 +677,7 @@ Putting back `import { Home } from "lucide-vue-next"` in `App.vue`:
 
 - **The second sample ran after the verifier panel, four rounds of two runs on each commit, and every failure was the same `TimeoutError: No answer within 240000 ms`.** `test-nebula` then went back to `c99eb06`, its self-check matching.
 - **Every `build-box` timeout is one mechanism, on both commits.** A build cycle starts within half a second of the last build's `build container destroyed`. Within a few seconds the Galaxy's `onStart` runs again, so the instance running that cycle is gone, and the caller's `buildNow` gets no answer within 240 s. Workers Logs show the cycle's invocation ending `ok` after 162 ms, and no invocation of that Galaxy ending in an error. `#destroyBuildContainer` does not await `destroy()`, so the next `start()` can meet a container still going down. The cycle that dies is the sequential build 2 in some runs and one of the concurrent pair in others. The eighth failure on `c99eb06` is different: computerd's health probe timed out on build 1, in the first run after a redeploy.
-- **`deleted-on-cloudflare` fails for reasons in the scenario.** In the sweep, Cloudflare's listing still showed the deleted app's Galaxy holding data after `LISTING_LAG_MS`, 35 minutes. In the rerun and on `9d5e302`, the scenario gave up after 60 s on the tail showing both objects `reset as ordered`. The rerun's capture holds both lines, logged within a second of the deletion. The 60 s wait is a fixed bound where `live-scenarios.md` asks for `LOG_WAIT_MS`, and it dates from `04bf150`, on 2026-10-03.
+- **`deleted-on-cloudflare` fails twice over.** In the sweep, Cloudflare's listing still showed the deleted app's Galaxy holding data after `LISTING_LAG_MS`, 35 minutes. The closing deployed pass found why, and it is not the scenario (§ *The hand-off*). In the rerun and on `9d5e302`, the scenario gave up after 60 s on the tail showing both objects `reset as ordered`. The rerun's capture holds both lines, logged within a second of the deletion. The 60 s wait is a fixed bound where `live-scenarios.md` asks for `LOG_WAIT_MS`, and it dates from `04bf150`, on 2026-10-03.
 
 **Workers Issues since the pass began** held one new issue, read with `node scripts/issues.mjs --worker test-nebula --since 2026-12-08T03:48:39Z`. It is `handler threw`, an `InvalidArgumentError` reading *Resource '…' already exists — use put instead*. `shared-lists-turn`, which passed, logged it once: code the model ran in Sally's tab created a resource that existed. `Resources.doTransaction` logged every throw but a stale write at `error`, so a refusal of what a caller sent raised an Issue. The verifier panel's fixes log a refusal at `warn`. The rest, read against the standing list in `scripts/issues.mjs`' header:
 
@@ -690,16 +690,16 @@ Putting back `import { Home } from "lucide-vue-next"` in `App.vue`:
 **The other criteria.**
 
 - § *What the generated-app file takes* is written, after these notes.
-- [generated-apps-are-pure-vapor.md](generated-apps-are-pure-vapor.md)'s Pass 1 is revised from it, and its status line says so. The revision touches the blockers B1 and B2 and the Vue pin. It revises DI2, DI3, DI4 and DI12, and DI7's lines on `build-box` and `first-app-built`. DI2 gains C9, on whether the scaffold's `main.ts` needs the cast. The file passes the prose gate.
+- [generated-apps-are-pure-vapor.md](../generated-apps-are-pure-vapor.md)'s Pass 1 is revised from it, and its status line says so. The revision touches the blockers B1 and B2 and the Vue pin. It revises DI2, DI3, DI4 and DI12, and DI7's lines on `build-box` and `first-app-built`. DI2 gains C9, on whether the scaffold's `main.ts` needs the cast. The file passes the prose gate.
 - The handle grep, run over every file changed since `9d5e302` outside `tasks/` and the generated types, prints lines in two files. `git blame` dates each to June or July 2026: three in `harness/lib/browser.ts`, citing its own archived task file's `Phase 2`, and four in `apps/nebula/vitest.config.js`, citing the Vue spike's probes `Q1` to `Q5`. None is this file's.
 - `apps/nebula-studio-ui/package.json`'s `//` note now says the package is our own pages, a pure Vapor app, with icons from `unplugin-icons`. It has no `//overrides` block.
 - The root `//overrides` still names `lucide-vue-next`, which still needs it. `apps/nebula` keeps `lucide-vue-next` 1.0.0 as a devDependency for the chromium fixture that measures B1, and `npm ls lucide-vue-next` shows that copy alone. `container/app`'s block names it too, and the scaffold lists it until the generated-app file moves it.
-- RM53 moves to § *Shipped* in [roadmap-pre-alpha.md](roadmap-pre-alpha.md). Its line links this file where it stands, so the archive move updates it.
+- RM53 moves to § *Shipped* in [roadmap-pre-alpha.md](../roadmap-pre-alpha.md). Its line links this file where it stands, so the archive move updates it.
 
 **For the human:**
 
 - **The full sweep does not pass deployed, and the two scenarios that fail predate this build.** The table above is the evidence. I did not change either, since neither touches this build's code.
-- **`build-box`'s failure is a deployed-only defect in the build drive.** A build that follows another within a second loses its Galaxy instance about one time in four, and the caller waits out its 240 s. Studio's own build tool takes that path whenever a turn builds twice. Its fix is a task of its own, [roadmap-backlog.md](roadmap-backlog.md), row RM318.
+- **`build-box`'s failure is deployed only.** A build that follows another within a second loses its Galaxy instance about one time in four, and the caller waits out its 240 s. Studio's own build tool uses the same drive, but a turn puts a model call between its builds, and the scenarios that build through a turn passed deployed. What resets the Galaxy is not found. Its fix is a task of its own, [roadmap-backlog.md](../roadmap-backlog.md), row RM318.
 - **`deleted-on-cloudflare`'s teardown wait is now `LOG_WAIT_MS`**, among the verifier panel's fixes. It runs again in the closing deployed pass.
 - **A refusal in a write raised a Workers Issue.** Among the verifier panel's fixes, `Resources.doTransaction` logs a typed refusal at `warn`, as `doRead` has logged a refused read since 2026-12-06. `isRefusal` takes an Error for a refusal when its class is not the global its name names, so a `TypeError` from our own code still logs at `error`. So would `ClientDisconnectedError`, which Mesh registers on `globalThis`, but only `ClientGateway` throws it.
 
@@ -707,7 +707,7 @@ Putting back `import { Home } from "lucide-vue-next"` in `App.vue`:
 
 - **A deployed pass on a shared target needs a bisect before a red is read as the build's.** `build-box` and `deleted-on-cloudflare` failed in the sweep and again in its rerun, so both read as this build's. `build-box` then failed again on a fresh deploy of this build. Redeploying `9d5e302` took about a minute, since its image was cached, and its second sample showed the same timeout.
 
-**Close-out:** RM53 is in § *Shipped* in the working tree of [roadmap-pre-alpha.md](roadmap-pre-alpha.md), uncommitted, since that file is the starting session's. Whether it ships with the deployed sweep short of 90 is the first decision the hand-off tees up. The generated-app file's Pass 1 now rests on this build's measurements, so its phases can be written. `test-nebula` runs `c99eb06` again, redeployed after the bisect with its self-check matching.
+**Close-out:** RM53 is in § *Shipped* in [roadmap-pre-alpha.md](../roadmap-pre-alpha.md), committed with the rest of the tree in `8df5a8d`. It ships with the deployed sweep at 84 of 90 (Larry, 2026-12-08: *"now"*), since both scenarios that still fail fail as often on `9d5e302`. The generated-app file's Pass 1 now rests on this build's measurements, so its phases can be written. `test-nebula` runs `c99eb06` again, redeployed after the bisect with its self-check matching.
 
 **Mutations:** none new. The deployed pass's capacity to fail is the runtime check in `deploy-test.sh`, whose four builds Phase 4 redded, and the limbs of Phase 3, each with its own mutation.
 
@@ -741,13 +741,13 @@ One verifier read each phase against its criteria, after the last phase was in. 
 - **`signup-to-first-app` limb 5 counted a navigation's abort as Studio's refusal.** It now counts an abort only when Studio's page sent it, and every 401 wherever it was sent. No mutation produces an abort from another page on demand, so the change has no mutation of its own. The unmutated scenario passed after it.
 - **What the table does not cover.** The grep lists no plain `@event` or `:prop` binding, though `@click` and `:disabled` are the commonest constructs on every page. Every scenario that clicks a button drives them. And `HostWait.vue` was never seen drawn under the ordinary compiler, since its test was written in the `chromium` project, which compiles every `.vue` as Vapor.
 
-**Phase 4:** the harness's `types` and C11's cause, both corrected in that phase's notes. C9 in [generated-apps-are-pure-vapor.md](generated-apps-are-pure-vapor.md) said the scaffold's `main.ts` might need the cast. The build job's type check reads each `.vue` under `src/` and each `.ts` under `src/ontology/` (`job.ts`), so it never reads `main.ts`, and C9 now says so.
+**Phase 4:** the harness's `types` and C11's cause, both corrected in that phase's notes. C9 in [generated-apps-are-pure-vapor.md](../generated-apps-are-pure-vapor.md) said the scaffold's `main.ts` might need the cast. The build job's type check reads each `.vue` under `src/` and each `.ts` under `src/ontology/` (`job.ts`), so it never reads `main.ts`, and C9 now says so.
 
 **Phase 5:** the Issues account, `doTransaction`'s log level and `deleted-on-cloudflare`'s wait, each corrected or fixed in that phase's notes.
 
 **For the human:**
 
-- **`dangerouslyIgnoreUnhandledErrors` hides a dead run in every project of `apps/nebula`.** Vitest allows the option only at the root. It dates from cde3a8f, 2026-05-02, with no comment saying why. Under `hostwait-prop`, vitest printed *Vitest caught 1 unhandled error* and exited 0. [roadmap-backlog.md](roadmap-backlog.md), row RM104, already holds the flag, and this case is added there.
+- **`dangerouslyIgnoreUnhandledErrors` hides a dead run in every project of `apps/nebula`.** Vitest allows the option only at the root. It dates from cde3a8f, 2026-05-02, with no comment saying why. Under `hostwait-prop`, vitest printed *Vitest caught 1 unhandled error* and exited 0. [roadmap-backlog.md](../roadmap-backlog.md), row RM104, already holds the flag, and this case is added there.
 
 **Mutations,** each run with `scripts/mutate.mjs`:
 
@@ -788,7 +788,7 @@ The rest, each CAUGHT at its own message unless the line says otherwise:
 
 **The mounts' cast became `@ts-expect-error`** (Larry, 2026-12-08). Each `main.ts` now reads `// @ts-expect-error TS2345: …` above `createVaporApp(App)`, under its `TEMP → target` comment. The cast would have stayed after `vue-tsc` learned to type a Vapor component. The directive does not: `vue-tsc` then fails it as unused, with TS2578. `vue-tsc` passes, and with the directive removed from `src/main.ts` it fails at that call with TS2345. The build passes `check-vapor-dist.mjs`.
 
-**Escape now closes each dialog a person closes** (Larry, 2026-12-08: *"This sounds easy to fix"*). [roadmap-backlog.md](roadmap-backlog.md), row RM319, held it, and its row is gone.
+**Escape now closes each dialog a person closes** (Larry, 2026-12-08: *"This sounds easy to fix"*). [roadmap-backlog.md](../roadmap-backlog.md), row RM319, held it, and its row is gone.
 
 - **The dialogs are Profile, the transcript, About and Create an app.** Each is an overlay the URL opens. Each now has a template ref that `showAsModal` (`src/modal.ts`) opens with `showModal()` once it is in the page, and no `open` attribute. Its `close` event calls the closer its button already called, which goes through `navigate` (ADR-017).
 - **A probe in Chromium 145 came first.** Removing an open modal dialog from the page fired no `close`, so the closer runs only when the person closed the dialog, and needs no guard. A prevented `cancel` held the dialog for one Escape, and the next closed it anyway, with or without a click between. So Escape closes a form while it saves, though its Cancel or Later is disabled then. The save still lands, but a refusal it answers has no form left to show it in.
@@ -800,6 +800,36 @@ The rest, each CAUGHT at its own message unless the line says otherwise:
   - `transcript-open-attr` and `transcript-no-close`, the same for the transcript: the same messages, naming `stream-transcript-missing` and `?transcript`.
   - `about-open-attr` and `about-no-close`, the same for About: the same messages, naming `about-name` and `?about`.
   - `create-open-attr` and `create-no-close`, the same for Create an app: the same messages, naming `create-name` and `?create`.
+
+**The closing suites and sweep ran on `87f1128`.** The `frontend`, `chromium` and `ui-smoke` projects passed 417 tests in 46 files. The local sweep, `drive.ts all`, passed 91 of 91 in 54.3 min with no rerun.
+
+**The closing deployed pass ran on `87f1128`, and 8 of its 9 scenarios passed.** `deploy-test.sh` printed that the test worker matched HEAD, and `check-vapor-dist.mjs` passed on the built bundle. The drives took 46.5 min at `--concurrency=2`.
+
+- **These passed:**
+  - `escape-closes-dialogs`
+  - `home-lists-every-profile`
+  - `signup-to-first-app`
+  - `first-app-built`
+  - `logout-everywhere`
+  - `dev-tab-frame`
+  - `persona-tabs`
+  - `auth-pages-render`
+- **`deleted-on-cloudflare` failed at limb 4, on row RM220 of [roadmap-backlog.md](../roadmap-backlog.md).** Its teardown now waits `LOG_WAIT_MS`, and both objects logged `reset as ordered` within 1.4 s of the delete. 0.8 s after the Galaxy's reset, a scanner sent `GET app.kept.test-1208-dock1te8k.lumenize-test.dev/_public/`. The page step forwards any Star host to its app's Galaxy, the deleted one included, and that Galaxy's start wrote its tree again. Workers Logs hold the request, and the capture holds the Galaxy's `onStart` and its `address stored` after the reset. The sweep's listing failure on `c99eb06` was this, and RM220's row now says so.
+- **Workers Issues since the pass began held no new issue**, read with `node scripts/issues.mjs --worker test-nebula --since 2026-12-08T12:17:55Z`. `scope-deleted` and the three that name an old run's host are standing. One `teardown failed`, reading *Durable Object reset because its code was updated*, came from `first-app-built`'s cleanup at 12:44, 25 minutes after the deploy. Row RM264 holds it.
+
+**The shared `Modal` goes to RM317** (Larry, 2026-12-08). The Escape fix is to be a pattern for our pages and for generated apps alike. [the-store-answers-in-values.md](../the-store-answers-in-values.md) gains DI19, a `Modal` component in `@lumenize/ui` that Studio's modals move to, and `src/modal.ts` goes then.
+
+**A move of the page to another document now fails the `chromium` test that made it** (Larry, 2026-12-08, from § *Phase Retro*). The project gains a setup file, `test/chromium/page-moves.ts`. It cancels each such move and fails the test in `afterEach` unless the test took the move with `takeMoves()`. `host-wait.test.ts` takes its moves from it in place of a listener of its own, and `page-moves.test.ts` tests the setup. The project passes `12 passed | 1 skipped (13)` files and `34 passed | 1 skipped (35)` tests, one file and three tests more than before.
+
+- **The browser loaded the setup and a test's import of it as two modules.** The first run failed both move tests in `afterEach`, after each test's own `takeMoves()` had passed. With the list moved onto `globalThis`, and the listener added only once, both pass.
+- **A move that goes through cannot fail a run.** With the cancel removed, the frame leaves after the test's own assertions run, and vitest reported the file passed. One run printed its "iframe … was reloaded during a test", and one run printed nothing, even with `--dangerouslyIgnoreUnhandledErrors=false`, which the config cannot set per project. So each test of the setup reads `defaultPrevented` in the same tick as its move. With the cancel removed, the file then reports `Tests (3)` with no verdict, beside vitest's "Cannot connect to the iframe", and the run exits 0.
+
+Mutations, run with `scripts/mutate.mjs` from `apps/nebula`:
+
+- `HostWait` leaving for its host as it mounts: CAUGHT at "nothing leaves while the host does not answer".
+- the reload test leaving its move untaken: CAUGHT at the setup's "the page tried to leave for".
+- the setup cancelling a hash change: CAUGHT at "the setup lets the hash change go".
+- the setup recording a move without cancelling it: SURVIVED, as above. The file reports no verdict.
 
 ### What the generated-app file takes
 
@@ -831,3 +861,28 @@ Every *Write instead* was enough to fix its line, and the runtime check redded e
 The small app Phase 2 built to measure the production column was not committed. After a Vue bump, `check-vapor-dist.mjs`' header says how to measure again, by building Studio twice.
 
 The development build throws where the production build is silent. So a refused construct that slips past the check fails a local scenario loudly, and shows only as a missing element deployed.
+
+## Phase Retro
+
+1. **What did we learn?**
+   - **Vapor's development build throws where its production build draws nothing.** An Options API child, a `lucide-vue-next` icon and a `createApp` mount each threw under the dev server, and left a blank in a production build. § *What the generated-app file takes* has a row for each.
+   - **`vue-tsc` 3.3.14 types every `.vue` default export as a virtual-DOM component,** whatever `vueCompilerOptions.vapor` says. So C2 was false. Each mount carries a `// @ts-expect-error`, which `vue-tsc` fails as unused the day it types a Vapor component.
+   - **Chromium sends Escape only to a `<dialog>` opened by `showModal()`.** Removing an open modal fires no `close`, and a prevented `cancel` holds the dialog for one Escape only. A `@cancel.prevent` that never ran, deleted in Phase 3, is what showed that Escape closed none of Studio's dialogs.
+   - **In the `chromium` project, `vi.mock` does not reach a module outside `apps/nebula`'s root.** A test of code that navigates keeps its frame only by cancelling the move in a `navigate` listener.
+2. **What did we struggle with?**
+   - **The lockfile kept vite 5 at the root,** and `npm install` kept a restored pin's old copies, so the Vue bump took several installs to land whole.
+   - **`signup-to-first-app` limb 5 counted the account page's aborted refresh as Studio's refusal.** Four runs were refused or flaked on it before the limb counted an abort only when Studio's page sent it.
+   - **A mutation whose `expect` named another limb's message was REFUSED.** Each was run again with its own limb's message.
+3. **Did any tests fail unexpectedly?**
+   - **The `chromium` test of `HostWait` passed on a dead frame,** because `dangerouslyIgnoreUnhandledErrors` reports one as passed. [roadmap-backlog.md](../roadmap-backlog.md), row RM104, holds it.
+   - **`ui-smoke`'s `delete-scope.test.ts` had been red for two days,** against two UI commits of 2026-12-06. `apps/nebula`'s `npm test` names neither `ui-smoke` nor `chromium`, so nothing ran it.
+   - **`build-box` lost its Galaxy deployed about one build in four,** on this build's commit and on the one before. What resets the Galaxy is not found. Row RM318 holds it, and it is the next work.
+   - **`deleted-on-cloudflare` failed on a scanner, not only on its wait.** It waited a fixed 60 s where `LOG_WAIT_MS` belongs, a bound from 2026-10-03, and the verifier panel's fixes changed that. Limb 4 still failed deployed: a scanner's request to a Star host under the deleted app woke its Galaxy, whose start wrote its tree again. Row RM220 holds that defect, which predates this build.
+4. **Impact on follow-on work?**
+   - [generated-apps-are-pure-vapor.md](../generated-apps-are-pure-vapor.md)'s Pass 1 is revised from § *What the generated-app file takes*, so its phases can be written. It owes a criterion that the shared `Modal` still closes on Escape under `createVaporApp`.
+   - [the-store-answers-in-values.md](../the-store-answers-in-values.md) builds the shared `Modal` (its DI19) beside its toasts.
+   - Row RM318 is new. Row RM68 notes the publish build's TS2688, and row RM104 the dead-frame pass. Row RM220 now says `deleted-on-cloudflare` fails deployed until it is fixed.
+5. **Process changes?**
+   - **Adopted: a build that changes Studio's source runs the `chromium` and `ui-smoke` projects at its close** (Larry, 2026-12-08). A change to the store factory in `packages/resources/src/frontend` runs them too. `apps/nebula/vitest.config.js` keeps `ui-smoke` out of `npm test` for a stated reason: it boots real infrastructure and is slow. The edit is one line in `/build-task` § *Verify, once the last phase is in*, beside its first bullet: a build touching `apps/nebula-studio-ui` also runs `npx vitest --run --project chromium --project ui-smoke` in `apps/nebula`.
+   - **Adopted as a setup file, not a rule: a `chromium` test whose code moves the page to another document fails unless it takes the move** (Larry, 2026-12-08). The store factory these tests drive can reload the page or send it to login on its own, and a rule reaches only code its author knows navigates. § *The hand-off* records it, and `testing.md` § *Real-browser tests: put the page where production puts it* gains a sentence naming the file.
+   - **Adopted: a deployed red is run on the commit before the build before it is reported as the build's** (Larry, 2026-12-08). A rerun on the shared target repeats a red that predates the build. `live.md` gains a sentence after its paragraph on a build's own deployed pass: deploy the base commit, run the red scenario there, then deploy `HEAD` again. A build that adds or removes a Durable Object class cannot deploy its base that way.

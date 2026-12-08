@@ -296,6 +296,9 @@ export default defineConfig({
             'test/frontend/q[1-5]-*.test.ts',
           ],
           globalSetup: ['./test/chromium/global-setup.ts'],
+          // Cancels a move of the page to another document, which would take the test's frame away
+          // and pass the run (test/chromium/page-moves.ts).
+          setupFiles: ['./test/chromium/page-moves.ts'],
           testTimeout: 30000,
           browser: {
             enabled: true,
