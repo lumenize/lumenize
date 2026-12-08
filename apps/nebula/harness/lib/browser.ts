@@ -15,7 +15,7 @@ import { waitForEmail, extractMagicLink } from '@lumenize/email-test/client';
 import { existsSync, readdirSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { chromium, type Browser, type Page } from 'playwright';
+import { chromium, type Browser, type Page, type Request } from 'playwright';
 import { createServer as createViteServer, type ViteDevServer } from 'vite';
 import { hostOrigin } from '@lumenize/mesh/client';
 import { claimedUniverses, nameOfSlug } from '../../test/lib/email-login';
@@ -122,7 +122,7 @@ export interface InstrumentedPage {
   /** Requests that failed outright or returned a 4xx/5xx. `errorText` carries Chromium's reason
    *  for the outright failures — without it a `failed` entry is undiagnosable, and several are
    *  benign (`net::ERR_ABORTED` is what a keep-alive socket teardown looks like). */
-  failedRequests: Array<{ url: string; status: number | 'failed'; method: string; errorText?: string }>;
+  failedRequests: Array<{ url: string; status: number | 'failed'; method: string; errorText?: string; sentFrom?: string }>;
 }
 
 /**
@@ -142,11 +142,17 @@ export async function instrumentedPage(browser: Browser): Promise<InstrumentedPa
   // `/cdn-cgi/` is Cloudflare's own path on a proxied zone, such as the Web Analytics beacon it
   // injects into pages on `lumenize-test.dev`; what happens to those requests says nothing about ours.
   const ours = (url: string) => !new URL(url).pathname.startsWith('/cdn-cgi/');
+  // The page a request was sent from, read when it was sent. A navigation aborts what the page it
+  // leaves had in flight, so an aborted request is diagnosable only by which page sent it: by the
+  // time it fails, `page.url()` is already the next page's.
+  const sentFrom = new WeakMap<Request, string>();
+  page.on('request', (req) => { try { sentFrom.set(req, req.frame().url()); } catch { /* a service worker's request has no frame */ } });
   page.on('requestfailed', (req) => {
     if (!ours(req.url())) return;
     failedRequests.push({
       url: req.url(), status: 'failed', method: req.method(),
       errorText: req.failure()?.errorText ?? '(no reason reported)',
+      sentFrom: sentFrom.get(req),
     });
   });
   page.on('response', (res) => {

@@ -21,7 +21,7 @@
   ],
   "scripts": {
     "dev": "node scripts/local-config.mjs > /dev/null && mkdir -p ../nebula-studio-ui/dist && node scripts/persona-mail-relay.mjs -- wrangler dev --config wrangler.local.jsonc",
-    "test": "node scripts/gen-scaffold.mjs --check && node scripts/gen-platform.mjs --check && npx tsx scripts/gen-validator-seeds.ts --check && node scripts/check-worker-graph.mjs && npx tsx --tsconfig harness/tsconfig.json harness/drive.ts --list && node scripts/test-deploy-config.selftest.mjs && node scripts/required-secrets.selftest.mjs && node scripts/await-version.selftest.mjs && node scripts/check-vapor-dist.selftest.mjs && vitest --run --project unit --project offline --project frontend --project baseline --project dev-studio --project browser",
+    "test": "node scripts/gen-scaffold.mjs --check && node scripts/gen-platform.mjs --check && npx tsx scripts/gen-validator-seeds.ts --check && node scripts/check-worker-graph.mjs && npx tsx --tsconfig harness/tsconfig.json harness/drive.ts --list && node scripts/test-deploy-config.selftest.mjs && node scripts/required-secrets.selftest.mjs && node scripts/await-version.selftest.mjs && node scripts/check-vapor-dist.selftest.mjs && npm run audit:vapor && npm --prefix ../nebula-studio-ui run audit:drawn && vitest --run --project unit --project offline --project frontend --project baseline --project dev-studio --project browser",
     "test:coverage": "vitest --coverage --run --project unit --project offline --project frontend --project baseline --project dev-studio --project browser",
     "coverage": "COVERAGE=true vitest --run --coverage --project unit --project frontend --project baseline --project dev-studio --project browser",
     "bench": "vitest --run --project browser-bench transactions",

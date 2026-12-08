@@ -25,7 +25,10 @@
  * name at the new app's Galaxy once the app exists.
  */
 import { ref, computed, watch } from 'vue';
-import { Plus, Loader2, Rocket, Trash2 } from 'lucide-vue-next';
+import Plus from '~icons/lucide/plus';
+import Loader2 from '~icons/lucide/loader-2';
+import Rocket from '~icons/lucide/rocket';
+import Trash2 from '~icons/lucide/trash-2';
 import { ABOUT_ID } from '@lumenize/resources/frontend';
 import type { NebulaStore } from '@lumenize/resources/frontend';
 import { aboutDisplay } from '@lumenize/nebula/client';

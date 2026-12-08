@@ -13,7 +13,7 @@
  * holding anything at the account above it.
  */
 import { ref, onMounted } from 'vue';
-import { Trash2 } from 'lucide-vue-next';
+import Trash2 from '~icons/lucide/trash-2';
 import ConfirmDelete from './ConfirmDelete.vue';
 import type { DeletionPlan as Plan } from './delete-summary';
 

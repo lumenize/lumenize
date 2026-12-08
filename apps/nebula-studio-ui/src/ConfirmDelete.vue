@@ -10,7 +10,7 @@
  * facade sends — a caller without dominion over the target — is shown by its own message.
  */
 import { ref, onMounted } from 'vue';
-import { Loader2 } from 'lucide-vue-next';
+import Loader2 from '~icons/lucide/loader-2';
 import { deletionSentence, type DeletionPlan as Plan } from './delete-summary';
 
 const props = defineProps<{

@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { defineConfig } from "vite";
 import vue from "@vitejs/plugin-vue";
+import Icons from "unplugin-icons/vite";
 import tailwindcss from "@tailwindcss/vite";
 import swc from "unplugin-swc";
 import { parseHost, type HostTarget } from "@lumenize/mesh/client";
@@ -119,7 +120,12 @@ const authAppRoutes = {
 };
 
 export default defineConfig({
-  plugins: [vue(), swcPlugin, tailwindcss(), lumenizeOriginMeta, appSpaFallback, authAppRoutes],
+  // Our pages are a pure Vapor app: `features.vapor` compiles every `<script setup>` component as
+  // Vapor with no word in the file, and both entries mount with `createVaporApp`. Each icon is
+  // compiled from `@iconify-json/lucide` into a Vapor component at build time, imported as
+  // `~icons/lucide/<name>`. A virtual-DOM component draws nothing in a Vapor app, so
+  // `npm run audit:vapor` in `apps/nebula` refuses what would bring one in.
+  plugins: [vue({ features: { vapor: true } }), Icons({ compiler: "vue-vapor" }), swcPlugin, tailwindcss(), lumenizeOriginMeta, appSpaFallback, authAppRoutes],
   // TWO entries, one dist. The Worker's page step serves Studio's `index.html` on a universe or
   // galaxy host, and Mesh's auth router serves `auth-app.html` on the platform host, each fetched
   // through the ASSETS binding, since the Worker runs first on every path.

@@ -588,3 +588,71 @@ Run against the local scenario in each row, each CAUGHT at the wait or assertion
 - `v-show-all`, in `persona-tabs`: *only the frame of the tab in view must be drawn*.
 
 The first five construct mutations ran in `signup-to-first-app`.
+
+### Phase 4 (2026-12-07)
+
+**What landed, in one commit.**
+
+- `vite.config.ts` calls `vue({ features: { vapor: true } })` and `Icons({ compiler: "vue-vapor" })`.
+- `src/main.ts` and `src/auth/main.ts` mount with `createVaporApp`, each through a cast (below).
+- `tsconfig.json` sets `"vueCompilerOptions": { "vapor": true }` and adds `unplugin-icons/types/vue` to `types`.
+- Each icon is imported from `~icons/lucide/<name>`, under the local name it had.
+- `package.json` drops `lucide-vue-next`. It gains `unplugin-icons` `^24.0.0` and `@iconify-json/lucide` `^1.2.165` as devDependencies, since both run only at build time.
+- `apps/nebula`'s `test` chain runs `npm run audit:vapor` and `audit:drawn` ahead of vitest.
+- `deploy.sh` and `deploy-test.sh` run `check-vapor-dist.mjs` on Studio's `dist/` after its build. Both run under `set -euo pipefail`, so a non-zero exit stops the deploy.
+- `harness/lib/browser.ts` records `sentFrom` on a failed request: the URL of the frame that sent it, read when it was sent. A navigation aborts what the page it leaves had in flight, and by the time the request fails `page.url()` names the next page.
+
+**DI8: each message was enough.** Every refusal the audit listed in Phase 2 was fixed from its *Write instead* line alone:
+
+- Each `lucide-vue-next` import became the `~icons/lucide/<name>` import its message names. The kebab names `loader-2`, `home` and `trash-2` resolve as Lucide's aliases, so C5's renames needed no lookup.
+- Each `createApp` became `createVaporApp`.
+
+The one change no message named is the cast that `vue-tsc` then asked for. It is a property of `vue-tsc`, not of a refused construct.
+
+**For the human:**
+
+- **C2 is false: `createVaporApp(App)` does not type-check with no cast.** `vue-tsc` 3.3.14 refuses it with TS2345, because it types every `.vue` default export as a virtual-DOM `DefineComponent`. `vueCompilerOptions.vapor` changes how it types custom directives and nothing else. Its changelog names no Vapor change in 3.4.0 or 3.4.1, released on 2026-12-05 and 2026-12-07. Both mounts read `createVaporApp(App as VaporComponent)`, with a `TEMP → target` comment naming the cast-free call. A generated app's `main.ts` meets the same refusal, so it is a row of § *What the generated-app file takes*.
+- **C11's "at the root" holds for `@iconify-json/lucide` and not for `unplugin-icons`.** `unplugin-icons` 24 needs `unplugin` `^3.3.0`, and the root holds `unplugin` 2.3.11 for `unplugin-swc`, which `@lumenize/fetch` uses. So npm put `unplugin-icons` and its `unplugin` 3.7.0 in `apps/nebula-studio-ui/node_modules`. Each package is still installed once. A page with an icon builds from each directory C11 names: this package, the repo root and `apps/nebula`.
+- **`npm run type-check` fails in the harness, for a reason that predates this build.** It prints TS2688, *Cannot find type definition file for '@cloudflare/workers-types'*. The harness's `tsconfig.json` names that package in `types`, and `HEAD`'s lockfile holds no copy of it at the root, so the failure is there on `HEAD` too. Every other workspace passes, Studio's `vue-tsc` included. The harness type-checks clean with `--types node`. The repair is a follow-up outside this file.
+
+**Retro:**
+
+- **A plain `<script>` component needs a default export to build.** The `ordinary-component` mutation first replaced `<script setup>` with an empty `<script>`, and rolldown failed with `MISSING_EXPORT "default"`. A failed build is not a catch, so the mutation's build script exits 7 on one. With `export default { props: [...] }` the build passed and the runtime check redded.
+- **Vite 8's CLI takes the root as a positional argument.** `vite build --root <dir>` is refused as an unknown option.
+- **`signup-to-first-app` flaked at limb 5, twice.** Its first unmutated run, and the first run of `lucide-back-limb`, each recorded an aborted `POST /auth/refresh-token` and failed. The unmutated rerun passed, and five back-to-back runs on the converted tree passed. Phase 3's sweep never hit it in 90 scenarios. `sentFrom` now names the page that sent the refresh, so the next occurrence says which navigation cut it off.
+
+**C3, driven by hand.** A script outside the repo booted the harness's stack and vite, as a scenario does. In each entry it typed a marker into a field and set a variable on `window`, both of which a reload destroys. It then edited one template line and restored the file afterward:
+
+| Entry | Edited | The page then showed | Marker kept | vite's line in the page's console |
+|---|---|---|---|---|
+| auth | `LoginScreen.vue`'s heading | *Sign in to Lumenize, hot* | the email field's text, and the `window` variable | `[vite] hot updated: /src/auth/LoginScreen.vue` |
+| Studio | `App.vue`'s empty-thread hint | the hint, ending *(hot)* | the composer's draft, and the `window` variable | `[vite] hot updated: /src/App.vue` |
+
+The harness's vite logs at `warn`, so the server's own `hmr update` line is not printed. The client's line above is the same update, seen where it lands. The run's two 404s are the dev Star's frame, which has no build yet.
+
+**Gate.**
+
+- `npm run audit:vapor` exits 0. It and `audit:drawn` run in `apps/nebula`'s `test` chain.
+- `npm run type-check` fails, in the harness alone, for the reason under *For the human*. Studio's `vue-tsc` passes with the cast, and resolves every `~icons/lucide/` import (C4).
+- `node -p` reads `lucide-vue-next` under neither `dependencies` nor `devDependencies`.
+- `npm ls unplugin-icons @iconify-json/lucide` shows each once, under `nebula-studio-ui`.
+- After `npm run build`, run outside a sweep, `check-vapor-dist.mjs` exits 0 on `apps/nebula-studio-ui/dist`, with 3 scripts read.
+- `npm run audit:classes` and `npm run audit:urls` pass.
+- `npx vitest run --project chromium` passes `11 passed | 1 skipped (12)` files and `31 passed | 1 skipped (32)` tests, the counts Phase 3 left.
+- `npx vitest run --project ui-smoke` is `1 failed | 1 passed (2)` files, with 2 of 8 tests failing. Those are `delete-scope.test.ts`'s account's-page test and app-admin-deletes test, the failures Phase 1 recorded.
+- The local sweep, `drive.ts all` with its container scenarios, passed 89 of 90 in 47.2 min. `closing-step` failed before it ran: its `wrangler dev` died at boot with `bind(): Address already in use`. `drive.ts all --rerun` passed it, and the harness names it a flake. `signup-to-first-app` passed in the sweep, with no aborted refresh.
+- `apps/nebula`'s `npm test` passes `156 passed | 1 skipped (157)` files and `1666 passed | 2 skipped (1668)` tests, with both audits run ahead of vitest. Phase 3 left 156 files passing.
+
+**Mutations,** each run with `scripts/mutate.mjs`:
+
+Each build below ran Studio's build into a scratch `dist/` and then `check-vapor-dist.mjs` on it. Each was CAUGHT at *ships Vue's virtual-DOM renderer*:
+
+- `no-vapor-feature`: `features.vapor` removed.
+- `create-app-mount`: `src/main.ts` mounts with `createApp`.
+- `interop-plugin`: `src/main.ts` installs `vaporInteropPlugin`.
+- `ordinary-component`: `ComingSoon.vue` written with a plain `<script>`.
+
+Putting back `import { Home } from "lucide-vue-next"` in `App.vue`:
+
+- `lucide-back-audit`, against `npm run audit:vapor`, then against `apps/nebula`'s `npm test`: CAUGHT both times. The audit printed the line, `Write instead:  import Home from '~icons/lucide/home'`, and its *Why*. Under `npm test` the chain stopped there, and vitest never started.
+- `lucide-back-limb`, against `signup-to-first-app`: its first run was REFUSED, failed at limb 5 by the flake above. Its rerun was CAUGHT, with limbs 1 to 7 passing and limb 16 timing out on `getByTestId('menu-home').locator('svg')`.

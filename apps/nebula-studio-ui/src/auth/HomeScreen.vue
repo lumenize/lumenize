@@ -29,7 +29,9 @@
  */
 import { leaveTo, scopeUrl, platformUrl } from '../view-state';
 import { ref, onMounted, computed } from 'vue';
-import { LogOut, Plus, Trash2 } from 'lucide-vue-next';
+import LogOut from '~icons/lucide/log-out';
+import Plus from '~icons/lucide/plus';
+import Trash2 from '~icons/lucide/trash-2';
 import ConsentModal from './ConsentModal.vue';
 import HostWait from '../HostWait.vue';
 import {

@@ -108,6 +108,9 @@ fi
 
 echo "▸ Building the Studio SPA (vite build → ../nebula-studio-ui/dist)"
 ( cd ../nebula-studio-ui && npm run build )
+# Our pages are a pure Vapor app, so a bundle holding the virtual-DOM renderer stops the deploy here.
+echo "▸ Checking the SPA ships no virtual-DOM renderer"
+node scripts/check-vapor-dist.mjs ../nebula-studio-ui/dist
 
 # The test target's config (see the header): every value that would reach production, swapped.
 TEST_CONFIG="$APP_DIR/.wrangler-deploy-test.jsonc"

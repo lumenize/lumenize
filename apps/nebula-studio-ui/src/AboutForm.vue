@@ -15,7 +15,8 @@
  * is, and only the path it returns is stored.
  */
 import { ref, computed } from 'vue';
-import { Loader2, ImagePlus } from 'lucide-vue-next';
+import Loader2 from '~icons/lucide/loader-2';
+import ImagePlus from '~icons/lucide/image-plus';
 import { ABOUT_ID } from '@lumenize/resources/frontend';
 import { picturePath } from '@lumenize/nebula/client';
 import { conflictingVersion, versionOf } from './about-form';

@@ -1,7 +1,21 @@
 <script setup lang="ts">
 import { viewState, navigate, leaveTo, pageScope, scopeUrl, personaUrl, platformUrl } from "./view-state";
 import { ref, shallowRef, shallowReactive, computed, watch, watchEffect, onMounted, onUnmounted, nextTick } from "vue";
-import { Send, RotateCw, Loader2, User, UserRound, LogOut, Home, Mail, Settings, Info, X, Plus, ExternalLink, Copy, Check } from "lucide-vue-next";
+import Send from "~icons/lucide/send";
+import RotateCw from "~icons/lucide/rotate-cw";
+import Loader2 from "~icons/lucide/loader-2";
+import User from "~icons/lucide/user";
+import UserRound from "~icons/lucide/user-round";
+import LogOut from "~icons/lucide/log-out";
+import Home from "~icons/lucide/home";
+import Mail from "~icons/lucide/mail";
+import Settings from "~icons/lucide/settings";
+import Info from "~icons/lucide/info";
+import X from "~icons/lucide/x";
+import Plus from "~icons/lucide/plus";
+import ExternalLink from "~icons/lucide/external-link";
+import Copy from "~icons/lucide/copy";
+import Check from "~icons/lucide/check";
 import UniverseView from "./UniverseView.vue";
 import AppSettings from "./AppSettings.vue";
 import ConfirmDelete from "./ConfirmDelete.vue";

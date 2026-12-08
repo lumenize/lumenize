@@ -64,6 +64,9 @@ fi
 #    deploy.sh is the single deploy home.
 echo "▸ Building the Studio SPA (vite build → ../nebula-studio-ui/dist)"
 ( cd ../nebula-studio-ui && npm run build )
+# Our pages are a pure Vapor app, so a bundle holding the virtual-DOM renderer stops the deploy here.
+echo "▸ Checking the SPA ships no virtual-DOM renderer"
+node scripts/check-vapor-dist.mjs ../nebula-studio-ui/dist
 
 # Eyeball the magic-link from-address before it ships. Prod sends through Resend (step 4), so it
 # must be a Resend-verified sender or every login email is rejected.

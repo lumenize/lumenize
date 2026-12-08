@@ -17,7 +17,7 @@
  * this a decision rather than a dialog someone dismisses.
  */
 import { ref, computed } from 'vue';
-import { UserRound } from 'lucide-vue-next';
+import UserRound from '~icons/lucide/user-round';
 import { canAccept } from './home-logic';
 import DataUseNotice from '../DataUseNotice.vue';
 
