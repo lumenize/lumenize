@@ -2,7 +2,7 @@
   "name": "nebula-studio-ui",
   "private": true,
   "type": "module",
-  "//": "The Studio UI (chat-first authoring SPA). DEV: runs via its own vite dev server + a same-origin proxy to `wrangler dev` (see vite.config.ts + README.md). Deps mirror container/app (no new project deps) + @lumenize/nebula for Studio's client, on @lumenize/resources and @lumenize/mesh. A workspace member so @lumenize/* resolve. PROD serving (Workers Assets, Decision 3) is a later step.",
+  "//": "Our own pages: Studio and the auth screens, one vite build with two entries, and a pure Vapor app. DEV: its own vite dev server, with a same-origin proxy to `wrangler dev` (vite.config.ts, README.md). PROD: deploy.sh builds dist/, which the Worker serves through Workers Assets. Icons come from unplugin-icons with @iconify-json/lucide, compiled into Vapor components at build time, so lucide-vue-next is no dependency here, though container/app still lists it. @lumenize/nebula is Studio's client, on @lumenize/resources and @lumenize/mesh. A workspace member so @lumenize/* resolve.",
   "scripts": {
     "dev": "vite --configLoader runner",
     "build": "vite build --configLoader runner",

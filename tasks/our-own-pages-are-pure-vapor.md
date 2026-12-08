@@ -604,7 +604,7 @@ The first five construct mutations ran in `signup-to-first-app`.
 
 **DI8: each message was enough.** Every refusal the audit listed in Phase 2 was fixed from its *Write instead* line alone:
 
-- Each `lucide-vue-next` import became the `~icons/lucide/<name>` import its message names. The kebab names `loader-2`, `home` and `trash-2` resolve as Lucide's aliases, so C5's renames needed no lookup.
+- Each `lucide-vue-next` import became the `~icons/lucide/<name>` import its message names. The kebab names `loader-2`, `home` and `trash-2` resolve as aliases of `loader-circle`, `house` and `trash`, so C5's renames needed no lookup.
 - Each `createApp` became `createVaporApp`.
 
 The one change no message named is the cast that `vue-tsc` then asked for. It is a property of `vue-tsc`, not of a refused construct.
@@ -656,3 +656,74 @@ Putting back `import { Home } from "lucide-vue-next"` in `App.vue`:
 
 - `lucide-back-audit`, against `npm run audit:vapor`, then against `apps/nebula`'s `npm test`: CAUGHT both times. The audit printed the line, `Write instead:  import Home from '~icons/lucide/home'`, and its *Why*. Under `npm test` the chain stopped there, and vitest never started.
 - `lucide-back-limb`, against `signup-to-first-app`: its first run was REFUSED, failed at limb 5 by the flake above. Its rerun was CAUGHT, with limbs 1 to 7 passing and limb 16 timing out on `getByTestId('menu-home').locator('svg')`.
+
+### Phase 5 (2026-12-08)
+
+**The deploy.** `deployed-sweep.sh c99eb06` deployed `test-nebula` from a checkout of its own. `deploy-test.sh` ran `check-vapor-dist.mjs` on the SPA it uploads, which printed *ships no virtual-DOM renderer (3 scripts read)*. It then ended with `Test worker live and matches HEAD`.
+
+**The deployed sweep** passed 84 of 90 in 168.4 min, two at a time, with the two redeploy scenarios parked as always. `drive.ts all --rerun`, run deployed from the same checkout, passed four of the six that failed. The harness names each of the four a flake:
+
+- `node-invite-roundtrip` and `app-creates-its-nodes`, each a call with no answer within 240 s.
+- `dev-tab-frame`, whose driver did not connect within 30 s.
+- `scope-teardown`, whose capture held the deletion marker of the tenant Star and not those of the Galaxy and its `.dev` Star.
+
+**`build-box` and `deleted-on-cloudflare` failed again, and both fail on `9d5e302`, the commit before this build.** I deployed each commit in turn from the sweep's checkout, and ran each scenario there:
+
+| Scenario | `c99eb06`, this build | `9d5e302`, before it |
+|---|---|---|
+| `build-box` | 4 passed, 4 failed | 5 passed, 1 failed |
+| `deleted-on-cloudflare` | 2 failed | 1 failed |
+
+- **Every `build-box` timeout is one mechanism, on both commits.** A build cycle starts within half a second of the last build's `build container destroyed`. Within a few seconds the Galaxy's `onStart` runs again, so the instance running that cycle is gone, and the caller's `buildNow` gets no answer within 240 s. Workers Logs show the cycle's invocation ending `ok` after 162 ms, and no invocation of that Galaxy ending in an error. `#destroyBuildContainer` does not await `destroy()`, so the next `start()` can meet a container still going down. The cycle that dies is the sequential build 2 in some runs and one of the concurrent pair in others. The eighth failure on `c99eb06` is different: computerd's health probe timed out on build 1, in the first run after a redeploy.
+- **`deleted-on-cloudflare` fails for reasons in the scenario.** In the sweep, Cloudflare's listing still showed the deleted app's Galaxy holding data after `LISTING_LAG_MS`, 35 minutes. In the rerun and on `9d5e302`, the scenario gave up after 60 s on the tail showing both objects `reset as ordered`. The rerun's capture holds both lines, logged within a second of the deletion. The 60 s wait is a fixed bound where `live-scenarios.md` asks for `LOG_WAIT_MS`, and it dates from `04bf150`, on 2026-10-03.
+
+**Workers Issues since the pass began** held one new issue, read with `node scripts/issues.mjs --worker test-nebula --since 2026-12-08T03:48:39Z`. It is `handler threw`, an `InvalidArgumentError` reading *Resource '…' already exists — use put instead*. `shared-lists-turn`, which passed, logged it once: code the model ran in Sally's tab created a resource that existed. `Resources.doTransaction` logs every throw but a stale write at `error`, so a refusal of what a caller sent raises an Issue. The rest were the standing issues `scripts/issues.mjs`' header lists, `teardown failed` among them.
+
+**The other criteria.**
+
+- § *What the generated-app file takes* is written, after these notes.
+- [generated-apps-are-pure-vapor.md](generated-apps-are-pure-vapor.md)'s Pass 1 is revised from it, and its status line says so. The revision touches the blockers B1 and B2 and the Vue pin. It revises DI2, DI3, DI4 and DI12, and DI7's lines on `build-box` and `first-app-built`. DI2 gains C9, on whether the scaffold's `main.ts` needs the cast. The file passes the prose gate.
+- The handle grep, run over every file changed since `9d5e302` outside `tasks/` and the generated types, prints lines in two files. `git blame` dates each to June or July 2026: three in `harness/lib/browser.ts`, citing its own archived task file's `Phase 2`, and four in `apps/nebula/vitest.config.js`, citing the Vue spike's probes `Q1` to `Q5`. None is this file's.
+- `apps/nebula-studio-ui/package.json`'s `//` note now says the package is our own pages, a pure Vapor app, with icons from `unplugin-icons`. It has no `//overrides` block.
+- The root `//overrides` still names `lucide-vue-next`, which still needs it. `apps/nebula` keeps `lucide-vue-next` 1.0.0 as a devDependency for the chromium fixture that measures B1, and `npm ls lucide-vue-next` shows that copy alone. `container/app`'s block names it too, and the scaffold lists it until the generated-app file moves it.
+- RM53 moves to § *Shipped* in [roadmap-pre-alpha.md](roadmap-pre-alpha.md). Its line links this file where it stands, so the archive move updates it.
+
+**For the human:**
+
+- **The full sweep does not pass deployed, and the two scenarios that fail predate this build.** The table above is the evidence. I did not change either, since neither touches this build's code.
+- **`build-box`'s failure is a deployed-only defect in the build drive.** A build that follows another within a second loses its Galaxy instance about one time in four, and the caller waits out its 240 s. Studio's own build tool takes that path whenever a turn builds twice. Its fix is a task of its own.
+- **`deleted-on-cloudflare` needs `LOG_WAIT_MS` for its teardown wait.** A one-line fix in the scenario, outside this file.
+- **A refusal in a write raises a Workers Issue.** `Resources.doTransaction` could log a refusal at `warn`, as `doRead` has logged a refused read since 2026-12-06.
+
+**Retro:**
+
+- **A deployed pass on a shared target needs a bisect before a red is read as the build's.** `build-box` and `deleted-on-cloudflare` failed in the sweep and again in its rerun, so both read as this build's. `build-box` then failed again on a fresh deploy of this build. Redeploying `9d5e302` took about a minute, since its image was cached, and its second sample showed the same timeout.
+
+**Close-out:** RM53 shipped. The generated-app file's Pass 1 now rests on this build's measurements, so its phases can be written. `test-nebula` runs `c99eb06` again, redeployed after the bisect with its self-check matching.
+
+**Mutations:** none new. The deployed pass's capacity to fail is the runtime check in `deploy-test.sh`, whose four builds Phase 4 redded, and the limbs of Phase 3, each with its own mutation.
+
+### What the generated-app file takes
+
+One row for each thing this build found. Each construct was measured on `rc.18` in Phase 2, in the development build the dev server runs and in a production build. Phase 4 converted our pages and ran the runtime check on builds made wrong on purpose.
+
+| Written | What Vapor did | What catches it now |
+|---|---|---|
+| `import { Trash2 } from 'lucide-vue-next'` | development: a `TypeError` at mount and no `<svg>`. Production: no node at all where the icon belongs, with no console message and a green build. DI7's example row said a comment node, which `rc.18` no longer leaves | the check refuses the import, naming `~icons/lucide/trash-2`. `signup-to-first-app` limb 16 waits for the Home icon's `<svg>` |
+| `import Home from '~icons/lucide/home'`, with `unplugin-icons` and `compiler: 'vue-vapor'` | an `<svg>` with Lucide's paths, carrying its `class`. `home`, `loader-2` and `trash-2` resolve as aliases of `house`, `loader-circle` and `trash`, so the check's kebab-case name was right for every icon our pages import | a name Lucide lacks fails the bundle step |
+| `createApp(App)` in `main.ts` | development: a `TypeError` at mount, warning that the Vapor interop is not installed. Production: draws nothing, with no error | the check refuses the import. `check-vapor-dist.mjs` reds the build (`create-app-mount`) |
+| `createVaporApp(App)` in `main.ts` | runs, but `vue-tsc` 3.3.14 refuses it with TS2345, because it types a `.vue` default export as a virtual-DOM `DefineComponent` | `npm run type-check` reds without a cast. Our mounts read `createVaporApp(App as VaporComponent)`, marked TEMP, until `vue-tsc` types a Vapor component. The scaffold's type check is `checkVueSfc`, which types a `.vue` import its own way, so whether its `main.ts` needs the cast is not yet measured |
+| `.use(vaporInteropPlugin)` on the app | ships both renderers | `check-vapor-dist.mjs` reds the build (`interop-plugin`). The check does not refuse it |
+| `vue()` with no `features.vapor` | every component compiles in the ordinary mode | `check-vapor-dist.mjs` reds the build (`no-vapor-feature`) |
+| a `.vue` with only a plain `<script>`, as the root | a `TypeError` at mount, in both builds | the check refuses the Options API |
+| a `.vue` with only a plain `<script>`, as a child | development: a `TypeError` at mount. Production: draws nothing, with no error | the check refuses the Options API. `check-vapor-dist.mjs` reds a build holding one (`ordinary-component`) |
+| `v-memo` | ignored in both builds: the subtree re-renders though the memo key did not change | the check refuses it, saying to delete it |
+| `@vue:mounted` on an element | never fires, in both builds | the check refuses it, naming the hook that replaces it |
+| `@vue:mounted` on a component | fires once, in both builds | nothing is needed. The check passes it |
+| `getCurrentInstance()` | `null` in setup, in `onMounted` and in an update | the check refuses the call |
+| `createApp` imported through a local module that re-exports `vue` | not measured past the check | the check misses it, because it reads each file alone and matches the module an import names. `check-vapor-dist.mjs` reds a build that mounts with `createApp`, by whatever path |
+| an edit to a component under the dev server | hot-reloads in place, keeping a field's text and `window` state (C3) | not needed by a generated app, which runs no dev server |
+
+Every *Write instead* was enough to fix its line, and the runtime check redded every build made wrong on purpose.
+
+The development build throws where the production build is silent. So a refused construct that slips past the check fails a local scenario loudly, and shows only as a missing element deployed.
