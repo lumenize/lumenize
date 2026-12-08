@@ -173,6 +173,8 @@ for the morning's triage.
 
 **A build whose change can only show deployed MUST end its close-out with a deployed pass of its own scenarios** (Larry, 2026-10-07). That covers a change to what a Client hears back, to teardown or `ctx.abort()`, to Workers KV or auth, to certificates or placement, or to a container. Deploy with `deploy-test.sh` and run the scenarios the build wrote or touched; each captures the Worker's logs as it runs (`live-scenarios.md` § *Reading the Worker's logs*). The full sweep stays at the wipe gate and milestones. No local tier can stand in, because no local Galaxy orders a certificate, a local abort delivers every frame, and local KV reads back its own writes. `tasks/archive/nebula-clients-connect-to-their-scope.md` § *Build notes* has what that build's deployed pass found.
 
+**A red in a build's own deployed pass SHOULD be run on the commit before the build before it is reported as the build's.** A rerun on the shared target repeats a red that predates the build. Deploy the base commit with `deploy-test.sh`, run the red scenario there, then deploy `HEAD` again; the pass counts only once the self-check matches `HEAD`. A build that adds or removes a Durable Object class cannot deploy its base this way, since the base's config lacks a class the target holds (2026-12-08: `build-box` and `deleted-on-cloudflare` failed on the commit before the Vapor build too).
+
 **A local sweep never runs the deployed-only paths, so a change to what a Client hears back MUST
 be checked against them before the deploy.** They are `drive.ts`'s account sweep and the shared
 app's cleanup, and every branch on `HARNESS_TARGET_URL`
