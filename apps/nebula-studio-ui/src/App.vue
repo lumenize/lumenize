@@ -23,6 +23,7 @@ import HostWait from "./HostWait.vue";
 import AboutForm from "./AboutForm.vue";
 import type { AboutValue } from "./AboutForm.vue";
 import { aboutFormOpens, askForNameWhenMissing, mayWriteAbout } from "./about-form";
+import { showAsModal } from "./modal";
 import { needsFreshLogin } from "./auth/home-logic";
 import { ABOUT_ID, ABOUT_NODE_ID, createNebulaClient } from "@lumenize/resources/frontend";
 import { hasDominionOver } from "@lumenize/mesh/client";
@@ -76,6 +77,8 @@ const streaming = ref<{ id: string; text: string } | null>(null);
 // message landing — and is dropped on close.
 /** Open when the URL names a message's transcript; the text shown is the stream held for it. */
 const streamModalOpen = computed(() => overlay.value.transcript !== undefined);
+const streamDialog = ref<HTMLDialogElement | null>(null);
+showAsModal(streamDialog);
 const streamTranscript = ref("");
 watch(() => streaming.value?.text, (text) => { if (text !== undefined) streamTranscript.value = text; });
 const streamTail = computed(() => {
@@ -341,6 +344,8 @@ const menuOpen = ref(false);
 // The nickname is first collected at the consent modal every arrival passes through; this is where
 // it (and an optional full name) can be changed afterwards.
 const profileOpen = computed(() => overlay.value.profile && connected.value);
+const profileDialog = ref<HTMLDialogElement | null>(null);
+showAsModal(profileDialog);
 const profileNickname = ref("");
 const profileFullName = ref("");
 const profileSaving = ref(false);
@@ -966,7 +971,7 @@ const confirmingAccount = ref(false);
     <!-- My profile — reached from the avatar menu, and the ONLY place these change after the
          consent screen collected them. NOT a gate: it opens on request and closes on Cancel, so it
          never stands between a person and their work the way the old completion modal did. -->
-    <dialog v-if="profileOpen" class="modal" open>
+    <dialog v-if="profileOpen" ref="profileDialog" class="modal" @close="closeProfile">
       <div class="modal-box">
         <h3 class="text-lg font-bold">Your profile</h3>
         <p class="py-2 text-sm opacity-80">How you appear to everyone you work with.</p>
@@ -1051,7 +1056,7 @@ const confirmingAccount = ref(false);
     </dialog>
 
     <!-- The full live transcript — opened from the strip; scrolls with the stream. -->
-    <dialog v-if="streamModalOpen" class="modal" open>
+    <dialog v-if="streamModalOpen" ref="streamDialog" class="modal" @close="closeStreamModal">
       <div class="modal-box max-w-3xl">
         <h3 class="text-lg font-bold">What Lumenize is thinking</h3>
         <p v-if="transcriptMissing" class="mt-3 text-sm opacity-70" data-testid="stream-transcript-missing">This page did not see that message being written.</p>

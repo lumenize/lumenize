@@ -92,6 +92,7 @@ import * as anyoneReads from './scenarios/anyone-reads';
 import * as accountAndAppNames from './scenarios/account-and-app-names';
 import * as studioShowsNames from './scenarios/studio-shows-names';
 import * as pagesAskForNames from './scenarios/pages-ask-for-names';
+import * as escapeClosesDialogs from './scenarios/escape-closes-dialogs';
 import * as queryByFilter from './scenarios/query-by-filter';
 import * as treeChangeMovesLists from './scenarios/tree-change-moves-lists';
 import * as queryHoldsItsResult from './scenarios/query-holds-its-result';
@@ -239,6 +240,7 @@ const SCENARIOS: Record<string, Scenario> = {
   'account-and-app-names': accountAndAppNames, // anyone reads the account's name and the app's through client.at; only the tree at their own mesh node lets a put land
   'studio-shows-names': studioShowsNames, // Studio and the account's page show each name read through the store, a slug where there is none, and a picture only from the picture route
   'pages-ask-for-names': pagesAskForNames, // the account's page and Studio each ask an admin for the scope's name in the ?about form, open it from the avatar menu, and never ask a reader or a named scope
+  'escape-closes-dialogs': escapeClosesDialogs, // Escape closes Profile, the transcript, About and Create an app, and takes each overlay out of the URL (no Docker)
   'query-by-filter': queryByFilter, // a member's filter delivers the Deals he may read, and a write moves one out of it (Docker — one real build)
   'tree-change-moves-lists': treeChangeMovesLists, // an edge, a delete and an undelete move todos through members' open lists, awake and asleep (Docker — one real build)
   'query-holds-its-result': queryHoldsItsResult, // a page's lists hold their result: rows draw with no subscription, a commit is one message (no Docker)

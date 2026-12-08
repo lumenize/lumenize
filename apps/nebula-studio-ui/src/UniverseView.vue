@@ -36,6 +36,7 @@ import { MAX_SLUG_LENGTH } from '@lumenize/mesh/client';
 import { scopeHost } from './view-state';
 import { slugFromName } from './slug-from-name';
 import DataUseNotice from './DataUseNotice.vue';
+import { showAsModal } from './modal';
 
 const props = defineProps<{
   /** The one-segment universe scope this page manages (e.g. `acme`). */
@@ -66,6 +67,9 @@ const emit = defineEmits<{
   /** Ask the shell to confirm and delete this account. */
   (e: 'delete-account'): void;
 }>();
+
+const createDialog = ref<HTMLDialogElement | null>(null);
+showAsModal(createDialog);
 
 const name = ref('');
 const slug = ref('');
@@ -184,7 +188,7 @@ watch(
     </div>
 
     <!-- Create an app. -->
-    <dialog v-if="props.create" class="modal" open>
+    <dialog v-if="props.create" ref="createDialog" class="modal" @close="emit('create-close')">
       <div class="modal-box">
         <h3 class="text-lg font-bold">Create an app</h3>
         <p class="py-2 text-sm opacity-80">Name it, and check its address. You can build as many apps as you like.</p>

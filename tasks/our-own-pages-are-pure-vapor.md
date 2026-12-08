@@ -788,6 +788,19 @@ The rest, each CAUGHT at its own message unless the line says otherwise:
 
 **The mounts' cast became `@ts-expect-error`** (Larry, 2026-12-08). Each `main.ts` now reads `// @ts-expect-error TS2345: …` above `createVaporApp(App)`, under its `TEMP → target` comment. The cast would have stayed after `vue-tsc` learned to type a Vapor component. The directive does not: `vue-tsc` then fails it as unused, with TS2578. `vue-tsc` passes, and with the directive removed from `src/main.ts` it fails at that call with TS2345. The build passes `check-vapor-dist.mjs`.
 
+**Escape now closes each dialog a person closes** (Larry, 2026-12-08: *"This sounds easy to fix"*). [roadmap-backlog.md](roadmap-backlog.md), row RM319, held it, and its row is gone.
+
+- **The dialogs are Profile, the transcript, About and Create an app.** Each is an overlay the URL opens. Each now has a template ref that `showAsModal` (`src/modal.ts`) opens with `showModal()` once it is in the page, and no `open` attribute. Its `close` event calls the closer its button already called, which goes through `navigate` (ADR-017).
+- **A probe in Chromium 145 came first.** Removing an open modal dialog from the page fired no `close`, so the closer runs only when the person closed the dialog, and needs no guard. A prevented `cancel` held the dialog for one Escape, and the next closed it anyway, with or without a click between. So Escape closes a form while it saves, though its Cancel or Later is disabled then. The save still lands, but a refusal it answers has no form left to show it in.
+- **`HostWait` keeps its `open` attribute.** It is a wait, which no person closes, so Escape stays deaf to it. A modal dialog draws above it, so a wait that appears while Profile is open shows behind Profile.
+- **`escape-closes-dialogs` is the new scenario.** It signs an account up with Later on both forms, so the account has no name. Then it presses Escape in each dialog, and checks that the dialog is gone and the URL has lost its parameter. Against the code before the fix, the limbs failed at Escape. With the fix, it passed in 4.1 s.
+- **Each limb has two mutations of its own, and every one was caught by its own limb's message.** The unmutated run after them passed in 3.4 s. `vue-tsc` passes, as do the Studio UI's audits and `check-vapor-dist.mjs`.
+  - `profile-open-attr`, Profile opened by its `open` attribute: *Escape must close the dialog holding profile-nickname*.
+  - `profile-no-close`, its `close` unanswered: *the URL must lose ?profile*.
+  - `transcript-open-attr` and `transcript-no-close`, the same for the transcript: the same messages, naming `stream-transcript-missing` and `?transcript`.
+  - `about-open-attr` and `about-no-close`, the same for About: the same messages, naming `about-name` and `?about`.
+  - `create-open-attr` and `create-no-close`, the same for Create an app: the same messages, naming `create-name` and `?create`.
+
 ### What the generated-app file takes
 
 One row for each thing this build found. Each construct was measured on `rc.18` in Phase 2, in the development build the dev server runs and in a production build. Phase 4 converted our pages and ran the runtime check on builds made wrong on purpose.

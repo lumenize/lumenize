@@ -20,6 +20,7 @@ import ImagePlus from '~icons/lucide/image-plus';
 import { ABOUT_ID } from '@lumenize/resources/frontend';
 import { picturePath } from '@lumenize/nebula/client';
 import { conflictingVersion, versionOf } from './about-form';
+import { showAsModal } from './modal';
 
 /** What Save writes: every field of `_About` is optional, and a blank one is left out. */
 export interface AboutValue {
@@ -48,9 +49,12 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{
-  /** Save landed, or the person pressed Later. */
+  /** Save landed, or the person pressed Later or Escape. */
   (e: 'close'): void;
 }>();
+
+const dialog = ref<HTMLDialogElement | null>(null);
+showAsModal(dialog);
 
 // Copied from the Resource once, here: the form is mounted fresh each time it opens.
 const opened = props.entry.value ?? {};
@@ -104,7 +108,7 @@ async function onSave() {
 </script>
 
 <template>
-  <dialog class="modal" open data-testid="about-form">
+  <dialog ref="dialog" class="modal" data-testid="about-form" @close="emit('close')">
     <div class="modal-box">
       <h3 class="text-lg font-bold">{{ kind === 'app' ? 'About this app' : 'About this account' }}</h3>
       <p class="py-2 text-sm opacity-80">
