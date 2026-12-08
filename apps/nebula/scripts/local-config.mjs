@@ -45,7 +45,7 @@
  * CLI:   node scripts/local-config.mjs [--no-containers]   → prints the derived filename
  * Import: deriveLocalConfig({ containers }) → the derived filename, relative to apps/nebula
  */
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -107,6 +107,11 @@ function commentOutLine(lines, key, why) {
 }
 
 /**
+ * Writes the derived config only when its text differs from the file already there. A running
+ * `wrangler dev` reloads on any write to its config, so a second stack booting in the same
+ * checkout used to reload the first one: on 2026-12-07 a scenario's model call was cut off three
+ * times mid-stream, by another session's boots, and the run failed as a hang.
+ *
  * @param {{ containers?: boolean }} [opts] — `containers: false` also drops the image build.
  * @returns {string} the derived config's filename, relative to apps/nebula
  */
@@ -120,7 +125,9 @@ export function deriveLocalConfig({ containers = true } = {}) {
   setVar(lines, 'directory', LOCAL_PAGES_DIR);
   if (!containers) commentOutArray(lines, 'containers', 'container build disabled');
   const out = containers ? 'wrangler.local.jsonc' : 'wrangler.local-no-container.jsonc';
-  writeFileSync(resolve(NEBULA_DIR, out), lines.join('\n'));
+  const path = resolve(NEBULA_DIR, out);
+  const text = lines.join('\n');
+  if (!existsSync(path) || readFileSync(path, 'utf8') !== text) writeFileSync(path, text);
   return out;
 }
 
