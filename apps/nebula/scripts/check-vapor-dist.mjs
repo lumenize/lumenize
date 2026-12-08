@@ -11,15 +11,17 @@
  * components and once with `createApp`, and keeping the names only the second bundle held. A vnode
  * carries `shapeFlag` and `patchFlag`, and a block carries `dynamicChildren`. Names a vnode's
  * reader shares with Vapor's, such as `onVnodeBeforeMount`, are in both bundles and are no marker.
- * A Vue bump re-derives the list the same way.
+ * After a Vue bump, re-derive it the same way: build `apps/nebula-studio-ui` once as it is, and once
+ * with `features.vapor` off and `createApp` in both mounts, and keep the names only the second holds.
  *
  * Run: `node scripts/check-vapor-dist.mjs <dist>` from `apps/nebula`; it exits non-zero, naming
  * each file and marker, when any `.js` under `<dist>` holds one. It takes any `dist/`, a generated
  * app's included.
  * `node scripts/check-vapor-dist.selftest.mjs` proves it on fixture bundles.
  */
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 /** Property names only Vue's virtual-DOM renderer reads. */
 export const RENDERER_MARKERS = ['dynamicChildren', 'shapeFlag', 'patchFlag'];
@@ -41,7 +43,9 @@ export function findRenderer(dist) {
   return hits;
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+// Node loads the main module by its real path, so the comparison resolves symlinks in argv[1] too.
+// A miss here runs nothing and exits 0, which a deploy would read as a clean bundle.
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const dist = process.argv[2];
   if (!dist) {
     console.error('usage: node scripts/check-vapor-dist.mjs <dist>');

@@ -639,12 +639,29 @@ describe('star-resources', () => {
       expect(typeof (permErr as unknown as { nodeId?: unknown }).nodeId).toBe('string');
 
       // (2) not-found node via create on a nonexistent nodeId → NodeNotFoundError
-      //     via doTransaction's catch.
-      admin.callStarTransaction(star, ONTOLOGY_VERSION, {
-        [crypto.randomUUID()]: { op: 'create', typeName: 'TestResource', nodeId: '99999999-9999-4999-8999-999999999999', value: makeTestValue() },
-      });
-      await waitForError(admin);
-      const notFoundErr = admin.lastErrorObject!;
+      //     via doTransaction's catch. Then a create of an id that exists, with a new value, since
+      //     the same value would be a retry of the first create (ADR-005): the refusal a turn's
+      //     code met deployed. Each is the caller's answer, so each is a warning, as a refused read
+      //     is. Mutation: log a typed refusal at error, and the warnings are missing.
+      let notFoundErr: Error;
+      setDebugSink((e) => entries.push(e));
+      try {
+        admin.callStarTransaction(star, ONTOLOGY_VERSION, {
+          [crypto.randomUUID()]: { op: 'create', typeName: 'TestResource', nodeId: '99999999-9999-4999-8999-999999999999', value: makeTestValue() },
+        });
+        await waitForError(admin);
+        notFoundErr = admin.lastErrorObject!;
+        admin.callStarTransaction(star, ONTOLOGY_VERSION, {
+          [resourceId]: { op: 'create', typeName: 'TestResource', nodeId, value: makeTestValue('Dupe') },
+        });
+        await waitForError(admin);
+        expect(admin.lastErrorObject!.name, 'a create of an existing id is refused').toBe('InvalidArgumentError');
+      } finally {
+        clearDebugSink();
+      }
+      const doTransaction = entries.filter((e) => e.namespace === 'nebula.Resources.doTransaction');
+      expect(doTransaction.map((e) => `${e.level} ${e.message}`), 'a refused transaction must log a warning and no error')
+        .toEqual(['warn transaction refused', 'warn transaction refused']);
       expect(notFoundErr.name).toBe('NodeNotFoundError');
       expect((notFoundErr as unknown as { nodeId?: unknown }).nodeId).toBe('99999999-9999-4999-8999-999999999999');
 

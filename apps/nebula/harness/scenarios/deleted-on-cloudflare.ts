@@ -38,6 +38,7 @@ import assert from 'node:assert/strict';
 import { packNamesGalaxy, cloudflareCertificateApi } from '../../src/certificate';
 import type { DevStack, Driver } from '../lib/harness';
 import { connectDriver, readDevVar, scopeUrlOf } from '../lib/harness';
+import { LOG_WAIT_MS } from '../lib/stdio';
 import { startTail } from '../lib/tail';
 import { testSlug } from '../lib/test-scopes';
 // @ts-expect-error — plain JS with JSDoc types (no build in dev, workflow.md); shared with deploy-test.sh.
@@ -207,7 +208,7 @@ export async function run(stack: DevStack): Promise<void> {
     const teardownOf = (name: string, message: string) => tail.lines.some((l) => l.namespace === 'nebula.scope.teardown'
       && l.message === message && l.data?.instanceName === name && l.data?.cause === 'deletion');
     for (const t = Date.now(); ![kept, `${kept}.dev`].every((n) => teardownOf(n, 'reset as ordered')); await sleep(1_000)) {
-      if (Date.now() - t > 60_000) throw new Error(`the tail never showed ${kept}'s objects reset as ordered`);
+      if (Date.now() - t > LOG_WAIT_MS) throw new Error(`the tail never showed ${kept}'s objects reset as ordered`);
     }
     assert.deepEqual([kept, `${kept}.dev`].filter((n) => teardownOf(n, 'teardown failed')), [],
       'the deletion must log no teardown failure');

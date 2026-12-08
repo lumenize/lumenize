@@ -59,20 +59,27 @@ const isLucideVue = (s: string) => s === 'lucide-vue-next' || s.startsWith('luci
 
 const SOURCE_EXTENSIONS = /\.(vue|ts|mts|tsx|js|mjs|jsx)$/;
 
-/** Every refusal in the source files under `root/dir`, each named relative to `root`. */
-export function checkVaporTree(root: string, dir = 'src'): VaporRefusal[] {
-  const refusals: VaporRefusal[] = [];
+/**
+ * The source files the check reads under `root/dir`, named relative to `root`: each `.vue` and
+ * script, skipping `node_modules`, `dist` and `.d.ts`. A caller counts them, since a walk that read
+ * nothing finds nothing to refuse.
+ */
+export function vaporSourceFiles(root: string, dir = 'src'): string[] {
+  const files: string[] = [];
   (function walk(abs: string) {
     for (const entry of readdirSync(abs).sort()) {
       if (entry === 'node_modules' || entry === 'dist') continue;
       const full = join(abs, entry);
       if (statSync(full).isDirectory()) walk(full);
-      else if (SOURCE_EXTENSIONS.test(entry) && !entry.endsWith('.d.ts')) {
-        refusals.push(...checkVaporSource(relative(root, full).split('\\').join('/'), readFileSync(full, 'utf8')));
-      }
+      else if (SOURCE_EXTENSIONS.test(entry) && !entry.endsWith('.d.ts')) files.push(relative(root, full).split('\\').join('/'));
     }
   })(join(root, dir));
-  return refusals;
+  return files;
+}
+
+/** Every refusal in the source files under `root/dir`, each named relative to `root`. */
+export function checkVaporTree(root: string, dir = 'src'): VaporRefusal[] {
+  return vaporSourceFiles(root, dir).flatMap((file) => checkVaporSource(file, readFileSync(join(root, file), 'utf8')));
 }
 
 /** Every refusal in one file's source, `.vue` or script, named `file`. */
@@ -80,7 +87,24 @@ export function checkVaporSource(file: string, source: string): VaporRefusal[] {
   return file.endsWith('.vue') ? checkSfc(file, source) : checkScript(file, source, 0, scriptLang(file));
 }
 
-const scriptLang = (file: string) => (/\.tsx?$|\.mts$/.test(file) ? 'ts' : 'js');
+type ScriptLang = 'ts' | 'tsx' | 'js' | 'jsx';
+const scriptLang = (file: string): ScriptLang =>
+  (file.endsWith('.tsx') ? 'tsx' : file.endsWith('.jsx') ? 'jsx' : /\.m?ts$/.test(file) ? 'ts' : 'js');
+
+type ParserPlugins = NonNullable<NonNullable<Parameters<typeof babelParse>[1]>['plugins']>;
+
+/**
+ * The parser plugins `@vue/compiler-sfc` picks for a script in `lang`, so this check parses what
+ * the build does: TypeScript and its decorators, and JSX in `.tsx` and `.jsx`. It follows
+ * compiler-sfc's `resolveParserPlugins`, which it does not export, less the plugins for `using` and
+ * import attributes: the `@babel/parser` 7.29 that compiler-sfc depends on reads both with none.
+ */
+function parserPlugins(lang: ScriptLang): ParserPlugins {
+  const plugins: ParserPlugins = [];
+  if (lang === 'tsx' || lang === 'jsx') plugins.push('jsx');
+  if (lang === 'ts' || lang === 'tsx') plugins.push('typescript', 'decorators-legacy');
+  return plugins;
+}
 
 function checkSfc(file: string, source: string): VaporRefusal[] {
   const { descriptor, errors } = parse(source, { filename: file });
@@ -91,7 +115,8 @@ function checkSfc(file: string, source: string): VaporRefusal[] {
   const { script, scriptSetup, template } = descriptor;
   if (script && !scriptSetup) {
     const tagStart = source.lastIndexOf('<script', script.loc.start.offset);
-    const tag = source.slice(tagStart, source.indexOf('>', tagStart) + 1);
+    // A tag written over several lines reads as one, so the message keeps its three lines.
+    const tag = source.slice(tagStart, source.indexOf('>', tagStart) + 1).replace(/\s+/g, ' ').replace(/ >$/, '>');
     refusals.push({
       kind: 'options-api', file, line: lineAt(source, tagStart), found: tag,
       writeInstead: `${tag.replace('<script', '<script setup')}, with ref(), computed() and onMounted() from 'vue'.`,
@@ -105,7 +130,7 @@ function checkSfc(file: string, source: string): VaporRefusal[] {
   for (const block of [script, scriptSetup]) {
     if (!block) continue;
     // The block's content starts where its loc starts; a finding's line is its line in the `.vue`.
-    const lang = block.lang === 'ts' || block.lang === 'tsx' ? 'ts' : 'js';
+    const lang: ScriptLang = block.lang === 'ts' || block.lang === 'tsx' || block.lang === 'jsx' ? block.lang : 'js';
     refusals.push(...checkScript(file, block.content, block.loc.start.line - 1, lang));
   }
   return refusals;
@@ -205,12 +230,12 @@ const REFUSED_VUE_EXPORTS = {
 type RefusedName = keyof typeof REFUSED_VUE_EXPORTS;
 const isRefusedName = (n: unknown): n is RefusedName => typeof n === 'string' && n in REFUSED_VUE_EXPORTS;
 
-function checkScript(file: string, code: string, lineOffset: number, lang: 'ts' | 'js'): VaporRefusal[] {
+function checkScript(file: string, code: string, lineOffset: number, lang: ScriptLang): VaporRefusal[] {
   let program: BabelNode;
   try {
     program = babelParse(code, {
       sourceType: 'module',
-      plugins: lang === 'ts' ? ['typescript'] : [],
+      plugins: parserPlugins(lang),
     }).program as unknown as BabelNode;
   } catch (e) {
     const line = (e as { loc?: { line: number } }).loc?.line ?? 1;
@@ -281,11 +306,17 @@ function checkScript(file: string, code: string, lineOffset: number, lang: 'ts' 
     });
   });
 
-  // Second pass: reads through a namespace, `V.createApp`, and calls of a bound getter.
+  // Second pass: reads through a namespace, `V.createApp`, and calls of a bound getter, plain
+  // `g()` or optional `g?.()`. `const h = g` binds `h` too, in source order.
   walkNode(program, (node) => {
+    if (node.type === 'VariableDeclarator' && (node.id as BabelNode).type === 'Identifier') {
+      const init = node.init as { type?: string; name?: string } | null;
+      if (init?.type === 'Identifier' && instanceGetters.has(init.name!)) instanceGetters.add((node.id as { name: string }).name);
+    }
     const prop = memberName(node);
     if (isRefusedName(prop) && namespaces.has(((node.object as { name?: string }) ?? {}).name ?? '')) refuse(prop, node);
-    const callee = node.type === 'CallExpression' ? (node.callee as { type: string; name?: string }) : undefined;
+    const isCall = node.type === 'CallExpression' || node.type === 'OptionalCallExpression';
+    const callee = isCall ? (node.callee as { type: string; name?: string }) : undefined;
     if (callee?.type === 'Identifier' && instanceGetters.has(callee.name!)) refuse('getCurrentInstance', node);
   });
   return dedupe(refusals);

@@ -22,7 +22,8 @@ export function probeHost(origin: string): Promise<unknown> {
 
 /**
  * Resolves once `url`'s origin answers, probing every `intervalMs`. `onWaiting` fires once, when the
- * first probe misses, so a page shows its wait only when there is one. Resolves without a further
+ * first probe misses, so a page shows its wait only when there is one, and never for a miss that
+ * lands after `signal` aborted, when the page that would show it has gone. Resolves without a further
  * probe once `signal` aborts, for a page that has gone elsewhere. A relative `url`, such as the
  * `/auth/signup` a link's page may be sent to, is on this page's own host, which is answering, so it
  * resolves at once.
@@ -40,6 +41,7 @@ export async function waitUntilHostAnswers(
       await probe(origin);
       return;
     } catch {
+      if (opts.signal?.aborted) return;
       if (!missed) { missed = true; opts.onWaiting?.(); }
     }
     await new Promise((resolve) => setTimeout(resolve, opts.intervalMs ?? PROBE_INTERVAL_MS));

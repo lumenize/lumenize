@@ -20,7 +20,7 @@
     "unplugin-swc": "^1.5.10",
     "vite": "^8.2.0"
   },
-  "//overrides": "Lets lucide-vue-next, whose vue peer range admits no prerelease, accept the 3.6.0-rc.18 pinned above. @vitejs/plugin-vue's range admits it since 6.1.1. $vue follows dependencies.vue, so a bump edits that entry and never this block. Delete this block when Vue 3.6.0 ships.",
+  "//overrides": "Lets lucide-vue-next, whose vue peer range admits no prerelease, accept the 3.6.0-rc.18 pinned above. @vitejs/plugin-vue's range admits it since 6.1.0. $vue follows dependencies.vue, so a bump edits that entry and never this block. Delete this block when Vue 3.6.0 ships.",
   "overrides": {
     "vue": "$vue"
   }

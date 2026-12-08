@@ -59,4 +59,18 @@ describe('waitUntilHostAnswers', () => {
     await waiting;
     expect(asked).toHaveLength(1);
   });
+
+  it('says nothing of a miss that lands after the page has gone', async () => {
+    // HostWait.vue starts its seconds ticker in onWaiting. A page unmounted while its first probe
+    // was in flight would otherwise start a ticker its onUnmounted had already passed over.
+    const gone = new AbortController();
+    const asked: string[] = [];
+    let waits = 0;
+    await waitUntilHostAnswers('https://crm.acme.lumenize.dev/', {
+      intervalMs: 1, signal: gone.signal, onWaiting: () => { waits++; },
+      probe: async (origin) => { asked.push(origin); gone.abort(); throw new TypeError('Failed to fetch'); },
+    });
+    expect(asked, 'the one probe in flight ran').toHaveLength(1);
+    expect(waits, 'a miss after the page went shows no wait').toBe(0);
+  });
 });

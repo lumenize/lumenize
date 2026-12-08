@@ -3,12 +3,13 @@
  *
  * A scenario that opens a page passes when one component on it renders a comment node in place of
  * its markup, which is how an icon that drew nothing could ship green. So each `.vue` under `src/`
- * must hold a `data-testid` of its own, and at least one of those ids must be asked for by a
- * `getByTestId` in a `/live` scenario (`apps/nebula/harness/scenarios`) or a `chromium` test
- * (`apps/nebula/test/chromium`). This script fails on a component with no id, and on one whose ids
+ * must hold a `data-testid` of its own, and at least one of those ids must be asked for, by a
+ * `getByTestId` or a `[data-testid="…"]` selector, in a `/live` scenario
+ * (`apps/nebula/harness/scenarios`) or a `chromium` test (`apps/nebula/test/chromium`). This script fails on a component with no id, and on one whose ids
  * no test asks for, and prints the first test asking otherwise. It reads the tests as text, so it
  * sees that a test asks for an id and not what the test asks of it: that the element is seen
- * drawn is the test's own assertion.
+ * drawn is the test's own assertion. Nor does it see a branch: an ask that runs only deployed, under
+ * `HARNESS_TARGET_URL`, counts as one that runs locally.
  *
  * It reads the template's attributes and the tests' calls as text: an id is `data-testid="x"`, or
  * `:data-testid="`x-${y}`"`, whose `${…}` matches anything, as it does in a call's template literal.
@@ -17,14 +18,15 @@
  * Run: `node scripts/audit-drawn.mjs` from `apps/nebula-studio-ui`, or `npm run audit:drawn`.
  * `--selftest` runs it over fixtures in memory and exits non-zero on a surprise.
  */
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { join, relative, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const pkg = join(here, '..');
 const nebula = join(pkg, '..', 'nebula');
-const WITNESS_DIRS = [join(nebula, 'harness', 'scenarios'), join(nebula, 'test', 'chromium')];
+// The chromium tests first, so a component a chromium test mounts names that test as its witness.
+const WITNESS_DIRS = [join(nebula, 'test', 'chromium'), join(nebula, 'harness', 'scenarios')];
 
 /** Every file under `dir` whose name matches `re`, as absolute paths. */
 function filesUnder(dir, re) {
@@ -56,12 +58,13 @@ export function idsOf(source) {
 /** A test's source with its comments removed, so a call commented out asks for nothing. */
 const uncommented = (source) => source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, '$1');
 
-/** The ids a test file asks for with `getByTestId`, outside its comments. */
+/** The ids a test file asks for with `getByTestId` or a `[data-testid="…"]` selector, outside its comments. */
 export function askedFor(text) {
   const source = uncommented(text);
   const asked = new Set();
   for (const m of source.matchAll(/getByTestId\(\s*(['"])([^'"]+)\1/g)) asked.add(m[2]);
   for (const m of source.matchAll(/getByTestId\(\s*`([^`]+)`/g)) asked.add(holes(m[1]));
+  for (const m of source.matchAll(/\[data-testid=(['"])([^'"\]]+)\1\]/g)) asked.add(m[2]);
   return [...asked];
 }
 
@@ -108,12 +111,14 @@ function selftest() {
   ok(!rows['D.vue'].witness, 'a getByTestId in a comment is no witness');
   ok(sameId('tab-*', 'tab-me') && sameId('tab-me', 'tab-*') && !sameId('tab-me', 'tabs'), 'holes match anything, and only a hole does');
   ok(!auditDrawn({ 'E.vue': '<template><i data-testid="e"/></template>' }, { 't.ts': "getByTestId('f')" })[0].witness, 'an id nobody asks for has no witness');
+  ok(auditDrawn({ 'F.vue': '<template><i data-testid="f"/></template>' }, { 't.ts': `host.querySelector('[data-testid="f"]')` })[0].witness?.asked === 'f', 'a [data-testid] selector is a witness');
   console.log('audit:drawn selftest passed');
 }
 
+// Node loads the main module by its real path, so the comparison resolves symlinks in argv[1] too.
 if (process.argv.includes('--selftest')) {
   selftest();
-} else if (import.meta.url === `file://${process.argv[1]}`) {
+} else if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const components = Object.fromEntries(filesUnder(join(pkg, 'src'), /\.vue$/).map((f) => [relative(pkg, f), readFileSync(f, 'utf8')]));
   const tests = Object.fromEntries(WITNESS_DIRS.flatMap((d) => filesUnder(d, /\.ts$/)).map((f) => [relative(nebula, f), readFileSync(f, 'utf8')]));
   const rows = auditDrawn(components, tests);

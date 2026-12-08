@@ -11,11 +11,12 @@
  * runs the same module over Studio's own source.
  */
 import { describe, it, expect } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { babelParse } from '@vue/compiler-sfc';
 import {
-  checkVaporSource, formatRefusal, lucideFileName, type VaporRefusal, type VaporRefusalKind,
+  checkVaporSource, checkVaporTree, formatRefusal, lucideFileName, vaporSourceFiles, type VaporRefusal, type VaporRefusalKind,
 } from '../../container/compiler/vapor-check';
 
 /** The refusals of one kind in `source`, read as `file`. */
@@ -43,6 +44,13 @@ describe('the Options API', () => {
       + "  Write instead:  <script setup lang=\"ts\">, with ref(), computed() and onMounted() from 'vue'.\n"
       + '  Why: this app is pure Vapor, which has no Options API.',
     );
+    expectTeaches(r!);
+  });
+
+  it('reads a <script> tag written over several lines as one line', () => {
+    const source = `<script\n  lang="ts"\n>\nexport default {};\n</script>\n<template><p></p></template>`;
+    const [r] = found('src/Wide.vue', source);
+    expect(r!.writeInstead, 'the tag is one line in the message').toBe(`<script setup lang="ts">, with ref(), computed() and onMounted() from 'vue'.`);
     expectTeaches(r!);
   });
 
@@ -108,6 +116,11 @@ describe('getCurrentInstance()', () => {
     expect(found('c.ts', `export { getCurrentInstance } from 'vue';`, kind).map((r) => r.line)).toEqual([1]);
     expect(found('d.ts', `const { getCurrentInstance: g } = await import('vue');\n\ng();`, kind).map((r) => r.line)).toEqual([3]);
     expect(found('e.ts', `const V = await import('vue');\nV.getCurrentInstance();`, kind).map((r) => r.line)).toEqual([2]);
+  });
+
+  it('refuses an optional call, and a call through a second name', () => {
+    expect(found('g.ts', `import { getCurrentInstance } from 'vue';\ngetCurrentInstance?.();`, kind).map((r) => r.line), 'an optional call is refused').toEqual([2]);
+    expect(found('h.ts', `import { getCurrentInstance } from 'vue';\nconst g = getCurrentInstance;\ng();`, kind).map((r) => r.line), 'a call through a second name is refused').toEqual([3]);
   });
 
   it('passes an import nobody calls', () => {
@@ -182,6 +195,57 @@ describe('what is not refused', () => {
     expect(checkVaporSource('src/words.ts', ts), 'nothing in a script comment or string is refused').toEqual([]);
     const vue = `<script setup lang="ts">\n// createApp, getCurrentInstance()\nconst s = 'v-memo';\n</script>\n<template>\n  <!-- <b @vue:mounted="x" v-memo="[1]"></b> -->\n  <p title="v-memo @vue:mounted">{{ 'getCurrentInstance()' }}</p>\n</template>`;
     expect(checkVaporSource('src/Words.vue', vue), 'nothing in a template comment or attribute is refused').toEqual([]);
+  });
+});
+
+describe('what the check parses', () => {
+  // The build parses each script with the plugins compiler-sfc picks for its language, so source
+  // the build accepts reaches the check's own rules, never the refusal of a file it cannot read.
+  // `using` and import attributes need no plugin in the @babel/parser 7.29 compiler-sfc depends on,
+  // so their limb guards a change of parser rather than a line of the check.
+  it('parses decorators, using and import attributes in TypeScript, and JSX in .tsx and .jsx', () => {
+    const decorated = `import { mesh } from '@lumenize/mesh';\nexport class Echo {\n  @mesh() echo(s: string) { return s; }\n}\n`;
+    expect(checkVaporSource('src/echo.ts', decorated), 'a decorator in a .ts is read').toEqual([]);
+    expect(checkVaporSource('src/Echo.vue', `<script setup lang="ts">\nclass A { @dec() m() {} }\n</script>\n<template><p></p></template>`), 'a decorator in a .vue is read').toEqual([]);
+    expect(checkVaporSource('src/res.ts', `export function f() {\n  using r = open();\n}\nimport data from './d.json' with { type: 'json' };`), 'using and import attributes are read').toEqual([]);
+    expect(checkVaporSource('src/Tag.tsx', `export const Tag = (p: { n: string }) => <b>{p.n}</b>;`), 'JSX in a .tsx is read').toEqual([]);
+    expect(checkVaporSource('src/Tag.jsx', `export const Tag = (p) => <b>{p.n}</b>;`), 'JSX in a .jsx is read').toEqual([]);
+  });
+
+  it('refuses a file it cannot parse, at the line, with what to do', () => {
+    const [r, ...more] = checkVaporSource('src/broken.ts', `export const a = 1;\nconst = 2;\n`);
+    expect(more).toEqual([]);
+    expect([r!.kind, r!.line], 'a syntax error is refused at its line').toEqual(['unparsable', 2]);
+    const [, writeInstead, why, ...rest] = formatRefusal(r!).split('\n');
+    expect(writeInstead, 'the replacement says to fix the syntax').toBe('  Write instead:  source that parses: fix the syntax error this line reports.');
+    expect(why, 'the reason is one line').toBe('  Why: this check reads parsed source, and refuses a file it cannot read.');
+    expect(rest).toEqual([]);
+  });
+});
+
+describe('the walk over a tree', () => {
+  it('reads each .vue and script under the directory, skipping node_modules, dist and .d.ts, and names each from the root', () => {
+    const root = mkdtempSync(join(tmpdir(), 'vapor-tree-'));
+    try {
+      const files: Record<string, string> = {
+        'src/App.vue': '<script setup lang="ts">\n</script>\n<template><p></p></template>',
+        'src/main.ts': "import { createApp } from 'vue';",
+        'src/types.d.ts': "import { createApp } from 'vue';",
+        'src/sub/Tag.tsx': "import { createApp } from 'vue';",
+        'src/node_modules/x/index.js': "import { createApp } from 'vue';",
+        'src/dist/index.js': "import { createApp } from 'vue';",
+        'src/style.css': 'p {}',
+        'other/main.ts': "import { createApp } from 'vue';",
+      };
+      for (const [path, source] of Object.entries(files)) {
+        mkdirSync(join(root, path, '..'), { recursive: true });
+        writeFileSync(join(root, path), source);
+      }
+      expect(vaporSourceFiles(root), 'the files the walk reads').toEqual(['src/App.vue', 'src/main.ts', 'src/sub/Tag.tsx']);
+      expect(checkVaporTree(root).map((r) => r.file), 'each refusal is named from the root').toEqual(['src/main.ts', 'src/sub/Tag.tsx']);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });
 

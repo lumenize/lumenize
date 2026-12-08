@@ -273,8 +273,12 @@ export async function run(stack: DevStack): Promise<void> {
     // ⚠️ Assert the REFUSAL, not just the banner. "Session expired" is the symptom a person reads;
     // the defect is a 401 from a refresh aimed at a path the cookie was never scoped to, and the
     // banner could be suppressed while the 401 remained.
+    // A refresh the account's page had in flight when the founder's click left it is aborted by
+    // that navigation, not refused, and `sentFrom` names the page that sent it. So an abort counts
+    // only when Studio's own page sent it, and every 401 counts wherever it was sent.
     const refusals = inst.failedRequests.filter(
-      (r) => r.url.endsWith('/auth/refresh-token') && (r.status === 401 || r.status === 'failed'),
+      (r) => r.url.endsWith('/auth/refresh-token') && (r.status === 401 || r.status === 'failed')
+        && !(r.errorText === 'net::ERR_ABORTED' && r.sentFrom && new URL(r.sentFrom).host !== studioHost),
     );
     assert.deepEqual(refusals, [],
       `the new galaxy's refresh was REFUSED — the Accept's cookie does not mint on its host: ${JSON.stringify(refusals)}`);

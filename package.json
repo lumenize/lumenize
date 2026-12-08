@@ -65,9 +65,12 @@
     "vitest": "4.1.10",
     "vue": "3.6.0-rc.18"
   },
-  "//overrides": "Lets lucide-vue-next, whose vue peer range admits no prerelease, accept the 3.6.0-rc.18 pinned above. @vitejs/plugin-vue's range admits it since 6.1.1. $vue follows the root's own vue devDependency, which exists only for it, so a bump edits that entry and never this block. When Vue 3.6.0 ships, delete this block and that devDependency, then confirm npm install re-resolves.",
+  "//overrides": "Lets lucide-vue-next, whose vue peer range admits no prerelease, accept the 3.6.0-rc.18 pinned above, and unplugin-icons accept the @vue/compiler-sfc beside it, whose optional peer range ^3.0.2 admits none either. compiler-sfc ships in step with vue, under the same version, so $vue serves it too. @vitejs/plugin-vue's range admits the prerelease since 6.1.0. $vue follows the root's own vue devDependency, which exists only for it, so a bump edits that entry and never this block. When Vue 3.6.0 ships, delete this block and that devDependency, then confirm npm install re-resolves.",
   "overrides": {
-    "vue": "$vue"
+    "vue": "$vue",
+    "unplugin-icons": {
+      "@vue/compiler-sfc": "$vue"
+    }
   },
   "engines": {
     "node": ">=24"

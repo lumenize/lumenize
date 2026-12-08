@@ -57,7 +57,7 @@ import type { OperationDescriptor, TransactionResult, Snapshot } from './snapsho
 import type { OntologyVersionRow } from './ontology-version';
 import {
   InstallerRequiredError, NodeNotFoundError, NoOntologyInstalledError, OntologyHookError, OntologyStaleError,
-  PermissionDeniedError, ResourceMovedOnError, SlugTakenError, StaleMidTransactionError, isOntologyStaleError,
+  ResourceMovedOnError, SlugTakenError, StaleMidTransactionError, isOntologyStaleError,
 } from './errors';
 import { NewOntologyVersionContextTarget } from './new-ontology-version-context';
 import type { NewOntologyVersionOutcome } from './new-ontology-version-context';
@@ -1866,6 +1866,7 @@ export class Resources {
     } catch (err) {
       const log = debug('nebula.Resources.doTransaction');
       if (err instanceof StaleMidTransactionError) log.warn('stale mid-transaction', { clientAddress, error: err });
+      else if (isRefusal(err)) log.warn('transaction refused', { clientAddress, error: err });
       else log.error('handler threw', { clientAddress, error: err });
       throw err instanceof Error ? err : new Error(String(err));
     }
@@ -1919,7 +1920,7 @@ export class Resources {
       return this.#snapshots.read(resourceId);
     } catch (err) {
       const log = debug('nebula.Resources.doRead');
-      if (err instanceof PermissionDeniedError) log.warn('read refused', { resourceId, error: err });
+      if (isRefusal(err)) log.warn('read refused', { resourceId, error: err });
       else log.error('handler threw', { resourceId, error: err });
       throw err instanceof Error ? err : new Error(String(err));
     }
@@ -3017,4 +3018,15 @@ export class Resources {
         this.#ctn<ResourcesHost>().resourcesResults.onPushResult(sentAt));
     }
   }
+}
+
+/**
+ * Whether `err` refuses what the caller sent or asked for, and is not a bug. A refusal is the
+ * caller's answer, so the plane logs it at `warn`, and an error line would raise a Workers Issue
+ * for each one. Mesh gives each refusal a typed Error of its own class and leaves a bug a plain
+ * `Error` or one of the language's own (`mesh.md` § *Errors across mesh calls*), so a refusal is an
+ * Error whose class is not the global its name names.
+ */
+function isRefusal(err: unknown): boolean {
+  return err instanceof Error && (globalThis as Record<string, unknown>)[err.name] !== err.constructor;
 }

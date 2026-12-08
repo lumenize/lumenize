@@ -36,6 +36,9 @@ const U2 = `del${SUFFIX}b`;
 const U3 = `del${SUFFIX}c`;
 const O = uniqueTestEmail('owner');
 
+/** An app's button on its account's page, found by its scope: it shows the app's slug until the app's `_About` arrives, then its name. */
+const appOnItsAccount = (page: Page, scope: string) => page.locator(`[data-testid="universe-app"][data-scope="${scope}"]`);
+
 describe.runIf(HAS_DOCKER)('Apps and accounts from the pages that own them (wrangler dev + Docker)', () => {
   let browser: Browser;
   let viteBaseUrl: string;
@@ -132,7 +135,7 @@ describe.runIf(HAS_DOCKER)('Apps and accounts from the pages that own them (wran
   it("an account's page lists its apps, and Home's + App opens its create form", async () => {
     const { page } = owner;
     await page.goto(`${host(U)}/`, { waitUntil: 'domcontentloaded' });
-    await page.getByRole('button', { name: 'one', exact: true }).waitFor({ state: 'visible', timeout: 30_000 });
+    await appOnItsAccount(page, `${U}.one`).waitFor({ state: 'visible', timeout: 30_000 });
     expect(await page.locator('dialog.modal[open]').count(), 'an account with apps opens on its list, not the form').toBe(0);
 
     await page.goto(`${viteBaseUrl}/`, { waitUntil: 'domcontentloaded' });
@@ -140,7 +143,7 @@ describe.runIf(HAS_DOCKER)('Apps and accounts from the pages that own them (wran
     await row.getByTestId('home-add-app').click();
     await page.waitForURL((u) => u.origin === host(U) && u.searchParams.has('create'), { timeout: 30_000 });
     // Once the list has loaded, so a form that opened only while it looked empty does not pass.
-    await page.getByRole('button', { name: 'one', exact: true }).waitFor({ state: 'visible', timeout: 30_000 });
+    await appOnItsAccount(page, `${U}.one`).waitFor({ state: 'visible', timeout: 30_000 });
     expect(await page.locator('dialog.modal[open]').count(), "Home's + App must open the form over a list").toBe(1);
     await page.getByPlaceholder('crm').waitFor({ state: 'visible', timeout: 15_000 });
     // The data-use notice sits where a person commits to an app, as it did on the Manage panel.
@@ -151,7 +154,7 @@ describe.runIf(HAS_DOCKER)('Apps and accounts from the pages that own them (wran
     const { page } = owner;
     // Seen once with its app, so a form that opened only on a first visit would stay shut.
     await page.goto(`${host(U2)}/`, { waitUntil: 'domcontentloaded' });
-    await page.getByRole('button', { name: 'first', exact: true }).waitFor({ state: 'visible', timeout: 30_000 });
+    await appOnItsAccount(page, `${U2}.first`).waitFor({ state: 'visible', timeout: 30_000 });
     // Home's Delete on the app's row opens the app's Studio, where the delete lives.
     await page.goto(`${viteBaseUrl}/`, { waitUntil: 'domcontentloaded' });
     await page.locator(`[data-testid="home-row"][data-scope="${U2}.first"]`).getByTestId('home-app-delete').click();
@@ -165,6 +168,8 @@ describe.runIf(HAS_DOCKER)('Apps and accounts from the pages that own them (wran
     // Created on the account's page, where the create form now lives.
     const { page } = owner;
     await page.goto(`${host(U)}/?create`, { waitUntil: 'domcontentloaded' });
+    // Named, as a person names it: an app with no name asks for one in place of its settings.
+    await page.getByPlaceholder('Customer Records').fill('Two');
     await page.getByPlaceholder('crm').fill('two');
     await page.getByRole('button', { name: 'Create', exact: true }).click();
     await page.waitForURL((u) => u.origin === host(`${U}.two`), { timeout: 60_000 });
@@ -181,8 +186,8 @@ describe.runIf(HAS_DOCKER)('Apps and accounts from the pages that own them (wran
       await g.ctx.close();
     }
     await page.goto(`${host(U)}/`, { waitUntil: 'domcontentloaded' });
-    await page.getByRole('button', { name: 'one', exact: true }).waitFor({ state: 'visible', timeout: 30_000 });
-    expect(await page.getByRole('button', { name: 'two', exact: true }).count(), 'the deleted app must leave the list').toBe(0);
+    await appOnItsAccount(page, `${U}.one`).waitFor({ state: 'visible', timeout: 30_000 });
+    expect(await appOnItsAccount(page, `${U}.two`).count(), 'the deleted app must leave the list').toBe(0);
   }, 300_000);
 
   it("an account holding two apps is deleted from its page, which Home's Delete opens", async () => {

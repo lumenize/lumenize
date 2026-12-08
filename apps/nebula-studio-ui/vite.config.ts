@@ -123,8 +123,10 @@ export default defineConfig({
   // Our pages are a pure Vapor app: `features.vapor` compiles every `<script setup>` component as
   // Vapor with no word in the file, and both entries mount with `createVaporApp`. Each icon is
   // compiled from `@iconify-json/lucide` into a Vapor component at build time, imported as
-  // `~icons/lucide/<name>`. A virtual-DOM component draws nothing in a Vapor app, so
-  // `npm run audit:vapor` in `apps/nebula` refuses what would bring one in.
+  // `~icons/lucide/<name>`. A virtual-DOM component draws nothing in a Vapor app.
+  // `npm run audit:vapor` in `apps/nebula` refuses the constructs it knows that bring one in, and
+  // each deploy runs `check-vapor-dist.mjs`, which refuses a bundle holding the virtual-DOM
+  // renderer whatever brought it, `vaporInteropPlugin` or a library's ordinary component included.
   plugins: [vue({ features: { vapor: true } }), Icons({ compiler: "vue-vapor" }), swcPlugin, tailwindcss(), lumenizeOriginMeta, appSpaFallback, authAppRoutes],
   // TWO entries, one dist. The Worker's page step serves Studio's `index.html` on a universe or
   // galaxy host, and Mesh's auth router serves `auth-app.html` on the platform host, each fetched

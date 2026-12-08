@@ -347,7 +347,7 @@ A construct that works on the pinned version gets no refusal, and a row in the b
 
 ### Phase 1 (2026-12-07)
 
-**What landed.** Every pin DI1 lists moved from `3.6.0-rc.10` to `3.6.0-rc.18`. That is npm's `rc` tag on 2026-12-07, and `latest` is still `3.5.47`, so 3.6.0 has not shipped. `@vitejs/plugin-vue`'s floor moved from `^6.0.8` to `^6.1.1` in `apps/nebula-studio-ui` and the scaffold. 6.1.1 is npm's `latest`, and the image's `npm install` has no lockfile, so it resolves the same version. Both `//overrides` notes now name `lucide-vue-next` alone, because plugin-vue's `vue` peer range admits a prerelease from 6.1.1. `scaffold-seed.ts` was regenerated. The root `package.json` gained `"vite": "^8.2.0"`, with a `//devDependencies` note saying why (below).
+**What landed.** Every pin DI1 lists moved from `3.6.0-rc.10` to `3.6.0-rc.18`. That is npm's `rc` tag on 2026-12-07, and `latest` is still `3.5.47`, so 3.6.0 has not shipped. `@vitejs/plugin-vue`'s floor moved from `^6.0.8` to `^6.1.1` in `apps/nebula-studio-ui` and the scaffold. 6.1.1 is npm's `latest`, and the image's `npm install` has no lockfile, so it resolves the same version. Both `//overrides` notes now name `lucide-vue-next` alone, because plugin-vue's `vue` peer range admits a prerelease, `^3.6.0-rc.15`, from 6.1.0. `scaffold-seed.ts` was regenerated. The root `package.json` gained `"vite": "^8.2.0"`, with a `//devDependencies` note saying why (below).
 
 **Gate.**
 
@@ -361,8 +361,8 @@ A construct that works on the pinned version gets no refusal, and a row in the b
 
 **For the human:**
 
-- **The root now declares `vite`, as you approved on 2026-12-07.** plugin-vue 6.1.1 imports `isFileLoadingAllowed` from `vite`. npm hoists plugin-vue to the root, where the lockfile had kept vite 5.4.21, since it met the `vite` peer range of both plugin-vue and `@tailwindcss/vite`. Vite 5 has no such export, so Studio's dev server failed its first request with `Cannot read properties of undefined (reading 'server')`. With the root entry the root resolves vite 8.4.1. Vite 5 stays in the tree only beneath `tooling/doc-testing`'s `vitest ^2.1.8`, which no script runs. Retiring doc-testing, `tasks/roadmap-backlog.md` row RM163, is proposed as a task of its own. It landed the same day as 3dafc20, and vite 5 left the tree with it.
-- **`ui-smoke` was red before the bump.** In `delete-scope.test.ts`, the account's-page test and the app-admin-deletes test time out after it as before it: one waits for the app's button on the account's page, the other for `app-delete` in Studio. The only-app delete test failed the same way in the one run before the bump and passed in both runs after it. I did not find the cause. The last change to those pages is fb9acd7, which opens the `?about` form on a page whose account or app has no name. `provisionAndLogin` names both by default, so the form should not open there, and whether it does is unchecked. The criterion asks for `ui-smoke` to pass, so it is met only as "no test that passed before the bump fails after it". Fixing the test is outside this file.
+- **The root now declares `vite`, as you approved on 2026-12-07.** plugin-vue 6.1.1 imports `isFileLoadingAllowed` from `vite`. npm hoists plugin-vue to the root, where the lockfile had kept vite 5.4.21, since it met the `vite` peer range of both plugin-vue and `@tailwindcss/vite`. Vite 5 has no such export, so Studio's dev server failed its first request with `Cannot read properties of undefined (reading 'server')`. With the root entry the root resolves vite 8.4.1. Vite 5 then stayed in the tree only beneath `tooling/doc-testing`'s `vitest ^2.1.8`, which no script ran. Doc-testing's retirement, `tasks/roadmap-backlog.md` row RM163, landed the same day as 3dafc20, and vite 5 left the tree with it.
+- **`ui-smoke` was red before the bump.** In `delete-scope.test.ts`, the account's-page test and the app-admin-deletes test time out after it as before it: one waits for the app's button on the account's page, the other for `app-delete` in Studio. The only-app delete test failed the same way in the one run before the bump and passed in both runs after it. I did not find the cause. The last change to those pages is fb9acd7, which opens the `?about` form on a page whose account or app has no name. `provisionAndLogin` names both by default, so the form should not open there, and whether it does is unchecked. The criterion asks for `ui-smoke` to pass, so it is met only as "no test that passed before the bump fails after it". Fixing the test is outside this file. *Later:* the verifier panel found both causes in the test and fixed it, as § *The verifier panel (2026-12-08)* records.
 
 **Retro:**
 
@@ -498,10 +498,10 @@ grep -rnoE ':ref="|defineProps<|defineEmits<|defineModel<|v-else-if|v-html|v-tex
 |---|---|---|---|
 | `v-if`, `v-else-if`, `v-else` | `AuthApp.vue`'s choice of page | `auth-pages-render` limbs 1 and 8, `signup-to-first-app` limb 12 | each component row above |
 | `<template v-if>` | Home's account actions | `home-lists-every-profile` limb 2 | `template-v-if-off` |
-| `<template v-else>`, `<template v-else-if>` | Home's body, the link's consent, the delete's plan | `home-lists-every-profile` limb 1, `signup-to-first-app` limb 3, `studio-app-settings` limb 2 | `home-screen`, `consent-modal` |
-| `v-for`, `<template v-for>` | the thread, an account's apps, Home's rows | `signup-to-first-app` limbs 4 and 7, `home-lists-every-profile` limb 1 | `universe-view` |
-| `v-model` | the composer, the consent nickname | `signup-to-first-app` limb 7, `auth-pages-render` limb 4 | none of its own |
-| `v-model:account`, `v-model:app`, `defineModel` | `AddressFields.vue` | `signup-to-first-app` limbs 1 and 12 | `address-fields` |
+| `<template v-else>`, `<template v-else-if>` | Home's body, the link's consent, the delete's plan | `home-lists-every-profile` limb 1, `signup-to-first-app` limb 3, `studio-app-settings` limb 2 | `template-v-else` |
+| `v-for`, `<template v-for>` | the thread, an account's apps, Home's rows | `signup-to-first-app` limbs 4 and 7, `home-lists-every-profile` limb 1 | `v-for-apps` |
+| `v-model` | the composer, the consent nickname | `signup-to-first-app` limbs 7 and 3 | `composer-v-model`, `consent-v-model` |
+| `v-model:account`, `v-model:app`, `defineModel` | `AddressFields.vue` | `signup-to-first-app` limbs 1 and 12 | `define-model-binding` |
 | `v-show` | the preview's frames | `persona-tabs` limb 6 | `v-show-all` |
 | `@keydown.enter.exact.prevent` | the composer | `signup-to-first-app` limb 7 | `no-exact`, `no-prevent` |
 | `@submit.prevent` | the login form | `signup-to-first-app` limb 1 | `login-submit-no-prevent` |
@@ -509,11 +509,11 @@ grep -rnoE ':ref="|defineProps<|defineEmits<|defineModel<|v-else-if|v-html|v-tex
 | `ref="…"`, `nextTick`, `watch` | the transcript's scroll | `first-app-built` limb 3 | `transcript-no-scroll` |
 | `:ref` with a function | the preview's frames | `dev-tab-frame` limb 6 | `frame-el-dropped-after-remount` |
 | `watchEffect` | the tab's title | `studio-shows-names` limb 1 | `watcheffect-title` |
-| `onMounted`, `defineProps` | `HostWait.vue`'s probe and its `url` | `host-wait.test.ts` | `host-wait` |
+| `onMounted`, `defineProps` | `HostWait.vue`'s probe and its `url` | `host-wait.test.ts` | `hostwait-on-mounted`, `hostwait-prop` |
 | `onUnmounted` | `HostWait.vue`'s abort | `host-wait.test.ts` | `host-wait-no-abort` |
-| `defineEmits` | `ConsentModal.vue`'s accept | `signup-to-first-app` limb 3, whose Accept leads to the account's page | none of its own |
+| `defineEmits` | `ConsentModal.vue`'s accept | `signup-to-first-app` limb 3, whose Accept leads to the account's page | `consent-emit-name` |
 | an icon's `class` | Home's icon, the thinking spinner | `signup-to-first-app` limbs 16 and 7 | `home-icon-no-class`, `spinner-no-class` |
-| `computed` | every derived value a page shows | `studio-shows-names` limb 2 | none of its own |
+| `computed` | every derived value a page shows, the consent's Accept among them | `signup-to-first-app` limb 3 | `consent-computed-once` |
 
 The grep finds none of these:
 
@@ -534,7 +534,7 @@ The grep finds none of these:
 
 **For the human:**
 
-- **The stream modal's `@cancel.prevent` never ran, so this phase deleted it.** Studio opens every `<dialog>` by its `open` attribute. Chromium 145 fires no `cancel` on such a dialog when Escape is pressed: a probe with a listener counted 0, against 1 for a dialog opened by `showModal()`. So Escape closes none of Studio's dialogs today, the stream modal included. Making it do so would be a change of behaviour, and is not part of this file.
+- **The stream modal's `@cancel.prevent` never ran, so this phase deleted it.** Studio opens every `<dialog>` by its `open` attribute. Chromium 145 fires no `cancel` on such a dialog when Escape is pressed: a probe with a listener counted 0, against 1 for a dialog opened by `showModal()`. So Escape closes none of Studio's dialogs today, the stream modal included. Making it do so would be a change of behaviour, and is not part of this file. [roadmap-backlog.md](roadmap-backlog.md), row RM319, holds it.
 - **Another session in this checkout was driving scenarios that open Studio pages, and editing `apps/nebula/src`.** A mutation of a `.vue` file hot-reloads its pages mid-run. Its edits hot-reload our stacks, and a sweep kills every workerd in the checkout. The question went to Larry through the session that started this build. He held the mutation runs and the sweep until that session stopped, and they ran after it did.
 
 **Retro:**
@@ -612,14 +612,14 @@ The one change no message named is the cast that `vue-tsc` then asked for. It is
 **For the human:**
 
 - **C2 is false: `createVaporApp(App)` does not type-check with no cast.** `vue-tsc` 3.3.14 refuses it with TS2345, because it types every `.vue` default export as a virtual-DOM `DefineComponent`. `vueCompilerOptions.vapor` changes how it types custom directives and nothing else. Its changelog names no Vapor change in 3.4.0 or 3.4.1, released on 2026-12-05 and 2026-12-07. Both mounts read `createVaporApp(App as VaporComponent)`, with a `TEMP → target` comment naming the cast-free call. A generated app's `main.ts` meets the same refusal, so it is a row of § *What the generated-app file takes*.
-- **C11's "at the root" holds for `@iconify-json/lucide` and not for `unplugin-icons`.** `unplugin-icons` 24 needs `unplugin` `^3.3.0`, and the root holds `unplugin` 2.3.11 for `unplugin-swc`, which `@lumenize/fetch` uses. So npm put `unplugin-icons` and its `unplugin` 3.7.0 in `apps/nebula-studio-ui/node_modules`. Each package is still installed once. A page with an icon builds from each directory C11 names: this package, the repo root and `apps/nebula`.
-- **`npm run type-check` fails in the harness, for a reason that predates this build.** It prints TS2688, *Cannot find type definition file for '@cloudflare/workers-types'*. The harness's `tsconfig.json` names that package in `types`, and `HEAD`'s lockfile holds no copy of it at the root, so the failure is there on `HEAD` too. Every other workspace passes, Studio's `vue-tsc` included. The harness type-checks clean with `--types node`. The repair is a follow-up outside this file.
+- **C11's "at the root" holds for `@iconify-json/lucide` and not for `unplugin-icons`.** `unplugin-icons` 24 needs `unplugin` `^3.3.0`, and the root holds `unplugin` 2.3.11 for `unplugin-swc`. So npm put `unplugin-icons` and its `unplugin` 3.7.0 in `apps/nebula-studio-ui/node_modules`. `unplugin-swc` is declared in six `package.json` files, Studio's among them, so the root's copy serves them all. Each package is still installed once. `unplugin-icons` also declares `@vue/compiler-sfc` `^3.0.2` as an optional peer, which admits no prerelease, so the root's `overrides` now gives it `$vue` too, and its `//overrides` note says why. A page with an icon builds from each directory C11 names: this package, the repo root and `apps/nebula`.
+- **`npm run type-check` failed in the harness, for a reason that predates this build.** It printed TS2688, *Cannot find type definition file for '@cloudflare/workers-types'*. The harness's `tsconfig.json` named that package in `types`, and the root lockfile has held no copy of it since 3dafc20, doc-testing's retirement. The verifier panel's fixes dropped it from `types`, which now names `node` alone.
 
 **Retro:**
 
 - **A plain `<script>` component needs a default export to build.** The `ordinary-component` mutation first replaced `<script setup>` with an empty `<script>`, and rolldown failed with `MISSING_EXPORT "default"`. A failed build is not a catch, so the mutation's build script exits 7 on one. With `export default { props: [...] }` the build passed and the runtime check redded.
 - **Vite 8's CLI takes the root as a positional argument.** `vite build --root <dir>` is refused as an unknown option.
-- **`signup-to-first-app` flaked at limb 5, twice.** Its first unmutated run, and the first run of `lucide-back-limb`, each recorded an aborted `POST /auth/refresh-token` and failed. The unmutated rerun passed, and five back-to-back runs on the converted tree passed. Phase 3's sweep never hit it in 90 scenarios. `sentFrom` now names the page that sent the refresh, so the next occurrence says which navigation cut it off.
+- **`signup-to-first-app` flaked at limb 5, twice.** Its first unmutated run, and the first run of `lucide-back-limb`, each recorded an aborted `POST /auth/refresh-token` and failed. The unmutated rerun passed, and five back-to-back runs on the converted tree passed. Phase 3's sweep never hit it in 90 scenarios. `sentFrom` now names the page that sent the refresh. The verifier panel's mutation runs hit it twice more, and each time the account's page had sent it as the founder's click left for Studio. The limb counted the navigation's abort as Studio's refusal, so the panel's fixes count an abort only when Studio's page sent it.
 
 **C3, driven by hand.** A script outside the repo booted the harness's stack and vite, as a scenario does. In each entry it typed a marker into a field and set a variable on `window`, both of which a reload destroys. It then edited one template line and restored the file afterward:
 
@@ -633,13 +633,13 @@ The harness's vite logs at `warn`, so the server's own `hmr update` line is not 
 **Gate.**
 
 - `npm run audit:vapor` exits 0. It and `audit:drawn` run in `apps/nebula`'s `test` chain.
-- `npm run type-check` fails, in the harness alone, for the reason under *For the human*. Studio's `vue-tsc` passes with the cast, and resolves every `~icons/lucide/` import (C4).
+- `npm run type-check` failed, in the harness alone, for the reason under *For the human*. Studio's `vue-tsc` passes with the cast, and resolves every `~icons/lucide/` import (C4).
 - `node -p` reads `lucide-vue-next` under neither `dependencies` nor `devDependencies`.
 - `npm ls unplugin-icons @iconify-json/lucide` shows each once, under `nebula-studio-ui`.
 - After `npm run build`, run outside a sweep, `check-vapor-dist.mjs` exits 0 on `apps/nebula-studio-ui/dist`, with 3 scripts read.
 - `npm run audit:classes` and `npm run audit:urls` pass.
 - `npx vitest run --project chromium` passes `11 passed | 1 skipped (12)` files and `31 passed | 1 skipped (32)` tests, the counts Phase 3 left.
-- `npx vitest run --project ui-smoke` is `1 failed | 1 passed (2)` files, with 2 of 8 tests failing. Those are `delete-scope.test.ts`'s account's-page test and app-admin-deletes test, the failures Phase 1 recorded.
+- `npx vitest run --project ui-smoke` is `1 failed | 1 passed (2)` files, with 2 of 8 tests failing. Those are `delete-scope.test.ts`'s account's-page test and app-admin-deletes test, the failures Phase 1 recorded. The verifier panel's fixes took it to 8 of 8.
 - The local sweep, `drive.ts all` with its container scenarios, passed 89 of 90 in 47.2 min. `closing-step` failed before it ran: its `wrangler dev` died at boot with `bind(): Address already in use`. `drive.ts all --rerun` passed it, and the harness names it a flake. `signup-to-first-app` passed in the sweep, with no aborted refresh.
 - `apps/nebula`'s `npm test` passes `156 passed | 1 skipped (157)` files and `1666 passed | 2 skipped (1668)` tests, with both audits run ahead of vitest. Phase 3 left 156 files passing.
 
@@ -677,7 +677,13 @@ Putting back `import { Home } from "lucide-vue-next"` in `App.vue`:
 - **Every `build-box` timeout is one mechanism, on both commits.** A build cycle starts within half a second of the last build's `build container destroyed`. Within a few seconds the Galaxy's `onStart` runs again, so the instance running that cycle is gone, and the caller's `buildNow` gets no answer within 240 s. Workers Logs show the cycle's invocation ending `ok` after 162 ms, and no invocation of that Galaxy ending in an error. `#destroyBuildContainer` does not await `destroy()`, so the next `start()` can meet a container still going down. The cycle that dies is the sequential build 2 in some runs and one of the concurrent pair in others. The eighth failure on `c99eb06` is different: computerd's health probe timed out on build 1, in the first run after a redeploy.
 - **`deleted-on-cloudflare` fails for reasons in the scenario.** In the sweep, Cloudflare's listing still showed the deleted app's Galaxy holding data after `LISTING_LAG_MS`, 35 minutes. In the rerun and on `9d5e302`, the scenario gave up after 60 s on the tail showing both objects `reset as ordered`. The rerun's capture holds both lines, logged within a second of the deletion. The 60 s wait is a fixed bound where `live-scenarios.md` asks for `LOG_WAIT_MS`, and it dates from `04bf150`, on 2026-10-03.
 
-**Workers Issues since the pass began** held one new issue, read with `node scripts/issues.mjs --worker test-nebula --since 2026-12-08T03:48:39Z`. It is `handler threw`, an `InvalidArgumentError` reading *Resource '…' already exists — use put instead*. `shared-lists-turn`, which passed, logged it once: code the model ran in Sally's tab created a resource that existed. `Resources.doTransaction` logs every throw but a stale write at `error`, so a refusal of what a caller sent raises an Issue. The rest were the standing issues `scripts/issues.mjs`' header lists, `teardown failed` among them.
+**Workers Issues since the pass began** held one new issue, read with `node scripts/issues.mjs --worker test-nebula --since 2026-12-08T03:48:39Z`. It is `handler threw`, an `InvalidArgumentError` reading *Resource '…' already exists — use put instead*. `shared-lists-turn`, which passed, logged it once: code the model ran in Sally's tab created a resource that existed. `Resources.doTransaction` logged every throw but a stale write at `error`, so a refusal of what a caller sent raised an Issue. The verifier panel's fixes log a refusal at `warn`. The rest, read against the standing list in `scripts/issues.mjs`' header:
+
+- `scope-deleted`, `the root could not be written`, `the about node could not be written` and `tree setup failed` are standing. Each of the last three names a host an old run created, whose Galaxy meets October's tables.
+- `teardown failed` is not standing. It reads *Durable Object reset because its code was updated*, and 10 of the day's scopes logged it, among them `build-box` Galaxies at times no deploy ran. It may share a cause with `build-box`'s lost instance below.
+- `certificate pack delete failed` is Cloudflare answering 400 for one of the day's hosts. It has recurred since 2026-10-13.
+- `Durable Object reset` from `Alarms.alarm` is the deploy's own reset. So is `Error executing alarm` from a Galaxy's certificate alarm.
+- `onNewOntologyVersion failed`, with the `OntologyHookError` it causes, is a scenario's hook throwing on purpose: *limb four throws after its first call*.
 
 **The other criteria.**
 
@@ -691,17 +697,90 @@ Putting back `import { Home } from "lucide-vue-next"` in `App.vue`:
 **For the human:**
 
 - **The full sweep does not pass deployed, and the two scenarios that fail predate this build.** The table above is the evidence. I did not change either, since neither touches this build's code.
-- **`build-box`'s failure is a deployed-only defect in the build drive.** A build that follows another within a second loses its Galaxy instance about one time in four, and the caller waits out its 240 s. Studio's own build tool takes that path whenever a turn builds twice. Its fix is a task of its own.
-- **`deleted-on-cloudflare` needs `LOG_WAIT_MS` for its teardown wait.** A one-line fix in the scenario, outside this file.
-- **A refusal in a write raises a Workers Issue.** `Resources.doTransaction` could log a refusal at `warn`, as `doRead` has logged a refused read since 2026-12-06.
+- **`build-box`'s failure is a deployed-only defect in the build drive.** A build that follows another within a second loses its Galaxy instance about one time in four, and the caller waits out its 240 s. Studio's own build tool takes that path whenever a turn builds twice. Its fix is a task of its own, [roadmap-backlog.md](roadmap-backlog.md), row RM318.
+- **`deleted-on-cloudflare`'s teardown wait is now `LOG_WAIT_MS`**, among the verifier panel's fixes. It runs again in the closing deployed pass.
+- **A refusal in a write raised a Workers Issue.** Among the verifier panel's fixes, `Resources.doTransaction` logs a typed refusal at `warn`, as `doRead` has logged a refused read since 2026-12-06. `isRefusal` takes an Error for a refusal when its class is not the global its name names, so a `TypeError` from our own code still logs at `error`. So would `ClientDisconnectedError`, which Mesh registers on `globalThis`, but only `ClientGateway` throws it.
 
 **Retro:**
 
 - **A deployed pass on a shared target needs a bisect before a red is read as the build's.** `build-box` and `deleted-on-cloudflare` failed in the sweep and again in its rerun, so both read as this build's. `build-box` then failed again on a fresh deploy of this build. Redeploying `9d5e302` took about a minute, since its image was cached, and its second sample showed the same timeout.
 
-**Close-out:** RM53 shipped. The generated-app file's Pass 1 now rests on this build's measurements, so its phases can be written. `test-nebula` runs `c99eb06` again, redeployed after the bisect with its self-check matching.
+**Close-out:** RM53 is in § *Shipped* in the working tree of [roadmap-pre-alpha.md](roadmap-pre-alpha.md), uncommitted, since that file is the starting session's. Whether it ships with the deployed sweep short of 90 is the first decision the hand-off tees up. The generated-app file's Pass 1 now rests on this build's measurements, so its phases can be written. `test-nebula` runs `c99eb06` again, redeployed after the bisect with its self-check matching.
 
 **Mutations:** none new. The deployed pass's capacity to fail is the runtime check in `deploy-test.sh`, whose four builds Phase 4 redded, and the limbs of Phase 3, each with its own mutation.
+
+### The verifier panel (2026-12-08)
+
+One verifier read each phase against its criteria, after the last phase was in. What it found, and what changed:
+
+**Phase 1, `ui-smoke`:** the panel asked why `delete-scope.test.ts` stayed red. Both failures were in the test, not in Vapor. The file now passes 4 of 4, and the project 8 of 8:
+
+- **An app's button on the account's page shows the app's name once its `_About` arrives.** Until then it shows the slug. That dates from 7780b18, on 2026-12-06. The tests waited for a button named exactly `one`, so they passed only when the wait ran before the name arrived. They now find the button by its `data-scope`.
+- **A page whose app has no name opens `?about` in place of `?app`.** That dates from fb9acd7, the same day, and the `?about` form holds no `app-delete`. The app-admin test created app `two` with no name. It now names it in the create form, as a person does.
+
+**Phase 2, the check and the bundle check:**
+
+- **The check parsed every script as plain TypeScript or plain JavaScript.** A decorator in a `.ts` file, or JSX in a `.tsx` file, failed the parse, and the throw left the walk. It now hands `@babel/parser` the plugins compiler-sfc picks: `typescript` and `decorators-legacy` for TypeScript, and `jsx` for `.tsx` and `.jsx`. Plugins for `using` and import attributes went in and came out again. The `@babel/parser` 7.29 that compiler-sfc depends on reads both with no plugin, so their mutations survived, and the lines were deleted.
+- **A file the check cannot parse is refused** at its line, with what to do, where it used to throw.
+- **These calls escaped it:** `getCurrentInstance?.()`, and `const g = getCurrentInstance; g()`. Both are refused now.
+- **A `<script>` tag written over several lines broke the message's three lines.** The tag now reads as one line.
+- **`audit:vapor` counts the files the walk read.** The walk is `vaporSourceFiles`. The audit exits 2 when it read no file, since a walk that read nothing finds nothing to refuse, and prints the count when it passes.
+- **`check-vapor-dist.mjs` and `audit-drawn.mjs` ran nothing when started through a symlink, and exited 0.** Each compared `import.meta.url` with `argv[1]` as written. A deploy would read that exit as a clean bundle. Each now compares real paths, and the selftest's case (d) runs the check through a symlink in a directory whose name holds a space.
+- **The selftest imported its markers from the script it tests,** so a marker dropped there dropped its case too. It keeps its own list now.
+- **`check-vapor-dist.mjs` told a Vue bump to rebuild the probe app,** which Phase 2 never committed. It now says to build Studio twice, once as it is and once with `features.vapor` off and `createApp` in both mounts.
+- **Some forms still pass the check, and are kept as known gaps.** One is `import('vue').then((V) => V.getCurrentInstance())`. The other is `export * from 'vue'` in a local module that another file imports `createApp` from. `check-vapor-dist.mjs` reds the second, since a `createApp` mount brings in the renderer. It cannot see the first, which returns `null` at run time.
+
+**Phase 3, what sees each component drawn:**
+
+- **`audit:drawn` read only `getByTestId`.** `host-wait.test.ts` reads `[data-testid="host-wait"]` by selector, so the audit named a scenario as `HostWait.vue`'s witness. It reads selectors now, and looks in the chromium tests first. Its header also says that it cannot see a branch: an ask that runs only under `HARNESS_TARGET_URL` counts as one that runs locally.
+- **A probe that missed after its page unmounted still showed the wait.** `waitUntilHostAnswers` now returns on an aborted signal before it calls `onWaiting`. `test/frontend/host-wait.test.ts` holds the case.
+- **Several construct rows borrowed a component's root mutation.** Each now has a mutation of its own, named in the table.
+- **`HostWait.vue`'s move to its host was never asserted, and its test could not fail on it.** The `hostwait-prop` mutation sent the probe to `/`, so the component left at once. The move took the test's frame away. `apps/nebula/vitest.config.js` sets `dangerouslyIgnoreUnhandledErrors`, a root-level option, so vitest reported the dead run as passed. A `vi.mock` of `view-state` takes no effect in the `chromium` project, since the module sits outside its root. The test now cancels each move with a Navigation API `navigate` listener, records it, and asserts none while the host does not answer.
+- **`signup-to-first-app` limb 5 counted a navigation's abort as Studio's refusal.** It now counts an abort only when Studio's page sent it, and every 401 wherever it was sent. No mutation produces an abort from another page on demand, so the change has no mutation of its own. The unmutated scenario passed after it.
+- **What the table does not cover.** The grep lists no plain `@event` or `:prop` binding, though `@click` and `:disabled` are the commonest constructs on every page. Every scenario that clicks a button drives them. And `HostWait.vue` was never seen drawn under the ordinary compiler, since its test was written in the `chromium` project, which compiles every `.vue` as Vapor.
+
+**Phase 4:** the harness's `types` and C11's cause, both corrected in that phase's notes. C9 in [generated-apps-are-pure-vapor.md](generated-apps-are-pure-vapor.md) said the scaffold's `main.ts` might need the cast. The build job's type check reads each `.vue` under `src/` and each `.ts` under `src/ontology/` (`job.ts`), so it never reads `main.ts`, and C9 now says so.
+
+**Phase 5:** the Issues account, `doTransaction`'s log level and `deleted-on-cloudflare`'s wait, each corrected or fixed in that phase's notes.
+
+**For the human:**
+
+- **`dangerouslyIgnoreUnhandledErrors` hides a dead run in every project of `apps/nebula`.** Vitest allows the option only at the root. It dates from cde3a8f, 2026-05-02, with no comment saying why. Under `hostwait-prop`, vitest printed *Vitest caught 1 unhandled error* and exited 0. [roadmap-backlog.md](roadmap-backlog.md), row RM104, already holds the flag, and this case is added there.
+
+**Mutations,** each run with `scripts/mutate.mjs`:
+
+Against `npx vitest run --project offline test/offline/vapor-check.test.ts`, each CAUGHT at its own message unless the line says otherwise:
+
+- `no-jsx`: *JSX in a .tsx is read*.
+- `no-decorators`: *a decorator in a .ts is read*.
+- `no-using` and `no-import-attributes`: SURVIVED. The plugins they removed were deleted.
+- `no-optional-call`: *an optional call is refused*.
+- `no-alias`: *a call through a second name is refused*.
+- `no-collapse`: its first run was REFUSED, because its `to` text occurred many times in the file. With a unique `to`, *the tag is one line in the message*.
+- `unparsable-empty`: *the replacement says to fix the syntax*.
+- `walk-keeps-dts`, `walk-into-dist` and `walk-absolute-name`: *the files the walk reads*.
+
+The rest, each CAUGHT at its own message unless the line says otherwise:
+
+- `dist-guard`, against `check-vapor-dist.selftest.mjs`: *(d) the check run through a symlink in a spaced path must still exit 1*.
+- `drawn-selector`, against `audit-drawn.mjs`' selftest: *a [data-testid] selector is a witness*.
+- `host-wait-aborted`, against `test/frontend/host-wait.test.ts`: *a miss after the page went shows no wait*.
+- `transaction-refusal-at-error`, against `star-resources.test.ts`: *a refused transaction must log a warning and no error*.
+- `refusal-never`, against `star-resources.test.ts`: *a refused read must log one warning and no error*.
+- `refusal-always`, against `query-holds-its-result.test.ts`: REFUSED. Its `expect` named line 397, and the failure printed line 398, the assertion it was aimed at. That assertion says a send that throws logs at `error`.
+- In `signup-to-first-app`:
+  - `consent-v-model` and `consent-computed-once`: *Accept must enable once the box is ticked AND a nickname is present*.
+  - `consent-emit-name`: the wait for the account's page.
+  - `v-for-apps`: the wait for `universe-app`.
+  - `composer-v-model`: the wait for `turn-thinking`. Its first two runs were REFUSED by the limb 5 abort, before the fix above.
+  - `define-model-binding`: the wait for *Check your email*. The unbound field sends an empty account, and the claim answers 400. Its `expect` first named a later limb's message, so its first run was REFUSED. `define-model-name`, which renamed the model, crashed the component, and was replaced by this one.
+- `template-v-else`, in `home-lists-every-profile`: the wait for `home-group`.
+- Against `test/chromium/host-wait.test.ts`:
+  - `hostwait-on-mounted` and `hostwait-prop`: *the wait shows once the first probe misses*. `hostwait-prop` survived twice before the `navigate` listener.
+  - `hostwait-leaves-early`, a move inside `onWaiting`: *nothing leaves while the host does not answer*.
+- Against `test/ui-smoke/delete-scope.test.ts`, each failing the app-admin test alone:
+  - `delete-scope-no-name`, the create form's name left empty: the wait for `app-delete`.
+  - `delete-scope-no-delete`, the confirm skipped: *the deleted app must leave the list*.
 
 ### What the generated-app file takes
 
@@ -712,7 +791,7 @@ One row for each thing this build found. Each construct was measured on `rc.18` 
 | `import { Trash2 } from 'lucide-vue-next'` | development: a `TypeError` at mount and no `<svg>`. Production: no node at all where the icon belongs, with no console message and a green build. DI7's example row said a comment node, which `rc.18` no longer leaves | the check refuses the import, naming `~icons/lucide/trash-2`. `signup-to-first-app` limb 16 waits for the Home icon's `<svg>` |
 | `import Home from '~icons/lucide/home'`, with `unplugin-icons` and `compiler: 'vue-vapor'` | an `<svg>` with Lucide's paths, carrying its `class`. `home`, `loader-2` and `trash-2` resolve as aliases of `house`, `loader-circle` and `trash`, so the check's kebab-case name was right for every icon our pages import | a name Lucide lacks fails the bundle step |
 | `createApp(App)` in `main.ts` | development: a `TypeError` at mount, warning that the Vapor interop is not installed. Production: draws nothing, with no error | the check refuses the import. `check-vapor-dist.mjs` reds the build (`create-app-mount`) |
-| `createVaporApp(App)` in `main.ts` | runs, but `vue-tsc` 3.3.14 refuses it with TS2345, because it types a `.vue` default export as a virtual-DOM `DefineComponent` | `npm run type-check` reds without a cast. Our mounts read `createVaporApp(App as VaporComponent)`, marked TEMP, until `vue-tsc` types a Vapor component. The scaffold's type check is `checkVueSfc`, which types a `.vue` import its own way, so whether its `main.ts` needs the cast is not yet measured |
+| `createVaporApp(App)` in `main.ts` | runs, but `vue-tsc` 3.3.14 refuses it with TS2345, because it types a `.vue` default export as a virtual-DOM `DefineComponent` | `npm run type-check` reds without a cast. Our mounts read `createVaporApp(App as VaporComponent)`, marked TEMP, until `vue-tsc` types a Vapor component. The build job's type check reads each `.vue` under `src/` and each `.ts` under `src/ontology/` (`job.ts`), and never reads `main.ts`, so the scaffold's mount needs no cast to build |
 | `.use(vaporInteropPlugin)` on the app | ships both renderers | `check-vapor-dist.mjs` reds the build (`interop-plugin`). The check does not refuse it |
 | `vue()` with no `features.vapor` | every component compiles in the ordinary mode | `check-vapor-dist.mjs` reds the build (`no-vapor-feature`) |
 | a `.vue` with only a plain `<script>`, as the root | a `TypeError` at mount, in both builds | the check refuses the Options API |
@@ -722,8 +801,14 @@ One row for each thing this build found. Each construct was measured on `rc.18` 
 | `@vue:mounted` on a component | fires once, in both builds | nothing is needed. The check passes it |
 | `getCurrentInstance()` | `null` in setup, in `onMounted` and in an update | the check refuses the call |
 | `createApp` imported through a local module that re-exports `vue` | not measured past the check | the check misses it, because it reads each file alone and matches the module an import names. `check-vapor-dist.mjs` reds a build that mounts with `createApp`, by whatever path |
+| `import('vue').then((V) => V.getCurrentInstance())` | not measured past the check | the check misses it, since it follows a dynamic import's namespace only when the import is awaited. Nothing else catches it: the call returns `null` and brings in no renderer |
+| a decorator in a `.ts` file, or JSX in a `.tsx` or `.jsx` file | builds | the check parses each script with the plugins compiler-sfc picks for its language. A file the check cannot parse is refused at its line, saying to fix the syntax |
+| `~icons/lucide/<name>` with `unplugin-icons/types/vue` in `tsconfig.json`'s `types` | `vue-tsc` types each icon as a virtual-DOM `FunctionalComponent<SVGAttributes>`, and accepts it in a Vapor template. The built icon is a Vapor component | nothing is needed |
+| `unplugin-icons` 24 in a package whose tree holds `unplugin` 2 at the root | npm nests `unplugin-icons` and its own `unplugin` 3. Its optional peer `@vue/compiler-sfc` `^3.0.2` admits no prerelease | the root's `overrides` gives that peer `$vue`. A scaffold that adds `unplugin-icons` meets the same peer range, which its install was not run against |
 | an edit to a component under the dev server | hot-reloads in place, keeping a field's text and `window` state (C3) | not needed by a generated app, which runs no dev server |
 
 Every *Write instead* was enough to fix its line, and the runtime check redded every build made wrong on purpose.
+
+The small app Phase 2 built to measure the production column was not committed. After a Vue bump, `check-vapor-dist.mjs`' header says how to measure again, by building Studio twice.
 
 The development build throws where the production build is silent. So a refused construct that slips past the check fails a local scenario loudly, and shows only as a missing element deployed.

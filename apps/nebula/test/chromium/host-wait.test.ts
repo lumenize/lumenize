@@ -10,13 +10,34 @@
  * In the `chromium` project for its real browser, whose `fetch` fails the probe as a person's
  * browser would. The project compiles every `.vue` file as Vapor, so the component is mounted by
  * `createVaporApp`, as our pages mount theirs.
+ *
+ * The component's move to the host runs for real, and a `navigate` listener cancels it. A move
+ * that went through would take the test's own frame away, and the suite sets
+ * `dangerouslyIgnoreUnhandledErrors`, so vitest would report the dead run as passed: a component
+ * that left at once, never drawing its wait, passed this file that way. The listener records each
+ * move, and the test asserts there is none while the host does not answer. `vi.mock` of
+ * `view-state` takes no effect here, since the module sits outside this package's root.
  */
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createVaporApp } from 'vue';
 import HostWait from '../../../nebula-studio-ui/src/HostWait.vue';
 
+/** The Navigation API's `navigate` event, which this package's DOM types do not declare. */
+type NavigateEvent = Event & { destination: { url: string } };
+const navigation = (globalThis as unknown as { navigation: EventTarget }).navigation;
+
+/** Each move the component tried, cancelled so the frame stays. */
+const left: string[] = [];
+const keepFrame = (e: Event): void => {
+  left.push((e as NavigateEvent).destination.url);
+  e.preventDefault();
+};
+
 const hosts: HTMLElement[] = [];
+beforeEach(() => navigation.addEventListener('navigate', keepFrame));
 afterEach(() => {
+  navigation.removeEventListener('navigate', keepFrame);
+  left.length = 0;
   for (const h of hosts.splice(0)) h.remove();
   vi.restoreAllMocks();
 });
@@ -47,6 +68,7 @@ describe('HostWait.vue', () => {
     await vi.waitFor(() => expect(dialog(), 'the wait shows once the first probe misses').not.toBeNull(), { timeout: 10_000 });
     expect(dialog()!.checkVisibility(), 'the wait is drawn, not only attached').toBe(true);
     expect(dialog()!.textContent).toContain('waiting.invalid');
+    expect(left, 'nothing leaves while the host does not answer').toEqual([]);
     await vi.waitFor(() => expect(secondsIn(host), 'the count rises each second').toBeGreaterThanOrEqual(1), { timeout: 5_000 });
     await vi.waitFor(() => expect(probes('waiting.invalid'), 'the host is probed again while it does not answer').toBeGreaterThanOrEqual(2), { timeout: 10_000 });
 
