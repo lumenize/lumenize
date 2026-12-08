@@ -671,9 +671,11 @@ Putting back `import { Home } from "lucide-vue-next"` in `App.vue`:
 
 | Scenario | `c99eb06`, this build | `9d5e302`, before it |
 |---|---|---|
-| `build-box` | 4 passed, 4 failed | 5 passed, 1 failed |
+| `build-box`, first sample | 4 passed, 4 failed | 5 passed, 1 failed |
+| `build-box`, second sample | 6 passed, 2 failed | 5 passed, 3 failed |
 | `deleted-on-cloudflare` | 2 failed | 1 failed |
 
+- **The second sample ran after the verifier panel, four rounds of two runs on each commit, and every failure was the same `TimeoutError: No answer within 240000 ms`.** `test-nebula` then went back to `c99eb06`, its self-check matching.
 - **Every `build-box` timeout is one mechanism, on both commits.** A build cycle starts within half a second of the last build's `build container destroyed`. Within a few seconds the Galaxy's `onStart` runs again, so the instance running that cycle is gone, and the caller's `buildNow` gets no answer within 240 s. Workers Logs show the cycle's invocation ending `ok` after 162 ms, and no invocation of that Galaxy ending in an error. `#destroyBuildContainer` does not await `destroy()`, so the next `start()` can meet a container still going down. The cycle that dies is the sequential build 2 in some runs and one of the concurrent pair in others. The eighth failure on `c99eb06` is different: computerd's health probe timed out on build 1, in the first run after a redeploy.
 - **`deleted-on-cloudflare` fails for reasons in the scenario.** In the sweep, Cloudflare's listing still showed the deleted app's Galaxy holding data after `LISTING_LAG_MS`, 35 minutes. In the rerun and on `9d5e302`, the scenario gave up after 60 s on the tail showing both objects `reset as ordered`. The rerun's capture holds both lines, logged within a second of the deletion. The 60 s wait is a fixed bound where `live-scenarios.md` asks for `LOG_WAIT_MS`, and it dates from `04bf150`, on 2026-10-03.
 

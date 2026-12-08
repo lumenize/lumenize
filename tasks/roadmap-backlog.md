@@ -663,7 +663,7 @@ Strengthen the case that Nebula's data layer is an *ontology* (not just a typed 
 
 ### Other Nebula backlog
 
-- [ ] **RM318. A build that starts within a second of the last build's container destroy can lose its Galaxy, deployed only (found 2026-12-08 by the Vapor build's deployed pass).** `build-box` timed out on `test-nebula` on `c99eb06` and on `9d5e302`, the commit before it, at about the same rate; `tasks/our-own-pages-are-pure-vapor.md` § *Build notes* has the samples.
+- [ ] **RM318. A build that starts within a second of the last build's container destroy can lose its Galaxy, deployed only (found 2026-12-08 by the Vapor build's deployed pass).** `build-box` lost its build on `test-nebula` in 5 of 16 runs on `c99eb06` and 4 of 14 on `9d5e302`, the commit before it; `tasks/our-own-pages-are-pure-vapor.md` § *Build notes* has the samples.
   - **What every timeout shows.** A build cycle starts within half a second of the previous build's `build container destroyed`. Within a few seconds the Galaxy's `onStart` runs again, so the instance running that cycle is gone, and the caller's `buildNow` gets no answer within 240 s. Workers Logs show the cycle's invocation ending `ok` after 162 ms, and no invocation of that Galaxy ending in an error.
   - **A lead.** `#destroyBuildContainer` in `galaxy.ts` does not await `destroy()`, deliberately, so the next `start()` can meet a container still going down. Workers Issues also hold `teardown failed`, reading *Durable Object reset because its code was updated*, for `build-box` Galaxies at times no deploy ran.
   - **Why it matters.** Studio's build tool takes this path whenever a turn builds twice, and the person waits out the 240 s. No local run has shown it.
