@@ -57,6 +57,12 @@ lost by both: the tail loses each line an abort ends on an object hosting live t
 lags up to about ten minutes. So a limb reading the logs runs in both venues, and `DevStack.logs` is
 required: a scenario MUST NOT branch on the capture being absent.
 
+**A scenario MUST NOT attach a `wrangler tail` of its own.** Each attach or detach is a code update
+for the Worker, which resets every object running on it about 5 minutes later, and a reconnect
+wrangler makes for a dropped tail is another attach. A deployed sweep attaches one tail for all its
+scenarios, and a scenario that needs an object's id reads it from Workers Logs, as
+`deleted-on-cloudflare` does (`experiments/abort-neighbor/RESULTS.md`).
+
 - **Lines MUST be compared by when they were logged, with `loggedAfter` (`harness/lib/stdio.ts`),
   never by position.** A deployed capture arrives one invocation at a time, when each ends, so a
   later request's lines can arrive ahead of an earlier one's.
