@@ -126,13 +126,13 @@ export async function run(stack: DevStack): Promise<void> {
     closers.push(() => clearDebugSink());
     const receivedBefore = received.length;
     const oneNow = await jennifer.client.resources.read('Chat', one);
-    await write({ [one]: { op: 'put', typeName: 'Chat', ifValidFromMatches: oneNow!.meta.validFrom, value: { title: 'keep uno' } } });
+    await write({ [one]: { op: 'put', typeName: 'Chat', ifUnchangedSince: oneNow!.meta.validFrom, value: { title: 'keep uno' } } });
     await until(10_000, () => chats()[one]?.value?.title === 'keep uno', 'the shared entry to change');
     const renamed = received.slice(receivedBefore).find((r) => r.queries > 0)!.moment;
     // A later commit to both lists is the barrier: one socket delivers in order, so any second
     // message for the rename has arrived once this one has.
     const twoNow = await jennifer.client.resources.read('Chat', two);
-    await write({ [two]: { op: 'put', typeName: 'Chat', ifValidFromMatches: twoNow!.meta.validFrom, value: { title: 'keep dos' } } });
+    await write({ [two]: { op: 'put', typeName: 'Chat', ifUnchangedSince: twoNow!.meta.validFrom, value: { title: 'keep dos' } } });
     await until(10_000, () => received.some((r) => r.moment > renamed), 'the barrier commit\'s message');
     assert.deepEqual(received.filter((r) => r.moment === renamed).map((r) => r.queries), [2],
       'the change must reach both lists in one message');
@@ -140,11 +140,11 @@ export async function run(stack: DevStack): Promise<void> {
 
     // ── LIMB 3: the resource leaves both lists, and the pane stays current ───────────────────
     const unoNow = await jennifer.client.resources.read('Chat', one);
-    await write({ [one]: { op: 'move', typeName: 'Chat', ifValidFromMatches: unoNow!.meta.validFrom, nodeId: CHAT_NODE_ID } });
+    await write({ [one]: { op: 'move', typeName: 'Chat', ifUnchangedSince: unoNow!.meta.validFrom, nodeId: CHAT_NODE_ID } });
     await until(10_000, () => !listAll.resourceIds.includes(one) && !listKept.resourceIds.includes(one), 'the chat to leave both lists');
     await waitForDebugLines(stack, (lines) => arrivals(lines).some((l) => l.data.topic === one), 'the store\'s subscribe to the chat the lists let go');
     const movedNow = await jennifer.client.resources.read('Chat', one);
-    await write({ [one]: { op: 'put', typeName: 'Chat', ifValidFromMatches: movedNow!.meta.validFrom, value: { title: 'still shown' } } });
+    await write({ [one]: { op: 'put', typeName: 'Chat', ifUnchangedSince: movedNow!.meta.validFrom, value: { title: 'still shown' } } });
     await until(10_000, () => chats()[one]?.value?.title === 'still shown', 'the pane to show the change through its own subscription');
     console.error('  ✓ limb 3 — the chat left both lists, and the pane stayed current through the subscription opened then');
 

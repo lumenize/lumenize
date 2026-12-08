@@ -219,7 +219,7 @@ describe('fanout latency — Phase 1 (single-subscriber baseline)', () => {
       let currentVersion = createVersion;
       for (let i = 0; i < WARMUP_ITERATIONS; i++) {
         const out = await originator.resources.transaction(
-          { [resourceId]: { op: 'put', typeName: 'TestResource', ifValidFromMatches: currentVersion, value: { title: `warmup-${i}`, count: i } } },
+          { [resourceId]: { op: 'put', typeName: 'TestResource', ifUnchangedSince: currentVersion, value: { title: `warmup-${i}`, count: i } } },
         );
         const moment = committedMoment(out, resourceId);
         await subscriber.waitForFanoutArrival(moment, FANOUT_TIMEOUT_MS);
@@ -241,7 +241,7 @@ describe('fanout latency — Phase 1 (single-subscriber baseline)', () => {
       for (let i = 0; i < BASELINE_ITERATIONS; i++) {
         const tBeforeCommit = performance.now();
         const out = await originator.resources.transaction(
-          { [resourceId]: { op: 'put', typeName: 'TestResource', ifValidFromMatches: currentVersion, value: { title: `measured-${i}`, count: i + 1000 } } },
+          { [resourceId]: { op: 'put', typeName: 'TestResource', ifUnchangedSince: currentVersion, value: { title: `measured-${i}`, count: i + 1000 } } },
         );
         const tAfterCommit = performance.now();
         const moment = committedMoment(out, resourceId);
@@ -402,7 +402,7 @@ async function runRampStep(args: {
   for (let c = 0; c < RAMP_COMMITS_PER_N; c++) {
     const tBeforeCommit = performance.now();
     const out = await originator.resources.transaction(
-      { [resourceId]: { op: 'put', typeName: 'TestResource', ifValidFromMatches: currentVersion, value: { title: `ramp-N=${N}-c=${c}`, count: c + 1 } } },
+      { [resourceId]: { op: 'put', typeName: 'TestResource', ifUnchangedSince: currentVersion, value: { title: `ramp-N=${N}-c=${c}`, count: c + 1 } } },
     );
     const tAfterCommit = performance.now();
     const moment = committedMoment(out, resourceId);

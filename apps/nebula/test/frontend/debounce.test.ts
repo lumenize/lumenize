@@ -123,7 +123,7 @@ describe('debounce coalescing', () => {
     await vi.advanceTimersByTimeAsync(1000);
     expect(h.submitted).toHaveLength(1);
     expect(h.submitted[0]!.value).toEqual({ title: 'hello' });
-    expect(h.submitted[0]!.ifValidFromMatches).toBe('validFrom-v1');
+    expect(h.submitted[0]!.ifUnchangedSince).toBe('validFrom-v1');
   });
 
   it('continuous typing over T > maxWaitMs produces ≤ ceil(T/maxWaitMs)+1 transactions', async () => {
@@ -192,8 +192,8 @@ describe('validFrom chain + idempotency tokens', () => {
       h.type('todo', 't1', { n: burst + 1 });
       await vi.advanceTimersByTimeAsync(1100);
     }
-    expect(h.submitted.map((s) => s.ifValidFromMatches)).toEqual(['validFrom-v1', 'srv-1', 'srv-2']);
-    expect(new Set(h.submitted.map((s) => s.ifValidFromMatches)).size).toBe(3);
+    expect(h.submitted.map((s) => s.ifUnchangedSince)).toEqual(['validFrom-v1', 'srv-1', 'srv-2']);
+    expect(new Set(h.submitted.map((s) => s.ifUnchangedSince)).size).toBe(3);
   });
 
   it('buffered writes during in-flight chain off the in-flight result validFrom, not the pre-submit validFrom', async () => {
@@ -210,7 +210,7 @@ describe('validFrom chain + idempotency tokens', () => {
     await flushMicrotasks();
     await vi.advanceTimersByTimeAsync(3500); // buffered burst re-enters debounce, then submits
     expect(h.submitted).toHaveLength(2);
-    expect(h.submitted[1]!.ifValidFromMatches).toBe('srv-after-s1');
+    expect(h.submitted[1]!.ifUnchangedSince).toBe('srv-after-s1');
     expect(h.submitted[1]!.value).toEqual({ n: 3 }); // latest-value coalescing
   });
 });
@@ -381,7 +381,7 @@ describe('explicit multi-resource batch (m9)', () => {
     await flushMicrotasks();
     expect(h.submitted).toHaveLength(3); // batch went out (2 submissions)
     const batchT1 = h.submitted.find((s, i) => i > 0 && s.rid === 't1')!;
-    expect(batchT1.ifValidFromMatches).toBe('srv-t1-a'); // chained off the released in-flight result
+    expect(batchT1.ifUnchangedSince).toBe('srv-t1-a'); // chained off the released in-flight result
 
     // Buffered write to a batch member while the batch is in flight…
     h.type('todo', 't1', { n: 5 });
@@ -392,7 +392,7 @@ describe('explicit multi-resource batch (m9)', () => {
     await flushMicrotasks();
     await vi.advanceTimersByTimeAsync(3500);
     // …chains off the batch's resulting validFrom for that resource.
-    expect(h.submitted.at(-1)!).toMatchObject({ rid: 't1', ifValidFromMatches: 'srv-t1-b' });
+    expect(h.submitted.at(-1)!).toMatchObject({ rid: 't1', ifUnchangedSince: 'srv-t1-b' });
   });
 
   // Mutation: wake parked batches after releaseKey's own send, as it did → t1 leaves alone,
@@ -414,7 +414,7 @@ describe('explicit multi-resource batch (m9)', () => {
     await flushMicrotasks();
     expect(h.signals).toHaveLength(2);
     expect(h.submitted.slice(1)).toMatchObject([
-      { rid: 't1', op: 'delete', ifValidFromMatches: 'srv-t1-a' },
+      { rid: 't1', op: 'delete', ifUnchangedSince: 'srv-t1-a' },
       { rid: 't2', value: { n: 5 } },
     ]);
   });
@@ -437,7 +437,7 @@ describe('connection gate (decided 2026-06-11)', () => {
     h.queue.setConnectionState('connected');
     await flushMicrotasks();
     expect(h.submitted).toHaveLength(1);
-    expect(h.submitted[0]!).toMatchObject({ ifValidFromMatches: 'validFrom-v1', value: { n: 2 } });
+    expect(h.submitted[0]!).toMatchObject({ ifUnchangedSince: 'validFrom-v1', value: { n: 2 } });
   });
 
   it('in-flight at disconnect: never rolled back, timeout suspended; a reconnect alone sends nothing again, and the original send settles it', async () => {
@@ -466,7 +466,7 @@ describe('connection gate (decided 2026-06-11)', () => {
     await flushMicrotasks();
     h.type('todo', 't1', { n: 2 });
     await vi.advanceTimersByTimeAsync(1100);
-    expect(h.submitted.at(-1)!.ifValidFromMatches).toBe('srv-1');
+    expect(h.submitted.at(-1)!.ifUnchangedSince).toBe('srv-1');
   });
 
   // Mutation: the reconnect sends dirty keys one at a time before waking parked batches, as it
@@ -548,7 +548,7 @@ describe('connection gate — every non-connected literal (Mn8)', () => {
       h.queue.setConnectionState('connected');
       await flushMicrotasks();
       expect(h.submitted).toHaveLength(1);
-      expect(h.submitted[0]!).toMatchObject({ ifValidFromMatches: 'validFrom-v1', value: { n: 1 } });
+      expect(h.submitted[0]!).toMatchObject({ ifUnchangedSince: 'validFrom-v1', value: { n: 1 } });
     });
   }
 });
@@ -577,7 +577,7 @@ describe('resend when answers may be lost (resendInFlight)', () => {
     const { h } = await droppedInFlight();
     h.queue.resendInFlight();
     expect(h.submitted).toHaveLength(2);
-    expect(h.submitted[1]).toMatchObject({ ifValidFromMatches: 'validFrom-v1', value: { n: 1 }, attempt: 2 });
+    expect(h.submitted[1]).toMatchObject({ ifUnchangedSince: 'validFrom-v1', value: { n: 1 }, attempt: 2 });
     expect(h.signals[0]!.aborted).toBe(true);
     expect(h.signals[1]!.aborted).toBe(false);
   });
@@ -591,7 +591,7 @@ describe('resend when answers may be lost (resendInFlight)', () => {
     await flushMicrotasks();
     h.type('todo', 't1', { n: 2 });
     await vi.advanceTimersByTimeAsync(1100);
-    expect(h.submitted.at(-1)!.ifValidFromMatches).toBe('srv-1');
+    expect(h.submitted.at(-1)!.ifUnchangedSince).toBe('srv-1');
   });
 
   it('the resend\'s own timeout runs: a resend that is never answered times out', async () => {
@@ -782,7 +782,7 @@ describe('conflict re-submission (use-this chain plumbing for the conflict-outco
       if (o.resolution === 'use-server') {
         // a use-this style resolver: merged value at the server's validFrom
         api.resubmit({
-          ifValidFromMatches: o.snapshot.meta.validFrom,
+          ifUnchangedSince: o.snapshot.meta.validFrom,
           value: { merged: true },
           base: o.snapshot.value,
         });
@@ -798,12 +798,12 @@ describe('conflict re-submission (use-this chain plumbing for the conflict-outco
     ]);
     await flushMicrotasks();
     expect(h.submitted).toHaveLength(2);
-    expect(h.submitted[1]!).toMatchObject({ ifValidFromMatches: 'srv-s1', value: { merged: true } });
+    expect(h.submitted[1]!).toMatchObject({ ifUnchangedSince: 'srv-s1', value: { merged: true } });
     expect(h.submitted[1]!.base).toEqual({ body: 'S1' }); // base = previous conflict's server snapshot
     d.pending[1]!.resolve([{ resolution: 'committed', validFrom: 'srv-final' }]);
     await flushMicrotasks();
     h.type('doc', 'd1', { body: 'L2' });
     await vi.advanceTimersByTimeAsync(1100);
-    expect(h.submitted.at(-1)!.ifValidFromMatches).toBe('srv-final');
+    expect(h.submitted.at(-1)!.ifUnchangedSince).toBe('srv-final');
   });
 });

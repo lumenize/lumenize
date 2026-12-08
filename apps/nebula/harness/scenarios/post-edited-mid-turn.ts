@@ -74,7 +74,7 @@ export async function run(stack: DevStack): Promise<void> {
     const current = await austen.client.resources.read('Message', j1) as Snapshot;
     const edited = await austen.client.resources.transaction({
       [j1]: {
-        op: 'put', typeName: 'Message', ifValidFromMatches: current.meta.validFrom,
+        op: 'put', typeName: 'Message', ifUnchangedSince: current.meta.validFrom,
         value: { chat: DEFAULT_CHAT_ID, content: 'Read AGENTS.md with read_file, then reply with the one word EDITED and nothing else. Do not change any code.' },
       },
     });

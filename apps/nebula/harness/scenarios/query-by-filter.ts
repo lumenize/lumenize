@@ -186,7 +186,7 @@ export async function run(stack: DevStack): Promise<void> {
     let changes = 0;
     open.onChange(() => { changes++; });
     const closed = await write({
-      [acme]: { op: 'put', ifValidFromMatches: (created as { validFrom: string }).validFrom, value: { title: 'Acme renewal', stage: 'won', amount: 1500 } },
+      [acme]: { op: 'put', ifUnchangedSince: (created as { validFrom: string }).validFrom, value: { title: 'Acme renewal', stage: 'won', amount: 1500 } },
     });
     assert.equal(closed.ok, true, `Sally's edit failed: ${JSON.stringify(closed)}`);
     assert.ok(await until(15_000, () => open.resourceIds.length === 0),

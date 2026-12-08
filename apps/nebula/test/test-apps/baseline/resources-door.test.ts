@@ -81,7 +81,7 @@ async function starHost(): Promise<Host> {
   return {
     binding: 'STAR', scope, version: 'v1', client, resourceType: 'TestResource',
     createOp: () => ({ op: 'create', typeName: 'TestResource', nodeId: ROOT_NODE_ID, value: { title: 'made' } }),
-    putOp: (_rid, version) => ({ op: 'put', ifValidFromMatches: version, value: { title: `edit-${uuid().slice(0, 4)}` } }),
+    putOp: (_rid, version) => ({ op: 'put', ifUnchangedSince: version, value: { title: `edit-${uuid().slice(0, 4)}` } }),
     query: { typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { 'value.parent': uuid() } },
   };
 }
@@ -94,7 +94,7 @@ async function galaxyHost(): Promise<Host> {
   return {
     binding: 'GALAXY', scope, version: CHAT_MESSAGE_ONTOLOGY_VERSION, client, resourceType: 'Message',
     createOp: () => ({ op: 'create', typeName: 'Message', nodeId: MESSAGES_NODE_ID, value: { chat: DEFAULT_CHAT_ID, content: 'made' } }),
-    putOp: (_rid, version) => ({ op: 'put', ifValidFromMatches: version, value: { chat: DEFAULT_CHAT_ID, content: `edit-${uuid().slice(0, 4)}` } }),
+    putOp: (_rid, version) => ({ op: 'put', ifUnchangedSince: version, value: { chat: DEFAULT_CHAT_ID, content: `edit-${uuid().slice(0, 4)}` } }),
     query: CHAT_QUERY,
   };
 }
@@ -279,7 +279,7 @@ describe('the Universe\'s door is the plane\'s whole, and each member checks its
     const current = await member.client.lmz.callAsync('UNIVERSE', universe,
       member.client.ctn<Universe>().resources.read(CHAT_MESSAGE_ONTOLOGY_VERSION, ABOUT_ID)) as { meta: { validFrom: string } };
     const put = await member.client.lmz.callAsync('UNIVERSE', universe, member.client.ctn<Universe>().resources.transaction(
-      CHAT_MESSAGE_ONTOLOGY_VERSION, { [ABOUT_ID]: { op: 'put', ifValidFromMatches: current.meta.validFrom, value: { name: 'Acme' } } },
+      CHAT_MESSAGE_ONTOLOGY_VERSION, { [ABOUT_ID]: { op: 'put', ifUnchangedSince: current.meta.validFrom, value: { name: 'Acme' } } },
     )) as TransactionResult;
     expect(put.ok).toBe(true);
     member.client[Symbol.dispose](); client[Symbol.dispose]();

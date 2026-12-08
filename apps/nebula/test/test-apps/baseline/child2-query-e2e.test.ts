@@ -64,14 +64,14 @@ describe('child2 query subscription e2e (Galaxy, public client.resources.subscri
 
     // reparent-out: edit t1.session away from S → leaves membership.
     await b.resources.transaction({
-      [t1]: { op: 'put', typeName: 'Message', ifValidFromMatches: (versions as unknown as Record<string, string>)[t1], value: { chat: Other, content: 't1' } },
+      [t1]: { op: 'put', typeName: 'Message', ifUnchangedSince: (versions as unknown as Record<string, string>)[t1], value: { chat: Other, content: 't1' } },
     });
     await vi.waitFor(() => expect(sub.resourceIds).not.toContain(t1));
     expect(sortedIds(sub.resourceIds)).toEqual(sortedIds([t2, t3]));
 
     // delete t2 → leaves membership.
     const t2snap = await a.resources.read('Message', t2) as Snapshot;
-    await b.resources.transaction({ [t2]: { op: 'delete', typeName: 'Message', ifValidFromMatches: t2snap.meta.validFrom } });
+    await b.resources.transaction({ [t2]: { op: 'delete', typeName: 'Message', ifUnchangedSince: t2snap.meta.validFrom } });
     await vi.waitFor(() => expect(sub.resourceIds).toEqual([t3]));
 
     a[Symbol.dispose](); b[Symbol.dispose]();
@@ -98,7 +98,7 @@ describe('child2 query subscription e2e (Galaxy, public client.resources.subscri
 
     const t1snap = await b.resources.read('Message', t1) as Snapshot;
     await b.resources.transaction({
-      [t1]: { op: 'put', typeName: 'Message', ifValidFromMatches: t1snap.meta.validFrom, value: { chat: S, content: 't1-v1' } },
+      [t1]: { op: 'put', typeName: 'Message', ifUnchangedSince: t1snap.meta.validFrom, value: { chat: S, content: 't1-v1' } },
     });
     await vi.waitFor(() => expect(content(t1)).toBe('t1-v1'));
     expect(content(t2)).toBe('t2-v0');

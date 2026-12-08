@@ -60,7 +60,7 @@ async function deal(client: NebulaClient, nodeId: string, title: string): Promis
 /** Delete a Deal, from the version the host holds. */
 async function remove(client: NebulaClient, id: string): Promise<void> {
   const current = await client.resources.read('Deal', id);
-  const outcome = await client.resources.transaction({ [id]: { op: 'delete', typeName: 'Deal', ifValidFromMatches: current!.meta.validFrom } });
+  const outcome = await client.resources.transaction({ [id]: { op: 'delete', typeName: 'Deal', ifUnchangedSince: current!.meta.validFrom } });
   expect(outcome.kind, JSON.stringify(outcome)).toBe('committed');
 }
 

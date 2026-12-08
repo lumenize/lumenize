@@ -212,7 +212,7 @@ describe('for-docs runtime examples (real Star)', () => {
     // ── api-reference § resources.transaction — single resource ──
     {
       // @doc api-reference.md § Example — single resource
-      // ifValidFromMatches auto-derives from store.resources.todo['task-42']?.meta?.validFrom.
+      // ifUnchangedSince auto-derives from store.resources.todo['task-42']?.meta?.validFrom.
       const outcome = await client.resources.transaction({
         'task-42': { op: 'put', typeName: 'todo', value: { title: 'New title' } },
       });
@@ -253,21 +253,38 @@ describe('for-docs runtime examples (real Star)', () => {
     client.resources.unsubscribe('todo', 'task-42');                // standalone API
     // @end-doc
 
-    // ── api-reference § Explicit version override ──
+    // ── api-reference § Explicit version override — a second attempt names latestMoment ──
     {
-      const currentVersion = store.resources.todo['task-42'].meta.validFrom;
-      expect(currentVersion).toMatch(/Z$/); // the stashed baseline is a real version, not undefined
-      const conflict = { server: { meta: { validFrom: currentVersion } } };
-      const resolvedValue = { title: 'Resolved', description: '', status: 'open' };
-      // @doc api-reference.md § Explicit version override
-      // Explicit baseline — Bob's resolution submission against the stashed snapshot.
-      const outcome = await client.resources.transaction({
-        'task-42': { op: 'put', typeName: 'todo',
-                     ifValidFromMatches: conflict.server.meta.validFrom,  // ← stashed baseline, not auto-derived
-                     value: resolvedValue },
+      // Bob read task-42 at `readAt`; Alice's write then changes it, so Bob's put is stale.
+      const readAt = store.resources.todo['task-42'].meta.validFrom;
+      await client.resources.transaction({
+        'task-42': { op: 'put', typeName: 'todo', value: { title: 'Alice', description: '', status: 'open' } },
       });
+      const alicesVersion = store.resources.todo['task-42'].meta.validFrom;
+      expect(alicesVersion > readAt).toBe(true);
+      const ops = {
+        'task-42': { op: 'put', typeName: 'todo', ifUnchangedSince: readAt,
+                     value: { title: 'Bob', description: '', status: 'open' } },
+      };
+      const sends = vi.spyOn(client.resources, 'transaction');
+      // @doc api-reference.md § Explicit version override
+      try {
+        await client.resources.transaction(ops);
+      } catch (err) {
+        if (err.name !== 'TransactionRefusedError' || err.latestMoment === undefined) throw err;
+        // Bob saw what changed and saved again: overwrite it with his value.
+        await client.resources.transaction(Object.fromEntries(Object.entries(ops)
+          .map(([id, op]) => [id, { ...op, ifUnchangedSince: err.latestMoment }])));
+      }
       // @end-doc
-      expect(outcome.kind).toBe('committed');
+      // The first send was refused, and the second named a moment no earlier than Alice's write.
+      expect(sends).toHaveBeenCalledTimes(2);
+      await expect(sends.mock.results[0].value).rejects.toMatchObject({ name: 'TransactionRefusedError' });
+      expect(sends.mock.calls[1][0]['task-42'].ifUnchangedSince >= alicesVersion).toBe(true);
+      sends.mockRestore();
+      const after = await client.resources.read('todo', 'task-42');
+      expect(after.value.title).toBe('Bob');
+      expect(after.meta.validFrom > alicesVersion).toBe(true);
     }
 
     // ── coding-your-ui § Lists — read-then-create the per-user container ──
@@ -327,7 +344,7 @@ describe('for-docs runtime examples (real Star)', () => {
       if (!list) return;   // snapshot not arrived yet — see "Loading and first paint"
 
       // Both ops in one call → atomic. Either both commit or neither does.
-      // ifValidFromMatches for the put auto-derives from store.resources.todoList[...]?.meta?.validFrom;
+      // ifUnchangedSince for the put auto-derives from store.resources.todoList[...]?.meta?.validFrom;
       // a missing baseline (resource never subscribed) rejects with InvalidArgumentError
       // before anything is sent — the snapshot guard above prevents that. The new todo
       // attaches under the same tree node as the list (meta.nodeId, not value — nodeId is
@@ -644,7 +661,7 @@ describe('for-docs runtime examples (real Star)', () => {
     const putName = async (name) => {
       const latest = await galaxy(owner.ctn().resources.read(CHAT_MESSAGE_ONTOLOGY_VERSION, ABOUT_ID));
       return galaxy(owner.ctn().resources.transaction(CHAT_MESSAGE_ONTOLOGY_VERSION, {
-        [ABOUT_ID]: { op: 'put', ifValidFromMatches: latest.meta.validFrom, value: { name } },
+        [ABOUT_ID]: { op: 'put', ifUnchangedSince: latest.meta.validFrom, value: { name } },
       }));
     };
     expect((await putName('Customer Tracker')).ok).toBe(true);

@@ -89,7 +89,7 @@ describe('star-fanout', () => {
 
     // a mutates
     a.client.callStarTransaction(star, ONTOLOGY_VERSION, {
-      [resourceId]: { op: 'put', ifValidFromMatches: version, value: { title: 'Updated by A' } },
+      [resourceId]: { op: 'put', ifUnchangedSince: version, value: { title: 'Updated by A' } },
     });
     await waitForSuccess(a.client);
 
@@ -144,7 +144,7 @@ describe('star-fanout', () => {
     // a's resourceUpdateCount, so the assertion is: a.count stays 0
     // through the entire mutation cycle while b's count climbs to 2.
     a.client.callStarTransaction(star, ONTOLOGY_VERSION, {
-      [resourceId]: { op: 'put', ifValidFromMatches: version, value: { title: 'Self-mutation' } },
+      [resourceId]: { op: 'put', ifUnchangedSince: version, value: { title: 'Self-mutation' } },
     });
     await waitForSuccess(a.client); // a's transaction callAsync resolves
     await waitForUpdateCount(b.client, 2); // proves fanout completed
@@ -174,7 +174,7 @@ describe('star-fanout', () => {
     await waitForUpdateCount(c.client, 1);
 
     a.client.callStarTransaction(star, ONTOLOGY_VERSION, {
-      [resourceId]: { op: 'put', ifValidFromMatches: version, value: { title: 'Broadcast' } },
+      [resourceId]: { op: 'put', ifUnchangedSince: version, value: { title: 'Broadcast' } },
     });
     await waitForSuccess(a.client);
 
@@ -204,7 +204,7 @@ describe('star-fanout', () => {
 
     // a mutates r2 (not r1)
     a.client.callStarTransaction(star, ONTOLOGY_VERSION, {
-      [r2]: { op: 'put', ifValidFromMatches: eTag2, value: { title: 'R2 updated' } },
+      [r2]: { op: 'put', ifUnchangedSince: eTag2, value: { title: 'R2 updated' } },
     });
     await waitForSuccess(a.client);
 
@@ -226,7 +226,7 @@ describe('star-fanout', () => {
     await waitForUpdateCount(b.client, 1);
 
     a.client.callStarTransaction(star, ONTOLOGY_VERSION, {
-      [resourceId]: { op: 'delete', ifValidFromMatches: version },
+      [resourceId]: { op: 'delete', ifUnchangedSince: version },
     });
     await waitForSuccess(a.client);
 

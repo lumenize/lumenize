@@ -73,19 +73,19 @@ describe('a commit pushes to the live queries it touched', () => {
     const c3 = crypto.randomUUID();
     const e3 = await commit(a, star, { [c3]: { op: 'create', typeName: 'Child', nodeId: ROOT_NODE_ID, value: { parent: Q, label: 'c3' } } });
     n = b.queryUpdateCount;
-    await commit(a, star, { [c3]: { op: 'put', ifValidFromMatches: e3, value: { parent: P, label: 'c3' } } });
+    await commit(a, star, { [c3]: { op: 'put', ifUnchangedSince: e3, value: { parent: P, label: 'c3' } } });
     await nextPush(b, n);
     expect(sortedIds(b.lastQueryUpdate?.result.resourceIds)).toEqual(sortedIds([c1, c2, c3]));
 
     // reparent-out: c1's parent edited away to Q → leaves membership
     n = b.queryUpdateCount;
-    await commit(a, star, { [c1]: { op: 'put', ifValidFromMatches: e1, value: { parent: Q, label: 'c1' } } });
+    await commit(a, star, { [c1]: { op: 'put', ifUnchangedSince: e1, value: { parent: Q, label: 'c1' } } });
     await nextPush(b, n);
     expect(sortedIds(b.lastQueryUpdate?.result.resourceIds)).toEqual(sortedIds([c2, c3]));
 
     // delete: c2 removed → leaves membership
     n = b.queryUpdateCount;
-    await commit(a, star, { [c2]: { op: 'delete', ifValidFromMatches: (await committedVersion(a, star, c2)) } });
+    await commit(a, star, { [c2]: { op: 'delete', ifUnchangedSince: (await committedVersion(a, star, c2)) } });
     await nextPush(b, n);
     expect(b.lastQueryUpdate?.result.resourceIds).toEqual([c3]);
 
@@ -128,7 +128,7 @@ describe('a commit pushes to the live queries it touched', () => {
 
     // Content-only edit (label changes, parent unchanged) → rerun, same membership.
     const n = b.queryUpdateCount;
-    await commit(a, star, { [c1]: { op: 'put', ifValidFromMatches: e, value: { parent: P, label: 'renamed' } } });
+    await commit(a, star, { [c1]: { op: 'put', ifUnchangedSince: e, value: { parent: P, label: 'renamed' } } });
     await nextPush(b, n);
     expect(b.lastQueryUpdate?.result.resourceIds).toEqual([c1]); // unchanged set
 

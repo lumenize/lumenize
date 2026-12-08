@@ -134,7 +134,7 @@ describe('each node is one _OrgNode resource the host writes and reads', { timeo
     const deal = uuid();
     const made = await wireTransaction(admin, universe, { [deal]: { op: 'create', typeName: 'Deal', nodeId: a, value: { title: 'D', stage: 'open' } } });
     await admin.orgTree.relabelNode(a, 'A2');
-    const put = await wireTransaction(admin, universe, { [deal]: { op: 'put', ifValidFromMatches: (made as { validFrom: string }).validFrom, value: { title: 'D2', stage: 'open' } } });
+    const put = await wireTransaction(admin, universe, { [deal]: { op: 'put', ifUnchangedSince: (made as { validFrom: string }).validFrom, value: { title: 'D2', stage: 'open' } } });
     await admin.orgTree.renameNode(a, 'a2');
     const node = await rowsOf(universe, a);
     const moments = [node[0]!.validFrom, (made as { validFrom: string }).validFrom, node[1]!.validFrom, (put as { validFrom: string }).validFrom, node[2]!.validFrom];
@@ -584,10 +584,10 @@ describe('a deleted node leaves the tree until it is undeleted', { timeout: 1200
     const mine = { slug: 'b', label: 'B', parents: [], grants: { [member.claims.sub]: 'admin' } };
     const ops: Array<[string, Record<string, OperationDescriptor>]> = [
       ['a create of a node', { [uuid()]: { op: 'create', typeName: '_OrgNode', nodeId: ROOT_NODE_ID, value: mine } }],
-      ['a put of a node', { [b]: { op: 'put', ifValidFromMatches: await version(b), value: mine } }],
-      ['a move of a node', { [b]: { op: 'move', ifValidFromMatches: await version(b), nodeId: ROOT_NODE_ID } }],
-      ['a delete of a node', { [b]: { op: 'delete', ifValidFromMatches: await version(b) } }],
-      ['a delete of the root', { [ROOT_NODE_ID]: { op: 'delete', ifValidFromMatches: await version(ROOT_NODE_ID) } }],
+      ['a put of a node', { [b]: { op: 'put', ifUnchangedSince: await version(b), value: mine } }],
+      ['a move of a node', { [b]: { op: 'move', ifUnchangedSince: await version(b), nodeId: ROOT_NODE_ID } }],
+      ['a delete of a node', { [b]: { op: 'delete', ifUnchangedSince: await version(b) } }],
+      ['a delete of the root', { [ROOT_NODE_ID]: { op: 'delete', ifUnchangedSince: await version(ROOT_NODE_ID) } }],
       ['a create of an invite status', { [uuid()]: { op: 'create', typeName: '_InviteStatus', nodeId: ROOT_NODE_ID, value: { node: ROOT_NODE_ID, email: 'x@example.com', tier: 'admin', state: 'sent' } } }],
     ];
     for (const client of [member, admin]) {
@@ -623,7 +623,7 @@ describe('a deleted node leaves the tree until it is undeleted', { timeout: 1200
     expect(root.value.slug).toBe('root');
 
     const put = (name: string, validFrom: string): Record<string, OperationDescriptor> =>
-      ({ [about]: { op: 'put', ifValidFromMatches: validFrom, value: { name } } });
+      ({ [about]: { op: 'put', ifUnchangedSince: validFrom, value: { name } } });
     expect((await wireTransaction(member, universe, put('Acme', (await latest()).validFrom))).ok).toBe(true);
     expect(JSON.parse((await latest()).value)).toEqual({ name: 'Acme' });
     expect((await versionless(member, put('Acme Inc', (await latest()).validFrom))).ok).toBe(true);
@@ -633,9 +633,9 @@ describe('a deleted node leaves the tree until it is undeleted', { timeout: 1200
     const onlyPut = /^InvalidArgumentError: _About is a platform type a Client may only put, so no transaction may (create|move|delete) '/;
     const refused: Array<[string, Record<string, OperationDescriptor>, RegExp]> = [
       ['a create of an _About', { [uuid()]: { op: 'create', typeName: '_About', nodeId: b, value: { name: 'Mine' } } }, onlyPut],
-      ['a move of the _About', { [about]: { op: 'move', ifValidFromMatches: (await latest()).validFrom, nodeId: x } }, onlyPut],
-      ['a delete of the _About', { [about]: { op: 'delete', ifValidFromMatches: (await latest()).validFrom } }, onlyPut],
-      ['a put of a node', { [b]: { op: 'put', ifValidFromMatches: (await rowsOf(universe, b)).at(-1)!.validFrom, value: { slug: 'b', label: 'B', parents: [], grants: { [member.claims.sub]: 'admin' } } } },
+      ['a move of the _About', { [about]: { op: 'move', ifUnchangedSince: (await latest()).validFrom, nodeId: x } }, onlyPut],
+      ['a delete of the _About', { [about]: { op: 'delete', ifUnchangedSince: (await latest()).validFrom } }, onlyPut],
+      ['a put of a node', { [b]: { op: 'put', ifUnchangedSince: (await rowsOf(universe, b)).at(-1)!.validFrom, value: { slug: 'b', label: 'B', parents: [], grants: { [member.claims.sub]: 'admin' } } } },
         /^InvalidArgumentError: _OrgNode is a platform type, which only the platform writes/],
       ['a create of an unknown _ type', { [uuid()]: { op: 'create', typeName: '_Secret', nodeId: b, value: {} } },
         /^InvalidArgumentError: _Secret is no platform type, and a type name starting with '_' is reserved for the platform's/],

@@ -2770,7 +2770,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
         ...(was.codegen !== undefined ? { codegen: was.codegen } : {}),
       });
       await this.#resources.doTransaction({
-        [messageId]: { op: 'put', ifValidFromMatches: current.meta.validFrom, value },
+        [messageId]: { op: 'put', ifUnchangedSince: current.meta.validFrom, value },
       }, '');
     });
   }
@@ -3291,7 +3291,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
       },
       update: async (id, round, version) => {
         if (!mine()) return 'not-this-turn';
-        return written(id, { op: 'put', ifValidFromMatches: version, value: value(round) }, round);
+        return written(id, { op: 'put', ifUnchangedSince: version, value: value(round) }, round);
       },
       interrupted: async () => this.turnRow()?.interrupted ?? [],
       recordInterrupted: async (index) => {

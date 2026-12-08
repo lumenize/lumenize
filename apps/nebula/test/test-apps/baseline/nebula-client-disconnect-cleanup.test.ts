@@ -94,7 +94,7 @@ describe('drop-on-failed-fanout subscriber cleanup (5.3.5)', () => {
     // its targets is b (disconnected). b's host node fires back
     // ClientDisconnectedError → resourcesResults.onPushResult deletes b's rows.
     a.client.callStarTransaction(star, ONTOLOGY_VERSION, {
-      [resourceId]: { op: 'put', ifValidFromMatches: version, value: { title: 'Updated by a' } },
+      [resourceId]: { op: 'put', ifUnchangedSince: version, value: { title: 'Updated by a' } },
     });
     await waitForSuccess(a.client);
 
@@ -125,7 +125,7 @@ describe('drop-on-failed-fanout subscriber cleanup (5.3.5)', () => {
 
     // b stays connected. a mutates. Star fans out to b successfully.
     a.client.callStarTransaction(star, ONTOLOGY_VERSION, {
-      [resourceId]: { op: 'put', ifValidFromMatches: version, value: { title: 'Updated' } },
+      [resourceId]: { op: 'put', ifUnchangedSince: version, value: { title: 'Updated' } },
     });
     await waitForSuccess(a.client);
 

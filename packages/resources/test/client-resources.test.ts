@@ -383,7 +383,7 @@ async function boardOnNode(admin: NebulaClient, slug: string): Promise<{ nodeId:
 /** Write the Board a new title as `admin`, which pushes it to every subscriber of it. */
 async function retitle(admin: NebulaClient, boardId: string, title: string): Promise<void> {
   const current = await admin.resources.read('Board', boardId);
-  const outcome = await admin.resources.transaction({ [boardId]: { op: 'put', typeName: 'Board', ifValidFromMatches: current!.meta.validFrom, value: { title } } });
+  const outcome = await admin.resources.transaction({ [boardId]: { op: 'put', typeName: 'Board', ifUnchangedSince: current!.meta.validFrom, value: { title } } });
   expect(outcome.kind).toBe('committed');
 }
 

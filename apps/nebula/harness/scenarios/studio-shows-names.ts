@@ -123,7 +123,7 @@ export async function run(stack: DevStack): Promise<void> {
     const current = await at.resources.read('_About', ABOUT_ID);
     assert.ok(current, 'the _About must exist for a put');
     await at.resources.transaction({
-      [ABOUT_ID]: { op: 'put', typeName: '_About', ifValidFromMatches: current.meta.validFrom, value: { ...(current.value as object), ...value } },
+      [ABOUT_ID]: { op: 'put', typeName: '_About', ifUnchangedSince: current.meta.validFrom, value: { ...(current.value as object), ...value } },
     });
   };
   /** Every request any page sends to an off-site host. */

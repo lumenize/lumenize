@@ -84,7 +84,7 @@ try {
 | `PermissionDeniedError` | The call needs a permission you do not hold: a `read` or a one-time query of a node you cannot read, a tree change without `write` or `admin`. `err.nodeId` and `err.tier` say which node and permission to ask for. | — |
 | `NodeNotFoundError` | The call names a node the tree does not hold, a deleted node included. `err.nodeId` names it. | — |
 | `SlugTakenError` | `ensureNode`, `renameNode` or a move asks for a slug a sibling already has. | — |
-| `InvalidArgumentError` | The Client or the host refuses an argument: an empty label, an id that is no UUID, an op a platform type's entry does not allow in a transaction (any op on `_OrgNode`, or anything but a `put` of `_About`), a type name starting with `_` that names no platform type, a type of the app's named by a Client built with no ontology version, or a `put` on a resource the page never subscribed to with no `ifValidFromMatches`. `err.code` names the refusal where it has a code, as a picture upload's `too_large` does. | — |
+| `InvalidArgumentError` | The Client or the host refuses an argument: an empty label, an id that is no UUID, an op a platform type's entry does not allow in a transaction (any op on `_OrgNode`, or anything but a `put` of `_About`), a type name starting with `_` that names no platform type, a type of the app's named by a Client built with no ontology version, a `put` on a resource the page never subscribed to with no `ifUnchangedSince`, or an `ifUnchangedSince` later than the host's latest moment. `err.code` names the refusal where it has a code, as a picture upload's `too_large` does. | — |
 | `QueryError` | A query or a selector that cannot run, such as a filter no index can look up. Its message says what to change. | — |
 | `OntologyStaleError` | The page was built against an ontology version the host is not running. When the host named another version, `onShouldRefreshUI` has already run, and by default it reloads the page. | — |
 | `NoOntologyInstalledError` | The workspace has no ontology yet, so there is no type of the app's to read or write. | — |
@@ -488,7 +488,7 @@ Submit a transaction. It **resolves** with `{ kind: 'committed', resources }` on
 - **`TransactionRefusedError`** when the host refused an op, or a conflict ended in anything but your value. `err.resources` holds each op's [fate](#transactionresourceresolution).
 - **`TimeoutError`** when no answer came while connected. The write may have landed, and a repeat of it is told it committed.
 - **`OntologyStaleError`** when the host runs another ontology version. `onShouldRefreshUI` has already run.
-- **`InvalidArgumentError`** for an op refused before it is sent, such as a `put` with no baseline (below), or one the host refuses whole, such as a create on an id that exists.
+- **`InvalidArgumentError`** for an op refused before it is sent, such as a `put` with no baseline (below), or one the host refuses whole, such as a create on an id that exists or an `ifUnchangedSince` later than the host's latest moment.
 
 **A write made offline waits.** A transaction made while the Client is disconnected stays pending with no timeout running, and is sent once the socket is back. One already sent waits too: it is answered on the new socket, or sent again when the host could not keep its answer, and the host tells a repeat of a write that landed that it committed. A write still held when the session ends rejects with `LoginRequiredError`, since the Client stops. Held writes live in memory, so a page reload while offline drops what was not sent.
 
@@ -501,14 +501,16 @@ Each op's fate also reaches the per-type [`onTransactionResourceResolution`](#re
 ```typescript @skip-check
 type OperationDescriptor =
   | { op: 'create'; typeName: string; nodeId: string; value: any }
-  | { op: 'put';    typeName: string; value: any;       ifValidFromMatches?: string }
-  | { op: 'move';   typeName: string; nodeId: string;   ifValidFromMatches?: string }
-  | { op: 'delete'; typeName: string;                   ifValidFromMatches?: string };
+  | { op: 'put';    typeName: string; value: any;       ifUnchangedSince?: string }
+  | { op: 'move';   typeName: string; nodeId: string;   ifUnchangedSince?: string }
+  | { op: 'delete'; typeName: string;                   ifUnchangedSince?: string };
 ```
 
 `typeName` is required on every op (needed for the client-side version lookup on put/move/delete; matches `create`'s pre-existing requirement).
 
-**`ifValidFromMatches` auto-derives from the local store.** For `put` / `move` / `delete`, omitting it causes the factory to look up `store.resources.<typeName>[<resourceId>]?.meta?.validFrom` at call time and name that as the version the edit was based on. This is the normal case — UI code never has to wire versions manually. If the resource isn't in the local store (e.g., admin/scripting code that hasn't subscribed), the transaction rejects with `InvalidArgumentError` before anything is sent; pass `ifValidFromMatches` explicitly to bypass auto-derive (see [Explicit version override](#explicit-version-override) below). The server mints each version: a committed transaction's one moment, its `validFrom`, is what every resource it wrote carries.
+**`ifUnchangedSince` names a moment, and the op commits only if its resource is unchanged since then.** The host refuses the op as a conflict when the resource's current `validFrom` is later than the moment named.
+
+**`ifUnchangedSince` auto-derives from the local store.** For `put` / `move` / `delete`, omitting it causes the factory to look up `store.resources.<typeName>[<resourceId>]?.meta?.validFrom` at call time and name that moment, the version the edit was based on. This is the normal case — UI code never has to wire versions manually. If the resource isn't in the local store (e.g., admin/scripting code that hasn't subscribed), the transaction rejects with `InvalidArgumentError` before anything is sent; pass `ifUnchangedSince` explicitly to bypass auto-derive (see [Explicit version override](#explicit-version-override) below). The server mints each version: a committed transaction's one moment, its `validFrom`, is what every resource it wrote carries.
 
 Multi-resource transactions are atomic: every op commits or none do.
 
@@ -523,7 +525,7 @@ Multi-resource transactions are atomic: every op commits or none do.
 ### Example — single resource
 
 ```typescript @check-example('apps/nebula/test/test-apps/baseline/for-docs.test.ts')
-// ifValidFromMatches auto-derives from store.resources.todo['task-42']?.meta?.validFrom.
+// ifUnchangedSince auto-derives from store.resources.todo['task-42']?.meta?.validFrom.
 const outcome = await client.resources.transaction({
   'task-42': { op: 'put', typeName: 'todo', value: { title: 'New title' } },
 });
@@ -546,21 +548,29 @@ If either op fails (validation, conflict, permission), neither commits, and the 
 
 ### Explicit version override {#explicit-version-override}
 
-Pass `ifValidFromMatches` explicitly to bypass auto-derive. Two real use cases:
+A write commits when its resource is unchanged since the moment it names as `ifUnchangedSince`. A put naming `2026-12-07T15:04:50.588Z` commits on a resource last written at that moment or earlier, and is refused as a conflict on one written at `2026-12-07T15:04:51.002Z`. The resource's own version is the earliest moment that passes, which is why auto-derive names it.
 
-1. **Resource not in the local store** — admin/scripting code that submits a put/delete without first subscribing. Auto-derive would reject; passing `ifValidFromMatches` lets the call proceed.
-2. **Baseline on a stashed snapshot, not the current local one** — e.g., the human-in-the-loop conflict pattern stashes a `server.meta.validFrom` at conflict-detection time and submits resolution later against that specific baseline. The local store may have moved on; the stashed version is the right baseline. See [Resources § human-in-the-loop verdict](./resources.md#human-in-the-loop-verdict-non-blocking--defer-to-the-app).
+Pass `ifUnchangedSince` explicitly to bypass auto-derive. Real use cases:
+
+1. **Resource not in the local store** — admin/scripting code that submits a put/delete without first subscribing. Auto-derive would reject; passing `ifUnchangedSince` lets the call proceed.
+2. **A second attempt after a conflict, which keeps the person's value** — name the refusal's `latestMoment`, as below.
+
+**A refusal the conflict check made carries `latestMoment`,** the host's latest moment when it refused. No resource had changed after that moment then, so a second attempt naming `latestMoment` for every op commits, unless something changed in between. That attempt overwrites each change the first one was refused for. So send it only when the person chose to keep their value over what changed, as a form's second Save does:
 
 ```typescript @check-example('apps/nebula/test/test-apps/baseline/for-docs.test.ts')
-// Explicit baseline — Bob's resolution submission against the stashed snapshot.
-const outcome = await client.resources.transaction({
-  'task-42': { op: 'put', typeName: 'todo',
-               ifValidFromMatches: conflict.server.meta.validFrom,  // ← stashed baseline, not auto-derived
-               value: resolvedValue },
-});
+try {
+  await client.resources.transaction(ops);
+} catch (err) {
+  if (err.name !== 'TransactionRefusedError' || err.latestMoment === undefined) throw err;
+  // Bob saw what changed and saved again: overwrite it with his value.
+  await client.resources.transaction(Object.fromEntries(Object.entries(ops)
+    .map(([id, op]) => [id, { ...op, ifUnchangedSince: err.latestMoment }])));
+}
 ```
 
-In typical UI code (every example outside this subsection), omit `ifValidFromMatches` and let the framework derive it.
+A refusal for validation or permission carries no `latestMoment`. The host decides those before it checks any op for a conflict, so a stale op beside an invalid one was never checked, and a moment there would let a second attempt overwrite a change nobody was shown.
+
+In typical UI code (every example outside this subsection), omit `ifUnchangedSince` and let the framework derive it.
 
 ## `client.resources.onTransactionResourceResolution` {#resourcesontransactionresourceresolution}
 
@@ -1162,9 +1172,9 @@ When the handler is called with `'conflict-pending'`, the resolution carries a `
 // Shape, when the resolution is 'conflict-pending':
 type ConflictPending = {
   kind: 'conflict-pending';
-  local:  { value: unknown; validFrom: string };
+  local:  { value: unknown; ifUnchangedSince: string };
   server: Snapshot;
-  base:   { value: unknown; validFrom: string };
+  base:   { value: unknown; ifUnchangedSince: string };
   context: { bindings: Map<string, HTMLElement[]> };
 };
 ```
@@ -1194,6 +1204,7 @@ What `transaction()` rejects with when the host answered and nothing committed:
 | `name` | `'TransactionRefusedError'` |
 | `resources` | each op's fate by resource id, the same map a commit resolves with |
 | `retryable` | `true` when every op that did not commit is `'retries-exhausted'` or `'sibling-refused'`, since a repeat of the whole batch may then commit; absent otherwise |
+| `latestMoment` | the host's latest moment, when its conflict check refused the round that ended the transaction; absent when the last refusal was for validation or permission. A second attempt may name it ([Explicit version override](#explicit-version-override)) |
 
 Each op's fate says what to show:
 
@@ -1226,9 +1237,9 @@ type TransactionResourceResolution =
   // Undefined return falls through to the framework default ({ kind: 'use-server' }).
   | {
       kind: 'conflict-pending';
-      local:  { value: unknown; validFrom: string };   // your in-flight edit + the version it was based on
+      local:  { value: unknown; ifUnchangedSince: string };   // your in-flight edit + the moment its write named
       server: Snapshot;                            // the conflicting committed version
-      base:   { value: unknown; validFrom: string };    // common ancestor — the value `local` diverged from (see below)
+      base:   { value: unknown; ifUnchangedSince: string };    // common ancestor — the value `local` diverged from (see below)
       context: { bindings: Map<string, HTMLElement[]> };  // deferred-post-5.3.7; empty Map in 5.3.7
     }
 

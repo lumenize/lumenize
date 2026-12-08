@@ -42,13 +42,13 @@ async function deal(client: NebulaClient, value: Record<string, unknown>): Promi
 /** Replace a Deal's value, from the version the host holds. */
 async function put(client: NebulaClient, id: string, value: Record<string, unknown>): Promise<void> {
   const current = await client.resources.read('Deal', id);
-  const outcome = await client.resources.transaction({ [id]: { op: 'put', typeName: 'Deal', ifValidFromMatches: current!.meta.validFrom, value } });
+  const outcome = await client.resources.transaction({ [id]: { op: 'put', typeName: 'Deal', ifUnchangedSince: current!.meta.validFrom, value } });
   expect(outcome.kind, JSON.stringify(outcome)).toBe('committed');
 }
 
 async function remove(client: NebulaClient, id: string): Promise<void> {
   const current = await client.resources.read('Deal', id);
-  const outcome = await client.resources.transaction({ [id]: { op: 'delete', typeName: 'Deal', ifValidFromMatches: current!.meta.validFrom } });
+  const outcome = await client.resources.transaction({ [id]: { op: 'delete', typeName: 'Deal', ifUnchangedSince: current!.meta.validFrom } });
   expect(outcome.kind, JSON.stringify(outcome)).toBe('committed');
 }
 
@@ -68,7 +68,7 @@ async function dealAt(client: NebulaClient, nodeId: string, value: Record<string
 /** Move a Deal to `nodeId`, from the version the host holds. */
 async function move(client: NebulaClient, id: string, nodeId: string): Promise<void> {
   const current = await client.resources.read('Deal', id);
-  const outcome = await client.resources.transaction({ [id]: { op: 'move', typeName: 'Deal', ifValidFromMatches: current!.meta.validFrom, nodeId } });
+  const outcome = await client.resources.transaction({ [id]: { op: 'move', typeName: 'Deal', ifUnchangedSince: current!.meta.validFrom, nodeId } });
   expect(outcome.kind, JSON.stringify(outcome)).toBe('committed');
 }
 

@@ -61,13 +61,13 @@ async function deal(client: NebulaClient, value: Record<string, unknown>): Promi
 
 async function put(client: NebulaClient, id: string, value: Record<string, unknown>): Promise<void> {
   const current = await client.resources.read('Deal', id);
-  const outcome = await client.resources.transaction({ [id]: { op: 'put', typeName: 'Deal', ifValidFromMatches: current!.meta.validFrom, value } });
+  const outcome = await client.resources.transaction({ [id]: { op: 'put', typeName: 'Deal', ifUnchangedSince: current!.meta.validFrom, value } });
   expect(outcome.kind, JSON.stringify(outcome)).toBe('committed');
 }
 
 async function remove(client: NebulaClient, id: string): Promise<void> {
   const current = await client.resources.read('Deal', id);
-  const outcome = await client.resources.transaction({ [id]: { op: 'delete', typeName: 'Deal', ifValidFromMatches: current!.meta.validFrom } });
+  const outcome = await client.resources.transaction({ [id]: { op: 'delete', typeName: 'Deal', ifUnchangedSince: current!.meta.validFrom } });
   expect(outcome.kind, JSON.stringify(outcome)).toBe('committed');
 }
 
@@ -102,10 +102,10 @@ describe('a delete writes a tombstone that covers no time', { timeout: 120000 },
     expect(rows.filter((r) => r.validTo === END_OF_TIME)).toEqual([]);
 
     // The same delete sent again is recognized as the one that committed, and answers its moment.
-    expect(await wireTransaction(client, universe, { [id]: { op: 'delete', ifValidFromMatches: changed } }))
+    expect(await wireTransaction(client, universe, { [id]: { op: 'delete', ifUnchangedSince: changed } }))
       .toEqual({ ok: true, validFrom: tombstone.validFrom });
     // A delete naming the tombstone is refused. Neither writes a row.
-    const again = await wireTransaction(client, universe, { [id]: { op: 'delete', ifValidFromMatches: tombstone.validFrom } });
+    const again = await wireTransaction(client, universe, { [id]: { op: 'delete', ifUnchangedSince: tombstone.validFrom } });
     expect(again.ok).toBe(false);
     expect(await rowsOf(universe, id)).toEqual(rows);
 
@@ -246,22 +246,22 @@ describe('a delete writes a tombstone that covers no time', { timeout: 120000 },
         expect([held.meta.deleted, held.meta.validFrom, held.meta.validTo]).toEqual([true, tombstone, tombstone]);
       };
       // Each names the tombstone's version, the one a read by id hands a page.
-      refused(await wireTransaction(client, universe, { [id]: { op: 'put', ifValidFromMatches: tombstone, value: { title: 'Back', stage: 'open' } } }));
-      refused(await wireTransaction(client, universe, { [id]: { op: 'move', ifValidFromMatches: tombstone, nodeId: target } }));
-      refused(await wireTransaction(client, universe, { [id]: { op: 'delete', ifValidFromMatches: tombstone } }));
+      refused(await wireTransaction(client, universe, { [id]: { op: 'put', ifUnchangedSince: tombstone, value: { title: 'Back', stage: 'open' } } }));
+      refused(await wireTransaction(client, universe, { [id]: { op: 'move', ifUnchangedSince: tombstone, nodeId: target } }));
+      refused(await wireTransaction(client, universe, { [id]: { op: 'delete', ifUnchangedSince: tombstone } }));
       // A put by someone else naming the version the delete closed is no repeat of anything, and
       // is refused as deleted too: a conflict would hand them the tombstone to write again from.
-      refused(await wireTransaction(other, universe, { [id]: { op: 'put', ifValidFromMatches: live, value: { title: 'Back', stage: 'open' } } }));
+      refused(await wireTransaction(other, universe, { [id]: { op: 'put', ifUnchangedSince: live, value: { title: 'Back', stage: 'open' } } }));
       // The deleter's own put and move naming that version, holding what the resource held, are
       // no repeat of the delete, though the tombstone follows that version and holds that value.
-      refused(await wireTransaction(client, universe, { [id]: { op: 'put', ifValidFromMatches: live, value: { title: 'Acme', stage: 'open' } } }));
-      refused(await wireTransaction(client, universe, { [id]: { op: 'move', ifValidFromMatches: live, nodeId: ROOT_NODE_ID } }));
+      refused(await wireTransaction(client, universe, { [id]: { op: 'put', ifUnchangedSince: live, value: { title: 'Acme', stage: 'open' } } }));
+      refused(await wireTransaction(client, universe, { [id]: { op: 'move', ifUnchangedSince: live, nodeId: ROOT_NODE_ID } }));
       expect(await rowsOf(universe, id)).toEqual(rows);
 
       // Through the client's engine, with a resolver that would keep its own value on a conflict.
       const before = framesTo(universe);
       const refusal = await client.resources.transaction(
-        { [id]: { op: 'put', typeName: 'Deal', ifValidFromMatches: tombstone, value: { title: 'Back', stage: 'open' } } },
+        { [id]: { op: 'put', typeName: 'Deal', ifUnchangedSince: tombstone, value: { title: 'Back', stage: 'open' } } },
         { onTransactionResourceResolution: (_rid: string, r: { kind: string; local?: { value: unknown } }) => (r.kind === 'conflict-pending' ? { kind: 'use-this', value: r.local!.value } : undefined) } as never,
       ).catch((e: Error) => e);
       expect((refusal as Error).name).toBe('TransactionRefusedError');
@@ -320,11 +320,11 @@ describe('a delete writes a tombstone that covers no time', { timeout: 120000 },
 
     // The write that would have opened the seeded row names the tombstone's version. Sent again,
     // it is answered the moment the row was written at, and writes nothing.
-    expect(await wireTransaction(client, universe, { [id]: { op: 'put', ifValidFromMatches: tombstone.validFrom, value: back } }))
+    expect(await wireTransaction(client, universe, { [id]: { op: 'put', ifUnchangedSince: tombstone.validFrom, value: back } }))
       .toEqual({ ok: true, validFrom: after });
     // The delete's own repeat still finds the tombstone as the successor of the version it closed.
     const [created] = await rowsOf(universe, id) as [Row];
-    expect(await wireTransaction(client, universe, { [id]: { op: 'delete', ifValidFromMatches: created.validFrom } }))
+    expect(await wireTransaction(client, universe, { [id]: { op: 'delete', ifUnchangedSince: created.validFrom } }))
       .toEqual({ ok: true, validFrom: tombstone.validFrom });
     expect((await rowsOf(universe, id)).map((r) => r.validFrom)).toEqual([created.validFrom, tombstone.validFrom, after]);
     // The tombstone is as the delete left it.

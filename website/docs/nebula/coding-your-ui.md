@@ -379,7 +379,7 @@ async function addTodo(title: string) {
   if (!list) return;   // snapshot not arrived yet — see "Loading and first paint"
 
   // Both ops in one call → atomic. Either both commit or neither does.
-  // ifValidFromMatches for the put auto-derives from store.resources.todoList[...]?.meta?.validFrom;
+  // ifUnchangedSince for the put auto-derives from store.resources.todoList[...]?.meta?.validFrom;
   // a missing baseline (resource never subscribed) rejects with InvalidArgumentError
   // before anything is sent — the snapshot guard above prevents that. The new todo
   // attaches under the same tree node as the list (meta.nodeId, not value — nodeId is

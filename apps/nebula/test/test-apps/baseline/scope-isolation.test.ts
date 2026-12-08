@@ -544,7 +544,7 @@ describe('the upward arm is bounded by the callee, not by the barrier (the host 
       for (const [binding, node] of [['GALAXY', galaxy], ['UNIVERSE', universe]] as const) {
         const about = await c.lmz.callAsync(binding, node, (c.ctn() as any).resources.read(undefined, ABOUT_ID)) as { meta: { validFrom: string } };
         const put = await c.lmz.callAsync(binding, node, (c.ctn() as any).resources.transaction(undefined, {
-          [ABOUT_ID]: { op: 'put', typeName: '_About', ifValidFromMatches: about.meta.validFrom, value: { name: 'pwned' } },
+          [ABOUT_ID]: { op: 'put', typeName: '_About', ifUnchangedSince: about.meta.validFrom, value: { name: 'pwned' } },
         }));
         expect(put).toEqual({ ok: false, errors: { [ABOUT_ID]: { type: 'permission', requiredTier: 'write', nodeId: ABOUT_NODE_ID } } });
       }
@@ -741,12 +741,12 @@ describe('access.scopeAdmin is confined to the node it covers', () => {
   // plane serves only a Client's call, so the chain opens on a Client the Universe would host. Given
   // a `callId`, the call asks for its answer, which the Universe fires back to that Client once the
   // chain has run; the Client has no socket, so the Gateway drops it and logs the `callId`.
-  const driveUniverse = (universe: string, claims: AuthClaims, ifValidFromMatches: string, value: Record<string, unknown>, callId?: string) =>
+  const driveUniverse = (universe: string, claims: AuthClaims, ifUnchangedSince: string, value: Record<string, unknown>, callId?: string) =>
     (env as any).UNIVERSE.getByName(universe).__executeOperation({
       version: 1,
       chain: preprocess([
         { type: 'get', key: 'resources' }, { type: 'get', key: 'transaction' },
-        { type: 'apply', args: [undefined, { [ABOUT_ID]: { op: 'put', ifValidFromMatches, value } }] },
+        { type: 'apply', args: [undefined, { [ABOUT_ID]: { op: 'put', ifUnchangedSince, value } }] },
       ]),
       callContext: {
         callChain: [{ type: 'LumenizeClient', bindingName: 'UNIVERSE', instanceName: `${universe}/${claims.sub}.drive` }],

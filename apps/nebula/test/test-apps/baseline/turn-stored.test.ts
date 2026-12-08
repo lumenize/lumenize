@@ -192,7 +192,7 @@ describe('a turn is stored as a row and its rounds', { timeout: 90_000 }, () => 
     const row = await a.probe((g) => g.turnRowForTest()) as { message: string };
     const [round] = await a.rounds(row.message);
     const overwritten = await a.admin.lmz.callAsync('GALAXY', a.scope, a.admin.ctn<Galaxy>().resources.transaction(V, {
-      [round!.resourceId]: { op: 'put', ifValidFromMatches: round!.meta.validFrom, value: { ...(round!.value as object), text: 'an admin was here' } },
+      [round!.resourceId]: { op: 'put', ifUnchangedSince: round!.meta.validFrom, value: { ...(round!.value as object), text: 'an admin was here' } },
     })) as TransactionResult;
     expect(overwritten.ok).toBe(true);
     await a.probe((g) => g.releaseForTest());

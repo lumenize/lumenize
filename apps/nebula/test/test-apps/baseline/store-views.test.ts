@@ -217,7 +217,7 @@ describe('an id read under a wrong type name and under its own', () => {
     await vi.waitFor(() => expect(store.resources.Todo[later]?.value?.title).toBe('later'));
     expect(Object.keys(store.resources.Note)).toEqual([]);
     // The subscription asked again under `Todo` is live: a later write arrives.
-    await a.admin.resources.transaction({ [together]: { op: 'put', typeName: 'Todo', ifValidFromMatches: store.resources.Todo[together].meta.validFrom, value: { title: 'renamed' } } });
+    await a.admin.resources.transaction({ [together]: { op: 'put', typeName: 'Todo', ifUnchangedSince: store.resources.Todo[together].meta.validFrom, value: { title: 'renamed' } } });
     await vi.waitFor(() => expect(store.resources.Todo[together]?.value?.title).toBe('renamed'));
     // Each name was asked under once for each id, however often the effects ran.
     expect(asks.sort()).toEqual([`Note ${together}`, `Note ${later}`, `Todo ${together}`, `Todo ${later}`].sort());

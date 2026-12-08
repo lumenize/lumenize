@@ -137,7 +137,7 @@ describe('a subscriber who cannot read a resource is refused, and one that loses
 
     // Revoke, then write. The loss shows at the next update, not at the revoke.
     await admin.orgTree.revokePermission(pub, memberSub);
-    await commit(admin, star, { [open]: { op: 'put', ifValidFromMatches: committedAt, value: { title: 'after-revoke' } } });
+    await commit(admin, star, { [open]: { op: 'put', ifUnchangedSince: committedAt, value: { title: 'after-revoke' } } });
 
     // Mutations: leave an established subscription alive on a denial, or skip onChange → red.
     await vi.waitFor(() => expect([handle.error?.name, (handle.error as { nodeId?: string } | undefined)?.nodeId]).toEqual(['PermissionDeniedError', pub]));

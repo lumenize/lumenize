@@ -163,7 +163,7 @@ export async function run(stack: DevStack): Promise<void> {
       }
       const latest = await bo.client.resources.read('Item', atOpen);
       const refusal = await bo.client.resources.transaction({
-        [atOpen]: { op: 'put', ifValidFromMatches: latest!.meta.validFrom, value: { title: 'mine now' } },
+        [atOpen]: { op: 'put', ifUnchangedSince: latest!.meta.validFrom, value: { title: 'mine now' } },
       } as never).then(() => undefined, (e: Error & { resources?: Record<string, unknown> }) => e);
       assert.equal(refusal?.name, 'TransactionRefusedError', `Bo's put at open must be refused: ${refusal?.message}`);
       assert.deepEqual(refusal?.resources?.[atOpen], { kind: 'permission-denied', nodeId: open, permission: 'write' },
@@ -187,7 +187,7 @@ export async function run(stack: DevStack): Promise<void> {
       await handle.snapshot;
       const latest = await admin!.client.lmz.callAsync('STAR', star, admin!.client.ctn<Star>().resources.read(version, atOpen)) as { meta: { validFrom: string } };
       const put = await admin!.client.lmz.callAsync('STAR', star, admin!.client.ctn<Star>().resources.transaction(version, {
-        [atOpen]: { op: 'put', ifValidFromMatches: latest.meta.validFrom, value: { title: 'changed for anyone' } },
+        [atOpen]: { op: 'put', ifUnchangedSince: latest.meta.validFrom, value: { title: 'changed for anyone' } },
       })) as { ok: boolean };
       assert.equal(put.ok, true, `the admin's put failed: ${JSON.stringify(put)}`);
       const title = () => (bo.store.resources.Item?.[atOpen] as { value?: { title?: string } } | undefined)?.value?.title;

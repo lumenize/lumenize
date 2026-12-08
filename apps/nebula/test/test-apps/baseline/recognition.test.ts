@@ -46,7 +46,7 @@ describe('recognition compares what was stored, after the validator filled it', 
     const repeatedCreate = await tx(a, dev, structuredClone(create));
     expect(repeatedCreate).toEqual({ ok: true, validFrom: created.validFrom });
 
-    const put = { [rid]: { op: 'put', ifValidFromMatches: created.validFrom, value: { title: 'two' } } };
+    const put = { [rid]: { op: 'put', ifUnchangedSince: created.validFrom, value: { title: 'two' } } };
     const putOnce = await tx(a, dev, put);
     if (!putOnce.ok) throw new Error('put failed');
     // The repeat names a version that has moved on, and the same writer wrote what followed it, so
@@ -94,13 +94,13 @@ describe('recognition reads nothing when the transaction already rules a repeat 
     expect(await countRecognitionReads(dev)).toBe(0);
 
     // Mutation: drop the current-version half → this reads the successor of the version it names.
-    const put = { [rid]: { op: 'put', ifValidFromMatches: created.validFrom, value: { title: 'two' } } };
+    const put = { [rid]: { op: 'put', ifUnchangedSince: created.validFrom, value: { title: 'two' } } };
     const putOnce = await tx(a, dev, put);
     if (!putOnce.ok) throw new Error('put failed');
     expect(await countRecognitionReads(dev)).toBe(0);
 
     // Mutation: drop the no-snapshot half of the same check → this reads before it fails not-found.
-    await expect(tx(a, dev, { [uuid()]: { op: 'put', ifValidFromMatches: putOnce.validFrom, value: { title: 'x' } } }))
+    await expect(tx(a, dev, { [uuid()]: { op: 'put', ifUnchangedSince: putOnce.validFrom, value: { title: 'x' } } }))
       .rejects.toThrow(/not found/);
     expect(await countRecognitionReads(dev)).toBe(0);
 

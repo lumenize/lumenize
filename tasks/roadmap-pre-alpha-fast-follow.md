@@ -87,7 +87,7 @@ On 2026-12-05 Larry split this file, and each part has a branch and a pull reque
 
 **A reload keeps what the page had not saved, on every Star** (moved here from [nebula-build-reaches-every-studio.md](archive/nebula-build-reaches-every-studio.md) on 2026-10-13; Larry deferred it until it can be solved for every Star at once). Resources holds an unsaved write only in memory: a value waiting out its quiet window (1 s after the last keystroke, 3 s at most), a write held while disconnected, and the one transaction in flight per resource. Its queue also forgets a write the Star refused for an old ontology version, while leaving the value on screen. A reload drops all of them, and on a Star with real users a publish that changes the types causes one. The candidate:
 
-- **On `pagehide`, which fires on every reload, Resources saves each unsaved write to `sessionStorage`** under the Client's address, `alice.9f2c41aa`: its kind, its value and the `ifValidFromMatches` it names. A duplicated tab gets a fresh address, so it never reads another tab's writes.
+- **On `pagehide`, which fires on every reload, Resources saves each unsaved write to `sessionStorage`** under the Client's address, `alice.9f2c41aa`: its kind, its value and the `ifUnchangedSince` it names. A duplicated tab gets a fresh address, so it never reads another tab's writes.
 - **The next load sends them again through the ordinary write path.** A write that landed before the reload names the same version again, so it is recognized and told that it committed (ADR-005).
 
 Its reasons rested on `.dev` holding only test data, so re-derive them here:

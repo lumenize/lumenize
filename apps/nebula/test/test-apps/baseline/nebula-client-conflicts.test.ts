@@ -105,7 +105,7 @@ async function setupConflict(star: string, a: { client: NebulaClientTest }, b: {
   const staleVersion = committedMoment(created, resourceId);
 
   const updated = await a.client.resources.transaction({
-    [resourceId]: { op: 'put', typeName: 'TestResource', ifValidFromMatches: staleVersion, value: { title: 'V2-by-A' } },
+    [resourceId]: { op: 'put', typeName: 'TestResource', ifUnchangedSince: staleVersion, value: { title: 'V2-by-A' } },
   });
   if (updated.kind !== 'committed') throw new Error('Expected committed');
 
@@ -128,7 +128,7 @@ describe('nebula-client.resources.onTransactionResourceResolution (v3)', () => {
     });
 
     const refusal = await refusalOf(b.client.resources.transaction({
-      [resourceId]: { op: 'put', typeName: 'TestResource', ifValidFromMatches: staleVersion, value: { title: 'V2-by-B' } },
+      [resourceId]: { op: 'put', typeName: 'TestResource', ifUnchangedSince: staleVersion, value: { title: 'V2-by-B' } },
     }));
 
     expect(conflictCalls).toBe(1);
@@ -156,7 +156,7 @@ describe('nebula-client.resources.onTransactionResourceResolution (v3)', () => {
     });
 
     const outcome = await b.client.resources.transaction({
-      [resourceId]: { op: 'put', typeName: 'TestResource', ifValidFromMatches: staleVersion, value: { title: 'V2-by-B' } },
+      [resourceId]: { op: 'put', typeName: 'TestResource', ifUnchangedSince: staleVersion, value: { title: 'V2-by-B' } },
     });
 
     expect(conflictCalls).toBe(1);
@@ -186,14 +186,14 @@ describe('nebula-client.resources.onTransactionResourceResolution (v3)', () => {
       if (res.kind !== 'conflict-pending') return;
       conflictCalls++;
       const out = await a.client.resources.transaction({
-        [resourceId]: { op: 'put', typeName: 'TestResource', ifValidFromMatches: aVersion, value: { title: `A-attempt-${conflictCalls}` } },
+        [resourceId]: { op: 'put', typeName: 'TestResource', ifUnchangedSince: aVersion, value: { title: `A-attempt-${conflictCalls}` } },
       });
       if (out.kind === 'committed') aVersion = committedMoment(out, resourceId);
       return { kind: 'use-this', value: { title: `B-attempt-${conflictCalls}` } };
     }, { maxRetries: 3 });
 
     const refusal = await refusalOf(b.client.resources.transaction({
-      [resourceId]: { op: 'put', typeName: 'TestResource', ifValidFromMatches: staleVersion, value: { title: 'V2-by-B' } },
+      [resourceId]: { op: 'put', typeName: 'TestResource', ifUnchangedSince: staleVersion, value: { title: 'V2-by-B' } },
     }));
 
     // v3 maxRetries semantics: `maxRetries: 3` permits 3 RETRIES after the
@@ -222,7 +222,7 @@ describe('nebula-client.resources.onTransactionResourceResolution (v3)', () => {
     });
 
     const refusal = await refusalOf(b.client.resources.transaction({
-      [resourceId]: { op: 'put', typeName: 'TestResource', ifValidFromMatches: staleVersion, value: { title: 'V2-by-B' } },
+      [resourceId]: { op: 'put', typeName: 'TestResource', ifUnchangedSince: staleVersion, value: { title: 'V2-by-B' } },
     }));
 
     expect(refusal.resources[resourceId]?.kind).toBe('human-in-the-loop');
@@ -253,7 +253,7 @@ describe('nebula-client.resources.onTransactionResourceResolution (v3)', () => {
     };
 
     const refusal = await refusalOf(b.client.resources.transaction(
-      { [resourceId]: { op: 'put', typeName: 'TestResource', ifValidFromMatches: staleVersion, value: { title: 'V2-by-B' } } },
+      { [resourceId]: { op: 'put', typeName: 'TestResource', ifUnchangedSince: staleVersion, value: { title: 'V2-by-B' } } },
       { onTransactionResourceResolution: { [resourceId]: perCallHandler } },
     ));
 
@@ -280,7 +280,7 @@ describe('nebula-client.resources.onTransactionResourceResolution (v3)', () => {
 
     const start = Date.now();
     const refusal = await refusalOf(b.client.resources.transaction({
-      [resourceId]: { op: 'put', typeName: 'TestResource', ifValidFromMatches: staleVersion, value: { title: 'V2-by-B' } },
+      [resourceId]: { op: 'put', typeName: 'TestResource', ifUnchangedSince: staleVersion, value: { title: 'V2-by-B' } },
     }));
     const elapsed = Date.now() - start;
 
@@ -298,7 +298,7 @@ describe('nebula-client.resources.onTransactionResourceResolution (v3)', () => {
     const { resourceId, staleVersion } = await setupConflict(star, a, b);
 
     const refusal = await refusalOf(b.client.resources.transaction({
-      [resourceId]: { op: 'put', typeName: 'TestResource', ifValidFromMatches: staleVersion, value: { title: 'V2-by-B' } },
+      [resourceId]: { op: 'put', typeName: 'TestResource', ifUnchangedSince: staleVersion, value: { title: 'V2-by-B' } },
     }));
 
     expect(refusal.resources[resourceId]?.kind).toBe('use-server');
@@ -313,7 +313,7 @@ describe('nebula-client.resources.onTransactionResourceResolution (v3)', () => {
     const { a, b } = await twoAdminClients(star);
     const { resourceId, staleVersion } = await setupConflict(star, a, b);
 
-    let capturedLocal: { value: unknown; validFrom: string } | undefined;
+    let capturedLocal: { value: unknown; ifUnchangedSince: string } | undefined;
     let capturedServer: Snapshot | undefined;
     b.client.resources.onTransactionResourceResolution('TestResource', (_rid, res) => {
       if (res.kind !== 'conflict-pending') return;
@@ -323,12 +323,12 @@ describe('nebula-client.resources.onTransactionResourceResolution (v3)', () => {
     });
 
     await refusalOf(b.client.resources.transaction({
-      [resourceId]: { op: 'put', typeName: 'TestResource', ifValidFromMatches: staleVersion, value: { title: 'V2-by-B' } },
+      [resourceId]: { op: 'put', typeName: 'TestResource', ifUnchangedSince: staleVersion, value: { title: 'V2-by-B' } },
     }));
 
     expect(capturedLocal).toBeDefined();
     expect((capturedLocal!.value as { title: string }).title).toBe('V2-by-B');
-    expect(capturedLocal!.validFrom).toBe(staleVersion);
+    expect(capturedLocal!.ifUnchangedSince).toBe(staleVersion);
     expect(capturedServer).toBeDefined();
     expect((capturedServer!.value as { title: string }).title).toBe('V2-by-A');
 
@@ -354,7 +354,7 @@ describe('nebula-client.resources.onTransactionResourceResolution (v3)', () => {
       if (conflictCalls === 1) {
         // Re-anchor: advance the server again so B's first retry is stale too.
         const out = await a.client.resources.transaction({
-          [resourceId]: { op: 'put', typeName: 'TestResource', ifValidFromMatches: aVersion, value: { title: 'V3-by-A' } },
+          [resourceId]: { op: 'put', typeName: 'TestResource', ifUnchangedSince: aVersion, value: { title: 'V3-by-A' } },
         });
         aVersion = committedMoment(out, resourceId);
       }
@@ -362,7 +362,7 @@ describe('nebula-client.resources.onTransactionResourceResolution (v3)', () => {
     });
 
     const outcome = await b.client.resources.transaction({
-      [resourceId]: { op: 'put', typeName: 'TestResource', ifValidFromMatches: staleVersion, value: { title: 'V2-by-B' } },
+      [resourceId]: { op: 'put', typeName: 'TestResource', ifUnchangedSince: staleVersion, value: { title: 'V2-by-B' } },
     });
 
     // Two conflict-pending firings (initial + the re-conflict), then the 3rd
@@ -395,7 +395,7 @@ describe('nebula-client.resources.onTransactionResourceResolution (v3)', () => {
 
     let perCallCalls = 0;
     const refusal = await refusalOf(b.client.resources.transaction(
-      { [resourceId]: { op: 'put', typeName: 'TestResource', ifValidFromMatches: staleVersion, value: { title: 'V2-by-B' } } },
+      { [resourceId]: { op: 'put', typeName: 'TestResource', ifUnchangedSince: staleVersion, value: { title: 'V2-by-B' } } },
       {
         onTransactionResourceResolution: {
           [resourceId]: (_rid, res) => {
@@ -441,10 +441,10 @@ describe('nebula-client.resources.onTransactionResourceResolution (v3)', () => {
     const noteStale = committedMoment(noteCreate, noteId);
     // Advance both so B's versions are stale.
     await a.client.resources.transaction({
-      [todoId]: { op: 'put', typeName: 'TestResource', ifValidFromMatches: todoStale, value: { title: 'T2-by-A' } },
+      [todoId]: { op: 'put', typeName: 'TestResource', ifUnchangedSince: todoStale, value: { title: 'T2-by-A' } },
     });
     await a.client.resources.transaction({
-      [noteId]: { op: 'put', typeName: 'Note', ifValidFromMatches: noteStale, value: { body: 'N2-by-A' } },
+      [noteId]: { op: 'put', typeName: 'Note', ifUnchangedSince: noteStale, value: { body: 'N2-by-A' } },
     });
 
     let notePerTypeCalls = 0;
@@ -457,8 +457,8 @@ describe('nebula-client.resources.onTransactionResourceResolution (v3)', () => {
     let todoPerCallCalls = 0;
     const refusal = await refusalOf(b.client.resources.transaction(
       {
-        [todoId]: { op: 'put', typeName: 'TestResource', ifValidFromMatches: todoStale, value: { title: 'T2-by-B' } },
-        [noteId]: { op: 'put', typeName: 'Note', ifValidFromMatches: noteStale, value: { body: 'N2-by-B' } },
+        [todoId]: { op: 'put', typeName: 'TestResource', ifUnchangedSince: todoStale, value: { title: 'T2-by-B' } },
+        [noteId]: { op: 'put', typeName: 'Note', ifUnchangedSince: noteStale, value: { body: 'N2-by-B' } },
       },
       {
         onTransactionResourceResolution: {
@@ -515,7 +515,7 @@ describe('nebula-client.resources.onTransactionResourceResolution (v3)', () => {
     });
     const ridAStale = committedMoment(aCreate, ridA);
     await admin.client.resources.transaction({
-      [ridA]: { op: 'put', typeName: 'TestResource', ifValidFromMatches: ridAStale, value: { title: 'A-v2' } },
+      [ridA]: { op: 'put', typeName: 'TestResource', ifUnchangedSince: ridAStale, value: { title: 'A-v2' } },
     });
     // ridB on N2 (user CANNOT write).
     const bCreate = await admin.client.resources.transaction({
@@ -533,8 +533,8 @@ describe('nebula-client.resources.onTransactionResourceResolution (v3)', () => {
     });
 
     const refusal = await refusalOf(user.client.resources.transaction({
-      [ridA]: { op: 'put', typeName: 'TestResource', ifValidFromMatches: ridAStale, value: { title: 'A-by-user' } },
-      [ridB]: { op: 'put', typeName: 'TestResource', ifValidFromMatches: ridBVersion, value: { title: 'B-by-user' } },
+      [ridA]: { op: 'put', typeName: 'TestResource', ifUnchangedSince: ridAStale, value: { title: 'A-by-user' } },
+      [ridB]: { op: 'put', typeName: 'TestResource', ifUnchangedSince: ridBVersion, value: { title: 'B-by-user' } },
     }));
 
     // Whole batch refused on permission (nothing says to retry); ridB names the node and tier.

@@ -60,7 +60,7 @@ describe('client.resources.createAndSubscribe', () => {
     // A second client mutates the same resource → fanout should reach our sub.
     const baselineCount = client.resourceUpdateCount;
     const outcome = await client.resources.transaction({
-      [rid]: { op: 'put', typeName: 'Todo', ifValidFromMatches: version, value: { title: 'v2', done: true } },
+      [rid]: { op: 'put', typeName: 'Todo', ifUnchangedSince: version, value: { title: 'v2', done: true } },
     });
     expect(outcome.kind).toBe('committed');
 

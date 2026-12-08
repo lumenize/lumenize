@@ -84,7 +84,7 @@ describe('nebula-client ontology-stale signal (5.3.3d)', () => {
     // decided before the Promise settles (ADR-024), so the hook has run when the rejection lands.
     let hookCallsAtRejection = -1;
     const stale = await client.resources.transaction({
-      [resourceId]: { op: 'put', typeName: 'TestResource', ifValidFromMatches: version, value: { title: 'V1-write-attempt' } },
+      [resourceId]: { op: 'put', typeName: 'TestResource', ifUnchangedSince: version, value: { title: 'V1-write-attempt' } },
     }).then(
       () => { throw new Error('Expected the transaction to reject'); },
       (e: Error & { clientVersion?: string; currentVersion?: string }) => { hookCallsAtRejection = refreshHookSpy.mock.calls.length; return e; },
@@ -192,7 +192,7 @@ describe('nebula-client ontology-stale signal (5.3.3d)', () => {
 
     // No hook registered — the structured Error still arrives, and nothing else throws
     const stale = await a.client.resources.transaction({
-      [resourceId]: { op: 'put', typeName: 'TestResource', ifValidFromMatches: version, value: { title: 'V1-write' } },
+      [resourceId]: { op: 'put', typeName: 'TestResource', ifUnchangedSince: version, value: { title: 'V1-write' } },
     }).catch((e: Error) => e);
     expect((stale as Error).name).toBe('OntologyStaleError');
 

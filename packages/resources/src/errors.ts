@@ -104,18 +104,26 @@ import type { TransactionResourceResolution } from './frontend/conflict-outcome'
  * node and tier to ask for. It carries `retryable: true` only when every op that did not commit
  * ran out of retries or was sunk by one that did, since the same batch may then commit; otherwise
  * it carries none.
+ *
+ * `latestMoment` is the host's latest moment when its conflict check refused the round that ended
+ * the transaction. No resource had changed after it then, so a write sent again naming it for every
+ * op commits unless something changed since, and overwrites each change the first was refused for.
+ * A refusal for validation or permission carries none.
  */
 export class TransactionRefusedError extends Error {
   override name = 'TransactionRefusedError';
   // `declare`, so a refusal a retry cannot help carries no `retryable` key at all.
   declare readonly retryable?: true;
+  // `declare`, so a refusal the conflict check did not make carries no `latestMoment` key at all.
+  declare readonly latestMoment?: string;
 
   constructor(
     public readonly resources: Record<string, TransactionResourceResolution>,
-    opts: { retryable?: boolean } = {},
+    opts: { retryable?: boolean; latestMoment?: string } = {},
   ) {
     super(`Transaction refused: ${Object.entries(resources).map(([id, r]) => `${id} ${r.kind}`).join(', ')}`);
     if (opts.retryable) (this as { retryable?: true }).retryable = true;
+    if (opts.latestMoment !== undefined) (this as { latestMoment?: string }).latestMoment = opts.latestMoment;
   }
 }
 

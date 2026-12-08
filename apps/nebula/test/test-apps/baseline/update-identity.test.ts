@@ -121,7 +121,7 @@ describe('no subscription update carries the identity of the caller whose call c
       push: count(probe, 'handlePush'),
       roster: count(probe, 'handleQuerySubscribersUpdate'), tree: probe.treeUpdateCount,
     };
-    await commit(admin, star, { [readable]: { op: 'put', ifValidFromMatches: version, value: { name: 'r2' } } });                         // resource update
+    await commit(admin, star, { [readable]: { op: 'put', ifUnchangedSince: version, value: { name: 'r2' } } });                         // resource update
     await commit(admin, star, { [uuid()]: { op: 'create', typeName: 'Child', nodeId: nodeA, value: { parent: readable, label: 'x' } } }); // reader's query update
     using joined = admin.resources.subscribeQuery(qReadable); await joined.ready;                                 // roster update
     await admin.orgTree.ensureNode(uuid(), ROOT_NODE_ID, 'c', 'C');                                               // tree update

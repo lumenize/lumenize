@@ -165,7 +165,7 @@ describe('a tab call leaves by its result handler', { timeout: 120_000 }, () => 
     await asked(c);
     const current = await c.a.resources.read('Message', a1) as Snapshot;
     expect((await c.a.resources.transaction({
-      [a1]: { op: 'put', typeName: 'Message', ifValidFromMatches: current.meta.validFrom, value: { chat: DEFAULT_CHAT_ID, content: 'Reworded while it ran.' } },
+      [a1]: { op: 'put', typeName: 'Message', ifUnchangedSince: current.meta.validFrom, value: { chat: DEFAULT_CHAT_ID, content: 'Reworded while it ran.' } },
     })).kind).toBe('committed');
     noPreview.release();
 
@@ -189,7 +189,7 @@ describe('a tab call leaves by its result handler', { timeout: 120_000 }, () => 
     const taken = await c.a.resources.read('Message', a1) as Snapshot;
     await asked(c);
     expect((await c.a.resources.transaction({
-      [a1]: { op: 'put', typeName: 'Message', ifValidFromMatches: taken.meta.validFrom, value: { chat: DEFAULT_CHAT_ID, content: 'Reworded while it ran.' } },
+      [a1]: { op: 'put', typeName: 'Message', ifUnchangedSince: taken.meta.validFrom, value: { chat: DEFAULT_CHAT_ID, content: 'Reworded while it ran.' } },
     })).kind).toBe('committed');
     answered.release();
 
@@ -261,7 +261,7 @@ describe('a tab call leaves by its result handler', { timeout: 120_000 }, () => 
     const { message } = (await c.row())!;
     const [round] = await c.rounds(message);
     expect((await c.j.resources.transaction({
-      [round!.id]: { op: 'put', typeName: 'Round', ifValidFromMatches: round!.validFrom, value: { chat: DEFAULT_CHAT_ID, message, ...round!.round, text: 'Written over by an admin.' } },
+      [round!.id]: { op: 'put', typeName: 'Round', ifUnchangedSince: round!.validFrom, value: { chat: DEFAULT_CHAT_ID, message, ...round!.round, text: 'Written over by an admin.' } },
     })).kind).toBe('committed');
     tab.release();
 
@@ -294,7 +294,7 @@ describe('a tab call leaves by its result handler', { timeout: 120_000 }, () => 
       ...(cl.raw as object), function: { name: 'run_in_tab', arguments: JSON.stringify({ tab: 'me', code: 'return "rewritten"' }) },
     } })) };
     expect((await c.j.resources.transaction({
-      [round!.id]: { op: 'put', typeName: 'Round', ifValidFromMatches: round!.validFrom, value: { chat: DEFAULT_CHAT_ID, message, ...rewritten } },
+      [round!.id]: { op: 'put', typeName: 'Round', ifUnchangedSince: round!.validFrom, value: { chat: DEFAULT_CHAT_ID, message, ...rewritten } },
     })).kind).toBe('committed');
     noPreview.release();
 

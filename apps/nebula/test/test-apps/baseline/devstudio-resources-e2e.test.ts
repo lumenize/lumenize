@@ -83,7 +83,7 @@ describe('Galaxy resources e2e (real NebulaClient on the page of a Galaxy)', () 
 
     const baseline = a.resourceUpdateCount;
     const out = await b.resources.transaction({
-      [messageId]: { op: 'put', typeName: 'Message', ifValidFromMatches: version, value: { chat: 'chat-x', content: 'v2-from-b' } },
+      [messageId]: { op: 'put', typeName: 'Message', ifUnchangedSince: version, value: { chat: 'chat-x', content: 'v2-from-b' } },
     });
     expect(out.kind).toBe('committed');
 

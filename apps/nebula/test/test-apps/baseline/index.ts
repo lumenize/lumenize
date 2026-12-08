@@ -1308,10 +1308,10 @@ const withClientTestCaptures = <TBase extends new (...args: any[]) => NebulaClie
   /** Put `value` on a mesh node's `_About` from the version the caller read: a dominion probe at a
    *  Galaxy or the Universe, where only an admin or a grant of `write` at `about` lands it. The
    *  tree's refusal is the result's `errors`, never a throw; passage's refusal is a throw. */
-  callPutAbout(binding: 'GALAXY' | 'UNIVERSE', instanceName: string, ifValidFromMatches: string, value: Record<string, unknown>): void {
+  callPutAbout(binding: 'GALAXY' | 'UNIVERSE', instanceName: string, ifUnchangedSince: string, value: Record<string, unknown>): void {
     this.resetResults();
     const remote = this.ctn<{ resources: ResourcesRequests }>().resources.transaction(undefined, {
-      [ABOUT_ID]: { op: 'put', ifValidFromMatches, value },
+      [ABOUT_ID]: { op: 'put', ifUnchangedSince, value },
     });
     this.lmz.call(binding, instanceName, remote, this.ctn().handleResult(remote));
   }

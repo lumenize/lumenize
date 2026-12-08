@@ -93,7 +93,7 @@ async function putGalaxyName(client: Driver['client'], galaxy: string, name: str
   const current = await at.resources.read('_About', ABOUT_ID);
   assert.ok(current, `the Galaxy ${galaxy} must hold an _About to put`);
   return at.resources.transaction({
-    [ABOUT_ID]: { op: 'put', typeName: '_About', ifValidFromMatches: current.meta.validFrom, value: { name } },
+    [ABOUT_ID]: { op: 'put', typeName: '_About', ifUnchangedSince: current.meta.validFrom, value: { name } },
   });
 }
 

@@ -79,7 +79,7 @@ describe('child2 query subscriptions (Phase 3)', () => {
       [cDel]: { op: 'create', typeName: 'Child', nodeId: ROOT_NODE_ID, value: { parent: P, label: 'doomed' } },
       [P]: { op: 'create', typeName: 'Parent', nodeId: ROOT_NODE_ID, value: { name: 'the parent' } },
     });
-    await commit(a, star, { [cDel]: { op: 'delete', ifValidFromMatches: committedAt } });
+    await commit(a, star, { [cDel]: { op: 'delete', ifUnchangedSince: committedAt } });
 
     // Expected order: the three live P-children sorted by (validFrom, resourceId).
     // Read actual validFroms so the assertion is robust to cross-txn same-ms ties.

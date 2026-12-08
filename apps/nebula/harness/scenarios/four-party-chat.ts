@@ -226,7 +226,7 @@ export async function run(stack: DevStack): Promise<void> {
       const current = await at.resources.read('_About', ABOUT_ID);
       assert.ok(current, 'the Galaxy holds an _About');
       return at.resources.transaction({
-        [ABOUT_ID]: { op: 'put', typeName: '_About', ifValidFromMatches: current.meta.validFrom, value: { name: 'pwned' } },
+        [ABOUT_ID]: { op: 'put', typeName: '_About', ifUnchangedSince: current.meta.validFrom, value: { name: 'pwned' } },
       });
     };
     const aboutRefused = `Transaction refused: ${ABOUT_ID} permission-denied`;

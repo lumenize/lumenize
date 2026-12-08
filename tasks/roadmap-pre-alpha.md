@@ -23,6 +23,7 @@
 |---|---|---|---|
 | RM51 | **Shared pages** — a new founder is asked for the account's name on the account's page and for the first app's in Studio, Galaxy create asks for each later app's name, Studio shows each account's and app's name and picture, and each page decides whether an app forwards to ours or runs its own | § *Shared pages*. The names are [nebula-accounts-and-apps-have-names.md](archive/nebula-accounts-and-apps-have-names.md) | deploy |
 | RM52 | **Denied access shows in the app** — a generated app shows what a subscriber cannot read and who can grant it | § *Denied access in generated apps* | deploy |
+| RM320 | **A tab is caught up to one moment** — a tab holds everything from a host as of one moment, a write names a moment, and a stale write catches the tab up before anything is decided | [a-tab-is-caught-up-to-one-moment.md](a-tab-is-caught-up-to-one-moment.md) | deploy |
 | RM317 | **The store answers in values** — a page reads a value and needs only `v-if`, with a skeleton while a value loads and a toast for a failure | [the-store-answers-in-values.md](the-store-answers-in-values.md) | deploy |
 | RM54 | **Generated apps are pure Vapor** | [generated-apps-are-pure-vapor.md](generated-apps-are-pure-vapor.md) | deploy |
 | RM47 | **Use the turn record** — Claude Code reads turns back from production, and the first invite waits on it reading one | § *RM47: Use the turn record* | deploy |

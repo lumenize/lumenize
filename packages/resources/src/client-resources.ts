@@ -133,7 +133,7 @@ interface ResourcesHostNode {
 }
 /**
  * Public operation descriptor (the engine op shape): `typeName` on every op;
- * `ifValidFromMatches` optional (auto-derived from the local store when omitted — the
+ * `ifUnchangedSince` optional (auto-derived from the local store when omitted — the
  * subset still required by the server is supplied at submit time). The *wire*
  * op (`./resources`) omits `typeName` on put/move/delete — the server reads it
  * from the current snapshot — so `#buildMeshOps` strips it on the way out.
@@ -1049,7 +1049,7 @@ class MeshNodeResources {
     const ops: Record<string, WireOp> = {};
     for (const s of subs) {
       const op = s.op as EngineOp | undefined;
-      ops[s.rid] = op ? this.#engineOpToWire(op, s.ifValidFromMatches) : { op: 'put', ifValidFromMatches: s.ifValidFromMatches, value: s.value };
+      ops[s.rid] = op ? this.#engineOpToWire(op, s.ifUnchangedSince) : { op: 'put', ifUnchangedSince: s.ifUnchangedSince, value: s.value };
     }
     return ops;
   }
@@ -1057,9 +1057,9 @@ class MeshNodeResources {
   #engineOpToWire(op: EngineOp, baseline: string): WireOp {
     switch (op.op) {
       case 'create': return { op: 'create', typeName: op.typeName, nodeId: op.nodeId, value: op.value };
-      case 'put':    return { op: 'put', ifValidFromMatches: op.ifValidFromMatches ?? baseline, value: op.value };
-      case 'move':   return { op: 'move', ifValidFromMatches: op.ifValidFromMatches ?? baseline, nodeId: op.nodeId };
-      case 'delete': return { op: 'delete', ifValidFromMatches: op.ifValidFromMatches ?? baseline };
+      case 'put':    return { op: 'put', ifUnchangedSince: op.ifUnchangedSince ?? baseline, value: op.value };
+      case 'move':   return { op: 'move', ifUnchangedSince: op.ifUnchangedSince ?? baseline, nodeId: op.nodeId };
+      case 'delete': return { op: 'delete', ifUnchangedSince: op.ifUnchangedSince ?? baseline };
     }
   }
 
@@ -1071,7 +1071,11 @@ class MeshNodeResources {
       // One moment for the whole transaction: every resource in it committed there.
       return { resources: subs.map(() => ({ result: 'committed', validFrom: result.validFrom })) };
     }
-    return { resources: subs.map((s) => resultOfOp(result.errors[s.rid])) };
+    const latestMoment = result.latestMoment;
+    return { resources: subs.map((s) => {
+      const r = resultOfOp(result.errors[s.rid]);
+      return latestMoment === undefined ? r : { ...r, latestMoment };
+    }) };
   }
 
   /** What a reconnect the host node does not report as a loss still restores. */

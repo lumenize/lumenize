@@ -163,7 +163,7 @@ describe('the impersonation mint — the DAG verdict', () => {
     // write: told it conflicts, never the impersonated write's moment. The same resend from the
     // impersonating session is a repeat, which is what makes the writer the discriminator.
     // Mutation: drop the `act` subs from `identityKey` → the member's resend is recognized → reds.
-    const put = { [rid]: { op: 'put' as const, ifValidFromMatches: first.ok ? first.validFrom : '', value: { label: 'two' } } };
+    const put = { [rid]: { op: 'put' as const, ifUnchangedSince: first.ok ? first.validFrom : '', value: { label: 'two' } } };
     const putOnce = await impersonating.lmz.callAsync('STAR', star,
       impersonating.ctn<Star>().resources.transaction(VERSION, put)) as TransactionResult;
     if (!putOnce.ok) throw new Error('the impersonated put failed');

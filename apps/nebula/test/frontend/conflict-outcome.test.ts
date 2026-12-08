@@ -190,7 +190,7 @@ describe('single resource terminal kinds', () => {
     // What landed is the merge, which code after the `await` can read.
     expect(outcome).toMatchObject({ kind: 'committed', resources: { r1: { kind: 'committed', validFrom: 'e3', value: { body: 'merged' } } } });
     expect(h.submitted).toHaveLength(2);
-    expect(h.submitted[1]!).toMatchObject({ ifValidFromMatches: 'e2', value: { body: 'merged' } });
+    expect(h.submitted[1]!).toMatchObject({ ifUnchangedSince: 'e2', value: { body: 'merged' } });
   });
 
   it("'validation-failed': rolled back to pre-write, revert flash, errors surfaced", async () => {
@@ -254,7 +254,7 @@ describe('single resource terminal kinds', () => {
     h.setResponder(async () => ({ resources: [{ result: 'committed', validFrom: 'e3' }] }));
     h.type('doc', 'r1', { body: 'follow-up' });
     await flushMicrotasks();
-    expect(h.submitted.at(-1)!).toMatchObject({ ifValidFromMatches: 'e2', value: { body: 'follow-up' } });
+    expect(h.submitted.at(-1)!).toMatchObject({ ifUnchangedSince: 'e2', value: { body: 'follow-up' } });
   });
 });
 
@@ -301,7 +301,7 @@ describe('handler fall-through (M9)', () => {
     expect(outcome.resources.B).toMatchObject({ kind: 'committed', value: { v: 'b-union' } });
     // A resent with the per-call value, B with the per-type value (not shadowed), in ONE batch.
     expect(h.submitted).toHaveLength(4);
-    expect(h.submitted.slice(2).map((s) => [s.rid, s.ifValidFromMatches, s.value])).toEqual([
+    expect(h.submitted.slice(2).map((s) => [s.rid, s.ifUnchangedSince, s.value])).toEqual([
       ['A', 'eA2', { v: 'a-percall' }],
       ['B', 'eB2', { v: 'b-union' }],
     ]);
@@ -356,7 +356,7 @@ describe('a batch decides as one (whole-batch resend)', () => {
     answer({ kind: 'use-this', value: { v: 'a-merged' } });
     await flushMicrotasks();
     expect(d.pending).toHaveLength(2);
-    expect(d.pending[1]!.subs.map((s) => [s.rid, s.ifValidFromMatches, s.value, (s.op as { op?: string } | undefined)?.op]))
+    expect(d.pending[1]!.subs.map((s) => [s.rid, s.ifUnchangedSince, s.value, (s.op as { op?: string } | undefined)?.op]))
       .toEqual([['A', 'eA2', { v: 'a-merged' }, undefined], ['B', '__lumenize_create__', { v: 'b-new' }, 'create']]);
     d.pending[1]!.resolve({ resources: [{ result: 'committed', validFrom: 'e9' }, { result: 'committed', validFrom: 'e9' }] });
     const outcome = await p;
@@ -905,7 +905,7 @@ describe('transactionOps — explicit ops (v3-port)', () => {
       t1: { rt: 'todo', op: 'put', typeName: 'Todo', value: { title: 'new' } },
     });
     expect(outcome.kind).toBe('committed');
-    expect(h.submitted[0]!.ifValidFromMatches).toBe('e1'); // baseline auto-derived from the store
+    expect(h.submitted[0]!.ifUnchangedSince).toBe('e1'); // baseline auto-derived from the store
     expect(h.submitted[0]!.op).toMatchObject({ op: 'put' });
     expect(h.valueOf('todo', 't1')).toEqual({ title: 'new' });
   });
@@ -915,9 +915,9 @@ describe('transactionOps — explicit ops (v3-port)', () => {
     h.seed('todo', 't1', { title: 'mine' }, 'e1');
     h.setResponder(async () => ({ resources: [conflict({ title: 'theirs' }, 'srv-9')] }));
     const err = await rejectionOf(h.engine.transactionOps({
-      t1: { rt: 'todo', op: 'put', typeName: 'Todo', value: { title: 'mine-edit' }, ifValidFromMatches: 'stale' },
+      t1: { rt: 'todo', op: 'put', typeName: 'Todo', value: { title: 'mine-edit' }, ifUnchangedSince: 'stale' },
     }));
-    expect(h.submitted[0]!.ifValidFromMatches).toBe('stale'); // submitted at the stashed baseline, not the store's e1
+    expect(h.submitted[0]!.ifUnchangedSince).toBe('stale'); // submitted at the stashed baseline, not the store's e1
     expect(err.resources.t1!.kind).toBe('use-server'); // the caller's value was not written
     expect(h.valueOf('todo', 't1')).toEqual({ title: 'theirs' });
   });
@@ -926,11 +926,11 @@ describe('transactionOps — explicit ops (v3-port)', () => {
     const h = makeHarness();
     h.seed('todo', 't1', { title: 'x' }, 'e1');
     const outcome = await h.engine.transactionOps({
-      t1: { rt: 'todo', op: 'delete', typeName: 'Todo', ifValidFromMatches: 'e1' },
+      t1: { rt: 'todo', op: 'delete', typeName: 'Todo', ifUnchangedSince: 'e1' },
     });
     expect(outcome.kind).toBe('committed');
     expect(h.submitted[0]!.op).toMatchObject({ op: 'delete' });
-    expect(h.submitted[0]!.ifValidFromMatches).toBe('e1');
+    expect(h.submitted[0]!.ifUnchangedSince).toBe('e1');
   });
 
   it('create → permission-denied → rolls back the optimistic create (slot empties), rejects with no retryable', async () => {
@@ -952,7 +952,7 @@ describe('transactionOps — explicit ops (v3-port)', () => {
       t1: { rt: 'todo', op: 'put', typeName: 'Todo', value: { title: 'x' } },
     }));
     expect(err.name).toBe('InvalidArgumentError');
-    expect(err.message).toMatch(/can't auto-derive ifValidFromMatches for \(Todo, t1\)/);
+    expect(err.message).toMatch(/can't auto-derive ifUnchangedSince for \(Todo, t1\)/);
     expect(h.valueOf('todo', 't0')).toBeUndefined();
     expect(h.submitted).toHaveLength(0);
   });
@@ -963,7 +963,7 @@ describe('transactionOps — explicit ops (v3-port)', () => {
     h.setResponder(async () => ({ resources: [conflict({ title: 'srv' }, 'srv-1')] }));
     let calledWith: string | null = null;
     const err = await rejectionOf(h.engine.transactionOps(
-      { t1: { rt: 'todo', op: 'put', typeName: 'Todo', value: { title: 'edit' }, ifValidFromMatches: 'e1' } },
+      { t1: { rt: 'todo', op: 'put', typeName: 'Todo', value: { title: 'edit' }, ifUnchangedSince: 'e1' } },
       {
         onTransactionResourceResolution: {
           t1: (rid, res) => {
@@ -998,7 +998,7 @@ describe('reconnect snapshot held (invariant 8 extension)', () => {
     h.engine.setConnectionState('connected');
     await flushMicrotasks(); // held write flushes and commits (default responder)
     expect(h.submitted).toHaveLength(1);
-    expect(h.submitted[0]!).toMatchObject({ ifValidFromMatches: 'e1', value: { body: 'v0 plus my edit' } });
+    expect(h.submitted[0]!).toMatchObject({ ifUnchangedSince: 'e1', value: { body: 'v0 plus my edit' } });
     expect(h.valueOf('doc', 'r1')).toEqual({ body: 'v0 plus my edit' }); // keystrokes survived
     expect(h.store.get('doc:r1')!.validFrom).toBe('srv-1'); // committed; stale held snapshot dropped
   });
@@ -1033,7 +1033,7 @@ describe('the client keeps the newest version it knows', () => {
     h.setResponder(async (subs) => ({ resources: subs.map(() => ({ result: 'committed' as const, validFrom: t(3) })) }));
     h.type('doc', 'r1', { body: 'next' });
     await flushMicrotasks();
-    expect(h.submitted.at(-1)!.ifValidFromMatches).toBe(t(2));
+    expect(h.submitted.at(-1)!.ifUnchangedSince).toBe(t(2));
   });
 
   it('an explicit resend naming an older version keeps the later fanout the store already applied', async () => {
@@ -1044,7 +1044,7 @@ describe('the client keeps the newest version it knows', () => {
     expect(h.store.get('doc:r1')).toEqual({ value: { body: 'theirs' }, validFrom: t(2) });
     // The resend names t(0) and is told t(1), the moment it first committed at.
     h.setResponder(async (subs) => ({ resources: subs.map(() => ({ result: 'committed' as const, validFrom: t(1) })) }));
-    const outcome = await h.engine.transactionOps({ r1: { rt: 'doc', op: 'put', typeName: 'doc', ifValidFromMatches: t(0), value: { body: 'mine' } } as never });
+    const outcome = await h.engine.transactionOps({ r1: { rt: 'doc', op: 'put', typeName: 'doc', ifUnchangedSince: t(0), value: { body: 'mine' } } as never });
     expect(outcome).toEqual({ kind: 'committed', resources: { r1: { kind: 'committed', validFrom: t(1), value: { body: 'mine' } } } });
     expect(h.store.get('doc:r1')).toEqual({ value: { body: 'theirs' }, validFrom: t(2) });
   });
@@ -1060,12 +1060,12 @@ describe('the client keeps the newest version it knows', () => {
     // A resend naming t0, told t1. The client heard t2 but committed t3 itself, and keeps t3.
     // Mutation: note only fanouts as known → the store falls back to t2 holding 'theirs'.
     h.setResponder(async (subs) => ({ resources: subs.map(() => ({ result: 'committed' as const, validFrom: t(1) })) }));
-    await h.engine.transactionOps({ r1: { rt: 'doc', op: 'put', typeName: 'doc', ifValidFromMatches: t(0), value: { body: 'old' } } as never });
+    await h.engine.transactionOps({ r1: { rt: 'doc', op: 'put', typeName: 'doc', ifUnchangedSince: t(0), value: { body: 'old' } } as never });
     expect(h.store.get('doc:r1')).toEqual({ value: { body: 'mine' }, validFrom: t(3) });
     h.setResponder(async (subs) => ({ resources: subs.map(() => ({ result: 'committed' as const, validFrom: t(4) })) }));
     h.type('doc', 'r1', { body: 'next' });
     await flushMicrotasks();
-    expect(h.submitted.at(-1)!.ifValidFromMatches).toBe(t(3));
+    expect(h.submitted.at(-1)!.ifUnchangedSince).toBe(t(3));
   });
 
   it('a server snapshot taken from a conflict outlives a resend answered with an older moment', async () => {
@@ -1080,7 +1080,7 @@ describe('the client keeps the newest version it knows', () => {
     // Mutation: leave the conflict's snapshot out of what the client knows → the store falls back
     // to t(2) holding 'theirs'.
     h.setResponder(async (subs) => ({ resources: subs.map(() => ({ result: 'committed' as const, validFrom: t(1) })) }));
-    await h.engine.transactionOps({ r1: { rt: 'doc', op: 'put', typeName: 'doc', ifValidFromMatches: t(0), value: { body: 'old' } } as never });
+    await h.engine.transactionOps({ r1: { rt: 'doc', op: 'put', typeName: 'doc', ifUnchangedSince: t(0), value: { body: 'old' } } as never });
     expect(h.store.get('doc:r1')).toEqual({ value: { body: 'server' }, validFrom: t(5) });
   });
 

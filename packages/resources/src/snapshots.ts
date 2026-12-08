@@ -69,15 +69,16 @@ export interface Snapshot {
 }
 
 /**
- * One op of a transaction. A put, move or delete names the version it read as
- * `ifValidFromMatches`, the `validFrom` of the snapshot it saw, and applies only if that is still
- * the resource's current one; a create asserts the resource does not exist.
+ * One op of a transaction. A put, move or delete names a moment as `ifUnchangedSince`, and applies
+ * only if its resource has not changed after that moment: the resource's current `validFrom` is at
+ * or before it. The `validFrom` of the snapshot the caller read is the earliest moment that passes.
+ * A moment later than the host's latest is refused. A create asserts the resource does not exist.
  */
 export type OperationDescriptor =
   | { op: 'create'; nodeId: string; typeName: string; value: any }
-  | { op: 'put';    ifValidFromMatches: string; value: any }
-  | { op: 'move';   ifValidFromMatches: string; nodeId: string }
-  | { op: 'delete'; ifValidFromMatches: string };
+  | { op: 'put';    ifUnchangedSince: string; value: any }
+  | { op: 'move';   ifUnchangedSince: string; nodeId: string }
+  | { op: 'delete'; ifUnchangedSince: string };
 
 export type TransactionError =
   | { type: 'conflict'; currentSnapshot: Snapshot }
@@ -93,7 +94,13 @@ export type TransactionError =
  */
 export type TransactionResult =
   | { ok: true;  validFrom: string }
-  | { ok: false; errors: Record<string, TransactionError> };
+  /**
+   * `latestMoment` is the host's latest moment, set only when the conflict check refused: every
+   * resource that changed after the moment its op named is in `errors`, so a resource it does not
+   * name is unchanged up to `latestMoment`. A refusal for validation or permission is made before
+   * any op is checked for a conflict, and carries none.
+   */
+  | { ok: false; errors: Record<string, TransactionError>; latestMoment?: string };
 
 /**
  * Options for {@link Snapshots.transaction}. None of them says who is writing or skips a check:
@@ -189,7 +196,7 @@ function storedRow(row: Record<string, SqlStorageValue>): StoredRow {
  * that read the stored resource.
  */
 function assertOpFields(resourceId: string, op: OperationDescriptor): void {
-  const given = (op ?? {}) as { op?: unknown; typeName?: unknown; nodeId?: unknown; ifValidFromMatches?: unknown };
+  const given = (op ?? {}) as { op?: unknown; typeName?: unknown; nodeId?: unknown; ifUnchangedSince?: unknown };
   const missing = (field: string, what: string): never => {
     throw new InvalidArgumentError(`A ${String(given.op)} needs \`${field}\`, ${what}, and '${resourceId}' has none`);
   };
@@ -201,11 +208,11 @@ function assertOpFields(resourceId: string, op: OperationDescriptor): void {
       return;
     case 'move':
       if (!has(given.nodeId)) missing('nodeId', 'the org-tree node the resource moves to');
-      if (!has(given.ifValidFromMatches)) missing('ifValidFromMatches', 'the version the caller last saw');
+      if (!has(given.ifUnchangedSince)) missing('ifUnchangedSince', 'the moment the caller last saw it at');
       return;
     case 'put':
     case 'delete':
-      if (!has(given.ifValidFromMatches)) missing('ifValidFromMatches', 'the version the caller last saw');
+      if (!has(given.ifUnchangedSince)) missing('ifUnchangedSince', 'the moment the caller last saw it at');
       return;
     default:
       throw new InvalidArgumentError(`Unknown op '${String(given.op)}' on '${resourceId}': an op is create, put, move or delete`);
@@ -416,25 +423,27 @@ export class Snapshots {
   }
 
   /**
-   * The snapshot that followed the one at `version`, with what that one held, or `null` when the
-   * resource never had `version` or nothing was written after it. The successor is the row with
-   * the next `validFrom`, never the row that opens where this one closed: a tombstone closes at
-   * its own moment, and the snapshot that undeletes a resource opens after a gap. No op opens a
-   * snapshot across a gap yet; an undelete of a resource will be the first to be recognized
-   * through one.
+   * The snapshot current at `moment`, which is the latest whose `validFrom` is at or before it, and
+   * the snapshot that followed it, or `null` when the resource had no snapshot by `moment` or
+   * nothing was written after that one. A write that named `moment` and committed wrote that
+   * successor, which is what recognition compares. The successor is the row with the next
+   * `validFrom`, never the row that opens where this one closed: a tombstone closes at its own
+   * moment, and the snapshot that undeletes a resource opens after a gap. No op opens a snapshot
+   * across a gap yet; an undelete of a resource will be the first to be recognized through one.
    */
-  #successorOf(resourceId: string, version: string): { before: StoredRow; after: StoredRow } | null {
+  #successorOf(resourceId: string, moment: string): { before: StoredRow; after: StoredRow } | null {
     const row = this.#ctx.storage.sql.exec(
-      `SELECT b.nodeId AS bNode, b.deleted AS bDeleted, b.value AS bValue,
+      `SELECT b.validFrom AS bValidFrom, b.nodeId AS bNode, b.deleted AS bDeleted, b.value AS bValue,
               a.validFrom, a.nodeId, a.typeName, a.deleted, a.value, a.recordedClaims
        FROM Snapshots b JOIN Snapshots a ON a.resourceId = b.resourceId AND a.validFrom =
          (SELECT MIN(n.validFrom) FROM Snapshots n WHERE n.resourceId = b.resourceId AND n.validFrom > b.validFrom)
-       WHERE b.resourceId = ? AND b.validFrom = ?`,
-      resourceId, version,
+       WHERE b.resourceId = ? AND b.validFrom =
+         (SELECT MAX(m.validFrom) FROM Snapshots m WHERE m.resourceId = ? AND m.validFrom <= ?)`,
+      resourceId, resourceId, moment,
     ).toArray()[0];
     if (!row) return null;
     return {
-      before: { validFrom: version, nodeId: row.bNode as string, typeName: row.typeName as string,
+      before: { validFrom: row.bValidFrom as string, nodeId: row.bNode as string, typeName: row.typeName as string,
         deleted: Boolean(row.bDeleted), value: row.bValue as string, writer: '' },
       after: storedRow(row),
     };
@@ -466,14 +475,15 @@ export class Snapshots {
   /**
    * The moment a repeat of a committed transaction committed at, or `null` when `entries` is not
    * one. It is a repeat when, for every op, the snapshot that op would have written exists — the
-   * one that followed the version a put, move or delete names, or a create's first snapshot — and
-   * all of them share one moment, were written by `writer`, and hold what the op writes, compared
-   * in stored form after the validator filled any `@default`. Returns only a moment, and judges the
-   * writer by identity alone, never by the stored `access` or `aud`.
+   * one that followed the snapshot current at the moment a put, move or delete names, or a
+   * create's first snapshot — and all of them share one moment, were written by `writer`, and hold
+   * what the op writes, compared in stored form after the validator filled any `@default`. Returns
+   * only a moment, and judges the writer by identity alone, never by the stored `access` or `aud`.
    *
    * `current` is each resource's latest snapshot, deleted or not, as the transaction read it. It
    * rules out most writes with no read of its own: a create of a resource that has no snapshot,
-   * and a put, move or delete naming the version still current, wrote nothing a repeat could match.
+   * and a put, move or delete whose resource is unchanged since the moment it names, wrote nothing
+   * a repeat could match. A write that committed moved its resource past the moment it named.
    */
   #recognize(entries: Array<[string, OperationDescriptor]>, writer: string,
     current: Map<string, Snapshot | null>): string | null {
@@ -481,7 +491,7 @@ export class Snapshots {
     for (const [resourceId, op] of entries) {
       const latest = current.get(resourceId) ?? null;
       if (op.op === 'create' ? latest === null
-        : latest === null || latest.meta.validFrom === op.ifValidFromMatches) return null;
+        : latest === null || latest.meta.validFrom <= op.ifUnchangedSince) return null;
       let written: StoredRow | null;
       let same: boolean;
       if (op.op === 'create') {
@@ -489,7 +499,7 @@ export class Snapshots {
         same = written !== null && written.nodeId === op.nodeId && written.typeName === op.typeName
           && !written.deleted && written.value === stringify(op.value);
       } else {
-        const pair = this.#successorOf(resourceId, op.ifValidFromMatches);
+        const pair = this.#successorOf(resourceId, op.ifUnchangedSince);
         written = pair?.after ?? null;
         const before = pair?.before;
         same = written !== null && before !== undefined && (
@@ -737,10 +747,11 @@ export class Snapshots {
 
     // Step 4.5: Monotonic pre-check (before the validator). It may ONLY act on a conclusion a
     // concurrent commit can't reverse between the Step-1 read and the txn: a resource whose current
-    // `validFrom` is not the one the op names has moved on, and versions only move forward, so the
-    // op WILL conflict at Step 9 — unless it is a repeat of a write that committed, which recognition
-    // answers. So a suspect skips its validator work only when the snapshot that followed the version
-    // it names was written by someone else; that snapshot never changes once written, so the check
+    // `validFrom` is later than the moment the op names has changed since, and versions only move
+    // forward, so the op WILL conflict at Step 9 — unless it is a repeat of a write that committed,
+    // which recognition answers. So a suspect skips its validator work only when the snapshot that
+    // followed the one current at that moment was written by someone else; that snapshot never
+    // changes once written, so the check
     // stays monotonic, and a possible repeat still reaches the validator, whose filled value
     // recognition compares. A hint, never a verdict: it returns NOTHING to the caller, because
     // disclosing a snapshot must wait for the Step-8 permission gate. Skipping validation here is
@@ -750,8 +761,8 @@ export class Snapshots {
     for (const [resourceId, op] of entries) {
       if (op.op === 'create') continue;
       const current = currentSnapshots.get(resourceId);
-      if (current && current.meta.validFrom !== op.ifValidFromMatches
-          && this.#successorOf(resourceId, op.ifValidFromMatches)?.after.writer !== writer) {
+      if (current && current.meta.validFrom > op.ifUnchangedSince
+          && this.#successorOf(resourceId, op.ifUnchangedSince)?.after.writer !== writer) {
         conflictSuspects.add(resourceId);
       }
     }
@@ -854,7 +865,10 @@ export class Snapshots {
         return;
       }
 
-      // Step 7: Validate operations
+      // Step 7: Validate operations. A moment later than the host's latest is refused, so no write
+      // names the far future to pass the conflict check. A repeat named a moment its first attempt
+      // named, at or before the latest then, and recognition has already answered it.
+      const latestMoment = this.#ctx.storage.kv.get<string>(LATEST_MOMENT_KEY);
       for (const [resourceId, op] of entries) {
         const current = authoritative.get(resourceId)!;
 
@@ -872,6 +886,11 @@ export class Snapshots {
           }
           if (op.op === 'put' && op.value == null) {
             throw new InvalidArgumentError(`Value must not be null or undefined for put on '${resourceId}'`);
+          }
+          if (latestMoment === undefined || op.ifUnchangedSince > latestMoment) {
+            throw new InvalidArgumentError(
+              `'${resourceId}' names ${op.ifUnchangedSince} as ifUnchangedSince, later than this host's latest moment`,
+            );
           }
         }
       }
@@ -918,7 +937,8 @@ export class Snapshots {
         return;
       }
 
-      // Step 9: Check each op's named version — conflicts produce { ok: false }. This is the
+      // Step 9: Check each op's resource for a change after the moment it names — conflicts produce
+      // { ok: false }, with the host's latest moment. This is the
       // ONLY place a conflict is decided or a `currentSnapshot` disclosed —
       // deliberately AFTER the Step-8 permission gate (the Step-4.5 scan only
       // skips doomed validator work; it returns nothing to the caller). Runs
@@ -930,16 +950,16 @@ export class Snapshots {
         if (op.op === 'create') continue;
         const current = authoritative.get(resourceId)!;
         if (current.meta.deleted) {
-          // Whatever version the op names, the resource is deleted. A conflict would hand the
+          // Whatever moment the op names, the resource is deleted. A conflict would hand the
           // caller the tombstone to try again from, and no put, move or delete follows one.
           errors[resourceId] = { type: 'deleted', tombstone: current };
-        } else if (current.meta.validFrom !== op.ifValidFromMatches) {
+        } else if (current.meta.validFrom > op.ifUnchangedSince) {
           errors[resourceId] = { type: 'conflict', currentSnapshot: current };
         }
       }
 
       if (Object.keys(errors).length > 0) {
-        result = { ok: false, errors };
+        result = { ok: false, errors, latestMoment: latestMoment! };
         return; // nothing has been written, and the latest moment is untouched
       }
 

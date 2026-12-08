@@ -804,7 +804,7 @@ async function nameIfMissing(resources: Pick<NebulaClient['resources'], 'read' |
   if (named(entry)) return;
   try {
     await resources.transaction({
-      [ABOUT_ID]: { op: 'put', typeName: '_About', ifValidFromMatches: entry.meta.validFrom, value: { ...(entry.value as object), name } },
+      [ABOUT_ID]: { op: 'put', typeName: '_About', ifUnchangedSince: entry.meta.validFrom, value: { ...(entry.value as object), name } },
     });
   } catch (error) {
     if (!named(await resources.read('_About', ABOUT_ID))) throw error;

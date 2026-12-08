@@ -51,9 +51,11 @@ export interface Snapshot {
 export type TransactionResourceResolution =
   | {
       kind: 'conflict-pending';
-      local: { value: unknown; validFrom: string };
+      /** The op's value, and the moment its write named. */
+      local: { value: unknown; ifUnchangedSince: string };
       server: Snapshot;
-      base: { value: unknown; validFrom: string };
+      /** The value the store held at that moment, which `local` diverged from. */
+      base: { value: unknown; ifUnchangedSince: string };
       context: { bindings: Map<string, HTMLElement[]> }; // bindings deferred-post-5.3.7; empty Map in 5.3.7
     }
   /** `value` is what landed: the op's own value, or a handler's merged one. A delete has none. */
@@ -85,14 +87,19 @@ export type ResourceHandler = (
 ) => ConflictResolverVerdict | undefined | void | Promise<ConflictResolverVerdict | undefined | void>;
 
 /** What the mock (and later the real client layer) returns per submitted resource. */
-export type ServerResourceResult =
+export type ServerResourceResult = (
   | { result: 'committed'; validFrom: string }
   | { result: 'conflict'; snapshot: Snapshot }
   | { result: 'validation-failed'; errors: unknown }
   | { result: 'permission-denied'; nodeId: string; permission: PermissionTier }
   /** The host named no error for this op: another op of the atomic batch sank it. */
   | { result: 'sibling-refused' }
-  | { result: 'deleted'; tombstone: Snapshot };
+  | { result: 'deleted'; tombstone: Snapshot }
+) & {
+  /** The host's latest moment, on each op of a batch the conflict check refused. The queue keeps
+   *  nothing of a batch's answer but its ops' results, so it rides each one. */
+  latestMoment?: string;
+};
 
 export type ServerBatchResponse =
   | { resources: ServerResourceResult[] }
@@ -102,15 +109,15 @@ export type ServerBatchResponse =
  * A single operation in an explicit `transactionOps` batch — mirrors the
  * server's `OperationDescriptor` (api-reference § resources.transaction). The
  * engine carries it opaquely onto the queue submission (`QueueSubmission.op`)
- * and hands it to `submitBatch`, which turns it into the wire op. `ifValidFromMatches` is the
+ * and hands it to `submitBatch`, which turns it into the wire op. `ifUnchangedSince` is the
  * stashed/explicit baseline; when omitted the engine auto-derives it from the
  * local store (a `create` uses no baseline — it asserts non-existence).
  */
 export type EngineOp =
   | { op: 'create'; typeName: string; nodeId: string; value: unknown }
-  | { op: 'put'; typeName: string; value: unknown; ifValidFromMatches?: string }
-  | { op: 'move'; typeName: string; nodeId: string; ifValidFromMatches?: string }
-  | { op: 'delete'; typeName: string; ifValidFromMatches?: string };
+  | { op: 'put'; typeName: string; value: unknown; ifUnchangedSince?: string }
+  | { op: 'move'; typeName: string; nodeId: string; ifUnchangedSince?: string }
+  | { op: 'delete'; typeName: string; ifUnchangedSince?: string };
 
 /** What a `create` names beyond its value: the node the resource attaches to, and its type. */
 export type CreatedMeta = { nodeId: string; typeName: string };
@@ -182,6 +189,9 @@ interface TxContext {
   perCallMaxRetries?: number;
   /** First transaction-wide failure wins; the Promise rejects with it in place of the per-op rollup. */
   transactionWide?: Error;
+  /** The host's latest moment, when the round that ended the transaction was refused by the
+   *  conflict check; absent when that round's refusal was any other. */
+  latestMoment?: string;
 }
 
 export function createConflictOutcomeEngine(config: ConflictOutcomeEngineConfig) {
@@ -254,6 +264,8 @@ export function createConflictOutcomeEngine(config: ConflictOutcomeEngineConfig)
    * server's value as `sibling-refused`, and the sound ops roll back as `sibling-refused`.
    */
   async function handleBatch(entries: NonCommitEntry[], ctx: TxContext | undefined): Promise<void> {
+    // Each round replaces the last one's, so a merge refused for validation ends with none.
+    if (ctx) ctx.latestMoment = latestMomentOf(entries);
     const conflicts: Array<{ e: NonCommitEntry; snapshot: Snapshot }> = [];
     const siblings: NonCommitEntry[] = [];
     let refused = false;
@@ -287,10 +299,10 @@ export function createConflictOutcomeEngine(config: ConflictOutcomeEngineConfig)
       const verdicts = await Promise.all(conflicts.map(async ({ e, snapshot }) =>
         (await dispatchConflictVerdict(ctx, e.submission, {
           kind: 'conflict-pending',
-          local: { value: e.submission.value, validFrom: e.submission.ifValidFromMatches },
+          local: { value: e.submission.value, ifUnchangedSince: e.submission.ifUnchangedSince },
           server: snapshot,
-          // The value at the version the op named, which `local` diverged from
-          base: { value: e.submission.base, validFrom: e.submission.ifValidFromMatches },
+          // The value at the moment the op named, which `local` diverged from
+          base: { value: e.submission.base, ifUnchangedSince: e.submission.ifUnchangedSince },
           context: { bindings: new Map() },
         })) ?? { kind: 'use-server' as const }));
       const used = roundsUsed(ctx, conflicts[0]!.e.submission);
@@ -302,12 +314,12 @@ export function createConflictOutcomeEngine(config: ConflictOutcomeEngineConfig)
         const resend = conflicts.map(({ e, snapshot }, i) => {
           const value = (verdicts[i] as { value: unknown }).value;
           config.applyResolvedValue(e.submission.rt, e.submission.rid, value);
-          return { api: e.api, ifValidFromMatches: snapshot.meta.validFrom, value, base: snapshot.value };
+          return { api: e.api, ifUnchangedSince: snapshot.meta.validFrom, value, base: snapshot.value };
         });
         queue.resubmitTogether([
           ...resend,
           ...siblings.map(({ api, submission: s }) => ({
-            api, ifValidFromMatches: s.ifValidFromMatches, value: s.value, base: s.base, op: s.op,
+            api, ifUnchangedSince: s.ifUnchangedSince, value: s.value, base: s.base, op: s.op,
           })),
         ]);
         return;
@@ -440,6 +452,16 @@ export function createConflictOutcomeEngine(config: ConflictOutcomeEngineConfig)
     conclude(ctx, s, resolution, 'apply-held');
   }
 
+  /** The latest moment a round's refusal carries: every op of a batch the conflict check refused
+   *  carries the same one, and an op of any other refusal none. */
+  function latestMomentOf(entries: NonCommitEntry[]): string | undefined {
+    for (const { outcome } of entries) {
+      const moment = (outcome as { latestMoment?: unknown } | null)?.latestMoment;
+      if (typeof moment === 'string') return moment;
+    }
+    return undefined;
+  }
+
   /** Merge rounds a batch has used: the transaction's, or for a debounced write its one key's chain. */
   function roundsUsed(ctx: TxContext | undefined, s: QueueSubmission): number {
     return ctx ? ctx.mergeRounds : (chainAttempts.get(keyOf(s.rt, s.rid)) ?? 0);
@@ -522,7 +544,7 @@ export function createConflictOutcomeEngine(config: ConflictOutcomeEngineConfig)
       return;
     }
     const retryable = notCommitted.every((r) => r.kind === 'retries-exhausted' || r.kind === 'sibling-refused');
-    ctx.reject(new TransactionRefusedError(resources, { retryable }));
+    ctx.reject(new TransactionRefusedError(resources, { retryable, latestMoment: ctx.latestMoment }));
   }
 
   function conclude(
@@ -633,18 +655,18 @@ export function createConflictOutcomeEngine(config: ConflictOutcomeEngineConfig)
         const baselineValidFrom =
           op.op === 'create'
             ? CREATE_SENTINEL
-            : op.ifValidFromMatches !== undefined
-              ? op.ifValidFromMatches
+            : op.ifUnchangedSince !== undefined
+              ? op.ifUnchangedSince
               : config.readResource(op.rt, rid).validFrom;
         if (baselineValidFrom === undefined) {
           reject(new InvalidArgumentError(
-            `can't auto-derive ifValidFromMatches for (${op.typeName}, ${rid}) — not in local store; pass ifValidFromMatches explicitly or subscribe first`,
+            `can't auto-derive ifUnchangedSince for (${op.typeName}, ${rid}) — not in local store; pass ifUnchangedSince explicitly or subscribe first`,
           ));
           return;
         }
         baselines.set(rid, baselineValidFrom);
       }
-      const items: Array<{ rt: string; rid: string; ifValidFromMatches: string; base: unknown; value?: unknown; op: EngineOp }> = [];
+      const items: Array<{ rt: string; rid: string; ifUnchangedSince: string; base: unknown; value?: unknown; op: EngineOp }> = [];
       for (const [rid, given] of Object.entries(ops)) {
         const op = config.detach && (given.op === 'create' || given.op === 'put')
           ? { ...given, value: config.detach(given.value) }
@@ -654,10 +676,10 @@ export function createConflictOutcomeEngine(config: ConflictOutcomeEngineConfig)
         const baselineValidFrom = baselines.get(rid)!;
         // The merge base is the value at first divergence: what the store held BEFORE this op paints.
         const base = current.value === undefined ? undefined : clone(current.value);
-        const item: { rt: string; rid: string; ifValidFromMatches: string; base: unknown; value?: unknown; op: EngineOp } = {
+        const item: { rt: string; rid: string; ifUnchangedSince: string; base: unknown; value?: unknown; op: EngineOp } = {
           rt,
           rid,
-          ifValidFromMatches: baselineValidFrom,
+          ifUnchangedSince: baselineValidFrom,
           base,
           op,
         };

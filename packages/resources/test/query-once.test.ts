@@ -299,9 +299,9 @@ describe('a query read in pages', { timeout: 120000 }, () => {
     // comes to match.
     const last = `ffffffff-${crypto.randomUUID().slice(9)}`;
     await tx(client, universe, {
-      [n2]: { op: 'put', ifValidFromMatches: at[n2], value: { title: 'changed', board } },
-      [n3]: { op: 'delete', ifValidFromMatches: at[n3] },
-      [moved]: { op: 'put', ifValidFromMatches: at[moved], value: { title: 'moved', board } },
+      [n2]: { op: 'put', ifUnchangedSince: at[n2], value: { title: 'changed', board } },
+      [n3]: { op: 'delete', ifUnchangedSince: at[n3] },
+      [moved]: { op: 'put', ifUnchangedSince: at[moved], value: { title: 'moved', board } },
       [last]: { op: 'create', typeName: 'Note', nodeId: ROOT_NODE_ID, value: { title: 'created', board } },
     });
 
@@ -379,8 +379,8 @@ describe('a query read in pages', { timeout: 120000 }, () => {
 
     // Wa moves behind the read, to `lead`; La, already read, moves ahead of it, to `won`.
     await tx(client, universe, {
-      [wa]: { op: 'put', ifValidFromMatches: at[wa], value: { title: 'now lead', stage: 'lead' } },
-      [la]: { op: 'put', ifValidFromMatches: at[la], value: { title: 'now won', stage: 'won' } },
+      [wa]: { op: 'put', ifUnchangedSince: at[wa], value: { title: 'now lead', stage: 'lead' } },
+      [la]: { op: 'put', ifUnchangedSince: at[la], value: { title: 'now won', stage: 'won' } },
     });
     const answered = [...first.snapshots];
     let cursor = first.cursor;
@@ -411,7 +411,7 @@ describe('a query read in pages', { timeout: 120000 }, () => {
     const first = await pageOf(client, universe, range);
     expect(first.snapshots.map((s) => s.resourceId)).toEqual(ids.slice(0, 2));
     await tx(client, universe, Object.fromEntries(ids.slice(2).map((id) =>
-      [id, { op: 'put', ifValidFromMatches: at[id], value: { title: big(SEVEN_TENTHS, `now ${id}`), stage: 'lead' } }])));
+      [id, { op: 'put', ifUnchangedSince: at[id], value: { title: big(SEVEN_TENTHS, `now ${id}`), stage: 'lead' } }])));
     const pages = [first];
     let cursor = first.cursor;
     while (cursor) {

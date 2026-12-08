@@ -36,7 +36,7 @@ let versionCounter = 0;
 export class MockClient implements StoreClient {
   // Call log — `txns` records each submitted resource (validFrom = baseline asserted,
   // value = coalesced submitted value).
-  txns: Array<{ rt: string; rid: string; ifValidFromMatches: string; value: unknown }> = [];
+  txns: Array<{ rt: string; rid: string; ifUnchangedSince: string; value: unknown }> = [];
   subscribes: Array<{ rt: string; rid: string; node?: string }> = [];
   unsubscribes: Array<{ rt: string; rid: string; node?: string }> = [];
   /** Local writes the store routed to another mesh node's half. */
@@ -250,7 +250,7 @@ export class MockClient implements StoreClient {
 
   #submit(subs: QueueSubmission[]): Promise<ServerBatchResponse> {
     for (const s of subs) {
-      this.txns.push({ rt: s.rt, rid: s.rid, ifValidFromMatches: s.ifValidFromMatches, value: s.value });
+      this.txns.push({ rt: s.rt, rid: s.rid, ifUnchangedSince: s.ifUnchangedSince, value: s.value });
     }
     return Promise.resolve({ resources: subs.map((s) => this.txnResponder(s)) });
   }

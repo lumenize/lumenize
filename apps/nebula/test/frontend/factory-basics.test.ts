@@ -160,7 +160,7 @@ describe('synced-state middleware', () => {
     expect(client.txns[0]).toMatchObject({
       rt: 'todo',
       rid: 'task-1',
-      ifValidFromMatches: 'validFrom-v1',
+      ifUnchangedSince: 'validFrom-v1',
       value: { title: 'updated', status: 'todo' },
     });
   });
@@ -459,7 +459,7 @@ describe('the store keeps its own copy of a snapshot', () => {
     client.simulateFanout('todo', 'task-1', heard);
     // A resend naming t0, told t1, the moment it first committed at.
     client.txnResponder = () => ({ result: 'committed', validFrom: 't1' });
-    await client.transactionOps({ 'task-1': { rt: 'todo', op: 'put', typeName: 'todo', ifValidFromMatches: 't0', value: { title: 'mine' } } as any });
+    await client.transactionOps({ 'task-1': { rt: 'todo', op: 'put', typeName: 'todo', ifUnchangedSince: 't0', value: { title: 'mine' } } as any });
     // Mutation: write the fanout's own `meta` into the store → the commit writes t1 into `heard`,
     // the engine reads its newest version as t1, and the store stays at t1 holding 'mine'.
     expect(heard.meta.validFrom).toBe('t2');
@@ -478,7 +478,7 @@ describe('the store keeps its own copy of a snapshot', () => {
     // write the fanout's own `value` into the store → the edit wrote into `heard`, and the store
     // is put back holding 'invalid edit'.
     client.txnResponder = () => ({ result: 'committed', validFrom: 't1' });
-    await client.transactionOps({ 'task-1': { rt: 'todo', op: 'put', typeName: 'todo', ifValidFromMatches: 't0', value: { title: 'mine' } } as any });
+    await client.transactionOps({ 'task-1': { rt: 'todo', op: 'put', typeName: 'todo', ifUnchangedSince: 't0', value: { title: 'mine' } } as any });
     expect(heard.value.title).toBe('theirs');
     expect(store.resources.todo['task-1'].value.title).toBe('theirs');
     expect(store.resources.todo['task-1'].meta.validFrom).toBe('t2');

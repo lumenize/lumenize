@@ -1434,7 +1434,7 @@ export class Resources {
           // `_InviteStatus` keeps the field's old name, `tier`: a platform type never renames one (ADR-024).
           const value = { node: nodeId, email: v.email, tier: permission, state: 'pending' };
           if (existing) {
-            ops[existing.resourceId] = { op: 'put', ifValidFromMatches: existing.meta.validFrom, value };
+            ops[existing.resourceId] = { op: 'put', ifUnchangedSince: existing.meta.validFrom, value };
           } else {
             ops[crypto.randomUUID()] = { op: 'create', nodeId, typeName: '_InviteStatus', value };
           }
@@ -1600,7 +1600,7 @@ export class Resources {
       };
       if (flip.error === undefined) delete (value as Record<string, unknown>).error;
       const written = await this.doTransaction({
-        [existing.resourceId]: { op: 'put', ifValidFromMatches: existing.meta.validFrom, value },
+        [existing.resourceId]: { op: 'put', ifUnchangedSince: existing.meta.validFrom, value },
       }, '');
       if (!written.ok) {
         log.warn('an _InviteStatus flip did not apply (a newer writer owns the row)', {

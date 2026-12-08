@@ -74,7 +74,7 @@ describe('a turn\'s rounds are stored at the rounds node', { timeout: 60000 }, (
     const answered = round(message, 1, {
       calls: [{ ...(round(message).calls as object[])[0], post: crypto.randomUUID(), result: { path: 'src/App.vue', bytes: 12, oid: 'abc' } }],
     });
-    const second = await a.probe((g) => g.writeAsAgentForTest({ [id]: { op: 'put', ifValidFromMatches: first, value: answered } }));
+    const second = await a.probe((g) => g.writeAsAgentForTest({ [id]: { op: 'put', ifUnchangedSince: first, value: answered } }));
     expect(second.ok, JSON.stringify(second)).toBe(true);
 
     // The plane answers only a resource's current snapshot, so the earlier row is read from storage.
@@ -123,7 +123,7 @@ describe('a turn\'s rounds are stored at the rounds node', { timeout: 60000 }, (
     const own = crypto.randomUUID();
     expect(await transact({ [own]: { op: 'create', typeName: 'Round', nodeId: ROUNDS_NODE_ID, value: round(crypto.randomUUID()) } }))
       .toEqual({ ok: false, errors: { [own]: { type: 'permission', requiredTier: 'write', nodeId: ROUNDS_NODE_ID } } });
-    expect(await transact({ [id]: { op: 'put', ifValidFromMatches: validFrom, value: round(crypto.randomUUID(), 1, { text: 'mine now' }) } }))
+    expect(await transact({ [id]: { op: 'put', ifUnchangedSince: validFrom, value: round(crypto.randomUUID(), 1, { text: 'mine now' }) } }))
       .toEqual({ ok: false, errors: { [id]: { type: 'permission', requiredTier: 'write', nodeId: ROUNDS_NODE_ID } } });
 
     const read = await member.client.lmz.callAsync('GALAXY', a.scope, member.client.ctn<Galaxy>().resources.read(V, id)) as { value: { text: string }; meta: { recordedClaims: { sub: string } } };

@@ -420,7 +420,7 @@ async function uploadAboutPicture(file: File): Promise<string> {
  */
 async function saveAbout(value: AboutValue, validFrom: string | undefined): Promise<void> {
   await nebula.value!.client.resources.transaction({
-    [ABOUT_ID]: { op: "put", typeName: "_About", ...(validFrom ? { ifValidFromMatches: validFrom } : {}), value },
+    [ABOUT_ID]: { op: "put", typeName: "_About", ...(validFrom ? { ifUnchangedSince: validFrom } : {}), value },
   });
 }
 
@@ -890,7 +890,7 @@ async function nameNewApp(galaxy: string, name: string): Promise<void> {
   const resources = nebula.value!.client.at({ bindingName: "GALAXY", instanceName: galaxy }).resources;
   const about = await resources.read("_About", ABOUT_ID);
   await resources.transaction({
-    [ABOUT_ID]: { op: "put", typeName: "_About", ...(about?.meta.validFrom ? { ifValidFromMatches: about.meta.validFrom } : {}), value: { name } },
+    [ABOUT_ID]: { op: "put", typeName: "_About", ...(about?.meta.validFrom ? { ifUnchangedSince: about.meta.validFrom } : {}), value: { name } },
   });
 }
 

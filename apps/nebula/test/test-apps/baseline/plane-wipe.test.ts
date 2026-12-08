@@ -427,7 +427,7 @@ describe('an answer that installs nothing new changes nothing', () => {
     const snap = await a.lmz.callAsync('STAR', star, door(a).read('v1', rid)) as Snapshot;
     // One commit that changes the watched resource and adds a member to the watched query.
     const next = await a.lmz.callAsync('STAR', star, door(a).transaction('v1', {
-      [rid]: { op: 'put', ifValidFromMatches: snap.meta.validFrom, value: { title: 'next' } },
+      [rid]: { op: 'put', ifUnchangedSince: snap.meta.validFrom, value: { title: 'next' } },
       [parent]: { op: 'create', typeName: 'Parent', nodeId: ROOT_NODE_ID, value: { name: 'p' } },
       [uuid()]: { op: 'create', typeName: 'Child', nodeId: ROOT_NODE_ID, value: { parent, label: 'c' } },
     })) as TransactionResult;

@@ -60,17 +60,20 @@ export async function run(stack: DevStack): Promise<void> {
     return { id, v0: committedAt(out, id, `create ${title}`) };
   };
   const putTitle = (who: Driver['client'], id: string, version: string | undefined, title: string) =>
-    who.resources.transaction({ [id]: { op: 'put', typeName: 'Chat', ...(version ? { ifValidFromMatches: version } : {}), value: { title } } });
+    who.resources.transaction({ [id]: { op: 'put', typeName: 'Chat', ...(version ? { ifUnchangedSince: version } : {}), value: { title } } });
   /** What one resource was told by a transaction that did NOT commit: it rejects with
    *  `TransactionRefusedError` carrying each op's fate (ADR-026), here a `use-server` or `deleted`. */
-  const refusedFates = async (p: Promise<TransactionOutcome>, what: string): Promise<Record<string, { kind: string }>> => {
+  type Refusal = Error & { resources: Record<string, { kind: string }>; latestMoment?: string };
+  const refusal = async (p: Promise<TransactionOutcome>, what: string): Promise<Refusal> => {
     const err = await p.then(
       (out) => { throw new Error(`${what}: committed when it should not have: ${JSON.stringify(out)}`); },
       (e: Error & { resources?: Record<string, { kind: string }> }) => e,
     );
     assert.equal(err.name, 'TransactionRefusedError', `${what}: rejected with ${err.name}: ${err.message}`);
-    return err.resources ?? {};
+    return Object.assign(err, { resources: err.resources ?? {} }) as Refusal;
   };
+  const refusedFates = async (p: Promise<TransactionOutcome>, what: string): Promise<Record<string, { kind: string }>> =>
+    (await refusal(p, what)).resources;
   const refusedFate = async (p: Promise<TransactionOutcome>, id: string, what: string): Promise<{ kind: string }> => {
     const fate = (await refusedFates(p, what))[id];
     assert.ok(fate, `${what}: no fate for ${id}`);
@@ -95,10 +98,10 @@ export async function run(stack: DevStack): Promise<void> {
     // its validFrom. Mutation: restore the in-place UPDATE in `#writeSnapshot`.
     await limb('every write is a snapshot', async () => {
       const before = await read(a);
-      await commit({ [a]: { op: 'put', typeName: 'Chat', ifValidFromMatches: before.meta.validFrom, value: { title: 'moment a1' } } }, 'first put');
+      await commit({ [a]: { op: 'put', typeName: 'Chat', ifUnchangedSince: before.meta.validFrom, value: { title: 'moment a1' } } }, 'first put');
       const first = await read(a);
       await new Promise((r) => setTimeout(r, 1000));
-      await commit({ [a]: { op: 'put', typeName: 'Chat', ifValidFromMatches: first.meta.validFrom, value: { title: 'moment a2' } } }, 'second put');
+      await commit({ [a]: { op: 'put', typeName: 'Chat', ifUnchangedSince: first.meta.validFrom, value: { title: 'moment a2' } } }, 'second put');
       const second = await read(a);
       assert.ok(second.meta.validFrom > first.meta.validFrom,
         `the second put must open a later snapshot: ${first.meta.validFrom} then ${second.meta.validFrom}`);
@@ -110,7 +113,7 @@ export async function run(stack: DevStack): Promise<void> {
     await limb('one moment per transaction', async () => {
       const current = await read(a);
       await commit({
-        [a]: { op: 'put', typeName: 'Chat', ifValidFromMatches: current.meta.validFrom, value: { title: 'moment a3' } },
+        [a]: { op: 'put', typeName: 'Chat', ifUnchangedSince: current.meta.validFrom, value: { title: 'moment a3' } },
         [b]: { op: 'create', typeName: 'Chat', nodeId: MESSAGES_NODE_ID, value: { title: 'moment b0' } },
       }, 'put a + create b');
       const [aNow, bNow] = [await read(a), await read(b)];
@@ -123,7 +126,7 @@ export async function run(stack: DevStack): Promise<void> {
     await limb('a move to the node it is on is a write', async () => {
       const before = await read(a);
       assert.equal(before.meta.nodeId, MESSAGES_NODE_ID, 'fixture guard: a sits on the `messages` node');
-      await commit({ [a]: { op: 'move', typeName: 'Chat', nodeId: MESSAGES_NODE_ID, ifValidFromMatches: before.meta.validFrom } }, 'same-node move');
+      await commit({ [a]: { op: 'move', typeName: 'Chat', nodeId: MESSAGES_NODE_ID, ifUnchangedSince: before.meta.validFrom } }, 'same-node move');
       const after = await read(a);
       assert.ok(after.meta.validFrom > before.meta.validFrom,
         `the move must open a later snapshot: ${before.meta.validFrom} then ${after.meta.validFrom}`);
@@ -260,7 +263,7 @@ export async function run(stack: DevStack): Promise<void> {
       await open.ready;
       assert.ok(open.resourceIds.includes(id), 'fixture guard: the open list holds the Chat before the delete');
       const deleted = committedAt(
-        await pageClient.resources.transaction({ [id]: { op: 'delete', typeName: 'Chat', ifValidFromMatches: v0 } }), id, "the page's delete");
+        await pageClient.resources.transaction({ [id]: { op: 'delete', typeName: 'Chat', ifUnchangedSince: v0 } }), id, "the page's delete");
       const deadline = Date.now() + 15_000;
       while (open.resourceIds.includes(id)) {
         assert.ok(Date.now() < deadline, 'the open list still holds the deleted Chat');
@@ -292,10 +295,10 @@ export async function run(stack: DevStack): Promise<void> {
     // drop the shared-moment condition → the mixed pair is recognized.
     await limb('moves, deletes, and a mixed pair', async () => {
       const n = await create('n0');
-      const move = { [n.id]: { op: 'move' as const, typeName: 'Chat', nodeId: MESSAGES_NODE_ID, ifValidFromMatches: n.v0 } };
+      const move = { [n.id]: { op: 'move' as const, typeName: 'Chat', nodeId: MESSAGES_NODE_ID, ifUnchangedSince: n.v0 } };
       const moved = committedAt(await client.resources.transaction(move), n.id, 'move n');
       assert.equal(committedAt(await client.resources.transaction(structuredClone(move)), n.id, 'the resent move'), moved);
-      const del = { [n.id]: { op: 'delete' as const, typeName: 'Chat', ifValidFromMatches: moved } };
+      const del = { [n.id]: { op: 'delete' as const, typeName: 'Chat', ifUnchangedSince: moved } };
       const deleted = committedAt(await client.resources.transaction(del), n.id, 'delete n');
       assert.equal(committedAt(await client.resources.transaction(structuredClone(del)), n.id, 'the resent delete'), deleted);
       // Each half of the pair matches a write of the driver's, but they landed at two moments.
@@ -303,11 +306,91 @@ export async function run(stack: DevStack): Promise<void> {
       committedAt(await putTitle(client, p.id, p.v0, 'p1'), p.id, 'put p');
       committedAt(await putTitle(client, q.id, q.v0, 'q1'), q.id, 'put q');
       const pair = await refusedFates(client.resources.transaction({
-        [p.id]: { op: 'put', typeName: 'Chat', ifValidFromMatches: p.v0, value: { title: 'p1' } },
-        [q.id]: { op: 'put', typeName: 'Chat', ifValidFromMatches: q.v0, value: { title: 'q1' } },
+        [p.id]: { op: 'put', typeName: 'Chat', ifUnchangedSince: p.v0, value: { title: 'p1' } },
+        [q.id]: { op: 'put', typeName: 'Chat', ifUnchangedSince: q.v0, value: { title: 'q1' } },
       }), 'the pair');
       assert.equal(pair[p.id]?.kind, 'use-server');
       assert.equal(pair[q.id]?.kind, 'use-server');
+    });
+
+    // ── A write names a moment as ifUnchangedSince ──
+    // The page is a second client of the driver's own person, so its writes are the same writer's,
+    // and a stale op of the driver's reaches the validator and the conflict check.
+    const pageCreate = async (title: string): Promise<{ id: string; at: string }> => {
+      const id = crypto.randomUUID();
+      const out = await pageClient.resources.transaction({ [id]: { op: 'create', typeName: 'Chat', nodeId: MESSAGES_NODE_ID, value: { title } } });
+      return { id, at: committedAt(out, id, `the page's create ${title}`) };
+    };
+
+    // Limb 11. Mutations: put the not-equal check back in Step 9 → the second send is refused on
+    // `sb`; take `latestMoment` from the refused resource's own `validFrom` → it is earlier than z's.
+    await limb('a stale transaction, then the same one naming latestMoment', async () => {
+      const [sa, sb] = [await create('sa0'), await create('sb0')];
+      committedAt(await putTitle(pageClient, sa.id, sa.v0, 'sa-page'), sa.id, "the page's put on sa");
+      const z = await pageCreate('z0');
+      const ops = {
+        [sa.id]: { op: 'put' as const, typeName: 'Chat', ifUnchangedSince: sa.v0, value: { title: 'sa-mine' } },
+        [sb.id]: { op: 'put' as const, typeName: 'Chat', ifUnchangedSince: sb.v0, value: { title: 'sb-mine' } },
+      };
+      const err = await refusal(client.resources.transaction(ops), 'the stale transaction');
+      assert.equal(err.resources[sa.id]?.kind, 'use-server', `sa, which changed, conflicts: ${JSON.stringify(err.resources)}`);
+      assert.equal(err.resources[sb.id]?.kind, 'sibling-refused', `sb, which did not change, is only sunk: ${JSON.stringify(err.resources)}`);
+      assert.ok(err.latestMoment !== undefined && err.latestMoment >= z.at,
+        `latestMoment ${err.latestMoment} must be z's moment ${z.at} or later`);
+      const again = Object.fromEntries(Object.entries(ops).map(([id, op]) => [id, { ...op, ifUnchangedSince: err.latestMoment! }]));
+      const out = await client.resources.transaction(again);
+      const at = committedAt(out, sa.id, 'the second send, on sa');
+      assert.equal(committedAt(out, sb.id, 'the second send, on sb'), at, 'both ops commit at one moment');
+      const [aNow, bNow] = [await read(sa.id), await read(sb.id)];
+      assert.equal(aNow.meta.validFrom, at, 'sa carries the second send\'s moment');
+      assert.equal(bNow.meta.validFrom, at, 'sb carries the second send\'s moment');
+      assert.equal((aNow.value as { title: string }).title, 'sa-mine', 'the second send overwrote the page\'s change');
+    });
+
+    // Limb 12. A validation refusal returns before any op's conflict check, so the stale op beside
+    // the invalid one was never checked. Mutation: put `latestMoment` on the validation refusal.
+    await limb('a refusal for validation carries no latestMoment', async () => {
+      const [v, w] = [await create('v0'), await create('w0')];
+      committedAt(await putTitle(pageClient, w.id, w.v0, 'w-page'), w.id, "the page's put on w");
+      const err = await refusal(client.resources.transaction({
+        [v.id]: { op: 'put', typeName: 'Chat', ifUnchangedSince: v.v0, value: { title: 42 } },
+        [w.id]: { op: 'put', typeName: 'Chat', ifUnchangedSince: w.v0, value: { title: 'w-mine' } },
+      }), 'the invalid op beside the stale one');
+      assert.equal(err.resources[v.id]?.kind, 'validation-failed', `v fails validation: ${JSON.stringify(err.resources)}`);
+      assert.ok(!('latestMoment' in err), `a validation refusal carries no latestMoment, got ${err.latestMoment}`);
+    });
+
+    // Limb 13. The first round conflicts and carries a moment; the merge it asks for fails
+    // validation. Mutation: keep the first round's `latestMoment` when a later round carries none.
+    await limb('the round that ended the transaction decides', async () => {
+      const r = await create('r0');
+      committedAt(await putTitle(pageClient, r.id, r.v0, 'r-page'), r.id, "the page's put on r");
+      let merged = 0;
+      const err = await refusal(client.resources.transaction(
+        { [r.id]: { op: 'put', typeName: 'Chat', ifUnchangedSince: r.v0, value: { title: 'r-mine' } } },
+        { onTransactionResourceResolution: { [r.id]: (_rid, resolution) => {
+          if (resolution.kind !== 'conflict-pending') return undefined;
+          merged += 1;
+          return { kind: 'use-this', value: { title: 42 } };
+        } } },
+      ), 'the merge into an invalid value');
+      assert.equal(merged, 1, 'fixture guard: the first round conflicted and the handler merged once');
+      assert.equal(err.resources[r.id]?.kind, 'validation-failed', `the resend fails validation: ${JSON.stringify(err.resources)}`);
+      assert.ok(!('latestMoment' in err), `the round that ended it was refused for validation, got latestMoment ${err.latestMoment}`);
+    });
+
+    // Limb 14. Mutation: drop the bound → the put commits, since its resource is unchanged since a
+    // moment a day ahead.
+    await limb('a moment later than the host\'s latest is refused', async () => {
+      const t = await create('t0');
+      const ahead = new Date(Date.parse(t.v0) + 86_400_000).toISOString();
+      const err = await putTitle(client, t.id, ahead, 't-ahead').then(
+        (out) => { throw new Error(`the put a day ahead committed: ${JSON.stringify(out)}`); },
+        (e: Error) => e,
+      );
+      assert.equal(err.name, 'InvalidArgumentError', `rejected with ${err.name}: ${err.message}`);
+      assert.match(err.message, /later than this host's latest moment/);
+      assert.equal(((await read(t.id)).value as { title: string }).title, 't0', 'nothing was written');
     });
 
     if (failures.length > 0) {

@@ -128,9 +128,9 @@ export async function run(stack: DevStack): Promise<void> {
       await owner.client.resources.transaction(c.op);
       const v0 = (await read(owner, c.id)).meta.validFrom;
       assert.equal((await read(m, c.id)).meta.validFrom, v0, 'fixture guard: both Clients hold v0');
-      await m.client.resources.transaction({ [c.id]: { op: 'put', typeName: 'Chat', ifValidFromMatches: v0, value: { title: 'first' } } });
+      await m.client.resources.transaction({ [c.id]: { op: 'put', typeName: 'Chat', ifUnchangedSince: v0, value: { title: 'first' } } });
       const err = await rejectionOf(owner.client.resources.transaction({
-        [c.id]: { op: 'put', typeName: 'Chat', ifValidFromMatches: v0, value: { title: 'second' } },
+        [c.id]: { op: 'put', typeName: 'Chat', ifUnchangedSince: v0, value: { title: 'second' } },
       }), 'the second write');
       assert.equal(err.name, 'TransactionRefusedError', `rejected with ${err.name}: ${err.message}`);
       const fate = err.resources?.[c.id] as { kind: string; snapshot?: { value?: { title?: string } } } | undefined;
@@ -152,10 +152,10 @@ export async function run(stack: DevStack): Promise<void> {
       const a = create(writable, 'a0');
       await owner.client.resources.transaction(a.op);
       const v0 = (await read(owner, a.id)).meta.validFrom;
-      await m.client.resources.transaction({ [a.id]: { op: 'put', typeName: 'Chat', ifValidFromMatches: v0, value: { title: 'theirs' } } });
+      await m.client.resources.transaction({ [a.id]: { op: 'put', typeName: 'Chat', ifUnchangedSince: v0, value: { title: 'theirs' } } });
       const b = create(writable, 'b0');
       const outcome = await owner.client.resources.transaction(
-        { [a.id]: { op: 'put', typeName: 'Chat', ifValidFromMatches: v0, value: { title: 'mine' } }, ...b.op },
+        { [a.id]: { op: 'put', typeName: 'Chat', ifUnchangedSince: v0, value: { title: 'mine' } }, ...b.op },
         { onTransactionResourceResolution: { [a.id]: (_rid, res) => res.kind === 'conflict-pending'
           ? { kind: 'use-this', value: { title: `merged(mine | ${(res.server.value as { title: string }).title})` } }
           : undefined } },

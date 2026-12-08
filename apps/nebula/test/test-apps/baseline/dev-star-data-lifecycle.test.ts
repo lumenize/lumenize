@@ -74,7 +74,7 @@ describe('Dev-data lifecycle — in-dev data (.dev Star)', () => {
 
     // Write it back at v2 → @default fills `color: 'red'` (write path, v2 facet).
     client.callStarTransaction(dev, 'v2', {
-      [rid]: { op: 'put', ifValidFromMatches: before.meta.validFrom, value: { title: 'a', done: false } },
+      [rid]: { op: 'put', ifUnchangedSince: before.meta.validFrom, value: { title: 'a', done: false } },
     });
     expect((await waitForSuccess(client) as TransactionResult).ok).toBe(true);
 
@@ -315,7 +315,7 @@ describe('Dev-data lifecycle — in-dev data (.dev Star)', () => {
     // The pre-edit snapshot is invalid under v2 — a put of its old shape (missing
     // required `priority`) fails validation.
     client.callStarTransaction(dev, 'v2', {
-      [rid]: { op: 'put', ifValidFromMatches: eTag1, value: { title: 'a', done: false } },
+      [rid]: { op: 'put', ifUnchangedSince: eTag1, value: { title: 'a', done: false } },
     });
     const rBad = await waitForSuccess(client) as TransactionResult;
     expect(rBad.ok).toBe(false);

@@ -95,7 +95,7 @@ describe('a subscribe is bounded, and a refused push says so', () => {
     const snap = await client.resources.subscribe('TestResource', resourceId).snapshot;
     expect(snap!.value.title).toBe('Bounded');
     const other = await writer(star);
-    await other.resources.transaction({ [resourceId]: { op: 'put', typeName: 'TestResource', ifValidFromMatches: snap!.meta.validFrom, value: { title: 'Updated' } } });
+    await other.resources.transaction({ [resourceId]: { op: 'put', typeName: 'TestResource', ifUnchangedSince: snap!.meta.validFrom, value: { title: 'Updated' } } });
     await vi.waitFor(() => expect((client.lastResourceUpdate?.snapshot?.value as { title?: string })?.title).toBe('Updated'));
     client[Symbol.dispose](); other[Symbol.dispose]();
   });
@@ -106,7 +106,7 @@ describe('a subscribe is bounded, and a refused push says so', () => {
     const snap = await client.resources.subscribe('TestResource', resourceId).snapshot;
     expect(snap!.value.title).toBe('Bounded');
     const other = await writer(star);
-    await other.resources.transaction({ [resourceId]: { op: 'put', typeName: 'TestResource', ifValidFromMatches: snap!.meta.validFrom, value: { title: 'Updated' } } });
+    await other.resources.transaction({ [resourceId]: { op: 'put', typeName: 'TestResource', ifUnchangedSince: snap!.meta.validFrom, value: { title: 'Updated' } } });
 
     // THE LOG — the only place the CAUSE appears on this node.
     await vi.waitFor(() => expect(entries.filter((e) => e.namespace === 'lmz.mesh.LumenizeClient.#handleIncomingCall')).toHaveLength(1));

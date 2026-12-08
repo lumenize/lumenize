@@ -66,7 +66,7 @@ describe('set-union merge + client-computed aggregate (§5.3.8, real Star)', () 
     });
     const seedVersion = committedMoment(created, listId);
     await admin.client.resources.transaction({
-      [listId]: { op: 'put', typeName: 'TodoList', ifValidFromMatches: seedVersion, value: { items: ['t1'] } },
+      [listId]: { op: 'put', typeName: 'TodoList', ifUnchangedSince: seedVersion, value: { items: ['t1'] } },
     });
 
     // B (factory): a set-union resolver, then add 't2' against the stale seed version.
@@ -98,7 +98,7 @@ describe('set-union merge + client-computed aggregate (§5.3.8, real Star)', () 
     await cSub.snapshot;
 
     const outcome = await bf.client.resources.transaction({
-      [listId]: { op: 'put', typeName: 'TodoList', ifValidFromMatches: seedVersion, value: { items: ['t2'] } },
+      [listId]: { op: 'put', typeName: 'TodoList', ifUnchangedSince: seedVersion, value: { items: ['t2'] } },
     });
     expect(outcome.kind).toBe('committed');
 

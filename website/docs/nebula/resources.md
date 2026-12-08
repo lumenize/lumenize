@@ -85,11 +85,11 @@ A query read once takes the same descriptor as a subscription, and is refused fo
 
 ### What's a resource's version?
 
-Every resource snapshot carries `meta.validFrom`: the moment, an ISO timestamp such as `2026-11-06T15:09:41.007Z`, at which the server committed the write that produced it. Every resource one transaction writes gets that transaction's moment, and no two transactions share one. The version travels with the data into your local state at `store.resources.{type}.{id}.meta.validFrom`. When your front end submits a transaction, each put, move or delete names the version its edit was based on, as `ifValidFromMatches`.
+Every resource snapshot carries `meta.validFrom`: the moment, an ISO timestamp such as `2026-11-06T15:09:41.007Z`, at which the server committed the write that produced it. Every resource one transaction writes gets that transaction's moment, and no two transactions share one. The version travels with the data into your local state at `store.resources.{type}.{id}.meta.validFrom`. When your front end submits a transaction, each put, move or delete names a moment as `ifUnchangedSince`, by default the version its edit was based on.
 
 The server uses it twice:
 
-- **Concurrency check** — if the resource's current `validFrom` is the one you named, your write commits at a new moment. If it isn't, another client wrote first — your transaction conflicts and the resolver fires.
+- **Concurrency check** — if the resource is unchanged since the moment you named, so its current `validFrom` is that moment or earlier, your write commits at a new moment. If it changed after it, another client wrote first — your transaction conflicts and the resolver fires. A moment later than the host's latest is refused with `InvalidArgumentError`.
 - **Recognizing a retry** — if your prior transaction landed but you didn't get the response (network drop mid-flight, etc.) and the same write is sent again, the server recognizes it from the snapshots it wrote and answers `committed` at the moment it landed, rather than a conflict with your own write. Nothing commits twice either way.
 
 A delete is a write like any other. It leaves a tombstone, a snapshot with `meta.deleted: true` whose `meta.validFrom` is the moment of the delete, and that is what a read of the id answers afterward. A put, move or delete that names a deleted resource is refused with the `deleted` resolution, which carries the tombstone, and is never treated as a conflict: no resolver fires, since no retry could land.
@@ -287,18 +287,18 @@ async function reviewConflicts() {
   const conflicts = store.app.conflicts ?? {};
 
   // Walk each conflict, collect the user's chosen value into one batch.
-  // NOTE: we pass `ifValidFromMatches` EXPLICITLY (skipping the framework's auto-derive)
+  // NOTE: we pass `ifUnchangedSince` EXPLICITLY (skipping the framework's auto-derive)
   // because the right baseline here is the server snapshot at conflict-stash
   // time, not the current local store version (which may have moved on since).
   // This is the canonical case for an explicit version; see
   // api-reference.md § Explicit version override.
-  const ops: Record<string, { op: 'put'; typeName: string; ifValidFromMatches: string; value: unknown }> = {};
+  const ops: Record<string, { op: 'put'; typeName: string; ifUnchangedSince: string; value: unknown }> = {};
   for (const [, conflict] of Object.entries(conflicts)) {
     const choice = await showYourReviewUI(conflict);
     ops[conflict.resourceId] = {
       op: 'put',
       typeName: conflict.resourceType,
-      ifValidFromMatches: conflict.server.meta.validFrom,  // stashed baseline, not auto-derived
+      ifUnchangedSince: conflict.server.meta.validFrom,  // stashed baseline, not auto-derived
       value: choice,
     };
   }

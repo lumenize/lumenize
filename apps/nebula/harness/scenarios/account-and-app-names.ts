@@ -95,7 +95,7 @@ export async function run(stack: DevStack): Promise<void> {
     const current = await driver.client.at(tier).resources.read('_About', ABOUT_ID);
     assert.ok(current, `the _About at the ${tier} must exist for a put`);
     return driver.client.at(tier).resources.transaction({
-      [ABOUT_ID]: { op: 'put', typeName: '_About', ifValidFromMatches: current.meta.validFrom, value: { name } },
+      [ABOUT_ID]: { op: 'put', typeName: '_About', ifUnchangedSince: current.meta.validFrom, value: { name } },
     });
   };
   /** The error a refused put rejected with, or a failure naming who should have been refused. */

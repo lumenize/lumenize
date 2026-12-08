@@ -93,7 +93,7 @@ describe('async-modal conflict handler (real chromium, real WS + dialog)', () =>
       // Fire a conflict: a put against a deliberately stale version → server conflict
       // → the async handler runs, opens the real dialog, and parks the transaction.
       const txnPromise = client.resources.transaction({
-        t1: { op: 'put', typeName: 'todo', ifValidFromMatches: `stale-${crypto.randomUUID()}`, value: { title: 'my edit', status: 'open' } },
+        t1: { op: 'put', typeName: 'todo', ifUnchangedSince: `stale-${crypto.randomUUID()}`, value: { title: 'my edit', status: 'open' } },
       });
 
       // The handler stashed the conflict + called showModal(). Simulate the user

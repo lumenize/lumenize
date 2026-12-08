@@ -81,7 +81,7 @@ describe('Resources.actUnderClaimsOf', { timeout: 60000 }, () => {
     const host = hostOf(universe);
     const first = (await host.currentValidFrom(boardId))!;
     const put = await client.resources.transaction({
-      [boardId]: { op: 'put', typeName: 'Board', ifValidFromMatches: first, value: { title: 'edited' } },
+      [boardId]: { op: 'put', typeName: 'Board', ifUnchangedSince: first, value: { title: 'edited' } },
     });
     expect(put.kind).toBe('committed');
     const second = (await host.currentValidFrom(boardId))!;
@@ -102,7 +102,7 @@ describe('Resources.actUnderClaimsOf', { timeout: 60000 }, () => {
     const boardId = await boardBy(client);
     const host = hostOf(universe);
     const created = (await host.currentValidFrom(boardId))!;
-    const gone = await client.resources.transaction({ [boardId]: { op: 'delete', typeName: 'Board', ifValidFromMatches: created } });
+    const gone = await client.resources.transaction({ [boardId]: { op: 'delete', typeName: 'Board', ifUnchangedSince: created } });
     expect(gone.kind).toBe('committed');
     const tombstone = (await host.currentValidFrom(boardId))!;
 

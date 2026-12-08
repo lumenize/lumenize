@@ -83,7 +83,7 @@ describe('per-push read recheck', () => {
 
     // Baseline: while granted, the user RECEIVES the fanout.
     admin.callStarTransaction(star, ONTOLOGY_VERSION, {
-      [rid]: { op: 'put', ifValidFromMatches: version, value: { title: 'v1' } },
+      [rid]: { op: 'put', ifUnchangedSince: version, value: { title: 'v1' } },
     });
     const r1 = await waitForSuccess(admin) as { ok: true; validFrom: string };
     version = r1.validFrom;
@@ -95,7 +95,7 @@ describe('per-push read recheck', () => {
     admin.callStarRevokePermission(star, nodeId, userPayload.sub);
     await waitForSuccess(admin);
     admin.callStarTransaction(star, ONTOLOGY_VERSION, {
-      [rid]: { op: 'put', ifValidFromMatches: version, value: { title: 'v2-after-revoke' } },
+      [rid]: { op: 'put', ifUnchangedSince: version, value: { title: 'v2-after-revoke' } },
     });
     await waitForSuccess(admin);
     // Anchor (still granted) receives v2 → the broadcast loop for this mutation ran.
@@ -153,7 +153,7 @@ describe('per-push read recheck', () => {
     // dominionOverHostAtSubscribe bypass (it holds no DAG grant). Mutation: ignore stored
     // dominionOverHostAtSubscribe → evaluatePermissions denies it → no push → red.
     admin.callStarTransaction(star, ONTOLOGY_VERSION, {
-      [rid]: { op: 'put', ifValidFromMatches: version, value: { title: 'v1' } },
+      [rid]: { op: 'put', ifUnchangedSince: version, value: { title: 'v1' } },
     });
     await waitForSuccess(admin);
     await waitForUpdateCount(uni, 2);

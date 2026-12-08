@@ -26,7 +26,7 @@
  * - serial per resource: at most one in-flight transaction per key; writes
  *   during flight buffer (latest-value coalescing — the submission re-reads
  *   the store at submit time);
- * - version chain: each submission's `ifValidFromMatches` is the moment the previous
+ * - version chain: each submission's `ifUnchangedSince` is the moment the previous
  *   successful submission committed at (`baselineValidFrom` advances on commit/accept);
  * - merge-base rule: `base` = value at the baseline version the next submission
  *   uses; re-anchors at the commit boundary (committed ⇒ base := the
@@ -62,10 +62,10 @@ export interface QueueSubmission {
   rt: string;
   rid: string;
   /** The version this submission asserts it read: the `validFrom` it names (optimistic concurrency). */
-  ifValidFromMatches: string;
+  ifUnchangedSince: string;
   /** Coalesced value, read from the store at submit time (cloned). */
   value: unknown;
-  /** Merge base: the value at `ifValidFromMatches` (what a conflict resolver hands textMerge). */
+  /** Merge base: the value at `ifUnchangedSince` (what a conflict resolver hands textMerge). */
   base: unknown;
   /** Replay counter for this logical submission; 1 = first send. */
   attempt: number;
@@ -73,7 +73,7 @@ export interface QueueSubmission {
    * Opaque operation descriptor for an explicit (non-debounced) submission —
    * carries the op kind (`create`/`put`/`move`/`delete`) + nodeId/typeName the
    * `submit` fn turns into the wire op. Absent on debounced writes (the
-   * submitter defaults to a `put` of `value` at `ifValidFromMatches`). A `use-this` resubmit
+   * submitter defaults to a `put` of `value` at `ifUnchangedSince`). A `use-this` resubmit
    * inherits no op (it's always a `put` of the merged value).
    */
   op?: unknown;
@@ -91,7 +91,7 @@ export interface NonCommitApi {
 
 /** What a re-submission carries: the version it names, its value and base, and the op when it is not a put. */
 export interface ResubmitArgs {
-  ifValidFromMatches: string;
+  ifUnchangedSince: string;
   value: unknown;
   base: unknown;
   /** The explicit op to send again; absent, the re-submission is a `put` of `value`. */
@@ -329,10 +329,10 @@ export function createDebounceQueue(config: DebounceQueueConfig) {
    * for the touched resources into the batch, occupies all keys, parks until
    * every key is free.
    *
-   * Each item may carry an explicit baseline `ifValidFromMatches` + pre-write `base` + the
+   * Each item may carry an explicit baseline `ifUnchangedSince` + pre-write `base` + the
    * submitted `value` + opaque `op` (the conflict-outcome engine's
    * `transactionOps` path: creates, stashed-version puts, moves, deletes). When
-   * `ifValidFromMatches`/`value`/`op` are omitted the item behaves like the original
+   * `ifUnchangedSince`/`value`/`op` are omitted the item behaves like the original
    * key-only form — baseline + value come from the store (the `transaction`
    * put-from-store path + its tests are unchanged).
    */
@@ -340,7 +340,7 @@ export function createDebounceQueue(config: DebounceQueueConfig) {
     items: Array<{
       rt: string;
       rid: string;
-      ifValidFromMatches?: string;
+      ifUnchangedSince?: string;
       base?: unknown;
       value?: unknown;
       op?: unknown;
@@ -350,10 +350,10 @@ export function createDebounceQueue(config: DebounceQueueConfig) {
     if (disposed) return;
     const keyStates = items.map((item) => {
       const ks = getKey(item.rt, item.rid);
-      if (item.ifValidFromMatches !== undefined) {
+      if (item.ifUnchangedSince !== undefined) {
         // Explicit baseline (a stashed version, or a create sentinel) overrides the
         // store-derived one — and supersedes any pending debounced baseline.
-        ks.baselineValidFrom = item.ifValidFromMatches;
+        ks.baselineValidFrom = item.ifUnchangedSince;
         ks.baseValue = item.base;
       } else {
         ensureBaseline(ks, item.base, Object.prototype.hasOwnProperty.call(item, 'base'));
@@ -400,7 +400,7 @@ export function createDebounceQueue(config: DebounceQueueConfig) {
       return {
         rt: ks.rt,
         rid: ks.rid,
-        ifValidFromMatches: ks.baselineValidFrom!,
+        ifUnchangedSince: ks.baselineValidFrom!,
         value: explicit?.hasValue ? clone(explicit.value) : clone(config.readResource(ks.rt, ks.rid).value),
         base: ks.baseValue,
         attempt: 1,
@@ -514,13 +514,13 @@ export function createDebounceQueue(config: DebounceQueueConfig) {
     if (live.length === 0) return;
     const followUps = live.map((e) => {
       const { batch, ks } = apiStates.get(e.api)!;
-      ks.baselineValidFrom = e.ifValidFromMatches;
+      ks.baselineValidFrom = e.ifUnchangedSince;
       ks.baseValue = clone(e.base);
       countOutcome(batch);
       const followUp: QueueSubmission = {
         rt: ks.rt,
         rid: ks.rid,
-        ifValidFromMatches: e.ifValidFromMatches,
+        ifUnchangedSince: e.ifUnchangedSince,
         value: clone(e.value),
         base: ks.baseValue,
         attempt: 1,

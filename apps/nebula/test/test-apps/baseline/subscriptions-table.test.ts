@@ -139,7 +139,7 @@ describe('each kind hears only its own updates', () => {
     admin.callStarRead(star, VERSION, topic);
     await vi.waitFor(() => expect(admin.callCompleted).toBe(true));
     const version = (admin.lastResult as { meta: { validFrom: string } }).meta.validFrom;
-    await commit(admin, star, { [topic]: { op: 'put', ifValidFromMatches: version, value: { name: 't2' } } });
+    await commit(admin, star, { [topic]: { op: 'put', ifUnchangedSince: version, value: { name: 't2' } } });
     await commit(admin, star, { [uuid()]: { op: 'create', typeName: 'Child', nodeId: ROOT_NODE_ID, value: { parent: P, label: 'c' } } });
     await vi.waitFor(() => expect(q.queryUpdateCount).toBe(before.q.query + 1));
     data[Symbol.dispose]();
