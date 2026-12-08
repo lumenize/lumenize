@@ -139,6 +139,26 @@ async function run(request: Request, env: Env): Promise<Response> {
   if (url.pathname === '/log') {
     return Response.json(await env.PROBE.getByName(url.searchParams.get('name') ?? 'hold').log());
   }
+  if (url.pathname === '/spawn') {
+    // Makes `n` probes named `<prefix>-<i>` and reports the isolate each one runs in.
+    const prefix = url.searchParams.get('prefix') ?? crypto.randomUUID().slice(0, 8);
+    const n = Number(url.searchParams.get('n') ?? 24);
+    const names = Array.from({ length: n }, (_, i) => `${prefix}-${i}`);
+    const seen = await Promise.all(names.map((name) => env.PROBE.getByName(name).who()));
+    return Response.json(names.map((name, i) => ({ name, ...seen[i] })));
+  }
+  if (url.pathname === '/kill') {
+    // One probe's `ctx.abort()`, as a scope deletion's teardown ends.
+    const t0 = new Date().toISOString();
+    const out = await env.PROBE.getByName(url.searchParams.get('name') ?? 'kill').kill().then(() => 'returned', (e) => `threw: ${msg(e)}`);
+    return Response.json({ t0, out });
+  }
+  if (url.pathname === '/teardown') {
+    // One probe's Galaxy-shaped teardown: destroy its container, wipe, a macrotask, abort.
+    const t0 = new Date().toISOString();
+    const out = await env.PROBE.getByName(url.searchParams.get('name') ?? 'teardown').teardown().then(() => 'returned', (e) => `threw: ${msg(e)}`);
+    return Response.json({ t0, t1: new Date().toISOString(), out });
+  }
   if (url.pathname !== '/run') return new Response('route: /run?n=&holdMs=&mode=hold|idle|destroy|teardown&bBox=1\n', { status: 404 });
   const n = Number(url.searchParams.get('n') ?? 24);
   const holdMs = Number(url.searchParams.get('holdMs') ?? 6000);

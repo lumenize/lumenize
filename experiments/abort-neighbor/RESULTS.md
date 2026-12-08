@@ -126,8 +126,32 @@ Two calls held on the experiment Worker for 7 minutes, across trial 1 and the fi
 
 **Deleting a pending certificate pack resets nothing, whether it names hosts nobody serves or the running Galaxy's own.**
 
+## The update a tail leaves pending
+
+A deployed run's tail announces itself with a request to `/_version?sha=tail-probe` (`harness/lib/deployed-logs.ts`), so Workers Logs records when each run's tail attached. It does not record when one detached. An instance's start is the invocation that logs `nebula.Galaxy.onStart`. Three `build-box` pairs were read this way:
+
+| Pair | Deleting Galaxy's instance began | Paired run's tail attached | Losing Galaxy's instance began | Deleting Galaxy's pack deleted | Losing Galaxy reset |
+|---|---|---|---|---|---|
+| 07:49 | 07:45:26.2, and again at 07:45:36.2 on an alarm | 07:45:31.6 | 07:45:37.5 | 07:49:06.5 | 07:49:07.6 |
+| 08:24 | 08:20:38.1 | 08:20:50.4 | 08:20:58.2 | 08:24:00.6 | 08:24:01.5 |
+| 08:48 | 08:44:56.7 | 08:45:08.6 | 08:45:18.5 | 08:48:28.4 | 08:48:29.3 |
+
+In each pair the deleting Galaxy's run attached its tail first, and the paired run attached its own about 20 s later. Neither Galaxy logged another start between the last one shown and the reset.
+
+**Two pairs fit a pending update, and one does not.** At 08:24 and 08:48 the deleting Galaxy's instance began before the paired run's tail and ran until its teardown failed. So it ran code that tail's update was pending for. At 07:49 the deleting Galaxy began a new instance 5 s after the paired run's tail, and a new instance runs the new code. The losing Galaxy began after the paired run's tail in all three, so no attach left an update pending for it.
+
+Of the six `build-box` teardowns that failed that day, five came 189 to 235 s after two tails attached about 20 s apart. The sixth came 225 s after one tail.
+
+Two probes then copied parts of that shape. The Worker gained `/spawn`, which makes probes and reports their isolates, and `/kill` and `/teardown`, which run one probe's abort or its Galaxy-shaped teardown.
+
+- **Run 7, a neighbor's abort with an update pending.** A and B shared an isolate, C was in another, and B and C each held a call with a heartbeat. A tail attached at 17:41:23, and A aborted 66 s later. B and C answered at 17:45:19 from their first instances. 48 probes made 30 s after the attach all started in new isolates, none in one that predated it.
+- **Run 8, the pair with busybox.** A was made with a container before a tail attached, and B with one 20 s after. Each cycled its container every 10 s, and B held a call with a heartbeat. A ran a Galaxy's teardown 199 s after the attach. Its teardown ended in its own abort, and B answered at 17:57:58 from its first instance, which every one of its cycles had kept.
+
+**Neither reproduced the reset.** A neighbor's abort does not land a pending update on an isolate, and busybox on the pair's schedule resets nothing.
+
 ## What is left
 
 - **The tail is a cause.** Every deployed run's tail resets every object running on `test-nebula` when it attaches and when it detaches, about 5 minutes later.
-- **These are not:** the certificate pack's deletion, and one object's `ctx.abort()` or container destroy resetting another in its isolate.
-- **What resets Galaxies in the seconds around an app's deletion is not isolated.** It tracks Galaxies that ran build containers: the deleting Galaxy is reset only when it had built, and every loss followed a container destroy by both Galaxies. The busybox probe never reproduced it, so the next step is a probe running the real `build-box` image under `@cloudflare/computer` at a build's cadence, with calls held on neighbors.
+- **These are not:** the certificate pack's deletion, and one object's `ctx.abort()` or container destroy resetting another in its isolate, with or without an update pending.
+- **The reset around an app's deletion fits a tail's pending update only in part.** In two of the three pairs checked, the deleting Galaxy ran code a tail's update was pending for. In the third, it had begun a new instance after that tail. The losing Galaxy never had an update pending from an attach. A busybox copy of the pair did not reproduce the reset.
+- **Whether the tail is necessary is the next test.** It runs `build-box` pairs on `test-nebula` at `--concurrency=2` with no tail attached between them, which a change to the harness's capture provides. If no build is lost, a pending update is necessary for the reset, and outside the harness only a deploy pends one. If builds are still lost, the next probe runs the real `build-box` image under `@cloudflare/computer` on the pair's schedule.
