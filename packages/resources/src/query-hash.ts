@@ -119,12 +119,27 @@ export interface PushMessage {
 /** Past this many bytes, a message's queries carry moments alone and its resources stay whole. */
 export const PUSH_BYTES = 256 * 1024;
 
-/** One query a tab catches up: the query, and the moment of the result it holds, absent when it
- *  holds none. */
-export interface CatchUpRequest {
-  query: QueryDescriptor;
-  moment?: string;
-}
+/**
+ * One member a tab catches up. A query, with the moment of the result it holds, absent when it
+ * holds none. Or a resource it holds by id, with the `validFrom` of the version it holds, absent
+ * when its subscribe was answered null; `readOnce` marks one it holds by no subscription, which
+ * is answered whole and leaves no row.
+ */
+export type CatchUpRequest =
+  | { query: QueryDescriptor; moment?: string }
+  | { resourceId: string; validFrom?: string; readOnce?: true };
+
+/**
+ * One resource's part of a catch-up's last page, as of the page's moment. Its current snapshot,
+ * its tombstone, or `null` when the host holds neither; a merge patch from the version the tab
+ * named; its node in `deniedNodes` for a caller who no longer reads it, who holds no row
+ * afterwards; or the error a subscribe would have thrown for it, in `refused`.
+ */
+export type CatchUpResourceEntry =
+  | { snapshot: Snapshot | null }
+  | { patch: MergePatch[]; previousValidFrom: string }
+  | { deniedNodes: string[] }
+  | { refused: Error };
 
 /**
  * One query's part of a catch-up page. The patch from its result as of the moment the tab named to
@@ -142,11 +157,13 @@ export type CatchUpEntry =
 /**
  * One page of a catch-up: every query it names brought to `moment`, a moment that existed. A page
  * ends at the end of a moment, never inside one, at about {@link QUERY_PAGE_BYTES} of what it read,
- * and `hasMore` says it stopped short, so the tab asks again from `moment`.
+ * and `hasMore` says it stopped short, so the tab asks again from `moment`. Only the page with no
+ * `hasMore` answers `resources`, the members named by id, and a member it leaves out is unchanged.
  */
 export interface CatchUpPage {
   moment: string;
   queries: Record<string, CatchUpEntry>;
+  resources?: Record<string, CatchUpResourceEntry>;
   hasMore?: true;
 }
 

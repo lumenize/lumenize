@@ -255,9 +255,10 @@ Your app stashes the conflict somewhere and surfaces it on its own schedule. Typ
 client.resources.onTransactionResourceResolution('document', (rid, resolution) => {
   switch (resolution.kind) {
     case 'conflict-pending':
-      // Stash the conflict for later review.
+      // Stash the conflict for later review. `server` is the host's copy, which the
+      // tab caught up to before the handler ran.
       if (!store.app.conflicts) store.app.conflicts = {};
-      store.app.conflicts[resolution.server.meta.validFrom] = {
+      store.app.conflicts[rid] = {
         resourceType: 'document',
         resourceId: rid,
         local: resolution.local,
@@ -265,56 +266,61 @@ client.resources.onTransactionResourceResolution('document', (rid, resolution) =
       };
       return { kind: 'human-in-the-loop' };
     case 'committed':
-      // The eventual review-later submission committed — clear this conflict.
-      // (Match by some app-defined key; here we clear every entry pointing at rid.)
-      for (const key of Object.keys(store.app.conflicts ?? {})) {
-        if (store.app.conflicts[key].resourceId === rid) {
-          delete store.app.conflicts[key];
-        }
-      }
+      // The review-later submission committed: clear this conflict.
+      delete store.app.conflicts?.[rid];
       break;
   }
 });
 ```
 
-```vue @skip-check
-<!-- ConflictBanner.vue (or just folded into App.vue) -->
-<script setup lang="ts">
-import { store, client } from './nebula';
-import { showYourReviewUI } from './your-review-ui';  // app-defined
+The person reviews each stash against the moment the refusal names. `transaction` rejects with `TransactionRefusedError`, and its `latestMoment` is that moment. Save through a helper that keeps it beside each stash:
 
-async function reviewConflicts() {
-  const conflicts = store.app.conflicts ?? {};
-
-  // Walk each conflict, collect the user's chosen value into one batch.
-  // NOTE: we pass `ifUnchangedSince` EXPLICITLY (skipping the framework's auto-derive)
-  // because the right baseline here is the server snapshot at conflict-stash
-  // time, not the current local store version (which may have moved on since).
-  // This is the canonical case for an explicit version; see
-  // api-reference.md § Explicit version override.
-  const ops: Record<string, { op: 'put'; typeName: string; ifUnchangedSince: string; value: unknown }> = {};
-  for (const [, conflict] of Object.entries(conflicts)) {
-    const choice = await showYourReviewUI(conflict);
-    ops[conflict.resourceId] = {
-      op: 'put',
-      typeName: conflict.resourceType,
-      ifUnchangedSince: conflict.server.meta.validFrom,  // stashed baseline, not auto-derived
-      value: choice,
-    };
-  }
-
-  // Submit all resolutions as one atomic transaction. The per-type handler
-  // registered in nebula.ts fires per resource — clears the stash on
-  // 'committed', re-stashes on a re-conflict (returns 'human-in-the-loop' again).
+```typescript @check-example('apps/nebula/test/test-apps/baseline/for-docs.test.ts')
+async function save(ops) {
   try {
     await client.resources.transaction(ops);
   } catch (err) {
-    // A re-conflict the handler re-stashed rejects too, as TransactionRefusedError
-    // with that op at 'human-in-the-loop', so the banner simply stays. Anything
-    // else is a failure to show.
-    if (err.name !== 'TransactionRefusedError') showToast('Could not save your review. Try again?');
+    if (err.name !== 'TransactionRefusedError') throw err;
+    // Each op the handler stashed starts its review from this moment.
+    for (const [rid, fate] of Object.entries(err.resources)) {
+      if (fate.kind === 'human-in-the-loop') store.app.conflicts[rid].latestMoment = err.latestMoment;
+    }
   }
 }
+```
+
+A write through the store returns no Promise, so nothing hands it the refusal's `latestMoment`. Save through `save` for a type whose handler defers to a review.
+
+The banner's Review button walks the stash and saves the person's choice for each conflict:
+
+```typescript @check-example('apps/nebula/test/test-apps/baseline/for-docs.test.ts')
+async function reviewConflicts() {
+  // Each op names the refusal's latestMoment, since the person reviewed the host's
+  // copy as of then. The put commits unless the resource changed after it.
+  const ops = {};
+  for (const conflict of Object.values(store.app.conflicts ?? {})) {
+    ops[conflict.resourceId] = {
+      op: 'put',
+      typeName: conflict.resourceType,
+      ifUnchangedSince: conflict.latestMoment,
+      value: await showYourReviewUI(conflict),  // app-defined
+    };
+  }
+  // One atomic transaction. The handler clears each stash on 'committed'. On a new
+  // conflict it stashes again, and `save` keeps the new moment, so the banner stays.
+  try {
+    await save(ops);
+  } catch {
+    showToast('Could not save your review. Try again?');
+  }
+}
+```
+
+```vue @skip-check
+<!-- ConflictBanner.vue (or just folded into App.vue) -->
+<script setup lang="ts">
+import { store } from './nebula';
+import { reviewConflicts } from './review-conflicts';  // the function above
 </script>
 
 <template>

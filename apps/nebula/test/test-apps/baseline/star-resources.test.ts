@@ -171,21 +171,16 @@ describe('star-resources', () => {
       client.callStarTransaction(star, ONTOLOGY_VERSION, {
         [resourceId]: { op: 'create', typeName: 'TestResource', nodeId: ROOT_NODE_ID, value: makeTestValue() },
       });
-      await waitForSuccess(client);
+      const created = await waitForSuccess(client) as TransactionResult;
+      if (!created.ok) throw new Error('Expected the create to commit');
 
-      // Update naming a moment before the resource was created
+      // Update naming a moment before the resource was created: the refusal names the resource
+      // alone, with the host's latest moment, the create's, for the caller to catch up to.
       client.callStarTransaction(star, ONTOLOGY_VERSION, {
         [resourceId]: { op: 'put', ifUnchangedSince: BEFORE_ANY_WRITE, value: makeTestValue('Bad Update') },
       });
       const result = await waitForSuccess(client) as TransactionResult;
-      expect(result.ok).toBe(false);
-      if (result.ok) throw new Error('Expected conflict');
-      expect(result.errors[resourceId]).toBeDefined();
-      const error = result.errors[resourceId] as TransactionError;
-      expect(error.type).toBe('conflict');
-      if (error.type === 'conflict') {
-        assertTestValue(error.currentSnapshot.value); // original value
-      }
+      expect(result).toEqual({ ok: false, errors: { [resourceId]: { type: 'conflict' } }, latestMoment: created.validFrom });
 
       client[Symbol.dispose]();
     });
@@ -867,8 +862,9 @@ describe('star-resources', () => {
         [resourceId]: { op: 'put', ifUnchangedSince: r2.validFrom, value: makeTestValue('Resurrected') },
       });
       const r3 = await waitForSuccess(client) as TransactionResult;
-      // Refused as deleted, carrying the tombstone the delete wrote, with nothing written.
-      expect(r3).toMatchObject({ ok: false, errors: { [resourceId]: { type: 'deleted', tombstone: { meta: { deleted: true, validFrom: r2.validFrom, validTo: r2.validFrom } } } } });
+      // Refused as deleted, naming the resource alone, with the delete's moment as the host's
+      // latest: nothing was written.
+      expect(r3).toEqual({ ok: false, errors: { [resourceId]: { type: 'deleted' } }, latestMoment: r2.validFrom });
 
       client.callStarRead(star, ONTOLOGY_VERSION, resourceId);
       const snap = await waitForSuccess(client) as Snapshot;
@@ -908,8 +904,9 @@ describe('star-resources', () => {
         [resourceId]: { op: 'move', ifUnchangedSince: r2.validFrom, nodeId: targetNode },
       });
       const r3 = await waitForSuccess(client) as TransactionResult;
-      // Refused as deleted, carrying the tombstone the delete wrote, with nothing written.
-      expect(r3).toMatchObject({ ok: false, errors: { [resourceId]: { type: 'deleted', tombstone: { meta: { deleted: true, validFrom: r2.validFrom, validTo: r2.validFrom } } } } });
+      // Refused as deleted, naming the resource alone, with the delete's moment as the host's
+      // latest: nothing was written.
+      expect(r3).toEqual({ ok: false, errors: { [resourceId]: { type: 'deleted' } }, latestMoment: r2.validFrom });
 
       client.callStarRead(star, ONTOLOGY_VERSION, resourceId);
       const snap = await waitForSuccess(client) as Snapshot;
@@ -942,8 +939,9 @@ describe('star-resources', () => {
         [resourceId]: { op: 'delete', ifUnchangedSince: r2.validFrom },
       });
       const r3 = await waitForSuccess(client) as TransactionResult;
-      // Refused as deleted, carrying the tombstone the delete wrote, with nothing written.
-      expect(r3).toMatchObject({ ok: false, errors: { [resourceId]: { type: 'deleted', tombstone: { meta: { deleted: true, validFrom: r2.validFrom, validTo: r2.validFrom } } } } });
+      // Refused as deleted, naming the resource alone, with the delete's moment as the host's
+      // latest: nothing was written.
+      expect(r3).toEqual({ ok: false, errors: { [resourceId]: { type: 'deleted' } }, latestMoment: r2.validFrom });
 
       client[Symbol.dispose]();
     });

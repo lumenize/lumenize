@@ -26,16 +26,9 @@ import { pageEndpoints, PAGE_STAR } from './factory-harness';
 const ONTOLOGY = `interface todo { title: string; description?: string; status?: 'open' | 'done'; }`;
 
 describe('async-modal conflict handler (real chromium, real WS + dialog)', () => {
-  // ⏭️ SKIPPED — but the ORIGINAL blocker has expired (re-derived 2026-08-29). The 2026-07-25
-  // banner argued the prod lazy-pull was unbuilt so a Galaxy-appended ontology never reached the
-  // Star; since then the lazy-pull LANDED (the Star's ontology source → `getCurrentOntology`) AND the
-  // seed below was re-pointed to install directly on the STAR via `StarTest.applyOntologyForTest`
-  // (the Galaxy test-install path is deleted — nebula-move-compilers-out-of-the-worker.md phase 3),
-  // so the ontology-stale failure the old banner predicted should no longer occur. What is still
-  // owed is a chromium-lane RUN confirming the test passes as edited — un-skip on the next run of
-  // this lane, not blind. Assertions left INTACT — the conflict-modal/use-this verdict contract
-  // they encode is what that run re-verifies.
-  it.skip('opens a real <dialog> on conflict; the user choice applies as a use-this verdict', async () => {
+  // The refusal names the todo alone, so its server copy comes from the catch-up the refusal starts.
+  // This client holds the todo neither by a query nor by id, so that catch-up reads it once.
+  it('opens a real <dialog> on conflict; the user choice applies as a use-this verdict', async () => {
     // The page is signed in as its Star's own admin (the lane's global setup), so every client here
     // acts at that Star, and the admin's dominion there satisfies `applyOntologyForTest`'s
     // `requireDominionHere`. The install lands directly on the STAR via `StarTest.applyOntologyForTest`,
@@ -54,11 +47,17 @@ describe('async-modal conflict handler (real chromium, real WS + dialog)', () =>
     try {
       await ready;
 
-      // Seed a todo to conflict on.
+      // Seed a todo to conflict on, and change it once, so a put naming its first version is stale.
+      const id = crypto.randomUUID();
       const created = await client.resources.transaction({
-        t1: { op: 'create', typeName: 'todo', nodeId: ROOT_NODE_ID, value: { title: 'original', status: 'open' } },
+        [id]: { op: 'create', typeName: 'todo', nodeId: ROOT_NODE_ID, value: { title: 'original', status: 'open' } },
       });
       expect(created.kind).toBe('committed');
+      const v0 = created.resources[id].validFrom;
+      const changed = await client.resources.transaction({
+        [id]: { op: 'put', typeName: 'todo', ifUnchangedSince: v0, value: { title: 'theirs', status: 'open' } },
+      });
+      expect(changed.kind).toBe('committed');
 
       // A real <dialog> in the page (the doc's App.vue modal fragment, minus Vue).
       document.body.innerHTML = `
@@ -90,15 +89,17 @@ describe('async-modal conflict handler (real chromium, real WS + dialog)', () =>
       });
       // @end-doc
 
-      // Fire a conflict: a put against a deliberately stale version → server conflict
-      // → the async handler runs, opens the real dialog, and parks the transaction.
+      // Fire a conflict: a put naming the version before the change → the async handler runs,
+      // opens the real dialog, and parks the transaction.
       const txnPromise = client.resources.transaction({
-        t1: { op: 'put', typeName: 'todo', ifUnchangedSince: `stale-${crypto.randomUUID()}`, value: { title: 'my edit', status: 'open' } },
+        [id]: { op: 'put', typeName: 'todo', ifUnchangedSince: v0, value: { title: 'my edit', status: 'open' } },
       });
 
       // The handler stashed the conflict + called showModal(). Simulate the user
       // clicking "Keep mine": close the real dialog with returnValue 'mine'.
       await vi.waitFor(() => expect(store.ui.conflict).toBeTruthy(), { timeout: 10000 });
+      expect(store.ui.conflict.server.value.title).toBe('theirs'); // the catch-up's copy
+      expect(store.ui.conflict.server.meta.validFrom).toBe(changed.resources[id].validFrom);
       const modalEl = document.getElementById('conflict-modal') as HTMLDialogElement;
       expect(modalEl.open).toBe(true); // showModal() really opened it (real browser)
       modalEl.close('mine');
@@ -107,9 +108,12 @@ describe('async-modal conflict handler (real chromium, real WS + dialog)', () =>
       const outcome = await txnPromise;
       expect(outcome.kind).toBe('committed');
       expect(store.ui.conflict).toBeUndefined(); // handler cleared it on close
-      const final = await client.resources.read('todo', 't1');
+      const final = await client.resources.read('todo', id);
       expect((final?.value as { title: string }).title).toBe('my edit');
     } finally {
+      // A failed assertion leaves the dialog open and the transaction parked on it, and disposing
+      // the client would wait on that transaction; closing it lets the failure report.
+      (document.getElementById('conflict-modal') as HTMLDialogElement | null)?.close();
       admin[Symbol.dispose]();
       await dispose();
     }

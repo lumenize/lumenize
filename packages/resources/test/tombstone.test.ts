@@ -222,9 +222,9 @@ describe('a delete writes a tombstone that covers no time', { timeout: 120000 },
     const framesTo = (universe: string) => entries.filter((e) => e.namespace === 'lmz.mesh.ClientGateway.route' && e.data?.instance === universe).length;
 
     // MUTATIONS: let a put through → a row appears after the tombstone, and the outcome is
-    // `committed`. Answer `conflict` for it → the client adopts the tombstone and reports
-    // `use-server`, and with a resolver that keeps its own value it sends a second request.
-    it('is refused as deleted with the tombstone, writes no row, and is not sent again', async () => {
+    // `committed`. Have the client's engine treat a deleted copy as a conflict → its resolver keeps
+    // its own value, and it sends a second transaction.
+    it('is refused as deleted, writes no row, and the client ends holding the tombstone without sending again', async () => {
       const universe = uniqueScope();
       const founder = await loginAt(universe);
       using client = await pageClient(founder);
@@ -238,12 +238,13 @@ describe('a delete writes a tombstone that covers no time', { timeout: 120000 },
       const target = crypto.randomUUID();
       await client.orgTree.ensureNode(target, ROOT_NODE_ID, 'second', 'Second');
 
+      // The refusal names the resource alone and carries the host's latest moment, which the
+      // tombstone's write was: the caller's catch-up to it brings the tombstone.
       const refused = (result: TransactionResult) => {
         expect(result.ok).toBe(false);
-        const error = (result as Extract<TransactionResult, { ok: false }>).errors[id]!;
-        expect(error.type).toBe('deleted');
-        const held = (error as { tombstone: Snapshot }).tombstone;
-        expect([held.meta.deleted, held.meta.validFrom, held.meta.validTo]).toEqual([true, tombstone, tombstone]);
+        const refusal = result as Extract<TransactionResult, { ok: false }>;
+        expect(refusal.errors[id]).toEqual({ type: 'deleted' });
+        expect(refusal.latestMoment! >= tombstone).toBe(true);
       };
       // Each names the tombstone's version, the one a read by id hands a page.
       refused(await wireTransaction(client, universe, { [id]: { op: 'put', ifUnchangedSince: tombstone, value: { title: 'Back', stage: 'open' } } }));
@@ -269,7 +270,8 @@ describe('a delete writes a tombstone that covers no time', { timeout: 120000 },
       const resolution = (refusal as unknown as { resources: Record<string, { kind: string; tombstone?: Snapshot }> }).resources[id]!;
       expect(resolution.kind).toBe('deleted');
       expect(resolution.tombstone?.meta.validFrom).toBe(tombstone);
-      expect(framesTo(universe) - before).toBe(1);
+      // The transaction and the catch-up that read the tombstone; a resend would be a third.
+      expect(framesTo(universe) - before).toBe(2);
       expect(await rowsOf(universe, id)).toEqual(rows);
     });
   });

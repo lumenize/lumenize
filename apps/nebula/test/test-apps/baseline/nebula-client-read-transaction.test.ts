@@ -267,15 +267,15 @@ describe('nebula-client.resources.transaction (v3)', () => {
     });
     committedMoment(createOutcome, resourceId);
 
-    // Unauthorized user probes naming a moment before the resource was created. A conflict
-    // decided before the permission gate (Step 4.5 early-return) would hand
-    // back the full currentSnapshot — a permission-free read. Correct behavior:
-    // permission wins (Step 8 precedes Step 9) and the outcome carries no value.
+    // Unauthorized user probes naming a moment before the resource was created. The permission
+    // check runs before the conflict check, so the write's own `write` refusal answers. A conflict
+    // decided first would send the client to catch up instead, and its read would end on the
+    // node's `read` denial. Neither path carries the value: a refusal names the resource alone.
     const { client: user } = await setupUserClient(star, accessToken);
     const refusal = await refusalOf(user.resources.transaction({
       [resourceId]: { op: 'put', typeName: 'TestResource', ifUnchangedSince: '2000-01-01T00:00:00.000Z', value: { title: 'probe' } },
     }));
-    expect(refusal.resources[resourceId]?.kind).toBe('permission-denied');
+    expect(refusal.resources[resourceId]).toEqual({ kind: 'permission-denied', nodeId, permission: 'write' });
     expect(JSON.stringify(refusal.resources)).not.toContain('Secret-v1');
 
     admin[Symbol.dispose]();

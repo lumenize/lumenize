@@ -16,7 +16,7 @@
  */
 
 import { debug } from '@lumenize/debug';
-import { hasDominionOver } from '@lumenize/mesh/client';
+import { hasDominionOver, toRecordedClaims } from '@lumenize/mesh/client';
 import type { ClientContinuation, ConnectionState } from '@lumenize/mesh/client';
 import type { AuthClaims } from '@lumenize/mesh/client';
 import { isOntologyStaleError, NodeNotFoundError, PermissionDeniedError, TransactionRefusedError } from './errors';
@@ -30,8 +30,10 @@ import {
   type ConflictOutcomeEngine,
   type CreatedMeta,
   type EngineOp,
+  type RefusedResource,
   type ResourceHandler,
   type ServerBatchResponse,
+  type ServerCopy,
   type ServerResourceResult,
   type Snapshot as EngineSnapshot,
   type TransactionOutcome,
@@ -40,7 +42,8 @@ import {
 import type { ConflictResolverVerdict } from './frontend/text-merge';
 import type { QueueSubmission } from './frontend/debounce';
 import type { OperationDescriptor as WireOp, TransactionError, TransactionResult, Snapshot } from './snapshots';
-import type { CatchUpPage, CatchUpRequest, PushMessage, QueryDescriptor, QueryPage, QueryReadResult, SnapshotsSelector, SubscriberEntry, SubscriberRosterPayload } from './query-hash';
+import { END_OF_TIME } from './snapshots';
+import type { CatchUpPage, CatchUpRequest, CatchUpResourceEntry, PushMessage, QueryDescriptor, QueryPage, QueryReadResult, SnapshotsSelector, SubscriberEntry, SubscriberRosterPayload } from './query-hash';
 import { canonicalQueryHash, LARGE_QUERY_BYTES, listingOf, refuseListing } from './query-hash';
 import { writerNote, writerPathIn } from './query/writer-note';
 import { QueryError } from './query/errors';
@@ -269,10 +272,15 @@ interface Step {
   missed: Set<QueryEntry>;
   /** Moments alone, which every tab of the query got: caught up after a random wait. */
   momentsOnly: Set<QueryEntry>;
-  /** What each message carried for the resources subscribed alone, in order. */
-  resources: Array<PushMessage['resources']>;
+  /** Each query its host refused in a catch-up, which ends with the Error. */
+  refused: Map<QueryEntry, Error>;
+  /** What the step writes for each resource subscribed by id, by its id. A snapshot is kept only
+   *  where {@link latest} holds no later version, and a refusal ends the subscription. */
+  resources: Map<string, { typeName: string; update: Snapshot | ResourceDenied | null | { refused: Error } }>;
   /** The first reads it joins, whose `ready` resolves once it is applied. */
   joined: Set<QueryEntry>;
+  /** The latest moment the step brings what the tab holds to: a message's, a join's, or a catch-up's. */
+  moment?: string;
 }
 
 interface QueryEntry {
@@ -508,23 +516,54 @@ function refusedRosterHandle(err: unknown): SubscriberListSubscription {
 function resultOfOp(err: TransactionError | undefined): ServerResourceResult {
   if (!err) return { result: 'sibling-refused' };
   switch (err.type) {
-    case 'conflict': return { result: 'conflict', snapshot: err.currentSnapshot as unknown as EngineSnapshot };
+    case 'conflict': return { result: 'conflict' };
     case 'validation': return { result: 'validation-failed', errors: err.errors };
     case 'permission': return { result: 'permission-denied', nodeId: err.nodeId, permission: err.requiredTier };
-    case 'deleted': return { result: 'deleted', tombstone: err.tombstone as unknown as EngineSnapshot };
+    case 'deleted': return { result: 'deleted' };
   }
 }
 
-/** An op's fate where no handler ran: a conflict ends as the framework default, `use-server`. */
-function fateWithNoHandler(r: ServerResourceResult): TransactionResourceResolution {
-  switch (r.result) {
-    case 'committed': return { kind: 'committed', validFrom: r.validFrom, value: undefined };
-    case 'conflict': return { kind: 'use-server', snapshot: r.snapshot };
-    case 'validation-failed': return { kind: 'validation-failed', errors: r.errors };
-    case 'permission-denied': return { kind: 'permission-denied', nodeId: r.nodeId, permission: r.permission };
-    case 'sibling-refused': return { kind: 'sibling-refused' };
-    case 'deleted': return { kind: 'deleted', tombstone: r.tombstone };
-  }
+/** A refused resource the catch-up reads once, since the tab holds it by no query and no subscribe:
+ *  answered whole, and leaving no row at the host. `validFrom` is the moment its op named. */
+interface ReadOnceMember {
+  typeName: string;
+  resourceId: string;
+  validFrom?: string;
+}
+
+/** What every caller waiting on a catch-up shares, which a run that replaces it inherits. */
+interface CatchUpOutcome {
+  /** Resolves once the catch-up's step is applied, and rejects with why it could not be. */
+  done: { promise: Promise<void>; resolve: (value: void) => void; reject: (err: unknown) => void };
+  /** Each read-once member's answer, by its id, once the step is applied. */
+  readOnce: Map<string, Snapshot | ResourceDenied | null>;
+}
+
+/** A resource subscribed by id, as a catch-up names it: `base` is the copy whose version it names. */
+interface CaughtUpResource {
+  typeName: string;
+  resourceId: string;
+  base?: Snapshot;
+}
+
+/** `snapshot` with the merge patches applied, each cut from its encoding as the host stores it. */
+function patched(snapshot: Snapshot, patches: MergePatch[]): Snapshot {
+  let encoding = { value: preprocess(snapshot.value), meta: snapshot.meta } as unknown as JsonValue;
+  for (const patch of patches) encoding = applyMergePatch(encoding, patch);
+  const { value, meta } = encoding as unknown as { value: unknown; meta: Snapshot['meta'] };
+  return { value: postprocess(value as never), meta };
+}
+
+/** A catch-up under way, or the random wait before one. */
+interface CatchUpRun {
+  /** The queries it brings forward, unless {@link everything}. */
+  entries: Set<QueryEntry>;
+  /** It brings forward every live query, as a stale refusal's does. */
+  everything: boolean;
+  readOnce: Map<string, ReadOnceMember>;
+  /** Whether its first request has gone. */
+  started: boolean;
+  outcome: CatchUpOutcome;
 }
 
 /**
@@ -679,11 +718,17 @@ class MeshNodeResources {
   #queryEntries = new Map<string, QueryEntry>();
 
   /**
-   * The server's copy of each resource a live query holds, by its key: the snapshot a patch is cut from. The
+   * The server's copy of each resource a live query holds or the tab subscribes to by id, by its
+   * key: the snapshot a patch is cut from, and what a refused write is given as the server's. The
    * store's entry is not it, since an edit in progress writes the entry first. A patched copy
-   * reaches the store as a resource push does.
+   * reaches the store as a resource push does. The tab's own commit of a resource subscribed by id
+   * writes it too, since the host sends the writer no message for that write.
    */
   #held = new Map<string, Snapshot>();
+  /** The moment everything the tab holds from this mesh node is as of, but for its own commits and
+   *  its pending edits. A step moves it forward and never back, and only when no entry in the step
+   *  went to catch up or read again. Absent until a step first moves it. */
+  #moment: string | undefined;
   /** How many live queries hold each resource, by its key, so the store subscribes to a resource only while none does. */
   #holdCount = new Map<string, { typeName: string; count: number }>();
   #onHoldChange: ((typeName: string, resourceId: string, held: boolean) => void) | null = null;
@@ -693,9 +738,9 @@ class MeshNodeResources {
    *  the tab applies no message (it holds them). A read or a catch-up replaced lets go of its token
    *  at once, since the answer it waits for may never come. */
   #holds = new Set<object>();
-  /** The catch-up under way: the queries it brings forward, and whether its first request has
-   *  gone. A newer one replaces it, and the older one's pages are dropped. */
-  #catchUpRun: { entries: Set<QueryEntry>; started: boolean } | undefined;
+  /** The catch-up under way, or the random wait before one. A newer one replaces it, carrying its
+   *  members and its waiters, and the older one's pages are dropped. */
+  #catchUpRun: CatchUpRun | undefined;
   readonly #random: () => number;
   /** Every change to what the tab holds runs here, one at a time: a message applied, a catch-up
    *  page applied with the first reads that joined, and a catch-up's requests built. None then
@@ -741,6 +786,7 @@ class MeshNodeResources {
     // forwards, so the adapter casts recover the meta.
     this.#engine = createConflictOutcomeEngine({
       submitBatch: (subs, signal) => this.#meshSubmit(subs, signal),
+      catchUp: (refused, latestMoment) => this.#serverCopies(refused, latestMoment),
       keyOf: (rid) => this.#key(rid),
       readResource: (rt, rid) => this.#storeAdapter.readResource(rt, this.#at(rid)),
       applyServer: (rt, rid, snap) => this.#storeAdapter.applyServer(rt, this.#at(rid), snap as unknown as Snapshot),
@@ -827,9 +873,15 @@ class MeshNodeResources {
    * The Client stopped for good, its session ended or its host deleted, and its waiting calls have
    * rejected. A write made offline and still held would wait for a connection that will not come,
    * so the engine sends each now and the Client refuses it, which rolls it back and rejects its
-   * transaction with the Client's reason.
+   * transaction with the Client's reason. A refused write waiting on a catch-up rejects too.
    */
-  onStopped(): void {
+  onStopped(error: Error): void {
+    const run = this.#catchUpRun;
+    if (run) {
+      this.#catchUpRun = undefined;
+      this.#holds.delete(run);
+      run.outcome.done.reject(error);
+    }
     this.#engine.clientStopped();
   }
 
@@ -1068,6 +1120,7 @@ class MeshNodeResources {
    *  thrown Error rejects the submit promise, and with it the transaction. */
   #mapTransactionResult(result: TransactionResult, subs: QueueSubmission[]): ServerBatchResponse {
     if (result.ok) {
+      for (const s of subs) this.#holdOwnCommit(s, result.validFrom);
       // One moment for the whole transaction: every resource in it committed there.
       return { resources: subs.map(() => ({ result: 'committed', validFrom: result.validFrom })) };
     }
@@ -1076,6 +1129,37 @@ class MeshNodeResources {
       const r = resultOfOp(result.errors[s.rid]);
       return latestMoment === undefined ? r : { ...r, latestMoment };
     }) };
+  }
+
+  /**
+   * The tab's own commit of a resource it subscribes to by id, as the server's copy: the host sends
+   * the writer no message for that write, so nothing else brings it. A resource a live query holds
+   * is left to the query's message, which the writer does get. The snapshot is built from the op
+   * and the copy before it, so its `recordedClaims` are the Client's own claims as it holds them,
+   * and its `ontologyVersion` the page's. Nothing is written where the copy before it is missing and
+   * the op is no create, since the op alone does not name the resource's node.
+   */
+  #holdOwnCommit(s: QueueSubmission, validFrom: string): void {
+    const key = this.#key(s.rid);
+    if (!this.#subscriptionRegistry.has(key) || this.#holdCount.has(key)) return;
+    const before = this.#held.get(key);
+    if (before && before.meta.validFrom >= validFrom) return;
+    const op = (s.op as EngineOp | undefined) ?? { op: 'put' as const, value: s.value };
+    const claims = this.#client.claims as Readonly<AuthClaims> | null;
+    if ((op.op !== 'create' && !before) || !claims) return;
+    const value = op.op === 'create' || op.op === 'put' ? op.value : before!.value;
+    this.#held.set(key, {
+      value: this.#storeAdapter.detach(value),
+      meta: {
+        nodeId: op.op === 'create' || op.op === 'move' ? op.nodeId : before!.meta.nodeId,
+        typeName: op.op === 'create' ? op.typeName : before!.meta.typeName,
+        ontologyVersion: this.#version ?? before?.meta.ontologyVersion ?? '',
+        validFrom,
+        validTo: op.op === 'delete' ? validFrom : END_OF_TIME,
+        recordedClaims: toRecordedClaims(claims as AuthClaims),
+        deleted: op.op === 'delete',
+      },
+    });
   }
 
   /** What a reconnect the host node does not report as a loss still restores. */
@@ -1116,7 +1200,8 @@ class MeshNodeResources {
   #resendPendingSubscribes(): void {
     for (const attempt of this.#pendingSubscribes.values()) this.#sendSubscribe(attempt);
     for (const entry of this.#queryEntries.values()) if (entry.read) this.#firstRead(entry);
-    // A catch-up asking when the socket closed asks again, its entries carried to the new run.
+    // A catch-up asking when the socket closed asks again, its members and waiters carried to the
+    // new run.
     if (this.#catchUpRun?.started) this.#catchUp([], false);
     this.#resendVersioned('pending');
   }
@@ -1152,7 +1237,8 @@ class MeshNodeResources {
         if (entry.read || entry.moment === undefined) this.#firstRead(entry);
         else behind.push(entry);
       }
-      if (behind.length > 0) this.#catchUp(behind, false);
+      // A catch-up asking when the socket closed is kept, and this one replaces it.
+      if (behind.length > 0 || this.#catchUpRun?.started) this.#catchUp(behind, false);
       this.#endQueriesTheTreeShutsOut();
     }
     // The standalone subscriber-list watchers; the roster re-arrives via handleQuerySubscribersUpdate.
@@ -1731,6 +1817,7 @@ class MeshNodeResources {
     this.#subscribeRefcount.delete(key);
     this.#subscriptionRegistry.delete(key);
     this.#resourceAccess.delete(key);
+    if (!this.#holdCount.has(key)) this.#held.delete(key);
     this.#hostCall(this.#client.ctn<ResourcesHostNode>().resources.unsubscribe(resourceType, resourceId), this.#client.ctn<NebulaClient>().logRefusal('unsubscribe'));
   }
 
@@ -1812,34 +1899,11 @@ class MeshNodeResources {
     entry.read = read;
     entry.joining = undefined;
     this.#holds.add(read);
-    log.debug('first read', { queryHash: entry.queryHash, typeName: entry.query.typeName, nodeId: entry.query.nodeId });
     void (async () => {
       try {
-        const version = this.#versionFor('subscribeQuery', entry.query.typeName);
-        const pages: QueryPage[] = [];
-        let page: QueryPage | undefined;
-        let cursor: string | undefined;
-        do {
-          const door = this.#client.ctn<ResourcesHostNode>().resources;
-          // A listing of the deleted goes through the snapshots read, by its selector.
-          const listing = entry.query.deleted ? { typeName: entry.query.typeName, nodeId: entry.query.nodeId, deleted: true as const } : undefined;
-          const outcome = await this.#versioned(() => this.#hostCallAsync<QueryPage>(cursor === undefined
-            ? (listing ? door.subscribeSnapshots(version, listing) : door.subscribeQuery(version, entry.query))
-            : (listing ? door.querySnapshots(version, listing, cursor) : door.query(version, entry.query, cursor)), { timeoutMs: this.#subscribeTimeoutMs }));
-          if (entry.read !== read) return;
-          if ('stale' in outcome) throw outcome.stale;
-          page = outcome.value;
-          if (page.deniedNodes) break;
-          pages.push(page);
-          cursor = page.cursor;
-        } while (cursor);
-        if (page?.deniedNodes) {
-          entry.joining = { deniedNodes: page.deniedNodes };
-        } else {
-          const snapshots = new Map<string, Snapshot>();
-          for (const each of pages) for (const { resourceId, value, meta } of each.snapshots) snapshots.set(resourceId, { value, meta });
-          entry.joining = { moment: pages[0]?.moment ?? '', snapshots };
-        }
+        const joining = await this.#readQueryPages(entry, () => entry.read === read);
+        if (!joining) return;
+        entry.joining = joining;
         entry.read = undefined;
       } catch (error) {
         if (entry.read !== read) return;
@@ -1859,10 +1923,39 @@ class MeshNodeResources {
   }
 
   /**
-   * A list whose `ready` has resolved, refused by its host when it asked again: it keeps what it
-   * holds and stops updating, since the host keeps no row for it. Written to the page's console as
-   * an error, where a person whose list stopped looks, and which a `debug` line, written through
-   * `console.debug`, would not reach without the console's verbose level.
+   * Read a query's whole result from the start, a page at a time, each page as of the moment the
+   * first names, and subscribe it there. Resolves with the result to join, or the node that refused
+   * it, and with nothing once `stillWanted` says a newer read or a replaced catch-up took its place.
+   */
+  async #readQueryPages(entry: QueryEntry, stillWanted: () => boolean): Promise<NonNullable<QueryEntry['joining']> | undefined> {
+    log.debug('first read', { queryHash: entry.queryHash, typeName: entry.query.typeName, nodeId: entry.query.nodeId });
+    const version = this.#versionFor('subscribeQuery', entry.query.typeName);
+    const pages: QueryPage[] = [];
+    let cursor: string | undefined;
+    do {
+      const door = this.#client.ctn<ResourcesHostNode>().resources;
+      // A listing of the deleted goes through the snapshots read, by its selector.
+      const listing = entry.query.deleted ? { typeName: entry.query.typeName, nodeId: entry.query.nodeId, deleted: true as const } : undefined;
+      const outcome = await this.#versioned(() => this.#hostCallAsync<QueryPage>(cursor === undefined
+        ? (listing ? door.subscribeSnapshots(version, listing) : door.subscribeQuery(version, entry.query))
+        : (listing ? door.querySnapshots(version, listing, cursor) : door.query(version, entry.query, cursor)), { timeoutMs: this.#subscribeTimeoutMs }));
+      if (!stillWanted()) return undefined;
+      if ('stale' in outcome) throw outcome.stale;
+      const page = outcome.value;
+      if (page.deniedNodes) return { deniedNodes: page.deniedNodes };
+      pages.push(page);
+      cursor = page.cursor;
+    } while (cursor);
+    const snapshots = new Map<string, Snapshot>();
+    for (const each of pages) for (const { resourceId, value, meta } of each.snapshots) snapshots.set(resourceId, { value, meta });
+    return { moment: pages[0]?.moment ?? '', snapshots };
+  }
+
+  /**
+   * A list whose `ready` has resolved, refused by its host when it asked again: it stops updating,
+   * since the host keeps no row for it. Written to the page's console as an error, where a person
+   * whose list stopped looks, and which a `debug` line, written through `console.debug`, would not
+   * reach without the console's verbose level.
    */
   #refusedWhileReady(entry: QueryEntry, error: unknown): void {
     const reason = error instanceof Error ? error.message : String(error);
@@ -1926,7 +2019,8 @@ class MeshNodeResources {
       return;
     }
     this.#holdCount.delete(this.#key(resourceId));
-    this.#held.delete(this.#key(resourceId));
+    // A resource the tab also subscribes to by id keeps its copy, which its pushes move on.
+    if (!this.#subscriptionRegistry.has(this.#key(resourceId))) this.#held.delete(this.#key(resourceId));
     this.#onHoldChange?.(typeName, resourceId, false);
   }
 
@@ -1949,7 +2043,7 @@ class MeshNodeResources {
     this.#onHoldChange = handler;
   }
 
-  /** @internal Test-only — the server's copy of a resource a live query holds. */
+  /** @internal Test-only — the server's copy of a resource a live query holds or the tab subscribes to by id. */
   _heldForTest(resourceId: string): Snapshot | undefined { return this.#held.get(this.#key(resourceId)); }
 
   /**
@@ -2011,28 +2105,53 @@ class MeshNodeResources {
   #newStep(): Step {
     return {
       latest: new Map(this.#held), snapshots: [], results: new Map(), denials: new Map(), readAgain: new Set(),
-      missed: new Set(), momentsOnly: new Set(), resources: [], joined: new Set(),
+      missed: new Set(), momentsOnly: new Set(), refused: new Map(), resources: new Map(), joined: new Set(),
     };
+  }
+
+  /** Move `step`'s moment to `moment` where that is later. */
+  #moveMoment(step: Step, moment: string): void {
+    if (step.moment === undefined || moment > step.moment) step.moment = moment;
+  }
+
+  /**
+   * A resource subscribed by id in `step`: kept only where the step holds no later version of it.
+   * The version a list's patch in the same step brought is kept too, so the update reaches the
+   * Client's path for a resource by id, which every update takes.
+   */
+  #planResource(step: Step, typeName: string, resourceId: string, snapshot: Snapshot): void {
+    const key = this.#key(resourceId);
+    const held = step.latest.get(key);
+    if (held && held.meta.validFrom > snapshot.meta.validFrom) return;
+    step.latest.set(key, snapshot);
+    step.resources.set(resourceId, { typeName, update: snapshot });
   }
 
   /** Whether `entry` has already been sent elsewhere in `step`, so a later push for it is not applied. */
   #settledIn(step: Step, entry: QueryEntry): boolean {
-    return step.denials.has(entry) || step.readAgain.has(entry) || step.missed.has(entry) || step.momentsOnly.has(entry);
+    return step.denials.has(entry) || step.refused.has(entry) || step.readAgain.has(entry) || step.missed.has(entry) || step.momentsOnly.has(entry);
   }
 
   /** A finished first read in `step`: its snapshots, each kept only where no later version is held. */
   #planJoin(step: Step, entry: QueryEntry): void {
     const joining = entry.joining!;
     entry.joining = undefined;
-    if ('deniedNodes' in joining) { step.denials.set(entry, joining.deniedNodes); return; }
-    step.joined.add(entry);
-    for (const [resourceId, snapshot] of joining.snapshots) {
+    if (!('deniedNodes' in joining)) step.joined.add(entry);
+    this.#planRead(step, entry, joining);
+  }
+
+  /** A whole read of `entry` in `step`, a first read's or a catch-up's: its snapshots, each kept only
+   *  where no later version is held, or the node that refused it. */
+  #planRead(step: Step, entry: QueryEntry, read: NonNullable<QueryEntry['joining']>): void {
+    if ('deniedNodes' in read) { step.results.delete(entry); step.denials.set(entry, read.deniedNodes); return; }
+    for (const [resourceId, snapshot] of read.snapshots) {
       const held = step.latest.get(this.#key(resourceId));
       if (held && held.meta.validFrom >= snapshot.meta.validFrom) continue;
       step.latest.set(this.#key(resourceId), snapshot);
       step.snapshots.push([entry.query.typeName, resourceId, snapshot]);
     }
-    step.results.set(entry, { moment: joining.moment, ids: new Set(joining.snapshots.keys()) });
+    step.results.set(entry, { moment: read.moment, ids: new Set(read.snapshots.keys()) });
+    this.#moveMoment(step, read.moment);
   }
 
   /**
@@ -2053,7 +2172,15 @@ class MeshNodeResources {
       if (!('patch' in push)) { step.momentsOnly.add(entry); continue; }
       await this.#planPatch(step, entry, message.moment, push.patch, push.previousValidFrom);
     }
-    step.resources.push(message.resources);
+    for (const [resourceId, update] of Object.entries(message.resources)) {
+      if ('deniedNodes' in update && !('meta' in update)) {
+        step.resources.set(resourceId, { typeName: update.typeName, update: { deniedNodes: update.deniedNodes } });
+      } else {
+        const snapshot = update as Snapshot;
+        this.#planResource(step, snapshot.meta.typeName, resourceId, snapshot);
+      }
+    }
+    this.#moveMoment(step, message.moment);
   }
 
   /**
@@ -2097,20 +2224,33 @@ class MeshNodeResources {
       if (!current(entry)) continue;
       ended.push(...this.#endQuery(entry, deniedError(deniedNodes)));
     }
+    // A query its host refused ends with the Error, and its row goes, so no later catch-up names it.
+    for (const [entry, error] of step.refused) {
+      if (!current(entry)) continue;
+      if (entry.ready.settled) this.#refusedWhileReady(entry, error);
+      ended.push(...this.#endQuery(entry, error));
+      this.#hostCall(this.#client.ctn<ResourcesHostNode>().resources.unsubscribeQuery(entry.queryHash),
+        this.#client.ctn<NebulaClient>().logRefusal('unsubscribeQuery'));
+    }
     for (const cb of [...[...changed].flatMap((entry) => [...entry.listeners]), ...ended]) {
       try { cb(); } catch { /* a listener throw must not break the push channel */ }
     }
     // Through the Client's own path for a resource update, the one every update takes, naming this
-    // mesh node so the update comes back here.
-    for (const resources of step.resources) {
-      for (const [resourceId, update] of Object.entries(resources)) {
-        if ('deniedNodes' in update && !('meta' in update)) {
-          this.#client.applyResourceUpdate(update.typeName, resourceId, { deniedNodes: update.deniedNodes }, this.#keyNode);
-        } else {
-          const snapshot = update as Snapshot;
-          this.#client.applyResourceUpdate(snapshot.meta.typeName, resourceId, snapshot, this.#keyNode);
-        }
+    // mesh node so the update comes back here. A resource its host refused ends as a denied one
+    // does, and its row goes.
+    for (const [resourceId, { typeName, update }] of step.resources) {
+      if (update !== null && 'refused' in update) {
+        if (!this.#subscriptionRegistry.has(this.#key(resourceId))) continue;
+        this.#endResource(typeName, resourceId, update.refused);
+        this.#hostCall(this.#client.ctn<ResourcesHostNode>().resources.unsubscribe(typeName, resourceId), this.#client.ctn<NebulaClient>().logRefusal('unsubscribe'));
+        continue;
       }
+      this.#client.applyResourceUpdate(typeName, resourceId, update, this.#keyNode);
+    }
+    // The tab's moment moves only where nothing in the step was left behind its moment.
+    if (step.moment !== undefined && step.missed.size === 0 && step.momentsOnly.size === 0 && step.readAgain.size === 0
+      && (this.#moment === undefined || step.moment > this.#moment)) {
+      this.#moment = step.moment;
     }
     for (const entry of step.readAgain) if (current(entry)) this.#firstRead(entry);
     const behind = [...step.missed, ...step.momentsOnly].filter(current);
@@ -2146,95 +2286,249 @@ class MeshNodeResources {
   }
 
   /**
-   * Bring `entries` forward from the moments they hold, a page at a time, each page applied as
-   * one step, holding every message until the last. One request names them all, and a page that
-   * carries `hasMore` is followed by another from the moment it reached. Entries named while a run
-   * waits to start join it; a run already asking is replaced by one that also carries its
-   * entries. `spread` waits a random while first, for a cause every tab shares. A run that fails
-   * while connected reads its queries again from the start.
+   * Bring the tab forward from the moments it holds, holding every message until the catch-up's
+   * step is applied. One request names each query with the moment it holds, each resource
+   * subscribed by id with the version {@link #held} keeps, and each refused resource the tab reads
+   * once. A page that carries `hasMore` is followed by one naming each query from the moment the
+   * pages so far brought it to. Every page is applied in one step after the last, with each query
+   * the host answered `readWhole` read whole first. Members named while a run waits to start join
+   * it, and a run already asking is replaced by one that carries its members and its waiters.
+   * `spread` waits a random while first, for a cause every tab shares. Answers the run's outcome,
+   * which settles once the step is applied.
    */
-  #catchUp(entries: Iterable<QueryEntry>, spread: boolean): void {
+  #catchUp(entries: Iterable<QueryEntry>, spread: boolean, more?: { everything?: boolean; readOnce?: ReadOnceMember[] }): CatchUpOutcome {
     const current = this.#catchUpRun;
     if (current && !current.started) {
       for (const entry of entries) current.entries.add(entry);
-      return;
+      if (more?.everything) current.everything = true;
+      for (const member of more?.readOnce ?? []) current.readOnce.set(member.resourceId, member);
+      return current.outcome;
     }
-    const run = { entries: new Set<QueryEntry>([...(current?.entries ?? []), ...entries]), started: false };
+    const run: CatchUpRun = {
+      entries: new Set<QueryEntry>([...(current?.entries ?? []), ...entries]),
+      everything: (current?.everything ?? false) || (more?.everything ?? false),
+      readOnce: new Map([...(current?.readOnce ?? []), ...(more?.readOnce ?? []).map((m) => [m.resourceId, m] as const)]),
+      started: false,
+      outcome: current?.outcome ?? { done: newWait<void>(), readOnce: new Map() },
+    };
     if (current) this.#holds.delete(current);
     this.#catchUpRun = run;
     this.#holds.add(run);
-    void (async () => {
-      try {
-        const wait = spread ? this.#random() * SHARED_CAUSE_SPREAD_MS : 0;
-        if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
+    void this.#runCatchUp(run, spread);
+    return run.outcome;
+  }
+
+  async #runCatchUp(run: CatchUpRun, spread: boolean): Promise<void> {
+    // A run whose page a disconnect cut off keeps its hold and its waiters, and the reconnect
+    // replaces it.
+    let keep = false;
+    try {
+      const wait = spread ? this.#random() * SHARED_CAUSE_SPREAD_MS : 0;
+      if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
+      if (this.#catchUpRun !== run) return;
+      run.started = true;
+      const version = this.#version;
+      let asked: QueryEntry[] = [];
+      let byId: CaughtUpResource[] = [];
+      let readOnce: ReadOnceMember[] = [];
+      // Built as a step, so each moment is read after any step already changing it has finished.
+      await this.#step(() => {
+        asked = (run.everything ? [...this.#queryEntries.values()] : [...run.entries]).filter((entry) =>
+          this.#queryEntries.get(entry.queryHash) === entry && !entry.read && !entry.joining && entry.moment !== undefined);
+        byId = [...this.#subscriptionRegistry]
+          .filter(([key]) => !this.#pendingSubscribes.has(key))
+          .map(([key, { resourceType, resourceId }]) => ({ typeName: resourceType, resourceId, base: this.#held.get(key) }));
+        const named = new Set(byId.map((member) => member.resourceId));
+        readOnce = [...run.readOnce.values()].filter((member) => !named.has(member.resourceId) && !this.#holdCount.has(this.#key(member.resourceId)));
+      });
+      if (this.#catchUpRun !== run) return;
+      // Each query's moment as the pages so far brought it; a query answered otherwise than by a
+      // patch is named on no later page.
+      const moments = new Map(asked.map((entry) => [entry, entry.moment!] as const));
+      const wholes = new Set<QueryEntry>();
+      const pages: CatchUpPage[] = [];
+      for (let page = 1; moments.size + byId.length + readOnce.length > 0; page++) {
+        const requests: CatchUpRequest[] = [
+          ...[...moments].map(([entry, moment]) => ({ query: entry.query, moment })),
+          ...byId.map(({ resourceId, base }) => (base ? { resourceId, validFrom: base.meta.validFrom } : { resourceId })),
+          ...readOnce.map(({ resourceId, validFrom }) => (validFrom === undefined
+            ? { resourceId, readOnce: true as const } : { resourceId, validFrom, readOnce: true as const })),
+        ];
+        log.debug('catch up', {
+          queries: [...moments.keys()].map((entry) => entry.queryHash), resources: byId.map((m) => m.resourceId),
+          readOnce: readOnce.map((m) => m.resourceId), page,
+        });
+        const outcome = await this.#versioned(() => this.#hostCallAsync<CatchUpPage>(this.#client.ctn<ResourcesHostNode>().resources.catchUp(version, requests), { timeoutMs: this.#subscribeTimeoutMs }));
+        // A page answered after its run was replaced is dropped, since the replacement asks for
+        // every member this run named.
         if (this.#catchUpRun !== run) return;
-        run.started = true;
-        const version = this.#version;
-        for (let page = 1; ; page++) {
-          // Built as a step, so each moment is read after any step already changing it has finished.
-          let asked: QueryEntry[] = [];
-          let requests: CatchUpRequest[] = [];
-          await this.#step(() => {
-            asked = [...run.entries].filter((entry) =>
-              this.#queryEntries.get(entry.queryHash) === entry && !entry.read && !entry.joining && entry.moment !== undefined);
-            requests = asked.map((entry) => ({ query: entry.query, moment: entry.moment }));
-          });
-          if (this.#catchUpRun !== run) return;
-          if (asked.length === 0) break;
-          log.debug('catch up', { queries: asked.map((entry) => entry.queryHash), page });
-          const outcome = await this.#versioned(() => this.#hostCallAsync<CatchUpPage>(this.#client.ctn<ResourcesHostNode>().resources.catchUp(version, requests), { timeoutMs: this.#subscribeTimeoutMs }));
-          // A page answered after its run was replaced is dropped, since the replacement may have
-          // asked already, from the moments this page would move. One replaced while it is worked
-          // out is applied: the replacement asks in a later step, from the moments it moved.
-          if (this.#catchUpRun !== run) return;
-          if ('stale' in outcome) throw outcome.stale;
-          let settled = new Set<QueryEntry>();
-          await this.#step(async () => {
-            const step = this.#newStep();
-            settled = await this.#planCatchUp(step, outcome.value, asked);
-            this.#applyStep(step);
-          });
-          if (this.#catchUpRun !== run) return;
-          for (const entry of settled) run.entries.delete(entry);
-          if (!outcome.value.hasMore) break;
+        if ('stale' in outcome) throw outcome.stale;
+        pages.push(outcome.value);
+        for (const [entry] of moments) {
+          const answer = outcome.value.queries[entry.queryHash];
+          if (!answer) continue;
+          if ('patch' in answer) { moments.set(entry, outcome.value.moment); continue; }
+          if ('readWhole' in answer) wholes.add(entry);
+          moments.delete(entry);
         }
-        this.#catchUpRun = undefined;
-      } catch (error) {
-        if (this.#catchUpRun !== run) return;
-        this.#catchUpRun = undefined;
-        // A disconnect ends the wait for a page; the reconnect catches up again.
-        if (this.#client.connectionState !== 'connected') return;
-        log.warn('a catch-up was refused, so its queries read again', { error });
-        for (const entry of run.entries) if (this.#queryEntries.get(entry.queryHash) === entry && !entry.read) this.#firstRead(entry);
-      } finally {
-        this.#holds.delete(run);
-        void this.#drain();
+        if (!outcome.value.hasMore) break;
       }
-    })();
+      // A query the host cannot answer from its moment is read whole, and the read joins the step.
+      const reads = new Map<QueryEntry, NonNullable<QueryEntry['joining']>>();
+      for (const entry of wholes) {
+        if (this.#queryEntries.get(entry.queryHash) !== entry || entry.read) continue;
+        log.debug('read whole', { queryHash: entry.queryHash });
+        const read = await this.#readQueryPages(entry, () => this.#catchUpRun === run);
+        if (!read) return;
+        reads.set(entry, read);
+      }
+      const last = pages.at(-1);
+      await this.#step(async () => {
+        const step = this.#newStep();
+        for (const page of pages) await this.#planCatchUp(step, page, asked);
+        for (const [entry, read] of reads) {
+          if (this.#queryEntries.get(entry.queryHash) !== entry || entry.read || entry.joining) continue;
+          this.#planRead(step, entry, read);
+        }
+        if (last) {
+          this.#planCaughtUpResources(step, last.resources ?? {}, byId);
+          for (const { resourceId } of readOnce) {
+            const answer = last.resources?.[resourceId];
+            if (answer && 'snapshot' in answer) run.outcome.readOnce.set(resourceId, answer.snapshot);
+            else if (answer && 'deniedNodes' in answer) run.outcome.readOnce.set(resourceId, { deniedNodes: answer.deniedNodes });
+          }
+          this.#moveMoment(step, last.moment);
+        }
+        // The first reads that finished meanwhile, and every message put off, join this step,
+        // unless another read or wait still holds them.
+        if ([...this.#holds].every((hold) => hold === run)) {
+          for (const entry of this.#queryEntries.values()) if (entry.joining) this.#planJoin(step, entry);
+          for (const message of this.#messages.splice(0)) await this.#planMessage(step, message);
+        }
+        this.#applyStep(step);
+      });
+      // A run replaced while its step was worked out leaves its waiters to the run that replaced it.
+      if (this.#catchUpRun !== run) return;
+      this.#catchUpRun = undefined;
+      run.outcome.done.resolve();
+    } catch (error) {
+      if (this.#catchUpRun !== run) return;
+      if (this.#client.connectionState !== 'connected') { keep = true; return; }
+      this.#catchUpRun = undefined;
+      // TEMP → target = a failed catch-up tried again, and the Client stopped after a few failures
+      // in a row: until then its queries read again, and the writes waiting on it fail.
+      log.warn('a catch-up was refused, so its queries read again', { error });
+      for (const entry of run.entries) if (this.#queryEntries.get(entry.queryHash) === entry && !entry.read) this.#firstRead(entry);
+      run.outcome.done.reject(error);
+    } finally {
+      if (!keep) this.#holds.delete(run);
+      void this.#drain();
+    }
   }
 
   /**
-   * One catch-up page in `step`, as {@link #planMessage} plans a message, answering the entries
-   * it settled otherwise than by a patch: denied, refused, or sent to read again. An entry ended,
-   * reading or waiting to join since the request is left as it is.
+   * One catch-up page in `step`, as {@link #planMessage} plans a message. A query denied or refused
+   * ends, one answered `readWhole` is planned with its read, and one ended, reading or waiting to
+   * join since the request is left as it is.
    */
-  async #planCatchUp(step: Step, page: CatchUpPage, asked: QueryEntry[]): Promise<Set<QueryEntry>> {
-    const settled = new Set<QueryEntry>();
+  async #planCatchUp(step: Step, page: CatchUpPage, asked: QueryEntry[]): Promise<void> {
     for (const entry of asked) {
       const answer = page.queries[entry.queryHash];
-      if (!answer || entry.read || entry.joining || this.#queryEntries.get(entry.queryHash) !== entry) continue;
-      if ('deniedNodes' in answer) { step.denials.set(entry, answer.deniedNodes); settled.add(entry); continue; }
-      if ('readWhole' in answer) { step.readAgain.add(entry); settled.add(entry); continue; }
-      if ('refused' in answer) {
-        this.#refusedWhileReady(entry, answer.refused);
-        settled.add(entry);
+      if (!answer || entry.read || entry.joining || this.#queryEntries.get(entry.queryHash) !== entry || this.#settledIn(step, entry)) continue;
+      if ('deniedNodes' in answer) { step.results.delete(entry); step.denials.set(entry, answer.deniedNodes); continue; }
+      if ('refused' in answer) { step.results.delete(entry); step.refused.set(entry, answer.refused); continue; }
+      if ('readWhole' in answer) continue;
+      const moment = step.results.get(entry)?.moment ?? entry.moment;
+      if (moment !== undefined && page.moment <= moment) continue;
+      await this.#planPatch(step, entry, page.moment, answer.patch, answer.previousValidFrom);
+    }
+  }
+
+  /**
+   * The last page's answer for each resource subscribed by id, in `step`. A member it leaves out is
+   * unchanged. A patch applies to the copy the request named, so a copy that moved since, the tab's
+   * own commit say, is kept where it is later.
+   */
+  #planCaughtUpResources(step: Step, answers: Record<string, CatchUpResourceEntry>, byId: CaughtUpResource[]): void {
+    for (const { typeName, resourceId, base } of byId) {
+      const answer = answers[resourceId];
+      if (answer === undefined) continue;
+      if ('refused' in answer) { step.resources.set(resourceId, { typeName, update: { refused: answer.refused } }); continue; }
+      if ('deniedNodes' in answer) { step.resources.set(resourceId, { typeName, update: { deniedNodes: answer.deniedNodes } }); continue; }
+      if ('patch' in answer) {
+        if (!base || base.meta.validFrom !== answer.previousValidFrom) {
+          log.warn('a catch-up patched a version the tab did not name', { resourceId, named: base?.meta.validFrom, cutFrom: answer.previousValidFrom });
+          continue;
+        }
+        this.#planResource(step, typeName, resourceId, patched(base, answer.patch));
         continue;
       }
-      if (entry.moment !== undefined && page.moment <= entry.moment) continue;
-      await this.#planPatch(step, entry, page.moment, answer.patch, answer.previousValidFrom);
-      if (step.readAgain.has(entry)) settled.add(entry);
+      if (answer.snapshot === null) { step.resources.set(resourceId, { typeName, update: null }); continue; }
+      this.#planResource(step, typeName, resourceId, answer.snapshot);
     }
-    return settled;
+  }
+
+  /**
+   * The server's copy of each resource a write's conflict check refused, for the conflict path to
+   * run against: the engine's `catchUp`. The tab is first brought to `latestMoment`, unless it is
+   * there already: its moment is that or later, and its copy of each refused resource is later
+   * than the moment the op named. A refused resource the tab keeps no copy of is read once. A
+   * refusal joins a catch-up waiting to start. One that had started before the refusal is waited
+   * on, and the test made again. A resource a query held at the refusal can leave the query in the
+   * catch-up's step, so a resource left with no copy is read once by one more catch-up.
+   */
+  async #serverCopies(refused: RefusedResource[], latestMoment: string | undefined): Promise<Map<string, ServerCopy>> {
+    const readAsked = new Set<string>();
+    let catchUpsAsked = 0;
+    for (let round = 0; ; round++) {
+      const decided: { waitOn?: CatchUpOutcome; startedBefore?: true } = {};
+      await this.#step(() => {
+        if (this.#canSkip(refused, latestMoment)) return;
+        const current = this.#catchUpRun;
+        if (current?.started && round === 0) {
+          decided.waitOn = current.outcome;
+          decided.startedBefore = true;
+          return;
+        }
+        const readOnce = refused.filter(({ rid }) => this.#copyOf(rid) === undefined)
+          .map(({ rt, rid, ifUnchangedSince }) => ({ typeName: rt, resourceId: rid, validFrom: ifUnchangedSince }));
+        for (const { resourceId } of readOnce) readAsked.add(resourceId);
+        catchUpsAsked++;
+        log.debug('a stale write catches up', { latestMoment, moment: this.#moment, readOnce: readOnce.map((m) => m.resourceId) });
+        decided.waitOn = this.#catchUp([], false, { everything: true, readOnce });
+      });
+      if (!decided.waitOn) return this.#copiesOf(refused);
+      await decided.waitOn.done.promise;
+      if (decided.startedBefore) continue;
+      const copies = this.#copiesOf(refused, decided.waitOn.readOnce);
+      // A resource read once and still without a copy ends with none: its host held nothing.
+      if (catchUpsAsked >= 2 || refused.every(({ rid }) => copies.has(rid) || readAsked.has(rid))) return copies;
+    }
+  }
+
+  /** Whether the tab is already where a refusal at `latestMoment` would bring it, for each refused resource. */
+  #canSkip(refused: RefusedResource[], latestMoment: string | undefined): boolean {
+    if (latestMoment === undefined || this.#moment === undefined || this.#moment < latestMoment) return false;
+    return refused.every(({ rid, ifUnchangedSince }) => {
+      const copy = this.#copyOf(rid);
+      return copy !== undefined && (ifUnchangedSince === undefined || copy.meta.validFrom > ifUnchangedSince);
+    });
+  }
+
+  /** The server's copy of a resource a live query holds or the tab subscribes to by id. */
+  #copyOf(resourceId: string): Snapshot | undefined {
+    const key = this.#key(resourceId);
+    return this.#holdCount.has(key) || this.#subscriptionRegistry.has(key) ? this.#held.get(key) : undefined;
+  }
+
+  /** Each refused resource's copy: what the catch-up read once, else what the tab holds. */
+  #copiesOf(refused: RefusedResource[], readOnce?: Map<string, Snapshot | ResourceDenied | null>): Map<string, ServerCopy> {
+    const copies = new Map<string, ServerCopy>();
+    for (const { rid } of refused) {
+      const copy = readOnce?.get(rid) ?? this.#copyOf(rid);
+      if (copy) copies.set(rid, copy as unknown as ServerCopy);
+    }
+    return copies;
   }
 
   /**
@@ -2250,12 +2544,7 @@ class MeshNodeResources {
     const held = latest.get(this.#key(resourceId));
     if (!Array.isArray(change)) return held && held.meta.validFrom >= change.meta.validFrom ? 'have' : change;
     if (held && held.meta.validFrom >= moment) return 'have';
-    if (held && held.meta.validFrom === cutFrom) {
-      let encoding = { value: preprocess(held.value), meta: held.meta } as unknown as JsonValue;
-      for (const patch of change) encoding = applyMergePatch(encoding, patch);
-      const { value, meta } = encoding as unknown as { value: unknown; meta: Snapshot['meta'] };
-      return { value: postprocess(value as never), meta };
-    }
+    if (held && held.meta.validFrom === cutFrom) return patched(held, change);
     try {
       log.debug('read whole', { typeName, resourceId });
       return await this.#readResource(typeName, resourceId);
@@ -2530,17 +2819,23 @@ class MeshNodeResources {
       this.#endResource(resourceType, resourceId, deniedError(result.deniedNodes));
       return;
     }
+    const key = this.#key(resourceId);
     // Nothing holds the id yet: the store's entry reads `null`, and the host kept the row, so the
-    // create that makes it is pushed here.
-    if (result === null) { this.#engine.notifyAbsent(resourceType, resourceId); return; }
+    // create that makes it is pushed here. A copy held for the subscription alone goes, so a
+    // catch-up names the resource with no version.
+    if (result === null) {
+      if (!this.#holdCount.has(key)) this.#held.delete(key);
+      this.#engine.notifyAbsent(resourceType, resourceId);
+      return;
+    }
     // Write-through via the engine (hold-pending-fanouts).
     this.#applyReadable(resourceType, resourceId);
     this.#engine.notifyFanout(resourceType, resourceId, result as unknown as EngineSnapshot);
     // The durable Message supersedes any ephemeral progress stream for the same id.
     this.#streamingMessages.delete(resourceId);
-    if (this.#holdCount.has(this.#key(resourceId))) {
-      const held = this.#held.get(this.#key(resourceId));
-      if (!held || held.meta.validFrom < result.meta.validFrom) this.#held.set(this.#key(resourceId), result);
+    if (this.#holdCount.has(key) || this.#subscriptionRegistry.has(key)) {
+      const held = this.#held.get(key);
+      if (!held || held.meta.validFrom < result.meta.validFrom) this.#held.set(key, result);
     }
   }
 
@@ -2585,6 +2880,7 @@ class MeshNodeResources {
     }
     this.#subscriptionRegistry.delete(key);
     this.#subscribeRefcount.delete(key);
+    if (!this.#holdCount.has(key)) this.#held.delete(key);
     const access = this.#resourceAccess.get(key);
     if (!access) return;
     this.#resourceAccess.delete(key);
@@ -2920,7 +3216,7 @@ export class ClientResources {
 
   onStopped(error: Error): void {
     this.#ownAddress.onStopped(error);
-    for (const instance of this.#each()) instance.onStopped();
+    for (const instance of this.#each()) instance.onStopped(error);
   }
 
   onSubscriptionRequired(): void {

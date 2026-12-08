@@ -27,9 +27,11 @@ import type { QueueSubmission } from '../../../../packages/resources/src/fronten
 import type { Snapshot as WireSnapshot } from '../../../../packages/resources/src/snapshots';
 import { resourceKeyOf, type MeshNodeAddress, type MeshNodeTarget, type ResourceKey } from '../../../../packages/resources/src/resource-key';
 import { InvalidArgumentError } from '@lumenize/mesh/client';
+import { scriptedCopies } from './scripted-copies';
 
-/** Per-resource server fact (what `Star.resources.transaction` resolves to per op). */
-export type MockServerResult = ServerResourceResult;
+/** Per-resource server fact (what `Star.resources.transaction` resolves to per op), with the copy a
+ *  refusal's catch-up brings written beside it (`scripted-copies.ts`). */
+export type MockServerResult = ServerResourceResult & { snapshot?: Snapshot; tombstone?: Snapshot };
 
 let versionCounter = 0;
 
@@ -62,6 +64,7 @@ export class MockClient implements StoreClient {
 
   #adapter: NebulaStoreAdapter | null = null;
   #engine: ConflictOutcomeEngine;
+  #copies = scriptedCopies();
   #connHandler: ((state: ConnectionState) => void) | null = null;
   /** How many times the factory opened the tree's query, and the `ready` a test has it answer. */
   treeOpens = 0;
@@ -82,6 +85,7 @@ export class MockClient implements StoreClient {
       maxWaitMs: opts.maxWaitMs,
       timeoutMs: opts.timeoutMs,
       submitBatch: (subs) => this.#submit(subs),
+      catchUp: this.#copies.catchUp,
       readResource: (rt, rid) => this.#adapter!.readResource(rt, resourceKeyOf(undefined, rid)),
       // The engine's structural Snapshot is satisfied at runtime by the wire
       // Snapshot the adapter expects (same cast NebulaClient uses).
@@ -252,7 +256,7 @@ export class MockClient implements StoreClient {
     for (const s of subs) {
       this.txns.push({ rt: s.rt, rid: s.rid, ifUnchangedSince: s.ifUnchangedSince, value: s.value });
     }
-    return Promise.resolve({ resources: subs.map((s) => this.txnResponder(s)) });
+    return Promise.resolve(this.#copies.split({ resources: subs.map((s) => this.txnResponder(s)) }, subs.map((s) => s.rid)));
   }
 
   reset(): void {

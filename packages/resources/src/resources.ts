@@ -49,7 +49,7 @@ import { currentRowsSql } from './query/fields';
 import type { CompiledQuery, CompiledWhere, Filter } from './query';
 import { canonicalQueryHash, isListing, LARGE_QUERY_BYTES, listingOf, PUSH_BYTES, QUERY_PAGE_BYTES, refuseListing } from './query-hash';
 import type { SnapshotsSelector } from './query-hash';
-import type { CatchUpEntry, CatchUpPage, CatchUpRequest, PushMessage, QueryDescriptor, QueryPage, QueryPush, ResourceDeniedPush, SubscriberEntry } from './query-hash';
+import type { CatchUpEntry, CatchUpPage, CatchUpRequest, CatchUpResourceEntry, PushMessage, QueryDescriptor, QueryPage, QueryPush, ResourceDeniedPush, SubscriberEntry } from './query-hash';
 import { hasDominionOverHost } from './host-dominion';
 import { diff, parse, stringify } from '@lumenize/structured-clone';
 import type { JsonValue, MergePatch } from '@lumenize/structured-clone';
@@ -57,7 +57,7 @@ import type { OperationDescriptor, TransactionResult, Snapshot } from './snapsho
 import type { OntologyVersionRow } from './ontology-version';
 import {
   InstallerRequiredError, NodeNotFoundError, NoOntologyInstalledError, OntologyHookError, OntologyStaleError,
-  ResourceMovedOnError, SlugTakenError, StaleMidTransactionError, isOntologyStaleError,
+  PermissionDeniedError, ResourceMovedOnError, SlugTakenError, StaleMidTransactionError, isOntologyStaleError,
 } from './errors';
 import { NewOntologyVersionContextTarget } from './new-ontology-version-context';
 import type { NewOntologyVersionOutcome } from './new-ontology-version-context';
@@ -276,7 +276,10 @@ export interface ResourcesRequests {
    * for a moment the host cannot answer from, or the error a subscribe would throw for it. Each
    * request writes a query's subscription row where it is absent, or where the caller's claims
    * differ from the row's, under the checks a subscribe makes, so a row reaped between two pages
-   * comes back. Throws a stale version's `OntologyStaleError`.
+   * comes back. The last page also answers each resource named by id, as of its moment, and
+   * writes its row the same way unless the request marks it to be read once. With no version, a
+   * request naming an app's type, by its query or by the resource's current type, is refused in
+   * its own answer. Throws a stale version's `OntologyStaleError`.
    */
   catchUp(ontologyVersion: string | undefined, requests: CatchUpRequest[]): CatchUpPage;
   unsubscribeQuery(queryHash: string): void;
@@ -426,6 +429,11 @@ function tabOf(tabs: Map<string, TabMessage>, address: string): TabMessage {
 /** A stored row's snapshot in the encoding `diff` compares: the value as stored, and its meta. */
 function encodingOf(row: Record<string, SqlStorageValue>): JsonValue {
   return { value: JSON.parse(row.value as string), meta: metaOfRow(row) } as unknown as JsonValue;
+}
+
+/** Whether a catch-up's request names a resource by id, rather than a query. */
+function isResourceRequest(request: CatchUpRequest): request is Extract<CatchUpRequest, { resourceId: string }> {
+  return typeof request === 'object' && request !== null && 'resourceId' in request;
 }
 
 /** A message's query entries with each patch dropped to its moment, which tells a tab to catch up. */
@@ -769,14 +777,26 @@ export class Resources {
         if (stale) throw stale;
         if (!hasVersion(ontologyVersion) && Array.isArray(requests)) {
           const refused: Record<string, CatchUpEntry> = {};
+          const refusedById: Record<string, CatchUpResourceEntry> = {};
           const allowed: CatchUpRequest[] = [];
           for (const request of requests) {
+            if (isResourceRequest(request)) {
+              // A member by id is judged by the resource's current type, as `subscribe` judges it.
+              const refusal = this.#gateClientOp(ontologyVersion, () => [this.#snapshots.currentTypeName(request.resourceId)]);
+              if (refusal) refusedById[request.resourceId] = { refused: refusal };
+              else allowed.push(request);
+              continue;
+            }
             const refusal = this.#gateClientOp(ontologyVersion, () => [request?.query?.typeName]);
             if (!refusal) { allowed.push(request); continue; }
             try { refused[canonicalQueryHash(request.query)] = { refused: refusal }; } catch { /* a query that does not hash is dropped, as below */ }
           }
           const page = this.doCatchUp(allowed, address);
-          return { ...page, queries: { ...page.queries, ...refused } };
+          const answered = { ...page, queries: { ...page.queries, ...refused } };
+          // Members by id are answered on the last page alone, their refusals included.
+          return page.hasMore || Object.keys(refusedById).length === 0
+            ? answered
+            : { ...answered, resources: { ...page.resources, ...refusedById } };
         }
         return this.doCatchUp(requests, address);
       },
@@ -2425,6 +2445,10 @@ export class Resources {
    * - **A change to the tree's shape in the gap moves results nobody wrote:** what sits at a node
    *   that came under a query's node enters, and what sits at one that left leaves. Past a page's
    *   size of them, the query is answered `readWhole`.
+   * - **A resource named by id is answered only on the page with no `hasMore`,** whose moment is
+   *   the host's latest, so the version answered is the current one and `read` at its node is the
+   *   check, as a subscribe's. An earlier page's version could sit at a node the caller cannot
+   *   read today. {@link #catchUpResource} says what each is answered.
    */
   doCatchUp(requests: CatchUpRequest[], clientAddress: string): CatchUpPage {
     const auth = this.#lmz().callContext.originAuth;
@@ -2437,7 +2461,13 @@ export class Resources {
     const oldest = this.#snapshots.oldestMoment();
     const queries: Record<string, CatchUpEntry> = {};
     const behind: Array<{ queryHash: string; query: QueryDescriptor; moment: string; clause: CompiledWhere }> = [];
+    const byId: Array<{ resourceId: string; validFrom?: string; readOnce?: true }> = [];
     for (const request of requests) {
+      if (isResourceRequest(request)) {
+        if (typeof request.resourceId === 'string' && request.resourceId !== '') byId.push(request);
+        else log.warn('a catch-up named a resource with no id', { clientAddress });
+        continue;
+      }
       const query = request?.query;
       let queryHash: string;
       try {
@@ -2622,12 +2652,72 @@ export class Resources {
       }
     }
 
+    const resources: Record<string, CatchUpResourceEntry> = {};
+    if (!hasMore) {
+      for (const request of byId) {
+        const entry = this.#catchUpResource(request, clientAddress);
+        if (entry) resources[request.resourceId] = entry;
+      }
+    }
+
     log.info('catch-up answered', {
       instanceName: this.#lmz().instanceName, clientAddress, moment, hasMore,
       queries: Object.fromEntries(Object.entries(queries).map(([queryHash, entry]) => [queryHash,
         'patch' in entry ? Object.keys(entry.patch).slice(0, 100) : 'deniedNodes' in entry ? 'denied' : 'readWhole' in entry ? 'readWhole' : 'refused'])),
+      resources: Object.fromEntries(byId.slice(0, 100).map(({ resourceId }) => {
+        const entry = resources[resourceId];
+        return [resourceId, hasMore ? 'later' : !entry ? 'unchanged' : 'patch' in entry ? 'patch' : 'deniedNodes' in entry ? 'denied'
+          : 'refused' in entry ? 'refused' : entry.snapshot === null ? 'null' : 'whole'];
+      })),
     });
-    return hasMore ? { moment, queries, hasMore: true } : { moment, queries };
+    if (hasMore) return { moment, queries, hasMore: true };
+    return byId.length > 0 ? { moment, queries, resources } : { moment, queries };
+  }
+
+  /**
+   * One resource a catch-up names by id, answered as of now, which is the last page's moment:
+   *
+   * - **A caller who no longer reads it** is answered its node in `deniedNodes`, and loses its row.
+   *   One whose node the tree no longer holds is answered that node the same way.
+   * - **One marked to be read once** is answered whole, and leaves no row: the tab keeps no copy of
+   *   it to patch.
+   * - **Otherwise** the row is written where it is absent, and the resource is answered nothing
+   *   when the version named is current, a merge patch from that version when it is kept and
+   *   neither is a tombstone, and the whole snapshot, a tombstone included, or `null` otherwise.
+   *
+   * A refusal the plane does not foresee is answered in `refused`, so the rest of the page goes on.
+   */
+  #catchUpResource(request: { resourceId: string; validFrom?: string; readOnce?: true }, clientAddress: string): CatchUpResourceEntry | undefined {
+    const { resourceId } = request;
+    let current: Snapshot | null;
+    try {
+      current = this.#snapshots.read(resourceId);
+    } catch (error) {
+      if (error instanceof PermissionDeniedError || error instanceof NodeNotFoundError) {
+        if (!request.readOnce) this.#subscriptions.removeResource(resourceId, clientAddress);
+        return { deniedNodes: [error.nodeId] };
+      }
+      return { refused: error instanceof Error ? error : new Error(String(error)) };
+    }
+    if (request.readOnce) return { snapshot: current };
+    this.#subscriptions.registerResource(resourceId, clientAddress);
+    if (current === null) return { snapshot: null };
+    const named = request.validFrom;
+    if (typeof named !== 'string') return { snapshot: current };
+    if (current.meta.validFrom === named) return undefined;
+    if (!current.meta.deleted) {
+      const rows = this.#ctx.storage.sql.exec(
+        `SELECT ${SNAPSHOT_COLUMNS} FROM Snapshots WHERE resourceId = ? AND validFrom IN (?, ?)`,
+        resourceId, named, current.meta.validFrom,
+      ).toArray();
+      const before = rows.find((row) => row.validFrom === named);
+      const after = rows.find((row) => row.validFrom === current.meta.validFrom);
+      if (before && after && !before.deleted) {
+        const step = diff(encodingOf(before), encodingOf(after));
+        if (step.kind === 'patches') return { patch: step.patches, previousValidFrom: named };
+      }
+    }
+    return { snapshot: current };
   }
 
   /**

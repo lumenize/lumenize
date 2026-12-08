@@ -238,6 +238,21 @@ export class Subscriptions {
     );
   }
 
+  /**
+   * Write a resource row for a caller who reads the resource, as a catch-up does for each member
+   * it names by id: where the client holds no row, or one whose `sub` or dominion verdict differs
+   * from the caller's, so a row reaped while the tab was away comes back. Writes nothing otherwise.
+   */
+  registerResource(resourceId: string, clientAddress: string): void {
+    const { sub, dominion } = this.#identity();
+    const row = this.#ctx.storage.sql.exec<{ sub: string; dominionOverHostAtSubscribe: number }>(
+      `SELECT sub, dominionOverHostAtSubscribe FROM Subscriptions WHERE kind = 'resource' AND topic = ? AND clientAddress = ?`,
+      resourceId, clientAddress,
+    ).toArray()[0];
+    if (row && row.sub === sub && Number(row.dominionOverHostAtSubscribe) === dominion) return;
+    this.#insertResource(resourceId, clientAddress);
+  }
+
   /** Drop one resource row, on an unsubscribe. PK-targeted: one billed write. */
   removeResource(resourceId: string, clientAddress: string): void {
     this.#ctx.storage.sql.exec(

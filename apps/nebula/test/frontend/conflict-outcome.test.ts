@@ -33,6 +33,7 @@ import {
 } from '../../../../packages/resources/src/frontend/conflict-outcome';
 import type { QueueSubmission } from '../../../../packages/resources/src/frontend/debounce';
 import { makeLongformResolver } from '../../../../packages/resources/src/frontend/text-merge';
+import { scriptedCopies } from './scripted-copies';
 
 type Responder = (subs: QueueSubmission[]) => Promise<ServerBatchResponse>;
 
@@ -48,11 +49,13 @@ function makeHarness(opts: { quietMs?: number } = {}) {
     resources: subs.map(() => ({ result: 'committed' as const, validFrom: `srv-${++versionCounter}` })),
   });
 
+  const copies = scriptedCopies();
   const engine = createConflictOutcomeEngine({
-    submitBatch: (subs) => {
+    submitBatch: async (subs) => {
       submitted.push(...subs.map((s) => ({ ...s })));
-      return respond(subs);
+      return copies.split(await respond(subs), subs.map((s) => s.rid));
     },
+    catchUp: copies.catchUp,
     readResource: (rt, rid) => store.get(keyOf(rt, rid)) ?? { value: undefined, validFrom: undefined },
     applyServer: (rt, rid, snap) => store.set(keyOf(rt, rid), { value: snap.value, validFrom: snap.meta.validFrom }),
     applyFanout: (rt, rid, snap) => store.set(keyOf(rt, rid), { value: snap.value, validFrom: snap.meta.validFrom }),
@@ -416,7 +419,7 @@ describe('the store and the handlers settle before the transaction does', () => 
   // Each row: what the server answers, what the store holds and whether the handler ran, both
   // read inside the rejection's own handler. Mutation: reject before `deliverTerminal` → the
   // handler-called rows red.
-  const TOMB: Snapshot = { value: { v: 'gone' }, meta: { validFrom: 'e-dead' } };
+  const TOMB: Snapshot = { value: { v: 'gone' }, meta: { validFrom: 'e-dead', deleted: true } };
   const rows: Array<[string, () => Promise<ServerBatchResponse>, unknown, boolean, string, { maxRetries?: number }]> = [
     ['a refused validation', async () => ({ resources: [{ result: 'validation-failed', errors: {} }] }), { v: 'orig' }, true, 'TransactionRefusedError', {}],
     ['a refused permission', async () => ({ resources: [denied] }), { v: 'orig' }, true, 'TransactionRefusedError', {}],
@@ -522,7 +525,9 @@ describe('base threading (B4)', () => {
       return { resources: [{ result: 'committed', validFrom: 'e4' }] };
     });
     h.type('doc', 'r1', { body: 'a cat sat' }); // local edits the start
-    // Two rounds, each gathering its batch's verdicts before it resends, take more turns than one flush.
+    // Two rounds, each awaiting the server's copies and gathering its batch's verdicts before it
+    // resends, take more turns than one flush.
+    await flushMicrotasks();
     await flushMicrotasks();
     await flushMicrotasks();
     expect(bases).toEqual(['the cat sat', 'the cat sat quietly']); // site (a), then site (c)

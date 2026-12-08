@@ -14,7 +14,7 @@ import { env, runInDurableObject } from 'cloudflare:test';
 import { Browser } from '@lumenize/testing';
 import { setDebugSink, clearDebugSink, type DebugLogOutput } from '@lumenize/debug';
 import { ROOT_NODE_ID, canonicalQueryHash, ORG_TREE_QUERY, Resources } from '@lumenize/resources';
-import type { CatchUpPage, QueryDescriptor, PushMessage, WireOperationDescriptor } from '@lumenize/resources';
+import type { CatchUpPage, CatchUpRequest, QueryDescriptor, PushMessage, Snapshot, WireOperationDescriptor } from '@lumenize/resources';
 import { adminClientAt, createInvitedClient, createSubject, uniqueStar, addressOfClient } from '../../test-helpers';
 import { NebulaClientTest } from './index';
 import type { StarTest } from './index';
@@ -590,31 +590,31 @@ describe('a patch keeps the whole value', () => {
   });
 });
 
-describe('what a commit writes and what a subscribe answers', () => {
-  /** The rows the Star's storage wrote while `run` ran. */
-  async function rowsWritten(name: string, run: () => Promise<unknown>): Promise<number> {
-    const stub = (env as any).STAR.getByName(name);
+/** The rows the Star's storage wrote while `run` ran. */
+async function rowsWritten(name: string, run: () => Promise<unknown>): Promise<number> {
+  const stub = (env as any).STAR.getByName(name);
+  await (runInDurableObject as any)(stub, (_i: unknown, c: DurableObjectState) => {
+    const sql = c.storage.sql as any;
+    sql.__originalExec ??= sql.exec;
+    (globalThis as any).__rowsWritten = 0;
+    sql.exec = (...args: unknown[]) => {
+      const cursor = sql.__originalExec.apply(sql, args);
+      const counted = cursor.toArray();
+      (globalThis as any).__rowsWritten += cursor.rowsWritten;
+      return Object.assign(counted[Symbol.iterator](), { toArray: () => counted, one: () => counted[0], rowsWritten: cursor.rowsWritten, rowsRead: cursor.rowsRead, raw: () => counted.map((r: object) => Object.values(r)) });
+    };
+  });
+  try {
+    await run();
+    return (globalThis as any).__rowsWritten as number;
+  } finally {
     await (runInDurableObject as any)(stub, (_i: unknown, c: DurableObjectState) => {
-      const sql = c.storage.sql as any;
-      sql.__originalExec ??= sql.exec;
-      (globalThis as any).__rowsWritten = 0;
-      sql.exec = (...args: unknown[]) => {
-        const cursor = sql.__originalExec.apply(sql, args);
-        const counted = cursor.toArray();
-        (globalThis as any).__rowsWritten += cursor.rowsWritten;
-        return Object.assign(counted[Symbol.iterator](), { toArray: () => counted, one: () => counted[0], rowsWritten: cursor.rowsWritten, rowsRead: cursor.rowsRead, raw: () => counted.map((r: object) => Object.values(r)) });
-      };
+      (c.storage.sql as any).exec = (c.storage.sql as any).__originalExec;
     });
-    try {
-      await run();
-      return (globalThis as any).__rowsWritten as number;
-    } finally {
-      await (runInDurableObject as any)(stub, (_i: unknown, c: DurableObjectState) => {
-        (c.storage.sql as any).exec = (c.storage.sql as any).__originalExec;
-      });
-    }
   }
+}
 
+describe('what a commit writes and what a subscribe answers', () => {
   // MUTATION: write the moment for each subscriber, and a second subscriber adds a row; write no
   // moment, and a commit costs nothing more.
   it('a commit touching one live query writes one row more, for a create and for an update, and two queries at one node two more', async () => {
@@ -713,7 +713,7 @@ async function snapshotRowsRead(name: string, run: () => Promise<unknown>): Prom
 }
 
 /** A catch-up as a page sends it, answered by the Star. */
-const catchUpCall = (client: NebulaClientTest, name: string, requests: Array<{ query: QueryDescriptor; moment?: string }>, version = VERSION) =>
+const catchUpCall = (client: NebulaClientTest, name: string, requests: CatchUpRequest[], version = VERSION) =>
   client.lmz.callAsync('STAR', name, client.ctn<StarTest>().resources.catchUp(version, requests)) as Promise<CatchUpPage>;
 
 describe('a tab that missed writes catches up from the moment it holds', () => {
@@ -764,9 +764,10 @@ describe('a tab that missed writes catches up from the moment it holds', () => {
     tab[Symbol.dispose](); s.admin[Symbol.dispose]();
   });
 
-  // MUTATION: split a moment across pages, or let the first page run on, and the tab stopped after
-  // it holds a result that never existed.
-  it('past 2 MB arrives in pages, each ending at a moment, and a tab stopped after a page holds the result as of its moment', async () => {
+  // MUTATION: split a moment across pages, or let the first page run on, and its moment is no
+  // write's. Apply each page as its own step, and the tab holds the first page's result while it
+  // waits for the second.
+  it('past 2 MB arrives in pages, each ending at a moment, and the tab applies none of them until the last is in', async () => {
     const s = await star();
     const tab = await adminTab(s.star);
     const query = s.at(s.team);
@@ -788,7 +789,8 @@ describe('a tab that missed writes catches up from the moment it holds', () => {
     const asOf = written.filter(([, moment]) => moment <= first!.moment).map(([id]) => id).sort();
     expect(asOf.length).toBeGreaterThan(0);
     expect(asOf.length).toBeLessThan(5);
-    await vi.waitFor(() => expect([...list.resourceIds].sort()).toEqual(asOf));
+    // The first page is in, since the tab is asking for the second: it holds nothing it brought.
+    expect(list.resourceIds).toEqual([]);
     held.release();
     await vi.waitFor(() => expect(list.resourceIds).toHaveLength(5));
     expect(answered(query).at(-1)!.hasMore).toBe(false);
@@ -1177,30 +1179,6 @@ describe('a tab that missed writes catches up from the moment it holds', () => {
 });
 
 describe('what a catch-up writes', () => {
-  /** The rows the Star's storage wrote while `run` ran. */
-  async function rowsWritten(name: string, run: () => Promise<unknown>): Promise<number> {
-    const stub = (env as any).STAR.getByName(name);
-    await (runInDurableObject as any)(stub, (_i: unknown, c: DurableObjectState) => {
-      const sql = c.storage.sql as any;
-      sql.__originalExec ??= sql.exec;
-      (globalThis as any).__rowsWritten = 0;
-      sql.exec = (...args: unknown[]) => {
-        const cursor = sql.__originalExec.apply(sql, args);
-        const rows = cursor.toArray();
-        (globalThis as any).__rowsWritten += cursor.rowsWritten;
-        return Object.assign(rows[Symbol.iterator](), { toArray: () => rows, one: () => rows[0], rowsWritten: cursor.rowsWritten, rowsRead: cursor.rowsRead, raw: () => rows.map((r: object) => Object.values(r)) });
-      };
-    });
-    try {
-      await run();
-      return (globalThis as any).__rowsWritten as number;
-    } finally {
-      await (runInDurableObject as any)(stub, (_i: unknown, c: DurableObjectState) => {
-        (c.storage.sql as any).exec = (c.storage.sql as any).__originalExec;
-      });
-    }
-  }
-
   // MUTATION: rewrite every row on every request, and the standing rows cost writes.
   it('with its rows standing and its claims unchanged, a catch-up writes no row', async () => {
     const s = await star();
@@ -1229,6 +1207,225 @@ describe('what a catch-up writes', () => {
     for (const q of held) q[Symbol.dispose]();
     tab[Symbol.dispose](); s.admin[Symbol.dispose]();
   }, 60_000);
+});
+
+/** Rows the Star holds for `resourceId` at the client's address. */
+async function resourceRows(name: string, clientAddress: string, resourceId: string): Promise<number> {
+  return (runInDurableObject as any)((env as any).STAR.getByName(name), (_i: unknown, c: DurableObjectState) =>
+    c.storage.sql.exec(`SELECT COUNT(*) AS n FROM Subscriptions WHERE clientAddress = ? AND kind = 'resource' AND topic = ?`,
+      clientAddress, resourceId).toArray()[0].n as number);
+}
+
+/** The catch-ups a client sent naming `resourceId` by id, from its own debug line. */
+const catchUpsNaming = (resourceId: string) => entries.filter((e) =>
+  e.namespace === 'lumenize.nebula-client' && e.message === 'catch up' && (e.data?.resources as string[] | undefined)?.includes(resourceId)).length;
+
+describe('a catch-up names each resource the tab holds by id', () => {
+  // These send requests no page of ours builds on demand, a version that is no snapshot's or a
+  // member to be read once with nothing refused, and read the `Subscriptions` rows they leave.
+  // MUTATION: answer every member whole, and the first answer is no patch. Second: patch from a
+  // version to a tombstone, and the deleted resource is answered a patch.
+  it('a member is answered a patch from the version it names, nothing when that is current, whole when it is no snapshot\'s, and its tombstone once deleted', async () => {
+    const s = await star();
+    const tab = await adminTab(s.star);
+    const id = uuid();
+    const v1 = await write(s.admin, { [id]: child(s.parent, s.team, 'one') });
+    const v2 = await write(s.admin, { [id]: { op: 'put', ifUnchangedSince: v1, value: { parent: s.parent, label: 'two' } } });
+    const patched = (await catchUpCall(tab, s.star, [{ resourceId: id, validFrom: v1 }])).resources?.[id];
+    expect(patched && 'patch' in patched ? patched.previousValidFrom : patched).toBe(v1);
+    expect((patched as { patch: unknown[] }).patch.length).toBeGreaterThan(0);
+    expect((await catchUpCall(tab, s.star, [{ resourceId: id, validFrom: v2 }])).resources).toEqual({});
+    const whole = (await catchUpCall(tab, s.star, [{ resourceId: id, validFrom: '2000-01-01T00:00:00.000Z' }])).resources?.[id];
+    expect(whole && 'snapshot' in whole ? whole.snapshot?.meta.validFrom : whole).toBe(v2);
+    const v3 = await write(s.admin, { [id]: { op: 'delete', ifUnchangedSince: v2 } });
+    const tombstone = (await catchUpCall(tab, s.star, [{ resourceId: id, validFrom: v2 }])).resources?.[id];
+    expect(tombstone && 'snapshot' in tombstone ? [tombstone.snapshot?.meta.validFrom, tombstone.snapshot?.meta.deleted] : tombstone).toEqual([v3, true]);
+    expect(await resourceRows(s.star, addressOfClient(tab), id)).toBe(1);
+    tab[Symbol.dispose](); s.admin[Symbol.dispose]();
+  });
+
+  // MUTATION: keep the row of a member whose node the caller no longer reads.
+  it('a member whose node the caller no longer reads is answered its node in `deniedNodes`, and the host drops its row', async () => {
+    const s = await star();
+    const { client: tab, sub } = await member(s, s.team);
+    const id = uuid();
+    const v1 = await write(s.admin, { [id]: child(s.parent, s.team) });
+    using held = tab.resources.subscribe('Child', id); await held.snapshot;
+    const address = addressOfClient(tab);
+    expect(await resourceRows(s.star, address, id)).toBe(1);
+    // A revoke leaves a resource's rows alone: the next commit to the resource, or a catch-up,
+    // finds the caller shut out.
+    await s.admin.orgTree.revokePermission(s.team, sub);
+    expect(await resourceRows(s.star, address, id)).toBe(1);
+    const page = await catchUpCall(tab, s.star, [{ resourceId: id, validFrom: v1 }]);
+    expect(page.resources?.[id]).toEqual({ deniedNodes: [s.team] });
+    expect(await resourceRows(s.star, address, id)).toBe(0);
+    tab[Symbol.dispose](); s.admin[Symbol.dispose]();
+  });
+
+  // MUTATION: write the row for a read-once member. Second: patch a read-once member from the
+  // version it names, and it is answered no snapshot.
+  it('a member marked to be read once is answered whole and writes no row, and a held member\'s absent row is written', async () => {
+    const s = await star();
+    const tab = await adminTab(s.star);
+    const [once, held] = [uuid(), uuid()];
+    const v1 = await write(s.admin, { [once]: child(s.parent, s.team, 'once'), [held]: child(s.parent, s.team, 'held') });
+    const v2 = await write(s.admin, { [once]: { op: 'put', ifUnchangedSince: v1, value: { parent: s.parent, label: 'once more' } } });
+    const page = await catchUpCall(tab, s.star, [{ resourceId: once, validFrom: v1, readOnce: true }, { resourceId: held, validFrom: v1 }]);
+    const read = page.resources?.[once];
+    expect(read && 'snapshot' in read ? read.snapshot?.meta.validFrom : read).toBe(v2);
+    expect(page.resources?.[held]).toBeUndefined();
+    const address = addressOfClient(tab);
+    expect([await resourceRows(s.star, address, once), await resourceRows(s.star, address, held)]).toEqual([0, 1]);
+    tab[Symbol.dispose](); s.admin[Symbol.dispose]();
+  });
+
+  // `lost` names a version of an id the host holds nothing of, the shape a host wiped since leaves.
+  // MUTATION: answer only a member the host holds a snapshot of, and no row is written.
+  it('a member named with no version, and one naming a version the host does not hold, are answered null and leave a row, so the create is pushed', async () => {
+    const s = await star();
+    const tab = await adminTab(s.star);
+    const [fresh, lost] = [uuid(), uuid()];
+    const page = await catchUpCall(tab, s.star, [{ resourceId: fresh }, { resourceId: lost, validFrom: '2000-01-01T00:00:00.000Z' }]);
+    expect(page.resources).toEqual({ [fresh]: { snapshot: null }, [lost]: { snapshot: null } });
+    const address = addressOfClient(tab);
+    expect([await resourceRows(s.star, address, fresh), await resourceRows(s.star, address, lost)]).toEqual([1, 1]);
+    const from = tab.pushes.length;
+    await write(s.admin, { [fresh]: child(s.parent, s.team, 'made') });
+    await vi.waitFor(() => expect(after(tab, from).some((m) => m.resources[fresh] !== undefined)).toBe(true));
+    tab[Symbol.dispose](); s.admin[Symbol.dispose]();
+  });
+
+  // MUTATION: answer members by id on a page with `hasMore`, and the first page carries them.
+  // Second: apply each page as its own step, and the tab holds the first page's result while it
+  // waits for the second.
+  it('a first page that stops short answers no member by id, the tab moves nothing until the last, and a resource moved back from a node the caller cannot read arrives current', async () => {
+    const s = await star();
+    const { client: tab } = await member(s, s.team);
+    const hidden = uuid();
+    await s.admin.orgTree.ensureNode(hidden, ROOT_NODE_ID, 'hidden', 'Hidden');
+    const query = s.at(s.team);
+    using list = tab.resources.subscribeQuery(query); await list.ready;
+    // A Parent the tab holds by id alone, since its list holds Children.
+    const r = uuid();
+    const v1 = await write(s.admin, { [r]: { op: 'create', typeName: 'Parent', nodeId: s.team, value: { name: 'here' } } });
+    using byId = tab.resources.subscribe('Parent', r); await byId.snapshot;
+    expect(list.resourceIds).not.toContain(r);
+    const seen: string[] = [];
+    const apply = tab.applyResourceUpdate.bind(tab);
+    vi.spyOn(tab, 'applyResourceUpdate').mockImplementation((type, id, result, from) => {
+      if (id === r && result && !(result instanceof Error) && 'meta' in result) seen.push(result.meta.validFrom);
+      apply(type, id, result, from);
+    });
+    // r's denial and three large writes are dropped. The move back sends the tab nothing, since the
+    // denial took its row, and the fourth large write's message, with moments alone, sets off the
+    // catch-up. Three large writes pass 2 MB, so its first page stops short.
+    tab.dropPushes = 4;
+    const v2 = await write(s.admin, { [r]: { op: 'move', ifUnchangedSince: v1, nodeId: hidden } });
+    for (let i = 0; i < 3; i++) await write(s.admin, { [uuid()]: child(s.parent, s.team, `${i}:${big(900_000)}`) });
+    await vi.waitFor(() => expect(tab.dropPushes).toBe(0));
+    const v3 = await write(s.admin, { [r]: { op: 'move', ifUnchangedSince: v2, nodeId: s.team } });
+    const held = holdSecondPage(tab);
+    await write(s.admin, { [uuid()]: child(s.parent, s.team, `3:${big(900_000)}`) });
+    await held.reached;
+    expect(answered(query)[0]!.hasMore).toBe(true);
+    expect([list.resourceIds, tab._heldForTest(r)?.meta.validFrom]).toEqual([[], v1]);
+    held.release();
+    await vi.waitFor(() => expect(list.resourceIds).toHaveLength(4));
+    expect(tab._heldForTest(r)?.meta.validFrom).toBe(v3);
+    expect(seen).not.toContain(v2);
+    // The same request from the tab's own moment, page by page, as the server answers it.
+    const first = await catchUpCall(tab, s.star, [{ query, moment: v2 }, { resourceId: r, validFrom: v1 }]);
+    expect([first.hasMore, first.resources]).toEqual([true, undefined]);
+    const last = await catchUpCall(tab, s.star, [{ query, moment: first.moment }, { resourceId: r, validFrom: v1 }]);
+    expect(last.hasMore).toBeUndefined();
+    const answer = last.resources?.[r];
+    expect(answer && 'patch' in answer ? answer.previousValidFrom : answer).toBe(v1);
+    tab[Symbol.dispose](); s.admin[Symbol.dispose]();
+  }, 60_000);
+
+  // A page's catch-up carries its version at its own mesh node, so no page of ours sends one with
+  // none naming an app's resource on demand. The tab holds the id from a subscribe under a platform
+  // type's name made while nothing held it, which a call with no version may make, and the id is
+  // then created as a Child. A gap in the tree the tab holds sets off each catch-up. MUTATION: gate a member by id by `request.query?.typeName` alone, and the
+  // resource arrives. Second: only log the refusal, and the next catch-up names the member again.
+  it('a catch-up with no ontology version that names an app type\'s resource by id is refused in that member\'s answer and writes nothing, and the member ends', async () => {
+    const s = await star();
+    const { client: tab } = await adminClientAt(NebulaClientTest, new Browser(), s.star, s.star, adminOf.get(s.star)!, '', { random: () => 0 });
+    await tab.holdTree();
+    const id = uuid();
+    using held = tab.resources.subscribe('_About', id);
+    expect(await held.snapshot).toBeNull();
+    const v1 = await write(s.admin, { [id]: child(s.parent, s.team) });
+    await vi.waitFor(() => expect(tab._heldForTest(id)?.meta.validFrom).toBe(v1));
+
+    let page: CatchUpPage | undefined;
+    expect(await rowsWritten(s.star, async () => { page = await catchUpCall(tab, s.star, [{ resourceId: id }], ''); })).toBe(0);
+    const answer = page!.resources?.[id];
+    expect(answer && 'refused' in answer ? answer.refused.name : answer).toBe('InvalidArgumentError');
+    expect((answer as { refused: Error }).refused.message).toMatch(/carries no ontology version reaches only the platform's types, and 'Child' is not one/);
+
+    // A gap in the tree's messages: its first change is dropped, and the second names a moment the
+    // tab never held.
+    const gap = async () => {
+      tab.dropPushes = 1;
+      await s.admin.orgTree.ensureNode(uuid(), ROOT_NODE_ID, `n-${uuid().slice(0, 8)}`, 'Dropped');
+      await vi.waitFor(() => expect(tab.dropPushes).toBe(0));
+      const node = uuid();
+      await s.admin.orgTree.ensureNode(node, ROOT_NODE_ID, `n-${uuid().slice(0, 8)}`, 'Seen');
+      await vi.waitFor(() => expect(tab.tree?.[node]).toBeDefined());
+    };
+    // Each gap's dropped node arrives only by its catch-up's step, so it has been applied by then.
+    await gap();
+    expect(catchUpsNaming(id)).toBe(1);
+    await gap();
+    expect(catchUpsNaming(id)).toBe(1);
+    expect(held.error?.name).toBe('InvalidArgumentError');
+    tab[Symbol.dispose](); s.admin[Symbol.dispose]();
+  });
+
+  // A running stack answers `readWhole` for a subtree past a page entering, or a moment before the
+  // host's oldest, which no page of ours builds on demand, so the patch for one query is made to
+  // throw. MUTATION: apply the read in a step of its own after the catch-up's, and one list
+  // changes while the other still lacks what it read.
+  it('a member answered `readWhole` is read, and that read, the patches, and every message put off meanwhile apply in one step', async () => {
+    const s = await star();
+    const tab = await adminTab(s.star);
+    const children = s.at(s.team);
+    const parents: QueryDescriptor = { typeName: 'Parent', nodeId: ROOT_NODE_ID, filter: {}, allowScan: true };
+    using a = tab.resources.subscribeQuery(children); await a.ready;
+    using b = tab.resources.subscribeQuery(parents); await b.ready;
+    tab.dropPushes = 2;
+    const [c1, p1] = [uuid(), uuid()];
+    await write(s.admin, { [c1]: child(s.parent, s.team, 'missed') });
+    await write(s.admin, { [p1]: { op: 'create', typeName: 'Parent', nodeId: ROOT_NODE_ID, value: { name: 'missed' } } });
+    await vi.waitFor(() => expect(tab.dropPushes).toBe(0));
+    const original = Resources.prototype.patchOf;
+    vi.spyOn(Resources.prototype, 'patchOf').mockImplementation(function (this: Resources, changes) {
+      if (changes.some((c) => c.resourceId === c1)) throw new Error('a patch made to throw, in a test');
+      return original.call(this, changes);
+    });
+    // Each list records what the other held when it changed.
+    const bWhenA: string[][] = [];
+    const aWhenB: string[][] = [];
+    a.onChange(() => bWhenA.push([...b.resourceIds].sort()));
+    b.onChange(() => aWhenB.push([...a.resourceIds].sort()));
+    // Call 1 is the catch-up's page, call 2 the read of the list answered `readWhole`.
+    const read = holdCalls(tab, 2)(2);
+    tab._restoreSubscriptionsForTest();
+    await read.reached;
+    expect(answered(children).at(-1)!.queries[canonicalQueryHash(children)]).toBe('readWhole');
+    const [c2, p2] = [uuid(), uuid()];
+    await write(s.admin, { [c2]: child(s.parent, s.team, 'meanwhile') });
+    await write(s.admin, { [p2]: { op: 'create', typeName: 'Parent', nodeId: ROOT_NODE_ID, value: { name: 'meanwhile' } } });
+    expect([bWhenA, aWhenB]).toEqual([[], []]);
+    read.release();
+    const finalA = [c1, c2].sort();
+    const finalB = [s.parent, p1, p2].sort();
+    await vi.waitFor(() => expect([[...a.resourceIds].sort(), [...b.resourceIds].sort()]).toEqual([finalA, finalB]));
+    expect([bWhenA[0], aWhenB[0]]).toEqual([finalB, finalA]);
+    tab[Symbol.dispose](); s.admin[Symbol.dispose]();
+  });
 });
 
 describe('a cause every tab shares spreads the work it sets off', () => {

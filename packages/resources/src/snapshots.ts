@@ -80,12 +80,17 @@ export type OperationDescriptor =
   | { op: 'move';   ifUnchangedSince: string; nodeId: string }
   | { op: 'delete'; ifUnchangedSince: string };
 
+/**
+ * A `conflict` or `deleted` refusal names the resource alone. The caller's copy of the resource
+ * comes from a catch-up to the refusal's `latestMoment`, the way every other copy it holds does, so
+ * the refusal discloses nothing a read under the caller's grant would not.
+ */
 export type TransactionError =
-  | { type: 'conflict'; currentSnapshot: Snapshot }
+  | { type: 'conflict' }
   | { type: 'validation'; errors: ValidationError[] }
   | { type: 'permission'; requiredTier: PermissionTier; nodeId: string }
-  /** The resource is deleted. `tombstone` is its latest snapshot, and no retry can succeed. */
-  | { type: 'deleted'; tombstone: Snapshot };
+  /** The resource is deleted, and no retry can succeed. */
+  | { type: 'deleted' };
 
 /**
  * A committed transaction answers its one moment, the `validFrom` of every snapshot it wrote; a
@@ -129,7 +134,7 @@ export const SNAPSHOT_COLUMNS = 'resourceId, nodeId, typeName, ontologyVersion, 
 
 /**
  * A stored row of {@link SNAPSHOT_COLUMNS} as the snapshot every reader receives: `read()`, a
- * conflict's `currentSnapshot`, the post-write fanout capture, a query's page. Every reader
+ * catch-up's answer, the post-write fanout capture, a query's page. Every reader
  * receives the recorded claims whole, as the column stores them.
  */
 export function snapshotOfRow(row: Record<string, SqlStorageValue>): Snapshot {
@@ -938,23 +943,21 @@ export class Snapshots {
       }
 
       // Step 9: Check each op's resource for a change after the moment it names — conflicts produce
-      // { ok: false }, with the host's latest moment. This is the
-      // ONLY place a conflict is decided or a `currentSnapshot` disclosed —
-      // deliberately AFTER the Step-8 permission gate (the Step-4.5 scan only
-      // skips doomed validator work; it returns nothing to the caller). Runs
-      // against the in-txn snapshot, so it also catches conflicts that
-      // appeared during the validator's await and returns the freshest
-      // currentSnapshot for the resolver.
+      // { ok: false }, with the host's latest moment. This is the ONLY place a conflict is
+      // decided, deliberately AFTER the Step-8 permission gate (the Step-4.5 scan only skips
+      // doomed validator work; it returns nothing to the caller). Runs against the in-txn
+      // snapshot, so it also catches conflicts that appeared during the validator's await. The
+      // refusal names each resource alone: the caller's catch-up to `latestMoment` brings its copy.
       const errors: Record<string, TransactionError> = {};
       for (const [resourceId, op] of entries) {
         if (op.op === 'create') continue;
         const current = authoritative.get(resourceId)!;
         if (current.meta.deleted) {
-          // Whatever moment the op names, the resource is deleted. A conflict would hand the
-          // caller the tombstone to try again from, and no put, move or delete follows one.
-          errors[resourceId] = { type: 'deleted', tombstone: current };
+          // Whatever moment the op names, the resource is deleted, and no put, move or delete
+          // follows a tombstone, so a retry cannot succeed.
+          errors[resourceId] = { type: 'deleted' };
         } else if (current.meta.validFrom > op.ifUnchangedSince) {
-          errors[resourceId] = { type: 'conflict', currentSnapshot: current };
+          errors[resourceId] = { type: 'conflict' };
         }
       }
 

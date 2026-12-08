@@ -1,7 +1,8 @@
 /**
  * A `WebSocket` stand-in a scenario hands a Client, for what no product path makes happen on
- * demand: a reconnect the network holds back or refuses, and a connection lost at a chosen frame.
- * It wraps a real socket, so every frame still reaches the real host.
+ * demand: a reconnect the network holds back or refuses, a connection lost at a chosen frame, and
+ * a socket slow in one direction. It wraps a real socket, so every frame still reaches the real
+ * host.
  */
 /** What a scenario-local socket recorded, and what it will do next. */
 export interface SocketLog {
@@ -18,10 +19,108 @@ export interface SocketLog {
   current?: { drop(): void };
   /** Hears every frame the Client sends, just after it went out on the real socket. */
   onSend?: (data: string) => void;
+  /** Hears every frame the Client receives, just before the Client handles it. */
+  onReceive?: (data: string) => void;
+  /** The stall {@link stallSocket} set, while it holds or waits to start. */
+  stall?: ArmedStall;
+}
+
+/** What a stall did, filled in as frames pass. A limb asserts on it, since a test that matches
+ *  nothing would leave the timing to chance. */
+export interface SocketStall {
+  /** How many frames it held back. */
+  held: number;
+  /** When it began holding, by `Date.now()`; absent until it starts. */
+  startedAt?: number;
+  /** What let the frames go: a frame passing the other way, or the timer. */
+  releasedBy?: 'frame' | 'timeout';
+  /** How long it held, from its start to its release. */
+  heldMs?: number;
+  /** The start of each frame it held, and of the frame that released it, to read when a limb fails. */
+  seen: string[];
 }
 
 /**
- * A `WebSocket` stand-in over a real one: it can open late, and it records each
+ * A stall on one direction of the socket. It holds every frame in that direction, never some of
+ * them, and lets them go in the order they came, so it changes when frames arrive and never their
+ * order: one host sends on one socket in order, and production never delivers a later frame
+ * before an earlier one.
+ */
+export interface StallSpec {
+  /** `in` holds what the Client receives; `out` holds what it sends. */
+  direction: 'in' | 'out';
+  /** Start at the first frame in the held direction that passes this test, which is held too.
+   *  Absent, the stall starts at once. */
+  startOn?: (frame: string) => boolean;
+  /** Let the frames go once a frame passing this test has passed the other way. */
+  releaseOn?: (frame: string) => boolean;
+  /** Let the frames go this long after the stall started. */
+  releaseAfterMs?: number;
+}
+
+interface ArmedStall {
+  spec: StallSpec;
+  record: SocketStall;
+  holding: boolean;
+  held: Array<() => void>;
+  timer?: ReturnType<typeof setTimeout>;
+}
+
+/**
+ * Stall the Client's socket in one direction, from now or from a frame the spec names, until a
+ * frame passes the other way or a timer runs out. One stall at a time: setting another replaces
+ * one that has not started. The stall follows whichever stand-in is current, so it survives no
+ * reconnect: a socket that closes drops what it held, as a network does.
+ */
+export function stallSocket(log: SocketLog, spec: StallSpec): SocketStall {
+  const record: SocketStall = { held: 0, seen: [] };
+  const armed: ArmedStall = { spec, record, holding: false, held: [] };
+  log.stall = armed;
+  if (!spec.startOn) startStall(armed);
+  return record;
+}
+
+function startStall(armed: ArmedStall): void {
+  armed.holding = true;
+  armed.record.startedAt = Date.now();
+  if (armed.spec.releaseAfterMs !== undefined) {
+    armed.timer = setTimeout(() => releaseStall(armed, 'timeout'), armed.spec.releaseAfterMs);
+  }
+}
+
+function releaseStall(armed: ArmedStall, by: 'frame' | 'timeout'): void {
+  if (!armed.holding) return;
+  armed.holding = false;
+  if (armed.timer) clearTimeout(armed.timer);
+  armed.record.releasedBy = by;
+  armed.record.heldMs = Date.now() - armed.record.startedAt!;
+  for (const deliver of armed.held.splice(0)) deliver();
+}
+
+/**
+ * Pass one frame in `direction` through the log's stall: hold it while the stall holds this
+ * direction, or deliver it and see whether it releases a stall on the other.
+ */
+function throughStall(log: SocketLog, direction: 'in' | 'out', frame: string, deliver: () => void): void {
+  const armed = log.stall;
+  if (armed && armed.spec.direction === direction) {
+    if (!armed.holding && armed.record.releasedBy === undefined && armed.spec.startOn?.(frame)) startStall(armed);
+    if (armed.holding) {
+      armed.held.push(deliver);
+      armed.record.held++;
+      armed.record.seen.push(`held: ${frame.slice(0, 160)}`);
+      return;
+    }
+  }
+  deliver();
+  if (armed && armed.holding && armed.spec.direction !== direction && armed.spec.releaseOn?.(frame)) {
+    armed.record.seen.push(`released by: ${frame.slice(0, 160)}`);
+    releaseStall(armed, 'frame');
+  }
+}
+
+/**
+ * A `WebSocket` stand-in over a real one: it can open late, it can stall, and it records each
  * `connection_status`. It implements what `MeshClient` uses of a socket and nothing more.
  */
 export function socketFor(log: SocketLog): typeof WebSocket {
@@ -48,13 +147,19 @@ export function socketFor(log: SocketLog): typeof WebSocket {
         this.#ws = ws;
         ws.onopen = (e) => { this.readyState = 1; this.onopen?.(e); };
         ws.onmessage = (e) => {
-          try {
-            const frame = JSON.parse(String(e.data));
-            if (frame.type === 'connection_status') log.statuses.push(frame.subscriptionRequired);
-          } catch { /* a heartbeat pong is not JSON */ }
-          this.onmessage?.(e);
+          const data = String(e.data);
+          throughStall(log, 'in', data, () => {
+            // A socket closed while its frames were held drops them, as a network does.
+            if (this.#ws !== ws) return;
+            try {
+              const frame = JSON.parse(data);
+              if (frame.type === 'connection_status') log.statuses.push(frame.subscriptionRequired);
+            } catch { /* a heartbeat pong is not JSON */ }
+            log.onReceive?.(data);
+            this.onmessage?.(e);
+          });
         };
-        ws.onclose = (e) => { this.readyState = 3; this.onclose?.(e); };
+        ws.onclose = (e) => { this.readyState = 3; this.#ws = undefined; this.onclose?.(e); };
         ws.onerror = (e) => this.onerror?.(e);
       };
       const hold = log.holdMs;
@@ -69,6 +174,7 @@ export function socketFor(log: SocketLog): typeof WebSocket {
     drop(): void {
       const ws = this.#ws;
       if (!ws) return;
+      this.#ws = undefined;
       ws.onclose = null;
       ws.onmessage = null;
       ws.close(4000, 'the network dropped');
@@ -76,8 +182,11 @@ export function socketFor(log: SocketLog): typeof WebSocket {
       this.onclose?.(new CloseEvent('close', { code: 1006, reason: '' }));
     }
     send(data: string): void {
-      this.#ws?.send(data);
-      log.onSend?.(data);
+      const ws = this.#ws;
+      throughStall(log, 'out', data, () => {
+        ws?.send(data);
+        log.onSend?.(data);
+      });
     }
     close(code?: number, reason?: string): void {
       if (this.#ws) this.#ws.close(code, reason); else this.readyState = 3;

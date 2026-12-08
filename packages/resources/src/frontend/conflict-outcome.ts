@@ -87,14 +87,16 @@ export type ResourceHandler = (
 ) => ConflictResolverVerdict | undefined | void | Promise<ConflictResolverVerdict | undefined | void>;
 
 /** What the mock (and later the real client layer) returns per submitted resource. */
+/** What the server answers per submitted resource. A `conflict` or `deleted` refusal names the
+ *  resource alone: the engine asks {@link ConflictOutcomeEngineConfig.catchUp} for its copy. */
 export type ServerResourceResult = (
   | { result: 'committed'; validFrom: string }
-  | { result: 'conflict'; snapshot: Snapshot }
+  | { result: 'conflict' }
   | { result: 'validation-failed'; errors: unknown }
   | { result: 'permission-denied'; nodeId: string; permission: PermissionTier }
   /** The host named no error for this op: another op of the atomic batch sank it. */
   | { result: 'sibling-refused' }
-  | { result: 'deleted'; tombstone: Snapshot }
+  | { result: 'deleted' }
 ) & {
   /** The host's latest moment, on each op of a batch the conflict check refused. The queue keeps
    *  nothing of a batch's answer but its ops' results, so it rides each one. */
@@ -130,6 +132,13 @@ const DEFAULT_MAX_RETRIES = 5;
  *  gate pass for a resource that isn't in the local store yet. */
 const CREATE_SENTINEL = '__lumenize_create__';
 
+/** A resource the conflict check refused, as the engine asks for the server's copy of it:
+ *  `ifUnchangedSince` is the moment its op named, absent for a create. */
+export type RefusedResource = { rt: string; rid: string; ifUnchangedSince?: string };
+
+/** The server's copy of a refused resource, or the node of one its writer no longer reads. */
+export type ServerCopy = Snapshot | { deniedNodes: string[] };
+
 export interface ConflictOutcomeEngineConfig {
   /** Spells the key a resource is kept under, from its id: the Client's `resourceKey` for the mesh
    *  node this serves. Absent, the key is the Client's own mesh node's. */
@@ -137,6 +146,13 @@ export interface ConflictOutcomeEngineConfig {
   /** The server (mock in tests). A throw rejects the transaction with the Error thrown. `signal`
    *  aborts once the engine stops waiting for this send; the send sets no time limit of its own. */
   submitBatch: (subs: QueueSubmission[], signal: AbortSignal) => Promise<ServerBatchResponse>;
+  /**
+   * The server's copy of each resource a batch's conflict check refused, by its id, once the tab
+   * holds what the host held at `latestMoment`. The engine awaits it after the queue settled the
+   * batch, so the batch's keys stay occupied and no in-flight timeout runs. A rejection, or a
+   * resource it brings no copy of, fails the transaction as a failed send does.
+   */
+  catchUp: (refused: RefusedResource[], latestMoment: string | undefined) => Promise<Map<string, ServerCopy>>;
   /** Read the CURRENT (optimistic) resource state from the store. */
   readResource: (rt: string, rid: string) => { value: unknown; validFrom?: string };
   /** Store effects (the factory writes through 'remote'/'rollback' contexts in v3). */
@@ -265,7 +281,9 @@ export function createConflictOutcomeEngine(config: ConflictOutcomeEngineConfig)
    */
   async function handleBatch(entries: NonCommitEntry[], ctx: TxContext | undefined): Promise<void> {
     // Each round replaces the last one's, so a merge refused for validation ends with none.
-    if (ctx) ctx.latestMoment = latestMomentOf(entries);
+    const latestMoment = latestMomentOf(entries);
+    if (ctx) ctx.latestMoment = latestMoment;
+    const copies = await serverCopies(entries, latestMoment);
     const conflicts: Array<{ e: NonCommitEntry; snapshot: Snapshot }> = [];
     const siblings: NonCommitEntry[] = [];
     let refused = false;
@@ -279,14 +297,36 @@ export function createConflictOutcomeEngine(config: ConflictOutcomeEngineConfig)
         endStale(e, (outcome as { ontologyStale: { clientVersion: string; currentVersion: string } }).ontologyStale, ctx);
         continue;
       }
+      if (copies instanceof Error) {
+        endWithSignal(e, { queueSignal: 'infrastructure-error', error: copies }, ctx);
+        continue;
+      }
       const r = outcome as ServerResourceResult;
-      if (r.result === 'conflict') {
-        // The conflict snapshot is at least as new as any fanout held before this response, so it
-        // supersedes the hold. This is THE drop mechanism for every conflict-derived conclusion:
-        // a resend that then times out must roll back to the conflict's server value, NOT
-        // resurface the stale pre-conflict snapshot (the "conflict supersedes a held fanout" test).
+      if (r.result === 'conflict' || r.result === 'deleted') {
+        // The copy decides, not the refusal's kind: a resource deleted since and undeleted by the
+        // time the catch-up read it is a conflict, and one deleted since a conflict is deleted.
+        const copy = copies.get(e.submission.rid);
+        if (!copy) {
+          // TEMP → target = the catch-up's own failure handling: a copy the catch-up did not bring.
+          endWithSignal(e, { queueSignal: 'infrastructure-error', error: new Error(`The catch-up after a refused write brought no copy of ${e.submission.rid}`) }, ctx);
+          continue;
+        }
+        if ('deniedNodes' in copy) {
+          refused = true;
+          await endRefused(e, { result: 'permission-denied', nodeId: copy.deniedNodes[0]!, permission: 'read' }, ctx);
+          continue;
+        }
+        // The copy is at least as new as any fanout held before this response, so it supersedes
+        // the hold. This is THE drop mechanism for every conflict-derived conclusion: a resend
+        // that then times out must roll back to the server's value, NOT resurface the stale
+        // pre-conflict snapshot (the "conflict supersedes a held fanout" test).
         heldFanouts.delete(keyOf(e.submission.rt, e.submission.rid));
-        conflicts.push({ e, snapshot: r.snapshot });
+        if (copy.meta.deleted === true) {
+          refused = true;
+          await endDeleted(e, copy, ctx);
+          continue;
+        }
+        conflicts.push({ e, snapshot: copy });
       } else if (r.result === 'sibling-refused') {
         siblings.push(e);
       } else {
@@ -336,6 +376,25 @@ export function createConflictOutcomeEngine(config: ConflictOutcomeEngineConfig)
     for (const e of siblings) await endSiblingRefused(e, ctx);
   }
 
+  /**
+   * The server's copy of each resource the conflict check refused in `entries`, from the Client's
+   * catch-up, or the Error it failed with. Nothing is asked when none was refused that way.
+   */
+  async function serverCopies(entries: NonCommitEntry[], latestMoment: string | undefined): Promise<Map<string, ServerCopy> | Error> {
+    const refused: RefusedResource[] = [];
+    for (const { outcome, submission: s } of entries) {
+      const result = (outcome as { result?: unknown } | null)?.result;
+      if (result !== 'conflict' && result !== 'deleted') continue;
+      refused.push(s.ifUnchangedSince === CREATE_SENTINEL ? { rt: s.rt, rid: s.rid } : { rt: s.rt, rid: s.rid, ifUnchangedSince: s.ifUnchangedSince });
+    }
+    if (refused.length === 0) return new Map();
+    try {
+      return await config.catchUp(refused, latestMoment);
+    } catch (error) {
+      return error instanceof Error ? error : new Error(String(error));
+    }
+  }
+
   /** A failure of the whole transaction: the queue's own timeout, which runs only while connected,
    *  or the send's own Error, which can arrive while disconnected (the Client stopped, say). Roll
    *  back to the asserted baseline's value, the capture the merge base uses. */
@@ -373,18 +432,6 @@ export function createConflictOutcomeEngine(config: ConflictOutcomeEngineConfig)
         conclude(ctx, s, resolution, 'apply-held');
         return;
       }
-      case 'deleted': {
-        // A refusal, never a conflict: no resolver runs and nothing is sent again. The store takes
-        // the tombstone, which is what a read by id answers.
-        const resolution: TransactionResourceResolution = { kind: 'deleted', tombstone: r.tombstone };
-        heldFanouts.delete(keyOf(s.rt, s.rid));
-        config.applyServer(s.rt, s.rid, r.tombstone);
-        config.flash(s.rt, s.rid, FLASH_REVERT);
-        await deliverTerminal(ctx, s, resolution);
-        e.api.fail();
-        conclude(ctx, s, resolution, 'drop-held');
-        return;
-      }
       default:
         // Unknown shape: a bug in the layer below, which fails the transaction like a failed send,
         // so its Error stays plain.
@@ -393,6 +440,19 @@ export function createConflictOutcomeEngine(config: ConflictOutcomeEngineConfig)
         e.api.fail();
         conclude(ctx, s, undefined, 'apply-held');
     }
+  }
+
+  /** A resource deleted by the time the catch-up read it: a refusal, never a conflict, so no
+   *  resolver runs and nothing is sent again. The store takes the tombstone, which is what a read
+   *  by id answers. */
+  async function endDeleted(e: NonCommitEntry, tombstone: Snapshot, ctx: TxContext | undefined): Promise<void> {
+    const s = e.submission;
+    const resolution: TransactionResourceResolution = { kind: 'deleted', tombstone };
+    config.applyServer(s.rt, s.rid, tombstone);
+    config.flash(s.rt, s.rid, FLASH_REVERT);
+    await deliverTerminal(ctx, s, resolution);
+    e.api.fail();
+    conclude(ctx, s, resolution, 'drop-held');
   }
 
   async function endUseServer(e: NonCommitEntry, snapshot: Snapshot, ctx: TxContext | undefined): Promise<void> {

@@ -446,32 +446,89 @@ describe('for-docs runtime examples (real Star)', () => {
     }
 
     // ── resources § human-in-the-loop verdict ──
-    // @doc resources.md § human-in-the-loop verdict
-    // nebula.ts (handler runs once at module load; alongside the factory call)
-    client.resources.onTransactionResourceResolution('document', (rid, resolution) => {
-      switch (resolution.kind) {
-        case 'conflict-pending':
-          // Stash the conflict for later review.
-          if (!store.app.conflicts) store.app.conflicts = {};
-          store.app.conflicts[resolution.server.meta.validFrom] = {
-            resourceType: 'document',
-            resourceId: rid,
-            local: resolution.local,
-            server: resolution.server,
-          };
-          return { kind: 'human-in-the-loop' };
-        case 'committed':
-          // The eventual review-later submission committed — clear this conflict.
-          // (Match by some app-defined key; here we clear every entry pointing at rid.)
-          for (const key of Object.keys(store.app.conflicts ?? {})) {
-            if (store.app.conflicts[key].resourceId === rid) {
-              delete store.app.conflicts[key];
-            }
+    {
+      // Bob read the document at `readAt`, and Alice changed it since, so Bob's put is refused.
+      // Bob holds the document by no subscription, so his tab reads the host's copy once.
+      const docId = crypto.randomUUID();
+      await client.resources.transaction({ [docId]: { op: 'create', typeName: 'document', nodeId: ROOT_NODE_ID, value: { body: 'first' } } });
+      const readAt = (await client.resources.read('document', docId)).meta.validFrom;
+      admin.client.callStarTransaction(star, ONTOLOGY_VERSION, { [docId]: { op: 'put', ifUnchangedSince: readAt, value: { body: 'theirs' } } });
+      await vi.waitFor(() => { expect(admin.client.callCompleted).toBe(true); });
+      const alicesVersion = (admin.client.lastResult as { validFrom: string }).validFrom;
+      const showYourReviewUI = vi.fn(async (_conflict) => ({ body: 'merged' }));
+      const showToast = vi.fn();
+
+      // @doc resources.md § human-in-the-loop verdict
+      // nebula.ts (handler runs once at module load; alongside the factory call)
+      client.resources.onTransactionResourceResolution('document', (rid, resolution) => {
+        switch (resolution.kind) {
+          case 'conflict-pending':
+            // Stash the conflict for later review. `server` is the host's copy, which the
+            // tab caught up to before the handler ran.
+            if (!store.app.conflicts) store.app.conflicts = {};
+            store.app.conflicts[rid] = {
+              resourceType: 'document',
+              resourceId: rid,
+              local: resolution.local,
+              server: resolution.server,
+            };
+            return { kind: 'human-in-the-loop' };
+          case 'committed':
+            // The review-later submission committed: clear this conflict.
+            delete store.app.conflicts?.[rid];
+            break;
+        }
+      });
+      // @end-doc
+
+      // @doc resources.md § human-in-the-loop verdict (save)
+      async function save(ops) {
+        try {
+          await client.resources.transaction(ops);
+        } catch (err) {
+          if (err.name !== 'TransactionRefusedError') throw err;
+          // Each op the handler stashed starts its review from this moment.
+          for (const [rid, fate] of Object.entries(err.resources)) {
+            if (fate.kind === 'human-in-the-loop') store.app.conflicts[rid].latestMoment = err.latestMoment;
           }
-          break;
+        }
       }
-    });
-    // @end-doc
+      // @end-doc
+
+      // @doc resources.md § human-in-the-loop verdict (review)
+      async function reviewConflicts() {
+        // Each op names the refusal's latestMoment, since the person reviewed the host's
+        // copy as of then. The put commits unless the resource changed after it.
+        const ops = {};
+        for (const conflict of Object.values(store.app.conflicts ?? {})) {
+          ops[conflict.resourceId] = {
+            op: 'put',
+            typeName: conflict.resourceType,
+            ifUnchangedSince: conflict.latestMoment,
+            value: await showYourReviewUI(conflict),  // app-defined
+          };
+        }
+        // One atomic transaction. The handler clears each stash on 'committed'. On a new
+        // conflict it stashes again, and `save` keeps the new moment, so the banner stays.
+        try {
+          await save(ops);
+        } catch {
+          showToast('Could not save your review. Try again?');
+        }
+      }
+      // @end-doc
+
+      await save({ [docId]: { op: 'put', typeName: 'document', ifUnchangedSince: readAt, value: { body: 'mine' } } });
+      const stashed = store.app.conflicts[docId];
+      expect([stashed.local.value.body, stashed.server.value.body, stashed.server.meta.validFrom]).toEqual(['mine', 'theirs', alicesVersion]);
+      expect(stashed.latestMoment >= alicesVersion).toBe(true);
+      await reviewConflicts();
+      expect(showYourReviewUI).toHaveBeenCalledTimes(1);
+      expect([showToast.mock.calls.length, store.app.conflicts[docId]]).toEqual([0, undefined]);
+      const reviewed = await client.resources.read('document', docId);
+      expect(reviewed.value.body).toBe('merged');
+      expect(reviewed.meta.validFrom > alicesVersion).toBe(true);
+    }
 
     // ── resources § Text fields — the auto-registered @longform handler ──
     // @doc resources.md § Text fields specifically — don't leave the default

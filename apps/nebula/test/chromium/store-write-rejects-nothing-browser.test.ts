@@ -15,15 +15,18 @@ import {
   type ServerBatchResponse,
 } from '../../../../packages/resources/src/frontend/conflict-outcome';
 import type { QueueSubmission } from '../../../../packages/resources/src/frontend/debounce';
+import { scriptedCopies } from '../frontend/scripted-copies';
 
 const NODE = '00000000-0000-4000-8000-0000000000aa';
-const TOMB = { value: { v: 'gone' }, meta: { validFrom: 'e-dead' } };
+const TOMB = { value: { v: 'gone' }, meta: { validFrom: 'e-dead', deleted: true } };
 
 /** An engine over a scripted server, its store a plain map, with an in-flight timeout of `timeoutMs`. */
 function engineAnswering(answer: (subs: QueueSubmission[]) => Promise<ServerBatchResponse>, timeoutMs = 10_000) {
   const store = new Map<string, { value: unknown; validFrom?: string }>([['doc:r1', { value: { v: 'orig' }, validFrom: 'e1' }]]);
+  const copies = scriptedCopies();
   const engine = createConflictOutcomeEngine({
-    submitBatch: answer,
+    submitBatch: async (subs) => copies.split(await answer(subs), subs.map((s) => s.rid)),
+    catchUp: copies.catchUp,
     readResource: (rt, rid) => store.get(`${rt}:${rid}`) ?? { value: undefined },
     applyServer: (rt, rid, snap) => store.set(`${rt}:${rid}`, { value: snap.value, validFrom: snap.meta.validFrom }),
     applyFanout: (rt, rid, snap) => store.set(`${rt}:${rid}`, { value: snap.value, validFrom: snap.meta.validFrom }),
