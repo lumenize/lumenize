@@ -20,6 +20,7 @@
     "experiments/workers-issues",
     "experiments/depth-chain",
     "experiments/tail-abort",
+    "experiments/abort-neighbor",
     "experiments/do-read-cache",
     "experiments/do-alarm-retry",
     "experiments/merge-patch-sql",

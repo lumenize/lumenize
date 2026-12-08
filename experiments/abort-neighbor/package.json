@@ -1,0 +1,14 @@
+{
+  "name": "experiment-abort-neighbor",
+  "private": true,
+  "type": "module",
+  "//": "Deploy-only probe for RM318: what resets a busy Durable Object on a deployed Worker — a neighbor's ctx.abort() or container destroy, a wrangler tail attaching or detaching, or a certificate pack being deleted. See RESULTS.md.",
+  "scripts": {
+    "deploy": "wrangler deploy",
+    "drive": "node scripts/drive.mjs",
+    "types": "wrangler types"
+  },
+  "devDependencies": {
+    "wrangler": "4.147.0"
+  }
+}
