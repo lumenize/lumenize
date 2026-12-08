@@ -784,6 +784,10 @@ The rest, each CAUGHT at its own message unless the line says otherwise:
   - `delete-scope-no-name`, the create form's name left empty: the wait for `app-delete`.
   - `delete-scope-no-delete`, the confirm skipped: *the deleted app must leave the list*.
 
+### The hand-off (2026-12-08)
+
+**The mounts' cast became `@ts-expect-error`** (Larry, 2026-12-08). Each `main.ts` now reads `// @ts-expect-error TS2345: …` above `createVaporApp(App)`, under its `TEMP → target` comment. The cast would have stayed after `vue-tsc` learned to type a Vapor component. The directive does not: `vue-tsc` then fails it as unused, with TS2578. `vue-tsc` passes, and with the directive removed from `src/main.ts` it fails at that call with TS2345. The build passes `check-vapor-dist.mjs`.
+
 ### What the generated-app file takes
 
 One row for each thing this build found. Each construct was measured on `rc.18` in Phase 2, in the development build the dev server runs and in a production build. Phase 4 converted our pages and ran the runtime check on builds made wrong on purpose.
@@ -793,7 +797,7 @@ One row for each thing this build found. Each construct was measured on `rc.18` 
 | `import { Trash2 } from 'lucide-vue-next'` | development: a `TypeError` at mount and no `<svg>`. Production: no node at all where the icon belongs, with no console message and a green build. DI7's example row said a comment node, which `rc.18` no longer leaves | the check refuses the import, naming `~icons/lucide/trash-2`. `signup-to-first-app` limb 16 waits for the Home icon's `<svg>` |
 | `import Home from '~icons/lucide/home'`, with `unplugin-icons` and `compiler: 'vue-vapor'` | an `<svg>` with Lucide's paths, carrying its `class`. `home`, `loader-2` and `trash-2` resolve as aliases of `house`, `loader-circle` and `trash`, so the check's kebab-case name was right for every icon our pages import | a name Lucide lacks fails the bundle step |
 | `createApp(App)` in `main.ts` | development: a `TypeError` at mount, warning that the Vapor interop is not installed. Production: draws nothing, with no error | the check refuses the import. `check-vapor-dist.mjs` reds the build (`create-app-mount`) |
-| `createVaporApp(App)` in `main.ts` | runs, but `vue-tsc` 3.3.14 refuses it with TS2345, because it types a `.vue` default export as a virtual-DOM `DefineComponent` | `npm run type-check` reds without a cast. Our mounts read `createVaporApp(App as VaporComponent)`, marked TEMP, until `vue-tsc` types a Vapor component. The build job's type check reads each `.vue` under `src/` and each `.ts` under `src/ontology/` (`job.ts`), and never reads `main.ts`, so the scaffold's mount needs no cast to build |
+| `createVaporApp(App)` in `main.ts` | runs, but `vue-tsc` 3.3.14 refuses it with TS2345, because it types a `.vue` default export as a virtual-DOM `DefineComponent` | `npm run type-check` reds without a directive. Our mounts put `// @ts-expect-error` above the call, marked TEMP, and `vue-tsc` fails that directive with TS2578 the day it types a Vapor component. The build job's type check reads each `.vue` under `src/` and each `.ts` under `src/ontology/` (`job.ts`), and never reads `main.ts`, so the scaffold's mount needs no cast to build |
 | `.use(vaporInteropPlugin)` on the app | ships both renderers | `check-vapor-dist.mjs` reds the build (`interop-plugin`). The check does not refuse it |
 | `vue()` with no `features.vapor` | every component compiles in the ordinary mode | `check-vapor-dist.mjs` reds the build (`no-vapor-feature`) |
 | a `.vue` with only a plain `<script>`, as the root | a `TypeError` at mount, in both builds | the check refuses the Options API |

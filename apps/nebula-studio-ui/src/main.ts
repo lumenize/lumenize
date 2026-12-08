@@ -1,9 +1,10 @@
-import { createVaporApp, type VaporComponent } from "vue";
+import { createVaporApp } from "vue";
 import "./style.css";
 import App from "./App.vue";
 
-// TEMP → target: `createVaporApp(App)` with no cast. The build compiles `App.vue` as Vapor, but
+// TEMP → target: `createVaporApp(App)` with no directive. The build compiles `App.vue` as Vapor, but
 // `vue-tsc` 3.3.14 types every `.vue` default export as a virtual-DOM `DefineComponent`, even with
-// `vueCompilerOptions.vapor`, and the changelogs through 3.4.1 name no change to it. So the mount names
-// the type the runtime receives.
-createVaporApp(App as VaporComponent).mount("#app");
+// `vueCompilerOptions.vapor`. The directive goes the day `vue-tsc` types it as Vapor: the call then
+// type-checks, and `vue-tsc` fails the unused directive with TS2578.
+// @ts-expect-error TS2345: vue-tsc types a Vapor-compiled `.vue` as a virtual-DOM component
+createVaporApp(App).mount("#app");
