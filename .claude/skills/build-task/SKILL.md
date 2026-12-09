@@ -85,7 +85,7 @@ A long unattended run spans several compactions, and a compaction keeps only a s
 #### 2g. Commit, and say where the phase ended
 Once the sweep has passed, where the phase owed one, commit the phase with its notes by explicit path (`git commit -m … -- <paths>`, never `-A`). Pushing stays gated.
 
-**Phase gating.** Ask "Ready to proceed with [next phase]?" after each phase, unless the user authorized running unattended through several, which they do about half the time. Honour that for the phases it covers, and still post a brief status between phases. The authorization does not carry over to the next task.
+**Run straight through the phases.** Do not stop between phases to ask whether to go on; post a brief status between them and keep going (Larry, 2026-12-09, reversing the earlier per-phase gate). Stop only for what needs the human: a decision the task file did not settle, an access the checks in `live.md` show is truly missing, or a phase whose result contradicts the design. Tee those up one per turn, as `workflow.md` § *Teeing up decisions for Larry* says.
 
 ### 3. Verify, once the last phase is in
 
