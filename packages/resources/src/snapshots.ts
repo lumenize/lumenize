@@ -33,6 +33,13 @@ import { ORG_NODE_TYPE } from './org-ops';
 export const END_OF_TIME = '9999-01-01T00:00:00.000Z';
 
 /**
+ * A moment as the host mints it: ISO 8601 UTC with milliseconds, fixed width (ADR-011). Moments are
+ * compared as strings, which orders them in time only at this one width: `…:49Z` sorts after
+ * `…:49.550Z`, so a moment written without its milliseconds would pass a check it should fail.
+ */
+export const MOMENT_SHAPE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
+
+/**
  * The KV key holding the Durable Object's latest moment: the `validFrom` of the last transaction
  * that wrote. The next moment is minted past it, so moments are unique in the Durable Object and
  * sort in commit order. A `.dev` wipe keeps it (see `PLANE_KEYS` in `resources.ts`).
@@ -206,6 +213,9 @@ function assertOpFields(resourceId: string, op: OperationDescriptor): void {
     throw new InvalidArgumentError(`A ${String(given.op)} needs \`${field}\`, ${what}, and '${resourceId}' has none`);
   };
   const has = (v: unknown) => typeof v === 'string' && v !== '';
+  if (has(given.ifUnchangedSince) && !MOMENT_SHAPE.test(given.ifUnchangedSince as string)) {
+    throw new InvalidArgumentError(`\`ifUnchangedSince\` on '${resourceId}' must be a moment as the host gives one, such as '2026-12-07T15:04:49.000Z', and ${JSON.stringify(given.ifUnchangedSince)} is not`);
+  }
   switch (given.op) {
     case 'create':
       if (!has(given.typeName)) missing('typeName', "the ontology type of the resource's value");

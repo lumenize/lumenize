@@ -393,6 +393,22 @@ export async function run(stack: DevStack): Promise<void> {
       assert.equal(((await read(t.id)).value as { title: string }).title, 't0', 'nothing was written');
     });
 
+    // Limb 15. Mutation: drop the shape check → the put is judged by string order. `…:05Z` sorts
+    // after `…:05.123Z`, so it reads as later than the resource's version: it commits, or the bound
+    // refuses it as ahead of the host, and neither is the shape's refusal.
+    await limb('a moment written without its milliseconds is refused, since moments compare as strings', async () => {
+      const t = await create('t0');
+      const unpadded = t.v0.replace(/\.\d{3}Z$/, 'Z');
+      assert.notEqual(unpadded, t.v0, `fixture guard: ${t.v0} lost its milliseconds`);
+      const err = await putTitle(client, t.id, unpadded, 't-unpadded').then(
+        (out) => { throw new Error(`the put naming ${unpadded} committed: ${JSON.stringify(out)}`); },
+        (e: Error) => e,
+      );
+      assert.equal(err.name, 'InvalidArgumentError', `rejected with ${err.name}: ${err.message}`);
+      assert.match(err.message, /must be a moment as the host gives one/);
+      assert.equal(((await read(t.id)).value as { title: string }).title, 't0', 'nothing was written');
+    });
+
     if (failures.length > 0) {
       throw new Error(`${failures.length} limb(s) failed:\n  - ${failures.join('\n  - ')}`);
     }
