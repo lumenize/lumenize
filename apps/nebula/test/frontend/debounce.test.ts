@@ -11,7 +11,7 @@
  * engine owns.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { createDebounceQueue, type QueueSubmission, type NonCommitApi } from '../../../../packages/resources/src/frontend/debounce';
+import { createDebounceQueue, type HeldMember, type QueueSubmission, type NonCommitApi } from '../../../../packages/resources/src/frontend/debounce';
 
 // ─── Local mock outcome shape (matches the default interpretCommit) ─────────
 
@@ -724,6 +724,243 @@ describe('a Client that stopped for good (clientStopped)', () => {
     await flushMicrotasks();
     expect(h.submitted).toHaveLength(1);
     expect(h.nonCommits).toMatchObject([{ outcome: { queueSignal: 'infrastructure-error', error: refused } }]);
+  });
+});
+
+describe('the hold while the Client catches up (holdWrites, releaseWrites)', () => {
+  // These run here rather than in /live alone because each asserts what the queue sends, and when,
+  // against an answer that arrives at a moment the test picks. One host answers on one socket in
+  // the order it sends, so the running system does not build these orders on demand. The
+  // stale-write-catches-up scenario drives the hold on a running stack.
+
+  /** A decider that records what it is asked and decides every transaction with `outcome`. */
+  function decider(outcome: unknown) {
+    const asked: HeldMember[][] = [];
+    const decide = (members: HeldMember[]) => {
+      asked.push(members);
+      return members.map(() => outcome);
+    };
+    return { asked, decide };
+  }
+
+  // Mutation: the hold is not part of canSend → both leave during the hold → red.
+  it('sends no write while held, and sends each it kept once released', async () => {
+    const h = makeHarness();
+    h.seed('todo', 't1', { n: 0 }, 'validFrom-t1');
+    h.seed('todo', 't2', { n: 0 }, 'validFrom-t2');
+    h.queue.holdWrites();
+    h.type('todo', 't1', { n: 1 });
+    h.queue.explicitBatch([{ rt: 'todo', rid: 't2', value: { n: 2 } }]);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(h.submitted).toHaveLength(0);
+    h.queue.releaseWrites();
+    await flushMicrotasks();
+    expect(h.submitted.map((s) => s.rid).sort()).toEqual(['t1', 't2']);
+  });
+
+  // Mutation: holdWrites suspends in-flight timers, as a disconnect does → no timeout → red.
+  it('a write sent before the hold keeps its timeout', async () => {
+    const h = makeHarness();
+    h.setResponder(deferredResponder().responder);
+    h.seed('todo', 't1', { n: 0 }, 'validFrom-v1');
+    h.type('todo', 't1', { n: 1 }, { quietMs: 0 });
+    await flushMicrotasks();
+    expect(h.submitted).toHaveLength(1);
+    h.queue.holdWrites();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(h.nonCommits).toMatchObject([{ outcome: { queueSignal: 'timeout' } }]);
+  });
+
+  // Mutation: check sent writes too, deciding each open batch at the release → the sent write ends
+  // with the decision and not its answer → red.
+  it('a write sent before the hold is left to its answer, and never decided', async () => {
+    const h = makeHarness();
+    const d = deferredResponder();
+    h.setResponder(d.responder);
+    h.seed('todo', 't1', { n: 0 }, 'validFrom-v1');
+    h.type('todo', 't1', { n: 1 }, { quietMs: 0 });
+    await flushMicrotasks();
+    h.queue.holdWrites();
+    h.type('todo', 't1', { n: 2 }, { quietMs: 0 }); // buffered behind the write sent
+    const { asked, decide } = decider({ resolution: 'decided' });
+    h.queue.releaseWrites(decide);
+    d.pending[0]!.resolve([{ resolution: 'committed', validFrom: 'srv-1' }]);
+    await flushMicrotasks();
+    expect(asked).toEqual([]);
+    expect(h.nonCommits).toEqual([]);
+    expect(h.submitted.map((s) => s.value)).toEqual([{ n: 1 }, { n: 2 }]);
+    expect(h.submitted[1]!.ifUnchangedSince).toBe('srv-1');
+  });
+
+  // Mutation: releaseWrites ignores `decide` → the batch is sent → red.
+  it('a batch the release decides settles with its outcomes, unsent, and the decider sees each op', async () => {
+    const h = makeHarness();
+    h.seed('todo', 't1', { n: 0 }, 'validFrom-t1');
+    h.seed('todo', 't2', { n: 0 }, 'validFrom-t2');
+    h.queue.holdWrites();
+    h.queue.explicitBatch([
+      { rt: 'todo', rid: 't1', value: { n: 1 } },
+      { rt: 'todo', rid: 't2', op: 'delete' },
+    ]);
+    const { asked, decide } = decider({ resolution: 'decided' });
+    h.queue.releaseWrites(decide);
+    await flushMicrotasks();
+    expect(h.submitted).toEqual([]);
+    expect(asked).toEqual([[
+      { rt: 'todo', rid: 't1', ifUnchangedSince: 'validFrom-t1' },
+      { rt: 'todo', rid: 't2', ifUnchangedSince: 'validFrom-t2', op: 'delete' },
+    ]]);
+    expect(h.nonCommits.map((e) => [e.submission.rid, e.outcome])).toEqual([
+      ['t1', { resolution: 'decided' }],
+      ['t2', { resolution: 'decided' }],
+    ]);
+  });
+
+  // Mutation: a decided batch leaves at once, its keys busy or not → it settles while the write
+  // sent before the hold is still waiting → red.
+  it('a batch parked behind a write sent before the hold is decided at the release, and settles once its key frees', async () => {
+    const h = makeHarness();
+    const d = deferredResponder();
+    h.setResponder(d.responder);
+    h.seed('todo', 't1', { n: 0 }, 'validFrom-v1');
+    h.type('todo', 't1', { n: 1 }, { quietMs: 0 });
+    await flushMicrotasks();
+    h.queue.holdWrites();
+    h.queue.explicitBatch([{ rt: 'todo', rid: 't1', value: { n: 5 } }]);
+    const { asked, decide } = decider({ resolution: 'decided' });
+    h.queue.releaseWrites(decide);
+    await flushMicrotasks();
+    expect(asked).toEqual([[{ rt: 'todo', rid: 't1', ifUnchangedSince: 'validFrom-v1' }]]);
+    expect(h.nonCommits).toEqual([]);
+    d.pending[0]!.resolve([{ resolution: 'committed', validFrom: 'srv-1' }]);
+    await flushMicrotasks();
+    expect(h.submitted.map((s) => s.value)).toEqual([{ n: 1 }]);
+    expect(h.nonCommits.map((e) => [e.submission.value, e.outcome])).toEqual([[{ n: 5 }, { resolution: 'decided' }]]);
+  });
+
+  // Mutation: the release sends each dirty free key, a parked batch's included, as it did → t2
+  // leaves alone while its transaction waits for t1 → red.
+  it('a transaction parked behind a write sent before the hold leaves whole once its keys free', async () => {
+    const h = makeHarness();
+    const d = deferredResponder();
+    h.setResponder(d.responder);
+    h.seed('todo', 't1', { n: 0 }, 'validFrom-t1');
+    h.seed('todo', 't2', { n: 0 }, 'validFrom-t2');
+    h.type('todo', 't1', { n: 1 }, { quietMs: 0 });
+    await flushMicrotasks();
+    h.queue.holdWrites();
+    h.queue.explicitBatch([
+      { rt: 'todo', rid: 't1', value: { n: 5 } },
+      { rt: 'todo', rid: 't2', value: { n: 5 } },
+    ]);
+    h.queue.releaseWrites();
+    await flushMicrotasks();
+    expect(d.pending.map((p) => p.subs.map((s) => s.rid)), 'no key of a parked transaction may leave alone').toEqual([['t1']]);
+    d.pending[0]!.resolve([{ resolution: 'committed', validFrom: 'srv-1' }]);
+    await flushMicrotasks();
+    expect(d.pending.map((p) => p.subs.map((s) => s.rid))).toEqual([['t1'], ['t1', 't2']]);
+  });
+
+  // Mutation: the reconnect sends each dirty free key, a parked batch's included, as it did → t2
+  // leaves alone → red.
+  it('a reconnect leaves a parked transaction whole while one of its keys is busy', async () => {
+    const h = makeHarness();
+    const d = deferredResponder();
+    h.setResponder(d.responder);
+    h.seed('todo', 't1', { n: 0 }, 'validFrom-t1');
+    h.seed('todo', 't2', { n: 0 }, 'validFrom-t2');
+    h.type('todo', 't1', { n: 1 }, { quietMs: 0 });
+    await flushMicrotasks();
+    h.queue.setConnectionState('reconnecting');
+    h.queue.explicitBatch([
+      { rt: 'todo', rid: 't1', value: { n: 5 } },
+      { rt: 'todo', rid: 't2', value: { n: 5 } },
+    ]);
+    h.queue.setConnectionState('connected');
+    await flushMicrotasks();
+    const sent = () => d.pending.map((p) => p.subs.map((s) => s.rid));
+    expect(sent().filter((rids) => !rids.includes('t1')), 'a reconnect may not send a key its transaction holds').toEqual([]);
+    for (const p of [...d.pending]) p.resolve(p.subs.map(() => ({ resolution: 'committed' as const, validFrom: 'srv-1' })));
+    await flushMicrotasks();
+    expect(sent().at(-1)).toEqual(['t1', 't2']);
+  });
+
+  // Mutation: a debounced timer sends a parked batch's key, as it did → t2 leaves alone → red.
+  // Mutation: leave drops the edit made while the batch waited → no third send → red.
+  it('an edit made while a transaction waits leaves after it, and the transaction leaves whole', async () => {
+    const h = makeHarness();
+    const d = deferredResponder();
+    h.setResponder(d.responder);
+    h.seed('todo', 't1', { n: 0 }, 'validFrom-t1');
+    h.seed('todo', 't2', { n: 0 }, 'validFrom-t2');
+    h.type('todo', 't1', { n: 1 }, { quietMs: 0 });
+    await flushMicrotasks();
+    h.queue.explicitBatch([
+      { rt: 'todo', rid: 't1', value: { n: 5 } },
+      { rt: 'todo', rid: 't2', value: { n: 5 } },
+    ]);
+    h.type('todo', 't2', { n: 7 }, { quietMs: 0 });
+    await flushMicrotasks();
+    expect(d.pending.map((p) => p.subs.map((s) => s.rid)), 'an edit may not send a key its transaction holds').toEqual([['t1']]);
+    d.pending[0]!.resolve([{ resolution: 'committed', validFrom: 'srv-1' }]);
+    await flushMicrotasks();
+    expect(d.pending[1]!.subs.map((s) => [s.rid, s.value])).toEqual([['t1', { n: 5 }], ['t2', { n: 5 }]]);
+    d.pending[1]!.resolve([
+      { resolution: 'committed', validFrom: 'srv-2' },
+      { resolution: 'committed', validFrom: 'srv-2' },
+    ]);
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(d.pending.slice(2).map((p) => p.subs.map((s) => [s.rid, s.value, s.ifUnchangedSince])), 'the edit made while it waited must be sent after it').toEqual([[['t2', { n: 7 }, 'srv-2']]]);
+  });
+
+  // Mutation: explicitBatch sets the key's payload when it parks, as it did → the first batch
+  // leaves with the second's value → red.
+  it('two batches parked on one key each leave with their own value', async () => {
+    const h = makeHarness();
+    h.seed('todo', 't1', { n: 0 }, 'validFrom-v1');
+    h.queue.holdWrites();
+    h.queue.explicitBatch([{ rt: 'todo', rid: 't1', value: { n: 1 } }]);
+    h.queue.explicitBatch([{ rt: 'todo', rid: 't1', value: { n: 2 } }]);
+    h.queue.releaseWrites();
+    await flushMicrotasks();
+    await flushMicrotasks();
+    expect(h.submitted.map((s) => s.value)).toEqual([{ n: 1 }, { n: 2 }]);
+  });
+
+  // Mutation: the reconnect sends every dirty key, held or not, as it did → red.
+  it('a reconnect while held sends nothing until the release', async () => {
+    const h = makeHarness();
+    h.seed('todo', 't1', { n: 0 }, 'validFrom-v1');
+    h.queue.holdWrites();
+    h.queue.setConnectionState('reconnecting');
+    h.type('todo', 't1', { n: 1 });
+    h.queue.setConnectionState('connected');
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(h.submitted).toHaveLength(0);
+    h.queue.releaseWrites();
+    await flushMicrotasks();
+    expect(h.submitted).toHaveLength(1);
+  });
+
+  // Mutation: clientStopped leaves the hold on → the write after the next connection waits → red.
+  it('a stop sends what the hold kept, and the next connection holds nothing', async () => {
+    const h = makeHarness();
+    const refused = Object.assign(new Error('Token refresh failed: 401'), { name: 'LoginRequiredError' });
+    h.seed('todo', 't1', { n: 0 }, 'validFrom-v1');
+    h.queue.holdWrites();
+    h.type('todo', 't1', { n: 1 });
+    h.setResponder(async () => { throw refused; });
+    h.queue.setConnectionState('disconnected');
+    h.queue.clientStopped();
+    await flushMicrotasks();
+    expect(h.submitted).toHaveLength(1);
+    expect(h.nonCommits).toMatchObject([{ outcome: { queueSignal: 'infrastructure-error', error: refused } }]);
+
+    h.setResponder(async (subs) => subs.map(() => ({ resolution: 'committed' as const, validFrom: 'srv-1' })));
+    h.queue.setConnectionState('connected');
+    h.type('todo', 't1', { n: 2 }, { quietMs: 0 });
+    await flushMicrotasks();
+    expect(h.submitted).toHaveLength(2);
   });
 });
 

@@ -40,7 +40,7 @@ import {
   type TransactionResourceResolution,
 } from './frontend/conflict-outcome';
 import type { ConflictResolverVerdict } from './frontend/text-merge';
-import type { QueueSubmission } from './frontend/debounce';
+import type { HeldMember, QueueSubmission } from './frontend/debounce';
 import type { OperationDescriptor as WireOp, TransactionError, TransactionResult, Snapshot } from './snapshots';
 import { END_OF_TIME } from './snapshots';
 import type { CatchUpPage, CatchUpRequest, CatchUpResourceEntry, PushMessage, QueryDescriptor, QueryPage, QueryReadResult, SnapshotsSelector, SubscribeAnswer, SubscriberEntry, SubscriberRosterPayload } from './query-hash';
@@ -753,6 +753,10 @@ class MeshNodeResources {
   /** The catch-up under way, or the random wait before one. A newer one replaces it, carrying its
    *  members and its waiters, and the older one's pages are dropped. */
   #catchUpRun: CatchUpRun | undefined;
+  /** Whether this mesh node's writes are held ({@link #holdWritesWhileCatchingUp}). */
+  #writesHeld = false;
+  /** A restore waits its random while before the catch-up it sends. */
+  #restoreWaiting = false;
   readonly #random: () => number;
   /** Every change to what the tab holds runs here, one at a time: a message applied, a catch-up
    *  page applied with the first reads that joined, and a catch-up's requests built. None then
@@ -894,7 +898,9 @@ class MeshNodeResources {
       this.#holds.delete(run);
       run.outcome.done.reject(error);
     }
+    // The engine lifts the hold, and every write it kept is sent and refused with the stop's reason.
     this.#engine.clientStopped();
+    this.#writesHeld = false;
   }
 
   /**
@@ -911,8 +917,18 @@ class MeshNodeResources {
     this.#scopeAdminChanged = false;
     // Every tab a host dropped hears this on its reconnect at once, so each waits a random while
     // first. A first connection has nothing to send again, and a read it starts must not restart.
-    if (this.#connections > 1) this.#afterSpread(() => this.#restoreSubscriptions(), true);
-    else this.#restoreSubscriptions(true);
+    // Writes wait through the random while too, since the catch-up it ends in holds them.
+    if (this.#connections > 1) {
+      this.#restoreWaiting = true;
+      this.#holdWritesWhileCatchingUp();
+      this.#afterSpread(() => {
+        this.#restoreWaiting = false;
+        this.#restoreSubscriptions();
+        this.#holdWritesWhileCatchingUp();
+      }, true);
+    } else {
+      this.#restoreSubscriptions(true);
+    }
   }
 
   /**
@@ -2369,6 +2385,46 @@ class MeshNodeResources {
   }
 
   /**
+   * Hold this mesh node's writes while a catch-up runs or a restore waits to send one, from its
+   * random wait to its step, and lift the hold once neither does. A write already sent waits for its
+   * answer. `decide` has the engine decide each write it kept from where the tab now is, which only
+   * a catch-up whose step was applied may ask: the tab is then at that catch-up's moment.
+   */
+  #holdWritesWhileCatchingUp(decide = false): void {
+    const hold = this.#catchUpRun !== undefined || this.#restoreWaiting;
+    if (hold === this.#writesHeld) return;
+    this.#writesHeld = hold;
+    if (hold) this.#engine.holdWrites();
+    else this.#engine.releaseWrites(decide ? (members) => this.#decideHeld(members) : undefined);
+  }
+
+  /**
+   * A transaction the hold kept, decided as its host would answer it, or nothing to send it. The
+   * tab decides one only when it holds the resource of every op, by a query or by id, no op is a
+   * create, and some op's resource is at a later version than the op names. Each such op is a
+   * conflict, `deleted` where the copy is a tombstone, and every other op `sibling-refused`. Each
+   * carries the tab's moment as its `latestMoment`, since the tab holds every op's resource as of it.
+   */
+  #decideHeld(members: HeldMember[]): ServerResourceResult[] | undefined {
+    const moment = this.#moment;
+    if (moment === undefined) return undefined;
+    const copies: Array<{ copy: Snapshot; named: string }> = [];
+    for (const member of members) {
+      const op = member.op as EngineOp | undefined;
+      if (op?.op === 'create') return undefined;
+      const copy = this.#copyOf(member.rid);
+      if (!copy) return undefined;
+      copies.push({ copy, named: (op && op.ifUnchangedSince) ?? member.ifUnchangedSince });
+    }
+    if (!copies.some(({ copy, named }) => copy.meta.validFrom > named)) return undefined;
+    log.debug('a held write is decided in the tab', { resources: members.map((m) => m.rid), moment });
+    return copies.map(({ copy, named }): ServerResourceResult => {
+      if (copy.meta.validFrom <= named) return { result: 'sibling-refused', latestMoment: moment };
+      return { result: copy.meta.deleted === true ? 'deleted' : 'conflict', latestMoment: moment };
+    });
+  }
+
+  /**
    * Bring the tab forward from the moments it holds, holding every message until the catch-up's
    * step is applied. One request names each query with the moment it holds, each resource
    * subscribed by id with the version {@link #held} keeps, and each refused resource the tab reads
@@ -2397,6 +2453,7 @@ class MeshNodeResources {
     if (current) this.#holds.delete(current);
     this.#catchUpRun = run;
     this.#holds.add(run);
+    this.#holdWritesWhileCatchingUp();
     void this.#runCatchUp(run, spread);
     return run.outcome;
   }
@@ -2405,6 +2462,8 @@ class MeshNodeResources {
     // A run whose page a disconnect cut off keeps its hold and its waiters, and the reconnect
     // replaces it.
     let keep = false;
+    // Whether its step was applied, so the writes it held can be decided from where it left the tab.
+    let applied = false;
     try {
       const wait = spread ? this.#random() * SHARED_CAUSE_SPREAD_MS : 0;
       if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
@@ -2494,6 +2553,7 @@ class MeshNodeResources {
       // A run replaced while its step was worked out leaves its waiters to the run that replaced it.
       if (this.#catchUpRun !== run) return;
       this.#catchUpRun = undefined;
+      applied = true;
       run.outcome.done.resolve();
     } catch (error) {
       if (this.#catchUpRun !== run) return;
@@ -2506,6 +2566,7 @@ class MeshNodeResources {
       run.outcome.done.reject(error);
     } finally {
       if (!keep) this.#holds.delete(run);
+      this.#holdWritesWhileCatchingUp(applied);
       void this.#drain();
     }
   }

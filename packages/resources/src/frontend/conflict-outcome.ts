@@ -799,6 +799,8 @@ export function createConflictOutcomeEngine(config: ConflictOutcomeEngineConfig)
     notifyFanout,
     notifyAbsent,
     setConnectionState: queue.setConnectionState,
+    holdWrites: queue.holdWrites,
+    releaseWrites: queue.releaseWrites,
     resendInFlight: queue.resendInFlight,
     clientStopped: queue.clientStopped,
     flush: queue.flush,

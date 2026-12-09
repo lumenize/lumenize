@@ -23,15 +23,20 @@
  *     server copy is A's own. *Reds if the commit writes nothing to what the tab holds.*
  *  5. **A deleted Chat.** The refusal carries no tombstone, and the Error does. *Reds if the
  *     refusal carries one, or the op ends with none.*
- *  6. **A message put off never goes behind the tab's own commit.** A reads a Chat once while it
- *     waits and writes over it, and B's change put off before that does not come back. *Reds if a
- *     message put off moves a Chat held by id back.*
+ *  6. *(No limb.)* It wrote over a Chat while A waited, so its own commit landed while a message
+ *     was put off. Limb 10 shows such a write now waits for the catch-up's step, and
+ *     `tab-at-one-moment` limb 2 reds the version check this limb drove.
  *  7. **A first read under way during a catch-up.** The catch-up does not name the list, and the
  *     list shows B's change made meanwhile. *Reds if a message put off is dropped whole.*
  *  8. **A catch-up slower than the queue's timeout.** The handler still runs. *Reds if the catch-up
  *     is awaited inside the send.*
  *  9. **A Chat held only by a list it leaves.** The catch-up moves it out of the list, and one more
  *     reads it once for the handler. *Reds if the refusal ends after the first catch-up.*
+ * 10. **Transactions made while A waits are held, then decided.** A sends none until the catch-up's
+ *     step. A transaction the tab can see is stale goes down the conflict path unsent, as a whole,
+ *     and carries the catch-up's moment. One with an op on a Chat A only read once is sent. *Reds if
+ *     a write leaves during the wait, if every held write is sent, if each op is decided alone, if a
+ *     Chat A does not hold is decided, or if a decided transaction carries no moment.*
  *
  * Each limb runs whether or not an earlier one failed, and the scenario fails at the end naming
  * every limb that did. `needsContainer = false`: the chat's types arrive with the Galaxy. The
@@ -62,7 +67,7 @@ const QUEUE_TIMEOUT_MS = 10_000;
 
 type Refusal = Error & { resources?: Record<string, TransactionResourceResolution> };
 /** One frame the Client sent: a call, with what it calls. */
-interface Sent { at: number; callId: string; kind: 'catchUp' | 'transaction' | 'other'; text: string }
+interface Sent { at: number; callId: string; kind: 'catchUp' | 'transaction' | 'other'; text: string; note?: string }
 /** One frame the Client received, when it reached the Client. */
 interface Received { at: number; type?: string; callId?: string; text: string }
 /** What a handler saw when it ran. */
@@ -94,6 +99,27 @@ function parse(text: string): Record<string, unknown> | undefined {
   }
 }
 
+/** The moment of the catch-up page an answer frame carries: the object holding `queries` beside it. */
+function pageMomentOf(text: string): string | undefined {
+  const find = (value: unknown): string | undefined => {
+    if (typeof value === 'string') {
+      if (!value.startsWith('{') && !value.startsWith('[')) return undefined;
+      try { return find(JSON.parse(value)); } catch { return undefined; }
+    }
+    if (Array.isArray(value)) {
+      for (const item of value) { const found = find(item); if (found) return found; }
+      return undefined;
+    }
+    if (value && typeof value === 'object') {
+      const o = value as Record<string, unknown>;
+      if (typeof o.moment === 'string' && 'queries' in o) return o.moment;
+      for (const item of Object.values(o)) { const found = find(item); if (found) return found; }
+    }
+    return undefined;
+  };
+  return find(text);
+}
+
 const validFromOf = (outcome: TransactionOutcome, id: string): string =>
   (outcome.resources[id] as { validFrom: string }).validFrom;
 
@@ -121,13 +147,15 @@ export async function run(stack: DevStack): Promise<void> {
     // ── Tab A, on a socket that records every frame and can stall ────────────────────────────
     const log: SocketLog = { statuses: [], holdMs: 0 };
     const sent: Sent[] = [];
+    /** What a limb records about the tab at the moment each frame goes out. */
+    let noteOnSend: (() => string) | undefined;
     const received: Received[] = [];
     log.onSend = (text) => {
       const frame = parse(text);
       if (frame?.type !== GatewayMessageType.CALL) return;
       const chain = JSON.stringify(frame.chain);
       const kind = chain.includes('"catchUp"') ? 'catchUp' : chain.includes('"transaction"') ? 'transaction' : 'other';
-      sent.push({ at: Date.now(), callId: frame.callId as string, kind, text });
+      sent.push({ at: Date.now(), callId: frame.callId as string, kind, text, note: noteOnSend?.() });
     };
     log.onReceive = (text) => {
       const frame = parse(text);
@@ -337,38 +365,6 @@ export async function run(stack: DevStack): Promise<void> {
       assert.ok(last?.meta.deleted === true && last.meta.validFrom === mDel, "A's f must be the tombstone");
     });
 
-    // ── LIMB 6: a message put off never moves a Chat back past the tab's own commit ──────────
-    // Messages arrive in commit order, so none put off is older than the catch-up's answer. The
-    // tab's own commit moves its copy past one, since the host sends the writer no message for it.
-    // Mutation: apply a Chat held by id from a message put off with no check of its version → g
-    // goes back to B's version after A's own commit.
-    await limb('limb 6 — a message put off never moves a Chat held by id back past the tab\'s own commit', async () => {
-      const g = crypto.randomUUID();
-      const v0 = validFromOf(await bWrite(create(g, aside, `g-${tag}`)), g);
-      const byId = A.client.resources.subscribe('Chat', g);
-      closers.push(() => byId[Symbol.dispose]());
-      await byId.snapshot;
-      assert.ok(!list.resourceIds.includes(g), 'fixture guard: g is in none of A\'s lists');
-      await bWrite(bigInList());
-      const from = Date.now();
-      const v1 = validFromOf(await bWrite({ [g]: put(v0, 'g first') }), g);
-      // A reads g once while it waits, as a detail view opened meanwhile does, and writes over it.
-      const read = await A.client.resources.read('Chat', g);
-      assert.equal(read?.meta.validFrom, v1, "fixture guard: A's read must find B's version");
-      const vA = validFromOf(await A.client.resources.transaction({ [g]: put(v1, 'mine6') }), g);
-      const committedAt = Date.now();
-      const appliedBefore = applied.get(g)?.length ?? 0;
-      await until(10_000, () => catchUpsBetween(from).length > 0, "A's catch-up");
-      const catchUp = catchUpsBetween(from)[0]!;
-      assert.ok(catchUp.at > committedAt, "fixture guard: A's own commit must land before its catch-up");
-      await until(10_000, () => received.some((r) => r.type === GatewayMessageType.RESPONSE && r.callId === catchUp.callId), "the catch-up's answer");
-      // Each message put off was planned in the catch-up's step, so nothing for g is still to come.
-      await new Promise((r) => setTimeout(r, 500));
-      const after = (applied.get(g) ?? []).slice(appliedBefore).map((s) => s.meta.validFrom);
-      assert.ok(!after.includes(v1), `A must apply no version of g older than its own commit: ${JSON.stringify(after)}`);
-      assert.equal(chats()[g]?.meta?.validFrom, vA, "A's g must stay at its own commit");
-    });
-
     // ── LIMB 7: a first read under way during a catch-up ─────────────────────────────────────
     // Mutation: drop whole a message put off when its moment is not later than the catch-up's →
     // the second list never shows B's change.
@@ -451,6 +447,80 @@ export async function run(stack: DevStack): Promise<void> {
       const catchUps = catchUpsBetween(from, saw[0]!.at);
       assert.equal(catchUps.length, 2, `A must send a catch-up and then one reading x once: sent ${catchUps.length}`);
       assert.ok(catchUps[1]!.text.includes('readOnce') && catchUps[1]!.text.includes(x), "A's second catch-up must name x to be read once");
+    });
+
+    // ── LIMB 10: transactions made while A waits are held, then decided ─────────────────────
+    // Mutation: send queued writes during the wait → a transaction frame goes out before the catch-up's step.
+    // Mutation: send every queued write after the step → a frame names h alone.
+    // Mutation: decide each op on its own → the transaction of h and e is sent, and a frame names it.
+    // Mutation: decide a transaction with an op the tab does not hold → no frame names k.
+    // Mutation: a decided transaction carries no latestMoment → the put of h ends with none.
+    await limb('limb 10 — transactions made while A waits are held, then decided', async () => {
+      const { x: h, y: e, vx: vh, vy: ve } = await twoChats(listNode, listNode);
+      const k = crypto.randomUUID();
+      await bWrite(create(k, aside, `k-${tag}`));
+      const readK = await A.client.resources.read('Chat', k);
+      assert.ok(readK, 'A must read k');
+      const vk = readK.meta.validFrom;
+      await until(10_000, () => list.resourceIds.includes(h) && list.resourceIds.includes(e), "A's list to hold h and e");
+      assert.ok(!list.resourceIds.includes(k), "fixture guard: k is in none of A's lists");
+      // B's big Chat shows in A's list only once the catch-up's step is applied, since its message
+      // carries moments alone. A's own edits of h keep the store's copy of h from showing the step.
+      const big = bigInList();
+      const bigId = Object.keys(big)[0]!;
+      noteOnSend = () => (list.resourceIds.includes(bigId) ? 'after the step' : 'before the step');
+      try {
+        const from = Date.now();
+        const mB = validFromOf(await bWrite({ [h]: put(vh, 'h by B'), ...big }), h);
+        // A is waiting once B's message has reached it, and the catch-up goes out 2 s after.
+        await until(10_000, () => received.some((r) => r.at >= from && r.type === GatewayMessageType.INCOMING_CALL), "B's message to reach A");
+        const made = Date.now();
+        const sawH: HandlerSaw[] = [];
+        const sawHE: HandlerSaw[] = [];
+        const sawHK: HandlerSaw[] = [];
+        const putH = rejectionOf(A.client.resources.transaction({ [h]: put(vh, 'mine h') }, recordingHandler(h, sawH)), "A's put of h");
+        const putE = A.client.resources.transaction({ [e]: put(ve, 'mine e') });
+        const putHE = rejectionOf(A.client.resources.transaction({ [h]: put(vh, 'mine he'), [e]: put(ve, 'mine he') }, recordingHandler(h, sawHE)), "A's put of h and e");
+        const putHK = rejectionOf(A.client.resources.transaction({ [h]: put(vh, 'mine hk'), [k]: put(vk, 'mine hk') }, recordingHandler(h, sawHK)), "A's put of h and k");
+        const [errH, outE, errHE, errHK] = await Promise.all([putH, putE, putHE, putHK]);
+
+        const catchUp = catchUpsBetween(from)[0];
+        assert.ok(catchUp && catchUp.at - made >= SPREAD_MS - 500, "fixture guard: A's transactions must be made while it waits");
+        const answer = received.find((r) => r.type === GatewayMessageType.RESPONSE && r.callId === catchUp.callId);
+        assert.ok(answer, "A received no answer to its catch-up");
+        const pageMoment = pageMomentOf(answer.text);
+        assert.ok(pageMoment !== undefined && pageMoment >= mB, `fixture guard: the catch-up's page must carry a moment at or after B's: ${pageMoment}`);
+        const frames = sent.filter((s) => s.kind === 'transaction' && s.at >= made);
+        const naming = (...ids: string[]) => (f: Sent) => ids.every((id) => f.text.includes(id));
+        const notNaming = (...ids: string[]) => (f: Sent) => ids.every((id) => !f.text.includes(id));
+        assert.ok(frames.length > 0 && frames.every((f) => f.at >= answer.at && f.note === 'after the step'),
+          `A must send no transaction until the catch-up's step: ${JSON.stringify(frames.map((f) => ({ after: f.at - answer.at, at: f.note })))}`);
+
+        // The put of h: stale in the tab, so decided unsent.
+        assert.equal(frames.filter((f) => naming(h)(f) && notNaming(e, k)(f)).length, 0, 'no transaction frame may name h alone');
+        assert.equal(errH.resources?.[h]?.kind, 'use-server', `the put of h must go down the conflict path: ${errH.resources?.[h]?.kind}: ${errH.message}`);
+        assert.equal(sawH.length, 1, `the put of h's handler must run once: ran ${sawH.length} times`);
+        assert.equal(sawH[0]!.server.meta.validFrom, mB, "the put of h's handler must be given B's version");
+        assert.equal((errH as { latestMoment?: string }).latestMoment, pageMoment, "the decided put of h must carry the catch-up's moment");
+        // The put of e: unchanged, so sent.
+        assert.equal(outE.kind, 'committed', `the put of e must commit: ${JSON.stringify(outE).slice(0, 200)}`);
+        assert.equal(frames.filter((f) => naming(e)(f) && notNaming(h)(f)).length, 1, 'one transaction frame must name e alone');
+        // h and e: decided whole.
+        assert.equal(frames.filter(naming(h, e)).length, 0, 'no transaction frame may name h and e');
+        assert.equal(errHE.resources?.[h]?.kind, 'use-server', `h must end down the conflict path: ${errHE.resources?.[h]?.kind}`);
+        assert.equal(errHE.resources?.[e]?.kind, 'sibling-refused', `e must end sibling-refused: ${errHE.resources?.[e]?.kind}`);
+        assert.equal((errHE as { latestMoment?: string }).latestMoment, pageMoment, "the decided transaction of h and e must carry the catch-up's moment");
+        // h and k: A does not hold k, so the host decides. k waits for h's key with its transaction,
+        // since sent alone it would commit and leave the transaction stale.
+        assert.equal(frames.filter((f) => naming(k)(f) && notNaming(h)(f)).length, 0, 'no transaction frame may name k alone');
+        assert.equal(frames.filter(naming(h, k)).length, 1, 'one transaction frame must name h and k');
+        const refusal = answerToPut(k, made);
+        assert.ok(refusal.text.includes('latestMoment'), 'the host must refuse the transaction of h and k as stale');
+        assert.equal(errHK.resources?.[h]?.kind, 'use-server', `h must end down the conflict path: ${errHK.resources?.[h]?.kind}`);
+        assert.equal(errHK.resources?.[k]?.kind, 'sibling-refused', `k must end sibling-refused: ${errHK.resources?.[k]?.kind}`);
+      } finally {
+        noteOnSend = undefined;
+      }
     });
 
     if (failures.length > 0) throw new Error(`stale-write-catches-up failed:\n  ${failures.join('\n  ')}`);

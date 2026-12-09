@@ -41,7 +41,14 @@
  *   session ended, opens the gate instead (`clientStopped`): each held write is
  *   sent at once and fails as the Client refuses it, until it connects again;
  * - multi-resource explicit batches (m9) occupy all their keys, fold pending
- *   debounced writes for those keys in, and park until every key is free.
+ *   debounced writes for those keys in, and park until every key is free. No key
+ *   of a parked batch is sent on its own, and an edit made while one waits is
+ *   sent after it;
+ * - hold: while the Client catches up with its host, no write is sent
+ *   (`holdWrites`), and a write already sent keeps its timer and waits for its
+ *   answer. `releaseWrites` asks the consumer about each transaction it kept, and
+ *   one the consumer already knows the host would refuse settles with the
+ *   outcomes the consumer gives, unsent.
  */
 import { resourceKey } from '../resource-key';
 
@@ -97,6 +104,22 @@ export interface ResubmitArgs {
   /** The explicit op to send again; absent, the re-submission is a `put` of `value`. */
   op?: unknown;
 }
+
+/** One member of a transaction the hold kept, as {@link createDebounceQueue}'s `releaseWrites` asks about it. */
+export interface HeldMember {
+  rt: string;
+  rid: string;
+  /** The version the member names if it is sent now: its key's baseline. An explicit op may name its own. */
+  ifUnchangedSince: string;
+  /** The explicit op, when the member carries one. */
+  op?: unknown;
+}
+
+/**
+ * Asked at release about each transaction the hold kept. Answers the outcomes to settle it with,
+ * one per member in order, as though its host had answered them, or nothing to send it.
+ */
+export type DecideHeld = (members: HeldMember[]) => unknown[] | undefined;
 
 /** One submission of a batch that did not commit, as {@link DebounceQueueConfig.onNonCommitBatch} hears it. */
 export interface NonCommitEntry {
@@ -155,12 +178,27 @@ interface KeyState {
   baseValue?: unknown;
   inFlight?: Batch;
   /**
-   * Carried payload for an explicit (non-debounced) submission staged via
-   * `explicitBatch`. When present, the next `submitKeys` uses `value`/`op`
-   * verbatim (the op's value, not a store re-read) and then clears it; absent
-   * for debounced writes, which re-read the store at submit time.
+   * Carried payload for an explicit (non-debounced) submission, set as a batch `explicitBatch` made
+   * leaves. `submitKeys` uses `value`/`op` verbatim (the op's value, not a store re-read) and then
+   * clears it. A parked batch keeps its own until it leaves, since several can park on one key.
+   * Absent for debounced writes, which re-read the store at submit time.
    */
-  explicit?: { value?: unknown; hasValue: boolean; op?: unknown };
+  explicit?: Explicit;
+  /** An edit arrived while a parked batch held this key, so the key is written again after the
+   *  batch when the batch carries its own value. */
+  editedWhileParked?: boolean;
+}
+
+type Explicit = { value?: unknown; hasValue: boolean; op?: unknown };
+
+/** An explicit batch waiting for its keys, or for the queue to send. */
+interface Parked {
+  keyStates: KeyState[];
+  /** Each key's explicit payload, in `keyStates` order. */
+  explicits: Array<Explicit | undefined>;
+  context?: unknown;
+  /** The outcomes a release decided it with, which it settles with unsent once its keys are free. */
+  decided?: unknown[];
 }
 
 interface Batch {
@@ -210,16 +248,19 @@ export function createDebounceQueue(config: DebounceQueueConfig) {
   const keys = new Map<string, KeyState>();
   const perType = new Map<string, { quietMs?: number; maxWaitMs?: number }>();
   /** Parked explicit batches waiting for all their keys to free (FIFO). */
-  const parked: Array<{ keyStates: KeyState[]; context?: unknown }> = [];
+  const parked: Parked[] = [];
   const openBatches = new Set<Batch>();
   let connected = true;
+  /** The Client is catching up with its host, so no write is sent ({@link holdWrites}). */
+  let held = false;
   /** The Client stopped for good and will not reconnect by itself, so nothing is held for it. */
   let clientHasStopped = false;
   let disposed = false;
 
-  /** A write leaves now on a connection, and on a stopped Client, which refuses it at once. */
+  /** A write leaves now on a connection the hold leaves open, and on a stopped Client, which
+   *  refuses it at once. */
   function canSend(): boolean {
-    return connected || clientHasStopped;
+    return (connected && !held) || clientHasStopped;
   }
 
   const resourceKeyFor = config.keyOf ?? ((rid: string) => resourceKey(undefined, rid));
@@ -246,6 +287,12 @@ export function createDebounceQueue(config: DebounceQueueConfig) {
 
   function isFree(ks: KeyState): boolean {
     return ks.inFlight === undefined;
+  }
+
+  /** Whether a parked batch holds this key. The key then leaves only with that batch, so its
+   *  transaction is sent whole: sent alone, it would commit apart from the rest. */
+  function heldByParked(ks: KeyState): boolean {
+    return parked.some((b) => b.keyStates.includes(ks));
   }
 
   function isIdle(rt: string, rid: string): boolean {
@@ -279,6 +326,7 @@ export function createDebounceQueue(config: DebounceQueueConfig) {
     );
     ks.burstQuietMs = effQuiet;
     ks.dirty = true;
+    if (heldByParked(ks)) ks.editedWhileParked = true;
 
     if (!isFree(ks)) {
       // Buffered behind in-flight. An eager write makes the release flush immediately.
@@ -290,19 +338,19 @@ export function createDebounceQueue(config: DebounceQueueConfig) {
     if (effQuiet === 0) {
       clearTimers(ks);
       queueMicrotask(() => {
-        if (ks.dirty && isFree(ks) && canSend() && !disposed) submitKeys([ks]);
+        if (ks.dirty && isFree(ks) && !heldByParked(ks) && canSend() && !disposed) submitKeys([ks]);
       });
       return;
     }
     if (ks.quietTimer) clearTimeout(ks.quietTimer);
     ks.quietTimer = setTimeout(() => {
       ks.quietTimer = undefined;
-      if (ks.dirty && isFree(ks) && canSend()) submitKeys([ks]);
+      if (ks.dirty && isFree(ks) && !heldByParked(ks) && canSend()) submitKeys([ks]);
     }, effQuiet);
     if (!ks.maxWaitTimer) {
       ks.maxWaitTimer = setTimeout(() => {
         ks.maxWaitTimer = undefined;
-        if (ks.dirty && isFree(ks) && canSend()) submitKeys([ks]);
+        if (ks.dirty && isFree(ks) && !heldByParked(ks) && canSend()) submitKeys([ks]);
       }, perType.get(rt)?.maxWaitMs ?? maxWaitDefault);
     }
   }
@@ -319,7 +367,7 @@ export function createDebounceQueue(config: DebounceQueueConfig) {
         ks.flushOnRelease = true;
         continue;
       }
-      if (!canSend()) continue; // held until reconnect
+      if (!canSend() || heldByParked(ks)) continue; // held until reconnect, or until its batch leaves
       submitKeys([ks]);
     }
   }
@@ -358,35 +406,64 @@ export function createDebounceQueue(config: DebounceQueueConfig) {
       } else {
         ensureBaseline(ks, item.base, Object.prototype.hasOwnProperty.call(item, 'base'));
       }
-      const hasValue = Object.prototype.hasOwnProperty.call(item, 'value');
-      if (hasValue || item.op !== undefined) {
-        ks.explicit = { value: item.value, hasValue, op: item.op };
-      }
       ks.dirty = true; // the batch IS a write for this key
       clearTimers(ks); // pending debounced edits fold into the batch
       return ks;
     });
+    const explicits = items.map((item): Explicit | undefined => {
+      const hasValue = Object.prototype.hasOwnProperty.call(item, 'value');
+      return hasValue || item.op !== undefined ? { value: item.value, hasValue, op: item.op } : undefined;
+    });
     if (keyStates.some((ks) => ks.baselineValidFrom === undefined)) return; // never-subscribed member
+    const batch: Parked = { keyStates, explicits, context };
     if (canSend() && keyStates.every(isFree)) {
-      submitKeys(keyStates, context);
+      leave(batch);
     } else {
-      parked.push({ keyStates, context });
+      parked.push(batch);
     }
   }
 
+  /**
+   * Send a batch whose keys are free, or settle it unsent with `decided`'s outcomes. An edit made
+   * while it waited is read from the store where the batch carries no value of its own. Where it
+   * does, the key stays dirty, so the edit is sent once the batch's answer frees the key, unless
+   * a later parked batch holds the key and carries it.
+   */
+  function leave(b: Parked, decided?: unknown[]): void {
+    const editedAfter = b.keyStates.filter((ks, i) =>
+      ks.editedWhileParked && b.explicits[i]?.hasValue && !heldByParked(ks));
+    b.keyStates.forEach((ks, i) => {
+      ks.explicit = b.explicits[i];
+      if (!heldByParked(ks)) ks.editedWhileParked = false;
+    });
+    submitKeys(b.keyStates, b.context, decided);
+    for (const ks of editedAfter) ks.dirty = true;
+  }
+
+  /** What `releaseWrites`' decider is told of one member of a transaction. */
+  function memberOf(ks: KeyState, explicit: Explicit | undefined): HeldMember {
+    return {
+      rt: ks.rt, rid: ks.rid, ifUnchangedSince: ks.baselineValidFrom!,
+      ...(explicit?.op !== undefined ? { op: explicit.op } : {}),
+    };
+  }
+
+  /** Each parked batch whose keys are free leaves, in order: one a release decided at any time, and
+   *  every other while a write can be sent. */
   function wakeParked(): void {
-    if (!canSend() || disposed) return;
+    if (disposed) return;
     for (let i = 0; i < parked.length; i++) {
       const b = parked[i]!;
-      if (b.keyStates.every(isFree)) {
+      if ((b.decided || canSend()) && b.keyStates.every(isFree)) {
         parked.splice(i, 1);
         i--;
-        submitKeys(b.keyStates, b.context);
+        leave(b, b.decided);
       }
     }
   }
 
-  function submitKeys(keyStates: KeyState[], context?: unknown): void {
+  /** Submit `keyStates` as one batch: sent, or settled unsent with `decided`'s outcomes. */
+  function submitKeys(keyStates: KeyState[], context?: unknown, decided?: unknown[]): void {
     const submissions: QueueSubmission[] = keyStates.map((ks) => {
       clearTimers(ks);
       ks.dirty = false;
@@ -424,7 +501,8 @@ export function createDebounceQueue(config: DebounceQueueConfig) {
     });
     for (const ks of keyStates) ks.inFlight = batch;
     openBatches.add(batch);
-    send(batch);
+    if (decided) settle(batch, batch.attempt, decided);
+    else send(batch);
   }
 
   /** Arm the in-flight infra timeout for the batch's CURRENT attempt (idempotent — no-op if already
@@ -594,7 +672,7 @@ export function createDebounceQueue(config: DebounceQueueConfig) {
     // A batch parked behind this key takes it first and whole, so the edits it folded in leave
     // with it. Sent alone below, the key would carry the batch's own op out on its own.
     wakeParked();
-    if (ks.dirty && !disposed) {
+    if (ks.dirty && !disposed && !heldByParked(ks)) {
       // Buffered edits chain off the just-advanced baseline.
       if (!canSend()) return; // held; reconnect flushes
       if (ks.flushOnRelease) {
@@ -605,16 +683,16 @@ export function createDebounceQueue(config: DebounceQueueConfig) {
         const quiet = ks.burstQuietMs ?? perType.get(ks.rt)?.quietMs ?? quietDefault;
         if (quiet === 0) {
           queueMicrotask(() => {
-            if (ks.dirty && isFree(ks) && canSend() && !disposed) submitKeys([ks]);
+            if (ks.dirty && isFree(ks) && !heldByParked(ks) && canSend() && !disposed) submitKeys([ks]);
           });
         } else {
           ks.quietTimer = setTimeout(() => {
             ks.quietTimer = undefined;
-            if (ks.dirty && isFree(ks) && canSend()) submitKeys([ks]);
+            if (ks.dirty && isFree(ks) && !heldByParked(ks) && canSend()) submitKeys([ks]);
           }, quiet);
           ks.maxWaitTimer = setTimeout(() => {
             ks.maxWaitTimer = undefined;
-            if (ks.dirty && isFree(ks) && canSend()) submitKeys([ks]);
+            if (ks.dirty && isFree(ks) && !heldByParked(ks) && canSend()) submitKeys([ks]);
           }, perType.get(ks.rt)?.maxWaitMs ?? maxWaitDefault);
         }
       }
@@ -656,8 +734,44 @@ export function createDebounceQueue(config: DebounceQueueConfig) {
     }
     // A batch parked while offline leaves first, as one: its keys are dirty with its own write.
     wakeParked();
+    if (!canSend()) return; // the hold keeps them until its release
     for (const ks of keys.values()) {
-      if (ks.dirty && isFree(ks)) submitKeys([ks]);
+      if (ks.dirty && isFree(ks) && !heldByParked(ks)) submitKeys([ks]);
+    }
+  }
+
+  /**
+   * Send no write until {@link releaseWrites}, while the Client catches up with its host. A write
+   * already sent keeps its timer and waits for its answer, and a drop still marks it for
+   * {@link resendInFlight}: the hold is not a disconnect.
+   */
+  function holdWrites(): void {
+    held = true;
+  }
+
+  /**
+   * Lift the hold. With `decide`, each transaction it kept is asked about now, in the order it was
+   * made: every parked batch, and each debounced write whose key is free. One `decide` answers
+   * outcomes for settles with them unsent, a parked batch once its keys are free. Every other one
+   * is sent as a write is after a reconnect. A batch sent before the hold is left to its answer,
+   * and so is a debounced write buffered behind it, which chains off that answer.
+   */
+  function releaseWrites(decide?: DecideHeld): void {
+    held = false;
+    if (disposed) return;
+    if (decide) {
+      for (const b of parked) b.decided ??= decide(b.keyStates.map((ks, k) => memberOf(ks, b.explicits[k])));
+      const inParked = new Set(parked.flatMap((b) => b.keyStates));
+      for (const ks of keys.values()) {
+        if (!ks.dirty || !isFree(ks) || inParked.has(ks) || ks.baselineValidFrom === undefined) continue;
+        const decided = decide([memberOf(ks, undefined)]);
+        if (decided) submitKeys([ks], undefined, decided);
+      }
+    }
+    wakeParked();
+    if (!canSend()) return; // still offline: the reconnect sends them
+    for (const ks of keys.values()) {
+      if (ks.dirty && isFree(ks) && !heldByParked(ks)) submitKeys([ks]);
     }
   }
 
@@ -684,17 +798,21 @@ export function createDebounceQueue(config: DebounceQueueConfig) {
 
   /**
    * The Client stopped for good, its session ended, and will not reconnect by itself. Every held
-   * write is sent now, a parked batch included, and so is each later write until the Client
-   * connects again: the Client refuses each at once, so it settles as a failed send and rolls back.
-   * A batch already sent needs nothing here, since the Client rejected its wait as it stopped.
+   * write is sent now, a parked batch and one the hold kept included, and so is each later write
+   * until the Client connects again: the Client refuses each at once, so it settles as a failed
+   * send and rolls back. A batch already sent needs nothing here, since the Client rejected its
+   * wait as it stopped.
    */
   function clientStopped(): void {
     clientHasStopped = true;
+    held = false;
     if (disposed) return;
+    // A batch a release decided is sent too, so it fails with the stop's reason like the rest.
+    for (const b of parked) b.decided = undefined;
     wakeParked();
     for (const ks of keys.values()) {
       clearTimers(ks);
-      if (ks.dirty && isFree(ks)) submitKeys([ks]);
+      if (ks.dirty && isFree(ks) && !heldByParked(ks)) submitKeys([ks]);
     }
   }
 
@@ -712,7 +830,7 @@ export function createDebounceQueue(config: DebounceQueueConfig) {
   async function dispose(): Promise<void> {
     for (const ks of keys.values()) {
       clearTimers(ks);
-      if (ks.dirty && isFree(ks)) submitKeys([ks]);
+      if (ks.dirty && isFree(ks) && !heldByParked(ks)) submitKeys([ks]);
     }
     disposed = true;
     while (openBatches.size > 0) {
@@ -726,6 +844,8 @@ export function createDebounceQueue(config: DebounceQueueConfig) {
     explicitBatch,
     resubmitTogether,
     setConnectionState,
+    holdWrites,
+    releaseWrites,
     resendInFlight,
     clientStopped,
     noteRemoteSnapshot,
