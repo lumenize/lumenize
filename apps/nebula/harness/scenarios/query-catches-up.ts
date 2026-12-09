@@ -47,6 +47,21 @@ async function until(ms: number, holds: () => boolean, what: string): Promise<vo
 
 const sorted = (ids: readonly string[]) => [...ids].sort();
 
+/**
+ * The capture's debug lines, each kept once. Deployed, the tail and Workers Logs can each deliver
+ * one line, so a count by arrival counts it twice. A line is known by when it was logged and what
+ * it names, since its two copies can differ in a `null` field.
+ */
+function loggedLines(raw: string): ReturnType<typeof debugLines> {
+  const seen = new Set<string>();
+  return debugLines(raw).filter((l) => {
+    const key = [l.namespace, l.message, l.at, clientIdIn(l.data), l.data.resourceId, l.data.queryHash].join('|');
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
 /** A `WebSocket` that records what each connect was told: whether to subscribe again. */
 function recordingSocket(told: boolean[]): typeof WebSocket {
   return class extends WebSocket {
@@ -136,7 +151,7 @@ export async function run(stack: DevStack): Promise<void> {
 
     // ── LIMB 2: a catch-up answered with those Chats, and no read from the start ─────────────────
     await settleForAbsence();
-    const lines = debugLines(stack.logs());
+    const lines = loggedLines(stack.logs());
     const answered = caughtUp(lines).flatMap((l) => Object.entries(l.data.queries as Record<string, string[] | string>));
     const idsFor = (query: QueryDescriptor) => answered
       .filter(([queryHash, ids]) => queryHash === canonicalQueryHash(query) && Array.isArray(ids)).flatMap(([, ids]) => ids as string[]);
@@ -165,7 +180,7 @@ export async function run(stack: DevStack): Promise<void> {
       ls.filter((l) => l.message === 'subscribe-resource' && clientIdIn(l.data) === clientId && l.data.resourceId === id);
     await waitForDebugLines(stack, (ls) => subscribesBy(ls, steadyId, held).length > 0, 'the barrier subscribe');
     await settleForAbsence();
-    const after = debugLines(stack.logs());
+    const after = loggedLines(stack.logs());
     assert.deepEqual([subscribesBy(after, awayId, held).length, subscribesBy(after, awayId, empty).length], [1, 1],
       'the page must subscribe to each id once, before it went away, and send no subscribe on its return');
     console.error('  ✓ limb 3 — the Chats held by id came back through the catch-up, with no subscribe sent again');
