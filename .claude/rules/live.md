@@ -22,7 +22,7 @@ seconds. When you already see what you need, `pkill -INT -f 'drive.ts <scenario>
 keeps its whole capture and cleans up, as a failure does.
 
 ⚠️ **After changing anything a scenario you did NOT write depends on, you MUST sweep the whole
-registry — `drive.ts all` (add `--fast` to skip the Docker ones).** The registry is a suite nothing
+registry — `drive.ts all` (add `--fast` to skip the Docker ones). Within a `/build-task` build, the build's own full sweeps meet this, and a phase between them runs the scenarios its change touches (`/build-task` § *2d*).** The registry is a suite nothing
 runs: `/live` is not in CI, so breaking someone else's scenario is silent until whoever owns it
 happens to run it, which for an untouched one is never. Measured 2026-09-01: a build shipped its own
 five scenarios green while breaking **nine of the seventeen** that came before it — a shared login
