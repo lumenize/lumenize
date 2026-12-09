@@ -307,7 +307,8 @@ export function createConflictOutcomeEngine(config: ConflictOutcomeEngineConfig)
         // time the catch-up read it is a conflict, and one deleted since a conflict is deleted.
         const copy = copies.get(e.submission.rid);
         if (!copy) {
-          // TEMP → target = the catch-up's own failure handling: a copy the catch-up did not bring.
+          // A catch-up that fails is tried again until the Client stops, so this one succeeded and
+          // its host held nothing at the id it refused: an answer no handler can merge against.
           endWithSignal(e, { queueSignal: 'infrastructure-error', error: new Error(`The catch-up after a refused write brought no copy of ${e.submission.rid}`) }, ctx);
           continue;
         }

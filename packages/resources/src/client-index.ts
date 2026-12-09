@@ -17,6 +17,9 @@ export { ImpersonationChainError, ImpersonationAlreadyOpenError, ImpersonationMi
 // What a transaction the host refused rejects with, each op's fate on it (ADR-026). Detected by
 // `name` across the wire; the guard reads it.
 export { TransactionRefusedError, isTransactionRefusedError } from './errors';
+// What a Client stops with when it cannot catch up with a host; a page reads it from
+// `store.lmz.connection.stoppedWith`.
+export { OutOfSyncError } from './errors';
 
 // Resource types and the END_OF_TIME constant — used when constructing transactions and reading
 // snapshots. These types reference @lumenize/mesh and @lumenize/crypto through type-only imports,

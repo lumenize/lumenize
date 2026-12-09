@@ -19,7 +19,7 @@ import { debug } from '@lumenize/debug';
 import { hasDominionOver, toRecordedClaims } from '@lumenize/mesh/client';
 import type { ClientContinuation, ConnectionState } from '@lumenize/mesh/client';
 import type { AuthClaims } from '@lumenize/mesh/client';
-import { isOntologyStaleError, NodeNotFoundError, PermissionDeniedError, TransactionRefusedError } from './errors';
+import { isOntologyStaleError, NodeNotFoundError, OutOfSyncError, PermissionDeniedError, TransactionRefusedError } from './errors';
 import { InvalidArgumentError, createTimeoutError, DEFAULT_CALLASYNC_TIMEOUT_MS } from '@lumenize/mesh/client';
 import type { OntologyStaleError } from './errors';
 import { decideStale } from './stale-decision';
@@ -367,6 +367,10 @@ const CHECKING_RETRY_DELAY_MS = 400;
  *  a stale notice handed to the page. A host that restarts is then not asked by every tab at once. */
 const SHARED_CAUSE_SPREAD_MS = 2_000;
 
+/** How many catch-ups with one host may fail in a row before the Client stops with an
+ *  `OutOfSyncError`. A refused page and a timeout while connected each count. */
+const CATCH_UP_FAILURE_LIMIT = 3;
+
 type SubscribeKey = string; // `resourceKey(node, resourceId)`
 
 /** One live resource subscription, which each of its handles reads and holds on to. */
@@ -488,6 +492,9 @@ export interface ClientResourcesOptions {
   sessionStorage?: Storage;
   /** The Client's random source, which spreads work a shared cause sets off; `Math.random` by default. */
   random?: () => number;
+  /** How the Client stops for good with an Error of the plane's own, an `OutOfSyncError` when its
+   *  catch-ups with a host keep failing. `NebulaClient` passes its protected `stop`. */
+  stop: (error: Error) => void;
 }
 
 /** The `sessionStorage` key the ontology reload guard writes (`ReloadGuard`). */
@@ -758,6 +765,14 @@ class MeshNodeResources {
   /** A restore waits its random while before the catch-up it sends. */
   #restoreWaiting = false;
   readonly #random: () => number;
+  /** Stops the Client for good; see `ClientResourcesOptions.stop`. */
+  readonly #stopClient: (error: Error) => void;
+  /**
+   * How many catch-ups with this host failed in a row. A wait a disconnect ended is no failure, the
+   * count carries across a reconnect, and a catch-up whose step is applied sets it to zero. At
+   * `CATCH_UP_FAILURE_LIMIT` the Client stops.
+   */
+  #catchUpFailures = 0;
   /** Every change to what the tab holds runs here, one at a time: a message applied, a catch-up
    *  page applied with the first reads that joined, and a catch-up's requests built. None then
    *  starts from a moment another is part way through changing. */
@@ -786,7 +801,7 @@ class MeshNodeResources {
    *  before reading the chunk as liveness for its own turn. */
   #onStreamChunk?: (messageId: string, progress: string, replyTo?: string) => void;
 
-  constructor(client: NebulaClient, node: MeshNodeRef, ownAddress: OwnAddress, storeAdapter: NebulaStoreAdapter, options: ClientResourcesOptions = {}) {
+  constructor(client: NebulaClient, node: MeshNodeRef, ownAddress: OwnAddress, storeAdapter: NebulaStoreAdapter, options: ClientResourcesOptions) {
     this.#client = client;
     this.#node = node;
     this.#ownAddress = ownAddress;
@@ -796,6 +811,7 @@ class MeshNodeResources {
     this.#onShouldRefreshUI = options.onShouldRefreshUI;
     this.#sessionStorage = options.sessionStorage ?? pageSessionStorage();
     this.#random = options.random ?? Math.random;
+    this.#stopClient = options.stop;
     // The engine over the store adapter and the mesh submit. Store effects delegate to
     // `#storeAdapter`, read fresh each call so `bindStore` can swap it. The engine's structural
     // `Snapshot` ({ value, meta.validFrom }) is satisfied at runtime by the real wire snapshots it
@@ -886,8 +902,8 @@ class MeshNodeResources {
   }
 
   /**
-   * The Client stopped for good, its session ended or its host deleted, and its waiting calls have
-   * rejected. A write made offline and still held would wait for a connection that will not come,
+   * The Client stopped for good, its session ended, its host deleted or its catch-ups failing, and
+   * its waiting calls have rejected. A write made offline and still held would wait for a connection that will not come,
    * so the engine sends each now and the Client refuses it, which rolls it back and rejects its
    * transaction with the Client's reason. A refused write waiting on a catch-up rejects too.
    */
@@ -2554,16 +2570,31 @@ class MeshNodeResources {
       if (this.#catchUpRun !== run) return;
       this.#catchUpRun = undefined;
       applied = true;
+      this.#catchUpFailures = 0;
       run.outcome.done.resolve();
     } catch (error) {
       if (this.#catchUpRun !== run) return;
+      // A wait a disconnect ended is no failure: the reconnect replaces the run.
       if (this.#client.connectionState !== 'connected') { keep = true; return; }
-      this.#catchUpRun = undefined;
-      // TEMP → target = a failed catch-up tried again, and the Client stopped after a few failures
-      // in a row: until then its queries read again, and the writes waiting on it fail.
-      log.warn('a catch-up was refused, so its queries read again', { error });
-      for (const entry of run.entries) if (this.#queryEntries.get(entry.queryHash) === entry && !entry.read) this.#firstRead(entry);
-      run.outcome.done.reject(error);
+      // A stale ontology went to the stale handler, which decided whether the page reloads.
+      if (isOntologyStaleError(error)) {
+        this.#catchUpRun = undefined;
+        run.outcome.done.reject(error);
+        return;
+      }
+      this.#catchUpFailures++;
+      if (this.#catchUpFailures >= CATCH_UP_FAILURE_LIMIT) {
+        log.warn('catch-ups keep failing, so the Client stops', { error, failures: this.#catchUpFailures });
+        // The stop ends this run, its waiters and the writes it holds, through `onStopped`.
+        this.#stopClient(new OutOfSyncError(`${CATCH_UP_FAILURE_LIMIT} catch-ups in a row failed, so this page stopped. Load it again.`));
+        return;
+      }
+      // Nothing goes on past a failed catch-up: the same run goes again after the random wait,
+      // keeping its hold and its waiters, and a cause that arrives meanwhile joins it.
+      log.warn('a catch-up failed, so it is tried again', { error, failures: this.#catchUpFailures });
+      keep = true;
+      run.started = false;
+      void this.#runCatchUp(run, true);
     } finally {
       if (!keep) this.#holds.delete(run);
       this.#holdWritesWhileCatchingUp(applied);
@@ -3254,7 +3285,7 @@ export class ClientResources {
   readonly #tierBindings: Record<MeshNodeTier, string>;
   #lastState: ConnectionState | undefined;
 
-  constructor(client: NebulaClient, options: ClientResourcesOptions = {}) {
+  constructor(client: NebulaClient, options: ClientResourcesOptions) {
     this.#client = client;
     this.#options = options;
     this.#tierBindings = { ...DEFAULT_TIER_BINDINGS, ...options.tierBindings };
@@ -3332,7 +3363,7 @@ export class ClientResources {
     if (!instance) {
       // No version and no reload hook: the page's version says nothing at another mesh node.
       instance = new MeshNodeResources(this.#client, address, this.#ownAddress, this.#storeAdapter, {
-        subscribeTimeoutMs: this.#options.subscribeTimeoutMs, random: this.#options.random,
+        subscribeTimeoutMs: this.#options.subscribeTimeoutMs, random: this.#options.random, stop: this.#options.stop,
       });
       this.#others.set(key, instance);
       if (this.#onHoldChange) instance.setQueryHoldListener(this.#holdListenerFor(address));

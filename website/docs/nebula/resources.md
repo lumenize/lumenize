@@ -407,7 +407,7 @@ try {
 }
 ```
 
-A write made offline lands in the `catch` only when the session ends meanwhile, with `LoginRequiredError`. Otherwise it waits with no timeout running, and is sent once the Client is back. A write already sent when the connection drops waits too: it is answered on the new socket, or sent again when the host could not keep its answer, and a repeat of a write that landed is told it committed.
+A write made offline lands in the `catch` only when the Client stops meanwhile, with the Error it stopped with, such as `LoginRequiredError` when the session ends. Otherwise it waits with no timeout running, and is sent once the Client is back. A write already sent when the connection drops waits too: it is answered on the new socket, or sent again when the host could not keep its answer, and a repeat of a write that landed is told it committed.
 
 For most form-save flows where the per-type handler does the work, the `catch` can collapse to:
 

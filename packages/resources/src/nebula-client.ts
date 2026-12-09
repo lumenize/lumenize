@@ -159,6 +159,7 @@ export class NebulaClient extends MeshClient<AuthClaims> {
       onShouldRefreshUI,
       sessionStorage: config.sessionStorage,
       random: config.random,
+      stop: (error) => this.stop(error),
     });
   }
 

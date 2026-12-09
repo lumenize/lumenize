@@ -38,6 +38,7 @@ export type { CatchUpEntry, CatchUpPage, CatchUpRequest, CatchUpResourceEntry, P
 export {
   OntologyStaleError, isOntologyStaleError,
   TransactionRefusedError, isTransactionRefusedError,
+  OutOfSyncError,
   StaleMidTransactionError,
   PermissionDeniedError, isPermissionDeniedError, InstallerRequiredError,
   OntologyHookError, isOntologyHookError,

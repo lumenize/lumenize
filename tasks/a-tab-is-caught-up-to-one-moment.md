@@ -640,3 +640,46 @@ On the running stack (`drive.ts`), `stale-write-catches-up` limb 10 unless named
 
 **Sweep.** `drive.ts all --fast` passed every scenario it ran, with `redeploy-strands-no-client` parked as it always is, in 31.7 min. No flake.
 
+
+### Phase 6
+
+**For the human.**
+- **The host never answers a Client's close frame, so a socket the Client closes stays half open.** `catch-up-keeps-failing` saw A's real socket still open 10 s after the stop. `ScopedMeshDO.webSocketClose` hands the close to `ClientGateway.socketClosed`, and neither calls `ws.close`. Cloudflare's docs say a hibernatable socket must reply with `ws.close()` in `webSocketClose()`, even with `web_socket_auto_reply_to_close` on, and `raw-comm.md` § *Hibernation WebSocket API* says to echo the code. This predates the build, and `disconnect()` meets it too. The build does not fix it, and the scenario asserts the Client's own close, code 1000 and reason `OutOfSyncError`. It is proposed as a follow-up.
+- **A catch-up that succeeds and brings no copy of a refused resource ends the op `infrastructure-error`, now for good.** That branch in `conflict-outcome.ts` was a TEMP waiting for this phase. A failed catch-up never reaches it now, since it is tried again until the Client stops. What remains is a host that refused a write at an id it holds nothing at, and no handler can merge against that.
+- **`disconnect()` and the protected stop share one teardown, `#tearDown(reason)`.** The stop closes the socket with the Error's name as the reason. The host-deleted path now stops through the protected stop.
+- **The "keep the fallback" mutation reads the queries the run asks, not `run.entries`.** Every cause of a catch-up now names every query the tab holds (`everything`), so the old line, which read `run.entries`, read nothing in this scenario.
+
+**Retro.**
+- **The scenario's first run failed in limbs 1 and 2, each on its own instrument.** In limb 2, the stall still holding the old socket's answer held the new socket's frames too: a stall belongs to the log, not to a socket. At the drop, a stall that never starts now takes its place. In limb 1, the wait for the real socket's close timed out, which is how the half-open socket above was found.
+- **A mutation that only detached the socket's handlers at the stop survived in both mesh lanes.** The close handler's own guard, `this.#ws !== thisWs`, drops a close of the old socket anyway. The mutation that reds removes both.
+- **The frontend test stayed `connecting` until its scripted socket sent a `connection_status` frame**, since a Client is connected only once its host says so.
+- **The baseline test passed while it failed to type-check.** Its admin's put carried a `typeName` that the `write` helper's type refuses, and vitest does not type-check. The phase's `tsc` run found it.
+
+**Close-out.**
+- The TEMP fallback in `#runCatchUp` is gone, and so is the TEMP in `conflict-outcome.ts`.
+- `api-reference.md`'s `TransactionRefusedError` section now lists `latestMoment`, as Phase 5's notes said it would. It also gains the `OutOfSyncError` row and the stop in the offline-write bullet. `resources.md`, `coding-your-ui.md` and `lumenize-client.mdx` say when a waiting write ends and what `stoppedWith` holds. `npm run test:doc` passed, and `platform-embed.ts` was regenerated.
+
+**Mutations run** (`scripts/mutate.mjs`, each CAUGHT on the assertion named). In `packages/mesh`'s Node lane, `mesh-client.test.ts`, and browser lane, `wake-up-browser.test.ts`:
+- `stop-is-stopwith-alone`, the protected stop calling `#stopWith` alone: the stop must close its socket, in both lanes.
+- `teardown-not-on-purpose`, the teardown leaving `#stoppedOnPurpose` unset: an `online` event may not open a socket for a stopped Client.
+- `old-close-reaches-handler`, the handlers left attached and the stale-close guard removed: a close of the old socket may not schedule a reconnect, in both lanes. `stop-keeps-close-handler`, the handlers left attached alone, SURVIVED, as the retro says.
+- `no-config-onstopped`, the config's `onStopped` never called: the told list lacks `config:OwnStop`.
+
+In the baseline lane, `catch-up-failures.test.ts`:
+- `count-only-timeouts`, a refused page not counted: the refused write must reject with the stop's Error.
+- `stop-at-first-failure`, the limit set to 1: the write must end as a conflict once a try succeeds.
+
+In the frontend lane, `stopped-with.test.ts`:
+- `write-from-login-and-deleted-alone`, `stoppedWith` written from `onLoginRequired` and `onHostDeleted` alone: the store must hold the Error the Client stopped with.
+- `keep-on-reconnect`, `stoppedWith` kept on a reconnect: a Client connected again must report no stop. Its first run had a `// MUTATION` comment swallow the rest of the statement and reported REFUSED; the rerun reported CAUGHT.
+
+On the running stack (`drive.ts catch-up-keeps-failing`):
+- `reset-each-try`, the count set to zero as each try starts: limb 1, three failed catch-ups must stop the Client.
+- `keep-fallback`, a failure reading again every query the run asks: limb 1, A must read no query after a failure. Its first run SURVIVED, because the scenario counted only `query` and `querySnapshots` as reads, and a query's first page is a `subscribeQuery`. The scenario now counts both subscribes, and the rerun reported CAUGHT.
+- `stopwith-alone`, the protected stop calling `#stopWith` alone: limb 1, the stop must close A's socket.
+- `reset-on-reconnect`, the count set to zero on a reconnect: limb 2, one catch-up after the reconnect must stop the Client.
+- `keep-after-success`, the count left after a catch-up succeeds: limb 3, two failures after a success must leave the Client running.
+
+**Suites.** `packages/mesh`, `packages/resources` and `apps/nebula` each passed whole. No flake.
+
+**Sweep.** `drive.ts all --fast` passed every scenario it ran, with `redeploy-strands-no-client` parked as it always is, in 31.2 min. No flake.

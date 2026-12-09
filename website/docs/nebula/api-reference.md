@@ -73,7 +73,7 @@ try {
 
 - **No method throws at the call.** An argument the Client refuses, a selector it cannot run, a Client built with no ontology version: each rejects the Promise the call returned, or a handle's `ready` or `snapshot`. Such a handle holds nothing and sends nothing.
 - **A subscription is refused as a one-time read is.** For someone who cannot read the node, `subscribe` rejects its `snapshot`, and `subscribeQuery` and `subscribeSnapshots` reject `ready`, each with `PermissionDeniedError` naming the node. A subscription that loses `read` after it was made ends: its handle's `error` holds the same Error, and `onChange` fires once. A later grant does not bring it back, so the page subscribes again, as a reload does.
-- **A write made offline waits.** A transaction made while `store.lmz.connection.connected` is `false` stays pending with no timeout running, and is sent once the Client is back. Show the connection state from [`store.lmz.connection`](#lmzconnection). One already sent when the connection drops waits too: it is answered on the new socket, or sent again when the host could not keep its answer, and a repeat of a write that landed is told it committed. If the session ends meanwhile, the Client stops, and the write rejects with `LoginRequiredError`.
+- **A write made offline waits.** A transaction made while `store.lmz.connection.connected` is `false` stays pending with no timeout running, and is sent once the Client is back. Show the connection state from [`store.lmz.connection`](#lmzconnection). One already sent when the connection drops waits too: it is answered on the new socket, or sent again when the host could not keep its answer, and a repeat of a write that landed is told it committed. Only a stop of the Client ends the wait, and the write then rejects with the Error the Client stopped with, such as `LoginRequiredError` when the session ends.
 - **A read or an `ensureNode` sent before the connection drops is sent again.** The host keeps a Client's answers for a few seconds after its socket goes. So `read`, `query`, `querySnapshots` and `ensureNode` go again on the new socket, and each resolves with the first answer to arrive. After a lost answer that is the repeat's, so an `ensureNode` whose node the first send made resolves with `created: false`. Each still rejects with `TimeoutError` when 30 s pass from its first send with no answer.
 - **Tell one Error from another by `err.name`, never by `instanceof`.** An Error from the host crosses the wire with its name and its fields, but not its class.
 - **`err.retryable` is `true` when the same call may succeed later with nothing changed,** and absent otherwise. A refusal for a permission, a value or a version carries none, since a repeat would be refused again.
@@ -94,6 +94,7 @@ try {
 | `AbortError` | The Client was stopped while the call waited, or the call's `AbortSignal` fired. | — |
 | `LoginRequiredError` | The session has ended, and the person has to sign in again. The Client has stopped: each call waiting on it rejects with this, a write held offline included, and so does each call made before it connects again. | — |
 | `HostDeletedError` | The scope the page belongs to was deleted. The Client does not reconnect, so each call waiting on it rejects with this, and so does each later one. | — |
+| `OutOfSyncError` | The page could not catch up with the host: three catch-ups in a row failed, each timed out or refused while connected. The Client has stopped as it does for `LoginRequiredError`, and `store.lmz.connection.stoppedWith` holds this Error. Loading the page again starts a fresh one. | — |
 
 A rejection no code catches is an unhandled rejection, which the browser's console shows, so a forgotten `catch` is loud rather than silent.
 
@@ -1197,20 +1198,20 @@ type TransactionOutcome = { kind: 'committed'; resources: ResourceMap };
 
 ### `TransactionRefusedError` {#transactionrefusederror}
 
-What `transaction()` rejects with when the host answered and nothing committed:
+What `transaction()` rejects with when nothing committed: the host refused the transaction, or the tab caught up and decided from what it then held that the host would refuse it.
 
 | Field | Holds |
 | --- | --- |
 | `name` | `'TransactionRefusedError'` |
 | `resources` | each op's fate by resource id, the same map a commit resolves with |
 | `retryable` | `true` when every op that did not commit is `'retries-exhausted'` or `'sibling-refused'`, since a repeat of the whole batch may then commit; absent otherwise |
-| `latestMoment` | the host's latest moment, when its conflict check refused the round that ended the transaction; absent when the last refusal was for validation or permission. A second attempt may name it ([Explicit version override](#explicit-version-override)) |
+| `latestMoment` | present only when a conflict refused the round that ended the transaction. It is the host's latest moment when the host refused, or the moment the tab caught up to when the tab decided. It is absent when the last refusal was for validation or permission. A second attempt may name it ([Explicit version override](#explicit-version-override)) |
 
 Each op's fate says what to show:
 
 - **`'permission-denied'`, with `nodeId` and `permission`:** whom to ask, found by climbing the org tree from that node to the nearest person holding `admin` there.
 - **`'validation-failed'`, with `errors`:** the fields to fix.
-- **`'use-server'` and `'human-in-the-loop'`, with the server's `snapshot`:** a conflict ended with the server's value, or was left for the person to merge. Neither carries `retryable`, since a blind resubmit would overwrite the value the page chose to keep.
+- **`'use-server'` and `'human-in-the-loop'`, with the server's `snapshot`:** a conflict ended with the server's value, or was left for the person to merge. The tab takes that snapshot from the catch-up the conflict started, not from the refusal. Neither carries `retryable`, since a blind resubmit would overwrite the value the page chose to keep.
 - **`'deleted'`, with its `tombstone`:** the resource is gone.
 - **`'sibling-refused'`:** another op of the batch sank this one: it was sound, or its conflict was being merged.
 
@@ -1223,7 +1224,7 @@ What each end does to the optimistic store:
 | `TimeoutError`, or the send's own Error | Every optimistic write rolls back, and no handler runs. |
 | `OntologyStaleError` | Nothing changes: `onShouldRefreshUI` has run, and a reload follows. |
 
-The transaction's own 10 s timeout runs only while the Client is connected. A write made offline waits, so a blip never rolls it back, and a "your changes are queued" banner stays honest. A write already sent when the connection drops waits as well, and is sent again when the host could not keep its answer. Only the end of the session ends the wait, with `LoginRequiredError`. (Held writes live in memory only; a full page reload while offline drops anything unsent.)
+The transaction's own 10 s timeout runs only while the Client is connected. A write made offline waits, so a blip never rolls it back, and a "your changes are queued" banner stays honest. A write already sent when the connection drops waits as well, and is sent again when the host could not keep its answer. Only a stop of the Client ends the wait, with the Error it stopped with: `LoginRequiredError` when the session ends, `HostDeletedError` when the scope was deleted, and `OutOfSyncError` when catch-ups keep failing. (Held writes live in memory only; a full page reload while offline drops anything unsent.)
 
 ## `TransactionResourceResolution` {#transactionresourceresolution}
 

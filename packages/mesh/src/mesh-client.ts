@@ -307,6 +307,15 @@ export interface MeshClientConfig {
   onHostDeleted?: (error: HostDeletedError) => void;
 
   /**
+   * Called each time the Client stops for a reason it cannot get past by itself: its session ended,
+   * its host was deleted, or a subclass stopped it with an Error of its own through `stop`. The
+   * Client has rejected its waiting calls with `error`, and refuses each later call with it until
+   * `connect()`. It runs after the subclass's `onStopped` hook and before `onLoginRequired` or
+   * `onHostDeleted`. Not called for `disconnect()`, whose page chose to stop.
+   */
+  onStopped?: (error: Error) => void;
+
+  /**
    * Called when subscriptions need to be (re)established: on a first connection, and on a reconnect
    * the Gateway reports as a loss — a delivery to the client failed, which also closes a socket still
    * open with 4408, it was away past the 5-second grace period, or the Gateway lost its record of
@@ -650,14 +659,14 @@ export abstract class MeshClient<TClaims extends AuthClaims = AuthClaims> {
   #connectionState: ConnectionState = 'disconnected';
 
   /**
-   * Stopped on purpose, by this Client's own `disconnect()` or by its host's deletion. A browser
-   * wake-up does not reconnect it; only `connect()` does.
+   * Stopped on purpose, by this Client's own `disconnect()`, by its host's deletion, or by a
+   * subclass's `stop`. A browser wake-up does not reconnect it; only `connect()` does.
    */
   #stoppedOnPurpose = false;
   /**
-   * The Error this Client stopped with when its session ended or its host was deleted. A call made
-   * while it is set is refused with it, rather than queued for a reconnect that will not come. The
-   * next connect clears it.
+   * The Error this Client stopped with when its session ended, its host was deleted, or a subclass
+   * stopped it. A call made while it is set is refused with it, rather than queued for a reconnect
+   * that will not come. The next connect clears it.
    */
   #stoppedWith: Error | null = null;
   #accessToken: string | null = null;
@@ -948,32 +957,47 @@ export abstract class MeshClient<TClaims extends AuthClaims = AuthClaims> {
    * Close connection and clean up
    */
   disconnect(): void {
-    this.#stoppedOnPurpose = true;
-    // Clear reconnect timer
-    this.#clearReconnectTimeout();
-    this.#stopHeartbeat();
-
-    // Close WebSocket
-    if (this.#ws) {
-      // Remove event handlers to prevent reconnect
-      this.#ws.onclose = null;
-      this.#ws.onerror = null;
-      this.#ws.onmessage = null;
-      this.#ws.onopen = null;
-
-      if (this.#ws.readyState === WebSocket.OPEN || this.#ws.readyState === WebSocket.CONNECTING) {
-        this.#ws.close(1000, 'Client disconnect');
-      }
-      this.#ws = null;
-    }
-
+    this.#tearDown('Client disconnect');
     this.#stop(createAbortError('MeshClient disconnected before the callAsync result arrived'));
   }
 
   /**
-   * Stop for a reason this Client cannot get past by itself: its session ended, or its host was
-   * deleted. Every waiting call rejects with `error`, and so does each call made before the next
-   * connect. {@link onStopped} runs before the config's own callback for the reason.
+   * Leave nothing that would bring this Client back: no reconnect timer, no heartbeat, and no
+   * socket, whose handlers are detached before it closes with `reason`. Only `connect()` starts it
+   * again, since a browser wake-up skips a Client stopped on purpose.
+   */
+  #tearDown(reason: string): void {
+    this.#stoppedOnPurpose = true;
+    this.#clearReconnectTimeout();
+    this.#stopHeartbeat();
+    if (this.#ws) {
+      this.#ws.onclose = null;
+      this.#ws.onerror = null;
+      this.#ws.onmessage = null;
+      this.#ws.onopen = null;
+      if (this.#ws.readyState === WebSocket.OPEN || this.#ws.readyState === WebSocket.CONNECTING) {
+        this.#ws.close(1000, reason);
+      }
+      this.#ws = null;
+    }
+  }
+
+  /**
+   * Stop for a reason of the subclass's own, which a reconnect cannot get past. The Client tears
+   * down as `disconnect()` does, so no close, `online` event or token expiry brings it back, then
+   * stops as it does when its session ends: every waiting call rejects with `error`, so does each
+   * call made before the next `connect()`, and {@link onStopped} and the config's `onStopped` run.
+   */
+  protected stop(error: Error): void {
+    this.#tearDown(error.name);
+    this.#stopWith(error);
+  }
+
+  /**
+   * Stop for a reason this Client cannot get past by itself: its session ended, its host was
+   * deleted, or a subclass called {@link stop}. Its socket is already gone. Every waiting call
+   * rejects with `error`, and so does each call made before the next connect. {@link onStopped},
+   * then the config's `onStopped`, run before the config's own callback for the reason.
    */
   #stopWith(error: Error): void {
     this.#stoppedWith = error;
@@ -983,6 +1007,7 @@ export abstract class MeshClient<TClaims extends AuthClaims = AuthClaims> {
     // does. A callAsync among them was rejected above, so its handler finds nothing to settle.
     setTimeout(() => { for (const q of queued) q.onRefused(error); }, 0);
     this.onStopped(error);
+    this.#config.onStopped?.(error);
   }
 
   /**
@@ -1465,10 +1490,11 @@ export abstract class MeshClient<TClaims extends AuthClaims = AuthClaims> {
 
   /**
    * Called when this Client stops for a reason it cannot get past by itself: a `LoginRequiredError`
-   * when its session ended, or a `HostDeletedError`. Its waiting calls have already rejected with
-   * `error`, and `onLoginRequired` or `onHostDeleted` runs after this. A subclass ends here what
-   * it holds for a later connection, such as writes made offline. Not called for `disconnect()`,
-   * whose page chose to stop. Default: nothing.
+   * when its session ended, a `HostDeletedError`, or the Error a subclass passed to {@link stop}.
+   * Its waiting calls have already rejected with `error`, and the config's `onStopped` runs after
+   * this, then `onLoginRequired` or `onHostDeleted`. A subclass ends here what it holds for a later
+   * connection, such as writes made offline. Not called for `disconnect()`, whose page chose to
+   * stop. Default: nothing.
    */
   onStopped(error: Error): void {}
 
@@ -1666,9 +1692,7 @@ export abstract class MeshClient<TClaims extends AuthClaims = AuthClaims> {
       // The node hosting this Client was deleted. Reconnecting would build an empty object at the
       // deleted name, so the Client stops and says why.
       const error = new HostDeletedError(`The node hosting this client was deleted${reason ? `: ${reason}` : ''}`);
-      this.#stoppedOnPurpose = true;
-      this.#clearReconnectTimeout();
-      this.#stopWith(error);
+      this.stop(error);
       this.#config.onHostDeleted?.(error);
       return;
     }

@@ -2262,6 +2262,10 @@ describe('A Client whose session ended, or whose host was deleted, stops (ADR-02
       this.told.push(`stopped:${error.name}`);
       this.waitingWhenStopped = this.getPendingAsyncCallCount();
     }
+    /** The subclass's own reason to stop, through the protected stop. */
+    stopFor(error: Error): void {
+      this.stop(error);
+    }
   }
 
   function makeClient(config: Partial<MeshClientConfig> = {}): StoppingClient {
@@ -2271,6 +2275,7 @@ describe('A Client whose session ended, or whose host was deleted, stops (ADR-02
       WebSocket: createMockWebSocketClass(),
       onLoginRequired: (e) => client.told.push(`login:${e.code}`),
       onHostDeleted: (e) => client.told.push(`deleted:${e.name}`),
+      onStopped: (e) => client.told.push(`config:${e.name}`),
       ...config,
     });
     return client;
@@ -2299,7 +2304,7 @@ describe('A Client whose session ended, or whose host was deleted, stops (ADR-02
     expect(reason.name).toBe('LoginRequiredError');
     expect(reason.code).toBe(4403);
     expect('retryable' in reason).toBe(false);
-    expect(client.told).toEqual(['stopped:LoginRequiredError', 'login:4403']);
+    expect(client.told).toEqual(['stopped:LoginRequiredError', 'config:LoginRequiredError', 'login:4403']);
     expect(client.waitingWhenStopped).toBe(0);
     client.disconnect();
   });
@@ -2347,7 +2352,7 @@ describe('A Client whose session ended, or whose host was deleted, stops (ADR-02
     const reason = await waiting;
     expect(reason.name).toBe('LoginRequiredError');
     expect(reason.code).toBe(status);
-    expect(client.told).toEqual(['stopped:LoginRequiredError', `login:${status}`]);
+    expect(client.told).toEqual(['stopped:LoginRequiredError', 'config:LoginRequiredError', `login:${status}`]);
     expect((await callSoon(client, 200)).name).toBe('LoginRequiredError');
     client.disconnect();
   });
@@ -2361,7 +2366,7 @@ describe('A Client whose session ended, or whose host was deleted, stops (ADR-02
     const reason = await callSoon(client);
     expect(reason.name).toBe('LoginRequiredError');
     expect(reason.code).toBe(401);
-    expect(client.told).toEqual(['stopped:LoginRequiredError', 'login:401']);
+    expect(client.told).toEqual(['stopped:LoginRequiredError', 'config:LoginRequiredError', 'login:401']);
     expect(createdWebSockets.length).toBe(0);
     client.disconnect();
   });
@@ -2379,7 +2384,7 @@ describe('A Client whose session ended, or whose host was deleted, stops (ADR-02
     const reason = await waiting;
     expect(reason.name).toBe('LoginRequiredError');
     await vi.waitFor(() => expect(client.getLastCallOutcome()).toBe(reason));
-    expect(client.told).toEqual(['stopped:LoginRequiredError', 'login:401']);
+    expect(client.told).toEqual(['stopped:LoginRequiredError', 'config:LoginRequiredError', 'login:401']);
     expect(createdWebSockets.length).toBe(0);
     client.disconnect();
   });
@@ -2388,8 +2393,27 @@ describe('A Client whose session ended, or whose host was deleted, stops (ADR-02
   it('a 4410 close stops the Client: a later call is refused with HostDeletedError', async () => {
     const [client, ws] = openClient();
     ws.simulateClose(4410, 'deleted');
-    expect(client.told).toEqual(['stopped:HostDeletedError', 'deleted:HostDeletedError']);
+    expect(client.told).toEqual(['stopped:HostDeletedError', 'config:HostDeletedError', 'deleted:HostDeletedError']);
     expect((await callSoon(client, 200)).name).toBe('HostDeletedError');
+    client.disconnect();
+  });
+
+  // A subclass stops for a reason of its own, as NebulaClient does when its catch-ups keep failing.
+  // Mutation: `stop` calls #stopWith alone → the socket stays open, and its close schedules a
+  // reconnect → red. Mutation: #stopWith leaves out the config's onStopped → red on `told`.
+  it('a subclass\'s stop closes the socket and rejects every call with its Error, and the old socket\'s close brings nothing back', async () => {
+    const [client, ws] = openClient();
+    const waiting = callSoon(client);
+    const reason = new Error('out of step');
+    reason.name = 'OwnStop';
+    client.stopFor(reason);
+    expect(await waiting).toBe(reason);
+    expect(client.told).toEqual(['stopped:OwnStop', 'config:OwnStop']);
+    expect(ws.getCloseInfo(), 'the stop must close the socket it was connected on').toEqual({ code: 1000, reason: 'OwnStop' });
+    ws.simulateClose(1006, 'gone');
+    expect(client.connectionState, 'a close of the old socket may not schedule a reconnect').toBe('disconnected');
+    expect(await callSoon(client, 200)).toBe(reason);
+    expect(createdWebSockets.length).toBe(1);
     client.disconnect();
   });
 

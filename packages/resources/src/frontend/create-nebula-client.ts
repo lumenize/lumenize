@@ -154,6 +154,9 @@ export interface NebulaStoreResult {
   /** Flush pending writes + settle open submissions + tear down auto-subscribe
    *  timers. Nothing submits after this resolves. */
   dispose(): Promise<void>;
+  /** Write the Error a Client stopped with to `store.lmz.connection.stoppedWith`. The factory
+   *  calls it from the Client's config `onStopped`, which hears every stop. */
+  writeStoppedWith(error: Error): void;
 }
 
 const DEFAULT_UNSUBSCRIBE_GRACE_MS = 2000;
@@ -1132,6 +1135,9 @@ export function createNebulaStore(
       if (state === 'connected') {
         internalDeepWrite(['lmz', 'connection', 'lastConnectedAt'], Date.now());
       }
+      // A Client connecting again after a stop runs, so the stop's Error goes. A stop sets the
+      // state to `disconnected` before `writeStoppedWith` writes it.
+      if (state !== 'disconnected') delete (store as { lmz: { connection: { stoppedWith?: Error } } }).lmz.connection.stoppedWith;
     });
     // The page's binding arrives with its first accepted connection, and its scope came with the
     // token that connection needed, so its own address is known from here on.
@@ -1141,6 +1147,10 @@ export function createNebulaStore(
   // connect ordering is irrelevant.
   writeConnectionState(client.connectionState);
   client.onConnectionStateChange(writeConnectionState);
+
+  function writeStoppedWith(error: Error): void {
+    withContext({ source: 'remote' }, () => internalDeepWrite(['lmz', 'connection', 'stoppedWith'], error));
+  }
 
   // ─── The org tree ─────────────────────────────────────────────────────────
   // A page holds the tree as one live query of `_OrgNode`, opened here, so its nodes sit at
@@ -1203,7 +1213,7 @@ export function createNebulaStore(
     await client.dispose();
   }
 
-  return { store, use, flush, dispose };
+  return { store, use, flush, dispose, writeStoppedWith };
 }
 
 // Re-export for tests that drive synthetic scopes / computeds.
@@ -1539,7 +1549,10 @@ export function createNebulaClient<K extends NebulaClientClass = typeof NebulaCl
 
   // Pull the user's own connection/auth observers (if any) so we can chain ours
   // in front of them rather than shadowing them.
-  const { onConnectionStateChange: userOnConnectionStateChange, onLoginRequired: userOnLoginRequired } = clientConfig;
+  const { onConnectionStateChange: userOnConnectionStateChange, onLoginRequired: userOnLoginRequired, onStopped: userOnStopped } = clientConfig;
+  // The store exists only once the Client does, and no stop comes before the store is built: the
+  // Client's first connect awaits its token.
+  let writeStoppedWith: ((error: Error) => void) | undefined;
 
   let resolveReady!: () => void;
   let rejectReady!: (err: unknown) => void;
@@ -1587,9 +1600,15 @@ export function createNebulaClient<K extends NebulaClientClass = typeof NebulaCl
       }
       onSessionMissing(err);
     },
+    // Every stop, whatever its reason, so a page reads why its Client stopped from the store.
+    onStopped: (err) => {
+      writeStoppedWith?.(err);
+      userOnStopped?.(err);
+    },
   }) as InstanceType<K>;
 
   const storeResult = createNebulaStore(client, { unsubscribeGraceMs: clientConfig.unsubscribeGraceMs });
+  writeStoppedWith = storeResult.writeStoppedWith;
 
   // Only a dev Star's page, framed by Studio, runs code Studio hands it (`answerRunRequests`). The
   // frame is asked for by name: a config may name a parent origin on a page nobody frames.

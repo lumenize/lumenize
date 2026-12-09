@@ -127,6 +127,18 @@ export class TransactionRefusedError extends Error {
   }
 }
 
+/**
+ * What a Client stops with when its catch-ups with one host fail three times in a row. The tab can
+ * no longer bring what it holds from that host to one moment, so it stops rather than show a mix
+ * of moments: every waiting call and write rejects with this Error, each later call is refused
+ * with it, and the Client does not reconnect until the page loads again. It carries no
+ * `retryable`, since the same call fails again on this Client. A page reads it from
+ * `store.lmz.connection.stoppedWith`.
+ */
+export class OutOfSyncError extends Error {
+  override name = 'OutOfSyncError';
+}
+
 /** For code across the wire, where `instanceof` fails: a transaction refused with each op's fate. */
 export function isTransactionRefusedError(err: unknown): err is TransactionRefusedError {
   return (

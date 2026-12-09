@@ -88,7 +88,7 @@ using client = new EditorClient({
 | `onLoginRequired(error)` | Re-login required (not routine token refresh). The Client has stopped, and each call waiting on it rejected with `error` |
 | `onSubscriptionRequired()` | Subscriptions may have been lost: a first connection, or a reconnect the Gateway reports as a loss: a delivery to the client failed, it was away past the 5s grace period, or the Gateway lost its record of it. Also an overridable method |
 | `onConnectionError(error)` | Low-level WebSocket errors (rarely actionable) |
-| `onStopped(error)` | An overridable method only. The Client stopped with a `LoginRequiredError` or a `HostDeletedError`, after rejecting its waiting calls and before the matching callback. A subclass ends here what it held for a later connection. Not called for `disconnect()` |
+| `onStopped(error)` | The Client stopped for a reason it cannot get past by itself: a `LoginRequiredError`, a `HostDeletedError`, or the Error a subclass passed to its protected `stop(error)`. It runs after the Client rejected its waiting calls, and before `onLoginRequired` or `onHostDeleted`. Also an overridable method, which runs first: a subclass ends there what it held for a later connection. Not called for `disconnect()` |
 
 ## Client Identity (`client.claims`)
 
@@ -289,6 +289,7 @@ export interface LumenizeClientConfig {
   onConnectionStateChange?: (state: ConnectionState) => void;
   onLoginRequired?: (error: LoginRequiredError) => void;
   onHostDeleted?: (error: HostDeletedError) => void;
+  onStopped?: (error: Error) => void;
   onSubscriptionRequired?: () => void;
   onConnectionError?: (error: Error) => void;
   // ...

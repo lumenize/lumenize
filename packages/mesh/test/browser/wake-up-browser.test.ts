@@ -1,6 +1,6 @@
 /**
  * A Client stopped on purpose stays stopped when the tab wakes: one whose host closed its socket with
- * 4410, and one its own app disconnected. A Client that lost its socket for any other reason
+ * 4410, one its own app disconnected, and one its subclass stopped with an Error of its own. A Client that lost its socket for any other reason
  * reconnects on the same event, which is the positive control.
  *
  * In a real browser rather than the Node lane, because wake-up sensing listens on `document` and
@@ -45,8 +45,18 @@ function scriptedSockets() {
   return { made, WebSocket: ScriptedSocket as unknown as typeof WebSocket };
 }
 
-/** `MeshClient` is abstract; this one adds nothing. */
-class WakeClient extends MeshClient {}
+/** `MeshClient` is abstract; this one adds only a way to reach its protected stop. */
+class WakeClient extends MeshClient {
+  stopFor(error: Error): void {
+    this.stop(error);
+  }
+}
+
+/** A structurally valid token, unexpired, so a Client opens its socket without a refresh. */
+function unexpiredJwt(): string {
+  const enc = (o: object) => btoa(JSON.stringify(o)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  return `${enc({ alg: 'EdDSA', typ: 'JWT' })}.${enc({ sub: 'user-123', exp: Math.floor(Date.now() / 1000) + 900 })}.sig`;
+}
 
 describe('wake-up sensing', () => {
   it('reconnects a dropped Client and leaves a deleted host\'s Client and a disconnected one stopped', async () => {
@@ -86,5 +96,38 @@ describe('wake-up sensing', () => {
     expect(stopped.connectionState).toBe('disconnected');
 
     for (const c of [deleted, dropped, stopped]) c.disconnect();
+  });
+
+  // Mutation: `stop` calls #stopWith alone → its socket stays open → red. Mutation: the teardown
+  // leaves the Client not stopped on purpose → `online` reconnects it → red. Mutation: the old
+  // socket's close reaches the handler → red.
+  it('leaves a Client its subclass stopped stopped, on an `online` event and on a close of its old socket', async () => {
+    const sockets = scriptedSockets();
+    const jwt = unexpiredJwt();
+    const heard: string[] = [];
+    const client = new WakeClient({
+      baseUrl: 'http://localhost',
+      instanceName: 'user-123.out-of-step',
+      accessToken: jwt,
+      refresh: async () => ({ access_token: jwt, sub: 'user-123' }),
+      WebSocket: sockets.WebSocket,
+      onStopped: (e) => heard.push(e.name),
+    });
+    await vi.waitFor(() => expect(sockets.made).toHaveLength(1));
+    const [socket] = sockets.made as unknown as Array<{ open(): void; drop(code: number): void; readyState: number }>;
+    socket.open();
+
+    const reason = new Error('out of step');
+    reason.name = 'OwnStop';
+    client.stopFor(reason);
+    expect(heard).toEqual(['OwnStop']);
+    expect(socket.readyState, 'the stop must close its socket').toBe(3);
+
+    window.dispatchEvent(new Event('online'));
+    expect(sockets.made, 'an `online` event may not open a socket for a stopped Client').toHaveLength(1);
+    // A close a handler heard would schedule a reconnect, which marks the Client `reconnecting` at once.
+    socket.drop(1006);
+    expect(client.connectionState, 'a close of the old socket may not schedule a reconnect').toBe('disconnected');
+    client.disconnect();
   });
 });

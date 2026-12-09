@@ -178,6 +178,7 @@ The factory mirrors `NebulaClient`'s connection state onto the store under `stor
 | `store.lmz.connection.state` | `'connecting'` / `'connected'` / `'reconnecting'` / `'disconnected'` | Current state. |
 | `store.lmz.connection.connected` | `boolean` | `true` iff `state === 'connected'`. |
 | `store.lmz.connection.lastConnectedAt` | `number \| undefined` | `Date.now()` from the most recent `'connected'` transition. |
+| `store.lmz.connection.stoppedWith` | `Error \| undefined` | The Error the Client stopped with, absent while it runs: `LoginRequiredError`, `HostDeletedError`, or `OutOfSyncError` when catch-ups keep failing. A page that shows it asks the person to load the page again. |
 
 ```html @skip-check
 <!-- Banner while reconnecting (was connected, socket dropped). The promise is
