@@ -1,8 +1,8 @@
 # The store answers in values, so a page needs only `v-if`
 
-**Status:** Pass 1, written 2026-12-07 on Larry's ask of the same day, from his read of the retro in [nebula-accounts-and-apps-have-names.md](archive/nebula-accounts-and-apps-have-names.md). His pen round is in, as D1 to D5. Stage 1 of `/review-task` ran on 2026-12-07, and he answered what it left, as D11 to D18. He declared Pass 1 done the same day. Pass 2 was written the same day, and it raised Q11 to Q15. Q11 is answered as D21, and the rest wait on him. This file is built after [a-tab-is-caught-up-to-one-moment.md](a-tab-is-caught-up-to-one-moment.md), which its form and its refused write rest on (Larry, 2026-12-07).
+**Status:** Pass 1, written 2026-12-07 on Larry's ask of the same day, from his read of the retro in [nebula-accounts-and-apps-have-names.md](archive/nebula-accounts-and-apps-have-names.md). His pen round is in, as D1 to D5. Stage 1 of `/review-task` ran on 2026-12-07, and he answered what it left, as D11 to D18. He declared Pass 1 done the same day. Pass 2 was written the same day, and it raised Q11 to Q15. Q11 is answered as D21, and Q13 to Q15 as D24 to D26. DI19 was added on 2026-12-08 from his answer recorded as D22. It raised Q16, answered the same day as D23. This file is built after [a-tab-is-caught-up-to-one-moment.md](archive/a-tab-is-caught-up-to-one-moment.md), which its form and its refused write rest on (Larry, 2026-12-07). On 2026-12-09 this file was checked against what that build changed. Phase 5 and Phase 8 were brought into line with it, and D20 was amended. Stage 2 of `/review-task` ran on 2026-12-09, after those edits. Its panel raised 24 findings, and none was refuted. The fixes are in the phases: Phase 8's hook names the kind of end and runs after the key concludes, `writeError` has a clearing site, and the engine builds a store write's Error. `lmz` is reserved in code, the dependency audit reads `.vue`, Phase 9's Studio limb targets a header that exists, and several limbs gained a witness. It raised Q17, answered the same day as D27: DI7's gate also fails a scenario on a platform toast it did not declare.
 
-**Gate:** deploy, before the first invite (D9). It builds after [our-own-pages-are-pure-vapor.md](our-own-pages-are-pure-vapor.md).
+**Gate:** deploy, before the first invite (D9). It builds after [our-own-pages-are-pure-vapor.md](archive/our-own-pages-are-pure-vapor.md).
 
 ## Conventions
 
@@ -61,9 +61,10 @@ The sections that follow say what each becomes.
 
 ## Relationships
 
-- **Built after:** [a-tab-is-caught-up-to-one-moment.md](a-tab-is-caught-up-to-one-moment.md). It makes a write name a moment, puts `latestMoment` on a refusal, and has a refused write catch the tab up before a handler runs. Phase 6 here reads `latestMoment`, and Phase 8 adds to the ends that file changes.
-- **After [our-own-pages-are-pure-vapor.md](our-own-pages-are-pure-vapor.md).** That build changes both of Studio's entries to `createVaporApp` and compiles every component, in the files this one edits. So C2 is checked here on Studio's pages, which are Vapor by then.
-- **Before [generated-apps-are-pure-vapor.md](generated-apps-are-pure-vapor.md).** Both edit the seed's `main.ts`, the platform's `AGENTS.md` and the taught examples. This one goes first, so that build converts examples that are already final. That file owes one criterion in return: the seed's handler still adds its toast under `createVaporApp`. The toast list is Vapor in every app (Phase 7), so an app seeded between the two builds ships both runtimes.
+- **Built after:** [a-tab-is-caught-up-to-one-moment.md](archive/a-tab-is-caught-up-to-one-moment.md), built and archived on 2026-12-09. It makes a write name a moment, puts `latestMoment` on a refusal, and has a refused write catch the tab up before a handler runs. Phase 6 here reads `latestMoment`, and Phase 8 adds to the ends that file changes.
+- **After [our-own-pages-are-pure-vapor.md](archive/our-own-pages-are-pure-vapor.md).** That build changed both of Studio's entries to `createVaporApp` and compiles every component, in the files this one edits. So C2 is checked here on Studio's pages, which are Vapor by then.
+- **Before [a-tab-subscribes-in-batches.md](a-tab-subscribes-in-batches.md),** which replaces `catchUp`, the subscribe by id and `subscribeQuery` on the host with one batch `subscribe`. This file builds `store.query` on `QuerySubscription`, and D4 keeps `client.resources.subscribeQuery` public. That file keeps both (its DI6).
+- **Before [generated-apps-are-pure-vapor.md](generated-apps-are-pure-vapor.md).** Both edit the seed's `main.ts`, the platform's `AGENTS.md` and the taught examples. This one goes first, so that build converts examples that are already final. That file owes criteria in return. The seed's handler still adds its toast under `createVaporApp`. DI19's `Modal`, which each app compiles as it compiles its own components, still closes on Escape there. The toast list is Vapor in every app (Phase 7), so an app seeded between the two builds ships both runtimes.
 - **`tasks/roadmap-pre-alpha.md`, row RM52, § *Denied access in generated apps*,** specifies `error` on an entry and on the handle. This build renames both (DI12, DI13). It rewrites what that item points at: `api-reference.md` § *Show the refusal, and offer to ask*, and the rule in the platform's `AGENTS.md` that a page shows a refusal it catches.
 - **`tasks/roadmap-pre-alpha.md` § *What remains*** carries this as row RM317, gated `deploy`, between RM53 and RM54, the rows for the two Vapor files.
 - **`tasks/roadmap-pre-alpha-fast-follow.md` § *RM20: Data-bound generation*** takes a dated findings line if the new guidance moves a limb of `first-app-built`, as `studio-guidance.md` requires.
@@ -77,13 +78,15 @@ Each line says what the code does today, then what this build does to it.
 - **A read of an entry inside a component subscribes, and the component's unmount lets go** (`create-nebula-client.ts`, `trackRead`). Carried over, and a query joins it (DI2).
 - **`QuerySubscription.resourceIds` is `string[]`, `[]` before the answer, and its refusal is `error`.** Adapted (DI13). `store.query` is built on it.
 - **`permissionAt` answers a permission or `null`.** Adapted (DI3). `grep -rn permissionAt packages/resources/src apps website/docs` lists every reader: the docs, the platform's `AGENTS.md`, tests, and one caller in Studio.
-- **Studio's dialogs, the About form and the account page's list are already in this file's shape,** as of commit 76d1a72. The About form is DI5's model.
+- **Studio's modals, the About form and the account page's list are already in this file's shape,** as of commit 76d1a72. The About form is DI5's model.
 
 What 76d1a72 left in Studio for this build:
 
 - the profile form in `App.vue` still fills its fields through a `watch` on `profileOpen` and the profile, the one copy-in form not yet in DI5's shape;
 - `openChatThread` and `openServedBuilds` (B1);
 - `aboutPermission` in `App.vue` adds `?? null` over `permissionAt` (DI3).
+
+`87f1128` then had Studio's modals open through `showAsModal`, so that Escape closes them. DI19's `Modal` replaces it.
 
 Everything else in § *Design intent* is missing.
 
@@ -108,8 +111,8 @@ Everything else in § *Design intent* is missing.
   - **Studio's two queries move to it.** `openServedBuilds` becomes a read. `openChatThread` does work when the first answer arrives, which becomes a `watch` on `ids`.
 - **DI2. Reading the query is what subscribes, and the component's unmount lets go,** as for an entry. A page writes no dispose.
   - **C1.** `trackRead` can count a query by a string key the way it counts an entry. Checked by reading: it keys by string, and the hash is stable. Not yet true: its `HeldHandle` type requires a `snapshot` Promise, and a query's handle has `ready`. The reactive object is also new code, since `trackRead` holds a subscription and produces no value.
-  - **A descriptor that changes lets go of the old query.** A scope releases its reads only when it is disposed, so a list whose filter changes would otherwise hold every query it has shown until unmount.
-  - **C6.** Vue tells the store when a `computed` or a template stops reading a key. Unchecked, and nothing found in Vue does it. Phase 1 measures it, and Q15 asks what a changed descriptor does if it fails.
+  - **A descriptor that changes lets go of the old query, where Vue tells the store the reader stopped reading it** (C6). Where it does not, the old query is held until the reader's scope ends (D26). A list with a filter box then holds each query it has shown until it unmounts.
+  - **C6.** Vue tells the store when a `computed` or a template stops reading a key. Unchecked, and nothing found in Vue does it. Phase 1 measures it for each kind of reader. A reader it fails for holds its old query until its scope ends (D26).
 - **DI3. `permissionAt` answers `undefined` until this tab holds the tree,** which includes the time before the first token. `null` then means the person holds nothing at the node, or the tree has no such node.
   ```html
   <div v-if="permission === undefined" class="skeleton h-8"></div>
@@ -134,7 +137,7 @@ Everything else in § *Design intent* is missing.
   - **One component renders the list,** in daisyUI's `toast` container, each entry as a daisyUI `alert`. It removes a toast when the person clears it, or when its `timeoutMs` runs out.
   - **It maps each `color` to its whole class name,** `alert-error` and so on, since Tailwind finds only class names written out in full.
   - **The component and one install function are a new package, `@lumenize/ui`** (D11, D18). It is private and `UNLICENSED`, as `@lumenize/resources` is, and it depends on `vue` and on `@lumenize/resources` for the store. The seed's `main.ts` calls the function in one line. It sets DI10's handler, and it mounts the list in a container of its own beside `#app`. So a generated app gets both with no line of its own, and a throw in `App.vue`'s own render still shows.
-  - **`@lumenize/ui` is the home for any component of ours that Studio and a generated app both use.** It starts with the toast list and its install function, and nothing else. It gains a component when our pages and a generated app both need the same one. Studio imports it from the workspace, and a generated app from the copy in its build image.
+  - **`@lumenize/ui` is the home for any component of ours that Studio and a generated app both use.** It starts with the toast list, its install function and DI19's `Modal`. It gains a component when our pages and a generated app both need the same one. Studio imports it from the workspace, and a generated app from the copy in its build image.
   - **The build image copies it in.** The container's `Dockerfile` copies each `@lumenize` package a generated app imports, and the root `.dockerignore` lets each through, so both gain a line for `packages/ui`.
   - **Nothing that imports the Client or the store loads `@lumenize/ui`.** The dependency runs one way, from `ui` to `resources`. The store's factory draws nothing today: every use of `document` or `window` in `create-nebula-client.ts` sits behind a `typeof` check, and it imports no DOM renderer. That stays so.
   - **A fix to the component arrives in every app at its next build,** since the package is copied into the build image. The line in `main.ts` does not: a scaffold file is written once, so an app seeded before this lands has neither the toasts nor the handler.
@@ -147,11 +150,15 @@ Everything else in § *Design intent* is missing.
   - **Every end of a write that did not commit adds both, but a lost conflict** (D12). A lost conflict adds neither: the field shows the other person's value, and nothing is wrong. Each of these adds a toast and a `writeError`:
     - a refused permission, and a failed validation;
     - retries that ran out, and a deleted resource;
-    - a timeout, and a send that failed;
+    - a timeout, a send that failed, and a catch-up that brought back no copy of the refused resource;
     - a stale ontology, whose toast carries `reload: true`;
+    - a Client that stopped after its catch-ups kept failing (DI10 of a-tab-is-caught-up-to-one-moment), whose toast also carries `reload: true`, once for the page. The store adds it when `store.lmz.connection.stoppedWith` holds an `OutOfSyncError`, the value that file's D16 puts there;
     - a conflict parked for a person, whose toast says a change is waiting (DI18).
-  - **`writeError` is a `TransactionRefusedError` that holds this entry's fate alone** (D20). It is the class an awaited write already rejects with, so a refused write is one Error either way. Its `resources` holds the one resolution, with its `kind` and fields, such as `nodeId` and `permission` for a refused permission.
-  - **Its `message` becomes a sentence a page can show.** Today it reads `Transaction refused: <id> <kind>`. The toast shows the same sentence. It names the kind of refusal and no id, which is what lets DI14 skip a repeat.
+  - **`writeError` is the Error the write ended with** (D20). A template tests it the same way whichever Error it holds.
+    - **An op the mesh node refused holds a `TransactionRefusedError` with this entry's fate alone.** It is the class an awaited write already rejects with, so a refused write is one Error either way. Its `resources` holds the one resolution, with its `kind` and fields, such as `nodeId` and `permission` for a refused permission.
+    - **An end that failed the whole transaction holds that transaction's own Error.** Such an end has no fate for one op, and no `kind` names it. A timeout holds a `TimeoutError`, and a stale ontology an `OntologyStaleError`. A send that failed holds the Error it failed with, and a Client that stopped holds the Error it stopped with.
+  - **The `message` of a `TransactionRefusedError` becomes a sentence a page can show.** Today it reads `Transaction refused: <id> <kind>`. The toast shows the same sentence. It names the kind of refusal and no id, which is what lets DI14 skip a repeat.
+  - **The toast for an end that failed the whole transaction is a sentence of the platform's own,** one for each kind of end. That Error's `message` is not the platform's to word, and it can name an id: a catch-up that brought no copy says which resource.
 - **DI10. An Error that Vue hands the app's handler adds a toast that must be cleared.** DI6's install function sets `app.config.errorHandler`. Studio's `main.ts` calls it, and so does the seed's. Vue calls it for a throw in a render, in `setup`, in a watcher and in an event handler.
   ```ts
   store.lmz.toasts.push({ message: 'Something on this page broke.', color: 'error', reload: true });
@@ -169,6 +176,7 @@ Everything else in § *Design intent* is missing.
 
   So both add nothing when a toast with the same `message` and `color` is already in the list. For that to work, a message of the platform's names the kind of failure and never a row, an id or a typed value: "You cannot edit this deal.", not "You cannot edit deal 42." The list stays a plain array, and an app's own `push` is not checked. The component also shows "Clear all" once the list holds more than a few. A check the phases carry: a component in a list throws on every row, and the page shows one toast.
 - **DI17. A refused read that nothing on the page shows adds a toast** (D15). A page the model writes can leave out the `readError` branch, and it then shows a skeleton for good. So when a read is refused, and nothing has read that object's `readError` by the next tick, the store adds a toast. A page that shows the refusal in place has read it, and gets no toast. This holds for an entry and for a query's object, and DI14 covers a repeat.
+  - **Its toast is a sentence of the platform's own,** such as "You cannot see part of this page." It is not `readError.message`, since a `PermissionDeniedError` names its node by id, and DI14 needs a message that names none.
   - **C5.** The store's proxy can tell that `readError` was read on one entry or one query's object. Unchecked.
 - **DI18. A toast can carry an action beyond its close, and reload is the first** (D17). `reload: true` is plain data, and the component draws the button and reloads the page. A later action gets a named field of its own when all of these hold:
   - **The platform raised the toast,** from one of its own sources, so every app meets it with no line of its own.
@@ -181,6 +189,11 @@ Everything else in § *Design intent* is missing.
   expectedPageErrors: [/scope-deleted/],
   ```
   - **It does not gate on every console error.** A browser logs a line for each 401 and 404, and most captures hold some.
+  - **It also fails on a platform toast the scenario did not declare** (D27). Each of the platform's own sources logs a line that starts `[lumenize] toast` when it adds a toast, with the toast's `message`. That is DI10's handler, DI11's hook, DI17's refused read and the stop's toast. A toast that DI14 skips as a repeat logs nothing. The same listeners hear the line, so a toast on a page the scenario closed early still counts. An app's own `push` logs nothing and is not checked. A scenario lists the toasts it causes on purpose:
+    ```ts
+    expectedToasts: [/You cannot edit/],
+    ```
+  - **The gate is what finds a toast added in error on Studio's pages.** One case it is there for: a `readError` branch nested under a value that loads later, such as `v-if="permission !== undefined"`, is not read by the next tick, so DI17 toasts although the page shows the refusal. DI4 teaches the `readError` branch first, and the gate names a Studio page that breaks that.
   - **Its phase starts with a sweep that only records,** to size what existing scenarios already log.
 - **DI8. A function a template reads returns `null` for input it cannot use, and does not throw** (D16). A `computed` that throws removes its whole component: `new URL` on an address with a space blanked Signup's form. `null` keeps `undefined` to one meaning, not here yet, wherever a template looks. `scopeHost` in `view-state.ts` is the model. It returns `undefined` today for an address no host can spell, and changes to `null`. Its callers read it as `appHost ?? 'Not a valid address'`, which holds for either. The platform's guidance says the rule once, in `apps/nebula/platform/AGENTS.md`.
 
@@ -189,7 +202,7 @@ Everything else in § *Design intent* is missing.
 - **DI5. A form with Cancel or Later copies in and commits one transaction** (Larry, 2026-12-07). Later is a Cancel on a form the page opened unasked, as Studio does to ask for an app's name. `coding-your-ui.md` § *Forms: explicit save* is rewritten to this shape, and Studio's About form is its model:
   - its parent mounts it by `v-if` on a loaded entry, which it takes as a required prop;
   - it copies the fields into its own refs in `setup`;
-  - Save sends one transaction across every field, naming the version the form copied from (DI7 of [a-tab-is-caught-up-to-one-moment.md](a-tab-is-caught-up-to-one-moment.md)), so the store refuses a Save over someone else's change by its ordinary conflict path;
+  - Save sends one transaction across every field, naming the version the form copied from (DI7 of [a-tab-is-caught-up-to-one-moment.md](archive/a-tab-is-caught-up-to-one-moment.md)), so the store refuses a Save over someone else's change by its ordinary conflict path;
   - Cancel or Later unmounts it and writes nothing.
 
   A form with neither button keeps binding `v-model` to the store. Studio's profile form moves to this shape. DI16 says what its Save does when someone else saved first.
@@ -197,8 +210,24 @@ Everything else in § *Design intent* is missing.
 - **DI16. The docs teach one way to meet a write conflict for each kind of input** (Larry, 2026-12-07). Both go in `coding-your-ui.md`, a few lines each, and point at `resources.md` § *Per-resource behavior* for the rest:
   - **A field bound with `v-model`.** A short field, such as a title, takes the server's value, so it shows the other person's edit. A prose field is `@longform`, which merges both edits. The page writes nothing for either. § *Concurrent edits and long-form text* is rewritten to say so.
   - **A form with Cancel or Later.** Its Save names the version the form copied from. When someone else saved first, the form says so and keeps what was typed. A second Save replaces their change, and Cancel keeps it. Studio's About form does this today.
-  - **The form's second Save names the refusal's `latestMoment`** (DI7 of [a-tab-is-caught-up-to-one-moment.md](a-tab-is-caught-up-to-one-moment.md)). Studio's form reads the newer version today with a helper of its own, `conflictingVersion`, which looks inside `TransactionRefusedError.resources` for a snapshot. The taught form reads the one field, and Studio's helper goes.
+  - **The form's second Save names the refusal's `latestMoment`** (DI7 of [a-tab-is-caught-up-to-one-moment.md](archive/a-tab-is-caught-up-to-one-moment.md)). Studio's form reads the newer version today with a helper of its own, `conflictingVersion`, which looks inside `TransactionRefusedError.resources` for a snapshot. The taught form reads the one field, and Studio's helper goes.
   - **A handler's own merge and `human-in-the-loop` stay in `resources.md`,** as the cases an app meets later. They are not taught as a default.
+
+### A modal a person closes
+
+- **DI19. `@lumenize/ui` holds `Modal`, the component for every overlay a person closes, and Escape closes it** (Larry, 2026-12-08). Chromium sends Escape only to a `<dialog>` opened by `showModal()`. One opened by its `open` attribute, or by daisyUI's `modal-open` class, ignores the key. That is the form a model writes unprompted. Studio's modals were in that form until `87f1128` gave them `showAsModal`, a helper in Studio's `src/modal.ts`. The component is that helper with the markup around it:
+  ```html
+  <Modal v-if="aboutOpen" @close="closeAbout">
+    <div class="modal-box">…</div>
+  </Modal>
+  ```
+  - **It renders daisyUI's `<dialog class="modal">` around its slot, and opens it with `showModal()` once it is in the page.** Its parent mounts it by `v-if` on what the URL says, so it takes no `open` prop. It is called `Modal` (D23).
+  - **It emits `close` when the person closes it,** by Escape or by a button inside a `<form method="dialog">`. Its parent answers by taking the overlay's parameter out of the URL (ADR-017). Studio's parent calls `navigate`. A generated app has no `navigate`, so its parent makes the move the platform's `AGENTS.md` asks of an overlay.
+  - **A page that takes a `Modal` away fires no `close`,** so the parent's handler runs only when the person closed it. Chromium 145 showed this in the probe that [our-own-pages-are-pure-vapor.md](archive/our-own-pages-are-pure-vapor.md) § *Build notes* records.
+  - **It is written `<script setup>` with no `vapor`, as every component of Studio's is.** Each app's build then compiles it as it compiles its own components. Studio's `features.vapor` compiles it as Vapor. A generated app compiles it for the virtual DOM until [generated-apps-are-pure-vapor.md](generated-apps-are-pure-vapor.md) turns `features.vapor` on there too. `Modal`'s source does not change when that lands. A component inside the app's own tree has to match the app, or it brings `vaporInteropPlugin` and both runtimes. The toast list is the other case: DI6 mounts it as an app of its own, so it is written `<script setup vapor>`.
+  - **C7.** An app's `vue()` plugin compiles a `.vue` file it imports from `@lumenize/ui` as it compiles its own. Unchecked. Studio reads the package's source from the workspace, and a generated app reads it from `/node_modules`.
+  - **A wait that no person closes keeps its `open` attribute** and does not use the component, as Studio's `HostWait` does.
+  - **The conflict modal `resources.md` teaches stays as it is.** It already opens with `showModal()`, and it settles a `human-in-the-loop` verdict, which DI16 leaves in `resources.md`.
 
 ## Constraints
 
@@ -210,14 +239,17 @@ Everything else in § *Design intent* is missing.
 
 ## Beyond this task
 
+- ⚠️ Design consideration: **a held query the page no longer shows could be dropped by when it was last read** (D26). That waits for the client-side cache, RM221 in `tasks/roadmap-backlog.md`: with it, a dropped query comes back by a catch-up from the cache, which is quick.
 - **`client.scopes.expand` is a paged one-time read, and Studio's account page turns it into a list by hand.** This file leaves it a method. ⚠️ Design consideration: if a second page lists scopes, that read belongs in the store as a value too.
 - **A query's roster handle** (`SubscriberListSubscription`) stays a handle. ⚠️ Design consideration: presence shown on a page is the same case as DI1.
 - **Accessibility of the toasts** is deferred past this task (Larry, 2026-12-07).
 - **The sign-in pages, served from the platform host, have no store** (D19). ⚠️ Design consideration: when one of them first reads from a store, it gets the install line too.
 - **Later fields on a toast** (Larry, 2026-12-07). Each action is put to DI18's test when its time comes:
-  - **Ask for access.** DI17's toast for a refused read is where it fits. Every page holds the tree, so the climb to who can grant is the same in every app, and it passes the test. It could later open a dialog to write the ask.
+  - **Ask for access.** DI17's toast for a refused read is where it fits. Every page holds the tree, so the climb to who can grant is the same in every app, and it passes the test. It could later open a modal to write the ask.
   - **Start a chat about it.** For someone in Studio or on a `.dev` Star, the chat is with a coach in Studio's chat. For a tenant's person it is with the founder, in the chat every app will have by default, which is not designed yet. It fits the failures nobody expected, such as DI10's. It passes the test once that chat exists.
   - **A link to more information.** A field of its own beside `timeoutMs`, which opens in a new tab. It is plain data and not an action, so it needs no test.
+- **Escape closes DI19's `Modal` while a form in it saves.** Chromium honors a prevented `cancel` for one Escape only, so a `Modal` cannot hold itself open. A Save the mesh node then refuses has no form left to show its message in, and an awaited write adds no toast (DI11). Studio's About form has this gap today. ⚠️ Design consideration: a form whose refusal arrives after it unmounted could add a toast.
+- **A generated app has no `navigate`.** Each app writes its own move of the URL, as the platform's `AGENTS.md` asks. ⚠️ Design consideration: `ui-routing.md` expects a generated app to be the first to take Vue Router, and `Modal`'s `close` would then call the router.
 
 ## Decisions
 
@@ -242,16 +274,19 @@ Everything else in § *Design intent* is missing.
 | D17 | A toast takes `reload: true`, and DI18's test decides each later action (Larry, 2026-12-07; was Q10). | No action, with a message that says to reload: the person has to know to use the browser's. A general `action: { label, run }`: a function held in the store, for cases nobody has yet. A field named for its cause, such as `humanInTheLoop: { callback, form }`: a callback is the capture code this file removes, and each new cause would need a field. |
 | D18 | That code is a new package, `@lumenize/ui`, private and `UNLICENSED` (Larry, 2026-12-07). | `@lumenize/resources/ui`: the next shared component may touch no resource, and the name would then need explaining. It would also put a DOM renderer in a package that has none. `@lumenize/lumenize/ui`: no such package exists, and its name repeats the scope. |
 | D19 | The sign-in pages, which `auth/main.ts` mounts, get neither the handler nor the toasts (Larry, 2026-12-07, at Pass 2). They hold no code of an app's, and read nothing from a store. A throw that blanks one still reds a scenario, since every component of ours has an element some test asserts visible. | A store on those pages: a page with no session cannot make a client, which would send the login page to log in. A handler there that only logs: the visibility checks already catch the blank, and the install function would gain a second shape. |
-| D20 | `writeError` is a `TransactionRefusedError` holding its entry's fate alone, with a message a page can show (Larry, 2026-12-07; was Q12). | A new class such as `WriteRefusedError`: a second name for one refusal. The typed Error for each kind: a template has no one class to test, and some kinds have no class. |
-| D21 | The form's second Save names the refusal's `latestMoment`, which is D13's field. D1 of [a-tab-is-caught-up-to-one-moment.md](a-tab-is-caught-up-to-one-moment.md) decides the switch that adds it, and that file builds it (Larry, 2026-12-07; was Q11). | `newerVersions`, a map from a resource's id to the version someone else saved: a form that saves several resources holds a map, and the wire keeps versions beside moments. |
+| D20 | For an op the mesh node refused, `writeError` is a `TransactionRefusedError` holding its entry's fate alone, with a message a page can show (Larry, 2026-12-07; was Q12). An end that failed the whole transaction holds that transaction's own Error, since it has no fate for one op (Larry, 2026-12-09). | A new class such as `WriteRefusedError`: a second name for one refusal. The typed Error for each kind: a template has no one class to test, and some kinds have no class. A `TransactionRefusedError` around a timeout or a stop: it would hold no resolution, or one with a `kind` no mesh node returns. |
+| D21 | The form's second Save names the refusal's `latestMoment`, which is D13's field. D1 of [a-tab-is-caught-up-to-one-moment.md](archive/a-tab-is-caught-up-to-one-moment.md) decides the switch that adds it, and that file builds it (Larry, 2026-12-07; was Q11). | `newerVersions`, a map from a resource's id to the version someone else saved: a form that saves several resources holds a map, and the wire keeps versions beside moments. |
+| D22 | `@lumenize/ui` gains a component that opens with `showModal()` and emits `close`, for every overlay a person closes, on our pages and in a generated app (Larry, 2026-12-08). | Docs alone, teaching `showModal()` and `@close`: the model writes the form Escape cannot close unprompted, and a line of guidance is one it can skip. A backlog row after this build: it would build Phase 7's plumbing for the package a second time. Exporting Studio's `showAsModal` as it is: each page would still write the `ref`, the class and the `@close` itself. |
+| D23 | DI19's component is `Modal`, daisyUI's word for the box, as D2 took its word for the toasts, and this file calls an overlay a person closes a modal (Larry, 2026-12-08; was Q16). | `Dialog`: it names the element the component renders, and reads in a template much like that `<dialog>`. |
+| D24 | Studio's profile form sends only the fields the person changed, and the last Save wins on a field two tabs both changed. No version check is planned (Larry, 2026-12-08; was Q13). `patchMyProfile` is already a merge patch that keeps a field left out, so this needs no change to Mesh. The Profile becomes a resource some day, and this is good enough until then. | Sending every field, as today: a stale form in a second tab overwrites a nickname the person changed in the first. A patch that names the Profile's `eTag`: a Mesh change with a refusal path, for a conflict only one person can cause against themselves. |
+| D25 | `@lumenize/ui` exports a factory, `createLumenizeUi({ store })`, which returns the Vue plugin an app passes to `.use` (Larry, 2026-12-08; was Q14). It is the shape `createRouter` and `createPinia` have, which the model knows. | A plugin object, `lumenizeUi`, with the store in `.use`'s options: those options are loosely typed, so a forgotten store fails only at run time. `installLumenize`: no Vue plugin is named for the action. |
+| D26 | A reader that Vue cannot report on holds its old query until its scope ends, as an entry is held today, and a reader Vue does report on lets go (Larry, 2026-12-08; was Q15). The cost is memory and a live subscription for each filter a list has shown. Dropping a query by when it was last read waits for the client-side cache, since a dropped query then comes back by a quick catch-up. | A timer that releases a key not read for a while: a `computed` that has not run again still shows its query, so the timer can drop what the page shows. Teaching pages to read a changing descriptor only in a `watchEffect`: a rule the model must remember, against D1. |
+| D27 | A scenario fails on a platform toast it did not declare, as it does on a page error. The toast stays an overlay in daisyUI's `toast` container (Larry, 2026-12-09; was Q17). | No gate: a toast the platform adds in error on Studio's pages fails no scenario unless it covers a button. A strip in the page's flow that never covers the work: a click still lands, so a toast added in error is quieter than an overlay. It also needs each app's root layout to make room, which a model can overwrite, and on a page that scrolls it scrolls out of view. |
 
 ## Open questions
 
-Q1 to Q12 were answered, and § *Decisions* has the answers. Writing the phases raised these, and each waits on Larry. The phase that builds each one names it.
+Q1 to Q12 were answered, and § *Decisions* has the answers. Writing the phases raised Q13 to Q15. Each is answered, as D24 to D26. D22 raised Q16, which is answered as D23. Stage 2 raised Q17, which is answered as D27. None is open.
 
-- **Q13. Studio's profile form has no version to name.** Its Save is `patchMyProfile`, a merge patch. The Profile takes it with no check of the version the form copied from, so DI16's conflict handling cannot apply. Recommendation: the form takes DI5's shape without it, and the last Save wins, as today. A patch that names the Profile's `eTag` is a change to Mesh, and goes to the backlog.
-- **Q14. What the install function's export is called.** It is a Vue plugin, so the seed's line reads `createApp(App).use(lumenizeUi, { store }).mount('#app')`. Recommendation: `lumenizeUi`.
-- **Q15. What a changed descriptor does if C6 fails.** DI2 says the old query is let go. If Vue gives the store no way to know, it is held until the scope ends, as an entry is today. Recommendation: hold it, drop that line of DI2, and record it in § *Beyond this task*.
 
 ## Phases
 
@@ -275,7 +310,7 @@ Most limbs live in two new scenarios. Each is written in the first phase that ne
   - A control mounts the same components with no handler. The console then shows Vue's own line, which starts `[Vue warn]: Unhandled error during execution of`, so the throws are real.
   - If either throw does not reach the handler, the build stops here and the finding goes to Larry. DI10 rests on C2, so no later phase starts.
   - For each of the `computed`, the `watchEffect` and the template read, the old key is released after its input changes, while the component still renders. A key that any of them still reads is kept.
-  - If no mechanism passes, Phase 3 builds what Q15 decides for that case.
+  - A reader with no mechanism that passes holds its old query until its scope ends (D26), and Phase 3 builds that for it.
 - **Mutation note:** removing the line that sets the handler reds the first criterion. Leaving the `ref` unchanged reds the update limb, since nothing throws. A release on every re-run, whatever the run read, reds the criterion that keeps a key still read.
 
 ### Phase 2: a refused read is `readError`, and the handle waits with `undefined`
@@ -302,10 +337,11 @@ Most limbs live in two new scenarios. Each is written in the first phase that ne
 
 ### Phase 3: a query's result is a value in the store
 
-**`store.query(descriptor)` lands as DI1 and DI2 say.** It hands back one reactive object for each canonical hash, holding `ids` and `readError`. A read inside a scope holds the query through `trackRead`, and the scope's end lets it go. A descriptor that changes lets go of the old query, by the mechanism Phase 1 found or as Q15 decides. `HeldHandle` stops requiring a `snapshot` Promise, so a query is held by its hash as an entry is held by its key (C1).
+**`store.query(descriptor)` lands as DI1 and DI2 say.** It hands back one reactive object for each canonical hash, holding `ids` and `readError`. A read inside a scope holds the query through `trackRead`, and the scope's end lets it go. A descriptor that changes lets go of the old query, by the mechanism Phase 1 found. A reader with none holds it until its scope ends (D26). `HeldHandle` stops requiring a `snapshot` Promise, so a query is held by its hash as an entry is held by its key (C1).
 
 - **The object leaves the store once nothing holds it** and the grace period has passed. A later read then starts at `ids: undefined` and subscribes again. So a person granted `read` after a refusal sees the result once the view remounts, or the page reloads.
 - **`query` joins `resources` and `at` as the store's own name** in each place that lists them. The proxy's `set` trap throws `InvalidArgumentError` on an assignment to it. The `initialState` filter skips it. `NebulaStore` gains a typed `readonly query`, so a wrong descriptor fails the type check.
+- **`lmz` joins them in the code too.** The docs already reserve it, but today the `set` trap and the `initialState` filter in `create-nebula-client.ts` treat only `resources` and `at` apart. So `initialState: { lmz: … }` or `store.lmz = …` replaces the whole seed, and from Phase 7 that takes `toasts: []` with it. An assignment to `store.lmz` then throws `InvalidArgumentError`, and the filter skips `initialState.lmz`. A write beneath it, such as a `push` onto `store.lmz.toasts`, lands as today.
 
 The docs move with it:
 
@@ -320,12 +356,12 @@ Each new code block has an `@check-example` against `for-docs.test.ts`.
 - **Success criteria (capable of failing):**
   - The taught query example writes no capture code (Goal 2): `sed -n '/^## Data several people share/,/^## Conditionals/p' website/docs/nebula/coding-your-ui.md | grep -nE "\.then|\.catch|onChange|onBeforeUnmount|Symbol\.dispose"` prints nothing. On 2026-12-07 it prints four lines: an import of `onBeforeUnmount`, the `onChange`, the `.then` and the dispose.
   - **C1, on the running system.** `store-answers-in-values` reads one descriptor through its store inside two `effectScope`s, each through a `watchEffect`, as a component's render reads it. A second client of the owner reads the query's roster with `subscribeQuerySubscribers`. The roster holds the first client while either scope lives, and still holds it after one scope stops. It drops the client once both scopes have stopped and the grace period has passed.
-  - **A changed descriptor lets go,** unless Q15 decides otherwise. A `computed` reads `store.query` with a filter taken from a `ref`. When the `ref` changes, the old query's roster drops the client while the scope still lives, and the new query's roster holds it.
+  - **A changed descriptor lets go, for each reader Phase 1 found a mechanism for.** For a reader with none, the limb asserts the opposite: the old query's roster keeps the client until the scope ends, and drops it then (D26). A `computed` reads `store.query` with a filter taken from a `ref`. When the `ref` changes, the old query's roster drops the client while the scope still lives, and the new query's roster holds it.
   - `ids` is `undefined` until the answer, then the ids. A `computed` over `ids` runs again when the owner creates a matching resource.
   - The member's `store.query` at the node they cannot read holds a `PermissionDeniedError` in `readError`, and `ids` is `undefined`.
   - **A refused query recovers on a new read.** The owner then grants the member `read` there. The member's scope stops, and the grace period passes. A new scope reads the same descriptor, and `ids` arrives.
   - Two descriptors built separately, with their filter's keys in a different order, return the same object.
-  - An assignment to `store.query` throws `InvalidArgumentError`, as one to `store.at` does. It is checked in the `frontend` project beside `store-views.test.ts`'s case for `store.at`, and the test says why it needs no running system: the proxy's `set` trap alone decides it. A store seeded with `initialState.query` still hands back its own `query`.
+  - An assignment to `store.query` throws `InvalidArgumentError`, as one to `store.at` does, and so does one to `store.lmz`. It is checked in the `frontend` project beside `store-views.test.ts`'s case for `store.at`, and the test says why it needs no running system: the proxy's `set` trap alone decides it. A store seeded with `initialState.query` still hands back its own `query`, and one seeded with `initialState.lmz` still holds its own `connection`.
   - `grep -n "Two top-level prefixes" website/docs/nebula/*.md` prints nothing. On 2026-12-07 it prints a line in each of `resources.md` and `api-reference.md`.
 - **Mutation note:** letting go when the first scope stops reds the "still holds" limb. Removing the release on a changed descriptor reds that limb. Keeping the object once nothing holds it reds the recovery limb. Keying the object by the descriptor's `JSON.stringify` reds the key-order limb.
 
@@ -334,7 +370,7 @@ Each new code block has an `@check-example` against `for-docs.test.ts`.
 **DI3 lands.** `permissionAt` answers `undefined` until this tab holds the tree, including before the first token. It answers `null` at a node where the person holds nothing, and at an id the tree does not hold. Studio's `aboutPermission` drops its `?? null`. `mayWriteAbout`, `asksForName` and `aboutFormOpens` read `undefined` as wait. `api-reference.md` § *`resources.permissionAt`*, `access-control.md`, the platform's `AGENTS.md` and `coding-your-ui.md` § *Gating admin-only UI* say so.
 
 - **Success criteria (capable of failing):**
-  - `grep -n "?? null" apps/nebula-studio-ui/src/App.vue` prints no line that reads `permissionAt`. On 2026-12-07 it prints line 381, which does.
+  - `grep -n "?? null" apps/nebula-studio-ui/src/App.vue` prints no line that reads `permissionAt`. On 2026-12-09 it prints line 400, which does.
   - **Before the token.** `store-answers-in-values` builds a client with no token. Asked at the member's node and at an id no tree holds, it answers `undefined` both times.
   - **After the token, before the tree.** A client that `connectDriver` builds holds its token from the start. Asked in the same tick it is built, before any frame can arrive, it answers `undefined` at both ids.
   - Once the tree has arrived, the owner gets `'admin'` at the root and the member gets `'read'` at their node. The member gets `null` at the node where they hold nothing, and anyone gets `null` at an id the tree does not hold.
@@ -346,16 +382,18 @@ Each new code block has an `@check-example` against `for-docs.test.ts`.
 **DI4 lands on our pages and in the taught examples, and Studio's two queries move to `store.query`.** `openServedBuilds` becomes a read in the template. `openChatThread`'s work on the first answer becomes a `watch` on `ids`. Both functions go with their close functions, and the swallowed rejection of B1 goes with them. Every `v-if` chain in Studio over an entry, a query's object or `permissionAt` renders daisyUI's `skeleton` in its `undefined` branch. The build notes list each chain, found by reading every template that reads the store. `coding-your-ui.md` § *Loading and first paint* gains the query and the permission beside the entry, and a `readError` branch ahead of each skeleton. Step 3 of the platform's `wire-a-view` skill teaches the same chain: the `readError` branch first, then the skeleton.
 
 - **Success criteria (capable of failing):**
-  - `grep -n "function openChatThread\|function openServedBuilds" apps/nebula-studio-ui/src/App.vue` prints nothing. On 2026-12-07 it prints lines 94 and 127.
+  - `grep -n "function openChatThread\|function openServedBuilds" apps/nebula-studio-ui/src/App.vue` prints nothing. On 2026-12-09 it prints lines 111 and 144.
   - `grep -n "readError" apps/nebula/platform/skills/wire-a-view/SKILL.md` prints step 3's line. On 2026-12-07 it prints nothing.
-  - **Goal 1, on the running system.** `store-answers-in-values` opens Studio on a workspace whose chat holds posts, and holds back the chat query's first answer with `holdFrames`. While it holds, the chat shows a `skeleton` and not its empty state. After the release the posts show. The limb asserts that the hold held a frame and was released by the frame it waited for, as `live-scenarios.md` asks.
+  - **Goal 1, on the running system.** `store-answers-in-values` opens Studio on a workspace whose chat holds posts. With `holdFrames` it holds the first frame that answers the chat query, and every frame after it on that socket, so their order is kept. A timer releases them after a few seconds, since no second answer is being ordered here. While it holds, the chat shows a `skeleton` and not its empty state. After the release the posts show.
+  - **`holdFrames` gains a stall mode for this.** Today `holdFrames` in `harness/lib/browser.ts` holds only the frames its `hold` predicate matches, and lets every other frame through. Its only timer starts when the socket opens. In the new mode, the first matching frame starts the hold. From then on it holds every frame in that direction, and a timer started at that frame releases them in order. It records `heldMs` from that frame.
+  - The limb asserts that the hold held a frame, was released by its timer, and held for at least the time it set, as `live-scenarios.md` asks of a hold a timer releases.
   - `npm run audit:classes -w apps/nebula-studio-ui` passes.
   - `four-party-chat`, `rounds-as-they-land` and `build-reaches-every-studio` pass. They open Studio's chat and its served builds.
 - **Mutation note:** making the chat's empty-state branch test `!ids?.length` reds the hold limb, since a held list then shows as empty.
 
 ### Phase 6: a form with Cancel or Later copies in and meets a conflict
 
-**DI5 and DI16 land.** Studio's `AboutForm.vue` reads the refusal's `latestMoment` (D21), which [a-tab-is-caught-up-to-one-moment.md](a-tab-is-caught-up-to-one-moment.md) added, and `conflictingVersion` leaves `about-form.ts`. Studio's profile form becomes a component of its own. Its parent mounts it by `v-if` on the loaded profile, it copies the fields in `setup`, and its Cancel writes nothing. Its Save stays a merge patch with no version (Q13). `coding-your-ui.md` § *Forms: explicit save* is rewritten to DI5's shape, with the About form's handling of a conflict. § *Concurrent edits and long-form text* says what a `v-model` field does, as DI16 says. The `wire-a-view` skill's step 1, and its line describing § *Forms: explicit save*, teach DI5's shape in place of a draft under `store.ui`.
+**DI5 and DI16 land.** The taught example in § *Forms: explicit save* is an inline form with no overlay, since `Modal` arrives in Phase 7, and Phase 7's section on `Modal` shows the same form inside one. Studio's `AboutForm.vue` reads the refusal's `latestMoment` (D21), which [a-tab-is-caught-up-to-one-moment.md](archive/a-tab-is-caught-up-to-one-moment.md) added, and `conflictingVersion` leaves `about-form.ts`. Studio's profile form becomes a component of its own. Its parent mounts it by `v-if` on the loaded profile, it copies the fields in `setup`, and its Cancel writes nothing. Its Save stays a merge patch with no version, and sends only the fields the person changed (D24). It compares each field with the value `setup` copied, and leaves an unchanged one out of the patch, which `patchMyProfile` then keeps. `coding-your-ui.md` § *Forms: explicit save* is rewritten to DI5's shape, with the About form's handling of a conflict. § *Concurrent edits and long-form text* says what a `v-model` field does, as DI16 says. The `wire-a-view` skill's step 1, and its line describing § *Forms: explicit save*, teach DI5's shape in place of a draft under `store.ui`.
 
 - **Success criteria (capable of failing):**
   - `grep -rn "conflictingVersion" apps/nebula-studio-ui/src` prints nothing. On 2026-12-07 it prints three lines.
@@ -363,66 +401,98 @@ Each new code block has an `@check-example` against `for-docs.test.ts`.
   - A `store-answers-in-values` limb opens the About form in two of the owner's tabs, and the first saves a name. The second then saves, shows the message that someone else saved first, and keeps what was typed. Its second Save replaces the first tab's name, as read back from the store.
   - A limb opens the profile form, presses Cancel, and the profile is unchanged.
   - A limb opens the profile form by URL before the profile has arrived. The fields fill with the stored values.
+  - A limb opens the profile form in two tabs of one person. The first saves a new nickname, and the second then saves a new full name. The profile holds both (D24).
   - Each code block of the rewritten sections has an `@check-example`.
-- **Mutation note:** keeping the moment the form first named reds the second-Save limb, since the store refuses it again. Mounting the profile form before the profile arrives reds the by-URL limb.
+  - `grep -n "<dialog\|showModal" website/docs/nebula/coding-your-ui.md` prints nothing. On 2026-12-09 it prints nothing, and it stays so: the taught form is inline here, and Phase 7 shows it inside `Modal`.
+- **Mutation note:** keeping the moment the form first named reds the second-Save limb, since the store refuses it again. Mounting the profile form before the profile arrives reds the by-URL limb. Sending every field from the profile form reds the two-tab limb, since the second tab's old nickname overwrites the first's.
 
-### Phase 7: every page with a store has the toasts and the handler
+### Phase 7: every page with a store has the toasts and the handler, and every overlay a person closes is a `Modal`
 
-**`@lumenize/ui` lands with the toast list and its install function (DI6, DI15, DI18). Studio's `main.ts` and the seed's both call it (DI10).**
+**`@lumenize/ui` lands with the toast list and its install function (DI6, DI15, DI18). Studio's `main.ts` and the seed's both call it (DI10). DI19's `Modal` lands in it too, and Studio's modals move to it.**
 
-- **The package.** It is a workspace under `packages/ui`, private and `UNLICENSED`, and depends on `vue` and `@lumenize/resources`. The install function is a Vue plugin, whose export Q14 names.
+- **The package.** It is a workspace under `packages/ui`, private and `UNLICENSED`, and depends on `vue` and `@lumenize/resources`. The package exports `createLumenizeUi({ store })`, which returns a Vue plugin (D25). The seed's line reads `createVaporApp(App).use(createLumenizeUi({ store })).mount('#app')`, once generated-apps-are-pure-vapor has moved the seed to `createVaporApp`. A call that leaves out `store` fails the type check.
+  - D25's guard is checked in Studio: `createLumenizeUi({})` written in Studio's `main.ts` reds `npm run type-check`. The build reads `sfc-check` to learn whether a generated app's build types its `main.ts`. If it does not, the build note says that D25's guard holds in Studio only.
   - Its `tsconfig.json` is what puts it in the type check at all: `scripts/type-check.sh` skips a package with none, and says nothing.
   - It takes `vue-tsc` and `typescript` as devDependencies, since the script uses `vue-tsc` only for a package that declares it.
   - Studio's `package.json` gains `"@lumenize/ui": "*"`, and `package-lock.json` lands in the same commit.
 - **The toast list is written `<script setup vapor>`, and the plugin mounts it with `createVaporApp` in a container of its own.** Studio's page is a pure Vapor app, and an ordinary component would put the virtual-DOM renderer back in its bundle, which `check-vapor-dist.mjs` refuses. Its map from `color` to class is written as literal class names. Studio's `audit:classes` and `apps/nebula`'s `audit:vapor` read `packages/ui/src` as well as Studio's source. Today each reads only `apps/nebula-studio-ui/src`.
-- **`store.lmz.toasts` takes a plain `push`.** The store's seed gains `toasts: []` beside `connection` and `profiles`. A write under `lmz` already lands as any write does, since the `set` trap treats only the store's own names apart. So the push needs no new path. `api-reference.md` § *Reserved state paths* says such writes are dropped, and that sentence is corrected.
+- **`store.lmz.toasts` takes a plain `push`.** The store's seed gains `toasts: []` beside `connection` and `profiles`. A write under `lmz` already lands as any write does, since the `set` trap treats only the store's own names apart. So the push needs no new path. `api-reference.md` § *Reserved state paths* says such writes are dropped, and that sentence is corrected: an app writes under `lmz` only by a `push` onto `store.lmz.toasts`, and profiles stay read-only through the store.
+  - **Every platform source adds its toast through one internal function of the store's,** which DI14's repeat check and D27's line both live in. It skips a toast whose `message` and `color` are already in the list. Otherwise it pushes the toast and logs `[lumenize] toast <message>` with `console.warn`. It sits in `@lumenize/resources`, beside the store, since DI10's handler in `@lumenize/ui` and Phase 8's hook both call it, and the dependency runs from `ui` to `resources`. A limb that causes a toast on purpose declares it in `expectedToasts` once Phase 11 lands.
+  - Each place that lists what `lmz` holds names `toasts` beside `connection` and `profiles`. They are the feature table of `api-reference.md`, both of its sentences on `store.lmz.*` in § *Reserved state paths*, the `store` row of its table for `createNebulaClient`, and `resources.md` § *Reserved state-path prefixes*.
 - **Studio's store is made where `main.ts` can hand it to the plugin** (DI10). A module that `main.ts` imports calls `createNebulaClient` on a scope's host, and `App.vue` reads the client from it. `onHostDeleted` is read only when the client is made. So the module passes a closure that calls the handler `App.vue` sets in `onMounted`. Until then the closure calls `leaveTo(platformUrl('/'))`.
 - **The seed's `main.ts` imports `nebula.ts`.** The header of `nebula.ts` is rewritten, since the seed's page now has a client. `gen-scaffold.mjs` regenerates `scaffold-seed.ts`.
 - **Both stylesheets name the package's source for Tailwind (C4),** since Tailwind scans only its Vite root. Studio's `style.css` gains `@source "../../../packages/ui/src";`. The seed's gains `@source "../node_modules/@lumenize/ui/src";`, the path the image resolves from `/workspace/src/style.css`, where `/workspace/node_modules` links to `/node_modules`.
 - **The image copies the package in.** The container's `Dockerfile` gains a COPY pair for `packages/ui`, and the root `.dockerignore` gains a `!` pair.
 - **The dependency audit names the package.** `scripts/audit-dep-direction.mjs` keeps a rule per importing package, such as `{ from: 'packages/resources', forbidden: ['apps/'] }`. `packages/ui` joins the forbidden list of `packages/mesh` and of `packages/resources`, and gains a rule of its own forbidding `apps/`. `mesh.md` § *Package dependency direction* names `@lumenize/ui`.
+  - **The audit reads `.vue` files too.** Today its `sourceFiles` collects only names matching `/\.(m?[jt]s|tsx)$/`, and `packages/ui`'s code is mostly `.vue`. It takes each `<script>` and `<script setup>` block through `parse` from `vue/compiler-sfc`, which the tree already holds, and scans it with the same visitor. It prints how many `.vue` files it read.
 - **The guidance says how a page adds a toast.** The platform's `AGENTS.md` says the line in `main.ts` and the `@source` line in `style.css` stay. `coding-your-ui.md` gains a short section on toasts, checked against `for-docs.test.ts`.
+- **DI19's `Modal`.** The package exports it beside the plugin (D23), written `<script setup>` with no `vapor`.
+  - Studio's Profile, transcript, About and Create an app take it in place of their `<dialog>`, and `src/modal.ts` goes.
+  - The platform's `AGENTS.md` line on the URL says an overlay a person closes is a `Modal`. Its line on imports names `@lumenize/ui`.
+  - `coding-your-ui.md` gains a short section on `Modal` beside the one on toasts, checked against `for-docs.test.ts`.
 
 - **Success criteria (capable of failing):**
   - `grep -n "packages/ui" apps/nebula/container/Dockerfile .dockerignore` prints a COPY pair and a `!` pair. On 2026-12-07 it prints nothing.
   - `npm run type-check` checks `packages/ui` with `vue-tsc`: a type error put in the component reds it.
-  - `npm run audit:dep-direction` passes. A relative import from `packages/resources/src` into `packages/ui/src` reds it. So does an import of `@lumenize/ui` from `packages/mesh/src`, and an import of Studio's source from `packages/ui/src`.
+  - `npm run audit:dep-direction` passes. A relative import from `packages/resources/src` into `packages/ui/src` reds it. So does an import of `@lumenize/ui` from `packages/mesh/src`, and an import of Studio's source written in the `<script setup>` of `Modal.vue`.
   - **C4.** Studio's built CSS holds `alert-success` and the list's placement class, such as `toast-end`. Only the toast list writes them: on 2026-12-07 no file under Studio's `src` or the seed's does. The CSS of a build-box build of the seed holds them too.
-  - `check-vapor-dist.mjs` exits zero on Studio's `dist` with the toast list in it.
+  - `check-vapor-dist.mjs` exits zero on Studio's `dist` with the toast list and `Modal` in it.
+  - `grep -n "toasts" website/docs/nebula/api-reference.md website/docs/nebula/resources.md` prints a line in each place that lists what `lmz` holds. On 2026-12-09 it prints nothing.
+  - `grep -rn 'showAsModal' apps/nebula-studio-ui/src` prints nothing. On 2026-12-08 it prints eight lines.
+  - `grep -n '<dialog' apps/nebula-studio-ui/src/*.vue` prints only `HostWait.vue`'s line. On 2026-12-08 it prints five lines.
+  - `escape-closes-dialogs` passes, so Escape still closes each of Studio's modals and takes its parameter out of the URL.
+  - **C7, on the running system.** A `toasts-in-an-app` limb builds an `App.vue` that shows a `Modal` while the URL holds a parameter, and takes the parameter out on `close`. The limb presses Escape. The `Modal` is gone, and the URL has lost its parameter.
   - `npm run audit:classes -w apps/nebula-studio-ui` and `npm run audit:vapor -w apps/nebula` pass. A class daisyUI does not define, written in the toast list, reds the first. Mounting the list with `createApp` in place of `createVaporApp` reds the second.
-  - **DI10 and DI14, on the running system.** A `toasts-in-an-app` limb builds an `App.vue` that renders a list of 50 rows, each through a component that throws. The page shows exactly one toast, colored `error` and with a reload button. Its console holds `[lumenize] uncaught`. After a store change re-renders the list, there is still one toast.
+  - **DI10 and DI14, on the running system.** A `toasts-in-an-app` limb builds an `App.vue` that renders a list of 50 rows, each through a component that throws. The page shows exactly one toast, colored `error` and with a reload button. Its console holds `[lumenize] uncaught`, and exactly one `[lumenize] toast` line. After a store change re-renders the list, there is still one toast.
   - A limb whose `App.vue` throws in its own template still shows the toast.
   - **DI18.** Pressing the reload button loads the page again, counted by a mark the limb keeps in `sessionStorage`.
   - **DI15.** A limb's `App.vue` adds three toasts, the first with a short `timeoutMs`. After the first leaves, the limb clears the second, and the third is still shown.
-  - **Studio installs before it connects.** `store-answers-in-values` opens Studio with an init script, through `page.addInitScript`, that records two moments in order. One is when the page constructs its first Gateway `WebSocket`. The other is when a `MutationObserver` first sees the toast list's container. The container comes first.
+  - **Studio installs before it renders or connects.** `store-answers-in-values` opens Studio with an init script, through `page.addInitScript`, that records these moments in order. One is when a `MutationObserver` first sees the toast list's container. One is when it first sees a child of `#app`. One is when the page constructs its first Gateway `WebSocket`. The container comes before both of the others. The `#app` moment is what reds an install in `onMounted`: the Client opens its socket only after a token refresh, so the container would still beat the socket.
   - **D19.** A limb in `signup-to-first-app` asserts that the login page holds no toast list.
   - `build-box` passes. It builds the seed, whose `main.ts` now imports `nebula.ts`.
   - The full local sweep passes, since every page's boot changed and so did the image.
-- **Mutation note:** dropping the repeat check from the handler reds the one-toast limb. Removing a toast by its index reds the DI15 limb. Mounting the list as a child of the page's own app reds the own-template limb, since the throw then takes the list with it. Removing either `@source` line reds C4 for its build. Installing the plugin in `App.vue`'s `onMounted`, or in a watch on `connected`, reds the install-order limb.
+- **Mutation note:** dropping the repeat check from the handler reds the one-toast limb. Removing a toast by its index reds the DI15 limb. Mounting the list as a child of the page's own app reds the own-template limb, since the throw then takes the list with it. Removing either `@source` line reds C4 for its build. Installing the plugin in `App.vue`'s `onMounted`, or in a watch on `connected`, reds the install-order limb. Opening `Modal`'s `<dialog>` by its `open` attribute reds every limb of `escape-closes-dialogs` and the app's Escape limb. Writing `Modal` as `<script setup vapor>` reds the app's limb, since the app then mounts a Vapor component in a virtual-DOM tree.
 
 ### Phase 8: a refused write says so, on the page and on its entry
 
-**DI11 lands with D12 and D14.** Every end of a store write that did not commit adds a toast and sets the entry's `writeError`, except a lost conflict. The entry holds it until its next write lands. `writeError` is the Error Q12 names. Its `message` is a sentence a page can show, and names no row or typed value. A write the page awaits through `transaction()` adds neither. DI14's repeat check covers the toast.
+**DI11 lands with D12 and D14.** Every end of a store write that did not commit adds a toast and sets the entry's `writeError`, except a lost conflict. The entry holds it until its next write lands. `writeError` is the Error D20 names. A `TransactionRefusedError`'s `message` is a sentence a page can show, and names no row or typed value. A write the page awaits through `transaction()` adds neither. DI14's repeat check covers the toast.
 
-- **The `flash` hook is replaced, not only renamed.** Today it receives `(rt, rid, cssClass)` and nothing else, so its body cannot build a `writeError` or tell a store write from an awaited `transaction()`. It runs through three layers, and each one changes:
-  - `conflict-outcome.ts`'s config takes a hook named for what it does, such as `onWriteRefused(rt, rid, error)`.
-  - `NebulaStoreAdapter` in `client-resources.ts` takes the same signature, and the forwarding line at 754 passes the Error through.
-  - Its body in `create-nebula-client.ts`, a no-op today at line 1119, adds the toast and sets `writeError`.
+- **The `flash` hook is replaced, not only renamed.** Today it receives `(rt, rid, cssClass)` and nothing else, so its body cannot build a `writeError` or tell a store write from an awaited `transaction()`. It runs through three layers, and each one changes. Line numbers here are as of 2026-12-09.
+  - `conflict-outcome.ts`'s config takes a hook named for what it does, such as `onWriteRefused(rt, rid, error, end)`. `end` names the kind of end, one of `'timeout' | 'send-failed' | 'no-copy' | 'unrecognized' | 'stale' | 'parked' | 'refused'`. The engine knows which end it is in. The factory cannot learn it from the Error's name alone. The catch-up that brought no copy holds a plain `Error` today (line 313). So does `endRefused`'s unrecognized result (line 441). A failed send holds whatever its transport threw. So the factory picks DI11's sentence by `end`, and tells a stop's Error by its name (below).
+  - The engine calls the hook after the end has concluded the key, and inside a `try` that logs a throw. `handleBatch` is called with `void`, so a hook that threw before `conclude` would leave the key in flight and an awaited sibling unsettled.
+  - `NebulaStoreAdapter` in `client-resources.ts` takes the same signature, and the forwarding line at 848 passes the Error through.
+  - Its body in `create-nebula-client.ts`, a no-op today at line 1122, adds the toast and sets `writeError`.
 - **The engine calls the hook only for a store write, and only where D12 says.** A store write is one whose `ctx` is `undefined`, which is how `debounce.ts` sends it. Today `flash` runs on commit, in `endUseServer`, and in neither `endWithSignal`, `endStale` nor `endHumanInTheLoop`. So the call moves:
-  - **Off the commit path** at line 229, and **out of `endUseServer`**, the lost conflict D12 excludes.
-  - **Into `endWithSignal`**, a timeout or a send that failed.
+  - **Off the commit path** at line 256, and **out of `endUseServer`**, the lost conflict D12 excludes.
+  - **Into `endWithSignal`**: a timeout, a send that failed, and a catch-up that failed or brought back no copy. Its toast is the platform's own sentence for the kind of end (DI11).
   - **Into `endStale`.** Its toast carries `reload: true`, since a reload is what brings the page onto the newer ontology.
   - **Into `endHumanInTheLoop`.** Its toast says a change is waiting, as DI18 describes.
   - **Into `endRefused`'s branch for a result it does not recognize,** which today only sets a transaction-wide Error.
   - `endMergeSunk` and `endSiblingRefused` end only an awaited transaction, since a store write is a batch of one key. They keep the call, and the `ctx` check exempts them.
+  - **An edit folded into an awaited transaction is reported to that caller only.** `explicitBatch` in `debounce.ts` folds a pending debounced edit into the transaction's batch, so the edit ends under the transaction's `ctx`. The `ctx` check then gives it no toast and no `writeError`, and the transaction's rejection names it.
+  - `endDeleted`, `endRetriesExhausted` and `endRefused`'s branches for a refused permission and a failed validation keep the call. `endDeleted` arrived with the catch-up, which decides that a resource was deleted by the copy it brings back.
+- **The engine builds the `TransactionRefusedError` a store write's entry holds.** Today only `settleTopLevel` builds one, and only when there is a `ctx`. For a store write, the end builds it with `{ [rid]: resolution }`. Its `retryable` follows `settleTopLevel`'s rule, and it carries the `latestMoment` that `latestMomentOf` found, as an awaited refusal does.
+- **The `message` sentence is per kind, and the constructor picks one.** An awaited refusal can hold several kinds, such as `permission-denied` beside `sibling-refused`. Its message is the sentence for the first op whose kind is not `sibling-refused`. A `frontend` test covers a single kind and a mixed one.
+- **`writeError` clears when a write to the entry commits,** by any path, a store write or an awaited `transaction()`. The adapter's `applyCommit` deletes it. A lost conflict commits no write of this person's, so it leaves `writeError` as it was.
+- **A `writeError` can hold a server copy,** since the resolution of a retries-exhausted or parked end carries a `Snapshot`, and a deleted end a tombstone. If the person then loses `read`, `applyError` drops `value` and `meta` but leaves `writeError`. This is accepted: the person read that copy before, and the page drops it on reload (`calibration.md` §1).
+- **A Client that stopped out of sync adds one toast for the page (DI11).** The factory adds it when `store.lmz.connection.stoppedWith` comes to hold an `OutOfSyncError`, the value D16 of [a-tab-is-caught-up-to-one-moment.md](archive/a-tab-is-caught-up-to-one-moment.md) puts there. It carries `reload: true`. A `LoginRequiredError` or a `HostDeletedError` in that value adds no toast here, since each already takes the person to a page of its own.
+  - **Each store write the Client was keeping ends in `endWithSignal`, with the Error the Client stopped with.** A write the hold kept is sent at the stop, and the Client refuses it at once. A write already sent rejects with the stop's Error. A refused write waiting on its catch-up gets the stop's Error as the catch-up's failure. A write made after the stop is refused at once too.
+  - **Each sets its entry's `writeError` and adds no toast of its own,** so the page shows one toast however many writes were waiting. The hook tells a stop's Error by its name, as `mesh.md` § *Errors across mesh calls* asks: `OutOfSyncError`, `LoginRequiredError` or `HostDeletedError`. Its name is known when the write ends, whether or not `stoppedWith` has been written by then.
+  - **A stop the page asked for is treated the same way.** `MeshClient.disconnect()` rejects every waiting `callAsync` with an `AbortError`. `logout()` calls it directly, without settling writes as `dispose()` does, and a persona's tab stays on screen after its `logout()`. So the hook treats an `AbortError` as it treats the stop family: it sets `writeError` and adds no toast.
+  - **C8.** A Client ends a write with one of those Errors, or with an `AbortError`, only when it stops. Unchecked. The build reads each path in `MeshClient` and `ClientResources` that rejects with one.
 - **The flash design goes whole:**
   - `api-reference.md` § *Default flashes* and `resources.md` § *Custom flash visuals*;
   - the `flashClass` and `flashDuration` options;
   - the `lumenize-commit-success` and `lumenize-conflict-revert` class names, and the `FLASH_*` constants.
+- **The docs stop asking a page to show the stop.** [a-tab-is-caught-up-to-one-moment.md](archive/a-tab-is-caught-up-to-one-moment.md) added a row for `store.lmz.connection.stoppedWith` to `coding-your-ui.md`, which says a page that shows it asks the person to load the page again. It also added a row for `OutOfSyncError` to `api-reference.md`'s table of Errors. Both now say that the platform adds a toast with a reload button for an `OutOfSyncError`, so a page need not show one.
 
 - **Success criteria (capable of failing):**
   - `grep -rnE "flashClass|flashDuration|lumenize-commit-success|lumenize-conflict-revert|FLASH_" packages apps/nebula/src apps/nebula/test apps/nebula/platform apps/nebula-studio-ui/src website/docs --include='*.ts' --include='*.md' --include='*.vue' | grep -v platform-embed` prints nothing. On 2026-12-07 it prints lines in `conflict-outcome.ts`, `conflict-outcome.test.ts`, `api-reference.md` and `resources.md`.
-  - **In the `frontend` project, one table covers every end.** The engine meets each with a scripted server, as `conflict-outcome.test.ts` does. Each row is one end, run once as a store write and once as an awaited `transaction()`, and names the pair it expects: a toast or none, a `writeError` or none. The rows are the commit, each `end*` function, and `endRefused`'s unrecognized result. The test says why it is there: a real Star cannot be asked for each end on demand.
+  - **In the `frontend` project, one table covers every end.** The engine meets each with a scripted server, as `conflict-outcome.test.ts` does. Each row is one end, run once as a store write and once as an awaited `transaction()`, and names the pair it expects: a toast or none, a `writeError` or none. `endMergeSunk` and `endSiblingRefused` run as an awaited transaction only, since a store write cannot reach them. The rows are the commit, each `end*` function, and `endRefused`'s unrecognized result. `endWithSignal` has a row for each kind of end it meets. A stop's Error is one of them, and so is an `AbortError`. Each sets a `writeError` and adds no toast. Further rows cover an edit folded into an awaited batch, and a commit that clears an earlier `writeError`. The test says why it is there: no live path produces an unrecognized result or a parked conflict on demand, and the table needs every end side by side.
+  - **On the running system, a stale ontology adds a toast with a reload button.** A `dev-star-follows-the-build` limb, after the build that makes the tenant page's ontology stale, has that page make a store write. The page shows one toast with a reload button, and the entry holds an `OntologyStaleError` as its `writeError`.
+  - **On the running system, the stop adds one toast.** `catch-up-keeps-failing` gains a limb. Its Client is made by `createNebulaClient`, so it has a store. While a catch-up holds A's writes, A's store writes two Chats. The Client then stops with an `OutOfSyncError`. `A.store.lmz.toasts` holds one toast with `reload: true`, and each Chat's entry holds that Error as its `writeError`. A store write A makes after the stop sets its entry's `writeError`, and the toasts are unchanged.
+  - **A stop with a `LoginRequiredError` adds no toast, on the running system.** A limb ends an impersonated child's session while a store write of the child's waits, as `impersonation-lifecycle` ends one. The child's refresh then throws `impersonation_ended`, and the Client stops with a `LoginRequiredError`. The entry holds that Error as its `writeError`, and the child's toasts are empty.
+  - `grep -n "A page that shows it asks" website/docs/nebula/coding-your-ui.md` prints nothing. On 2026-12-09 it prints line 181.
   - **On the running system.** A `toasts-in-an-app` limb builds an `App.vue` that binds a field with `v-model` and colors the field's area by `writeError`. As the persona, the limb types into the field. The value goes back, one toast says the edit was refused, and the area carries the class.
   - The limb types on for longer than three seconds. It counts at least two refused writes in the socket's frames, and the page still holds one toast.
   - The owner then gives the persona `write` at that node. The persona's next edit lands, `writeError` is gone, and no new toast appears.
@@ -433,6 +503,8 @@ Each new code block has an `@check-example` against `for-docs.test.ts`.
   - Leaving it in `endUseServer` reds the lost-conflict row.
   - A hook that ignores `ctx` reds every awaited row, and the last live limb.
   - Dropping the repeat check reds the typing limb, which first proves two refusals arrived.
+  - Letting each waiting write add its own toast reds the table's row for a stop's Error. The stop limb is not its witness, since DI14 would fold a toast with the stop's own sentence into the one already shown. Adding the toast for every Error in `stoppedWith` reds the `LoginRequiredError` limb.
+  - A hook that throws before `conclude` reds a table row whose hook throws, since the key then stays in flight.
 
 ### Phase 9: a refused read that nothing shows adds a toast
 
@@ -442,8 +514,8 @@ Each new code block has an `@check-example` against `for-docs.test.ts`.
   - **C5, on the running system.** A `toasts-in-an-app` limb builds an `App.vue` that reads, as the persona, an entry at a node they cannot read, and shows only a skeleton for it. One toast appears.
   - A second build's `App.vue` has a `readError` branch ahead of the skeleton, and shows the refusal there. No toast appears within a settle the limb names.
   - The same pair of limbs passes for a query's object.
-  - Twenty entries refused at once on one page add one toast.
-  - **Studio's headers count as showing a refusal.** In `store-answers-in-values` the owner takes `ANYONE: read` off a Star's `about` node, which every Star is born with. The member then opens a Studio page whose header reads that Star's `_About`. The header shows the slug, and the page holds no toast, since `aboutDisplay` reads `readError` (Phase 2).
+  - Twenty entries refused at once on one page, at two or more nodes, add one toast. Its text holds no node id.
+  - **Studio's headers count as showing a refusal.** `aboutDisplay` is called only by App.vue's `app` and `account` headers and by `UniverseView.vue`, which read the page's Galaxy's `_About` and the Universe's. In `store-answers-in-values` the owner takes `ANYONE: read` off one of those `about` nodes, which every tree is born with. The member holds no `read` at that tree's root. The limb first asserts that the member's read of that `_About` holds `readError`, so the fixture is checked before the code. The member then opens the Studio page whose header reads it. The header shows the slug, and the page holds no toast, since `aboutDisplay` reads `readError` (Phase 2).
   - `drive.ts all --rerun --fast` passes, since every page loads the code this phase changes.
 - **Mutation note:** counting any read of the entry as a read of `readError` reds the first limb. Never counting one reds the second. An `aboutDisplay` that reads only `value` reds the Studio limb.
 
@@ -458,23 +530,24 @@ Each new code block has an `@check-example` against `for-docs.test.ts`.
 
 ### Phase 11: a scenario fails on a page error it did not declare
 
-**DI7 lands, starting with a sweep that only records.** The check collects each uncaught page error, and each console line that starts `[lumenize] uncaught`. A scenario lists the lines it expects in `expectedPageErrors`.
+**DI7 lands, starting with a sweep that only records.** The check collects each uncaught page error, and each console line that starts `[lumenize] uncaught`. A scenario lists the lines it expects in `expectedPageErrors`. It also collects each console line that starts `[lumenize] toast`, and a scenario lists the toasts it expects in `expectedToasts` (D27). The platform's sources write that line from Phase 7, Phase 8 and Phase 9 on, so this phase only reads it.
 
 - **The check hears every page a scenario opens.** Today `instrumentedPage` listens on its one page. `dev-tab-frame` and `links-sign-in-once` never call it, and `persona-tabs` and `studio-overlays-by-url` open further pages with `newPage`. So the listeners move to the launcher. Every browser a scenario drives comes from `launchChromium` in `harness/lib/browser.ts`. The launcher wraps the browser's `newContext` and `newPage`, and hooks each context they make through `context.on('weberror')` and `context.on('console')`. A context hears every page in it, and a frame's errors arrive on its page.
 - **`drive.ts` runs the check at the end of each scenario,** so no scenario calls it.
 - **A declared line that never arrives fails the scenario too,** so a declaration cannot outlive its cause.
 
 1. **Record.** The full local sweep runs with the check reporting and failing nothing. The build notes hold each line, by scenario.
-2. **Settle each line.** A line from our own code is fixed. A line a scenario causes on purpose, such as Phase 7's throwing rows, is declared in that scenario's `expectedPageErrors`.
+2. **Settle each line.** A line from our own code is fixed. A line a scenario causes on purpose, such as Phase 7's throwing rows, is declared in that scenario's `expectedPageErrors`. A toast is settled the same way: one Studio adds in error is fixed in Studio, and one a limb causes on purpose, such as Phase 8's refused typing, goes in `expectedToasts`.
 3. **Gate.** The check then fails a scenario at its end on any line it did not declare, and names the line.
 
 - **Success criteria (capable of failing):**
   - `grep -rn "chromium\.launch(" apps/nebula/harness` prints one line, in `lib/browser.ts`. So every browser comes through the launcher.
   - `grep -rn "expectedPageErrors" apps/nebula/harness` prints the field's declaration and each scenario's list. On 2026-12-07 it prints nothing.
-  - **The check itself, in the `offline` project,** which `apps/nebula`'s `test` script runs. A capture holding an undeclared page error fails it, and the same capture with the error declared passes. A declared error missing from the capture fails it. A capture holding only a console line for a 404 passes.
+  - `grep -rn "expectedToasts" apps/nebula/harness` prints the field's declaration and each scenario's list. On 2026-12-09 it prints nothing.
+  - **The check itself, in the `offline` project,** which `apps/nebula`'s `test` script runs. A capture holding an undeclared page error fails it, and the same capture with the error declared passes. A declared error missing from the capture fails it. A capture holding only a console line for a 404 passes. The same cases run for a `[lumenize] toast` line against `expectedToasts`.
   - **On the running system.** A `store-answers-in-values` limb opens a second page in its first context, and a page in a second context, and makes each throw once. Both throws are declared, and the scenario passes. Removing either declaration reds the scenario, and the failure names that line.
   - The full local sweep passes with the gate on.
-- **Mutation note:** hooking only the page `instrumentedPage` returns leaves both of that limb's throws unheard, so their declarations never arrive and the limb reds. Dropping `toasts-in-an-app`'s declaration reds that scenario, by name.
+- **Mutation note:** hooking only the page `instrumentedPage` returns leaves both of that limb's throws unheard, so their declarations never arrive and the limb reds. Dropping `toasts-in-an-app`'s declaration reds that scenario, by name. Dropping one of its `expectedToasts` entries reds it too, naming the toast. A DI17 that toasts a refusal the page shows reds the Studio header limb of Phase 9 under the gate.
 
 ### Phase 12: the deployed pass and the close-out
 

@@ -14,6 +14,7 @@
 
 | When | Items |
 |---|---|
+| Next, once pre-alpha's list is built | RM329 A tab subscribes in batches |
 | Before wrangler's support ends | RM12 `cf` replaces `wrangler` |
 | At the first invite | RM19 The feedback loop · RM20 Data-bound generation · RM22 The model reports what misled it · RM23 The preview's error channel · RM32 A URL-synced view-state store |
 | Jennifer needs them, so before the agent work | RM1 Media storage · RM24 Visitors read what anyone may · RM4 A first publish's ontology · RM5 The published tier · RM321 Studio takes files into an app's source |
@@ -26,6 +27,12 @@ On 2026-12-05 Larry split this file, and each part has a branch and a pull reque
 - **In [roadmap-agent-generalization.md](roadmap-agent-generalization.md):** RM2, RM6, RM15, RM16, RM26, RM29 and RM30.
 - **In [roadmap-after-agent-generalization.md](roadmap-after-agent-generalization.md):** RM3, RM10, RM14, RM27 and RM28.
 - **In [roadmap-backlog.md](roadmap-backlog.md) § *Other Nebula backlog*:** RM11, the R2 archive for the build box's deps, deferred indefinitely, and RM31, ontology migration, which expand and contract replaced on 2026-12-05.
+
+## RM329: A tab subscribes in batches
+
+**Goal:** a tab sends one `subscribe` for the subscriptions it adds at a host, and for every subscription it holds there whenever it is behind. The call names the tab's one moment at that host, and its answer brings every subscription it names to one later moment. A commit then writes nothing to order its messages, and a batch that lands before a reaper keeps its rows.
+
+**Task file:** [a-tab-subscribes-in-batches.md](a-tab-subscribes-in-batches.md), Pass 1 drafted 2026-12-09. It follows [a-tab-is-caught-up-to-one-moment.md](archive/a-tab-is-caught-up-to-one-moment.md), and builds after [the-store-answers-in-values.md](the-store-answers-in-values.md), row RM317 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md) (Larry, 2026-12-09).
 
 ## RM1: User-app media storage (photos/blobs)
 

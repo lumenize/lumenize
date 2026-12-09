@@ -48,6 +48,16 @@ MUST assert that the hold held something and was released by the frame it waited
 that matches nothing leaves the order to chance, and the limb then passes whatever the code does.
 Decided 2026-12-06, when `pages-ask-for-names` had to deliver a page's tree after its `_About`.
 
+**A hold released by a timer MUST be asserted released by the timer, and for how long it held.**
+A hold that ends early, on a frame nobody meant, would let the limb pass on timing it never built.
+**A stall on a Client's socket MUST hold every frame in its direction and release them in the
+order they came,** never some of them, since one host sends on one socket in order and production
+never delivers a later frame first. `stallSocket` in `harness/lib/socket-stand-in.ts` does both,
+and records `releasedBy` and `heldMs` for the limb to assert. A stall set while another holds
+replaces it, and the replaced stall keeps its frames until its own release, so frames can arrive
+ahead of those it holds; `catch-up-keeps-failing` relies on that. Larry approved both on
+2026-12-08, for `stale-write-catches-up`.
+
 ## Reading the Worker's logs
 
 **`DevStack.logs` holds the Worker's own lines in both venues: a local stack's stdio, or on a
