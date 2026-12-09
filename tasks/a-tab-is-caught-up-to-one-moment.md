@@ -507,3 +507,27 @@ Elsewhere:
 - `modal-readonce-old-meta`, the same with the named version's meta: the same test, the copy's `validFrom` was the version named. Before the test's `finally` closed the dialog, both mutations timed out instead, since disposing the client waited on the transaction the open dialog parked.
 - `doc-no-latest`, the doc example keeps no `latestMoment`: `for-docs.test.ts`, the stash had none.
 - `doc-old-baseline`, the doc block names the server copy's `validFrom` again: the checker failed on `resources.md`.
+
+### Phase 3
+
+**For the human.**
+- **A subscribe's answer joins the catch-up's own step, after its messages, as DI4 says.** The drain that ends a catch-up would join it a step later, with the same result in the store. A tab re-subscribing after a lost socket would then show a resource it already holds one step behind its lists. Limb 1 now asserts that x is applied in the step that brings A's list to B's transaction, so moving the join to the step after reds it.
+- **An answer of `null` is kept where the step holds no version from after the answer's moment (Claude).** The task file says the join keeps a snapshot only where the step holds no later version. For `null` the version to compare is the moment, so a version held from before it is replaced, and one from after it is kept.
+- **`.snapshot` can resolve with a version later than the subscribe's answer.** It resolves once the step is applied, with the copy the step left. The public `subscribe`'s JSDoc says so.
+
+**Retro.**
+- Both limbs passed on first write. Then `join-sets-moment` survived: the answers had first been left to the drain after the catch-up, where the answer's step is a step of its own, and an earlier moment there cannot move the tab's moment back. That survivor is why the answers went back into the catch-up's step.
+- A reconnect resends every subscribe still pending, and an attempt now stays pending until its answer joins. The resend skips an attempt whose answer is already waiting to join.
+- The baseline test app's `recordSubscribeAnswer` unwraps the answer, dropping its moment, so the tests that read a raw subscribe through `lastResourceUpdate` are unchanged.
+- `resources-door.test.ts` and `version-rule.test.ts` read the door's answer as a bare snapshot, and failed on the new shape. Each now reads it under `snapshot`.
+
+**Close-out.** B2 is closed: a subscribe by id's answer is no longer applied outside a step. Phase 2's note that the answer is still applied when it arrives is answered here.
+
+**Mutations run** (`scripts/mutate.mjs`, each CAUGHT on the assertion named unless it says otherwise). On `tab-at-one-moment`:
+- `apply-at-arrival`, the answer applied when it arrives: limb 1, A showed x while it waited.
+- `answers-after-catchup`, the answers left to the step after the catch-up's: SURVIVED on limb 1 as first written, CAUGHT once limb 1 asserted the step, x was applied after the catch-up's step was over.
+- `join-sets-moment`, the join sets the step's moment to its own: SURVIVED while the answers joined a step of their own, CAUGHT once they joined the catch-up's step, A's put sent a catch-up.
+- `join-replaces-later`, the join keeps its snapshot over a later version: limb 2, A's `y` was not at B's version.
+- `answer-validfrom`, the host answers the resource's `validFrom`: limb 2, the answer did not name B's transaction's moment.
+
+**Sweep.** `drive.ts all --fast` passed every scenario it ran, with `redeploy-strands-no-client` parked as it always is, in 29.2 min. No flake.

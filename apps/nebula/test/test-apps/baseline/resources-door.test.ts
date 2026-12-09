@@ -339,8 +339,8 @@ describe('the door derives the caller\'s own address — a trailing one is ignor
     const forged = [idB, 'NO_SUCH_BINDING'];
     const door = () => (a.ctn() as any).resources;
     // A resource's and a query's first answers are their calls' results, so A has them here.
-    const answer = await a.lmz.callAsync(host.binding, host.scope, door().subscribe(host.version, host.resourceType, rid, ...forged)) as { meta?: unknown };
-    expect(answer.meta).toBeDefined();
+    const answer = await a.lmz.callAsync(host.binding, host.scope, door().subscribe(host.version, host.resourceType, rid, ...forged));
+    expect(answer).toMatchObject({ snapshot: { meta: expect.anything() } });
     await a.lmz.callAsync(host.binding, host.scope, door().subscribeQuery(host.version, host.query, ...forged));
     await a.lmz.callAsync(host.binding, host.scope, door().subscribeQuerySubscribers(host.version, host.query, ...forged));
 

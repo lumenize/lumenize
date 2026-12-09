@@ -43,7 +43,7 @@ import type { ConflictResolverVerdict } from './frontend/text-merge';
 import type { QueueSubmission } from './frontend/debounce';
 import type { OperationDescriptor as WireOp, TransactionError, TransactionResult, Snapshot } from './snapshots';
 import { END_OF_TIME } from './snapshots';
-import type { CatchUpPage, CatchUpRequest, CatchUpResourceEntry, PushMessage, QueryDescriptor, QueryPage, QueryReadResult, SnapshotsSelector, SubscriberEntry, SubscriberRosterPayload } from './query-hash';
+import type { CatchUpPage, CatchUpRequest, CatchUpResourceEntry, PushMessage, QueryDescriptor, QueryPage, QueryReadResult, SnapshotsSelector, SubscribeAnswer, SubscriberEntry, SubscriberRosterPayload } from './query-hash';
 import { canonicalQueryHash, LARGE_QUERY_BYTES, listingOf, refuseListing } from './query-hash';
 import { writerNote, writerPathIn } from './query/writer-note';
 import { QueryError } from './query/errors';
@@ -279,6 +279,8 @@ interface Step {
   resources: Map<string, { typeName: string; update: Snapshot | ResourceDenied | null | { refused: Error } }>;
   /** The first reads it joins, whose `ready` resolves once it is applied. */
   joined: Set<QueryEntry>;
+  /** The subscribes by id it joins, each settled once it is applied. */
+  answered: SubscribeJoin[];
   /** The latest moment the step brings what the tab holds to: a message's, a join's, or a catch-up's. */
   moment?: string;
 }
@@ -377,6 +379,12 @@ interface ResourceAccess {
 }
 
 /** A resource subscribe still awaiting its answer, which a reconnect sends again. */
+/** A subscribe by id whose answer arrived, waiting to join a step as a first read does. */
+interface SubscribeJoin {
+  attempt: PendingSubscribe;
+  answer: SubscribeAnswer;
+}
+
 interface PendingSubscribe {
   resourceType: string;
   resourceId: string;
@@ -734,6 +742,9 @@ class MeshNodeResources {
   #onHoldChange: ((typeName: string, resourceId: string, held: boolean) => void) | null = null;
   /** Messages not yet applied, in the order they arrived. */
   #messages: PushMessage[] = [];
+  /** Subscribes by id answered and not yet joined, in the order their answers arrived. Each joins the
+   *  next step that runs with no read or catch-up under way, after that step's messages. */
+  #answers: SubscribeJoin[] = [];
   /** First reads, catch-ups and waits before them under way, one token each; while any is here,
    *  the tab applies no message (it holds them). A read or a catch-up replaced lets go of its token
    *  at once, since the answer it waits for may never come. */
@@ -1198,7 +1209,9 @@ class MeshNodeResources {
    * roster.
    */
   #resendPendingSubscribes(): void {
-    for (const attempt of this.#pendingSubscribes.values()) this.#sendSubscribe(attempt);
+    for (const attempt of this.#pendingSubscribes.values()) {
+      if (!this.#answers.some((join) => join.attempt === attempt)) this.#sendSubscribe(attempt);
+    }
     for (const entry of this.#queryEntries.values()) if (entry.read) this.#firstRead(entry);
     // A catch-up asking when the socket closed asks again, its members and waiters carried to the
     // new run.
@@ -1294,9 +1307,11 @@ class MeshNodeResources {
        * Subscribe to a resource. Returns a `using`-compatible
        * {@link ResourceSubscription} handle synchronously (the subscriber row is
        * registered immediately); the initial snapshot arrives asynchronously on
-       * `.snapshot`, which resolves on the first `handleResourceUpdate` for
-       * `(rt, rid)` (subsequent fanout pushes write through to bound state but do
-       * not re-resolve). Each call increments the per-`(rt, rid)` handle refcount;
+       * `.snapshot`. The answer joins the tab in a step, as a first read does, so
+       * it waits while a read or a catch-up runs, and `.snapshot` resolves once it
+       * is applied, with the answer or a later version the step brought
+       * (subsequent fanout pushes write through to bound state but do not
+       * re-resolve). Each call increments the per-`(rt, rid)` handle refcount;
        * `[Symbol.dispose]()` decrements (per-handle, idempotent) and issues
        * `Star.resources.unsubscribe` only when the last handle releases.
        *
@@ -1840,7 +1855,7 @@ class MeshNodeResources {
   }
 
   /**
-   * Subscribe to one resource and apply its answer. Refuses synchronously, before any bookkeeping,
+   * Subscribe to one resource, and join its answer in a step, as a first read joins. Refuses synchronously, before any bookkeeping,
    * an app's type the page holds no version for. Rejects with `PermissionDeniedError` for a resource its person
    * cannot read, which ends the subscription, for a refused subscribe and for a stale version, and
    * the registry entry goes, so a reconnect does not send it again. One still unanswered when the Client reconnects is sent again, since a frame
@@ -1857,27 +1872,26 @@ class MeshNodeResources {
     });
   }
 
+  /**
+   * Send `attempt`'s subscribe. Its answer waits in {@link #answers} for a step, which keeps it only
+   * where the step holds no later version and moves the tab's moment to the answer's where that is
+   * later, so the resource never shows a moment the tab's lists have not reached. The attempt stays
+   * pending until then, so a catch-up meanwhile does not name it.
+   */
   #sendSubscribe(attempt: PendingSubscribe): void {
     const { resourceType, resourceId, version } = attempt;
     const key = this.#key(resourceId);
-    const settle = (): void => {
-      attempt.settled = true;
-      if (this.#pendingSubscribes.get(key) === attempt) this.#pendingSubscribes.delete(key);
-    };
-    void this.#versioned(() => this.#hostCallAsync<Snapshot | ResourceDenied | null>(this.#client.ctn<ResourcesHostNode>().resources.subscribe(version, resourceType, resourceId), { timeoutMs: this.#subscribeTimeoutMs },
+    void this.#versioned(() => this.#hostCallAsync<SubscribeAnswer>(this.#client.ctn<ResourcesHostNode>().resources.subscribe(version, resourceType, resourceId), { timeoutMs: this.#subscribeTimeoutMs },
     ), () => this.#subscriptionRegistry.has(key)).then((outcome) => {
       if ('stale' in outcome) throw outcome.stale;
-      // A denial ends the subscription through the path every update takes.
-      this.#client.applyResourceUpdate(resourceType, resourceId, outcome.value, this.#keyNode);
-      if (attempt.settled) return;
-      settle();
-      if (isResourceDenied(outcome.value)) attempt.reject(deniedError(outcome.value.deniedNodes));
-      else attempt.resolve(outcome.value);
+      this.#answers.push({ attempt, answer: outcome.value });
+      void this.#drain();
     }).catch((error: unknown) => {
       if (attempt.settled) return;
       // A disconnect ends the wait for its answer; the reconnect sends it again.
       if (this.#client.connectionState !== 'connected') return;
-      settle();
+      attempt.settled = true;
+      if (this.#pendingSubscribes.get(key) === attempt) this.#pendingSubscribes.delete(key);
       if (!this.#pendingSubscribes.has(key)) this.#subscriptionRegistry.delete(key);
       attempt.reject(error);
     });
@@ -2080,13 +2094,15 @@ class MeshNodeResources {
     return this.#step(async () => {
       while (this.#holds.size === 0) {
         const joining = [...this.#queryEntries.values()].filter((entry) => entry.joining);
-        if (joining.length === 0 && this.#messages.length === 0) return;
+        if (joining.length === 0 && this.#messages.length === 0 && this.#answers.length === 0) return;
         const step = this.#newStep();
-        if (joining.length > 0) {
-          // The first reads that finished and every message held while they ran, as one step, so no
-          // list joins at a moment another has not reached.
+        if (joining.length > 0 || this.#answers.length > 0) {
+          // The first reads that finished, every message held while they ran and the subscribes
+          // answered meanwhile, as one step, so no list or resource joins at a moment another has
+          // not reached.
           for (const entry of joining) this.#planJoin(step, entry);
           for (const message of this.#messages.splice(0)) await this.#planMessage(step, message);
+          this.#planAnswers(step);
         } else {
           await this.#planMessage(step, this.#messages.shift()!);
         }
@@ -2105,7 +2121,7 @@ class MeshNodeResources {
   #newStep(): Step {
     return {
       latest: new Map(this.#held), snapshots: [], results: new Map(), denials: new Map(), readAgain: new Set(),
-      missed: new Set(), momentsOnly: new Set(), refused: new Map(), resources: new Map(), joined: new Set(),
+      missed: new Set(), momentsOnly: new Set(), refused: new Map(), resources: new Map(), joined: new Set(), answered: [],
     };
   }
 
@@ -2125,6 +2141,27 @@ class MeshNodeResources {
     if (held && held.meta.validFrom > snapshot.meta.validFrom) return;
     step.latest.set(key, snapshot);
     step.resources.set(resourceId, { typeName, update: snapshot });
+  }
+
+  /**
+   * Each subscribe by id answered since the last step, in `step`, planned after the step's messages
+   * so a later version one brought is kept. A snapshot is kept where the step holds no later
+   * version, and `null` where the step holds no version from after the answer's moment.
+   */
+  #planAnswers(step: Step): void {
+    for (const join of this.#answers.splice(0)) {
+      const { attempt: { resourceType, resourceId }, answer } = join;
+      step.answered.push(join);
+      if ('deniedNodes' in answer) {
+        step.resources.set(resourceId, { typeName: resourceType, update: { deniedNodes: answer.deniedNodes } });
+        continue;
+      }
+      if (answer.moment !== undefined) this.#moveMoment(step, answer.moment);
+      if (answer.snapshot) { this.#planResource(step, resourceType, resourceId, answer.snapshot); continue; }
+      const held = step.latest.get(this.#key(resourceId));
+      if (held && (answer.moment === undefined || held.meta.validFrom > answer.moment)) continue;
+      step.resources.set(resourceId, { typeName: resourceType, update: null });
+    }
   }
 
   /** Whether `entry` has already been sent elsewhere in `step`, so a later push for it is not applied. */
@@ -2246,6 +2283,16 @@ class MeshNodeResources {
         continue;
       }
       this.#client.applyResourceUpdate(typeName, resourceId, update, this.#keyNode);
+    }
+    // A subscribe resolves with the copy the step left, its answer or a later version. A denied one
+    // was rejected as its denial ended the subscription.
+    for (const { attempt, answer } of step.answered) {
+      if (attempt.settled) continue;
+      attempt.settled = true;
+      const key = this.#key(attempt.resourceId);
+      if (this.#pendingSubscribes.get(key) === attempt) this.#pendingSubscribes.delete(key);
+      if ('deniedNodes' in answer) attempt.reject(deniedError(answer.deniedNodes));
+      else attempt.resolve(this.#held.get(key) ?? answer.snapshot);
     }
     // The tab's moment moves only where nothing in the step was left behind its moment.
     if (step.moment !== undefined && step.missed.size === 0 && step.momentsOnly.size === 0 && step.readAgain.size === 0
@@ -2399,11 +2446,12 @@ class MeshNodeResources {
           }
           this.#moveMoment(step, last.moment);
         }
-        // The first reads that finished meanwhile, and every message put off, join this step,
-        // unless another read or wait still holds them.
+        // The first reads that finished meanwhile, every message put off and the subscribes answered
+        // meanwhile join this step, unless another read or wait still holds them.
         if ([...this.#holds].every((hold) => hold === run)) {
           for (const entry of this.#queryEntries.values()) if (entry.joining) this.#planJoin(step, entry);
           for (const message of this.#messages.splice(0)) await this.#planMessage(step, message);
+          this.#planAnswers(step);
         }
         this.#applyStep(step);
       });

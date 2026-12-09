@@ -49,7 +49,7 @@ import { currentRowsSql } from './query/fields';
 import type { CompiledQuery, CompiledWhere, Filter } from './query';
 import { canonicalQueryHash, isListing, LARGE_QUERY_BYTES, listingOf, PUSH_BYTES, QUERY_PAGE_BYTES, refuseListing } from './query-hash';
 import type { SnapshotsSelector } from './query-hash';
-import type { CatchUpEntry, CatchUpPage, CatchUpRequest, CatchUpResourceEntry, PushMessage, QueryDescriptor, QueryPage, QueryPush, ResourceDeniedPush, SubscriberEntry } from './query-hash';
+import type { CatchUpEntry, CatchUpPage, CatchUpRequest, CatchUpResourceEntry, PushMessage, QueryDescriptor, QueryPage, QueryPush, ResourceDeniedPush, SubscribeAnswer, SubscriberEntry } from './query-hash';
 import { hasDominionOverHost } from './host-dominion';
 import { diff, parse, stringify } from '@lumenize/structured-clone';
 import type { JsonValue, MergePatch } from '@lumenize/structured-clone';
@@ -242,12 +242,12 @@ export interface ResourcesRequests {
    */
   query(ontologyVersion: string | undefined, query: QueryDescriptor, cursor?: string): QueryPage;
   /**
-   * Subscribe to one resource, answered with its snapshot, `null` for an id nothing holds yet,
-   * whose create is then pushed, or the node in `deniedNodes` for a caller who cannot read it, for
-   * whom no subscription is kept. Throws a stale version's `OntologyStaleError`, and the refusal of a
-   * resource of another type.
+   * Subscribe to one resource, answered with its snapshot, or `null` for an id nothing holds yet,
+   * whose create is then pushed, beside the host's latest moment. A caller who cannot read it is
+   * answered the node in `deniedNodes`, and no subscription is kept. Throws a stale version's
+   * `OntologyStaleError`, and the refusal of a resource of another type.
    */
-  subscribe(ontologyVersion: string | undefined, resourceType: string, resourceId: string): Snapshot | null | { deniedNodes: string[] };
+  subscribe(ontologyVersion: string | undefined, resourceType: string, resourceId: string): SubscribeAnswer;
   unsubscribe(resourceType: string, resourceId: string): void;
   /**
    * Subscribe to a query, answered with the first page of its result, as {@link query} answers,
@@ -2335,16 +2335,17 @@ export class Resources {
   }
 
   /**
-   * Register a resource subscriber and answer what it may see: the current snapshot to a reader,
-   * `null` for an id nothing holds yet, whose row stays so its create is pushed,
-   * `{ deniedNodes: [nodeId] }` to one who cannot read it, which registers nothing and which their
+   * Register a resource subscriber and answer what it may see: the current snapshot to a reader, or
+   * `null` for an id nothing holds yet, whose row stays so its create is pushed, beside the host's
+   * latest moment, which the row and the read share since both happen in one synchronous turn.
+   * `{ deniedNodes: [nodeId] }` goes to one who cannot read it, which registers nothing and which their
    * Client turns into a `PermissionDeniedError` naming the node (ADR-008, ADR-026). A refused
    * subscribe ({@link Subscriptions.subscribeResource} says which refuse) throws, logged as a
    * warning, since the caller's request is what it reports.
    *
    * **Its guard is authentication plus the read evaluation this answer and every update run.**
    */
-  doSubscribe(resourceType: string, resourceId: string, clientAddress: string): Snapshot | null | { deniedNodes: string[] } {
+  doSubscribe(resourceType: string, resourceId: string, clientAddress: string): SubscribeAnswer {
     const outcome = this.#subscriptions.subscribeResource(resourceType, resourceId, clientAddress);
     if ('refused' in outcome) {
       // A warning, not an error: the caller asked for a row of another type, which it hears as its
@@ -2359,7 +2360,9 @@ export class Resources {
     debug('nebula.Resources.subscribers').debug('subscribe-resource', {
       event: 'subscribe-resource', resourceId, clientAddress, denied: 'deniedNodes' in outcome,
     });
-    return 'deniedNodes' in outcome ? { deniedNodes: outcome.deniedNodes } : outcome.snapshot;
+    if ('deniedNodes' in outcome) return { deniedNodes: outcome.deniedNodes };
+    const moment = this.#snapshots.latestMoment();
+    return moment === undefined ? { snapshot: outcome.snapshot } : { snapshot: outcome.snapshot, moment };
   }
 
   // ─── Query subscriptions ───────────────────────────────────────────

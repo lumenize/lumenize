@@ -116,6 +116,14 @@ export interface PushMessage {
   resources: Record<string, Snapshot | ResourceDeniedPush>;
 }
 
+/**
+ * A subscribe by id's answer. A reader gets the resource's snapshot, or `null` when the host holds
+ * none, read at `moment`, the host's latest moment then, absent on a host nothing has written. The
+ * tab applies it in a step with the messages put off meanwhile. A caller who cannot read the
+ * resource gets its node in `deniedNodes`, and holds no row.
+ */
+export type SubscribeAnswer = { snapshot: Snapshot | null; moment?: string } | { deniedNodes: string[] };
+
 /** Past this many bytes, a message's queries carry moments alone and its resources stay whole. */
 export const PUSH_BYTES = 256 * 1024;
 

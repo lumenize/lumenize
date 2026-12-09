@@ -66,7 +66,7 @@ import { PLATFORM_TYPES_DTS } from '../../../src/platform-types';
 import { fakeBuildJob } from '../fake-build';
 import type { BuildFaults } from '../fake-build';
 import type { ResourcesRequests, ResourcesResults } from '@lumenize/resources';
-import type { NebulaClientConfig, OrgNodes, OrgNodeValue, PermissionTier, WireOperationDescriptor as OperationDescriptor, TransactionResult, Snapshot, OntologyVersionConfig, OntologyVersionRow, SubscriberRow, QueryDescriptor, QuerySubscriberRow, PushMessage, QueryPage, SubscriberEntry, SubscriberRosterPayload, ResourceDenied } from '@lumenize/resources';
+import type { NebulaClientConfig, OrgNodes, OrgNodeValue, PermissionTier, WireOperationDescriptor as OperationDescriptor, TransactionResult, Snapshot, OntologyVersionConfig, OntologyVersionRow, SubscriberRow, QueryDescriptor, QuerySubscriberRow, PushMessage, QueryPage, SubscriberEntry, SubscriberRosterPayload, ResourceDenied, SubscribeAnswer } from '@lumenize/resources';
 import type { StudioClientConfig, MessageSnapshot } from '@lumenize/nebula';
 import { MESSAGES_NODE_ID, CHAT_MESSAGE_ONTOLOGY_VERSION, DEFAULT_CHAT_ID } from '../../../src/chat-constants';
 import type { ChatMessage, ModelParams, BuildReport, BuildOutcome, LoopToolDeps, RoundStore } from '../../../src/codegen-loop';
@@ -1548,9 +1548,10 @@ const withClientTestCaptures = <TBase extends new (...args: any[]) => NebulaClie
     this.lmz.call('STAR', starName, remote, this.ctn<this>().recordSubscribeAnswer(resourceType, resourceId, remote));
   }
 
-  /** A raw resource subscribe's answer, captured as a resource update is. */
-  recordSubscribeAnswer(resourceType: string, resourceId: string, result: Snapshot | ResourceDenied | null | Error): void {
-    this.applyResourceUpdate(resourceType, resourceId, result);
+  /** A raw resource subscribe's answer, captured as a resource update is: its snapshot, its denial,
+   *  or the Error it was refused with. The moment beside the snapshot is dropped. */
+  recordSubscribeAnswer(resourceType: string, resourceId: string, result: SubscribeAnswer | Error): void {
+    this.applyResourceUpdate(resourceType, resourceId, result instanceof Error || 'deniedNodes' in result ? result : result.snapshot);
   }
 
   callStarInspectSubscribers(starName: string): void {

@@ -278,7 +278,7 @@ describe('a call with no version reaches the platform\'s types only', () => {
     expect(await rows(scope, `topic = '${messageId}'`)).toBe(before);
     // A node's id is stored under the platform's type, so both answer.
     expect((await call(door(owner).read(NONE, ROOT_NODE_ID)) as any)?.value?.slug).toBe('root');
-    expect((await call(door(owner).subscribe(NONE, '_OrgNode', ROOT_NODE_ID)) as any)?.value?.slug).toBe('root');
+    expect(await call(door(owner).subscribe(NONE, '_OrgNode', ROOT_NODE_ID))).toMatchObject({ snapshot: { value: { slug: 'root' } } });
     // An id nothing is stored under answers as it does with a version.
     const absent = uuid();
     expect(await call(door(owner).read(NONE, absent))).toEqual(await call(door(owner).read(CHAT_MESSAGE_ONTOLOGY_VERSION, absent)));
