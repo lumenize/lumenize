@@ -1,8 +1,8 @@
 # A tab holds everything from a host as of one moment, and a stale write catches it up
 
-**Status:** Pass 1, drafted 2026-12-07 for Larry's read, from his ask of the same day while answering Q11 of [the-store-answers-in-values.md](the-store-answers-in-values.md). It is built before that file, whose form and refused-write phases rest on it (Larry, 2026-12-07). On 2026-12-07 he answered every open question, and § *Decisions* has the answers. His pen round of 2026-12-08 is in, with D7 from it. Stage 1 of `/review-task` ran on 2026-12-08. Its plain fixes are in, and Larry answered what it raised the same day, as D8 to D15. Pass 2 was written on 2026-12-08: § *Phases*, § *Non-goals*, and the rest of § *Relationships*. Stage 2 of `/review-task` ran the same day, and its plain fixes are in. Larry answered what the two raised as D16 to D18.
+**Status:** Built 2026-12-08 and 2026-12-09, and archived 2026-12-09. The reaper race that Phase 4's build notes raise goes to the follow-up that replaces `catchUp` with one batch `subscribe` (Larry, 2026-12-09), not to the backlog row those notes recommend. Pass 1 was drafted 2026-12-07 for Larry's read, from his ask of the same day while answering Q11 of [the-store-answers-in-values.md](../the-store-answers-in-values.md). It is built before that file, whose form and refused-write phases rest on it (Larry, 2026-12-07). On 2026-12-07 he answered every open question, and § *Decisions* has the answers. His pen round of 2026-12-08 is in, with D7 from it. Stage 1 of `/review-task` ran on 2026-12-08. Its plain fixes are in, and Larry answered what it raised the same day, as D8 to D15. Pass 2 was written on 2026-12-08: § *Phases*, § *Non-goals*, and the rest of § *Relationships*. Stage 2 of `/review-task` ran the same day, and its plain fixes are in. Larry answered what the two raised as D16 to D18.
 
-**Gate:** deploy, before the first invite, all of it (D15). It builds ahead of [the-store-answers-in-values.md](the-store-answers-in-values.md).
+**Gate:** deploy, before the first invite, all of it (D15). It builds ahead of [the-store-answers-in-values.md](../the-store-answers-in-values.md).
 
 ## Conventions
 
@@ -69,7 +69,7 @@ The sections that follow say what the change must achieve, what exists and what 
 
 ## Relationships
 
-- **Gates:** [the-store-answers-in-values.md](the-store-answers-in-values.md). Its DI11 lists a toast with `reload: true` for the Error DI10's stop carries. Its form's second Save names `latestMoment` (its D21). Its refused write adds a toast in the `end…` functions of `conflict-outcome.ts`, where a write that did not commit ends, and DI3 changes when a conflict reaches them. Once this file is built, that file owes these:
+- **Gates:** [the-store-answers-in-values.md](../the-store-answers-in-values.md). Its DI11 lists a toast with `reload: true` for the Error DI10's stop carries. Its form's second Save names `latestMoment` (its D21). Its refused write adds a toast in the `end…` functions of `conflict-outcome.ts`, where a write that did not commit ends, and DI3 changes when a conflict reaches them. Once this file is built, that file owes these:
   - its toast for the stop reads `store.lmz.connection.stoppedWith` (D16), which Phase 6 sets for every stop, and tests it for `OutOfSyncError` (D17);
   - its second Save reads `latestMoment` from `TransactionRefusedError`. Phase 1 puts it there for a host's refusal, and a transaction the tab decides unsent carries the tab's moment (D18);
   - its edits to the `end…` functions start from Phase 2's conflict path, which runs after the catch-up and takes the server's copy from `#held`.
@@ -742,7 +742,54 @@ On the running stack (`drive.ts catch-up-keeps-failing`):
 - `stallSocket` lets frames overtake those a replaced stall still holds. `catch-up-keeps-failing` sets a stall while another holds, so the helper keeps that and its docstring says so.
 
 **For the human.**
-- **The reaper race in Phase 4's first bullet is still open.** The panel found three comments claiming a catch-up that lands first keeps its row. They now say the opposite.
+- **The reaper race in Phase 4's first bullet is carried to a follow-up, and this build changes nothing for it** (Larry, 2026-12-09: *"Yes, close it"*). The panel found three comments claiming a catch-up that lands first keeps its row. They now say it does not, and they stay so. The follow-up is drafted next. It replaces `catchUp`, the subscribe by id and `subscribeQuery` with one batch `subscribe`. That call brings each member up from one moment for each host, and gaps are noticed for the whole tab instead of for each query. Every subscribe then writes its subscription row, so the race goes.
 - **D20 and D21 are mine,** made on the panel's findings.
-- **`mesh.md`'s reaper example still says a re-subscribe that lands before the reaper keeps its row.** A reported loss sends a catch-up now. This session cannot edit `.claude/`, and the line's new wording waits on the reaper answer.
+- **`mesh.md`'s reaper example still says a re-subscribe that lands before the reaper keeps its row,** though a reported loss sends a catch-up now. It stays as it is: the follow-up's batch `subscribe` writes its row, which makes the sentence true again (Larry, 2026-12-09).
 - **The `live-scenarios.md` rule on stalls,** approved 2026-12-08, is still only in the side-session notes, as `live-scenarios-hold-rule.md`.
+
+### Close-out
+
+**Closing suites,** each after the last source edit:
+- `packages/mesh`: 85 files, 1166 tests passed, 4 skipped.
+- `packages/resources`: 21 files, 418 passed, 1 skipped.
+- `apps/nebula` `npm test`: 160 files passed, 1 skipped; 1704 tests passed, 2 skipped.
+- `apps/nebula` `chromium` and `ui-smoke`: 15 files, 43 tests passed.
+
+**Closing sweep.** `drive.ts all` passed 93 of 94 in 57.9 minutes, with two scenarios parked as always. `cast-from-a-tab` failed to boot, `bind(): Address already in use`, and passed on `--rerun` with nothing changed. It is a flake of the stack's boot.
+
+**Deployed pass.** `deploy-test.sh` matched HEAD, `3b42189`. The 17 scenarios this build wrote or touched passed but one, `query-catches-up`. Its limb 2 failed with each Chat listed twice: the tail and Workers Logs each delivered the page's `catch-up answered` line, and the limb counted lines by arrival. Limb 2's other count and limb 3's did the same. The limb predates this build. The scenario now keeps each line once, known by when it was logged, its client and the id or query it names. A mutation that subscribes again once the catch-up succeeds still reds limb 3's count. The fix is commit `86c7b18`, and the scenario then passed deployed against the same deploy. Row RM328 would drop a second copy for every scenario.
+
+**Workers Issues** since the pass began, 2026-12-09T17:24:55Z: only `scope-deleted`, which `scripts/issues.mjs`'s header lists as standing, and scanner traffic. No new issue.
+
+## Phase Retro
+
+1. **What did we learn?**
+   - **Each major the verifier panel found sat where no fixture had the dangerous shape.** The shared `/live` app's types carry no `@default` field, so the tab's copy of its own commit always matched the host's. Every moment a test named came from the host, so each one had its milliseconds. No limb put a denial between a subscribe's answer and the catch-up. Every suite and the sweep passed over all three.
+   - **Moving a check from equality to order changes what a malformed value does.** Under equality, any string that was not the version conflicted. Under order, a moment written without its milliseconds passed a resource that changed later in the same second. The bound refused strings that sort after the host's latest moment, and nothing refused one that sorts between two real moments.
+   - **The order in which a step plans its parts decides which state wins.** Planning a subscribe's answers after the step's messages let an older answer replace a later denial.
+2. **What did we struggle with?**
+   - **A comment a phase rewrote kept the claim the phase removed.** Phase 4 rewrote the reaper's comments and kept the sentence that a subscribe landing first keeps its row, which its own change made false. The panel found it in three places.
+   - **A phase's change made comments false in files it did not touch.** The panel found them on `TransactionRefusedError`, the subscribe JSDoc, the write queue's reasons for a stop and `stallSocket`.
+   - **A mutation that made a tab's step loop spin held a sweep overnight,** since `drive.ts` sets no limit on a scenario's time.
+3. **Did any tests fail unexpectedly?**
+   - **Phase 1:** tests that named a UUID as a stale version met the bound, since such a string sorts after any moment.
+   - **Phase 2:** the `--fast` sweep failed `resubscribe-when-lost` and `push-survives-token-lapse` while every vitest suite passed. `#planResource` skipped a copy by id at the version a list patch in the same message had planned.
+   - **Phase 5:** limb 10 found a transaction parked behind a busy key, which no lane test had parked.
+   - **Phase 6:** the scenario's first run failed on its own instruments, and found the half-open socket.
+   - **The closing sweep:** `cast-from-a-tab` failed to boot with `bind(): Address already in use`, then passed on `--rerun` with nothing changed. It is a flake of the stack's boot, not of this build's code.
+   - **The deployed pass:** `query-catches-up` limb 2 read each Chat twice, since the tail and Workers Logs each delivered one line and the limb counted by arrival. The limb predates this build, and it passed every local run, where each line arrives once.
+4. **Impact on follow-on work?**
+   - **The follow-up that replaces `catchUp`, the subscribe by id and `subscribeQuery` with one batch `subscribe` takes the reaper race** (Larry, 2026-12-09). It also changes the code row RM326's windows sit in, and decides whether row RM325's scenario name still fits.
+   - **New rows in [roadmap-backlog.md](../roadmap-backlog.md):**
+     - RM323, the half-open socket.
+     - RM324, a limit on a scenario's time.
+     - RM325, `resubscribe-when-lost` limb 6.
+     - RM326, the catch-up's narrow windows.
+     - RM327, the two `@skip-check` blocks.
+     - RM328, `debugLines` keeping each line once.
+   - **[the-store-answers-in-values.md](../the-store-answers-in-values.md) builds next,** on `latestMoment` and `OutOfSyncError`.
+5. **Process changes?** This session cannot edit `.claude/`, so each edit below waits for Larry or another session.
+   - **`workflow.md` § *Symbol renames*:** widen the rule that every changed comment line is read to any comment a phase rewrites, read clause by clause against the new code. Phase 4's reaper comments are the case.
+   - **`testing.md` § *Tests must be capable of failing*:** add a bullet. A check that compares by order needs a fixture that writes the same value another way, such as `…:49Z` for `…:49.000Z`, because values taken from the system under test all share one form.
+   - **`.claude/skills/build-task/history.md`:** add a data point. The panel found majors after green suites and a green sweep, each a fixture in the safe shape or a comment in another file that the change made false.
+   - **`live-scenarios.md`:** the rule on stalls Larry approved on 2026-12-08, which is in the side-session notes as `live-scenarios-hold-rule.md`.
