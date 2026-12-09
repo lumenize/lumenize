@@ -942,6 +942,80 @@ describe('the hold while the Client catches up (holdWrites, releaseWrites)', () 
     expect(h.submitted).toHaveLength(1);
   });
 
+  // Mutation: resubmitTogether sends whatever the hold → the resends leave during the hold → red.
+  // Mutation: the release sends a held resend without asking `decide` → the decider hears nothing
+  // of it → red.
+  it('a resend made while held waits for the release, which decides it or sends it', async () => {
+    const h = makeHarness();
+    const d = deferredResponder();
+    h.setResponder(d.responder);
+    h.setNonCommitBehavior((outcome, _s, api) => {
+      const o = outcome as MockOutcome;
+      if (o.resolution === 'use-server') {
+        api.resubmit({ ifUnchangedSince: o.snapshot.meta.validFrom, value: { merged: true }, base: o.snapshot.value });
+      } else {
+        api.fail();
+      }
+    });
+    h.seed('doc', 'd1', { body: 'L' }, 'validFrom-v1');
+    h.seed('doc', 'd2', { body: 'L' }, 'validFrom-v1');
+    h.type('doc', 'd1', { body: 'L1' }, { quietMs: 0 });
+    h.type('doc', 'd2', { body: 'L2' }, { quietMs: 0 });
+    await flushMicrotasks();
+    expect(h.submitted.map((s) => s.rid), 'fixture guard: both writes are sent').toEqual(['d1', 'd2']);
+    h.queue.holdWrites();
+    d.pending[0]!.resolve([{ resolution: 'use-server', snapshot: { value: { body: 'S1' }, meta: { validFrom: 'srv-s1' } } }]);
+    d.pending[1]!.resolve([{ resolution: 'use-server', snapshot: { value: { body: 'S2' }, meta: { validFrom: 'srv-s2' } } }]);
+    await flushMicrotasks();
+    expect(h.submitted.length, 'a resend must not leave while the hold is on').toBe(2);
+
+    const asked: HeldMember[][] = [];
+    h.queue.releaseWrites((members) => {
+      asked.push(members);
+      return members[0]!.rid === 'd1' ? [{ resolution: 'decided' }] : undefined;
+    });
+    await flushMicrotasks();
+    expect(asked.map((m) => m.map((x) => [x.rid, x.ifUnchangedSince])), 'the release must ask about each resend it kept')
+      .toEqual([[['d1', 'srv-s1']], [['d2', 'srv-s2']]]);
+    expect(h.submitted.slice(2).map((s) => [s.rid, s.ifUnchangedSince]), 'the resend the release did not decide is sent')
+      .toEqual([['d2', 'srv-s2']]);
+    expect(h.nonCommits.at(-1)!.outcome).toEqual({ resolution: 'decided' });
+  });
+
+  // Mutation: dispose leaves parked batches alone → nothing is sent for them → red.
+  // Mutation: dispose sends only the parked batches free when it starts → the one parked behind
+  // the write in flight is never sent → red.
+  it('dispose sends each parked batch: one the hold parked at once, one behind a write in flight once it settles', async () => {
+    const h = makeHarness();
+    const d = deferredResponder();
+    h.setResponder(d.responder);
+    h.seed('todo', 't1', { n: 0 }, 'validFrom-t1');
+    h.seed('todo', 't2', { n: 0 }, 'validFrom-t2');
+    h.type('todo', 't1', { n: 1 }, { quietMs: 0 });
+    await flushMicrotasks();
+    expect(h.submitted, 'fixture guard: the first write is in flight').toHaveLength(1);
+    h.queue.holdWrites();
+    h.queue.explicitBatch([{ rt: 'todo', rid: 't1', value: { n: 2 } }]); // behind the write in flight
+    h.queue.explicitBatch([{ rt: 'todo', rid: 't2', value: { n: 3 } }]); // parked by the hold
+    let disposed = false;
+    void h.queue.dispose().then(() => {
+      disposed = true;
+    });
+    await flushMicrotasks();
+    expect(h.submitted.map((s) => s.value), 'dispose must send the batch the hold parked').toEqual([{ n: 1 }, { n: 3 }]);
+
+    d.pending[0]!.resolve([{ resolution: 'committed', validFrom: 'srv-1' }]);
+    d.pending[1]!.resolve([{ resolution: 'committed', validFrom: 'srv-2' }]);
+    for (let i = 0; i < 4; i++) await flushMicrotasks();
+    expect(h.submitted.map((s) => s.value), 'dispose must send the batch parked behind the write in flight once it settles')
+      .toEqual([{ n: 1 }, { n: 3 }, { n: 2 }]);
+    expect(h.submitted[2]!.ifUnchangedSince).toBe('srv-1');
+    expect(disposed, 'dispose waits for the last batch').toBe(false);
+    d.pending[2]!.resolve([{ resolution: 'committed', validFrom: 'srv-3' }]);
+    for (let i = 0; i < 4; i++) await flushMicrotasks();
+    expect(disposed).toBe(true);
+  });
+
   // Mutation: clientStopped leaves the hold on → the write after the next connection waits → red.
   it('a stop sends what the hold kept, and the next connection holds nothing', async () => {
     const h = makeHarness();

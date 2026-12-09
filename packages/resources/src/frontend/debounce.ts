@@ -249,6 +249,9 @@ export function createDebounceQueue(config: DebounceQueueConfig) {
   const perType = new Map<string, { quietMs?: number; maxWaitMs?: number }>();
   /** Parked explicit batches waiting for all their keys to free (FIFO). */
   const parked: Parked[] = [];
+  /** Each resend a refusal's handler made while the hold was on, in the order made, to be sent
+   *  or decided at the release. It already holds its keys. */
+  const heldResends: Batch[] = [];
   const openBatches = new Set<Batch>();
   let connected = true;
   /** The Client is catching up with its host, so no write is sent ({@link holdWrites}). */
@@ -580,7 +583,8 @@ export function createDebounceQueue(config: DebounceQueueConfig) {
   /**
    * Send the keys behind `entries` again, as ONE new batch in the context of the first entry's
    * batch: each with the version, value, base and op its args name. Each entry's api concludes
-   * here. An api that has already concluded is skipped.
+   * here. An api that has already concluded is skipped. While the hold is on the batch waits for
+   * its release, holding its keys.
    */
   function resubmitTogether(entries: Array<{ api: NonCommitApi } & ResubmitArgs>): void {
     const live = entries.filter((e) => {
@@ -624,7 +628,8 @@ export function createDebounceQueue(config: DebounceQueueConfig) {
     });
     for (const { ks } of followUps) ks.inFlight = re;
     openBatches.add(re);
-    send(re);
+    if (held && !clientHasStopped) heldResends.push(re);
+    else send(re);
   }
 
   function makeApi(batch: Batch, ks: KeyState): NonCommitApi {
@@ -759,6 +764,14 @@ export function createDebounceQueue(config: DebounceQueueConfig) {
   function releaseWrites(decide?: DecideHeld): void {
     held = false;
     if (disposed) return;
+    // A resend made during the hold goes first: it holds its keys, so a batch parked on them waits.
+    for (const b of heldResends.splice(0)) {
+      const decided = decide?.(b.submissions.map((s): HeldMember => ({
+        rt: s.rt, rid: s.rid, ifUnchangedSince: s.ifUnchangedSince, ...(s.op !== undefined ? { op: s.op } : {}),
+      })));
+      if (decided) settle(b, b.attempt, decided);
+      else send(b);
+    }
     if (decide) {
       for (const b of parked) b.decided ??= decide(b.keyStates.map((ks, k) => memberOf(ks, b.explicits[k])));
       const inParked = new Set(parked.flatMap((b) => b.keyStates));
@@ -807,6 +820,7 @@ export function createDebounceQueue(config: DebounceQueueConfig) {
     clientHasStopped = true;
     held = false;
     if (disposed) return;
+    for (const b of heldResends.splice(0)) send(b);
     // A batch a release decided is sent too, so it fails with the stop's reason like the rest.
     for (const b of parked) b.decided = undefined;
     wakeParked();
@@ -826,8 +840,15 @@ export function createDebounceQueue(config: DebounceQueueConfig) {
     perType.set(rt, { ...perType.get(rt), ...opts });
   }
 
-  /** Flush everything, wait for open submissions to settle; nothing submits after resolution. */
+  /**
+   * Flush everything, the hold's and a parked batch's writes included, and wait for every one to
+   * settle; nothing submits after resolution. A batch parked behind a write already sent leaves
+   * once that write settles, and a batch a release decided settles unsent.
+   */
   async function dispose(): Promise<void> {
+    held = false;
+    for (const b of heldResends.splice(0)) send(b);
+    leaveFreeParked();
     for (const ks of keys.values()) {
       clearTimers(ks);
       if (ks.dirty && isFree(ks) && !heldByParked(ks)) submitKeys([ks]);
@@ -835,6 +856,18 @@ export function createDebounceQueue(config: DebounceQueueConfig) {
     disposed = true;
     while (openBatches.size > 0) {
       await Promise.all([...openBatches].map((b) => b.done));
+      leaveFreeParked();
+    }
+  }
+
+  /** Each parked batch whose keys are free leaves, whatever the connection: dispose's flush. */
+  function leaveFreeParked(): void {
+    for (let i = 0; i < parked.length; i++) {
+      const b = parked[i]!;
+      if (!b.keyStates.every(isFree)) continue;
+      parked.splice(i, 1);
+      i--;
+      leave(b, b.decided);
     }
   }
 
