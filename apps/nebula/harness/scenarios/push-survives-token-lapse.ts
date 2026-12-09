@@ -9,11 +9,12 @@
  * period that close starts, for the Client to come back with a fresh token.
  *
  *  1. **The live tab receives the push on its new socket, and a later write too.** It refreshed,
- *     reconnected inside the grace period, was told `false`, and re-subscribed nothing, counted on
- *     the host's subscribe marker, so the value came by the push and not by a snapshot. When the
+ *     reconnected inside the grace period, was told `false`, and subscribed to nothing again, counted
+ *     on the host's subscribe marker, so the value came by the push and not by a snapshot. When the
  *     platform resets the host during the wait, every socket drops, and the reconnect that follows is
- *     told `true` and owes a subscribe of its own, so the count is read against what the tab was
- *     told. Mutation: answer at once, and the push is lost.
+ *     told `true` and owes a catch-up, which writes the tab's row again and sends no subscribe. So the
+ *     tab's one subscribe is its first, and its catch-ups are read against what it was told.
+ *     Mutation: answer at once, and the push is lost.
  *  2. **The revoked tab never receives it.** It cannot refresh, so it never comes back, and its
  *     host node answers `ClientDisconnectedError` when the grace period ends, which reaps its row.
  *     Mutation: drop the expiry check, and the push reaches the revoked socket.
@@ -57,7 +58,7 @@ class TabClient extends NebulaClient {
 /**
  * A `WebSocket` that records each `connection_status` its host node sends: whether that connect was
  * told to subscribe again. A host the platform resets while a tab waits tells its reconnect `true`,
- * and the tab rightly subscribes again, so a count of subscribes is read against this record.
+ * and the tab rightly catches up, so a count of catch-ups is read against this record.
  */
 function recordingSocket(told: boolean[]): typeof WebSocket {
   return class extends WebSocket {
@@ -205,30 +206,28 @@ export async function run(stack: DevStack): Promise<void> {
       await waitForDebugLines(stack, (all) => all.some((l) => l.message === 'subscribe-resource'
         && clientIdIn(l.data) === barrierId), 'the barrier subscribe');
       await settleForAbsence();
-      // The first subscribe is the tab's own; each later connect told `true` owes one more, as when
-      // the platform resets the host during the wait. A reset just now leaves its subscribe's line
-      // still on the way, so wait for the lines owed, then read both in one task.
-      const owedNow = (): number => 1 + liveTold.slice(1).filter(Boolean).length;
+      // The one subscribe is the tab's own first. Each later connect told `true` owes a catch-up
+      // instead, as when the platform resets the host during the wait, which sends no subscribe.
       const liveSubscribes = (all: ReturnType<typeof debugLines>): number => all.filter((l) => l.message === 'subscribe-resource'
         && clientIdIn(l.data) === live.lmz.instanceName).length;
-      await waitForDebugLines(stack, (all) => liveSubscribes(all) >= owedNow(), 'the live tab\'s owed subscribes').catch(() => {});
       subscribes = liveSubscribes(debugLines(stack.logs()));
-      owed = owedNow();
+      owed = 1;
       // Past the longest a catch-up a reconnect sets off may wait.
       await new Promise((r) => setTimeout(r, 2_500));
       const lines = debugLines(stack.logs()).filter((l) => clientIdIn(l.data) === live.lmz.instanceName);
       catchUps = lines.filter((l) => l.message === 'catch-up answered').length;
       listSubscribes = lines.filter((l) => l.message === 'subscribe' && l.data.event === 'subscribe').length;
     }
-    limb('limb 1 — a push to a tab whose token lapsed', pushed && renewed && later && toldOnReturn === false && subscribes === owed,
+    const toldTrue = liveTold.slice(1).filter(Boolean).length;
+    limb('limb 1 — a push to a tab whose token lapsed',
+      pushed && renewed && later && toldOnReturn === false && subscribes === owed && catchUps === toldTrue,
       `the push ${pushed ? 'arrived' : 'was LOST'}; token ${renewed ? 'renewed' : 'NOT renewed'}; the next write ${later ? 'arrived' : 'never arrived'}; `
-        + `the return was told ${toldOnReturn}; subscribes ${subscribes}, owed ${owed} (told ${JSON.stringify(liveTold)})`);
+        + `the return was told ${toldOnReturn}; subscribes ${subscribes}, owed ${owed}; catch-ups ${catchUps}, owed ${toldTrue} (told ${JSON.stringify(liveTold)})`);
     limb('limb 2 — a push to a tab whose session was revoked', silent && state === 'disconnected' && reaped,
       `the push ${silent ? 'never arrived' : 'ARRIVED'}; the tab is ${state}; the held push reaped its row: ${reaped}`);
     const fresh = (await live.resources.query(listQuery)).snapshots.map((x) => x.resourceId).sort();
     const held = [...liveList.resourceIds].sort();
     const matches = JSON.stringify(held) === JSON.stringify(fresh);
-    const toldTrue = liveTold.slice(1).filter(Boolean).length;
     limb(`limb 3 — the list after a return told ${toldOnReturn}`, matches && catchUps === toldTrue && listSubscribes === 1,
       `the list ${matches ? 'matches' : 'DIFFERS from'} a fresh read (${held.length} held, ${fresh.length} read); `
         + `catch-ups ${catchUps}, owed ${toldTrue}; reads from the start ${listSubscribes}, owed 1 (told ${JSON.stringify(liveTold)})`);

@@ -209,6 +209,7 @@ export async function run(stack: DevStack): Promise<void> {
       const big = bigInList();
       const bigId = Object.keys(big)[0]!;
       const mB = validFromOf(await bWrite({ [a]: move(va, aside), [b]: move(vb, aside), ...big }), a);
+      await until(10_000, () => stall.held > 0, "B's message to reach A's socket");
       const from = Date.now();
       const saw: HandlerSaw[] = [];
       const err = await rejectionOf(A.client.resources.transaction({ [a]: put(va, 'mine') }, recordingHandler(a, saw)), "A's put of a");
@@ -320,6 +321,7 @@ export async function run(stack: DevStack): Promise<void> {
       await until(10_000, () => list.resourceIds.includes(f), "A's list to hold f");
       const stall = stallSocket(log, { direction: 'in', releaseOn: isTransactionOf(f) });
       const mDel = validFromOf(await bWrite({ [f]: { op: 'delete', typeName: 'Chat', ifUnchangedSince: vf }, ...bigInList() }), f);
+      await until(10_000, () => stall.held > 0, "B's message to reach A's socket");
       const from = Date.now();
       const err = await rejectionOf(A.client.resources.transaction({ [f]: put(vf, 'mine') }), "A's put of f");
       assert.ok(stall.held > 0, `the stall must hold the message for B's delete: held ${stall.held}`);
@@ -402,6 +404,7 @@ export async function run(stack: DevStack): Promise<void> {
       await until(10_000, () => list.resourceIds.includes(a8) && list.resourceIds.includes(b8), "A's list to hold a8 and b8");
       const first = stallSocket(log, { direction: 'in', releaseOn: isTransactionOf(a8) });
       const mB = validFromOf(await bWrite({ [a8]: move(va, aside), [b8]: move(vb, aside), ...bigInList() }), a8);
+      await until(10_000, () => first.held > 0, "B's message to reach A's socket");
       const saw: HandlerSaw[] = [];
       const putDone = rejectionOf(A.client.resources.transaction({ [a8]: put(va, 'mine') }, recordingHandler(a8, saw)), "A's put of a8");
       await until(10_000, () => first.releasedBy !== undefined, 'the first stall to let go');
@@ -436,6 +439,7 @@ export async function run(stack: DevStack): Promise<void> {
       await until(10_000, () => list.resourceIds.includes(x) && list.resourceIds.includes(y), "A's list to hold x and y");
       const stall = stallSocket(log, { direction: 'in', releaseOn: isTransactionOf(x) });
       const mB = validFromOf(await bWrite({ [x]: move(vx, aside), ...bigInList() }), x);
+      await until(10_000, () => stall.held > 0, "B's message to reach A's socket");
       const from = Date.now();
       const saw: HandlerSaw[] = [];
       const err = await rejectionOf(A.client.resources.transaction({ [x]: put(vx, 'mine9') }, recordingHandler(x, saw)), "A's put of x");

@@ -11,6 +11,11 @@
  *     again, and its lists match the second page's. *Reds if a catch-up loses a write.*
  *  2. **The stack's logs show its catch-up answered with those Chats, and no read of either list
  *     from the start after its return.** *Reds if every catch-up is answered `readWhole`.*
+ *  3. **The first page also holds by id a Chat outside both lists, which the owner changes while it
+ *     is away, and an id nothing holds yet.** The change arrives through the same catch-up, and the
+ *     stack's logs show no subscribe sent again for either. A create of the empty id after the return
+ *     is pushed to the page. *Reds if a reconnect sends a subscribe for each resource by id, or if
+ *     the catch-up leaves out a resource the host answered null, whose row the host dropped.*
  *
  * `needsContainer = false`. The in-lane twins are in `query-holds-its-result.test.ts` § *a tab that
  * missed writes catches up from the moment it holds*.
@@ -79,10 +84,12 @@ export async function run(stack: DevStack): Promise<void> {
       assert.equal(outcome.kind, 'committed', `a write did not commit: ${JSON.stringify(outcome)}`);
     };
 
-    const [one, two] = [crypto.randomUUID(), crypto.randomUUID()];
+    // `held` sits outside both lists, so only a subscription by id brings it to a page.
+    const [one, two, held, empty] = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()];
     await write({
       [one]: { op: 'create', typeName: 'Chat', nodeId: MESSAGES_NODE_ID, value: { title: 'keep one' } },
       [two]: { op: 'create', typeName: 'Chat', nodeId: MESSAGES_NODE_ID, value: { title: 'keep two' } },
+      [held]: { op: 'create', typeName: 'Chat', nodeId: CHAT_NODE_ID, value: { title: 'held' } },
     });
     const all: QueryDescriptor = { typeName: 'Chat', nodeId: MESSAGES_NODE_ID, filter: {} };
     const kept: QueryDescriptor = { typeName: 'Chat', nodeId: MESSAGES_NODE_ID, filter: { 'value.title': { $startsWith: 'keep' } }, allowScan: true };
@@ -94,6 +101,11 @@ export async function run(stack: DevStack): Promise<void> {
     for (const list of [awayAll, awayKept, steadyAll, steadyKept]) closers.push(() => list![Symbol.dispose]());
     await Promise.all([awayAll, awayKept, steadyAll, steadyKept].map((list) => list!.ready));
     const awayId = away.client.lmz.instanceName!;
+    const [awayHeld, awayEmpty] = [held, empty].map((id) => away.client.resources.subscribe('Chat', id));
+    closers.push(() => awayHeld![Symbol.dispose](), () => awayEmpty![Symbol.dispose]());
+    assert.equal(await awayEmpty!.snapshot, null, 'an id nothing holds must answer null');
+    await awayHeld!.snapshot;
+    const awayChats = () => (away.store.resources as Record<string, Record<string, { value?: { title?: string } }> | undefined>).Chat ?? {};
 
     // ── LIMB 1: one page away past the grace period while the owner writes ──────────────────────
     away.client.disconnect();
@@ -107,6 +119,8 @@ export async function run(stack: DevStack): Promise<void> {
     await write({ [one]: { op: 'move', typeName: 'Chat', ifUnchangedSince: oneNow!.meta.validFrom, nodeId: CHAT_NODE_ID } });
     const twoNow = await owner.client.resources.read('Chat', two);
     await write({ [two]: { op: 'put', typeName: 'Chat', ifUnchangedSince: twoNow!.meta.validFrom, value: { title: 'keep two, renamed' } } });
+    const heldNow = await owner.client.resources.read('Chat', held);
+    await write({ [held]: { op: 'put', typeName: 'Chat', ifUnchangedSince: heldNow!.meta.validFrom, value: { title: 'held, changed' } } });
     await until(15_000, () => sorted(steadyAll!.resourceIds).join() === sorted([two, three, four]).join(), 'the connected page to hold the writes');
     await new Promise((r) => setTimeout(r, GRACE_MS + 3_000));
     away.client.connect();
@@ -134,6 +148,27 @@ export async function run(stack: DevStack): Promise<void> {
       && listHashes.includes(l.data.queryHash as string));
     assert.equal(reads.length, 2, `the page must read each list from the start once, before it went away: ${reads.length}`);
     console.error('  ✓ limb 2 — the catch-up answered with the Chats written while away, and nothing was read from the start');
+
+    // ── LIMB 3: what it held by id comes back through the catch-up, with no subscribe sent again ──
+    const heldAnswers = caughtUp(lines).map((l) => (l.data.resources as Record<string, string> | undefined)?.[held]);
+    assert.ok(heldAnswers.some((a) => a === 'patch' || a === 'whole'),
+      `the catch-up must answer the Chat held by id with its change: ${JSON.stringify(heldAnswers)}`);
+    assert.equal(awayChats()[held]?.value?.title, 'held, changed', 'the page must show the change to the Chat it holds by id');
+    await write({ [empty]: { op: 'create', typeName: 'Chat', nodeId: CHAT_NODE_ID, value: { title: 'made after the return' } } });
+    await until(15_000, () => awayChats()[empty]?.value?.title === 'made after the return', 'the create of the empty id to reach the page');
+    // The connected page's own subscribe is the barrier: once its line is in, any of the first
+    // page's would be too.
+    const barrier = steady.client.resources.subscribe('Chat', held);
+    closers.push(() => barrier[Symbol.dispose]());
+    const steadyId = steady.client.lmz.instanceName!;
+    const subscribesBy = (ls: ReturnType<typeof debugLines>, clientId: string, id: string) =>
+      ls.filter((l) => l.message === 'subscribe-resource' && clientIdIn(l.data) === clientId && l.data.resourceId === id);
+    await waitForDebugLines(stack, (ls) => subscribesBy(ls, steadyId, held).length > 0, 'the barrier subscribe');
+    await settleForAbsence();
+    const after = debugLines(stack.logs());
+    assert.deepEqual([subscribesBy(after, awayId, held).length, subscribesBy(after, awayId, empty).length], [1, 1],
+      'the page must subscribe to each id once, before it went away, and send no subscribe on its return');
+    console.error('  ✓ limb 3 — the Chats held by id came back through the catch-up, with no subscribe sent again');
   } finally {
     for (const close of closers.reverse()) { try { close(); } catch { /* already closed */ } }
   }

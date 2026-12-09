@@ -336,10 +336,10 @@ Each phase ends with `npm run type-check` clean, the suites of `packages/resourc
        - C7 is `query-holds-its-result` limb 5 and the gap lane test.
        - C8 is `tab-at-one-moment` limb 2.
        - C9 is `tab-at-one-moment` limb 2, `stale-write-catches-up` limb 2, and Phase 2's `readWhole` lane test.
-     - **`query-holds-its-result` limb 5, moments alone.** The page's Client sets `random: () => 1`. Before the commit past 256 KiB, the page subscribes by id to an existing Chat `c`, and opens a third list on a node that commit does not touch. The commit also puts `c`. While the page waits, a later commit changes a Chat in the third list alone. Until the catch-up's step is applied, `c` and the third list show neither change. After it, both lists, `c` and the third list show their changes. *Mutation:* apply the message's resources by id, as today, and `c` moves during the wait. *Second mutation:* apply the messages behind it, and the third list moves during the wait. *Third mutation:* put messages off only from the catch-up's send, and the third list moves during the wait.
+     - **`query-holds-its-result` limb 5, moments alone.** The page's Client sets `random: () => 1`. Before the commit past 256 KiB, the page subscribes by id to an existing Chat `c`, and opens a third list on a node that commit does not touch. The commit also puts `c`. While the page waits, a later commit changes a Chat in the third list alone. Until the catch-up's step is applied, `c` and the third list show neither change. After it, both lists, `c` and the third list show their changes. *Mutation:* apply the message's resources by id, as today, and `c` moves during the wait. *Second mutation:* drop the message from the queue, and put messages off only from the catch-up's send. The third list then moves during the wait. Each half alone leaves it still, since the message at the head and the hold each keep the messages behind it off (changed in the build, see § *Build notes*).
      - **In the baseline lane, a gap.** A message that shows a gap for one query, and also carries another query's patch and a resource by id, is applied in no part. The catch-up brings all three to one moment. It is in the lane because no running host sends a push out of order on demand. *Mutation:* apply the rest of the message, as today.
      - **`query-catches-up`, a reported loss.** The first page also holds a Chat by id, which the owner changes while its socket is down past the grace period. It also subscribes by id to an id nothing holds yet. On its return, that Chat arrives through the catch-up. The stack's logs show no subscribe for it from that client after a barrier. A create of the empty id after the return is pushed to the page. *Mutation:* restore the subscribe for each resource by id in `#resendVersioned('all')`. *Second mutation:* leave out a member with no version, and the create is not pushed.
-     - **`resubscribe-when-lost` and `push-survives-token-lapse`** pass, with their counts rewritten to the catch-up. Limb 2 of the first, and limb 1 of the second, count one `subscribe-resource` for the first subscribe and one catch-up for each later `true` status. `resubscribe-when-lost` limb 6 shows the by-id row made again under the new admin verdict through the host's log line for the catch-up naming that member, not through `pushes`. *Mutation:* restore the subscribe for each resource by id in `#resendVersioned('all')`, and limb 2's count reds. *Second mutation:* leave a member's row as it was when the verdict changed, and the revoke's next push ends that subscription.
+     - **`resubscribe-when-lost` and `push-survives-token-lapse`** pass, with their counts rewritten to the catch-up. Limb 2 of the first, and limb 1 of the second, count one `subscribe-resource` for the first subscribe and one catch-up for each later `true` status. `resubscribe-when-lost` limb 6 shows the by-id row made again under the new admin verdict through the host's log line for the catch-up naming that member, not through `pushes`. *Mutation:* restore the subscribe for each resource by id in `#resendVersioned('all')`, and limb 4's count reds. Limb 2's return is told `false`, so the mutation has nothing to act on there (changed in the build). *Second mutation:* leave a member's row as it was when the verdict changed, and the revoke's next push ends that subscription.
      - The lane test "on the reconnect after a token whose admin verdict changed", in `client-resources.test.ts`, still passes.
      - `grep -n 're-subscri' packages/resources/src/subscriptions.ts packages/resources/src/client-resources.ts` prints no line that says a verdict converges by a subscribe sent again.
 
@@ -531,3 +531,66 @@ Elsewhere:
 - `answer-validfrom`, the host answers the resource's `validFrom`: limb 2, the answer did not name B's transaction's moment.
 
 **Sweep.** `drive.ts all --fast` passed every scenario it ran, with `redeploy-strands-no-client` parked as it always is, in 29.2 min. No flake.
+
+### Phase 4
+
+**For the human.**
+- **A catch-up that finds a row unchanged writes nothing, so a reaper that runs after it still drops that row.** `removeAddress` drops every row of an address no newer than the failed send. A subscribe sent again wrote a newer row, so it survived a reaper that ran after it. A catch-up writes a member's row only where the host has none, or where its `sub` or admin verdict differs (D13). A query's catch-up has always done the same. So a catch-up that lands before the reaper leaves a row the reaper then drops, and no push follows that subscription. On one host this order is all but closed: the Gateway records the loss and fires the failed send back in one call, and the catch-up comes only after the reconnect. On a second mesh node that a page's store addresses, that node's reaper and the catch-up are separate calls. No test drives this order, for a query or by id. The options:
+  - Leave it, since it predates this build for queries and one host cannot reach it.
+  - Have a reported loss's catch-up write every member's row. A loss is rare, so the writes are bounded.
+  - Have every catch-up write every row, a row write per member on every gap.
+  I recommend the second, as its own backlog row. `mesh.md`'s example of the reaper says a re-subscribe that lands first keeps its row. This session cannot edit `.claude/`, so that line waits for this answer.
+- **`resubscribe-when-lost` now names a mechanism it no longer uses.** A reconnect told `true` catches up and subscribes to nothing again. Its limbs say so, and its name stays because the registry, the sweep record and other files cite it. A rename to `catches-up-when-lost` is a mechanical sweep; I left it for your call.
+- **Limb 5 needs both halves of its wait removed before it can fail, so its criterion now names one mutation of both.** The criterion's second and third mutations each moved the third list during the wait, and neither can. The message that starts the catch-up stays at the head of the queue, and it keeps every message behind it off. The catch-up's hold keeps them off too, from `#catchUp` on. Planning the messages behind the stopped one (`behind-planned`) survived limb 5, since none is queued behind it when it is planned and the later ones arrive under the hold; the join lane test catches it. Taking the hold only at the send (`hold-from-send`) hung limb 5. `#drain`'s loop ends only on a hold, so it planned the stopped message again without end, and the harness's timers never fired. `#drain`'s JSDoc now says so. Dropping the stopped message as well (`consumed-hold-from-send`), the shape before this phase with the hold moved, is the one mutation that moves the third list.
+- **The resubscribe criterion named limb 2 for its mutation, and limb 4 is the one that reds.** Limb 2's return is told `false`, so a subscribe sent again on a `true` return never runs there. The criterion now says limb 4.
+- **A sweep sets no limit on a scenario's time.** `drive.ts` has no watchdog, so a scenario that hangs holds a sweep until someone stops it, as `hold-from-send` held my loop overnight. A tab that spins starves the harness's own timers too, so no `until` in the scenario can fail it. A limit per child in the sweep would turn a hang into a failure. That is harness work outside this task.
+- **Three lane tests built their case on the old order, and now build it another way.** "A patch cut from a version the tab no longer holds is read whole" and both "a catch-up replaced …" tests had `inTeam` apply a message while `all` started a catch-up. This phase applies such a message in no part, so that case cannot arise. The tab still holds a version later than a list's moment when a list joins later, so the fixture now has `inTeam` miss the write that gives X a key, and `all` read X with it afterwards. The read-whole path and both replaced-run mutations are reached the same way as before.
+
+**Retro.**
+- Both new lane tests passed on first write, and each mutation aimed at them was caught.
+- The replaced-run tests' mutations survived on the new fixture. A probe showed the mutated run did put Z back, but in a step that landed after the test's last check: the check passed in the window before it. A later write is now the barrier, since the tab applies its push only after every step queued before it.
+- A message that starts a catch-up stays at the head of the queue. The catch-up's own step plans it after the pages, where its queries skip what is at or before their moment.
+- `#resendVersioned('all')` sends a catch-up whenever any resource is held by id, even with every query mid-read, so a page holding only resources by id still catches up.
+- Limb 5's third list first sat at `chat`, the parent of `messages`, so the big commit changed it too, and its message then showed the list a gap of its own. The combined mutation survived there. At `rounds`, a sibling of `messages`, it reds.
+
+**Close-out.**
+- RM231's last point is closed: `doCatchUp`, `#catchUp` and `#planCatchUp` are the one path for a query and a resource by id after a reported loss.
+- These comments now say a reconnect catches up what the tab holds, which writes each dropped row again. The criterion listed only some of them.
+  - In `subscriptions.ts`: `dominionOverHostAtSubscribe`, `subscribeResource` and `removeAddress`.
+  - In `resources.ts`: `onPushResult` and `removeAddress`.
+  - In `client-resources.ts`: `onSubscriptionRequired`, `#restoreSubscriptions`, `#resendVersioned`, `#subscribeResource` and `#handleStale`.
+  - `stale-decision.ts`, and `NebulaClient._restoreSubscriptionsForTest`.
+- `coding-your-ui.md` and `api-reference.md` said a reconnect or an install subscribes again. They now say it catches up, and restores its subscriptions.
+- `doSubscribeQuery`'s line on a reconnect stays, as the task file says, since a query mid-read still subscribes again.
+
+**Mutations run** (`scripts/mutate.mjs`, each CAUGHT on the assertion named unless it says otherwise). In the baseline lane:
+- `gap-apply-rest`, the rest of a message that shows a gap applied: the gap test, both lists and the resource moved while the catch-up was held.
+- `behind-planned`, the messages behind a stopping message planned in the same step: the join test, the other list moved while the catch-up was held.
+- `patch-any-cut`, every patch applied whatever version it was cut from: the read-whole test, X kept its key.
+- `replaced-page-applied`, a page answered after its run was replaced applied: SURVIVED on the new fixture until the test waited for a later write, then CAUGHT, `all` kept Z.
+- `requests-at-once`, run 2's requests built at once rather than after the step under way: SURVIVED and then CAUGHT the same way.
+
+On the running stack (`drive.ts`, each with a 15-minute limit):
+- `byid-at-arrival`, the message's resources by id applied when it stops: `query-holds-its-result` limb 5, the Chat held by id moved before the big Chat was in. Run again once the third list moved to `rounds`, and caught again.
+- `behind-planned`: SURVIVED limb 5, as § *For the human* says. The join lane test above catches it.
+- `hold-from-send`, the hold taken only at the send: no verdict. Limb 5 hung, and I stopped it.
+- `consumed-hold-from-send`, the stopped message dropped and the hold taken only at the send: limb 5, the third list moved before the big Chat was in. It SURVIVED while the third list sat at `chat`.
+- `resend-subscribe-all`, a subscribe sent again for each resource by id on a reported loss:
+  - `query-catches-up` limb 3: the catch-up did not name the Chat held by id, since its subscribe was pending again.
+  - `resubscribe-when-lost` limb 4: subscribes 2, and no catch-up named the Chat.
+  - SURVIVED `push-survives-token-lapse` limb 1, whose return is told `false` locally.
+- `no-versionless-member`, a member with no version left out of the catch-up: `query-catches-up` limb 3, the create of the empty id never reached the page.
+- `skip-scopeadmin`, the Client not noting that a new token's admin verdict changed: `resubscribe-when-lost` limb 6, the refresh sent no catch-up naming the Chat.
+- `row-as-was`, the host keeping a member's row when its verdict changed: `resubscribe-when-lost` limb 6, the Chat still arrived after the revoke.
+
+**Sweep.** `drive.ts all --fast` passed every scenario it ran, with `redeploy-strands-no-client` parked as it always is, in 28.8 min. No flake. After it, `src/platform-embed.ts` was regenerated for the two docs phrases this phase changed, which Studio's model reads, and nothing else in it moved.
+
+**After the sweep.** The `apps/nebula` suite then failed three tests, each counting the subscribes by id a restore used to send. Each now counts what a restore sends instead:
+- `nebula-client-reconnect.test.ts` waits for the row the host dropped to come back, since a catch-up of an unchanged resource sends no snapshot.
+- `own-mesh-node.test.ts` counts one subscribe, not two: the first connection's restore subscribes to nothing again.
+- `stale-guard-and-retry.test.ts` counts the restore's catch-up, sent again after each `checking` answer and admitted once the Star installs.
+
+The last needed a log line at the host's catch-up door, `nebula.Resources.catchUp` `arrived`, naming each resource by id the catch-up names, as `nebula.Resources.subscribe` does for a subscribe. The catch-up scenarios ran again on that tree. `stale-write-catches-up` failed limb 9's fixture guard once, a flake: B's message reached A's socket after A had sent its put, so the stall held nothing. Limbs 1, 5, 8 and 9 shared that race, since each sent A's put as soon as B's commit was answered. Each now waits until the stall holds a frame before A writes, and the scenario then passed. Mutations, each run from `apps/nebula`:
+- `catchup-no-retry`, the catch-up told its op is no longer wanted after a `checking` answer: `stale-guard-and-retry`, one arrival where two were owed.
+- `catchup-no-row`, `registerResource` writing no row the client lacks: `nebula-client-reconnect`, no row came back.
+- `first-restore-subscribes`, the first restore subscribing to every resource by id again: `own-mesh-node`, two subscribes. A first cut that skipped a waiting subscribe survived, since this test's subscribe is always still waiting at the restore.

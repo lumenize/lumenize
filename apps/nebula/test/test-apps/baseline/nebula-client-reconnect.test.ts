@@ -77,7 +77,7 @@ async function setupSubscribedClient(star: string) {
 
 describe('nebula-client reconnect re-subscribe (5.3.4a)', () => {
 
-  it('_restoreSubscriptionsForTest re-issues subscribe for every registry entry', async () => {
+  it('_restoreSubscriptionsForTest writes again the row the host dropped, by its catch-up', async () => {
     const star = uniqueStar();
     const { a, resourceId } = await setupSubscribedClient(star);
 
@@ -97,24 +97,17 @@ describe('nebula-client reconnect re-subscribe (5.3.4a)', () => {
     const rowsAfterClear = await waitForSuccess(a.client) as SubscriberRow[];
     expect(rowsAfterClear).toHaveLength(0);
 
-    // Capture the baseline AFTER the inspect calls — each test initiator on
-    // NebulaClientTest calls `resetResults()` which zeroes resourceUpdateCount.
-    // The signal we care about is "did Star push another snapshot back?", so
-    // we read the count just before triggering the walk.
-    const countBeforeResubscribe = a.client.resourceUpdateCount;
-
-    // Invoke the walk — the same one `onSubscriptionRequired` runs.
+    // Invoke the walk — the same one `onSubscriptionRequired` runs. It names the resource in one
+    // catch-up, with the version the tab holds, and the Star writes the row it no longer has. The
+    // resource did not change, so no snapshot comes back: the row is the signal.
     a.client._restoreSubscriptionsForTest();
 
-    // Star receives the subscribe, INSERTs the row, and pushes the current
-    // snapshot back via handleResourceUpdate. resourceUpdateCount increments.
-    await vi.waitFor(() => {
-      expect(a.client.resourceUpdateCount).toBeGreaterThan(countBeforeResubscribe);
+    let rowsAfter: SubscriberRow[] = [];
+    await vi.waitFor(async () => {
+      a.client.callStarInspectSubscribers(star);
+      rowsAfter = await waitForSuccess(a.client) as SubscriberRow[];
+      expect(rowsAfter).toHaveLength(1);
     });
-
-    a.client.callStarInspectSubscribers(star);
-    const rowsAfter = await waitForSuccess(a.client) as SubscriberRow[];
-    expect(rowsAfter).toHaveLength(1);
     expect(rowsAfter[0].resourceId).toBe(resourceId);
     // INSERT OR REPLACE sets a fresh subscribedAt — proof Star processed the call.
     expect(rowsAfter[0].subscribedAt).not.toBe(subscribedAtBefore);

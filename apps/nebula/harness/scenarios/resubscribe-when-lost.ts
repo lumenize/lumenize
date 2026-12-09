@@ -1,5 +1,5 @@
 /**
- * **A Client re-subscribes exactly when its host node says it lost something** — never on a blip, a
+ * **A Client catches up exactly when its host node says it lost something** — never on a blip, a
  * supersede or a token rotation inside the grace period.
  *
  * Eight limbs, all run, with the verdict at the end (`live-scenarios.md`). Each drives a product
@@ -9,24 +9,28 @@
  * here: measured 2026-10-05, a page so frozen kept answering every push over its socket, so limb 1
  * passed with no 4408 close at all. `Debugger.pause` stops the page's script until it resumes.
  *  1. **Studio, frozen past its host node's 30 s wait, is closed with 4408**, wakes inside the grace
- *     period, re-subscribes, and renders the next message. Mutation: no 4408 close. Its thread comes
+ *     period, catches up, and renders the next message. Mutation: no 4408 close. Its thread comes
  *     back through a catch-up from the moment it held, with the message posted while it was frozen
  *     and no read of the thread from the start (1b). Mutation: answer every catch-up `readWhole`.
- *  2. **A token rotation is told `false` and re-subscribes nothing**, counted on the host's
- *     subscribe marker against what each connect was told, and the next write arrives. Mutation:
- *     restore the blanket re-subscribe on reconnect.
+ *  2. **A token rotation is told `false` and subscribes to nothing again**, and the next write
+ *     arrives. The host's subscribe marker shows the tab's first subscribe alone, and its catch-up
+ *     line one catch-up for each later connect told `true`, which comes only from a host reset.
+ *     Mutation: restore the blanket re-subscribe on reconnect.
  *  3. **A reconnect held 2 s**: the push sent in the gap arrives on the new socket, the tab is told
- *     `false`, and it re-subscribes nothing and sends no catch-up. Mutation: answer at once instead
- *     of waiting.
- *  4. **A reconnect held 8 s, past the 5 s grace period**: the tab is told `true`, re-subscribes and
- *     receives the next write, and the reaper's receipt shows the push sent while it was away reaped
- *     its row. Mutation: report `false`.
+ *     `false`, and it subscribes to nothing again and sends no catch-up. Mutation: answer at once
+ *     instead of waiting.
+ *  4. **A reconnect held 8 s, past the 5 s grace period**: the tab is told `true` and catches up,
+ *     which writes its row again, and receives the next write. The host's log shows the catch-up
+ *     naming the Chat and no subscribe sent again, and the reaper's receipt shows the push sent while
+ *     it was away reaped its row. Mutation: report `false`. Mutation: send a subscribe for each
+ *     resource by id on a reconnect told `true`.
  *  5. **A second connection under the same name** closes the first with 4409, is told `false`, and
  *     the next push arrives on it. Mutation: report `true` on a supersede.
- *  6. **A member promoted to admin while subscribed** has the subscription made again once the
- *     tab's token refreshes, under the new verdict, so a revoke of the grant it was first read under
- *     leaves it reading. Mutation: skip the `scopeAdmin` comparison, and the revoke's next push
- *     ends the subscription.
+ *  6. **A member promoted to admin while subscribed** has its row written again under the new
+ *     verdict once the tab's token refreshes, by a catch-up the host's log line shows naming the
+ *     Chat. So a revoke of the grant it was first read under leaves it reading. Mutation: skip the
+ *     `scopeAdmin` comparison, and no catch-up names it. Mutation: leave the row as it was when the
+ *     verdict changed, and the revoke's next push ends the subscription.
  *  7. **Accepting a broader membership in another tab** moves this tab to its new `sub`, and it keeps
  *     receiving updates. Mutation: keep the first name, and the tab loops on 403.
  *  8. **The Profile channel, after a reconnect held 8 s**: a change to the profile while the tab is
@@ -256,7 +260,7 @@ export async function run(stack: DevStack): Promise<void> {
       await rename(); // answered ClientDisconnectedError once the grace period runs out
       await until(() => tab.connectionState === 'connected', 20_000, 'limb 4: the tab never came back');
       await until(() => log.statuses.length === 2, 5_000, 'limb 4: no connection_status on the reconnect');
-      // Its re-subscribe answers with a snapshot; the next write must arrive on the new row.
+      // Its catch-up writes the row again; the next write must arrive on it.
       await new Promise((r) => setTimeout(r, 1_000));
       const pushesBefore = tab.pushes;
       await rename();
@@ -265,9 +269,13 @@ export async function run(stack: DevStack): Promise<void> {
         .catch(() => {});
       const reaped = debugLines(stack.logs()).some((l) => l.message === 'update not delivered' && clientIdIn(l.data) === id
         && l.data.name === 'ClientDisconnectedError');
-      const ok = log.statuses.at(-1) === true && tab.pushes > pushesBefore && reaped;
+      const subscribes = await subscribesOf(id, (await barrierTab()).lmz.instanceName!);
+      const caughtUp = debugLines(stack.logs()).some((l) => l.message === 'catch-up answered' && clientIdIn(l.data) === id
+        && (l.data.resources as Record<string, string> | undefined)?.[chatId] !== undefined);
+      const ok = log.statuses.at(-1) === true && tab.pushes > pushesBefore && reaped && subscribes === 1 && caughtUp;
       limb('limb 4 — a reconnect held 8 s, past the grace period', ok,
-        `told ${log.statuses.at(-1)}; next write ${tab.pushes > pushesBefore ? 'arrived' : 'LOST'}; the gap's push reaped the row: ${reaped}`);
+        `told ${log.statuses.at(-1)}; next write ${tab.pushes > pushesBefore ? 'arrived' : 'LOST'}; the gap's push reaped the row: ${reaped}; `
+          + `subscribes ${subscribes} (1 is the first); a catch-up named the Chat: ${caughtUp}`);
     }
 
     // ── LIMB 5: a second connection under the same name ──────────────────────────────────────────
@@ -361,7 +369,7 @@ export async function run(stack: DevStack): Promise<void> {
         await cdp.send('Debugger.pause');
         const first = `frozen-${Date.now()}`;
         // Resumed as soon as the host node gives up on the page, seen as the reap of its row, so it
-        // reconnects inside the grace period and only a signal of the loss makes it re-subscribe.
+        // reconnects inside the grace period and only a signal of the loss makes it catch up.
         // The reap comes after the host's 30 s wait; deployed its line can take longer to arrive.
         const isReap = (l: { message: string; data: Record<string, unknown> }) => l.message === 'update not delivered'
           && l.data.name === 'ClientDisconnectedError' && !ours.has(String(clientIdIn(l.data)));
@@ -386,7 +394,7 @@ export async function run(stack: DevStack): Promise<void> {
           await captureArtifacts(inst, 'resubscribe-studio-after-freeze');
         }
         limb('limb 1 — Studio, frozen past the 30 s wait', rendered,
-          rendered ? 'it re-subscribed when it woke and rendered the next message' : 'the next message never rendered');
+          rendered ? 'it caught up when it woke and rendered the next message' : 'the next message never rendered');
         // Its thread came back through a catch-up from the moment it held, with the message posted
         // while it was frozen, and no read of the thread from the start once it woke.
         const reap = debugLines(stack.logs()).filter(isReap).at(-1)!;
@@ -425,7 +433,7 @@ export async function run(stack: DevStack): Promise<void> {
       if (ms > 0) await new Promise((r) => setTimeout(r, ms));
     };
 
-    // LIMB 2: the rotation re-subscribes nothing, and the next write arrives.
+    // LIMB 2: the rotation subscribes to nothing again, and the next write arrives.
     {
       await waitDue(tab2);
       const id = tab2.lmz.instanceName!;
@@ -435,31 +443,37 @@ export async function run(stack: DevStack): Promise<void> {
         'limb 2: the rotated tab never reconnected');
       const toldOnRotation = log2.statuses[toldBefore];
       const subscribes = await subscribesOf(id, (await barrierTab()).lmz.instanceName!);
-      // The first subscribe is the tab's own; each later connect told `true` owes one more, as when
-      // the platform resets the host during the wait for the token to come due.
-      const owed = 1 + log2.statuses.slice(1).filter(Boolean).length;
+      // The one subscribe is the tab's own first. Each later connect told `true` owes a catch-up
+      // instead, as when the platform resets the host during the wait for the token to come due.
+      const owed = log2.statuses.slice(1).filter(Boolean).length;
       const pushesBefore = tab2.pushes;
       await rename();
       await until(() => tab2.pushes > pushesBefore, 10_000, '').catch(() => {});
-      limb('limb 2 — a token rotation', toldOnRotation === false && subscribes === owed && tab2.pushes > pushesBefore,
-        `the rotation was told ${toldOnRotation}; subscribes ${subscribes}, owed ${owed} (told ${JSON.stringify(log2.statuses)}); `
+      const catchUps = debugLines(stack.logs()).filter((l) => l.message === 'catch-up answered' && clientIdIn(l.data) === id).length;
+      limb('limb 2 — a token rotation', toldOnRotation === false && subscribes === 1 && catchUps === owed && tab2.pushes > pushesBefore,
+        `the rotation was told ${toldOnRotation}; subscribes ${subscribes}, owed 1; catch-ups ${catchUps}, owed ${owed} (told ${JSON.stringify(log2.statuses)}); `
           + `the next write ${tab2.pushes > pushesBefore ? 'arrived' : 'never arrived'}`);
     }
 
-    // LIMB 6: the promoted member's subscription is made again once its token refreshes, so a
-    // revoke of the grant it was first read under leaves it reading.
+    // LIMB 6: the promoted member's row is written again once its token refreshes, so a revoke of
+    // the grant it was first read under leaves it reading.
     {
       await waitDue(tab6);
-      const before = tab6.pushes;
+      const id6 = tab6.lmz.instanceName!;
+      // The host's line for each catch-up of this tab that named the Chat. A catch-up a host reset
+      // set off during the wait is counted before the refresh, so only the refresh's own adds one.
+      const namedIt = () => debugLines(stack.logs()).filter((l) => l.message === 'catch-up answered' && clientIdIn(l.data) === id6
+        && (l.data.resources as Record<string, string> | undefined)?.[grantedChat] !== undefined).length;
+      const before = namedIt();
       await tab6.lmz.callAsync('GALAXY', galaxy, (tab6.ctn() as any).resources.orgTree().getState());
-      // The re-subscribe's answer is a resource update, as a push is.
-      const resubscribed = await until(() => tab6.pushes > before, 15_000, '').then(() => true, () => false);
+      const resubscribed = await waitForDebugLines(stack, () => namedIt() > before, 'limb 6: the catch-up naming the Chat')
+        .then(() => true, () => false);
       await owner.client.orgTree.revokePermission(grantedNode, member6.sub);
       await owner.client.resources.transaction({ [grantedChat]: { op: 'put', typeName: 'Chat', value: { title: 'after the revoke' } } } as any);
       const seen = () => (tab6.last as { value?: { title?: string } } | null)?.value?.title === 'after the revoke';
       await until(() => seen() || sub6.error !== undefined, 15_000, '').catch(() => {});
       limb('limb 6 — a member promoted while subscribed', resubscribed && seen() && sub6.error === undefined,
-        `the refresh ${resubscribed ? 'made the subscription again' : 'made nothing again'}; after the revoke the Chat ${seen() ? 'still arrived' : 'stopped arriving'}`
+        `the refresh ${resubscribed ? 'caught the Chat up' : 'sent no catch-up naming the Chat'}; after the revoke the Chat ${seen() ? 'still arrived' : 'stopped arriving'}`
           + (sub6.error ? `, and the subscription ended with ${sub6.error.name}` : ''));
     }
 

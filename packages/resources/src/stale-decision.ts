@@ -10,7 +10,7 @@ import type { ReloadGuard } from './reload-guard';
 /**
  * - `retry` — the host is asking what is current; send the op again shortly.
  * - `reload` — the answer names a version other than this page's, so the page is on an old build.
- * - `restore` — an install or a wipe dropped this page's subscriptions; subscribe again.
+ * - `restore` — an install or a wipe dropped this page's subscriptions; catch up what it holds.
  * - `resolve` — nothing more to do: the op rejects with `OntologyStaleError`.
  */
 export type StaleAction = 'retry' | 'reload' | 'restore' | 'resolve';
@@ -34,7 +34,8 @@ export interface StaleInput {
 /**
  * Anything naming another version reloads the page, once from one version to another, so the guard
  * stops only a loop between that same pair. A notice naming the page's own version, or none, means its
- * subscriptions were dropped, so it subscribes again. A refusal naming none restores nothing: on a
+ * subscriptions were dropped, so it catches up what it holds, which writes each row again. A refusal
+ * naming none restores nothing: on a
  * Star with nothing installed, every tenant before a publish, a restore would ask again and be
  * refused again every couple of seconds.
  */

@@ -98,7 +98,7 @@ describe('ClientResources restores its subscriptions', { timeout: 60000 }, () =>
       { timeout: 10000 });
   });
 
-  // The admin keeps a grant at one node and none at the other, so the re-subscribe after the
+  // The admin keeps a grant at one node and none at the other, so the catch-up after the
   // demotion keeps one Board with the plain verdict and is refused the other.
   // MUTATIONS: never mark the verdict changed in `onClaimsChange` → every row keeps the admin's.
   // Leave a denied resource subscriber's old row → the hidden Board's row stays at 1. The same for

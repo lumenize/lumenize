@@ -6,8 +6,8 @@
  *     the page ran. Two Clients sharing one tab's storage call the app's handler once for a
  *     version, and again for the next one, or for the same one from a page that has since moved.
  *   - **A `checking` answer is retried by the op it answered, and by no other.** A subscription let
- *     go drops its answer without reloading, and an established subscription a restore sent is
- *     sent again until the Star installs.
+ *     go drops its answer without reloading, and the catch-up a restore sends for the established
+ *     subscriptions is sent again until the Star installs.
  *
  * In-lane rather than `/live`: two Clients on one injected storage, a reload that lands past the
  * version it was for, and a Star whose ask is held outstanding, are states no page can produce on
@@ -129,9 +129,11 @@ describe('a `checking` answer', () => {
   const arrivals = (star: string, topic: string) => sink.filter((e) =>
     e.namespace === 'nebula.Resources.subscribe' && e.message === 'arrived'
     && e.data?.instanceName === star && e.data?.topic === topic).length;
-  const admitted = (star: string, topic: string) => sink.filter((e) =>
-    e.namespace === 'nebula.Resources.subscribe' && e.message === 'arrived'
-    && e.data?.instanceName === star && e.data?.topic === topic && e.data?.stale === false).length;
+  /** The catch-ups that reached the Star naming `id`, and of those the ones it admitted. */
+  const catchUps = (star: string, id: string, admittedOnly = false) => sink.filter((e) =>
+    e.namespace === 'nebula.Resources.catchUp' && e.message === 'arrived'
+    && e.data?.instanceName === star && (e.data?.resources as string[] | undefined)?.includes(id)
+    && (!admittedOnly || e.data?.stale === false)).length;
 
   /** A client pinned to v1 on a Star holding two rows written at v1, which then moves to v0 with
    *  its Galaxy's answer held, so every op the client sends is answered `checking`. */
@@ -167,16 +169,17 @@ describe('a `checking` answer', () => {
     client[Symbol.dispose]();
   });
 
-  // Mutation: send a resource subscription again only while it awaits its first answer; the
-  // established ones a restore sent are then never sent again.
-  it('on an established subscription a restore sent, sends it again', async () => {
+  // Mutation: have the catch-up's `#versioned` call say the op is no longer wanted, so its first
+  // `checking` answer is not sent again, and the Star never admits it.
+  it('on the catch-up a restore sends for established subscriptions, sends it again', async () => {
     const { star, client, ids } = await starAtAnotherVersion(true);
-    // Both were admitted at v1 before the Star moved. A restore sends both again, and the held ask
-    // answers each `checking`.
+    // Both were admitted at v1 before the Star moved. A restore names both in one catch-up and
+    // subscribes to neither again, and the held ask answers the catch-up `checking`.
     client._restoreSubscriptionsForTest();
-    await vi.waitFor(() => expect(arrivals(star, ids[1])).toBeGreaterThanOrEqual(2));
+    await vi.waitFor(() => expect(catchUps(star, ids[1])).toBeGreaterThanOrEqual(2));
+    expect(arrivals(star, ids[1])).toBe(1);
     await install(client, star, 'v1');
-    await vi.waitFor(() => expect([admitted(star, ids[0]), admitted(star, ids[1])]).toEqual([2, 2]));
+    await vi.waitFor(() => expect([catchUps(star, ids[0], true), catchUps(star, ids[1], true)]).toEqual([1, 1]));
     client[Symbol.dispose]();
   });
 

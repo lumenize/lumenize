@@ -99,13 +99,14 @@ describe('a call made before the connection is accepted', () => {
       });
       expect(((await subscription.snapshot) as Snapshot).value).toMatchObject({ slug: 'root' });
       expect((await committed).kind).toBe('committed');
-      // The first connection's restore sends both again, so give its copies time to land.
+      // The first connection's restore writes the subscription's row too, so give it time to land.
       await vi.waitFor(async () => expect(await count(scope,
         `SELECT COUNT(*) AS n FROM Subscriptions WHERE kind = 'resource' AND topic = ? AND clientAddress = ?`, ROOT_NODE_ID, address)).toBe(1));
       expect(client.connectionState).toBe('connected');
-      // One sent once the address was known and one by the first connection's restore, as for a
-      // call Mesh queues. The wait adds none.
-      expect(subscribesFrom(address)).toBe(2);
+      // One, sent once the address was known. The first connection's restore subscribes to nothing
+      // again: this subscribe was still waiting at the restore, and it goes out on this connection.
+      // The wait adds none.
+      expect(subscribesFrom(address)).toBe(1);
       expect(await count(scope, `SELECT COUNT(*) AS n FROM Snapshots WHERE resourceId = ?`, messageId)).toBe(1);
       subscription[Symbol.dispose]();
     } finally {

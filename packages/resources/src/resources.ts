@@ -463,8 +463,8 @@ export interface ResourcesResults {
   /** The one reaper, for a push, the tree's and a roster's: when the tab's host node reports it
    *  gone, every row of its address no newer than `sentAt`, the time the failed send went out, is
    *  removed, of every kind. The tab is `callContext.callee`, the fire-back's last hop, which that
-   *  host node writes, and it subscribes to everything again when it returns. A re-subscribe that
-   *  lands first keeps its row. */
+   *  host node writes, and it catches up everything it holds when it returns, which writes each
+   *  dropped row again. A subscribe that lands first keeps its row. */
   onPushResult(sentAt: string, result?: unknown): void;
   /** A push no subscriber row stands behind — a stale notice, a stream chunk, a refused
    *  subscribe's Error. Nothing is reaped, so a failed delivery is logged. */
@@ -709,6 +709,18 @@ export class Resources {
   }
 
   /**
+   * One line per Client catch-up that reaches the host, refused or not, naming each resource by id
+   * it names. A restore sends a catch-up where it once sent a subscribe for each, so this is how a
+   * reader of the logs counts what a restore sent.
+   */
+  #catchUpArrived(requests: unknown, clientAddress: string, stale: Error | null): void {
+    const resources = Array.isArray(requests) ? requests.filter(isResourceRequest).map((request) => request.resourceId) : [];
+    debug('nebula.Resources.catchUp').debug('arrived', {
+      instanceName: this.#lmz().instanceName, resources, clientAddress, stale: stale !== null,
+    });
+  }
+
+  /**
    * Build {@link Resources.requests}: one closure per member, each over the plane's private
    * methods, so the object's only properties are its members.
    */
@@ -774,6 +786,7 @@ export class Resources {
         // Judged request by request: with no version, a request naming an app's type is refused
         // in its own entry, and the rest are answered.
         const stale = this.#gateClientOp(ontologyVersion, () => []);
+        this.#catchUpArrived(requests, address, stale);
         if (stale) throw stale;
         if (!hasVersion(ontologyVersion) && Array.isArray(requests)) {
           const refused: Record<string, CatchUpEntry> = {};
@@ -1744,8 +1757,9 @@ export class Resources {
 
   /**
    * Drop every row of a tab its host node reports gone, no newer than `sentAt`, of every kind, as
-   * the one reaper does. Its Client was told to subscribe to everything again, so a row goes
-   * exactly when its Client has been told to. Each query it left loses the tab's person from its
+   * the one reaper does. Its Client is told its subscriptions may be gone, and its catch-up writes
+   * each dropped row again, so a row goes exactly when its Client has been told. Each query it left
+   * loses the tab's person from its
    * roster when no other tab of theirs holds it, and its watchers are told.
    */
   removeAddress(clientAddress: string, sentAt: string): void {

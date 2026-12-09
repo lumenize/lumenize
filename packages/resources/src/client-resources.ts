@@ -683,7 +683,8 @@ class MeshNodeResources {
   /** Set when that verdict changed; the next reconnect restores every subscription. */
   #scopeAdminChanged = false;
   /** Set by `onSubscriptionRequired` on this connection, so the reconnect handler that runs just
-   *  after it does not send the same subscribes again. Cleared whenever the state leaves `connected`. */
+   *  after it does not restore the subscriptions a second time. Cleared whenever the state leaves
+   *  `connected`. */
   #restoredOnThisConnection = false;
   /** How many times the Client has connected, its first connection included. */
   #connections = 0;
@@ -695,9 +696,9 @@ class MeshNodeResources {
   #connectionStateListener: ((state: ConnectionState) => void) | null = null;
 
   /**
-   * Active subscriptions registry. Used by the re-subscribe walk when the host node reports a loss
-   * or the admin verdict changes, and by refcount-with-grace. The entry is minimal — just enough to
-   * know what's subscribed.
+   * Active subscriptions registry. Every catch-up names each entry no subscribe is still awaiting, so
+   * a reconnect reported as a loss, or after the admin verdict changed, writes its row again. Also
+   * used by refcount-with-grace. The entry is minimal — just enough to know what's subscribed.
    */
   #subscriptionRegistry = new Map<SubscribeKey, { resourceType: string; resourceId: string }>();
 
@@ -898,8 +899,9 @@ class MeshNodeResources {
 
   /**
    * The host node says this Client's subscriptions may be gone — a first connection, or a reconnect
-   * after a delivery to it failed or past the grace period — so every live one is sent again. So is
-   * every transaction sent on the connection that dropped and still waiting: its answer may have
+   * after a delivery to it failed or past the grace period — so the Client restores every live one
+   * ({@link #restoreSubscriptions}). Every transaction sent on the connection that dropped and still
+   * waiting is sent again: its answer may have
    * been one the host could not deliver, and the host answers a repeat of one that committed with
    * the moment it committed at (ADR-005).
    */
@@ -1185,16 +1187,14 @@ class MeshNodeResources {
   }
 
   /**
-   * Re-issue every live subscription: every `#subscriptionRegistry` entry, every query and roster
-   * watcher, and the org tree when a listener renders it. Run when the host node reports the
-   * subscriptions may be gone, or the token's admin verdict changed. Profiles are the Client's, and
+   * Restore every live subscription when the host node reports the subscriptions may be gone, or the
+   * token's admin verdict changed: one catch-up names every query and every resource by id from its
+   * own moment, and the host writes each one's row again where it dropped it or where the caller's
+   * admin verdict changed. A query mid-read starts over, and after the first connection every
+   * subscribe still awaiting its first answer is sent again. The org tree is one of the queries, and
+   * the rosters are subscribed again. Profiles are the Client's, and
    * `MeshClient.onSubscriptionRequired` restores them; a profile's visibility never depends on the
    * admin verdict (ADR-012).
-   *
-   * Unconditional, no dedupe-on-pending, through `#hostCall` rather than `#subscribeResource`,
-   * whose coalesce path piggybacks on a pending entry without sending a fresh subscribe. The
-   * server's `INSERT OR REPLACE` makes a second arrival idempotent, and a second initial snapshot
-   * deep-equals-dedups in `handleResourceUpdate`.
    */
   #restoreSubscriptions(firstConnection = false): void {
     this.#resendVersioned('all', firstConnection);
@@ -1220,26 +1220,25 @@ class MeshNodeResources {
   }
 
   /**
-   * The resource, query and roster subscribes, each pinning the page's version at the Client's
-   * own mesh node and carrying none at another: on `all`, every
-   * one, which catches every query up from its moment and reads one mid-read from the start; on
-   * `pending`, only the rosters still awaiting their first answer.
+   * The query, resource and roster subscriptions, each pinning the page's version at the Client's
+   * own mesh node and carrying none at another. On `all`, one catch-up names every query and every
+   * resource by id from its own moment, a query mid-read reads from the start, and every pending
+   * subscribe and roster is sent again. On `pending`, only the rosters still awaiting their first
+   * answer are.
    */
   #resendVersioned(which: 'all' | 'pending', firstConnection = false): void {
     const version = this.#version;
     const all = which === 'all';
     if (all) {
-      // Every registry entry is a resource at this mesh node. Profiles are not in it: they ride
-      // the Client's own channel, on the PROFILE binding, and `MeshClient.onSubscriptionRequired`
-      // restores them.
-      for (const entry of this.#subscriptionRegistry.values()) {
-        this.#subscribeResource(entry.resourceType, entry.resourceId).catch((error: unknown) => {
-          log.warn('a resource subscribe sent again was refused', { resourceType: entry.resourceType, resourceId: entry.resourceId, error });
-        });
-      }
-      // A query mid-read starts its read over. Every other live query catches up from its moment,
-      // all in one request, which writes each row again where the host lost it or the caller's
-      // admin verdict changed. A query denied before has ended, and is no longer held.
+      // A subscribe still awaiting its first answer is sent again, even one whose answer waits for a
+      // step, since the host may have dropped the row it wrote. At the first connection's own notice
+      // it was asked for before the socket opened, and its call goes out on this connection.
+      if (!firstConnection) for (const attempt of this.#pendingSubscribes.values()) this.#sendSubscribe(attempt);
+      // A query mid-read starts its read over. Every other live query, and every resource by id no
+      // subscribe awaits, is named in one catch-up, which writes each row again where the host lost
+      // it or the caller's admin verdict changed. A query denied before has ended, and is no longer
+      // held. Profiles are not resources by id here: they ride the Client's own channel, on the
+      // PROFILE binding, and `MeshClient.onSubscriptionRequired` restores them.
       const behind: QueryEntry[] = [];
       for (const entry of this.#queryEntries.values()) {
         // At the first connection's own notice a read already under way was asked for before the
@@ -1250,8 +1249,9 @@ class MeshNodeResources {
         if (entry.read || entry.moment === undefined) this.#firstRead(entry);
         else behind.push(entry);
       }
+      const byId = [...this.#subscriptionRegistry.keys()].some((key) => !this.#pendingSubscribes.has(key));
       // A catch-up asking when the socket closed is kept, and this one replaces it.
-      if (behind.length > 0 || this.#catchUpRun?.started) this.#catchUp(behind, false);
+      if (behind.length > 0 || byId || this.#catchUpRun?.started) this.#catchUp(behind, false, { everything: true });
       this.#endQueriesTheTreeShutsOut();
     }
     // The standalone subscriber-list watchers; the roster re-arrives via handleQuerySubscribersUpdate.
@@ -1264,7 +1264,7 @@ class MeshNodeResources {
 
   /**
    * @internal Test-only — runs the same walk `onSubscriptionRequired` runs, for tests that
-   * exercise what one re-subscribe does without forcing a lost subscription first.
+   * exercise what one restore does without forcing a lost subscription first.
    */
   _restoreSubscriptionsForTest(): void { this.#restoreSubscriptions(); }
 
@@ -1855,11 +1855,12 @@ class MeshNodeResources {
   }
 
   /**
-   * Subscribe to one resource, and join its answer in a step, as a first read joins. Refuses synchronously, before any bookkeeping,
-   * an app's type the page holds no version for. Rejects with `PermissionDeniedError` for a resource its person
-   * cannot read, which ends the subscription, for a refused subscribe and for a stale version, and
-   * the registry entry goes, so a reconnect does not send it again. One still unanswered when the Client reconnects is sent again, since a frame
-   * sent as a socket closed may never have reached its host, and the first answer settles it.
+   * Subscribe to one resource, and join its answer in a step, as a first read joins. Refuses
+   * synchronously, before any bookkeeping, an app's type the page holds no version for. Rejects with
+   * `PermissionDeniedError` for a resource its person cannot read, which ends the subscription, for a
+   * refused subscribe and for a stale version, and the registry entry goes, so a reconnect's
+   * catch-up does not name it. One still unanswered when the Client reconnects is sent again, since a
+   * frame sent as a socket closed may never have reached its host, and the first answer settles it.
    */
   #subscribeResource(resourceType: string, resourceId: string): Promise<Snapshot | null> {
     const version = this.#versionFor('subscribe', resourceType);
@@ -2087,8 +2088,11 @@ class MeshNodeResources {
 
   /**
    * Apply the messages that arrived, in order, each as one step, unless a read or a catch-up is under
-   * way, which holds them. A message that sends a query to catch up, or to read from the start,
-   * starts that work, and the messages after it wait for it.
+   * way, which holds them. A message that starts a catch-up is applied in no part, and it and every
+   * message behind it wait for that catch-up. A message that sends a query to read from the start
+   * starts that read, and the messages after it wait for it. The loop ends only on a hold, so
+   * {@link #catchUp} takes its hold at once, before its random wait: a message that stopped at the
+   * head with no hold would be planned again without end, and no timer would fire.
    */
   #drain(): Promise<void> {
     return this.#step(async () => {
@@ -2101,10 +2105,10 @@ class MeshNodeResources {
           // answered meanwhile, as one step, so no list or resource joins at a moment another has
           // not reached.
           for (const entry of joining) this.#planJoin(step, entry);
-          for (const message of this.#messages.splice(0)) await this.#planMessage(step, message);
+          await this.#planQueued(step, this.#messages.length);
           this.#planAnswers(step);
         } else {
-          await this.#planMessage(step, this.#messages.shift()!);
+          await this.#planQueued(step, 1);
         }
         this.#applyStep(step);
       }
@@ -2192,21 +2196,51 @@ class MeshNodeResources {
   }
 
   /**
-   * One message in `step`, each entry against the result and moment the step has brought it to so
-   * far. A push after a lost one catches its query up at once, and one carrying moments alone,
-   * which every tab of the query got, catches it up after a random wait. An entry for a query this
-   * tab holds no moment for reads that query from the start.
+   * Plan up to `count` queued messages in `step`, in the order they arrived. The first that starts a
+   * catch-up stays at the head of the queue, with every message behind it, until that catch-up's
+   * step plans them.
    */
-  async #planMessage(step: Step, message: PushMessage): Promise<void> {
+  async #planQueued(step: Step, count: number): Promise<void> {
+    for (let i = 0; i < count && this.#messages.length > 0; i++) {
+      if (!(await this.#planMessage(step, this.#messages[0]!))) return;
+      this.#messages.shift();
+    }
+  }
+
+  /**
+   * Whether `message` starts a catch-up in `step`, judged against the result and moment the step has
+   * brought each query to so far: a push after a lost one, or one carrying a query's moment alone,
+   * which every tab of the query got. Each such query is marked, so the step starts the catch-up.
+   */
+  #startsCatchUp(step: Step, message: PushMessage): boolean {
+    let starts = false;
+    for (const [queryHash, push] of Object.entries(message.pushes)) {
+      const entry = this.#queryEntries.get(queryHash);
+      if (!entry || this.#settledIn(step, entry) || 'deniedNodes' in push) continue;
+      const moment = step.results.get(entry)?.moment ?? entry.moment;
+      if (moment === undefined || message.moment <= moment) continue;
+      if (push.previousMoment > moment) { step.missed.add(entry); starts = true; }
+      else if (!('patch' in push)) { step.momentsOnly.add(entry); starts = true; }
+    }
+    return starts;
+  }
+
+  /**
+   * One message in `step`, each entry against the result and moment the step has brought it to so
+   * far. A message that starts a catch-up ({@link #startsCatchUp}) is planned in no part, and
+   * answers `false`. An entry for a query this tab holds no moment for reads that query from the
+   * start.
+   */
+  async #planMessage(step: Step, message: PushMessage): Promise<boolean> {
+    if (this.#startsCatchUp(step, message)) return false;
     for (const [queryHash, push] of Object.entries(message.pushes)) {
       const entry = this.#queryEntries.get(queryHash);
       if (!entry || this.#settledIn(step, entry)) continue;
       if ('deniedNodes' in push) { step.results.delete(entry); step.denials.set(entry, push.deniedNodes); continue; }
       const moment = step.results.get(entry)?.moment ?? entry.moment;
       if (moment === undefined) { step.readAgain.add(entry); continue; }
-      if (message.moment <= moment) continue;
-      if (push.previousMoment > moment) { step.missed.add(entry); continue; }
-      if (!('patch' in push)) { step.momentsOnly.add(entry); continue; }
+      // A later push with moments alone stopped the message at #startsCatchUp; this narrows the type.
+      if (message.moment <= moment || !('patch' in push)) continue;
       await this.#planPatch(step, entry, message.moment, push.patch, push.previousValidFrom);
     }
     for (const [resourceId, update] of Object.entries(message.resources)) {
@@ -2218,6 +2252,7 @@ class MeshNodeResources {
       }
     }
     this.#moveMoment(step, message.moment);
+    return true;
   }
 
   /**
@@ -2300,8 +2335,9 @@ class MeshNodeResources {
       this.#moment = step.moment;
     }
     for (const entry of step.readAgain) if (current(entry)) this.#firstRead(entry);
+    // A gap or a moment alone catches up the whole tab, so nothing it holds is left at an older moment.
     const behind = [...step.missed, ...step.momentsOnly].filter(current);
-    if (behind.length > 0) this.#catchUp(behind, step.missed.size === 0);
+    if (behind.length > 0) this.#catchUp(behind, step.missed.size === 0, { everything: true });
     for (const entry of step.joined) {
       if (entry.read || entry.ready.settled) continue;
       entry.ready.settled = true;
@@ -2450,7 +2486,7 @@ class MeshNodeResources {
         // meanwhile join this step, unless another read or wait still holds them.
         if ([...this.#holds].every((hold) => hold === run)) {
           for (const entry of this.#queryEntries.values()) if (entry.joining) this.#planJoin(step, entry);
-          for (const message of this.#messages.splice(0)) await this.#planMessage(step, message);
+          await this.#planQueued(step, this.#messages.length);
           this.#planAnswers(step);
         }
         this.#applyStep(step);
@@ -2716,13 +2752,14 @@ class MeshNodeResources {
    * roster pushes through {@link #onPushStale}. {@link decideStale} says what to do; this does
    * it. A reload goes through the app's `onShouldRefreshUI` behind a guard that records, in
    * `sessionStorage`, the version it reloaded for and the one the page ran, so a loop between one
-   * pair stops and a page that has since moved is reloaded again. A restore subscribes again. The caller retries or settles the op.
+   * pair stops and a page that has since moved is reloaded again. A restore catches up what the tab
+   * holds. The caller retries or settles the op.
    * Only the Client's own mesh node is decided that way.
    */
   #handleStale(err: OntologyStaleError, retriesLeft: boolean): StaleAction {
     // Another mesh node never reloads the page: its install is its own business, and a new build
     // of this page could not change what it answers. Its notice, sent after it dropped every
-    // subscriber, has the Client subscribe again to what it holds there.
+    // subscriber, has the Client catch up what it holds there, which writes each row again.
     if (this.#node !== OWN) {
       if (err.notice === true) {
         log.debug('stale notice from another mesh node', { node: this.#nodeKey });

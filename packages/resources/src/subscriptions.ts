@@ -96,9 +96,9 @@ export type SubscriberRow = {
    * path never re-reads the JWT, so confining only the live claim would leave this bypass
    * unconfined. The stored value is **monotonically narrowing** — a strict conjunct-subset of the
    * raw bit, and the host instance name is immutable for the DO's lifetime, so drift can only go
-   * 1→0 (under-privilege), never 0→1 (ADR-013). **It converges on a changed claim by
-   * re-subscription**: `NebulaClient` re-subscribes everything once a new token's `scopeAdmin`
-   * differs from the last one's, on the socket that token opens, which re-derives the bit.
+   * 1→0 (under-privilege), never 0→1 (ADR-013). **It converges on a changed claim by a catch-up**:
+   * once a new token's `scopeAdmin` differs from the last one's, `NebulaClient` catches up everything
+   * it holds on the socket that token opens, and the catch-up rewrites each row whose verdict changed.
    */
   dominionOverHostAtSubscribe: number;
   subscribedAt: string;
@@ -191,8 +191,8 @@ export class Subscriptions {
    * For a resource that exists, the caller's read permission decides, then the type the caller named
    * must match. A reader gets the current snapshot. A caller who cannot read gets
    * `{ deniedNodes: [nodeId] }` and holds no row, since its Client ends the subscription there. A row
-   * it held from before goes too: a reconnect after its admin bit was taken away re-subscribes, and
-   * the old row still carries that bit.
+   * it held from before goes too, as a catch-up's denial removes one, since that row may carry an
+   * admin bit the caller no longer holds.
    *
    * A caller who named the wrong type is refused with a message naming only the type it asked for,
    * since the resource's real type is not its to read. The refusal comes back as `{ refused }` rather
@@ -315,11 +315,12 @@ export class Subscriptions {
 
   /**
    * Drop every row `clientAddress` holds that is no newer than `sentAt`, of every kind, and answer
-   * what went: a send to it found its Client gone, and that Client subscribes to everything again
-   * when it returns. Dropping is safe however soon it comes back: its host node tells its next
-   * connection `subscriptionRequired: true`, inside the grace period or past it, and closes a
-   * socket still open with 4408. A re-subscribe that lands before the reaper writes a row newer
-   * than the failed send, so it survives. A query left with no row loses its last push moment.
+   * what went: a send to it found its Client gone, and that Client catches up everything it holds
+   * when it returns, which writes each dropped row again. Dropping is safe however soon it comes
+   * back: its host node tells its next connection `subscriptionRequired: true`, inside the grace
+   * period or past it, and closes a socket still open with 4408. A subscribe that lands before the
+   * reaper writes a row newer than the failed send, so it survives. A query left with no row loses
+   * its last push moment.
    */
   removeAddress(clientAddress: string, sentAt: string): RemovedRow[] {
     const removed = this.#ctx.storage.sql.exec<RemovedRow>(
