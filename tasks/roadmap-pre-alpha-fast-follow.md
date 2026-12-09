@@ -16,7 +16,7 @@
 |---|---|
 | Before wrangler's support ends | RM12 `cf` replaces `wrangler` |
 | At the first invite | RM19 The feedback loop · RM20 Data-bound generation · RM22 The model reports what misled it · RM23 The preview's error channel · RM32 A URL-synced view-state store |
-| Jennifer needs them, so before the agent work | RM1 Media storage · RM24 Visitors read what anyone may · RM4 A first publish's ontology · RM5 The published tier |
+| Jennifer needs them, so before the agent work | RM1 Media storage · RM24 Visitors read what anyone may · RM4 A first publish's ontology · RM5 The published tier · RM321 Studio takes files into an app's source |
 | When users ask, or a problem shows | RM13 A person with no name · RM18 The superuser join scenario · RM25 The build checks templates |
 
 ## Items in other files
@@ -127,6 +127,48 @@ This item replaces [icebox/ontology-history-file.md](icebox/ontology-history-fil
 
 - **Custom domains**, where an app's Stars are served at its own domain. [ADR-021](../docs/adr/021-every-scope-has-its-own-host.md) § *Deliberately open* holds them.
 - **Scale**: an edge cache, the release herd, R2 as an escalation. Measured experience decides those, in [roadmap-backlog.md](roadmap-backlog.md) § *Future bigger things*.
+
+## RM321: Studio takes files into an app's source
+
+**Goal:** a user-developer gives Studio an image, and it lands in the app's source, where the build serves it like any other file.
+
+**Why: content that belongs to an app rather than to one tenant ships with the app** (Larry, 2026-12-09). Jennifer's Gigi Kaizen has curated templates and editorial inspiration photos that every person's almanac shows. Its spec, as of 2026-08-02, is in [the Gigi Kaizen folder](https://drive.google.com/drive/folders/1hDlLs-dY6OLMp9o0q0YGoLzVGD4lwRib): chapter 8 on photography, chapter 12 on the product and chapter 13 on what it asks of us. Keeping that content in a store above the Stars would need new mechanism, because a call from a Star to another mesh node carries no version and is answered only in platform types ([ADR-024](../docs/adr/024-two-versions-keep-an-app-in-step.md)). Shipped with the app, it needs none:
+
+- **A template is a typed constant in the app's source**, which the agent already writes, and the build's type check covers it.
+- **An image is the part with no way in.** The agent's `write_file` takes text, and Studio has no way to take a file.
+- **Adding one is a new build**, and RM5's publish ships it to every tenant Star. Jennifer's docs place curation outside the end user's workflow, and the content changes about once a season, so a release per change suits it.
+- **The release is the provenance.** RM5's publish commits the source and points a shipped ref at that commit, so each image is tied to the build that shipped it. An entry a person starts from a template records the template's id and that build, so a later release never overwrites a personal entry.
+
+**When:** with RM4 and RM5. A tenant Star serves nothing until RM5, and Jennifer needs all three.
+
+**What exists:**
+
+- **`serve.ts` already serves images.** It gives `jpg`, `png` and `webp` files their image content types, as it does `gif` and `svg`. It reads each file from the Galaxy's SQLite file system.
+- **Vite gives an image imported from `src/` a hashed name**, such as `assets/hero-3f2a9c.webp`, and `serve.ts` answers a hashed file as immutable.
+- **Profile pictures have an upload path that checks the bytes** (`apps/nebula/src/profile-pictures.ts`). It writes to the `BLOBS` bucket, not to an app's source.
+
+**The shape, not yet designed:**
+
+- **The file lands under `src/assets/` in `/workspace`**, so git commits it and RM5's publish carries it with the code.
+- **Studio shrinks an image in the browser before sending it**, to about 1600 px on its long side. Git keeps every image that is replaced, so each one's size sets how fast the repo grows. The original is not kept, since editorial content needs a copy for the web, not an archive.
+- **The turn tells the model the file's path**, so the code it writes can import it. A model that can see images can also draft the caption and alt text from the picture.
+- **No reader check.** `serve.ts`'s header says the route is deliberately ungated, and a published app's end users load the same files. A file meant for some readers only belongs in RM1.
+
+**What to watch:**
+
+- **Every first load of an image is a request to the app's one Galaxy Durable Object.** A browser caches a hashed file for good. RM5 leaves the edge cache to measured experience, and photos will bring that measurement sooner than JavaScript does.
+- **How the Galaxy's SQLite file system holds a file of a few hundred KB is unmeasured.**
+
+**Not this item:**
+
+- **End users' own photos**, which are RM1.
+- **Templates an end user writes, and sharing between almanacs.** Jennifer's docs mark both as future work. Both would need a page on one Star to read another Star's app types.
+
+**Done when:**
+
+- A user-developer gives Studio an image, and the next build serves it from `src/assets/`.
+- A published tenant Star shows that image after a publish.
+- A `/live` scenario does both with a real image file.
 
 ## RM12: `cf` and `cloudflare.config.ts` replace `wrangler` and `wrangler.jsonc`
 
