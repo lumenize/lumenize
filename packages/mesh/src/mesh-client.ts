@@ -989,6 +989,12 @@ export abstract class MeshClient<TClaims extends AuthClaims = AuthClaims> {
    * call made before the next `connect()`, and {@link onStopped} and the config's `onStopped` run.
    */
   protected stop(error: Error): void {
+    this.#stopForGood(error);
+  }
+
+  /** {@link stop}'s body, which the host-deleted path calls too, so a subclass that declares a
+   *  `stop` of its own does not take that teardown over. */
+  #stopForGood(error: Error): void {
     this.#tearDown(error.name);
     this.#stopWith(error);
   }
@@ -1692,7 +1698,7 @@ export abstract class MeshClient<TClaims extends AuthClaims = AuthClaims> {
       // The node hosting this Client was deleted. Reconnecting would build an empty object at the
       // deleted name, so the Client stops and says why.
       const error = new HostDeletedError(`The node hosting this client was deleted${reason ? `: ${reason}` : ''}`);
-      this.stop(error);
+      this.#stopForGood(error);
       this.#config.onHostDeleted?.(error);
       return;
     }

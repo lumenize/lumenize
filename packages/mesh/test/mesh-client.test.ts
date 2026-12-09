@@ -2389,6 +2389,33 @@ describe('A Client whose session ended, or whose host was deleted, stops (ADR-02
     client.disconnect();
   });
 
+  // A subclass of the published Client may declare a `stop` of its own, which TypeScript allows.
+  // Mutation: the 4410 branch calls the overridable `stop` → the subclass's own takes the teardown
+  // over, so the Client neither tears down nor stops → red.
+  it('a 4410 close stops a Client whose subclass declares a stop of its own', async () => {
+    class OwnStopClient extends StoppingClient {
+      override stop(): void {
+        this.told.push('own-stop');
+      }
+    }
+    const client: OwnStopClient = new OwnStopClient({
+      instanceName: 'user.tab1',
+      baseUrl: 'wss://example.com',
+      WebSocket: createMockWebSocketClass(),
+      accessToken: 'token',
+      onHostDeleted: (e) => client.told.push(`deleted:${e.name}`),
+      onStopped: (e) => client.told.push(`config:${e.name}`),
+    });
+    const ws = createdWebSockets[0]!;
+    ws.simulateOpen();
+    ws.simulateMessage(STATUS);
+    ws.simulateClose(4410, 'deleted');
+    expect(client.told, 'the 4410 close must stop the Client whatever its subclass declares')
+      .toEqual(['stopped:HostDeletedError', 'config:HostDeletedError', 'deleted:HostDeletedError']);
+    expect((await callSoon(client, 200)).name).toBe('HostDeletedError');
+    client.disconnect();
+  });
+
   // Mutation: the 4410 branch calls #stop as it did → a later call is queued and times out → red.
   it('a 4410 close stops the Client: a later call is refused with HostDeletedError', async () => {
     const [client, ws] = openClient();
