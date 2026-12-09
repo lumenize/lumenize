@@ -40,6 +40,7 @@ import {
   toRaw,
   computed as vueComputed,
   EffectScope,
+  type ShallowRef,
 } from '@vue/reactivity';
 import * as vueReactivity from '@vue/reactivity';
 import { getCurrentInstance } from '@vue/runtime-core';
@@ -265,7 +266,14 @@ export function createNebulaStore(
 
   // ─── Refcount + auto-subscribe registry ──────────────────────────────────
   const refcount = new Map<string, number>();
-  const scopeReads = new WeakMap<EffectScope, Set<string>>();
+  // Each key a scope holds, and whether the scope read it directly, with no subscriber running. A
+  // key read only by the scope's subscribers is let go once none of them reads it (`sweepScopes`).
+  const scopeReads = new WeakMap<EffectScope, Map<string, boolean>>();
+  // One never-written ref per held key, which every subscriber that reads the key also reads. Vue
+  // unlinks a subscriber from a ref its last run did not read, so the ref's subscribers are exactly
+  // the readers of the key right now.
+  const readMarks = new Map<string, ShallowRef<number>>();
+  const scopesToSweep = new Set<EffectScope>();
   const pendingUnsubscribes = new Map<string, ReturnType<typeof setTimeout>>();
   // One held subscription handle per component-bound key. The factory's component-scope refcount collapses
   // N reads to this single handle; disposing it (after grace) releases the factory's contribution to the
@@ -301,13 +309,52 @@ export function createNebulaStore(
       if (!scope) return; // read outside any tracked context — no auto-subscribe
       owners.push(scope);
     }
-    for (const owner of owners) trackInScope(owner, key, subscribe, typeName);
+    // A read with no subscriber running is held until its scope ends. One a subscriber made is held
+    // while the subscriber reads it, so the subscriber reads the key's mark too, and a later sweep
+    // asks whether it still does. A computed on its first run is not yet linked to what reads it, so
+    // its owner comes from the fallback above, and it still counts as a subscriber's read.
+    let mark: ShallowRef<number> | undefined;
+    if (reader) {
+      mark = readMarks.get(key);
+      if (!mark) readMarks.set(key, mark = shallowRef(0));
+      void mark.value;
+    }
+    for (const owner of owners) {
+      trackInScope(owner, key, subscribe, typeName, !reader);
+      if (!reader) continue;
+      if (scopesToSweep.size === 0) queueMicrotask(sweepScopes);
+      scopesToSweep.add(owner);
+    }
   }
 
-  function trackInScope(scope: EffectScope, key: string, subscribe: () => HeldHandle | null, typeName: string): void {
+  /**
+   * Let go of each key a swept scope held only through its subscribers, once none of them reads it.
+   * A subscriber that ran again and read another key no longer links to the old key's mark, so a
+   * `computed`, a `watchEffect` or a template whose input changed releases what it read before while
+   * its component lives. A scope is swept a microtask after one of its subscribers read the store,
+   * when that run has ended and Vue has unlinked what it did not read again. A subscriber that has
+   * not run again still links to what it read, so nothing it may still show is let go.
+   */
+  function sweepScopes(): void {
+    const swept = [...scopesToSweep];
+    scopesToSweep.clear();
+    for (const scope of swept) {
+      const reads = scopeReads.get(scope);
+      if (!reads) continue;
+      for (const [key, direct] of reads) {
+        if (direct) continue;
+        const mark = readMarks.get(key);
+        if (mark && scopesOwning(mark).includes(scope)) continue;
+        reads.delete(key);
+        decrementRefcount(key);
+      }
+    }
+  }
+
+  function trackInScope(scope: EffectScope, key: string, subscribe: () => HeldHandle | null, typeName: string, direct: boolean): void {
     let seenInScope = scopeReads.get(scope);
     if (!seenInScope) {
-      seenInScope = new Set();
+      seenInScope = new Map();
       scopeReads.set(scope, seenInScope);
       // Register decrement on scope dispose. `onScopeDispose` requires the scope
       // to be active; component scopes aren't active during render, so we
@@ -319,15 +366,18 @@ export function createNebulaStore(
           const reads = scopeReads.get(scope);
           if (!reads) return;
           scopeReads.delete(scope);
-          for (const k of reads) {
+          for (const k of reads.keys()) {
             decrementRefcount(k);
           }
         });
       });
     }
     noteTypeName(key, subscribe, typeName);
-    if (seenInScope.has(key)) return; // already counted in this scope
-    seenInScope.add(key);
+    if (seenInScope.has(key)) { // already counted in this scope
+      if (direct) seenInScope.set(key, true);
+      return;
+    }
+    seenInScope.set(key, direct);
     incrementRefcount(key, subscribe, typeName);
   }
 
@@ -465,6 +515,7 @@ export function createNebulaStore(
         componentHandles.get(key)?.[Symbol.dispose]();
         componentHandles.delete(key);
         askedUnder.delete(key);
+        readMarks.delete(key);
       }, unsubscribeGraceMs);
       pendingUnsubscribes.set(key, timer);
     } else {

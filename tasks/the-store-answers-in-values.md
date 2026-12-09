@@ -564,6 +564,21 @@ Each new code block has an `@check-example` against `for-docs.test.ts`.
   - `tasks/roadmap-backlog.md` loses row RM217, and row RM249 loses its probe of flash classes.
 - **Mutation note:** the deployed pass is the only run on the built image and on Studio's built bundle. Its capacity to fail is the limbs of Phases 2 to 11, each with its own mutation.
 
+## Build notes
+
+### Phase 1
+
+- **C2 holds on Vue `3.6.0-rc.18`.** Under `createVaporApp`, `app.config.errorHandler` heard a throw at first render and one in an update, each once and with the thrown Error. No Error reached the window, and a second Vapor app beside the first kept its content. With no handler, Vue's development build warned `Unhandled error during execution of` for each throw, and threw the update's Error out of its flush. `test/chromium/vue-error-handler.test.ts` holds it.
+- **DI2's release has a mechanism for all three readers, so D26's fallback covers none of them.** No Vue API reports that a reader stopped reading a key. But Vue unlinks a subscriber from a ref its last run did not read. So `trackRead` now has each subscriber read a never-written ref per key, its mark, and a microtask after any subscriber's read sweeps the owning scopes. A key a scope held only through subscribers is let go once no subscriber in that scope links to its mark. A read with no subscriber running is held until its scope ends, as before. `test/chromium/store-read-release.test.ts` holds a `computed`, a `watchEffect` and a template read, each in a Vapor component, and a component whose template still reads the old key keeps it.
+- **One reader still holds its old key until its scope ends:** a subscriber whose new run reads nothing of the store, since no read starts a sweep. D26 covers it.
+- **Retro: a `computed`'s first run is not yet linked to its reader.** On that run `scopesOwning` finds no owner, so the read takes the fallback scope. The first cut counted that as a direct read, which never releases, and the `computed` limb went red while the other two passed. A read made with any subscriber running now counts as the subscriber's, whichever way its scope was found.
+- **The mechanism lives in `trackRead`, so entries get it too.** A `computed` that switches ids now lets go of the old entry while its component lives. `q-computed-switch.test.ts` stays green, since it asserts only the release at unmount.
+- **Mutations run**, each caught by its named assertion:
+  - no handler set → the first-render limb;
+  - `breakIt` left false → the update limb;
+  - the sweep never releases → each reader's release limb;
+  - the sweep releases whatever the mark says → the limb that keeps a key the template still reads.
+
 ## Non-goals
 
 - **The sign-in pages** (D19).
