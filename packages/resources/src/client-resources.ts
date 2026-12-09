@@ -558,7 +558,8 @@ interface CatchUpOutcome {
   readOnce: Map<string, Snapshot | ResourceDenied | null>;
 }
 
-/** A resource subscribed by id, as a catch-up names it: `base` is the copy whose version it names. */
+/** A resource subscribed by id, as a catch-up names it: `base` is the copy whose version it names,
+ *  absent where the tab holds none from the host. */
 interface CaughtUpResource {
   typeName: string;
   resourceId: string;
@@ -745,6 +746,13 @@ class MeshNodeResources {
    * writes it too, since the host sends the writer no message for that write.
    */
   #held = new Map<string, Snapshot>();
+  /**
+   * Each copy in {@link #held} the tab built from its own commit rather than received. Its value is
+   * what the tab sent, and the host stored that value with its `@default` fields filled, so the
+   * copy is not the host's. A catch-up names such a resource with no version, so the host answers
+   * it whole, and an update at the copy's own version replaces it.
+   */
+  #ownCommits = new WeakSet<Snapshot>();
   /** The moment everything the tab holds from this mesh node is as of, but for its own commits and
    *  its pending edits. A step moves it forward and never back, and only when no entry in the step
    *  went to catch up or read again. Absent until a step first moves it. */
@@ -1185,8 +1193,10 @@ class MeshNodeResources {
    * the writer no message for that write, so nothing else brings it. A resource a live query holds
    * is left to the query's message, which the writer does get. The snapshot is built from the op
    * and the copy before it, so its `recordedClaims` are the Client's own claims as it holds them,
-   * and its `ontologyVersion` the page's. Nothing is written where the copy before it is missing and
-   * the op is no create, since the op alone does not name the resource's node.
+   * and its `ontologyVersion` the page's. Its value lacks any field the host's validator filled, so
+   * it is kept in {@link #ownCommits} until a copy from the host replaces it. Nothing is written
+   * where the copy before it is missing and the op is no create, since the op alone does not name
+   * the resource's node.
    */
   #holdOwnCommit(s: QueueSubmission, validFrom: string): void {
     const key = this.#key(s.rid);
@@ -1197,7 +1207,7 @@ class MeshNodeResources {
     const claims = this.#client.claims as Readonly<AuthClaims> | null;
     if ((op.op !== 'create' && !before) || !claims) return;
     const value = op.op === 'create' || op.op === 'put' ? op.value : before!.value;
-    this.#held.set(key, {
+    const copy: Snapshot = {
       value: this.#storeAdapter.detach(value),
       meta: {
         nodeId: op.op === 'create' || op.op === 'move' ? op.nodeId : before!.meta.nodeId,
@@ -1208,7 +1218,9 @@ class MeshNodeResources {
         recordedClaims: toRecordedClaims(claims as AuthClaims),
         deleted: op.op === 'delete',
       },
-    });
+    };
+    this.#held.set(key, copy);
+    this.#ownCommits.add(copy);
   }
 
   /** What a reconnect the host node does not report as a loss still restores. */
@@ -2503,7 +2515,10 @@ class MeshNodeResources {
           this.#queryEntries.get(entry.queryHash) === entry && !entry.read && !entry.joining && entry.moment !== undefined);
         byId = [...this.#subscriptionRegistry]
           .filter(([key]) => !this.#pendingSubscribes.has(key))
-          .map(([key, { resourceType, resourceId }]) => ({ typeName: resourceType, resourceId, base: this.#held.get(key) }));
+          .map(([key, { resourceType, resourceId }]) => {
+            const held = this.#held.get(key);
+            return { typeName: resourceType, resourceId, base: held && !this.#ownCommits.has(held) ? held : undefined };
+          });
         const named = new Set(byId.map((member) => member.resourceId));
         readOnce = [...run.readOnce.values()].filter((member) => !named.has(member.resourceId) && !this.#holdCount.has(this.#key(member.resourceId)));
       });
@@ -3020,7 +3035,8 @@ class MeshNodeResources {
     this.#streamingMessages.delete(resourceId);
     if (this.#holdCount.has(key) || this.#subscriptionRegistry.has(key)) {
       const held = this.#held.get(key);
-      if (!held || held.meta.validFrom < result.meta.validFrom) this.#held.set(key, result);
+      if (!held || held.meta.validFrom < result.meta.validFrom
+        || (held.meta.validFrom === result.meta.validFrom && this.#ownCommits.has(held))) this.#held.set(key, result);
     }
   }
 
