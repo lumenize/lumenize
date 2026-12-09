@@ -145,8 +145,9 @@ export type OperationDescriptor = EngineOp;
 
 /**
  * A `using`-compatible subscription handle returned by
- * {@link NebulaClient.resources.subscribe}. `snapshot` resolves on the first server answer for
- * `(rt, rid)` (later updates write through to bound state but do not re-resolve it).
+ * {@link NebulaClient.resources.subscribe}. `snapshot` resolves once the first server answer for
+ * `(rt, rid)` has joined a step and that step is applied, with the copy it left, which can be a
+ * later version than the answer (later updates write through to bound state but do not re-resolve it).
  * `[Symbol.dispose]()` is per-handle (idempotent); the server-side subscription releases when the
  * **last** handle for `(rt, rid)` disposes (refcounted — mirrors the factory's auto-subscribe).
  * api-reference § client.resources.subscribe is the contract.
@@ -386,13 +387,14 @@ interface ResourceAccess {
   listeners: Set<() => void>;
 }
 
-/** A resource subscribe still awaiting its answer, which a reconnect sends again. */
 /** A subscribe by id whose answer arrived, waiting to join a step as a first read does. */
 interface SubscribeJoin {
   attempt: PendingSubscribe;
   answer: SubscribeAnswer;
 }
 
+/** A resource subscribe still awaiting its settling: its answer, then the step that answer joins.
+ *  A reconnect sends it again only while its answer has not arrived. */
 interface PendingSubscribe {
   resourceType: string;
   resourceId: string;
@@ -729,7 +731,8 @@ class MeshNodeResources {
    */
   #resourceAccess = new Map<SubscribeKey, ResourceAccess>();
 
-  /** Resource subscribes awaiting their answer, by key; a reconnect sends each again. */
+  /** Resource subscribes not yet settled, by key; a reconnect sends again each whose answer has
+   *  not arrived. */
   #pendingSubscribes = new Map<SubscribeKey, PendingSubscribe>();
 
   /**
@@ -2998,8 +3001,8 @@ class MeshNodeResources {
    * snapshot clears the entry's `error` and is written to the store via the engine's
    * `notifyFanout`, which implements the hold-pending-fanouts contract — a push that lands while
    * the resource has pending optimistic state is held (not clobbering the user's in-progress edit)
-   * until the next submit's conflict resolution. The subscribe that asked settles from its own
-   * answer.
+   * until the next submit's conflict resolution. A subscribe's own answer does not come here: it
+   * joins a step, and the subscribe settles once that step is applied, with the copy it left.
    *
    * `null` says nothing holds the id yet: the entry reads `null`, unless a write of this client's
    * is pending there, and the create that makes it is pushed here. An Error is the host's stale notice after an

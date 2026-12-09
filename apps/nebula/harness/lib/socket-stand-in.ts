@@ -69,8 +69,12 @@ interface ArmedStall {
 /**
  * Stall the Client's socket in one direction, from now or from a frame the spec names, until a
  * frame passes the other way or a timer runs out. One stall at a time: setting another replaces
- * one that has not started. The stall follows whichever stand-in is current, so it survives no
- * reconnect: a socket that closes drops what it held, as a network does.
+ * the one before it, started or not. A replaced stall that holds frames keeps them until its own
+ * timer, and a frame the new one lets pass meanwhile arrives ahead of them. A limb that sets a
+ * stall while another holds accepts that order: `catch-up-keeps-failing` does, since each answer
+ * it holds is for a catch-up the Client has already timed out. The stall follows whichever
+ * stand-in is current, so it survives no reconnect: a socket that closes drops what it held, as a
+ * network does.
  */
 export function stallSocket(log: SocketLog, spec: StallSpec): SocketStall {
   const record: SocketStall = { held: 0, seen: [] };

@@ -187,8 +187,11 @@ export async function run(stack: DevStack): Promise<void> {
       closers.push(() => byId[Symbol.dispose]());
       await until(SPREAD_MS, () => answerToSubscribe(x, from) !== undefined, "the answer to A's subscribe of x");
       const answer = answerToSubscribe(x, from)!;
+      assert.ok(!list.resourceIds.includes(x), "fixture guard: x is in none of A's lists");
       // Polled, so the Client has handled the answer's frame by now.
       await new Promise((r) => setTimeout(r, 100));
+      const early = catchUpsBetween(from)[0];
+      assert.ok(!early || answer.at < early.at, 'fixture guard: the answer must arrive during A\'s wait');
       assert.equal(chats()[x]?.meta, undefined, 'A must show no version of x while it waits');
       assert.equal((await byId.snapshot)?.meta.validFrom, vx, "A's subscribe of x must resolve with the version B created");
       const catchUp = catchUpsBetween(from)[0];

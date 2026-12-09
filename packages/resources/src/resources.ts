@@ -462,7 +462,8 @@ export interface ResourcesResults {
    *  gone, every row of its address no newer than `sentAt`, the time the failed send went out, is
    *  removed, of every kind. The tab is `callContext.callee`, the fire-back's last hop, which that
    *  host node writes, and it catches up everything it holds when it returns, which writes each
-   *  dropped row again. A subscribe that lands first keeps its row. */
+   *  dropped row again. A catch-up that lands first writes no row where one is present, so the
+   *  reaper drops that row too (`Subscriptions.removeAddress`). */
   onPushResult(sentAt: string, result?: unknown): void;
   /** A push no subscriber row stands behind — a stale notice, a stream chunk, a refused
    *  subscribe's Error. Nothing is reaped, so a failed delivery is logged. */
@@ -1755,9 +1756,8 @@ export class Resources {
 
   /**
    * Drop every row of a tab its host node reports gone, no newer than `sentAt`, of every kind, as
-   * the one reaper does. Its Client is told its subscriptions may be gone, and its catch-up writes
-   * each dropped row again, so a row goes exactly when its Client has been told. Each query it left
-   * loses the tab's person from its
+   * the one reaper does. Its Client is told its subscriptions may be gone, and a catch-up that lands
+   * after this writes each dropped row again. Each query it left loses the tab's person from its
    * roster when no other tab of theirs holds it, and its watchers are told.
    */
   removeAddress(clientAddress: string, sentAt: string): void {
@@ -1910,8 +1910,9 @@ export class Resources {
    * is the one the server stamped when that person wrote the resource, so the host names a
    * resource and never handles anyone's claims.
    *
-   * The snapshot is named by its `validFrom`, as a write names the version it worked from. Host
-   * code calls this in-process; it is on neither surface a host hands the wire.
+   * The snapshot is named by its `validFrom`, and only the current one is accepted. A write names a
+   * moment instead, and passes when nothing changed after it (ADR-005). Host code calls this
+   * in-process; it is on neither surface a host hands the wire.
    *
    * @throws ResourceMovedOnError before `fn` runs, when `validFrom` is not the resource's current
    *   one or the resource is deleted; and whatever `lmz.actFor` refuses, an agent principal's own

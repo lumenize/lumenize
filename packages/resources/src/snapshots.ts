@@ -766,9 +766,8 @@ export class Snapshots {
     // forward, so the op WILL conflict at Step 9 — unless it is a repeat of a write that committed,
     // which recognition answers. So a suspect skips its validator work only when the snapshot that
     // followed the one current at that moment was written by someone else; that snapshot never
-    // changes once written, so the check
-    // stays monotonic, and a possible repeat still reaches the validator, whose filled value
-    // recognition compares. A hint, never a verdict: it returns NOTHING to the caller, because
+    // changes once written, so the check stays monotonic, and a possible repeat still reaches the
+    // validator, whose filled value recognition compares. A hint, never a verdict: it returns NOTHING to the caller, because
     // disclosing a snapshot must wait for the Step-8 permission gate. Skipping validation here is
     // also what makes conflict win over an invalid value when both co-occur on one resource. Absent
     // `current` (not-found) is deferred to the authoritative Step 7; it isn't monotonic.

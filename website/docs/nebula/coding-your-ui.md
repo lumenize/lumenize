@@ -84,7 +84,7 @@ By default `v-model` listens on `input` (fires every keystroke). The optimistic 
 
 - **Quiet window**: wait this long after the last write to a resource before submitting (default 1000 ms).
 - **Max wait**: submit at least every N ms regardless of continued typing (default 3000 ms).
-- **Flush on lifecycle**: a pending write flushes immediately on input blur (a `focusout` on the bound input) and on `client.dispose()`. Component unmount does *not* itself force a flush — but the quiet/max-wait timers above run at the client level (per `(resourceType, resourceId)`, not per component), so a buffered write still submits on schedule after the component is gone; nothing is lost.
+- **Flush on lifecycle**: a pending write flushes immediately on input blur (a `focusout` on the bound input) and on `client.dispose()`. While the page catches up with its host, after a reconnect or a write refused as stale, no write is sent: a flush waits for the catch-up, up to a few seconds, and then leaves. Component unmount does *not* itself force a flush — but the quiet/max-wait timers above run at the client level (per `(resourceType, resourceId)`, not per component), so a buffered write still submits on schedule after the component is gone; nothing is lost.
 - **Serial per resource**: at most one transaction in flight per resource; subsequent writes buffer and submit using the in-flight transaction's resulting version.
 
 A typical 10-character edit produces ~1 transaction, not 10.
@@ -274,7 +274,7 @@ When a component unmounts, its reference drops. The subscription starts releasin
 
 For non-component cases (warming a cache before navigation, scripting, headless tests), call `client.resources.subscribe(rt, rid)` directly. The returned handle is `Disposable` — use `using` for auto-release on scope exit, or call `client.resources.unsubscribe(rt, rid)` manually if subscribe and unsubscribe happen in different places. See [API reference § resources.subscribe](./api-reference.md#resourcessubscribe).
 
-Two parts of the lifecycle need no UI code: after a dropped connection reconnects, live subscriptions catch up by themselves; and when a new version of the app lands, a page Studio frames reloads once on any build, at the URL it was on (`onShouldRefreshUI`), a page in a tab of its own reloads once on a change of types alone, and a page already on the new version subscribes again.
+Two parts of the lifecycle need no UI code: after a dropped connection reconnects, live subscriptions catch up by themselves; and when a new version of the app lands, a page Studio frames reloads once on any build, at the URL it was on (`onShouldRefreshUI`), a page in a tab of its own reloads once on a change of types alone, and a page already on the new version catches up.
 
 ## Plain Vue state
 

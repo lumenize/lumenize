@@ -3,7 +3,7 @@
 **Date**: 2026-06-11; mechanism 2026-11-08
 **Status**: Proposed
 **Deciders**: Larry
-**Evidence**: `packages/resources/src/snapshots.ts` (the moment, the monotonic pre-check, recognition), `packages/resources/src/frontend/conflict-outcome.ts` (what the client does with each answer, and keeping the later version), `apps/nebula/harness/scenarios/each-transaction-gets-one-moment.ts`, `website/docs/nebula/resources.md` (conflict handlers)
+**Evidence**: `packages/resources/src/snapshots.ts` (the moment, the monotonic pre-check, recognition), `packages/resources/src/frontend/conflict-outcome.ts` (what the client does with each answer, and keeping the later version), `packages/resources/src/client-resources.ts` and `packages/resources/src/frontend/debounce.ts` (the hold while a tab catches up, and deciding a kept stale transaction unsent), `apps/nebula/harness/scenarios/each-transaction-gets-one-moment.ts`, `apps/nebula/harness/scenarios/stale-write-catches-up.ts`, `website/docs/nebula/resources.md` (conflict handlers)
 
 ## Context
 

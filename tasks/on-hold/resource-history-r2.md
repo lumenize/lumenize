@@ -69,12 +69,12 @@ current row and opens a new one. The change is surgical:
 
 ## Write path (one transaction)
 
-1. Client sends a `transaction()` with its `eTag` (existing API, unchanged).
-2. Star checks the incoming eTag against the stored current-row eTag.
-   - Mismatch → `{ type: 'conflict', currentSnapshot }` (unchanged — note: `currentSnapshot`
-     now needs the blob; see Open decision D2 on whether conflict returns the value or just
-     metadata).
-   - Match → proceed.
+1. Client sends a `transaction()` naming the moment it worked from, `ifUnchangedSince` (existing API, unchanged).
+2. Star checks whether the resource changed after that moment (ADR-005).
+   - Changed → a conflict refusal carrying `latestMoment` and no snapshot. The tab reads the
+     current snapshot from the catch-up the conflict starts, so that catch-up's answer is what
+     now needs the blob (see D2).
+   - Unchanged → proceed.
 3. Star updates its **metadata** first (the SQL `UPDATE` closing the current row and `INSERT`
    opening the new one on `Snapshots`, minus `value`).
 4. Star writes the blob to R2 at `<resourceId>/<validFrom>` (the outbox op):

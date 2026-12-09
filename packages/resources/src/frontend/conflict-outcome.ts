@@ -86,7 +86,6 @@ export type ResourceHandler = (
   resolution: TransactionResourceResolution,
 ) => ConflictResolverVerdict | undefined | void | Promise<ConflictResolverVerdict | undefined | void>;
 
-/** What the mock (and later the real client layer) returns per submitted resource. */
 /** What the server answers per submitted resource. A `conflict` or `deleted` refusal names the
  *  resource alone: the engine asks {@link ConflictOutcomeEngineConfig.catchUp} for its copy. */
 export type ServerResourceResult = (
@@ -98,8 +97,9 @@ export type ServerResourceResult = (
   | { result: 'sibling-refused' }
   | { result: 'deleted' }
 ) & {
-  /** The host's latest moment, on each op of a batch the conflict check refused. The queue keeps
-   *  nothing of a batch's answer but its ops' results, so it rides each one. */
+  /** The moment a batch the conflict check refused was refused at: the host's latest moment, or
+   *  the tab's where the tab decided the batch unsent. The queue keeps nothing of a batch's answer
+   *  but its ops' results, so it rides each one. */
   latestMoment?: string;
 };
 
@@ -205,8 +205,9 @@ interface TxContext {
   perCallMaxRetries?: number;
   /** First transaction-wide failure wins; the Promise rejects with it in place of the per-op rollup. */
   transactionWide?: Error;
-  /** The host's latest moment, when the round that ended the transaction was refused by the
-   *  conflict check; absent when that round's refusal was any other. */
+  /** The moment the round that ended the transaction was refused at by the conflict check, the
+   *  host's or the tab's ({@link ServerResourceResult}); absent when that round's refusal was any
+   *  other. */
   latestMoment?: string;
 }
 

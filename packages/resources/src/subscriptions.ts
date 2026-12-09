@@ -316,11 +316,12 @@ export class Subscriptions {
   /**
    * Drop every row `clientAddress` holds that is no newer than `sentAt`, of every kind, and answer
    * what went: a send to it found its Client gone, and that Client catches up everything it holds
-   * when it returns, which writes each dropped row again. Dropping is safe however soon it comes
-   * back: its host node tells its next connection `subscriptionRequired: true`, inside the grace
-   * period or past it, and closes a socket still open with 4408. A subscribe that lands before the
-   * reaper writes a row newer than the failed send, so it survives. A query left with no row loses
-   * its last push moment.
+   * when it returns, which writes each dropped row again. Its host node tells its next connection
+   * `subscriptionRequired: true`, inside the grace period or past it, and closes a socket still open
+   * with 4408. A catch-up that lands before this reaper finds each row present and writes none, so
+   * the reaper then drops it, and no push follows that subscription. On one host that order is all
+   * but closed: the Gateway records the loss and fires the failed send back in one call, and the
+   * catch-up comes only after the reconnect. A query left with no row loses its last push moment.
    */
   removeAddress(clientAddress: string, sentAt: string): RemovedRow[] {
     const removed = this.#ctx.storage.sql.exec<RemovedRow>(

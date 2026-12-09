@@ -38,17 +38,19 @@
  *   reports that answers may be lost. A write therefore stays pending while the
  *   Client is offline, sent or not, with no timeout running (ADR-026 § *A write
  *   waits while the Client is offline*). A Client that stopped for good, its
- *   session ended, opens the gate instead (`clientStopped`): each held write is
- *   sent at once and fails as the Client refuses it, until it connects again;
+ *   session ended, its host deleted or its catch-ups failing, opens the gate
+ *   instead (`clientStopped`): each held write is sent at once and fails as the
+ *   Client refuses it, until it connects again;
  * - multi-resource explicit batches (m9) occupy all their keys, fold pending
  *   debounced writes for those keys in, and park until every key is free. No key
  *   of a parked batch is sent on its own, and an edit made while one waits is
  *   sent after it;
  * - hold: while the Client catches up with its host, no write is sent
- *   (`holdWrites`), and a write already sent keeps its timer and waits for its
- *   answer. `releaseWrites` asks the consumer about each transaction it kept, and
- *   one the consumer already knows the host would refuse settles with the
- *   outcomes the consumer gives, unsent.
+ *   (`holdWrites`), a resend a refusal's handler makes included, and a write
+ *   already sent keeps its timer and waits for its answer. `releaseWrites` asks
+ *   the consumer about each transaction it kept, and one the consumer already
+ *   knows the host would refuse settles with the outcomes the consumer gives,
+ *   unsent.
  */
 import { resourceKey } from '../resource-key';
 
@@ -810,7 +812,8 @@ export function createDebounceQueue(config: DebounceQueueConfig) {
   }
 
   /**
-   * The Client stopped for good, its session ended, and will not reconnect by itself. Every held
+   * The Client stopped for good, its session ended, its host deleted or its catch-ups failing, and
+   * will not reconnect by itself. Every held
    * write is sent now, a parked batch and one the hold kept included, and so is each later write
    * until the Client connects again: the Client refuses each at once, so it settles as a failed
    * send and rolls back. A batch already sent needs nothing here, since the Client rejected its

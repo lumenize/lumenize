@@ -97,18 +97,19 @@ import type { PermissionTier } from './org-ops';
 import type { TransactionResourceResolution } from './frontend/conflict-outcome';
 
 /**
- * A transaction that ended without committing, though the host answered it: an op was refused, a
- * conflict was settled for the server's value or left for a person to merge, or a conflict's
+ * A transaction that ended without committing: an op was refused, by the host or by the tab where
+ * it already held a later version of the op's resource, a conflict was settled for the server's value or left for a person to merge, or a conflict's
  * retries ran out (ADR-026). `resources` holds each op's fate by resource id, the same map a
  * committed transaction resolves with, so a page shows why: a `permission-denied` fate names the
  * node and tier to ask for. It carries `retryable: true` only when every op that did not commit
  * ran out of retries or was sunk by one that did, since the same batch may then commit; otherwise
  * it carries none.
  *
- * `latestMoment` is the host's latest moment when its conflict check refused the round that ended
- * the transaction. No resource had changed after it then, so a write sent again naming it for every
- * op commits unless something changed since, and overwrites each change the first was refused for.
- * A refusal for validation or permission carries none.
+ * `latestMoment` is the moment the round that ended the transaction was refused at: the host's
+ * latest moment when its conflict check refused it, or the tab's moment when the tab decided it
+ * unsent after a catch-up. No resource of an op had changed after it then, so a write sent again
+ * naming it for every op commits unless something changed since, and overwrites each change the
+ * first was refused for. A refusal for validation or permission carries none.
  */
 export class TransactionRefusedError extends Error {
   override name = 'TransactionRefusedError';
