@@ -218,6 +218,8 @@ Q1 to Q7 were answered, and § *Decisions* has the answers. None is open.
 | D17 | The Error DI10's stop carries is `OutOfSyncError`, in `packages/resources/src/errors.ts`, with no `retryable` (Larry, 2026-12-08; was Q6). | `CatchUpFailedError`: it names what the engine was doing, and D16 makes the reader a page, which need not know what a catch-up is. `TimeoutError` or `NetworkError`: a page the host refused is neither. Defining it in Mesh: Resources raises it. |
 | D18 | A transaction the tab decides unsent carries the tab's moment as its `latestMoment` (Larry, 2026-12-08; was Q7). The person's view is at that moment, and it is never later than the host's latest, so a second Save that names it overwrites only what they were shown. | None: a Save clicked during a catch-up would give the-store-answers-in-values' second Save nothing to name. Sending such transactions for the host to refuse: a round trip for a refusal the tab can work out, which D5 rejected. |
 | D19 | A resource subscribed by id stays its own kind of member, and is not made a query of one id (Larry asked, 2026-12-08, and Claude costed it). In the tab it already gets a query's treatment from this file: it joins in a step (DI4), the tab keeps the server's copy, and the one catch-up names it (DI2). | A query of one id: the host finds a resource's subscribers by the resource's id in one indexed read, and tests a commit against every live query of its type at its node and above. So each such query would add a test to every commit of that type, and a `QueryMoments` write to each commit that touched it, against Goal 5. A page showing more than `MAX_LIVE_QUERIES_PER_TYPE` resources by id would be refused. A query also names a type and a node, which a page holding only an id has not got. |
+| D20 | A `conflict` or `deleted` refusal ends as the server copy the catch-up brought decides: a tombstone ends the resource as deleted, and a live copy goes down the conflict path (Claude, 2026-12-09, from the verifier panel). The two agree whenever the catch-up brings the tombstone. | Keeping the refusal's kind: where the two disagree, the copy is the later fact, since the catch-up ran after the refusal. |
+| D21 | The tab marks its copy of its own commit as its own, a catch-up names that resource with no version so the host answers it whole, and a host copy at the same version replaces it (Claude, 2026-12-09, from the verifier panel). The tab builds the copy from the op's value, and the host stores the validator's output, each `@default` filled. | Filling the defaults on the tab: the tab loads no validator. Naming the version as before: a patch cut from the host's row then lands on a copy missing those fields, and never heals. |
 | D2 | This file is built before the-store-answers-in-values, and DI7 moved here from it (Larry, 2026-12-07). | The other order: that file's form would name a moment its tab had not been brought to, and its refused-write phase would edit the `end…` functions of `conflict-outcome.ts`, which DI3 then changes. |
 
 ## Phases
@@ -699,3 +701,48 @@ On the running stack (`drive.ts catch-up-keeps-failing`):
 - `post-edited-mid-turn`
 - `query-by-filter`
 - `studio-shows-names`
+
+### Panel
+
+**Fixed.** Each fix has its own commit.
+- **An `ifUnchangedSince` must be a moment as the host gives one.** The ordered check let a moment without its milliseconds, `2026-12-07T15:04:49Z`, pass a resource that changed at `…49.550Z`, since a string compare puts `Z` after `.`. `assertOpFields` now refuses an `ifUnchangedSince` that does not match `MOMENT_SHAPE`, with `InvalidArgumentError`. `MOMENT_SHAPE` moved to `snapshots.ts`. `each-transaction-gets-one-moment` limb 15 names such a moment.
+- **A denial from after a subscribe's answer outlasts the join.** `#planAnswers` runs after the step's messages, so it replaced a later denial with the answer's snapshot. The step now records each denial's moment in `deniedAt`, and the join skips an answer older than it. `tab-at-one-moment` limb 3 arranges that order with a stall.
+- **A catch-up does not patch the tab's copy of its own commit** (D21). `own-commit-copy.test.ts` uses a type with a `@default` field, which the shared app's types lack, so it runs in the vitest-plugin lane.
+- **A resend made while writes are held waits for the release.** `resubmitTogether` sent at once. It now keeps the batch in `heldResends`, and the release decides it or sends it. A stop or `dispose` sends it.
+- **`dispose` sends each parked batch:** one the hold parked at once, and one parked behind a write in flight once that write settles.
+- **No subclass can take over the 4410 stop.** The host-deleted close called the protected `stop`. It now calls the private `#stopForGood`, which `stop` calls too.
+- **The failure count starts afresh after a stop.** `onStopped` sets `#catchUpFailures` to zero, so a page that connects again by hand counts its own failures.
+- **Comments and docs the build made false.**
+  - The reaper's comments in `resources.ts` and `subscriptions.ts` now say a catch-up that lands before the reaper writes no row, so the reaper drops it.
+  - The comments on `TransactionRefusedError` and both `latestMoment` fields now name the tab's moment too, for a transaction the tab decided unsent.
+  - These now say what the code does: `actUnderClaimsOf`'s JSDoc, the subscribe JSDoc in `client-resources.ts`, the write queue's reasons for a stop, and `stallSocket`'s docstring.
+  - `coding-your-ui.md` says a page on the new version catches up. It and `api-reference.md` say a flush waits while the page catches up.
+  - ADR-005's *Evidence*, RM222's link for DI19 and `resource-history-r2.md`'s refusal shape are corrected.
+- `tab-at-one-moment` limb 1 checks its fixture before the code: x is in none of A's lists, and the answer arrived before the catch-up.
+
+**Mutations run.** Each was CAUGHT, matched on the assertion's own message.
+- `no-moment-shape`, dropping the `MOMENT_SHAPE` check: limb 15.
+- `answer-over-denial`, dropping the `deniedAt` skip: limb 3.
+- `name-own-commit`, naming an own commit's version in the catch-up: the first catch-up's check.
+- `keep-own-commit`, dropping the same-version replace: the second catch-up's check.
+- `held-resend-sent` and `resend-not-asked`, sending a kept resend at once or releasing it without asking: the held-resend test.
+- `dispose-no-parked` and `dispose-parked-once`, dropping either `leaveFreeParked` call: the dispose test.
+- `overridable-stop`, calling `this.stop` on a 4410: the subclass test in `mesh-client.test.ts`.
+- `count-survives-stop`, dropping the reset in `onStopped`: the reconnect test in `catch-up-failures.test.ts`.
+
+**Recorded, not fixed.** Each is narrow, and no lane arranges it on demand.
+- A join that skips an answer, because the step holds a later version, never marks the subscription answered. A later denial then fires no `onChange`. Calling `#applyReadable` for each answered attempt in `#applyStep` would close it. The frontend lane's MockClient plans no steps.
+- When a catch-up's step leaves `readAgain`, `#applyStep` keeps the older `#moment`, and `#decideHeld` gives a decided transaction that moment as `latestMoment`. A second Save naming it is refused again. Deciding only when the moment moved would close it.
+- An answer joins a step whose head message stopped to start a catch-up, so the resource is at a later moment than the lists until the catch-up ends. A first read's join does the same.
+- `#restoreWaiting` is one boolean, so a second restore inside the spread can see writes released early.
+- A catch-up whose wait times out inside the spread after a reconnect past grace counts as a failure, though a disconnect ended it.
+- `catch-up-keeps-failing` limb 1's check that no socket opens for 10 s cannot fail live, since the host never answers the Client's close. The mesh lanes carry that property.
+- `resubscribe-when-lost` limb 6 counts `catch-up answered` lines by arrival. Deployed, a late line from an earlier catch-up can satisfy its wait. Its second half still discriminates.
+- Two `@skip-check` blocks in `api-reference.md` had only a field renamed: `OperationDescriptor` under *ops shape* and `ConflictPending` under *Handler bindings*. The first could point an `@check-example` at the client's op type.
+- `stallSocket` lets frames overtake those a replaced stall still holds. `catch-up-keeps-failing` sets a stall while another holds, so the helper keeps that and its docstring says so.
+
+**For the human.**
+- **The reaper race in Phase 4's first bullet is still open.** The panel found three comments claiming a catch-up that lands first keeps its row. They now say the opposite.
+- **D20 and D21 are mine,** made on the panel's findings.
+- **`mesh.md`'s reaper example still says a re-subscribe that lands before the reaper keeps its row.** A reported loss sends a catch-up now. This session cannot edit `.claude/`, and the line's new wording waits on the reaper answer.
+- **The `live-scenarios.md` rule on stalls,** approved 2026-12-08, is still only in the side-session notes, as `live-scenarios-hold-rule.md`.
