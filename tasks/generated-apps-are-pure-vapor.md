@@ -1,6 +1,6 @@
 # A generated app is a pure Vapor app
 
-**Status:** Pass 1, written 2026-12-06. It was revised on 2026-12-08 from [our-own-pages-are-pure-vapor.md](our-own-pages-are-pure-vapor.md) § *What the generated-app file takes*, once that file was built. It has no phases yet (Larry, 2026-12-06). [the-store-answers-in-values.md](the-store-answers-in-values.md) builds between the two. It is row RM54 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md), gated `deploy`, so the first invite waits on it and the wipe does not. No question is open.
+**Status:** Pass 1, written 2026-12-06. It was revised on 2026-12-08 from [our-own-pages-are-pure-vapor.md](archive/our-own-pages-are-pure-vapor.md) § *What the generated-app file takes*, once that file was built. It has no phases yet (Larry, 2026-12-06). [the-store-answers-in-values.md](the-store-answers-in-values.md) builds between the two. It is row RM54 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md), gated `deploy`, so the first invite waits on it and the wipe does not. No question is open.
 
 ## Conventions
 
@@ -58,8 +58,8 @@ The design below runs in this order:
 
 ## Relationships
 
-- **After [our-own-pages-are-pure-vapor.md](our-own-pages-are-pure-vapor.md)**, which moves Studio, the account's page and the login pages to Vapor first. That build moves the Vue pin, adds the icon packages to the repo, and writes the check of DI4 as a module with an audit over our own source. Its build notes' § *What the generated-app file takes* is what this file's phases are written from, and Pass 1 here is revised from it first.
-- **After [the-store-answers-in-values.md](the-store-answers-in-values.md)**, which builds between the two Vapor files (Larry, 2026-12-07). It edits the seed's `main.ts`, the platform's `AGENTS.md` and the taught examples first, so this build converts examples that are already final. Its seed installs an error handler that shows a toast, and this file's phases owe a criterion for it: under `createVaporApp`, a throw in a component's render still shows that toast.
+- **After [our-own-pages-are-pure-vapor.md](archive/our-own-pages-are-pure-vapor.md)**, which moved Studio, the account's page and the login pages to Vapor first. That build moved the Vue pin, added the icon packages to the repo, and wrote the check of DI4 as a module with an audit over our own source. Its build notes' § *What the generated-app file takes* is what this file's phases are written from, and Pass 1 here is revised from it first.
+- **After [the-store-answers-in-values.md](the-store-answers-in-values.md)**, which builds between the two Vapor files (Larry, 2026-12-07). It edits the seed's `main.ts`, the platform's `AGENTS.md` and the taught examples first, so this build converts examples that are already final. Its seed installs an error handler that shows a toast, and this file's phases owe a criterion for it: under `createVaporApp`, a throw in a component's render still shows that toast. They owe a second for its `Modal` in `@lumenize/ui`, which each app compiles as it compiles its own components: under `createVaporApp`, Escape still closes it.
 - **After the `computed()` fix of 2026-12-04**, commit `adb66fd`. A getter that switches ids subscribes the new id, and `apps/nebula/test/frontend/q-computed-switch.test.ts` holds each case on ordinary components in Node. This file runs them under Vapor in a browser (DI8).
 - **Before the first invite.** [roadmap-pre-alpha.md](roadmap-pre-alpha.md) carries this as row RM54, gated `deploy`.
 - **Before [roadmap-pre-alpha-fast-follow.md](roadmap-pre-alpha-fast-follow.md)'s first publish.** A published app is then a Vapor app from its first version.
@@ -155,7 +155,7 @@ A type finding is cut to a length budget, and a long list is cut to a count with
 
 ### The Vue version and the docs
 
-**DI9. The Vue pin is the one [our-own-pages-are-pure-vapor.md](our-own-pages-are-pure-vapor.md) leaves.** That file has already moved every pin, the scaffold's and the image compiler's among them, to the newest release candidate or to 3.6.0 once it ships.
+**DI9. The Vue pin is the one [our-own-pages-are-pure-vapor.md](archive/our-own-pages-are-pure-vapor.md) leaves.** That file has already moved every pin, the scaffold's and the image compiler's among them, to the newest release candidate or to 3.6.0 once it ships.
 
 **DI10. The docs say what a generated app now is.** `using-vue.md`'s CDN example compiles its template in the browser, which Vapor cannot do, so it is labeled as the ordinary mode. Its § *Security: CSP and template compilation* gives the runtime's size, which changes. `coding-your-ui.md` says Studio compiles components "to render-function modules", which stops being true. The `sfc-check.ts` header names `lucide-vue-next`.
 
