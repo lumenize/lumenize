@@ -234,7 +234,7 @@ The crown jewel is **builder → user**: a domain expert builds a SaaS app and r
 
 ### How the money moves: one wallet, spent in any app
 
-*Proposed 2026-12-05. Not yet decided.*
+*Proposed 2026-12-05. Not yet decided. Once decided, [roadmap-after-agent-generalization.md](../../tasks/roadmap-after-agent-generalization.md), row RM322, builds it.*
 
 **An end user buys usage from Lumenize once and spends it in any app on the platform.** Lumenize then pays each user-developer for what was spent in their app.
 
@@ -257,6 +257,8 @@ These choices shape it:
 - **Each app sets its own prices, and the wallet is never a pool.** A pool charges one fee and divides it among apps by share of usage. Usage is not value: a payroll app opened twice a month is worth far more than its share of minutes. A pool also pays for farmed usage, which is the anti-slop problem with money attached.
 - **The wallet is counted in dollars.** An app shows its prices in dollars, such as `$0.40 per report` or `$20 a month`. A unit of our own would leave a buyer unable to say what a $50 pack buys.
 - **A subscription is a monthly draw on the wallet.** An app that charges `$20 a month` takes $20 from the wallet each month. So the wallet is the only way to pay from the first paid app, and no per-app billing exists to replace later.
+- **Each billable action carries two identities, and every call already holds both** (Larry, 2026-12-09). The token's `sub` names who did it, and so whose wallet pays. The Star the call ran on names the app, and so the user-developer Lumenize pays. The person is the unit of spending and the Star is the unit of income. Neither is the unit of price: a Star nobody opens costs us only its storage, because Cloudflare charges an idle Durable Object nothing else. So a Star per person, as a personal app such as Gigi Kaizen wants, is cheap to carry.
+- **An anonymous visitor's read is paid by whoever made it public** (Larry, 2026-12-09). An anonymous visitor reads with no login and holds no wallet ([roadmap-pre-alpha-fast-follow.md](../../tasks/roadmap-pre-alpha-fast-follow.md), row RM24). A grant to `anyone` on a node is what lets the read through. The person who wrote that grant chose to make the data public, so their wallet pays. Billing therefore needs each grant's author, which [ADR-016](../adr/016-record-the-acting-principal.md)'s record of a change of authority carries.
 
 These questions are open:
 
@@ -265,6 +267,7 @@ These questions are open:
 - **What the law calls a wallet.** Holding a balance and paying it out to third parties can fall under stored-value and money-transmission rules. This needs a lawyer before launch.
 - **Lumenize's cut, and whether the end user sees it.**
 - **App stores.** An app wrapped for Apple's or Google's store sells credit under their rules and their cut.
+- **Who pays for a grant to `anyone` that no person wrote.** Every Star's `about` node is readable by anyone through a grant the platform makes. An app's `onNewOntologyVersion` hook can also grant `anyone` on the app's own nodes. A visitor's read through either has no grant author to charge. The payer could be Lumenize, the Star's owner, or the app's allowance.
 
 **TODO: CONSIDER** *[The evidence is one launch. In November 2026 Apple began selling a one-time $49.99 usage pack in Logic Pro, with its other Creator Studio apps expected to follow. The pack is drawn on after a monthly allowance, rolls over, and expires 12 months after purchase. Apple did not publish what $50 buys. Only Apple's own apps draw on the pack, so it shows nothing about paying third parties.]*
 
