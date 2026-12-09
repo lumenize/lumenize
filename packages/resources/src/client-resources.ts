@@ -277,6 +277,10 @@ interface Step {
   /** What the step writes for each resource subscribed by id, by its id. A snapshot is kept only
    *  where {@link latest} holds no later version, and a refusal ends the subscription. */
   resources: Map<string, { typeName: string; update: Snapshot | ResourceDenied | null | { refused: Error } }>;
+  /** The moment of the message that told the tab it lost read of a resource by id, by its id. A
+   *  denial carries no version for {@link latest} to compare, so a subscribe's answer read before
+   *  that moment is kept out by this. */
+  deniedAt: Map<string, string>;
   /** The first reads it joins, whose `ready` resolves once it is applied. */
   joined: Set<QueryEntry>;
   /** The subscribes by id it joins, each settled once it is applied. */
@@ -2157,7 +2161,7 @@ class MeshNodeResources {
   #newStep(): Step {
     return {
       latest: new Map(this.#held), snapshots: [], results: new Map(), denials: new Map(), readAgain: new Set(),
-      missed: new Set(), momentsOnly: new Set(), refused: new Map(), resources: new Map(), joined: new Set(), answered: [],
+      missed: new Set(), momentsOnly: new Set(), refused: new Map(), resources: new Map(), deniedAt: new Map(), joined: new Set(), answered: [],
     };
   }
 
@@ -2182,7 +2186,8 @@ class MeshNodeResources {
   /**
    * Each subscribe by id answered since the last step, in `step`, planned after the step's messages
    * so a later version one brought is kept. A snapshot is kept where the step holds no later
-   * version, and `null` where the step holds no version from after the answer's moment.
+   * version, and `null` where the step holds no version from after the answer's moment. A message
+   * from after the answer's moment that took the tab's read away keeps its denial.
    */
   #planAnswers(step: Step): void {
     for (const join of this.#answers.splice(0)) {
@@ -2192,6 +2197,8 @@ class MeshNodeResources {
         step.resources.set(resourceId, { typeName: resourceType, update: { deniedNodes: answer.deniedNodes } });
         continue;
       }
+      const deniedAt = step.deniedAt.get(resourceId);
+      if (deniedAt !== undefined && (answer.moment === undefined || deniedAt > answer.moment)) continue;
       if (answer.moment !== undefined) this.#moveMoment(step, answer.moment);
       if (answer.snapshot) { this.#planResource(step, resourceType, resourceId, answer.snapshot); continue; }
       const held = step.latest.get(this.#key(resourceId));
@@ -2278,6 +2285,7 @@ class MeshNodeResources {
     for (const [resourceId, update] of Object.entries(message.resources)) {
       if ('deniedNodes' in update && !('meta' in update)) {
         step.resources.set(resourceId, { typeName: update.typeName, update: { deniedNodes: update.deniedNodes } });
+        step.deniedAt.set(resourceId, message.moment);
       } else {
         const snapshot = update as Snapshot;
         this.#planResource(step, snapshot.meta.typeName, resourceId, snapshot);

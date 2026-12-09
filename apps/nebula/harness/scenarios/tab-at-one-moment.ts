@@ -19,19 +19,30 @@
  *     catch-up A's copy is B's, and A applies no older version of it. A's put naming the version
  *     its subscribe answered with sends no catch-up. *Reds if the join sets the tab's moment to
  *     its own, if it replaces a later version, or if the host answers with the Chat's `validFrom`.*
+ *  3. **A denial from after the answer outlasts the join.** Tab C is a collaborator's page, invited
+ *     with read at A's list's node and the aside node alone. While C waits, it subscribes by id to a
+ *     Chat on the aside node, and the answer arrives. B then moves that Chat to a node C cannot
+ *     read, and the message telling C so arrives in the same wait. After the catch-up C holds no
+ *     copy of the Chat, and its subscribe rejects with `PermissionDeniedError`. *Reds if the join
+ *     puts the answer's copy over the later denial.*
  *
  * Each limb runs whether or not an earlier one failed, and the scenario fails at the end naming
  * every limb that did. `needsContainer = false`: the chat's types arrive with the Galaxy.
  */
 import assert from 'node:assert/strict';
+import { Browser } from '@lumenize/testing';
+import { waitForEmail, uniqueTestEmail } from '@lumenize/email-test/client';
 import { createNebulaClient } from '@lumenize/resources/frontend';
 import type { TransactionOutcome, TransactionResourceResolution } from '@lumenize/resources/frontend';
 import { ROOT_NODE_ID } from '@lumenize/resources/client';
 import type { Snapshot } from '@lumenize/resources/client';
 import { GatewayMessageType } from '@lumenize/mesh/client';
 import { CHAT_MESSAGE_ONTOLOGY_VERSION } from '@lumenize/nebula/client';
+import type { Galaxy } from '@lumenize/nebula';
+import type { NodeInviteAck } from '@lumenize/resources';
 import type { DevStack } from '../lib/harness';
-import { connectDriver, scopeUrlOf } from '../lib/harness';
+import { connectDriver, readDevVar, scopeUrlOf } from '../lib/harness';
+import { acceptInviteAndLogin } from '../../test/lib/email-login';
 import { socketFor, type SocketLog } from '../lib/socket-stand-in';
 import { testSlug } from '../lib/test-scopes';
 
@@ -89,9 +100,10 @@ export async function run(stack: DevStack): Promise<void> {
   try {
     // ── The nodes: A's list, and one no list of A's queries ──────────────────────────────────
     const tag = crypto.randomUUID().slice(0, 6);
-    const [listNode, aside] = [crypto.randomUUID(), crypto.randomUUID()];
+    const [listNode, aside, hidden] = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()];
     await owner.client.orgTree.ensureNode(listNode, ROOT_NODE_ID, `tom-list-${tag}`, 'List');
     await owner.client.orgTree.ensureNode(aside, ROOT_NODE_ID, `tom-aside-${tag}`, 'Aside');
+    await owner.client.orgTree.ensureNode(hidden, ROOT_NODE_ID, `tom-hidden-${tag}`, 'Hidden');
 
     // ── Tab A, on a socket that records every frame ──────────────────────────────────────────
     const log: SocketLog = { statuses: [], holdMs: 0 };
@@ -229,6 +241,75 @@ export async function run(stack: DevStack): Promise<void> {
       assert.equal(err.name, 'TransactionRefusedError', `A's put of y rejected with ${err.name}: ${err.message}`);
       assert.equal(catchUpsBetween(putFrom).length, 0, `A's put naming the version its subscribe answered with must send no catch-up: sent ${catchUpsBetween(putFrom).length}`);
       assert.equal(saw[0]?.server.meta.validFrom, vB, "the handler's server copy must be at B's version");
+    });
+
+    // ── LIMB 3: a denial from after the answer outlasts the join ─────────────────────────────
+    // Mutation: drop the check of the denial's moment where the step joins an answer → C shows the
+    // answer's copy of x, and its subscribe resolves.
+    await limb('limb 3 — a message that takes read away after the answer keeps its denial', async () => {
+      const email = uniqueTestEmail();
+      const waiter = waitForEmail({ testToken: readDevVar('TEST_TOKEN'), instance: SCOPE, to: email, timeout: 60_000 });
+      const cBrowser = new Browser();
+      try {
+        const ack = await owner.client.lmz.callAsync('GALAXY', SCOPE, owner.client.ctn<Galaxy>().resources.invite(
+          CHAT_MESSAGE_ONTOLOGY_VERSION, [{ email, grants: [{ nodeId: listNode, permission: 'read' }, { nodeId: aside, permission: 'read' }] }],
+        )) as NodeInviteAck;
+        assert.deepEqual(ack, { accepted: 1, errors: [] }, `invite ack: ${JSON.stringify(ack)}`);
+        const href = /href="([^"]*\/auth\/magic-link\?token=[^"]*)"/.exec((await waiter.emailPromise).html ?? '')?.[1];
+        assert.ok(href, 'the invite email carried no accept link');
+        await acceptInviteAndLogin({ baseUrl: stack.baseUrl, inviteLink: href.replace(/&amp;/g, '&'), scope: SCOPE, fetchImpl: cBrowser.fetch });
+      } finally {
+        waiter.cleanup();
+      }
+      const cLog: SocketLog = { statuses: [], holdMs: 0 };
+      const cSent: Sent[] = [];
+      const cReceived: Received[] = [];
+      cLog.onSend = (text) => {
+        const frame = parse(text);
+        if (frame?.type !== GatewayMessageType.CALL) return;
+        const chain = JSON.stringify(frame.chain);
+        const kind = chain.includes('"catchUp"') ? 'catchUp' : chain.includes('"subscribe"') ? 'subscribe'
+          : chain.includes('"transaction"') ? 'transaction' : 'other';
+        cSent.push({ at: Date.now(), callId: frame.callId as string, kind, text });
+      };
+      cLog.onReceive = (text) => {
+        const frame = parse(text);
+        cReceived.push({ at: Date.now(), type: frame?.type as string | undefined, callId: frame?.callId as string | undefined, text });
+      };
+      const cCtx = cBrowser.context(scopeUrlOf(stack, SCOPE));
+      const C = createNebulaClient({
+        baseUrl: scopeUrlOf(stack, SCOPE), platformOrigin: stack.baseUrl, ontologyVersion: CHAT_MESSAGE_ONTOLOGY_VERSION,
+        fetch: cCtx.fetch, sessionStorage: cCtx.sessionStorage, BroadcastChannel: cCtx.BroadcastChannel,
+        onShouldRefreshUI: () => {}, random: () => 1, WebSocket: socketFor(cLog),
+      });
+      closers.push(() => C.client[Symbol.dispose]());
+      await C.ready;
+      const cList = C.client.resources.subscribeQuery({ typeName: 'Chat', nodeId: listNode, filter: {} });
+      closers.push(() => cList[Symbol.dispose]());
+      await cList.ready;
+      const x = crypto.randomUUID();
+      const vx = validFromOf(await bWrite(create(x, aside, `x3-${tag}`)), x);
+      const from = Date.now();
+      await bigInList();
+      await until(SPREAD_MS, () => cReceived.some((r) => r.at >= from && r.text.includes('handlePush')), "C's message for B's transaction");
+      const byId = C.client.resources.subscribe('Chat', x);
+      closers.push(() => byId[Symbol.dispose]());
+      const call = () => cSent.filter((c) => c.kind === 'subscribe' && c.at >= from && c.text.includes(x)).at(-1);
+      const answerOf = () => { const c = call(); return c && cReceived.find((r) => r.type === GatewayMessageType.RESPONSE && r.callId === c.callId); };
+      await until(SPREAD_MS, () => answerOf() !== undefined, "the answer to C's subscribe of x");
+      const answer = answerOf()!;
+      await bWrite({ [x]: { op: 'move', typeName: 'Chat', nodeId: hidden, ifUnchangedSince: vx } });
+      const denialOf = () => cReceived.find((r) => r.at > answer.at && r.text.includes('handlePush') && r.text.includes(x) && r.text.includes('deniedNodes'));
+      await until(SPREAD_MS, () => denialOf() !== undefined, 'the message telling C it lost read of x');
+      const denial = denialOf()!;
+      const settled = await byId.snapshot.then((snapshot) => ({ snapshot }), (error: Error) => ({ error }));
+      const catchUp = cSent.find((c) => c.kind === 'catchUp' && c.at >= from);
+      assert.ok(catchUp, "C must send a catch-up after the message for B's transaction");
+      assert.ok(answer.at < catchUp.at && denial.at < catchUp.at, 'fixture guard: the answer and the denial must both arrive during C\'s wait');
+      assert.ok('error' in settled, `C's subscribe of x must reject, and resolved with ${JSON.stringify('snapshot' in settled ? settled.snapshot?.meta : undefined)}`);
+      assert.equal(settled.error.name, 'PermissionDeniedError', `C's subscribe of x rejected with ${settled.error.name}: ${settled.error.message}`);
+      const cChats = (C.store.resources as Record<string, Record<string, StoreEntry> | undefined>).Chat ?? {};
+      assert.equal(cChats[x]?.value, undefined, `C must hold no copy of x, and holds ${JSON.stringify(cChats[x]?.value)}`);
     });
 
     if (failures.length > 0) throw new Error(`tab-at-one-moment failed:\n  ${failures.join('\n  ')}`);
