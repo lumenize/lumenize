@@ -59,7 +59,7 @@ async function staleWriteAgainst(refusals: number) {
   const before = catchUpsSent();
   const outcome = tab.resources.transaction({ [note]: { op: 'put', typeName: 'Note', ifUnchangedSince: v0, value: { text: 'tab' } } })
     .then(() => undefined, (e: unknown) => e as Error);
-  return { tab, outcome, sent: () => catchUpsSent() - before };
+  return { tab, star, note, v0, outcome, sent: () => catchUpsSent() - before };
 }
 
 describe('a catch-up its host refuses', () => {
@@ -72,6 +72,24 @@ describe('a catch-up its host refuses', () => {
     expect(tab.connectionState).toBe('disconnected');
     const later = await tab.resources.read('Note', crypto.randomUUID()).then(() => undefined, (e: unknown) => e as Error);
     expect(later?.name, 'a call made after the stop must be refused with its Error').toBe('OutOfSyncError');
+  });
+
+  // Mutation: leave the count where the stop left it → the first refusal after the page connects
+  // again stops the Client at once → red.
+  it('a page that connects again after the stop counts its failures afresh', async () => {
+    const { tab, star, note, v0, outcome } = await staleWriteAgainst(3);
+    expect((await outcome)?.name, 'fixture guard: the Client stopped').toBe('OutOfSyncError');
+    await (runInDurableObject as any)((env as any).STAR.getByName(star), (_i: unknown, ctx: DurableObjectState) => {
+      ctx.storage.kv.put(KV_REFUSE_CATCH_UPS, 1);
+    });
+    const before = catchUpsSent();
+    tab.connect();
+    await vi.waitFor(() => expect(tab.connectionState).toBe('connected'));
+    const again = await tab.resources.transaction({ [note]: { op: 'put', typeName: 'Note', ifUnchangedSince: v0, value: { text: 'tab' } } })
+      .then(() => undefined, (e: unknown) => e as Error);
+    expect(again?.name, 'one refusal after the page connects again must be tried again, not stop the Client').toBe('TransactionRefusedError');
+    expect(catchUpsSent() - before, 'fixture guard: the host refused a catch-up after the reconnect').toBeGreaterThanOrEqual(2);
+    expect(tab.connectionState).toBe('connected');
   });
 
   // Mutation: stop at the first failure → the Client stops on the first refusal → red.

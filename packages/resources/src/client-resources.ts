@@ -782,7 +782,8 @@ class MeshNodeResources {
   /**
    * How many catch-ups with this host failed in a row. A wait a disconnect ended is no failure, the
    * count carries across a reconnect, and a catch-up whose step is applied sets it to zero. At
-   * `CATCH_UP_FAILURE_LIMIT` the Client stops.
+   * `CATCH_UP_FAILURE_LIMIT` the Client stops, and the stop sets it to zero, so a page that
+   * connects again counts afresh.
    */
   #catchUpFailures = 0;
   /** Every change to what the tab holds runs here, one at a time: a message applied, a catch-up
@@ -920,6 +921,7 @@ class MeshNodeResources {
    * transaction with the Client's reason. A refused write waiting on a catch-up rejects too.
    */
   onStopped(error: Error): void {
+    this.#catchUpFailures = 0;
     const run = this.#catchUpRun;
     if (run) {
       this.#catchUpRun = undefined;
