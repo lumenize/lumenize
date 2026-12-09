@@ -683,3 +683,19 @@ On the running stack (`drive.ts catch-up-keeps-failing`):
 **Suites.** `packages/mesh`, `packages/resources` and `apps/nebula` each passed whole. No flake.
 
 **Sweep.** `drive.ts all --fast` passed every scenario it ran, with `redeploy-strands-no-client` parked as it always is, in 31.2 min. No flake.
+
+### Phase 7
+
+**The deployed-only paths.** Each branch on `HARNESS_TARGET_URL` was read against what a Client now hears back. None reads a stale refusal, a catch-up's answer or a subscribe's moment. `drive.ts`'s account sweep and the shared app's cleanup make no Resources write. `connectDriver`'s `onTree` subscribes to the tree and reads it through `orgTree.getState()`. The scenario branches skip a limb, choose a timeout, or read a deployed login.
+
+**Backlog.** In `tasks/roadmap-backlog.md`, RM231 is deleted. RM222's *Why* now rests on DI6, since a tab puts off its messages from a host for each first read there. RM70's sub-bullet now names this file as where a tab stays in step with the Resource Events revision. `npm run audit:roadmap-ids` passed.
+
+**The scenarios for the deployed pass.** The criterion's list, and the scenarios Phase 1's rename touched:
+- `account-and-app-names`
+- `anyone-reads`
+- `four-party-chat`
+- `host-rule`
+- `passage-not-dominion`
+- `post-edited-mid-turn`
+- `query-by-filter`
+- `studio-shows-names`
