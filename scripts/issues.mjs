@@ -18,6 +18,8 @@
 //
 // A few issues are standing, and none of them is a finding on its own (2026-10-14):
 //   - `scope-deleted` is every teardown's ordered abort.
+//   - `galaxy-reset`, on `test-nebula` alone, is the abort ending each reset of a kept app
+//     (`Galaxy.resetToClaimed`, 2026-12-10).
 //   - The vulnerability-scan issues are bots probing public hosts.
 //   - `Network connection lost.` is those bots hanging up mid-request. Every occurrence so far
 //     probed a path like `/.env.save` on a test app's host. One on a path a real page loads IS a

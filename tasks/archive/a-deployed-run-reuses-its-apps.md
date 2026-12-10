@@ -1,6 +1,6 @@
 # A deployed run reuses its apps, so a sweep orders few certificates
 
-**Status:** Pass 1 and Pass 2 written 2026-12-10. Stage 1 reviewed the first design and found that a pool of apps saves little unless a Galaxy can be reset, which D4 decided. A Stage 2 review the same day found that every chat scenario invites and that the reset's certificate check refused the lane's own Galaxies, and D8 to D11 answer it. Larry left this file's decisions to Claude, review findings included. It is ready for `/build-task`, and nothing gates it.
+**Status:** Built and archived 2026-12-10; § *Build notes* records each phase and the close-out. Pass 1 and Pass 2 were written the same day. Stage 1 reviewed the first design and found that a pool of apps saves little unless a Galaxy can be reset, which D4 decided. A Stage 2 review the same day found that every chat scenario invites and that the reset's certificate check refused the lane's own Galaxies, and D8 to D11 answer it. Larry left this file's decisions to Claude, review findings included. It is ready for `/build-task`, and nothing gates it.
 
 ## Conventions
 
@@ -257,3 +257,33 @@ None open.
 ### Phase 4
 
 - **What the phase wrote:** `live-scenarios.md` names `Galaxy.resetToClaimed` as its second exception and `galaxy-reset.test.ts` as what keeps it honest. `live.md` says a deployed run prints its orders, and which scenarios still order. `security.md` names the reset beside `resetDevData`. Backlog rows RM270 and RM177 say what changed for each, and RM332 is new.
+- **The grep in its mutation note prints two hits, not one:** `live-scenarios.md` and `security.md` each name `resetToClaimed`, as the phase asked.
+
+### Close-out
+
+- **For the human:** nothing needs a decision. Two scenarios flaked deployed, and the verifier panel found two leased scenarios that changed state no reset restores. Both are fixed or recorded below.
+- **Deployed pass**, on a deploy matching `074ce2a`, of the 27 scenarios that leased then, at `--concurrency=2`:
+  - 25 passed on the first run. `query-catches-up` and `toasts-in-an-app` failed, then passed on a rerun with nothing changed, so both are flakes. `tasks/roadmap-backlog.md` row RM333 records each one's likely cause, and neither comes from the lease.
+  - The pass and its rerun ordered no certificate pack.
+  - Workers Issues since the pass began held nothing new but `galaxy-reset`, the abort ending each reset. `scripts/issues.mjs` now lists it among the standing issues.
+- **Generation bump:** `KEPT_GENERATION` is 2. A deployed run of two leasing scenarios deleted `kept-v1-0`, `kept-v1-1` and `kept-v1-shared`, then claimed the three `kept-v2` apps and ordered exactly their three packs. The bump stays, since a revert would claim generation 1 again.
+- **Verifier panel**, one verifier for Phases 1 and 2 and one for Phases 3 and 4:
+  - `dev-tab-frame` leased, and deletes its app's `.dev` Star, a Registry row no reset writes back. It claims its own app again.
+  - `toasts-in-an-app` leased, and makes a persona, a Registry member. It claims its own app again.
+  - `dev-star-follows-the-build` founded `tenant1` under a fixed name, which the next lease of that index would meet as taken. It uses a dated slug now, as `star-serves-current-ontology` does.
+  - A lease trusted any rejection of its reset call, and its read after the reset could not tell a reset Galaxy from one that held no posts. A lease now writes `lease-marker.txt` before the reset and requires it gone afterwards.
+  - A failed first listing of the zone made every pack on it count as ordered. Such a run now prints that the count is unknown.
+  - `app-creates-its-nodes` limb 5 names a missing landing line instead of throwing a `TypeError`.
+  - `live-scenarios.md` now says the reset test leaves out connected Clients, empty tables and clock columns, and that a scenario changing a Registry member or the `.dev` Star's row keeps claiming. `live.md` names the tenant-Star scenarios among the remaining orders.
+- **After the fixes:**
+  - The reset marker's mutation, the reset call skipped, was caught deployed with `still holds the file written before its reset`.
+  - Deployed, `anyone-reads` and `dev-star-follows-the-build` passed on leases, and ordered no pack.
+  - Locally, `dev-tab-frame`, `toasts-in-an-app`, `app-creates-its-nodes` and `dev-star-follows-the-build` passed.
+- **Accepted, and not fixed:**
+  - The retirement of an earlier generation and the tenant-Star sweep run only in a sweep of two or more scenarios, so a single deployed run after a bump leaves the old apps until the next sweep.
+  - The lock file has a narrow race between two runs that each find a dead holder, and a stale file whose pid was reused refuses until deleted.
+  - No test resets a Galaxy that wants no pack, and the path that deletes and claims again a kept app whose pack failed has never run.
+  - A single deployed run that is stopped, or ends on an unhandled rejection, exits before it prints its orders.
+- **Retro:**
+  - Both blockers the panel found were scenarios that touched state outside the Galaxy, which no deployed run could show: the next lease of the same index would fail, and no run had leased it again yet. A scenario's lease belongs on a list checked against D10 line by line, which this build did by reading names and descriptions.
+  - My type-checks during Phase 3 used `apps/nebula`'s tsconfig, which skips the harness, so the first sweep died on load. The harness's own tsconfig is the one to run.

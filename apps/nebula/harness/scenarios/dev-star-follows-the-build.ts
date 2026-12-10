@@ -83,6 +83,7 @@ import type { Galaxy, Star } from '@lumenize/nebula';
 import type { NodeInviteAck } from '@lumenize/resources';
 import type { DevStack, Driver } from '../lib/harness';
 import { connectDriver, readDevVar, scopeUrlOf, waitForHost } from '../lib/harness';
+import { testSlug } from '../lib/test-scopes';
 import { servedOntologyVersion } from '../lib/own-app';
 import { clientIdIn, debugLines, loggedAfter, settleForAbsence, waitForDebugLines, type DebugLine } from '../lib/stdio';
 import { scenarioApp } from '../lib/kept-apps';
@@ -266,7 +267,8 @@ export async function run(stack: DevStack): Promise<void> {
   const galaxy = app.galaxy;
   const universe = galaxy.split('.')[0]!;
   const dev = `${galaxy}.dev`;
-  const tenant = `${galaxy}.tenant1`;
+  // A dated slug, so the run-start sweep deletes what a leased app keeps of it.
+  const tenant = `${galaxy}.${testSlug('t')}`;
   const results: Array<{ name: string; ok: boolean; detail: string }> = [];
   const record = (name: string, ok: boolean, detail: string) => {
     results.push({ name, ok, detail });

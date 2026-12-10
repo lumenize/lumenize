@@ -79,6 +79,9 @@ export async function scenarioApp(
   return { galaxy: app.galaxy, ownerEmail: app.ownerEmail, leased: true };
 }
 
+/** The file a lease writes before the reset and reads after it, which a reset must take away. */
+const RESET_MARKER = 'lease-marker.txt';
+
 /**
  * Reset the kept app at `index` to what a fresh claim leaves, as its owner. A pack still being
  * validated is waited for, since the reset drops the job that polls it. A pack that ended in any
@@ -94,7 +97,12 @@ async function resetKeptApp(stack: DevStack, index: number, testToken: string): 
     const owner = await connectDriver(stack, { scope: app.galaxy, session: galaxySession });
     let refusal: string | undefined;
     try {
-      // The abort that ends the reset rejects this call, which the read below confirms.
+      // A file the reset must take away, so the read after it can tell a reset Galaxy from one
+      // whose last lease only left nothing behind.
+      await owner.client.lmz.callAsync('GALAXY', app.galaxy,
+        owner.client.ctn<Galaxy>().writeSource(RESET_MARKER, 'written before a reset'), { timeoutMs: 30_000 });
+      // The abort that ends the reset rejects this call, so a rejection naming no refusal is not
+      // trusted on its own: the marker's absence, read below, is what shows the reset ran.
       await owner.client.lmz.callAsync('GALAXY', app.galaxy, owner.client.ctn<Galaxy>().resetToClaimed(), { timeoutMs: 10_000 })
         .catch((e: Error) => { if (/resetToClaimed:/.test(e.message)) refusal = e.message; });
     } finally {
@@ -149,6 +157,9 @@ async function finishReset(
     assert.deepEqual(thread.resourceIds, [], `${app.galaxy}'s thread still holds posts after its reset`);
     const pkg = await owner.client.lmz.callAsync('GALAXY', app.galaxy, owner.client.ctn<Galaxy>().readSource('package.json'));
     assert.ok(typeof pkg === 'string' && pkg.length > 0, `${app.galaxy} holds no scaffold after its reset`);
+    const markerKept = await owner.client.lmz.callAsync('GALAXY', app.galaxy, owner.client.ctn<Galaxy>().readSource(RESET_MARKER))
+      .then(() => true, () => false);
+    assert.equal(markerKept, false, `${app.galaxy} still holds the file written before its reset, so the reset did not run`);
   } finally {
     owner.dispose();
   }

@@ -296,7 +296,8 @@ export async function run(stack: DevStack): Promise<void> {
       // The landing's install of v5 is already in the log, so the wait is for one logged after the
       // wipe: deployed, the page load's lines can arrive minutes after the page holds the tree. Only
       // a wipe after that landing counts, since a leased app's reset wiped `.dev` before the run.
-      const landing = linesOf(debugLines(stack.logs()), 'nebula.Resources.ontology', 'installed', v5)[0]!;
+      const landing = linesOf(debugLines(stack.logs()), 'nebula.Resources.ontology', 'installed', v5)[0];
+      assert.ok(landing, `no .dev install of ${v5} was logged before this limb`);
       const lastWipe = (all: DebugLine[]) => linesOf(all, 'nebula.Resources.wipe', 'wipe').filter((l) => loggedAfter(l, landing)).at(-1);
       const all = await waitForDebugLines(stack, (lines) => {
         const w = lastWipe(lines);

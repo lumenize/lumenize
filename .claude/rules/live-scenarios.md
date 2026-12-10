@@ -46,10 +46,12 @@ declares `needsGalaxy` leases one of the target's kept apps instead of claiming 
 `harness/lib/kept-apps.ts` resets that app's Galaxy to what a fresh claim leaves before the
 scenario runs. Production never resets a Galaxy: its config sets `vars.GALAXY_RESET` to `off`, and
 only the test deploy's config turns it on. What keeps the reset honest is
-`apps/nebula/test/test-apps/baseline/galaxy-reset.test.ts`, which compares a reset Galaxy's whole
-storage with a fresh claim's. A change to what a claim writes MUST keep that test passing, or the
-leased scenarios run on a Galaxy no claim leaves. A scenario whose subject a lease cannot reset,
-such as the owner's Profile or the app's members in the Registry, keeps claiming its own app.
+`apps/nebula/test/test-apps/baseline/galaxy-reset.test.ts`, which compares a reset Galaxy's
+storage with a fresh claim's, table by table. It leaves out the Clients connected at the time,
+empty tables and the Workspace's clock columns. A change to what a claim writes MUST keep that
+test passing, or the leased scenarios run on a Galaxy no claim leaves. A scenario that reads or
+changes what a reset leaves alone MUST keep claiming its own app: the owner's Profile, a persona
+or any other member in the Registry, or the `.dev` Star's own row, which a deletion removes.
 
 **A scenario MAY hold back a page's frames to choose which of two answers arrives first.** That is
 not compensating: the network can deliver either order in either venue, every frame is the

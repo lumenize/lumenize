@@ -25,8 +25,8 @@ import { refreshAccessToken } from '../../test/lib/email-login';
 import { ROOT_NODE_ID } from '@lumenize/resources/client';
 
 export const needsContainer = true;
-/** It builds in its own Galaxy, so on a deployed target it leases a kept app. */
-export const needsGalaxy = true;
+// It claims its own app on a deployed target too, since it makes a persona, a Registry member
+// no lease's reset removes.
 
 /**
  * What this scenario's apps throw and show on purpose, which the page check `drive.ts` runs at the

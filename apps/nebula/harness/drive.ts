@@ -450,8 +450,11 @@ async function sweep(fast: boolean, concurrency: number, rerun: boolean, only?: 
   const results: Array<{ name: string; ok: boolean; secs: string; detail: string; tainted: boolean }> = [];
   const allPacks = appPacks();
   const packs = allPacks && (async () => livePacks(await allPacks()));
-  const packsBefore = new Set(allPacks ? (await allPacks().catch(() => [])).map((p) => p.id) : []);
-  const orders = allPacks && watchPackOrders(allPacks, packsBefore);
+  // A failed first listing leaves no baseline, and every pack already on the zone would count as
+  // ordered, so such a run prints no count.
+  const listedBefore = allPacks ? await allPacks().catch(() => undefined) : undefined;
+  const packsBefore = new Set((listedBefore ?? []).map((p) => p.id));
+  const orders = allPacks && listedBefore && watchPackOrders(allPacks, packsBefore);
   let peakPacks = 0;
   if (concurrency > 1) {
     const app = await sharedApp(deployedStack(process.env.HARNESS_TARGET_URL!), readDevVar('TEST_TOKEN'));
@@ -588,7 +591,7 @@ async function sweep(fast: boolean, concurrency: number, rerun: boolean, only?: 
       left = await packs().catch(() => left);
     }
     const added = left.filter((p) => !packsBefore.has(p.id));
-    console.log(`\n${ordersLine(await orders!.stop())}`);
+    console.log(orders ? `\n${ordersLine(await orders.stop())}` : '\n[harness] certificate packs ordered by this run: unknown, since the zone could not be listed at its start');
     console.log(`[harness] app packs on the zone: ${left.length}, ${added.length} added by this run (peak ${Math.max(peakPacks, left.length)})`);
     for (const p of added) {
       const name = p.hosts.filter((h) => !h.startsWith('*.')).join(', ');
@@ -932,7 +935,8 @@ async function main(): Promise<void> {
     await sweepStalePacks();
     // A sweep counts its children's orders itself.
     const allPacks = process.env.HARNESS_PACKS_SWEPT ? undefined : appPacks();
-    if (allPacks) singleRunOrders = watchPackOrders(allPacks, new Set((await allPacks().catch(() => [])).map((p) => p.id)));
+    const listedBefore = allPacks ? await allPacks().catch(() => undefined) : undefined;
+    if (allPacks && listedBefore) singleRunOrders = watchPackOrders(allPacks, new Set(listedBefore.map((p) => p.id)));
   } else {
     console.error(needsContainer
       ? '[harness] booting a fresh local wrangler dev (cold build-box image build can take a few minutes)…'

@@ -19,7 +19,7 @@
  * changes that the kept apps can no longer read: a run then deletes every earlier generation's
  * apps through the real deletion, which deletes their packs, and claims the new ones.
  */
-export const KEPT_GENERATION = 1;
+export const KEPT_GENERATION = 2;
 
 /** The mail domain whose catch-all routes a kept owner's mail to the test inbox. */
 const KEPT_MAIL_DOMAIN = 'lumenize-test.dev';

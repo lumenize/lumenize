@@ -3,7 +3,7 @@
  *
  * On the deployed test target every app orders a certificate pack, which a zone holds a hundred of
  * and the authority limits by the week, and its host fails its TLS handshake for two and a half to
- * four minutes until the pack is active. So the target keeps one app every run shares, `kept-v1-shared.app`
+ * four minutes until the pack is active. So the target keeps one app every run shares, `kept-v{generation}-shared.app`
  * (`kept-apps.ts`), and every scenario that only needs an app to work in founds tenant Stars of
  * its own beneath it: a tenant rides the app's wildcard, so it costs no pack and no wait. A local
  * stack keeps nothing, so each local boot claims one, `test-1003-runab12cd.test-1003-appef34gh`, through the

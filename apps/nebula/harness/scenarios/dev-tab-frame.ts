@@ -59,8 +59,8 @@ import { launchChromium, bootStudioVite } from '../lib/browser';
 import { provisionAndLogin, refreshAccessToken, requestMagicLink } from '../../test/lib/email-login';
 
 export const needsContainer = true;
-/** It builds in its own Galaxy, so on a deployed target it leases a kept app. */
-export const needsGalaxy = true;
+// It claims its own app on a deployed target too, since it deletes the app's `.dev` Star, a
+// Registry row no lease's reset writes back.
 
 const COMPOSER = 'Describe a change…';
 const BUILD_CALL_TIMEOUT_MS = 240_000;
