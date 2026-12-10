@@ -621,7 +621,7 @@ Each new code block has an `@check-example` against `for-docs.test.ts`.
 
 - **`permissionAt` answers `undefined` while the Client holds no claims or no tree.** A bare Client reads its tree from its own query entry, which is `undefined` until that query has read. The store's page reads `store.resources._OrgNode`, which is a type view and never `undefined`, so the factory gates its tree source on the tree query's `open()` having resolved.
 - **The second limb asks two pages with a token and no tree.** One is a Client built with its token, as `connectDriver` builds one, asked in the tick it is built. The other is the store's page, asked as its socket opens, before any frame can answer on it. The first page alone left the factory's gate untested, and its mutation survived until the second was added.
-- **A Client that never opens its tree now answers `undefined` everywhere,** where it answered `null`. The owner in the scenario opens its tree before it is asked. Two tests asserted the old answer, and now assert the new one: `client-resources.test.ts`, on a Client with no version, and `factory-v3-additions.test.ts`, which also checks the factory's source answers `undefined` before the tree's query has read.
+- **A Client that never opens its tree now answers `undefined` everywhere,** where it answered `null`. The owner in the scenario opens its tree before it is asked. Two tests asserted the old answer, and now assert the new one. `client-resources.test.ts` asks a Client with no version. `factory-v3-additions.test.ts` also checks that the factory's source answers `undefined` before the tree's query has read.
 - **`coding-your-ui.md`'s tree-node menu needs no change.** Its `Request read` entry tests `=== null`, so a node waits with no menu while the tree loads.
 - **The Studio scenarios that open the `?about` form ran by name**, since the phase's one Studio line only drops a `?? null` that `mayWriteAbout` already read as wait: `pages-ask-for-names`, `signup-to-first-app`, `studio-shows-names`, `escape-closes-dialogs`, `account-and-app-names` and `studio-app-settings`.
 - **Mutations run**, each caught by its named limb:
@@ -629,6 +629,44 @@ Each new code block has an `@check-example` against `for-docs.test.ts`.
   - `null` with a token and no tree → its token-and-no-tree limb, on the bare Client;
   - the factory's tree source not gated on the tree's `open()` → the same limb, on the store's page, and `factory-v3-additions.test.ts`;
   - `undefined` at an id the tree does not hold → its tree-held limb.
+
+### Phase 5
+
+- **For the human: the Studio limb lives in `studio-chat-reload`, not `store-answers-in-values`.** That scenario already logs a browser in by a real email, posts to the chat and reloads Studio, which is the order the limb needs. `store-answers-in-values` drives no browser, so the limb there would have added a vite boot and a second login. The stall starts at the first frame carrying one of its posts, on the reload's socket.
+- **Studio's two queries are computeds over `store.query`,** read while the page shows a workspace. `messageIds` and `servedBuild` read their `ids`. A `watch` on the thread's `ids` sets the baseline at the first answer and clears a stream its durable message superseded. `openChatThread`, `openServedBuilds` and both close functions are gone, with their swallowed rejections. A logout leaves the page, so nothing needed the resets the close functions made.
+- **The thread's placeholder is one named computed, `threadPlaceholder`.** The template keys on its value: `loading` shows a skeleton, `refused` the refusal, `empty` the hint to start. The order lives in the computed, where a mutation can flip it.
+- **Every `v-if` chain in Studio over a store value, by template:**
+  - `App.vue`, the thread's placeholder: a skeleton while `ids` is `undefined` (new), the refusal (new), then the hint.
+  - `App.vue`, the menu's *About* entry over `permissionAt`: a skeleton row while it is `undefined` (new). No limb opens the menu while the tree loads.
+  - `App.vue`, the `?about` overlay over its entry and `permissionAt`: it opens only once both have arrived (`aboutFormOpens`), so there is no branch to show while they load. The URL is its only opener, and a skeleton dialog would flash over the page.
+  - `App.vue`, the app's picture, each party's picture and the person's own picture: each falls back to an initial or an icon, the same while loading as when there is none.
+  - `UniverseView.vue`, the app list: already a skeleton while `apps` is `undefined`. It is a call's answer, not a store value.
+  - `UniverseView.vue`, the account's and each app's picture and description: a fallback, as above.
+  - `AboutForm.vue` and `ConsentModal.vue` read no store value in a `v-if`.
+- **The refused branch has no limb.** A person who can open a workspace's Studio holds `read` at `chat`, so no scenario reaches it.
+- **`holdFrames` takes a `stall` form,** `stallFrames` in `harness/lib/browser.ts`. It holds once per page, from the first matching frame, every frame after it on that socket, and records `heldMs` and `releasedBy: 'timer'`.
+- **`coding-your-ui.md` § *Loading and first paint*** puts the `readError` branch first in patterns 2 and 3 and adds a pattern for a query and a permission. Pattern 3's `computed` is mirrored in `for-docs.test.ts`. `wire-a-view` step 3 teaches the same order, and says to test `ids === undefined` for loading.
+- **Sweep:** the phase changed Studio's chat, so every scenario that boots Studio ran by name, with the three the criteria name: 28 of 28 passed. Phase 7's full sweep follows. Phases 5 and 6 are one commit, since Phase 6's docs landed in files Phase 5 had open.
+- **Mutations run**, each caught by `studio-chat-reload`'s stall limb:
+  - the empty hint testing `!ids?.length` ahead of the loading branch → it shows while the answer is held;
+  - no skeleton while `ids` is `undefined` → the limb finds no skeleton.
+
+### Phase 6
+
+- **For the human: the limbs are not in `store-answers-in-values`, which drives no browser.** Each went where a browser already does the steps it needs:
+  - The About form in two of the owner's tabs is limb 12 of `pages-ask-for-names`, beside limb 7, which saves it from two people's tabs.
+  - The profile form's limbs are in `studio-overlays-by-url`. Its limb 4 opens `?profile` with the profile's frames stalled. Limb 7 is the Cancel, and limb 9 is the two tabs. The number 7 was free, since the `?manage` limb that held it was retired.
+- **For the human: the section's example is checked by running it, not only by matching it.** The two components it shows, `TodoEditor.vue` and `TodoForm.vue`, live in `apps/nebula/test/chromium/forms/`. Each block is a `vue` `@check-example` that matches its file whole. `forms-explicit-save.test.ts` mounts them over a real Star, and a second Client saves the same todo meanwhile.
+- **The About form reads `err.latestMoment`,** through `isTransactionRefusedError`, and names it on the next Save. `conflictingVersion` and its tests are gone. Limbs 7 and 12 of `pages-ask-for-names` cover what the tests did.
+- **`ProfileForm.vue` holds the profile form.** `App.vue` mounts it by `v-if` once the URL asks and `myProfile` has arrived. It copies the fields once and compares each with that copy at Save. The patch carries only the fields that differ, and an unchanged form closes with nothing sent. The seed watcher and `profileDirty` are gone with their reason. `uploadAboutPicture` became `uploadPicture`, which both forms take.
+- **§ *Concurrent edits and long-form text*** now says what a `v-model` field does, as DI16 says, and points at § *Forms: explicit save* for a form. Two sentences elsewhere in `coding-your-ui.md` described the old form's draft under `store.ui`, and now describe the form's own refs.
+- **Retro notes:** the chromium project compiles every `.vue` as Vapor, so `createApp` over one fails at `mount`. Limb 12 first waited for the name limb 7 saved, so a mutation that broke limb 7 failed limb 12 on that wait. It now starts from whatever name is stored.
+- **Mutations run**, each caught:
+  - the About form keeping the version it was filled from after a refusal → `pages-ask-for-names` limb 12's second Save;
+  - `App.vue` mounting the profile form before the profile arrives → limb 4's stall;
+  - the profile form's Cancel saving → limb 7;
+  - the profile form always sending the nickname → limb 9;
+  - `TodoForm.vue` keeping the copied version after a refusal, dropping `ifUnchangedSince`, its Cancel saving, and `TodoEditor.vue` mounting the form before the todo arrives → `forms-explicit-save.test.ts`.
 
 ## Non-goals
 

@@ -109,14 +109,12 @@ A typical 10-character edit produces ~1 transaction, not 10.
 
 ## Concurrent edits and long-form text
 
-The default `'use-server'` conflict resolution can clobber a user's in-progress
-keystrokes when a concurrent edit from another client lands mid-typing. Annotating
-a field `@longform` auto-registers a text-merge resolver that preserves both
-edits, so long-form text (descriptions, comments, document bodies) is handled for
-you — no handler to write. For custom merge logic, register your own per-type
-handler — see [Resources § Text fields specifically — don't leave the
-default](./resources.md#text-fields-specifically--dont-leave-the-default). Short
-single-line fields like titles don't need any of this.
+A field bound to the store with `v-model` writes as the person types, so two people can edit it at once. The page writes nothing to meet that:
+
+- **A short field, such as a title, takes the server's value.** That is the default, `'use-server'`, and the field then shows the other person's edit.
+- **A prose field is `@longform`,** which merges both edits, so a description, a comment or a document body keeps what each person typed. The annotation registers the merge, with no handler to write.
+
+A form with a Cancel button meets a conflict at its Save instead, as [Forms: explicit save](#forms-explicit-save) shows. [Resources § Per-resource behavior](./resources.md#per-resource-behavior--the-ontransactionresourceresolution-handler) has a handler of your own, for merge logic of your own.
 
 Text-merge preserves *non-overlapping* concurrent edits cleanly; when two users
 edit the same span at once it can still garble. Conflict-free collaborative
@@ -124,7 +122,7 @@ editing (Google-Docs-style) needs a CRDT, which is out of scope for now.
 
 ## Loading and first paint
 
-A resource's entry is `undefined` until the host answers its first read (typically tens of ms; longer on cold connect). Once the host answers, the entry holds the resource, or `null` when nothing holds the id, as `read` resolves `null` for it. A later create of that id replaces the `null`. Three patterns:
+A resource's entry is `undefined` until the host answers its first read (typically tens of ms; longer on cold connect). Once the host answers, the entry holds the resource, or `null` when nothing holds the id, as `read` resolves `null` for it. A later create of that id replaces the `null`. An entry the person cannot read holds the refusal as `readError` and no `value`, so a page that tests only `value` shows it as loading for good. The `readError` branch goes first, ahead of the skeleton. Four patterns:
 
 **1. Inline placeholder via `??`** — simplest; works for any one-way text binding.
 
@@ -132,10 +130,13 @@ A resource's entry is `undefined` until the host answers its first read (typical
 <span>{{ store.resources.todo['task-42']?.value?.title ?? 'Loading…' }}</span>
 ```
 
-**2. Skeleton loader** — `v-if` on `value` swaps branches atomically once the snapshot arrives.
+**2. Skeleton loader** — `v-if` on `value` swaps branches atomically once the snapshot arrives, after a branch for the refusal.
 
 ```html @skip-check
-<div v-if="store.resources.todo['task-42']?.value" class="card">
+<div v-if="store.resources.todo['task-42']?.readError" class="alert alert-warning">
+  {{ store.resources.todo['task-42'].readError.message }}
+</div>
+<div v-else-if="store.resources.todo['task-42']?.value" class="card">
   <h2>{{ store.resources.todo['task-42'].value.title }}</h2>
 </div>
 <div v-else class="card skeleton"></div>
@@ -154,6 +155,7 @@ const todoStatus = computed(() => {
   // painted data while this stays 'ready'. A logged-out visitor never reaches
   // this — `ready` rejects and the bootstrap redirects before mount.
   if (snap === null)       return 'not-found';
+  if (snap?.readError)     return 'refused';
   if (snap?.meta?.deleted) return 'deleted';
   if (!snap?.value)        return 'loading';
   return 'ready';
@@ -161,13 +163,30 @@ const todoStatus = computed(() => {
 ```
 
 ```html @skip-check
-<div v-if="todoStatus === 'not-found'" class="alert alert-info">No such todo.</div>
+<div v-if="todoStatus === 'refused'" class="alert alert-warning">You cannot see this todo.</div>
+<div v-else-if="todoStatus === 'not-found'" class="alert alert-info">No such todo.</div>
 <div v-else-if="todoStatus === 'deleted'" class="alert alert-warning">This todo was deleted.</div>
 <div v-else-if="todoStatus === 'loading'" class="card skeleton"></div>
 <div v-else class="card">
   <h2>{{ store.resources.todo['task-42'].value.title }}</h2>
 </div>
 ```
+
+**4. A list and a permission load the same way.** A query's `ids` is `undefined` until its answer, then an array, empty when nothing matches. `permissionAt` answers `undefined` until the page holds the tree, and `null` where the person holds nothing. Each chain tests the refusal first, then `undefined`, which shows the skeleton:
+
+```html @skip-check
+<div v-if="todos.readError" class="alert alert-warning">{{ todos.readError.message }}</div>
+<div v-else-if="!todos.ids" class="skeleton h-24"></div>
+<p v-else-if="todos.ids.length === 0">Nothing to do.</p>
+<ul v-else>
+  <li v-for="id in todos.ids" :key="id">{{ store.resources.todo[id]?.value?.title }}</li>
+</ul>
+
+<div v-if="client.resources.permissionAt(LIST_NODE_ID) === undefined" class="skeleton h-8 w-32"></div>
+<button v-else-if="client.resources.permissionAt(LIST_NODE_ID) === 'write'" class="btn">Add a todo</button>
+```
+
+Here `todos` is `store.query({ typeName: 'todo', nodeId: LIST_NODE_ID, filter: {} })`, as [Data several people share](#data-several-people-share-query-it) shows.
 
 ## Connection state
 
@@ -208,7 +227,7 @@ The decoded JWT payload is on `client.claims` — `sub` (subject, the user's sta
 <h2 v-if="store.resources.todoList[client.claims.sub]?.value">Your list</h2>
 ```
 
-The same `client.claims.sub` keying works in script too — the [Forms](#forms-explicit-save) examples below use it as a transaction key.
+The same `client.claims.sub` keying works in script too.
 
 ### Gating admin-only UI
 
@@ -281,12 +300,12 @@ Two parts of the lifecycle need no UI code: after a dropped connection reconnect
 Anything **not** under `store.resources.*` is plain Vue reactive state. Two common patterns:
 
 - **Instance-local** — Vue's [`ref` / `reactive`](https://vuejs.org/api/reactivity-core.html) inside `<script setup>`.
-- **Shared across components or persists across remount** — put it on the store under a non-reserved prefix, typically `store.ui.*` (transient UI state like form drafts) or `store.app.*` (app-wide state like the current view). The factory pre-seeds `store.ui` and `store.app` as empty objects, so first-level use (`store.ui.editingTitle = true`, `v-if="!store.ui.editingTitle"`) works with no setup.
+- **Shared across components or persists across remount** — put it on the store under a non-reserved prefix, typically `store.ui.*` (transient UI state like which panel is open) or `store.app.*` (app-wide state like the current view). The factory pre-seeds `store.ui` and `store.app` as empty objects, so first-level use (`store.ui.editingTitle = true`, `v-if="!store.ui.editingTitle"`) works with no setup.
 
 Deeper state needs initialization before being used as a `v-model` target. The two kinds initialize differently:
 
 - **`store.resources.*`** — create the resource on the server, typically via `client.resources.transaction({ ... op: 'create' ... })`. See [Atomic append](#atomic-append--adding-to-a-collection) for the pattern.
-- **Plain Vue state** — initialize the intermediate objects locally; the factory does NOT auto-vivify under non-reserved prefixes. `v-model="store.ui.todoForm.draft.title"` requires `store.ui.todoForm.draft` to already exist. Initialize in `nebula.ts` at module load or in `onMounted` — see [Forms: explicit save](#forms-explicit-save).
+- **Plain Vue state** — initialize the intermediate objects locally; the factory does NOT auto-vivify under non-reserved prefixes. `v-model="store.ui.filters.tag"` requires `store.ui.filters` to already exist. Initialize it in `nebula.ts` at module load or in `onMounted`. A form's fields are refs of its own component instead ([Forms: explicit save](#forms-explicit-save)).
 
 
 ## Lists with `v-for`
@@ -455,73 +474,94 @@ Stock Vue. The one Nebula-relevant note: subscriptions inside an unmounted branc
 
 ## Forms: explicit save
 
-For multi-field forms that should commit together (rather than per-keystroke transactions), bind inputs to a local draft path and submit on click. Each form keeps its draft under its own `store.ui.<formName>.draft` path.
+A form with a Cancel button copies the resource in when it opens, and its Save commits every field in one transaction. Cancel closes it and writes nothing. A field bound straight to the store with `v-model` is the other way to edit, and it needs no Save at all ([Concurrent edits](#concurrent-edits-and-long-form-text)).
 
-Form-scoped reactions — clear the draft on commit, surface validation errors next to fields — belong in a **per-call handler** passed to that save's `transaction()` call, NOT in the per-type handler: the per-type handler fires on *every* transaction touching the type (debounced `v-model` edits, other forms, list mutations), so form state wired there gets clobbered by unrelated commits. Keep the per-type handler (registered once in `nebula.ts`) for type-wide policy — conflict verdicts, custom flashes; see [Resources § per-resource handler](./resources.md#per-resource-behavior--the-ontransactionresourceresolution-handler). Per-call handlers are **keyed by `resourceId`** — `{ 'task-42': handler }` — so each handles only its own resource, and any sibling in the batch falls through to its per-type handler automatically (the per-call entry layers in front of its resource's per-type handler — it does not replace it; see [API reference § Precedence](./api-reference.md#precedence)).
+The parent mounts the form with `v-if` once the resource has arrived, and passes the entry in. It never mounts the form over an entry that is still `undefined`, since the fields would copy nothing:
 
-Mount the form only after the resource's snapshot has arrived — the same `v-if` guard from [Loading and first paint](#loading-and-first-paint): `<TodoForm v-if="store.resources.todo['task-42']?.value" />`. Seeding the draft before the snapshot lands would stage blank values that Save then commits over the real data (the version auto-derive matches, so no conflict fires to stop it).
-
-```vue @skip-check
-<!-- TodoForm.vue — local draft → explicit transaction on submit.
-     Parent mounts it only once the snapshot exists (see above). -->
+```vue @check-example('apps/nebula/test/chromium/forms/TodoEditor.vue')
+<!-- TodoEditor.vue — mounts the form only once the todo has arrived -->
 <script setup lang="ts">
-import { onMounted } from 'vue';
-import { store, client } from './nebula';
+import { ref } from 'vue';
+import { store } from './nebula';
+import TodoForm from './TodoForm.vue';
 
-// Seed the draft from the synced value on first mount. store.ui.todoForm must
-// exist as an object before v-model can bind nested fields (the factory
-// pre-seeds store.ui itself, but not intermediates).
-onMounted(() => {
-  if (!store.ui.todoForm) store.ui.todoForm = {};
-  store.ui.todoForm.draft = { ...store.resources.todo['task-42'].value };
-});
+defineProps<{ id: string }>();
+const editing = ref(false);
+</script>
 
-async function saveTodo() {
-  const draft = store.ui.todoForm.draft;
-  // A status change needs no coordinated write — openCount is a client computed —
-  // so saving a todo is a single-resource put.
+<template>
+  <div v-if="store.resources.todo[id]?.readError" role="alert" class="alert alert-warning">
+    {{ store.resources.todo[id].readError.message }}
+  </div>
+  <div v-else-if="!store.resources.todo[id]?.value" class="skeleton h-24"></div>
+  <TodoForm v-else-if="editing" :id="id" :todo="store.resources.todo[id]" @close="editing = false" />
+  <button v-else class="btn" @click="editing = true">Edit</button>
+</template>
+```
+
+The form copies each field into a `ref` of its own, once, in `<script setup>`. The person's typing stays in those refs, so an edit someone else saves while the form is open leaves the fields alone:
+
+```vue @check-example('apps/nebula/test/chromium/forms/TodoForm.vue')
+<!-- TodoForm.vue — copies the todo in, and Save commits every field in one transaction -->
+<script setup lang="ts">
+import { ref } from 'vue';
+import { isTransactionRefusedError } from '@lumenize/resources/frontend';
+import { client } from './nebula';
+
+const props = defineProps<{
+  id: string;
+  todo: { value: { title: string; description?: string; status?: 'open' | 'done' }; meta: { validFrom: string } };
+}>();
+const emit = defineEmits<{ close: [] }>();
+
+// Copied once, as the form opens. An edit someone else saves meanwhile leaves these fields alone.
+const title = ref(props.todo.value.title);
+const description = ref(props.todo.value.description ?? '');
+const status = ref(props.todo.value.status ?? 'open');
+// The version the fields were copied from, which Save names.
+let copiedFrom = props.todo.meta.validFrom;
+const error = ref<string>();
+
+async function save() {
   try {
     await client.resources.transaction({
-      'task-42': { op: 'put', typeName: 'todo', value: draft },
-    }, {
-      // Per-call handlers are keyed by resourceId — this one handles 'task-42'.
-      // (In a multi-resource batch, any resource not listed here falls through to
-      // its per-type handler automatically — no rid filtering, no shadowing. See
-      // API reference § Precedence; e.g. addTodo lets todoList fall through to its
-      // per-type set-union handler.)
-      onTransactionResourceResolution: {
-        'task-42': (rid, resolution) => {
-          switch (resolution.kind) {
-            case 'committed':         store.ui.todoForm.draft = undefined; break;
-            case 'validation-failed': store.ui.todoForm.validationErrors = resolution.errors; break;
-            case 'permission-denied': store.ui.todoForm.saveError = { kind: 'permission-denied', rid }; break;
-          }
-        },
+      [props.id]: {
+        op: 'put', typeName: 'todo', ifUnchangedSince: copiedFrom,
+        value: { title: title.value, description: description.value, status: status.value },
       },
     });
+    emit('close');
   } catch (err) {
-    // Not saved, and the draft stays for another Save. The handler above has
-    // already shown a refused field or permission; a timeout or a dropped send
-    // says err.retryable.
-    if (err.retryable) store.ui.todoForm.saveError = { kind: 'try-again' };
+    if (isTransactionRefusedError(err) && err.latestMoment) {
+      // Someone else saved first. Keep what was typed, and name their version, so the next Save replaces it.
+      copiedFrom = err.latestMoment;
+      error.value = 'Someone else saved this while you were editing. Save again to replace it, or Cancel to keep theirs.';
+    } else {
+      error.value = (err as Error).message;
+    }
   }
 }
 </script>
 
 <template>
-  <form v-if="store.ui.todoForm?.draft" @submit.prevent="saveTodo">
-    <input v-model="store.ui.todoForm.draft.title" />
-    <textarea v-model="store.ui.todoForm.draft.description"></textarea>
-    <select v-model="store.ui.todoForm.draft.status">
+  <form @submit.prevent="save">
+    <input v-model="title" class="input" data-testid="todo-title" />
+    <textarea v-model="description" class="textarea"></textarea>
+    <select v-model="status" class="select">
       <option value="open">Open</option>
       <option value="done">Done</option>
     </select>
-    <button type="submit">Save</button>
+    <p v-if="error" role="alert" class="text-error" data-testid="todo-error">{{ error }}</p>
+    <button type="submit" class="btn btn-primary" data-testid="todo-save">Save</button>
+    <button type="button" class="btn btn-ghost" data-testid="todo-cancel" @click="emit('close')">Cancel</button>
   </form>
 </template>
 ```
 
-Rule of thumb: `store.resources.*` for per-keystroke (debounced) writes; `store.ui.<formName>.*` for staged writes that the user explicitly commits. For multiple concurrent forms, use distinct form names (`store.ui.projectForm.draft`, etc.).
+- **Save names the version the fields were copied from,** `meta.validFrom`, as `ifUnchangedSince`. So when someone else saved the todo after the form opened, the host refuses the Save instead of writing over their change.
+- **The refusal carries `latestMoment`,** the moment the host refused at. The form keeps what was typed, says that someone else saved, and names `latestMoment` from then on. The next Save replaces their change, and Cancel keeps it. [API reference § Explicit version override](./api-reference.md#explicit-version-override) has the rule.
+- **Any other refusal carries no `latestMoment`,** a validation or permission refusal among them. The form shows its message.
+- **Mount the form by `v-if`, never by toggling `display`,** so each opening runs `<script setup>` again and copies the newest value.
 
 ## Recursive components
 

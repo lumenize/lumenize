@@ -276,8 +276,10 @@ export async function answerAboutForm(page: Page, answer: string | 'later'): Pro
 export interface FrameHold {
   /** How many frames it held back. */
   held: number;
-  /** Whether a frame matching `until` let them go, or the give-up timer did. */
-  releasedBy?: 'until' | 'timeout';
+  /** Whether a frame matching `until` let them go, the give-up timer did, or a stall's own timer did. */
+  releasedBy?: 'until' | 'timeout' | 'timer';
+  /** For a stall: how long it held, from the frame that started it to the release. */
+  heldMs?: number;
   /** The start of each frame it held, and of the frame that let them go, to read when a limb fails. */
   seen: string[];
 }
@@ -292,9 +294,11 @@ export interface FrameHold {
  */
 export async function holdFrames(
   page: Page,
-  opts: { hold: (frame: string) => boolean; until: (frame: string) => boolean; settleMs: number; giveUpMs?: number },
+  opts: { hold: (frame: string) => boolean; until: (frame: string) => boolean; settleMs: number; giveUpMs?: number }
+    | { stall: (frame: string) => boolean; stallMs: number },
 ): Promise<FrameHold> {
   const result: FrameHold = { held: 0, seen: [] };
+  if ('stall' in opts) return stallFrames(page, opts, result);
   await page.routeWebSocket(/\/gateway\//, (ws) => {
     const server = ws.connectToServer();
     const held: (string | Buffer)[] = [];
@@ -324,6 +328,42 @@ export async function holdFrames(
         clearTimeout(giveUp);
         release('until');
       }
+    });
+  });
+  return result;
+}
+
+/**
+ * The stall form of {@link holdFrames}: the first frame a page's mesh socket receives that matches
+ * `stall` starts the hold, and from then on every frame that socket receives is held, so their
+ * order is kept, as one host sending on one socket keeps it. A timer started at that frame lets
+ * them through after `stallMs`, in the order they came, and records `heldMs`. A page stalls once.
+ */
+async function stallFrames(page: Page, opts: { stall: (frame: string) => boolean; stallMs: number }, result: FrameHold): Promise<FrameHold> {
+  let stalled = false;
+  await page.routeWebSocket(/\/gateway\//, (ws) => {
+    const server = ws.connectToServer();
+    const held: (string | Buffer)[] = [];
+    let holding = false;
+    server.onMessage((frame) => {
+      const text = typeof frame === 'string' ? frame : frame.toString();
+      if (!holding && !stalled && opts.stall(text)) {
+        stalled = holding = true;
+        const start = Date.now();
+        setTimeout(() => {
+          result.heldMs = Date.now() - start;
+          result.releasedBy = 'timer';
+          holding = false;
+          for (const f of held.splice(0)) ws.send(f);
+        }, opts.stallMs);
+      }
+      if (holding) {
+        held.push(frame);
+        result.held++;
+        result.seen.push(`held: ${text.slice(0, 160)}`);
+        return;
+      }
+      ws.send(frame);
     });
   });
   return result;

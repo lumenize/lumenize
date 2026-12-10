@@ -373,6 +373,7 @@ describe('for-docs runtime examples (real Star)', () => {
       // painted data while this stays 'ready'. A logged-out visitor never reaches
       // this — `ready` rejects and the bootstrap redirects before mount.
       if (snap === null)       return 'not-found';
+      if (snap?.readError)     return 'refused';
       if (snap?.meta?.deleted) return 'deleted';
       if (!snap?.value)        return 'loading';
       return 'ready';

@@ -7,11 +7,9 @@
 import { describe, it, expect } from 'vitest';
 import { nextTick, ref, shallowRef } from 'vue';
 import {
-  aboutFormOpens, askForNameWhenMissing, asksForName, conflictingVersion, mayWriteAbout, versionOf,
+  aboutFormOpens, askForNameWhenMissing, asksForName, mayWriteAbout, versionOf,
 } from '../../../nebula-studio-ui/src/about-form';
-import { ABOUT_ID } from '@lumenize/resources/frontend';
-import type { OrgTreePermissionTier, TransactionResourceResolution } from '@lumenize/resources/frontend';
-import { TransactionRefusedError } from '@lumenize/resources/client';
+import type { OrgTreePermissionTier } from '@lumenize/resources/frontend';
 
 const EMPTY = { value: {}, meta: { validFrom: '2026-12-06T00:00:00.000Z' } };
 const NAMED = { value: { name: 'Acme' }, meta: { validFrom: '2026-12-06T00:00:00.000Z' } };
@@ -122,38 +120,5 @@ describe('versionOf', () => {
   it('reads the version an entry was read at, and nothing from an entry without one', () => {
     expect(versionOf(NAMED)).toBe('2026-12-06T00:00:00.000Z');
     expect([versionOf(undefined), versionOf(null), versionOf({ readError: new Error('refused') })]).toEqual([undefined, undefined, undefined]);
-  });
-});
-
-describe('conflictingVersion', () => {
-  // Only `validFrom` is read from the snapshot a refusal carries.
-  const theirs: Extract<TransactionResourceResolution, { kind: 'use-server' }>['snapshot'] = { value: { name: 'Theirs' }, meta: { validFrom: '2026-12-06T00:00:02.000Z' } };
-
-  // Mutation: answer undefined for every refusal, and Save never learns the newer version.
-  it('names the version someone else saved, whichever way the conflict was settled', () => {
-    const settled = new TransactionRefusedError({ [ABOUT_ID]: { kind: 'use-server', snapshot: theirs } });
-    expect(conflictingVersion(settled, ABOUT_ID), 'settled for the server').toBe('2026-12-06T00:00:02.000Z');
-    const held = new TransactionRefusedError({ [ABOUT_ID]: { kind: 'human-in-the-loop', snapshot: theirs } });
-    expect(conflictingVersion(held, ABOUT_ID), 'left for a person').toBe('2026-12-06T00:00:02.000Z');
-  });
-
-  it('names nothing for a refusal that was no conflict', () => {
-    const denied = new TransactionRefusedError({ [ABOUT_ID]: { kind: 'permission-denied', nodeId: 'about', permission: 'write' } });
-    expect(conflictingVersion(denied, ABOUT_ID), 'a permission refusal').toBeUndefined();
-  });
-
-  // Mutation: read the first fate rather than this resource's, and the other resource's conflict
-  // names a version.
-  it('names nothing when another resource conflicted', () => {
-    const other = new TransactionRefusedError({ 'another-id': { kind: 'use-server', snapshot: theirs } });
-    expect(conflictingVersion(other, ABOUT_ID), 'another resource conflicted').toBeUndefined();
-  });
-
-  // Mutation: drop the check that the Error is a refused transaction, and an Error of another name
-  // that happens to carry a `resources` map names a version.
-  it('names nothing for an Error that is not a refused transaction', () => {
-    const lookalike = Object.assign(new Error('offline'), { resources: { [ABOUT_ID]: { kind: 'use-server', snapshot: theirs } } });
-    expect(conflictingVersion(lookalike, ABOUT_ID), 'another kind of Error').toBeUndefined();
-    expect(conflictingVersion(undefined, ABOUT_ID), 'no Error at all').toBeUndefined();
   });
 });

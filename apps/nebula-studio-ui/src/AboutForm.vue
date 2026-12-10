@@ -17,9 +17,9 @@
 import { ref, computed } from 'vue';
 import Loader2 from '~icons/lucide/loader-2';
 import ImagePlus from '~icons/lucide/image-plus';
-import { ABOUT_ID } from '@lumenize/resources/frontend';
 import { picturePath } from '@lumenize/nebula/client';
-import { conflictingVersion, versionOf } from './about-form';
+import { isTransactionRefusedError } from '@lumenize/resources/client';
+import { versionOf } from './about-form';
 import { showAsModal } from './modal';
 
 /** What Save writes: every field of `_About` is optional, and a blank one is left out. */
@@ -64,7 +64,7 @@ const description = ref(typeof opened.description === 'string' ? opened.descript
 const uploading = ref(false);
 const saving = ref(false);
 const error = ref<string | undefined>();
-/** The version the fields were copied from, which Save names; a conflict moves it to the newer one. */
+/** The version the fields were copied from, which Save names; a conflict moves it to the refusal's moment. */
 const filledFrom = ref<string | undefined>(versionOf(props.entry));
 
 const canSave = computed(() => name.value.trim() !== '' && !saving.value && !uploading.value);
@@ -94,9 +94,10 @@ async function onSave() {
     await props.save({ name: name.value.trim(), ...(picture.value ? { picture: picture.value } : {}), ...(text ? { description: text } : {}) }, filledFrom.value);
     emit('close');
   } catch (err) {
-    const theirs = conflictingVersion(err, ABOUT_ID);
-    if (theirs) {
-      filledFrom.value = theirs;
+    // A conflict's refusal names the moment it was refused at, and a Save naming it replaces
+    // whatever was saved by then.
+    if (isTransactionRefusedError(err) && err.latestMoment) {
+      filledFrom.value = err.latestMoment;
       error.value = 'Someone else saved a change while this was open. Save again to replace it with yours, or press Later to keep theirs.';
     } else {
       error.value = (err as Error).message || 'Could not save.';

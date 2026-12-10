@@ -6,7 +6,6 @@
  */
 import { watchEffect } from 'vue';
 import type { OrgTreePermissionTier } from '@lumenize/resources/frontend';
-import { isTransactionRefusedError } from '@lumenize/resources/client';
 
 /**
  * Whether this viewer may fill the form: their permission at the page's own `about` node is `write`
@@ -78,17 +77,5 @@ export function aboutFormOpens(input: {
 /** The version an entry the store holds was read at, which a put from that entry names. */
 export function versionOf(entry: unknown): string | undefined {
   const validFrom = (entry as { meta?: { validFrom?: unknown } } | null | undefined)?.meta?.validFrom;
-  return typeof validFrom === 'string' ? validFrom : undefined;
-}
-
-/**
- * The version someone else saved, when `err` refused the transaction because the resource at
- * `resourceId` had moved on since the version the put named. Every way a conflict is settled
- * carries the server's snapshot, and nothing else does. `undefined` for any other refusal.
- */
-export function conflictingVersion(err: unknown, resourceId: string): string | undefined {
-  if (!isTransactionRefusedError(err)) return undefined;
-  const fate = err.resources[resourceId];
-  const validFrom = fate && 'snapshot' in fate ? fate.snapshot?.meta?.validFrom : undefined;
   return typeof validFrom === 'string' ? validFrom : undefined;
 }

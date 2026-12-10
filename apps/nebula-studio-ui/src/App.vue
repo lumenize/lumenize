@@ -21,6 +21,8 @@ import AppSettings from "./AppSettings.vue";
 import ConfirmDelete from "./ConfirmDelete.vue";
 import HostWait from "./HostWait.vue";
 import AboutForm from "./AboutForm.vue";
+import ProfileForm from "./ProfileForm.vue";
+import type { ProfilePatch } from "./ProfileForm.vue";
 import type { AboutValue } from "./AboutForm.vue";
 import { aboutFormOpens, askForNameWhenMissing, mayWriteAbout } from "./about-form";
 import { showAsModal } from "./modal";
@@ -30,7 +32,6 @@ import { hasDominionOver } from "@lumenize/mesh/client";
 import { StudioClient, CHAT_MESSAGE_ONTOLOGY_VERSION, DEFAULT_CHAT_ID, MESSAGES_NODE_ID, deriveParticipants, deriveKind, toolCallMarks, roundsOf, messagesOf, postAnswered, messageByline, startTurn, signalTurn, signalOtherTurn, settleTurn, evaluateTurn, deriveTurnDisplay, previewLocked, streamSteps, formatElapsed, decidePreviewFrame, LANDING_ECHO_MS, BUTTON_ECHO_MS, LOAD_SILENCE_MS, TabRunner, ME_TAB, aboutDisplay, picturePath } from "@lumenize/nebula/client";
 import type { StoredMessage, ToolCallMark } from "@lumenize/nebula/client";
 import type { FactoryResult, StoreEntry } from "@lumenize/resources/frontend";
-import type { QueryDescriptor } from "@lumenize/resources/client";
 import type { TurnLiveness, PreviewFrameState, PreviewFrameEvent, PreviewFrameAction, CastEntry, TabMessage } from "@lumenize/nebula/client";
 // Type-only (erased at build — does NOT pull cloudflare:workers into the browser bundle).
 
@@ -58,8 +59,13 @@ const busy = ref(false);
 // `store.resources.Message[id]`, which the render reads with no subscription of its own, and every
 // participant's display name auto-subscribes by reading `store.lmz.profiles[profileId]`
 // (refcounted; a name set later back-fills every earlier message).
-const messageIds = ref<string[]>([]);
-type QuerySub = { resourceIds: string[]; onChange(cb: () => void): void; ready: Promise<void> } & Disposable;
+// The thread is a value in the store: `ids` is `undefined` until its query answers, and reading it
+// is what holds the query, for as long as this page shows a workspace.
+const chatThread = computed(() => (connected.value && isWorkspace(activeScope) ? nebula.value?.store.query(messagesOf(DEFAULT_CHAT_ID)) : undefined));
+const messageIds = computed<string[]>(() => {
+  const ids = chatThread.value?.ids;
+  return ids ? byLatestWrite("Message", ids) : [];
+});
 /** `ids` by each resource's latest write, oldest first, read from the snapshots the query holds,
  *  since a query's ids carry no order. An edited post moves to where its edit was written. */
 function byLatestWrite(typeName: string, ids: string[]): string[] {
@@ -67,7 +73,6 @@ function byLatestWrite(typeName: string, ids: string[]): string[] {
   const at = (id: string) => held[id]?.meta?.validFrom ?? "";
   return [...ids].sort((a, b) => (at(a) < at(b) ? -1 : at(a) > at(b) ? 1 : a < b ? -1 : a > b ? 1 : 0));
 }
-let chatSub: QuerySub | null = null;
 /** The in-flight transient stream (best-effort animation; the durable Message is truth). */
 const streaming = ref<{ id: string; text: string } | null>(null);
 // ── The live transcript: a compact strip by default, the full text on request ──
@@ -108,65 +113,37 @@ const lastPostedId = ref<string | null>(null);
  *  reply is truth, `failed` means re-send by hand — nothing retries automatically. */
 const turn = ref<TurnLiveness | null>(null);
 
-function openChatThread(client: { resources: { subscribeQuery(q: QueryDescriptor): unknown } }) {
-  closeChatThread();
-  const sub = client.resources.subscribeQuery(messagesOf(DEFAULT_CHAT_ID)) as QuerySub;
-  const sync = () => {
-    messageIds.value = byLatestWrite("Message", sub.resourceIds);
-    // A durable message supersedes its transient stream.
-    if (streaming.value && sub.resourceIds.includes(streaming.value.id)) streaming.value = null;
-  };
-  sub.onChange(sync);
-  sub.ready.then(() => {
-    threadBaseline = new Set(sub.resourceIds);
-    sync();
-  }).catch(() => { /* denied/failed — the thread just stays empty */ });
-  chatSub = sub;
-}
-function closeChatThread() {
-  try { chatSub?.[Symbol.dispose](); } catch { /* already released */ }
-  chatSub = null;
-  threadBaseline = null;
-  messageIds.value = [];
-  streaming.value = null;
-  lastPostedId.value = null;
-  turn.value = null;
-}
-
 // ── The build `.dev` serves ───────────────────────────────────────────────────────────────────
 // Every landing creates `.dev`'s newest `ServedBuild` (ADR-024's build version), and this Studio,
 // like every other one open on the app, subscribes to them beside the chat, so every Studio hears
 // every landing. A query answers before the first landing, so a new app's first build arrives too,
 // and a restored subscription delivers the current value, so a landing missed while disconnected
 // still arrives.
-let servedSub: QuerySub | null = null;
-const servedIds = ref<string[]>([]);
-function openServedBuilds(client: { resources: { subscribeQuery(q: QueryDescriptor): unknown } }) {
-  closeServedBuilds();
-  const sub = client.resources.subscribeQuery({
-    typeName: "ServedBuild", nodeId: MESSAGES_NODE_ID, filter: { 'value.chat': DEFAULT_CHAT_ID },
-  }) as QuerySub;
-  const sync = () => {
-    // By latest write, so the last is the landed build.
-    servedIds.value = byLatestWrite("ServedBuild", sub.resourceIds);
-  };
-  sub.onChange(sync);
-  sub.ready.then(sync).catch(() => { /* denied/failed — the frame keeps what it shows */ });
-  servedSub = sub;
-}
-function closeServedBuilds() {
-  try { servedSub?.[Symbol.dispose](); } catch { /* already released */ }
-  servedSub = null;
-  servedIds.value = [];
-}
+const servedBuilds = computed(() => (connected.value && isWorkspace(activeScope)
+  ? nebula.value?.store.query({ typeName: "ServedBuild", nodeId: MESSAGES_NODE_ID, filter: { 'value.chat': DEFAULT_CHAT_ID } })
+  : undefined));
 /** The build `.dev` serves now: the `ServedBuild` with the latest write. */
 const servedBuild = computed<string | undefined>(() => {
-  const id = servedIds.value.at(-1);
+  // By latest write, so the last is the landed build.
+  const ids = servedBuilds.value?.ids;
+  const id = ids ? byLatestWrite("ServedBuild", ids).at(-1) : undefined;
   const store = nebula.value?.store;
   if (!id || !store) return undefined;
   const value = (store.resources as Record<string, Record<string, { value?: { star?: string; buildVersion?: string } }>>)
     .ServedBuild?.[id]?.value;
   return value?.star === "dev" ? value.buildVersion : undefined;
+});
+
+/**
+ * What the thread shows in place of messages: a skeleton while its query loads, the refusal when the
+ * person cannot read the chat, the hint to start when it holds nothing, or nothing at all.
+ */
+const threadPlaceholder = computed<"loading" | "refused" | "empty" | "none">(() => {
+  const query = chatThread.value;
+  if (!query) return "none";
+  if (query.readError) return "refused";
+  if (query.ids === undefined) return "loading";
+  return thread.value.length === 0 && turnDisplay.value === "none" ? "empty" : "none";
 });
 
 /** One face on the avatar stack: the display name (its hover is the full name), the picture if
@@ -342,17 +319,9 @@ const menuOpen = ref(false);
 
 // ── My profile — the ONE place to change how I appear, reached from the avatar menu ──
 // The nickname is first collected at the consent modal every arrival passes through; this is where
-// it (and an optional full name) can be changed afterwards.
+// it (and an optional full name) can be changed afterwards. The form opens once the URL asks and
+// the profile has arrived (`myProfile`), so it copies its fields from the profile once.
 const profileOpen = computed(() => overlay.value.profile && connected.value);
-const profileDialog = ref<HTMLDialogElement | null>(null);
-showAsModal(profileDialog);
-const profileNickname = ref("");
-const profileFullName = ref("");
-const profileSaving = ref(false);
-/** The picture chosen in the editor this session: uploaded the moment it is picked (so the
- *  preview is the real served object), written into the Profile on Save with the names. */
-const profilePicture = ref<string | undefined>();
-const pictureUploading = ref(false);
 
 const log = (role: Msg["role"], text: string) => messages.value.push({ role, text });
 
@@ -410,7 +379,8 @@ askForNameWhenMissing(
   () => navigate({ about: true }, { replace: true }),
 );
 /** Shrink a picked picture and upload it through the picture route, as the profile's is. */
-async function uploadAboutPicture(file: File): Promise<string> {
+/** Shrinks a picked picture and uploads it, for the About form and the profile form alike. */
+async function uploadPicture(file: File): Promise<string> {
   return await nebula.value!.client.uploadPicture(await downscaleImage(file));
 }
 /**
@@ -435,47 +405,15 @@ const myProfile = computed<{ name?: string; nickname?: string; picture?: string 
 /** My picture as the account control shows it: only a path the picture route returned. */
 const myPicture = computed(() => picturePath(myProfile.value?.picture));
 
-/** Seed the form from the live snapshot each time it opens — never from stale local refs. */
 function openProfile() {
   menuOpen.value = false;
   navigate({ profile: true });
 }
 function closeProfile() { navigate({ profile: false }); }
-// Seeded from the live profile while the editor is open and UNTOUCHED — whichever lands last, the
-// opening or the profile. Arriving by URL opens the editor the moment the socket connects, before
-// the profile subscription has delivered, so seeding once on open would seed from nothing; the
-// button path never saw that because the profile had long arrived.
-const profileDirty = ref(false);
-watch([profileOpen, myProfile], ([open, mine]) => {
-  if (!open) { profileDirty.value = false; return; }
-  if (profileDirty.value) return;
-  profileNickname.value = mine?.nickname ?? "";
-  profileFullName.value = mine?.name ?? "";
-  profilePicture.value = picturePath(mine?.picture);
-}, { immediate: true });
-
-const canSaveProfile = computed(() => profileNickname.value.trim().length > 0 && !profileSaving.value);
-
-async function saveProfile() {
-  if (!canSaveProfile.value) return;
-  profileSaving.value = true;
-  try {
-    const name = profileFullName.value.trim();
-    // A merge patch: a field left out is kept, and `null` removes one. So an emptied full name
-    // removes it, and the picture rides only when one was just uploaded.
-    await nebula.value!.client.patchMyProfile({
-      nickname: profileNickname.value.trim(),
-      name: name || null,
-      ...(profilePicture.value ? { picture: profilePicture.value } : {}),
-    });
-    closeProfile();
-  } catch (e) {
-    log("error", `Could not save your profile: ${(e as Error).message}`);
-  } finally {
-    profileSaving.value = false;
-  }
+/** A merge patch at the person's own Profile: a field left out is kept, and `null` removes one. */
+async function saveProfile(patch: ProfilePatch): Promise<void> {
+  await nebula.value!.client.patchMyProfile(patch);
 }
-
 /** Shrink to an avatar before upload — the server caps bytes, but a phone photo is 10× that and
  *  nobody needs it at full size next to a chat bubble. Falls back to the original if decoding
  *  fails (an odd container the browser cannot draw); the server still sniffs and bounds it. */
@@ -495,20 +433,6 @@ async function downscaleImage(file: File, max = 512): Promise<Blob> {
   }
 }
 
-async function onPictureChosen(e: Event) {
-  const input = e.target as HTMLInputElement;
-  const file = input.files?.[0];
-  input.value = ""; // so picking the same file again still fires `change`
-  if (!file || !nebula.value) return;
-  pictureUploading.value = true;
-  try {
-    profilePicture.value = await nebula.value.client.uploadPicture(await downscaleImage(file));
-  } catch (err) {
-    log("error", `Could not upload that picture: ${(err as Error).message}`);
-  } finally {
-    pictureUploading.value = false;
-  }
-}
 const previewStar = (s: string) => `${s}.dev`;
 // Stage content: the live preview (inside a workspace) > the Universe page (a one-segment account
 // scope, where you create and open apps). Until the client connects the stage says it is signing in;
@@ -699,6 +623,12 @@ watch(servedBuild, (build) => { if (build && loadedFrames.value[inView.value]) o
 // admin carries that in a new token. Only a message that arrives after the thread first answered
 // counts.
 let threadBaseline: Set<string> | null = null;
+// The thread's first answer is the baseline, and a durable message supersedes its transient stream.
+watch(() => chatThread.value?.ids, (ids) => {
+  if (!ids) return;
+  threadBaseline ??= new Set(ids);
+  if (streaming.value && ids.includes(streaming.value.id)) streaming.value = null;
+});
 const handledNotices = new Set<string>();
 const agentNotices = computed<string[]>(() => {
   const store = nebula.value?.store;
@@ -792,8 +722,6 @@ async function connect() {
   nebula.value = n;
   connected.value = true;
   if (isWorkspace(activeScope)) {
-    openChatThread(n.client);
-    openServedBuilds(n.client);
     void readCast();
   }
   await nudgeNextStep();
@@ -936,8 +864,6 @@ function onOpenApp(scope: string) {
  *  session this browser holds, with ending them on every device already chosen when `everywhere`. */
 async function logout(options: { everywhere?: boolean } = {}) {
   menuOpen.value = false;
-  closeChatThread();
-  closeServedBuilds();
   const client = nebula.value?.client;
   if (client) await client.logout(options);
   else leaveTo(platformUrl(options.everywhere ? "/auth/logout?everywhere=1" : "/auth/logout"));
@@ -969,91 +895,16 @@ const confirmingAccount = ref(false);
 <template>
   <div class="h-screen flex">
     <!-- My profile — reached from the avatar menu, and the ONLY place these change after the
-         consent screen collected them. NOT a gate: it opens on request and closes on Cancel, so it
-         never stands between a person and their work the way the old completion modal did. -->
-    <dialog v-if="profileOpen" ref="profileDialog" class="modal" @close="closeProfile">
-      <div class="modal-box">
-        <h3 class="text-lg font-bold">Your profile</h3>
-        <p class="py-2 text-sm opacity-80">How you appear to everyone you work with.</p>
-
-        <div class="flex items-start gap-4 py-2">
-          <div class="flex flex-col items-center gap-1 shrink-0">
-            <label class="btn btn-ghost btn-circle size-16 cursor-pointer" data-testid="profile-avatar">
-              <span class="sr-only">Change your picture</span>
-              <input
-                type="file"
-                accept="image/png,image/jpeg,image/gif,image/webp"
-                class="hidden"
-                data-testid="profile-picture-input"
-                :disabled="pictureUploading || profileSaving"
-                @change="onPictureChosen"
-              />
-              <Loader2 v-if="pictureUploading" class="size-6 animate-spin" />
-              <img
-                v-else-if="profilePicture"
-                :src="profilePicture"
-                alt=""
-                class="size-14 rounded-full object-cover"
-                data-testid="profile-picture-img"
-              />
-              <span v-else class="size-14 rounded-full bg-neutral text-neutral-content grid place-items-center">
-                <UserRound class="size-8" />
-              </span>
-            </label>
-            <span class="text-xs opacity-60">Change</span>
-          </div>
-
-          <form class="flex-1 space-y-2" @submit.prevent="saveProfile">
-            <fieldset class="fieldset">
-              <legend class="fieldset-legend">Nickname</legend>
-              <input
-                v-model="profileNickname"
-                type="text"
-                class="input w-full"
-                placeholder="Robin"
-                :disabled="profileSaving"
-                data-testid="profile-nickname"
-                @input="profileDirty = true"
-              />
-            </fieldset>
-
-            <fieldset class="fieldset">
-              <legend class="fieldset-legend">Full name <span class="opacity-60">(optional)</span></legend>
-              <input
-                v-model="profileFullName"
-                type="text"
-                class="input w-full"
-                placeholder="Robin Fielding"
-                :disabled="profileSaving"
-                data-testid="profile-name"
-                @input="profileDirty = true"
-              />
-            </fieldset>
-          </form>
-        </div>
-
-        <button type="button" class="btn btn-link btn-sm px-0" data-testid="profile-logout-everywhere"
-          @click="logout({ everywhere: true })">
-          Log out on every device
-        </button>
-
-        <div class="modal-action">
-          <button type="button" class="btn btn-ghost btn-sm" :disabled="profileSaving" @click="closeProfile">
-            Cancel
-          </button>
-          <button
-            type="button"
-            class="btn btn-primary btn-sm gap-2"
-            :disabled="!canSaveProfile"
-            data-testid="profile-save"
-            @click="saveProfile"
-          >
-            <Loader2 v-if="profileSaving" class="size-4 animate-spin" /> Save
-          </button>
-        </div>
-      </div>
-
-    </dialog>
+         consent screen collected them. Mounted once the profile has arrived, so it copies its
+         fields from the profile itself. -->
+    <ProfileForm
+      v-if="profileOpen && myProfile"
+      :profile="myProfile"
+      :upload="uploadPicture"
+      :save="saveProfile"
+      @close="closeProfile"
+      @logout-everywhere="logout({ everywhere: true })"
+    />
 
     <!-- The full live transcript — opened from the strip; scrolls with the stream. -->
     <dialog v-if="streamModalOpen" ref="streamDialog" class="modal" @close="closeStreamModal">
@@ -1120,10 +971,16 @@ const confirmingAccount = ref(false);
             <pre class="mt-2 whitespace-pre-wrap break-words bg-base-300 rounded p-2 max-h-80 overflow-auto">{{ m.thought }}</pre>
           </details>
         </template>
-        <!-- Empty-thread hint — shown only while the conversation has no content. It is not a
-             logged message, so the first turn that lands clears it for good (no stale bubble). -->
-        <div v-if="connected && isWorkspace(activeScope) && thread.length === 0 && turnDisplay === 'none'"
-             class="chat chat-start">
+        <!-- In place of messages, chosen by `threadPlaceholder`: a skeleton while the thread loads,
+             the refusal, or the empty-thread hint. The hint is not a logged message, so the first
+             turn that lands clears it for good (no stale bubble). -->
+        <div v-if="threadPlaceholder === 'loading'" class="chat chat-start" data-testid="thread-loading" aria-busy="true">
+          <div class="skeleton h-10 w-64"></div>
+        </div>
+        <div v-else-if="threadPlaceholder === 'refused'" role="alert" class="alert alert-warning text-sm" data-testid="thread-refused">
+          You cannot read this chat: {{ chatThread?.readError?.message }}
+        </div>
+        <div v-else-if="threadPlaceholder === 'empty'" class="chat chat-start" data-testid="thread-empty">
           <div class="chat-bubble">Connected. Describe the app you want to build.</div>
         </div>
         <!-- ONE status bubble, chosen by `turnDisplay` — the branches are keyed on the
@@ -1209,6 +1066,7 @@ const confirmingAccount = ref(false);
           <button class="btn btn-sm btn-ghost justify-start" data-testid="menu-profile" @click="openProfile"><UserRound class="size-4" /> Profile</button>
           <button v-if="canWriteAbout" class="btn btn-sm btn-ghost justify-start" data-testid="menu-about"
             @click="menuOpen = false; navigate({ about: true })"><Info class="size-4" /> {{ isWorkspace(activeScope) ? "About this app" : "About this account" }}</button>
+          <div v-else-if="aboutPermission === undefined" class="skeleton h-8 w-full" data-testid="menu-about-loading"></div>
           <button v-if="isWorkspace(activeScope)" class="btn btn-sm btn-ghost justify-start" data-testid="menu-app"
             @click="menuOpen = false; navigate({ app: true })"><Settings class="size-4" /> App settings</button>
           <a class="btn btn-sm btn-ghost justify-start" :href="platformUrl('/auth/emails')"><Mail class="size-4" /> Email addresses</a>
@@ -1326,7 +1184,7 @@ const confirmingAccount = ref(false);
       :kind="isWorkspace(activeScope) ? 'app' : 'account'"
       :slug="isWorkspace(activeScope) ? (activeScope.split('.')[1] ?? activeScope) : activeScope"
       :entry="ownAbout"
-      :upload="uploadAboutPicture"
+      :upload="uploadPicture"
       :save="saveAbout"
       @close="navigate({ about: false })"
     />

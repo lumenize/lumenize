@@ -17,19 +17,28 @@
  *     *Reds if the auto-open goes back to local state, or stops firing on an empty account.*
  *  3. **Creating an app through that form lands in its workspace** — the fixture for everything
  *     below, made by the real flow.
- *  4. **`?profile` by URL alone opens the editor, seeded from the live profile.** *Reds if the
- *     editor stops reading the URL, or if the seed only runs on the button path.*
+ *  4. **`?profile` by URL alone opens the editor once the profile has arrived, filled from it.**
+ *     The load's socket stalls at the first frame carrying the nickname, and holds every frame after
+ *     it for a few seconds, so the profile arrives well after the page connects. No form shows during
+ *     the stall. *Reds if the editor stops reading the URL, or mounts before the profile arrives,
+ *     whose fields then copy nothing.*
  *  5. **Back closes it** and leaves the workspace in place.
  *  6. **The button path goes THROUGH the URL**: the avatar menu's Profile lands on `?profile`, and
  *     Back closes it without leaving the page. *Reds if open rewrote the entry in place.*
+ *  7. **Cancel writes nothing.** The person types a new nickname and presses Cancel, and the
+ *     editor opened again holds the stored one. *Reds if Cancel saves.*
  *  8. **A shared link opened signed out comes BACK after the real letter, in another browser,
  *     fragment included** — the page sends the visitor to log in, the letter is opened in a second
  *     browser context, and that context lands on the link's own URL with its view open, not Home
  *     and not the scope root. *Reds if `return_to` is not carried on the letter's record, not
  *     honoured, or if Home's fast-forward wins.*
  *
- * Retired with the Manage panel this build deletes (Home takes its list): limb 7, `?manage` opening
- * the panel by URL with its rows loaded.
+ *  9. **Two of the person's tabs each save a different field, and the profile keeps both.** One tab
+ *     saves a nickname, then the other, opened before that save, saves a full name. *Reds if Save
+ *     sends every field, since the second tab's old nickname then overwrites the first tab's.*
+
+ * Retired with the Manage panel: the first limb 7, `?manage` opening the panel by URL with its rows
+ * loaded. Its number went to the Cancel limb.
  *
  * The stream transcript (`?transcript={messageId}`) needs a live turn and is covered where one
  * exists, `first-app-built`. `needsContainer = false` — no build.
@@ -40,22 +49,27 @@ import type { DevStack } from '../lib/harness';
 import { connectDriver, readDevVar, NEW_HOST_TIMEOUT_MS } from '../lib/harness';
 import { testSlug } from '../lib/test-scopes';
 import { refreshAccessToken, refreshCookie } from '../../test/lib/email-login';
-import { launchChromium, bootStudioVite, instrumentedPage, signUpInBrowser, answerAboutForm } from '../lib/browser';
+import { launchChromium, bootStudioVite, instrumentedPage, signUpInBrowser, answerAboutForm, holdFrames } from '../lib/browser';
 
 export const needsContainer = false;
 
 const COMPOSER = 'Describe a change…';
 const NICKNAME = 'Robin Overlay';
 
+/** Wait for the profile editor's field `testId` to hold `expected`, failing with `message`. */
+async function holds(page: import('playwright').Page, testId: string, expected: string, message: string): Promise<void> {
+  try {
+    await page.waitForFunction(([id, want]) =>
+      (document.querySelector(`[data-testid="${id}"]`) as HTMLInputElement | null)?.value === want,
+    [testId, expected] as const, { timeout: 20_000 });
+  } catch {
+    assert.fail(`${message}: the field holds ${JSON.stringify(await page.getByTestId(testId).inputValue().catch(() => undefined))}`);
+  }
+}
+
 /** Wait for the profile editor's nickname field to hold `NICKNAME`, failing with `message`. */
 async function seeded(page: import('playwright').Page, message: string): Promise<void> {
-  try {
-    await page.waitForFunction((expected) =>
-      (document.querySelector('[data-testid="profile-nickname"]') as HTMLInputElement | null)?.value === expected,
-    NICKNAME, { timeout: 20_000 });
-  } catch {
-    assert.fail(`${message}: the field holds ${JSON.stringify(await page.getByTestId('profile-nickname').inputValue())}`);
-  }
+  await holds(page, 'profile-nickname', NICKNAME, message);
 }
 
 export async function run(stack: DevStack): Promise<void> {
@@ -130,12 +144,22 @@ export async function run(stack: DevStack): Promise<void> {
     await answerAboutForm(page, 'Wishlist');
     console.error('  ✓ limb 3 — the app exists and its workspace is open');
 
-    // ── LIMB 4: ?profile by URL alone ──────────────────────────────────────────────────────────
+    // ── LIMB 4: ?profile by URL alone, the profile held back ───────────────────────────────────
+    const STALL_MS = 4_000;
+    const hold = await holdFrames(page, { stall: (f) => f.includes(NICKNAME), stallMs: STALL_MS });
     await page.goto(`${studio}/?profile`, { waitUntil: 'domcontentloaded' });
     const nick = page.getByTestId('profile-nickname');
+    const deadline = Date.now() + 30_000;
+    while (hold.held === 0 && Date.now() < deadline) await new Promise((r) => setTimeout(r, 50));
+    assert.ok(hold.held > 0, `the stall held no frame: ${hold.seen.join(' | ')}`);
+    await page.getByPlaceholder(COMPOSER).waitFor({ state: 'visible', timeout: 30_000 });
+    const whileHeld = { form: await nick.count(), releasedBy: hold.releasedBy };
+    assert.deepEqual(whileHeld, { form: 0, releasedBy: undefined }, 'while the profile is held, the editor must wait for it');
     await nick.waitFor({ state: 'visible', timeout: 30_000 });
-    await seeded(page, 'the editor opened by URL must be seeded from the live profile');
-    console.error('  ✓ limb 4 — ?profile opens the editor by URL, seeded from the profile');
+    assert.equal(hold.releasedBy, 'timer', 'the stall must be let go by its timer');
+    assert.ok((hold.heldMs ?? 0) >= STALL_MS, `the stall held ${hold.heldMs} ms, under the ${STALL_MS} it set`);
+    await seeded(page, 'the editor opened by URL must be filled from the profile');
+    console.error('  ✓ limb 4 — ?profile opens the editor by URL once the profile arrived, filled from it');
 
     // ── LIMB 5: Back closes it, workspace intact ───────────────────────────────────────────────
     await page.goBack();
@@ -155,6 +179,18 @@ export async function run(stack: DevStack): Promise<void> {
       `Back must close the editor in place, not leave the workspace (now at ${page.url()})`);
     await page.getByPlaceholder(COMPOSER).waitFor({ state: 'visible', timeout: 20_000 });
     console.error('  ✓ limb 6 — the button navigates to ?profile; Back closes it in place');
+
+    // ── LIMB 7: Cancel writes nothing ──────────────────────────────────────────────────────────
+    await page.goto(`${studio}/?profile`, { waitUntil: 'domcontentloaded' });
+    await seeded(page, 'the editor must open filled from the profile');
+    await nick.fill('Robin Cancelled');
+    await page.getByTestId('profile-cancel').click();
+    await nick.waitFor({ state: 'hidden', timeout: 20_000 });
+    await page.goto(`${studio}/?profile`, { waitUntil: 'domcontentloaded' });
+    await seeded(page, 'after Cancel, the editor opened again must hold the stored nickname');
+    await page.getByTestId('profile-cancel').click();
+    await nick.waitFor({ state: 'hidden', timeout: 20_000 });
+    console.error('  ✓ limb 7 — Cancel wrote nothing');
 
     // ── LIMB 8: a shared link opened signed out comes BACK after the real letter ───────────────
     // The whole point of a shareable URL, for the person it is most for: signed out, the page sends
@@ -184,14 +220,33 @@ export async function run(stack: DevStack): Promise<void> {
       await p4.getByTestId('link-continue').click();
       await p4.waitForURL((u) => u.href === shared, { timeout: 30_000 });
       await p4.getByTestId('profile-nickname').waitFor({ state: 'visible', timeout: 30_000 });
-      // A cold load opens the editor before the profile arrives, and the editor seeds itself when it
-      // does (App.vue's seed watcher) — so wait for the seed rather than read the field at once.
-      await seeded(p4, "the shared link's view must open, seeded from the profile");
+      await seeded(p4, "the shared link's view must open, filled from the profile");
     } finally {
       await sender.close();
       await receiver.close();
     }
     console.error('  ✓ limb 8 — the shared ?profile link opened signed out came back, fragment and all, in another browser');
+
+    // ── LIMB 9: two tabs, two fields, both kept ────────────────────────────────────────────────
+    const second = await page.context().newPage();
+    try {
+      for (const tab of [page, second]) {
+        await tab.goto(`${studio}/?profile`, { waitUntil: 'domcontentloaded' });
+        await seeded(tab, 'each tab\'s editor must open filled from the profile');
+      }
+      await nick.fill('Robin Twotab');
+      await page.getByTestId('profile-save').click();
+      await nick.waitFor({ state: 'hidden', timeout: 20_000 });
+      await second.getByTestId('profile-name').fill('Robin Fielding');
+      await second.getByTestId('profile-save').click();
+      await second.getByTestId('profile-name').waitFor({ state: 'hidden', timeout: 20_000 });
+      await page.goto(`${studio}/?profile`, { waitUntil: 'domcontentloaded' });
+      await holds(page, 'profile-nickname', 'Robin Twotab', "the second tab's Save must keep the first tab's nickname");
+      await holds(page, 'profile-name', 'Robin Fielding', "the second tab's full name must be saved");
+    } finally {
+      await second.close();
+    }
+    console.error('  ✓ limb 9 — two tabs saved two fields, and the profile kept both');
 
   } finally {
     await vite.close();

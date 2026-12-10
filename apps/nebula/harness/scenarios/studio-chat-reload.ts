@@ -29,7 +29,7 @@ import type { DevStack } from '../lib/harness';
 import { connectDriver, readDevVar, NEW_HOST_TIMEOUT_MS } from '../lib/harness';
 import { DEFAULT_CHAT_ID, MESSAGES_NODE_ID } from '@lumenize/nebula/client';
 import { testSlug } from '../lib/test-scopes';
-import { bootStudioVite, launchChromium, instrumentedPage, captureArtifacts } from '../lib/browser';
+import { bootStudioVite, launchChromium, instrumentedPage, captureArtifacts, holdFrames } from '../lib/browser';
 // Reuse the ui-smoke email loop (Node-safe, filters by scope) rather than duplicating it.
 import { waitForEmail, extractMagicLink } from '@lumenize/email-test/client';
 import { provisionAndLogin } from '../../test/lib/email-login';
@@ -131,9 +131,28 @@ export async function run(stack: DevStack): Promise<void> {
     //    subscription, and the marker renders AGAIN from the durable Message (history
     //    restore). Asserted, not reported — this is exactly what the old scenario's
     //    optimistic echo could not distinguish.
+    //    The reload's socket stalls at the first frame carrying a post, and holds every frame after
+    //    it, so the thread's answer waits: the thread shows a skeleton there, never the hint that
+    //    the chat is empty. Mutation: let the empty hint test `!ids?.length` → it shows while held.
+    const STALL_MS = 4_000;
+    const hold = await holdFrames(page, { stall: (f) => f.includes(earlier), stallMs: STALL_MS });
     await page.goto(`${scopeUrl(SCOPE)}/`, { waitUntil: 'domcontentloaded' });
     await page.getByPlaceholder('Describe a change…').waitFor({ state: 'visible', timeout: 30_000 });
+    const deadline = Date.now() + 30_000;
+    while (hold.held === 0 && Date.now() < deadline) await new Promise((r) => setTimeout(r, 50));
+    assert.ok(hold.held > 0, `the stall held no frame: ${hold.seen.join(' | ')}`);
+    await page.locator('[data-testid="thread-loading"], [data-testid="thread-empty"]').first().waitFor({ state: 'visible', timeout: STALL_MS });
+    const whileHeld = {
+      loading: await page.getByTestId('thread-loading').count(),
+      empty: await page.getByTestId('thread-empty').count(),
+      posts: await page.getByText(earlier).filter({ visible: true }).count(),
+      releasedBy: hold.releasedBy,
+    };
+    assert.deepEqual(whileHeld, { loading: 1, empty: 0, posts: 0, releasedBy: undefined }, 'while the thread\'s answer is held, it shows a skeleton and neither the empty hint nor a post');
     await shown().first().waitFor({ state: 'visible', timeout: 20_000 });
+    assert.equal(hold.releasedBy, 'timer', 'the stall must be let go by its timer');
+    assert.ok((hold.heldMs ?? 0) >= STALL_MS, `the stall held ${hold.heldMs} ms, under the ${STALL_MS} it set`);
+    assert.equal(await page.getByTestId('thread-loading').count(), 0, 'the skeleton must go once the thread answers');
     const after = await captureArtifacts(inst, 'studio-chat-after-reload');
     // 5c. The reload's fresh read, in id order, must still list the earlier post first.
     const top = async (text: string) => {

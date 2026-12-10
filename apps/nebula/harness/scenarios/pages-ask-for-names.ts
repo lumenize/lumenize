@@ -50,6 +50,12 @@
  * 11. **A closed form is not in the page.** A settled account page and a settled Studio each hold no
  *     `dialog` element. Mutation: bind a dialog's `open` attribute on a mounted element again, and
  *     that page holds one.
+ * 12. **Of two of the owner's tabs, the second's Save after the first's is refused, says so and keeps
+ *     what was typed, and its next Save lands.** Both tabs open the app's form, the first saves a
+ *     name, and the second, which shows that name, then saves its own. The first tab and the store
+ *     read the second's name back. Mutation: keep naming the version the form was filled from after
+ *     a refusal, and the second Save is refused again. It runs last, after limb 11 reads the name
+ *     limb 7 saved, and starts from whatever name is stored.
  *
  * Unsteered, every load here read the permission `admin` only once the `_About` had arrived, so
  * limbs 8 and 9 steer the order with the frames the server sent. `about-form.test.ts` holds the same
@@ -422,6 +428,33 @@ export async function run(stack: DevStack): Promise<void> {
       }
       await until('the owner\'s Studio heading', 'Owner Notes', () => textOf(o.page, 'studio-app-name'));
       assert.equal(await o.page.locator('dialog').count(), 0, 'Studio must mount no dialog while none is open');
+    });
+
+    await limb('limb 12 — of two of the owner\'s tabs, the second\'s Save after the first\'s was refused and said why, and its next Save landed', async () => {
+      // Whatever name the limbs before left, so this limb fails only for its own reason.
+      const stored = ((await aboutOf(ownerOnApp))?.value as { name?: string } | undefined)?.name ?? '';
+      const second = await o.page.context().newPage();
+      try {
+        for (const tab of [o.page, second]) {
+          await tab.goto(`${studioUrl}?about`, { waitUntil: 'domcontentloaded' });
+          await tab.getByTestId('about-name').waitFor({ state: 'visible', timeout: 30_000 });
+          await until('each tab\'s form, filled', stored, () => tab.getByTestId('about-name').inputValue());
+        }
+        await second.getByTestId('about-name').fill('Second Tab Notes');
+        await answerAboutForm(o.page, 'First Tab Notes');
+        await until('the second tab\'s upper left, after the first tab saved', 'First Tab Notes', () => textOf(second, 'studio-app-name'));
+
+        await second.getByTestId('about-save').click();
+        await until('the second tab\'s form error', 'Someone else saved a change while this was open. Save again to replace it with yours, or press Later to keep theirs.',
+          () => textOf(second, 'about-error'));
+        assert.equal(await second.getByTestId('about-name').inputValue(), 'Second Tab Notes', 'a refused Save must keep what was typed');
+
+        await second.getByTestId('about-save').click();
+        await until('the first tab\'s upper left, after the second tab saved again', 'Second Tab Notes', () => textOf(o.page, 'studio-app-name'));
+        assert.equal(((await aboutOf(ownerOnApp))?.value as { name?: string } | undefined)?.name, 'Second Tab Notes', 'the store must hold the second tab\'s name');
+      } finally {
+        await second.close();
+      }
     });
   } finally {
     for (const d of drivers) d.dispose();
