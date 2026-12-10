@@ -27,6 +27,10 @@
  * 8. **`PERSONA_MAIL_DOMAIN` and `addresses`** — {@link TEST_PERSONA_MAIL_DOMAIN} and its catch-all.
  *    Left as production's, the test target's personas would be invited at production's domain, and
  *    the deploy would take production's catch-all rule for the test worker.
+ * 9. **`CERTIFICATE_AUTHORITY`** — `lets_encrypt`. Google Trust Services stopped validating the test
+ *    zone's packs on 2026-12-10, after a week of sweeps that each ordered one per scenario, and
+ *    Let's Encrypt validated at once. Each authority limits orders per registered domain, so the
+ *    test zone's limit never touches production's.
  *
  * Two additions are not swaps. **`DEBUG`** gains {@link TEST_DEBUG_ADDED}: a deployed run cannot
  * set a scenario's `bootVars`, and its harness reads the Worker's lines through `wrangler tail` and
@@ -111,6 +115,10 @@ export function deriveTestDeployConfig({ workerName, kvNamespaceId, zoneId, sour
     throw new Error('test-deploy-config: wrangler.jsonc has no vars.CERTIFICATE_ZONE_ID to swap');
   }
   cfg.vars.CERTIFICATE_ZONE_ID = zoneId;
+  if (!('CERTIFICATE_AUTHORITY' in cfg.vars)) {
+    throw new Error('test-deploy-config: wrangler.jsonc has no vars.CERTIFICATE_AUTHORITY to swap');
+  }
+  cfg.vars.CERTIFICATE_AUTHORITY = 'lets_encrypt';
   if (!('PERSONA_MAIL_DOMAIN' in cfg.vars)) {
     throw new Error('test-deploy-config: wrangler.jsonc has no vars.PERSONA_MAIL_DOMAIN to swap');
   }

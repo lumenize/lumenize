@@ -39,6 +39,8 @@ assert.ok(!cfg.r2_buckets.some((b) => b.bucket_name === 'nebula-blobs'), "the bl
 // Its own certificate zone, never production's.
 assert.equal(cfg.vars.CERTIFICATE_ZONE_ID, ZONE_ID, "CERTIFICATE_ZONE_ID must be the test zone's");
 assert.notEqual(cfg.vars.CERTIFICATE_ZONE_ID, prod.vars.CERTIFICATE_ZONE_ID, "CERTIFICATE_ZONE_ID must never be production's");
+assert.equal(cfg.vars.CERTIFICATE_AUTHORITY, 'lets_encrypt', 'the test target must order from Let\'s Encrypt');
+assert.equal(prod.vars.CERTIFICATE_AUTHORITY, 'google', 'production must order from Google Trust Services');
 
 // Its own persona mail domain, never production's.
 assert.equal(cfg.vars.PERSONA_MAIL_DOMAIN, TEST_PERSONA_MAIL_DOMAIN, "PERSONA_MAIL_DOMAIN must be the test target's");

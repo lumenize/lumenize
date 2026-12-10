@@ -193,6 +193,9 @@
     // orders, so a local stack never reads it; `scripts/test-deploy-config.mjs` swaps in the test
     // zone's.
     "CERTIFICATE_ZONE_ID": "a51d7f6e6e135c8edc9bb94466fc75c4",
+    // The authority that zone's packs are ordered from; `scripts/test-deploy-config.mjs` swaps in
+    // Let's Encrypt for the test target, whose sweeps once ran into Google's per-domain limit.
+    "CERTIFICATE_AUTHORITY": "google",
     // Pre-alpha observability — @lumenize/debug gates ALL output (even errors) on this, so prod is
     // otherwise silent. SAFE to leave ON for pre-alpha (incl. real F&F) because no log statement may
     // emit a secret (security.md § Never log secrets — audited clean 2026-06-26: identifiers +

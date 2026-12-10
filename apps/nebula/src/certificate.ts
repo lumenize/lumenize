@@ -130,16 +130,23 @@ export interface CertificateApi {
   delete(packId: string): Promise<void>;
 }
 
+/** The authorities Cloudflare's certificate-packs API orders from. */
+export type CertificateAuthority = 'google' | 'lets_encrypt' | 'ssl_com';
+
 /** Each API call's own bound, so a stalled Cloudflare never holds a Galaxy's teardown open. */
 const CALL_TIMEOUT_MS = 15_000;
 
 /**
  * The real client, for one zone, authorized by a token scoped to that zone's SSL and Certificates.
- * The pack is an advanced pack with TXT validation, 90 days, from Google Trust Services, as the
- * wildcard-host experiment ordered (`experiments/wildcard-host-routing/RESULTS.md`). A 429, a 5xx or
- * a network failure is transient; any other refusal is not.
+ * The pack is an advanced pack with TXT validation, 90 days, from `authority`. Production orders from
+ * Google Trust Services, as the wildcard-host experiment did (`experiments/wildcard-host-routing/RESULTS.md`).
+ * The deployed test target orders from Let's Encrypt, so its sweeps never meet the per-domain limit
+ * Google set on its test zone on 2026-12-10. A 429, a 5xx or a network failure is transient; any
+ * other refusal is not.
  */
-export function cloudflareCertificateApi(zoneId: string, token: string): CertificateApi {
+export function cloudflareCertificateApi(
+  zoneId: string, token: string, authority: CertificateAuthority = 'google',
+): CertificateApi {
   const base = `https://api.cloudflare.com/client/v4/zones/${zoneId}/ssl/certificate_packs`;
   const call = async (path: string, init: RequestInit = {}) => fetch(`${base}${path}`, {
     ...init,
@@ -157,7 +164,7 @@ export function cloudflareCertificateApi(zoneId: string, token: string): Certifi
       method: 'POST',
       body: JSON.stringify({
         type: 'advanced', hosts, validation_method: 'txt', validity_days: 90,
-        certificate_authority: 'google', cloudflare_branding: false,
+        certificate_authority: authority, cloudflare_branding: false,
       }),
     }).then(asResult, failed),
     get: (packId) => call(`/${packId}`).then(asResult, failed),

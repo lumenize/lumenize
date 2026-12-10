@@ -64,6 +64,7 @@ import type { Star } from './star';
 import type { RunAnswer } from '@lumenize/resources/frontend';
 import { serveApp } from './serve';
 import { afterCall, cloudflareCertificateApi, isFinalStatus, nextCall, onWake, packHosts, packNamesGalaxy, teardownSteps } from './certificate';
+import type { CertificateAuthority } from './certificate';
 import type { CertificateApi, CertificateState } from './certificate';
 import { PUBLIC_PREFIX, PUBLIC_SCOPE_HEADER } from './page-forward';
 import { LUMENIZE_ORIGIN_META } from '@lumenize/mesh/client';
@@ -1463,9 +1464,9 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
    *  tests. */
   protected certificateApi(): CertificateApi | undefined {
     // The token is a deployed Worker's secret, empty on a local stack; the zone id is a var.
-    const { CERTIFICATE_API_TOKEN, CERTIFICATE_ZONE_ID } = this.env;
+    const { CERTIFICATE_API_TOKEN, CERTIFICATE_ZONE_ID, CERTIFICATE_AUTHORITY } = this.env;
     if (!CERTIFICATE_API_TOKEN || !CERTIFICATE_ZONE_ID) return undefined;
-    return cloudflareCertificateApi(CERTIFICATE_ZONE_ID, CERTIFICATE_API_TOKEN);
+    return cloudflareCertificateApi(CERTIFICATE_ZONE_ID, CERTIFICATE_API_TOKEN, CERTIFICATE_AUTHORITY as CertificateAuthority);
   }
 
   /** This galaxy's own host, which its pack names beside its wildcard: `crm.acme.lumenize.dev`. */
