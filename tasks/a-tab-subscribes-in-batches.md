@@ -5,7 +5,7 @@ vocabulary:            # the key is the name this file uses; the list holds the 
 
 # A tab subscribes in batches, and each batch brings it to one moment
 
-**Status:** Pass 1, drafted 2026-12-09 for Larry's read, with no phases yet. It follows [a-tab-is-caught-up-to-one-moment.md](archive/a-tab-is-caught-up-to-one-moment.md), built and archived the same day. Larry set its direction while that build closed. The root term is `subscribe`, a catch-up is something a batch `subscribe` does, and a host has one moment for a tab. It takes that build's reaper race. D4 has the tab keep one moment for each host. On 2026-12-10 Larry decided that a message from the host carries only a moment (D2), and DI7, DI9 and DI10 were written to it. He also asked whether a page should name its subscriptions where a program can read them. D3 keeps a page subscribing where it reads. D5 and D6 set the shape of a batch's answer, after the Resource Events proposal. Stage 1's review led to D7: every batch names everything the tab holds at its host. It builds after the rest of [roadmap-pre-alpha.md](roadmap-pre-alpha.md), as row RM329 of [roadmap-pre-alpha-fast-follow.md](roadmap-pre-alpha-fast-follow.md).
+**Status:** Pass 1, drafted 2026-12-09 for Larry's read, with no phases yet. It follows [a-tab-is-caught-up-to-one-moment.md](archive/a-tab-is-caught-up-to-one-moment.md), built and archived the same day. Larry set its direction while that build closed. The root term is `subscribe`, a catch-up is something a batch `subscribe` does, and a host has one moment for a tab. It takes that build's reaper race. D4 has the tab keep one moment for each host. On 2026-12-10 Larry decided that a message from the host carries only a moment (D2), and DI7, DI9 and DI10 were written to it. He also asked whether a page should name its subscriptions where a program can read them. D3 keeps a page subscribing where it reads. D5 and D6 set the shape of a batch's answer, after the Resource Events proposal. Stage 1's review led to D7: every batch names everything the tab holds at its host. It then led to a rewrite from first principles: § *The flows* shows the model, and the sections around it are being rewritten to it. It builds after the rest of [roadmap-pre-alpha.md](roadmap-pre-alpha.md), as row RM329 of [roadmap-pre-alpha-fast-follow.md](roadmap-pre-alpha-fast-follow.md).
 
 ## Conventions
 
@@ -100,6 +100,66 @@ Built already on the host, in `resources.ts`, `subscriptions.ts` and `query-hash
 - **Left behind: `QueryPush`, `ResourceDeniedPush`, `PUSH_BYTES` and `momentsOnly`.** `PushMessage` keeps its `moment` alone.
 - **Replaced: `subscribe`, `subscribeQuery`, `subscribeSnapshots` and `catchUp` on `ResourcesRequests`,** by one `subscribe`. `CatchUpRequest`, `CatchUpPage` and `SubscribeAnswer` go with them.
 - **Left behind: the `QueryMoments` table,** with `lastPushMoment`, `setLastPushMoment` and `#dropMomentIfUnused`.
+
+## The flows
+
+These diagrams are the model this file is being rewritten to, from first principles. A row is the host's record that a tab wants to hear of a commit: the tab's address, what the subscription covers, and the tab's connection id. `c1` stands for a random id the tab mints for each socket. A row holds no claims, since nothing decides access from it. A batch's claims ride its call.
+
+**A page opens, then a commit lands.** The batch's answer needs nothing stored about the tab. The commit sends only its moment, to every address with a row that covers what it touched.
+
+```mermaid
+sequenceDiagram
+    participant A as alice's tab
+    participant S as Star acme.crm.tenant1
+    participant B as bob's tab
+    A->>S: subscribe { connection: c1, deals whole, tasks whole, d1 whole }
+    Note over S: reads at 106, writes a row for each, stamped c1
+    S-->>A: the three, as of 106
+    Note over A: applies them, moment 106
+    B->>S: transaction, d1's amount
+    Note over S: commits at 108, finds alice's rows that cover d1
+    S-->>B: committed at 108
+    S-->>A: { moment: 108 }
+    A->>S: subscribe { connection: c1, moment: 106, deals, tasks, d1 }
+    Note over S: each row is stamped c1 already, so it writes nothing. It reads 106 to 108 under the call's claims
+    S-->>A: d1 as a patch, ends at 108
+    Note over A: applies it, moment 108
+```
+
+**A grant is removed.** A change to a node is a commit like any other, so it reaches the tabs the same way. The batch checks access under the tab's live claims.
+
+```mermaid
+sequenceDiagram
+    participant A as alice's tab
+    participant S as Star acme.crm.tenant1
+    participant C as carol's tab, an admin
+    C->>S: remove alice's read on the tasks node
+    Note over S: commits the node at 110, finds alice's rows under it
+    S-->>A: { moment: 110 }
+    A->>S: subscribe { connection: c1, moment: 108, deals, tasks, d1 }
+    Note over S: alice no longer reads the tasks node, so that row goes
+    S-->>A: tasks answered with deniedNodes, ends at 110
+    Note over A: the task count shows readError
+```
+
+**The socket drops, and a send from a second node fails.** The tab sends a batch at every host on each new connection. The reaper deletes only rows still stamped with the connection its send went to, so a batch that lands first keeps its rows.
+
+```mermaid
+sequenceDiagram
+    participant A as alice's tab
+    participant S as Star acme.crm.tenant1, which holds alice's socket
+    participant G as Galaxy acme.crm, a second node the page reads
+    Note over A,S: alice's socket drops
+    G->>S: { moment: 109 } for alice, sent for rows stamped c1
+    Note over S: no socket past the grace period
+    A->>S: reconnects, connection c2
+    A->>S: subscribe { connection: c2, moment: 108, deals, tasks, d1 }
+    Note over S: restamps each row c2, one write each
+    A->>G: subscribe { connection: c2, moment: 107, ... } through S
+    Note over G: restamps its row c2
+    S-->>G: ClientDisconnectedError for the send at 109
+    Note over G: the reaper deletes rows still stamped c1, and finds none
+```
 
 ## Design intent
 
