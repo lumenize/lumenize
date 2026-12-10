@@ -181,6 +181,60 @@ async function awaited() {
 </template>
 `;
 
+/**
+ * An \`App.vue\` reading Notes a persona cannot read. The owner's page seeds: two nodes with no
+ * grant, one Note at the first, twenty split across both, and an invite of Sally with \`read\` at a
+ * third, so she is a member who holds nothing at the two. \`?what=\` picks what Sally's page reads:
+ * one entry, a query at the first node, or the twenty. \`?mode=shown\` puts a \`readError\` branch
+ * ahead of the skeleton; any other mode shows only the skeleton, and reads no \`readError\`.
+ */
+const appRefusedReads = (ids: { member: string; secrets: [string, string]; one: string; twenty: string[] }) => `<script setup lang="ts">
+import { ref } from 'vue';
+import { client, store } from './nebula';
+const params = new URLSearchParams(location.search);
+const mode = params.get('mode');
+const what = params.get('what');
+const MEMBER = '${ids.member}';
+const SECRETS = ${JSON.stringify(ids.secrets)};
+const ONE = '${ids.one}';
+const TWENTY: string[] = ${JSON.stringify(ids.twenty)};
+const said = ref('');
+async function seed() {
+  try {
+    await client.orgTree.ensureNode(MEMBER, '${ROOT_NODE_ID}', 'member', 'Member');
+    for (const [i, node] of SECRETS.entries()) await client.orgTree.ensureNode(node, '${ROOT_NODE_ID}', \`secret-\${i}\`, \`Secret \${i}\`);
+    const ops: Record<string, unknown> = { [ONE]: { op: 'create', typeName: 'Note', nodeId: SECRETS[0], value: { text: 'one' } } };
+    TWENTY.forEach((id, i) => { ops[id] = { op: 'create', typeName: 'Note', nodeId: SECRETS[i % 2], value: { text: \`n\${i}\` } }; });
+    await client.resources.transaction(ops as never);
+    const ack = await client.resources.invite([{ email: await client.personaAddress('sally'), grants: [{ nodeId: MEMBER, permission: 'read' }] }]);
+    said.value = ack.errors.length === 0 ? 'seeded' : JSON.stringify(ack.errors);
+  } catch (e) { said.value = \`\${(e as Error).name}: \${(e as Error).message}\`; }
+}
+const notes = what === 'query' ? store.query({ typeName: 'Note', nodeId: SECRETS[0], filter: {}, allowScan: true }) : undefined;
+</script>
+
+<template>
+  <main class="p-8" data-testid="app-ready">
+    <template v-if="what === 'one'">
+      <p v-if="mode === 'shown' && store.resources.Note[ONE]?.readError" data-testid="refused">You cannot see this note.</p>
+      <p v-else data-testid="skeleton" class="skeleton h-4 w-32">{{ store.resources.Note[ONE]?.value?.text }}</p>
+    </template>
+    <template v-else-if="what === 'query' && notes">
+      <p v-if="mode === 'shown' && notes.readError" data-testid="refused">You cannot see these notes.</p>
+      <p v-else data-testid="skeleton" class="skeleton h-4 w-32">{{ notes.ids?.length }}</p>
+    </template>
+    <template v-else-if="what === 'twenty'">
+      <span v-for="id in TWENTY" :key="id" data-testid="skeleton" class="skeleton h-4 w-8">{{ store.resources.Note[id]?.value?.text }}</span>
+    </template>
+    <button class="btn" data-testid="seed" @click="seed">Seed</button>
+    <span data-testid="said">{{ said }}</span>
+  </main>
+</template>
+`;
+
+/** The sentence a refused read's toast shows, which names no node. */
+const CANNOT_SEE = 'You cannot see part of this page.';
+
 /** The sentence a refused write's toast shows when the person lacks `write`. */
 const NO_PERMISSION = 'You do not have permission to make this change.';
 
@@ -435,6 +489,60 @@ export async function run(stack: DevStack): Promise<void> {
       assert.equal(await field.inputValue(), 'landed', 'her edit must stay once she may write');
       assert.deepEqual(await toasts(), [NO_PERMISSION], `a write that lands must add no toast: ${JSON.stringify(await toasts())}`);
       assert.equal(toastLines(lines).length, 1, `still one [lumenize] toast line: ${JSON.stringify(toastLines(lines))}`);
+    });
+
+    // Mutation: count any read of an entry or a query as a read of its readError → a skeleton-only
+    // page adds no toast. Never count one → a page that shows the refusal adds a toast too.
+    // Mutation: drop the repeat check from `addPlatformToast` → twenty refusals add twenty toasts.
+    await limb('a refused read the page does not show adds one toast, and one it shows adds none, for an entry, a query and twenty entries', async () => {
+      const ids = { member: crypto.randomUUID(), secrets: [crypto.randomUUID(), crypto.randomUUID()] as [string, string], one: crypto.randomUUID(), twenty: Array.from({ length: 20 }, () => crypto.randomUUID()) };
+      await land({ 'src/App.vue': appRefusedReads(ids) });
+      const own = await openDev();
+      await own.page.getByTestId('app-ready').waitFor({ state: 'visible', timeout: 60_000 });
+      await own.page.getByTestId('seed').click();
+      assert.ok(await until(30_000, async () => (await own.page.getByTestId('said').textContent()) === 'seeded'),
+        `the owner's page must seed the Notes and invite Sally: ${await own.page.getByTestId('said').textContent()}`);
+      const sallyUrl = (query: string) => {
+        const url = new URL(`${vite.scopeUrl(dev)}/${query}`);
+        url.hostname = url.hostname.replace(/^dev\./, 'sally--dev.');
+        return url.href;
+      };
+      const sally = await owner.page.context().newPage();
+      pages.push(sally);
+      let lines: string[] = [];
+      sally.on('console', (m) => lines.push(m.text()));
+      const toasts = () => sally.getByTestId('toast-message').allTextContents();
+      /** Sally's page at `query`, once it has rendered, with its console lines from this load only. */
+      const open = async (query: string) => {
+        assert.ok(await until(120_000, async () => {
+          lines = [];
+          await sally.goto(sallyUrl(query), { waitUntil: 'domcontentloaded' }).catch(() => {});
+          return sally.getByTestId('app-ready').waitFor({ state: 'visible', timeout: 10_000 }).then(() => true, () => false);
+        }), `Sally's page never rendered at ${query}`);
+      };
+      const SETTLE_MS = 3_000;
+      const notOnPage = (text: string) => !Object.values(ids).flat().some((id) => text.includes(id));
+      for (const what of ['one', 'query']) {
+        await open(`?what=${what}&mode=shown`);
+        assert.ok(await until(20_000, async () => (await sally.getByTestId('refused').count()) === 1),
+          `fixture guard: her read of ${what} must be refused, and the page shows it`);
+        await sleep(SETTLE_MS);
+        assert.deepEqual(await toasts(), [], `a refusal of ${what} the page shows must add no toast within ${SETTLE_MS} ms`);
+        assert.deepEqual(toastLines(lines), [], `no [lumenize] toast line for ${what} shown`);
+
+        await open(`?what=${what}&mode=skeleton`);
+        assert.ok(await until(20_000, async () => (await toasts()).length > 0), `a refusal of ${what} shown only as a skeleton must add a toast`);
+        await sleep(SETTLE_MS);
+        assert.deepEqual(await toasts(), [CANNOT_SEE], `one toast for ${what}: ${JSON.stringify(await toasts())}`);
+        assert.equal(await sally.getByTestId('skeleton').count(), 1, `the page still shows the skeleton for ${what}`);
+      }
+      await open('?what=twenty');
+      assert.ok(await until(20_000, async () => (await toasts()).length > 0), 'twenty refusals shown only as skeletons must add a toast');
+      await sleep(SETTLE_MS);
+      const twenty = await toasts();
+      assert.deepEqual(twenty, [CANNOT_SEE], `twenty refusals at two nodes must add one toast: ${JSON.stringify(twenty)}`);
+      assert.ok(notOnPage(twenty.join(' ')), 'the toast names no node and no resource');
+      assert.equal(toastLines(lines).length, 1, `one [lumenize] toast line for twenty refusals: ${JSON.stringify(toastLines(lines))}`);
     });
 
     if (failures.length > 0) {

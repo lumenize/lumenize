@@ -246,7 +246,7 @@ export class MockClient implements StoreClient {
     subscribeQuery: (query: unknown) => {
       this.subscribedQueries.push(query);
       return {
-        ready: new Promise<void>(() => {}), resourceIds: undefined, readError: undefined, moment: undefined,
+        ready: this.queryResponder(query), resourceIds: undefined, readError: undefined, moment: undefined,
         onChange: (): void => {}, [Symbol.dispose]: (): void => {},
       } as never;
     },
@@ -255,6 +255,14 @@ export class MockClient implements StoreClient {
   /** A query the mock never answers: what `store.query` does with an answer is driven on a real
    *  Client in `harness/scenarios/store-answers-in-values.ts`. */
   readonly subscribedQueries: unknown[] = [];
+
+  /** What a query's `ready` does; a rejection is the refusal `store.query` shows as `readError`. */
+  queryResponder: (query: unknown) => Promise<void> = () => new Promise<void>(() => {});
+
+  /** Test helper: the host refused a read of `(rt, rid)`, as the real client's `#endResource` tells the store. */
+  simulateReadRefused(rt: string, rid: string, error: Error): void {
+    this.#adapter!.applyError(rt, resourceKeyOf(undefined, rid), error);
+  }
 
   /**
    * Test helper: simulate a server-side fanout push (drives hold-pending-fanouts). Unlike the real

@@ -123,6 +123,9 @@ const servedBuilds = computed(() => (connected.value && isWorkspace(activeScope)
   : undefined));
 /** The build `.dev` serves now: the `ServedBuild` with the latest write. */
 const servedBuild = computed<string | undefined>(() => {
+  // Refused, there is no build to name. The builds sit at `messages`, as the chat does, so the
+  // thread's banner already shows this refusal, and reading it here says so to the store.
+  if (servedBuilds.value?.readError) return undefined;
   // By latest write, so the last is the landed build.
   const ids = servedBuilds.value?.ids;
   const id = ids ? byLatestWrite("ServedBuild", ids).at(-1) : undefined;

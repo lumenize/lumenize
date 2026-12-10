@@ -80,6 +80,17 @@ const STOP_ERRORS = new Set(['OutOfSyncError', 'LoginRequiredError', 'HostDelete
 const OUT_OF_SYNC_TOAST = 'This page lost track of the latest changes. Reload it to go on.';
 
 /**
+ * The toast for a refused read the page does not show. It names no node, since a
+ * `PermissionDeniedError` names its node by id and the repeat check needs one sentence for
+ * every refusal on the page.
+ */
+function refusedReadToast(error: Error): Toast {
+  return isPermissionDeniedError(error)
+    ? { message: 'You cannot see part of this page.', color: 'warning' }
+    : { message: 'Part of this page could not load.', color: 'warning' };
+}
+
+/**
  * The toast for a store write that ended without committing. A refusal's own `message` is a
  * sentence of the platform's, naming the kind of refusal; every other end failed the whole
  * transaction, and its Error's message is not the platform's to word, so it gets one per kind.
@@ -304,6 +315,20 @@ export function createNebulaStore(
 
   // ─── Refcount + auto-subscribe registry ──────────────────────────────────
   const refcount = new Map<string, number>();
+
+  // A refused read the page does not show adds a toast. A read of an entry's or a query's
+  // `readError` through the store marks its key as shown; a refusal clears the mark, and once
+  // the render it causes has run, a key still read and still unmarked adds the toast. The check
+  // waits a macrotask, which follows Vue's flush however the Client's writes reached it. A key
+  // nothing reads any more is not on the page, so it adds none.
+  const readErrorShown = new Set<string>();
+  function noteRefusal(key: string, error: Error): void {
+    readErrorShown.delete(key);
+    setTimeout(() => {
+      if (readErrorShown.has(key) || (refcount.get(key) ?? 0) === 0) return;
+      addPlatformToast(store, refusedReadToast(error));
+    }, 0);
+  }
   // Each key a scope holds, and whether the scope read it directly, with no subscriber running. A
   // key read only by the scope's subscribers is let go once none of them reads it (`sweepScopes`).
   const scopeReads = new WeakMap<EffectScope, Map<string, boolean>>();
@@ -470,6 +495,9 @@ export function createNebulaStore(
   // One value per query the page reads, keyed by its canonical hash, so the same descriptor read
   // anywhere is one object whatever the order of its filter's keys. It leaves when its handle does.
   const queries = new Map<string, { ids: string[] | undefined; readError: Error | undefined }>();
+  // What `store.query` hands back for each of those: its read-only view, behind a trap that marks
+  // a read of `readError` as the page showing it. One per value, so a read hands back one object.
+  const queryViews = new WeakMap<object, StoreQuery>();
 
   /**
    * `store.query`. A read inside a scope holds the query as a read of an entry holds its
@@ -485,12 +513,27 @@ export function createNebulaStore(
     const shown = value;
     trackRead(key, () => {
       const handle = client.resources.subscribeQuery(descriptor);
-      const follow = () => { shown.readError = handle.readError; shown.ids = handle.resourceIds; };
+      const showError = (err: Error | undefined) => {
+        if (err === shown.readError) return;
+        shown.readError = err;
+        if (err) noteRefusal(key, err);
+      };
+      const follow = () => { showError(handle.readError); shown.ids = handle.resourceIds; };
       handle.onChange(follow);
-      handle.ready.then(follow, (err: Error) => { shown.readError = err; shown.ids = undefined; });
+      handle.ready.then(follow, (err: Error) => { showError(err); shown.ids = undefined; });
       return handle;
     });
-    return shallowReadonly(shown) as StoreQuery;
+    let view = queryViews.get(shown);
+    if (!view) {
+      const readOnly = shallowReadonly(shown);
+      queryViews.set(shown, view = new Proxy(readOnly, {
+        get(t, prop) {
+          if (prop === 'readError') readErrorShown.add(key);
+          return Reflect.get(t, prop);
+        },
+      }) as StoreQuery);
+    }
+    return view;
   }
 
   /**
@@ -768,6 +811,11 @@ export function createNebulaStore(
         // Global-Profile read boundary: `store.lmz.profiles[profileId]` → path === ['lmz', 'profiles'],
         // key === profileId. Distinct from a dev-user `Profile` resource (`store.resources.Profile[id]`).
         const isProfilesPath = path.length === 2 && path[0] === 'lmz' && path[1] === 'profiles';
+        // An entry's `readError` read: `entryPath`'s two shapes, mapped back to the entry's key.
+        if (key === 'readError' && path[0] === 'resources') {
+          if (path.length === 3) readErrorShown.add(resourceKey(undefined, path[2]!));
+          else if (path.length === 4 && path[1]!.includes('/')) readErrorShown.add(`${path[1]}/${path[3]}`);
+        }
 
         const value = Reflect.get(t, key);
 
@@ -1205,8 +1253,11 @@ export function createNebulaStore(
       const entry = entryOf(at);
       if (!error && entry?.readError === undefined) return;
       withContext({ source: 'remote' }, () => {
+        // Writing the Error it already holds renders nothing again, so it is no new refusal.
+        const refused = error !== undefined && entry?.readError !== error;
         writeEntry(rt, at, ['readError'], error);
         if (!error) return;
+        if (refused) noteRefusal(at.key, error);
         if (entry?.value !== undefined) writeEntry(rt, at, ['value'], undefined);
         if (entry?.meta !== undefined) writeEntry(rt, at, ['meta'], undefined);
       });

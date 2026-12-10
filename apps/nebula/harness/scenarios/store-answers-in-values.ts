@@ -15,14 +15,16 @@ import assert from 'node:assert/strict';
 import { computed, effect, effectScope, ref, type EffectScope } from '@vue/reactivity';
 import { Browser } from '@lumenize/testing';
 import { waitForEmail, uniqueTestEmail } from '@lumenize/email-test/client';
-import { ROOT_NODE_ID } from '@lumenize/resources/client';
+import { ABOUT_ID, ABOUT_NODE_ID, ANYONE, ROOT_NODE_ID } from '@lumenize/resources/client';
 import { createNebulaClient } from '@lumenize/resources/frontend';
 import { NebulaClient } from '@lumenize/resources/client';
 import type { QueryDescriptor } from '@lumenize/resources';
 import { CHAT_MESSAGE_ONTOLOGY_VERSION } from '@lumenize/nebula/client';
 import type { DevStack, Driver } from '../lib/harness';
-import { connectDriver, readDevVar, scopeUrlOf } from '../lib/harness';
+import { connectDriver, inviteViaMesh, readDevVar, scopeUrlOf } from '../lib/harness';
 import { sharedApp } from '../lib/shared-app';
+import { testSlug } from '../lib/test-scopes';
+import { bootStudioVite, instrumentedPage, launchChromium, signUpInBrowser } from '../lib/browser';
 import { acceptInviteAndLogin, refreshAccessToken } from '../../test/lib/email-login';
 
 export const needsContainer = false;
@@ -48,6 +50,78 @@ async function rejectionOf(p: Promise<unknown>, what: string): Promise<Refusal> 
     (value) => { throw new Error(`${what} resolved, and should have rejected: ${JSON.stringify(value)}`); },
     (err: Refusal) => err,
   );
+}
+
+/**
+ * A member's Studio page whose header reads an \`_About\` the member cannot read shows the slug,
+ * and no toast, since \`aboutDisplay\` reads \`readError\`. On an account of its own, since it takes
+ * \`anyone\`'s read off the account's \`about\` node, which a later scenario on the shared app reads.
+ * The member is invited to the app and holds nothing in the account's tree, so their read of its
+ * \`_About\` is refused; App.vue's account header reads it through \`store.at('universe')\`.
+ */
+async function aRefusedAboutInStudiosHeader(stack: DevStack, testToken: string): Promise<void> {
+  const universe = testSlug('hdr');
+  const galaxy = `${universe}.hdr`;
+  const browser = await launchChromium();
+  const vite = await bootStudioVite(stack.baseUrl);
+  const drivers: Driver[] = [];
+  try {
+    const owner = await instrumentedPage(browser);
+    await signUpInBrowser(owner, vite.viteBaseUrl, {
+      universe, appSlug: 'hdr', email: uniqueTestEmail(), nickname: 'Hale', testToken, accountName: 'Hidden Co',
+    });
+    const cookieOf = async (page: import('playwright').Page, scope: string) =>
+      (await page.context().cookies()).find((c) => c.name === `__Host-refresh-token.${scope}`)?.value;
+    const ownerCookie = await cookieOf(owner.page, universe);
+    assert.ok(ownerCookie, "the owner's sign-up set no refresh cookie for the account");
+    const atAccount = await refreshAccessToken(stack.baseUrl, { refreshToken: ownerCookie, authScope: universe }, universe);
+    const account = await connectDriver(stack, { scope: universe, session: atAccount });
+    drivers.push(account);
+    await account.client.orgTree.revokePermission(ABOUT_NODE_ID, ANYONE);
+
+    const email = uniqueTestEmail();
+    const waiter = waitForEmail({ testToken, to: email, timeout: 120_000 });
+    let href: string | undefined;
+    try {
+      const atApp = await refreshAccessToken(stack.baseUrl, { refreshToken: ownerCookie, authScope: universe }, galaxy);
+      const summary = await inviteViaMesh(stack, atApp, galaxy, [{ email }], 'Hale', { scopeUrl: vite.scopeUrl, platformOrigin: vite.viteBaseUrl });
+      assert.deepEqual(summary.errors, [], `the invite failed: ${JSON.stringify(summary.errors)}`);
+      href = /href="([^"]+)"/.exec((await waiter.emailPromise).html ?? '')?.[1]?.replace(/&amp;/g, '&');
+    } finally {
+      waiter.cleanup();
+    }
+    assert.ok(href, 'the invite letter carried no link');
+    const memberTab = await instrumentedPage(browser);
+    const toastLines: string[] = [];
+    memberTab.page.on('console', (m) => { if (m.text().startsWith('[lumenize] toast')) toastLines.push(m.text()); });
+    await memberTab.page.goto(href, { waitUntil: 'domcontentloaded' });
+    await memberTab.page.getByTestId('consent-checkbox').check();
+    await memberTab.page.getByTestId('consent-nickname').fill('Guest');
+    await memberTab.page.getByTestId('consent-accept').click();
+    await memberTab.page.waitForURL((u) => u.origin === vite.scopeUrl(galaxy), { timeout: 30_000 });
+
+    const memberCookie = await cookieOf(memberTab.page, galaxy);
+    assert.ok(memberCookie, "the member's Accept set no refresh cookie for the app");
+    const memberSession = await refreshAccessToken(stack.baseUrl, { refreshToken: memberCookie, authScope: galaxy }, galaxy);
+    const member = await connectDriver(stack, { scope: galaxy, session: memberSession, onTree: () => {} });
+    drivers.push(member);
+    const refused = await rejectionOf(member.client.at('universe').resources.read('_About', ABOUT_ID), "the member's read of the account's _About");
+    assert.equal(refused.name, 'PermissionDeniedError', `fixture guard: the member cannot read the account's _About: ${refused.message}`);
+
+    const accountName = memberTab.page.getByTestId('studio-account-name');
+    await accountName.waitFor({ state: 'visible', timeout: 30_000 });
+    const deadline = Date.now() + 15_000;
+    while (Date.now() < deadline && (await accountName.textContent())?.trim() !== universe) await sleep(200);
+    assert.equal((await accountName.textContent())?.trim(), universe, "the header must show the account's slug");
+    await sleep(3_000);
+    const shown = await memberTab.page.getByTestId('toast-message').allTextContents();
+    assert.deepEqual(shown, [], `Studio's header shows the refusal, so the page must hold no toast: ${JSON.stringify({ shown, toastLines })}`);
+    assert.deepEqual(toastLines, [], 'no [lumenize] toast line');
+  } finally {
+    for (const d of drivers) d.dispose();
+    await vite.close();
+    await browser.close();
+  }
 }
 
 export async function run(stack: DevStack): Promise<void> {
@@ -291,6 +365,9 @@ export async function run(stack: DevStack): Promise<void> {
     } finally {
       live[Symbol.dispose]();
     }
+
+    // Mutation: `aboutDisplay` reads only `value` → the header still shows the slug, and the page adds a toast.
+    await limb("Studio's header shows a refused _About as the slug, and the page holds no toast", () => aRefusedAboutInStudiosHeader(stack, testToken));
 
     if (failures.length > 0) {
       throw new Error(`${failures.length} limb(s) failed:\n  - ${failures.join('\n  - ')}`);
