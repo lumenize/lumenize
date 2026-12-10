@@ -56,7 +56,7 @@ All paths below live on the Vue-reactive `store` (the alternate access point, `c
 
 - **`store.resources.*`** — synced resource snapshots, written by the framework on every server push. `store.resources.{type}.{id}.value` holds the resource value; `store.resources.{type}.{id}.meta` holds the version (`validFrom`), change metadata, etc.
 - **`store.at(target)`** and **`store.query(descriptor)`** — the store's own functions: another mesh node's entries, and a live query's result as a value ([API reference § store.query](./api-reference.md#storequery)). Assigning either throws.
-- **`store.lmz.*`** — everything else framework-owned. Today: connection state (`store.lmz.connection.state`, `store.lmz.connection.connected`, `store.lmz.connection.lastConnectedAt`) and public profiles (`store.lmz.profiles`). Future framework-meta paths land here too. The org/permission tree is not here: its nodes are resources at `store.resources._OrgNode`, read-only, changed via `client.orgTree.*`.
+- **`store.lmz.*`** — everything else framework-owned. Today: connection state (`store.lmz.connection.state`, `store.lmz.connection.connected`, `store.lmz.connection.lastConnectedAt`), public profiles (`store.lmz.profiles`), and the toasts the page shows (`store.lmz.toasts`), which an app adds to with a `push`. Future framework-meta paths land here too. The org/permission tree is not here: its nodes are resources at `store.resources._OrgNode`, read-only, changed via `client.orgTree.*`.
 
 Every other top-level segment is yours. Common conventions:
 

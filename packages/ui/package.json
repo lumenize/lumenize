@@ -1,0 +1,25 @@
+{
+  "name": "@lumenize/ui",
+  "version": "0.24.0",
+  "private": true,
+  "description": "The components our pages and a generated app both use: the toast list with the install function that sets a page's error handler, and Modal",
+  "type": "module",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "files": [
+    "src/**/*"
+  ],
+  "author": "Lumenize",
+  "license": "UNLICENSED",
+  "dependencies": {
+    "@lumenize/resources": "*",
+    "vue": "3.6.0-rc.18"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.2",
+    "vue-tsc": "^3.3.14"
+  }
+}

@@ -1,5 +1,7 @@
 @import "tailwindcss";
 @plugin "daisyui";
+/* Tailwind scans only its Vite root, so the shared components' source is named here. */
+@source "../../../packages/ui/src";
 
 /* One shared neutral base — a warm greyish beige — that Studio sub-classes with brand color.
  *

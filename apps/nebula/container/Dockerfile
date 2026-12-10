@@ -103,6 +103,9 @@ COPY packages/routing/package.json /node_modules/@lumenize/routing/package.json
 COPY packages/routing/src /node_modules/@lumenize/routing/src
 COPY packages/structured-clone/package.json /node_modules/@lumenize/structured-clone/package.json
 COPY packages/structured-clone/src /node_modules/@lumenize/structured-clone/src
+# The seed's `main.ts` installs `@lumenize/ui`, whose `.vue` files the app's own vite compiles.
+COPY packages/ui/package.json /node_modules/@lumenize/ui/package.json
+COPY packages/ui/src /node_modules/@lumenize/ui/src
 
 # ── The compiler (tasks/archive/nebula-move-compilers-out-of-the-worker.md phase 4) ─────────
 # The tsc-bearing surface lives HERE now — the Worker orchestrates and stores, and does

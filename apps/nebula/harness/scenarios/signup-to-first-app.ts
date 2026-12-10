@@ -85,6 +85,10 @@
  *     address, if an address the person edited still follows the name, if spelling the host throws,
  *     or if the page drops the write, when the new Studio opens its form at `?about`.*
  *
+ * 17. **The login page holds no toast list, and Studio's page holds one.** A sign-in page holds no
+ *     app's code and reads nothing from a store, so it installs nothing. *Reds if `auth/main.ts`
+ *     installs `@lumenize/ui`, or, for its positive half, if Studio's `main.ts` stops installing it.*
+ *
  * `needsContainer = false` — signup, routing and auth only. Nothing here builds an app; that is
  * `first-app-built`, which picks up where limb 6 leaves off.
  */
@@ -160,6 +164,8 @@ export async function run(stack: DevStack): Promise<void> {
     await page.getByPlaceholder('acme').fill(universe);
     await page.getByPlaceholder('crm').fill(appSlug);
     await assertAddressLabels(page, universe, appSlug, vite.scopeUrl, 'the login page');
+    // The page has drawn its form, so an install made before its mount would be in the page by now.
+    assert.equal(await page.locator('#lumenize-ui').count(), 0, 'the login page must hold no toast list');
 
     // ⚠️ Arm the waiter BEFORE the click — the EmailTestDO pushes to already-connected sockets and
     // never replays. Filtered by RECIPIENT only: the address is unique per run, which discriminates
@@ -285,6 +291,8 @@ export async function run(stack: DevStack): Promise<void> {
     assert.equal(await page.getByText('Your session expired').count(), 0,
       'a freshly-created app must not greet its creator with an expired session');
     console.error(`  ✓ limb 5 — Studio for ${galaxy} connected with a live session`);
+    assert.equal(await page.locator('#lumenize-ui').count(), 1, "Studio's page must hold the toast list");
+    console.error('  ✓ limb 17 — the login page held no toast list, and Studio\'s page held one');
 
     // ── LIMB 6: a connected, empty thread shows its hint ───────────────────────────────────────
     await page.getByText('Connected. Describe the app you want to build.')

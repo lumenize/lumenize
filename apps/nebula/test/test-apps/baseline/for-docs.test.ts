@@ -209,6 +209,17 @@ describe('for-docs runtime examples (real Star)', () => {
       expect(store.resources.todo['task-42']?.value?.title).toBe('New title');
     });
 
+    // ── coding-your-ui § Toasts ──
+    {
+      // @doc coding-your-ui.md § Toasts
+      store.lmz.toasts.push({ message: 'Could not save the deal.', color: 'error' });
+      store.lmz.toasts.push({ message: 'Saved.', color: 'success', timeoutMs: 3000 });
+      // @end-doc
+      expect(store.lmz.toasts.map((t: { message: string }) => t.message)).toEqual(['Could not save the deal.', 'Saved.']);
+      store.lmz.toasts.splice(0);
+      expect(store.lmz.toasts).toEqual([]);
+    }
+
     // ── api-reference § resources.transaction — single resource ──
     {
       // @doc api-reference.md § Example — single resource

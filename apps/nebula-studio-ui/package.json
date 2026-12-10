@@ -14,6 +14,7 @@
     "@lumenize/mesh": "*",
     "@lumenize/nebula": "*",
     "@lumenize/resources": "*",
+    "@lumenize/ui": "*",
     "daisyui": "^5.0.0",
     "vue": "3.6.0-rc.18"
   },

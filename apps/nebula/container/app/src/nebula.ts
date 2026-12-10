@@ -10,10 +10,8 @@
  * `<meta name="lumenize-origin">`. This file passes the ontology version; the factory reads the
  * platform's origin, the Studio origin and the build itself.
  *
- * ⚠️ Neither the seed's `App.vue` nor its `main.ts` imports this file, so the seed's page has no
- * client: it boots standalone, which lets the image self-validate vite without the factory, and
- * it cannot answer Studio's reload requests. A generated `App.vue` that imports `{ client, store }`
- * from here is what gives a page its client. `@lumenize/resources/frontend` is a private workspace
+ * `main.ts` imports this file for the store it hands `@lumenize/ui`, so every page has a client,
+ * the seed's included. `@lumenize/resources/frontend` is a private workspace
  * package (not on npm), so it is VENDORED into the container image at image build, and the
  * container's `/workspace` IS the Galaxy's source tree (a FUSE mount of the DO's VFS — there is no
  * push step).

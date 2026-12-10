@@ -1,18 +1,21 @@
 #!/usr/bin/env node
 /**
  * `npm run audit:dep-direction` — the package graph points one way: `@lumenize/mesh` imports neither
- * `@lumenize/resources` nor anything under `apps/`, and `@lumenize/resources` imports nothing under
+ * `@lumenize/resources`, `@lumenize/ui` nor anything under `apps/`, `@lumenize/resources` imports
+ * neither `@lumenize/ui` nor anything under `apps/`, and `@lumenize/ui` imports nothing under
  * `apps/` (`.claude/rules/mesh.md` § *Package dependency direction*). Mesh is MIT and published, the
  * plane is Nebula's and private, and the apps sit on both; an import pointing back up would ship
  * private code inside the MIT package, or tie the plane to one app.
  *
- * It scans every source and test file in `packages/mesh` and `packages/resources` and reads each
+ * It scans every source and test file in those packages, the `<script>` and `<script setup>` blocks
+ * of each `.vue` file included, and reads each
  * module reference with the TypeScript parser — `import`, `import type`, `export … from`, a dynamic
  * `import()` and an `import('…')` type — resolving a package name through the workspaces' manifests
  * and a relative path through the file system, so neither spelling hides an edge. It prints what it
  * checked on every run, so a pass is never an empty line.
  */
 import ts from 'typescript';
+import { parse } from 'vue/compiler-sfc';
 import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -21,8 +24,9 @@ const ROOT = fileURLToPath(new URL('..', import.meta.url));
 
 /** Each scanned package and the workspaces it must not reach. */
 const RULES = [
-  { from: 'packages/mesh', forbidden: ['packages/resources', 'apps/'] },
-  { from: 'packages/resources', forbidden: ['apps/'] },
+  { from: 'packages/mesh', forbidden: ['packages/resources', 'packages/ui', 'apps/'] },
+  { from: 'packages/resources', forbidden: ['packages/ui', 'apps/'] },
+  { from: 'packages/ui', forbidden: ['apps/'] },
 ];
 
 /** Workspace directories by package name, from every manifest under packages/ and apps/. */
@@ -41,7 +45,7 @@ function sourceFiles(dir) {
       if (['node_modules', 'dist', 'coverage', '.wrangler'].includes(name)) continue;
       const path = join(d, name);
       if (statSync(path).isDirectory()) walk(path);
-      else if (/\.(m?[jt]s|tsx)$/.test(name) && !name.endsWith('.d.ts')) out.push(path);
+      else if (/\.(m?[jt]s|tsx|vue)$/.test(name) && !name.endsWith('.d.ts')) out.push(path);
     }
   };
   walk(join(ROOT, dir));
@@ -60,9 +64,17 @@ function targetOf(file, spec) {
   return WORKSPACES.get(name);
 }
 
-/** Every module specifier a file names. */
+/** Every module specifier a file names: a `.vue` file's from each of its script blocks. */
 function specifiers(file) {
-  const sf = ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true);
+  if (!file.endsWith('.vue')) return scriptSpecifiers(file, readFileSync(file, 'utf8'), 0);
+  const { descriptor } = parse(readFileSync(file, 'utf8'), { filename: file });
+  return [descriptor.script, descriptor.scriptSetup].filter(Boolean)
+    .flatMap((block) => scriptSpecifiers(file, block.content, block.loc.start.line - 1));
+}
+
+/** Every module specifier in one script's text, with its line in the file. */
+function scriptSpecifiers(file, text, lineOffset) {
+  const sf = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
   const found = [];
   const visit = (node) => {
     if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier
@@ -78,15 +90,17 @@ function specifiers(file) {
     ts.forEachChild(node, visit);
   };
   visit(sf);
-  return found.map(({ spec, node }) => ({ spec, line: sf.getLineAndCharacterOfPosition(node.getStart()).line + 1 }));
+  return found.map(({ spec, node }) => ({ spec, line: lineOffset + sf.getLineAndCharacterOfPosition(node.getStart()).line + 1 }));
 }
 
 const failures = [];
 let files = 0;
+let vueFiles = 0;
 let references = 0;
 for (const rule of RULES) {
   for (const file of sourceFiles(rule.from)) {
     files++;
+    if (file.endsWith('.vue')) vueFiles++;
     for (const { spec, line } of specifiers(file)) {
       references++;
       const target = targetOf(file, spec);
@@ -97,7 +111,7 @@ for (const rule of RULES) {
   }
 }
 
-console.log(`audit:dep-direction — ${files} files in ${RULES.map((r) => r.from).join(' and ')}, ${references} module references`);
+console.log(`audit:dep-direction — ${files} files in ${RULES.map((r) => r.from).join(', ')}, ${vueFiles} of them .vue, ${references} module references`);
 if (failures.length) {
   for (const f of failures) console.log(`FAIL ${f}`);
   process.exit(1);

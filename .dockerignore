@@ -35,6 +35,9 @@
 !packages/structured-clone/package.json
 !packages/structured-clone/src
 !packages/structured-clone/src/**
+!packages/ui/package.json
+!packages/ui/src
+!packages/ui/src/**
 
 # Never ship dep trees or build output into the context (re-excludes them under the
 # re-included dirs above — last match wins).

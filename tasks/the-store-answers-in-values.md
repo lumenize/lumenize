@@ -421,7 +421,7 @@ Each new code block has an `@check-example` against `for-docs.test.ts`.
   - Each place that lists what `lmz` holds names `toasts` beside `connection` and `profiles`. They are the feature table of `api-reference.md`, both of its sentences on `store.lmz.*` in § *Reserved state paths*, the `store` row of its table for `createNebulaClient`, and `resources.md` § *Reserved state-path prefixes*.
 - **Studio's store is made where `main.ts` can hand it to the plugin** (DI10). A module that `main.ts` imports calls `createNebulaClient` on a scope's host, and `App.vue` reads the client from it. `onHostDeleted` is read only when the client is made. So the module passes a closure that calls the handler `App.vue` sets in `onMounted`. Until then the closure calls `leaveTo(platformUrl('/'))`.
 - **The seed's `main.ts` imports `nebula.ts`.** The header of `nebula.ts` is rewritten, since the seed's page now has a client. `gen-scaffold.mjs` regenerates `scaffold-seed.ts`.
-- **Both stylesheets name the package's source for Tailwind (C4),** since Tailwind scans only its Vite root. Studio's `style.css` gains `@source "../../../packages/ui/src";`. The seed's gains `@source "../node_modules/@lumenize/ui/src";`, the path the image resolves from `/workspace/src/style.css`, where `/workspace/node_modules` links to `/node_modules`.
+- **Both stylesheets name the package's source for Tailwind (C4),** since Tailwind scans only its Vite root. Studio's `style.css` gains `@source "../../../packages/ui/src";`. The seed's gains `@source "../../node_modules/@lumenize/ui/src";`, since the image keeps its packages at `/node_modules`, above `/workspace`, and has no link to them under it. The seed's also gains `@source not "../dist";`, so a build does not scan the last build's bundle (corrected in the build, § *Build notes*).
 - **The image copies the package in.** The container's `Dockerfile` gains a COPY pair for `packages/ui`, and the root `.dockerignore` gains a `!` pair.
 - **The dependency audit names the package.** `scripts/audit-dep-direction.mjs` keeps a rule per importing package, such as `{ from: 'packages/resources', forbidden: ['apps/'] }`. `packages/ui` joins the forbidden list of `packages/mesh` and of `packages/resources`, and gains a rule of its own forbidding `apps/`. `mesh.md` § *Package dependency direction* names `@lumenize/ui`.
   - **The audit reads `.vue` files too.** Today its `sourceFiles` collects only names matching `/\.(m?[jt]s|tsx)$/`, and `packages/ui`'s code is mostly `.vue`. It takes each `<script>` and `<script setup>` block through `parse` from `vue/compiler-sfc`, which the tree already holds, and scans it with the same visitor. It prints how many `.vue` files it read.
@@ -667,6 +667,34 @@ Each new code block has an `@check-example` against `for-docs.test.ts`.
   - the profile form's Cancel saving → limb 7;
   - the profile form always sending the nickname → limb 9;
   - `TodoForm.vue` keeping the copied version after a refusal, dropping `ifUnchangedSince`, its Cancel saving, and `TodoEditor.vue` mounting the form before the todo arrives → `forms-explicit-save.test.ts`.
+
+### Phase 7
+
+- **For the human: the seed's `@source` line named a directory the build box does not have, and a second defect hid it.** The design said `/workspace/node_modules` links to `/node_modules`. It does not: Node finds `/node_modules` by walking up from `/workspace`. The line now reads `@source "../../node_modules/@lumenize/ui/src";`.
+  - **What hid it:** Tailwind scanned the last build's `dist/`, whose bundle holds every class string the toast list writes. So from an app's second build on, the toast list's classes came from the bundle, and C4 passed with no `@source` line at all. Two builds in a row in the image showed it: the first held no `alert-success`, the second did.
+  - **The fix:** the seed's `style.css` gains `@source not "../dist";`. Without it, a class an app stops writing stays in its CSS for good. A limb asserts that a class only an earlier build wrote is gone.
+- **For the human: the build box's type check refuses `defineProps` in a component that imports nothing from `vue`.** `sfc-check` types a `<script setup>` block as a plain module, and the macros are declared by `vue`'s own types, which load only when the block imports `vue`. A row component written with only `defineProps` was held back with `Cannot find name 'defineProps'`. The scenario's row now imports `toRef`. A generated app's presentational component would hit the same refusal. This predates the build and is not fixed here.
+- **For the human: D25's guard holds in Studio only.** `sfc-check` types the `<script setup>` of each `.vue` and the ontology's `.ts` files, never `main.ts`, so a generated app's `createLumenizeUi({})` is not refused.
+- **The install-order limb is limb 10 of `studio-overlays-by-url`,** not in `store-answers-in-values`, which drives no browser.
+- **The `Modal` example is checked by mounting it,** in the chromium project's `modal.test.ts`, which presses Escape and the Close button. `coding-your-ui.md`'s block matches `apps/nebula/test/chromium/modal/DealDetail.vue` whole. A template needs a DOM, which `for-docs.test.ts` does not have.
+- **`@lumenize/ui`'s `index.ts` and Studio's `main.ts` mount a `<script setup vapor>` component with `createVaporApp`, under a TEMP `@ts-expect-error`**, as `auth/main.ts` already does: `vue-tsc` types every `.vue` as a virtual-DOM component.
+- **Retro notes:**
+  - An init script passed to `addInitScript` as a function failed silently: tsx wraps a named arrow inside it in `__name`, which the page does not define. It is a string now, as `waiting-posts-answered`'s is.
+  - The first install-order check read both changes in one `MutationObserver` callback, which tested for the toast list first, so it could not see their order. It reads each record in order now.
+  - C4 first fetched the page's stylesheet at `/assets/…`, which ignores the `<base>` the serve injects. It reads the sheets the page loaded now.
+- **The full local sweep passed 95 of 96, and `build-reaches-every-studio` was a flake.** Its fifth build never ran, since local Docker reported `Container failed to start` for the box. The `--rerun` passed it with nothing changed.
+- **Mutations run**, each caught:
+  - `addPlatformToast` without its repeat check → the one-toast limb;
+  - the toast list removing a toast by the index it had when its timer was set → DI15;
+  - `Modal` opening its `<dialog>` by the `open` attribute → C7, and every limb of `escape-closes-dialogs`;
+  - the toast list's container appended inside `#app`, with `Modal` written `<script setup vapor>` → the own-template limb and C7;
+  - Studio's `main.ts` installing after `mount` → limb 10 of `studio-overlays-by-url`;
+  - Studio's `main.ts` not installing → limb 17 of `signup-to-first-app`, and the login page installing → the same limb;
+  - the seed without its `@source` line → C4; the seed without `@source not "../dist"` → the DI15 limb's CSS check;
+  - Studio's `style.css` without its `@source` line → a Studio build with no `alert-success`, `toast-end` or `z-50`;
+  - `createLumenizeUi({})` in Studio's `main.ts`, and a type error in `ToastList.vue` → `vue-tsc`;
+  - `packages/resources` importing `packages/ui`, `packages/mesh` importing `@lumenize/ui`, and `Modal.vue` importing Studio's source → `audit:dep-direction`;
+  - an undefined class in `ToastList.vue` → `audit:classes`; `createApp` in place of `createVaporApp` in `packages/ui` → `audit:vapor`.
 
 ## Non-goals
 

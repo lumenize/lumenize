@@ -171,7 +171,7 @@ const STORE_OWN_NAMES = new Set(['at', 'query', 'lmz']);
 const OWN_NAME_USE: Record<string, string> = {
   at: 'it hands back another mesh node\'s view',
   query: 'it hands back a live query\'s result',
-  lmz: 'it holds the connection and the profiles, and takes a write beneath it',
+  lmz: 'it holds the connection, the profiles and the toasts',
 };
 
 /**
@@ -189,12 +189,12 @@ export function createNebulaStore(
   // Bootstrap framework-managed subtrees so descendant access works even before
   // any data lands. `resources.*` is path-tracking territory for auto-subscribe;
   // `lmz.connection.*` is where the factory writes connection state (seeded so
-  // first-paint reads aren't `undefined`). `ui`/`app` are app-owned conveniences
+  // first-paint reads aren't `undefined`), and `lmz.toasts` takes a page's `push`. `ui`/`app` are app-owned conveniences
   // (not reserved) — pre-seeded so `store.ui.*` / `store.app.*` access works with
   // no init (api-reference § Reserved state paths).
   const seed: Record<string, any> = {
     resources: {},
-    lmz: { connection: { state: 'disconnected', connected: false }, profiles: {} },
+    lmz: { connection: { state: 'disconnected', connected: false }, profiles: {}, toasts: [] },
     ui: {},
     app: {},
   };

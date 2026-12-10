@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /**
- * Every class token the Studio + auth sources use MUST exist in the built CSS.
+ * Every class token the Studio + auth sources use, and the shared components' in `packages/ui/src`
+ * that Studio's build compiles with them, MUST exist in the built CSS.
  *
  * Tailwind emits only what the sources use and daisyUI defines only what its version ships, so a
  * token missing from the bundle is one of two defects: a component class this daisyUI no longer has
@@ -10,7 +11,7 @@
  * with the offenders.
  */
 import { readFileSync, readdirSync, statSync } from 'node:fs';
-import { join, dirname } from 'node:path';
+import { join, dirname, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -28,7 +29,7 @@ function* vueFiles(dir) {
 const tokensOf = (attr) => attr.match(/[A-Za-z0-9_:/.\-\[\]%!#()]+/g) ?? [];
 const NOISE = /^(-|\]|\[|[a-z]|true|false|\w+\.\w+|[a-z]+\([^)]*\))$/;
 const used = new Map();
-for (const f of vueFiles(join(root, 'src'))) {
+for (const f of [...vueFiles(join(root, 'src')), ...vueFiles(join(root, '..', '..', 'packages', 'ui', 'src'))]) {
   const s = readFileSync(f, 'utf8');
   for (const m of s.matchAll(/(?:^|\s)class="([^"]*)"/g)) for (const t of tokensOf(m[1])) used.set(t, f);
   // A comparison operand (`kind === 'agent'`) is a value, not a class list — drop it before reading literals.
@@ -37,7 +38,7 @@ for (const f of vueFiles(join(root, 'src'))) {
 const missing = [...used].filter(([t]) => !defined.has(t) && !NOISE.test(t) && !t.startsWith('['));
 if (missing.length) {
   console.error(`✘ ${missing.length} class token(s) used but not defined in the built CSS:`);
-  for (const [t, f] of missing.sort()) console.error(`  ${t.padEnd(28)} ${f.replace(root + '/', '')}`);
+  for (const [t, f] of missing.sort()) console.error(`  ${t.padEnd(28)} ${relative(root, f)}`);
   process.exit(1);
 }
 console.log(`✓ every class token in ${[...used].length} used is defined in the built CSS`);

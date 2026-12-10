@@ -216,6 +216,61 @@ The factory mirrors `NebulaClient`'s connection state onto the store under `stor
 
 For richer status UI (color-coded badges, "last connected X minutes ago" tooltips), use `:class` object syntax against `store.lmz.connection.state` and format `store.lmz.connection.lastConnectedAt` with `new Date(...)`.
 
+## Toasts
+
+A page shows a message that has no place of its own, such as a save that failed, as a toast. `store.lmz.toasts` is the list, empty when nothing is wrong, and a page adds to it with a plain `push`:
+
+```typescript @check-example('apps/nebula/test/test-apps/baseline/for-docs.test.ts')
+store.lmz.toasts.push({ message: 'Could not save the deal.', color: 'error' });
+store.lmz.toasts.push({ message: 'Saved.', color: 'success', timeoutMs: 3000 });
+```
+
+- **`color`** is daisyUI's word for an alert's kind: `'info'`, `'success'`, `'warning'` or `'error'`.
+- **`timeoutMs`** takes the toast away after that long. Left out, the toast stays until the person clears it.
+- **`reload: true`** adds a button that reloads the page.
+
+`src/main.ts` installs `createLumenizeUi({ store })` from `@lumenize/ui`, which shows the list in daisyUI's `toast` container. It also turns an error the page throws into a toast that offers a reload, and logs the error with `console.error`. `src/style.css` holds an `@source` line for the package, so Tailwind finds the classes the list writes. Keep both lines.
+
+## Modal
+
+An overlay a person closes is a `Modal` from `@lumenize/ui`. The component opens daisyUI's `<dialog class="modal">` with `showModal()`, so Escape closes it. A `<dialog>` opened by its `open` attribute, or by the `modal-open` class, ignores Escape.
+
+- **Mount it by `v-if` on what the URL says.** It takes no `open` prop. A shared link then opens it, and Back closes it.
+- **Answer `@close` by taking the parameter out of the URL.** The Modal emits `close` when the person closes it, by Escape or by a button inside a `<form method="dialog">`. A page that takes the Modal away itself fires no `close`.
+
+```vue @check-example('apps/nebula/test/chromium/modal/DealDetail.vue')
+<script setup lang="ts">
+import { onMounted, onUnmounted, ref } from 'vue';
+import { Modal } from '@lumenize/ui';
+
+// The open deal rides the URL, so a shared link opens it and Back closes it.
+const readDeal = () => new URLSearchParams(location.search).get('deal');
+const dealId = ref(readDeal());
+const onBack = () => { dealId.value = readDeal(); };
+onMounted(() => addEventListener('popstate', onBack));
+onUnmounted(() => removeEventListener('popstate', onBack));
+
+/** Escape or Close: take the parameter out of the URL, which takes the Modal away. */
+function closeDeal() {
+  const url = new URL(location.href);
+  url.searchParams.delete('deal');
+  history.pushState(null, '', url);
+  dealId.value = null;
+}
+</script>
+
+<template>
+  <Modal v-if="dealId" @close="closeDeal">
+    <div class="modal-box">
+      <h3 class="text-lg font-bold">Deal {{ dealId }}</h3>
+      <form method="dialog" class="modal-action">
+        <button class="btn">Close</button>
+      </form>
+    </div>
+  </Modal>
+</template>
+```
+
 ## Current user (`client.claims`)
 
 The decoded JWT payload is on `client.claims` — `sub` (subject, the user's stable ID — a bare UUID minted by Mesh's auth layer), `aud` (the scope of this page's host, which is what the token can act from), `access` (the membership the token rests on — `{ authScope, scopeAdmin? }`), and any other claims your auth provider mints. The object is frozen; it is replaced wholesale on each token refresh (the values you key on — `sub`, `aud` — don't change within a session).

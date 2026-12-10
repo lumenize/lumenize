@@ -13,7 +13,7 @@ import { ref, computed } from 'vue';
 import Loader2 from '~icons/lucide/loader-2';
 import UserRound from '~icons/lucide/user-round';
 import { picturePath } from '@lumenize/nebula/client';
-import { showAsModal } from './modal';
+import { Modal } from '@lumenize/ui';
 
 /** The patch Save sends: a field left out is kept, and `null` removes one. */
 export interface ProfilePatch {
@@ -38,8 +38,6 @@ const emit = defineEmits<{
   (e: 'logout-everywhere'): void;
 }>();
 
-const dialog = ref<HTMLDialogElement | null>(null);
-showAsModal(dialog);
 
 // Copied from the profile once, here: the form is mounted fresh each time it opens.
 const opened = {
@@ -96,7 +94,7 @@ async function onSave() {
 </script>
 
 <template>
-  <dialog ref="dialog" class="modal" data-testid="profile-form" @close="emit('close')">
+  <Modal data-testid="profile-form" @close="emit('close')">
     <div class="modal-box">
       <h3 class="text-lg font-bold">Your profile</h3>
       <p class="py-2 text-sm opacity-80">How you appear to everyone you work with.</p>
@@ -147,5 +145,5 @@ async function onSave() {
         </button>
       </div>
     </div>
-  </dialog>
+  </Modal>
 </template>

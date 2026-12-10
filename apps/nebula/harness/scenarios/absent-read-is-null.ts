@@ -121,7 +121,7 @@ export async function run(stack: DevStack): Promise<void> {
     // ── LIMB 4: a profile read is undefined until its answer ────────────────────────────────
     const profileId = austen.client.claims.profileId;
     assert.ok(profileId, 'Austen\'s session carries a profileId claim');
-    const profiles = () => (page.store.lmz as { profiles: Record<string, unknown> }).profiles;
+    const profiles = () => (page.store.lmz.profiles as Record<string, unknown>);
     let first: unknown = 'not read';
     const scope = effectScope();
     closers.push(() => scope.stop());

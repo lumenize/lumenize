@@ -6,6 +6,7 @@ import type { NebulaStoreAdapter, ResourceSubscription, ProfileChannelSnapshot, 
 import type { QueryDescriptor } from '../query-hash';
 import type { RecordedClaims } from '@lumenize/mesh/client';
 import type { MeshNodeAddress, MeshNodeTarget } from '../resource-key';
+import type { Toast } from './toasts';
 
 /**
  * Middleware fires on every write through the Proxy `set` trap (and wrapped
@@ -178,5 +179,8 @@ export interface NebulaStore {
   readonly at: (target: MeshNodeTarget) => MeshNodeView;
   /** A live query's result, held while a scope reads it: `store.query({ typeName, nodeId, filter }).ids`. */
   readonly query: (descriptor: QueryDescriptor) => StoreQuery;
+  /** The connection, the profiles, and the toasts a page shows; an app writes here only by a
+   *  `push` onto `toasts`. */
+  lmz: { toasts: Toast[]; [key: string]: any };
   [key: string]: any;
 }

@@ -24,5 +24,7 @@ export { createNebulaClient } from './frontend/create-nebula-client';
 export type { CreateNebulaClientConfig, FactoryResult, NebulaClientClass, RunAnswer } from './frontend/create-nebula-client';
 export type { Middleware, WriteContext, NebulaStore, StoreEntry, StoreResources, Stored } from './frontend/types';
 export { textMerge, makeLongformResolver } from './frontend/text-merge';
+export { addPlatformToast } from './frontend/toasts';
+export type { Toast } from './frontend/toasts';
 export type { ConflictResolverVerdict } from './frontend/text-merge';
 export type { TransactionOutcome, TransactionResourceResolution, ResourceHandler } from './frontend/conflict-outcome';

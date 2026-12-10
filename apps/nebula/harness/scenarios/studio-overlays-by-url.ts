@@ -36,6 +36,11 @@
  *  9. **Two of the person's tabs each save a different field, and the profile keeps both.** One tab
  *     saves a nickname, then the other, opened before that save, saves a full name. *Reds if Save
  *     sends every field, since the second tab's old nickname then overwrites the first tab's.*
+ * 10. **Studio installs `@lumenize/ui` before it renders or connects.** A fresh page records, in
+ *     order, when the toast list's container first appears, when `#app` first holds a child, and
+ *     when the page constructs its first Gateway `WebSocket`. The container comes first. *Reds if
+ *     the install moves to `App.vue`'s `onMounted`, or to a watch on the connection: `#app` then
+ *     fills first, though the socket, opened only after a token refresh, still comes later.*
 
  * Retired with the Manage panel: the first limb 7, `?manage` opening the panel by URL with its rows
  * loaded. Its number went to the Cancel limb.
@@ -247,6 +252,43 @@ export async function run(stack: DevStack): Promise<void> {
       await second.close();
     }
     console.error('  ✓ limb 9 — two tabs saved two fields, and the profile kept both');
+
+    // ── LIMB 10: the toast list is installed before the page renders or connects ──────────────
+    const fresh = await page.context().newPage();
+    try {
+      // A string, not a function: tsx wraps a named arrow inside a function in `__name`, which
+      // the page does not define.
+      await fresh.addInitScript(`(() => {
+        const order = [];
+        window.__bootOrder = order;
+        const mark = (what) => { if (!order.includes(what)) order.push(what); };
+        // One callback can carry both changes, so each record is read in the order it was made.
+        new MutationObserver((records) => {
+          for (const r of records) {
+            for (const node of r.addedNodes) {
+              if (node.id === 'lumenize-ui') mark('toasts');
+              if (r.target.id === 'app' && node.nodeType === 1) mark('app');
+            }
+          }
+        }).observe(document, { childList: true, subtree: true });
+        const Socket = window.WebSocket;
+        window.WebSocket = class extends Socket {
+          constructor(url, protocols) {
+            // Vite's own socket opens too; only the Gateway's counts.
+            if (String(url).includes('/gateway/')) mark('socket');
+            super(url, protocols);
+          }
+        };
+      })()`);
+      await fresh.goto(`${studio}/`, { waitUntil: 'domcontentloaded' });
+      await fresh.getByPlaceholder(COMPOSER).waitFor({ state: 'visible', timeout: 30_000 });
+      const order = await fresh.evaluate(() => (window as unknown as { __bootOrder: string[] }).__bootOrder);
+      assert.deepEqual([...order].sort(), ['app', 'socket', 'toasts'], `each boot moment must be recorded: ${JSON.stringify(order)}`);
+      assert.equal(order[0], 'toasts', `the toast list's container must come before #app's content and the Gateway socket: ${JSON.stringify(order)}`);
+    } finally {
+      await fresh.close();
+    }
+    console.error('  ✓ limb 10 — the toast list was in the page before #app held anything and before the Gateway socket');
 
   } finally {
     await vite.close();

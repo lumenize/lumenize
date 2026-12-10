@@ -4,22 +4,27 @@
  * the Galaxy's source entry and calls `buildNow`, as `dev-star-follows-the-build` does, so no model
  * turn makes it flaky.
  *
+ * The owner signs up through the rendered form, so a limb that opens the `.dev` Star's page opens
+ * it in the owner's browser. The page's `main.ts` and `style.css` are the seed's, so every landed
+ * build carries `@lumenize/ui` as a generated app gets it.
+ *
  * Each limb runs whether or not an earlier one failed, and the scenario fails at the end naming
  * every limb that did. Each limb names the change that reds it.
  *
  * `needsContainer = true`: every build runs in the build container.
  */
 import assert from 'node:assert/strict';
+import type { Page } from 'playwright';
+import { uniqueTestEmail } from '@lumenize/email-test/client';
 import type { Galaxy } from '@lumenize/nebula';
 import type { BuildReport } from '../../src/build-report';
 import type { DevStack } from '../lib/harness';
-import { connectDriver } from '../lib/harness';
+import { connectDriver, readDevVar, scopeUrlOf, waitForHost } from '../lib/harness';
 import { testSlug } from '../lib/test-scopes';
+import { launchChromium, bootStudioVite, instrumentedPage, signUpInBrowser } from '../lib/browser';
+import { refreshAccessToken } from '../../test/lib/email-login';
 
 export const needsContainer = true;
-
-/** A fresh Galaxy per run, so the ontology the limbs write is the one its build compiles. */
-const SCOPE = `${testSlug('toast')}.toasts`;
 /** A container cold start and the build job fit well inside this; a hang reds the scenario. */
 const BUILD_CALL_TIMEOUT_MS = 240_000;
 
@@ -42,14 +47,141 @@ ${where === 'script' ? 'const refused = entry.error;\n' : ''}</script>
 </template>
 `;
 
+/** An `App.vue` showing a `Modal` while the URL names a deal, which `close` takes out of the URL. */
+const APP_MODAL = `<script setup lang="ts">
+import { ref } from 'vue';
+import { Modal } from '@lumenize/ui';
+const dealId = ref(new URLSearchParams(location.search).get('deal'));
+function closeDeal() {
+  const url = new URL(location.href);
+  url.searchParams.delete('deal');
+  history.pushState(null, '', url);
+  dealId.value = null;
+}
+</script>
+
+<template>
+  <main class="p-8" data-testid="app-ready">
+    <Modal v-if="dealId" @close="closeDeal">
+      <div class="modal-box">Deal {{ dealId }} <span class="stat-figure">42</span></div>
+    </Modal>
+  </main>
+</template>
+`;
+
+/** A row that throws as it renders, every time. */
+const ROW_THROWS = `<script setup lang="ts">
+import { toRef } from 'vue';
+const props = defineProps<{ n: number }>();
+const n = toRef(props, 'n');
+function cell(): string {
+  throw new Error(\`row \${n.value} broke\`);
+}
+</script>
+
+<template>
+  <li>{{ cell() }}</li>
+</template>
+`;
+
+/** 50 rows, each a \`Row\` that throws. A press changes the store, and every row renders again. */
+const APP_ROWS = `<script setup lang="ts">
+import Row from './components/Row.vue';
+import { store } from './nebula';
+const rows = Array.from({ length: 50 }, (_, i) => i);
+</script>
+
+<template>
+  <main class="p-8" data-testid="app-ready">
+    <button class="btn" data-testid="again" @click="store.app.round = (store.app.round ?? 0) + 1">Again</button>
+    <ul>
+      <Row v-for="n in rows" :key="\`\${n}-\${store.app.round ?? 0}\`" :n="n" />
+    </ul>
+  </main>
+</template>
+`;
+
+/** An \`App.vue\` whose own template throws. */
+const APP_THROWS = `<script setup lang="ts">
+function heading(): string {
+  throw new Error('the app broke');
+}
+</script>
+
+<template>
+  <main class="p-8">{{ heading() }}</main>
+</template>
+`;
+
+/** Three toasts, the second leaving on its own after a few seconds. */
+const APP_THREE_TOASTS = `<script setup lang="ts">
+import { onMounted } from 'vue';
+import { store } from './nebula';
+onMounted(() => {
+  store.lmz.toasts.push({ message: 'First', color: 'info' });
+  store.lmz.toasts.push({ message: 'Second', color: 'warning', timeoutMs: 4000 });
+  store.lmz.toasts.push({ message: 'Third', color: 'success' });
+});
+</script>
+
+<template>
+  <main class="p-8" data-testid="app-ready">Three toasts</main>
+</template>
+`;
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** Polls `read` until `ok`, up to `ms`; true when it held. */
+async function until(ms: number, ok: () => Promise<boolean> | boolean): Promise<boolean> {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    if (await ok()) return true;
+    await sleep(200);
+  }
+  return ok();
+}
+
 export async function run(stack: DevStack): Promise<void> {
-  console.log(`[toasts-in-an-app] scope: ${SCOPE}`);
-  const driver = await connectDriver(stack, { scope: SCOPE, connectTimeoutMs: 60_000 });
+  const testToken = readDevVar('TEST_TOKEN');
+  const universe = testSlug('toast');
+  const galaxy = `${universe}.toasts`;
+  const dev = `${galaxy}.dev`;
+  console.log(`[toasts-in-an-app] scope: ${galaxy}`);
+  const browser = await launchChromium();
+  const vite = await bootStudioVite(stack.baseUrl);
+  const owner = await instrumentedPage(browser);
+  await signUpInBrowser(owner, vite.viteBaseUrl, {
+    universe, appSlug: 'toasts', email: uniqueTestEmail(), nickname: 'Tess', testToken,
+  });
+  const cookie = (await owner.page.context().cookies()).find((c) => c.name === `__Host-refresh-token.${universe}`);
+  assert.ok(cookie, "the owner's sign-up set no refresh cookie for the account");
+  const studioToken = await refreshAccessToken(stack.baseUrl, { refreshToken: cookie.value, authScope: universe }, galaxy);
+  const driver = await connectDriver(stack, { scope: galaxy, session: studioToken, connectTimeoutMs: 60_000 });
   const { client } = driver;
   const galaxyCall = <T>(chain: unknown, timeoutMs = 30_000): Promise<T> =>
-    client.lmz.callAsync('GALAXY', SCOPE, chain as any, { timeoutMs }) as Promise<T>;
+    client.lmz.callAsync('GALAXY', galaxy, chain as any, { timeoutMs }) as Promise<T>;
   const write = (path: string, content: string) => galaxyCall(client.ctn<Galaxy>().writeSource(path, content));
   const build = () => galaxyCall<BuildReport>(client.ctn<Galaxy>().buildNow(), BUILD_CALL_TIMEOUT_MS);
+  /** Write each file, build, and require that the build landed on `.dev`. */
+  const land = async (files: Record<string, string>) => {
+    for (const [path, content] of Object.entries(files)) await write(path, content);
+    const report = await build();
+    assert.ok(report.bundle.ran && report.bundle.ok && report.preview.refreshed,
+      `the build should bundle and land: ${JSON.stringify({ preview: report.preview, findings: report.typeCheck.findings, bundle: report.bundle }).slice(0, 800)}`);
+  };
+  const pages: Page[] = [];
+  /** The `.dev` page at `query` in the owner's browser, with every console line it logs. */
+  const openDev = async (query = '', initScript?: () => void) => {
+    const page = await owner.page.context().newPage();
+    pages.push(page);
+    const lines: string[] = [];
+    page.on('console', (m) => lines.push(m.text()));
+    if (initScript) await page.addInitScript(initScript);
+    await page.goto(`${vite.scopeUrl(dev)}/${query}`, { waitUntil: 'domcontentloaded' });
+    return { page, lines };
+  };
+  const toastLines = (lines: string[]) => lines.filter((l) => l.startsWith('[lumenize] toast'));
+  const uncaughtLines = (lines: string[]) => lines.filter((l) => l.startsWith('[lumenize] uncaught'));
   const failures: string[] = [];
   const limb = async (name: string, body: () => Promise<void>) => {
     try {
@@ -85,10 +217,111 @@ export async function run(stack: DevStack): Promise<void> {
       assert.ok(report.typeCheck.ran, 'the type check did not run');
     });
 
+    // Mutation: in `@lumenize/ui`'s `Modal`, open the dialog by its `open` attribute → Escape
+    // reaches no dialog, and it stays.
+    await limb('an app\'s Modal opened by ?deal closes on Escape, and the URL loses its parameter', async () => {
+      await land({ 'src/App.vue': APP_MODAL });
+      await waitForHost(scopeUrlOf(stack, dev));
+      const { page } = await openDev('?deal=42');
+      await page.getByTestId('app-ready').waitFor({ state: 'visible', timeout: 60_000 });
+      assert.ok(await until(10_000, () => page.evaluate(() => !!document.querySelector('dialog')?.matches(':modal'))),
+        'the Modal must open with showModal() while the URL names a deal');
+      await page.keyboard.press('Escape');
+      assert.ok(await until(10_000, async () => (await page.locator('dialog').count()) === 0), 'Escape must take the Modal away');
+      assert.equal(new URL(page.url()).searchParams.get('deal'), null, 'Escape must take ?deal out of the URL');
+    });
+
+    // Mutation: drop `@source` from the seed's `style.css` → the built CSS holds neither class.
+    // This is the app's second build, so the seed's `@source not "../dist"` is what keeps the
+    // first build's bundle from supplying them.
+    await limb('the built app\'s CSS holds the toast list\'s classes', async () => {
+      // The CSS the page loaded, read in the page: it names its assets relative to the `<base>`
+      // the serve injects, which a fetch from here would have to reproduce.
+      const { page } = await openDev();
+      await page.getByTestId('app-ready').waitFor({ state: 'visible', timeout: 60_000 });
+      const text = await page.evaluate(() => Array.from(document.styleSheets)
+        .flatMap((sheet) => Array.from(sheet.cssRules).map((rule) => rule.cssText)).join('\n'));
+      assert.ok(text.includes('.modal'), `the page must have loaded the app's CSS: ${text.length} characters`);
+      // A control: a daisyUI class nothing in the tree writes is left out, so the build keeps only
+      // the classes some source names, and the two below are there because the toast list does.
+      assert.ok(!text.includes('.mockup-phone'), 'the built CSS must leave out a class no source writes');
+      for (const cls of ['alert-success', 'toast-end', 'stat-figure']) {
+        assert.ok(text.includes(`.${cls}`), `the built CSS must define .${cls}`);
+      }
+    });
+
+    // Mutation: drop the repeat check from `addPlatformToast` → 50 toasts.
+    await limb('50 rows that throw show one error toast with a reload, logged once, and still one after the store re-renders them', async () => {
+      await land({ 'src/components/Row.vue': ROW_THROWS, 'src/App.vue': APP_ROWS });
+      const { page, lines } = await openDev();
+      await page.getByTestId('app-ready').waitFor({ state: 'visible', timeout: 60_000 });
+      assert.ok(await until(15_000, () => uncaughtLines(lines).length >= 50),
+        `every row's throw must reach the handler: ${uncaughtLines(lines).length} uncaught lines`);
+      const toast = page.getByTestId('toast');
+      assert.equal(await toast.count(), 1, `one toast: ${JSON.stringify(await page.getByTestId('toast-message').allTextContents())}`);
+      assert.match((await toast.getAttribute('class')) ?? '', /\balert-error\b/, 'the toast is colored error');
+      assert.equal(await page.getByTestId('toast-reload').count(), 1, 'the toast offers a reload');
+      assert.equal(toastLines(lines).length, 1, `one [lumenize] toast line: ${JSON.stringify(toastLines(lines))}`);
+      await page.getByTestId('again').click();
+      assert.ok(await until(15_000, () => uncaughtLines(lines).length >= 100),
+        `the re-render's throws must reach the handler: ${uncaughtLines(lines).length} uncaught lines`);
+      await sleep(500);
+      assert.equal(await page.getByTestId('toast').count(), 1, 'still one toast after the re-render');
+      assert.equal(toastLines(lines).length, 1, `still one [lumenize] toast line: ${JSON.stringify(toastLines(lines))}`);
+    });
+
+    // Mutation: mount the toast list as a child of the page's own app → the throw takes it too.
+    let thrown: Awaited<ReturnType<typeof openDev>> | undefined;
+    await limb('an App.vue that throws in its own template still shows the toast', async () => {
+      await land({ 'src/App.vue': APP_THROWS });
+      // Each load of the page counts itself, so the reload limb below can tell a reload happened.
+      thrown = await openDev('', () => {
+        sessionStorage.setItem('toast-loads', String(Number(sessionStorage.getItem('toast-loads') ?? '0') + 1));
+      });
+      const page = thrown.page;
+      assert.ok(await until(60_000, async () => (await page.getByTestId('toast').count()) === 1),
+        'a page whose App.vue throws in its own template must still show the toast');
+      assert.equal(await thrown.page.getByTestId('toast-message').textContent(), 'Something on this page broke.');
+    });
+
+    // Mutation: the reload button's handler does nothing → the page loads once.
+    await limb('the toast\'s reload button loads the page again', async () => {
+      assert.ok(thrown, 'the page that threw never opened');
+      const loads = () => thrown!.page.evaluate(() => sessionStorage.getItem('toast-loads'));
+      assert.equal(await loads(), '1', 'the page has loaded once');
+      await thrown.page.getByTestId('toast-reload').click();
+      assert.ok(await until(20_000, async () => (await loads().catch(() => null)) === '2'),
+        `the reload button must load the page again: loads ${await loads().catch(() => '?')}`);
+    });
+
+    // Mutation: in the toast list, remove a toast by the index it had when its timer was set →
+    // the timer removes Third, the toast at that index once First is cleared.
+    await limb('First is cleared, then Second leaves on its timer, and Third stays', async () => {
+      await land({ 'src/App.vue': APP_THREE_TOASTS });
+      const { page } = await openDev();
+      // The Modal app wrote `stat-figure`, and no source has since. Its bundle is the one this
+      // build would have scanned had the seed not left `dist` out.
+      await page.getByTestId('app-ready').waitFor({ state: 'visible', timeout: 60_000 });
+      const css = await page.evaluate(() => Array.from(document.styleSheets)
+        .flatMap((sheet) => Array.from(sheet.cssRules).map((rule) => rule.cssText)).join('\n'));
+      assert.ok(css.includes('.alert') && !css.includes('.stat-figure'),
+        'a class only an earlier build wrote must be gone from this build\'s CSS');
+      const messages = () => page.getByTestId('toast-message').allTextContents();
+      assert.ok(await until(60_000, async () => (await messages()).length === 3), `three toasts: ${JSON.stringify(await messages())}`);
+      await page.getByTestId('toast').filter({ hasText: 'First' }).getByTestId('toast-clear').click();
+      assert.ok(await until(10_000, async () => !(await messages()).includes('Second')),
+        `Second must leave on its timer: ${JSON.stringify(await messages())}`);
+      await sleep(500);
+      assert.deepEqual(await messages(), ['Third'], 'Third stays');
+    });
+
     if (failures.length > 0) {
       throw new Error(`${failures.length} limb(s) failed:\n  - ${failures.join('\n  - ')}`);
     }
   } finally {
+    for (const page of pages) await page.close().catch(() => { /* already closed */ });
     driver.dispose();
+    await vite.close();
+    await browser.close();
   }
 }

@@ -25,12 +25,13 @@ import ProfileForm from "./ProfileForm.vue";
 import type { ProfilePatch } from "./ProfileForm.vue";
 import type { AboutValue } from "./AboutForm.vue";
 import { aboutFormOpens, askForNameWhenMissing, mayWriteAbout } from "./about-form";
-import { showAsModal } from "./modal";
+import { Modal } from "@lumenize/ui";
 import { needsFreshLogin } from "./auth/home-logic";
-import { ABOUT_ID, ABOUT_NODE_ID, createNebulaClient } from "@lumenize/resources/frontend";
+import { ABOUT_ID, ABOUT_NODE_ID } from "@lumenize/resources/frontend";
+import { nebula as pageNebula, setOnHostDeleted } from "./nebula";
 import { hasDominionOver } from "@lumenize/mesh/client";
-import { StudioClient, CHAT_MESSAGE_ONTOLOGY_VERSION, DEFAULT_CHAT_ID, MESSAGES_NODE_ID, deriveParticipants, deriveKind, toolCallMarks, roundsOf, messagesOf, postAnswered, messageByline, startTurn, signalTurn, signalOtherTurn, settleTurn, evaluateTurn, deriveTurnDisplay, previewLocked, streamSteps, formatElapsed, decidePreviewFrame, LANDING_ECHO_MS, BUTTON_ECHO_MS, LOAD_SILENCE_MS, TabRunner, ME_TAB, aboutDisplay, picturePath } from "@lumenize/nebula/client";
-import type { StoredMessage, ToolCallMark } from "@lumenize/nebula/client";
+import { DEFAULT_CHAT_ID, MESSAGES_NODE_ID, deriveParticipants, deriveKind, toolCallMarks, roundsOf, messagesOf, postAnswered, messageByline, startTurn, signalTurn, signalOtherTurn, settleTurn, evaluateTurn, deriveTurnDisplay, previewLocked, streamSteps, formatElapsed, decidePreviewFrame, LANDING_ECHO_MS, BUTTON_ECHO_MS, LOAD_SILENCE_MS, TabRunner, ME_TAB, aboutDisplay, picturePath } from "@lumenize/nebula/client";
+import type { StoredMessage, ToolCallMark, StudioClient } from "@lumenize/nebula/client";
 import type { FactoryResult, StoreEntry } from "@lumenize/resources/frontend";
 import type { TurnLiveness, PreviewFrameState, PreviewFrameEvent, PreviewFrameAction, CastEntry, TabMessage } from "@lumenize/nebula/client";
 // Type-only (erased at build — does NOT pull cloudflare:workers into the browser bundle).
@@ -82,8 +83,6 @@ const streaming = ref<{ id: string; text: string } | null>(null);
 // message landing — and is dropped on close.
 /** Open when the URL names a message's transcript; the text shown is the stream held for it. */
 const streamModalOpen = computed(() => overlay.value.transcript !== undefined);
-const streamDialog = ref<HTMLDialogElement | null>(null);
-showAsModal(streamDialog);
 const streamTranscript = ref("");
 watch(() => streaming.value?.text, (text) => { if (text !== undefined) streamTranscript.value = text; });
 const streamTail = computed(() => {
@@ -693,15 +692,10 @@ function onFrameMessage(e: MessageEvent) {
 onMounted(() => window.addEventListener("message", onFrameMessage));
 onUnmounted(() => window.removeEventListener("message", onFrameMessage));
 
-async function connect() {
-  const n = createNebulaClient({
-    // Studio's own class: it posts to the build thread and uploads pictures.
-    Client: StudioClient,
-    ontologyVersion: CHAT_MESSAGE_ONTOLOGY_VERSION,
-    // This page's own scope was deleted, from here or elsewhere, and the client has stopped: an
-    // app's page leaves as a delete of it does, and an account's page for Home.
-    onHostDeleted: () => (activeScope?.includes(".") ? onAppDeleted() : leaveTo(platformUrl("/"))),
-  });
+async function connect(n: FactoryResult<StudioClient>) {
+  // This page's own scope was deleted, from here or elsewhere, and the client has stopped: an
+  // app's page leaves as a delete of it does, and an account's page for Home.
+  setOnHostDeleted(() => (activeScope?.includes(".") ? onAppDeleted() : leaveTo(platformUrl("/"))));
   await n.ready; // rejects with no session, after the client has sent this page to log in
   n.client.setOnStreamChunk((messageId, text, replyTo) => {
       // Render EVERY chunk — the thread is shared, so watching another participant's
@@ -743,9 +737,9 @@ async function nudgeNextStep() {
 }
 
 onMounted(() => {
-  if (!activeScope) return; // not a scope's host: nothing to connect to
+  if (!pageNebula) return; // not a scope's host: nothing to connect to
   connecting.value = true;
-  connect()
+  connect(pageNebula)
     .catch(() => { /* no session — the client has already sent this page to log in */ })
     .finally(() => {
       connecting.value = false;
@@ -907,7 +901,7 @@ const confirmingAccount = ref(false);
     />
 
     <!-- The full live transcript — opened from the strip; scrolls with the stream. -->
-    <dialog v-if="streamModalOpen" ref="streamDialog" class="modal" @close="closeStreamModal">
+    <Modal v-if="streamModalOpen" @close="closeStreamModal">
       <div class="modal-box max-w-3xl">
         <h3 class="text-lg font-bold">What Lumenize is thinking</h3>
         <p v-if="transcriptMissing" class="mt-3 text-sm opacity-70" data-testid="stream-transcript-missing">This page did not see that message being written.</p>
@@ -916,7 +910,7 @@ const confirmingAccount = ref(false);
           <button type="button" class="btn btn-sm" data-testid="stream-transcript-close" @click="closeStreamModal">Close</button>
         </div>
       </div>
-    </dialog>
+    </Modal>
 
     <!-- Chat rail -->
     <!-- The chat rail exists only inside a workspace on a live session. A Universe has no chat — it
