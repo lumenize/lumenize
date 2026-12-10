@@ -1,90 +1,100 @@
-# A deployed run reuses its apps, so a sweep orders almost no certificates
+# A deployed run reuses its apps, so a sweep orders few certificates
 
-**Status:** Pass 1, design intent, drafted 2026-12-10 and reopened the same day by its Stage 1 review, which found that a pool of apps removes few orders (C3, C4). D4 answers its Q4 with a reset of a Galaxy that only the test target offers, and Pass 1 is to be rewritten around it before phases. Nothing gates it from outside. It gates every deployed sweep that would otherwise order a pack per scenario, which on 2026-12-10 ran the test zone into a limit at Google Trust Services.
+**Status:** Pass 1 and Pass 2 written 2026-12-10. Stage 1 reviewed the first design and found that a pool of apps saves little unless a Galaxy can be reset, which D4 decided. A Stage 2 review the same day found that every chat scenario invites and that the reset's certificate check refused the lane's own Galaxies, and D8 to D11 answer it. Larry left this file's decisions to Claude, review findings included. It is ready for `/build-task`, and nothing gates it.
 
 ## Conventions
 
-Each list item that others cite carries a prefixed ID. The prefixes are `B` for a blocker in today's code, `G` for a goal, `DI` for an item of design intent, `C` for a checkable claim, `Q` for an open question and `D` for a decision. Each is numbered in the order it was raised and never reused, so C3 is the third claim written, wherever its row sits.
+Each list item that others cite carries a prefixed ID. The prefixes are `B` for a blocker in today's code, `G` for a goal, `DI` for an item of design intent, `C` for a checkable claim, `Q` for an open question and `D` for a decision. Each is numbered in the order it was raised and never reused, so C3 is the third claim written, wherever its row sits. A gap is an item that was removed or answered.
 
 ## Objective
 
-**A deployed run finds the apps it works in already claimed and already holding an active certificate, and orders a certificate pack only when a scenario's subject is the act that orders one.**
+**On the deployed test target, a scenario works in a kept app that already holds an active certificate. Only a scenario whose subject is a claim, a signup or a deletion claims an app of its own, with the few D5 and D10 name.**
 
-A full deployed sweep today orders on the order of one pack per scenario. The target is a handful of orders a week across every run, from about a hundred.
+A full deployed sweep orders about 60 certificate packs today. Once this lands it orders a pack only for those scenarios. Each run prints how many it ordered.
 
 ## Context
 
-Every app orders a certificate pack when it is claimed, and deletes it when it is deleted. A pack names the app's host and its wildcard, such as `app.test-1210-abc.lumenize-test.dev` and `*.app.test-1210-abc.lumenize-test.dev`, so a tenant Star beneath an app needs no pack of its own.
+Every app's Galaxy orders a certificate pack when it is claimed, and deletes it when the app is deleted. A pack names the app's host and its wildcard, such as `app.test-1210-abc.lumenize-test.dev` and `*.app.test-1210-abc.lumenize-test.dev`, so a tenant Star beneath an app needs no pack of its own.
 
-The deployed target orders far more packs than any user would, because a scenario claims its accounts and deletes them when it ends. This morning's deployed pass touched 35 apps in 32 scenarios. Google Trust Services then stopped validating the test zone's packs. Each stalled for its whole six-minute wait, and 21 scenarios in a row failed before any of their own code ran. Cloudflare's troubleshooting page names a limit at the certificate authority as the usual cause of a pack stuck in `pending_validation`. Let's Encrypt validated at once, and the test target now orders from it (`vars.CERTIFICATE_AUTHORITY`). Let's Encrypt publishes its limit: 50 certificates per registered domain every 7 days, which one full sweep passes.
+The deployed target orders far more packs than any user would, because most scenarios claim an app and delete it when they end. On 2026-12-10 Google Trust Services stopped validating the test zone's packs. Each new pack stalled for its whole six-minute wait, and 21 scenarios in a row failed before any of their own code ran. Let's Encrypt validated at once, and the test target now orders from it (`vars.CERTIFICATE_AUTHORITY`). Its published limit is 50 certificates per registered domain every 7 days, which one full sweep passes.
 
 What stands in the way today:
 
-- **B1.** Most scenarios claim an account of their own. `harness/lib/shared-app.ts` says which may share. A scenario whose subject the shared app would carry into the next scenario claims its own: a claim, a signup or a deletion. The harness deletes that account when the scenario ends.
-- **B2.** The shared app lives one run. `sharedAppKey` keys it on the stack and the run, so each deployed run claims a new one and orders a pack for it, and the stale-pack sweep deletes it three days on.
-- **B3.** No count of orders reaches anyone. A sweep prints the packs on the zone when it ends, which tells nothing of how many it ordered and deleted on the way.
+- **B1. Most scenarios work in the Galaxy itself, which cannot be shared.** A turn reads the Galaxy's whole chat and answers every post still waiting there (C4). A build leaves its source and its `.dev` Star behind. So a scenario whose subject is a chat or a build claims a fresh app, and nothing a person can call puts a Galaxy back as it was.
+- **B2. The shared app lives one run.** `sharedAppKey` keys it on the stack and the run, so each deployed run claims a new one, and the stale-pack sweep deletes its pack three days on.
+- **B3. No count of orders reaches anyone.** A run prints the packs it added and the peak, which says nothing of how many it ordered and deleted on the way.
 
-The sections that follow say what a run should reuse, what it must still order, and what is open.
+The sections that follow say what the target keeps, how a kept Galaxy is put back, and which scenarios still order.
 
 ## Goals
 
-- **G1. A sweep's certificate orders are few and counted.** Today a sweep orders about one per scenario and prints none of them (B1, B3).
-- **G2. A scenario's first minutes are its own.** A new app's host fails its TLS handshake for two and a half to four minutes until its pack is active, so every scenario that claims an app spends that long waiting. A reused app answers at once.
-- **G3. What a scenario proves does not change.** A scenario whose subject is a signup, a claim or a deletion still does it through the real path, and orders the pack that path orders.
+- **G1. A sweep's orders are few and counted.** A full sweep orders a pack only for the scenarios that claim their own app, and says how many (B3).
+- **G2. A scenario's first minutes are its own.** A new app's host fails its TLS handshake for two and a half to four minutes until its pack is active. A kept app answers at once.
+- **G3. The real path still runs every sweep.** Every claim, signup and deletion scenario still claims through the real path and orders what that path orders. A scenario that drives a claim through to its first build in a fresh Galaxy also stays (D5).
 
 ## Relationships
 
 - **Gated by:** nothing.
-- **Gates:** the deployed pass of every later build, and `apps/nebula/scripts/deployed-sweep.sh`'s nightly run.
-- **Touches:** `.claude/rules/live.md` § *Two venues, one registry*, which prices a deployed sweep in minutes and says nothing of orders.
+- **Gates:** the deployed pass of every later build, and the sweep `apps/nebula/scripts/deployed-sweep.sh` runs.
+- **Changes:** `.claude/rules/live-scenarios.md` § *A `/live` scenario MUST NOT compensate for its environment* gains an exception for the reset (D4). `.claude/rules/live.md` § *Two venues, one registry* says a deployed sweep prints its orders.
+- **Backlog:** row RM270, a new host failing TLS in its first minutes, loses its harness half for every scenario in a kept app. Row RM177, a pack delete answered 400, is what the order count's failed deletes would surface.
 
 ## Current state
 
 Built already:
 
-- **The run's shared app** (`sharedApp` and `asSharedOwner` in `harness/lib/shared-app.ts`). A run claims one account and its first app through the real signup, and a scenario that only needs an app founds tenant Stars of its own beneath it. Adapted: its key moves from the run to the target, so later runs find it again (B2).
+- **The run's shared app** (`sharedApp` and `asSharedOwner` in `harness/lib/shared-app.ts`). A run claims one account and its first app through the real signup, and a scenario that only founds tenant Stars works beneath it. Adapted: it becomes the target's kept shared app, found again by name (DI2).
 - **The cleanup** (`deleteClaimedUniverses`), which deletes every account a scenario claimed, pass or fail, and with it each app's pack. Carried over for the scenarios that still claim their own.
-- **The pack listing at a run's end** in `drive.ts`, which reports a pack the run left behind. Carried over, and extended to count what the run ordered (B3).
-- **The two sweeps at a deployed run's start** in `drive.ts`. `sweepStaleAccounts` deletes a Universe whose own name is a `test-` label minted more than two days ago, and the stale-pack sweep deletes a pack whose newest `test-` label is more than three days old (`isStaleTestAccount` and `isStaleTestPack` in `harness/lib/test-scopes.ts`). Both read the date in the label, never when the app was last used. Carried over: a kept app's names carry no `test-` label, so neither sweep ever takes it.
-
-Missing:
-
-1. Apps that outlive a run, found again by name.
-2. A way for a scenario that needs an app of its own, but not a new one, to hold one alone while it runs.
-3. A count of the packs each run ordered, beside the packs it left.
+- **The two sweeps at a deployed run's start** in `drive.ts`. `sweepStaleAccounts` deletes a Universe whose own name is a `test-` label minted more than two days ago. The stale-pack sweep deletes a pack whose newest `test-` label is more than three days old. Both read the date in the label (`isStaleTestAccount` and `isStaleTestPack` in `harness/lib/test-scopes.ts`). Carried over: a kept app's names carry no `test-` label, so neither sweep takes it.
+- **The pack listing at a run's end** in `drive.ts`, which reports a pack the run left behind. Carried over, and extended to count orders (DI5).
+- **`ScopedMeshDO.teardownScope()`**, which a deletion runs: the Galaxy's `beforeScopeTeardown` deletes its pack and destroys its container, then the base deletes all storage and aborts. Left as it is. The reset is a sibling that keeps the pack.
 
 ## Design intent
 
-- **DI1. A run orders a pack only where the scenario's subject orders one.** A signup's first app, a new Galaxy, and a deletion are such subjects. Every other scenario works in an app that already holds an active pack.
-- **DI2. The apps a target keeps are claimed through the real signup, once, and found again by name on every later run.** Their names derive from the target, so a run on another machine or another checkout, such as the nightly sweep's, finds the same apps. Their packs live the 90 days they were ordered for.
-- **DI3. A scenario that needs an app to itself leases one, and holds it alone until it ends.** Two scenarios running at once never hold one app. A container scenario's build is the case this exists for: a Galaxy runs one build at a time.
-- **DI4. A leased app hands the next lease nothing it reads.** Either the scenario works only in what it founds beneath the app, such as a tenant Star and people it invites, or the lease resets the app through operations a person can call. D2 decides which.
-- **DI5. Every run prints how many packs it ordered.** A run that ordered more than its budget says so, as a run that leaves a pack behind does today.
-- **DI7. A reset Galaxy holds what a Galaxy holds right after its claim, and a test proves it.** The test claims one Galaxy, works in it as a scenario does, resets it, and compares its storage with a second Galaxy just claimed. Only the certificate state and the names may differ.
-- **DI6. A local stack runs the same code and orders nothing.** A local stack orders no pack, so its scenarios keep claiming fresh apps, and nothing in this task changes what a local run proves.
+- **DI1. A kept app is claimed once, through the real signup, and found again by name on every later deployed run.** Its names derive from the pool's generation and the app's index. The Universe, the app's slug and the owner's address are, for example, `kept-v1-2`, `app` and `kept-v1-2@lumenize-test.dev`, so its host is `app.kept-v1-2.lumenize-test.dev`. None carries a `test-` label, so neither stale sweep takes the app or its pack. A run on any machine finds the same apps, and a run that finds a name unclaimed claims it.
+- **DI2. The target keeps one shared app and a pool of apps to lease.** The shared app is today's: scenarios that only found tenant Stars work beneath it at once. A pool app is leased by one scenario at a time, and the run resets it before the lease begins (DI3).
+- **DI3. A lease begins with a reset that puts the Galaxy back as a fresh claim leaves it.** The reset deletes the Galaxy's chat, turns, source, builds and grants. It keeps the certificate state, and the Galaxy's start builds its tree again. The harness then resets the app's `.dev` Star through `resetDevData` and writes the app's name as the claim's page does, each as the app's owner. The abort that ends the reset rejects the owner's call, which the harness reads as `isOrderedReset` in `scope-lifecycle-hooks.ts` reads a teardown's. It then confirms the reset with a fresh read: an empty thread and the scaffold's source.
+
+  What a lease does not reset, since it lives outside the Galaxy:
+  - **The Registry's memberships.** Each lease's invitee keeps one in the app (C7), and DI8 deletes them with the app.
+  - **The owner's Profile**, with its display name and picture.
+  - **The `.dev` Star's memberships**, which `resetDevData` leaves.
+- **DI4. The reset exists only on the test target, and requires dominion over the Galaxy.** A var the test deploy's config swaps in enables it, as it swaps `CERTIFICATE_AUTHORITY`. Production's config carries it off, and its selftest checks that. No user-developer or agent doc names it.
+- **DI5. Every deployed run prints how many packs it ordered and how many it left behind.** The orders are the Galaxy creates the harness made, since each orders one pack (C2). The packs left behind come from the zone's listing at the run's end, as today. Neither reads the Galaxies' logs, whose delivery loses lines.
+- **DI6. A local stack keeps no apps and resets nothing.** Each local scenario names its apps with `test-` labels as today, so a local run never waits on a kept owner's mail while a deployed sweep does. The reset runs only deployed, and DI7 covers it in the vitest-plugin lane.
+- **DI7. A test proves a reset Galaxy holds what a fresh claim holds.** It claims a Galaxy, works in it as a chat scenario and a build scenario do, resets it, and compares its storage with a second Galaxy just claimed. Before comparing, each Galaxy's own name is replaced by a placeholder and every timestamp-valued column is dropped, such as `validFrom` and an alarm's time. Every other table, key, row and column must match, and the certificate state must equal the reset Galaxy's own from before the reset.
+- **DI8. A new generation retires the pool, and a kept app whose pack failed is retired alone.** The generation is one constant in the harness. A run that finds an earlier generation's apps deletes them through the real deletion, which deletes their packs. A wipe of the test target bumps it, and so does a stored shape the kept apps can no longer read. A kept app whose pack ended in a final status other than `active` is deleted the same way and claimed again, since a Galaxy never orders again after a final status (`onWake` in `certificate.ts`).
+- **DI9. A run's start deletes the tenant Stars older than two days beneath every kept app**, through the real deletion, as `sweepStaleAccounts` deletes accounts. A tenant Star orders no pack, so this costs no order. Without it, kept apps gather Stars from every run.
 
 Claims the design rests on:
 
-- **C1.** A tenant Star beneath an app needs no pack of its own: `packHosts` names the app's host and its wildcard, and `shared-app.ts` relies on it.
-- **C2.** A Universe orders no pack. Only a Galaxy's claim orders one, and the Universe's host is covered by the zone's own `*.lumenize-test.dev` pack.
+- **C1.** A tenant Star beneath an app needs no pack of its own: `packHosts` names the zone's apex, the app's host and its wildcard, and `shared-app.ts` relies on it.
+- **C2.** Every Galaxy create orders one pack, in a new Universe or a kept one: `createGalaxy` wakes the order (`wakeCertificates` in `auth-facade.ts`). A Universe's host is covered by the zone's own Universal pack.
 - **C3.** Most scenarios claim an app of their own because their subject is that app's Galaxy. Counted on 2026-12-10 by the Stage 1 review, of 98 scenario files, 29 share the run's app and 69 do not. Of those 69:
   - **About 34 work in the Galaxy's own state.** 17 build in its container, such as `build-box` and `first-app-built`. 8 drive its chat through `chatCast`, such as `waiting-posts-answered`. Others write `Chat` resources at the Galaxy or drive Studio's chat.
   - **About 20 have a claim, a signup or a deletion as their subject**, such as `claim-lifecycle`, `signup-to-first-app` and `deleted-on-cloudflare`.
-  - **About 6 only found tenant Stars**, such as `host-rule` and `passage-not-dominion`, and could share today.
-- **C4.** The agent reads a Galaxy's whole chat thread on every turn (`Galaxy.#thread`), and answers every post in it still waiting. So a turn in a reused Galaxy sees every message an earlier scenario posted there, and answers a post an earlier scenario left unanswered. A Galaxy has one chat (`DEFAULT_CHAT_ID`), and no operation a person can call clears it.
+  - **About 6 only found tenant Stars**, such as `passage-not-dominion`, and could share today.
+  - **D10 keeps a few of the 34 claiming**, the scenarios that write the owner's Profile or read the app's members from the Registry. Phase 3 lists them.
+- **C4.** The agent reads a Galaxy's whole chat thread on every turn (`Galaxy.#thread`), and answers every post in it still waiting. A Galaxy has one chat (`DEFAULT_CHAT_ID`).
+- **C5.** Cloudflare renews an advanced pack by itself from 30 days before it expires, so a kept app's pack outlives its 90 days (Cloudflare's *Validity periods and renewal*). Production's apps rely on the same renewal.
+- **C6.** A Galaxy's start builds its tree as a claim leaves it. `Galaxy.onStart` composes the plane, installs the chat ontology and calls `#buildTree`, then wakes any turn it finds cut off.
+- **C7.** The Registry keeps a membership until its scope is deleted: its two `DELETE FROM Memberships` statements both remove a whole scope's rows, and it has no call that removes one member. So a reset cannot take back an invite.
 
 ## Constraints
 
-- `live.md` § *`/live` is the DEFAULT tier*: a reused app is still built from real logins, never a fixture a scenario could build wrong.
-- [ADR-009](../docs/adr/009-real-auth-path.md): the apps a target keeps are claimed and signed into by real email.
-- `security.md`, its first bullet: no binding, flag or env var may make `requireDominionHere`, `requireChatFloor` or `requirePermission` pass for a caller the design refuses. D4's reset bypasses none of them: it requires dominion over the Galaxy.
-- `live-scenarios.md` § *A `/live` scenario MUST NOT compensate for its environment*: a harness helper performs only steps production performs. D4's reset is a step production does not perform, so this task adds an exception there, and DI7 is what keeps the reset from becoming a fixture built wrong.
+- `live.md` § *`/live` is the DEFAULT tier*: a kept app is still built from real logins, never a fixture a scenario could build wrong.
+- [ADR-009](../docs/adr/009-real-auth-path.md): the kept apps are claimed and signed into by real email.
+- `security.md`, its first bullet: a test-mode flag lives in vitest's `miniflare.bindings` and never in `wrangler.jsonc` vars. No var may make `requireDominionHere`, `requireChatFloor` or `requirePermission` pass for a caller the design refuses. `GALAXY_RESET` is a deployment's config, as `CERTIFICATE_AUTHORITY` is: it bypasses no check, since the reset requires dominion, and it enables an action an admin could already take by deleting the app. So it sits in `vars`, and D11 argues it.
+- [ADR-016](../docs/adr/016-record-the-acting-principal.md): the reset destroys state, so it logs the full verified claims it ran under through `toRecordedClaims`, as the plane's `#wipe` does.
+- `live-scenarios.md` § *A `/live` scenario MUST NOT compensate for its environment*: a harness helper performs only steps production performs. The reset is a step production does not perform, which D4 accepts, and DI7 is what keeps it from becoming a fixture built wrong.
+- `testing.md` § *An email waiter MUST name whose mail it is waiting for*: a kept owner's address is fixed, so only one waiter at a time may wait on it. A lease holds its app's owner alone, and DI6 keeps local runs off kept addresses.
+- `durable-objects.md` § *Persist before `ctx.abort()`*: the reset writes the certificate state back and yields a macrotask before it aborts.
 - [ADR-021](../docs/adr/021-every-scope-has-its-own-host.md): the certificate set never grows with tenants, which is why a tenant Star rides its app's wildcard.
 
 ## Beyond this task
 
-- ⚠️ Design consideration: a full-registry deployed sweep that orders a handful of packs can run nightly without approaching either authority's limit, and could then run at a higher `--concurrency`, since the certificate wait is most of what it overlaps today.
-- ⚠️ Design consideration: production orders one pack per Galaxy and never deletes one early, so it does not meet this problem. Whether production should fall back to the other authority when a pack stalls is its own question, and this task must not settle it.
+- ⚠️ Design consideration: the claim, signup and deletion scenarios are now most of a sweep's orders. Running them less often than the rest would cut orders again, and would need a tier the sweep does not have.
+- ⚠️ Design consideration: production orders one pack per Galaxy and keeps it, so it does not meet this limit. Whether production should fall back to another authority when a pack stalls is its own question.
 
 ## Open questions
 
@@ -94,7 +104,70 @@ None open.
 
 | ID | Decision | Rejected alternative — why |
 |---|---|---|
-| D1 | A target's kept apps are recorded nowhere. Their names derive from the target and the pool's size, and a run that finds a name unclaimed claims it (was Q1). | A file in `$TMPDIR` keyed on the target, as the shared app has today: it lives on one machine, so the nightly sweep's separate checkout would claim a second pool. |
-| D2 | A leased app is handed on with no reset. A scenario that leases one works only in what it founds beneath it, and reads nothing at the app's own level that an earlier lease wrote. A scenario whose subject is the app's own state resets it through operations a person can call. The plane's `resetDevData` resets a `.dev` Star's data; the Galaxy's chat and built version have no such operation today, so C4 bears on those scenarios (was Q2). | A reset entry only the harness can call: `security.md` rules out any entry that lets the harness do on the deployed target what a person cannot. |
-| D3 | A target keeps one app per scenario that may run at once, plus one, read from the run's `--concurrency`: three at today's `--concurrency=2` (was Q3). | A fixed count: it would fall short the first time a sweep ran at a higher concurrency. |
-| D4 | A Galaxy on the deployed test target can be reset to what it held right after its claim: its chat, turns, source, builds, `.dev` Star and grants go, and its names and certificate stay. The entry exists only where the deployment's config enables it, by a var `scripts/test-deploy-config.mjs` swaps in as it swaps `CERTIFICATE_AUTHORITY`, and its selftest checks production's config lacks it. It requires dominion over the Galaxy, and no user-developer or agent doc names it. Larry's framing, 2026-12-10: a feature for testing, not for users (was Q4). | A chat feature for users, several chats or a clear button: product work for a need only tests have. Sensing `lumenize-test.dev` in code: the same switch with a hostname in product code, and nothing checks it. No reset: about 34 scenarios keep ordering a certificate each. |
+| D1 | A target's kept apps are recorded nowhere. Their names derive from the target, the generation and the index (was Q1). | A file in `$TMPDIR` keyed on the target, as the shared app has today: it lives on one machine and dies with its temp directory, while a derived name is found from anywhere. |
+| D2 | A leased app is reset at the start of each lease (DI3). A scenario that only founds tenant Stars works beneath the shared app with no lease (was Q2). | No reset, each scenario working only in what it founds beneath the app: the Galaxy-state scenarios, the ones that order most, cannot share that way (C4). |
+| D3 | The pool holds one app per scenario that may run at once, plus one, read from the run's `--concurrency`: three at today's `--concurrency=2` (was Q3). | A fixed count: it would fall short the first time a sweep ran at a higher concurrency. |
+| D4 | A Galaxy on the test target can be reset to what a fresh claim leaves (DI3, DI4). Larry's framing, 2026-12-10: a feature for testing, not for users, made deliberately because of the authorities' limits (was Q4). | A chat feature for users, several chats or a clear button: product work for a need only tests have. Sensing `lumenize-test.dev` in code: the same switch with a hostname in product code, and nothing checks it. No reset: about 34 scenarios keep ordering a pack each. |
+| D5 | `first-app-built` and `signup-to-first-app` keep claiming a fresh app, so a sweep drives a claim through to its first build the real way. Larry asked for one path kept that way, 2026-12-10. | Every build scenario in a reset Galaxy: a reset that missed some state would then go unseen in every build scenario at once. |
+| D6 | Every `drive.ts` run hands out leases itself, from index 0, whether it runs one scenario or the whole registry. A deployed `drive.ts` refuses to start while another holds a lock file for the same target URL in `$TMPDIR`, so a build's pass cannot reset a Galaxy under the nightly sweep. Runs on two machines against one target are not supported. | A lease recorded on the Galaxy or in the Registry: storage and a protocol for one person's sweeps, which never overlap across machines. |
+| D7 | The var is `GALAXY_RESET`, `"off"` in `wrangler.jsonc` and `"on"` in the test deploy's config. | A var absent from production's config: the deploy config's swap throws on a missing key, so the swap could not be checked. |
+| D8 | A scenario that invites into a leased app leases anyway, and its invitee's membership stays in the Registry (C7) until DI8 deletes the app. Each invitee has an address of its own, so a later lease's invite meets no earlier membership. | Keeping every inviting scenario on a fresh app: `chatCast` invites, so the chat scenarios would all keep ordering. A reset that removes memberships: the Registry has no call that removes one member, and adding one for tests puts a test-only door on the Registry. |
+| D9 | The reset runs only when the Galaxy wants no pack or its pack is `active`. On a pack still pending the harness waits. On any other final status the harness retires the app (DI8). | Resetting mid-order: the certificate's poll is a Mesh job in `__lmz_alarms`, which `deleteAll` drops, so a pending pack would never be polled again. |
+| D10 | A scenario that writes the owner's Profile, or reads the app's members from the Registry, keeps claiming its own app. | Leasing them: a lease does not reset either (DI3), so such a scenario would read what an earlier lease left. |
+| D11 | `resetToClaimed` is `@mesh(requireDominionHere)`-decorated, and the var is what keeps it off production. | `@rawRpc()`, as `teardownScope` is: a Client cannot call that bridge, and the harness resets as the owner's Client. Teardown is `@rawRpc()` so that no admin can wipe a live app by a call; on the test target an admin may, and production's config refuses the call. |
+
+## Phases
+
+### Phase 1: a Galaxy on the test target can be reset to a fresh claim
+
+**The Galaxy gains `resetToClaimed()`, `@mesh(requireDominionHere)`-decorated, which refuses unless `env.GALAXY_RESET` is `"on"` and the certificate state is `{ wanted: false }` or `active` (D9).** It destroys the container and reads the certificate state. It then deletes all storage and writes the certificate state back. Last it yields a macrotask and aborts, as `teardownScope` does after its own steps. Before the wipe it logs the claims it runs under through `toRecordedClaims`. `wrangler.jsonc` declares the var `"off"`, `scripts/test-deploy-config.mjs` swaps it to `"on"`, and the vitest-plugin lane's `miniflare.bindings` sets it for DI7's test. `dev-studio/galaxy-resource-surface.test.ts` freezes the Galaxy's `@mesh()` surface, and gains the new method.
+
+- **Success criteria (capable of failing):**
+  - DI7's test, in `apps/nebula/test/test-apps/baseline/`: one Galaxy is claimed with an `active` pack driven through the lane's `certificateFakes` seam, and gets a post answered by a scripted model. It also gets a source write and a build report, and is then reset. A second Galaxy is claimed. The two Galaxies' storage, normalized as DI7 says, lists the same tables, keys and rows. The test says why it reads storage: no client can see a Galaxy's whole storage.
+  - Within it, a post written before the reset is not in the thread after it, and the agent's grant is back on `chat`.
+  - A reset with `GALAXY_RESET` `"off"` throws and leaves the Galaxy's storage unchanged. A reset with a pending pack throws the same way, and so does one with a `validation_timed_out` pack. A caller with passage and no dominion is refused.
+  - The certificate state after a reset equals the `active` state before it.
+  - The reset's log line carries the caller's recorded claims.
+  - `node scripts/test-deploy-config.selftest.mjs` checks the test config's `"on"` and production's `"off"`.
+- **Mutation note:** keeping the turns table → the storage comparison names it. Dropping the certificate write-back → the certificate assertion. Removing the var check → the `"off"` case. Removing the certificate check → the pending and timed-out cases. Dropping the log line → its assertion. Removing the swap → the selftest.
+
+### Phase 2: the target keeps its apps, and a lease resets one
+
+**The harness finds or claims the shared app and the pool by derived name, and a scenario that declares it needs a Galaxy leases one.** A scenario exports `needsGalaxy = true`, as it exports `needsContainer`. The parent process hands each such scenario a pool index through an env var the child reads. The child resets the leased Galaxy, resets its `.dev` Star and writes its name, each as the owner signed in by real email, before the scenario starts. A deployed run's start sweeps old tenant Stars beneath the kept apps (DI9) and retires an earlier generation (DI8). On a local stack every lookup finds nothing and claims, as today.
+
+- **Success criteria (capable of failing):**
+  - A deployed run of `build-box` and `waiting-posts-answered` at `--concurrency=2`, run twice, passes both times. The second run's leases meet Galaxies the first used, and the harness's read after each reset finds an empty thread and the scaffold's source.
+  - Across the second run the zone's pack listing is unchanged.
+  - A second deployed `drive.ts` started against the same URL while the first runs refuses to start.
+  - The same two scenarios pass locally with no change to either scenario's body, under `test-` names.
+  - `harness/lib/test-scopes.ts`'s sweeps leave a kept app alone: `isStaleTestAccount('kept-v1-0', …)` and `isStaleTestPack` on its pack's hosts are both false, asserted in its Node lane test.
+  - The generation function and the tenant-Star sweep's predicate each have a Node lane test, and one deployed run after a generation bump deletes the earlier apps and their packs.
+- **Mutation note:** skipping the reset → the read after it finds the first run's thread. Handing two children one index → both reset one Galaxy, and the read after the second reset fails while the first scenario runs. Naming a kept app with a `test-` label → the sweep test. Dropping the lock → the refusal criterion.
+
+### Phase 3: a run counts its orders, and the Galaxy-state scenarios lease
+
+**`drive.ts` counts the Galaxy creates it made, reads the zone's packs at the run's end, and prints both (DI5).** Every scenario C3 counts as working in the Galaxy's state declares `needsGalaxy`, except `first-app-built` and `signup-to-first-app` (D5) and those D10 names. The scenarios that only found tenant Stars move to the shared app.
+
+- **Success criteria (capable of failing):**
+  - A deployed sweep prints its orders. In a full one the orders equal the Galaxy creates of the claim, signup and deletion scenarios and of those D5 and D10 name, plus any kept app it had to claim.
+  - Every scenario passes deployed and locally; a red is fixed or named a flake by `live.md`'s rule.
+  - `grep -rln 'needsGalaxy = true' apps/nebula/harness/scenarios` lists every Galaxy-state scenario C3 names less D5's and D10's, checked against the review's list.
+- **Mutation note:** counting only the harness's own `sharedApp` claims → the count falls short of the creates `claim-lifecycle` made.
+
+### Phase 4: standing guidance says what changed
+
+**`live-scenarios.md` gains the reset's exception, and `live.md` says a deployed sweep prints its orders and what a full one orders.** `security.md`'s sentence naming `resetDevData` as the one wipe behind dominion gains the Galaxy's reset, which only the test target enables. Last, since Phase 3 settles which scenarios lease.
+
+- **Success criteria (capable of failing):**
+  - `live-scenarios.md` names `resetToClaimed` as the one step a helper takes that production does not, and names DI7's test as what keeps it honest.
+  - `node scripts/check-prose.mjs` passes the three rules.
+  - The backlog rows in § *Relationships* are updated.
+- **Mutation note:** prose; the instrument is the prose check, and a grep for `resetToClaimed` in `.claude/rules/` printing one hit.
+
+## Non-goals
+
+- **A chat or reset a user can reach.** D4 keeps the reset off production.
+- **Running the claim, signup and deletion scenarios less often.** § *Beyond this task*.
+- **Removing one member through the Registry** (D8).
+- **Resetting the owner's Profile or the Registry's memberships** (D10).
+- **Two sweeps against one target at once** (D6).
