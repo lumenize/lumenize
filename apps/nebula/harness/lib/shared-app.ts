@@ -1,11 +1,13 @@
 /**
  * The app a run's scenarios share, and the cleanup that hands back what a scenario claimed.
  *
- * On the deployed test target every app orders a certificate pack, which a zone holds a hundred of,
- * and its host fails its TLS handshake for two and a half to four minutes until the pack is active.
- * So a run claims one account and its first app, `test-1003-runab12cd.test-1003-appef34gh`, through
- * the real signup, and every scenario that only needs an app to work in founds tenant Stars of its
- * own beneath it: a tenant rides the app's wildcard, so it costs no pack and no wait. A scenario
+ * On the deployed test target every app orders a certificate pack, which a zone holds a hundred of
+ * and the authority limits by the week, and its host fails its TLS handshake for two and a half to
+ * four minutes until the pack is active. So the target keeps one app every run shares, `kept-v1-shared.app`
+ * (`kept-apps.ts`), and every scenario that only needs an app to work in founds tenant Stars of
+ * its own beneath it: a tenant rides the app's wildcard, so it costs no pack and no wait. A local
+ * stack keeps nothing, so each local boot claims one, `test-1003-runab12cd.test-1003-appef34gh`, through the
+ * real signup. A scenario
  * whose subject is a claim, a signup, a deletion or anything else the shared app would carry into the
  * next scenario claims an account of its own, and when it ends, pass or fail, the harness deletes
  * every account it claimed (`deleteClaimedUniverses`), which deletes each app's pack.
@@ -21,6 +23,7 @@ import { connectDriver, scopeUrlOf } from './harness';
 import { waitForHost } from './wait-for-host';
 import { testSlug } from './test-scopes';
 import { cachedApp, sharedAppFile, type SharedApp } from './shared-app-record';
+import { keptApp } from './kept-apps';
 
 export type { SharedApp } from './shared-app-record';
 import {
@@ -35,6 +38,10 @@ import {
  */
 export async function sharedApp(stack: Omit<DevStack, 'logs'>, testToken: string): Promise<SharedApp> {
   const app = await cachedApp(sharedAppFile(stack.id), async () => {
+    if (process.env.HARNESS_TARGET_URL) {
+      const { universe, galaxy, ownerEmail } = await keptApp(stack, 'shared', testToken);
+      return { universe, galaxy, ownerEmail };
+    }
     const universe = testSlug('run');
     const appSlug = testSlug('app');
     const ownerEmail = uniqueTestEmail();

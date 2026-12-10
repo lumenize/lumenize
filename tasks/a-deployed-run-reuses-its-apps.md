@@ -196,3 +196,33 @@ None open.
   - the start's write of the agent grant removed → the agent-grant limb. The grant written before a post still runs, so the setup's turn passes.
 - **Suites:** the full `apps/nebula` `npm test` ran once: 1769 passed, and the inventories above failed. After their fix both files pass, and no source changed after the full run.
 - **Sweep:** deferred to the end of Phase 2. Phase 1 adds one method that no scenario calls, and Phase 2 changes `harness/lib`, which owes a sweep of its own. One sweep then covers both phases.
+
+### Phase 2
+
+- **For the human:** nothing needs a decision.
+- **What the phase built:**
+  - `harness/lib/kept-app-names.ts` derives each kept app's names, and says which are retired, which packs are kept and which tenant Stars are stale. Every function in it is pure.
+  - `harness/lib/kept-apps.ts` claims or finds a kept app, resets a leased one, and sweeps at a deployed run's start.
+  - The shared app becomes `kept-v1-shared.app` on a deployed target. A local stack still claims a `test-` app.
+  - `drive.ts` hands each `needsGalaxy` scenario the lowest free index and takes it back when the scenario ends. A run of one scenario leases index 0, unless `HARNESS_LEASE` names another. The lock is a file per target in `$TMPDIR/lumenize-sweep`, naming the holder's pid, so a dead holder leaves nothing in the way. A sweep's children run under the parent's hold.
+  - The leak check counts a current kept app's pack as kept, not left behind.
+  - `chatCast` takes the leased owner's address, so the owner Jennifer signs in to the reset app rather than founding it.
+- **What the phase changed beyond the task file:**
+  - The reset waits on a pack the Galaxy has not ordered yet, as it waits on a pending one. The Galaxy reports that pack as `not ordered yet`, and `isFinalStatus` alone reads it as final.
+  - `isKeptPack` reads the label just above the zone, whatever stands below it. A mutation showed that a check of the depth decided nothing: no host on a pack lies deeper than the app's.
+- **Deployed pass**, on a deploy matching `HEAD` (`3592d5c`):
+  - Run 1: both scenarios passed at `--concurrency=2`. It claimed `kept-v1-0`, `kept-v1-1` and `kept-v1-shared`, so three packs were added.
+  - Run 2: both passed again in 2.1 min, against 6.9 for run 1, and added no pack. The harness printed `leased kept-v1-0.app, reset to a fresh claim` and the same for `kept-v1-1`. The Worker's tail holds one `resetToClaimed` line for each.
+  - A second `drive.ts` started against the same URL during run 1 exited 2, naming the first run's pid.
+  - Locally, both scenarios passed under `test-` names with no change to either body beyond taking its app from `scenarioApp`.
+- **Sweep:** the full local registry, covering Phases 1 and 2, passed 96 of 96 in 56 min. It parked `redeploy-strands-no-client` and `deploy-cuts-a-turn`, which redeploy the target and run only by hand.
+- **Deferred to the close-out:** the deployed run after a generation bump. It orders a pack for each app it claims again, so it runs once, after the close-out's deployed pass.
+- **Retro:** both deployed criteria passed first time, and the two deployed mutations each cost a run of about five minutes. The one-index mutation showed what a shared lease looks like: build-box's Galaxy was reset under it mid-build, and its second build's container step failed.
+- **Mutations, all caught:**
+  - the reset call skipped, run against lease 1, whose thread run 2 had filled → `thread still holds posts after its reset`.
+  - every child handed index 0 → build-box failed at `build 2 (sequential): the container step must be ok`.
+  - a kept app named with a `test-` label → `neither stale sweep takes a kept app`.
+  - the current generation counted as retired → `a run retires an earlier generation`.
+  - any generation's pack counted as kept → `a current kept app's pack is kept, and no other`.
+  - the tenant-Star sweep taking a Star beneath another app → `only stale test Stars directly beneath`.
+  - a pool of `concurrency` apps → `one app per scenario at once`.

@@ -32,17 +32,18 @@ import { request as httpsRequest } from 'node:https';
 import type { Galaxy } from '@lumenize/nebula';
 import type { BuildReport } from '../../src/build-report';
 import type { DevStack } from '../lib/harness';
-import { connectDriver, scopeUrlOf } from '../lib/harness';
-import { testSlug } from '../lib/test-scopes';
+import { connectDriver, readDevVar, scopeUrlOf } from '../lib/harness';
+import { scenarioApp } from '../lib/kept-apps';
 
 /** The build box is the whole subject. */
 export const needsContainer = true;
+/** Its subject is one Galaxy's builds, so on a deployed target it leases a kept app. */
+export const needsGalaxy = true;
 
-// Per-run unique: a deployed target's state is durable (deploy-test.sh's model is
-// fresh scopes per run), a second run at a fixed scope dies at the already-claimed
-// universe, and the ontology limb needs a FRESH Galaxy — cycle 1 must find the seed
-// ontology pending.
-const SCOPE = `${testSlug('box')}.buildbox`;
+// A Galaxy as a fresh claim leaves it, since the ontology limb needs cycle 1 to find the seed
+// ontology pending: a fresh `test-` app locally, and deployed a kept app the lease reset
+// (`kept-apps.ts`). Set when the run takes it.
+let SCOPE: string;
 /** A container cold start + the build job fits well inside this; a hang reds the scenario. */
 const BUILD_CALL_TIMEOUT_MS = 240_000;
 
@@ -64,8 +65,10 @@ function assertCycleReport(tag: string, report: BuildReport): void {
 }
 
 export async function run(stack: DevStack): Promise<void> {
+  const app = await scenarioApp(stack, 'box', readDevVar('TEST_TOKEN'), 'buildbox');
+  SCOPE = app.galaxy;
   console.log(`[build-box] scope: ${SCOPE}`); // durable state on a deployed target — printed so a later check can find it
-  const driver = await connectDriver(stack, { scope: SCOPE, connectTimeoutMs: 60_000 });
+  const driver = await connectDriver(stack, { scope: SCOPE, email: app.ownerEmail, connectTimeoutMs: 60_000 });
   const { client } = driver;
   const buildNow = () =>
     client.lmz.callAsync(

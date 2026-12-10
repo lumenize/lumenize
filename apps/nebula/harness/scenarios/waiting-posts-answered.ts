@@ -56,13 +56,16 @@ import { readDevVar, NEW_HOST_TIMEOUT_MS } from '../lib/harness';
 import { bootStudioVite, launchChromium, instrumentedPage } from '../lib/browser';
 import { chatCast } from '../lib/chat-cast';
 import { debugLines, waitForDebugLines, type DebugLine } from '../lib/stdio';
-import { testSlug } from '../lib/test-scopes';
+import { scenarioApp } from '../lib/kept-apps';
 import { turnCallsOf } from '../lib/turn-calls';
 
 /** Chat and auth only: the requests ask for a file to be read and for words, never for code. */
 export const needsContainer = false;
+/** Its subject is one Galaxy's chat, so on a deployed target it leases a kept app. */
+export const needsGalaxy = true;
 
-const SCOPE = `${testSlug('waits')}.app`;
+/** The app, set when the run takes it: a leased kept app deployed, a fresh `test-` app locally. */
+let SCOPE: string;
 /** A real generation fits well inside this; silence past it is the failure. */
 const TURN_TIMEOUT_MS = 240_000;
 const chatQuery = { typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { 'value.chat': DEFAULT_CHAT_ID } };
@@ -72,7 +75,9 @@ type Value = { content?: string; replyTo?: string; answers?: string[] };
 const LOOP_TOOLS = ['read_file', 'write_file', 'edit_file', 'build', 'invite'];
 
 export async function run(stack: DevStack): Promise<void> {
-  const cast = await chatCast(stack, SCOPE, readDevVar('TEST_TOKEN'));
+  const app = await scenarioApp(stack, 'waits', readDevVar('TEST_TOKEN'));
+  SCOPE = app.galaxy;
+  const cast = await chatCast(stack, SCOPE, readDevVar('TEST_TOKEN'), app.ownerEmail);
   const { jennifer } = cast;
   const austenSession = { sub: cast.austenSub };
   const closers: Array<() => Promise<unknown>> = [];

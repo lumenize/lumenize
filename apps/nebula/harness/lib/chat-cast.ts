@@ -26,10 +26,15 @@ export interface ChatCast {
   dispose(): void;
 }
 
-/** Found the app at `scope` as Jennifer, and bring Austen into its chat by invite. */
-export async function chatCast(stack: DevStack, scope: string, testToken: string): Promise<ChatCast> {
+/**
+ * Found the app at `scope` as Jennifer, and bring Austen into its chat by invite. Jennifer signs in
+ * at `jenniferEmail`, a fresh address unless named: a leased app's owner is named (`kept-apps.ts`),
+ * and signs in to the app the lease reset rather than founding it.
+ */
+export async function chatCast(
+  stack: DevStack, scope: string, testToken: string, jenniferEmail = uniqueTestEmail(),
+): Promise<ChatCast> {
   const origin = stack.baseUrl.replace(/\/$/, '');
-  const jenniferEmail = uniqueTestEmail();
   const jennifer = await connectDriver(stack, { scope, Client: StudioClient, email: jenniferEmail });
   const drivers: Driver<StudioClient>[] = [jennifer];
   try {

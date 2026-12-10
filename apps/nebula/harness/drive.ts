@@ -25,7 +25,8 @@
  *
  * @see tasks/archive/claude-live-verification.md
  */
-import { closeSync, openSync, writeFileSync, writeSync } from 'node:fs';
+import { closeSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync, writeSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -40,6 +41,8 @@ import { isStaleTestAccount, sweepStaleTestAccounts, sweepStaleTestPacks } from 
 import { superuserAccounts } from './lib/superuser-accounts';
 import { installLocalhostLookup } from './lib/localhost-lookup';
 import { deleteClaimedUniverses, sharedApp } from './lib/shared-app';
+import { LEASE_ENV, sweepKeptApps } from './lib/kept-apps';
+import { isKeptPack, poolSize } from './lib/kept-app-names';
 import { readSharedApp, RUN_ID } from './lib/shared-app-record';
 import { readSweepCapture, startDeployedLogs } from './lib/deployed-logs';
 import { waiting } from './lib/stdio';
@@ -161,6 +164,13 @@ const CHECKOUT_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..
 interface Scenario extends PageExpectations {
   run: (stack: Awaited<ReturnType<typeof bootDevStack>>) => Promise<void>;
   needsContainer?: boolean;
+  /**
+   * Whether the scenario works in a Galaxy's own state: its chat, its builds, its source. On a
+   * deployed target `drive.ts` then leases it a kept app, reset to what a fresh claim leaves
+   * (`lib/kept-apps.ts`), so it orders no certificate pack. The scenario takes the app from
+   * `scenarioApp`, which on a local stack hands back a fresh `test-` app as before.
+   */
+  needsGalaxy?: boolean;
   /**
    * `--var NAME:VALUE` overrides applied to THIS boot only, for a scenario whose subject is server
    * configuration the identity path reads. Never a `.dev.vars` mutation — it auto-reverts per boot.
@@ -474,9 +484,14 @@ async function sweep(fast: boolean, concurrency: number, rerun: boolean, only?: 
   };
   process.on('SIGINT', stopSweep);
   process.on('SIGTERM', stopSweep);
+  // One kept app per scenario that may run at once, and one more. A scenario that leases takes the
+  // lowest free index and hands it back when it ends, so no two running scenarios share a Galaxy.
+  const freeLeases = Array.from({ length: poolSize(concurrency) }, (_, i) => i);
   const runScenario = async (name: string): Promise<void> => {
     const t0 = Date.now();
     checkTree(name);
+    const lease = deployed && SCENARIOS[name].needsGalaxy ? freeLeases.shift() : undefined;
+    if (deployed && SCENARIOS[name].needsGalaxy && lease === undefined) throw new Error(`no free lease for ${name}`);
     // A stray workerd from a previous scenario starves the next one's boot and its alarms, which
     // reads as a flaky scenario rather than as contention (`testing.md`). Only a local sweep boots
     // one: a deployed sweep has none to clear. Only this checkout's are killed, matched by the
@@ -500,6 +515,7 @@ async function sweep(fast: boolean, concurrency: number, rerun: boolean, only?: 
         env: {
           ...process.env, ...SCENARIOS[name].sweepEnv, HARNESS_PACKS_SWEPT: '1', HARNESS_RUN_ID: runId,
           ...(capture && { HARNESS_SWEEP_CAPTURE: capture.path }),
+          ...(lease !== undefined && { [LEASE_ENV]: String(lease) }),
         },
         // Its own process group, so a signal reaches it once, from the sweep, and reaches its stack too.
         detached: true,
@@ -511,6 +527,7 @@ async function sweep(fast: boolean, concurrency: number, rerun: boolean, only?: 
     child.stderr.on('data', (chunk) => { out += chunk; });
     const status = await new Promise<number | null>((resolve) => child.on('close', resolve));
     if (child.pid !== undefined) running.delete(child.pid);
+    if (lease !== undefined) { freeLeases.push(lease); freeLeases.sort((a, b) => a - b); }
     writeFileSync(join(logDir, `${name}.log`), out);
     const ok = status === 0;
     const slept = !ok && out.includes(HOST_SLEPT_MARK);
@@ -557,8 +574,10 @@ async function sweep(fast: boolean, concurrency: number, rerun: boolean, only?: 
     let left = await packs().catch((e: Error) => { console.error(`[harness] ⚠️  packs could not be listed: ${e.message}`); return []; });
     const shared = readSharedApp(DEPLOYED_STACK_ID, runId);
     const sharedHost = shared && new URL(hostOrigin({ kind: 'scope', scope: shared.galaxy }, TEST_ORIGIN)).hostname;
+    const zoneHost = new URL(TEST_ORIGIN).hostname;
     const leftBehind = (p: { id: string; hosts: string[] }): boolean =>
-      !packsBefore.has(p.id) && !(sharedHost !== undefined && packNamesGalaxy(p.hosts, sharedHost));
+      !packsBefore.has(p.id) && !(sharedHost !== undefined && packNamesGalaxy(p.hosts, sharedHost))
+      && !isKeptPack(p.hosts, zoneHost);
     for (let waited = 0; left.some(leftBehind) && waited < PACK_SETTLE_MS; waited += PACK_RELIST_MS) {
       console.error(`[harness] a pack this run added is still listed: ${left.filter(leftBehind).flatMap((p) => p.hosts).join(', ')}; listing again in ${PACK_RELIST_MS / 1000} s`);
       await new Promise((r) => setTimeout(r, PACK_RELIST_MS));
@@ -569,8 +588,9 @@ async function sweep(fast: boolean, concurrency: number, rerun: boolean, only?: 
     for (const p of added) {
       const name = p.hosts.filter((h) => !h.startsWith('*.')).join(', ');
       const ours = sharedHost !== undefined && packNamesGalaxy(p.hosts, sharedHost);
-      console.log(`  📜 ${name}${ours ? " — the run's shared app" : ' — left behind'}`);
-      if (!ours) leaked.push(name);
+      const kept = isKeptPack(p.hosts, zoneHost);
+      console.log(`  📜 ${name}${ours ? " — the run's shared app" : kept ? ' — a kept app, claimed now' : ' — left behind'}`);
+      if (!ours && !kept) leaked.push(name);
     }
   }
 
@@ -603,7 +623,8 @@ async function sweep(fast: boolean, concurrency: number, rerun: boolean, only?: 
  * (`lib/test-scopes.ts`), as the deployed superuser, once per sweep and before any scenario runs:
  * the superuser scenarios read Home, which lists fifty accounts at most. A single scenario's run
  * leaves this to the next sweep, since a sweep's superuser scenarios would race it for the
- * superuser's mail.
+ * superuser's mail. It then deletes an earlier generation's kept apps, and the old tenant Stars
+ * beneath the current ones (`lib/kept-apps.ts`).
  */
 async function sweepStaleAccounts(target: string): Promise<void> {
   try {
@@ -612,6 +633,7 @@ async function sweepStaleAccounts(target: string): Promise<void> {
     const deleted = await sweepStaleTestAccounts(api, (universe) => isStaleTestAccount(universe, now),
       (line) => console.error(`[harness] ${line}`));
     console.error(`[harness] swept ${deleted.length} stale test account(s)`);
+    await sweepKeptApps(deployedStack(target), readDevVar('TEST_TOKEN'), api, (line) => console.error(`[harness] ${line}`), now);
   } catch (e) {
     // A failed sign-in or listing leaves the accounts for the next sweep; it is no reason to skip this one.
     console.error(`[harness] ⚠️  the stale-account sweep failed: ${(e as Error).message}`);
@@ -779,6 +801,38 @@ function shellBootVars(): Record<string, string> {
   }));
 }
 
+/**
+ * Hold the deployed target `target` for this run, or say who holds it. A lease resets a kept app's
+ * Galaxy, so a second run against the same target would reset a Galaxy under the first one's
+ * scenario. The lock is a file in this machine's temp directory naming the holder's process, so a
+ * holder that died leaves nothing in the way. A sweep's children run under their parent's hold.
+ */
+function holdTarget(target: string): boolean {
+  if (process.env.HARNESS_TARGET_HELD === '1') return true;
+  const dir = join(tmpdir(), 'lumenize-sweep');
+  mkdirSync(dir, { recursive: true });
+  const file = join(dir, `target-${createHash('sha256').update(target).digest('hex').slice(0, 16)}.lock`);
+  for (;;) {
+    try {
+      writeFileSync(file, String(process.pid), { flag: 'wx' });
+      break;
+    } catch (e) {
+      if ((e as { code?: string }).code !== 'EEXIST') throw e;
+      const holder = Number(readFileSync(file, 'utf8'));
+      let alive = false;
+      try { process.kill(holder, 0); alive = true; } catch { /* gone */ }
+      if (alive) {
+        console.error(`[harness] another drive.ts (pid ${holder}) is running against ${target}; one run at a time resets its kept apps`);
+        return false;
+      }
+      rmSync(file, { force: true });
+    }
+  }
+  process.on('exit', () => { try { if (readFileSync(file, 'utf8') === String(process.pid)) rmSync(file, { force: true }); } catch { /* gone */ } });
+  process.env.HARNESS_TARGET_HELD = '1';
+  return true;
+}
+
 async function main(): Promise<void> {
   const argv = process.argv.slice(2);
   // Reaching here means Node loaded every scenario and everything each imports, `src` included.
@@ -797,6 +851,10 @@ async function main(): Promise<void> {
     console.error(named.includes('all')
       ? '[harness] "all" takes no scenario names beside it'
       : `[harness] unknown scenario(s): ${unknown.join(', ')}`);
+    process.exitCode = 2;
+    return;
+  }
+  if (process.env.HARNESS_TARGET_URL && !holdTarget(process.env.HARNESS_TARGET_URL)) {
     process.exitCode = 2;
     return;
   }
@@ -857,6 +915,8 @@ async function main(): Promise<void> {
 
   if (target) {
     console.error(`[harness] DEPLOYED target — no local boot: ${target}`);
+    // A run of one scenario leases the pool's first app; a sweep's child is handed its index.
+    if (scenario.needsGalaxy && process.env[LEASE_ENV] === undefined) process.env[LEASE_ENV] = '0';
     await sweepStalePacks();
   } else {
     console.error(needsContainer
