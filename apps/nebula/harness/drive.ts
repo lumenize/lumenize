@@ -43,6 +43,7 @@ import { installLocalhostLookup } from './lib/localhost-lookup';
 import { deleteClaimedUniverses, sharedApp } from './lib/shared-app';
 import { LEASE_ENV, sweepKeptApps } from './lib/kept-apps';
 import { isKeptPack, poolSize } from './lib/kept-app-names';
+import { ordersLine, watchPackOrders, type ListedPack } from './lib/pack-orders';
 import { readSharedApp, RUN_ID } from './lib/shared-app-record';
 import { readSweepCapture, startDeployedLogs } from './lib/deployed-logs';
 import { waiting } from './lib/stdio';
@@ -447,8 +448,10 @@ async function sweep(fast: boolean, concurrency: number, rerun: boolean, only?: 
   };
 
   const results: Array<{ name: string; ok: boolean; secs: string; detail: string; tainted: boolean }> = [];
-  const packs = appPacks();
-  const packsBefore = new Set(packs ? (await packs().catch(() => [])).map((p) => p.id) : []);
+  const allPacks = appPacks();
+  const packs = allPacks && (async () => livePacks(await allPacks()));
+  const packsBefore = new Set(allPacks ? (await allPacks().catch(() => [])).map((p) => p.id) : []);
+  const orders = allPacks && watchPackOrders(allPacks, packsBefore);
   let peakPacks = 0;
   if (concurrency > 1) {
     const app = await sharedApp(deployedStack(process.env.HARNESS_TARGET_URL!), readDevVar('TEST_TOKEN'));
@@ -552,6 +555,7 @@ async function sweep(fast: boolean, concurrency: number, rerun: boolean, only?: 
     console.error(`${ok ? '✅' : '❌'} ${name.padEnd(26)} ${results.at(-1)!.secs}s ${detail}${tainted ? ' (source changed mid-sweep)' : ''}`);
     if (!ok && process.env.HARNESS_DEBUG) console.error(out);
     if (packs) peakPacks = Math.max(peakPacks, (await packs().catch(() => [])).length);
+    await orders?.poll();
   };
   const queue = [...toRun];
   await Promise.all(Array.from({ length: Math.min(concurrency, queue.length) }, async () => {
@@ -584,7 +588,8 @@ async function sweep(fast: boolean, concurrency: number, rerun: boolean, only?: 
       left = await packs().catch(() => left);
     }
     const added = left.filter((p) => !packsBefore.has(p.id));
-    console.log(`\n[harness] app packs on the zone: ${left.length}, ${added.length} added by this run (peak ${Math.max(peakPacks, left.length)})`);
+    console.log(`\n${ordersLine(await orders!.stop())}`);
+    console.log(`[harness] app packs on the zone: ${left.length}, ${added.length} added by this run (peak ${Math.max(peakPacks, left.length)})`);
     for (const p of added) {
       const name = p.hosts.filter((h) => !h.startsWith('*.')).join(', ');
       const ours = sharedHost !== undefined && packNamesGalaxy(p.hosts, sharedHost);
@@ -677,7 +682,13 @@ async function sweepStalePacks(): Promise<void> {
 const PACK_SETTLE_MS = 60_000;
 const PACK_RELIST_MS = 10_000;
 
-function appPacks(): (() => Promise<Array<{ id: string; hosts: string[] }>>) | undefined {
+/** The packs still in use: a deleted pack stays listed `pending_deletion` for ten minutes and more. */
+function livePacks(packs: ListedPack[]): ListedPack[] {
+  return packs.filter((p) => p.status !== 'pending_deletion' && p.status !== 'deleted');
+}
+
+/** The zone's app packs in every status, on a deployed target. */
+function appPacks(): (() => Promise<ListedPack[]>) | undefined {
   if (!process.env.HARNESS_TARGET_URL) return undefined;
   let api: ReturnType<typeof cloudflareCertificateApi>;
   try {
@@ -686,9 +697,7 @@ function appPacks(): (() => Promise<Array<{ id: string; hosts: string[] }>>) | u
     return undefined;
   }
   const zoneDepth = new URL(TEST_ORIGIN).hostname.split('.').length;
-  // A deleted active pack stays listed `pending_deletion` for ten minutes and more; it is gone.
   return async () => (await api.list())
-    .filter((p) => p.status !== 'pending_deletion' && p.status !== 'deleted')
     .filter((p) => p.hosts.some((h) => h.replace(/^\*\./, '').split('.').length >= zoneDepth + 2));
 }
 
@@ -833,6 +842,9 @@ function holdTarget(target: string): boolean {
   return true;
 }
 
+/** A single deployed run's watch on the packs it orders; a sweep keeps its own. */
+let singleRunOrders: ReturnType<typeof watchPackOrders> | undefined;
+
 async function main(): Promise<void> {
   const argv = process.argv.slice(2);
   // Reaching here means Node loaded every scenario and everything each imports, `src` included.
@@ -918,6 +930,9 @@ async function main(): Promise<void> {
     // A run of one scenario leases the pool's first app; a sweep's child is handed its index.
     if (scenario.needsGalaxy && process.env[LEASE_ENV] === undefined) process.env[LEASE_ENV] = '0';
     await sweepStalePacks();
+    // A sweep counts its children's orders itself.
+    const allPacks = process.env.HARNESS_PACKS_SWEPT ? undefined : appPacks();
+    if (allPacks) singleRunOrders = watchPackOrders(allPacks, new Set((await allPacks().catch(() => [])).map((p) => p.id)));
   } else {
     console.error(needsContainer
       ? '[harness] booting a fresh local wrangler dev (cold build-box image build can take a few minutes)…'
@@ -1016,6 +1031,7 @@ async function main(): Promise<void> {
   } finally {
     // A rejection's own path keeps the capture after its settle, then cleans up and exits.
     await (rejected ?? cleanup());
+    if (singleRunOrders) console.log(ordersLine(await singleRunOrders.stop()));
   }
 }
 

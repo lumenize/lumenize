@@ -21,6 +21,7 @@ import { hostOrigin } from '@lumenize/mesh/client';
 import { hearBrowser } from './page-check';
 import { claimedUniverses, nameOfSlug } from '../../test/lib/email-login';
 import { NEW_HOST_TIMEOUT_MS } from './wait-for-host';
+import type { ScenarioApp } from './kept-apps';
 // @ts-expect-error — plain JS with JSDoc types (no build in dev, workflow.md); shared with `npm run dev`.
 import { LOCAL_ORIGIN } from '../../scripts/local-config.mjs';
 // @ts-expect-error — plain JS with JSDoc types (no build in dev, workflow.md); shared with deploy-test.sh.
@@ -257,6 +258,41 @@ export async function signUpInBrowser(
   await page.locator(`[data-testid="universe-app"][data-scope="${galaxy}"]`).click({ timeout: 30_000 });
   await page.waitForURL((u) => u.hostname === hostOf(galaxy), { timeout: NEW_HOST_TIMEOUT_MS });
   await answerAboutForm(page, opts.later ? 'later' : (opts.appName ?? nameOfSlug(opts.appSlug)));
+}
+
+/**
+ * Open the scenario's app in the browser as its owner, ending in the app's Studio. A leased kept app
+ * already exists, so its owner signs in through the login form, follows the emailed link as sent and
+ * presses Continue, and Home moves them into their one app. A fresh app is signed up
+ * ({@link signUpInBrowser}), its slugs taken from `app.galaxy`. `nickname` names a fresh account's
+ * owner only: a leased owner keeps the name their first claim gave them.
+ */
+export async function openAppInBrowser(
+  inst: InstrumentedPage, viteBaseUrl: string, app: ScenarioApp, opts: { nickname: string; testToken: string },
+): Promise<void> {
+  const [universe, appSlug] = app.galaxy.split('.') as [string, string];
+  if (!app.leased) {
+    await signUpInBrowser(inst, viteBaseUrl, { universe, appSlug, email: app.ownerEmail, nickname: opts.nickname, testToken: opts.testToken });
+    return;
+  }
+  const { page } = inst;
+  await page.goto(`${viteBaseUrl}/auth/login`, { waitUntil: 'domcontentloaded' });
+  // ⚠️ `_scopeless`: the request names no scope, so its mail carries no scope tag.
+  const waiter = waitForEmail({ testToken: opts.testToken, instance: '_scopeless', to: app.ownerEmail, timeout: 120_000 });
+  let link: string;
+  try {
+    await page.getByPlaceholder('you@example.com').fill(app.ownerEmail);
+    await page.getByRole('button', { name: /Email me a link/ }).click();
+    await page.getByText(/Check your email/).waitFor({ state: 'visible', timeout: 30_000 });
+    link = extractMagicLink(await waiter.emailPromise);
+  } finally {
+    waiter.cleanup();
+  }
+  if (!link.startsWith(viteBaseUrl)) throw new Error(`emailed link names ${new URL(link).origin}, page is ${viteBaseUrl}`);
+  await page.goto(link, { waitUntil: 'domcontentloaded' });
+  await page.getByTestId('link-continue').click();
+  const host = new URL(hostOrigin({ kind: 'scope', scope: app.galaxy }, TEST_ORIGIN, viteBaseUrl)).hostname;
+  await page.waitForURL((u) => u.hostname === host, { timeout: NEW_HOST_TIMEOUT_MS });
 }
 
 /**

@@ -85,14 +85,16 @@ import type { DevStack, Driver } from '../lib/harness';
 import { connectDriver, readDevVar, scopeUrlOf, waitForHost } from '../lib/harness';
 import { servedOntologyVersion } from '../lib/own-app';
 import { clientIdIn, debugLines, loggedAfter, settleForAbsence, waitForDebugLines, type DebugLine } from '../lib/stdio';
-import { testSlug } from '../lib/test-scopes';
-import { launchChromium, bootStudioVite, instrumentedPage, signUpInBrowser } from '../lib/browser';
+import { scenarioApp } from '../lib/kept-apps';
+import { launchChromium, bootStudioVite, instrumentedPage, openAppInBrowser } from '../lib/browser';
 import { askFrame } from '../lib/ask-frame';
 import { foundTenantStar, refreshAccessToken } from '../../test/lib/email-login';
 // The store alone, over a page's Client this scenario built, as a page's factory builds one.
 import { createNebulaStore } from '../../../../packages/resources/src/frontend/create-nebula-client';
 
 export const needsContainer = true;
+/** It builds in its own Galaxy, so on a deployed target it leases a kept app. */
+export const needsGalaxy = true;
 export const bootVars = { DEBUG: 'nebula.Resources.ontology,nebula.Resources.source,nebula.Resources.subscribe,nebula.Galaxy.ontology' };
 
 const BUILD_TIMEOUT_MS = 240_000;
@@ -260,11 +262,11 @@ type BuildReportLike = {
 
 export async function run(stack: DevStack): Promise<void> {
   const testToken = readDevVar('TEST_TOKEN');
-  const universe = testSlug('follow');
-  const galaxy = `${universe}.app`;
+  const app = await scenarioApp(stack, 'follow', testToken);
+  const galaxy = app.galaxy;
+  const universe = galaxy.split('.')[0]!;
   const dev = `${galaxy}.dev`;
   const tenant = `${galaxy}.tenant1`;
-  const ownerEmail = uniqueTestEmail();
   const results: Array<{ name: string; ok: boolean; detail: string }> = [];
   const record = (name: string, ok: boolean, detail: string) => {
     results.push({ name, ok, detail });
@@ -282,9 +284,7 @@ export async function run(stack: DevStack): Promise<void> {
   try {
     // ── The app: claimed through the rendered sign-up, so the owner's session is a browser's ──
     const owner = await instrumentedPage(browser);
-    await signUpInBrowser(owner, vite.viteBaseUrl, {
-      universe, appSlug: 'app', email: ownerEmail, nickname: 'Olive', testToken,
-    });
+    await openAppInBrowser(owner, vite.viteBaseUrl, app, { nickname: 'Olive', testToken });
     const cookie = (await owner.page.context().cookies()).find((c) => c.name === `__Host-refresh-token.${universe}`);
     assert.ok(cookie, "the owner's sign-up set no refresh cookie for the account");
     const session = { refreshToken: cookie.value, authScope: universe };

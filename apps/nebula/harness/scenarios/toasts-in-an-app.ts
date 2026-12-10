@@ -15,17 +15,18 @@
  */
 import assert from 'node:assert/strict';
 import type { Page } from 'playwright';
-import { uniqueTestEmail } from '@lumenize/email-test/client';
 import type { Galaxy } from '@lumenize/nebula';
 import type { BuildReport } from '../../src/build-report';
 import type { DevStack } from '../lib/harness';
 import { connectDriver, readDevVar, scopeUrlOf, waitForHost } from '../lib/harness';
-import { testSlug } from '../lib/test-scopes';
-import { launchChromium, bootStudioVite, instrumentedPage, signUpInBrowser } from '../lib/browser';
+import { scenarioApp } from '../lib/kept-apps';
+import { launchChromium, bootStudioVite, instrumentedPage, openAppInBrowser } from '../lib/browser';
 import { refreshAccessToken } from '../../test/lib/email-login';
 import { ROOT_NODE_ID } from '@lumenize/resources/client';
 
 export const needsContainer = true;
+/** It builds in its own Galaxy, so on a deployed target it leases a kept app. */
+export const needsGalaxy = true;
 
 /**
  * What this scenario's apps throw and show on purpose, which the page check `drive.ts` runs at the
@@ -267,16 +268,15 @@ async function until(ms: number, ok: () => Promise<boolean> | boolean): Promise<
 
 export async function run(stack: DevStack): Promise<void> {
   const testToken = readDevVar('TEST_TOKEN');
-  const universe = testSlug('toast');
-  const galaxy = `${universe}.toasts`;
+  const app = await scenarioApp(stack, 'toast', testToken, 'toasts');
+  const galaxy = app.galaxy;
+  const universe = galaxy.split('.')[0]!;
   const dev = `${galaxy}.dev`;
   console.log(`[toasts-in-an-app] scope: ${galaxy}`);
   const browser = await launchChromium();
   const vite = await bootStudioVite(stack.baseUrl);
   const owner = await instrumentedPage(browser);
-  await signUpInBrowser(owner, vite.viteBaseUrl, {
-    universe, appSlug: 'toasts', email: uniqueTestEmail(), nickname: 'Tess', testToken,
-  });
+  await openAppInBrowser(owner, vite.viteBaseUrl, app, { nickname: 'Tess', testToken });
   const cookie = (await owner.page.context().cookies()).find((c) => c.name === `__Host-refresh-token.${universe}`);
   assert.ok(cookie, "the owner's sign-up set no refresh cookie for the account");
   const studioToken = await refreshAccessToken(stack.baseUrl, { refreshToken: cookie.value, authScope: universe }, galaxy);

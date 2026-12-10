@@ -46,6 +46,8 @@ import { refreshAccessToken, acceptInviteAndLogin } from '../../test/lib/email-l
 import { parseJwtUnsafe } from '@lumenize/crypto';
 
 export const needsContainer = true;
+/** It builds in its own Galaxy, so on a deployed target it leases a kept app (`ownApp`). */
+export const needsGalaxy = true;
 
 export async function run(stack: DevStack): Promise<void> {
   const testToken = readDevVar('TEST_TOKEN');

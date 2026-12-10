@@ -58,11 +58,13 @@ import type { Frame, Page } from 'playwright';
 import type { DevStack, Driver } from '../lib/harness';
 import { connectDriver, readDevVar } from '../lib/harness';
 import { clientIdIn, LOG_WAIT_MS, waitForDebugLines } from '../lib/stdio';
-import { testSlug } from '../lib/test-scopes';
-import { launchChromium, bootStudioVite, instrumentedPage, signUpInBrowser } from '../lib/browser';
+import { scenarioApp } from '../lib/kept-apps';
+import { launchChromium, bootStudioVite, instrumentedPage, openAppInBrowser } from '../lib/browser';
 import { refreshAccessToken } from '../../test/lib/email-login';
 
 export const needsContainer = true;
+/** It builds in its own Galaxy, so on a deployed target it leases a kept app. */
+export const needsGalaxy = true;
 export const bootVars = { DEBUG: 'nebula.Resources.reap,nebula.Galaxy.landing' };
 
 const BUILD_TIMEOUT_MS = 240_000;
@@ -175,8 +177,9 @@ async function frameShows(page: Page, build?: string, ms = 60_000): Promise<Fram
 
 export async function run(stack: DevStack): Promise<void> {
   const testToken = readDevVar('TEST_TOKEN');
-  const universe = testSlug('reach');
-  const galaxy = `${universe}.app`;
+  const app = await scenarioApp(stack, 'reach', testToken);
+  const galaxy = app.galaxy;
+  const universe = galaxy.split('.')[0]!;
   const results: Array<{ name: string; ok: boolean; detail: string }> = [];
   const record = (name: string, ok: boolean, detail: string) => {
     results.push({ name, ok, detail });
@@ -189,9 +192,8 @@ export async function run(stack: DevStack): Promise<void> {
   const disposers: Array<() => void> = [];
   try {
     // ── O: the app, claimed through the rendered sign-up ─────────────────────────────────────
-    const oEmail = uniqueTestEmail();
     const o = await instrumentedPage(browser);
-    await signUpInBrowser(o, vite.viteBaseUrl, { universe, appSlug: 'app', email: oEmail, nickname: 'Olive', testToken });
+    await openAppInBrowser(o, vite.viteBaseUrl, app, { nickname: 'Olive', testToken });
     await o.page.getByPlaceholder(COMPOSER).waitFor({ state: 'visible', timeout: 60_000 });
     const cookie = (await o.page.context().cookies()).find((c) => c.name === `__Host-refresh-token.${universe}`);
     assert.ok(cookie, "O's sign-up set no refresh cookie for the account");

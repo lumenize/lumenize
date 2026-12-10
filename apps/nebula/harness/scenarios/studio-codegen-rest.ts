@@ -39,18 +39,18 @@ import { DEFAULT_CHAT_ID, StudioClient, MESSAGES_NODE_ID } from '@lumenize/nebul
 import type { Snapshot } from '@lumenize/resources/client';
 import type { DevStack } from '../lib/harness';
 import { connectDriver, readDevVar } from '../lib/harness';
-import { testSlug } from '../lib/test-scopes';
+import { scenarioApp } from '../lib/kept-apps';
 import { turnCallsOf } from '../lib/turn-calls';
 import { debugLines } from '../lib/stdio';
 
 /** `nebula.Galaxy.model` writes only when Workers AI refuses a call, with the whole body the reply cuts short. */
 export const bootVars = { DEBUG: 'lmz.mesh.lmzApi.dispatchEnvelope,nebula.Galaxy.model' };
+/** Its subject is one Galaxy's codegen turn, so on a deployed target it leases a kept app. */
+export const needsGalaxy = true;
 
-/** A galaxy scope of this scenario's own (never shared — codegen writes source).
- *  Per-run unique for the same reason as `build-box.ts`: a deployed target's state is
- *  durable, so a fixed scope replays an already-claimed universe and a stale magic-link
- *  email on the second run. */
-const SCOPE = `${testSlug('codegen')}.codegen`;
+/** A galaxy of this scenario's own, never shared, since codegen writes source: a leased kept app
+ *  deployed, reset to a fresh claim, or a fresh `test-` app locally. */
+let SCOPE: string;
 
 /** A cold model turn lives inside this budget. */
 const TURN_TIMEOUT_MS = 900_000; // tracks the server's 14 min generation deadline plus margin (32-round cap)
@@ -69,7 +69,9 @@ export async function run(stack: DevStack): Promise<void> {
   const gateway = optionalDevVar('CF_AI_GATEWAY');
   console.error(`[studio-codegen-rest] gateway routing: ${gateway ? `cf-aig-gateway-id: ${gateway}` : 'off (no CF_AI_GATEWAY)'}`);
 
-  const driver = await connectDriver(stack, { scope: SCOPE, Client: StudioClient });
+  const app = await scenarioApp(stack, 'codegen', readDevVar('TEST_TOKEN'), 'codegen');
+  SCOPE = app.galaxy;
+  const driver = await connectDriver(stack, { scope: SCOPE, email: app.ownerEmail, Client: StudioClient });
   try {
     // Subscribe FIRST (the product's shape), then post — the reply arrives on the query.
     using sub = driver.client.resources.subscribeQuery({

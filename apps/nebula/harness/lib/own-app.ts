@@ -2,15 +2,16 @@
  * An app of a scenario's own, for a scenario that builds, rewrites the ontology of, or wipes its
  * `.dev` Star. A Galaxy has exactly one `.dev` Star, so on the run's shared app such scenarios
  * would rebuild each other's ontology and erase each other's grants, and under `--concurrency`
- * they would race outright. Deployed, each app orders a certificate pack and waits two and a half
- * to four minutes for it, which is the price of that isolation.
+ * they would race outright. Deployed, the app is a kept one the run leases, reset to what a fresh
+ * claim leaves (`kept-apps.ts`), so it orders no certificate pack; the scenario declares
+ * `needsGalaxy`. Locally it is a fresh `test-` app.
  *
  * Every step here is one a person takes: a real login claims a fresh universe and its app, Studio
  * builds through `buildNow`, and the `.dev` page names the version its last landed build carries.
  */
 import { scopeUrlOf, waitForHost } from './harness';
 import type { DevStack } from './harness';
-import { testSlug } from './test-scopes';
+import { scenarioApp } from './kept-apps';
 import { provisionAndLogin, refreshAccessToken } from '../../test/lib/email-login';
 import type { EmailSession } from '../../test/lib/email-login';
 
@@ -25,12 +26,12 @@ export interface OwnApp {
   devToken: { accessToken: string; sub: string };
 }
 
-/** Claim a fresh app, `test-…-{label}….app`, and log in as its universe's admin. */
-export async function ownApp(stack: Pick<DevStack, 'baseUrl'>, label: string, testToken: string): Promise<OwnApp> {
+/** Take the scenario's app (`scenarioApp`), and log in as its universe's admin. */
+export async function ownApp(stack: DevStack, label: string, testToken: string): Promise<OwnApp> {
   const origin = stack.baseUrl.replace(/\/$/, '');
-  const galaxy = `${testSlug(label)}.app`;
+  const { galaxy, ownerEmail } = await scenarioApp(stack, label, testToken);
   const dev = `${galaxy}.dev`;
-  const { session } = await provisionAndLogin({ baseUrl: origin, scope: galaxy, testToken });
+  const { session } = await provisionAndLogin({ baseUrl: origin, scope: galaxy, email: ownerEmail, testToken });
   return {
     galaxy,
     dev,

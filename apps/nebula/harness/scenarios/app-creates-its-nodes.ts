@@ -37,18 +37,19 @@
  * cannot arrange, such as a hook run in-process beside the facet.
  */
 import assert from 'node:assert/strict';
-import { uniqueTestEmail } from '@lumenize/email-test/client';
 import { ROOT_NODE_ID } from '@lumenize/resources/client';
 import type { OrgNodes } from '@lumenize/resources';
 import { createNebulaClient } from '@lumenize/resources/frontend';
 import type { Galaxy, Star } from '@lumenize/nebula';
 import type { DevStack, Driver } from '../lib/harness';
-import { connectDriver, scopeUrlOf, treeOf } from '../lib/harness';
+import { connectDriver, readDevVar, scopeUrlOf, treeOf } from '../lib/harness';
 import { servedOntologyVersion } from '../lib/own-app';
 import { debugLines, loggedAfter, waitForDebugLines, type DebugLine } from '../lib/stdio';
-import { testSlug } from '../lib/test-scopes';
+import { scenarioApp } from '../lib/kept-apps';
 
 export const needsContainer = true;
+/** It builds in its own Galaxy, so on a deployed target it leases a kept app. */
+export const needsGalaxy = true;
 export const bootVars = {
   DEBUG: 'nebula.Resources.hook,nebula.Resources.ontology,nebula.Resources.newOntologyVersion,nebula.Resources.source,nebula.Resources.wipe',
 };
@@ -109,7 +110,8 @@ const nodeIn = (page: Page, nodeId: string) => treeIn(page)[nodeId];
 const distinct = (lines: DebugLine[]) => [...new Map(lines.map((l) => [l.at, l])).values()];
 
 export async function run(stack: DevStack): Promise<void> {
-  const galaxy = `${testSlug('acin')}.app`;
+  const app = await scenarioApp(stack, 'acin', readDevVar('TEST_TOKEN'));
+  const galaxy = app.galaxy;
   const dev = `${galaxy}.dev`;
   const devUrl = scopeUrlOf(stack, dev);
   const closers: Array<() => void | Promise<void>> = [];
@@ -135,7 +137,7 @@ export async function run(stack: DevStack): Promise<void> {
   try {
     // The owner signs in for real and claims the app, so the browser holds the cookie a page on
     // the `.dev` host refreshes with.
-    studio = await connectDriver(stack, { scope: galaxy, email: uniqueTestEmail() });
+    studio = await connectDriver(stack, { scope: galaxy, email: app.ownerEmail });
     const owner = studio;
     const galaxyCall = <T>(remote: unknown, timeoutMs = 30_000) =>
       owner.client.lmz.callAsync('GALAXY', galaxy, remote as never, { timeoutMs }) as Promise<T>;
@@ -292,8 +294,10 @@ export async function run(stack: DevStack): Promise<void> {
       assert.ok(await until(30_000, () => nodeIn(page, LISTS_NODE_ID)?.value?.slug === 'lists'),
         `the wiped Star's tree must hold lists again, as the hook asks for it: ${JSON.stringify(nodeIn(page, LISTS_NODE_ID))}`);
       // The landing's install of v5 is already in the log, so the wait is for one logged after the
-      // wipe: deployed, the page load's lines can arrive minutes after the page holds the tree.
-      const lastWipe = (all: DebugLine[]) => linesOf(all, 'nebula.Resources.wipe', 'wipe').at(-1);
+      // wipe: deployed, the page load's lines can arrive minutes after the page holds the tree. Only
+      // a wipe after that landing counts, since a leased app's reset wiped `.dev` before the run.
+      const landing = linesOf(debugLines(stack.logs()), 'nebula.Resources.ontology', 'installed', v5)[0]!;
+      const lastWipe = (all: DebugLine[]) => linesOf(all, 'nebula.Resources.wipe', 'wipe').filter((l) => loggedAfter(l, landing)).at(-1);
       const all = await waitForDebugLines(stack, (lines) => {
         const w = lastWipe(lines);
         return w !== undefined && linesOf(lines, 'nebula.Resources.ontology', 'installed', v5).some((l) => loggedAfter(l, w));

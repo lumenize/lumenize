@@ -30,11 +30,14 @@ import { CHAT_MESSAGE_ONTOLOGY_VERSION, MESSAGES_NODE_ID } from '@lumenize/nebul
 import type { DevStack } from '../lib/harness';
 import { readDevVar, scopeUrlOf } from '../lib/harness';
 import { chatCast } from '../lib/chat-cast';
-import { testSlug } from '../lib/test-scopes';
+import { scenarioApp } from '../lib/kept-apps';
 
 export const needsContainer = false;
+/** Its subject is one Galaxy's chat, so on a deployed target it leases a kept app. */
+export const needsGalaxy = true;
 
-const SCOPE = `${testSlug('absent')}.app`;
+/** The app, set when the run takes it: a leased kept app deployed, a fresh `test-` app locally. */
+let SCOPE: string;
 
 async function until(ms: number, holds: () => boolean, what: string): Promise<void> {
   const deadline = Date.now() + ms;
@@ -55,7 +58,9 @@ function shown(entry: unknown): string {
 const changes = (seen: readonly string[]) => seen.filter((v, i) => i === 0 || v !== seen[i - 1]);
 
 export async function run(stack: DevStack): Promise<void> {
-  const cast = await chatCast(stack, SCOPE, readDevVar('TEST_TOKEN'));
+  const app = await scenarioApp(stack, 'absent', readDevVar('TEST_TOKEN'));
+  SCOPE = app.galaxy;
+  const cast = await chatCast(stack, SCOPE, readDevVar('TEST_TOKEN'), app.ownerEmail);
   const { jennifer, austen } = cast;
   const closers: Array<() => void> = [() => cast.dispose()];
   try {

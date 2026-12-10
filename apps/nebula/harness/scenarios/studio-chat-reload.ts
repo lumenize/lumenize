@@ -28,25 +28,29 @@ import assert from 'node:assert/strict';
 import type { DevStack } from '../lib/harness';
 import { connectDriver, readDevVar, NEW_HOST_TIMEOUT_MS } from '../lib/harness';
 import { DEFAULT_CHAT_ID, MESSAGES_NODE_ID } from '@lumenize/nebula/client';
-import { testSlug } from '../lib/test-scopes';
+import { scenarioApp } from '../lib/kept-apps';
 import { bootStudioVite, launchChromium, instrumentedPage, captureArtifacts, holdFrames } from '../lib/browser';
 // Reuse the ui-smoke email loop (Node-safe, filters by scope) rather than duplicating it.
 import { waitForEmail, extractMagicLink } from '@lumenize/email-test/client';
 import { provisionAndLogin } from '../../test/lib/email-login';
 
-/** The UNIVERSE the browser logs in at (login never mints — membership must exist, and the
- *  member's membership is AT the universe), and the workspace GALAXY beneath it that Studio
- *  opens — post-collapse Studio's working scope is `{u}.{g}`; the `.dev` star exists only
- *  inside the preview iframe. Provisioned by the API driver (`provisionAndLogin`) before the
- *  browser drives the SAME email through the rendered login form. */
-const UNIVERSE = testSlug('browser');
-const SCOPE = `${UNIVERSE}.app`;
+/** The galaxy Studio opens, `{u}.{g}`: a leased kept app deployed, a fresh `test-` app locally.
+ *  The API driver (`provisionAndLogin`) claims or finds it before the browser drives the SAME
+ *  email through the rendered login form, since a login creates no membership. */
+let SCOPE: string;
 /** Login email — MUST be an `@lumenize-test.dev` address CF Email Routing forwards to the email-test
- *  Worker (the catch-all). A fresh address per run keeps the claim path clean. */
-const LOGIN_EMAIL = process.env.HARNESS_LOGIN_EMAIL ?? `test-${Date.now().toString(36)}@lumenize-test.dev`;
+ *  Worker (the catch-all): a leased app's owner deployed, a fresh address locally unless
+ *  `HARNESS_LOGIN_EMAIL` names one. */
+let LOGIN_EMAIL: string;
+
+/** Its subject is one Galaxy's chat in Studio, so on a deployed target it leases a kept app. */
+export const needsGalaxy = true;
 
 export async function run(stack: DevStack): Promise<void> {
   const testToken = readDevVar('TEST_TOKEN');
+  const app = await scenarioApp(stack, 'browser', testToken);
+  SCOPE = app.galaxy;
+  LOGIN_EMAIL = app.leased ? app.ownerEmail : (process.env.HARNESS_LOGIN_EMAIL ?? app.ownerEmail);
 
   // 0. PROVISION through the real claim path (API): claims the universe for LOGIN_EMAIL and
   //    creates the workspace galaxy beneath it. Login never mints, so a browser login only

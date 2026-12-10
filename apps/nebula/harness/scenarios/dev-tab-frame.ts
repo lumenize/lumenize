@@ -54,11 +54,13 @@ import type { BrowserContext, Frame, Page } from 'playwright';
 import type { BuildReport } from '../../src/build-report';
 import type { DevStack } from '../lib/harness';
 import { connectDriver, inviteViaMesh, readDevVar } from '../lib/harness';
-import { testSlug } from '../lib/test-scopes';
+import { scenarioApp } from '../lib/kept-apps';
 import { launchChromium, bootStudioVite } from '../lib/browser';
 import { provisionAndLogin, refreshAccessToken, requestMagicLink } from '../../test/lib/email-login';
 
 export const needsContainer = true;
+/** It builds in its own Galaxy, so on a deployed target it leases a kept app. */
+export const needsGalaxy = true;
 
 const COMPOSER = 'Describe a change…';
 const BUILD_CALL_TIMEOUT_MS = 240_000;
@@ -83,10 +85,10 @@ const tree = computed(() => {
 
 export async function run(stack: DevStack): Promise<void> {
   const testToken = readDevVar('TEST_TOKEN');
-  const universe = testSlug('devtab');
-  const galaxy = `${universe}.crm`;
+  const app = await scenarioApp(stack, 'devtab', testToken, 'crm');
+  const galaxy = app.galaxy;
   const devStar = `${galaxy}.dev`;
-  const ownerEmail = uniqueTestEmail();
+  const ownerEmail = app.ownerEmail;
 
   const browser = await launchChromium();
   const vite = await bootStudioVite(stack.baseUrl);

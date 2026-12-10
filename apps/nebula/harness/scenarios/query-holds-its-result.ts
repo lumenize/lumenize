@@ -40,12 +40,15 @@ import type { DevStack } from '../lib/harness';
 import { readDevVar, scopeUrlOf } from '../lib/harness';
 import { chatCast } from '../lib/chat-cast';
 import { clientIdIn, debugLines, loggedAfter, settleForAbsence, waitForDebugLines, type DebugLine } from '../lib/stdio';
-import { testSlug } from '../lib/test-scopes';
+import { scenarioApp } from '../lib/kept-apps';
 
 export const needsContainer = false;
+/** Its subject is one Galaxy's chat, so on a deployed target it leases a kept app. */
+export const needsGalaxy = true;
 export const bootVars = { DEBUG: 'nebula.Resources.subscribe,nebula.Resources.push' };
 
-const SCOPE = `${testSlug('holds')}.app`;
+/** The app, set when the run takes it: a leased kept app deployed, a fresh `test-` app locally. */
+let SCOPE: string;
 
 async function until(ms: number, holds: () => boolean, what: string): Promise<void> {
   const deadline = Date.now() + ms;
@@ -58,7 +61,9 @@ async function until(ms: number, holds: () => boolean, what: string): Promise<vo
 const sorted = (ids: readonly string[]) => [...ids].sort();
 
 export async function run(stack: DevStack): Promise<void> {
-  const cast = await chatCast(stack, SCOPE, readDevVar('TEST_TOKEN'));
+  const app = await scenarioApp(stack, 'holds', readDevVar('TEST_TOKEN'));
+  SCOPE = app.galaxy;
+  const cast = await chatCast(stack, SCOPE, readDevVar('TEST_TOKEN'), app.ownerEmail);
   const { jennifer, austen } = cast;
   const closers: Array<() => void> = [() => cast.dispose()];
   try {

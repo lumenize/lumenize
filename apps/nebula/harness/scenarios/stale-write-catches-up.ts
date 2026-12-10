@@ -51,13 +51,16 @@ import type { Snapshot } from '@lumenize/resources/client';
 import { GatewayMessageType } from '@lumenize/mesh/client';
 import { CHAT_MESSAGE_ONTOLOGY_VERSION } from '@lumenize/nebula/client';
 import type { DevStack } from '../lib/harness';
-import { connectDriver, scopeUrlOf } from '../lib/harness';
+import { connectDriver, readDevVar, scopeUrlOf } from '../lib/harness';
 import { socketFor, stallSocket, type SocketLog } from '../lib/socket-stand-in';
-import { testSlug } from '../lib/test-scopes';
+import { scenarioApp } from '../lib/kept-apps';
 
 export const needsContainer = false;
+/** Its subject is one Galaxy's chat, so on a deployed target it leases a kept app. */
+export const needsGalaxy = true;
 
-const SCOPE = `${testSlug('stale')}.app`;
+/** The app, set when the run takes it: a leased kept app deployed, a fresh `test-` app locally. */
+let SCOPE: string;
 /** A title past the 256 KiB a message carries whole, so the message for it carries moments alone. */
 const BIG_TITLE = `big ${'x'.repeat(300_000)}`;
 /** How long a tab with `random: () => 1` waits after a message with moments alone. */
@@ -124,7 +127,9 @@ const validFromOf = (outcome: TransactionOutcome, id: string): string =>
   (outcome.resources[id] as { validFrom: string }).validFrom;
 
 export async function run(stack: DevStack): Promise<void> {
-  const owner = await connectDriver(stack, { scope: SCOPE });
+  const app = await scenarioApp(stack, 'stale', readDevVar('TEST_TOKEN'));
+  SCOPE = app.galaxy;
+  const owner = await connectDriver(stack, { scope: SCOPE, email: app.ownerEmail });
   const closers: Array<() => void> = [() => owner.client[Symbol.dispose]()];
   const failures: string[] = [];
   const limb = async (name: string, body: () => Promise<void>) => {

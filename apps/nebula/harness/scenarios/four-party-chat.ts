@@ -26,7 +26,7 @@ import { NEBULA_SUB } from '@lumenize/mesh/client';
 import { waitForEmail } from '@lumenize/email-test/client';
 import type { DevStack, Driver } from '../lib/harness';
 import { connectDriver, readDevVar, superuserEmail, treeOf } from '../lib/harness';
-import { testSlug } from '../lib/test-scopes';
+import { scenarioApp } from '../lib/kept-apps';
 import {
   refreshAccessToken, acceptMembership, refreshTokenForScope, setCookieHeaders, consumeLink,
 } from '../../test/lib/email-login';
@@ -35,12 +35,15 @@ const uniqueTestEmail = () => `test-${crypto.randomUUID().slice(0, 8)}@lumenize-
 import { parseJwtUnsafe } from '@lumenize/crypto';
 
 export const needsContainer = false;
+/** Its subject is one Galaxy's agent loop, so on a deployed target it leases a kept app. */
+export const needsGalaxy = true;
 
 /** The bootstrap (coach) email, re-pointed at the catch-all so the login is a REAL loop. */
 const COACH_EMAIL = superuserEmail('coach-four@lumenize-test.dev');
 export const bootVars = { AUTH_BOOTSTRAP_EMAIL: COACH_EMAIL };
 
-const SCOPE = `${testSlug('four')}.app`;
+/** The app, set when the run takes it: a leased kept app deployed, a fresh `test-` app locally. */
+let SCOPE: string;
 const PLATFORM_SCOPE = '_platform';
 /** A real (REST-lane) generation fits well inside this; silence past it is the failure. */
 const REPLY_TIMEOUT_MS = 240_000;
@@ -69,7 +72,9 @@ export async function run(stack: DevStack): Promise<void> {
   const disposables: Array<{ dispose: () => void }> = [];
   try {
     // ── The OWNER: real email login, real provisioning ──
-    const owner = await connectDriver(stack, { scope: SCOPE, Client: StudioClient });
+    const app = await scenarioApp(stack, 'four', readDevVar('TEST_TOKEN'));
+    SCOPE = app.galaxy;
+    const owner = await connectDriver(stack, { scope: SCOPE, email: app.ownerEmail, Client: StudioClient });
     disposables.push(owner);
 
     // ── The COACH: a real platform bootstrap login, then acting in the galaxy ──
@@ -235,10 +240,10 @@ export async function run(stack: DevStack): Promise<void> {
     };
     const aboutRefused = `TransactionRefusedError: ${ABOUT_ID} permission-denied`;
     const g = austen.client;
-    const app = await g.lmz.callAsync('GALAXY', SCOPE, g.ctn<Galaxy>().readSource('src/App.vue')) as string;
-    assert.ok(app.includes('<template>'), 'Austen (chat write) reads src/App.vue directly');
+    const appVue = await g.lmz.callAsync('GALAXY', SCOPE, g.ctn<Galaxy>().readSource('src/App.vue')) as string;
+    assert.ok(appVue.includes('<template>'), 'Austen (chat write) reads src/App.vue directly');
     const { oid } = await g.lmz.callAsync('GALAXY', SCOPE,
-      g.ctn<Galaxy>().writeSource('src/App.vue', `${app}\n<!-- edited directly by Austen -->\n`)) as { oid: string };
+      g.ctn<Galaxy>().writeSource('src/App.vue', `${appVue}\n<!-- edited directly by Austen -->\n`)) as { oid: string };
     assert.match(oid, /^[0-9a-f]{40}$/, 'Austen (chat write) writes src/App.vue directly — a commit lands');
     const report = await g.lmz.callAsync('GALAXY', SCOPE, g.ctn<Galaxy>().buildNow(), { timeoutMs: 120_000 }) as { container?: unknown };
     assert.ok(report && typeof report.container === 'object',

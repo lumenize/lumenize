@@ -37,9 +37,12 @@ import type { DevStack } from '../lib/harness';
 import { connectDriver, readDevVar, scopeUrlOf, waitForHost, NEW_HOST_TIMEOUT_MS } from '../lib/harness';
 import { servedOntologyVersion } from '../lib/own-app';
 import { testSlug } from '../lib/test-scopes';
+import { scenarioApp } from '../lib/kept-apps';
 import { provisionAndLogin, refreshAccessToken } from '../../test/lib/email-login';
 
 export const needsContainer = true;
+/** It builds in its own Galaxy, so on a deployed target it leases a kept app. */
+export const needsGalaxy = true;
 
 /** How long a write may take to reach a subscriber before the scenario calls it unheard. */
 const PUSH_TIMEOUT_MS = 8_000;
@@ -94,15 +97,17 @@ interface Tab<C extends NebulaClient> {
 
 export async function run(stack: DevStack): Promise<void> {
   const origin = stack.baseUrl.replace(/\/$/, '');
-  const galaxy = `${testSlug('cur')}.app`;
-  const tenant = `${galaxy}.tenant`;
+  const app = await scenarioApp(stack, 'cur', readDevVar('TEST_TOKEN'));
+  const galaxy = app.galaxy;
+  // A dated slug, so a tenant left beneath a leased app is one the run-start sweep deletes.
+  const tenant = `${galaxy}.${testSlug('t')}`;
   const dev = `${galaxy}.dev`; // every Galaxy is born with its `.dev` Star
 
   // One real login. It claims the universe, so its admin reaches both Stars beneath the Galaxy;
   // the `.dev` token is an ordinary refresh at that scope, as a Studio tab does.
   const loginBrowser = new Browser();
   const provisioned = await step('login + provision', 90_000, () => provisionAndLogin({
-    baseUrl: origin, scope: tenant, testToken: readDevVar('TEST_TOKEN'), fetchImpl: loginBrowser.fetch,
+    baseUrl: origin, scope: tenant, email: app.ownerEmail, testToken: readDevVar('TEST_TOKEN'), fetchImpl: loginBrowser.fetch,
   }));
   const tenantSession = { accessToken: provisioned.accessToken, sub: provisioned.sub };
   const devSession = await step('token at .dev', 30_000,

@@ -34,11 +34,22 @@ into `callContext.originRequest` so a mesh-borne facade mints from it rather tha
 **Every emailed link is now followed AS SENT in every lane**, which is the property to defend: a new
 host-rewriting helper is a regression of this rule, whatever its JSDoc says.
 
-**One exception stands, which Larry approved on 2026-11-14: the local persona mail relay.**
+**An exception stands, which Larry approved on 2026-11-14: the local persona mail relay.**
 `apps/nebula/scripts/persona-mail-relay.mjs` hands a persona's mail to `wrangler dev`'s `email`
 handler as it arrived. Cloudflare delivers mail only to a deployed Worker, so nothing in the
 environment or the code could be fixed instead. The stack starts it, in the harness and under
 `npm run dev` alike, and no scenario calls it, so a scenario stays the same in both venues.
+
+**A second exception, decided 2026-12-10: a leased app's reset, `Galaxy.resetToClaimed`.** It is the
+one step a harness helper takes that production does not. On a deployed target a scenario that
+declares `needsGalaxy` leases one of the target's kept apps instead of claiming its own, and
+`harness/lib/kept-apps.ts` resets that app's Galaxy to what a fresh claim leaves before the
+scenario runs. Production never resets a Galaxy: its config sets `vars.GALAXY_RESET` to `off`, and
+only the test deploy's config turns it on. What keeps the reset honest is
+`apps/nebula/test/test-apps/baseline/galaxy-reset.test.ts`, which compares a reset Galaxy's whole
+storage with a fresh claim's. A change to what a claim writes MUST keep that test passing, or the
+leased scenarios run on a Galaxy no claim leaves. A scenario whose subject a lease cannot reset,
+such as the owner's Profile or the app's members in the Registry, keeps claiming its own app.
 
 **A scenario MAY hold back a page's frames to choose which of two answers arrives first.** That is
 not compensating: the network can deliver either order in either venue, every frame is the

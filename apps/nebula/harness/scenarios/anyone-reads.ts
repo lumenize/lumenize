@@ -34,6 +34,8 @@ import { ownApp, servedOntologyVersion } from '../lib/own-app';
 import { acceptInviteAndLogin } from '../../test/lib/email-login';
 
 export const needsContainer = true;
+/** It builds in its own Galaxy, so on a deployed target it leases a kept app (`ownApp`). */
+export const needsGalaxy = true;
 
 type Page = ReturnType<typeof createNebulaClient>;
 

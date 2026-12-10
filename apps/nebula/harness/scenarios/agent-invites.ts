@@ -48,15 +48,18 @@ import type { DevStack } from '../lib/harness';
 import { readDevVar } from '../lib/harness';
 import { chatCast } from '../lib/chat-cast';
 import { waitForDebugLines } from '../lib/stdio';
-import { testSlug } from '../lib/test-scopes';
+import { scenarioApp } from '../lib/kept-apps';
 import { turnCallsOf } from '../lib/turn-calls';
 import { refreshAccessToken, refreshTokenForScope, setCookieHeaders, consumeLink } from '../../test/lib/email-login';
 
 /** Chat, auth and mail only: nothing asks for code. */
 export const needsContainer = false;
+/** Its subject is one Galaxy's chat, so on a deployed target it leases a kept app. */
+export const needsGalaxy = true;
 
-const SCOPE = `${testSlug('invt')}.app`;
-const DEV = `${SCOPE}.dev`;
+/** The app, set when the run takes it: a leased kept app deployed, a fresh `test-` app locally. */
+let SCOPE: string;
+let DEV: string;
 /** A real generation, and the mail it sends, fit well inside this. */
 const TURN_TIMEOUT_MS = 240_000;
 const chatQuery = { typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { 'value.chat': DEFAULT_CHAT_ID } };
@@ -66,7 +69,10 @@ type Value = { content?: string; replyTo?: string; answers?: string[] };
 export async function run(stack: DevStack): Promise<void> {
   const testToken = readDevVar('TEST_TOKEN');
   const origin = stack.baseUrl.replace(/\/$/, '');
-  const cast = await chatCast(stack, SCOPE, testToken);
+  const app = await scenarioApp(stack, 'invt', testToken);
+  SCOPE = app.galaxy;
+  DEV = `${SCOPE}.dev`;
+  const cast = await chatCast(stack, SCOPE, testToken, app.ownerEmail);
   const { jennifer, austen } = cast;
   try {
     /** The accept link in the invite mail sent to `email`, which `send` causes. */

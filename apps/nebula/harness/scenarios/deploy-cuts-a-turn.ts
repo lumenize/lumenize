@@ -39,11 +39,13 @@ import { NEBULA_SUB } from '@lumenize/mesh/client';
 import type { DevStack } from '../lib/harness';
 import { readDevVar } from '../lib/harness';
 import { chatCast } from '../lib/chat-cast';
-import { testSlug } from '../lib/test-scopes';
+import { scenarioApp } from '../lib/kept-apps';
 import { debugLines, loggedAfter, waitForDebugLines, LOG_WAIT_MS, type DebugLine } from '../lib/stdio';
 import { INTERRUPTED_CALL_ERROR, type StoredRound } from '../../src/codegen-loop';
 
 export const needsContainer = true;
+/** Its subject is one Galaxy's turn, so on a deployed target it leases a kept app. */
+export const needsGalaxy = true;
 
 /** Parked in every sweep: its deploy would restart the objects other scenarios are using. */
 export const skip = 'run it directly, deployed, with HARNESS_REDEPLOY=1: it redeploys the test Worker';
@@ -74,8 +76,9 @@ export async function run(stack: DevStack): Promise<void> {
   assert.ok(new URL(target).hostname.endsWith('lumenize-test.dev'),
     `this scenario redeploys the test Worker, and ${target} is not the test target`);
 
-  const scope = `${testSlug('cut')}.app`;
-  const cast = await chatCast(stack, scope, readDevVar('TEST_TOKEN'));
+  const app = await scenarioApp(stack, 'cut', readDevVar('TEST_TOKEN'));
+  const scope = app.galaxy;
+  const cast = await chatCast(stack, scope, readDevVar('TEST_TOKEN'), app.ownerEmail);
   const studio = cast.jennifer.client;
   // Both Studios hold a socket on the Galaxy, and either may be the first Client into the restarted Galaxy.
   const tabs = { jennifer: studio, austen: cast.austen.client };

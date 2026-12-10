@@ -32,13 +32,16 @@ import type { Snapshot } from '@lumenize/resources';
 import { deriveKind, StudioClient } from '@lumenize/nebula/client';
 import type { DevStack, Driver } from '../lib/harness';
 import { connectDriver, readDevVar } from '../lib/harness';
-import { testSlug } from '../lib/test-scopes';
+import { scenarioApp } from '../lib/kept-apps';
 import { checkedTurnCallsOf } from '../lib/turn-calls';
 import type { TurnCall } from '@lumenize/nebula/client';
 
 export const needsContainer = false;
+/** Its subject is one Galaxy's agent loop, so on a deployed target it leases a kept app. */
+export const needsGalaxy = true;
 
-const SCOPE = `${testSlug('guidance')}.guidance`;
+/** The app, set when the run takes it: a leased kept app deployed, a fresh `test-` app locally. */
+let SCOPE: string;
 /** A cold real turn — generation plus a few failed-build rounds at most — lives inside this. */
 const TURN_TIMEOUT_MS = 900_000; // tracks the server's 14 min generation deadline plus margin (32-round cap)
 const FURTHER_TURNS = Number(process.env.HARNESS_GUIDANCE_TURNS ?? '10');
@@ -87,7 +90,9 @@ export async function run(stack: DevStack): Promise<void> {
     console.error(`  ${pass === true ? '✓' : pass === 'asked' ? '·' : '✗'} limb ${limb} — ${note}`);
   };
 
-  const driver = await connectDriver(stack, { scope: SCOPE, Client: StudioClient });
+  const app = await scenarioApp(stack, 'guidance', readDevVar('TEST_TOKEN'), 'guidance');
+  SCOPE = app.galaxy;
+  const driver = await connectDriver(stack, { scope: SCOPE, email: app.ownerEmail, Client: StudioClient });
   try {
     using sub = driver.client.resources.subscribeQuery(chatQuery); await sub.ready;
 

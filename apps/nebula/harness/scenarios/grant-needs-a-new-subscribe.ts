@@ -34,6 +34,8 @@ import { ownApp, servedOntologyVersion } from '../lib/own-app';
 import { acceptInviteAndLogin } from '../../test/lib/email-login';
 
 export const needsContainer = true;
+/** It builds in its own Galaxy, so on a deployed target it leases a kept app (`ownApp`). */
+export const needsGalaxy = true;
 
 /** Retry an op the Star answers `checking` while its first-touch pull of the ontology lands —
  *  returned as a value by `transaction`, thrown by other entries, so both are read. */

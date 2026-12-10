@@ -226,3 +226,34 @@ None open.
   - any generation's pack counted as kept → `a current kept app's pack is kept, and no other`.
   - the tenant-Star sweep taking a Star beneath another app → `only stale test Stars directly beneath`.
   - a pool of `concurrency` apps → `one app per scenario at once`.
+
+### Phase 3
+
+- **For the human:** the scenarios that only found tenant Stars stay on apps of their own, so each still orders a pack on a deployed run. Moving one to the shared app needs its tenant Stars under dated slugs and its owner reworked, and `passage-not-dominion` founds its Galaxy through a Star admin's claim. That was more than this build's budget allowed, so `tasks/roadmap-backlog.md` row RM332 carries it with the list.
+- **What the phase built:**
+  - `harness/lib/pack-orders.ts` watches the zone for packs the run did not start with, in every status, after each scenario and once a minute. A pack ordered and deleted between two listings still counts, since a deleted pack stays listed `pending_deletion` for ten minutes and more. `drive.ts` prints the count beside the packs left behind, for a sweep and for a single deployed run.
+  - `harness/lib/browser.ts`'s `openAppInBrowser` signs a leased app's owner in through the login form, the emailed link followed as sent, and Home moves them into their one app. A fresh app is signed up as before.
+  - Leasing, `grep -rln 'needsGalaxy = true' apps/nebula/harness/scenarios` lists them:
+    - every scenario that takes its app from `ownApp`, and every one that drives a chat through `chatCast`;
+    - the scenarios holding their app in a `SCOPE`, among them `studio-codegen-rest` and `tab-at-one-moment`;
+    - `star-serves-current-ontology`, `app-creates-its-nodes`, `dev-tab-frame` and `studio-chat-reload`;
+    - the browser scenarios `toasts-in-an-app`, `dev-star-follows-the-build` and `build-reaches-every-studio`;
+    - and the parked `deploy-cuts-a-turn`.
+  - Kept claiming under D10, beyond D5's pair:
+    - `store-answers-in-values` asserts the account's name.
+    - `shared-lists-turn` asks the model about an app named `shopping-list`.
+    - `persona-tabs` and `cast-from-a-tab` make personas, which are Registry members.
+    - `studio-shows-names` and `pages-ask-for-names` read the names a sign-up writes.
+    - `home-lists-every-profile`, `studio-overlays-by-url` and `escape-closes-dialogs` read or edit Profiles.
+    - `logout-everywhere` ends the owner's sessions.
+    - `studio-app-settings` lists the app's tenants, and `delete-from-its-own-page` deletes its app.
+- **What the phase changed beyond the task file:**
+  - DI5 counted the Galaxy creates the harness made. The count reads the zone instead. Galaxies are created on several paths, such as a claim, a sign-up in a browser and `createGalaxy`. A count kept per path is a table that goes stale the day a scenario adds another.
+  - `star-serves-current-ontology` founds its tenant under a dated slug, so the run-start sweep deletes what it leaves beneath a kept app.
+  - `app-creates-its-nodes` limb 5 counts only a wipe logged after its own landing, since a lease's reset wiped `.dev` before the scenario began.
+- **Sweep:** the full local registry passed 96 of 96 in 64 min, parking the two scenarios that redeploy. A first attempt never started: a scenario declared `app` twice and three lacked an import, which the harness's own tsconfig catches and `apps/nebula`'s does not.
+- **Mutations, all caught:** in `test/pack-orders.test.ts`, packs listed before the run counted → `the packs counted`; a `pending_deletion` pack skipped → `the packs counted`; a failed listing thrown → `503`; no listing at the stop → `the packs counted`.
+
+### Phase 4
+
+- **What the phase wrote:** `live-scenarios.md` names `Galaxy.resetToClaimed` as its second exception and `galaxy-reset.test.ts` as what keeps it honest. `live.md` says a deployed run prints its orders, and which scenarios still order. `security.md` names the reset beside `resetDevData`. Backlog rows RM270 and RM177 say what changed for each, and RM332 is new.

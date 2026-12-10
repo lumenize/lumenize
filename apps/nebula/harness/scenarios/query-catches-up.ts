@@ -26,14 +26,17 @@ import type { QueryDescriptor } from '@lumenize/resources';
 import { canonicalQueryHash } from '@lumenize/resources/client';
 import { CHAT_MESSAGE_ONTOLOGY_VERSION, CHAT_NODE_ID, MESSAGES_NODE_ID, StudioClient } from '@lumenize/nebula/client';
 import type { DevStack } from '../lib/harness';
-import { connectDriver, scopeUrlOf } from '../lib/harness';
+import { connectDriver, readDevVar, scopeUrlOf } from '../lib/harness';
 import { clientIdIn, debugLines, settleForAbsence, waitForDebugLines } from '../lib/stdio';
-import { testSlug } from '../lib/test-scopes';
+import { scenarioApp } from '../lib/kept-apps';
 
 export const needsContainer = false;
+/** Its subject is one Galaxy's chat, so on a deployed target it leases a kept app. */
+export const needsGalaxy = true;
 export const bootVars = { DEBUG: 'nebula.Resources.subscribers,nebula.Resources.catchUp' };
 
-const SCOPE = `${testSlug('catchup')}.app`;
+/** The app, set when the run takes it: a leased kept app deployed, a fresh `test-` app locally. */
+let SCOPE: string;
 /** The host node's grace period, after which a tab that comes back is told to subscribe again. */
 const GRACE_MS = 5_000;
 
@@ -78,7 +81,9 @@ function recordingSocket(told: boolean[]): typeof WebSocket {
 }
 
 export async function run(stack: DevStack): Promise<void> {
-  const owner = await connectDriver(stack, { scope: SCOPE, Client: StudioClient });
+  const app = await scenarioApp(stack, 'catchup', readDevVar('TEST_TOKEN'));
+  SCOPE = app.galaxy;
+  const owner = await connectDriver(stack, { scope: SCOPE, email: app.ownerEmail, Client: StudioClient });
   const closers: Array<() => void> = [() => owner.client[Symbol.dispose]()];
   try {
     /** A page of the owner's, in a context of its own, so each holds its own tab id. */

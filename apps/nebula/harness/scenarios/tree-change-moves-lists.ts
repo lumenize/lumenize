@@ -61,6 +61,8 @@ import { clientIdIn, debugLines, settleForAbsence, waitForDebugLines } from '../
 import { acceptInviteAndLogin } from '../../test/lib/email-login';
 
 export const needsContainer = true;
+/** It builds in its own Galaxy, so on a deployed target it leases a kept app (`ownApp`). */
+export const needsGalaxy = true;
 export const bootVars = { DEBUG: 'nebula.Resources.subscribers,nebula.Resources.catchUp' };
 
 const TODO = `
