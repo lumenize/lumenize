@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 #
 # apps/nebula/scripts/deployed-sweep.sh — the whole scenario registry against `test-nebula`, deployed
-# from what is COMMITTED. Meant for a night with no build running (Larry, 2026-10-14):
+# from what is COMMITTED, for the full deployed sweep at the wipe gate or a milestone (`live.md`
+# § *Two venues, one registry*). A full sweep orders about a week of the certificate authority's
+# limit, so it runs when one is due, never nightly; read the last run's orders line first:
 #
 #   bash apps/nebula/scripts/deployed-sweep.sh            # sweeps the `pre-alpha` head
 #   bash apps/nebula/scripts/deployed-sweep.sh <ref>      # or any branch, tag or commit
@@ -13,10 +15,10 @@
 # `drive.ts all --concurrency=2` against it under `caffeinate`, then reads the target's Workers
 # Issues since the run began. Everything it prints goes to
 # `$TMPDIR/lumenize-deployed-sweep-<time>.log`, and `$TMPDIR/lumenize-deployed-sweep-latest.log`
-# points at the newest, which is what the next morning's triage reads. A failed scenario's whole
+# points at the newest, which is what triage reads. A failed scenario's whole
 # capture is a file of its own, named in that log.
 #
-# Why not on a build night: a build's close-out deploys `test-nebula` too, and a deploy in the middle
+# Why not while a build runs: a build's close-out deploys `test-nebula` too, and a deploy in the middle
 # of a sweep resets every object and mixes two versions' results. So it refuses while any other
 # `drive.ts` runs, unless told `--force`.
 set -euo pipefail

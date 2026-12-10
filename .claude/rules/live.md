@@ -164,10 +164,11 @@ and the stuck-flag race. `test-nebula` is the standing deployed target, redeploy
 one stable name (deliberate — fresh names would strand a DO-namespace set per run; the script
 header carries the reasoning). Do not delete it as clutter. A deployed sweep spends most of its time
 waiting on Cloudflare, so `drive.ts all --concurrency=N` overlaps the waits: at 2 it took 79.5 min
-against 142 one at a time (2026-10-04). A local sweep refuses it. On a night with no build,
+against 142 one at a time (2026-10-04). A local sweep refuses it. At the wipe gate or a milestone,
 `bash apps/nebula/scripts/deployed-sweep.sh` runs that sweep against a deploy of the committed
 `pre-alpha` head, from a checkout of its own, and leaves `$TMPDIR/lumenize-deployed-sweep-latest.log`
-for the morning's triage.
+for triage. A full deployed sweep orders about a week's certificate budget, so it SHOULD NOT be
+started before reading the orders line of the last one (below).
 
 **A deployed pass counts only once the deploy's self-check has matched `HEAD`.** `deploy-test.sh` ends by printing `Test worker live and matches HEAD`, and exits non-zero when the deploy fails. A self-check on `/_version` MUST wait for a run of matches through `apps/nebula/scripts/await-version.mjs`, as both deploy scripts do: a rollout answers a match and a miss in turn, so one answer proves nothing (2026-12-02). A scenario run after a failed deploy passes against the previous one, and nothing in its output says so. A script that chains the deploy and the drives MUST stop on the deploy's exit code. Bit 2026-11-12: a registry push failed, the chain went on, and four scenarios passed against a deploy two commits old.
 
