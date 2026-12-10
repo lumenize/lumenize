@@ -261,11 +261,11 @@ export async function run(stack: DevStack): Promise<void> {
       const query = { typeName: 'Chat', nodeId: MESSAGES_NODE_ID, filter: {} };
       using open = pageClient.resources.subscribeQuery(query);
       await open.ready;
-      assert.ok(open.resourceIds.includes(id), 'fixture guard: the open list holds the Chat before the delete');
+      assert.ok((open.resourceIds ?? []).includes(id), 'fixture guard: the open list holds the Chat before the delete');
       const deleted = committedAt(
         await pageClient.resources.transaction({ [id]: { op: 'delete', typeName: 'Chat', ifUnchangedSince: v0 } }), id, "the page's delete");
       const deadline = Date.now() + 15_000;
-      while (open.resourceIds.includes(id)) {
+      while ((open.resourceIds ?? []).includes(id)) {
         assert.ok(Date.now() < deadline, 'the open list still holds the deleted Chat');
         await new Promise((r) => setTimeout(r, 50));
       }

@@ -173,7 +173,7 @@ describe('for-docs runtime examples (real Star)', () => {
       // The tree's deleted nodes, held while a "Deleted" branch is open
       const deleted = client.resources.subscribeSnapshots({ typeName: '_OrgNode', nodeId: ROOT_NODE_ID, deleted: true });
       await deleted.ready;
-      for (const id of deleted.resourceIds) console.log(store.resources._OrgNode[id].value.label);
+      for (const id of deleted.resourceIds ?? []) console.log(store.resources._OrgNode[id].value.label);
       deleted[Symbol.dispose]();   // when the branch is collapsed
     }
     expect(logged.mock.calls).toEqual([['Scratch']]);
@@ -782,23 +782,22 @@ describe('for-docs runtime examples (real Star)', () => {
     const unmount: Array<() => void> = [];
     const onBeforeUnmount = (fn: () => void) => { unmount.push(fn); };
 
-    // @doc coding-your-ui.md § Data several people share: query it
-    // In a component's <script setup>
-    const openDeals = shallowRef<string[]>([]);
-    const refused = shallowRef<Error>();   // shown in the list's place, as api-reference shows
-    const query = client.resources.subscribeQuery({
-      typeName: 'Deal', nodeId: DEALS_NODE_ID, filter: { 'value.stage': 'open' },
-    });
-    const amountOf = (id: string) => store.resources.Deal[id].value.amount ?? 0;
-    const largestFirst = () => [...query.resourceIds].sort((a, b) => amountOf(b) - amountOf(a));
-    query.onChange(() => { openDeals.value = largestFirst(); refused.value = query.error; });
-    query.ready.then(() => { openDeals.value = largestFirst(); }, (error) => { refused.value = error; });
-    onBeforeUnmount(() => query[Symbol.dispose]());
-    // @end-doc
-
-    await query.ready;
-    await vi.waitFor(() => { expect(openDeals.value).toEqual([large, small]); });
-    expect(refused.value).toBeUndefined();
+    // As a component's setup runs, inside the component's scope, which its unmount stops.
+    const component = effectScope();
+    unmount.push(() => component.stop());
+    const shown = component.run(() => {
+      // @doc coding-your-ui.md § Data several people share: query it
+      // In a component's <script setup>
+      // One value: `ids` is undefined until the answer, and `readError` holds a refusal
+      const openDeals = store.query({ typeName: 'Deal', nodeId: DEALS_NODE_ID, filter: { 'value.stage': 'open' } });
+      const amountOf = (id: string) => store.resources.Deal[id].value.amount ?? 0;
+      const largestFirst = computed(() => openDeals.ids && [...openDeals.ids].sort((a, b) => amountOf(b) - amountOf(a)));
+      // @end-doc
+      return { openDeals, largestFirst };
+    })!;
+    expect(shown.openDeals.ids).toBeUndefined();
+    await vi.waitFor(() => { expect(shown.largestFirst.value).toEqual([large, small]); });
+    expect(shown.openDeals.readError).toBeUndefined();
 
     {
       // @doc api-reference.md § Sort, count and total in the page
@@ -807,8 +806,8 @@ describe('for-docs runtime examples (real Star)', () => {
       });
       await deals.ready;
       const amountOf = (id: string) => store.resources.Deal[id].value.amount ?? 0;
-      const largestFirst = [...deals.resourceIds].sort((a, b) => amountOf(b) - amountOf(a));
-      const pipeline = deals.resourceIds.reduce((sum, id) => sum + amountOf(id), 0);
+      const largestFirst = [...(deals.resourceIds ?? [])].sort((a, b) => amountOf(b) - amountOf(a));
+      const pipeline = (deals.resourceIds ?? []).reduce((sum, id) => sum + amountOf(id), 0);
       // @end-doc
       expect([largestFirst, pipeline]).toEqual([[large, small], 2500]);
       deals[Symbol.dispose]();
@@ -923,41 +922,42 @@ describe('for-docs runtime examples (real Star)', () => {
     await alice.client.orgTree.setPermission(userAliceNodeId, aliceSub, 'admin');
     await vi.waitFor(() => { expect(store.resources._OrgNode[userAliceNodeId]?.value.grants[aliceSub]).toBe('admin'); });
     const unmount: Array<() => void> = [];
-    const onBeforeUnmount = (fn: () => void) => { unmount.push(fn); };
+    // As a component's setup runs, inside the component's scope, which its unmount stops.
     const watchList = (LIST_NODE_ID: string) => {
-      // @doc api-reference.md § Show the refusal, and offer to ask
-      // In a component's <script setup>
-      // The people who can grant access at a node: those holding `admin` at the nearest node at or above it
-      function whoCanGrant(nodeId: string): string[] {
-        const tree = buildOrgTreeView(store.resources._OrgNode);
-        let level = [nodeId];
-        while (level.length > 0) {
-          const admins = level.flatMap((id) => Object.entries(tree.nodes[id]?.value.grants ?? {}))
-            .filter(([sub, permission]) => permission === 'admin' && isPersonSub(sub)).map(([sub]) => sub);
-          if (admins.length > 0) return [...new Set(admins)];
-          level = level.flatMap((id) => [...(tree.parentsByChild.get(id) ?? [])]);
+      const component = effectScope();
+      unmount.push(() => component.stop());
+      return component.run(() => {
+        // @doc api-reference.md § Show the refusal, and offer to ask
+        // In a component's <script setup>
+        // The people who can grant access at a node: those holding `admin` at the nearest node at or above it
+        function whoCanGrant(nodeId: string): string[] {
+          const tree = buildOrgTreeView(store.resources._OrgNode);
+          let level = [nodeId];
+          while (level.length > 0) {
+            const admins = level.flatMap((id) => Object.entries(tree.nodes[id]?.value.grants ?? {}))
+              .filter(([sub, permission]) => permission === 'admin' && isPersonSub(sub)).map(([sub]) => sub);
+            if (admins.length > 0) return [...new Set(admins)];
+            level = level.flatMap((id) => [...(tree.parentsByChild.get(id) ?? [])]);
+          }
+          return [];
         }
-        return [];
-      }
 
-      const refused = shallowRef<Error>();   // the Error the list was refused or ended with
-      const askWhom = computed(() => refused.value?.name === 'PermissionDeniedError' ? whoCanGrant(refused.value.nodeId) : []);
-      const list = client.resources.subscribeQuery({ typeName: 'todo', nodeId: LIST_NODE_ID, filter: {} });
-      list.ready.catch((err) => { refused.value = err; });                    // refused when it was made
-      list.onChange(() => { if (list.error) refused.value = list.error; });   // ended when `read` went
-      onBeforeUnmount(() => list[Symbol.dispose]());
-      // @end-doc
-      return { list, refused, askWhom };
+        const list = store.query({ typeName: 'todo', nodeId: LIST_NODE_ID, filter: {} });
+        // `readError` holds the Error the list was refused with, or ended with when `read` went
+        const askWhom = computed(() => list.readError?.name === 'PermissionDeniedError' ? whoCanGrant(list.readError.nodeId) : []);
+        // @end-doc
+        return { list, askWhom };
+      })!;
     };
     const hidden = watchList(privateListId);
-    await vi.waitFor(() => { expect(hidden.refused.value?.nodeId).toBe(privateListId); });
-    expect([hidden.refused.value.name, hidden.askWhom.value, hidden.list.resourceIds]).toEqual(['PermissionDeniedError', [aliceSub], []]);
+    await vi.waitFor(() => { expect(hidden.list.readError?.nodeId).toBe(privateListId); });
+    expect([hidden.list.readError?.name, hidden.askWhom.value, hidden.list.ids]).toEqual(['PermissionDeniedError', [aliceSub], undefined]);
     const trips = watchList(listTripsId);
-    await trips.list.ready;
-    expect([trips.refused.value, trips.list.resourceIds]).toEqual([undefined, [packId]]);
+    await vi.waitFor(() => { expect(trips.list.ids).toEqual([packId]); });
+    expect(trips.list.readError).toBeUndefined();
     await alice.client.orgTree.revokePermission(listTripsId, bobsSub);
-    await vi.waitFor(() => { expect(trips.refused.value?.nodeId).toBe(listTripsId); });
-    expect([trips.refused.value, trips.askWhom.value, trips.list.resourceIds]).toEqual([trips.list.error, [aliceSub], []]);
+    await vi.waitFor(() => { expect(trips.list.readError?.nodeId).toBe(listTripsId); });
+    expect([trips.list.readError?.name, trips.askWhom.value, trips.list.ids]).toEqual(['PermissionDeniedError', [aliceSub], undefined]);
     for (const fn of unmount) fn();
 
     // The refusals api-reference § client.resources.subscribeQuery quotes, as the code throws them.

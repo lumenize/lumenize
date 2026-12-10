@@ -149,7 +149,7 @@ export async function run(stack: DevStack): Promise<void> {
     // ── LIMB 1: the Deals that match under a node, where Gerry reads it ───────────────────────
     const open = gerry.client.resources.subscribeQuery({ typeName: 'Deal', nodeId: acmeTeam, filter: { 'value.stage': 'open' } });
     await open.ready;
-    assert.deepEqual([open.resourceIds, open.error], [[acme], undefined], 'Gerry\'s list at his node must hold its open Deal, and no other');
+    assert.deepEqual([open.resourceIds, open.readError], [[acme], undefined], 'Gerry\'s list at his node must hold its open Deal, and no other');
     /** The name and node a refused list's `ready` rejects with, or 'resolved'. */
     const refusalOf = (list: { ready: Promise<void> }) => list.ready.then(() => 'resolved', (e: Error & { nodeId?: string }) => [e.name, e.nodeId]);
     const atRoot = gerry.client.resources.subscribeQuery({ typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { 'value.stage': 'open' } });
@@ -179,7 +179,7 @@ export async function run(stack: DevStack): Promise<void> {
     await sally.client.orgTree.setPermission(globexTeam, (gerry.client.claims as { sub: string }).sub, 'read');
     const granted = gerry.client.resources.subscribeQuery({ typeName: 'Deal', nodeId: globexTeam, filter: { 'value.stage': 'open' } });
     await granted.ready;
-    assert.deepEqual([granted.resourceIds, granted.error], [[globex], undefined], 'after the grant, the Globex team must answer Gerry its Deal');
+    assert.deepEqual([granted.resourceIds, granted.readError], [[globex], undefined], 'after the grant, the Globex team must answer Gerry its Deal');
     console.error('  ✓ limb 1c — after Sally\'s grant, Gerry\'s new subscribe at the Globex team delivered "Globex pilot"');
 
     // ── LIMB 2: a Deal leaving the filter leaves his list ─────────────────────────────────────
@@ -189,7 +189,7 @@ export async function run(stack: DevStack): Promise<void> {
       [acme]: { op: 'put', ifUnchangedSince: (created as { validFrom: string }).validFrom, value: { title: 'Acme renewal', stage: 'won', amount: 1500 } },
     });
     assert.equal(closed.ok, true, `Sally's edit failed: ${JSON.stringify(closed)}`);
-    assert.ok(await until(15_000, () => open.resourceIds.length === 0),
+    assert.ok(await until(15_000, () => (open.resourceIds ?? []).length === 0),
       `the Deal Sally closed must leave Gerry's list without his asking; it holds ${JSON.stringify(open.resourceIds)}`);
     assert.ok(changes >= 1, 'the change must arrive as a push to the list he already holds');
     console.error('  ✓ limb 2 — Sally closed the Deal and it left Gerry\'s list');
@@ -207,7 +207,7 @@ export async function run(stack: DevStack): Promise<void> {
     // ── LIMB 4: a value a query would read wrongly ────────────────────────────────────────────
     const everyOpen = gerry.client.resources.subscribeQuery({ typeName: 'Deal', nodeId: acmeTeam, filter: { 'value.stage': { $in: ['open', 'lead'] } } });
     await everyOpen.ready;
-    const before = [...everyOpen.resourceIds];
+    const before = [...(everyOpen.resourceIds ?? [])];
     const infinite = await write({
       [crypto.randomUUID()]: { op: 'create', typeName: 'Deal', nodeId: acmeTeam, value: { title: 'Infinite', stage: 'open', amount: Infinity } },
     });
@@ -218,7 +218,7 @@ export async function run(stack: DevStack): Promise<void> {
     const landed = crypto.randomUUID();
     const ok = await write({ [landed]: { op: 'create', typeName: 'Deal', nodeId: acmeTeam, value: { title: 'Lands', stage: 'open', amount: 5 } } });
     assert.equal(ok.ok, true);
-    assert.ok(await until(15_000, () => everyOpen.resourceIds.includes(landed)), 'the Deal that landed never reached the list');
+    assert.ok(await until(15_000, () => (everyOpen.resourceIds ?? []).includes(landed)), 'the Deal that landed never reached the list');
     assert.deepEqual(everyOpen.resourceIds, [...before, landed], 'the refused Deal must not be in the list');
     console.error('  ✓ limb 4 — the Deal holding Infinity was refused by name and reached no list');
 
@@ -228,7 +228,7 @@ export async function run(stack: DevStack): Promise<void> {
     assert.equal(lostWrite.ok, true, `the lost Deal was not written: ${JSON.stringify(lostWrite)}`);
     const pastOpen = gerry.client.resources.subscribeQuery({ typeName: 'Deal', nodeId: acmeTeam, filter: { 'value.stage': { $gt: 'open' } } });
     await pastOpen.ready;
-    assert.deepEqual([...pastOpen.resourceIds].sort(), [acme, lost].sort(),
+    assert.deepEqual([...(pastOpen.resourceIds ?? [])].sort(), [acme, lost].sort(),
       'past `open` in declared order are `won` and `lost`: the Deal Sally closed, and the lost one');
     console.error('  ✓ limb 5 — $gt on the stage held the won Deal and the lost one, by declared order');
 

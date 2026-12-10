@@ -22,7 +22,7 @@ export function mayWriteAbout(permission: OrgTreePermissionTier | null | undefin
  * the entry has arrived and holds no name and the viewer may write it. `entry` is the `_About` as
  * the store holds it: `undefined` until the mesh node answers, so a named scope never asks while it
  * loads; `null` when nothing holds the id, which the plane rules out by writing it first and which
- * leaves Save no version to put from; and an entry carrying `error` when the viewer cannot read it.
+ * leaves Save no version to put from; and an entry carrying `readError` when the viewer cannot read it.
  * The page calls this again whenever the entry or the tree changes, since the tree can arrive after
  * the entry.
  */
@@ -33,8 +33,8 @@ export function asksForName(input: {
 }): boolean {
   const { entry, permission, asked } = input;
   if (asked || entry === undefined || entry === null || !mayWriteAbout(permission)) return false;
-  const e = entry as { value?: unknown; error?: unknown };
-  if (e.error !== undefined) return false;
+  const e = entry as { value?: unknown; readError?: unknown };
+  if (e.readError !== undefined) return false;
   const name = (e.value as { name?: unknown } | undefined)?.name;
   return typeof name !== 'string' || name.trim() === '';
 }
@@ -72,7 +72,7 @@ export function aboutFormOpens(input: {
 }): boolean {
   const { overlay, connected, entry, permission } = input;
   if (!overlay || !connected || !mayWriteAbout(permission)) return false;
-  return entry !== undefined && entry !== null && (entry as { error?: unknown }).error === undefined;
+  return entry !== undefined && entry !== null && (entry as { readError?: unknown }).readError === undefined;
 }
 
 /** The version an entry the store holds was read at, which a put from that entry names. */

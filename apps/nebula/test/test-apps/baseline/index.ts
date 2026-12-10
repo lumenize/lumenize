@@ -1220,7 +1220,7 @@ const withClientTestCaptures = <TBase extends new (...args: any[]) => NebulaClie
   get tree(): OrgNodes | undefined {
     if (!this.#treeHandle) return undefined;
     const nodes: OrgNodes = {};
-    for (const nodeId of this.#treeHandle.resourceIds) {
+    for (const nodeId of this.#treeHandle.resourceIds ?? []) {
       const held = this._heldForTest(nodeId);
       if (held) nodes[nodeId] = { value: held.value as OrgNodeValue };
     }

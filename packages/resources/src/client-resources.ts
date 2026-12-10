@@ -154,7 +154,7 @@ export type OperationDescriptor = EngineOp;
  *
  * **A subscriber who cannot read the resource is refused** (ADR-026). Its `snapshot` rejects with
  * `PermissionDeniedError` naming the node, which is what a page needs to offer to ask for access
- * (ADR-008). A subscription that loses `read` after it was made ends: `error` holds the same Error,
+ * (ADR-008). A subscription that loses `read` after it was made ends: `readError` holds the same Error,
  * `onChange` fires once, and a later grant does not bring it back. The page subscribes again.
  */
 export interface ResourceSubscription extends Disposable {
@@ -163,7 +163,7 @@ export interface ResourceSubscription extends Disposable {
    *  refused subscribe: a resource this subscriber cannot read, or a wrong type. */
   readonly snapshot: Promise<Snapshot | null>;
   /** The `PermissionDeniedError` that ended the subscription, once it has; absent while it is alive. */
-  readonly error?: Error;
+  readonly readError?: Error;
   /** Register a callback fired once, when the subscription ends for losing `read`. */
   onChange(cb: () => void): void;
 }
@@ -182,7 +182,7 @@ function isResourceDenied(result: unknown): result is ResourceDenied {
 /**
  * One resource's entry in the reactive store, at `store.resources[typeName][resourceId]`, written by
  * the subscription that holds it. For a resource its person cannot read, the entry holds the
- * `PermissionDeniedError` as `error`, naming the node, and no `value` or `meta`: it keeps nothing
+ * `PermissionDeniedError` as `readError`, naming the node, and no `value` or `meta`: it keeps nothing
  * they cannot read, and with no `meta.validFrom` a `v-model` write to it submits nothing.
  */
 export interface ResourceStoreEntry {
@@ -191,7 +191,7 @@ export interface ResourceStoreEntry {
   /** The snapshot's metadata; absent for a resource its person cannot read, so `meta.validFrom` is too. */
   meta?: Snapshot['meta'];
   /** The `PermissionDeniedError` naming the node its person cannot read the resource under. */
-  error?: Error;
+  readError?: Error;
 }
 
 /** The Error a subscription the host denied ends with: the tier `read`, at the node it named. */
@@ -211,11 +211,13 @@ export interface QuerySubscription extends Disposable {
   /** Resolves once the whole result is held. Rejects for a query the host refuses, and with
    *  `PermissionDeniedError` naming the query's node for a person who cannot read it. */
   readonly ready: Promise<void>;
-  /** The ids of every result, in no order. A page sorts its own copy. */
-  readonly resourceIds: string[];
-  /** The `PermissionDeniedError` that ended the subscription, once its person lost `read` on the
-   *  query's node; absent while it is alive. A later grant does not bring it back. */
-  readonly error?: Error;
+  /** The ids of every result, in no order, once the whole result is held: `undefined` before the
+   *  answer and whenever `readError` is set, and `[]` for no results. A page sorts its own copy. */
+  readonly resourceIds: string[] | undefined;
+  /** The `PermissionDeniedError` the host refused the query with, or that ended the subscription
+   *  once its person lost `read` on the query's node; absent while it is alive. A later grant does
+   *  not bring it back. */
+  readonly readError?: Error;
   /** Register a callback fired on every change to the result, and once when it ends. */
   onChange(cb: () => void): void;
 }
@@ -296,7 +298,9 @@ interface QueryEntry {
   resourceIds: Set<string>;
   /** The `PermissionDeniedError` the subscription ended with; set only once the entry has left
    *  {@link ClientResources}'s map of live queries. */
-  error?: Error;
+  readError?: Error;
+  /** True once the whole first result is held; the handles' `resourceIds` reads `undefined` until then. */
+  answered?: boolean;
   /** The moment the held result is as of; absent until the first read's last page, so any entry
    *  for it then starts a read. `''` is a host nothing had written. A read
    *  again keeps the moment it held: every message is held while a read runs, so none is compared
@@ -383,7 +387,7 @@ interface ResourceAccess {
   /** False until the first readable answer, so a denial before it rejects and never fires `onChange`. */
   answered: boolean;
   /** The `PermissionDeniedError` that ended it; once set, the map no longer holds this object. */
-  error?: Error;
+  readError?: Error;
   listeners: Set<() => void>;
 }
 
@@ -522,7 +526,7 @@ function refusedResourceHandle(err: unknown): ResourceSubscription {
 
 /** {@link refusedResourceHandle} for a query or a listing. */
 function refusedQueryHandle(err: unknown): QuerySubscription {
-  return { ready: Promise.reject(err), resourceIds: [], onChange: () => {}, [Symbol.dispose]: () => {} };
+  return { ready: Promise.reject(err), resourceIds: undefined, onChange: () => {}, [Symbol.dispose]: () => {} };
 }
 
 /** {@link refusedResourceHandle} for a query's roster. */
@@ -1645,9 +1649,9 @@ class MeshNodeResources {
     let disposed = false;
     return {
       ready,
-      get resourceIds() { return [...e.resourceIds]; },
-      get error() { return e.error; },
-      onChange: (cb: () => void): void => { if (!e.error) e.listeners.add(cb); },
+      get resourceIds() { return e.answered && !e.readError ? [...e.resourceIds] : undefined; },
+      get readError() { return e.readError; },
+      onChange: (cb: () => void): void => { if (!e.readError) e.listeners.add(cb); },
       [Symbol.dispose]: (): void => {
         if (disposed) return; // per-handle idempotent
         disposed = true;
@@ -1853,9 +1857,9 @@ class MeshNodeResources {
     let disposed = false;
     return {
       snapshot,
-      get error() { return access.error; },
+      get readError() { return access.readError; },
       onChange: (cb: () => void): void => {
-        if (disposed || access.error) return;
+        if (disposed || access.readError) return;
         mine.push(cb);
         access.listeners.add(cb);
       },
@@ -2042,7 +2046,7 @@ class MeshNodeResources {
     this.#queryEntries.delete(entry.queryHash);
     entry.joining = undefined;
     entry.moment = undefined;
-    entry.error = error;
+    entry.readError = error;
     this.#setResult(entry, new Set(), false);
     const listeners = [...entry.listeners];
     entry.listeners.clear();
@@ -2396,7 +2400,10 @@ class MeshNodeResources {
     const behind = [...step.missed, ...step.momentsOnly].filter(current);
     if (behind.length > 0) this.#catchUp(behind, step.missed.size === 0, { everything: true });
     for (const entry of step.joined) {
-      if (entry.read || entry.ready.settled) continue;
+      if (entry.read) continue;
+      // A query whose first read was refused as stale holds a whole result once a later read joins.
+      entry.answered = true;
+      if (entry.ready.settled) continue;
       entry.ready.settled = true;
       entry.ready.resolve();
       entry.refusal = undefined;
@@ -3090,7 +3097,7 @@ class MeshNodeResources {
     const access = this.#resourceAccess.get(key);
     if (!access) return;
     this.#resourceAccess.delete(key);
-    access.error = error;
+    access.readError = error;
     const listeners = [...access.listeners];
     access.listeners.clear();
     if (!access.answered) return;
@@ -3262,7 +3269,7 @@ function deferredResourceHandle(wait: Promise<ResourceSubscription>): ResourceSu
   }, () => {});
   return {
     snapshot: wait.then((handle) => handle.snapshot),
-    get error() { return real?.error; },
+    get readError() { return real?.readError; },
     onChange: (cb) => { if (real) real.onChange(cb); else listeners.push(cb); },
     [Symbol.dispose]: () => { disposed = true; real?.[Symbol.dispose](); },
   };
@@ -3538,7 +3545,7 @@ function lazySurfaceOf(pick: () => Promise<MeshNodeResources>, now: () => MeshNo
       : kind === 'void' ? (...args) => later((instance) => call(instance, args))
       : kind === 'resource' ? (...args) => deferredResourceHandle(wait.then((instance) => call(instance, args)))
       : (...args) => deferredListHandle<QuerySubscription>(wait.then((instance) => call(instance, args)),
-        (real) => ({ resourceIds: real?.resourceIds ?? [], error: real?.error }));
+        (real) => ({ resourceIds: real?.resourceIds, readError: real?.readError }));
   }
   const orgTree: Record<string, Fn> = {};
   for (const name of ORG_TREE_MEMBERS) {

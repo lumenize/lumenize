@@ -229,11 +229,22 @@ export class MockClient implements StoreClient {
         },
       };
     },
+    subscribeQuery: (query: unknown) => {
+      this.subscribedQueries.push(query);
+      return {
+        ready: new Promise<void>(() => {}), resourceIds: undefined, readError: undefined, moment: undefined,
+        onChange: (): void => {}, [Symbol.dispose]: (): void => {},
+      } as never;
+    },
   };
+
+  /** A query the mock never answers: what `store.query` does with an answer is driven on a real
+   *  Client in `harness/scenarios/store-answers-in-values.ts`. */
+  readonly subscribedQueries: unknown[] = [];
 
   /**
    * Test helper: simulate a server-side fanout push (drives hold-pending-fanouts). Unlike the real
-   * client's `handleResourceUpdate`, it clears no `error` first (`applyError`), which an entry the
+   * client's `handleResourceUpdate`, it clears no `readError` first (`applyError`), which an entry the
    * mock writes never holds.
    */
   simulateFanout(rt: string, rid: string, snapshot: Snapshot): void {

@@ -92,7 +92,7 @@ describe('child2 query subscription e2e (Galaxy, public client.resources.subscri
       [t1]: { op: 'create', typeName: 'Message', nodeId: MESSAGES_NODE_ID, value: { chat: S, content: 't1-v0' } },
       [t2]: { op: 'create', typeName: 'Message', nodeId: MESSAGES_NODE_ID, value: { chat: S, content: 't2-v0' } },
     });
-    await vi.waitFor(() => expect(sub.resourceIds.length).toBe(2));
+    await vi.waitFor(() => expect(sub.resourceIds!.length).toBe(2));
     const content = (id: string) => (a._heldForTest(id)?.value as { content?: string } | undefined)?.content;
     expect([content(t1), content(t2)]).toEqual(['t1-v0', 't2-v0']);
 
@@ -137,11 +137,11 @@ describe('child2 query subscription e2e (Galaxy, public client.resources.subscri
 
     using atRoot = user.resources.subscribeQuery({ typeName: 'Message', nodeId: ROOT_NODE_ID, filter: { 'value.chat': S } });
     expect(await atRoot.ready.then(() => 'resolved', (e: Error & { nodeId?: string }) => [e.name, e.nodeId])).toEqual(['PermissionDeniedError', ROOT_NODE_ID]);
-    expect(atRoot.resourceIds).toEqual([]);
+    expect(atRoot.resourceIds).toBeUndefined();
     using sub = user.resources.subscribeQuery({ typeName: 'Message', nodeId: nodeB, filter: { 'value.chat': S } });
     await sub.ready;
     await vi.waitFor(() => expect(sub.resourceIds).toEqual([tB]));
-    expect(sub.error).toBeUndefined();
+    expect(sub.readError).toBeUndefined();
 
     // Revoke read on nodeB, then write beneath it. The list ends with an Error naming nodeB, and
     // the grant at the sibling nodeA reaches none of it.
@@ -150,8 +150,8 @@ describe('child2 query subscription e2e (Galaxy, public client.resources.subscri
     await admin.resources.transaction({
       [tC]: { op: 'create', typeName: 'Message', nodeId: nodeB, value: { chat: S, content: 'c' } },
     });
-    await vi.waitFor(() => expect((sub.error as { nodeId?: string } | undefined)?.nodeId).toEqual(nodeB));
-    expect(sub.resourceIds).toEqual([]);
+    await vi.waitFor(() => expect((sub.readError as { nodeId?: string } | undefined)?.nodeId).toEqual(nodeB));
+    expect(sub.resourceIds).toBeUndefined();
 
     admin[Symbol.dispose](); user[Symbol.dispose]();
   });

@@ -94,8 +94,8 @@ export async function run(stack: DevStack): Promise<void> {
     const listKept = page.client.resources.subscribeQuery(kept);
     closers.push(() => listAll[Symbol.dispose](), () => listKept[Symbol.dispose]());
     await Promise.all([listAll.ready, listKept.ready]);
-    assert.ok([one, two, other].every((id) => listAll.resourceIds.includes(id)), 'the first list must hold every chat');
-    assert.deepEqual(sorted(listKept.resourceIds), sorted([one, two]), 'the second list must hold the two kept chats');
+    assert.ok([one, two, other].every((id) => (listAll.resourceIds ?? []).includes(id)), 'the first list must hold every chat');
+    assert.deepEqual(sorted((listKept.resourceIds ?? [])), sorted([one, two]), 'the second list must hold the two kept chats');
 
     // ── LIMB 1: rows and a pane draw from what the page holds ────────────────────────────────
     const chats = () => (page.store.resources as Record<string, Record<string, { value?: { title?: string } }>>).Chat ?? {};
@@ -103,7 +103,7 @@ export async function run(stack: DevStack): Promise<void> {
     closers.push(() => scope.stop());
     let pane = '';
     scope.run(() => {
-      for (const id of [...listAll.resourceIds, ...listKept.resourceIds]) void chats()[id]?.value?.title;
+      for (const id of [...(listAll.resourceIds ?? []), ...(listKept.resourceIds ?? [])]) void chats()[id]?.value?.title;
       pane = chats()[one]?.value?.title ?? '';
     });
     assert.equal(pane, 'keep one', 'the pane must draw the shared chat from what the page holds');
@@ -147,7 +147,7 @@ export async function run(stack: DevStack): Promise<void> {
     // ── LIMB 3: the resource leaves both lists, and the pane stays current ───────────────────
     const unoNow = await jennifer.client.resources.read('Chat', one);
     await write({ [one]: { op: 'move', typeName: 'Chat', ifUnchangedSince: unoNow!.meta.validFrom, nodeId: CHAT_NODE_ID } });
-    await until(10_000, () => !listAll.resourceIds.includes(one) && !listKept.resourceIds.includes(one), 'the chat to leave both lists');
+    await until(10_000, () => !(listAll.resourceIds ?? []).includes(one) && !(listKept.resourceIds ?? []).includes(one), 'the chat to leave both lists');
     await waitForDebugLines(stack, (lines) => arrivals(lines).some((l) => l.data.topic === one), 'the store\'s subscribe to the chat the lists let go');
     const movedNow = await jennifer.client.resources.read('Chat', one);
     await write({ [one]: { op: 'put', typeName: 'Chat', ifUnchangedSince: movedNow!.meta.validFrom, value: { title: 'still shown' } } });
@@ -158,18 +158,18 @@ export async function run(stack: DevStack): Promise<void> {
     const austenList = austen.client.resources.subscribeQuery({ typeName: 'Chat', nodeId: CHAT_NODE_ID, filter: {} });
     closers.push(() => austenList[Symbol.dispose]());
     await austenList.ready;
-    assert.ok(austenList.resourceIds.includes(two), 'Austen\'s list at the chat node must hold the chats beneath it');
+    assert.ok((austenList.resourceIds ?? []).includes(two), 'Austen\'s list at the chat node must hold the chats beneath it');
     const tree = jennifer.client.ctn<Galaxy>().resources.orgTree();
     await jennifer.client.lmz.callAsync('GALAXY', SCOPE, tree.revokePermission(CHAT_NODE_ID, cast.austenSub));
-    await until(10_000, () => (austenList.error as { nodeId?: string } | undefined)?.nodeId === CHAT_NODE_ID && austenList.resourceIds.length === 0,
-      'Austen\'s list to end, empty, naming the node');
+    await until(10_000, () => (austenList.readError as { nodeId?: string } | undefined)?.nodeId === CHAT_NODE_ID && austenList.resourceIds === undefined,
+      'Austen\'s list to end, with no ids, naming the node');
     await jennifer.client.lmz.callAsync('GALAXY', SCOPE, tree.setPermission(CHAT_NODE_ID, cast.austenSub, 'read'));
     // Nothing asks again for a list a revoke ended (ADR-026): his page subscribes again.
     const austenAgain = austen.client.resources.subscribeQuery({ typeName: 'Chat', nodeId: CHAT_NODE_ID, filter: {} });
     closers.push(() => austenAgain[Symbol.dispose]());
     await austenAgain.ready;
-    assert.ok(austenAgain.resourceIds.includes(two), 'once granted again, a new subscribe must hold the chats beneath the node');
-    assert.deepEqual(austenList.resourceIds, [], 'the ended list must stay empty');
+    assert.ok((austenAgain.resourceIds ?? []).includes(two), 'once granted again, a new subscribe must hold the chats beneath the node');
+    assert.deepEqual(austenList.resourceIds, undefined, 'the ended list must hold no ids');
     console.error('  ✓ limb 4 — the revoke ended Austen\'s list at once, and after the grant a new subscribe filled');
 
     // ── LIMB 5: a commit past 256 KiB lands in one step with what arrived behind it ──────────
@@ -192,11 +192,11 @@ export async function run(stack: DevStack): Promise<void> {
     const byIdSub = page.client.resources.subscribe('Chat', byIdChat);
     closers.push(() => listThird[Symbol.dispose](), () => byIdSub[Symbol.dispose]());
     await Promise.all([listThird.ready, byIdSub.snapshot]);
-    await until(10_000, () => listAll.resourceIds.includes(byIdChat) && listThird.resourceIds.includes(thirdChat), 'the page to hold both new Chats');
+    await until(10_000, () => (listAll.resourceIds ?? []).includes(byIdChat) && (listThird.resourceIds ?? []).includes(thirdChat), 'the page to hold both new Chats');
     const [byIdNow, thirdNow] = await Promise.all([byIdChat, thirdChat].map((id) => jennifer.client.resources.read('Chat', id)));
     // From here, in order: each message the page receives, and each change to the Chat it holds by
     // id or to its third list, with whether its first list held the big Chat by then.
-    const bigIn = () => listAll.resourceIds.includes(big);
+    const bigIn = () => (listAll.resourceIds ?? []).includes(big);
     const order: Array<{ what: 'message' | 'by id' | 'third list'; bigIn: boolean }> = [];
     setDebugSink((e) => {
       if (e.message === 'push received' && (e.data as { client?: string } | undefined)?.client === pageId) order.push({ what: 'message', bigIn: bigIn() });
@@ -216,7 +216,7 @@ export async function run(stack: DevStack): Promise<void> {
     const secondKept = second.client.resources.subscribeQuery(kept);
     closers.push(() => secondAll[Symbol.dispose](), () => secondKept[Symbol.dispose]());
     await Promise.all([secondAll.ready, secondKept.ready]);
-    await until(15_000, () => bigIn() && listKept.resourceIds.includes(big), 'the page\'s lists to hold the big chat');
+    await until(15_000, () => bigIn() && (listKept.resourceIds ?? []).includes(big), 'the page\'s lists to hold the big chat');
     const firstBigIn = order.some((e) => e.bigIn) ? order.findIndex((e) => e.bigIn) : order.length;
     assert.ok(order.slice(0, firstBigIn).filter((e) => e.what === 'message').length >= 2,
       `both commits must reach the page before its catch-up's step: ${JSON.stringify(order)}`);
@@ -224,8 +224,8 @@ export async function run(stack: DevStack): Promise<void> {
       `the Chat held by id and the third list must change only in the step that brings the big Chat: ${JSON.stringify(order)}`);
     assert.deepEqual([chats()[byIdChat]?.value?.title, chats()[thirdChat]?.value?.title], ['by id, changed', 'third, changed'],
       'once the big Chat is in, the Chat held by id and the third list must show their changes');
-    assert.deepEqual(sorted(listAll.resourceIds), sorted(secondAll.resourceIds), 'the first list must match the second tab\'s');
-    assert.deepEqual(sorted(listKept.resourceIds), sorted(secondKept.resourceIds), 'the second list must match the second tab\'s');
+    assert.deepEqual(sorted((listAll.resourceIds ?? [])), sorted((secondAll.resourceIds ?? [])), 'the first list must match the second tab\'s');
+    assert.deepEqual(sorted((listKept.resourceIds ?? [])), sorted((secondKept.resourceIds ?? [])), 'the second list must match the second tab\'s');
     // Waited for, since a deployed capture can bring the send's line minutes after the lists match.
     await waitForDebugLines(stack, (all) => all.some((l) => sentToPage(l) && l.data.stripped === true),
       'the commit past 256 KiB sent to the page as moments alone');

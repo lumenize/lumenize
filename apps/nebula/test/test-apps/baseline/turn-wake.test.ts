@@ -63,7 +63,7 @@ async function app() {
   await thread.ready;
   const agentMessages = async (): Promise<Array<Snapshot & { id: string }>> => {
     const out: Array<Snapshot & { id: string }> = [];
-    for (const id of thread.resourceIds) {
+    for (const id of thread.resourceIds!) {
       const snap = await admin.resources.read('Message', id) as Snapshot | null;
       if (snap && deriveKind(snap.meta.recordedClaims) === 'agent') out.push({ ...snap, id });
     }

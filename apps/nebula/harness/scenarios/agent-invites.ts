@@ -97,7 +97,7 @@ export async function run(stack: DevStack): Promise<void> {
     using thread = jennifer.client.resources.subscribeQuery(chatQuery); await thread.ready;
     const agentPosts = async (): Promise<Array<{ id: string; snap: Snapshot }>> => {
       const out: Array<{ id: string; snap: Snapshot }> = [];
-      for (const id of thread.resourceIds) {
+      for (const id of (thread.resourceIds ?? [])) {
         const snap = await jennifer.client.resources.read('Message', id) as Snapshot | null;
         if (snap && snap.meta.recordedClaims.sub === NEBULA_SUB) out.push({ id, snap });
       }

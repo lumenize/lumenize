@@ -115,7 +115,7 @@ async function latestAgentTurn(stack: DevStack, galaxy: string, session: { acces
   try {
     using sub = driver.client.resources.subscribeQuery(chatQuery); await sub.ready;
     const replies: Array<{ id: string; at: string; v: Record<string, unknown> }> = [];
-    for (const rid of sub.resourceIds) {
+    for (const rid of (sub.resourceIds ?? [])) {
       const snap = await driver.client.resources.read('Message', rid) as Snapshot | null;
       if (snap && deriveKind(snap.meta.recordedClaims) === 'agent') replies.push({ id: rid, at: String((snap.meta as { validFrom?: string }).validFrom ?? ''), v: snap.value as Record<string, unknown> });
     }
@@ -143,7 +143,7 @@ async function markedCalls(stack: DevStack, galaxy: string, session: { accessTok
   try {
     using sub = driver.client.resources.subscribeQuery(chatQuery); await sub.ready;
     let marked = 0;
-    for (const rid of sub.resourceIds) {
+    for (const rid of (sub.resourceIds ?? [])) {
       const snap = await driver.client.resources.read('Message', rid) as Snapshot | null;
       if (!snap || deriveKind(snap.meta.recordedClaims) !== 'agent') continue;
       marked += (await turnCallsOf(driver.client, rid)).filter((c) => c.messageSnapshot && c.claims?.sub).length;

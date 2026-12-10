@@ -128,8 +128,8 @@ export async function run(stack: DevStack): Promise<void> {
       (err: Error & { nodeId?: string }) => err,
     );
     assert.deepEqual([refusal.name, refusal.nodeId], ['PermissionDeniedError', priv], 'the refusal must name the node the member cannot read');
-    const entry = () => member!.store.resources.Item[item] as { value?: { title?: string }; error?: Error & { nodeId?: string } };
-    assert.deepEqual([entry().error?.name, entry().error?.nodeId], ['PermissionDeniedError', priv], 'the store entry must hold the Error naming the node');
+    const entry = () => member!.store.resources.Item[item] as { value?: { title?: string }; readError?: Error & { nodeId?: string } };
+    assert.deepEqual([entry().readError?.name, entry().readError?.nodeId], ['PermissionDeniedError', priv], 'the store entry must hold the Error naming the node');
     assert.equal(entry().value, undefined, 'the store entry must hold no content while denied');
     let changes = 0;
     handle.onChange(() => { changes++; });
@@ -146,7 +146,7 @@ export async function run(stack: DevStack): Promise<void> {
     // A one-time read after it is answered only after any ask the grant could have sent, on the same socket.
     await whileInstalling(() => member!.client.resources.read('Item', item));
     assert.equal(entry().value, undefined, 'a grant alone must not fill the entry: nothing asks again');
-    assert.equal(entry().error?.nodeId, priv, 'the entry keeps its Error until the page subscribes again');
+    assert.equal(entry().readError?.nodeId, priv, 'the entry keeps its Error until the page subscribes again');
     assert.equal(changes, 0, 'onChange must not fire for a grant');
     console.error('  ✓ limb 2 — the grant reached the tree, and the page\'s entry was unchanged');
 
@@ -158,7 +158,7 @@ export async function run(stack: DevStack): Promise<void> {
     deadline = Date.now() + 15_000;
     while (Date.now() < deadline && entry().value?.title !== 'behind the grant') await new Promise((r) => setTimeout(r, 100));
     assert.equal(entry().value?.title, 'behind the grant', 'the store entry must hold the Item');
-    assert.equal(entry().error, undefined, 'the store entry must hold no Error once read');
+    assert.equal(entry().readError, undefined, 'the store entry must hold no Error once read');
     console.error('  ✓ limb 3 — subscribing again read the Item, and the entry lost its Error');
     handle[Symbol.dispose]();
     again[Symbol.dispose]();

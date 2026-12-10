@@ -110,7 +110,7 @@ describe('child3 — transient progress stream + durable Message', () => {
 
     using sa = admin.resources.subscribeQuery(chatQuery); await sa.ready;
     using sd = denied.resources.subscribeQuery(chatQuery); await sd.ready;
-    expect(sd.error).toBeUndefined();
+    expect(sd.readError).toBeUndefined();
 
     // The turn streams to MESSAGES_NODE_ID's readers: admin (access.scopeAdmin bypass) is one; denied is not.
     // The turn's first commit is the post, which would drop a planted row before any chunk is

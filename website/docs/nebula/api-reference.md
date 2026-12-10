@@ -37,9 +37,10 @@ Each surface below carries one tag describing its provenance. The tags captured 
 | org/permission tree at `store.resources._OrgNode` (read-only resources) | new-in-v3 | [The tree's nodes](#orgnode) |
 | `client.resources.permissionAt(nodeId)` (the permission a person holds at a node) | new-in-v3 | [resources.permissionAt](#resourcespermissionat) |
 | `client.at(target)` (another mesh node's resources and tree, by tier or address) | new-in-v3 | [client.at](#clientat) |
+| `store.query(descriptor)` (a live query's result as a value) | new-in-v3 | [store.query](#storequery) |
 | `store.at(target)` (another mesh node's entries, live) | new-in-v3 | [store.at](#storeat) |
 | `ROOT_NODE_ID` (sentinel UUID) constant | new-in-v3 | [The tree's nodes](#orgnode) |
-| Reserved state paths (`store.resources.*`, `store.lmz.*`) | implemented-in-spike | [Reserved state paths](#reserved-state-paths) |
+| The store's own top-level names (`resources`, `at`, `query`, `lmz`) | implemented-in-spike | [Reserved state paths](#reserved-state-paths) |
 | `store.lmz.connection.{state, connected, lastConnectedAt}` | implemented-in-spike | [lmz.connection](#lmzconnection) |
 | `client.resources.invite(invitees)` (a person onto one node or several, at a permission each) | new-in-v3 | [resources.invite](#resourcesinvite) |
 | `client.invite(scope, invitees)` (a person into a scope) | inherited from `MeshClient` | [client.invite](#clientinvite) |
@@ -72,7 +73,7 @@ try {
 ```
 
 - **No method throws at the call.** An argument the Client refuses, a selector it cannot run, a Client built with no ontology version: each rejects the Promise the call returned, or a handle's `ready` or `snapshot`. Such a handle holds nothing and sends nothing.
-- **A subscription is refused as a one-time read is.** For someone who cannot read the node, `subscribe` rejects its `snapshot`, and `subscribeQuery` and `subscribeSnapshots` reject `ready`, each with `PermissionDeniedError` naming the node. A subscription that loses `read` after it was made ends: its handle's `error` holds the same Error, and `onChange` fires once. A later grant does not bring it back, so the page subscribes again, as a reload does.
+- **A subscription is refused as a one-time read is.** For someone who cannot read the node, `subscribe` rejects its `snapshot`, and `subscribeQuery` and `subscribeSnapshots` reject `ready`, each with `PermissionDeniedError` naming the node. A subscription that loses `read` after it was made ends: its handle's `readError` holds the same Error, and `onChange` fires once. A later grant does not bring it back, so the page subscribes again, as a reload does.
 - **A write made offline waits.** A transaction made while `store.lmz.connection.connected` is `false` stays pending with no timeout running, and is sent once the Client is back. Show the connection state from [`store.lmz.connection`](#lmzconnection). One already sent when the connection drops waits too: it is answered on the new socket, or sent again when the host could not keep its answer, and a repeat of a write that landed is told it committed. Only a stop of the Client ends the wait, and the write then rejects with the Error the Client stopped with, such as `LoginRequiredError` when the session ends.
 - **A read or an `ensureNode` sent before the connection drops is sent again.** The host keeps a Client's answers for a few seconds after its socket goes. So `read`, `query`, `querySnapshots` and `ensureNode` go again on the new socket, and each resolves with the first answer to arrive. After a lost answer that is the repeat's, so an `ensureNode` whose node the first send made resolves with `created: false`. Each still rejects with `TimeoutError` when 30 s pass from its first send with no answer.
 - **Tell one Error from another by `err.name`, never by `instanceof`.** An Error from the host crosses the wire with its name and its fields, but not its class.
@@ -199,9 +200,9 @@ Subscribes synchronously (registers the subscriber row immediately); the **initi
 
 ### When you cannot read it
 
-A subscriber without `read` on the resource's node is **refused**. Its `.snapshot` rejects with `PermissionDeniedError`, whose `nodeId` names the node. The store entry says the same: `store.resources.<rt>[rid].error` is that Error, and the entry has no `value` or `meta`, so a `v-model` bound to it submits nothing. There is no `meta.validFrom` to submit against.
+A subscriber without `read` on the resource's node is **refused**. Its `.snapshot` rejects with `PermissionDeniedError`, whose `nodeId` names the node. The store entry says the same: `store.resources.<rt>[rid].readError` is that Error, and the entry has no `value` or `meta`, so a `v-model` bound to it submits nothing. There is no `meta.validFrom` to submit against.
 
-A subscription that loses `read` after it was made **ends**. The revoke shows at the resource's next update: the handle's `error` and the store entry's `error` fill in, `value` and `meta` go, and `onChange` fires once. A later grant does not bring it back. The page gets the value again by subscribing again, as a reload does. Show the refusal and offer to ask for access, as for a [query](#show-the-refusal-and-offer-to-ask).
+A subscription that loses `read` after it was made **ends**. The revoke shows at the resource's next update: the handle's `readError` and the store entry's `readError` fill in, `value` and `meta` go, and `onChange` fires once. A later grant does not bring it back. The page gets the value again by subscribing again, as a reload does. Show the refusal and offer to ask for access, as for a [query](#show-the-refusal-and-offer-to-ask).
 
 ### An id nothing holds yet
 
@@ -341,8 +342,8 @@ const deals = client.resources.subscribeQuery({
 });
 await deals.ready;
 const amountOf = (id: string) => store.resources.Deal[id].value.amount ?? 0;
-const largestFirst = [...deals.resourceIds].sort((a, b) => amountOf(b) - amountOf(a));
-const pipeline = deals.resourceIds.reduce((sum, id) => sum + amountOf(id), 0);
+const largestFirst = [...(deals.resourceIds ?? [])].sort((a, b) => amountOf(b) - amountOf(a));
+const pipeline = (deals.resourceIds ?? []).reduce((sum, id) => sum + amountOf(id), 0);
 ```
 
 The handle is a `using`-compatible `QuerySubscription`:
@@ -350,8 +351,8 @@ The handle is a `using`-compatible `QuerySubscription`:
 ```typescript @check-example('packages/resources/src/client-resources.ts')
 interface QuerySubscription extends Disposable {
   readonly ready: Promise<void>;          // resolves once the whole result has arrived; rejects if the query is refused, or you can't read its node
-  readonly resourceIds: string[];         // every result, in no order
-  readonly error?: Error;                 // the PermissionDeniedError it ended with once you lost `read`; absent while it is alive
+  readonly resourceIds: string[] | undefined; // every result, in no order; undefined until the answer, and once refused
+  readonly readError?: Error;             // the PermissionDeniedError it was refused with, or ended with once you lost `read`; absent while it is alive
   onChange(cb: () => void): void;          // fired on every change to the results, and once when it ends
 }
 ```
@@ -362,9 +363,11 @@ interface QuerySubscription extends Disposable {
 
 ### Show the refusal, and offer to ask
 
-- **Someone who cannot read the query's node is refused.** `ready` rejects with `PermissionDeniedError`, and its `nodeId` names the node.
-- **A grant removed at or above the node ends the subscription at once.** `error` holds the same Error, `resourceIds` empties, and `onChange` fires once.
-- **A grant given later does not bring it back.** The page reads the list by subscribing again, as a reload does, so a person told they now have access reloads.
+A page shows a query's result through [`store.query`](#storequery), whose `readError` holds the refusal.
+
+- **Someone who cannot read the query's node is refused.** `readError` holds a `PermissionDeniedError`, its `nodeId` names the node, and `ids` stays `undefined`. A handle's `ready` rejects with the same Error.
+- **A grant removed at or above the node ends the subscription at once.** `readError` holds the same Error, and `ids` reads `undefined` again.
+- **A grant given later does not bring it back.** The store lets go of the query once nothing on the page reads it, and a later read subscribes again. So a person told they now have access sees the list once the view showing it remounts, or the page reloads.
 - **A page shows the refusal where the list would be, and never only logs it.** An empty list there would tell the person there is nothing, when they have no access.
 - **It offers to ask for access on the spot.** Every page holds the whole tree ([Access control](./access-control.md)), so it finds who can grant access by climbing from the refused node to the nearest node holding an `admin` grant. How the ask travels is the app's: a message resource those people read, or a link to write to them.
 
@@ -383,20 +386,17 @@ function whoCanGrant(nodeId: string): string[] {
   return [];
 }
 
-const refused = shallowRef<Error>();   // the Error the list was refused or ended with
-const askWhom = computed(() => refused.value?.name === 'PermissionDeniedError' ? whoCanGrant(refused.value.nodeId) : []);
-const list = client.resources.subscribeQuery({ typeName: 'todo', nodeId: LIST_NODE_ID, filter: {} });
-list.ready.catch((err) => { refused.value = err; });                    // refused when it was made
-list.onChange(() => { if (list.error) refused.value = list.error; });   // ended when `read` went
-onBeforeUnmount(() => list[Symbol.dispose]());
+const list = store.query({ typeName: 'todo', nodeId: LIST_NODE_ID, filter: {} });
+// `readError` holds the Error the list was refused with, or ended with when `read` went
+const askWhom = computed(() => list.readError?.name === 'PermissionDeniedError' ? whoCanGrant(list.readError.nodeId) : []);
 ```
 
 ```html @skip-check
-<div v-if="refused?.name === 'PermissionDeniedError'" role="alert" class="alert alert-warning">
-  You can't see {{ store.resources._OrgNode[refused.nodeId]?.value.label }}.
-  <button v-if="askWhom.length > 0" class="btn btn-sm" @click="askForAccess(refused.nodeId, askWhom)">Ask for access</button>
+<div v-if="list.readError?.name === 'PermissionDeniedError'" role="alert" class="alert alert-warning">
+  You can't see {{ store.resources._OrgNode[list.readError.nodeId]?.value.label }}.
+  <button v-if="askWhom.length > 0" class="btn btn-sm" @click="askForAccess(list.readError.nodeId, askWhom)">Ask for access</button>
 </div>
-<div v-else-if="refused" role="alert" class="alert alert-error">{{ refused.message }}</div>
+<div v-else-if="list.readError" role="alert" class="alert alert-error">{{ list.readError.message }}</div>
 ```
 
 `askForAccess` is the app's own: it sends the ask the way the app reaches people. A grant's key that `isPersonSub` rejects, such as `agent:lumenize`, is skipped, since nobody reads an ask sent there.
@@ -462,11 +462,11 @@ The **deleted** resources of a type under a node. A query holds resources at the
 // The tree's deleted nodes, held while a "Deleted" branch is open
 const deleted = client.resources.subscribeSnapshots({ typeName: '_OrgNode', nodeId: ROOT_NODE_ID, deleted: true });
 await deleted.ready;
-for (const id of deleted.resourceIds) console.log(store.resources._OrgNode[id].value.label);
+for (const id of deleted.resourceIds ?? []) console.log(store.resources._OrgNode[id].value.label);
 deleted[Symbol.dispose]();   // when the branch is collapsed
 ```
 
-- **`subscribeSnapshots` is live, as `subscribeQuery` is.** A delete enters the listing and an undelete leaves it, each with the change that caused it. It answers the same handle, with `resourceIds`, `error`, `ready` and `onChange`. `querySnapshots` reads the listing once.
+- **`subscribeSnapshots` is live, as `subscribeQuery` is.** A delete enters the listing and an undelete leaves it, each with the change that caused it. It answers the same handle, with `resourceIds`, `readError`, `ready` and `onChange`. `querySnapshots` reads the listing once.
 - **Each tombstone sits in the store at its type and id,** `store.resources[typeName][id]`, where a read of a deleted resource by id puts one.
 - **It asks what a query asks:** `read` at the node, and nothing for the tree's own nodes, which it lists wherever they sat. Someone who cannot read the node is refused by both, with `PermissionDeniedError` naming it.
 - **"Under a node" is today's tree.** A deleted resource is listed where the node it was deleted from sits under the selector's node now. So one at a deleted node is listed again once that node is undeleted, and an edge removed above it takes it out.
@@ -1023,11 +1023,12 @@ onBeforeUnmount(() => here[Symbol.dispose]());
 
 **Tag**: `implemented-in-spike`
 
-Two top-level prefixes on the store are framework-reserved — but "reserved" doesn't mean read-only. `store.resources.<rt>.<rid>.value.*` is the **primary write surface**: `v-model` and assignments there flow through the synced-state middleware → optimistic apply + transaction (see the `set`-trap note below). What's restricted is narrower: `meta.*` is server-owned (writes pass through but are warned in debug builds), a type whose name starts with `_` is the platform's, so a write under `store.resources._OrgNode` throws (the org tree is changed via [`client.orgTree.*`](#clientorgtree)) and `_About` takes a write beneath an entry's `value` and nothing else, and `store.lmz.*` is framework-written only (user writes dropped) — this prefix holds `store.lmz.connection.*` (connection state) and `store.lmz.profiles`. For when to read off `store` vs when to call methods on `client`, see [Coding your UI § `store` vs `client`](./coding-your-ui.md#store-vs-client--what-goes-where).
+The store's own top-level names are `resources`, `at`, `query` and `lmz`, and every other top-level name is the app's. "Reserved" doesn't mean read-only. `store.resources.<rt>.<rid>.value.*` is the **primary write surface**: `v-model` and assignments there flow through the synced-state middleware → optimistic apply + transaction (see the `set`-trap note below). What's restricted is narrower: `meta.*` is server-owned (writes pass through but are warned in debug builds), a type whose name starts with `_` is the platform's, so a write under `store.resources._OrgNode` throws (the org tree is changed via [`client.orgTree.*`](#clientorgtree)) and `_About` takes a write beneath an entry's `value` and nothing else, and `store.lmz.*` is framework-written only (user writes dropped) — this prefix holds `store.lmz.connection.*` (connection state) and `store.lmz.profiles`. For when to read off `store` vs when to call methods on `client`, see [Coding your UI § `store` vs `client`](./coding-your-ui.md#store-vs-client--what-goes-where).
 
 - **`store.resources.*`** — Synced resource snapshots, written by the framework on every server push. `store.resources.{type}.{id}.value` holds the resource value; `store.resources.{type}.{id}.meta` holds the version (`validFrom`), change metadata, etc. Another mesh node's entries are read through [`store.at`](#storeat).
 - **`store.at`** — the store's own function, which no app state can replace.
-- **`store.lmz.*`** — Other framework-owned state, each on its own dedicated channel: `store.lmz.connection.*` (connection state — see [below](#lmzconnection)), `store.lmz.profiles[profileId]` (public profiles — see [store.lmz.profiles](#lmzprofiles)). Future framework-meta paths land under this prefix too.
+- **`store.query`** — the store's own function, which no app state can replace ([store.query](#storequery)).
+- **`store.lmz.*`** — Other framework-owned state, which an app never assigns whole. Each is on its own dedicated channel: `store.lmz.connection.*` (connection state — see [below](#lmzconnection)), `store.lmz.profiles[profileId]` (public profiles — see [store.lmz.profiles](#lmzprofiles)). Future framework-meta paths land under this prefix too.
 
 Every other top-level segment is yours. Common conventions:
 
@@ -1038,6 +1039,32 @@ Every other top-level segment is yours. Common conventions:
 The factory pre-seeds `store.ui` and `store.app` as empty objects so first-level access works with no setup. They are conveniences, not reserved — the framework never touches them after seeding. Deeper intermediate objects are app-created (no auto-vivification under non-reserved prefixes).
 
 The factory's `set` trap routes writes under `store.resources.<rt>.<rid>.value(\.|$)` to the synced-state middleware. Writes to `store.resources.<rt>.<rid>.meta.*` pass through middleware unchanged (server-owned, intentional) — but those paths are still server-managed in practice; user-code writes to `meta.validFrom` will be warned-on in debug builds.
+
+## `store.query` {#storequery}
+
+**Tag**: `new-in-v3`
+
+```typescript @check-example('packages/resources/src/frontend/types.ts')
+readonly query: (descriptor: QueryDescriptor) => StoreQuery;
+```
+
+A live query's result as a value a component reads, for every place the result goes on the page. It takes the [`QueryDescriptor`](#resourcessubscribequery) `subscribeQuery` takes, and hands back one reactive object:
+
+```typescript @check-example('packages/resources/src/frontend/types.ts')
+interface StoreQuery {
+  readonly ids: string[] | undefined;   // every result, in no order; undefined until the answer, and once refused
+  readonly readError?: Error;           // the PermissionDeniedError it was refused with, or ended with once you lost `read`
+}
+```
+
+- **Reading it is what subscribes, and the component's unmount lets go.** A page writes no dispose. A `computed` whose descriptor changes lets go of the old query while the component lives.
+- **One descriptor is one object.** The store keys it by the query's canonical hash, so the same descriptor read in two components, or written out in a template on every render, is one query, whatever the order of its filter's keys.
+- **The object leaves the store once nothing holds it** and a short grace period has passed. A later read starts again at `ids: undefined`.
+- **Each result's value is in the store,** at `store.resources.<typeName>[id]`, as for [`subscribeQuery`](#resourcessubscribequery).
+- **Use the handle instead when nothing goes on the page,** or when the result needs handling before it does.
+- **`query` is the store's own name.** An app's state cannot use it, and assigning `store.query` throws.
+
+[Coding your UI § Data several people share](./coding-your-ui.md) shows it in a component, and [Show the refusal, and offer to ask](#show-the-refusal-and-offer-to-ask) shows its `readError`.
 
 ## `store.at` {#storeat}
 

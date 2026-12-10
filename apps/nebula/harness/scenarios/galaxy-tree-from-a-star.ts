@@ -180,7 +180,7 @@ export async function run(stack: DevStack): Promise<void> {
       const starBefore = starChanges;
       const galaxyBefore = galaxyChanges;
       const added = await addGalaxyNode('limb 1');
-      await until(() => galaxyOfPlain.resourceIds.includes(added), 10_000, '').catch(() => {});
+      await until(() => (galaxyOfPlain.resourceIds ?? []).includes(added), 10_000, '').catch(() => {});
       await new Promise((r) => setTimeout(r, 500));
       const starState = await plain.orgTree.getState();
       const galaxyState = await plain.at('galaxy').orgTree.getState();
@@ -188,12 +188,12 @@ export async function run(stack: DevStack): Promise<void> {
       const galaxyRoot = galaxyState[ROOT_NODE_ID];
       const rootsDistinct = starRoot !== undefined && galaxyRoot !== undefined
         && starRoot.meta?.validFrom !== galaxyRoot.meta?.validFrom;
-      const ok = galaxyOfPlain.resourceIds.includes(added) && galaxyChanges > galaxyBefore
-        && !starTree.resourceIds.includes(added) && starChanges === starBefore
+      const ok = (galaxyOfPlain.resourceIds ?? []).includes(added) && galaxyChanges > galaxyBefore
+        && !(starTree.resourceIds ?? []).includes(added) && starChanges === starBefore
         && galaxyState[added] !== undefined && starState[added] === undefined && rootsDistinct;
       limb('limb 1 — subscribe', ok,
-        `the Galaxy's tree ${galaxyOfPlain.resourceIds.includes(added) ? 'holds' : 'LACKS'} the new node after ${galaxyChanges - galaxyBefore} change(s); `
-        + `the Star's ${starTree.resourceIds.includes(added) ? 'HOLDS it' : 'does not'} after ${starChanges - starBefore} change(s); `
+        `the Galaxy's tree ${(galaxyOfPlain.resourceIds ?? []).includes(added) ? 'holds' : 'LACKS'} the new node after ${galaxyChanges - galaxyBefore} change(s); `
+        + `the Star's ${(starTree.resourceIds ?? []).includes(added) ? 'HOLDS it' : 'does not'} after ${starChanges - starBefore} change(s); `
         + `roots ${rootsDistinct ? 'distinct' : `NOT distinct (${starRoot?.meta?.validFrom} / ${galaxyRoot?.meta?.validFrom})`}`);
     }
 
@@ -203,7 +203,7 @@ export async function run(stack: DevStack): Promise<void> {
       const outcome = await settled(() => galaxyOfVersioned.ready);
       // Positive control: the same tab's own Star, which runs no version, refuses the made-up one.
       const own = await settled(() => versioned.orgTree.getState());
-      const ok = outcome.error === undefined && galaxyOfVersioned.resourceIds.includes(ROOT_NODE_ID) && reloads === 0
+      const ok = outcome.error === undefined && (galaxyOfVersioned.resourceIds ?? []).includes(ROOT_NODE_ID) && reloads === 0
         && own.error?.name === 'OntologyStaleError';
       limb('limb 2 — version', ok,
         `the Galaxy's tree ${outcome.error ? `was REFUSED (${outcome.error.name}: ${outcome.error.message})` : 'was read'}; `
@@ -216,7 +216,7 @@ export async function run(stack: DevStack): Promise<void> {
       const outcome = await settled(() => byPair.ready);
       await afterBarrier(owner.client);
       const subscribes = treeSubscribes();
-      const ok = outcome.error === undefined && byPair.resourceIds.includes(ROOT_NODE_ID) && subscribes === 1;
+      const ok = outcome.error === undefined && (byPair.resourceIds ?? []).includes(ROOT_NODE_ID) && subscribes === 1;
       limb('limb 3 — pair', ok,
         `the pair's subscription ${outcome.error ? `was REFUSED (${outcome.error.message})` : 'is ready'}; the tab's tree subscribes logged: ${subscribes} (1 is shared)`);
       byPair[Symbol.dispose]();
@@ -251,7 +251,7 @@ export async function run(stack: DevStack): Promise<void> {
       // Positive control: the same call from the Galaxy's host lands.
       const control = await addGalaxyNode('limb 5 control');
       const seen = await owner.client.orgTree.getState();
-      await until(() => galaxyOfVersioned.resourceIds.includes(control), 10_000, '').catch(() => {});
+      await until(() => (galaxyOfVersioned.resourceIds ?? []).includes(control), 10_000, '').catch(() => {});
       const ok = write.error?.name === 'PermissionDeniedError' && seen[id] === undefined && seen[control] !== undefined;
       limb('limb 5 — refused write', ok,
         `ensureNode at the Galaxy: ${write.error?.name ?? 'RESOLVED'}; the node is ${seen[id] === undefined ? 'absent' : 'PRESENT'} from the Galaxy's host, `
@@ -335,21 +335,21 @@ export async function run(stack: DevStack): Promise<void> {
       // Revoke at the Galaxy: the Galaxy's query ends and the Star's goes on.
       const first = await open();
       await galaxyTree.revokePermission(galaxyNode, memberSession.sub);
-      await until(() => first.atGalaxy.error !== undefined, 10_000, '').catch(() => {});
+      await until(() => first.atGalaxy.readError !== undefined, 10_000, '').catch(() => {});
       await new Promise((r) => setTimeout(r, 1_000));
-      const firstOk = first.refused.length === 0 && first.atGalaxy.error?.name === 'PermissionDeniedError' && first.atStar.error === undefined;
+      const firstOk = first.refused.length === 0 && first.atGalaxy.readError?.name === 'PermissionDeniedError' && first.atStar.readError === undefined;
       first.atGalaxy[Symbol.dispose]();
       first.atStar[Symbol.dispose]();
       // And the reverse, after the grant at the Galaxy is back.
       await galaxyTree.setPermission(galaxyNode, memberSession.sub, 'read');
       const second = await open();
       await plain.orgTree.revokePermission(starNode, memberSession.sub);
-      await until(() => second.atStar.error !== undefined, 10_000, '').catch(() => {});
+      await until(() => second.atStar.readError !== undefined, 10_000, '').catch(() => {});
       await new Promise((r) => setTimeout(r, 1_000));
-      const secondOk = second.refused.length === 0 && second.atStar.error?.name === 'PermissionDeniedError' && second.atGalaxy.error === undefined;
+      const secondOk = second.refused.length === 0 && second.atStar.readError?.name === 'PermissionDeniedError' && second.atGalaxy.readError === undefined;
       limb('limb 8 — repair', firstOk && secondOk,
-        `revoked at the Galaxy: its query ${first.atGalaxy.error?.name ?? 'GOES ON'}, the Star's ${first.atStar.error?.name ?? 'goes on'}; `
-        + `revoked at the Star: its query ${second.atStar.error?.name ?? 'GOES ON'}, the Galaxy's ${second.atGalaxy.error?.name ?? 'goes on'}`
+        `revoked at the Galaxy: its query ${first.atGalaxy.readError?.name ?? 'GOES ON'}, the Star's ${first.atStar.readError?.name ?? 'goes on'}; `
+        + `revoked at the Star: its query ${second.atStar.readError?.name ?? 'GOES ON'}, the Galaxy's ${second.atGalaxy.readError?.name ?? 'goes on'}`
         + `${[...first.refused, ...second.refused].length ? `; refused at open: ${[...first.refused, ...second.refused].join(' | ')}` : ''}`);
       second.atGalaxy[Symbol.dispose]();
       second.atStar[Symbol.dispose]();
@@ -372,16 +372,16 @@ export async function run(stack: DevStack): Promise<void> {
       await until(() => versioned.connectionState === 'connected', 20_000, 'limb 9: the tab never came back');
       // Its tree query catches up from its moment, once, so the gap's node is there with the next one.
       const next = await addGalaxyNode('limb 9, after the reconnect');
-      await until(() => galaxyOfVersioned.resourceIds.includes(next), 15_000, '').catch(() => {});
+      await until(() => (galaxyOfVersioned.resourceIds ?? []).includes(next), 15_000, '').catch(() => {});
       await waitForDebugLines(stack, () => reaps() > 0, 'limb 9\'s reap').catch(() => {});
       await waitForDebugLines(stack, () => catchUps() > catchUpsBefore, 'limb 9\'s catch-up at the Galaxy').catch(() => {});
       const caughtUp = catchUps() - catchUpsBefore;
-      const ok = reaps() > 0 && caughtUp === 1 && galaxyOfVersioned.resourceIds.includes(next)
-        && galaxyOfVersioned.resourceIds.includes(inGap) && galaxyOfVersioned.error === undefined && reloads === 0;
+      const ok = reaps() > 0 && caughtUp === 1 && (galaxyOfVersioned.resourceIds ?? []).includes(next)
+        && (galaxyOfVersioned.resourceIds ?? []).includes(inGap) && galaxyOfVersioned.readError === undefined && reloads === 0;
       limb('limb 9 — reconnect', ok,
         `the gap's push was ${reaps() > 0 ? 'reaped' : 'NOT reaped'}; catch-ups the Galaxy answered after the reconnect: ${caughtUp} (1 is the tree's); `
-        + `the next node ${galaxyOfVersioned.resourceIds.includes(next) ? 'arrived' : 'is LOST'}, the gap's ${galaxyOfVersioned.resourceIds.includes(inGap) ? 'is held' : 'is LOST'}; `
-        + `reloads ${reloads}${galaxyOfVersioned.error ? `; the query ENDED: ${galaxyOfVersioned.error.message}` : ''}`);
+        + `the next node ${(galaxyOfVersioned.resourceIds ?? []).includes(next) ? 'arrived' : 'is LOST'}, the gap's ${(galaxyOfVersioned.resourceIds ?? []).includes(inGap) ? 'is held' : 'is LOST'}; `
+        + `reloads ${reloads}${galaxyOfVersioned.readError ? `; the query ENDED: ${galaxyOfVersioned.readError.message}` : ''}`);
     }
 
     // ── LIMB 10: Reaper ─────────────────────────────────────────────────────────────────────────

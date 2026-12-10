@@ -33,6 +33,8 @@
 
 import {
   reactive,
+  shallowReactive,
+  shallowReadonly,
   shallowRef,
   effectScope,
   getCurrentScope,
@@ -47,7 +49,8 @@ import { getCurrentInstance } from '@vue/runtime-core';
 import { debug } from '@lumenize/debug';
 import { preprocess } from '@lumenize/structured-clone';
 import { deepEquals } from './deep-equals';
-import type { Middleware, NebulaStore, StoreClient, WriteContext } from './types';
+import type { Middleware, NebulaStore, StoreClient, StoreQuery, WriteContext } from './types';
+import { canonicalQueryHash, type QueryDescriptor } from '../query-hash';
 import { NebulaClient } from '../nebula-client';
 import { deploymentOriginOfPage, platformOriginOf, InvalidArgumentError } from '@lumenize/mesh/client';
 import { isPermissionDeniedError } from '../errors';
@@ -60,7 +63,9 @@ import { guardFor, readReloadGuard, writeReloadGuard } from '../reload-guard';
 
 /** What the factory holds and disposes for a read: a resource's or a profile's subscription, whose
  *  `.snapshot` rejects when the subscribe fails. */
-type HeldHandle = Disposable & { readonly snapshot: Promise<unknown> };
+// A subscription a store read holds. A query's handle has no `snapshot`: its refusal is shown on
+// the query's value, so nothing is logged for it.
+type HeldHandle = Disposable & { readonly snapshot?: Promise<unknown> };
 import type { Snapshot } from '../snapshots';
 
 const log = debug('lumenize.nebula-frontend');
@@ -161,6 +166,13 @@ export interface NebulaStoreResult {
 }
 
 const DEFAULT_UNSUBSCRIBE_GRACE_MS = 2000;
+// Top-level names an app's state cannot assign or seed, beside `resources`, which takes a write.
+const STORE_OWN_NAMES = new Set(['at', 'query', 'lmz']);
+const OWN_NAME_USE: Record<string, string> = {
+  at: 'it hands back another mesh node\'s view',
+  query: 'it hands back a live query\'s result',
+  lmz: 'it holds the connection and the profiles, and takes a write beneath it',
+};
 
 /**
  * Build a Vue-reactive store around an existing NebulaClient (or a structural
@@ -188,8 +200,8 @@ export function createNebulaStore(
   };
   const userInitial = options.initialState ?? {};
   for (const k of Object.keys(userInitial)) {
-    // `resources` is filed into the bucket below, and `at` is the store's own.
-    if (k !== 'resources' && k !== 'at') seed[k] = userInitial[k];
+    // `resources` is filed into the bucket below, and `at`, `query` and `lmz` are the store's own.
+    if (k !== 'resources' && !STORE_OWN_NAMES.has(k)) seed[k] = userInitial[k];
   }
   const root = reactive(seed);
 
@@ -206,7 +218,7 @@ export function createNebulaStore(
     /** The snapshot's `meta.typeName`, which the mesh node that holds the resource stamps. Until
      *  a snapshot arrives it is the type the read or the write named. */
     typeName: string;
-    /** What the app reads: `{ value, meta, error }`, or `null` once the mesh node says nothing holds the id. */
+    /** What the app reads: `{ value, meta, readError }`, or `null` once the mesh node says nothing holds the id. */
     entry: unknown;
   }
   const bucket = reactive<Record<string, BucketRecord>>({});
@@ -416,16 +428,43 @@ export function createNebulaStore(
       // One the page subscribed to itself, outside any component, is kept current by that
       // subscription, so its entry stays.
       if ((refcount.get(key) ?? 0) === 0) { if (!half.isSubscribed(rt, rid)) drop(); return; }
-      held = half.resources.subscribe(rt, rid);
+      const subscription = half.resources.subscribe(rt, rid);
+      held = subscription;
       // A row its person cannot read stays, holding the `PermissionDeniedError` the page shows, so
       // that refusal is expected. Any other refusal drops the entry.
       holdHandle(key, held, 'debug');
-      held.snapshot.catch((err: unknown) => { if (!isPermissionDeniedError(err)) drop(); });
+      subscription.snapshot.catch((err: unknown) => { if (!isPermissionDeniedError(err)) drop(); });
     });
   });
 
   function trackProfileRead(profileId: string): void {
     trackRead(profileKey(profileId), () => client.subscribeProfile(profileId));
+  }
+
+  // One value per query the page reads, keyed by its canonical hash, so the same descriptor read
+  // anywhere is one object whatever the order of its filter's keys. It leaves when its handle does.
+  const queries = new Map<string, { ids: string[] | undefined; readError: Error | undefined }>();
+
+  /**
+   * `store.query`. A read inside a scope holds the query as a read of an entry holds its
+   * subscription, and the value it hands back follows the handle: `ids` is `undefined` until the
+   * whole result has arrived and whenever the query was refused or ended, and `readError` holds
+   * the refusal. Once nothing holds it and the grace period has passed, the value leaves with the
+   * handle, so a later read starts again at `undefined` and subscribes again.
+   */
+  function storeQuery(descriptor: QueryDescriptor): StoreQuery {
+    const key = `lmz.query:${canonicalQueryHash(descriptor)}`;
+    let value = queries.get(key);
+    if (!value) queries.set(key, value = shallowReactive({ ids: undefined, readError: undefined }));
+    const shown = value;
+    trackRead(key, () => {
+      const handle = client.resources.subscribeQuery(descriptor);
+      const follow = () => { shown.readError = handle.readError; shown.ids = handle.resourceIds; };
+      handle.onChange(follow);
+      handle.ready.then(follow, (err: Error) => { shown.readError = err; shown.ids = undefined; });
+      return handle;
+    });
+    return shallowReadonly(shown) as StoreQuery;
   }
 
   /**
@@ -464,7 +503,7 @@ export function createNebulaStore(
     if (prev === 0) {
       // 0 → 1: issue subscribe and HOLD the handle. Fanout writes arrive via the engine's `applyFanout` /
       // the profile listener (the bound adapter). A subscriber who cannot read the resource finds the
-      // `PermissionDeniedError` on its entry as `error` (the adapter's `applyError`). Any refusal
+      // `PermissionDeniedError` on its entry as `readError` (the adapter's `applyError`). Any refusal
       // also reaches the developer through the handle's `.snapshot` instead of being swallowed.
       const handle = subscribe();
       if (handle) holdHandle(key, handle, 'error', typeName);
@@ -483,7 +522,7 @@ export function createNebulaStore(
    * that named the wrong type still has its Error logged.
    */
   function holdHandle(key: string, handle: HeldHandle, level: 'error' | 'debug', typeName?: string): void {
-    handle.snapshot.catch((err: unknown) => {
+    handle.snapshot?.catch((err: unknown) => {
       log[level]('auto-subscribe failed', {
         key,
         error: err,
@@ -516,6 +555,7 @@ export function createNebulaStore(
         componentHandles.delete(key);
         askedUnder.delete(key);
         readMarks.delete(key);
+        queries.delete(key);
       }, unsubscribeGraceMs);
       pendingUnsubscribes.set(key, timer);
     } else {
@@ -698,6 +738,7 @@ export function createNebulaStore(
         // `resources` and `at` are the store's own: views of the bucket, held nowhere in the root.
         if (path.length === 0 && key === 'resources') return ownTypes;
         if (path.length === 0 && key === 'at') return storeAt;
+        if (path.length === 0 && key === 'query') return storeQuery;
         // Global-Profile read boundary: `store.lmz.profiles[profileId]` → path === ['lmz', 'profiles'],
         // key === profileId. Distinct from a dev-user `Profile` resource (`store.resources.Profile[id]`).
         const isProfilesPath = path.length === 2 && path[0] === 'lmz' && path[1] === 'profiles';
@@ -716,7 +757,7 @@ export function createNebulaStore(
       set(t, key, newValue) {
         if (typeof key !== 'string') return Reflect.set(t, key, newValue);
         if (path.length === 0 && key === 'resources') { replaceOwnEntries(newValue); return true; }
-        if (path.length === 0 && key === 'at') throw new InvalidArgumentError('store.at is the store\'s own: it hands back another mesh node\'s view, and an app\'s state cannot use the name');
+        if (path.length === 0 && STORE_OWN_NAMES.has(key)) throw new InvalidArgumentError(`store.${key} is the store's own, and an app's state cannot use the name: ${OWN_NAME_USE[key]}`);
         writeThrough([...path, key], Reflect.get(t, key), newValue, (finalValue) => { Reflect.set(t, key, finalValue); });
         return true;
       },
@@ -1021,15 +1062,15 @@ export function createNebulaStore(
     if (rid === undefined) return;
     const node = addressed ? nodeOfAddress(path[1])?.node : undefined;
     if (field !== 'value') return;
-    const entry = toRaw(bucket)[resourceKey(node, rid)]?.entry as { value?: unknown; meta?: { validFrom?: string }; error?: Error } | null | undefined;
+    const entry = toRaw(bucket)[resourceKey(node, rid)]?.entry as { value?: unknown; meta?: { validFrom?: string }; readError?: Error } | null | undefined;
     const validFrom = entry?.meta?.validFrom;
     if (!validFrom) {
       // No version to submit against, so no transaction: the resource was never subscribed,
-      // or this subscriber cannot read it (`error`). The `v-if` guard pattern is supposed to
+      // or this subscriber cannot read it (`readError`). The `v-if` guard pattern is supposed to
       // prevent this; an unguarded `v-model` would otherwise be invisibly broken in production, so
       // surface it to the developer.
-      if (entry?.error) {
-        log.warn('synced-state write dropped: this subscriber cannot read the resource', { rt, rid, path: fullPath, error: entry.error });
+      if (entry?.readError) {
+        log.warn('synced-state write dropped: this subscriber cannot read the resource', { rt, rid, path: fullPath, error: entry.readError });
       } else {
         log.warn('synced-state write dropped: no meta.validFrom (resource not subscribed)', { rt, rid, path: fullPath });
       }
@@ -1089,7 +1130,7 @@ export function createNebulaStore(
   // skips them (no resubmission loop). `readResource` returns toRaw'd values so
   // the engine's default `structuredClone` clone works on the Proxy-free raw
   // tree (NebulaClient stays vue-free and passes no custom clone).
-  const entryOf = (at: ResourceKey) => toRaw(bucket)[at.key]?.entry as { value?: unknown; meta?: { validFrom?: string }; error?: Error } | null | undefined;
+  const entryOf = (at: ResourceKey) => toRaw(bucket)[at.key]?.entry as { value?: unknown; meta?: { validFrom?: string }; readError?: Error } | null | undefined;
   // What the Client hands the store: every mesh node's entries, each under the one key.
   const adapter: NebulaStoreAdapter = {
     readResource(_rt, at) {
@@ -1133,9 +1174,9 @@ export function createNebulaStore(
       // drops `value` and `meta`: the entry keeps nothing its person cannot read, and with no
       // `meta.validFrom` the synced-state middleware drops any write to it.
       const entry = entryOf(at);
-      if (!error && entry?.error === undefined) return;
+      if (!error && entry?.readError === undefined) return;
       withContext({ source: 'remote' }, () => {
-        writeEntry(rt, at, ['error'], error);
+        writeEntry(rt, at, ['readError'], error);
         if (!error) return;
         if (entry?.value !== undefined) writeEntry(rt, at, ['value'], undefined);
         if (entry?.meta !== undefined) writeEntry(rt, at, ['meta'], undefined);

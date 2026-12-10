@@ -100,7 +100,7 @@ export async function run(stack: DevStack): Promise<void> {
 
     // ── POSITIVE CONTROL: the subscriptions are live and the query is the right one. Without
     //    this limb, the delivery assert below could pass vacuously on a query nobody is on.
-    const baselineMisses = handles.filter((h) => !h.resourceIds.includes(seedMessageId)).length;
+    const baselineMisses = handles.filter((h) => !(h.resourceIds ?? []).includes(seedMessageId)).length;
     assert.equal(baselineMisses, 0,
       `all ${SUBSCRIBER_COUNT} subscribers must start holding the seed message; ${baselineMisses} did not`);
     // Fixture guard, kept as a tripwire: a rebuilt tier's cutoff would sit near a hundred, so a
@@ -122,7 +122,7 @@ export async function run(stack: DevStack): Promise<void> {
     const deadline = Date.now() + DELIVERY_TIMEOUT_MS;
     let arrived = 0;
     for (;;) {
-      arrived = handles.filter((h) => h.resourceIds.includes(wideMessageId)).length;
+      arrived = handles.filter((h) => (h.resourceIds ?? []).includes(wideMessageId)).length;
       if (arrived === SUBSCRIBER_COUNT) break;
       assert.ok(Date.now() < deadline,
         `only ${arrived}/${SUBSCRIBER_COUNT} subscribers received the membership push within ${DELIVERY_TIMEOUT_MS / 1000}s — a fan-out must reach EVERY subscriber (0 arrivals reads as the broadcast throwing; a partial count reads as targets dropped)`);

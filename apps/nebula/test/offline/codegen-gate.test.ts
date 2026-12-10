@@ -151,7 +151,7 @@ const DEALS_NODE_ID = '00000000-0000-4000-8000-0000000000d1';
 const deals = ref(-1);
 onMounted(() => {
   const list = client.resources.subscribeQuery({ typeName: 'Deal', nodeId: DEALS_NODE_ID, filter: { 'value.pipeline': 'p1' } });
-  list.onChange(() => { deals.value = list.resourceIds.length; });
+  list.onChange(() => { deals.value = (list.resourceIds ?? []).length; });
 });
 </script>
 

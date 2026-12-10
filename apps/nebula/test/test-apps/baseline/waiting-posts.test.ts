@@ -155,7 +155,7 @@ describe('a waiting post is worked under its own poster\'s recorded claims, and 
     await turnUnderWay(scope);
     await post(c.a, a1, 'Can I get a file of my own?');
     await post(c.j, j2, 'And one for me.');
-    await vi.waitFor(async () => expect((await agentMessages(c.j, sub.resourceIds)).size).toBe(3), { timeout: 20_000 });
+    await vi.waitFor(async () => expect((await agentMessages(c.j, sub.resourceIds!)).size).toBe(3), { timeout: 20_000 });
 
     // Each turn's tools run under the poster of the post it took up, with the agent as actor.
     expect(turnLines(scope, 'took up').map((l) => [l.postId, l.claims])).toEqual([
@@ -174,7 +174,7 @@ describe('a waiting post is worked under its own poster\'s recorded claims, and 
     expect(commits).toEqual([['src/austen.txt', c.aSub, NEBULA_SUB]]);
 
     // What each agent message answers: the post its turn took up, and what the model named.
-    const messages = await agentMessages(c.j, sub.resourceIds);
+    const messages = await agentMessages(c.j, sub.resourceIds!);
     const value = (content: string) => messages.get(content)!.value as { replyTo?: string; answers?: string[] };
     expect(value('Done, Jennifer.')).toMatchObject({ replyTo: j1, answers: [j1] });
     expect(value('Done, Austen.')).toMatchObject({ replyTo: a1, answers: [a1] });
@@ -192,7 +192,7 @@ describe('a waiting post is worked under its own poster\'s recorded claims, and 
     using sub = c.j.resources.subscribeQuery(chatQuery); await sub.ready;
     await c.seed([say('Here you go.'), say('a round only a needless decision would use')]);
     await c.j.postUserMessage('What does this app do?');
-    await vi.waitFor(async () => expect((await agentMessages(c.j, sub.resourceIds)).size).toBe(1), { timeout: 15_000 });
+    await vi.waitFor(async () => expect((await agentMessages(c.j, sub.resourceIds!)).size).toBe(1), { timeout: 15_000 });
     // A decision would follow the turn's final message, so the absence is read past an idle window.
     await new Promise((r) => setTimeout(r, 1200));
     expect(turnLines(scope, 'decision')).toEqual([]);
@@ -200,7 +200,7 @@ describe('a waiting post is worked under its own poster\'s recorded claims, and 
     // closing request follows the turn's own.
     expect(turnLines(scope, 'closing step')).toEqual([]);
     expect(turnLines(scope, 'request').map((l) => l.step)).toEqual(['turn']);
-    expect((await agentMessages(c.j, sub.resourceIds)).size).toBe(1);
+    expect((await agentMessages(c.j, sub.resourceIds!)).size).toBe(1);
     c.dispose();
   });
 
@@ -280,7 +280,7 @@ describe('a waiting post is worked under its own poster\'s recorded claims, and 
       [a1]: { op: 'put', typeName: 'Message', ifUnchangedSince: waitingPost.meta.validFrom, value: { chat: DEFAULT_CHAT_ID, content: 'Jennifer\'s words now.' } },
     });
     expect(rewritten.kind).toBe('committed');
-    await vi.waitFor(async () => expect((await agentMessages(c.j, sub.resourceIds)).size).toBe(2), { timeout: 20_000 });
+    await vi.waitFor(async () => expect((await agentMessages(c.j, sub.resourceIds!)).size).toBe(2), { timeout: 20_000 });
     // The words the agent read for that post were Jennifer's, so its turn ran under her claims.
     expect(turnLines(scope, 'took up').map((l) => [l.postId, (l.claims as { sub: string }).sub])).toEqual([[j1, c.jSub], [a1, c.jSub]]);
 
@@ -292,7 +292,7 @@ describe('a waiting post is worked under its own poster\'s recorded claims, and 
     expect(out.kind).toBe('committed');
     await new Promise((r) => setTimeout(r, 1200));
     expect(turnLines(scope, 'took up')).toHaveLength(2);
-    expect((await agentMessages(c.j, sub.resourceIds)).size).toBe(2);
+    expect((await agentMessages(c.j, sub.resourceIds!)).size).toBe(2);
     c.dispose();
   });
 });
@@ -328,9 +328,9 @@ describe('a post edited while its turn runs', () => {
     await turnUnderWay(scope);
     // Austen rewrites Jennifer's post while Jennifer's turn waits on the model.
     await rewrite(c.a, j1, 'Austen\'s words now.');
-    await vi.waitFor(async () => expect((await agentMessages(c.j, sub.resourceIds)).size).toBe(2), { timeout: 20_000 });
+    await vi.waitFor(async () => expect((await agentMessages(c.j, sub.resourceIds!)).size).toBe(2), { timeout: 20_000 });
 
-    const messages = await agentMessages(c.j, sub.resourceIds);
+    const messages = await agentMessages(c.j, sub.resourceIds!);
     // The stopped turn's message: our own line, answering nothing.
     const stopped = valueOf(messages.get(POST_MOVED)!);
     expect([stopped.replyTo, stopped.answers]).toEqual([undefined, undefined]);
@@ -366,9 +366,9 @@ describe('a post edited while its turn runs', () => {
     await post(c.j, j1, 'A question.');
     await turnUnderWay(scope);
     await rewrite(c.j, j1, 'A different question.');
-    await vi.waitFor(async () => expect((await agentMessages(c.j, sub.resourceIds)).size).toBe(2), { timeout: 20_000 });
+    await vi.waitFor(async () => expect((await agentMessages(c.j, sub.resourceIds!)).size).toBe(2), { timeout: 20_000 });
 
-    const messages = await agentMessages(c.j, sub.resourceIds);
+    const messages = await agentMessages(c.j, sub.resourceIds!);
     const first = valueOf(messages.get(`Here is my answer.\n\n${POST_MOVED}`)!);
     expect([first.replyTo, first.answers]).toEqual([undefined, undefined]);
     // The message was written once, already without the answer: the edit came before the commit,
@@ -398,9 +398,9 @@ describe('a post edited while its turn runs', () => {
     const wrote = () => entries.some((e) => e.namespace === 'nebula.Galaxy.writeSource' && e.data?.instanceName === scope && e.data?.path === 'src/first.txt');
     await vi.waitFor(() => expect(wrote()).toBe(true), { timeout: 10_000 });
     await rewrite(c.j, j1, 'Write me two files.');
-    await vi.waitFor(async () => expect((await agentMessages(c.j, sub.resourceIds)).size).toBe(2), { timeout: 20_000 });
+    await vi.waitFor(async () => expect((await agentMessages(c.j, sub.resourceIds!)).size).toBe(2), { timeout: 20_000 });
 
-    const firstMessage = (await agentMessages(c.j, sub.resourceIds)).get(`Done.\n\n${POST_MOVED}`)!;
+    const firstMessage = (await agentMessages(c.j, sub.resourceIds!)).get(`Done.\n\n${POST_MOVED}`)!;
     const first = valueOf(firstMessage);
     expect([first.replyTo, first.answers]).toEqual([undefined, undefined]);
     // The write made before the edit stands: it ran under the snapshot the turn had read.
@@ -423,12 +423,12 @@ describe('a post edited while its turn runs', () => {
     const held = () => entries.some((e) => e.namespace === 'nebula.GalaxyTest.commit' && e.data?.instanceName === scope);
     await vi.waitFor(() => expect(held()).toBe(true), { timeout: 15_000 });
     // No message yet, and the turn has already compared: the edit lands in that gap.
-    expect((await agentMessages(c.j, sub.resourceIds)).size).toBe(0);
+    expect((await agentMessages(c.j, sub.resourceIds!)).size).toBe(0);
     await rewrite(c.j, j1, 'A different question.');
     await c.j.lmz.callAsync('GALAXY', scope, c.j.ctn<GalaxyTest>().releaseAgentCommitForTest());
-    await vi.waitFor(async () => expect((await agentMessages(c.j, sub.resourceIds)).size).toBe(2), { timeout: 20_000 });
+    await vi.waitFor(async () => expect((await agentMessages(c.j, sub.resourceIds!)).size).toBe(2), { timeout: 20_000 });
 
-    const messages = await agentMessages(c.j, sub.resourceIds);
+    const messages = await agentMessages(c.j, sub.resourceIds!);
     const first = valueOf(messages.get(`Here is my answer.\n\n${POST_MOVED}`)!);
     expect([first.replyTo, first.answers]).toEqual([undefined, undefined]);
     expect(valueOf(messages.get('And to what you wrote instead.')!).answers).toEqual([j1]);
@@ -449,10 +449,10 @@ describe('a post edited while its turn runs', () => {
     await turnUnderWay(scope);
     const current = await c.j.resources.read('Message', j1) as Snapshot;
     expect((await c.j.resources.transaction({ [j1]: { op: 'delete', typeName: 'Message', ifUnchangedSince: current.meta.validFrom } })).kind).toBe('committed');
-    await vi.waitFor(async () => expect((await agentMessages(c.j, sub.resourceIds)).size).toBe(1), { timeout: 20_000 });
+    await vi.waitFor(async () => expect((await agentMessages(c.j, sub.resourceIds!)).size).toBe(1), { timeout: 20_000 });
     await new Promise((r) => setTimeout(r, 1200));
 
-    const [[text, only]] = [...(await agentMessages(c.j, sub.resourceIds))];
+    const [[text, only]] = [...(await agentMessages(c.j, sub.resourceIds!))];
     expect(text).toBe(`Here is my answer.\n\n${POST_MOVED}`);
     expect([valueOf(only!).replyTo, valueOf(only!).answers]).toEqual([undefined, undefined]);
     expect(turnLines(scope, 'decision')).toEqual([]);
@@ -480,7 +480,7 @@ describe('a post edited while its turn runs', () => {
     // The decision's request has gone out and its model call is pending.
     await vi.waitFor(() => expect(turnLines(scope, 'request').filter((l) => l.step === 'decision')).toHaveLength(1), { timeout: 15_000 });
     await rewrite(c.a, a1, 'Austen\'s request, reworded.');
-    await vi.waitFor(async () => expect((await agentMessages(c.j, sub.resourceIds)).has('Done, Austen.')).toBe(true), { timeout: 25_000 });
+    await vi.waitFor(async () => expect((await agentMessages(c.j, sub.resourceIds!)).has('Done, Austen.')).toBe(true), { timeout: 25_000 });
 
     await expect(c.j.lmz.callAsync('GALAXY', scope, c.j.ctn<Galaxy>().readSource('src/stale.txt'))).rejects.toThrow();
     expect(await c.j.lmz.callAsync('GALAXY', scope, c.j.ctn<Galaxy>().readSource('src/fresh.txt'))).toBe('for the words as they read now');
@@ -516,9 +516,9 @@ describe('a message answers a post only as the model read it', () => {
     await post(c.a, a1, 'Austen\'s request.');
     await vi.waitFor(() => expect(turnLines(scope, 'request').filter((l) => l.step === 'decision')).toHaveLength(1), { timeout: 15_000 });
     await rewrite(c.a, a1, 'Austen\'s request, reworded.');
-    await vi.waitFor(async () => expect((await agentMessages(c.j, sub.resourceIds)).has('Austen, noted.')).toBe(true), { timeout: 20_000 });
+    await vi.waitFor(async () => expect((await agentMessages(c.j, sub.resourceIds!)).has('Austen, noted.')).toBe(true), { timeout: 20_000 });
 
-    expect(answersOf((await agentMessages(c.j, sub.resourceIds)).get('Austen, noted.')!)).toBeUndefined();
+    expect(answersOf((await agentMessages(c.j, sub.resourceIds!)).get('Austen, noted.')!)).toBeUndefined();
     expect(await c.waiting()).toEqual([a1]);
     c.dispose();
   });
@@ -541,9 +541,9 @@ describe('a message answers a post only as the model read it', () => {
     await post(c.a, a1, 'Austen\'s request.');
     await vi.waitFor(() => expect(turnLines(scope, 'closing step')).toHaveLength(1), { timeout: 15_000 });
     await rewrite(c.a, a1, 'Austen\'s request, reworded.');
-    await vi.waitFor(async () => expect((await agentMessages(c.j, sub.resourceIds)).size).toBe(2), { timeout: 20_000 });
+    await vi.waitFor(async () => expect((await agentMessages(c.j, sub.resourceIds!)).size).toBe(2), { timeout: 20_000 });
 
-    const messages = await agentMessages(c.j, sub.resourceIds);
+    const messages = await agentMessages(c.j, sub.resourceIds!);
     // The closing message still answers Jennifer's post, which did not change.
     expect(answersOf(messages.get('Done, both of you.')!)).toEqual([j1]);
     // The decision that followed read Austen's post as it now is, and answered that.
@@ -573,8 +573,8 @@ describe('a decision may pick only a post it was offered', () => {
     expect(turnLines(scope, 'decision').map((l) => [l.postId, l.refusedPick])).toEqual([[null, j1]]);
 
     // A second decision, which names the agent's own message.
-    const agentMessage = [...(await agentMessages(c.j, sub.resourceIds)).values()][0]!;
-    const agentMessageId = sub.resourceIds.find((id) => id !== j1 && id !== a1)!;
+    const agentMessage = [...(await agentMessages(c.j, sub.resourceIds!)).values()][0]!;
+    const agentMessageId = sub.resourceIds!.find((id) => id !== j1 && id !== a1)!;
     expect(agentMessage.meta.recordedClaims.sub).toBe(NEBULA_SUB);
     await c.seed([say('Hello again, Austen.'), call('take_up', { postId: agentMessageId })]);
     await post(c.a, a2, 'Hello?');
@@ -609,7 +609,7 @@ describe('a turn that ends after posts arrived mid-turn closes by reading them',
     await post(c.j, j1, 'Sort by when items were added.');
     await turnUnderWay(scope);
     await post(c.a, a1, 'Sort by name instead.');
-    await vi.waitFor(async () => expect((await agentMessages(c.j, sub.resourceIds)).size).toBe(1), { timeout: 20_000 });
+    await vi.waitFor(async () => expect((await agentMessages(c.j, sub.resourceIds!)).size).toBe(1), { timeout: 20_000 });
     await new Promise((r) => setTimeout(r, 1200));
 
     // The step names the post that arrived, and is offered a message and nothing that acts.
@@ -619,7 +619,7 @@ describe('a turn that ends after posts arrived mid-turn closes by reading them',
       ['closing', ['mark_complete']],
     ]);
     // Its message replaced the draft, and answers the post the turn took up and the one it named.
-    const messages = await agentMessages(c.j, sub.resourceIds);
+    const messages = await agentMessages(c.j, sub.resourceIds!);
     expect([...messages.keys()]).toEqual(['Done, Jennifer. Austen, yours conflicts with it, so I held it.']);
     expect(messages.values().next().value!.value).toMatchObject({ replyTo: j1, answers: [j1, a1] });
     expect(await c.waiting()).toEqual([]);
@@ -641,12 +641,12 @@ describe('a turn that ends after posts arrived mid-turn closes by reading them',
     await post(c.j, j1, 'Sort by when items were added.');
     await turnUnderWay(scope);
     await post(c.a, a1, 'Add a search box.');
-    await vi.waitFor(async () => expect((await agentMessages(c.j, sub.resourceIds)).size).toBe(2), { timeout: 20_000 });
+    await vi.waitFor(async () => expect((await agentMessages(c.j, sub.resourceIds!)).size).toBe(2), { timeout: 20_000 });
 
     expect(turnLines(scope, 'closing step').map((l) => l.posts)).toEqual([[a1]]);
     expect(turnLines(scope, 'decision').map((l) => l.postId)).toEqual([a1]);
     expect(turnLines(scope, 'took up').map((l) => l.postId)).toEqual([j1, a1]);
-    const messages = await agentMessages(c.j, sub.resourceIds);
+    const messages = await agentMessages(c.j, sub.resourceIds!);
     expect((messages.get('Done, Jennifer.')!.value as { answers?: string[] }).answers).toEqual([j1]);
     expect((messages.get('Done, Austen.')!.value as { answers?: string[] }).answers).toEqual([a1]);
     c.dispose();
@@ -669,10 +669,10 @@ describe('a closing step that names a post and writes no message', () => {
     await post(c.j, j1, 'Sort by when items were added.');
     await turnUnderWay(scope);
     await post(c.a, a1, 'Add a search box.');
-    await vi.waitFor(async () => expect((await agentMessages(c.j, sub.resourceIds)).size).toBe(2), { timeout: 20_000 });
+    await vi.waitFor(async () => expect((await agentMessages(c.j, sub.resourceIds!)).size).toBe(2), { timeout: 20_000 });
 
     expect(turnLines(scope, 'closing step').map((l) => l.posts)).toEqual([[a1]]);
-    const messages = await agentMessages(c.j, sub.resourceIds);
+    const messages = await agentMessages(c.j, sub.resourceIds!);
     expect((messages.get('A draft for Jennifer.')!.value as { answers?: string[] }).answers).toEqual([j1]);
     expect(turnLines(scope, 'decision').map((l) => l.postId)).toEqual([a1]);
     expect((messages.get('Done, Austen.')!.value as { answers?: string[] }).answers).toEqual([a1]);
@@ -696,11 +696,11 @@ describe('each source commit names whose authority it used', () => {
       call('mark_complete', {}, 'Done, Austen.'),
     ]);
     await post(c.a, a1, 'Write me a file.');
-    await vi.waitFor(async () => expect((await agentMessages(c.j, sub.resourceIds)).size).toBe(1), { timeout: 15_000 });
+    await vi.waitFor(async () => expect((await agentMessages(c.j, sub.resourceIds!)).size).toBe(1), { timeout: 15_000 });
 
     // The record on the agent's message: which post the call acted for, and the claims it ran
     // under, whole, as a snapshot's `meta.recordedClaims` holds them (ADR-016).
-    const reply = (await agentMessages(c.j, sub.resourceIds)).get('Done, Austen.')!;
+    const reply = (await agentMessages(c.j, sub.resourceIds!)).get('Done, Austen.')!;
     const [write] = (await callsOf(c.j, scope, reply)) as Array<{ name: string; messageSnapshot?: { id: string; validFrom: string }; claims?: object; result?: { oid?: string } }>;
     expect(write!.messageSnapshot?.id).toBe(a1);
     expect(write!.claims).toEqual({ sub: c.aSub, profileId: c.aProfile, act: AGENT, access: { authScope: scope }, aud: scope });
@@ -742,13 +742,13 @@ describe('a post whose turn an eviction cut off', () => {
       .catch(() => { /* the abort rejects the call that made it */ });
     await vi.waitFor(() => { expect(c.j.connectionState).toBe('connected'); expect(c.a.connectionState).toBe('connected'); }, { timeout: 15_000 });
     using sub = c.j.resources.subscribeQuery(chatQuery); await sub.ready;
-    await vi.waitFor(async () => expect((await agentMessages(c.j, sub.resourceIds)).size).toBe(1), { timeout: 20_000 });
+    await vi.waitFor(async () => expect((await agentMessages(c.j, sub.resourceIds!)).size).toBe(1), { timeout: 20_000 });
 
     // The one turn was taken up before the reset, and the wake went on with it.
     expect(turnLines(scope, 'took up').map((l) => [l.postId, l.claims])).toEqual([
       [j1, { sub: c.jSub, profileId: c.jProfile, act: AGENT, access: { authScope: scope.split('.')[0], scopeAdmin: true }, aud: scope }],
     ]);
-    const built = (await agentMessages(c.j, sub.resourceIds)).get('Jennifer, your wishlist is built.')!;
+    const built = (await agentMessages(c.j, sub.resourceIds!)).get('Jennifer, your wishlist is built.')!;
     const value = built.value as { replyTo?: string; answers?: string[] };
     expect([value.replyTo, value.answers]).toEqual([j1, [j1]]);
     expect((await callsOf(c.j, scope, built)).filter((tc) => tc.name === 'write_file').map((tc) => [tc.messageSnapshot?.id, tc.claims?.sub, tc.error])).toEqual([[j1, c.jSub, undefined]]);
@@ -776,8 +776,8 @@ describe('a turn the generation deadline cuts off', () => {
     await post(c.a, a1, 'Sent while it hangs.');
     const cutOff = () => entries.findIndex((e) => e.namespace === 'nebula.Galaxy.trigger' && e.message === 'turn failed: generation exceeded the deadline');
     await vi.waitFor(() => expect(cutOff()).toBeGreaterThan(-1), { timeout: 10_000 });
-    await vi.waitFor(async () => expect((await agentMessages(c.j, sub.resourceIds)).size).toBe(1), { timeout: 10_000 });
-    const [cut] = [...(await agentMessages(c.j, sub.resourceIds)).values()];
+    await vi.waitFor(async () => expect((await agentMessages(c.j, sub.resourceIds!)).size).toBe(1), { timeout: 10_000 });
+    const [cut] = [...(await agentMessages(c.j, sub.resourceIds!)).values()];
     const cutValue = cut!.value as { content: string; replyTo?: string; codegen: { stop: string } };
     expect([cutValue.content, cutValue.replyTo, cutValue.codegen.stop]).toEqual([DEADLINE, j1, 'deadline']);
     // Past the deadline the latch is free and Austen's post still waits, with nothing started.
@@ -792,7 +792,7 @@ describe('a turn the generation deadline cuts off', () => {
       call('take_up', { postId: j1 }), say('a second turn on the cut-off post'),
     ]);
     await post(c.a, a2, 'A second post from Austen.');
-    await vi.waitFor(async () => expect((await agentMessages(c.j, sub.resourceIds)).size).toBe(3), { timeout: 20_000 });
+    await vi.waitFor(async () => expect((await agentMessages(c.j, sub.resourceIds!)).size).toBe(3), { timeout: 20_000 });
     await new Promise((r) => setTimeout(r, 600));
     expect(turnLines(scope, 'took up').map((l) => l.postId)).toEqual([j1, a2, a1]);
     expect(turnLines(scope, 'decision').map((l) => l.postId)).toEqual([a1]);
@@ -816,10 +816,10 @@ describe('the agent invites, under the claims of the post its turn took up', () 
     ]);
     await c.j.postUserMessage('Invite a collaborator and an admin.');
     // The turn's message, then the handler's post with the admin invite's result.
-    await vi.waitFor(async () => expect((await agentMessages(c.j, sub.resourceIds)).size).toBe(2), { timeout: 20_000 });
+    await vi.waitFor(async () => expect((await agentMessages(c.j, sub.resourceIds!)).size).toBe(2), { timeout: 20_000 });
     await new Promise((r) => setTimeout(r, 1200));
 
-    const messages = await agentMessages(c.j, sub.resourceIds);
+    const messages = await agentMessages(c.j, sub.resourceIds!);
     const calls = await callsOf(c.j, scope, messages.get('Both invites are on their way.')!);
     expect(calls.map((tc) => [tc.name, (tc.result as { as?: string } | undefined)?.as, tc.claims?.sub])).toEqual([
       ['invite', 'collaborator', c.jSub], ['invite', 'admin', c.jSub], ['mark_complete', undefined, undefined],
@@ -869,13 +869,13 @@ describe('the agent invites, under the claims of the post its turn took up', () 
       setIdentityAdmin(sub: string, scopeAdmin: boolean, callerClaims: unknown): Promise<void>;
     }).setIdentityAdmin(morgan.payload.sub, false, c.j.claims);
     expect(await adminAt()).toBe(false);
-    await vi.waitFor(async () => expect((await agentMessages(c.j, sub.resourceIds)).has('Invited.')).toBe(true), { timeout: 20_000 });
+    await vi.waitFor(async () => expect((await agentMessages(c.j, sub.resourceIds!)).has('Invited.')).toBe(true), { timeout: 20_000 });
 
-    const [invite] = await callsOf(c.j, scope, (await agentMessages(c.j, sub.resourceIds)).get('Invited.')!);
+    const [invite] = await callsOf(c.j, scope, (await agentMessages(c.j, sub.resourceIds!)).get('Invited.')!);
     expect([invite!.name, invite!.error, invite!.messageSnapshot?.id, invite!.claims?.sub]).toEqual(['invite', undefined, m1, morgan.payload.sub]);
     await vi.waitFor(async () => expect((await membershipsOf(friend)).map(([at]) => at)).toEqual([scope, `${scope}.dev`]), { timeout: 15_000 });
     // Nothing was posted about a failure: the turn's message is the agent's only one.
-    expect([...(await agentMessages(c.j, sub.resourceIds)).keys()]).toEqual(['Invited.']);
+    expect([...(await agentMessages(c.j, sub.resourceIds!)).keys()]).toEqual(['Invited.']);
     morgan.client[Symbol.dispose]();
     c.dispose();
   });
@@ -899,9 +899,9 @@ describe('the agent invites, under the claims of the post its turn took up', () 
     await turnUnderWay(scope);
     await post(c.a, a1, 'Please invite my friend.');
     await post(c.j, j2, 'A second request, so my post is waiting while Austen\'s turn runs.');
-    await vi.waitFor(async () => expect((await agentMessages(c.j, sub.resourceIds)).size).toBe(3), { timeout: 20_000 });
+    await vi.waitFor(async () => expect((await agentMessages(c.j, sub.resourceIds!)).size).toBe(3), { timeout: 20_000 });
 
-    const reply = (await agentMessages(c.j, sub.resourceIds)).get('Austen, I cannot invite your friend: that needs an admin of the app.')!;
+    const reply = (await agentMessages(c.j, sub.resourceIds!)).get('Austen, I cannot invite your friend: that needs an admin of the app.')!;
     const [refused] = await callsOf(c.j, scope, reply);
     expect(refused).toMatchObject({ name: 'invite', error: NOT_AN_ADMIN });
     // The refused call still records whose claims it ran under. Mutation: record a failed
@@ -922,10 +922,10 @@ describe('the agent invites, under the claims of the post its turn took up', () 
     const friend = someone();
     await c.seed([call('invite', { email: friend }), say('I cannot invite them: that needs an admin of the app.')]);
     await c.a.postUserMessage('Please invite my friend.');
-    await vi.waitFor(async () => expect((await agentMessages(c.j, sub.resourceIds)).size).toBe(1), { timeout: 15_000 });
+    await vi.waitFor(async () => expect((await agentMessages(c.j, sub.resourceIds!)).size).toBe(1), { timeout: 15_000 });
     await new Promise((r) => setTimeout(r, 1500));
 
-    const messages = await agentMessages(c.j, sub.resourceIds);
+    const messages = await agentMessages(c.j, sub.resourceIds!);
     expect([...messages.keys()]).toEqual(['I cannot invite them: that needs an admin of the app.']);
     expect((await callsOf(c.j, scope, messages.values().next().value!))[0]).toMatchObject({ name: 'invite', error: NOT_AN_ADMIN });
     expect(await membershipsOf(friend)).toEqual([]);
@@ -956,8 +956,8 @@ describe('the agent invites, under the claims of the post its turn took up', () 
     const ack = await c.a.lmz.callAsync('GALAXY', scope,
       c.a.ctn<Galaxy>().resources.invite(CHAT_MESSAGE_ONTOLOGY_VERSION, [{ email: viaNode, grants: COLLABORATOR_GRANTS }]));
     expect(ack).toEqual({ accepted: 1, errors: [] });
-    await vi.waitFor(async () => expect((await agentMessages(c.j, sub.resourceIds)).size).toBe(1), { timeout: 15_000 });
-    const [[text, posted]] = [...(await agentMessages(c.j, sub.resourceIds))];
+    await vi.waitFor(async () => expect((await agentMessages(c.j, sub.resourceIds!)).size).toBe(1), { timeout: 15_000 });
+    const [[text, posted]] = [...(await agentMessages(c.j, sub.resourceIds!))];
     expect(text).toBe(`I could not invite ${viaNode}: ${refusal}`);
     expect(posted!.meta.recordedClaims).toMatchObject({ sub: NEBULA_SUB });
     expect(await membershipsOf(viaNode)).toEqual([]);

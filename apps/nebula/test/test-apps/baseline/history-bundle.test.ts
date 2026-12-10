@@ -54,11 +54,11 @@ async function drain(client: StudioClientTest, scope: string): Promise<void> {
   await vi.waitFor(() => expect(client.callCompleted).toBe(true));
 }
 /** Drain, post, then wait for the agent's durable reply to it. */
-async function postAndWait(client: StudioClientTest, scope: string, sub: { resourceIds: readonly string[] }, text: string): Promise<string> {
+async function postAndWait(client: StudioClientTest, scope: string, sub: { resourceIds: readonly string[] | undefined }, text: string): Promise<string> {
   await drain(client, scope);
   const id = await client.postUserMessage(text);
   await vi.waitFor(async () => {
-    for (const rid of sub.resourceIds) {
+    for (const rid of sub.resourceIds ?? []) {
       const snap = await client.resources.read('Message', rid) as Snapshot | null;
       if (snap && deriveKind(snap.meta.recordedClaims) === 'agent' && (snap.value as { replyTo?: string }).replyTo === id) return;
     }
@@ -161,7 +161,7 @@ describe('the chat history in the prompt', () => {
     const m1 = await client.postUserMessage('first');
     const m2 = await client.postUserMessage('second, during the generation');
     await vi.waitFor(async () => {
-      for (const rid of sub.resourceIds) {
+      for (const rid of sub.resourceIds!) {
         const snap = await client.resources.read('Message', rid) as Snapshot | null;
         if (snap && deriveKind(snap.meta.recordedClaims) === 'agent' && (snap.value as { replyTo?: string }).replyTo === m1) return;
       }

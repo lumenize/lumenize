@@ -94,7 +94,7 @@ async function cast(scope: string) {
   const message = async (content: string, timeout = 20_000): Promise<Snapshot & { id: string }> => {
     let found: (Snapshot & { id: string }) | undefined;
     await vi.waitFor(async () => {
-      for (const id of thread.resourceIds) {
+      for (const id of thread.resourceIds!) {
         const snap = await j.resources.read('Message', id) as Snapshot | null;
         if (snap && snap.meta.recordedClaims.sub === NEBULA_SUB && (snap.value as { content: string }).content.includes(content)) found = { ...snap, id };
       }

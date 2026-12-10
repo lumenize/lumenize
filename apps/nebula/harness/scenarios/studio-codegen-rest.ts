@@ -93,7 +93,7 @@ export async function run(stack: DevStack): Promise<void> {
     let agent: Snapshot | undefined;
     let agentId = '';
     while (Date.now() < deadline && !agent) {
-      for (const id of sub.resourceIds) {
+      for (const id of (sub.resourceIds ?? [])) {
         if (id === userMessageId) continue;
         const snap = await driver.client.resources.read('Message', id) as Snapshot | null;
         if (snap && (snap.value as { replyTo?: string }).replyTo === userMessageId) { agent = snap; agentId = id; break; }

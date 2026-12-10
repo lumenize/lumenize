@@ -187,7 +187,7 @@ const ROOT_NODE_ID = '${ROOT_NODE_ID}';
 const deals = ref(-1);
 onMounted(() => {
   const list = client.resources.subscribeQuery({ typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { 'value.pipeline': '${pipelineId}' } });
-  list.onChange(() => { deals.value = list.resourceIds.length; });
+  list.onChange(() => { deals.value = (list.resourceIds ?? []).length; });
 });
 </script>
 
@@ -555,7 +555,7 @@ export async function run(stack: DevStack): Promise<void> {
     const taken = listTaken !== 'ok' ? `the list: ${listTaken}` : rowsTaken !== 'ok' ? `the rows: ${rowsTaken}` : 'ok';
     const writer = await openPage(dev, vP);
     const [piped, wrotePiped] = await writePiped(writer);
-    const sawPiped = await until(15_000, () => list.resourceIds.includes(piped));
+    const sawPiped = await until(15_000, () => (list.resourceIds ?? []).includes(piped));
     record('limb 6 — a page on the new version takes its subscriptions, with no reload',
       taken === 'ok' && wrotePiped === 'committed' && sawPiped && refreshes === 0,
       `its subscriptions ${taken}; another client's Deal ${wrotePiped}, ${sawPiped ? 'seen' : 'NOT seen'} on its list; ` +
@@ -586,20 +586,20 @@ export async function run(stack: DevStack): Promise<void> {
     const list2 = current.resources.subscribeQuery({ typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { 'value.pipeline': pipeline2 } });
     const [first2] = await writePiped(writer, pipeline2);
     const list2Ready = await within(30_000, list2.ready);
-    const list2Saw = await until(15_000, () => list2.resourceIds.includes(first2));
+    const list2Saw = await until(15_000, () => (list2.resourceIds ?? []).includes(first2));
     assert.ok(list2Ready === 'ok' && list2Saw, `the second list never took its first Deal (${list2Ready})`);
     for (const round of [1, 2]) {
       await studio.client.lmz.callAsync('STAR', dev, studio.client.ctn<Star>().resources.resetDevData(), { timeoutMs: 30_000 });
       // The wipe left no Deals, so an empty list is that list answered again.
       const wiped = Date.now();
-      const retaken = await until(15_000, () => list.resourceIds.length === 0 && list2.resourceIds.length === 0);
+      const retaken = await until(15_000, () => (list.resourceIds ?? []).length === 0 && (list2.resourceIds ?? []).length === 0);
       const retakenMs = Date.now() - wiped;
       const [deal, wrote] = await writePiped(writer);
       const [deal2, wrote2] = await writePiped(writer, pipeline2);
-      const saw = await until(30_000, () => list.resourceIds.includes(deal) && list2.resourceIds.includes(deal2));
+      const saw = await until(30_000, () => (list.resourceIds ?? []).includes(deal) && (list2.resourceIds ?? []).includes(deal2));
       record(`limb 7 — after wipe ${round}, both of the page's lists see Deals written afterwards, with no reload`,
         retaken && wrote === 'committed' && wrote2 === 'committed' && saw && refreshes === 0,
-        `lists ${retaken ? `answered again in ${retakenMs} ms` : `NOT answered again within 15 s (${list.resourceIds.length}, ${list2.resourceIds.length} ids)`}; ` +
+        `lists ${retaken ? `answered again in ${retakenMs} ms` : `NOT answered again within 15 s (${(list.resourceIds ?? []).length}, ${(list2.resourceIds ?? []).length} ids)`}; ` +
         `Deals ${wrote}/${wrote2}, ${saw ? 'seen' : 'NOT seen'}; onShouldRefreshUI calls ${refreshes}`);
     }
 
@@ -695,7 +695,7 @@ export async function run(stack: DevStack): Promise<void> {
      *  query's ids carry no order. Every row here is `.dev`'s, so the newest is `.dev`'s newest. */
     const newestServed = async (): Promise<string | undefined> => {
       let newest: { validFrom: string; buildVersion?: string } | undefined;
-      for (const id of served.resourceIds) {
+      for (const id of (served.resourceIds ?? [])) {
         const snap = await studio.client.resources.read('ServedBuild', id) as { value?: { buildVersion?: string }; meta: { validFrom: string } } | null;
         if (snap && (!newest || snap.meta.validFrom > newest.validFrom)) newest = { validFrom: snap.meta.validFrom, buildVersion: snap.value?.buildVersion };
       }
@@ -714,7 +714,7 @@ export async function run(stack: DevStack): Promise<void> {
     await write('src/App.vue', appShowing(MARK_LANDED));
     const clean = await build();
     const servedClean = await servedAfter(clean.bundle.indexSha256);
-    const rowsAfterClean = served.resourceIds.length;
+    const rowsAfterClean = (served.resourceIds ?? []).length;
     const cleanHtml = await servedHtml();
     assert.ok(clean.preview.refreshed && clean.bundle.indexSha256 && servedBuildVersion(cleanHtml) === clean.bundle.indexSha256,
       `the clean build should land and be served: ${JSON.stringify(clean.preview)}, meta ${servedBuildVersion(cleanHtml)}`);
@@ -743,14 +743,14 @@ export async function run(stack: DevStack): Promise<void> {
     // The previewed landing is the barrier: once its row is the newest, a row the held-back build
     // recorded, however late it arrived, is among the rows listed. Counted rather than matched by
     // digest, since the previewed rebuild of the same source has the held-back build's digest.
-    const heldRecorded = served.resourceIds.length !== rowsAfterClean + 1;
+    const heldRecorded = (served.resourceIds ?? []).length !== rowsAfterClean + 1;
     record("limb 10 — Studio's ServedBuild names each landing, and not the held-back build",
       servedClean === clean.bundle.indexSha256 && servedHeld === clean.bundle.indexSha256
         && servedPreviewed === previewed.bundle.indexSha256 && !heldRecorded,
       `newest row after the clean build ${servedClean === clean.bundle.indexSha256 ? 'names it' : `names ${servedClean}`}; ` +
       `after the held-back build ${servedHeld === clean.bundle.indexSha256 ? 'still the clean one' : `names ${servedHeld}`}; ` +
       `after the previewed rebuild ${servedPreviewed === previewed.bundle.indexSha256 ? 'names it' : `names ${servedPreviewed}`}; ` +
-      `${served.resourceIds.length - rowsAfterClean} row(s) since the clean build, one expected`);
+      `${(served.resourceIds ?? []).length - rowsAfterClean} row(s) since the clean build, one expected`);
 
     const open = results.filter((r) => !r.ok);
     assert.equal(open.length, 0,

@@ -135,7 +135,7 @@ export async function run(stack: DevStack): Promise<void> {
       let answer: { id: string; snap: Snapshot } | undefined;
       const landed = await until(TURN_TIMEOUT_MS, async () => {
         const all: Array<{ id: string; snap: Snapshot }> = [];
-        for (const id of thread.resourceIds) {
+        for (const id of (thread.resourceIds ?? [])) {
           const snap = await watcher.client.resources.read('Message', id) as Snapshot | null;
           if (snap) all.push({ id, snap });
         }

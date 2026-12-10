@@ -82,10 +82,10 @@ describe('the commit IS the codegen trigger (Phase 4)', () => {
     const posted = await client.postUserMessage('add a counter');
 
     await vi.waitFor(async () => {
-      const replies = await agentReplies(client, sub.resourceIds);
+      const replies = await agentReplies(client, sub.resourceIds!);
       expect(replies.get(posted)).toBeTruthy();
     }, { timeout: 15000 });
-    const reply = (await agentReplies(client, sub.resourceIds)).get(posted)!;
+    const reply = (await agentReplies(client, sub.resourceIds!)).get(posted)!;
     expect((reply.value as { content?: string }).content).toBe('Here is your change.');
     // The agent posts as itself: it is the reply's subject, and nobody acts for it. Mutation:
     // commit the reply under the turn's own context → the subject is the poster.
@@ -114,13 +114,13 @@ describe('the commit IS the codegen trigger (Phase 4)', () => {
 
     // The first turn completes…
     await vi.waitFor(async () => {
-      const replies = await agentReplies(client, sub.resourceIds);
+      const replies = await agentReplies(client, sub.resourceIds!);
       expect(replies.get(m1)).toBeTruthy();
     }, { timeout: 15000 });
     // …then, past an idle window, no turn has taken m2 up: it waited while the first ran
     // (`waiting-posts.test.ts` drives the decision that takes a waiting post up).
     await new Promise((r) => setTimeout(r, 1200));
-    const replies = await agentReplies(client, sub.resourceIds);
+    const replies = await agentReplies(client, sub.resourceIds!);
     expect(replies.get(m2)).toBeUndefined();
     const here = (e: SinkEntry) => e.data?.instanceName === scope;
     expect(entries.filter((e) => e.namespace === 'nebula.Galaxy.turn' && e.message === 'took up' && here(e)).map((e) => e.data!.postId)).toEqual([m1]);
@@ -163,7 +163,7 @@ describe('the commit IS the codegen trigger (Phase 4)', () => {
     using adminSub = admin.resources.subscribeQuery(chatQuery); await adminSub.ready;
     const seeded = await admin.postUserMessage('seed the thread');
     await vi.waitFor(async () => {
-      expect((await agentReplies(admin, adminSub.resourceIds)).get(seeded)).toBeTruthy();
+      expect((await agentReplies(admin, adminSub.resourceIds!)).get(seeded)).toBeTruthy();
     }, { timeout: 15000 });
 
     // A real non-admin member at the scope: passage yes, session-node grant NO.
@@ -229,7 +229,7 @@ describe('the commit IS the codegen trigger (Phase 4)', () => {
     entries = [];
     const q = await client.postUserMessage('build it');
     await vi.waitFor(async () => {
-      expect((await agentReplies(client, sub.resourceIds)).get(q)).toBeTruthy();
+      expect((await agentReplies(client, sub.resourceIds!)).get(q)).toBeTruthy();
     }, { timeout: 15000 });
     // Mutation: remove the write warm → zero markers. Remove the latch → two (T5d).
     const warms = warmMarkers(scope);
@@ -239,7 +239,7 @@ describe('the commit IS the codegen trigger (Phase 4)', () => {
     const [cycleAt] = markerIndices(scope, 'nebula.Galaxy.build', 'cycle start');
     expect(cycleAt).toBeGreaterThan(warmAt!);
     // The reply carries the record on every turn now — there is no fork to leave it off.
-    const reply = (await agentReplies(client, sub.resourceIds)).get(q)!;
+    const reply = (await agentReplies(client, sub.resourceIds!)).get(q)!;
     expect('codegen' in (reply.value as Record<string, unknown>)).toBe(true);
 
     client[Symbol.dispose]();
@@ -253,14 +253,14 @@ describe('the commit IS the codegen trigger (Phase 4)', () => {
     entries = [];
     const q = await client.postUserMessage('does it already do that?');
     await vi.waitFor(async () => {
-      expect((await agentReplies(client, sub.resourceIds)).get(q)).toBeTruthy();
+      expect((await agentReplies(client, sub.resourceIds!)).get(q)).toBeTruthy();
     }, { timeout: 15000 });
     // Mutation: remove the `finally` teardown → no marker; the run's `finally` is the only
     // destroy on a run with no build. Only a write warms, so a question's run has none.
     await vi.waitFor(() => expect(markerIndices(scope, 'nebula.Galaxy.teardown')).toHaveLength(1), { timeout: 5000 });
     expect(warmMarkers(scope)).toHaveLength(0);
     // …and the reply is the model's own text (the single path answers a question).
-    const reply = (await agentReplies(client, sub.resourceIds)).get(q)!;
+    const reply = (await agentReplies(client, sub.resourceIds!)).get(q)!;
     expect((reply.value as { content?: string }).content).toBe('It already does that.');
 
     client[Symbol.dispose]();
@@ -277,7 +277,7 @@ describe('the commit IS the codegen trigger (Phase 4)', () => {
     entries = [];
     const q = await client.postUserMessage('build it again');
     await vi.waitFor(async () => {
-      expect((await agentReplies(client, sub.resourceIds)).get(q)).toBeTruthy();
+      expect((await agentReplies(client, sub.resourceIds!)).get(q)).toBeTruthy();
     }, { timeout: 15000 });
     expect(warmMarkers(scope)).toHaveLength(1); // mutation: remove the latch → two
 
@@ -294,7 +294,7 @@ describe('the commit IS the codegen trigger (Phase 4)', () => {
     await seedScript(client, scope, [round('It shows a warming-up placeholder.')]);
     const q = await client.postUserMessage('what does it do so far?');
     await vi.waitFor(async () => {
-      expect((await agentReplies(client, sub.resourceIds)).get(q)).toBeTruthy();
+      expect((await agentReplies(client, sub.resourceIds!)).get(q)).toBeTruthy();
     }, { timeout: 15000 });
     client.callGalaxyTakeSeenMessages(scope); await vi.waitFor(() => expect(client.callCompleted).toBe(true));
     const calls = client.lastResult as Array<Array<{ role: string; content: string }>>;
@@ -324,11 +324,11 @@ describe('the commit IS the codegen trigger (Phase 4)', () => {
         { id: 'c1', type: 'function', function: { name: 'mark_complete', arguments: '{}' } },
       ] } }] },
     ];
-    const contentOf = async (q: string) => (((await agentReplies(client, sub.resourceIds)).get(q)!).value as { content?: string }).content;
+    const contentOf = async (q: string) => (((await agentReplies(client, sub.resourceIds!)).get(q)!).value as { content?: string }).content;
     const turn = async (script: unknown[], text: string) => {
       await seedScript(client, scope, script);
       const q = await client.postUserMessage(text);
-      await vi.waitFor(async () => { expect((await agentReplies(client, sub.resourceIds)).get(q)).toBeTruthy(); }, { timeout: 15000 });
+      await vi.waitFor(async () => { expect((await agentReplies(client, sub.resourceIds!)).get(q)).toBeTruthy(); }, { timeout: 15000 });
       return contentOf(q);
     };
     // Mutation: keep the hardwired "Updated the preview." → the first two red.
@@ -388,11 +388,11 @@ describe('the commit IS the codegen trigger (Phase 4)', () => {
       ];
     };
     const faults = (f: object) => client.lmz.callAsync('GALAXY', scope, client.ctn<GalaxyTest>().setBuildFaultsForTest(f));
-    const contentOf = async (q: string) => (((await agentReplies(client, sub.resourceIds)).get(q)!).value as { content?: string }).content;
+    const contentOf = async (q: string) => (((await agentReplies(client, sub.resourceIds!)).get(q)!).value as { content?: string }).content;
     const turn = async (script: unknown[], text: string) => {
       await seedScript(client, scope, script);
       const q = await client.postUserMessage(text);
-      await vi.waitFor(async () => { expect((await agentReplies(client, sub.resourceIds)).get(q)).toBeTruthy(); }, { timeout: 15000 });
+      await vi.waitFor(async () => { expect((await agentReplies(client, sub.resourceIds!)).get(q)).toBeTruthy(); }, { timeout: 15000 });
       return contentOf(q);
     };
     const HELD = 'The preview was not updated: the last build was held back for its type findings.';

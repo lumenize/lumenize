@@ -12,7 +12,7 @@ describe('aboutDisplay', () => {
   it('shows the slug until a name arrives, when nothing holds the id, and when the read was refused', () => {
     expect(aboutDisplay(undefined, 'crm')).toEqual({ name: 'crm', named: false });
     expect(aboutDisplay(null, 'crm')).toEqual({ name: 'crm', named: false });
-    expect(aboutDisplay({ error: new Error('read permission required on node x') }, 'crm')).toEqual({ name: 'crm', named: false });
+    expect(aboutDisplay({ readError: new Error('read permission required on node x') }, 'crm')).toEqual({ name: 'crm', named: false });
     expect(aboutDisplay({ value: {} }, 'crm')).toEqual({ name: 'crm', named: false });
     expect(aboutDisplay({ value: { name: '   ' } }, 'crm')).toEqual({ name: 'crm', named: false });
   });
@@ -28,6 +28,6 @@ describe('aboutDisplay', () => {
   });
 
   it('keeps nothing from a refused entry, whatever it still holds', () => {
-    expect(aboutDisplay({ error: new Error('refused'), value: { name: 'Stale' } }, 'crm')).toEqual({ name: 'crm', named: false });
+    expect(aboutDisplay({ readError: new Error('refused'), value: { name: 'Stale' } }, 'crm')).toEqual({ name: 'crm', named: false });
   });
 });

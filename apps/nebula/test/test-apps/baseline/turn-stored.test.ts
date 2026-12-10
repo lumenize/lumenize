@@ -45,7 +45,7 @@ async function app() {
   const replyTo = async (post: string, timeout = 15_000): Promise<Snapshot & { id: string }> => {
     let found: (Snapshot & { id: string }) | undefined;
     await vi.waitFor(async () => {
-      for (const id of thread.resourceIds) {
+      for (const id of thread.resourceIds!) {
         const snap = await admin.resources.read('Message', id) as Snapshot | null;
         if (snap && deriveKind(snap.meta.recordedClaims) === 'agent' && (snap.value as { replyTo?: string }).replyTo === post) found = { ...snap, id };
       }

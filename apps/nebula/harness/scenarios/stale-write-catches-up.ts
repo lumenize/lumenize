@@ -205,7 +205,7 @@ export async function run(stack: DevStack): Promise<void> {
     const recordingHandler = (id: string, saw: HandlerSaw[]) => ({
       onTransactionResourceResolution: {
         [id]: (_rid: string, res: TransactionResourceResolution) => {
-          if (res.kind === 'conflict-pending') saw.push({ at: Date.now(), listIds: [...list.resourceIds], server: res.server as unknown as Snapshot });
+          if (res.kind === 'conflict-pending') saw.push({ at: Date.now(), listIds: [...(list.resourceIds ?? [])], server: res.server as unknown as Snapshot });
           return undefined;
         },
       },
@@ -232,7 +232,7 @@ export async function run(stack: DevStack): Promise<void> {
       const byId = A.client.resources.subscribe('Chat', a);
       closers.push(() => byId[Symbol.dispose]());
       assert.equal((await byId.snapshot)?.meta.validFrom, va, 'fixture guard: A holds a by id at the version B created');
-      await until(10_000, () => list.resourceIds.includes(a) && list.resourceIds.includes(b), "A's list to hold a and b");
+      await until(10_000, () => (list.resourceIds ?? []).includes(a) && (list.resourceIds ?? []).includes(b), "A's list to hold a and b");
       const stall = stallSocket(log, { direction: 'in', releaseOn: isTransactionOf(a) });
       const big = bigInList();
       const bigId = Object.keys(big)[0]!;
@@ -270,9 +270,9 @@ export async function run(stack: DevStack): Promise<void> {
       const byId = A.client.resources.subscribe('Chat', a2);
       closers.push(() => byId[Symbol.dispose]());
       await byId.snapshot;
-      await until(10_000, () => list.resourceIds.includes(a2) && list.resourceIds.includes(b2), "A's list to hold a2 and b2");
+      await until(10_000, () => (list.resourceIds ?? []).includes(a2) && (list.resourceIds ?? []).includes(b2), "A's list to hold a2 and b2");
       const mB = validFromOf(await bWrite({ [a2]: move(va, aside), [b2]: move(vb, aside) }), a2);
-      await until(10_000, () => !list.resourceIds.includes(a2) && lastApplied(a2)?.meta.validFrom === mB, "A to apply B's change");
+      await until(10_000, () => !(list.resourceIds ?? []).includes(a2) && lastApplied(a2)?.meta.validFrom === mB, "A to apply B's change");
       const from = Date.now();
       const saw: HandlerSaw[] = [];
       // Naming the version A read before B's change, as a form opened earlier does.
@@ -290,8 +290,8 @@ export async function run(stack: DevStack): Promise<void> {
     // Mutation: write a row for a member read once → A's d moves when B changes it again.
     await limb('limb 3 — a Chat read once is read by the catch-up and nothing writes it after', async () => {
       const { x: d, y: b3, vy: vb3 } = await twoChats(aside, listNode);
-      await until(10_000, () => list.resourceIds.includes(b3), "A's list to hold b3");
-      assert.ok(!list.resourceIds.includes(d), 'fixture guard: d is in none of A\'s lists');
+      await until(10_000, () => (list.resourceIds ?? []).includes(b3), "A's list to hold b3");
+      assert.ok(!(list.resourceIds ?? []).includes(d), 'fixture guard: d is in none of A\'s lists');
       const read = await A.client.resources.read('Chat', d);
       assert.ok(read, 'A must read d');
       const v0 = read.meta.validFrom;
@@ -323,10 +323,10 @@ export async function run(stack: DevStack): Promise<void> {
       const byId = A.client.resources.subscribe('Chat', c);
       closers.push(() => byId[Symbol.dispose]());
       await byId.snapshot;
-      assert.ok(!list.resourceIds.includes(c), 'fixture guard: c is in none of A\'s lists');
+      assert.ok(!(list.resourceIds ?? []).includes(c), 'fixture guard: c is in none of A\'s lists');
       const e = crypto.randomUUID();
       const mA = validFromOf(await A.client.resources.transaction({ [c]: put(vc, 'mine4'), ...create(e, listNode, `e-${tag}`) } as never), c);
-      await until(10_000, () => list.resourceIds.includes(e), "A's list to show A's own commit");
+      await until(10_000, () => (list.resourceIds ?? []).includes(e), "A's list to show A's own commit");
       const from = Date.now();
       const saw: HandlerSaw[] = [];
       await rejectionOf(A.client.resources.transaction({ [c]: put(vc, 'again') }, recordingHandler(c, saw)), "A's put of c");
@@ -346,7 +346,7 @@ export async function run(stack: DevStack): Promise<void> {
       const byId = A.client.resources.subscribe('Chat', f);
       closers.push(() => byId[Symbol.dispose]());
       await byId.snapshot;
-      await until(10_000, () => list.resourceIds.includes(f), "A's list to hold f");
+      await until(10_000, () => (list.resourceIds ?? []).includes(f), "A's list to hold f");
       const stall = stallSocket(log, { direction: 'in', releaseOn: isTransactionOf(f) });
       const mDel = validFromOf(await bWrite({ [f]: { op: 'delete', typeName: 'Chat', ifUnchangedSince: vf }, ...bigInList() }), f);
       await until(10_000, () => stall.held > 0, "B's message to reach A's socket");
@@ -360,7 +360,7 @@ export async function run(stack: DevStack): Promise<void> {
       const fate = err.resources?.[f] as { kind: string; tombstone?: Snapshot } | undefined;
       assert.equal(fate?.kind, 'deleted', `the put must end deleted: ${JSON.stringify(fate)?.slice(0, 200)}`);
       assert.equal(fate?.tombstone?.meta.validFrom, mDel, "the Error's resolution must carry the tombstone's validFrom");
-      assert.ok(!list.resourceIds.includes(f), "A's list must no longer hold f");
+      assert.ok(!(list.resourceIds ?? []).includes(f), "A's list must no longer hold f");
       const last = lastApplied(f);
       assert.ok(last?.meta.deleted === true && last.meta.validFrom === mDel, "A's f must be the tombstone");
     });
@@ -386,7 +386,7 @@ export async function run(stack: DevStack): Promise<void> {
         "fixture guard: the first read's answer and B's change must both come before A's catch-up");
       assert.ok(!catchUp.text.includes(third), "A's catch-up must not name the second list, whose first read is joining");
       // B writes nothing after, so only the message put off can bring the change.
-      await until(10_000, () => chats()[h]?.meta?.validFrom === mh && second.resourceIds.includes(h),
+      await until(10_000, () => chats()[h]?.meta?.validFrom === mh && (second.resourceIds ?? []).includes(h),
         "the second list to show B's change");
     });
 
@@ -397,7 +397,7 @@ export async function run(stack: DevStack): Promise<void> {
       const byId = A.client.resources.subscribe('Chat', a8);
       closers.push(() => byId[Symbol.dispose]());
       await byId.snapshot;
-      await until(10_000, () => list.resourceIds.includes(a8) && list.resourceIds.includes(b8), "A's list to hold a8 and b8");
+      await until(10_000, () => (list.resourceIds ?? []).includes(a8) && (list.resourceIds ?? []).includes(b8), "A's list to hold a8 and b8");
       const first = stallSocket(log, { direction: 'in', releaseOn: isTransactionOf(a8) });
       const mB = validFromOf(await bWrite({ [a8]: move(va, aside), [b8]: move(vb, aside), ...bigInList() }), a8);
       await until(10_000, () => first.held > 0, "B's message to reach A's socket");
@@ -432,7 +432,7 @@ export async function run(stack: DevStack): Promise<void> {
     // Mutation: return after the first catch-up → the op ends with no server copy.
     await limb('limb 9 — a Chat held only by a list it leaves in the catch-up is read once after', async () => {
       const { x, y, vx } = await twoChats(listNode, listNode);
-      await until(10_000, () => list.resourceIds.includes(x) && list.resourceIds.includes(y), "A's list to hold x and y");
+      await until(10_000, () => (list.resourceIds ?? []).includes(x) && (list.resourceIds ?? []).includes(y), "A's list to hold x and y");
       const stall = stallSocket(log, { direction: 'in', releaseOn: isTransactionOf(x) });
       const mB = validFromOf(await bWrite({ [x]: move(vx, aside), ...bigInList() }), x);
       await until(10_000, () => stall.held > 0, "B's message to reach A's socket");
@@ -462,13 +462,13 @@ export async function run(stack: DevStack): Promise<void> {
       const readK = await A.client.resources.read('Chat', k);
       assert.ok(readK, 'A must read k');
       const vk = readK.meta.validFrom;
-      await until(10_000, () => list.resourceIds.includes(h) && list.resourceIds.includes(e), "A's list to hold h and e");
-      assert.ok(!list.resourceIds.includes(k), "fixture guard: k is in none of A's lists");
+      await until(10_000, () => (list.resourceIds ?? []).includes(h) && (list.resourceIds ?? []).includes(e), "A's list to hold h and e");
+      assert.ok(!(list.resourceIds ?? []).includes(k), "fixture guard: k is in none of A's lists");
       // B's big Chat shows in A's list only once the catch-up's step is applied, since its message
       // carries moments alone. A's own edits of h keep the store's copy of h from showing the step.
       const big = bigInList();
       const bigId = Object.keys(big)[0]!;
-      noteOnSend = () => (list.resourceIds.includes(bigId) ? 'after the step' : 'before the step');
+      noteOnSend = () => ((list.resourceIds ?? []).includes(bigId) ? 'after the step' : 'before the step');
       try {
         const from = Date.now();
         const mB = validFromOf(await bWrite({ [h]: put(vh, 'h by B'), ...big }), h);

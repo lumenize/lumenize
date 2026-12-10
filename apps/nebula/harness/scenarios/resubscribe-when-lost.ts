@@ -471,10 +471,10 @@ export async function run(stack: DevStack): Promise<void> {
       await owner.client.orgTree.revokePermission(grantedNode, member6.sub);
       await owner.client.resources.transaction({ [grantedChat]: { op: 'put', typeName: 'Chat', value: { title: 'after the revoke' } } } as any);
       const seen = () => (tab6.last as { value?: { title?: string } } | null)?.value?.title === 'after the revoke';
-      await until(() => seen() || sub6.error !== undefined, 15_000, '').catch(() => {});
-      limb('limb 6 — a member promoted while subscribed', resubscribed && seen() && sub6.error === undefined,
+      await until(() => seen() || sub6.readError !== undefined, 15_000, '').catch(() => {});
+      limb('limb 6 — a member promoted while subscribed', resubscribed && seen() && sub6.readError === undefined,
         `the refresh ${resubscribed ? 'caught the Chat up' : 'sent no catch-up naming the Chat'}; after the revoke the Chat ${seen() ? 'still arrived' : 'stopped arriving'}`
-          + (sub6.error ? `, and the subscription ended with ${sub6.error.name}` : ''));
+          + (sub6.readError ? `, and the subscription ended with ${sub6.readError.name}` : ''));
     }
 
     // LIMB 7: the tenant tab moves to its new sub, and keeps receiving updates.

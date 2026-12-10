@@ -140,7 +140,7 @@ export async function run(stack: DevStack): Promise<void> {
     const apply = A.client.applyResourceUpdate.bind(A.client);
     A.client.applyResourceUpdate = (resourceType, resourceId, result, from) => {
       if (result && typeof result === 'object' && 'meta' in result) {
-        applied.set(resourceId, [...(applied.get(resourceId) ?? []), { at: Date.now(), snapshot: result as Snapshot, listIds: [...list.resourceIds], step }]);
+        applied.set(resourceId, [...(applied.get(resourceId) ?? []), { at: Date.now(), snapshot: result as Snapshot, listIds: [...(list.resourceIds ?? [])], step }]);
       }
       apply(resourceType, resourceId, result, from);
     };
@@ -178,7 +178,7 @@ export async function run(stack: DevStack): Promise<void> {
       // The step that first shows B's transaction in A's list runs synchronously, so it is over at
       // the first microtask after its listener.
       list.onChange(() => {
-        if (step !== '' || !list.resourceIds.includes(bigId)) return;
+        if (step !== '' || !(list.resourceIds ?? []).includes(bigId)) return;
         step = 'catch-up';
         queueMicrotask(() => { step = 'after the catch-up'; });
       });
@@ -187,7 +187,7 @@ export async function run(stack: DevStack): Promise<void> {
       closers.push(() => byId[Symbol.dispose]());
       await until(SPREAD_MS, () => answerToSubscribe(x, from) !== undefined, "the answer to A's subscribe of x");
       const answer = answerToSubscribe(x, from)!;
-      assert.ok(!list.resourceIds.includes(x), "fixture guard: x is in none of A's lists");
+      assert.ok(!(list.resourceIds ?? []).includes(x), "fixture guard: x is in none of A's lists");
       // Polled, so the Client has handled the answer's frame by now.
       await new Promise((r) => setTimeout(r, 100));
       const early = catchUpsBetween(from)[0];
@@ -211,7 +211,7 @@ export async function run(stack: DevStack): Promise<void> {
     await limb('limb 2 — the join keeps the later version, and the tab\'s moment never goes back', async () => {
       const y = crypto.randomUUID();
       const vy = validFromOf(await bWrite(create(y, listNode, `y-${tag}`)), y);
-      await until(10_000, () => list.resourceIds.includes(y), "A's list to hold y");
+      await until(10_000, () => (list.resourceIds ?? []).includes(y), "A's list to hold y");
       const from = Date.now();
       const { moment: mB } = await bigInList();
       await until(SPREAD_MS, () => messageSince(from), "the message for B's transaction");

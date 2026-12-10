@@ -101,15 +101,15 @@ describe('a subscriber who cannot read a resource is refused, and one that loses
     using denied = member.client.resources.subscribe('TestResource', closed);
     // Mutation: resolve a denied first answer → red.
     expect(await deniedAt(denied.snapshot)).toEqual(['PermissionDeniedError', priv]);
-    expect(denied.error?.name).toBe('PermissionDeniedError');
+    expect(denied.readError?.name).toBe('PermissionDeniedError');
     // Mutation: don't mirror the Error into the store → the entry never holds it → red.
-    expect([entry(member, closed)?.error?.name, entry(member, closed)?.error?.nodeId]).toEqual(['PermissionDeniedError', priv]);
+    expect([entry(member, closed)?.readError?.name, entry(member, closed)?.readError?.nodeId]).toEqual(['PermissionDeniedError', priv]);
     expect(entry(member, closed)?.value).toBeUndefined();
 
     using readable = member.client.resources.subscribe('TestResource', open);
     expect(((await readable.snapshot) as Snapshot).value).toEqual({ title: 'open' });
-    expect(readable.error).toBeUndefined();
-    expect(entry(member, open)?.error).toBeUndefined();
+    expect(readable.readError).toBeUndefined();
+    expect(entry(member, open)?.readError).toBeUndefined();
     expect(entry(member, open)?.value).toEqual({ title: 'open' });
   });
 
@@ -118,7 +118,7 @@ describe('a subscriber who cannot read a resource is refused, and one that loses
 
     const scope = effectScope();
     scope.run(() => entry(member, closed)?.value); // the read that auto-subscribes
-    await vi.waitFor(() => expect(entry(member, closed)?.error?.nodeId).toBe(priv));
+    await vi.waitFor(() => expect(entry(member, closed)?.readError?.nodeId).toBe(priv));
     expect([entry(member, closed)?.value, entry(member, closed)?.meta]).toEqual([undefined, undefined]);
     // A page's own first read is logged where a developer looks. Mutation: log it at debug → red.
     const logged = sink.filter((e) => e.message === 'auto-subscribe failed');
@@ -140,10 +140,10 @@ describe('a subscriber who cannot read a resource is refused, and one that loses
     await commit(admin, star, { [open]: { op: 'put', ifUnchangedSince: committedAt, value: { title: 'after-revoke' } } });
 
     // Mutations: leave an established subscription alive on a denial, or skip onChange → red.
-    await vi.waitFor(() => expect([handle.error?.name, (handle.error as { nodeId?: string } | undefined)?.nodeId]).toEqual(['PermissionDeniedError', pub]));
+    await vi.waitFor(() => expect([handle.readError?.name, (handle.readError as { nodeId?: string } | undefined)?.nodeId]).toEqual(['PermissionDeniedError', pub]));
     expect(changes).toBe(1);
     // Mutations: don't mirror the Error into the store, or keep the version on a loss → red.
-    expect(entry(member, open)?.error?.nodeId).toBe(pub);
+    expect(entry(member, open)?.readError?.nodeId).toBe(pub);
     expect(entry(member, open)?.value).toBeUndefined();
     expect(entry(member, open)?.meta?.validFrom).toBeUndefined();
 
@@ -181,7 +181,7 @@ describe('a subscriber who cannot read a resource is refused, and one that loses
     await vi.waitFor(() => expect(member.store.resources._OrgNode?.[priv]?.value?.grants?.[memberSub]).toBe('read'));
     await member.client.resources.read('TestResource', open);
     expect(subscribes()).toEqual([]);
-    expect([denied.error?.name, entry(member, closed)?.error?.nodeId, entry(member, closed)?.value]).toEqual(['PermissionDeniedError', priv, undefined]);
+    expect([denied.readError?.name, entry(member, closed)?.readError?.nodeId, entry(member, closed)?.value]).toEqual(['PermissionDeniedError', priv, undefined]);
   });
 
   // MUTATION: write the row before the permission check, as before ADR-026 → a row → red.

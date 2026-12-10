@@ -136,7 +136,7 @@ export async function run(stack: DevStack): Promise<void> {
     await write({ [two]: { op: 'put', typeName: 'Chat', ifUnchangedSince: twoNow!.meta.validFrom, value: { title: 'keep two, renamed' } } });
     const heldNow = await owner.client.resources.read('Chat', held);
     await write({ [held]: { op: 'put', typeName: 'Chat', ifUnchangedSince: heldNow!.meta.validFrom, value: { title: 'held, changed' } } });
-    await until(15_000, () => sorted(steadyAll!.resourceIds).join() === sorted([two, three, four]).join(), 'the connected page to hold the writes');
+    await until(15_000, () => sorted((steadyAll!.resourceIds ?? [])).join() === sorted([two, three, four]).join(), 'the connected page to hold the writes');
     await new Promise((r) => setTimeout(r, GRACE_MS + 3_000));
     away.client.connect();
     const caughtUp = (lines: ReturnType<typeof debugLines>) =>
@@ -144,9 +144,9 @@ export async function run(stack: DevStack): Promise<void> {
     await until(15_000, () => told.length > 1, 'the returning page\'s connection status');
     assert.equal(told.at(-1), true, `the page back past the grace period must be told to subscribe again: told ${JSON.stringify(told)}`);
     await waitForDebugLines(stack, (lines) => caughtUp(lines).length > 0, 'the returning page\'s catch-up');
-    await until(15_000, () => sorted(awayAll!.resourceIds).join() === sorted(steadyAll!.resourceIds).join()
-      && sorted(awayKept!.resourceIds).join() === sorted(steadyKept!.resourceIds).join(), 'the returning page\'s lists to match');
-    assert.deepEqual(sorted(awayKept!.resourceIds), sorted([two, three]), 'the kept list must hold the renamed Chat and the new one');
+    await until(15_000, () => sorted((awayAll!.resourceIds ?? [])).join() === sorted((steadyAll!.resourceIds ?? [])).join()
+      && sorted((awayKept!.resourceIds ?? [])).join() === sorted((steadyKept!.resourceIds ?? [])).join(), 'the returning page\'s lists to match');
+    assert.deepEqual(sorted((awayKept!.resourceIds ?? [])), sorted([two, three]), 'the kept list must hold the renamed Chat and the new one');
     console.error('  ✓ limb 1 — the page came back past the grace period, and its lists match the connected page\'s');
 
     // ── LIMB 2: a catch-up answered with those Chats, and no read from the start ─────────────────

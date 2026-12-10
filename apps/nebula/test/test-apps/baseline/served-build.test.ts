@@ -53,13 +53,13 @@ const g = (c: NebulaClientTest, scope: string) => ({
 });
 
 /** The newest `ServedBuild` a subscriber's query holds, read in full. */
-async function newest(c: NebulaClientTest, sub: { resourceIds: string[] }): Promise<Snapshot | null> {
-  const id = sub.resourceIds.at(-1);
+async function newest(c: NebulaClientTest, sub: { resourceIds: string[] | undefined }): Promise<Snapshot | null> {
+  const id = sub.resourceIds?.at(-1);
   return id ? await c.resources.read('ServedBuild', id) as Snapshot | null : null;
 }
 
 /** Wait until the subscriber's newest row names `buildVersion`, and return it. */
-async function newestNaming(c: NebulaClientTest, sub: { resourceIds: string[] }, buildVersion: string): Promise<Snapshot> {
+async function newestNaming(c: NebulaClientTest, sub: { resourceIds: string[] | undefined }, buildVersion: string): Promise<Snapshot> {
   let snap: Snapshot | null = null;
   await vi.waitFor(async () => {
     snap = await newest(c, sub);

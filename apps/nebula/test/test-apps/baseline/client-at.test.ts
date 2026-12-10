@@ -213,15 +213,15 @@ describe('a denial from another mesh node that failed to arrive', () => {
     await a.onGalaxy.orgTree.revokePermission(team, sub);
     const denials = () => a.onStar.held.filter((h) => Object.values(h.message.pushes).some((push) => 'deniedNodes' in push));
     await vi.waitFor(() => expect(denials()).toHaveLength(1));
-    expect(list.error).toBeUndefined();
+    expect(list.readError).toBeUndefined();
     // The tree's change arrives, and the denial sent with it does not.
     a.onStar.release((held) => held.map(({ message, from }) => ({
       from,
       message: { ...message, pushes: Object.fromEntries(Object.entries(message.pushes).filter(([, push]) => !('deniedNodes' in push))) },
     })));
 
-    await vi.waitFor(() => expect(list.error?.name).toBe('PermissionDeniedError'));
-    expect(list.resourceIds).toEqual([]);
+    await vi.waitFor(() => expect(list.readError?.name).toBe('PermissionDeniedError'));
+    expect(list.resourceIds).toBeUndefined();
   });
 });
 

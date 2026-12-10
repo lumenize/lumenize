@@ -86,26 +86,26 @@ describe('a permission change and a query subscriber', () => {
 
     using q = member.client.resources.subscribeQuery(query);
     expect(await deniedAt(q.ready)).toEqual(['PermissionDeniedError', priv]);
-    expect(q.resourceIds).toEqual([]);
+    expect(q.resourceIds).toBeUndefined();
     using r = member.client.resources.subscribe('Child', c1);
     expect(await deniedAt(r.snapshot)).toEqual(['PermissionDeniedError', priv]);
-    expect((member.store.resources.Child[c1].error as { nodeId?: string } | undefined)?.nodeId).toBe(priv);
+    expect((member.store.resources.Child[c1].readError as { nodeId?: string } | undefined)?.nodeId).toBe(priv);
 
     // GRANT read on priv — no resource write, so the tree change is the only thing that happens.
     await a.orgTree.setPermission(priv, payload.sub, 'read');
     await vi.waitFor(() => expect(member.store.resources._OrgNode?.[priv]?.value?.grants?.[payload.sub]).toBe('read'));
     await member.client.resources.read('Child', c1); // a round trip, so anything the grant caused has landed
-    expect([q.resourceIds, q.error?.name, r.error?.name]).toEqual([[], 'PermissionDeniedError', 'PermissionDeniedError']);
+    expect([q.resourceIds, q.readError?.name, r.readError?.name]).toEqual([undefined, 'PermissionDeniedError', 'PermissionDeniedError']);
     expect(member.store.resources.Child[c1].value).toBeUndefined();
 
     // The page subscribes again, and the new subscriptions read.
     using q2 = member.client.resources.subscribeQuery(query);
     await q2.ready;
-    expect([q2.resourceIds, q2.error]).toEqual([[c1], undefined]);
+    expect([q2.resourceIds, q2.readError]).toEqual([[c1], undefined]);
     using r2 = member.client.resources.subscribe('Child', c1);
     expect(((await r2.snapshot) as Snapshot).value).toEqual({ parent: query.filter['value.parent'], label: 'c1' });
     const entry = member.store.resources.Child[c1];
-    expect([entry.error, entry.value]).toEqual([undefined, { parent: query.filter['value.parent'], label: 'c1' }]);
+    expect([entry.readError, entry.value]).toEqual([undefined, { parent: query.filter['value.parent'], label: 'c1' }]);
 
     a[Symbol.dispose]();
   });
@@ -140,7 +140,7 @@ describe('a permission change and a query subscriber', () => {
     using again = member.client.resources.subscribeQuery(CHAT_QUERY);
     await again.ready;
     expect(again.resourceIds).toContain(posted);
-    expect(chat.resourceIds).toEqual([]);
+    expect(chat.resourceIds).toBeUndefined();
     owner[Symbol.dispose]();
   });
 
@@ -173,7 +173,7 @@ describe('a permission change and a query subscriber', () => {
       await vi.waitFor(() => expect(user.treeUpdateCount).toBe(before + 3));
       await user.resources.read('Parent', crypto.randomUUID()).catch(() => {}); // a round trip on the same socket
       expect(arrivals).toEqual([]);
-      expect([q.resourceIds, q.error?.name]).toEqual([[], 'PermissionDeniedError']);
+      expect([q.resourceIds, q.readError?.name]).toEqual([undefined, 'PermissionDeniedError']);
     } finally {
       clearDebugSink();
     }
@@ -193,8 +193,8 @@ describe('a permission change and a query subscriber', () => {
     q.onChange(() => { changes++; });
 
     await a.orgTree.revokePermission(priv, payload.sub);
-    await vi.waitFor(() => expect((q.error as { nodeId?: string } | undefined)?.nodeId).toBe(priv));
-    expect([q.resourceIds, changes]).toEqual([[], 1]);
+    await vi.waitFor(() => expect((q.readError as { nodeId?: string } | undefined)?.nodeId).toBe(priv));
+    expect([q.resourceIds, changes]).toEqual([undefined, 1]);
 
     a[Symbol.dispose](); user[Symbol.dispose]();
   });

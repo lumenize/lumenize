@@ -141,7 +141,7 @@ describe('ClientResources restores its subscriptions', { timeout: 60000 }, () =>
         { timeout: 10000 });
       expect(await byHand()).toEqual({ snapshots: [], deniedNodes: [other.nodeId] });
       expect((await rowsOf(universe, address)).map((r) => [r.topic, r.dominion])).toEqual([[granted.boardId, 0]]);
-      expect([lost.error?.name, lostList.error?.name, kept.error]).toEqual(['PermissionDeniedError', 'PermissionDeniedError', undefined]);
+      expect([lost.readError?.name, lostList.readError?.name, kept.readError]).toEqual(['PermissionDeniedError', 'PermissionDeniedError', undefined]);
     } finally {
       vi.useRealTimers();
     }
@@ -413,7 +413,7 @@ describe('a subscription the caller cannot read', { timeout: 60000 }, () => {
     const again = member.resources.subscribe('Board', hidden.boardId);
     expect(await Promise.all([deniedAt(refused.snapshot), deniedAt(again.snapshot)]))
       .toEqual([['PermissionDeniedError', hidden.nodeId], ['PermissionDeniedError', hidden.nodeId]]);
-    expect([refused.error?.name, member.isSubscribed('Board', hidden.boardId)]).toEqual(['PermissionDeniedError', false]);
+    expect([refused.readError?.name, member.isSubscribed('Board', hidden.boardId)]).toEqual(['PermissionDeniedError', false]);
     expect(await rowsOf(universe, address)).toEqual([]);
 
     using held = member.resources.subscribe('Board', readable.boardId);
@@ -426,7 +426,7 @@ describe('a subscription the caller cannot read', { timeout: 60000 }, () => {
     await admin.orgTree.revokePermission(readable.nodeId, memberLogin.sub);
     expect((await rowsOf(universe, address)).map((r) => r.kind)).toEqual(['resource']);
     await retitle(admin, readable.boardId, 'renamed');
-    await vi.waitFor(() => expect([held.error?.name, (held.error as { nodeId?: string } | undefined)?.nodeId]).toEqual(['PermissionDeniedError', readable.nodeId]));
+    await vi.waitFor(() => expect([held.readError?.name, (held.readError as { nodeId?: string } | undefined)?.nodeId]).toEqual(['PermissionDeniedError', readable.nodeId]));
     expect([changes, member.isSubscribed('Board', readable.boardId)]).toEqual([1, false]);
     expect(await rowsOf(universe, address)).toEqual([]);
   });
@@ -451,7 +451,7 @@ describe('a subscription the caller cannot read', { timeout: 60000 }, () => {
     // The revoke ends the list, and the write after it ends the resource's subscription.
     await admin.orgTree.revokePermission(nodeId, memberLogin.sub);
     await retitle(admin, boardId, 'hidden');
-    await vi.waitFor(() => expect([first.error?.name, firstList.error?.name]).toEqual(['PermissionDeniedError', 'PermissionDeniedError']));
+    await vi.waitFor(() => expect([first.readError?.name, firstList.readError?.name]).toEqual(['PermissionDeniedError', 'PermissionDeniedError']));
 
     await admin.orgTree.setPermission(nodeId, memberLogin.sub, 'read');
     using second = member.resources.subscribe('Board', boardId);
@@ -459,7 +459,7 @@ describe('a subscription the caller cannot read', { timeout: 60000 }, () => {
     expect(await second.snapshot).not.toBeNull();
     await secondList.ready;
     // A grant brings nothing back to an ended handle.
-    expect([first.error?.name, firstList.error?.name, firstList.resourceIds]).toEqual(['PermissionDeniedError', 'PermissionDeniedError', []]);
+    expect([first.readError?.name, firstList.readError?.name, firstList.resourceIds]).toEqual(['PermissionDeniedError', 'PermissionDeniedError', undefined]);
 
     first[Symbol.dispose]();
     firstList[Symbol.dispose]();
@@ -467,7 +467,7 @@ describe('a subscription the caller cannot read', { timeout: 60000 }, () => {
     const another = crypto.randomUUID();
     const made = await admin.resources.transaction({ [another]: { op: 'create', typeName: 'Board', nodeId, value: { title: 'another' } } });
     expect(made.kind).toBe('committed');
-    await vi.waitFor(() => expect([...secondList.resourceIds].sort()).toEqual([boardId, another].sort()));
+    await vi.waitFor(() => expect([...secondList.resourceIds!].sort()).toEqual([boardId, another].sort()));
     expect((await rowsOf(universe, address)).map((r) => r.kind)).toEqual(['query', 'resource']);
   });
 });

@@ -198,7 +198,7 @@ describe('the source entries sit at the chat floor', () => {
     await owner.lmz.callAsync('GALAXY', scope, owner.ctn<Galaxy>().resources.orgTree().revokePermission(MESSAGES_NODE_ID, payload.sub));
     try {
       await vi.waitFor(async () => {
-        const ids = [...sub.resourceIds];
+        const ids = [...sub.resourceIds!];
         const snaps = await Promise.all(ids.map((id) => owner.resources.read('Message', id) as Promise<Snapshot | null>));
         const at = snaps.findIndex((x) => x && deriveKind(x.meta.recordedClaims) === 'agent' && (x.value as { replyTo?: string }).replyTo === posted);
         expect(at).toBeGreaterThanOrEqual(0);

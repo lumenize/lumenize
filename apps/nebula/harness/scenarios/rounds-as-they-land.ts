@@ -66,13 +66,13 @@ export async function run(stack: DevStack): Promise<void> {
 
     messageId = await Promise.race([chunk, new Promise<never>((_, reject) => setTimeout(() => reject(new Error('no progress chunk arrived for the turn')), TURN_TIMEOUT_MS))]);
     rounds = austen.client.resources.subscribeQuery(roundsOf(messageId));
-    rounds.onChange(() => { for (const id of rounds!.resourceIds) if (!seen.has(id)) seen.set(id, performance.now()); });
+    rounds.onChange(() => { for (const id of (rounds!.resourceIds ?? [])) if (!seen.has(id)) seen.set(id, performance.now()); });
     await rounds.ready;
-    for (const id of rounds.resourceIds) if (!seen.has(id)) seen.set(id, performance.now());
+    for (const id of (rounds.resourceIds ?? [])) if (!seen.has(id)) seen.set(id, performance.now());
 
     // The message is committed when the turn ends, stamped as its push lands.
     let messageAt: number | undefined;
-    const stampMessage = (): void => { if (messageAt === undefined && thread.resourceIds.includes(messageId!)) messageAt = performance.now(); };
+    const stampMessage = (): void => { if (messageAt === undefined && (thread.resourceIds ?? []).includes(messageId!)) messageAt = performance.now(); };
     thread.onChange(stampMessage);
     stampMessage();
     for (const until = Date.now() + TURN_TIMEOUT_MS; messageAt === undefined;) {

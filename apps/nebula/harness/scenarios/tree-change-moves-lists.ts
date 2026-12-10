@@ -235,9 +235,9 @@ export async function run(stack: DevStack): Promise<void> {
     const bobChores = list(bob, chores);
     const bobShared = list(bob, shared);
     await Promise.all([aliceList, bobList, asleepList, bobChores, bobShared].map((handle) => handle.ready));
-    assert.ok(same(aliceList.resourceIds, [milk, eggs, dishes, post]), `Alice's list must begin with her four todos: ${JSON.stringify(aliceList.resourceIds)}`);
+    assert.ok(same((aliceList.resourceIds ?? []), [milk, eggs, dishes, post]), `Alice's list must begin with her four todos: ${JSON.stringify(aliceList.resourceIds)}`);
     assert.deepEqual([bobList.resourceIds, asleepList.resourceIds], [[], []], 'Bob\'s list at his own node must begin empty in both tabs');
-    assert.deepEqual([bobChores.resourceIds, bobChores.error], [[dishes], undefined], 'Bob must read chores through the edge from the shared node');
+    assert.deepEqual([bobChores.resourceIds, bobChores.readError], [[dishes], undefined], 'Bob must read chores through the edge from the shared node');
     const asleepId = bobAsleep.client.lmz.instanceName!;
     const caughtUp = (lines: ReturnType<typeof debugLines>) =>
       lines.filter((l) => l.message === 'catch-up answered' && clientIdIn(l.data) === asleepId);
@@ -266,7 +266,7 @@ export async function run(stack: DevStack): Promise<void> {
     await bobTreeQuery.ready;
     const sawTogether: Array<{ todos: boolean; edge: boolean }> = [];
     const look = () => sawTogether.push({
-      todos: bobList.resourceIds.length > 0,
+      todos: (bobList.resourceIds ?? []).length > 0,
       edge: treeIn(bob)[shopping]?.value?.parents.includes(userBob) === true,
     });
     bobTreeQuery.onChange(look);
@@ -276,11 +276,11 @@ export async function run(stack: DevStack): Promise<void> {
     const seenAtChange: string[][] = [];
     let watching = true;
     let bobChanges = 0;
-    bobList.onChange(() => { look(); if (watching) seenAtChange.push([...bobList.resourceIds]); else bobChanges++; });
+    bobList.onChange(() => { look(); if (watching) seenAtChange.push([...(bobList.resourceIds ?? [])]); else bobChanges++; });
     await alice.client.orgTree.setPermission(shopping, bobSub, 'admin');
     await bob.client.orgTree.addEdge(userBob, shopping);
     await limb('limb 1 — Bob\'s edge brought the shopping list\'s todos into his open list in one message', async () => {
-      assert.ok(await until(15_000, () => bobList.resourceIds.length > 0),
+      assert.ok(await until(15_000, () => (bobList.resourceIds ?? []).length > 0),
         'Bob\'s list at user-bob never gained the shopping list\'s todos; nothing wrote a todo, so only the edge change can bring them');
       await settleForAbsence();
       assert.deepEqual(seenAtChange.map(sorted), [sorted([milk, eggs])],
@@ -297,7 +297,7 @@ export async function run(stack: DevStack): Promise<void> {
 
     await wake();
     await limb('limb 2 — Bob\'s sleeping tab woke and gained the todos from its catch-up, reading nothing from the start', async () => {
-      assert.ok(await until(15_000, () => same(asleepList.resourceIds, [milk, eggs])),
+      assert.ok(await until(15_000, () => same((asleepList.resourceIds ?? []), [milk, eggs])),
         `the tab asleep across the edge must wake holding the list's todos: ${JSON.stringify(asleepList.resourceIds)}`);
       await settleForAbsence();
       const lines = debugLines(stack.logs());
@@ -317,14 +317,14 @@ export async function run(stack: DevStack): Promise<void> {
     bobChanges = 0;
     await alice.client.orgTree.removeEdge(userAlice, shopping);
     await limb('limb 3 — Alice removed her edge: her list lost the todos, and Bob\'s kept them in both tabs', async () => {
-      assert.ok(await until(15_000, () => same(aliceList.resourceIds, [dishes, post])),
+      assert.ok(await until(15_000, () => same((aliceList.resourceIds ?? []), [dishes, post])),
         `Alice's list must lose the shopping list's todos when she removes her edge: ${JSON.stringify(aliceList.resourceIds)}`);
       await settleForAbsence();
-      assert.ok(same(bobList.resourceIds, [milk, eggs]), `Bob's list must keep them, since his own edge still holds the list: ${JSON.stringify(bobList.resourceIds)}`);
+      assert.ok(same((bobList.resourceIds ?? []), [milk, eggs]), `Bob's list must keep them, since his own edge still holds the list: ${JSON.stringify(bobList.resourceIds)}`);
       assert.equal(bobChanges, 0, 'a change that leaves Bob\'s list as it was must send that list nothing');
       await wake();
       await settleForAbsence();
-      assert.ok(same(asleepList.resourceIds, [milk, eggs]), `his sleeping tab must wake to the list it held: ${JSON.stringify(asleepList.resourceIds)}`);
+      assert.ok(same((asleepList.resourceIds ?? []), [milk, eggs]), `his sleeping tab must wake to the list it held: ${JSON.stringify(asleepList.resourceIds)}`);
     });
     if (bobAsleep.client.connectionState === 'disconnected') bobAsleep.client.connect();
 
@@ -338,21 +338,21 @@ export async function run(stack: DevStack): Promise<void> {
       const told = () => bobFrames.slice(framesBefore).some((frame) => frame.includes('handlePush') && frame.includes(choresHash) && frame.includes('deniedNodes'));
       assert.ok(await until(15_000, told),
         'nothing is written after the removal, so only the removal itself can send Bob\'s tab a message denying his list');
-      assert.ok(await until(15_000, () => bobChores.error !== undefined), 'his list must then end');
-      assert.deepEqual([bobChores.error?.name, (bobChores.error as { nodeId?: string } | undefined)?.nodeId, bobChores.resourceIds],
-        ['PermissionDeniedError', chores, []], 'the Error must name the node his list is at, and the list holds nothing');
+      assert.ok(await until(15_000, () => bobChores.readError !== undefined), 'his list must then end');
+      assert.deepEqual([bobChores.readError?.name, (bobChores.readError as { nodeId?: string } | undefined)?.nodeId, bobChores.resourceIds],
+        ['PermissionDeniedError', chores, undefined], 'the Error must name the node his list is at, and the list holds no ids');
     });
 
     // ── LIMB 5: a node holding a todo is deleted, then undeleted ────────────────────────────────
     await limb('limb 5 — Alice\'s delete took the errand out of each list over it, and her undelete brought it back', async () => {
-      assert.ok(aliceList.resourceIds.includes(post) && bobShared.resourceIds.includes(post),
+      assert.ok((aliceList.resourceIds ?? []).includes(post) && (bobShared.resourceIds ?? []).includes(post),
         `both lists must hold the errand before the delete: ${JSON.stringify([aliceList.resourceIds, bobShared.resourceIds])}`);
       await alice.client.orgTree.deleteNode(errands);
-      assert.ok(await until(15_000, () => !aliceList.resourceIds.includes(post) && !bobShared.resourceIds.includes(post)),
+      assert.ok(await until(15_000, () => !(aliceList.resourceIds ?? []).includes(post) && !(bobShared.resourceIds ?? []).includes(post)),
         `a deleted node's todo must leave each list over it: ${JSON.stringify([aliceList.resourceIds, bobShared.resourceIds])}`);
-      assert.ok(aliceList.resourceIds.includes(dishes), 'the delete must take nothing from another node');
+      assert.ok((aliceList.resourceIds ?? []).includes(dishes), 'the delete must take nothing from another node');
       await alice.client.orgTree.undeleteNode(errands);
-      assert.ok(await until(15_000, () => aliceList.resourceIds.includes(post) && bobShared.resourceIds.includes(post)),
+      assert.ok(await until(15_000, () => (aliceList.resourceIds ?? []).includes(post) && (bobShared.resourceIds ?? []).includes(post)),
         `the undelete must bring the errand back to each list: ${JSON.stringify([aliceList.resourceIds, bobShared.resourceIds])}`);
     });
 
@@ -375,7 +375,7 @@ export async function run(stack: DevStack): Promise<void> {
       assert.ok(await until(15_000, () => treeIn(bystander)[work]?.value !== undefined && treeIn(bob)[work]?.value !== undefined), 'the new list never reached both pages\' trees');
       const bystanderAt = bystanderFrames.length;
       await alice.client.orgTree.deleteNode(work);
-      assert.ok(await until(15_000, () => bobDeleted.resourceIds.includes(work)), 'the deleted list never entered the listing Bob\'s page holds open');
+      assert.ok(await until(15_000, () => (bobDeleted.resourceIds ?? []).includes(work)), 'the deleted list never entered the listing Bob\'s page holds open');
       const tombstone = treeIn(bob)[work] as { value?: { label: string }; meta?: { deleted?: boolean; recordedClaims?: { sub: string } } };
       assert.deepEqual([tombstone.value?.label, tombstone.meta?.deleted, tombstone.meta?.recordedClaims?.sub], ['Work', true, (alice.client.claims as { sub: string }).sub],
         'Bob\'s store must hold the list\'s tombstone, with what it deleted and Alice as its deleter');
@@ -388,7 +388,7 @@ export async function run(stack: DevStack): Promise<void> {
 
       const undeleteAt = bobFrames.length;
       await bob.client.orgTree.undeleteNode(work);
-      assert.ok(await until(15_000, () => !bobDeleted.resourceIds.includes(work) && treeIn(bob)[work]?.value?.label === 'Work'
+      assert.ok(await until(15_000, () => !(bobDeleted.resourceIds ?? []).includes(work) && treeIn(bob)[work]?.value?.label === 'Work'
         && (treeIn(bob)[work] as { meta?: { deleted?: boolean } }).meta?.deleted !== true), 'Bob\'s undelete must take the list out of the listing and put it back in his tree');
       const together = bobFrames.slice(undeleteAt).filter((frame) => frame.includes('handlePush') && frame.includes(listingHash) && frame.includes(treeHash9));
       assert.equal(together.length, 1, `one message must carry the listing's change and the tree's: ${together.length}`);

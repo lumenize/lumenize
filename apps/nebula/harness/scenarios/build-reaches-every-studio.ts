@@ -273,7 +273,7 @@ export async function run(stack: DevStack): Promise<void> {
     {
       using served = driver.client.resources.subscribeQuery({ typeName: 'ServedBuild', nodeId: MESSAGES_NODE_ID, filter: { 'value.chat': DEFAULT_CHAT_ID } });
       await served.ready;
-      for (const id of served.resourceIds) {
+      for (const id of (served.resourceIds ?? [])) {
         const row = await driver.client.resources.read('ServedBuild', id) as Snapshot | null;
         if ((row?.value as { buildVersion?: string } | undefined)?.buildVersion === b2) writer = JSON.stringify({ sub: row!.meta.recordedClaims.sub, act: row!.meta.recordedClaims.act });
       }
@@ -302,7 +302,7 @@ export async function run(stack: DevStack): Promise<void> {
     // ── LIMB 2: a landing Studio missed arrives when it comes back ───────────────────────────
     using thread = driver.client.resources.subscribeQuery({ typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { 'value.chat': DEFAULT_CHAT_ID } });
     await thread.ready;
-    const messagesBefore = thread.resourceIds.length;
+    const messagesBefore = (thread.resourceIds ?? []).length;
     // P's Studio is the tab whose id its page keeps under `lmz_tab`, so its reap is told from any
     // other tab's, limb 3's closed one included, by the client id the line names.
     const pTab = await p.page.evaluate(() => sessionStorage.getItem('lmz_tab'));
@@ -326,7 +326,7 @@ export async function run(stack: DevStack): Promise<void> {
     await cdp.send('Debugger.disable');
     const pOnB3 = await until(60_000, async () => (await frameState(p.page))?.build === b3);
     await sleep(2_000); // an agent message the write had started would have landed by now
-    const messagesAfter = thread.resourceIds.length;
+    const messagesAfter = (thread.resourceIds ?? []).length;
     record('limb 2 — a landing Studio missed arrives when it comes back',
       reaped && pOnB3 && messagesAfter === messagesBefore,
       `${reaped ? 'P was reaped' : 'NO reap of the paused page'}; P's frame ${pOnB3 ? 'ended on the build it missed' : `is on ${(await frameState(p.page))?.build}`}; ` +

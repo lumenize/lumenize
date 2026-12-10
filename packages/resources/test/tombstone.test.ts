@@ -288,7 +288,7 @@ describe('a delete writes a tombstone that covers no time', { timeout: 120000 },
     const query: QueryDescriptor = { typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { 'value.stage': 'open' } };
     using open = client.resources.subscribeQuery(query);
     await open.ready;
-    expect(sorted(open.resourceIds)).toEqual(sorted([kept, gone]));
+    expect(sorted(open.resourceIds!)).toEqual(sorted([kept, gone]));
     const before = (await client.resources.read('Deal', gone))!.meta.validFrom;
 
     await remove(client, gone);

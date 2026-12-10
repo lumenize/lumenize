@@ -141,6 +141,8 @@ import * as certificateWake from './scenarios/certificate-wake';
 import * as deletedOnCloudflare from './scenarios/deleted-on-cloudflare';
 import * as eachTransactionGetsOneMoment from './scenarios/each-transaction-gets-one-moment';
 import * as clientOutcome from './scenarios/client-outcome';
+import * as storeAnswersInValues from './scenarios/store-answers-in-values';
+import * as toastsInAnApp from './scenarios/toasts-in-an-app';
 import * as appCreatesItsNodes from './scenarios/app-creates-its-nodes';
 // @ts-expect-error — plain JS with JSDoc types (no build in dev, workflow.md); shared with deploy-test.sh.
 import { TEST_ORIGIN, TEST_PERSONA_MAIL_DOMAIN } from '../scripts/test-deploy-config.mjs';
@@ -193,6 +195,8 @@ const SCENARIOS: Record<string, Scenario> = {
   'message-roundtrip': messageRoundtrip,   // API driver round-trip + negative control
   'each-transaction-gets-one-moment': eachTransactionGetsOneMoment, // one moment per transaction, every op a snapshot, repeats recognized (no Docker)
   'client-outcome': clientOutcome, // a Client's method resolves only when it did what its name says, and rejects with a named Error otherwise (ADR-026) (no Docker, ~1 min)
+  'store-answers-in-values': storeAnswersInValues, // what a page reads is a value it tests: a query handle holds no ids until its answer, and a refusal as readError (no Docker)
+  'toasts-in-an-app': toastsInAnApp, // an app's build is held back for a .error read on a store entry; later, what a page cannot show reaches the person as a toast (Docker)
   'downward-dominion': downwardDominion,        // real-login covering admin acts in a Star beneath; non-admin denied
   'superuser-end-to-end': superuserEndToEnd,    // real bootstrap login: verify → refresh → enumerate → Profile gate
   'passage-not-dominion': passageNotDominion,   // upward read RETURNS while upward write REFUSES; sibling Star refused

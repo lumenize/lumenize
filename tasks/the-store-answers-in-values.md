@@ -579,6 +579,44 @@ Each new code block has an `@check-example` against `for-docs.test.ts`.
   - the sweep never releases → each reader's release limb;
   - the sweep releases whatever the mark says → the limb that keeps a key the template still reads.
 
+### Phase 2
+
+- **A handle holds no ids until its answer.** `QueryEntry` gained `answered`, set where the step that joins a query settles its `ready`. The handle's `resourceIds` copies the entry's ids only once `answered` is set and `readError` is not. A handle the host refused never sets `answered`, and a revoke sets `readError`, so both read `undefined`.
+- **A query whose first read was refused as stale now sets `answered` when a later read joins it.** The first cut set it only where the join settles `ready`, and a stale refusal had already settled it. `ontology-hook.test.ts` caught it: its tree query never held the node the hook made.
+- **Tests that expected `[]` from a refused or ended handle now expect `undefined`**, in `packages/resources` and in `apps/nebula`'s baseline. That is the change this phase makes.
+- **A generated app that spreads or counts `resourceIds` without a guard now gets a type finding**, so its build is held back from `.dev`. `codegen-gate.test.ts`'s list view now writes `?? []`, as the docs teach. Neither `AGENTS.md` nor the platform's skills mention `resourceIds`, so nothing else the model reads teaches the old form.
+- **A template read of `.error` builds clean and lands.** The `toasts-in-an-app` limb that reads `entry.error` in the template got no type finding, and its build landed on `.dev`. Phase 9 owns what the page shows for it.
+- **The docs guard `resourceIds` with `?? []`** where they spread or reduce it after `ready`: `api-reference.md` § *Sort, count and total in the page*, its *Deleted* listing, and `coding-your-ui.md`'s query example. Phase 3 rewrites the query example to `store.query`.
+- **Retro: the harness and the app's tests type-check `resourceIds` more strictly than the resources package.** A spread of `string[] | undefined` is TS2488 there, while the root project's settings let a `.length` through. The tests that read `resourceIds` after `ready` assert it with `!`. tsc reported the spreads a few files at a time, so the fix ran in a loop until tsc printed nothing.
+- **Retro: a `!` inside a poll was the wrong fix.** `anyone-reads` limb 5 polls `list.resourceIds!.includes(…)` before the answer, which then threw on `undefined`. Every harness scenario now reads `(x.resourceIds ?? [])`, which reads as `[]` did before this phase. `dev-star-follows-the-build` writes an `App.vue` that counted `resourceIds` with no guard, and its build was held back by the type finding this phase adds; it now writes `?? []`.
+- **The full sweep** ran on this phase's tree: 94 of 96 passed, the parked ones run only deployed, and each failure above was in a scenario. Their fixes and Phase 3 were checked by the run Phase 3's notes name.
+- **Phases 2 and 3 are one commit.** Phase 3's docs and `for-docs.test.ts` edits sit in files Phase 2 changed, and they name `store.query`, so a commit of Phase 2 alone would not type-check.
+- **Mutations run**, each caught by its named limb:
+  - `resourceIds` handed back before the answer → `store-answers-in-values`'s before-the-answer limb;
+  - `resourceIds` handed back once `readError` is set → its revoke limb, which then reads `[]`;
+  - `#endQuery` sets no `readError` → its refused-query limb, and the revoke limb too;
+  - `error` kept on `StoreEntry` as an optional alias → `toasts-in-an-app`'s script-setup limb, with no finding.
+  - `answered` set only where the join settles `ready` → `ontology-hook.test.ts`'s slow-hook case.
+
+### Phase 3
+
+- **`store.query` is a `shallowReactive` object per canonical hash, handed back through `shallowReadonly`,** which Vue caches per object, so one descriptor is one object. A read holds the query through `trackRead` under the key `lmz.query:<hash>`, and the grace timer deletes the object with the handle. Its subscribe follows the handle: `onChange` and `ready` copy `resourceIds` and `readError` onto it.
+- **`HeldHandle`'s `snapshot` is optional.** A query's handle has none, so `holdHandle` logs nothing for it: its refusal is on the value.
+- **`StoreClient.resources` gains `subscribeQuery`,** and the mock client gains one that never answers. What the store does with an answer is driven on a real Client in `store-answers-in-values`.
+- **`STORE_OWN_NAMES` holds `at`, `query` and `lmz`.** The `set` trap throws `InvalidArgumentError` for each, with what the name is for, and the `initialState` filter skips each. A write beneath `store.lmz` lands as before, which the frontend test checks.
+- **Phase 1 found a mechanism for every reader the criterion names**, a `computed`, a `watchEffect` and a template, so no limb asserts D26's opposite case.
+- **The docs teach `store.query` with no capture code.** `api-reference.md` gains § *`store.query`*, its § *Show the refusal, and offer to ask* reads `readError` on the value, and the reserved-names sections in it and `resources.md` list the four names with no count. The `AGENTS.md` line names `store.query` and `readError`, and the platform embed is regenerated.
+- **The scenario's limbs passed on first write, and one mutation survived.** Keeping the value once nothing holds it passed, since the new subscription's answer overwrote the kept refusal. The recovery limb now asserts that a new read starts at `undefined`, as the design says, and the mutation reds it.
+- **Close-out:** none yet.
+- **Mutations run**, each caught by its named limb or test:
+  - `query` dropped from `STORE_OWN_NAMES` → `store-views.test.ts`'s case for the store's own names;
+  - `lmz` seeded from `initialState` → the same case, whose `connection` is then gone;
+  - a query released when its first scope stops → `store-answers-in-values`' two-scope limb;
+  - no release on a changed descriptor → its `computed` limb;
+  - the value kept once nothing holds it → its recovery limb, at the new read's first value;
+  - the value keyed by the descriptor's `JSON.stringify` → its key-order limb;
+  - `ids` starting at `[]` → its `ids` limb, and two others.
+
 ## Non-goals
 
 - **The sign-in pages** (D19).

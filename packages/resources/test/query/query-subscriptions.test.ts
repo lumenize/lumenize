@@ -96,11 +96,11 @@ describe('a query subscription takes a filter', { timeout: 120000 }, () => {
     let pushes = 0;
     open.onChange(() => { pushes++; });
     await open.ready;
-    expect(sorted(open.resourceIds)).toEqual(sorted([acme]));
+    expect(sorted(open.resourceIds!)).toEqual(sorted([acme]));
     const settled = async (expected: string[]) => {
       const before = pushes;
       await vi.waitFor(() => expect(pushes).toBeGreaterThan(before));
-      expect(sorted(open.resourceIds)).toEqual(sorted(expected));
+      expect(sorted(open.resourceIds!)).toEqual(sorted(expected));
     };
 
     // Entering: a new Deal that matches. Its id is known only once it is written, so the push is
@@ -108,7 +108,7 @@ describe('a query subscription takes a filter', { timeout: 120000 }, () => {
     const beforeEntering = pushes;
     const initech = await deal(client, { title: 'Initech', stage: 'open', amount: 2000 });
     await vi.waitFor(() => expect(pushes).toBeGreaterThan(beforeEntering));
-    expect(sorted(open.resourceIds)).toEqual(sorted([acme, initech]));
+    expect(sorted(open.resourceIds!)).toEqual(sorted([acme, initech]));
 
     // A write of the same type that matches neither before nor after sends nothing. The Deal that
     // enters next is the barrier: exactly one push arrives for the two writes.
@@ -116,7 +116,7 @@ describe('a query subscription takes a filter', { timeout: 120000 }, () => {
     const hooli = await deal(client, { title: 'Hooli', stage: 'lead', amount: 50 });
     await put(client, hooli, { title: 'Hooli', stage: 'lead', amount: 60 });
     const umbrella = await deal(client, { title: 'Umbrella', stage: 'open', amount: 3000 });
-    await vi.waitFor(() => expect(sorted(open.resourceIds)).toEqual(sorted([acme, initech, umbrella])));
+    await vi.waitFor(() => expect(sorted(open.resourceIds!)).toEqual(sorted([acme, initech, umbrella])));
     expect(pushes).toBe(quiet + 1);
 
     // Staying: a matching Deal written again moves to the end of the order.
@@ -172,7 +172,7 @@ describe('a query subscription takes a filter', { timeout: 120000 }, () => {
       const scanning: QueryDescriptor = { typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { 'value.owner': 'p1' }, allowScan: true };
       using mine = client.resources.subscribeQuery(scanning);
       await mine.ready;
-      expect(sorted(mine.resourceIds)).toEqual(sorted([acme]));
+      expect(sorted(mine.resourceIds!)).toEqual(sorted([acme]));
       using open = client.resources.subscribeQuery({ typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { 'value.stage': 'open' } });
       await open.ready;
 
@@ -192,7 +192,7 @@ describe('a query subscription takes a filter', { timeout: 120000 }, () => {
     expect(JSON.stringify((refusal as { resources?: unknown }).resources)).toContain('Deal.amount is Infinity, which a query cannot compare');
     using all = client.resources.subscribeQuery({ typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: {} });
     await all.ready;
-    expect(sorted(all.resourceIds)).toEqual(sorted([]));
+    expect(sorted(all.resourceIds!)).toEqual(sorted([]));
     // The same number where no query reaches is stored.
     await deal(client, { title: 'Scored', stage: 'open', scores: new Map([['k', Infinity]]) });
   });
@@ -306,13 +306,13 @@ describe('a query reads under the node it names', { timeout: 120000 }, () => {
     entries.length = 0;
     const atB = await dealAt(client, b, { title: 'Globex', stage: 'open' });
     const atA = await dealAt(client, a, { title: 'Acme', stage: 'open' });
-    await vi.waitFor(() => expect(sorted(open.resourceIds)).toEqual(sorted([atA])));
+    await vi.waitFor(() => expect(sorted(open.resourceIds!)).toEqual(sorted([atA])));
     expect([tested(queryHash, true), tested(queryHash, false)]).toEqual([1, 0]);
 
     await move(client, atB, a);
-    await vi.waitFor(() => expect(sorted(open.resourceIds)).toEqual(sorted([atA, atB])));
+    await vi.waitFor(() => expect(sorted(open.resourceIds!)).toEqual(sorted([atA, atB])));
     await move(client, atA, b);
-    await vi.waitFor(() => expect(sorted(open.resourceIds)).toEqual(sorted([atB])));
+    await vi.waitFor(() => expect(sorted(open.resourceIds!)).toEqual(sorted([atB])));
   });
 
   // MUTATION: select every query row of the type on a commit, and the write at `a` reads the row at
@@ -359,7 +359,7 @@ describe('a query reads under the node it names', { timeout: 120000 }, () => {
     const denied = Array.from({ length: 3 }, (_, i) => page.resources.subscribeQuery({ typeName: 'Deal', nodeId: b, filter: { 'value.stage': 'open', 'value.amount': { $gt: i } } }));
     const deniedAt = (p: Promise<unknown>) => p.then(() => 'resolved', (e: Error & { nodeId?: string }) => [e.name, e.nodeId]);
     expect(await Promise.all(denied.map((h) => deniedAt(h.ready)))).toEqual(Array(3).fill(['PermissionDeniedError', b]));
-    expect(denied.map((h) => h.error?.name)).toEqual(Array(3).fill('PermissionDeniedError'));
+    expect(denied.map((h) => h.readError?.name)).toEqual(Array(3).fill('PermissionDeniedError'));
     using reads = page.resources.subscribeQuery({ typeName: 'Deal', nodeId: a, filter: { 'value.stage': 'open' } });
     await reads.ready;
     expect(await liveQueryHashes(universe)).toEqual([canonicalQueryHash({ typeName: 'Deal', nodeId: a, filter: { 'value.stage': 'open' } })]);
@@ -400,12 +400,12 @@ describe('a query reads under the node it names', { timeout: 120000 }, () => {
     await open.ready;
     let changes = 0;
     open.onChange(() => { changes += 1; });
-    expect([open.resourceIds, open.error]).toEqual([[first], undefined]);
+    expect([open.resourceIds, open.readError]).toEqual([[first], undefined]);
 
     await admin.orgTree.revokePermission(a, member.sub);
     await dealAt(admin, a, { title: 'Globex', stage: 'open' });
-    await vi.waitFor(() => expect([open.error?.name, (open.error as { nodeId?: string } | undefined)?.nodeId]).toEqual(['PermissionDeniedError', a]));
-    expect([open.resourceIds, changes]).toEqual([[], 1]);
+    await vi.waitFor(() => expect([open.readError?.name, (open.readError as { nodeId?: string } | undefined)?.nodeId]).toEqual(['PermissionDeniedError', a]));
+    expect([open.resourceIds, changes]).toEqual([undefined, 1]);
   });
 });
 
@@ -439,7 +439,7 @@ describe('a filter names a snapshot\'s meta', { timeout: 60000 }, () => {
       using second = member.resources.subscribeQuery(mine);
       await first.ready;
       await second.ready;
-      expect(sorted(first.resourceIds)).toEqual(sorted([early, late]));
+      expect(sorted(first.resourceIds!)).toEqual(sorted([early, late]));
       const told = warn.mock.calls.map((call) => String(call[0])).filter((text) => text.includes('answers who last changed a resource, never whose it is'));
       expect(told).toHaveLength(1);
       expect(told[0]).toContain('"meta.recordedClaims.sub"');

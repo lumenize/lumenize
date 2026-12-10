@@ -39,7 +39,7 @@ describe('client.resources.createAndSubscribe', () => {
     expect(snap).not.toBeNull();
     expect((snap!.value as { title: string }).title).toBe('made');
     // Armed, the handle is an ordinary resource subscription that can read what it made.
-    expect(sub.error).toBeUndefined();
+    expect(sub.readError).toBeUndefined();
 
     // The resource really exists server-side: a plain read returns it.
     const read = await client.resources.read('Todo', rid);

@@ -112,8 +112,8 @@ describe('a member with no grant anywhere reads the tree', { timeout: 120000 }, 
     await admin.orgTree.removeEdge(team, orphan);
     using tree = member.resources.subscribeQuery(TREE);
     await tree.ready;
-    expect([...tree.resourceIds].sort()).toEqual([ROOT_NODE_ID, ABOUT_NODE_ID, team, orphan].sort());
-    expect(tree.error).toBeUndefined();
+    expect([...tree.resourceIds!].sort()).toEqual([ROOT_NODE_ID, ABOUT_NODE_ID, team, orphan].sort());
+    expect(tree.readError).toBeUndefined();
 
     let seen = member.pushes.length;
     await admin.orgTree.relabelNode(orphan, 'Still here');
@@ -122,7 +122,7 @@ describe('a member with no grant anywhere reads the tree', { timeout: 120000 }, 
     seen = member.pushes.length;
     await admin.orgTree.deleteNode(team);
     expect((await treeEntry(member, seen)).patch).toEqual({ [team]: null });
-    await vi.waitFor(() => expect([...tree.resourceIds].sort()).toEqual([ROOT_NODE_ID, ABOUT_NODE_ID, orphan].sort()));
+    await vi.waitFor(() => expect([...tree.resourceIds!].sort()).toEqual([ROOT_NODE_ID, ABOUT_NODE_ID, orphan].sort()));
     admin[Symbol.dispose](); member[Symbol.dispose]();
   });
 
@@ -181,7 +181,7 @@ describe('a member with no grant anywhere reads the tree', { timeout: 120000 }, 
     expect(await deniedAt(member.resources.query(INVITES))).toEqual(['PermissionDeniedError', ROOT_NODE_ID]);
     using list = member.resources.subscribeQuery(INVITES);
     expect(await deniedAt(list.ready)).toEqual(['PermissionDeniedError', ROOT_NODE_ID]);
-    expect(list.resourceIds).toEqual([]);
+    expect(list.resourceIds).toBeUndefined();
     expect(await rejection(member.resources.read('_InviteStatus', status))).toMatch(/permission/i);
     const caught = await member.lmz.callAsync('STAR', universe,
       (member.ctn() as any).resources.catchUp(ONTOLOGY_VERSION, [{ query: INVITES, moment: node.meta.validFrom }])) as CatchUpPage;
@@ -203,7 +203,7 @@ describe('a member with no grant anywhere reads the tree', { timeout: 120000 }, 
     const next = member.pushes.length;
     await admin.orgTree.relabelNode(team, 'Renamed');
     expect(Object.keys((await treeEntry(member, next)).patch)).toEqual([team]);
-    expect(tree.error).toBeUndefined();
+    expect(tree.readError).toBeUndefined();
     admin[Symbol.dispose](); member[Symbol.dispose]();
   });
 });

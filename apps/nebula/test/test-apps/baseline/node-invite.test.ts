@@ -63,7 +63,7 @@ async function statusWriters(client: NebulaClient, nodeId: string): Promise<stri
   using sub = client.resources.subscribeQuery({ typeName: '_InviteStatus', nodeId: ROOT_NODE_ID, filter: { 'value.node': nodeId } });
   await sub.ready;
   const writers: string[] = [];
-  for (const id of sub.resourceIds) {
+  for (const id of sub.resourceIds!) {
     const snapshot = await client.resources.read('_InviteStatus', id);
     if (snapshot) writers.push(snapshot.meta.recordedClaims.sub);
   }
@@ -78,7 +78,7 @@ async function inviteStatuses(
   });
   await sub.ready;
   const out: Record<string, { state: string; tier: string; error?: string }> = {};
-  for (const id of sub.resourceIds) {
+  for (const id of sub.resourceIds!) {
     const snapshot = await client.resources.read('_InviteStatus', id);
     if (snapshot) {
       const v = snapshot.value as { email: string; state: string; tier: string; error?: string };
@@ -300,7 +300,7 @@ describe('_InviteStatus — org-visible live state', () => {
       });
       await sub.ready;
       let matches = 0;
-      for (const id of sub.resourceIds) {
+      for (const id of sub.resourceIds!) {
         const snapshot = await adminB.resources.read('_InviteStatus', id);
         if ((snapshot?.value as { email?: string } | undefined)?.email === target) matches++;
       }
@@ -325,7 +325,7 @@ describe('_InviteStatus — org-visible live state', () => {
 
       await nodeInvite(adminA, ROOT_NODE_ID, [{ email: invitee, permission: 'read' }]);
       // Membership push reaches B…
-      await vi.waitFor(() => { expect(sub.resourceIds.length).toBeGreaterThan(0); });
+      await vi.waitFor(() => { expect(sub.resourceIds!.length).toBeGreaterThan(0); });
       // …and the row reaches `sent` (reds against never flipping from `pending`).
       await vi.waitFor(async () => {
         expect((await inviteStatuses(adminB, ROOT_NODE_ID))[invitee]?.state).toBe('sent');

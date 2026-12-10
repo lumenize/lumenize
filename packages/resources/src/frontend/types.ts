@@ -2,7 +2,7 @@
  * Core factory types for `@lumenize/resources/frontend`.
  */
 import type { ConnectionState } from '@lumenize/mesh/client';
-import type { NebulaStoreAdapter, ResourceSubscription, ProfileChannelSnapshot, ProfileSubscription } from '../nebula-client';
+import type { NebulaStoreAdapter, ResourceSubscription, ProfileChannelSnapshot, ProfileSubscription, QuerySubscription } from '../nebula-client';
 import type { QueryDescriptor } from '../query-hash';
 import type { RecordedClaims } from '@lumenize/mesh/client';
 import type { MeshNodeAddress, MeshNodeTarget } from '../resource-key';
@@ -90,6 +90,8 @@ export interface StoreClient {
     /** Subscribe to a resource (auto-subscribe 0→1). Returns a handle the factory
      *  holds and disposes after the grace period; fanout arrives via the adapter. */
     subscribe(resourceType: string, resourceId: string): ResourceSubscription;
+    /** Subscribe to a live query. `store.query` holds the handle while a scope reads it. */
+    subscribeQuery(query: QueryDescriptor): QuerySubscription;
   };
 }
 
@@ -127,7 +129,7 @@ type StoredField<F> =
 export type Stored<T> = { [K in keyof T]: StoredField<T[K]> };
 
 /** One resource in the store. `value` is absent until its snapshot arrives, and for a resource its
- *  person cannot read, whose entry holds `error` instead. */
+ *  person cannot read, whose entry holds `readError` instead. */
 export interface StoreEntry<V> {
   value: V;
   /** `recordedClaims` is who wrote the snapshot, as the server stamped it; an entry the page has
@@ -135,7 +137,7 @@ export interface StoreEntry<V> {
   meta: { validFrom: string; nodeId: string; typeName: string; deleted?: boolean; recordedClaims?: RecordedClaims; [key: string]: unknown };
   /** The `PermissionDeniedError` naming the node its person cannot read the resource under. A page
    *  shows it and offers to ask for access; it gets the value by subscribing again once they can. */
-  error?: Error;
+  readError?: Error;
 }
 
 /** `store.resources`: every ontology type by name, each a map from resource id to its entry. */
@@ -152,15 +154,29 @@ export type MeshNodeView = [PlatformTypeName] extends [never]
   : { [N in PlatformTypeName]: Record<string, StoreEntry<Stored<LumenizeOntology[N]>>> };
 
 /**
+ * A live query's result as a value. The store keeps one per query, keyed by its canonical hash,
+ * and lets go of it once nothing reads it and the grace period has passed.
+ */
+export interface StoreQuery {
+  /** Every result, in no order. `undefined` until the whole result has arrived, and whenever `readError` is set. */
+  readonly ids: string[] | undefined;
+  /** The `PermissionDeniedError` the query was refused with, or ended with once its person lost `read`. */
+  readonly readError?: Error;
+}
+
+/**
  * The store. `resources` holds the page's own entries by type, typed from the ontology, and
  * another mesh node's view under its address, `store.resources['GALAXY/acme.crm']`. `at` hands
- * back that view for what `client.at` takes, so no app spells an address. The app's own state
- * beside them is its own, and cannot use either name.
+ * back that view for what `client.at` takes, so no app spells an address. `query` hands back a
+ * live query's result. `resources`, `at`, `query` and `lmz` are the store's own, and the app's
+ * state beside them cannot use those names.
  */
 export interface NebulaStore {
   resources: StoreResources & { [address: `${string}/${string}`]: MeshNodeView };
   /** Another mesh node's view, by tier or address: `store.at('galaxy')._OrgNode[id]`. It is an
    *  empty view until the page's scope is known, and for a tier the scope lacks. */
   readonly at: (target: MeshNodeTarget) => MeshNodeView;
+  /** A live query's result, held while a scope reads it: `store.query({ typeName, nodeId, filter }).ids`. */
+  readonly query: (descriptor: QueryDescriptor) => StoreQuery;
   [key: string]: any;
 }

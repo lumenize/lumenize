@@ -67,7 +67,7 @@ async function inviteStates(client: NebulaClient): Promise<Record<string, string
   using sub = client.resources.subscribeQuery({ typeName: '_InviteStatus', nodeId: ROOT_NODE_ID, filter: { 'value.node': ROOT_NODE_ID } });
   await sub.ready;
   const out: Record<string, string> = {};
-  for (const id of sub.resourceIds) {
+  for (const id of sub.resourceIds!) {
     const snapshot = await client.resources.read('_InviteStatus', id);
     if (snapshot) { const v = snapshot.value as { email: string; state: string }; out[v.email] = v.state; }
   }

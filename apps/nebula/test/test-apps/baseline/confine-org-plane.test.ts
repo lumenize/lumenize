@@ -188,7 +188,7 @@ describe('the DAG permission plane is confined to its host', () => {
       await vi.waitFor(() => expect(admin.callCompleted).toBe(true));
       using adminSub = admin.resources.subscribeQuery(CHAT_QUERY); await adminSub.ready;
       await admin.postUserMessage('seed the thread');
-      await vi.waitFor(() => expect(adminSub.resourceIds.length).toBeGreaterThanOrEqual(2), { timeout: 15000 });
+      await vi.waitFor(() => expect(adminSub.resourceIds!.length).toBeGreaterThanOrEqual(2), { timeout: 15000 });
 
       // The escalation principal, via the REAL mint: invite at the galaxy → the co-minted
       // `{scope}.dev` membership carries scopeAdmin — then log in AT that `.dev` scope.
@@ -238,7 +238,7 @@ describe('the DAG permission plane is confined to its host', () => {
       await vi.waitFor(() => expect(admin.callCompleted).toBe(true));
       using adminSub = admin.resources.subscribeQuery(CHAT_QUERY); await adminSub.ready;
       const seeded = await admin.postUserMessage('seed the thread');
-      await vi.waitFor(() => expect(adminSub.resourceIds.length).toBeGreaterThanOrEqual(2), { timeout: 15000 });
+      await vi.waitFor(() => expect(adminSub.resourceIds!.length).toBeGreaterThanOrEqual(2), { timeout: 15000 });
 
       const adminBrowser = new Browser();
       await createSubject(adminBrowser, scope, accessToken, 'devadmin@example.com');
@@ -296,14 +296,14 @@ describe('the DAG permission plane is confined to its host', () => {
       await vi.waitFor(() => expect(admin.callCompleted).toBe(true));
       using adminSub = admin.resources.subscribeQuery(CHAT_QUERY); await adminSub.ready;
       await admin.postUserMessage('seed the thread');
-      await vi.waitFor(() => expect(adminSub.resourceIds.length).toBeGreaterThanOrEqual(2), { timeout: 15000 });
+      await vi.waitFor(() => expect(adminSub.resourceIds!.length).toBeGreaterThanOrEqual(2), { timeout: 15000 });
       const query = (client: NebulaClientTest | StudioClientTest) => client.lmz.callAsync('GALAXY', scope,
         client.ctn<Galaxy>().resources.query(CHAT_MESSAGE_ONTOLOGY_VERSION, CHAT_QUERY));
 
       // The host's admin: `aud` is the host, and no grant is held at the `messages` node.
       const own = await query(admin);
       // A subscription's ids carry no order, so both sides are sorted.
-      expect(own.snapshots.map((s) => s.resourceId).sort()).toEqual([...adminSub.resourceIds].sort());
+      expect(own.snapshots.map((s) => s.resourceId).sort()).toEqual([...adminSub.resourceIds!].sort());
       expect(own.deniedNodes).toBeUndefined();
 
       // An admin of `{scope}.dev`, the co-minted membership, holding no grant.

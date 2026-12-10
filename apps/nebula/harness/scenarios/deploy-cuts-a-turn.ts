@@ -97,7 +97,7 @@ export async function run(stack: DevStack): Promise<void> {
     const endedEarly = (async (): Promise<never> => {
       const deadline = Date.now() + FIRST_ROUND_MS;
       while (Date.now() < deadline && !chunked) {
-        for (const id of thread.resourceIds) {
+        for (const id of (thread.resourceIds ?? [])) {
           const snap = await studio.resources.read('Message', id) as Snapshot | null;
           const value = snap?.value as { replyTo?: string; content?: string; codegen?: { stop?: string } } | undefined;
           if (value?.replyTo === posted) throw new Error(`the turn ended before it streamed anything (stop ${value.codegen?.stop}): ${value.content}`);
@@ -110,8 +110,8 @@ export async function run(stack: DevStack): Promise<void> {
     const message = await Promise.race([firstChunk, endedEarly]);
     const rounds = studio.resources.subscribeQuery(roundsOf(message));
     await rounds.ready;
-    assert.ok(await eventually(() => rounds.resourceIds.length > 0, FIRST_ROUND_MS), 'the turn stored no round');
-    assert.ok(!thread.resourceIds.includes(message), 'the turn ended before the deploy began, so it cannot be cut');
+    assert.ok(await eventually(() => (rounds.resourceIds ?? []).length > 0, FIRST_ROUND_MS), 'the turn stored no round');
+    assert.ok(!(thread.resourceIds ?? []).includes(message), 'the turn ended before the deploy began, so it cannot be cut');
 
     console.log('  · the turn has stored its first round; redeploying the test Worker with an immediate code update…');
     const appDir = fileURLToPath(new URL('../..', import.meta.url));
@@ -124,14 +124,14 @@ export async function run(stack: DevStack): Promise<void> {
 
     // ── LIMB 1: the Message arrives with no call from here ──
     let continuedByUs = false;
-    if (!await eventually(() => thread.resourceIds.includes(message), MESSAGE_BOUND_MS)) {
+    if (!await eventually(() => (thread.resourceIds ?? []).includes(message), MESSAGE_BOUND_MS)) {
       console.log('  · no Message within the bound; posting once, to see whether a call continues the turn');
       await studio.postUserMessage('Are you still working on that?');
-      continuedByUs = await eventually(() => thread.resourceIds.includes(message), MESSAGE_BOUND_MS);
+      continuedByUs = await eventually(() => (thread.resourceIds ?? []).includes(message), MESSAGE_BOUND_MS);
     }
     console.log(`  · the Studios' sockets went ${JSON.stringify(states)}`);
     assert.ok(!continuedByUs, 'the turn continued only after a call from the scenario: a deploy cut it and nothing woke it');
-    assert.ok(thread.resourceIds.includes(message), `the turn's Message ${message} never arrived`);
+    assert.ok((thread.resourceIds ?? []).includes(message), `the turn's Message ${message} never arrived`);
     const committed = await studio.resources.read('Message', message) as Snapshot;
     assert.equal(committed.meta.recordedClaims.sub, NEBULA_SUB);
     assert.equal((committed.value as { replyTo?: string }).replyTo, posted, 'the Message must reply to the post its turn took up');

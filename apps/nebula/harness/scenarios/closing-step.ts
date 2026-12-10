@@ -64,7 +64,7 @@ export async function run(stack: DevStack): Promise<void> {
     const deadline = Date.now() + TURN_TIMEOUT_MS;
     let reply: Snapshot | undefined;
     while (!reply) {
-      for (const id of thread.resourceIds) {
+      for (const id of (thread.resourceIds ?? [])) {
         const snap = await jennifer.client.resources.read('Message', id) as Snapshot | null;
         if (snap && (snap.value as Value).replyTo === j1) reply = snap;
       }

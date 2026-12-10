@@ -208,7 +208,7 @@ export async function run(stack: DevStack): Promise<void> {
       const query: QueryDescriptor = { typeName: 'Item', nodeId: open, filter: {} };
       const list = bo.client.resources.subscribeQuery(query);
       closers.push(() => list[Symbol.dispose]());
-      assert.ok(await until(15_000, () => list.resourceIds.includes(atOpen)), `Bo's list at open must hold its Item first: ${JSON.stringify(list.resourceIds)}`);
+      assert.ok(await until(15_000, () => (list.resourceIds ?? []).includes(atOpen)), `Bo's list at open must hold its Item first: ${JSON.stringify(list.resourceIds)}`);
       const framesBefore = boFrames.length;
       const hash = canonicalQueryHash(query);
       await admin!.client.orgTree.revokePermission(open, ANYONE);

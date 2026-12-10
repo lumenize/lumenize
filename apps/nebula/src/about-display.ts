@@ -17,12 +17,12 @@ export interface AboutDisplay {
 /**
  * The display for a scope whose slug is `slug` (`crm` for the app `acme.crm`), from its `_About` as
  * the store holds it: `undefined` until the mesh node answers, `null` when nothing holds the id, an
- * entry carrying `error` when the viewer cannot read it, or the Resource. Each of the first three,
+ * entry carrying `readError` when the viewer cannot read it, or the Resource. Each of the first three,
  * and a name that is missing or blank, shows the slug. A picture shows only when it is a path the
  * picture route returned.
  */
 export function aboutDisplay(entry: unknown, slug: string): AboutDisplay {
-  const value = (entry as { value?: unknown; error?: unknown } | null | undefined)?.error === undefined
+  const value = (entry as { value?: unknown; readError?: unknown } | null | undefined)?.readError === undefined
     ? (entry as { value?: unknown } | null | undefined)?.value
     : undefined;
   const about = typeof value === 'object' && value !== null ? value as { name?: unknown; picture?: unknown; description?: unknown } : {};

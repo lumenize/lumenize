@@ -13,7 +13,7 @@ declare const read: QueryReadResult;
 declare const live: QuerySubscription;
 
 const snapshots = read.snapshots;
-const ended: Error | undefined = live.error;
+const ended: Error | undefined = live.readError;
 // @ts-expect-error — a one-time read that cannot be made rejects; it carries no denial
 const deniedOnce = read.deniedNodes;
 // @ts-expect-error — a subscription that cannot be made rejects, and one that loses `read` ends

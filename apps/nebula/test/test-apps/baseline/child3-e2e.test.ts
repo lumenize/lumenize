@@ -62,7 +62,7 @@ describe('child3 Phase 6 — history-restore + multi-participant e2e', () => {
     using sc = coach.resources.subscribeQuery(chatQuery); await sc.ready;
     // A query's ids carry no order: write order is each held snapshot's `validFrom`.
     const at = (id: string) => coach._heldForTest(id)?.meta.validFrom ?? '';
-    const ordered = () => [...sc.resourceIds].sort((x, y) => (at(x) < at(y) ? -1 : at(x) > at(y) ? 1 : 0));
+    const ordered = () => [...sc.resourceIds!].sort((x, y) => (at(x) < at(y) ? -1 : at(x) > at(y) ? 1 : 0));
     await vi.waitFor(() => expect(ordered()).toEqual([u1, a1, u2, a2]));
 
     // Kinds alternate human/agent across the restored history — DERIVED from each

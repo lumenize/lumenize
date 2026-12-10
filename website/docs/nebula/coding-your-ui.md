@@ -398,7 +398,7 @@ async function addTodo(title: string) {
 
 ## Data several people share: query it
 
-A container keyed by the user's own `sub` is that user's alone: nobody else's page knows its id. For data a team shares, such as the Deals every salesperson works, subscribe to a **query** instead. A query finds resources by what they hold, so one person's page finds what another person made.
+A container keyed by the user's own `sub` is that user's alone: nobody else's page knows its id. For data a team shares, such as the Deals every salesperson works, read a **query** instead. A query finds resources by what they hold, so one person's page finds what another person made.
 
 ```typescript @skip-check
 // src/ontology/types.d.ts
@@ -415,32 +415,29 @@ export interface Deal {
 
 ```typescript @check-example('apps/nebula/test/test-apps/baseline/for-docs.test.ts')
 // In a component's <script setup>
-import { onBeforeUnmount, shallowRef } from 'vue';
-import { client, store } from './nebula';
+import { computed } from 'vue';
+import { store } from './nebula';
 // The ids of the app's own nodes, which its onNewOntologyVersion hook creates
 import { DEALS_NODE_ID } from './ontology';
 
-const openDeals = shallowRef<string[]>([]);
-const refused = shallowRef<Error>();   // shown in the list's place, as api-reference shows
-const query = client.resources.subscribeQuery({
-  typeName: 'Deal', nodeId: DEALS_NODE_ID, filter: { 'value.stage': 'open' },
-});
+// One value: `ids` is undefined until the answer, and `readError` holds a refusal
+const openDeals = store.query({ typeName: 'Deal', nodeId: DEALS_NODE_ID, filter: { 'value.stage': 'open' } });
 const amountOf = (id: string) => store.resources.Deal[id].value.amount ?? 0;
-const largestFirst = () => [...query.resourceIds].sort((a, b) => amountOf(b) - amountOf(a));
-query.onChange(() => { openDeals.value = largestFirst(); refused.value = query.error; });
-query.ready.then(() => { openDeals.value = largestFirst(); }, (error) => { refused.value = error; });
-onBeforeUnmount(() => query[Symbol.dispose]());
+const largestFirst = computed(() => openDeals.ids && [...openDeals.ids].sort((a, b) => amountOf(b) - amountOf(a)));
 ```
 
 ```html @skip-check
-<div v-if="refused" role="alert" class="alert alert-warning">{{ refused.message }}</div>
-<li v-for="id in openDeals" :key="id">{{ store.resources.Deal[id]?.value?.title }}</li>
+<div v-if="openDeals.readError" role="alert" class="alert alert-warning">{{ openDeals.readError.message }}</div>
+<ul v-else-if="largestFirst"><li v-for="id in largestFirst" :key="id">{{ store.resources.Deal[id].value.title }}</li></ul>
+<div v-else class="skeleton h-24"></div>
 ```
 
+- **Reading the query is what subscribes, and the component's unmount lets go.** The page writes no dispose. A descriptor that changes, such as a filter read from a `ref` inside a `computed`, lets go of the old query while the component lives. The same descriptor read anywhere on the page, its filter's keys in any order, is the same object.
+- **`ids` is `undefined` until the whole result has arrived,** and `[]` when nothing matches. The page shows a skeleton while it waits, and an empty list only for `[]`.
 - **The query delivers each Deal's value too.** Reading `store.resources.Deal[id]` in the loop finds it already held, so a list of any length opens one subscription, unlike a container's ids.
 - **Query at the node the list's resources are created under.** Deals are created at the `deals` node, so the query reads there. `DEALS_NODE_ID` is a constant `src/ontology/index.ts` exports, and the app's `onNewOntologyVersion` hook creates the node under it before the page's version answers, so the page can query as soon as it loads ([Ontology § The app's nodes](./ontology.md#app-nodes)). A node made for one record, such as a list's own node, is that record's `meta.nodeId`.
-- **Everyone who reads the `deals` node gets every open Deal, and anyone else is refused.** `query.ready` rejects with `PermissionDeniedError` naming `deals`, and the page shows it in the list's place. [API reference § Show the refusal, and offer to ask](./api-reference.md#show-the-refusal-and-offer-to-ask) adds the offer to ask for access. A page whose viewers read different parts of a list queries at the node each viewer's grant is on ([Access control § Drawing the tree](./access-control.md#drawing-the-tree-a-node-for-each-audience) has the rule).
-- **Sort, count and total in the page.** The page holds every open Deal's value, so it orders them largest first itself, and a total or a count is a `reduce` over `query.resourceIds`.
+- **Everyone who reads the `deals` node gets every open Deal, and anyone else is refused.** `openDeals.readError` then holds a `PermissionDeniedError` naming `deals`, `ids` stays `undefined`, and the page shows the refusal in the list's place. [API reference § Show the refusal, and offer to ask](./api-reference.md#show-the-refusal-and-offer-to-ask) adds the offer to ask for access. A page whose viewers read different parts of a list queries at the node each viewer's grant is on ([Access control § Drawing the tree](./access-control.md#drawing-the-tree-a-node-for-each-audience) has the rule).
+- **Sort, count and total in the page.** The page holds every open Deal's value, so it orders them largest first itself, and a total or a count is a `reduce` over `openDeals.ids`.
 - **A filter names a field as the page reads it, `'value.stage'`,** and a bare `stage` is a type error at build.
 - **A filter needs an `@index` on a field it looks up by,** or `allowScan: true` for a type that will only ever hold a few resources. [`subscribeQuery`](./api-reference.md#resourcessubscribequery) has the operators and the rule, and [Ontology § Indexes](./ontology.md#indexes) how to declare one.
 - **Create a shared resource under a node the team can read,** not under a node only its author holds.
@@ -737,7 +734,7 @@ watch(isOpen, (open) => {
     // The deleted nodes, wherever they sat, each as its tombstone. A delete enters
     // the listing and an undelete leaves it, with the tree change that caused it.
     listing = client.resources.subscribeSnapshots({ typeName: '_OrgNode', nodeId: ROOT_NODE_ID, deleted: true });
-    const show = () => { ids.value = listing!.resourceIds; };
+    const show = () => { ids.value = listing!.resourceIds ?? []; };
     listing.onChange(show);
     void listing.ready.then(show);
   } else {

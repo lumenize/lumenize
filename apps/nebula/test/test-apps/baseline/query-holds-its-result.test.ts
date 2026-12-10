@@ -96,7 +96,7 @@ const big = (bytes: number) => 'x'.repeat(bytes);
 /** The messages `client` was sent after `from` of them. */
 const after = (client: NebulaClientTest, from: number): PushMessage[] => client.pushes.slice(from);
 /** The node a list's ending Error names, once a denial ended it (ADR-026). */
-const endedAt = (list: { error?: Error }) => (list.error as { nodeId?: string } | undefined)?.nodeId;
+const endedAt = (list: { readError?: Error }) => (list.readError as { nodeId?: string } | undefined)?.nodeId;
 
 type HeldCall = { release: () => void; reached: Promise<void> };
 
@@ -248,7 +248,7 @@ describe('a grant or a path changes who is sent a query', () => {
     expect(after(tab, seen)[0]!.pushes[canonicalQueryHash(query)]).toEqual({ deniedNodes: [s.team] });
     expect(await rowsOf(s.star, id, 'query')).toBe(0);
     await vi.waitFor(() => expect(endedAt(list)).toBe(s.team));
-    expect(list.resourceIds).toEqual([]);
+    expect(list.resourceIds).toBeUndefined();
     await write(s.admin, { [uuid()]: child(s.parent, s.team) });
 
     // Nothing asks again for a list a denial ended (ADR-026): the page subscribes again.
@@ -256,7 +256,7 @@ describe('a grant or a path changes who is sent a query', () => {
     using again = tab.resources.subscribeQuery(query);
     await again.ready;
     expect(again.resourceIds).toHaveLength(2);
-    expect([list.resourceIds, endedAt(list)]).toEqual([[], s.team]);
+    expect([list.resourceIds, endedAt(list)]).toEqual([undefined, s.team]);
     tab[Symbol.dispose](); s.admin[Symbol.dispose]();
   });
 
@@ -275,10 +275,10 @@ describe('a grant or a path changes who is sent a query', () => {
     tab.dropPushes = 1;
     await s.admin.orgTree.revokePermission(s.team, sub);
     await vi.waitFor(() => expect(tab.dropPushes).toBe(0)); // the denial was sent, and dropped
-    expect(list.error).toBeUndefined();
+    expect(list.readError).toBeUndefined();
     await s.admin.orgTree.relabelNode(s.team, 'Team, relabelled');
     await vi.waitFor(() => expect(endedAt(list)).toBe(s.team));
-    expect(list.resourceIds).toEqual([]);
+    expect(list.resourceIds).toBeUndefined();
     tab[Symbol.dispose](); s.admin[Symbol.dispose]();
   });
 });
@@ -397,7 +397,7 @@ describe('a tab in step stays in step', () => {
     await vi.waitFor(() => expect(entries.some((e) => e.message === 'handler threw'
       && String((e.data as { error?: Error } | undefined)?.error?.message).includes('a send made to throw'))).toBe(true));
     await write(s.admin, { [next]: child(s.parent, s.team) });
-    await vi.waitFor(() => expect([...list.resourceIds].sort()).toEqual([lost, next].sort()));
+    await vi.waitFor(() => expect([...list.resourceIds ?? []].sort()).toEqual([lost, next].sort()));
     expect(firstReads(query)).toBe(reads);
     expect(catchUps(query)).toBe(1);
     tab[Symbol.dispose](); s.admin[Symbol.dispose]();
@@ -437,7 +437,7 @@ describe('a first read', () => {
     await vi.waitFor(() => expect(tab.pushes.length).toBeGreaterThan(seen));
     using listWon = tab.resources.subscribeQuery(won);
     let bothHold = 0;
-    const check = () => { if (listOpen.resourceIds.includes(r) && listWon.resourceIds.includes(r)) bothHold++; };
+    const check = () => { if (listOpen.resourceIds!.includes(r) && listWon.resourceIds!.includes(r)) bothHold++; };
     listOpen.onChange(check);
     listWon.onChange(check);
     let wonReady = false;
@@ -473,7 +473,7 @@ describe('a first read', () => {
     held.release();
     await list.ready;
     const fresh = await tab.resources.query(query);
-    expect([...list.resourceIds].sort()).toEqual(fresh.snapshots.map((x) => x.resourceId).sort());
+    expect([...list.resourceIds!].sort()).toEqual(fresh.snapshots.map((x) => x.resourceId).sort());
     expect(tab._heldForTest(ids[0]!)?.meta.validFrom).toBe(changed);
     expect(catchUps(query)).toBe(0);
     tab[Symbol.dispose](); s.admin[Symbol.dispose]();
@@ -498,7 +498,7 @@ describe('a first read', () => {
     held.release();
     await list.ready;
     const fresh = await tab.resources.query(query);
-    expect([...list.resourceIds].sort()).toEqual(fresh.snapshots.map((x) => x.resourceId).sort());
+    expect([...list.resourceIds!].sort()).toEqual(fresh.snapshots.map((x) => x.resourceId).sort());
     tab[Symbol.dispose](); s.admin[Symbol.dispose]();
   });
 
@@ -536,8 +536,8 @@ describe('a first read', () => {
     // either way: what shows the page's check is the page's own answer.
     expect(await vi.mocked(denied.lmz.callAsync).mock.results[1]!.value).toEqual({ snapshots: [], deniedNodes: [s.team] });
     expect(endedAt(deniedList)).toBe(s.team);
-    expect(deniedList.resourceIds).toEqual([]);
-    for (const id of list.resourceIds) expect(denied._heldForTest(id)).toBeUndefined();
+    expect(deniedList.resourceIds).toBeUndefined();
+    for (const id of list.resourceIds!) expect(denied._heldForTest(id)).toBeUndefined();
     tab[Symbol.dispose](); denied[Symbol.dispose](); s.admin[Symbol.dispose]();
   });
 
@@ -760,8 +760,8 @@ describe('a tab that missed writes catches up from the moment it holds', () => {
     await vi.waitFor(() => expect(tab.dropPushes).toBe(0));
     await write(s.admin, { [uuid()]: child(s.parent, s.team, 'two') });
     await vi.waitFor(() => expect(list.resourceIds).toHaveLength(2));
-    expect([...list.resourceIds].sort()).toEqual([...kept.resourceIds].sort());
-    for (const id of kept.resourceIds) expect(tab._heldForTest(id)).toEqual(steady._heldForTest(id));
+    expect([...list.resourceIds!].sort()).toEqual([...kept.resourceIds!].sort());
+    for (const id of kept.resourceIds!) expect(tab._heldForTest(id)).toEqual(steady._heldForTest(id));
     expect(catchUps(query)).toBe(1);
     expect(firstReads(query)).toBe(reads);
     tab[Symbol.dispose](); steady[Symbol.dispose](); s.admin[Symbol.dispose]();
@@ -801,7 +801,7 @@ describe('a tab that missed writes catches up from the moment it holds', () => {
     expect([listA.resourceIds, listB.resourceIds, tab._heldForTest(r)?.meta.validFrom]).toEqual([[], [], v1]);
     held.release();
     await vi.waitFor(() => expect(tab._heldForTest(r)?.meta.validFrom).toBe(v2));
-    expect([[...listA.resourceIds].sort(), [...listB.resourceIds].sort()]).toEqual([[lost, inA].sort(), [inB, behind].sort()]);
+    expect([[...listA.resourceIds!].sort(), [...listB.resourceIds!].sort()]).toEqual([[lost, inA].sort(), [inB, behind].sort()]);
     expect([catchUps(qa), catchUps(qb)]).toEqual([1, 1]);
     tab[Symbol.dispose](); s.admin[Symbol.dispose]();
   });
@@ -915,7 +915,7 @@ describe('a tab that missed writes catches up from the moment it holds', () => {
     expect([first!.moment, first!.hasMore]).toEqual([third, true]);
     expect([[...(first!.queries[canonicalQueryHash(children)] as string[])].sort(), first!.queries[canonicalQueryHash(parents)]])
       .toEqual([[c1, c3].sort(), [p2]]);
-    expect(a.resourceIds.sort()).toEqual([c1, c3].sort());
+    expect(a.resourceIds!.sort()).toEqual([c1, c3].sort());
     tab[Symbol.dispose](); s.admin[Symbol.dispose]();
   });
 
@@ -938,7 +938,7 @@ describe('a tab that missed writes catches up from the moment it holds', () => {
     await vi.waitFor(() => expect(answered(query).at(-1)?.hasMore).toBe(false));
     await write(s.admin, { [uuid()]: child(s.parent, s.team, 'after') });
     const fresh = await tab.resources.query(query);
-    await vi.waitFor(() => expect([...list.resourceIds].sort()).toEqual(fresh.snapshots.map((x) => x.resourceId).sort()));
+    await vi.waitFor(() => expect([...list.resourceIds ?? []].sort()).toEqual(fresh.snapshots.map((x) => x.resourceId).sort()));
     expect(list.resourceIds).toHaveLength(6);
     expect(firstReads(query)).toBe(reads);
     tab[Symbol.dispose](); s.admin[Symbol.dispose]();
@@ -987,7 +987,7 @@ describe('a tab that missed writes catches up from the moment it holds', () => {
     await write(s.admin, { [uuid()]: child(s.parent, s.team) });
     tab._restoreSubscriptionsForTest();
     await vi.waitFor(() => expect(endedAt(list)).toBe(s.team));
-    expect(list.resourceIds).toEqual([]);
+    expect(list.resourceIds).toBeUndefined();
     expect(answered(query).at(-1)!.queries[canonicalQueryHash(query)]).toBe('denied');
     tab[Symbol.dispose](); s.admin[Symbol.dispose]();
   });
@@ -1158,7 +1158,7 @@ describe('a tab that missed writes catches up from the moment it holds', () => {
     await write(run.s.admin, { [after]: child(run.s.parent, ROOT_NODE_ID, 'after') });
     await vi.waitFor(() => expect(run.all.resourceIds).toContain(after));
     const fresh = await run.tab.resources.query(run.s.at(ROOT_NODE_ID));
-    expect([...run.all.resourceIds].sort()).toEqual(fresh.snapshots.map((x) => x.resourceId).sort());
+    expect([...run.all.resourceIds!].sort()).toEqual(fresh.snapshots.map((x) => x.resourceId).sort());
     expect(run.all.resourceIds).not.toContain(z);
   });
 
@@ -1454,7 +1454,7 @@ describe('a catch-up names each resource the tab holds by id', () => {
     expect(catchUpsNaming(id)).toBe(1);
     await gap();
     expect(catchUpsNaming(id)).toBe(1);
-    expect(held.error?.name).toBe('InvalidArgumentError');
+    expect(held.readError?.name).toBe('InvalidArgumentError');
     tab[Symbol.dispose](); s.admin[Symbol.dispose]();
   });
 
@@ -1482,8 +1482,8 @@ describe('a catch-up names each resource the tab holds by id', () => {
     // Each list records what the other held when it changed.
     const bWhenA: string[][] = [];
     const aWhenB: string[][] = [];
-    a.onChange(() => bWhenA.push([...b.resourceIds].sort()));
-    b.onChange(() => aWhenB.push([...a.resourceIds].sort()));
+    a.onChange(() => bWhenA.push([...b.resourceIds!].sort()));
+    b.onChange(() => aWhenB.push([...a.resourceIds!].sort()));
     // Call 1 is the catch-up's page, call 2 the read of the list answered `readWhole`.
     const read = holdCalls(tab, 2)(2);
     tab._restoreSubscriptionsForTest();
@@ -1496,7 +1496,7 @@ describe('a catch-up names each resource the tab holds by id', () => {
     read.release();
     const finalA = [c1, c2].sort();
     const finalB = [s.parent, p1, p2].sort();
-    await vi.waitFor(() => expect([[...a.resourceIds].sort(), [...b.resourceIds].sort()]).toEqual([finalA, finalB]));
+    await vi.waitFor(() => expect([[...a.resourceIds!].sort(), [...b.resourceIds!].sort()]).toEqual([finalA, finalB]));
     expect([bWhenA[0], aWhenB[0]]).toEqual([finalB, finalA]);
     tab[Symbol.dispose](); s.admin[Symbol.dispose]();
   });
@@ -1745,7 +1745,7 @@ describe('an edge change', () => {
     await list.ready;
     const second = await vi.mocked(tab.lmz.callAsync).mock.results[1]!.value as { snapshots: Array<{ resourceId: string }> };
     expect(second.snapshots.map((x) => x.resourceId)).toEqual([large[2]]);
-    await vi.waitFor(() => expect([...list.resourceIds].sort()).toEqual([...large, brought].sort()));
+    await vi.waitFor(() => expect([...list.resourceIds!].sort()).toEqual([...large, brought].sort()));
     const carrying = after(tab, seen).filter((m) => brought in ((m.pushes[canonicalQueryHash(query)] as { patch?: object } | undefined)?.patch ?? {}));
     expect(carrying).toHaveLength(1);
     tab[Symbol.dispose](); s.admin[Symbol.dispose]();

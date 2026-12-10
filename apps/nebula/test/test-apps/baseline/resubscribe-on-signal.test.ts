@@ -71,7 +71,7 @@ describe('NebulaClient re-subscribes when something was lost', () => {
       // admin verdict and the handle stays alive.
       await vi.waitFor(async () => {
         expect((await resourceRows(star)).map((r) => r.dominion)).toEqual([]);
-        expect([sub.error?.name, (sub.error as { nodeId?: string } | undefined)?.nodeId]).toEqual(['PermissionDeniedError', ROOT_NODE_ID]);
+        expect([sub.readError?.name, (sub.readError as { nodeId?: string } | undefined)?.nodeId]).toEqual(['PermissionDeniedError', ROOT_NODE_ID]);
       }, { timeout: 10_000 });
     } finally {
       vi.useRealTimers();

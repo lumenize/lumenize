@@ -248,7 +248,7 @@ export async function run(stack: DevStack): Promise<void> {
     await thread.ready;
     const messages = async (): Promise<Array<{ id: string; snap: Snapshot }>> => {
       const out: Array<{ id: string; snap: Snapshot }> = [];
-      for (const id of thread.resourceIds) {
+      for (const id of (thread.resourceIds ?? [])) {
         const snap = await watcher.client.resources.read('Message', id) as Snapshot | null;
         if (snap) out.push({ id, snap });
       }

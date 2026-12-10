@@ -165,9 +165,9 @@ export async function run(stack: DevStack): Promise<void> {
       typeName: '_InviteStatus', nodeId: ROOT_NODE_ID, filter: { 'value.node': ROOT_NODE_ID },
     });
     await sub.ready;
-    assert.ok(sub.resourceIds.length >= 1, 'no _InviteStatus row visible at the node');
+    assert.ok((sub.resourceIds ?? []).length >= 1, 'no _InviteStatus row visible at the node');
     let state: string | undefined;
-    for (const id of sub.resourceIds) {
+    for (const id of (sub.resourceIds ?? [])) {
       const snapshot = await invitee.resources.read('_InviteStatus', id);
       const v = snapshot?.value as { email?: string; state?: string } | undefined;
       if (v?.email === inviteeEmail) state = v.state;

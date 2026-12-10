@@ -49,10 +49,10 @@ const chatQuery = {
   typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { 'value.chat': DEFAULT_CHAT_ID },
 };
 
-async function waitForReply(driver: Driver, sub: { resourceIds: string[] }, repliedTo: string): Promise<Snapshot> {
+async function waitForReply(driver: Driver, sub: { resourceIds: string[] | undefined }, repliedTo: string): Promise<Snapshot> {
   const deadline = Date.now() + REPLY_TIMEOUT_MS;
   for (;;) {
-    for (const id of sub.resourceIds) {
+    for (const id of sub.resourceIds ?? []) {
       const snap = await driver.client.resources.read('Message', id) as Snapshot | null;
       if (snap && deriveKind(snap.meta.recordedClaims) === 'agent'
         && (snap.value as { replyTo?: string }).replyTo === repliedTo) return snap;
@@ -178,7 +178,7 @@ export async function run(stack: DevStack): Promise<void> {
       ['owner', ownerSub, owner] as const, ['coach', coachSub, coach] as const, ['austen', austenSub, austen] as const,
     ]) {
       const deadline = Date.now() + 30_000;
-      while (sub.resourceIds.length < 6 && Date.now() < deadline) await new Promise((r) => setTimeout(r, 500));
+      while ((sub.resourceIds ?? []).length < 6 && Date.now() < deadline) await new Promise((r) => setTimeout(r, 500));
       for (const [id, expectSub, expectKind] of [
         [ownerMsg, owner.sub, 'human'], [coachMsg, coachSession.sub, 'human'],
         [austenMsg, austenSession.sub, 'human'],
@@ -187,7 +187,7 @@ export async function run(stack: DevStack): Promise<void> {
         assert.equal(snap.meta.recordedClaims.sub, expectSub, `${who} sees ${id} attributed to its sender`);
         assert.equal(deriveKind(snap.meta.recordedClaims), expectKind, `${who} derives the right kind`);
       }
-      assert.ok(sub.resourceIds.length >= 6, `${who} sees the whole thread (${sub.resourceIds.length})`);
+      assert.ok((sub.resourceIds ?? []).length >= 6, `${who} sees the whole thread (${(sub.resourceIds ?? []).length})`);
     }
 
     // ── The agent RENDERS via its seeded Profile ("Lumenize" + avatar) ──

@@ -373,11 +373,11 @@ export async function run(stack: DevStack): Promise<void> {
 
         await owner.client.orgTree.revokePermission(hidden, m.sub);
         const deadline = Date.now() + 15_000;
-        while (Date.now() < deadline && live.error === undefined) await new Promise((r) => setTimeout(r, 100));
-        named(live.error as Refusal ?? new Error('no error'), 'the revoked subscription');
-        assert.deepEqual([live.resourceIds, changes], [[], 1], 'the revoke ends it: no ids, and onChange once');
+        while (Date.now() < deadline && live.readError === undefined) await new Promise((r) => setTimeout(r, 100));
+        named(live.readError as Refusal ?? new Error('no error'), 'the revoked subscription');
+        assert.deepEqual([live.resourceIds, changes], [undefined, 1], 'the revoke ends it: no ids, and onChange once');
 
-        const ended = live.error;
+        const ended = live.readError;
         await owner.client.orgTree.setPermission(hidden, m.sub, 'read');
         // A new subscription reads again, and a one-time read after it is answered only after any
         // ask the grant could have sent for the ended one, on the same socket.
@@ -386,8 +386,8 @@ export async function run(stack: DevStack): Promise<void> {
           await again.ready;
           assert.deepEqual(again.resourceIds, [kept.id], 'a new subscription after the grant reads');
           await m.client.resources.query(query);
-          assert.equal(live.error, ended, 'the ended subscription keeps the Error it ended with');
-          assert.deepEqual([live.resourceIds, changes], [[], 1], 'a later grant brings nothing back to the ended subscription');
+          assert.equal(live.readError, ended, 'the ended subscription keeps the Error it ended with');
+          assert.deepEqual([live.resourceIds, changes], [undefined, 1], 'a later grant brings nothing back to the ended subscription');
         } finally {
           again[Symbol.dispose]();
         }

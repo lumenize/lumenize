@@ -50,12 +50,12 @@ type Codegen = { appliedPaths?: string[]; stop?: string; rounds?: number };
 type Reply = { content: string; codegen?: Codegen; calls: TurnCall[] };
 
 /** Post, then wait for the durable agent reply — the ASSERTED half of every turn. */
-async function turn(driver: Driver<StudioClient>, sub: { resourceIds: string[] }, text: string): Promise<Reply> {
+async function turn(driver: Driver<StudioClient>, sub: { resourceIds: string[] | undefined }, text: string): Promise<Reply> {
   const t0 = Date.now();
   const id = await driver.client.postUserMessage(text);
   const deadline = Date.now() + TURN_TIMEOUT_MS;
   for (;;) {
-    for (const rid of sub.resourceIds) {
+    for (const rid of sub.resourceIds ?? []) {
       const snap = await driver.client.resources.read('Message', rid) as Snapshot | null;
       if (snap && deriveKind(snap.meta.recordedClaims) === 'agent' && (snap.value as { replyTo?: string }).replyTo === id) {
         const v = snap.value as { content?: string; codegen?: Codegen };

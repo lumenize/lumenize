@@ -226,7 +226,7 @@ export async function run(stack: DevStack): Promise<void> {
     limb('limb 2 — a push to a tab whose session was revoked', silent && state === 'disconnected' && reaped,
       `the push ${silent ? 'never arrived' : 'ARRIVED'}; the tab is ${state}; the held push reaped its row: ${reaped}`);
     const fresh = (await live.resources.query(listQuery)).snapshots.map((x) => x.resourceId).sort();
-    const held = [...liveList.resourceIds].sort();
+    const held = [...(liveList.resourceIds ?? [])].sort();
     const matches = JSON.stringify(held) === JSON.stringify(fresh);
     limb(`limb 3 — the list after a return told ${toldOnReturn}`, matches && catchUps === toldTrue && listSubscribes === 1,
       `the list ${matches ? 'matches' : 'DIFFERS from'} a fresh read (${held.length} held, ${fresh.length} read); `

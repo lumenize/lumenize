@@ -37,7 +37,7 @@ describe('asksForName', () => {
   it('never asks while the entry loads, for a named scope, or when the read was refused', () => {
     expect(asksForName({ entry: undefined, permission: 'admin', asked: false })).toBe(false);
     expect(asksForName({ entry: NAMED, permission: 'admin', asked: false })).toBe(false);
-    expect(asksForName({ entry: { error: new Error('refused') }, permission: 'admin', asked: false })).toBe(false);
+    expect(asksForName({ entry: { readError: new Error('refused') }, permission: 'admin', asked: false })).toBe(false);
   });
 
   // The plane writes the Resource before any Client can name it, so `null` is a scope whose plane
@@ -100,7 +100,7 @@ describe('aboutFormOpens', () => {
   it('stays shut while the entry loads, when nothing holds the id, and over a refused read', () => {
     expect(aboutFormOpens({ ...OPEN, entry: undefined }), 'the entry is loading').toBe(false);
     expect(aboutFormOpens({ ...OPEN, entry: null }), 'nothing holds the id').toBe(false);
-    expect(aboutFormOpens({ ...OPEN, entry: { error: new Error('refused') } }), 'the read was refused').toBe(false);
+    expect(aboutFormOpens({ ...OPEN, entry: { readError: new Error('refused') } }), 'the read was refused').toBe(false);
   });
 
   // Mutation, one per operand: drop it, and its row opens the form.
@@ -119,7 +119,7 @@ describe('aboutFormOpens', () => {
 describe('versionOf', () => {
   it('reads the version an entry was read at, and nothing from an entry without one', () => {
     expect(versionOf(NAMED)).toBe('2026-12-06T00:00:00.000Z');
-    expect([versionOf(undefined), versionOf(null), versionOf({ error: new Error('refused') })]).toEqual([undefined, undefined, undefined]);
+    expect([versionOf(undefined), versionOf(null), versionOf({ readError: new Error('refused') })]).toEqual([undefined, undefined, undefined]);
   });
 });
 
