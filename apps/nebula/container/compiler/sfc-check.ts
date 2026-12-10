@@ -36,8 +36,12 @@ const disk: DiskReader = {
   realpath: (p) => { try { return realpathSync(p); } catch { return p; } },
 };
 
-/** tsc cannot read a component file, so an import of a sibling `.vue` is typed `any`. */
-const VUE_MODULE_DTS = "declare module '*.vue' { const component: any; export default component; }";
+/**
+ * tsc cannot read a component file, so an import of a sibling `.vue` is typed `any`. The reference
+ * loads `vue`'s types, which declare `defineProps` and the other macros as globals, so a component
+ * that imports nothing from `vue` still finds them.
+ */
+const VUE_MODULE_DTS = "/// <reference types=\"vue\" />\ndeclare module '*.vue' { const component: any; export default component; }";
 const VUE_MODULE_PATH = 'src/__vue-module.check.d.ts';
 
 /**

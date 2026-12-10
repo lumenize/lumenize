@@ -266,6 +266,16 @@ const n: number = 'one';
     expect(r.errorTail).toContain('src/App.vue(6,7): error TS2322');
   });
 
+  it('a component that imports nothing from `vue` finds `defineProps` and is typed by it', () => {
+    // Mutation: drop the `vue` reference from the checked `.vue` module's declarations → red.
+    const row = (expr: string) => setup(`const props = defineProps<{ n: number }>();\nconst doubled: number = ${expr};`);
+    const clean = compileVueSfc(row('props.n * 2'), 'src/components/Row.vue');
+    expect(clean, 'the macro is found').toMatchObject({ ok: true });
+    const wrong = compileVueSfc(row('props.m'), 'src/components/Row.vue');
+    expect(wrong.ok, 'a field the props do not declare').toBe(false);
+    expect(wrong.errorTail).toContain('TS2339');
+  });
+
   it('a misspelled Vue import is a finding', () => {
     // Mutation: declare `vue` as a shorthand module (every import `any`) → red.
     const r = compileSource('src/App.vue', setup(`import { onMountd } from 'vue';\nonMountd(() => {});`));
