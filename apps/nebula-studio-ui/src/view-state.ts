@@ -134,13 +134,13 @@ export function scopeUrl(scope: string, path = '/'): string {
 }
 
 /**
- * The host `scope` spells, `crm.acme.lumenize.dev` for `acme.crm`, or `undefined` when one of its
+ * The host `scope` spells, `crm.acme.lumenize.dev` for `acme.crm`, or `null` when one of its
  * labels is no slug, as a half-typed address often is. It never throws, so a form can show it on
  * every keystroke: `new URL` throws on a host holding a space or a `%`, and a computed that throws
  * during render removes the whole component in a production build.
  */
-export function scopeHost(scope: string): string | undefined {
-  if (!scope.split('.').every(isValidSlug)) return undefined;
+export function scopeHost(scope: string): string | null {
+  if (!scope.split('.').every(isValidSlug)) return null;
   return new URL(scopeUrl(scope)).host;
 }
 

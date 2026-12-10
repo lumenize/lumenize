@@ -66,13 +66,13 @@ describe('scopeHost', () => {
 
   // `new URL` throws on a host holding a space or a `%`, and a computed that throws during render
   // removes the whole form in a production build. Mutation: drop the slug check, and the first
-  // row throws instead of answering undefined.
-  it('answers undefined for an address no host can spell, and never throws', async () => {
+  // row throws instead of answering null.
+  it('answers null for an address no host can spell, and never throws', async () => {
     const { scopeHost } = await load();
-    expect(scopeHost('Northwind T'), 'a space').toBeUndefined();
-    expect(scopeHost('a%b'), 'a percent sign').toBeUndefined();
-    expect(scopeHost('acme.'), 'an empty label').toBeUndefined();
-    expect(scopeHost('Acme'), 'a capital letter, which no slug holds').toBeUndefined();
-    expect(scopeHost(''), 'nothing typed yet').toBeUndefined();
+    expect(scopeHost('Northwind T'), 'a space').toBeNull();
+    expect(scopeHost('a%b'), 'a percent sign').toBeNull();
+    expect(scopeHost('acme.'), 'an empty label').toBeNull();
+    expect(scopeHost('Acme'), 'a capital letter, which no slug holds').toBeNull();
+    expect(scopeHost(''), 'nothing typed yet').toBeNull();
   });
 });

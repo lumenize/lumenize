@@ -727,6 +727,20 @@ Each new code block has an `@check-example` against `for-docs.test.ts`.
   - in `store-answers-in-values`'s Studio limb: an `aboutDisplay` that reads only `value`; a `servedBuild` that reads no `readError`; a key on another node never marked. Each adds a toast to the member's page.
   - in `toasts-in-an-app`'s refused-read limb: any read of an entry counted as a read of `readError` → the skeleton page adds none; an entry's read never marked, and a query's → the shown page adds one; the toast list's repeat check removed → twenty refusals add more than one.
 
+### Phase 10
+
+- **The other exported functions under `apps/nebula-studio-ui/src` that a template or a `computed` reads with what a person typed**, and what each does with input it cannot use:
+  - `slugFromName` in `slug-from-name.ts` turns a name into a slug as it is typed. It replaces anything but a letter or a digit, and never throws. A name with no letter or digit gives `''`, which the slug field shows and the server judges.
+  - `canAccept` in `auth/home-logic.ts` reads the consent box and the nickname. It answers `false` for a blank nickname, and never throws.
+  - `parseOverlay` and `parsePreviewTabs` in `view-state.ts` read the URL's query, which a person can type. An unknown parameter is ignored, and a tab that is no persona slug names no tab. Neither throws.
+  - `scopeUrl` and `personaUrl` are read only with scopes and personas the server sent, never with typed text.
+- **For the human: the mutation note's limbs could not fail, and this phase changed them.** Chromium spells a host holding a space as `northwind%20t.lumenize.localhost`, so `new URL` throws there only on a `%`. Limbs 1 and 15 typed a space, so a `scopeHost` that called `new URL` first passed both. Limb 1 also typed its bad address into an empty field, which already reads "Not a valid address", so a throw that left the field's text in place passed it too. Limb 1 now types a valid address, then `north%wind`; limb 15 types `inventory%counts`. Node's `URL` throws on a space, so `view-state.test.ts` was right all along.
+- **Retro notes:** the change is a type and two `return` lines. Each caller reads `scopeHost` through `??`, so the templates needed no edit. The criterion says only the type can see the change; `view-state.test.ts` sees it too, once it expects `null`.
+- **Close-out notes:** `AGENTS.md`'s rule on a template's functions is new, in § *Rules for the code you write*.
+- **The sweep** (`--rerun --fast`) passed all 77 scenarios.
+- **Mutations run**, each caught: `scopeHost` calling `new URL` before it checks the slugs → `signup-to-first-app`'s limb 1, and limb 15 with limb 1's bad address switched off; `scopeHost` answering `undefined` → `view-state.test.ts`'s `toBeNull`.
+
+
 ## Non-goals
 
 - **The sign-in pages** (D19).

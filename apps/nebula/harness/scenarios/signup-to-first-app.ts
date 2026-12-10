@@ -17,8 +17,9 @@
  * Limbs, each isolated (`live.md` — mutation-check PER LIMB, not per scenario):
  *
  *  1. **The declared-newbie form shows each address as the host it spells, and sends one letter
- *     naming the account and its first app.** An address no host can spell, such as `Northwind T`,
- *     shows "Not a valid address" where its host would show. *Reds if a field goes back to a bare
+ *     naming the account and its first app.** An address no host can spell, such as `north%wind`,
+ *     shows "Not a valid address" where its host would show. Chromium spells a host holding a space
+ *     as `%20`, so only a `%` makes `new URL` throw. *Reds if a field goes back to a bare
  *     label such as "Account", if the create-account affordance stops reaching `claim-universe` —
  *     the newbie then spends two emails, or none — or stops sending the first app's slug, which the
  *     claim then refuses. Reds too if spelling the host throws on such an address, which in a
@@ -158,7 +159,11 @@ export async function run(stack: DevStack): Promise<void> {
     await page.goto(`${vite.viteBaseUrl}/auth/login`, { waitUntil: 'domcontentloaded' });
     await page.getByRole('button', { name: /Create a new account/ }).click();
     await page.getByPlaceholder('you@example.com').fill(person);
-    await page.getByPlaceholder('acme').fill('Northwind T');
+    // A valid address first, so the field holds a host when the bad one is typed: a throw that left
+    // the field's last text in place would otherwise still read "Not a valid address".
+    await page.getByPlaceholder('acme').fill(universe);
+    await page.getByTestId('signup-account-host').filter({ hasNotText: 'Not a valid address' }).waitFor({ timeout: 5_000 });
+    await page.getByPlaceholder('acme').fill('north%wind');
     assert.equal((await page.getByTestId('signup-account-host').textContent({ timeout: 5_000 }))?.trim(), 'Not a valid address',
       'an address no host can spell must say so where its host would show');
     await page.getByPlaceholder('acme').fill(universe);
@@ -443,7 +448,8 @@ export async function run(stack: DevStack): Promise<void> {
       await page.getByTestId('create-name').fill('Inventory Counts');
       assert.equal(await page.getByTestId('create-slug').inputValue(), 'inventory-counts', 'the form must derive the address from the name');
       assert.equal((await page.getByTestId('create-host').textContent())?.trim(), hostIn(vite.scopeUrl(counts)), 'the form must show the host the address spells');
-      await page.getByTestId('create-slug').fill('Inventory Counts');
+      // A `%`, since Chromium spells a space in a host as `%20` and only a `%` makes `new URL` throw.
+      await page.getByTestId('create-slug').fill('inventory%counts');
       assert.equal((await page.getByTestId('create-host').textContent({ timeout: 5_000 }))?.trim(), 'Not a valid address',
         'an address no host can spell must say so in place of a host');
       // Once the person edits the address, a change to the name leaves it alone.
