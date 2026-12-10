@@ -37,7 +37,7 @@ import {
 import { NEBULA_SUB, toRecordedClaims, type RecordedClaims } from '@lumenize/mesh/auth';
 import type { AuthClaims, InviteSummary } from '@lumenize/mesh/auth';
 import type { AuthFacade } from '@lumenize/mesh/auth/facade';
-import { GATEWAY_PREFIX, ScopedMeshDO, hasDominionOver, splitAddress } from '@lumenize/mesh';
+import { GATEWAY_PREFIX, InvalidArgumentError, ScopedMeshDO, hasDominionOver, requireDominionHere, splitAddress } from '@lumenize/mesh';
 // Types only — the COMPILE itself runs in the container build job
 // (tasks/archive/nebula-move-compilers-out-of-the-worker.md: the Worker orchestrates and
 // stores, and does not build). No value import of the compile half may return here;
@@ -1494,6 +1494,41 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
     const { state, arm } = onWake(this.#certificateState(), this.#tearingDown);
     this.ctx.storage.kv.put(CERTIFICATE_KEY, state);
     if (arm) this.svc.alarms.schedule(0, this.ctn<Galaxy>().certificateAlarm(), { id: CERTIFICATE_ALARM_ID });
+  }
+
+  /**
+   * Put this Galaxy back as its claim left it: its chat, turns, source, builds and grants go, and its
+   * certificate state stays, so the next start builds the tree a fresh claim has under the pack it
+   * already holds. Only a deployment whose `GALAXY_RESET` is `"on"` runs it, which is the test target
+   * alone, where a `/live` run reuses its apps rather than ordering a pack for each scenario.
+   *
+   * `@mesh()`-decorated rather than `@rawRpc()` like {@link ScopedMeshDO.teardownScope}, since the
+   * harness resets as the app's owner, through a Client, and a Client cannot call that bridge. The
+   * var is what keeps any admin from wiping a live app by a call.
+   *
+   * Refuses while a pack is pending, since its poll is a Mesh job `deleteAll` drops, and on a pack
+   * that ended anywhere but `active`, which no later wake orders again. The abort that ends it rejects
+   * the call in flight, so a caller confirms the reset by a fresh read, never by this resolving.
+   */
+  @mesh(requireDominionHere)
+  async resetToClaimed(): Promise<void> {
+    if ((this.env.GALAXY_RESET as string) !== 'on') {
+      throw new InvalidArgumentError('resetToClaimed: this deployment does not enable the Galaxy reset');
+    }
+    const certificate = this.#certificateState();
+    if (certificate.wanted && certificate.status !== 'active') {
+      throw new InvalidArgumentError(`resetToClaimed: the certificate pack is ${certificate.status ?? 'not ordered yet'}, and a reset needs it active`);
+    }
+    const claims = this.lmz.callContext.originAuth?.claims as AuthClaims | undefined;
+    debug('nebula.Galaxy.resetToClaimed').info('reset', {
+      instanceName: this.lmz.instanceName, recordedClaims: claims ? toRecordedClaims(claims) : null,
+    });
+    try { await this.ctx.container?.destroy(); } catch { /* nothing running, or the 1006 */ }
+    await this.ctx.storage.deleteAll();
+    this.ctx.storage.kv.put(CERTIFICATE_KEY, certificate);
+    // A write just before an abort is dropped unless a macrotask runs between (`durable-objects.md`).
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    this.ctx.abort('galaxy-reset');
   }
 
   /**

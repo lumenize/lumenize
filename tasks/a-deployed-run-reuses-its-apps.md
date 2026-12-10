@@ -171,3 +171,28 @@ None open.
 - **Removing one member through the Registry** (D8).
 - **Resetting the owner's Profile or the Registry's memberships** (D10).
 - **Two sweeps against one target at once** (D6).
+
+## Build notes
+
+### Phase 1
+
+- **For the human:** nothing needs a decision.
+- **What the phase changed beyond the task file:**
+  - Two more inventories freeze the Galaxy's `@mesh()` surface, and both gained `resetToClaimed`: the list in `resources-door.test.ts`, and the dominion list in `scope-isolation.test.ts`'s B5 test. The full suite found them, where the phase named only `galaxy-resource-surface.test.ts`.
+  - DI7's comparison leaves out the `Subscriptions` table. It lists the Clients connected now, and the owner's Client, open across the reset, subscribes to the tree again when its socket comes back.
+  - The comparison also drops empty tables and the epoch milliseconds in the Workspace's `mtime` and `last_seen`. Mesh leaves `__lmz_alarms` empty once a job has run, and the reset Galaxy runs no certificate job.
+  - The reset call is bounded at 3 s, since the abort drops its answer. The harness confirms a reset with reads, as DI3 says.
+- **Retro:** the narrow run of the new test passed on the first full write, and the full suite was what found the inventories. The thread limb and the agent-grant limb have no mutation of their own that leaves the earlier limbs green, except as recorded below: a reset deletes every table in one call, so no mutation keeps the posts alone.
+- **Mutations, all caught, through `scripts/mutate.mjs` with an `expect` on the limb's own message:**
+  - `deleteAll` removed → the source-write limb (`to be null`).
+  - a key written after the wipe → the storage comparison names `kv:galaxy:leftover`.
+  - the certificate write-back removed → the certificate limb.
+  - the var check removed → the `"off"` case.
+  - the `wanted` operand of the certificate check removed → the pending and timed-out cases.
+  - the `status` operand replaced by `true` → the main test, whose reset is then refused.
+  - the log line removed → its limb.
+  - `requireDominionHere` replaced by a bare `@mesh()` → the passage-without-dominion case.
+  - a key written before each refusal → both storage-unchanged limbs.
+  - the start's write of the agent grant removed → the agent-grant limb. The grant written before a post still runs, so the setup's turn passes.
+- **Suites:** the full `apps/nebula` `npm test` ran once: 1769 passed, and the inventories above failed. After their fix both files pass, and no source changed after the full run.
+- **Sweep:** deferred to the end of Phase 2. Phase 1 adds one method that no scenario calls, and Phase 2 changes `harness/lib`, which owes a sweep of its own. One sweep then covers both phases.

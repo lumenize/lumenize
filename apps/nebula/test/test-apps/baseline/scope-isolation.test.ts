@@ -423,8 +423,11 @@ describe('Galaxy/Universe widening invariant (B5)', () => {
     // The ontology read serves a Star's upward pull; the door is where every resource op, the
     // tree and the node invite live, each checking itself.
     expect(nonAdminMeshMethods(Galaxy)).toEqual(['getCurrentOntology', 'resources']);
-    // No entry carries the dominion guard: the plane's `resetDevData` calls it from behind the door.
-    expect(dominionMeshMethods(Galaxy)).toEqual([]);
+    // One entry carries the dominion guard: `resetToClaimed`, the test target's reset of a kept app,
+    // refused wherever `GALAXY_RESET` is not "on". The plane's `resetDevData` calls the guard from
+    // behind the door. Dominion runs downward only (ADR-015), so a Star's admin, who has passage
+    // into the Galaxy, gets no reset of it.
+    expect(dominionMeshMethods(Galaxy)).toEqual(['resetToClaimed']);
   });
 
   it('B5: the Galaxy CHAT-FLOOR surface (requireChatFloor) equals the frozen source-entry list', () => {

@@ -42,6 +42,10 @@ assert.notEqual(cfg.vars.CERTIFICATE_ZONE_ID, prod.vars.CERTIFICATE_ZONE_ID, "CE
 assert.equal(cfg.vars.CERTIFICATE_AUTHORITY, 'lets_encrypt', 'the test target must order from Let\'s Encrypt');
 assert.equal(prod.vars.CERTIFICATE_AUTHORITY, 'google', 'production must order from Google Trust Services');
 
+// The Galaxy reset runs on the test target alone.
+assert.equal(cfg.vars.GALAXY_RESET, 'on', 'the test target must enable the Galaxy reset');
+assert.equal(prod.vars.GALAXY_RESET, 'off', 'production must refuse the Galaxy reset');
+
 // Its own persona mail domain, never production's.
 assert.equal(cfg.vars.PERSONA_MAIL_DOMAIN, TEST_PERSONA_MAIL_DOMAIN, "PERSONA_MAIL_DOMAIN must be the test target's");
 assert.notEqual(cfg.vars.PERSONA_MAIL_DOMAIN, prod.vars.PERSONA_MAIL_DOMAIN, "PERSONA_MAIL_DOMAIN must never be production's");

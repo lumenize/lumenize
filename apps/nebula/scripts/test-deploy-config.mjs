@@ -31,6 +31,9 @@
  *    zone's packs on 2026-12-10, after a week of sweeps that each ordered one per scenario, and
  *    Let's Encrypt validated at once. Each authority limits orders per registered domain, so the
  *    test zone's limit never touches production's.
+ * 10. **`GALAXY_RESET`** — `on`. A `/live` run resets the kept apps it leases through
+ *    `Galaxy.resetToClaimed`, so it reuses apps whose packs are already active rather than ordering
+ *    one per scenario. Production keeps `off`, and refuses the reset.
  *
  * Two additions are not swaps. **`DEBUG`** gains {@link TEST_DEBUG_ADDED}: a deployed run cannot
  * set a scenario's `bootVars`, and its harness reads the Worker's lines through `wrangler tail` and
@@ -119,6 +122,10 @@ export function deriveTestDeployConfig({ workerName, kvNamespaceId, zoneId, sour
     throw new Error('test-deploy-config: wrangler.jsonc has no vars.CERTIFICATE_AUTHORITY to swap');
   }
   cfg.vars.CERTIFICATE_AUTHORITY = 'lets_encrypt';
+  if (!('GALAXY_RESET' in cfg.vars)) {
+    throw new Error('test-deploy-config: wrangler.jsonc has no vars.GALAXY_RESET to swap');
+  }
+  cfg.vars.GALAXY_RESET = 'on';
   if (!('PERSONA_MAIL_DOMAIN' in cfg.vars)) {
     throw new Error('test-deploy-config: wrangler.jsonc has no vars.PERSONA_MAIL_DOMAIN to swap');
   }

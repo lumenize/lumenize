@@ -149,9 +149,10 @@ describe('each host has one door, and the per-op entries are gone', () => {
     // A getter carries `@mesh()` on its `get` function, which a `descriptor.value` walk misses — so
     // `resources` appearing here is the proof the walk reads getters. The two lists differ, so
     // neither is written as one: the Galaxy's source entries and ontology read are its own. No
-    // reaper is left on either host; they answer through `resourcesResults`.
+    // reaper is left on either host; they answer through `resourcesResults`. `resetToClaimed` is
+    // the test target's reset of a kept app, refused wherever `GALAXY_RESET` is not "on".
     expect(meshSurface(Galaxy)).toEqual([
-      'buildNow', 'getCurrentOntology', 'readCast', 'readSource', 'resources', 'writeSource',
+      'buildNow', 'getCurrentOntology', 'readCast', 'readSource', 'resetToClaimed', 'resources', 'writeSource',
     ]);
     expect(meshSurface(Star)).toEqual(['resources']);
     expect(meshSurface(Universe)).toEqual(['resources']);

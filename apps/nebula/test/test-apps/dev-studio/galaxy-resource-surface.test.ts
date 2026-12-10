@@ -110,11 +110,12 @@ describe('Galaxy @mesh surface freeze — three guard tiers, and what the door h
     }
   });
 
-  it('the DOMINION list is empty', () => {
+  it('the DOMINION list holds only `resetToClaimed`', () => {
     // A source entry accidentally shipped with requireDominionHere ENTERS this set → red. The plane's
     // `resetDevData` calls the guard from behind the door, and `ScopedMeshDO.teardownScope` carries
-    // `@rawRpc()`, never `@mesh()`, so the walk up the whole chain finds neither.
-    expect(meshMethods('dominion')).toEqual([]);
+    // `@rawRpc()`, never `@mesh()`, so the walk up the whole chain finds neither. `resetToClaimed`
+    // is the test target's reset, which production's `GALAXY_RESET` refuses.
+    expect(meshMethods('dominion')).toEqual(['resetToClaimed']);
   });
 
   it('what the door hands back is frozen: `requests`, `results`, and the `OrgTree` behind `requests.orgTree()`', async () => {

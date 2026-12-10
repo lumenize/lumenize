@@ -130,6 +130,8 @@ export default defineConfig({
           miniflare: {
             bindings: {
               AUTH_TEST_MODE: 'true',
+              // `Galaxy.resetToClaimed` runs here, as on the test target (galaxy-reset.test.ts).
+              GALAXY_RESET: 'on',
               // Explicitly EMPTY (wins over .dev.vars): holds Turnstile OFF for this lane on any
               // checkout — checkTurnstile no longer skips on AUTH_TEST_MODE.
               TURNSTILE_SECRET_KEY: '',
