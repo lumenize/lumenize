@@ -8,6 +8,10 @@ import ToastList from './ToastList.vue';
 
 export { default as Modal } from './Modal.vue';
 
+/**
+ * What {@link createLumenizeUi} takes. Nothing in this repo names it outside this file: it is
+ * exported so an app that builds the options apart from the call can type them.
+ */
 export interface LumenizeUiOptions {
   /** The store whose `lmz.toasts` the page shows. */
   store: NebulaStore;

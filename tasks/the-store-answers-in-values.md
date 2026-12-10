@@ -757,6 +757,14 @@ Each new code block has an `@check-example` against `for-docs.test.ts`.
 - **The sweep:** the full local sweep with the gate on passed 94 of 96, and `drive.ts all --rerun` passed the other two once `toasts-in-an-app` declared its lines. **`studio-shows-names` is a flake:** it failed waiting on a letter Resend had accepted, then passed with nothing changed.
 - **Close-out notes:** `live-scenarios.md` § *What the harness constructs, and what each limb proves* says a scenario declares what its pages throw and toast on purpose.
 
+### Phase 12
+
+- **The local close-out checks:**
+  - `npx vitest --run --project chromium --project ui-smoke` in `apps/nebula` passed 19 files, 53 tests.
+  - The handle grep over every source file the build changed printed nothing. Fed a planted `D12` and `Phase 3`, it printed the line.
+  - Of the symbols this build exported, only `LumenizeUiOptions` has no caller outside its own file. It types `createLumenizeUi`'s parameter, so it stays, with a keep-decision in its JSDoc.
+- **Close-out notes:** `tasks/roadmap-pre-alpha.md` § *Denied access in generated apps* names `readError` and `store.query`. `tasks/roadmap-backlog.md` loses row RM217, and row RM249 its probe of flash classes. Row RM317 moves to § *Shipped* with the archive, so its link names the archived file.
+
 ## Non-goals
 
 - **The sign-in pages** (D19).
