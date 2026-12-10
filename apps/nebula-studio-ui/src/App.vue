@@ -397,7 +397,7 @@ const appDominion = computed(() => !!activeScope && isWorkspace(activeScope) &&
 /** The `_About` of this page's own mesh node, as the store holds it: the app's in Studio, the account's on its page. */
 const ownAbout = computed(() => nebula.value?.store.resources._About?.[ABOUT_ID]);
 /** The viewer's permission at this page's `about` node, worked out in the tab from the tree it holds. */
-const aboutPermission = computed(() => nebula.value?.client.resources.permissionAt(ABOUT_NODE_ID) ?? null);
+const aboutPermission = computed(() => nebula.value?.client.resources.permissionAt(ABOUT_NODE_ID));
 const canWriteAbout = computed(() => mayWriteAbout(aboutPermission.value));
 /** The URL opens the form, only for a viewer who may write and once the entry has arrived; for anyone else `?about` opens nothing. */
 const aboutOpen = computed(() => aboutFormOpens({

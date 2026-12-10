@@ -1248,8 +1248,11 @@ export function createNebulaStore(
   // A page holds the tree as one live query of `_OrgNode`, opened here, so its nodes sit at
   // `store.resources._OrgNode` like any list's and a tree change is a patch. Its `ready` rejects
   // with the page's lists', on a stale version, which the client's own notice handles.
-  client.orgTree.open().catch(() => { /* handled where every query's refusal is */ });
-  client.setTreeSource(() => (store as { resources?: Record<string, unknown> }).resources?._OrgNode);
+  // The source answers `undefined` until the tree's query has read, so `permissionAt` waits rather
+  // than answering `null` for a node a page that has not read the tree yet cannot see.
+  const treeHeld = shallowRef(false);
+  client.orgTree.open().then(() => { treeHeld.value = true; }, () => { /* handled where every query's refusal is */ });
+  client.setTreeSource(() => (treeHeld.value ? (store as { resources?: Record<string, unknown> }).resources?._OrgNode as never : undefined));
 
   // ─── Profile surfacing ────────────────────────────────────────────────────
   // Mirror each pushed global-Profile snapshot into store.lmz.profiles[profileId].value/meta — the

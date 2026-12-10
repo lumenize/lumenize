@@ -278,7 +278,8 @@ describe('a method refuses through what it returns, never by throwing', { timeou
       let returned: unknown;
       expect(() => { returned = resources[name]!(...args); }, name).not.toThrow();
       if (kind === 'void') expect(returned, name).toBeUndefined();
-      if (kind === 'value') expect(returned, name).toBeNull();
+      // A Client with no version holds no tree, so `permissionAt` answers `undefined`: wait.
+      if (kind === 'value') expect(returned, name).toBeUndefined();
       if (kind === 'promise') {
         expect(returned, name).toBeInstanceOf(Promise);
         settled.push((returned as Promise<unknown>).then(() => `${name} resolved`, () => undefined));

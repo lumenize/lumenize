@@ -17,6 +17,7 @@ import { Browser } from '@lumenize/testing';
 import { waitForEmail, uniqueTestEmail } from '@lumenize/email-test/client';
 import { ROOT_NODE_ID } from '@lumenize/resources/client';
 import { createNebulaClient } from '@lumenize/resources/frontend';
+import { NebulaClient } from '@lumenize/resources/client';
 import type { QueryDescriptor } from '@lumenize/resources';
 import { CHAT_MESSAGE_ONTOLOGY_VERSION } from '@lumenize/nebula/client';
 import type { DevStack, Driver } from '../lib/harness';
@@ -28,7 +29,6 @@ export const needsContainer = false;
 
 type Refusal = Error & { nodeId?: string };
 
-/** What `p` rejects with; a resolve fails the limb. */
 /** The store's grace before it lets go of what nothing reads, `DEFAULT_UNSUBSCRIBE_GRACE_MS`. */
 const GRACE_MS = 2000;
 
@@ -42,6 +42,7 @@ async function until(ms: number, holds: () => boolean, what: string): Promise<vo
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+/** What `p` rejects with; a resolve fails the limb. */
 async function rejectionOf(p: Promise<unknown>, what: string): Promise<Refusal> {
   return p.then(
     (value) => { throw new Error(`${what} resolved, and should have rejected: ${JSON.stringify(value)}`); },
@@ -55,6 +56,7 @@ export async function run(stack: DevStack): Promise<void> {
   const owner = await connectDriver(stack, { scope: app.galaxy, email: app.ownerEmail });
   let member: Driver | undefined;
   let page: ReturnType<typeof createNebulaClient> | undefined;
+  let session: { accessToken: string; sub: string } | undefined;
   const memberBrowser = new Browser();
   const scopes: EffectScope[] = [];
   const failures: string[] = [];
@@ -89,7 +91,7 @@ export async function run(stack: DevStack): Promise<void> {
       const { refreshToken } = await acceptInviteAndLogin({
         baseUrl: stack.baseUrl, inviteLink: href.replace(/&amp;/g, '&'), scope: app.galaxy, fetchImpl: memberBrowser.fetch,
       });
-      const session = await refreshAccessToken(stack.baseUrl, { refreshToken, authScope: app.galaxy }, app.galaxy);
+      session = await refreshAccessToken(stack.baseUrl, { refreshToken, authScope: app.galaxy }, app.galaxy);
       member = await connectDriver(stack, { scope: app.galaxy, session, onTree: () => {} });
     } finally {
       waiter.cleanup();
@@ -103,6 +105,26 @@ export async function run(stack: DevStack): Promise<void> {
       fetch: ctx.fetch, sessionStorage: ctx.sessionStorage, BroadcastChannel: ctx.BroadcastChannel,
       onShouldRefreshUI: () => {},
     });
+    // Asked in the tick the page is built, before its first refresh answers: it holds no token yet.
+    const beforeToken = [page.client.claims, page.client.resources.permissionAt(readable), page.client.resources.permissionAt(crypto.randomUUID())];
+    // Asked as the page's socket opens: it holds its token, and no answer can have arrived on it.
+    let atOpen: unknown[] | undefined;
+    const pageClient = page.client;
+    pageClient.onConnectionStateChange((state) => {
+      if (state !== 'connected' || atOpen) return;
+      atOpen = [pageClient.claims?.sub, pageClient.resources.permissionAt(readable), pageClient.resources.permissionAt(crypto.randomUUID())];
+    });
+    // A page handed its token, as `connectDriver` builds one, asked in the tick it is built: no
+    // frame can have arrived, so it holds a token and no tree.
+    const earlyCtx = memberBrowser.context(scopeUrlOf(stack, app.galaxy));
+    const early = new NebulaClient({
+      baseUrl: scopeUrlOf(stack, app.galaxy), platformOrigin: stack.baseUrl, ontologyVersion: CHAT_MESSAGE_ONTOLOGY_VERSION,
+      accessToken: session!.accessToken, instanceName: `${m.sub}.${crypto.randomUUID().slice(0, 8)}`,
+      fetch: earlyCtx.fetch, sessionStorage: earlyCtx.sessionStorage, BroadcastChannel: earlyCtx.BroadcastChannel,
+    });
+    const afterToken = [early.claims?.sub, early.resources.permissionAt(readable), early.resources.permissionAt(crypto.randomUUID())];
+    early[Symbol.dispose]();
+    earlyCtx.close();
     await page.ready;
     const store = page.store;
     /** Run `body` as a component's setup runs, in a scope of its own that a limb stops as an unmount does. */
@@ -117,6 +139,28 @@ export async function run(stack: DevStack): Promise<void> {
       await watched.ready;
       return { holdsMember: () => watched.subscribers.some((s) => s.sub === m.sub), close: () => watched[Symbol.dispose]() };
     };
+
+    // Mutation: answer `null` with no token → the first read is `null`.
+    await limb('permissionAt answers undefined before the first token', async () => {
+      assert.deepEqual(beforeToken, [null, undefined, undefined], 'before the token');
+    });
+
+    // Mutation: answer `null` once a token is held and no tree → the second read is `null`.
+    await limb('permissionAt answers undefined with a token and no tree', async () => {
+      assert.deepEqual(afterToken, [m.sub, undefined, undefined], 'with a token and no tree');
+      assert.deepEqual(atOpen, [m.sub, undefined, undefined], 'the store\'s page, with a token and no tree');
+    });
+
+    // Mutation: answer `undefined` at an id the tree does not hold → the last read is `undefined`.
+    await limb('once the tree is held, permissionAt answers the permission, and null where there is none', async () => {
+      await owner.client.orgTree.open();
+      const at = (c: NebulaClient) => [ROOT_NODE_ID, readable, hidden, crypto.randomUUID()].map((id) => c.resources.permissionAt(id));
+      await until(15_000, () => m.client.resources.permissionAt(readable) !== undefined, 'the member\'s tree');
+      await until(15_000, () => page!.client.resources.permissionAt(readable) !== undefined, 'the page\'s tree');
+      assert.deepEqual(at(owner.client)[0], 'admin', 'the owner at the root');
+      assert.deepEqual(at(m.client), [null, 'read', null, null], 'the member, held by connectDriver');
+      assert.deepEqual(at(page!.client), [null, 'read', null, null], 'the member, on the store\'s page');
+    });
 
     // A query handle the member holds open at `readable`, which the revoke limb ends.
     const live = m.client.resources.subscribeQuery(query(readable));

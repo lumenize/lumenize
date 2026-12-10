@@ -217,7 +217,7 @@ The same `client.claims.sub` keying works in script too — the [Forms](#forms-e
 - **App admin** — a user holding `admin` on the relevant org-tree node. App-wide admin is `admin` on the root node; per-area admin is `admin` (directly or cascaded) on that area's node. The grants live on the nodes at `store.resources._OrgNode`, so the UI tracks them as they change.
 - **Scope admin** — an admin of this page's scope, which the token carries. They have effective admin over the scope and everything beneath it, but — being a scope property, not a node grant — they appear in no node's `grants` (see [the note in Resources](./access-control.md)). So you can't discover them from the tree.
 
-[`client.resources.permissionAt`](./api-reference.md#resourcespermissionat) answers the permission the person on the page holds at a node, `'admin'`, `'write'`, `'read'` or `null`, counting both. It runs in the page with no call, so a template can ask it for every node it draws:
+[`client.resources.permissionAt`](./api-reference.md#resourcespermissionat) answers the permission the person on the page holds at a node, `'admin'`, `'write'`, `'read'` or `null`, counting both. It answers `undefined` until the page holds the tree, so a page that shows a refusal for `null` waits on `undefined`. It runs in the page with no call, so a template can ask it for every node it draws:
 
 ```typescript @check-example('apps/nebula/test/test-apps/baseline/for-docs.test.ts')
 import { computed } from 'vue';

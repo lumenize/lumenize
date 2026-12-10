@@ -617,6 +617,19 @@ Each new code block has an `@check-example` against `for-docs.test.ts`.
   - the value keyed by the descriptor's `JSON.stringify` → its key-order limb;
   - `ids` starting at `[]` → its `ids` limb, and two others.
 
+### Phase 4
+
+- **`permissionAt` answers `undefined` while the Client holds no claims or no tree.** A bare Client reads its tree from its own query entry, which is `undefined` until that query has read. The store's page reads `store.resources._OrgNode`, which is a type view and never `undefined`, so the factory gates its tree source on the tree query's `open()` having resolved.
+- **The second limb asks two pages with a token and no tree.** One is a Client built with its token, as `connectDriver` builds one, asked in the tick it is built. The other is the store's page, asked as its socket opens, before any frame can answer on it. The first page alone left the factory's gate untested, and its mutation survived until the second was added.
+- **A Client that never opens its tree now answers `undefined` everywhere,** where it answered `null`. The owner in the scenario opens its tree before it is asked. Two tests asserted the old answer, and now assert the new one: `client-resources.test.ts`, on a Client with no version, and `factory-v3-additions.test.ts`, which also checks the factory's source answers `undefined` before the tree's query has read.
+- **`coding-your-ui.md`'s tree-node menu needs no change.** Its `Request read` entry tests `=== null`, so a node waits with no menu while the tree loads.
+- **The Studio scenarios that open the `?about` form ran by name**, since the phase's one Studio line only drops a `?? null` that `mayWriteAbout` already read as wait: `pages-ask-for-names`, `signup-to-first-app`, `studio-shows-names`, `escape-closes-dialogs`, `account-and-app-names` and `studio-app-settings`.
+- **Mutations run**, each caught by its named limb:
+  - `null` with no token → `store-answers-in-values`' before-the-token limb;
+  - `null` with a token and no tree → its token-and-no-tree limb, on the bare Client;
+  - the factory's tree source not gated on the tree's `open()` → the same limb, on the store's page, and `factory-v3-additions.test.ts`;
+  - `undefined` at an id the tree does not hold → its tree-held limb.
+
 ## Non-goals
 
 - **The sign-in pages** (D19).

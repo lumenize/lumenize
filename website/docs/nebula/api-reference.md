@@ -809,10 +809,10 @@ For O(1) parent/child lookups during a tree walk, build an `OrgTreeView` with `b
 **Tag**: `new-in-v3`
 
 ```typescript @skip-check
-client.resources.permissionAt(nodeId: string): 'admin' | 'write' | 'read' | null;
+client.resources.permissionAt(nodeId: string): 'admin' | 'write' | 'read' | null | undefined;
 ```
 
-The permission the person on this page holds at a node of the page's own tree, worked out in the page with no call. It reads the tree and the claims the Client already holds, so it takes the node id alone. It answers `'admin'` at every node for an admin of the page's scope, who holds no grant and acts through their token, and otherwise the person's best grant at the node or above it. `null` means they hold nothing there, the tree does not hold the node, or the tree is not yet held. Read inside a `computed`, it follows the tree as it changes.
+The permission the person on this page holds at a node of the page's own tree, worked out in the page with no call. It reads the tree and the claims the Client already holds, so it takes the node id alone. It answers `'admin'` at every node for an admin of the page's scope, who holds no grant and acts through their token, and otherwise the person's best grant at the node or above it. `undefined` means the page does not hold the tree yet, before its first token included, so a page waits rather than hides what it would offer. `null` means they hold nothing there, or the tree does not hold the node. Read inside a `computed`, it follows the tree as it changes.
 
 It answers for the page's own mesh node alone, since that is the only tree a page holds. `client.at(target).resources` has no `permissionAt`: to act at another mesh node, make the call, and the mesh node refuses it if the caller lacks the permission.
 

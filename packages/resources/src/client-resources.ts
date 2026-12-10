@@ -1598,17 +1598,19 @@ class MeshNodeResources {
        * worked out in the tab with no call, from the tree and the claims the Client holds:
        * `'admin'` everywhere for one who holds dominion over the page's host, as the host lets such
        * an admin act with no grant; otherwise their best grant at the node or above it, a grant to
-       * `anyone` counted beside their own. `null`
-       * where they hold nothing, where the tree this tab holds has no such node or is not held yet,
-       * and before the first token. It answers for the page's own mesh node alone, since that is
+       * `anyone` counted beside their own. `undefined` until this tab holds the tree, before the
+       * first token included, so a page waits rather than decides. `null` where they hold nothing,
+       * and where the tree has no such node. It answers for the page's own mesh node alone, since that is
        * the one tree the Client holds; a call to another mesh node is made and left to fail. Read
        * inside a `computed`, it follows the store's tree. The host still checks every call, so this
        * decides what a page offers and never what a call may do.
        */
-      permissionAt: (nodeId: string): PermissionTier | null => {
+      permissionAt: (nodeId: string): PermissionTier | null | undefined => {
         const claims = this.#client.claims as Readonly<AuthClaims> | null;
-        const view = buildOrgTreeView(this.#treeSource?.() ?? this.#treeNodes());
-        if (!claims?.sub || !nodeOf(view, nodeId)) return null;
+        const nodes = this.#treeSource ? this.#treeSource() : this.#treeNodes();
+        if (!claims?.sub || !nodes) return undefined;
+        const view = buildOrgTreeView(nodes);
+        if (!nodeOf(view, nodeId)) return null;
         if (this.#holdsDominionHere(claims as AuthClaims)) return 'admin';
         return getEffectivePermission(view, claims.sub, nodeId);
       },

@@ -279,10 +279,14 @@ describe('the org tree in the store', () => {
   }) as never;
 
   // MUTATION: open no tree query in the factory, and the count stays 0.
-  it('the factory opens the tree\'s query once at its start, and hands the client its own `_OrgNode` entries', () => {
+  // MUTATION: hand the client the `_OrgNode` view before the tree's query has read, and the first
+  // read is the view, which answers `null` for every node where `permissionAt` must wait.
+  it('the factory opens the tree\'s query once at its start, and hands the client its own `_OrgNode` entries once it has read', async () => {
     const { store, client } = setup({});
     expect(client.treeOpens).toBe(1);
     expect('orgTree' in store.lmz).toBe(false);
+    expect(client.treeSource!(), 'before the tree\'s query has read').toBeUndefined();
+    await flushMicrotasks();
     client.simulateFanout('_OrgNode', 'n1', node('Root'));
     expect(store.resources._OrgNode.n1.value.label).toBe('Root');
     expect(client.treeSource!()).toBe(store.resources._OrgNode);

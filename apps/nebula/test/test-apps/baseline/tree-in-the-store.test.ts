@@ -109,7 +109,7 @@ describe('a page holds the tree in its store', () => {
 describe('permissionAt answers what a person holds at a node, in the tab', () => {
   // MUTATIONS: read grants alone, and the admin holding no grant holds nothing; stop at a node's
   // own grants, and a grant above it gives nothing beneath.
-  it('admin everywhere for the host\'s admin with no grant; a member\'s best grant at the node or above; null elsewhere and with no tree', async () => {
+  it('admin everywhere for the host\'s admin with no grant; a member\'s best grant at the node or above; null elsewhere; undefined with no tree', async () => {
     const s = await star();
     const [granted, beneath, elsewhere, above] = [uuid(), uuid(), uuid(), uuid()];
     await s.admin.orgTree.ensureNode(granted, ROOT_NODE_ID, 'granted', 'Granted');
@@ -121,8 +121,8 @@ describe('permissionAt answers what a person holds at a node, in the tab', () =>
     await s.admin.orgTree.setPermission(granted, payload.sub, 'write');
     const every = [ROOT_NODE_ID, granted, beneath, elsewhere, above];
 
-    // A tree not yet held holds no node.
-    expect(member.resources.permissionAt(granted)).toBeNull();
+    // A tree not yet held answers wait.
+    expect(member.resources.permissionAt(granted)).toBeUndefined();
     await s.admin.holdTree();
     await member.holdTree();
 

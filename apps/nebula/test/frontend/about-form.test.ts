@@ -27,9 +27,9 @@ describe('asksForName', () => {
 
   // Mutation: answer true for any permission, and the reader's row asks.
   it('asks no viewer who may not write, nor one whose tree has not arrived yet', () => {
-    expect(asksForName({ entry: EMPTY, permission: 'read', asked: false })).toBe(false);
-    expect(asksForName({ entry: EMPTY, permission: null, asked: false })).toBe(false);
-    expect(asksForName({ entry: EMPTY, permission: undefined, asked: false })).toBe(false);
+    expect(asksForName({ entry: EMPTY, permission: 'read', asked: false }), 'a reader').toBe(false);
+    expect(asksForName({ entry: EMPTY, permission: null, asked: false }), 'one who holds nothing').toBe(false);
+    expect(asksForName({ entry: EMPTY, permission: undefined, asked: false }), 'a tree not arrived').toBe(false);
   });
 
   // Mutations: drop the check for an entry still loading, and the loading row asks; drop the
@@ -59,7 +59,8 @@ describe('askForNameWhenMissing', () => {
   // Mutation: work out the permission once, when the entry first arrives, and the late tree never asks.
   it('asks an admin whose tree arrives after the entry, once', async () => {
     const entry = shallowRef<unknown>(undefined);
-    const permission = ref<OrgTreePermissionTier | null>(null);
+    // `permissionAt` answers `undefined` until the tree arrives.
+    const permission = ref<OrgTreePermissionTier | null | undefined>(undefined);
     let asks = 0;
     const stop = askForNameWhenMissing(() => ({ entry: entry.value, permission: permission.value }), () => { asks++; });
     entry.value = EMPTY;
@@ -112,7 +113,8 @@ describe('aboutFormOpens', () => {
   });
   it('stays shut for a viewer who may not write', () => {
     expect(aboutFormOpens({ ...OPEN, permission: 'read' }), 'a reader').toBe(false);
-    expect(aboutFormOpens({ ...OPEN, permission: null }), 'no permission yet').toBe(false);
+    expect(aboutFormOpens({ ...OPEN, permission: null }), 'one who holds nothing').toBe(false);
+    expect(aboutFormOpens({ ...OPEN, permission: undefined }), 'a tree not arrived').toBe(false);
   });
 });
 

@@ -10,8 +10,8 @@ import { isTransactionRefusedError } from '@lumenize/resources/client';
 
 /**
  * Whether this viewer may fill the form: their permission at the page's own `about` node is `write`
- * or `admin`. A `null` from `permissionAt` covers both a viewer who holds nothing and a tree that
- * has not arrived yet, so the answer can turn true later in the same load.
+ * or `admin`. `permissionAt` answers `undefined` until the tree has arrived, which reads as wait:
+ * the answer can turn true later in the same load. `null` is a viewer who holds nothing there.
  */
 export function mayWriteAbout(permission: OrgTreePermissionTier | null | undefined): boolean {
   return permission === 'write' || permission === 'admin';
@@ -42,7 +42,7 @@ export function asksForName(input: {
 /**
  * Call `ask` once in this load, the first time `source` reads an entry that arrived with no name and
  * a viewer who may write it. Re-runs whenever what `source` reads changes, since the tree can arrive
- * after the entry and an admin's permission reads `null` until it does. Returns the stop handle.
+ * after the entry and an admin's permission reads `undefined` until it does. Returns the stop handle.
  */
 export function askForNameWhenMissing(
   source: () => { entry: unknown; permission: OrgTreePermissionTier | null | undefined },
