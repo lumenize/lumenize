@@ -479,7 +479,7 @@ Each new code block has an `@check-example` against `for-docs.test.ts`.
   - **Each store write the Client was keeping ends in `endWithSignal`, with the Error the Client stopped with.** A write the hold kept is sent at the stop, and the Client refuses it at once. A write already sent rejects with the stop's Error. A refused write waiting on its catch-up gets the stop's Error as the catch-up's failure. A write made after the stop is refused at once too.
   - **Each sets its entry's `writeError` and adds no toast of its own,** so the page shows one toast however many writes were waiting. The hook tells a stop's Error by its name, as `mesh.md` § *Errors across mesh calls* asks: `OutOfSyncError`, `LoginRequiredError` or `HostDeletedError`. Its name is known when the write ends, whether or not `stoppedWith` has been written by then.
   - **A stop the page asked for is treated the same way.** `MeshClient.disconnect()` rejects every waiting `callAsync` with an `AbortError`. `logout()` calls it directly, without settling writes as `dispose()` does, and a persona's tab stays on screen after its `logout()`. So the hook treats an `AbortError` as it treats the stop family: it sets `writeError` and adds no toast.
-  - **C8.** A Client ends a write with one of those Errors, or with an `AbortError`, only when it stops. Unchecked. The build reads each path in `MeshClient` and `ClientResources` that rejects with one.
+  - **C8.** A Client ends a write with one of those Errors, or with an `AbortError`, only when it stops. Unchecked. The build reads each path in `MeshClient` and `ClientResources` that rejects with one. The verifier panel read them and found it holds.
 - **The flash design goes whole:**
   - `api-reference.md` § *Default flashes* and `resources.md` § *Custom flash visuals*;
   - the `flashClass` and `flashDuration` options;
@@ -589,7 +589,7 @@ Each new code block has an `@check-example` against `for-docs.test.ts`.
 - **The docs guard `resourceIds` with `?? []`** where they spread or reduce it after `ready`: `api-reference.md` § *Sort, count and total in the page*, its *Deleted* listing, and `coding-your-ui.md`'s query example. Phase 3 rewrites the query example to `store.query`.
 - **Retro: the harness and the app's tests type-check `resourceIds` more strictly than the resources package.** A spread of `string[] | undefined` is TS2488 there, while the root project's settings let a `.length` through. The tests that read `resourceIds` after `ready` assert it with `!`. tsc reported the spreads a few files at a time, so the fix ran in a loop until tsc printed nothing.
 - **Retro: a `!` inside a poll was the wrong fix.** `anyone-reads` limb 5 polls `list.resourceIds!.includes(…)` before the answer, which then threw on `undefined`. Every harness scenario now reads `(x.resourceIds ?? [])`, which reads as `[]` did before this phase. `dev-star-follows-the-build` writes an `App.vue` that counted `resourceIds` with no guard, and its build was held back by the type finding this phase adds; it now writes `?? []`.
-- **The full sweep** ran on this phase's tree: 94 of 96 passed, the parked ones run only deployed, and each failure above was in a scenario. Their fixes and Phase 3 were checked by the run Phase 3's notes name.
+- **The full sweep** ran on this phase's tree: 94 of 96 passed, the parked ones run only deployed, and each failure above was in a scenario. Phase 3's notes name no run, so their fixes and Phase 3 were first checked by Phase 7's full sweep.
 - **Phases 2 and 3 are one commit.** Phase 3's docs and `for-docs.test.ts` edits sit in files Phase 2 changed, and they name `store.query`, so a commit of Phase 2 alone would not type-check.
 - **Mutations run**, each caught by its named limb:
   - `resourceIds` handed back before the answer → `store-answers-in-values`'s before-the-answer limb;
@@ -687,7 +687,7 @@ Each new code block has an `@check-example` against `for-docs.test.ts`.
   - `addPlatformToast` without its repeat check → the one-toast limb;
   - the toast list removing a toast by the index it had when its timer was set → DI15;
   - `Modal` opening its `<dialog>` by the `open` attribute → C7, and every limb of `escape-closes-dialogs`;
-  - the toast list's container appended inside `#app`, with `Modal` written `<script setup vapor>` → the own-template limb and C7;
+  - the toast list's container appended inside `#app`, with `Modal` written `<script setup vapor>` → the own-template limb and C7. The verifier panel found this run does not isolate the own-template limb: mounting into a container clears it, so every toast limb reds. A mutation mounting the list as a child of the page's own app was never run;
   - Studio's `main.ts` installing after `mount` → limb 10 of `studio-overlays-by-url`;
   - Studio's `main.ts` not installing → limb 17 of `signup-to-first-app`, and the login page installing → the same limb;
   - the seed without its `@source` line → C4; the seed without `@source not "../dist"` → the DI15 limb's CSS check;
@@ -720,7 +720,7 @@ Each new code block has an `@check-example` against `for-docs.test.ts`.
 - **The `toasts-in-an-app` limb builds once, not once per page.** Its `App.vue` takes `?what=one|query|twenty` and `?mode=shown`. Only `mode=shown` evaluates the `readError` branch, so a skeleton page reads no `readError`, as a page without the branch does. That saves three container builds.
 - **The Studio limb signs up an account of its own.** It takes `anyone`'s `read` off the account's `about` node, and a later scenario on the run's shared app reads that node. Its fixture guard is the member's `read` of the `_About`, which rejects with `PermissionDeniedError`, rather than a store entry. The header reads the account's `_About` through `store.at('universe')`, so the limb is the witness for the other-node path, which no unit test reaches.
 - **Retro notes:** the Studio limb's first failure read as the header's own refusal noted too late. Moving the check to a macrotask changed nothing, which ruled timing out. Logging each key the store noted and marked showed the header's key marked, and two refused queries unread. The thread's was read later in the same render path; the builds' was never read.
-- **The sweep** (`--rerun --fast`) passed every scenario but `persona-host`, whose `wrangler dev` exited before it was ready: wrangler could not authenticate its remote bindings' session. The scenario never ran, so this is a failed boot, not a flake. It passed on the rerun.
+- **The sweep** (`--rerun --fast`) passed every scenario but `persona-host`, whose `wrangler dev` exited before it was ready: wrangler could not authenticate its remote bindings' session. It passed on the rerun with nothing changed, so it is a flake by `live.md`'s rule, though the scenario never ran.
 - **Close-out notes:** `AGENTS.md`'s line on showing a refusal and `coding-your-ui.md` § *Loading and first paint* say what the toast does, and that the branch is still the page's to write.
 - **Mutations run**, each caught:
   - in `read-refused.test.ts`: any read of an entry counted as a read of `readError` → the skeleton test; an entry's read never marked → the shown test; a query's read never marked, and a query's refusal not noted → its pair; no check that the key is still read → the unread test; the same Error noted again → its test; one sentence for every refusal → the other-refusal test; the toast naming `error.message` → the twenty test; no cache of the query's view → the identity test.
@@ -764,6 +764,29 @@ Each new code block has an `@check-example` against `for-docs.test.ts`.
   - The handle grep over every source file the build changed printed nothing. Fed a planted `D12` and `Phase 3`, it printed the line.
   - Of the symbols this build exported, only `LumenizeUiOptions` has no caller outside its own file. It types `createLumenizeUi`'s parameter, so it stays, with a keep-decision in its JSDoc.
 - **Close-out notes:** `tasks/roadmap-pre-alpha.md` § *Denied access in generated apps* names `readError` and `store.query`. `tasks/roadmap-backlog.md` loses row RM217, and row RM249 its probe of flash classes. Row RM317 moves to § *Shipped* with the archive, so its link names the archived file.
+
+### The verifier panel
+
+Nine verifiers read the phases, with Phases 1 and 2 paired and Phases 4 and 10 paired. Phases 3, 4, 6, 8, 9 and 10 conformed. Phases 2, 5, 7 and 11 each failed on one major, all four now fixed:
+
+- **Phase 2:** `api-reference.md` still declared `readonly error?: Error` on `ResourceSubscription`. Its criterion's grep cannot match that line. It is `readError` now, and seven JSDoc lines in `client-resources.ts` that named `error` say `readError`.
+- **Phase 5:** pattern 4 in `coding-your-ui.md` showed "Add a todo" only for `write`, which hides it from an admin. It tests `write` or `admin` now.
+- **Phase 7:** the toast list lost a removal when two toasts were deep-equal. The store skips a write whose value equals the one there, so a `splice` past twins kept the first object and dropped its twin, and the twin's timer then found nothing. `ToastList.vue` falls back to removing a toast by value. `toasts-in-an-app`'s DI15 limb pushes two equal toasts first, and asserts Second still shows once First is cleared.
+- **Phase 11:** the offline 404 case passed an empty capture, so it could not fail. `page-check.test.ts` now drives `hearContext` with a stand-in context: a 401 and a 404 line keep nothing, and an uncaught line, a throw and a toast line are kept as they should be.
+
+**Minors fixed:**
+- The tree's latch never opened again after a refused first read, so `permissionAt` waited for good. The next read of the tree's source asks again.
+- `HARNESS_PAGE_CHECK=record` is refused by a sweep, whose passes it would otherwise record.
+- `readErrorShown` is pruned with a key's other state at the end of its grace period.
+- Text the build made false: `resources.md`, `access-control.md` and `api-reference.md` taught `subscribeQuery`, form drafts in `store.ui` or a flash. `api-reference.md` § *`store.query`* now says a read outside a scope is never answered, and `coding-your-ui.md` says a deletion is refused with `latestMoment` too. AGENTS.md and `coding-your-ui.md` name the second refused-read toast. The stale comments are fixed in `signup-to-first-app.ts`, `view-state.ts`, `App.vue`, `for-docs.test.ts`, `type-check.sh` and the misplaced JSDoc in `store-answers-in-values.ts`. `ui-routing.md` says why the URL audit does not read `@lumenize/ui`.
+
+**Left as found, each named here:**
+- **RM330** is a new backlog row: `store.query` leaves a listener on a shared query entry, since a handle's `onChange` has no off.
+- **Gaps in the limbs, all on branches the criteria did not name:** the menu's `menu-about-loading` skeleton, the thread's `refused` branch and pattern 3's `refused` line have no witness. C1 mounts with `effect()` where its criterion says `watchEffect`. `ProfileForm`'s `v-if` is missing from Phase 5's list. `screenForPath` is missing from Phase 10's.
+- **Two mutation records are wrong:** Phase 7's own-template mutation (above), and Phase 8's "hook called before `conclude`", which cannot leave the key in flight while the hook's `try` stands. Phase 3's `store-views.test.ts` comment claims a mutation of the `initialState` filter that the get trap makes unobservable.
+- **Divergences already in the notes for Larry:** Phase 5's held-frame limb lives in `studio-chat-reload`, and Phase 6's grep for `<dialog` prints the § *Modal* prose Phase 7 added. The Phase 9 header limb's guard reads a driver's refusal rather than the page's entry. And `.error` in a template has no witness of its own.
+- **`heldMs >= STALL_MS`** compares `Date.now()` around a Node timer, which can read a millisecond short. It has not been seen, and `stallSocket` uses the same pattern.
+- **The mutations run:** dropping the toast list's removal by value → `toasts-in-an-app` names a Twin that stayed; opening the tree only at the factory's start → `factory-v3-additions.test.ts`'s refused-first-read test; keeping every `error` console line, dropping the uncaught branch, or keeping a toast line whole → the matching `hearContext` test.
 
 ## Non-goals
 

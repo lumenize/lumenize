@@ -122,7 +122,7 @@ editing (Google-Docs-style) needs a CRDT, which is out of scope for now.
 
 ## Loading and first paint
 
-A resource's entry is `undefined` until the host answers its first read (typically tens of ms; longer on cold connect). Once the host answers, the entry holds the resource, or `null` when nothing holds the id, as `read` resolves `null` for it. A later create of that id replaces the `null`. An entry the person cannot read holds the refusal as `readError` and no `value`, so a page that tests only `value` shows it as loading for good. The `readError` branch goes first, ahead of the skeleton. A page that reads no refusal's `readError` by the next render gets a toast from the store, "You cannot see part of this page.", and a page that shows it in place gets none. Four patterns:
+A resource's entry is `undefined` until the host answers its first read (typically tens of ms; longer on cold connect). Once the host answers, the entry holds the resource, or `null` when nothing holds the id, as `read` resolves `null` for it. A later create of that id replaces the `null`. An entry the person cannot read holds the refusal as `readError` and no `value`, so a page that tests only `value` shows it as loading for good. The `readError` branch goes first, ahead of the skeleton. A page that reads no refusal's `readError` by the next render gets a toast from the store: "You cannot see part of this page.", or "Part of this page could not load." for a refusal that is not a permission. A page that shows it in place gets none. Four patterns:
 
 **1. Inline placeholder via `??`** — simplest; works for any one-way text binding.
 
@@ -183,7 +183,7 @@ const todoStatus = computed(() => {
 </ul>
 
 <div v-if="client.resources.permissionAt(LIST_NODE_ID) === undefined" class="skeleton h-8 w-32"></div>
-<button v-else-if="client.resources.permissionAt(LIST_NODE_ID) === 'write'" class="btn">Add a todo</button>
+<button v-else-if="['write', 'admin'].includes(client.resources.permissionAt(LIST_NODE_ID)!)" class="btn">Add a todo</button>
 ```
 
 Here `todos` is `store.query({ typeName: 'todo', nodeId: LIST_NODE_ID, filter: {} })`, as [Data several people share](#data-several-people-share-query-it) shows.
@@ -239,6 +239,7 @@ store.lmz.toasts.push({ message: 'Saved.', color: 'success', timeoutMs: 3000 });
 - **A lost conflict adds neither.** The field shows the other person's value, which is what the store now holds.
 - **An awaited `client.resources.transaction(...)` adds neither.** It rejects to its caller, which decides what to show.
 - **A stop of the Client sets `writeError` and adds no toast for the write.** The stop says so once for the page: the platform adds a toast with a reload button for an `OutOfSyncError`.
+- **A refused read the page does not show adds one toast**, as [Loading and first paint](#loading-and-first-paint) says.
 - **A page adds no toast of its own for such a write.** The same message and color is not added twice while one shows.
 
 `src/main.ts` installs `createLumenizeUi({ store })` from `@lumenize/ui`, which shows the list in daisyUI's `toast` container. It also turns an error the page throws into a toast that offers a reload, and logs the error with `console.error`. `src/style.css` holds an `@source` line for the package, so Tailwind finds the classes the list writes. Keep both lines.
@@ -627,6 +628,7 @@ async function save() {
 
 - **Save names the version the fields were copied from,** `meta.validFrom`, as `ifUnchangedSince`. So when someone else saved the todo after the form opened, the host refuses the Save instead of writing over their change.
 - **The refusal carries `latestMoment`,** the moment the host refused at. The form keeps what was typed, says that someone else saved, and names `latestMoment` from then on. The next Save replaces their change, and Cancel keeps it. [API reference § Explicit version override](./api-reference.md#explicit-version-override) has the rule.
+- **A deletion made since the form opened is refused the same way, with `latestMoment`,** and the next Save writes over it. The refusal's `resources[id].kind` is then `'deleted'`, so a form whose resource others can delete reads it and says the todo was deleted instead.
 - **Any other refusal carries no `latestMoment`,** a validation or permission refusal among them. The form shows its message.
 - **Mount the form by `v-if`, never by toggling `display`,** so each opening runs `<script setup>` again and copies the newest value.
 

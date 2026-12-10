@@ -123,13 +123,19 @@ function heading(): string {
 </template>
 `;
 
-/** Three toasts, the second leaving on its own after a few seconds. */
+/**
+ * Three toasts, the second leaving on its own after a few seconds, behind two equal toasts that
+ * leave sooner. The store keeps values, so a removal past two equal toasts keeps one object and
+ * drops the other.
+ */
 const APP_THREE_TOASTS = `<script setup lang="ts">
 import { onMounted } from 'vue';
 import { store } from './nebula';
 onMounted(() => {
+  store.lmz.toasts.push({ message: 'Twin', color: 'info', timeoutMs: 6000 });
+  store.lmz.toasts.push({ message: 'Twin', color: 'info', timeoutMs: 6000 });
   store.lmz.toasts.push({ message: 'First', color: 'info' });
-  store.lmz.toasts.push({ message: 'Second', color: 'warning', timeoutMs: 4000 });
+  store.lmz.toasts.push({ message: 'Second', color: 'warning', timeoutMs: 9000 });
   store.lmz.toasts.push({ message: 'Third', color: 'success' });
 });
 </script>
@@ -414,7 +420,8 @@ export async function run(stack: DevStack): Promise<void> {
 
     // Mutation: in the toast list, remove a toast by the index it had when its timer was set →
     // the timer removes Third, the toast at that index once First is cleared.
-    await limb('First is cleared, then Second leaves on its timer, and Third stays', async () => {
+    // Mutation: drop the toast list's removal by value → one Twin stays for good.
+    await limb('both Twins leave on their timers, First is cleared, then Second leaves on its timer, and Third stays', async () => {
       await land({ 'src/App.vue': APP_THREE_TOASTS });
       const { page } = await openDev();
       // The Modal app wrote `stat-figure`, and no source has since. Its bundle is the one this
@@ -425,10 +432,13 @@ export async function run(stack: DevStack): Promise<void> {
       assert.ok(css.includes('.alert') && !css.includes('.stat-figure'),
         'a class only an earlier build wrote must be gone from this build\'s CSS');
       const messages = () => page.getByTestId('toast-message').allTextContents();
-      assert.ok(await until(60_000, async () => (await messages()).length === 3), `three toasts: ${JSON.stringify(await messages())}`);
+      assert.ok(await until(60_000, async () => (await messages()).length === 5), `five toasts: ${JSON.stringify(await messages())}`);
       await page.getByTestId('toast').filter({ hasText: 'First' }).getByTestId('toast-clear').click();
-      assert.ok(await until(10_000, async () => !(await messages()).includes('Second')),
+      // The clear must land before Second's timer, or removal by a stale index goes unseen.
+      assert.ok((await messages()).includes('Second'), `Second must still show once First is cleared: ${JSON.stringify(await messages())}`);
+      assert.ok(await until(15_000, async () => !(await messages()).includes('Second')),
         `Second must leave on its timer: ${JSON.stringify(await messages())}`);
+      assert.ok(!(await messages()).includes('Twin'), `both Twins must leave on their timers: ${JSON.stringify(await messages())}`);
       await sleep(500);
       assert.deepEqual(await messages(), ['Third'], 'Third stays');
     });

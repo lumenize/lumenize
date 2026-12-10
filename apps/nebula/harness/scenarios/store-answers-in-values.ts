@@ -53,13 +53,6 @@ async function rejectionOf(p: Promise<unknown>, what: string): Promise<Refusal> 
 }
 
 /**
- * A member's Studio page whose header reads an \`_About\` the member cannot read shows the slug,
- * and no toast, since \`aboutDisplay\` reads \`readError\`. On an account of its own, since it takes
- * \`anyone\`'s read off the account's \`about\` node, which a later scenario on the shared app reads.
- * The member is invited to the app and holds nothing in the account's tree, so their read of its
- * \`_About\` is refused; App.vue's account header reads it through \`store.at('universe')\`.
- */
-/**
  * The throws `everyPageIsHeard` makes on purpose. The page check `drive.ts` runs at the end fails
  * the scenario on a page error no pattern here declares, and on a pattern no error matched.
  */
@@ -89,6 +82,13 @@ async function everyPageIsHeard(): Promise<void> {
   }
 }
 
+/**
+ * A member's Studio page whose header reads an \`_About\` the member cannot read shows the slug,
+ * and no toast, since \`aboutDisplay\` reads \`readError\`. On an account of its own, since it takes
+ * \`anyone\`'s read off the account's \`about\` node, which a later scenario on the shared app reads.
+ * The member is invited to the app and holds nothing in the account's tree, so their read of its
+ * \`_About\` is refused; App.vue's account header reads it through \`store.at('universe')\`.
+ */
 async function aRefusedAboutInStudiosHeader(stack: DevStack, testToken: string): Promise<void> {
   const universe = testSlug('hdr');
   const galaxy = `${universe}.hdr`;

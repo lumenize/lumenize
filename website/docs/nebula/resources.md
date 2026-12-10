@@ -60,7 +60,7 @@ All paths below live on the Vue-reactive `store` (the alternate access point, `c
 
 Every other top-level segment is yours. Common conventions:
 
-- `store.ui.*` — transient UI state (modal open/closed, form drafts, conflict tracking, anything reactive but not synced)
+- `store.ui.*` — transient UI state (modal open/closed, conflict tracking, anything reactive but not synced). A form's fields live in the form's own refs instead ([Coding your UI § Forms: explicit save](./coding-your-ui.md#forms-explicit-save))
 - `store.app.*` — application-wide local state (active view, current user prefs, etc.)
 - Anything else — completely free
 
@@ -70,7 +70,7 @@ The factory pre-seeds `store.ui` and `store.app` as empty objects (conveniences,
 
 **Subscribe to what stays on screen and can change. Read once what will not change, or will not stay.**
 
-- **A list the page keeps showing** — the open deals, a chat's messages — is a [`subscribeQuery`](./api-reference.md#resourcessubscribequery). Every change reaches it until the page lets it go.
+- **A list the page keeps showing** — the open deals, a chat's messages — is a [`store.query`](./api-reference.md#storequery). Every change reaches it until the page lets it go. Code with no page to show it on, such as a script, holds a [`subscribeQuery`](./api-reference.md#resourcessubscribequery) handle instead.
 - **A list the page reads for a moment** — the rows of a report it prints, the history behind a finished order — is a [`query`](./api-reference.md#resourcesquery). It answers the snapshots this person may read, once, and subscribes to nothing.
 
 ```js @check-example('apps/nebula/test/test-apps/baseline/for-docs.test.ts')

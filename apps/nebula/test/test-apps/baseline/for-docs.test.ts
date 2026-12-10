@@ -417,7 +417,7 @@ describe('for-docs runtime examples (real Star)', () => {
 
         // Terminal: handler return is ignored. React however you like.
         case 'committed':         /* navigate, clear draft */ break;
-        case 'use-server':        /* server's value painted; default red flash fired */ break;
+        case 'use-server':        /* the server's value is painted */ break;
         case 'human-in-the-loop': /* stash for review-later UI */ break;
         case 'validation-failed': /* surface resolution.errors */ break;
         case 'permission-denied': /* show "not authorized" */ break;
@@ -902,8 +902,8 @@ describe('for-docs runtime examples (real Star)', () => {
       await client.orgTree.revokePermission(offer.nodeId, me);
     };
 
-    // Bob opens a shared list: one query, at that list's node
-    const open = (shared) => client.resources.subscribeQuery({ typeName: 'todo', nodeId: shared.nodeId, filter: {} });
+    // Bob's page shows a shared list: one query, at that list's node
+    const shared = (list) => store.query({ typeName: 'todo', nodeId: list.nodeId, filter: {} });
     // @end-doc
 
     // The list granted at `admin` is an offer, and the one granted at `read` is shared with none.
@@ -916,11 +916,11 @@ describe('for-docs runtime examples (real Star)', () => {
     await vi.waitFor(() => { expect(store.resources._OrgNode[listShoppingId].value.parents).toContain(userBobNodeId); });
     await vi.waitFor(() => { expect(Object.hasOwn(store.resources._OrgNode[listShoppingId].value.grants, bobsSub)).toBe(false); });
     expect(sharedWithMe.value.map((shared) => shared.label)).toEqual(['Trips']);
-    // Opening the shared list reads its todos at its node.
-    const todos = open(sharedWithMe.value[0]);
-    await todos.ready;
-    expect(todos.resourceIds).toEqual([packId]);
-    todos[Symbol.dispose]();
+    // Showing the shared list reads its todos at its node, in a component's scope as a page's would.
+    const listView = effectScope();
+    const todos = listView.run(() => shared(sharedWithMe.value[0]))!;
+    await vi.waitFor(() => { expect(todos.ids).toEqual([packId]); });
+    listView.stop();
     // Bob leaves by removing his edge, and the list does not come back to him as an offer.
     await client.orgTree.removeEdge(userBobNodeId, listShoppingId);
     await vi.waitFor(() => { expect(store.resources._OrgNode[listShoppingId].value.parents).not.toContain(userBobNodeId); });

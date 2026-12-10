@@ -292,6 +292,23 @@ describe('the org tree in the store', () => {
     expect(client.treeSource!()).toBe(store.resources._OrgNode);
   });
 
+  // MUTATION: open the tree only at the factory's start → the source answers undefined for good.
+  it('a refused first read of the tree is asked again by the next read of the source', async () => {
+    const client = new MockClient({ quietMs: 0 });
+    client.treeReady = Promise.reject(new Error('TimeoutError'));
+    client.treeReady.catch(() => {});
+    const { store } = createNebulaStore(client, { unsubscribeGraceMs: 50 });
+    await flushMicrotasks();
+    expect(client.treeOpens).toBe(1);
+    client.treeReady = Promise.resolve();
+    expect(client.treeSource!(), 'the read that asks again still waits').toBeUndefined();
+    expect(client.treeOpens).toBe(2);
+    await flushMicrotasks();
+    client.simulateFanout('_OrgNode', 'n1', node('Root'));
+    expect(client.treeSource!()).toBe(store.resources._OrgNode);
+    expect(client.treeOpens, 'a held tree is not opened again').toBe(2);
+  });
+
   // MUTATION: let a local write under a `_` type through, and the label changes and a transaction goes.
   it('a write under a type whose name starts with `_` throws, naming client.orgTree, and sends nothing', async () => {
     const { store, client } = setup({});

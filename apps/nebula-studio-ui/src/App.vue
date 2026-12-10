@@ -380,7 +380,6 @@ askForNameWhenMissing(
   () => ({ entry: activeScope ? ownAbout.value : undefined, permission: aboutPermission.value }),
   () => navigate({ about: true }, { replace: true }),
 );
-/** Shrink a picked picture and upload it through the picture route, as the profile's is. */
 /** Shrinks a picked picture and uploads it, for the About form and the profile form alike. */
 async function uploadPicture(file: File): Promise<string> {
   return await nebula.value!.client.uploadPicture(await downscaleImage(file));

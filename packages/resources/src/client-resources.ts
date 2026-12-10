@@ -215,9 +215,9 @@ export interface QuerySubscription extends Disposable {
   /** The ids of every result, in no order, once the whole result is held: `undefined` before the
    *  answer and whenever `readError` is set, and `[]` for no results. A page sorts its own copy. */
   readonly resourceIds: string[] | undefined;
-  /** The `PermissionDeniedError` the host refused the query with, or that ended the subscription
-   *  once its person lost `read` on the query's node; absent while it is alive. A later grant does
-   *  not bring it back. */
+  /** The Error the host refused the query with, a `PermissionDeniedError` when its person may not
+   *  read the query's node, or the one that ended the subscription once they lost `read` there;
+   *  absent while it is alive. A later grant does not bring it back. */
   readonly readError?: Error;
   /** Register a callback fired on every change to the result, and once when it ends. */
   onChange(cb: () => void): void;
@@ -432,7 +432,7 @@ export interface NebulaStoreAdapter {
   /** Broadcast push (held mid-edit by the engine): write the snapshot through. */
   applyFanout(rt: string, at: ResourceKey, snapshot: Snapshot): void;
   /** Whether its person can read the resource: `undefined` once a snapshot arrives, which clears
-   *  the entry's `error`, or the `PermissionDeniedError` that refused them. An Error drops the
+   *  the entry's `readError`, or the `PermissionDeniedError` that refused them. An Error drops the
    *  entry's `value` and `meta`, so with no `meta.validFrom` no edit can submit against it. */
   applyError(rt: string, at: ResourceKey, error: Error | undefined): void;
   /** The host holds nothing under the id, as `read` resolving `null` says: the entry reads `null`,
@@ -1562,7 +1562,7 @@ class MeshNodeResources {
        * a patch. A query the host refuses rejects `ready` with the host's message, and a subscribe
        * made after that refusal reads the query again under a `ready` of its own. A person who
        * cannot read the query's node is refused with `PermissionDeniedError` naming it. One who loses
-       * `read` later ends the subscription, with that Error as the handle's `error`. Refcounted:
+       * `read` later ends the subscription, with that Error as the handle's `readError`. Refcounted:
        * `[Symbol.dispose]()` releases `unsubscribeQuery` on the last handle.
        */
       subscribeQuery: (query: QueryDescriptor): QuerySubscription => {
@@ -2043,7 +2043,7 @@ class MeshNodeResources {
 
   /**
    * End a query its person cannot read: it leaves the live queries, holds nothing, and keeps the
-   * Error as its handles' `error`. One whose `ready` has not settled rejects it. One already ready
+   * Error as its handles' `readError`. One whose `ready` has not settled rejects it. One already ready
    * hands back its listeners, to be told once every list in the step has moved, and keeps none.
    * Nothing asks again: the page subscribes again once its person can read the node. Its callers
    * never pass an entry mid-read.
@@ -3010,8 +3010,8 @@ class MeshNodeResources {
    * Receive a resource update from the host — the answer to a subscribe, or a later broadcast.
    *
    * A {@link ResourceDenied} ends the subscription with a `PermissionDeniedError` naming the node:
-   * the store entry holds it in place of its value, and a live handle holds it as `error`. A
-   * snapshot clears the entry's `error` and is written to the store via the engine's
+   * the store entry holds it in place of its value, and a live handle holds it as `readError`. A
+   * snapshot clears the entry's `readError` and is written to the store via the engine's
    * `notifyFanout`, which implements the hold-pending-fanouts contract — a push that lands while
    * the resource has pending optimistic state is held (not clobbering the user's in-progress edit)
    * until the next submit's conflict resolution. A subscribe's own answer does not come here: it
@@ -3072,7 +3072,7 @@ class MeshNodeResources {
     queueMicrotask(() => { void this.#drain(); });
   }
 
-  /** A snapshot of `(rt, rid)` reached this tab: the store entry's `error` clears, and a live
+  /** A snapshot of `(rt, rid)` reached this tab: the store entry's `readError` clears, and a live
    *  subscription has had its first readable answer. A push for a key no handle holds (a raw test
    *  initiator's) still reaches the store. */
   #applyReadable(resourceType: string, resourceId: string): void {
@@ -3085,7 +3085,7 @@ class MeshNodeResources {
    * End `(rt, rid)`'s subscription for a person who cannot read it. The store entry holds the
    * Error in place of its value, and the Client holds nothing for the key, so a reconnect sends
    * nothing and a later grant brings nothing back. A subscribe still waiting rejects with the
-   * Error. Handles that had a readable answer hold it as `error`, and their `onChange` fires once.
+   * Error. Handles that had a readable answer hold it as `readError`, and their `onChange` fires once.
    * The host keeps no row for it, so no unsubscribe is sent.
    */
   #endResource(resourceType: string, resourceId: string, error: Error): void {

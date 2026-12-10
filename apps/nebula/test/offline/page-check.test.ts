@@ -5,8 +5,10 @@
  * a scenario opens reaches the capture is a property of the running browser, which
  * `store-answers-in-values` checks with two contexts.
  */
+import { EventEmitter } from 'node:events';
+import type { BrowserContext } from 'playwright';
 import { describe, expect, it } from 'vitest';
-import { pageCheck, type PageCapture } from '../../harness/lib/page-check';
+import { hearContext, pageCheck, type PageCapture } from '../../harness/lib/page-check';
 
 const capture = (c: Partial<PageCapture>): PageCapture => ({ errors: [], toasts: [], ...c });
 
@@ -25,8 +27,6 @@ describe('pageCheck', () => {
     expect(pageCheck(capture({}), { expectedPageErrors: [/boom/] })).toEqual(['a declared page error never arrived: /boom/']);
   });
 
-  // A browser logs a console line for each 404, and the launcher never puts one in `errors`: this
-  // is the capture such a page leaves.
   it('passes a capture holding no page error and no toast', () => {
     expect(pageCheck(capture({}), {})).toEqual([]);
   });
@@ -50,5 +50,44 @@ describe('pageCheck', () => {
 
   it('refuses a pattern with the g flag, whose test() changes with each call', () => {
     expect(() => pageCheck(capture({}), { expectedToasts: [/x/g] })).toThrow(/g flag/);
+  });
+});
+
+/**
+ * Which of a context's lines `hearContext` keeps. A stand-in context emits what Playwright's would,
+ * since the choice is made on each event's text alone.
+ */
+describe('hearContext', () => {
+  const heard = () => {
+    const context = new EventEmitter();
+    const c = capture({});
+    hearContext(context as unknown as BrowserContext, c);
+    const say = (type: string, text: string) => context.emit('console', { type: () => type, text: () => text });
+    const throwOnPage = (message: string) => context.emit('weberror', { error: () => new Error(message) });
+    return { c, say, throwOnPage };
+  };
+
+  // Mutation: keep every console line of type `error` → the 404 line lands in `errors`.
+  it('keeps nothing from a console line for a 401 or a 404', () => {
+    const { c, say } = heard();
+    say('error', 'Failed to load resource: the server responded with a status of 404 (Not Found)');
+    say('error', 'Failed to load resource: the server responded with a status of 401 (Unauthorized)');
+    say('warning', '[Vue warn]: something');
+    expect(c).toEqual({ errors: [], toasts: [] });
+  });
+
+  // Mutation: drop the `[lumenize] uncaught` branch → the line is not kept.
+  it('keeps an uncaught line and a throw no handler caught as page errors', () => {
+    const { c, say, throwOnPage } = heard();
+    say('error', '[lumenize] uncaught Error: row 3 broke');
+    throwOnPage('boom');
+    expect(c.errors).toEqual(['[lumenize] uncaught Error: row 3 broke', 'pageerror: boom']);
+  });
+
+  // Mutation: keep the toast line whole → the message carries the prefix.
+  it("keeps a platform toast's message without its prefix", () => {
+    const { c, say } = heard();
+    say('warning', '[lumenize] toast You cannot see part of this page.');
+    expect(c.toasts).toEqual(['You cannot see part of this page.']);
   });
 });

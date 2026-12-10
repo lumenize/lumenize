@@ -13,7 +13,8 @@
  * A scenario exports what it causes on purpose, `expectedPageErrors` and `expectedToasts`, and
  * `drive.ts` runs {@link pageCheck} once it ends, so no scenario calls it. A line no pattern
  * matches fails the scenario, and so does a pattern no line matched, so a declaration cannot
- * outlive its cause. `HARNESS_PAGE_CHECK=record` prints the findings and fails nothing.
+ * outlive its cause. `HARNESS_PAGE_CHECK=record` prints the findings and fails nothing, for one
+ * scenario at a time: a sweep refuses it.
  */
 import type { Browser, BrowserContext } from 'playwright';
 

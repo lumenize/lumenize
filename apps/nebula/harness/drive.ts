@@ -377,6 +377,11 @@ async function sweep(fast: boolean, concurrency: number, rerun: boolean, only?: 
   process.on('exit', () => capture?.stop());
   await sweepStalePacks();
   if (deployed) await sweepStaleAccounts(process.env.HARNESS_TARGET_URL!);
+  // A record-mode run passes whatever its pages said, so its passes are no evidence for `--rerun`.
+  if (process.env.HARNESS_PAGE_CHECK === 'record') {
+    console.error('[harness] HARNESS_PAGE_CHECK=record runs one scenario at a time, never a sweep: a sweep would record passes the page check fails');
+    process.exit(2);
+  }
   const runId = RUN_ID;
   const sweepStarted = Date.now();
   const registered = (only ?? Object.keys(SCENARIOS))

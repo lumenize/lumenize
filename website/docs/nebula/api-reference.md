@@ -189,7 +189,7 @@ interface ResourceSubscription extends Disposable {
    *  a wrong type, or an argument the Client refuses (see How a call fails). */
   readonly snapshot: Promise<Snapshot | null>;
   /** The `PermissionDeniedError` the subscription ended with once you lost `read`; absent while it is alive. */
-  readonly error?: Error;
+  readonly readError?: Error;
   /** Fired once, when the subscription ends. */
   onChange(cb: () => void): void;
   /** Manual unsubscribe; equivalent to leaving a `using` scope. */
@@ -1020,7 +1020,7 @@ onBeforeUnmount(() => here[Symbol.dispose]());
 
 **Tag**: `implemented-in-spike`
 
-The store's own top-level names are `resources`, `at`, `query` and `lmz`, and every other top-level name is the app's. "Reserved" doesn't mean read-only. `store.resources.<rt>.<rid>.value.*` is the **primary write surface**: `v-model` and assignments there flow through the synced-state middleware → optimistic apply + transaction (see the `set`-trap note below). What's restricted is narrower: `meta.*` is server-owned (writes pass through but are warned in debug builds), a type whose name starts with `_` is the platform's, so a write under `store.resources._OrgNode` throws (the org tree is changed via [`client.orgTree.*`](#clientorgtree)) and `_About` takes a write beneath an entry's `value` and nothing else, and an app writes under `store.lmz.*` only by a `push` onto `store.lmz.toasts`; the prefix also holds `store.lmz.connection.*` (connection state) and `store.lmz.profiles`, which are read-only through the store. For when to read off `store` vs when to call methods on `client`, see [Coding your UI § `store` vs `client`](./coding-your-ui.md#store-vs-client--what-goes-where).
+The store's own top-level names are `resources`, `at`, `query` and `lmz`, and every other top-level name is the app's. "Reserved" doesn't mean read-only. `store.resources.<rt>.<rid>.value.*` is the **primary write surface**: `v-model` and assignments there flow through the synced-state middleware → optimistic apply + transaction (see the `set`-trap note below). What's restricted is narrower: `meta.*` is server-owned (writes pass through but are warned in debug builds), a type whose name starts with `_` is the platform's, so a write under `store.resources._OrgNode` throws (the org tree is changed via [`client.orgTree.*`](#clientorgtree)) and `_About` takes a write beneath an entry's `value` and nothing else, and an app writes under `store.lmz.*` only by a `push` onto `store.lmz.toasts`; the prefix also holds `store.lmz.connection.*` (connection state) and `store.lmz.profiles`, which an app reads and never writes. For when to read off `store` vs when to call methods on `client`, see [Coding your UI § `store` vs `client`](./coding-your-ui.md#store-vs-client--what-goes-where).
 
 - **`store.resources.*`** — Synced resource snapshots, written by the framework on every server push. `store.resources.{type}.{id}.value` holds the resource value; `store.resources.{type}.{id}.meta` holds the version (`validFrom`), change metadata, etc. Another mesh node's entries are read through [`store.at`](#storeat).
 - **`store.at`** — the store's own function, which no app state can replace.
@@ -1029,7 +1029,7 @@ The store's own top-level names are `resources`, `at`, `query` and `lmz`, and ev
 
 Every other top-level segment is yours. Common conventions:
 
-- `store.ui.*` — transient UI state (modal open/closed, form drafts, conflict tracking).
+- `store.ui.*` — transient UI state (modal open/closed, conflict tracking). A form's fields live in the form's own refs.
 - `store.app.*` — application-wide local state (active view, current user prefs).
 - Anything else — free.
 
@@ -1045,7 +1045,7 @@ The factory's `set` trap routes writes under `store.resources.<rt>.<rid>.value(\
 readonly query: (descriptor: QueryDescriptor) => StoreQuery;
 ```
 
-A live query's result as a value a component reads, for every place the result goes on the page. It takes the [`QueryDescriptor`](#resourcessubscribequery) `subscribeQuery` takes, and hands back one reactive object:
+A live query's result as a value a component reads, for every place the result goes on the page. Read it in a component's `<script setup>`, a `computed` or a template: the store subscribes for the scope that reads it, so a read outside any scope is never answered and stays at `ids: undefined`. It takes the [`QueryDescriptor`](#resourcessubscribequery) `subscribeQuery` takes, and hands back one reactive object:
 
 ```typescript @check-example('packages/resources/src/frontend/types.ts')
 interface StoreQuery {
@@ -1204,9 +1204,7 @@ type ConflictPending = {
 };
 ```
 
-**Status in 5.3.7**: `context.bindings` is always an empty `Map`; DOM flash + binding discovery are **deferred to v4**. Vue has no element→path map for free, so v4 decides the mechanism — a **compiler-injected flash directive** is the leading candidate (the SFC compile pass we own injects it, so the author writes nothing). Earlier options weighed and not chosen: an author-written `v-flash` directive (authors would later have to remove it — fails the no-churn principle) and a `client.bindings(rt, rid, field)` runtime registry (most code, brittle).
-
-Decision deferred to post-5.3.7. The argument's shape is locked so handler signatures don't churn when it lands.
+**Status**: `context.bindings` is always an empty `Map`. No element is mapped to a path, and a refused store write shows through the entry's `writeError` and a toast instead ([Coding your UI § Toasts](./coding-your-ui.md#toasts)). The argument's shape stays, so a handler's signature does not change if binding discovery lands.
 
 ## `TransactionOutcome` {#transactionoutcome}
 

@@ -82,7 +82,7 @@
  *     `lucide-vue-next` icon does in a pure Vapor app, or if it stops taking its tag's class.*
  * 15. **Galaxy create derives `inventory-counts` from "Inventory Counts", writes the name at the new
  *     Galaxy, and the new app's Studio shows it without asking.** An address the person types with
- *     a space shows "Not a valid address" in place of a host. *Reds if the form stops deriving the
+ *     a `%` shows "Not a valid address" in place of a host. *Reds if the form stops deriving the
  *     address, if an address the person edited still follows the name, if spelling the host throws,
  *     or if the page drops the write, when the new Studio opens its form at `?about`.*
  *

@@ -7,6 +7,11 @@
  * A toast leaves when the person clears it or its `timeoutMs` runs out, and either removes the toast
  * the list rendered, found by identity. An index goes stale as soon as an earlier toast leaves, and
  * the store hands out its wrapper by index, so the identity compared is the object beneath it.
+ *
+ * Identity does not survive every removal. The store holds values, and skips a write whose value
+ * equals the one already there, so a `splice` past two equal toasts keeps the first object and drops
+ * its twin. A toast not found by identity is then removed by value: two equal toasts look alike, so
+ * either one may go.
  */
 import { toRaw, watchEffect } from 'vue';
 import type { NebulaStore, Toast } from '@lumenize/resources/frontend';
@@ -14,10 +19,15 @@ import type { NebulaStore, Toast } from '@lumenize/resources/frontend';
 const props = defineProps<{ store: NebulaStore }>();
 const toasts = (): Toast[] => props.store.lmz.toasts;
 
+function sameToast(a: Toast, b: Toast): boolean {
+  return a.message === b.message && a.color === b.color && a.timeoutMs === b.timeoutMs && a.reload === b.reload;
+}
+
 function remove(toast: Toast): void {
   const raw = toRaw(toast);
   const list = toasts();
-  const i = list.findIndex((t) => toRaw(t) === raw);
+  let i = list.findIndex((t) => toRaw(t) === raw);
+  if (i < 0) i = list.findIndex((t) => sameToast(t, raw));
   if (i >= 0) list.splice(i, 1);
 }
 

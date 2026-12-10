@@ -228,8 +228,8 @@ const accept = async (offer) => {
   await client.orgTree.revokePermission(offer.nodeId, me);
 };
 
-// Bob opens a shared list: one query, at that list's node
-const open = (shared) => client.resources.subscribeQuery({ typeName: 'todo', nodeId: shared.nodeId, filter: {} });
+// Bob's page shows a shared list: one query, at that list's node
+const shared = (list) => store.query({ typeName: 'todo', nodeId: list.nodeId, filter: {} });
 ```
 
 - **A list granted at `read` or `write` is shared, and gets no offer.** Bob's `admin` at his own node would reach it through an edge, more than its owner chose.

@@ -35,6 +35,8 @@ stores it with the link, and the link's page sends the person back.
 `npm run audit:urls` (in `apps/nebula-studio-ui`) is the proof, and MUST run after touching routing: it
 fails on any read of a `location` part, the host and origin included, any `location` or `history` move, and any `popstate` listener, outside that file.
 
+`@lumenize/ui` is built into Studio's bundle and a generated app's alike, and no `view-state.ts` serves both, so the audit does not read it. Its one touch of `location` is `ToastList.vue`'s `location.reload()`, which loads the same URL again. A shared component MUST NOT read or move the URL any other way.
+
 Vue Router is held until routes multiply — a dependency for a few `/auth/` pages and a few query
 flags (`workflow.md` § *Dependencies*). The module is the pattern until then, and a generated app is the
 likelier first adopter, since the codegen model knows the router cold.

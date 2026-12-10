@@ -56,8 +56,9 @@ for tsconfig in packages/*/tsconfig.json apps/*/tsconfig.json apps/nebula/harnes
 
   # A package that declares vue-tsc has `.vue` files, which plain tsc cannot read, so it is checked
   # with vue-tsc. Vite strips types without checking them, so nothing else catches an error there.
-  # nebula-studio-ui is the one today: its tsconfig includes apps/nebula's worker-configuration.d.ts,
-  # regenerated above, because its imports reach Durable Object source that needs the Workers types.
+  # nebula-studio-ui and packages/ui declare it. Each tsconfig includes apps/nebula's
+  # worker-configuration.d.ts, regenerated above, because its imports reach Durable Object source
+  # that needs the Workers types.
   checker=tsc
   grep -q '"vue-tsc"' "$pkg_dir/package.json" 2>/dev/null && checker=vue-tsc
 

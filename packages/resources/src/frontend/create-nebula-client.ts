@@ -357,7 +357,7 @@ export function createNebulaStore(
 
   // Generic read-tracker: bind an auto-subscribe keyed by `key` to the current effect/component scope, so
   // 0→1 subscribes (via `subscribe()`) and scope-dispose decrements → grace → dispose. Shared by resource
-  // (`store.resources.<rt>.<rid>`) and global-Profile (`store.lmz.profiles[id]`) reads.
+  // (`store.resources.<rt>.<rid>`), global-Profile (`store.lmz.profiles[id]`) and `store.query` reads.
   function trackRead(key: string, subscribe: () => HeldHandle | null, typeName = ''): void {
     // Every scope that owns the running subscriber holds the read: a render's
     // component, a watcher's, and each component showing a computed, wherever Vue
@@ -624,6 +624,7 @@ export function createNebulaStore(
         componentHandles.delete(key);
         askedUnder.delete(key);
         readMarks.delete(key);
+        readErrorShown.delete(key);
         queries.delete(key);
       }, unsubscribeGraceMs);
       pendingUnsubscribes.set(key, timer);
@@ -804,7 +805,8 @@ export function createNebulaStore(
           };
         }
 
-        // `resources` and `at` are the store's own: views of the bucket, held nowhere in the root.
+        // `resources`, `at` and `query` are the store's own, held nowhere in the root: the first two
+        // are views of the bucket, and `query` hands back a query's value.
         if (path.length === 0 && key === 'resources') return ownTypes;
         if (path.length === 0 && key === 'at') return storeAt;
         if (path.length === 0 && key === 'query') return storeQuery;
@@ -1335,10 +1337,24 @@ export function createNebulaStore(
   // `store.resources._OrgNode` like any list's and a tree change is a patch. Its `ready` rejects
   // with the page's lists', on a stale version, which the client's own notice handles.
   // The source answers `undefined` until the tree's query has read, so `permissionAt` waits rather
-  // than answering `null` for a node a page that has not read the tree yet cannot see.
+  // than answering `null` for a node a page that has not read the tree yet cannot see. A first read
+  // that was refused, a timeout say, is asked again by the next read of the source, so a page that
+  // asks for a permission is never left waiting on a read nobody repeats.
   const treeHeld = shallowRef(false);
-  client.orgTree.open().then(() => { treeHeld.value = true; }, () => { /* handled where every query's refusal is */ });
-  client.setTreeSource(() => (treeHeld.value ? (store as { resources?: Record<string, unknown> }).resources?._OrgNode as never : undefined));
+  let treeOpening = false;
+  const holdTree = (): void => {
+    if (treeHeld.value || treeOpening) return;
+    treeOpening = true;
+    client.orgTree.open().then(
+      () => { treeHeld.value = true; },
+      () => { /* handled where every query's refusal is */ },
+    ).finally(() => { treeOpening = false; });
+  };
+  holdTree();
+  client.setTreeSource(() => {
+    holdTree();
+    return treeHeld.value ? (store as { resources?: Record<string, unknown> }).resources?._OrgNode as never : undefined;
+  });
 
   // ─── Profile surfacing ────────────────────────────────────────────────────
   // Mirror each pushed global-Profile snapshot into store.lmz.profiles[profileId].value/meta — the
