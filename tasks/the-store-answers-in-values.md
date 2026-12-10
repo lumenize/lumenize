@@ -741,6 +741,22 @@ Each new code block has an `@check-example` against `for-docs.test.ts`.
 - **Mutations run**, each caught: `scopeHost` calling `new URL` before it checks the slugs → `signup-to-first-app`'s limb 1, and limb 15 with limb 1's bad address switched off; `scopeHost` answering `undefined` → `view-state.test.ts`'s `toBeNull`.
 
 
+### Phase 11
+
+- **For the human: the record step ran with the gate already on.** Each failure names every undeclared line at once, so the gated sweep recorded as much as a reporting one would, and its passes counted. That saved a full sweep of about 45 minutes. `HARNESS_PAGE_CHECK=record` still prints the findings and fails nothing, for a scenario someone wants to size by hand.
+- **What the gated full sweep recorded**, by scenario:
+  - `toasts-in-an-app`: a `[lumenize] uncaught` line for each of the fifty throwing rows, rendered twice; one for each App.vue that throws in its own template, twice; three "Something on this page broke." toasts; three "You cannot see part of this page." toasts, one per refused-read page; and one "You do not have permission to make this change." from the persona's typing. Each is caused on purpose and declared.
+  - Every other scenario, Studio's pages in each included, logged no page error and added no platform toast. So no Studio fix was needed.
+  - `studio-shows-names` timed out waiting for an invite letter that Resend had accepted, a failure of the mail, before any page check ran.
+- **How the check hears every page:** `launchChromium` wraps the browser's `newContext`, and Playwright's `Browser.newPage` opens its page's context through `this.newContext`, so one wrapper covers both. Each context is heard through `weberror` and `console`, which carry its frames' lines too. The check is `pageCheck` in `harness/lib/page-check.ts`, a pure function `drive.ts` runs once a scenario's run returns.
+- **Retro notes:** the scenario's own declarations are plain exports, as `needsContainer` is, so the registry carries them with no change.
+- **Mutations run**, each caught:
+  - in `page-check.test.ts`: an undeclared line let through; no check for a declaration that never arrived; toasts judged against `expectedPageErrors`;
+  - in `store-answers-in-values`: the launcher hearing no context → both declared throws never arrive, the first named; dropping either declaration → that throw named as undeclared;
+  - in `toasts-in-an-app`: dropping the rows' pattern → each row's line named as undeclared; dropping "You cannot see part of this page." → that toast named.
+- **The sweep:** the full local sweep with the gate on passed 94 of 96, and `drive.ts all --rerun` passed the other two once `toasts-in-an-app` declared its lines. **`studio-shows-names` is a flake:** it failed waiting on a letter Resend had accepted, then passed with nothing changed.
+- **Close-out notes:** `live-scenarios.md` § *What the harness constructs, and what each limb proves* says a scenario declares what its pages throw and toast on purpose.
+
 ## Non-goals
 
 - **The sign-in pages** (D19).

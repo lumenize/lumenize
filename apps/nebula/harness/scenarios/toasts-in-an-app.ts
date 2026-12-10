@@ -26,6 +26,15 @@ import { refreshAccessToken } from '../../test/lib/email-login';
 import { ROOT_NODE_ID } from '@lumenize/resources/client';
 
 export const needsContainer = true;
+
+/**
+ * What this scenario's apps throw and show on purpose, which the page check `drive.ts` runs at the
+ * end would otherwise fail it on: fifty rows that throw, rendered twice; an App.vue that throws in
+ * its own template; and the toast each limb is there to see.
+ */
+export const expectedPageErrors = [/^\[lumenize\] uncaught Error: row \d+ broke/, /^\[lumenize\] uncaught Error: the app broke/];
+export const expectedToasts = [/^Something on this page broke\.$/, /^You cannot see part of this page\.$/, /^You do not have permission to make this change\.$/];
+
 /** A container cold start and the build job fit well inside this; a hang reds the scenario. */
 const BUILD_CALL_TIMEOUT_MS = 240_000;
 

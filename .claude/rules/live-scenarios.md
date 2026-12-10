@@ -164,6 +164,8 @@ where a reload can come before the mark.
 
 ## What the harness constructs, and what each limb proves
 
+**A scenario MUST export, as `expectedPageErrors` and `expectedToasts`, each page error and platform toast its pages cause on purpose.** `drive.ts` fails a scenario at its end on a line no pattern declares, and on a pattern no line matched (`harness/lib/page-check.ts`). A page error is a throw no handler caught, or a `[lumenize] uncaught` line; a platform toast is a `[lumenize] toast` line. Every browser comes from `launchChromium`, which hears every page in every context. `toasts-in-an-app` is the example.
+
 **Check what the harness CONSTRUCTS, not only what a scenario asserts.** A helper that builds
 the credential is a mock wearing a helper's name, and every scenario riding it asserts over a
 shape production cannot mint — a `connectDriver` mint path that set the issuing instance from the

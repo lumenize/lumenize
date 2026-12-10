@@ -59,6 +59,36 @@ async function rejectionOf(p: Promise<unknown>, what: string): Promise<Refusal> 
  * The member is invited to the app and holds nothing in the account's tree, so their read of its
  * \`_About\` is refused; App.vue's account header reads it through \`store.at('universe')\`.
  */
+/**
+ * The throws `everyPageIsHeard` makes on purpose. The page check `drive.ts` runs at the end fails
+ * the scenario on a page error no pattern here declares, and on a pattern no error matched.
+ */
+export const expectedPageErrors = [/page-check: a second page in the first context/, /page-check: a page in a second context/];
+
+/**
+ * The page check hears every page a scenario opens: a second page in a context, and a page in a
+ * second context, each throw once, and both throws are declared above. A launcher that heard only
+ * the first page of the first context would hear neither, so both declarations would never arrive.
+ */
+async function everyPageIsHeard(): Promise<void> {
+  const browser = await launchChromium();
+  try {
+    const throwOnce = (page: import('playwright').Page, what: string) =>
+      page.setContent(`<script>setTimeout(() => { throw new Error('page-check: ${what}'); }, 0)</script>`);
+    const first = await browser.newContext();
+    await first.newPage();
+    const second = await browser.newContext();
+    const pages = [await first.newPage(), await second.newPage()];
+    // The page error arrives after the throw; wait for each before closing its page.
+    const heard = pages.map((p) => p.waitForEvent('pageerror', { timeout: 10_000 }));
+    await throwOnce(pages[0]!, 'a second page in the first context');
+    await throwOnce(pages[1]!, 'a page in a second context');
+    await Promise.all(heard);
+  } finally {
+    await browser.close();
+  }
+}
+
 async function aRefusedAboutInStudiosHeader(stack: DevStack, testToken: string): Promise<void> {
   const universe = testSlug('hdr');
   const galaxy = `${universe}.hdr`;
@@ -365,6 +395,9 @@ export async function run(stack: DevStack): Promise<void> {
     } finally {
       live[Symbol.dispose]();
     }
+
+    // Mutation: the launcher hears no context → both declared throws never arrive, and the page check names each.
+    await limb('a throw on a second page, and on a page in a second context, each reach the page check', everyPageIsHeard);
 
     // Mutation: `aboutDisplay` reads only `value` → the header still shows the slug, and the page adds a toast.
     await limb("Studio's header shows a refused _About as the slug, and the page holds no toast", () => aRefusedAboutInStudiosHeader(stack, testToken));

@@ -146,6 +146,7 @@ import * as toastsInAnApp from './scenarios/toasts-in-an-app';
 import * as appCreatesItsNodes from './scenarios/app-creates-its-nodes';
 // @ts-expect-error — plain JS with JSDoc types (no build in dev, workflow.md); shared with deploy-test.sh.
 import { TEST_ORIGIN, TEST_PERSONA_MAIL_DOMAIN } from '../scripts/test-deploy-config.mjs';
+import { pageCapture, pageCheck, type PageExpectations } from './lib/page-check';
 
 /** This checkout's root, which the path of every workerd it started begins with. */
 const CHECKOUT_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -157,7 +158,7 @@ const CHECKOUT_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..
  * drives a build (auth, impersonation, resources, subscriptions), which then removes the Docker
  * requirement for that boot entirely.
  */
-interface Scenario {
+interface Scenario extends PageExpectations {
   run: (stack: Awaited<ReturnType<typeof bootDevStack>>) => Promise<void>;
   needsContainer?: boolean;
   /**
@@ -930,6 +931,10 @@ async function main(): Promise<void> {
   try {
     console.error(`[harness] booted at ${stack.baseUrl} — running scenario "${name}"…`);
     await scenario.run(stack);
+    // What the pages said that the scenario did not declare (`lib/page-check.ts`).
+    const findings = pageCheck(pageCapture, scenario);
+    if (process.env.HARNESS_PAGE_CHECK === 'record') for (const f of findings) console.log(`[page-check] ${f}`);
+    else if (findings.length > 0) throw new Error(`the pages said what "${name}" does not declare:\n  - ${findings.join('\n  - ')}`);
     if (stoppedBy === undefined && rejected === undefined) console.log(`✅ harness scenario "${name}" PASSED (${secs()}s)`);
   } catch (err) {
     // A stopped run has said why already, and its scenario then fails on the stack it lost. So

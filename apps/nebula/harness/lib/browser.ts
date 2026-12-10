@@ -18,6 +18,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium, type Browser, type Page, type Request } from 'playwright';
 import { createServer as createViteServer, type ViteDevServer } from 'vite';
 import { hostOrigin } from '@lumenize/mesh/client';
+import { hearBrowser } from './page-check';
 import { claimedUniverses, nameOfSlug } from '../../test/lib/email-login';
 import { NEW_HOST_TIMEOUT_MS } from './wait-for-host';
 // @ts-expect-error — plain JS with JSDoc types (no build in dev, workflow.md); shared with `npm run dev`.
@@ -52,14 +53,15 @@ function resolveChromiumExecutable(): string | undefined {
 }
 
 /** Launch a headless chromium (default headless; `HARNESS_HEADED=1` to watch). */
-export function launchChromium(): Promise<Browser> {
-  return chromium.launch({
+export async function launchChromium(): Promise<Browser> {
+  // Every page the browser opens is heard by the page check `drive.ts` runs at the scenario's end.
+  return hearBrowser(await chromium.launch({
     executablePath: resolveChromiumExecutable(),
     headless: process.env.HARNESS_HEADED !== '1',
     // Every host of a local stack is a `*.lumenize.localhost` name on loopback. Chromium resolves
     // `*.localhost` there itself; the rule makes that explicit, so no resolver is ever asked.
     args: ['--host-resolver-rules=MAP *.lumenize.localhost 127.0.0.1, MAP lumenize.localhost 127.0.0.1'],
-  });
+  }));
 }
 
 /**
