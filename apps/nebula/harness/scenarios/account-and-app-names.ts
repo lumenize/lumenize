@@ -105,7 +105,7 @@ export async function run(stack: DevStack): Promise<void> {
     return outcome;
   };
   const deniedAtAbout = (error: Error & { resources?: Record<string, unknown> }, who: string) => {
-    assert.match(error.message, new RegExp(`^Transaction refused: ${ABOUT_ID} permission-denied$`), `${who} was refused as: ${error.name}: ${error.message}`);
+    assert.equal(`${error.name}: ${error.message}`, 'TransactionRefusedError: You do not have permission to make this change.', `${who} was refused as: ${error.name}: ${error.message}`);
     assert.deepEqual(error.resources?.[ABOUT_ID], { kind: 'permission-denied', nodeId: ABOUT_NODE_ID, permission: 'write' }, `${who}'s refusal must name write at the about node`);
   };
   const grantsNaming = (tree: OrgNodes, sub: string) =>

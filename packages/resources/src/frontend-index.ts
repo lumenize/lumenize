@@ -27,4 +27,4 @@ export { textMerge, makeLongformResolver } from './frontend/text-merge';
 export { addPlatformToast } from './frontend/toasts';
 export type { Toast } from './frontend/toasts';
 export type { ConflictResolverVerdict } from './frontend/text-merge';
-export type { TransactionOutcome, TransactionResourceResolution, ResourceHandler } from './frontend/conflict-outcome';
+export type { TransactionOutcome, TransactionResourceResolution, ResourceHandler, WriteRefusedEnd } from './frontend/conflict-outcome';

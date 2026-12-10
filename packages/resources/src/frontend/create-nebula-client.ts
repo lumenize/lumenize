@@ -54,6 +54,8 @@ import { canonicalQueryHash, type QueryDescriptor } from '../query-hash';
 import { NebulaClient } from '../nebula-client';
 import { deploymentOriginOfPage, platformOriginOf, InvalidArgumentError } from '@lumenize/mesh/client';
 import { isPermissionDeniedError } from '../errors';
+import { addPlatformToast, type Toast } from './toasts';
+import type { WriteRefusedEnd } from './conflict-outcome';
 import { resourceKey, resourceKeyOf } from '../resource-key';
 import type { MeshNodeAddress, MeshNodeTarget, ResourceKey } from '../resource-key';
 import type { NebulaStoreAdapter, ResourceSubscription, OntologyStaleInfo, BuildStaleInfo, NebulaClientConfig } from '../nebula-client';
@@ -69,6 +71,30 @@ type HeldHandle = Disposable & { readonly snapshot?: Promise<unknown> };
 import type { Snapshot } from '../snapshots';
 
 const log = debug('lumenize.nebula-frontend');
+
+/** What a Client stops with, by `name` since an Error crossing the wire loses its class. Each ends
+ *  every write the Client was keeping, so the stop alone says so, and `AbortError` is a stop the
+ *  page asked for, `logout()`'s or `dispose()`'s. */
+const STOP_ERRORS = new Set(['OutOfSyncError', 'LoginRequiredError', 'HostDeletedError', 'AbortError']);
+
+const OUT_OF_SYNC_TOAST = 'This page lost track of the latest changes. Reload it to go on.';
+
+/**
+ * The toast for a store write that ended without committing. A refusal's own `message` is a
+ * sentence of the platform's, naming the kind of refusal; every other end failed the whole
+ * transaction, and its Error's message is not the platform's to word, so it gets one per kind.
+ */
+function refusedWriteToast(error: Error, end: WriteRefusedEnd): Toast {
+  switch (end) {
+    case 'refused': return { message: error.message, color: 'error' };
+    case 'parked': return { message: error.message, color: 'warning' };
+    case 'stale': return { message: 'This page is out of date, so a change was not saved. Reload it to go on.', color: 'warning', reload: true };
+    case 'timeout': return { message: 'A change got no answer in time, so it was not saved.', color: 'error' };
+    case 'send-failed': return { message: 'A change could not be sent, so it was not saved.', color: 'error' };
+    case 'no-copy': return { message: 'A change could not be checked against the latest copy, so it was not saved.', color: 'error' };
+    case 'unrecognized': return { message: 'A change was not saved.', color: 'error' };
+  }
+}
 
 // Vue 3 component render effects DO NOT activate their owning effectScope at
 // `run()` time — they only set `activeSub` (for dep tracking) and
@@ -1130,7 +1156,7 @@ export function createNebulaStore(
   // skips them (no resubmission loop). `readResource` returns toRaw'd values so
   // the engine's default `structuredClone` clone works on the Proxy-free raw
   // tree (NebulaClient stays vue-free and passes no custom clone).
-  const entryOf = (at: ResourceKey) => toRaw(bucket)[at.key]?.entry as { value?: unknown; meta?: { validFrom?: string }; readError?: Error } | null | undefined;
+  const entryOf = (at: ResourceKey) => toRaw(bucket)[at.key]?.entry as { value?: unknown; meta?: { validFrom?: string }; readError?: Error; writeError?: Error } | null | undefined;
   // What the Client hands the store: every mesh node's entries, each under the one key.
   const adapter: NebulaStoreAdapter = {
     readResource(_rt, at) {
@@ -1160,8 +1186,11 @@ export function createNebulaStore(
       });
     },
     applyCommit(rt, at, validFrom) {
+      // A write to the entry committed, by any path, so an earlier refusal no longer stands.
+      const refused = entryOf(at)?.writeError !== undefined;
       withContext({ source: 'remote' }, () => {
         writeEntry(rt, at, ['meta', 'validFrom'], validFrom);
+        if (refused) writeEntry(rt, at, ['writeError'], undefined);
       });
     },
     applyAbsent(rt, at) {
@@ -1211,8 +1240,12 @@ export function createNebulaStore(
     detach(value) {
       return detachFromStore(value, new Map());
     },
-    flash() {
-      // DOM flash deferred to v4 (api-reference § Default flash classes).
+    onWriteRefused(rt, at, error, end) {
+      withContext({ source: 'remote' }, () => writeEntry(rt, at, ['writeError'], error));
+      // A stop's Error ends every write the Client was keeping, so the stop adds the one toast
+      // (`writeStoppedWith`), and a stop the page asked for adds none.
+      if (STOP_ERRORS.has(error.name)) return;
+      addPlatformToast(store, refusedWriteToast(error, end));
     },
   };
   client.bindStore(adapter);
@@ -1242,6 +1275,8 @@ export function createNebulaStore(
 
   function writeStoppedWith(error: Error): void {
     withContext({ source: 'remote' }, () => internalDeepWrite(['lmz', 'connection', 'stoppedWith'], error));
+    // A login page or a deleted-app page replaces this one, so only falling out of step adds a toast.
+    if (error.name === 'OutOfSyncError') addPlatformToast(store, { message: OUT_OF_SYNC_TOAST, color: 'error', reload: true });
   }
 
   // ─── The org tree ─────────────────────────────────────────────────────────

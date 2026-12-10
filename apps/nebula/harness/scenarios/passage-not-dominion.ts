@@ -83,7 +83,11 @@ interface StarMethods {
  * reason). Every refusal limb below matches the message it expects.
  */
 async function refusal(op: Promise<unknown>): Promise<string | null> {
-  try { await op; return null; } catch (e) { return e instanceof Error ? e.message : String(e); }
+  try { await op; return null; } catch (e) {
+    if (!(e instanceof Error)) return String(e);
+    // A transaction's refusal names each op's fate, since its message names none.
+    return e.name === 'TransactionRefusedError' ? `${e.name}: ${Object.entries((e as Error & { resources: Record<string, { kind: string }> }).resources).map(([id, r]) => `${id} ${r.kind}`).join(', ')}` : e.message;
+  }
 }
 
 /** A put of a name on the Galaxy's `_About`, through `client.at` from the version it reads, as a
@@ -168,7 +172,7 @@ export async function run(stack: DevStack): Promise<void> {
     // broken and this limb is silently agreeing with it.
     const writeRefusal = await refusal(putGalaxyName(member.client, galaxy, 'pwned'));
     assert.equal(
-      writeRefusal ?? '(succeeded)', `Transaction refused: ${ABOUT_ID} permission-denied`,
+      writeRefusal ?? '(succeeded)', `TransactionRefusedError: ${ABOUT_ID} permission-denied`,
       'a Star member must be refused a put of the Galaxy\'s _About by the tree, which reads its ' +
       `dominion from its host, not by the passage boundary — upward dominion is nil (ADR-015 clause 2). Got: ${writeRefusal}`,
     );

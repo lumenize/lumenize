@@ -218,7 +218,11 @@ export async function run(stack: DevStack): Promise<void> {
     // boundary refusal (`No passage from …`), a DAG refusal and a dominion refusal are
     // indistinguishable as booleans, and collapsing them is exactly what this limb exists to catch.
     const refusal = async (p: Promise<unknown>): Promise<string | null> => {
-      try { await p; return null; } catch (e) { return e instanceof Error ? e.message : String(e); }
+      try { await p; return null; } catch (e) {
+        if (!(e instanceof Error)) return String(e);
+        // A transaction's refusal names each op's fate, since its message names none.
+        return e.name === 'TransactionRefusedError' ? `${e.name}: ${Object.entries((e as Error & { resources: Record<string, { kind: string }> }).resources).map(([id, r]) => `${id} ${r.kind}`).join(', ')}` : e.message;
+      }
     };
     /** A put of the Galaxy's `_About` through `client.at`, from the version it reads, as a page writes it. */
     const putAbout = async (client: Driver['client']) => {
@@ -229,7 +233,7 @@ export async function run(stack: DevStack): Promise<void> {
         [ABOUT_ID]: { op: 'put', typeName: '_About', ifUnchangedSince: current.meta.validFrom, value: { name: 'pwned' } },
       });
     };
-    const aboutRefused = `Transaction refused: ${ABOUT_ID} permission-denied`;
+    const aboutRefused = `TransactionRefusedError: ${ABOUT_ID} permission-denied`;
     const g = austen.client;
     const app = await g.lmz.callAsync('GALAXY', SCOPE, g.ctn<Galaxy>().readSource('src/App.vue')) as string;
     assert.ok(app.includes('<template>'), 'Austen (chat write) reads src/App.vue directly');

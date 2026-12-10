@@ -45,7 +45,13 @@ export async function run(stack: DevStack): Promise<void> {
   }
   /** O's driver on `page`'s host, from O's one universe cookie. */
   const on = async (page: string) => connectDriver(stack, { scope: page, session: await refreshAccessToken(origin, owner.session, page) });
-  const outcome = async (p: Promise<unknown>) => { try { await p; return '(admitted)'; } catch (e) { return (e as Error).message; } };
+  /** A refusal of a transaction names each op's fate, since its message names none; anything else is its message. */
+  const outcome = async (p: Promise<unknown>) => {
+    try { await p; return '(admitted)'; } catch (e) {
+      if (!(e instanceof Error)) return String(e);
+      return e.name === 'TransactionRefusedError' ? `${e.name}: ${Object.entries((e as Error & { resources: Record<string, { kind: string }> }).resources).map(([id, r]) => `${id} ${r.kind}`).join(', ')}` : e.message;
+    }
+  };
   const authScope = owner.session.authScope;
   assert.equal(authScope, universe, "fixture guard: O's cookie is the universe membership");
   /** A relabel of a Star's `about` node: its dominion probe, which needs `write` there and no ontology. */
@@ -61,7 +67,7 @@ export async function run(stack: DevStack): Promise<void> {
       [ABOUT_ID]: { op: 'put', typeName: '_About', ifUnchangedSince: current.meta.validFrom, value: { name: 'host-rule' } },
     });
   };
-  const treeRefusal = `Transaction refused: ${ABOUT_ID} permission-denied`;
+  const treeRefusal = `TransactionRefusedError: ${ABOUT_ID} permission-denied`;
 
   // ── LIMB 1: from a tenant's page, dominion stops at the tenant ─────────────────────────────
   const fromT1 = await on(t1);

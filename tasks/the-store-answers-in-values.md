@@ -696,6 +696,22 @@ Each new code block has an `@check-example` against `for-docs.test.ts`.
   - `packages/resources` importing `packages/ui`, `packages/mesh` importing `@lumenize/ui`, and `Modal.vue` importing Studio's source → `audit:dep-direction`;
   - an undefined class in `ToastList.vue` → `audit:classes`; `createApp` in place of `createVaporApp` in `packages/ui` → `audit:vapor`.
 
+### Phase 8
+
+- **For the human: the stale-ontology limb runs on a `.dev` page, not a tenant page.** The criterion has a tenant page make a store write after a build. A tenant page cannot: its Star installs no version a build compiled, and an op that carries a version is answered stale there, a read of `_About` included. Its store therefore holds no entry to edit, and a store write to an entry with no value sends nothing. The limb in `dev-star-follows-the-build` opens a `.dev` page on the listing app's version, holds a `Deal` through limb 8's two builds, then edits its title. The entry holds an `OntologyStaleError`, and the store holds one toast with a reload.
+- **For the human: a second refused store write kept the person's text, and this phase fixed it.** The engine handed the store a submission's `base` by reference when it rolled back. The store kept that object as the entry's value, so the next edit changed the base itself, and the next refusal rolled back to the edited text. `toasts-in-an-app`'s typing limb found it: Sally's field kept `first and more and again`. Every `rollbackTo` in `conflict-outcome.ts` now hands over a copy, as `applyResolvedValue` already did. This predates the phase.
+- **For the human: a store over an impersonated child needs the child's stop wired by hand.** `createNebulaStore` over a child gets no `writeStoppedWith` call, since only `createNebulaClient` passes its `onStopped` on. The `impersonation-lifecycle` limb wraps the child's `onStopped` as the factory does. No app builds a store over a child today, so nothing else changed.
+- **The `impersonation-lifecycle` limb's child lives 40 s, not `REMINT_TTL`.** A token born inside the 30 s refresh-ahead window re-mints on every connect. The first run reconnected about 5,600 times in ten minutes before it was stopped. The limb now waits until the token falls due, then connects.
+- **Close-out notes:** `api-reference.md`'s status paragraph under `ConflictPending` still plans a DOM flash for `context.bindings`, deferred to v4. The phase's grep does not catch it, and it plans what DI11's toast and `writeError` replaced. It is left for the close-out to settle with the human.
+- **Retro notes:**
+  - The typing limb first counted refusals by the text `permission-denied`, which no frame carries: the host sends a `TransactionError` of type `permission`, and the Client names it. It counts frames naming `requiredTier` now, which only that error carries.
+  - `call-before-conclude` was first REFUSED: the logged throw failed its assertion before the one the mutation aimed at. Reordering the test's assertions fixed it.
+- **The sweep:** `drive.ts all --rerun --fast` passed 77 of 77 in 30.9 min, with `redeploy-strands-no-client` parked as it always is.
+- **Mutations run**, each caught:
+  - in `write-refused.test.ts`: the hook called on the commit path → the commit row; called in `endUseServer` → the lost-conflict row; a hook that ignores `ctx` → every awaited row; the stop's toast for each waiting write → the `OutOfSyncError` row; the out-of-sync toast for every stop → the stop test; a commit that keeps `writeError` → its test; a refusal not `retryable`, and one with no `latestMoment` → the fate test; the message from `fates[0]` → the mixed-refusal test; the hook not told of a stale, a parked, an unrecognized or a deleted end → each row; a failed catch-up reported as a failed send → its row; a rollback by reference → the second-refusal test;
+  - in `conflict-outcome.test.ts`: the hook's `try` removed → the next write is not sent; the hook called before `conclude` → the same;
+  - live: the stop's toast for each waiting write, and no out-of-sync toast → `catch-up-keeps-failing` limb 4; the out-of-sync toast for every stop, and the stop's toast for each waiting write → `impersonation-lifecycle` limb 10; no repeat check → the typing limb's one toast; a hook that ignores `ctx` → its awaited refusal; a commit that keeps `writeError` → the edit that lands; the hook not told of a stale end → `dev-star-follows-the-build`'s old-version page.
+
 ## Non-goals
 
 - **The sign-in pages** (D19).

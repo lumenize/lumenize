@@ -15,7 +15,9 @@
 import {
   createConflictOutcomeEngine,
   type ConflictOutcomeEngine,
+  type RefusedResource,
   type ServerBatchResponse,
+  type ServerCopy,
   type ServerResourceResult,
   type Snapshot,
 } from '../../../../packages/resources/src/frontend/conflict-outcome';
@@ -60,6 +62,12 @@ export class MockClient implements StoreClient {
   profileSubscribeResponder: (profileId: string) => Promise<unknown> =
     async () => ({ value: {}, meta: { eTag: NEVER_WRITTEN_ETAG } });
 
+  /** Answers a whole batch in place of `txnResponder`: one that never settles, throws, or says the
+   *  page's ontology is stale. */
+  batchResponder: ((subs: QueueSubmission[]) => Promise<ServerBatchResponse>) | undefined;
+  /** Answers the catch-up after a refused write in place of the copies the script wrote. */
+  catchUpResponder: ((refused: RefusedResource[], latestMoment: string | undefined) => Promise<Map<string, ServerCopy>>) | undefined;
+
   connectionState: ConnectionState = 'disconnected';
 
   #adapter: NebulaStoreAdapter | null = null;
@@ -85,7 +93,7 @@ export class MockClient implements StoreClient {
       maxWaitMs: opts.maxWaitMs,
       timeoutMs: opts.timeoutMs,
       submitBatch: (subs) => this.#submit(subs),
-      catchUp: this.#copies.catchUp,
+      catchUp: (refused, latestMoment) => (this.catchUpResponder ?? this.#copies.catchUp)(refused, latestMoment),
       readResource: (rt, rid) => this.#adapter!.readResource(rt, resourceKeyOf(undefined, rid)),
       // The engine's structural Snapshot is satisfied at runtime by the wire
       // Snapshot the adapter expects (same cast NebulaClient uses).
@@ -97,7 +105,7 @@ export class MockClient implements StoreClient {
       applyResolvedValue: (rt, rid, value) => this.#adapter!.applyResolvedValue(rt, resourceKeyOf(undefined, rid), value),
       applyOptimistic: (rt, rid, value, validFrom, created) => this.#adapter!.applyOptimistic(rt, resourceKeyOf(undefined, rid), value, validFrom, created),
       detach: (value) => this.#adapter!.detach(value),
-      flash: (rt, rid, cls) => this.#adapter!.flash(rt, resourceKeyOf(undefined, rid), cls),
+      onWriteRefused: (rt, rid, error, end) => this.#adapter!.onWriteRefused(rt, resourceKeyOf(undefined, rid), error, end),
     });
   }
 
@@ -203,6 +211,12 @@ export class MockClient implements StoreClient {
     return this.#engine.dispose();
   }
 
+  /** The engine itself, for a test that awaits a `transaction()` over the store's values or
+   *  registers a per-type handler, as `NebulaClient` does inside. */
+  get engine(): ConflictOutcomeEngine {
+    return this.#engine;
+  }
+
   /** The engine's explicit-ops entry, which `client.resources.transaction(ops)` reaches. */
   transactionOps(ops: Parameters<ConflictOutcomeEngine['transactionOps']>[0]) {
     return this.#engine.transactionOps(ops);
@@ -267,6 +281,7 @@ export class MockClient implements StoreClient {
     for (const s of subs) {
       this.txns.push({ rt: s.rt, rid: s.rid, ifUnchangedSince: s.ifUnchangedSince, value: s.value });
     }
+    if (this.batchResponder) return this.batchResponder(subs).then((r) => this.#copies.split(r, subs.map((s) => s.rid)));
     return Promise.resolve(this.#copies.split({ resources: subs.map((s) => this.txnResponder(s)) }, subs.map((s) => s.rid)));
   }
 

@@ -96,7 +96,7 @@ try {
 | `AbortError` | The Client was stopped while the call waited, or the call's `AbortSignal` fired. | — |
 | `LoginRequiredError` | The session has ended, and the person has to sign in again. The Client has stopped: each call waiting on it rejects with this, a write held offline included, and so does each call made before it connects again. | — |
 | `HostDeletedError` | The scope the page belongs to was deleted. The Client does not reconnect, so each call waiting on it rejects with this, and so does each later one. | — |
-| `OutOfSyncError` | The page could not catch up with the host: three catch-ups in a row failed, each timed out or refused while connected. The Client has stopped as it does for `LoginRequiredError`, and `store.lmz.connection.stoppedWith` holds this Error. Loading the page again starts a fresh one. | — |
+| `OutOfSyncError` | The page could not catch up with the host: three catch-ups in a row failed, each timed out or refused while connected. The Client has stopped as it does for `LoginRequiredError`, and `store.lmz.connection.stoppedWith` holds this Error. The platform adds a toast with a reload button, so a page need not show one; loading the page again starts a fresh Client. | — |
 
 A rejection no code catches is an unhandled rejection, which the browser's console shows, so a forgotten `catch` is loud rather than silent.
 
@@ -494,7 +494,7 @@ Submit a transaction. It **resolves** with `{ kind: 'committed', resources }` on
 
 **A write made offline waits.** A transaction made while the Client is disconnected stays pending with no timeout running, and is sent once the socket is back. One already sent waits too: it is answered on the new socket, or sent again when the host could not keep its answer, and the host tells a repeat of a write that landed that it committed. A write still held when the session ends rejects with `LoginRequiredError`, since the Client stops. Held writes live in memory, so a page reload while offline drops what was not sent.
 
-Each op's fate also reaches the per-type [`onTransactionResourceResolution`](#resourcesontransactionresourceresolution) handler, or its per-call override, before the Promise settles. The handler flashes, navigates or shows a field's error, and the `catch` is left to what the whole transaction needs.
+Each op's fate also reaches the per-type [`onTransactionResourceResolution`](#resourcesontransactionresourceresolution) handler, or its per-call override, before the Promise settles. The handler navigates or shows a field's error, and the `catch` is left to what the whole transaction needs.
 
 ### `ops` shape
 
@@ -599,36 +599,32 @@ interface OnTransactionResourceResolutionOptions {
    *  transaction rejects with `TransactionRefusedError`, `retryable: true`, with this resource
    *  at `'retries-exhausted'`. Default 5. */
   maxRetries?: number;
-  /** Default flash classes for this resource's resolution. **Reserved — DOM flash is deferred
-   *  to v4**; no effect in 5.3.7. `null` disables the corresponding default once flash lands. */
-  flashClass?: {
-    committed?: string | null;    // default 'lumenize-commit-success' (green outline animation)
-    rolledBack?: string | null;   // default 'lumenize-conflict-revert' (red outline animation)
-  };
-  /** Flash duration in ms. Default 1000. */
-  flashDuration?: number;
 }
 ```
 
 Register a per-type handler. Fires once per resource per transaction with a [`TransactionResourceResolution`](#transactionresourceresolution). The handler does two jobs in one place:
 
 1. **Decide conflict resolutions** — when called with `{ kind: 'conflict-pending', local, server, base, context }`, the handler returns a [`ConflictResolverVerdict`](#conflictresolververdict) that drives the next step (`'use-server'` / `'use-this'` / `'human-in-the-loop'`). Return `undefined` to fall through to the next handler in the chain (a per-type handler if this is a per-call override, then the framework default `{ kind: 'use-server' }` — see [Precedence](#precedence)). `base` is the common ancestor needed for a correct 3-way merge — see [`textMerge`](#textmerge).
-2. **React to terminal outcomes** — for all other resolution values, the handler's return is ignored; the handler is purely informational (flash custom classes, surface validation errors, navigate, etc.).
+2. **React to terminal outcomes** — for all other resolution values, the handler's return is ignored; the handler is purely informational (surface validation errors, navigate, etc.).
 
 The same handler can fire multiple times for a single resource in a single transaction if the chain involves `'use-this'`: first call is `'conflict-pending'` → handler returns `{ kind: 'use-this', value }` → framework re-submits → maybe conflicts again → handler fires with `'conflict-pending'` again → eventually terminates at `'committed'` or `'retries-exhausted'`.
 
-### Default flashes
+### A write the page did not await
 
-**Deferred to v4** — no DOM-flash mechanism ships in 5.3.7. Finding the bound elements needs a binding-discovery mechanism Vue doesn't provide for free, so the decision (a compiler-injected flash directive is the leading candidate) is deferred. The class vocabulary and the `flashClass` / `flashDuration` options are **reserved** so the API stays stable; they have no DOM effect in 5.3.7. When flash lands, the framework will add these classes to the affected fields' elements:
+A store write, a `v-model` field or an assignment under `store.resources`, has no caller to reject to. So the store says what became of it, in two places:
 
-| Resolution branch | Default class | Intent |
+- **`store.resources.<rt>[rid].writeError`** holds the Error the write ended with: a [`TransactionRefusedError`](#transactionrefusederror) whose `resources` holds this entry's resolution, an `OntologyStaleError`, a `TimeoutError`, or the Error the Client stopped with. A later write of the entry that commits clears it.
+- **`store.lmz.toasts`** gains one toast, its message the Error's sentence, such as *"You do not have permission to make this change."* A `'human-in-the-loop'` end adds a `warning` toast, and an `OntologyStaleError` a `warning` one with a reload button. A toast with the same message and color as one already showing is not added again.
+
+| End | Toast | `writeError` |
 | --- | --- | --- |
-| `'committed'` | `lumenize-commit-success` | Green outline, brief animation — signals "your write landed." |
-| `'use-server'`, `'permission-denied'`, `'validation-failed'`, `'retries-exhausted'` | `lumenize-conflict-revert` | Red outline, brief animation — signals "your write was reverted to a server-authoritative value." |
-| `'human-in-the-loop'` | (none — app handles UX explicitly) | — |
-| `'conflict-pending'` | (none — handler is deciding) | — |
+| `'committed'` | none | cleared |
+| `'use-server'`, a lost conflict | none | none |
+| `'validation-failed'`, `'permission-denied'`, `'deleted'`, `'retries-exhausted'`, `'human-in-the-loop'` | one | `TransactionRefusedError` |
+| an `OntologyStaleError`, a timeout, a failed send or catch-up, an answer the Client does not recognize | one | that Error |
+| a stop of the Client | none; an `OutOfSyncError` stop adds one, with a reload button, for the page | the stop's Error |
 
-When it lands, the framework will just toggle class names (the user-facing CSS lives in app stylesheets). See [Resources § Custom flash visuals](./resources.md#custom-flash-visuals).
+An awaited [`transaction()`](#resourcestransaction) adds neither, since it rejects to its caller, and so does a store edit that a `transaction()` call took into its batch.
 
 ### Precedence
 
@@ -1195,7 +1191,7 @@ Three-way merge helper (LCS-based) for long-form text fields, used inside a `'us
 
 **Tag**: `deferred-post-5.3.7`
 
-When the handler is called with `'conflict-pending'`, the resolution carries a `context.bindings` field intended to expose the per-field DOM bindings under the conflicting resource, so the handler can trigger custom UX beyond the default flash classes (apply a class to a parent card, fire a JS animation, jump-scroll to the conflict, etc.).
+When the handler is called with `'conflict-pending'`, the resolution carries a `context.bindings` field intended to expose the per-field DOM bindings under the conflicting resource, so the handler can trigger custom UX of its own (apply a class to a parent card, fire a JS animation, jump-scroll to the conflict, etc.).
 
 ```typescript @skip-check
 // Shape, when the resolution is 'conflict-pending':
@@ -1288,14 +1284,14 @@ Effect on the optimistic store, per branch:
 | Resolution | Optimistic state for that resource | Notes |
 | --- | --- | --- |
 | `'conflict-pending'` | Optimistic state unchanged from pre-resolution. Handler is deciding. | Handler returns a [`ConflictResolverVerdict`](#conflictresolververdict) to drive the next step. |
-| `'committed'` | `meta.validFrom` updated to the moment the write committed at. Framework adds default `lumenize-commit-success` flash class. | The write landed; `value` is what landed, a handler's merge included. |
-| `'use-server'` | Server's `value` + `meta` already written through. Framework adds default `lumenize-conflict-revert` flash class at diff fields. | The user's write was reverted to the server's authoritative value, and the transaction rejects. |
-| `'human-in-the-loop'` | Optimistic stays painted; no flash class. | App owns the eventual resolution submission (typically a "review later" UI). |
-| `'retries-exhausted'` | Roll back to the baseline (the value at the version the failed submission named; for a `use-this` chain, the last conflict's server snapshot). Framework adds default `lumenize-conflict-revert` flash. `snapshot` is the latest server snapshot; `attempts` is how many `'use-this'` re-submits ran. | Surface to user. |
-| `'validation-failed'` | Roll back to the baseline (the value at the version the failed submission named; for a `use-this` chain, the last conflict's server snapshot). Framework adds default `lumenize-conflict-revert` flash. `errors` carries the server's per-field messages. | Surface validation messages. |
-| `'permission-denied'` | Roll back to the baseline (the value at the version the failed submission named; for a `use-this` chain, the last conflict's server snapshot). Framework adds default `lumenize-conflict-revert` flash. | Surface "not authorized", naming whom to ask from `nodeId` and `permission`. |
-| `'sibling-refused'` | Roll back to the baseline, or, for an op whose conflict a handler was merging when another op's verdict sank the batch, the server's value is written through. Framework adds default `lumenize-conflict-revert` flash. | Another op of the batch was refused, and nothing committed. |
-| `'deleted'` | The tombstone is written through, so `meta.deleted` is `true`. Framework adds default `lumenize-conflict-revert` flash. No resolver runs and nothing is sent again. | The resource was deleted before the write arrived. Tell the user it is gone. |
+| `'committed'` | `meta.validFrom` updated to the moment the write committed at. | The write landed; `value` is what landed, a handler's merge included. |
+| `'use-server'` | Server's `value` + `meta` already written through. | The user's write was reverted to the server's authoritative value, and the transaction rejects. |
+| `'human-in-the-loop'` | Optimistic stays painted. | App owns the eventual resolution submission (typically a "review later" UI). |
+| `'retries-exhausted'` | Roll back to the baseline (the value at the version the failed submission named; for a `use-this` chain, the last conflict's server snapshot). `snapshot` is the latest server snapshot; `attempts` is how many `'use-this'` re-submits ran. | Surface to user. |
+| `'validation-failed'` | Roll back to the baseline (the value at the version the failed submission named; for a `use-this` chain, the last conflict's server snapshot). `errors` carries the server's per-field messages. | Surface validation messages. |
+| `'permission-denied'` | Roll back to the baseline (the value at the version the failed submission named; for a `use-this` chain, the last conflict's server snapshot). | Surface "not authorized", naming whom to ask from `nodeId` and `permission`. |
+| `'sibling-refused'` | Roll back to the baseline, or, for an op whose conflict a handler was merging when another op's verdict sank the batch, the server's value is written through. | Another op of the batch was refused, and nothing committed. |
+| `'deleted'` | The tombstone is written through, so `meta.deleted` is `true`. No resolver runs and nothing is sent again. | The resource was deleted before the write arrived. Tell the user it is gone. |
 
 The `'use-this'` verdict from the handler is intermediate — never appears as a `TransactionResourceResolution` branch — it triggers a re-submission of the whole batch: this op with the handler-returned value at the server's current version, and every other op with its own value at its own version. A sound op stays painted while a handler decides, since nothing has committed. A successful chain terminates in `'committed'`; a failed one terminates in `'retries-exhausted'`.
 
@@ -1320,7 +1316,7 @@ type ConflictResolverVerdict =
 
 The handler can be sync or async. The in-flight queue's 10 s timeout is **suspended** during handler execution at `'conflict-pending'` — a modal can sit open for minutes without a `TimeoutError`.
 
-Returning `undefined` (or omitting the return) from `'conflict-pending'` falls through to the framework default `{ kind: 'use-server' }`. The handler is required for nothing — without one, the framework still applies sensible defaults (server-wins on conflict, default flash classes on every outcome).
+Returning `undefined` (or omitting the return) from `'conflict-pending'` falls through to the framework default `{ kind: 'use-server' }`. The handler is required for nothing — without one, the framework still applies sensible defaults (server-wins on conflict, and a toast for a store write that was not saved).
 
 For details on `context.bindings`, see [Handler bindings](#handler-bindings).
 

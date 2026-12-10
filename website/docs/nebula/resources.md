@@ -110,7 +110,7 @@ client.resources.onTransactionResourceResolution('todo', (rid, resolution) => {
 
     // Terminal: handler return is ignored. React however you like.
     case 'committed':         /* navigate, clear draft */ break;
-    case 'use-server':        /* server's value painted; default red flash fired */ break;
+    case 'use-server':        /* the server's value is painted */ break;
     case 'human-in-the-loop': /* stash for review-later UI */ break;
     case 'validation-failed': /* surface resolution.errors */ break;
     case 'permission-denied': /* show "not authorized" */ break;
@@ -121,26 +121,8 @@ client.resources.onTransactionResourceResolution('todo', (rid, resolution) => {
 
 **You don't need to register a handler.** The framework has sensible defaults:
 
-- Committed writes get a `lumenize-commit-success` class (green outline animation) on bound elements for ~1 second.
-- Reverted writes (`'use-server'`, `'validation-failed'`, `'permission-denied'`, `'retries-exhausted'`) get `lumenize-conflict-revert` (red outline animation).
 - `'conflict-pending'` defaults to the server-wins verdict (`{ kind: 'use-server' }`) when no handler is registered.
-
-```css @skip-check
-.lumenize-commit-success {
-  animation: flash-green 1s ease-out;
-}
-.lumenize-conflict-revert {
-  animation: flash-red 1s ease-out;
-}
-@keyframes flash-green {
-  0%   { outline: 2px solid var(--color-success); }
-  100% { outline: 2px solid transparent; }
-}
-@keyframes flash-red {
-  0%   { outline: 2px solid var(--color-error); }
-  100% { outline: 2px solid transparent; }
-}
-```
+- A write the page did not await, such as a `v-model` field, adds a toast and sets the entry's `writeError` when it is not saved, except for a lost conflict. [Coding your UI § Toasts](./coding-your-ui.md#toasts) says which ends add one.
 
 Register a handler when you want to override or extend the defaults — typically to merge text fields differently than server-wins, to navigate on commit, to surface validation errors next to fields, or to stash conflicts for a review-later UI.
 
@@ -148,9 +130,7 @@ Three conflict verdicts cover the `'conflict-pending'` branch. Each example belo
 
 #### `'use-server'` verdict (the framework default — server wins)
 
-No code needed. Without a handler (or with one that returns nothing from `'conflict-pending'`), the framework applies `'use-server'`: the user's local edit gets replaced with the server's authoritative value, and the `lumenize-conflict-revert` flash fires on bound elements.
-
-The flash signals "your input was reverted" without any modal or prompt. Use the default for fields where the data race is rare and the cost of the user re-typing is low (enums, booleans, IDs, short labels).
+No code needed. Without a handler (or with one that returns nothing from `'conflict-pending'`), the framework applies `'use-server'`: the user's local edit gets replaced with the server's authoritative value. No toast or modal says so: the field shows the other person's value. Use the default for fields where the data race is rare and the cost of the user re-typing is low (enums, booleans, IDs, short labels).
 
 #### `'use-this'` verdict — automatic merge
 
@@ -426,39 +406,3 @@ What a transaction resolves with holds each op's `'committed'` resolution, whose
 
 Why reject, rather than resolve a kind to switch on? Studio-generated UIs are LLM-authored, and a page that forgets a check should be loud. A forgotten `catch` is an unhandled rejection in the console, where a forgotten `switch` case was a line after the `await` that ran as though the write had landed. The per-resource ends that are *normal* — `'use-server'`, `'human-in-the-loop'` — still reach the per-type handler first, which is where a page reacts to them; at the await-site they mean the value stored is not the page's, which is what the rejection says.
 
-### Custom flash visuals
-
-:::note[Deferred to v4]
-
-DOM flash ships in v4 — 5.3.7 has no element-flash mechanism (it needs a binding-discovery step Vue doesn't provide for free; a compiler-injected directive is the leading v4 candidate). The `flashClass` / `flashDuration` options below are reserved so the API stays stable; they have no effect yet.
-
-:::
-
-Both default classes — `lumenize-commit-success` (green) on commit and `lumenize-conflict-revert` (red) on rollback — are configurable per type (once flash lands):
-
-```js @skip-check
-client.resources.onTransactionResourceResolution('todo', handler, {
-  flashClass: {
-    committed: 'my-success-flash',     // or null to disable framework flash on commit
-    rolledBack: 'my-warn-flash',       // or null to disable framework flash on rollback
-  },
-  flashDuration: 1500,                 // ms
-});
-```
-
-For richer UX (apply CSS to a parent, fire a JS animation, combine flash with an alert), the handler's `'conflict-pending'` branch receives a `context.bindings` map of DOM elements bound to each path under the resource:
-
-```js @skip-check
-client.resources.onTransactionResourceResolution('todo', (rid, resolution) => {
-  if (resolution.kind === 'conflict-pending') {
-    // resolution.context.bindings is Map<path, HTMLElement[]>
-    // (deferred-post-5.3.7 — empty Map in 5.3.7; see api-reference.md § Handler bindings)
-    resolution.context.bindings.forEach((els, path) => {
-      els.forEach(el => el.closest('.card')?.classList.add('alert-conflict'));
-    });
-    return { kind: 'use-server' };
-  }
-});
-```
-
-The default flash still fires unless `flashClass: null` was set at registration.

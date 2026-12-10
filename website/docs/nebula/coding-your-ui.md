@@ -197,7 +197,7 @@ The factory mirrors `NebulaClient`'s connection state onto the store under `stor
 | `store.lmz.connection.state` | `'connecting'` / `'connected'` / `'reconnecting'` / `'disconnected'` | Current state. |
 | `store.lmz.connection.connected` | `boolean` | `true` iff `state === 'connected'`. |
 | `store.lmz.connection.lastConnectedAt` | `number \| undefined` | `Date.now()` from the most recent `'connected'` transition. |
-| `store.lmz.connection.stoppedWith` | `Error \| undefined` | The Error the Client stopped with, absent while it runs: `LoginRequiredError`, `HostDeletedError`, or `OutOfSyncError` when catch-ups keep failing. A page that shows it asks the person to load the page again. |
+| `store.lmz.connection.stoppedWith` | `Error \| undefined` | The Error the Client stopped with, absent while it runs: `LoginRequiredError`, `HostDeletedError`, or `OutOfSyncError` when catch-ups keep failing. For an `OutOfSyncError` the platform adds a toast with a reload button, so a page need not show one. |
 
 ```html @skip-check
 <!-- Banner while reconnecting (was connected, socket dropped). The promise is
@@ -228,6 +228,18 @@ store.lmz.toasts.push({ message: 'Saved.', color: 'success', timeoutMs: 3000 });
 - **`color`** is daisyUI's word for an alert's kind: `'info'`, `'success'`, `'warning'` or `'error'`.
 - **`timeoutMs`** takes the toast away after that long. Left out, the toast stays until the person clears it.
 - **`reload: true`** adds a button that reloads the page.
+
+**A write the page did not await adds a toast of its own when it is not saved.** A `v-model` field or an assignment under `store.resources` is such a write. The toast says why, such as *"You do not have permission to make this change."*, and the entry's `writeError` holds the Error until a later write of it commits:
+
+```html @skip-check
+<input v-model="store.resources.todo['task-42'].value.title" class="input" />
+<p v-if="store.resources.todo['task-42']?.writeError" class="text-error text-sm">Not saved.</p>
+```
+
+- **A lost conflict adds neither.** The field shows the other person's value, which is what the store now holds.
+- **An awaited `client.resources.transaction(...)` adds neither.** It rejects to its caller, which decides what to show.
+- **A stop of the Client sets `writeError` and adds no toast for the write.** The stop says so once for the page: the platform adds a toast with a reload button for an `OutOfSyncError`.
+- **A page adds no toast of its own for such a write.** The same message and color is not added twice while one shows.
 
 `src/main.ts` installs `createLumenizeUi({ store })` from `@lumenize/ui`, which shows the list in daisyUI's `toast` container. It also turns an error the page throws into a toast that offers a reload, and logs the error with `console.error`. `src/style.css` holds an `@source` line for the package, so Tailwind finds the classes the list writes. Keep both lines.
 

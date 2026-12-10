@@ -52,6 +52,12 @@
  *     so no Studio asks it to reload. After each of two builds a second client sends one op, so
  *     the Star installs, and the page logs one line and reloads, once per build. *Reds with a
  *     guard that records that it reloaded rather than for which version.*
+ *     **A store write on a page left on an old version adds one toast with a reload.** A page
+ *     opened on the listing app's version holds a `Deal` in its store; after limb 8's two builds
+ *     it edits the Deal's title. The entry holds an `OntologyStaleError` as its `writeError`, and
+ *     the store's toasts are one, with a reload. A tenant page cannot do this, since a tenant
+ *     answers every read stale, `_About` included, so its store holds no entry to edit. *Reds
+ *     when the store's hook ignores a stale end, or the toast for it carries no reload.*
  *  9. **On a tenant Star the wait ends, and nothing keeps asking.** A transaction, a read and a
  *     list subscription each end `ontology-stale` within the retry window, and locally the tenant
  *     logs no `ask` in the six seconds after they end. *Reds when an op keeps retrying after its
@@ -83,6 +89,8 @@ import { testSlug } from '../lib/test-scopes';
 import { launchChromium, bootStudioVite, instrumentedPage, signUpInBrowser } from '../lib/browser';
 import { askFrame } from '../lib/ask-frame';
 import { foundTenantStar, refreshAccessToken } from '../../test/lib/email-login';
+// The store alone, over a page's Client this scenario built, as a page's factory builds one.
+import { createNebulaStore } from '../../../../packages/resources/src/frontend/create-nebula-client';
 
 export const needsContainer = true;
 export const bootVars = { DEBUG: 'nebula.Resources.ontology,nebula.Resources.source,nebula.Resources.subscribe,nebula.Galaxy.ontology' };
@@ -622,6 +630,18 @@ export async function run(stack: DevStack): Promise<void> {
     const deals = top.getByTestId('limb-eight-deals');
     await top.goto(`${vite.scopeUrl(dev)}/`, { waitUntil: 'domcontentloaded' });
     await deals.filter({ hasText: /^\d+$/ }).waitFor({ state: 'visible', timeout: 60_000 });
+    // A page on the listing app's version, which the top page's load had `.dev` install, holding
+    // one Deal in its store through the two builds below.
+    const vApp = (await servedOntologyVersion(stack, dev))!;
+    let heldRefreshes = 0;
+    const oldPage = await openPage(dev, vApp, () => { heldRefreshes++; });
+    const { store: heldStore } = createNebulaStore(oldPage);
+    type DealEntry = { value?: { title: string }; writeError?: Error };
+    const [heldDeal, heldWrote] = await writePiped(oldPage, crypto.randomUUID());
+    const heldEntry = () => (heldStore.resources as Record<string, Record<string, DealEntry> | undefined>).Deal?.[heldDeal];
+    const heldSub = oldPage.resources.subscribe('Deal', heldDeal);
+    const heldReady = heldWrote === 'committed' && await within(30_000, heldSub.snapshot) === 'ok'
+      && await until(15_000, () => heldEntry()?.value !== undefined);
     const builtFor8: string[] = [];
     for (const types of [DEAL_PIPELINE_B, DEAL_PIPELINE_C]) {
       const loadsBefore = loads;
@@ -640,6 +660,22 @@ export async function run(stack: DevStack): Promise<void> {
       JSON.stringify(reloadLines) === JSON.stringify(builtFor8) && loads === 1 + builtFor8.length,
       `reload lines ${JSON.stringify(reloadLines)} for builds ${JSON.stringify(builtFor8)}; ${loads} loads`);
     await top.close();
+    // Mutation: the store's hook ignores a stale end → no toast and no writeError → reds.
+    // Mutation: the stale end's toast carries no reload → reds.
+    if (!heldReady) {
+      record('limb 8 — a store write on a page left on an old version adds one toast with a reload', false,
+        `the page never held its Deal: ${heldWrote}`);
+    } else {
+      const rewritten = Date.now();
+      heldEntry()!.value!.title = 'edited on an old version';
+      const ended = await until(30_000, () => heldEntry()?.writeError !== undefined);
+      const toasts = heldStore.lmz.toasts as Array<{ message: string; color: string; reload?: true }>;
+      record('limb 8 — a store write on a page left on an old version adds one toast with a reload',
+        ended && heldEntry()!.writeError!.name === 'OntologyStaleError'
+          && toasts.length === 1 && toasts[0]!.reload === true && toasts[0]!.color === 'warning',
+        `writeError ${heldEntry()?.writeError?.name ?? 'none'} after ${Date.now() - rewritten} ms; toasts ${JSON.stringify(toasts)}; ` +
+        `onShouldRefreshUI calls ${heldRefreshes}`);
+    }
 
     // ── LIMB 9: on a tenant Star the wait ends, and nothing keeps asking ────────────────────
     const quiet = await openPage(tenant, builtFor8.at(-1)!);

@@ -23,6 +23,7 @@ import { connectDriver, readDevVar, scopeUrlOf, waitForHost } from '../lib/harne
 import { testSlug } from '../lib/test-scopes';
 import { launchChromium, bootStudioVite, instrumentedPage, signUpInBrowser } from '../lib/browser';
 import { refreshAccessToken } from '../../test/lib/email-login';
+import { ROOT_NODE_ID } from '@lumenize/resources/client';
 
 export const needsContainer = true;
 /** A container cold start and the build job fit well inside this; a hang reds the scenario. */
@@ -128,6 +129,60 @@ onMounted(() => {
   <main class="p-8" data-testid="app-ready">Three toasts</main>
 </template>
 `;
+
+/**
+ * A Note on a node of its own, its text bound by `v-model`, and its area colored by `writeError`.
+ * The owner's page seeds the node and the Note and invites Sally read-only; later it grants her
+ * `write`. Any page can make an awaited `transaction()` of the Note.
+ */
+const appNoteField = (node: string, note: string) => `<script setup lang="ts">
+import { ref } from 'vue';
+import { client, store } from './nebula';
+const NODE = '${node}';
+const NOTE = '${note}';
+const said = ref('');
+const failed = (e: unknown) => { said.value = \`\${(e as Error).name}: \${(e as Error).message}\`; };
+async function seed() {
+  try {
+    await client.orgTree.ensureNode(NODE, '${ROOT_NODE_ID}', 'notes', 'Notes');
+    await client.resources.transaction({ [NOTE]: { op: 'create', typeName: 'Note', nodeId: NODE, value: { text: 'first' } } });
+    const ack = await client.resources.invite([{ email: await client.personaAddress('sally'), grants: [{ nodeId: NODE, permission: 'read' }] }]);
+    said.value = ack.errors.length === 0 ? 'seeded' : JSON.stringify(ack.errors);
+  } catch (e) { failed(e); }
+}
+async function grant() {
+  try {
+    const grants: Record<string, string> = (await client.orgTree.getState())[NODE]?.value?.grants ?? {};
+    const sally = Object.keys(grants).find((sub) => grants[sub] === 'read');
+    if (!sally) throw new Error('no read grant at the node');
+    await client.orgTree.setPermission(NODE, sally, 'write');
+    said.value = 'granted';
+  } catch (e) { failed(e); }
+}
+async function awaited() {
+  try {
+    const validFrom = store.resources.Note[NOTE]?.meta?.validFrom ?? '';
+    await client.resources.transaction({ [NOTE]: { op: 'put', typeName: 'Note', ifUnchangedSince: validFrom, value: { text: 'awaited' } } });
+    said.value = 'committed';
+  } catch (e) { said.value = (e as Error).name; }
+}
+</script>
+
+<template>
+  <main class="p-8" data-testid="app-ready">
+    <div v-if="store.resources.Note[NOTE]?.value" data-testid="area" :class="store.resources.Note[NOTE]?.writeError ? 'bg-error' : 'bg-base-100'">
+      <input data-testid="field" class="input" v-model="store.resources.Note[NOTE].value.text" />
+    </div>
+    <button class="btn" data-testid="seed" @click="seed">Seed</button>
+    <button class="btn" data-testid="grant" @click="grant">Grant</button>
+    <button class="btn" data-testid="awaited" @click="awaited">Awaited</button>
+    <span data-testid="said">{{ said }}</span>
+  </main>
+</template>
+`;
+
+/** The sentence a refused write's toast shows when the person lacks `write`. */
+const NO_PERMISSION = 'You do not have permission to make this change.';
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -313,6 +368,73 @@ export async function run(stack: DevStack): Promise<void> {
         `Second must leave on its timer: ${JSON.stringify(await messages())}`);
       await sleep(500);
       assert.deepEqual(await messages(), ['Third'], 'Third stays');
+    });
+
+    // Mutation: drop the repeat check from `addPlatformToast` → a toast for each refused write.
+    // Mutation: the store hook ignores `ctx` → the awaited refusal adds a toast and a writeError.
+    // Mutation: a commit leaves `writeError` → the area keeps its class after the grant.
+    await limb("a persona's refused v-model edit goes back and shows one toast, and lands once she may write", async () => {
+      const node = crypto.randomUUID();
+      const note = crypto.randomUUID();
+      await land({ 'src/App.vue': appNoteField(node, note) });
+      const own = await openDev();
+      await own.page.getByTestId('app-ready').waitFor({ state: 'visible', timeout: 60_000 });
+      await own.page.getByTestId('seed').click();
+      assert.ok(await until(30_000, async () => (await own.page.getByTestId('said').textContent()) === 'seeded'),
+        `the owner's page must seed the Note and invite Sally: ${await own.page.getByTestId('said').textContent()}`);
+      // Sally's page, on the host that spells her, in the owner's browser: its refresh opens her
+      // session through the impersonation mint once her invite is accepted by mail.
+      const devUrl = new URL(vite.scopeUrl(dev));
+      devUrl.hostname = devUrl.hostname.replace(/^dev\./, 'sally--dev.');
+      const sally = await owner.page.context().newPage();
+      pages.push(sally);
+      const lines: string[] = [];
+      sally.on('console', (m) => lines.push(m.text()));
+      let refusedFrames = 0;
+      // A refused op crosses as a `TransactionError` of type `permission`, which alone names `requiredTier`.
+      sally.on('websocket', (ws) => ws.on('framereceived', ({ payload }) => {
+        const text = typeof payload === 'string' ? payload : Buffer.from(payload).toString('utf8');
+        if (text.includes('requiredTier')) refusedFrames++;
+      }));
+      const field = sally.getByTestId('field');
+      assert.ok(await until(120_000, async () => {
+        await sally.goto(devUrl.href, { waitUntil: 'domcontentloaded' }).catch(() => {});
+        return field.waitFor({ state: 'visible', timeout: 10_000 }).then(() => true, () => false);
+      }), "Sally's page never showed the Note");
+      assert.equal(await field.inputValue(), 'first', 'fixture guard: Sally reads the Note');
+      const toasts = () => sally.getByTestId('toast-message').allTextContents();
+      const area = () => sally.getByTestId('area').getAttribute('class');
+
+      await sally.getByTestId('awaited').click();
+      assert.ok(await until(15_000, async () => (await sally.getByTestId('said').textContent()) !== ''), 'the awaited write never settled');
+      assert.equal(await sally.getByTestId('said').textContent(), 'TransactionRefusedError', 'fixture guard: the host refuses her awaited write');
+      await sleep(1_000);
+      assert.deepEqual(await toasts(), [], 'an awaited refusal must add no toast');
+      assert.doesNotMatch((await area()) ?? '', /\bbg-error\b/, 'an awaited refusal must set no writeError');
+
+      refusedFrames = 0;
+      const started = Date.now();
+      await field.click();
+      await field.pressSequentially(' and more', { delay: 150 });
+      await sleep(1_500);
+      await field.pressSequentially(' and again', { delay: 150 });
+      await sleep(1_500);
+      assert.ok(Date.now() - started > 3_000, 'fixture guard: she types for more than three seconds');
+      assert.ok(await until(10_000, () => refusedFrames >= 2), `at least two of her writes must be refused: ${refusedFrames} refusal frames`);
+      assert.ok(await until(10_000, async () => (await field.inputValue()) === 'first'), `her edit must go back: ${await field.inputValue()}`);
+      assert.deepEqual(await toasts(), [NO_PERMISSION], `one toast must say the edit was refused: ${JSON.stringify(await toasts())}`);
+      assert.match((await area()) ?? '', /\bbg-error\b/, 'the area must carry the class writeError sets');
+      assert.equal(toastLines(lines).length, 1, `one [lumenize] toast line: ${JSON.stringify(toastLines(lines))}`);
+
+      await own.page.getByTestId('grant').click();
+      assert.ok(await until(30_000, async () => (await own.page.getByTestId('said').textContent()) === 'granted'),
+        `the owner's page must grant Sally write: ${await own.page.getByTestId('said').textContent()}`);
+      await field.fill('landed');
+      assert.ok(await until(15_000, async () => !/\bbg-error\b/.test((await area()) ?? '')), 'a write that lands must clear writeError');
+      await sleep(1_500);
+      assert.equal(await field.inputValue(), 'landed', 'her edit must stay once she may write');
+      assert.deepEqual(await toasts(), [NO_PERMISSION], `a write that lands must add no toast: ${JSON.stringify(await toasts())}`);
+      assert.equal(toastLines(lines).length, 1, `still one [lumenize] toast line: ${JSON.stringify(toastLines(lines))}`);
     });
 
     if (failures.length > 0) {

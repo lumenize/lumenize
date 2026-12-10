@@ -2,7 +2,7 @@
  * Conflict / outcome state machine — property tests ported from the isolation
  * detour (tasks/archive/factory-conflict-outcome.md § Tests; the vue-factory spike was
  * removed in 5.3.7/P11). The harness is a scripted mock
- * server + captured store effects / flash classes, with the REAL debounce queue
+ * server + captured store effects / refused store writes, with the REAL debounce queue
  * underneath (so occupancy, timeout, and connection-gate behavior are the
  * validated ones, not re-mocked).
  *
@@ -39,7 +39,9 @@ type Responder = (subs: QueueSubmission[]) => Promise<ServerBatchResponse>;
 
 function makeHarness(opts: { quietMs?: number } = {}) {
   const store = new Map<string, { value: unknown; validFrom?: string }>();
-  const flashes: Array<{ key: string; cls: string }> = [];
+  const refusals: Array<{ key: string; error: Error; end: string }> = [];
+  const logged: Array<{ message: string; data: Record<string, unknown> }> = [];
+  let refusedHook: (key: string) => void = () => {};
   const submitted: QueueSubmission[] = [];
   const absents: string[] = [];
   let versionCounter = 0;
@@ -70,7 +72,11 @@ function makeHarness(opts: { quietMs?: number } = {}) {
       store.get(keyOf(rt, rid))!.value = value;
     },
     applyOptimistic: (rt, rid, value, validFrom) => store.set(keyOf(rt, rid), { value, validFrom }),
-    flash: (rt, rid, cls) => flashes.push({ key: keyOf(rt, rid), cls }),
+    onWriteRefused: (rt, rid, error, end) => {
+      refusals.push({ key: keyOf(rt, rid), error, end });
+      refusedHook(keyOf(rt, rid));
+    },
+    logError: (message, data) => logged.push({ message, data }),
     quietMs: opts.quietMs ?? 0,
     timeoutMs: 10_000,
   });
@@ -92,7 +98,10 @@ function makeHarness(opts: { quietMs?: number } = {}) {
   return {
     engine,
     store,
-    flashes,
+    refusals,
+    logged,
+    /** Runs inside `onWriteRefused`, after the refusal is recorded; a test makes it throw. */
+    onRefused: (fn: (key: string) => void) => { refusedHook = fn; },
     submitted,
     absents,
     seed,
@@ -150,7 +159,7 @@ const denied = { result: 'permission-denied' as const, nodeId: NODE, permission:
 // ─── 1. Single resource — every terminal kind ───────────────────────────────
 
 describe('single resource terminal kinds', () => {
-  it("'committed': top-level committed + validFrom writeback + commit flash", async () => {
+  it("'committed': top-level committed + validFrom writeback", async () => {
     const h = makeHarness();
     h.seed('doc', 'r1', { body: 'a' });
     const outcome = await h.engine.transaction([{ rt: 'doc', rid: 'r1' }]);
@@ -159,7 +168,6 @@ describe('single resource terminal kinds', () => {
       resources: { r1: { kind: 'committed', validFrom: 'srv-1', value: { body: 'a' } } },
     });
     expect(h.store.get('doc:r1')!.validFrom).toBe('srv-1');
-    expect(h.flashes).toContainEqual({ key: 'doc:r1', cls: 'lumenize-commit-success' });
   });
 
   // Mutation: leave `use-server` out of what the top level counts as not committed → it resolves.
@@ -173,7 +181,6 @@ describe('single resource terminal kinds', () => {
     // A blind resubmit would overwrite the value the server kept.
     expect('retryable' in err).toBe(false);
     expect(h.valueOf('doc', 'r1')).toEqual({ body: 'server' });
-    expect(h.flashes).toContainEqual({ key: 'doc:r1', cls: 'lumenize-conflict-revert' });
   });
 
   it("'use-this' (1 retry → commit): re-submits the handler value at the server validFrom → top-level committed", async () => {
@@ -196,7 +203,7 @@ describe('single resource terminal kinds', () => {
     expect(h.submitted[1]!).toMatchObject({ ifUnchangedSince: 'e2', value: { body: 'merged' } });
   });
 
-  it("'validation-failed': rolled back to pre-write, revert flash, errors surfaced", async () => {
+  it("'validation-failed': rolled back to pre-write, errors surfaced, and the store told", async () => {
     const h = makeHarness();
     h.seed('doc', 'r1', { body: 'orig' });
     h.type('doc', 'r1', { body: 'bad' });
@@ -211,7 +218,7 @@ describe('single resource terminal kinds', () => {
     await flushMicrotasks(); // quietMs 0 — debounced write flushes
     expect(h.valueOf('doc', 'r1')).toEqual({ body: 'orig' });
     expect(terminal).toContainEqual({ kind: 'validation-failed', errors: { body: 'too short' } });
-    expect(h.flashes).toContainEqual({ key: 'doc:r1', cls: 'lumenize-conflict-revert' });
+    expect(h.refusals.map((r) => [r.key, r.end, r.error.name])).toEqual([['doc:r1', 'refused', 'TransactionRefusedError']]);
   });
 
   it("'validation-failed' via transaction(): rejects with the op's fate, and no retryable", async () => {
@@ -227,20 +234,19 @@ describe('single resource terminal kinds', () => {
   });
 
   // Mutation: drop `nodeId` from the fate → red. The page reads it to say whom to ask (ADR-008).
-  it("'permission-denied': rolled back, revert flash; via transaction() → rejects with the node and tier", async () => {
+  it("'permission-denied': rolled back; via transaction() → rejects with the node and tier", async () => {
     const h = makeHarness();
     h.seed('doc', 'r1', { body: 'orig' }, 'e1');
     h.type('doc', 'r1', { body: 'forbidden' });
     h.setResponder(async () => ({ resources: [denied] }));
     const err = await rejectionOf(h.engine.transaction([{ rt: 'doc', rid: 'r1' }]));
     expect(h.valueOf('doc', 'r1')).toEqual({ body: 'orig' });
-    expect(h.flashes).toContainEqual({ key: 'doc:r1', cls: 'lumenize-conflict-revert' });
     expect(err.name).toBe('TransactionRefusedError');
     expect(err.resources).toEqual({ r1: { kind: 'permission-denied', nodeId: NODE, permission: 'write' } });
     expect('retryable' in err).toBe(false);
   });
 
-  it("'human-in-the-loop': paint kept, NO flash, baseline advances; rejects with that fate, no retryable", async () => {
+  it("'human-in-the-loop': paint kept, baseline advances; rejects with that fate, no retryable", async () => {
     const h = makeHarness();
     h.seed('doc', 'r1', { body: 'local-paint' }, 'e1');
     h.engine.onTransactionResourceResolution('doc', (_rid, res) =>
@@ -252,12 +258,30 @@ describe('single resource terminal kinds', () => {
     expect(err.resources).toMatchObject({ r1: { kind: 'human-in-the-loop', snapshot: { meta: { validFrom: 'e2' } } } });
     expect('retryable' in err).toBe(false);
     expect(h.valueOf('doc', 'r1')).toEqual({ body: 'local-paint' }); // the person's value is still the store's
-    expect(h.flashes).toHaveLength(0);
     // A later edit submits at the server's validFrom (baseline advanced).
     h.setResponder(async () => ({ resources: [{ result: 'committed', validFrom: 'e3' }] }));
     h.type('doc', 'r1', { body: 'follow-up' });
     await flushMicrotasks();
     expect(h.submitted.at(-1)!).toMatchObject({ ifUnchangedSince: 'e2', value: { body: 'follow-up' } });
+  });
+});
+
+// A throw from the store's hook runs after the key concluded, so it leaves nothing in flight: the
+// next edit of the same resource is sent. Pure engine ordering, so it needs no running system.
+describe("a throw from the store's onWriteRefused", () => {
+  it('is logged, and the key is free for the next write', async () => {
+    const h = makeHarness();
+    h.seed('doc', 'r1', { body: 'orig' }, 'e1');
+    h.onRefused(() => { throw new Error('the store broke'); });
+    h.setResponder(async () => ({ resources: [denied] }));
+    h.type('doc', 'r1', { body: 'first' });
+    await flushMicrotasks();
+    h.onRefused(() => {});
+    h.setResponder(async () => ({ resources: [{ result: 'committed', validFrom: 'e2' }] }));
+    h.type('doc', 'r1', { body: 'second' });
+    await flushMicrotasks();
+    expect(h.submitted.map((s) => s.value), 'the next write must be sent').toEqual([{ body: 'first' }, { body: 'second' }]);
+    expect(h.logged.map((l) => l.message), 'the throw must be logged').toEqual(['onWriteRefused threw']);
   });
 });
 
@@ -556,7 +580,6 @@ describe('maxRetries precedence', () => {
     expect(err.retryable).toBe(true);
     expect(err.resources).toMatchObject({ r1: { kind: 'retries-exhausted', attempts: 3 } });
     expect(h.submitted).toHaveLength(4); // initial + 3 re-submits
-    expect(h.flashes).toContainEqual({ key: 'doc:r1', cls: 'lumenize-conflict-revert' });
   });
 });
 

@@ -38,6 +38,7 @@ import {
   type Snapshot as EngineSnapshot,
   type TransactionOutcome,
   type TransactionResourceResolution,
+  type WriteRefusedEnd,
 } from './frontend/conflict-outcome';
 import type { ConflictResolverVerdict } from './frontend/text-merge';
 import type { HeldMember, QueueSubmission } from './frontend/debounce';
@@ -445,8 +446,10 @@ export interface NebulaStoreAdapter {
   applyOptimistic(rt: string, at: ResourceKey, value: unknown, validFrom: string, created?: CreatedMeta): void;
   /** An op's value with nothing of the store left in it, so it can be cloned and sent. */
   detach(value: unknown): unknown;
-  /** Default flash class (DOM in v4; no-op headless). */
-  flash(rt: string, at: ResourceKey, cssClass: string): void;
+  /** A store write ended without committing, and was not a lost conflict: the entry holds `error`
+   *  as `writeError` until a write to it commits, and the store may tell the person. `end` names
+   *  how it ended. Never called for a write the page awaited through `transaction()`. */
+  onWriteRefused(rt: string, at: ResourceKey, error: Error, end: WriteRefusedEnd): void;
 }
 
 /**
@@ -480,7 +483,7 @@ function createInMemoryStoreAdapter(): NebulaStoreAdapter {
     applyResolvedValue: (_rt, at, value) => upsertValue(at, value),
     applyOptimistic: (_rt, at, value, validFrom) => m.set(at.key, { value, validFrom }),
     detach: (value) => value,
-    flash: () => {},
+    onWriteRefused: () => {},
   };
 }
 
@@ -849,7 +852,8 @@ class MeshNodeResources {
       applyResolvedValue: (rt, rid, value) => this.#storeAdapter.applyResolvedValue(rt, this.#at(rid), value),
       applyOptimistic: (rt, rid, value, validFrom, created) => this.#storeAdapter.applyOptimistic(rt, this.#at(rid), value, validFrom, created),
       detach: (value) => this.#storeAdapter.detach(value),
-      flash: (rt, rid, cls) => this.#storeAdapter.flash(rt, this.#at(rid), cls),
+      onWriteRefused: (rt, rid, error, end) => this.#storeAdapter.onWriteRefused(rt, this.#at(rid), error, end),
+      logError: (message, data) => log.error(message, data),
     });
   }
 

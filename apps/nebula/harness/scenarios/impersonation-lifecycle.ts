@@ -36,6 +36,8 @@ import { debugLines, LOG_WAIT_MS, waitForDebugLines, type DebugLine } from '../l
 import { waitForEmail } from '@lumenize/email-test/client';
 import { ImpersonationChainError, ImpersonationMintError } from '@lumenize/mesh/client';
 import { childrenOf, isTornDown } from '../../../../packages/mesh/src/impersonation';
+// No app builds a store over an impersonated child, so the package does not export the store alone.
+import { createNebulaStore } from '../../../../packages/resources/src/frontend/create-nebula-client';
 import type { AuthFacade } from '@lumenize/mesh/auth/facade';
 
 export const needsContainer = false;
@@ -115,7 +117,7 @@ function recordingStore(heard: (title: string) => void): NebulaStoreAdapter {
   return {
     readResource: () => ({ value: undefined }),
     applyServer: ignore, applyCommit: ignore, rollbackTo: ignore, applyError: ignore, applyAbsent: ignore,
-    applyResolvedValue: ignore, applyOptimistic: ignore, flash: ignore, detach: (value) => value,
+    applyResolvedValue: ignore, applyOptimistic: ignore, onWriteRefused: ignore, detach: (value) => value,
     applyFanout: (_rt, _rid, snapshot) => heard((snapshot.value as { title: string }).title),
   };
 }
@@ -451,9 +453,49 @@ export async function run(stack: DevStack): Promise<void> {
       problems.push(`the child's postUserMessage: ${(e as Error).message}`);
     }
     asAdmin[Symbol.dispose]();
-    await studio.dispose();
+
+    // ── 10. A child whose session ends while a store write waits adds no toast ──────────────────
+    // The child's token lives 40 s, outside the 30 s refresh-ahead window when minted, so the child
+    // holds one socket; a token born due re-mints on every connect and never settles. The write
+    // waits while the child is paused, the parent's `dispose()` ends the session as limb 8's does,
+    // and once the token falls due the next `connect()` re-mints through the parent, which refuses:
+    // the child stops with a `LoginRequiredError`. Its store is built over
+    // it as `createNebulaClient` builds a page's, its stop handed to `writeStoppedWith`.
+    // Mutation: let a stop's Error through onWriteRefused → a toast for the write → reds.
+    // Mutation: add the stop's toast for every Error in writeStoppedWith → a toast → reds.
+    try {
+      const leaving = await studio.impersonate(galaxyAdmin.sub, { ttlSeconds: 40 });
+      await connected(leaving);
+      const { store, writeStoppedWith } = createNebulaStore(leaving);
+      const stopped: Error[] = [];
+      const ownStop = leaving.onStopped.bind(leaving);
+      leaving.onStopped = (error: Error) => { ownStop(error); stopped.push(error); writeStoppedWith(error); };
+      type Entry = { value?: { title: string }; writeError?: Error };
+      const entry = () => (store.resources as Record<string, Record<string, Entry> | undefined>).Chat?.[chatId];
+      await Promise.race([leaving.resources.subscribe('Chat', chatId).snapshot,
+        sleep(20_000).then(() => { throw new Error("the child's subscribe did not answer in 20 s"); })]);
+      await until("the child's store to hold the Chat", () => entry()?.value !== undefined);
+      leaving.disconnect();
+      entry()!.value!.title = 'written as the session ends';
+      await sleep(1_000);   // past the store's quiet period, so the write waits in the queue
+      await studio.dispose();
+      const exp = (leaving.claims as { exp: number }).exp * 1000;
+      await sleep(Math.max(0, exp - 25_000 - Date.now()));   // inside the refresh-ahead window
+      leaving.connect();
+      await until('the child to stop', () => stopped.length > 0);
+      assert.equal(stopped[0]!.name, 'LoginRequiredError', `fixture guard: the child stops with a LoginRequiredError: ${stopped[0]!.name}: ${stopped[0]!.message}`);
+      assert.match(stopped[0]!.message, /Impersonation session ended/, `fixture guard: the re-mint ended the session: ${stopped[0]!.message}`);
+      await until("the waiting write's writeError", () => entry()?.writeError !== undefined, 5_000);
+      assert.equal(entry()!.writeError!.name, 'LoginRequiredError', `the waiting write's entry must hold the stop's Error: ${entry()!.writeError!.name}`);
+      const toasts = store.lmz.toasts as unknown[];
+      assert.deepEqual(toasts, [], `a stop with a LoginRequiredError must add no toast: ${JSON.stringify(toasts)}`);
+      leaving[Symbol.dispose]();
+    } catch (e) {
+      problems.push(`the ended child's store write: ${(e as Error).message}`);
+      await studio.dispose();
+    }
     assert.equal(problems.length, 0, problems.join('\n'));
   }
 
-  console.error('[impersonation-lifecycle] ok — identity, refusals, a paused parent, teardown, the child\'s own class');
+  console.error('[impersonation-lifecycle] ok — identity, refusals, a paused parent, teardown, the child\'s own class, a store write as the session ends');
 }

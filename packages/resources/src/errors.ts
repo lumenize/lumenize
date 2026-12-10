@@ -122,10 +122,32 @@ export class TransactionRefusedError extends Error {
     public readonly resources: Record<string, TransactionResourceResolution>,
     opts: { retryable?: boolean; latestMoment?: string } = {},
   ) {
-    super(`Transaction refused: ${Object.entries(resources).map(([id, r]) => `${id} ${r.kind}`).join(', ')}`);
+    super(refusalSentence(resources));
     if (opts.retryable) (this as { retryable?: true }).retryable = true;
     if (opts.latestMoment !== undefined) (this as { latestMoment?: string }).latestMoment = opts.latestMoment;
   }
+}
+
+/**
+ * The sentence a refusal's `message` holds, which a page shows and a toast repeats. It names the
+ * kind of refusal and no id or value, so the platform's toast for it does not repeat (`addPlatformToast`).
+ * A refusal holding several kinds is worded by its first op whose kind is not `sibling-refused`,
+ * since that op is why the others were refused.
+ */
+const REFUSAL_SENTENCES: Partial<Record<TransactionResourceResolution['kind'], string>> = {
+  'permission-denied': 'You do not have permission to make this change.',
+  'validation-failed': 'This change was not saved, since a value in it is not valid.',
+  'use-server': 'Someone else changed this first, so your change was not saved.',
+  'human-in-the-loop': 'Someone else changed this too, so your change is waiting for you to merge it.',
+  'retries-exhausted': 'Someone else kept changing this, so your change was not saved. Try again.',
+  deleted: 'This was deleted, so your change was not saved.',
+  'sibling-refused': 'This change was not saved, since a change made with it was refused.',
+};
+
+function refusalSentence(resources: Record<string, TransactionResourceResolution>): string {
+  const fates = Object.values(resources).filter((r) => r.kind !== 'committed');
+  const first = fates.find((r) => r.kind !== 'sibling-refused') ?? fates[0];
+  return (first && REFUSAL_SENTENCES[first.kind]) ?? 'This change was not saved.';
 }
 
 /**

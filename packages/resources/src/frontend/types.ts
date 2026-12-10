@@ -139,6 +139,11 @@ export interface StoreEntry<V> {
   /** The `PermissionDeniedError` naming the node its person cannot read the resource under. A page
    *  shows it and offers to ask for access; it gets the value by subscribing again once they can. */
   readError?: Error;
+  /** The Error the last store write to this entry ended with, when it did not commit and was not a
+   *  lost conflict, until a write to it commits. A refusal by the mesh node is a
+   *  `TransactionRefusedError` holding this entry's fate; a failure of the whole write, such as a
+   *  `TimeoutError`, is that Error. A page colours what it chooses: `:class="{ 'bg-error/10': deal.writeError }"`. */
+  writeError?: Error;
 }
 
 /** `store.resources`: every ontology type by name, each a map from resource id to its entry. */

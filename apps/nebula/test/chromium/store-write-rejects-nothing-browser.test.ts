@@ -33,7 +33,6 @@ function engineAnswering(answer: (subs: QueueSubmission[]) => Promise<ServerBatc
     applyCommit: (rt, rid, validFrom) => { store.get(`${rt}:${rid}`)!.validFrom = validFrom; },
     rollbackTo: (rt, rid, value) => { store.get(`${rt}:${rid}`)!.value = value; },
     applyResolvedValue: (rt, rid, value) => { store.get(`${rt}:${rid}`)!.value = value; },
-    flash: () => {},
     quietMs: 0,
     timeoutMs,
   });
