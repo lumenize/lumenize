@@ -1,6 +1,6 @@
 # A deployed run reuses its apps, so a sweep orders almost no certificates
 
-**Status:** Pass 1, design intent, drafted 2026-12-10 and reopened the same day by its Stage 1 review, which found that a pool of apps removes few orders (C3, C4). Q4 gates the rewrite. Nothing gates it from outside. It gates every deployed sweep that would otherwise order a pack per scenario, which on 2026-12-10 ran the test zone into a limit at Google Trust Services.
+**Status:** Pass 1, design intent, drafted 2026-12-10 and reopened the same day by its Stage 1 review, which found that a pool of apps removes few orders (C3, C4). D4 answers its Q4 with a reset of a Galaxy that only the test target offers, and Pass 1 is to be rewritten around it before phases. Nothing gates it from outside. It gates every deployed sweep that would otherwise order a pack per scenario, which on 2026-12-10 ran the test zone into a limit at Google Trust Services.
 
 ## Conventions
 
@@ -60,6 +60,7 @@ Missing:
 - **DI3. A scenario that needs an app to itself leases one, and holds it alone until it ends.** Two scenarios running at once never hold one app. A container scenario's build is the case this exists for: a Galaxy runs one build at a time.
 - **DI4. A leased app hands the next lease nothing it reads.** Either the scenario works only in what it founds beneath the app, such as a tenant Star and people it invites, or the lease resets the app through operations a person can call. D2 decides which.
 - **DI5. Every run prints how many packs it ordered.** A run that ordered more than its budget says so, as a run that leaves a pack behind does today.
+- **DI7. A reset Galaxy holds what a Galaxy holds right after its claim, and a test proves it.** The test claims one Galaxy, works in it as a scenario does, resets it, and compares its storage with a second Galaxy just claimed. Only the certificate state and the names may differ.
 - **DI6. A local stack runs the same code and orders nothing.** A local stack orders no pack, so its scenarios keep claiming fresh apps, and nothing in this task changes what a local run proves.
 
 Claims the design rests on:
@@ -76,7 +77,8 @@ Claims the design rests on:
 
 - `live.md` § *`/live` is the DEFAULT tier*: a reused app is still built from real logins, never a fixture a scenario could build wrong.
 - [ADR-009](../docs/adr/009-real-auth-path.md): the apps a target keeps are claimed and signed into by real email.
-- `security.md`, its first bullet: no flag, binding or entry may let the harness do on the deployed target what a person cannot. A reset is made of operations a person can call, or not made.
+- `security.md`, its first bullet: no binding, flag or env var may make `requireDominionHere`, `requireChatFloor` or `requirePermission` pass for a caller the design refuses. D4's reset bypasses none of them: it requires dominion over the Galaxy.
+- `live-scenarios.md` § *A `/live` scenario MUST NOT compensate for its environment*: a harness helper performs only steps production performs. D4's reset is a step production does not perform, so this task adds an exception there, and DI7 is what keeps the reset from becoming a fixture built wrong.
 - [ADR-021](../docs/adr/021-every-scope-has-its-own-host.md): the certificate set never grows with tenants, which is why a tenant Star rides its app's wildcard.
 
 ## Beyond this task
@@ -86,7 +88,7 @@ Claims the design rests on:
 
 ## Open questions
 
-- **Q4. What lets a scenario whose subject is a Galaxy's chat or build run in a Galaxy an earlier scenario used.** C3 and C4 show the pool saves only the scenarios that found tenant Stars, about 6 of 98, unless the Galaxy-state scenarios can share. (a) A Galaxy holds more than one chat, and each such scenario opens its own: a product feature. (b) A Galaxy's owner can clear its chat: a product feature, smaller. (c) Neither: those scenarios keep claiming their own app, and the test target spreads its orders across the authorities Cloudflare offers, which raises the ceiling about threefold and cuts no orders. Teed up to Larry on 2026-12-10, since (a) and (b) are product.
+None open.
 
 ## Decisions
 
@@ -95,3 +97,4 @@ Claims the design rests on:
 | D1 | A target's kept apps are recorded nowhere. Their names derive from the target and the pool's size, and a run that finds a name unclaimed claims it (was Q1). | A file in `$TMPDIR` keyed on the target, as the shared app has today: it lives on one machine, so the nightly sweep's separate checkout would claim a second pool. |
 | D2 | A leased app is handed on with no reset. A scenario that leases one works only in what it founds beneath it, and reads nothing at the app's own level that an earlier lease wrote. A scenario whose subject is the app's own state resets it through operations a person can call. The plane's `resetDevData` resets a `.dev` Star's data; the Galaxy's chat and built version have no such operation today, so C4 bears on those scenarios (was Q2). | A reset entry only the harness can call: `security.md` rules out any entry that lets the harness do on the deployed target what a person cannot. |
 | D3 | A target keeps one app per scenario that may run at once, plus one, read from the run's `--concurrency`: three at today's `--concurrency=2` (was Q3). | A fixed count: it would fall short the first time a sweep ran at a higher concurrency. |
+| D4 | A Galaxy on the deployed test target can be reset to what it held right after its claim: its chat, turns, source, builds, `.dev` Star and grants go, and its names and certificate stay. The entry exists only where the deployment's config enables it, by a var `scripts/test-deploy-config.mjs` swaps in as it swaps `CERTIFICATE_AUTHORITY`, and its selftest checks production's config lacks it. It requires dominion over the Galaxy, and no user-developer or agent doc names it. Larry's framing, 2026-12-10: a feature for testing, not for users (was Q4). | A chat feature for users, several chats or a clear button: product work for a need only tests have. Sensing `lumenize-test.dev` in code: the same switch with a hostname in product code, and nothing checks it. No reset: about 34 scenarios keep ordering a certificate each. |
