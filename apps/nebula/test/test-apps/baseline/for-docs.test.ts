@@ -15,17 +15,18 @@
  * each labeled step embeds a doc block verbatim and exercises it end-to-end.
  *
  * Capable-of-failing: every transaction asserts a real `committed` outcome (a
- * broken put/create/auto-derive-eTag path would return a non-committed kind),
+ * broken put/create/auto-derive-version path would return a non-committed kind),
  * the computeds assert real derived values off live snapshots, and the orgTree
- * sequence asserts the founder can drive every mutation against the real DAG.
+ * sequence asserts the star-scoped admin can drive every mutation against the real DAG.
  */
 import { describe, it, expect, vi } from 'vitest';
 import { Browser } from '@lumenize/testing';
-import { generateUuid } from '@lumenize/auth';
-import { ROOT_NODE_ID } from '@lumenize/nebula';
-import { createNebulaClient, textMerge } from '@lumenize/nebula/frontend';
-import { computed } from '@vue/reactivity';
-import { browserLogin, createAuthenticatedClient, ORIGIN } from '../../test-helpers';
+import { ROOT_NODE_ID, buildOrgTreeView, type SubscriberEntry } from '@lumenize/resources';
+import { ABOUT_ID, createNebulaClient, isPersonSub, textMerge } from '@lumenize/resources/frontend';
+import { computed, shallowRef } from '@vue/reactivity';
+import { CHAT_MESSAGE_ONTOLOGY_VERSION } from '@lumenize/nebula';
+import { effect, effectScope } from '@vue/reactivity';
+import { foundAndLogin, adminClientAt, browserLogin, createSubject, ORIGIN, ownerOf, pageOf, universeAdminClient } from '../../test-helpers';
 import { NebulaClientTest } from './index';
 
 const ONTOLOGY_VERSION = 'v1';
@@ -34,25 +35,27 @@ interface todo { title: string; description?: string; status?: 'open' | 'done'; 
 interface todoList { items: string[]; }
 interface doc { body: string; }
 interface document { body: string; }
+interface Deal {
+title: string;
+/** @index */
+stage: 'lead' | 'open' | 'won';
+amount?: number;
+}
 `;
 
-// The ontology type a script-side read is cast to (coding-your-ui § Reading and
-// writing through the store).
-type Todo = { title: string; description: string; status: 'open' | 'done' };
 
 function uniqueStar(): string {
-  return `acme-${generateUuid().slice(0, 8)}.app.tenant-a`;
+  return `acme-${crypto.randomUUID().slice(0, 8)}.app.tenant-a`;
 }
 
 function makeFactoryClient(star: string, browser: Browser) {
-  const ctx = browser.context(ORIGIN);
+  const ctx = browser.context(pageOf(star));
   return createNebulaClient({
-    baseUrl: ORIGIN,
-    authScope: star,
-    activeScope: star,
-    appVersion: ONTOLOGY_VERSION,
-    fetch: browser.fetch,
-    WebSocket: browser.WebSocket,
+    baseUrl: pageOf(star),
+    platformOrigin: ORIGIN,
+    ontologyVersion: ONTOLOGY_VERSION,
+    fetch: ctx.fetch,
+    WebSocket: ctx.WebSocket,
     sessionStorage: ctx.sessionStorage,
     BroadcastChannel: ctx.BroadcastChannel,
     onShouldRefreshUI: () => {},
@@ -66,32 +69,32 @@ describe('for-docs runtime examples (real Star)', () => {
   it('factory usage, transactions, subscribe/Disposable, handlers, orgTree, outcomes', async () => {
     const star = uniqueStar();
 
-    // ── Setup: founder installs the ontology, then connects via the factory ──
-    // The first subject to reach a fresh Star becomes the founder (admin on ROOT).
-    const admin = await createAuthenticatedClient(
-      NebulaClientTest, new Browser(), star, star, 'founder@example.com', ONTOLOGY_VERSION,
+    // ── Setup: the star-scoped admin installs the ontology, then connects via the factory ──
+    // The Star's admin passes the DAG through the dominion bypass, holding no grant of its own.
+    const admin = await adminClientAt(
+      NebulaClientTest, new Browser(), star, star, 'scope-admin@example.com', ONTOLOGY_VERSION,
     );
     const galaxyName = star.split('.').slice(0, 2).join('.');
-    admin.client.callStarApplyOntology(star, { version: ONTOLOGY_VERSION, types: ONTOLOGY });
+    admin.client.callStarInstallOntology(star, { version: ONTOLOGY_VERSION, types: ONTOLOGY });
     await vi.waitFor(() => { expect(admin.client.callCompleted).toBe(true); });
 
     const browser = new Browser();
-    await browserLogin(browser, star, 'founder@example.com', star);
+    await foundAndLogin(browser, star, ownerOf('scope-admin@example.com'), star);
     const bf = makeFactoryClient(star, browser);
     await bf.ready;
     // Alias to the names the doc snippets use.
     const client = bf.client;
     const store = bf.store;
 
-    // The factory auto-subscribes the org tree on connect.
-    await vi.waitFor(() => {
-      expect((store.lmz.orgTree.value as { nodes?: Map<number, unknown> } | undefined)?.nodes).toBeInstanceOf(Map);
-    });
+    // The factory holds the tree's query from its start.
+    await client.orgTree.open();
 
     // ── coding-your-ui § Mutating the org/permission tree ──
-    const userAliceNodeId = await client.orgTree.createNode(ROOT_NODE_ID, 'user-alice', 'Alice');
-    const userBobNodeId = await client.orgTree.createNode(ROOT_NODE_ID, 'user-bob', 'Bob');
-    const bobsSub = generateUuid();
+    const userAliceNodeId = crypto.randomUUID();
+    await client.orgTree.ensureNode(userAliceNodeId, ROOT_NODE_ID, 'user-alice', 'Alice');
+    const userBobNodeId = crypto.randomUUID();
+    await client.orgTree.ensureNode(userBobNodeId, ROOT_NODE_ID, 'user-bob', 'Bob');
+    const bobsSub = crypto.randomUUID();
     const nodeId = userAliceNodeId;
 
     // @doc coding-your-ui.md § Mutating the org/permission tree
@@ -105,11 +108,11 @@ describe('for-docs runtime examples (real Star)', () => {
     // Revoke. Idempotent — no-op if `sub` has no grant on this node.
     await client.orgTree.revokePermission(nodeId, bobsSub);
 
-    // Create a child node (slug rules and return shape: see API reference).
-    // Caller must hold `write` on `parentNodeId`.
-    const listShoppingId = await client.orgTree.createNode(
-      userAliceNodeId, 'list-shopping', 'Shopping',
-    );
+    // Create a child node — YOU supply the id (a UUID), so you have it immediately
+    // (no round-trip) and a retry with the same id is idempotent. Caller must hold
+    // `write` on `parentNodeId`.
+    const listShoppingId = crypto.randomUUID();
+    await client.orgTree.ensureNode(listShoppingId, userAliceNodeId, 'list-shopping', 'Shopping');
 
     // Co-ownership sharing — the two-party share-accept flow from Resources §
     // Access control. Step 1, owner offers (runs as Alice): grant Bob admin on
@@ -121,14 +124,60 @@ describe('for-docs runtime examples (real Star)', () => {
     // to it. addEdge requires `write` on the new parent + `admin` on the child.
     await client.orgTree.addEdge(userBobNodeId, listShoppingId);
 
-    // Step 3, optional cleanup (either co-owner): the direct grant from step 1
-    // is redundant once the edge cascades.
+    // Step 3 (runs as Bob): drop the step 1 grant. His admin on user-bob reaches
+    // the list through the edge, and a grant left behind would outlive it.
     await client.orgTree.revokePermission(listShoppingId, bobsSub);
 
     // "Remove from my account" = delete only this user's edge to the list.
     // The list lives on under its other parents.
     await client.orgTree.removeEdge(userBobNodeId, listShoppingId);
     // @end-doc
+
+    // ── access-control § Every box in that tree is a node ──
+    // @doc access-control.md § Every box in that tree is a node
+    // A list someone may share on its own gets a node of its own, under its owner's.
+    const listWorkNodeId = crypto.randomUUID();
+    await client.orgTree.ensureNode(listWorkNodeId, userAliceNodeId, 'list-work', 'Work');
+
+    // The list, and everything in it, attaches to that node.
+    const listWorkId = crypto.randomUUID();
+    await client.resources.transaction({
+      [listWorkId]: { op: 'create', typeName: 'todoList', nodeId: listWorkNodeId, value: { items: [] } },
+    });
+
+    // Sharing this one list is a grant on its node, which the list's own meta names.
+    const listNodeId = store.resources.todoList[listWorkId].meta.nodeId;
+    await client.orgTree.setPermission(listNodeId, bobsSub, 'read');
+
+    // Who the list is shared with is read back from the tree, never kept in the list's value.
+    // A grant's key is a person's `sub`, or names what holds it, as `agent:lumenize` does.
+    const sharedWith = computed(() =>
+      Object.keys(store.resources._OrgNode[listNodeId]?.value.grants ?? {}).filter(isPersonSub));
+    // @end-doc
+    expect(listNodeId).toBe(listWorkNodeId);
+    // The node holds a person's grant and the agent's, and the roster lists the person alone.
+    await client.orgTree.setPermission(listNodeId, 'agent:lumenize', 'read');
+    await vi.waitFor(() => {
+      const grants = store.resources._OrgNode[listNodeId]?.value.grants;
+      expect(grants?.[bobsSub]).toBe('read');
+      expect(grants?.['agent:lumenize']).toBe('read');
+    });
+    expect(sharedWith.value).toEqual([bobsSub]);
+
+    // ── api-reference § subscribeSnapshots ──
+    const scratchNodeId = crypto.randomUUID();
+    await client.orgTree.ensureNode(scratchNodeId, ROOT_NODE_ID, 'scratch', 'Scratch');
+    await client.orgTree.deleteNode(scratchNodeId);
+    const logged = vi.spyOn(console, 'log').mockImplementation(() => {});
+    {
+      // The tree's deleted nodes, held while a "Deleted" branch is open
+      const deleted = client.resources.subscribeSnapshots({ typeName: '_OrgNode', nodeId: ROOT_NODE_ID, deleted: true });
+      await deleted.ready;
+      for (const id of deleted.resourceIds ?? []) console.log(store.resources._OrgNode[id].value.label);
+      deleted[Symbol.dispose]();   // when the branch is collapsed
+    }
+    expect(logged.mock.calls).toEqual([['Scratch']]);
+    logged.mockRestore();
 
     // ── Setup a 'task-42' todo so the put / subscribe examples have a target ──
     const seed = await client.resources.transaction({
@@ -150,7 +199,7 @@ describe('for-docs runtime examples (real Star)', () => {
       // @doc coding-your-ui.md § Reading and writing through the store
       const title = store.resources.todo[id]?.value?.title;          // reactive read
       store.resources.todo[id].value.title = 'New title';            // optimistic write + debounced transaction
-      const todo = store.resources.todo[id]?.value as Todo | undefined;  // cast to the ontology type for typed script code
+      const todo = store.resources.todo[id]?.value;                  // typed from the ontology already: never cast it
       // @end-doc
       expect(title).toBe('Original');
       expect(todo?.title).toBe('New title');
@@ -160,10 +209,21 @@ describe('for-docs runtime examples (real Star)', () => {
       expect(store.resources.todo['task-42']?.value?.title).toBe('New title');
     });
 
+    // ── coding-your-ui § Toasts ──
+    {
+      // @doc coding-your-ui.md § Toasts
+      store.lmz.toasts.push({ message: 'Could not save the deal.', color: 'error' });
+      store.lmz.toasts.push({ message: 'Saved.', color: 'success', timeoutMs: 3000 });
+      // @end-doc
+      expect(store.lmz.toasts.map((t: { message: string }) => t.message)).toEqual(['Could not save the deal.', 'Saved.']);
+      store.lmz.toasts.splice(0);
+      expect(store.lmz.toasts).toEqual([]);
+    }
+
     // ── api-reference § resources.transaction — single resource ──
     {
       // @doc api-reference.md § Example — single resource
-      // eTag auto-derives from store.resources.todo['task-42']?.meta?.eTag.
+      // ifUnchangedSince auto-derives from store.resources.todo['task-42']?.meta?.validFrom.
       const outcome = await client.resources.transaction({
         'task-42': { op: 'put', typeName: 'todo', value: { title: 'New title' } },
       });
@@ -204,39 +264,58 @@ describe('for-docs runtime examples (real Star)', () => {
     client.resources.unsubscribe('todo', 'task-42');                // standalone API
     // @end-doc
 
-    // ── api-reference § Explicit eTag override ──
+    // ── api-reference § Explicit version override — a second attempt names latestMoment ──
     {
-      const currentETag = store.resources.todo['task-42'].meta.eTag;
-      const conflict = { server: { meta: { eTag: currentETag } } };
-      const resolvedValue = { title: 'Resolved', description: '', status: 'open' };
-      // @doc api-reference.md § Explicit eTag override
-      // Explicit baseline — Bob's resolution submission against the stashed snapshot.
-      const outcome = await client.resources.transaction({
-        'task-42': { op: 'put', typeName: 'todo',
-                     eTag: conflict.server.meta.eTag,            // ← stashed baseline, not auto-derived
-                     value: resolvedValue },
+      // Bob read task-42 at `readAt`; Alice's write then changes it, so Bob's put is stale.
+      const readAt = store.resources.todo['task-42'].meta.validFrom;
+      await client.resources.transaction({
+        'task-42': { op: 'put', typeName: 'todo', value: { title: 'Alice', description: '', status: 'open' } },
       });
+      const alicesVersion = store.resources.todo['task-42'].meta.validFrom;
+      expect(alicesVersion > readAt).toBe(true);
+      const ops = {
+        'task-42': { op: 'put', typeName: 'todo', ifUnchangedSince: readAt,
+                     value: { title: 'Bob', description: '', status: 'open' } },
+      };
+      const sends = vi.spyOn(client.resources, 'transaction');
+      // @doc api-reference.md § Explicit version override
+      try {
+        await client.resources.transaction(ops);
+      } catch (err) {
+        if (err.name !== 'TransactionRefusedError' || err.latestMoment === undefined) throw err;
+        // Bob saw what changed and saved again: overwrite it with his value.
+        await client.resources.transaction(Object.fromEntries(Object.entries(ops)
+          .map(([id, op]) => [id, { ...op, ifUnchangedSince: err.latestMoment }])));
+      }
       // @end-doc
-      expect(outcome.kind).toBe('committed');
+      // The first send was refused, and the second named a moment no earlier than Alice's write.
+      expect(sends).toHaveBeenCalledTimes(2);
+      await expect(sends.mock.results[0].value).rejects.toMatchObject({ name: 'TransactionRefusedError' });
+      expect(sends.mock.calls[1][0]['task-42'].ifUnchangedSince >= alicesVersion).toBe(true);
+      sends.mockRestore();
+      const after = await client.resources.read('todo', 'task-42');
+      expect(after.value.title).toBe('Bob');
+      expect(after.meta.validFrom > alicesVersion).toBe(true);
     }
 
     // ── coding-your-ui § Lists — read-then-create the per-user container ──
     const sub = client.claims.sub;
     // @doc coding-your-ui.md § Lists with v-for (read-then-create)
     if (await client.resources.read('todoList', sub) === null) {
-      const outcome = await client.resources.transaction({
-        [sub]: { op: 'create', typeName: 'todoList', nodeId: ROOT_NODE_ID,
-                 value: { items: [] } },
-      });
-      // A single-resource create commits iff the top-level outcome is 'committed'
-      // (atomicity ⟹ if the batch committed, the create landed). Any failure is NOT
-      // 'committed': permission/validation → 'rejected'; a lost first-create race
-      // ("already exists") → 'infrastructure-error' today (M11 may reclassify it).
-      // Race-safe: when not created, re-read to disambiguate — the list now exists (a
-      // tab won the race, proceed) or it genuinely doesn't (a real failure to surface).
-      const created = outcome.kind === 'committed';
-      if (!created && await client.resources.read('todoList', sub) === null) {
-        throw new Error('Could not create your list — check your connection and reload.');
+      try {
+        await client.resources.transaction({
+          [sub]: { op: 'create', typeName: 'todoList', nodeId: ROOT_NODE_ID,
+                   value: { items: [] } },
+        });
+        // Resolved, so the create landed. Two tabs of one person racing the first
+        // create both resolve (the second create is a repeat of the first).
+      } catch (err) {
+        // Refused, or no answer in time. A create someone else won ("already exists")
+        // rejects too, so re-read to disambiguate — the list now exists (someone won the
+        // race, proceed) or it genuinely doesn't (a real failure to surface).
+        if (await client.resources.read('todoList', sub) === null) {
+          throw new Error('Could not create your list — check your connection and reload.', { cause: err });
+        }
       }
     }
     // @end-doc
@@ -257,7 +336,7 @@ describe('for-docs runtime examples (real Star)', () => {
       // @doc api-reference.md § Example — multi-resource atomic batch
       const newId = crypto.randomUUID();
       const outcome = await client.resources.transaction({
-        [newId]: { op: 'create', typeName: 'todo', nodeId: 1,
+        [newId]: { op: 'create', typeName: 'todo', nodeId: ROOT_NODE_ID,
                    value: { title, description: '', status: 'open' } },
         // per-user keying — see Coding your UI § Lists with v-for
         [client.claims.sub]: { op: 'put', typeName: 'todoList',
@@ -276,18 +355,18 @@ describe('for-docs runtime examples (real Star)', () => {
       if (!list) return;   // snapshot not arrived yet — see "Loading and first paint"
 
       // Both ops in one call → atomic. Either both commit or neither does.
-      // eTag for the put auto-derives from store.resources.todoList[...]?.meta?.eTag;
-      // a missing baseline (resource never subscribed) THROWS synchronously here
-      // rather than returning a non-committed outcome — the v-if/snapshot guard above
-      // prevents that. The new todo attaches under the same tree node as the list
-      // (meta.nodeId, not value — nodeId is server-managed metadata).
-      const outcome = await client.resources.transaction({
+      // ifUnchangedSince for the put auto-derives from store.resources.todoList[...]?.meta?.validFrom;
+      // a missing baseline (resource never subscribed) rejects with InvalidArgumentError
+      // before anything is sent — the snapshot guard above prevents that. The new todo
+      // attaches under the same tree node as the list (meta.nodeId, not value — nodeId is
+      // server-managed metadata). It resolves once both ops landed and rejects otherwise,
+      // so a failure reaches the caller's catch.
+      await client.resources.transaction({
         [newId]:             { op: 'create', typeName: 'todo', nodeId: listSnap.meta.nodeId,
                                value: { title, description: '', status: 'open' } },
         [client.claims.sub]: { op: 'put',    typeName: 'todoList',
                                value: { ...list, items: [...list.items, newId] } },
       });
-      // error handling on outcome goes here
     }
     // @end-doc
     await addTodo('Buy milk');
@@ -304,6 +383,8 @@ describe('for-docs runtime examples (real Star)', () => {
       // pre-mount shell; a later drop shows the reconnect banner (below) over the
       // painted data while this stays 'ready'. A logged-out visitor never reaches
       // this — `ready` rejects and the bootstrap redirects before mount.
+      if (snap === null)       return 'not-found';
+      if (snap?.readError)     return 'refused';
       if (snap?.meta?.deleted) return 'deleted';
       if (!snap?.value)        return 'loading';
       return 'ready';
@@ -313,11 +394,7 @@ describe('for-docs runtime examples (real Star)', () => {
 
     // ── coding-your-ui § Gating admin-only UI ──
     // @doc coding-your-ui.md § Gating admin-only UI
-    const isAppAdmin = computed(() =>
-      client.claims.access.admin ||                                     // Galaxy/Universe scope admin
-      store.lmz.orgTree?.value?.permissions
-        .get(ROOT_NODE_ID)?.get(client.claims.sub) === 'admin'          // app admin (grant on root)
-    );
+    const isAppAdmin = computed(() => client.resources.permissionAt(ROOT_NODE_ID) === 'admin');
     // @end-doc
     expect(isAppAdmin.value).toBe(true);
 
@@ -340,7 +417,7 @@ describe('for-docs runtime examples (real Star)', () => {
 
         // Terminal: handler return is ignored. React however you like.
         case 'committed':         /* navigate, clear draft */ break;
-        case 'use-server':        /* server's value painted; default red flash fired */ break;
+        case 'use-server':        /* the server's value is painted */ break;
         case 'human-in-the-loop': /* stash for review-later UI */ break;
         case 'validation-failed': /* surface resolution.errors */ break;
         case 'permission-denied': /* show "not authorized" */ break;
@@ -381,32 +458,89 @@ describe('for-docs runtime examples (real Star)', () => {
     }
 
     // ── resources § human-in-the-loop verdict ──
-    // @doc resources.md § human-in-the-loop verdict
-    // nebula.ts (handler runs once at module load; alongside the factory call)
-    client.resources.onTransactionResourceResolution('document', (rid, resolution) => {
-      switch (resolution.kind) {
-        case 'conflict-pending':
-          // Stash the conflict for later review.
-          if (!store.app.conflicts) store.app.conflicts = {};
-          store.app.conflicts[resolution.server.meta.eTag] = {
-            resourceType: 'document',
-            resourceId: rid,
-            local: resolution.local,
-            server: resolution.server,
-          };
-          return { kind: 'human-in-the-loop' };
-        case 'committed':
-          // The eventual review-later submission committed — clear this conflict.
-          // (Match by some app-defined key; here we clear all eTags pointing at rid.)
-          for (const eTag of Object.keys(store.app.conflicts ?? {})) {
-            if (store.app.conflicts[eTag].resourceId === rid) {
-              delete store.app.conflicts[eTag];
-            }
+    {
+      // Bob read the document at `readAt`, and Alice changed it since, so Bob's put is refused.
+      // Bob holds the document by no subscription, so his tab reads the host's copy once.
+      const docId = crypto.randomUUID();
+      await client.resources.transaction({ [docId]: { op: 'create', typeName: 'document', nodeId: ROOT_NODE_ID, value: { body: 'first' } } });
+      const readAt = (await client.resources.read('document', docId)).meta.validFrom;
+      admin.client.callStarTransaction(star, ONTOLOGY_VERSION, { [docId]: { op: 'put', ifUnchangedSince: readAt, value: { body: 'theirs' } } });
+      await vi.waitFor(() => { expect(admin.client.callCompleted).toBe(true); });
+      const alicesVersion = (admin.client.lastResult as { validFrom: string }).validFrom;
+      const showYourReviewUI = vi.fn(async (_conflict) => ({ body: 'merged' }));
+      const showToast = vi.fn();
+
+      // @doc resources.md § human-in-the-loop verdict
+      // nebula.ts (handler runs once at module load; alongside the factory call)
+      client.resources.onTransactionResourceResolution('document', (rid, resolution) => {
+        switch (resolution.kind) {
+          case 'conflict-pending':
+            // Stash the conflict for later review. `server` is the host's copy, which the
+            // tab caught up to before the handler ran.
+            if (!store.app.conflicts) store.app.conflicts = {};
+            store.app.conflicts[rid] = {
+              resourceType: 'document',
+              resourceId: rid,
+              local: resolution.local,
+              server: resolution.server,
+            };
+            return { kind: 'human-in-the-loop' };
+          case 'committed':
+            // The review-later submission committed: clear this conflict.
+            delete store.app.conflicts?.[rid];
+            break;
+        }
+      });
+      // @end-doc
+
+      // @doc resources.md § human-in-the-loop verdict (save)
+      async function save(ops) {
+        try {
+          await client.resources.transaction(ops);
+        } catch (err) {
+          if (err.name !== 'TransactionRefusedError') throw err;
+          // Each op the handler stashed starts its review from this moment.
+          for (const [rid, fate] of Object.entries(err.resources)) {
+            if (fate.kind === 'human-in-the-loop') store.app.conflicts[rid].latestMoment = err.latestMoment;
           }
-          break;
+        }
       }
-    });
-    // @end-doc
+      // @end-doc
+
+      // @doc resources.md § human-in-the-loop verdict (review)
+      async function reviewConflicts() {
+        // Each op names the refusal's latestMoment, since the person reviewed the host's
+        // copy as of then. The put commits unless the resource changed after it.
+        const ops = {};
+        for (const conflict of Object.values(store.app.conflicts ?? {})) {
+          ops[conflict.resourceId] = {
+            op: 'put',
+            typeName: conflict.resourceType,
+            ifUnchangedSince: conflict.latestMoment,
+            value: await showYourReviewUI(conflict),  // app-defined
+          };
+        }
+        // One atomic transaction. The handler clears each stash on 'committed'. On a new
+        // conflict it stashes again, and `save` keeps the new moment, so the banner stays.
+        try {
+          await save(ops);
+        } catch {
+          showToast('Could not save your review. Try again?');
+        }
+      }
+      // @end-doc
+
+      await save({ [docId]: { op: 'put', typeName: 'document', ifUnchangedSince: readAt, value: { body: 'mine' } } });
+      const stashed = store.app.conflicts[docId];
+      expect([stashed.local.value.body, stashed.server.value.body, stashed.server.meta.validFrom]).toEqual(['mine', 'theirs', alicesVersion]);
+      expect(stashed.latestMoment >= alicesVersion).toBe(true);
+      await reviewConflicts();
+      expect(showYourReviewUI).toHaveBeenCalledTimes(1);
+      expect([showToast.mock.calls.length, store.app.conflicts[docId]]).toEqual([0, undefined]);
+      const reviewed = await client.resources.read('document', docId);
+      expect(reviewed.value.body).toBe('merged');
+      expect(reviewed.meta.validFrom > alicesVersion).toBe(true);
+    }
 
     // ── resources § Text fields — the auto-registered @longform handler ──
     // @doc resources.md § Text fields specifically — don't leave the default
@@ -423,45 +557,56 @@ describe('for-docs runtime examples (real Star)', () => {
     });
     // @end-doc
 
-    // ── resources § Awaiting transaction() — the full outcome switch ──
+    // ── api-reference § How a call fails ──
+    {
+      const goToNextStep = vi.fn();
+      const showRefusal = vi.fn();
+      const save = async (ops) => {
+        // @doc api-reference.md § How a call fails
+        try {
+          await client.resources.transaction(ops);
+          goToNextStep();             // every op has landed
+        } catch (err) {
+          if (err.retryable) showToast('Could not save. Try again?');
+          else showRefusal(err);      // err.name says which kind, as the table below lists
+        }
+        // @end-doc
+      };
+      await save({ 'task-42': { op: 'put', typeName: 'todo', value: { title: 'Saved', description: '', status: 'open' } } });
+      expect([goToNextStep.mock.calls.length, showRefusal.mock.calls.length]).toEqual([1, 0]);
+      // A platform type in a transaction is refused whole by the host, with no retryable.
+      await save({ [crypto.randomUUID()]: { op: 'create', typeName: '_OrgNode', nodeId: ROOT_NODE_ID,
+        value: { slug: 'forged', label: 'Forged', parents: [ROOT_NODE_ID], grants: {} } } });
+      expect(showRefusal.mock.calls.map(([err]) => err.name)).toEqual(['InvalidArgumentError']);
+      expect(goToNextStep).toHaveBeenCalledTimes(1);
+    }
+
+    // ── resources § Awaiting transaction() — the try ──
     {
       const ops = {
-        'task-42': { op: 'put', typeName: 'todo', value: { title: 'Switched', description: '', status: 'open' } },
+        'task-42': { op: 'put', typeName: 'todo', value: { title: 'Awaited', description: '', status: 'open' } },
       };
-      // @doc resources.md § Awaiting transaction() (full switch)
-      const outcome = await client.resources.transaction(ops);
-      switch (outcome.kind) {
-        case 'committed':
-          // Every op landed (after any below-the-bucket conflict resolution). The per-type
-          // handler has already fired for each resource (navigation, draft-clearing,
-          // validation-error display, etc.). outcome.resources has the per-resource breakdown
-          // if you need it, but most callers don't.
-          break;
-
-        case 'rejected':
-          // The server processed it but nothing committed, for a per-op reason. outcome.retryable
-          // is the resubmit verdict: an exhausted conflict → true; permission/validation → false.
-          // The per-type handler has already surfaced each op's reason from outcome.resources
-          // ('permission-denied' → request access via the orgTree, 'validation-failed' → fix input,
-          // 'human-in-the-loop' → optimistic paint stays; the app owns the follow-up).
-          if (outcome.retryable) showToast('Save problem — retry?');
-          break;
-
-        case 'timeout':
-        case 'infrastructure-error':
-          // Transaction-wide failure; optimistic state rolled back (connection-gated — a mere
-          // disconnect never lands here). An idempotent resubmit (same newETag) can land.
-          showToast('Connection problem — retry?');
-          if (outcome.kind === 'infrastructure-error') console.error(outcome.error);
-          break;
-
-        case 'ontology-stale':
-          // The client's app version is stale; onShouldRefreshUI usually fires (page reload).
-          // Optimistic state untouched. Nothing extra to do here.
-          break;
+      const showFates = vi.fn();
+      const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+      // @doc resources.md § Awaiting transaction() (try)
+      try {
+        await client.resources.transaction(ops);
+        // Every op landed (after any below-the-bucket conflict resolution). The per-type
+        // handler has already fired for each resource (navigation, draft-clearing, etc.).
+      } catch (err) {
+        // Nothing committed. err.retryable says whether a resubmit can help: a timeout or an
+        // exhausted conflict → true; a permission or validation failure → absent. A refusal by
+        // the host is a TransactionRefusedError, whose err.resources holds each op's fate
+        // ('permission-denied' → request access via the orgTree, 'validation-failed' → fix
+        // input, 'human-in-the-loop' → optimistic paint stays; the app owns the follow-up).
+        if (err.retryable) showToast('Save problem — retry?');
+        else if (err.name === 'TransactionRefusedError') showFates(err.resources);
+        else console.error(err);
       }
       // @end-doc
-      expect(outcome.kind).toBe('committed');
+      expect([showFates.mock.calls.length, errors.mock.calls.length]).toEqual([0, 0]);
+      errors.mockRestore();
+      expect(store.resources.todo['task-42'].value.title).toBe('Awaited');
     }
 
     // ── resources § Awaiting transaction() — the collapsed form ──
@@ -470,34 +615,145 @@ describe('for-docs runtime examples (real Star)', () => {
         'task-42': { op: 'put', typeName: 'todo', value: { title: 'Collapsed', description: '', status: 'open' } },
       };
       // @doc resources.md § Awaiting transaction() (collapsed)
-      const outcome = await client.resources.transaction(ops);
-      if (outcome.kind !== 'committed') {
+      try {
+        await client.resources.transaction(ops);
+      } catch {
         showToast('Save problem — retry?');
       }
       // @end-doc
-      expect(outcome.kind).toBe('committed');
+      expect(store.resources.todo['task-42'].value.title).toBe('Collapsed');
     }
 
-    // ── resources § Awaiting transaction() — aggregate decision ──
+    // ── resources § Subscribe, or read once ──
     {
-      const ops = {
-        'task-42': { op: 'put', typeName: 'todo', value: { title: 'Aggregate', description: '', status: 'open' } },
-      };
-      const outcome = await client.resources.transaction(ops);
-      // @doc resources.md § Awaiting transaction() (aggregate)
-      if (outcome.kind === 'committed') {
-        const allCommitted = Object.values(outcome.resources)
-          .every(r => r.kind === 'committed');   // an op may have resolved to 'use-server' — committed, but your value was reverted
-        if (allCommitted) {
-          store.app.activeView = 'list';
-        }
-      }
+      const doneId = crypto.randomUUID();
+      const created = await client.resources.transaction({
+        [doneId]: { op: 'create', typeName: 'todo', nodeId: ROOT_NODE_ID, value: { title: 'Shipped', status: 'done' } },
+      });
+      expect(created.kind).toBe('committed');
+      // @doc resources.md § Subscribe, or read once
+      const { snapshots } = await client.resources.query({
+        typeName: 'todo', nodeId: ROOT_NODE_ID, filter: { 'value.status': 'done' }, allowScan: true,
+      });
+      const titles = snapshots.map(({ value }) => value.title);   // by latest write, oldest first
       // @end-doc
-      expect(store.app.activeView).toBe('list');
+      expect(titles).toEqual(['Shipped']);
+      expect(snapshots[0].resourceId).toBe(doneId);
     }
 
     await bf.dispose();
     admin.client[Symbol.dispose]();
+  });
+
+  // MUTATIONS: read `at('star')` where the doc reads `at('galaxy')`, and the root's label is the
+  // workspace's. Send the `Deal` read, and the Galaxy answers a different refusal or a value.
+  it('api-reference § client.at and store.at: a workspace\'s page reads the app above it', async () => {
+    const appName = `fd-${crypto.randomUUID().slice(0, 8)}.app`;
+    const star = `${appName}.tenant-a`;
+    const installer = (await universeAdminClient(NebulaClientTest, new Browser(), star, star, 'admin@example.com', ONTOLOGY_VERSION)).client;
+    installer.callStarInstallOntology(star, { version: ONTOLOGY_VERSION, types: ONTOLOGY });
+    await vi.waitFor(() => { expect(installer.callCompleted).toBe(true); });
+    // The app's owner, on the app's own page, labels its root so the two roots can be told apart.
+    const owner = (await universeAdminClient(NebulaClientTest, new Browser(), appName, appName, 'admin@example.com', CHAT_MESSAGE_ONTOLOGY_VERSION)).client;
+    await owner.orgTree.relabelNode(ROOT_NODE_ID, 'The app');
+
+    const browser = new Browser();
+    await foundAndLogin(browser, star, 'admin@example.com', star);
+    const bf = makeFactoryClient(star, browser);
+    await bf.ready;
+    const client = bf.client;
+    const store = bf.store;
+    const dealId = crypto.randomUUID();
+
+    // @doc api-reference.md § client.at
+    // On a workspace's page: the tree of the app above it, read once.
+    const appTree = await client.at('galaxy').orgTree.getState();
+    const appRoot = appTree[ROOT_NODE_ID];
+    expect(appRoot.value.label).toBe('The app');
+    // The page's own tier is the page's own mesh node.
+    const ownTree = await client.at('star').orgTree.getState();
+    expect(ownTree[ROOT_NODE_ID].value.label).toBe('Root');
+
+    // @doc api-reference.md § client.at — a mesh node by its address
+    const address = client.resolveAddress('galaxy');
+    const sameTree = await client.at(address).orgTree.getState();
+    expect(address).toEqual({ bindingName: 'GALAXY', instanceName: appName });
+    expect(sameTree[ROOT_NODE_ID].value.label).toBe('The app');
+
+    // @doc api-reference.md § client.at — only the platform's types
+    const sent = [];
+    const callAsync = client.lmz.callAsync;
+    client.lmz.callAsync = (...args) => { sent.push(args); return callAsync.apply(client.lmz, args); };
+    const refused = await client.at('galaxy').resources.read('Deal', dealId).catch((err) => err);
+    expect(refused.name).toBe('InvalidArgumentError');
+    expect(sent).toEqual([]);
+    // The control: a platform type's read is sent, so the empty list above is the refusal's doing.
+    expect((await client.at('galaxy').resources.read('_OrgNode', ROOT_NODE_ID)).value.label).toBe('The app');
+    expect(sent).toHaveLength(1);
+    client.lmz.callAsync = callAsync;
+
+    // @doc api-reference.md § store.at
+    const appRootNode = computed(() => store.at('galaxy')._OrgNode[ROOT_NODE_ID]);
+    const scope = effectScope();
+    scope.run(() => effect(() => { void appRootNode.value; }));
+    await vi.waitFor(() => expect(appRootNode.value?.value?.label).toBe('The app'));
+    // The page's own root is another entry, under the same id.
+    expect(store.resources._OrgNode[ROOT_NODE_ID].value.label).toBe('Root');
+    // Another mesh node's `_OrgNode` is read-only, since only the platform writes it.
+    expect(() => { store.at('galaxy')._OrgNode[ROOT_NODE_ID].value.label = 'Mine'; }).toThrow(expect.objectContaining({
+      name: 'InvalidArgumentError', message: expect.stringMatching(/store\.resources\._OrgNode is read-only/),
+    }));
+    await owner.orgTree.relabelNode(ROOT_NODE_ID, 'Renamed');
+    await vi.waitFor(() => expect(appRootNode.value.value.label).toBe('Renamed'));
+    scope.stop();
+    bf.client[Symbol.dispose]();
+    installer[Symbol.dispose]();
+    owner[Symbol.dispose]();
+  });
+
+  // MUTATIONS: create the about node with no grant to anyone, and the founder's read is refused,
+  // so the name never arrives. Name `'star'` in the doc block, and the checker refuses the block.
+  it('coding-your-ui § Reading another mesh node: a workspace\'s founder reads the app\'s name with no grant of its own', async () => {
+    const app = `fd-${crypto.randomUUID().slice(0, 8)}.app`;
+    const star = `${app}.tenant-a`;
+    const email = `founder-${crypto.randomUUID().slice(0, 8)}@example.com`;
+    // The workspace's founder is a member of the Star alone. Someone else owns the app above it.
+    const browser = new Browser();
+    const founded = await adminClientAt(NebulaClientTest, browser, star, star, email, ONTOLOGY_VERSION);
+    const founder = founded.client;
+    founder.callStarInstallOntology(star, { version: ONTOLOGY_VERSION, types: ONTOLOGY });
+    await vi.waitFor(() => { expect(founder.callCompleted).toBe(true); });
+
+    // The app's owner, on the app's own page, names the app.
+    const owner = (await universeAdminClient(NebulaClientTest, new Browser(), app, app, ownerOf(email), CHAT_MESSAGE_ONTOLOGY_VERSION)).client;
+    const galaxy = (call) => owner.lmz.callAsync('GALAXY', app, call);
+    const putName = async (name) => {
+      const latest = await galaxy(owner.ctn().resources.read(CHAT_MESSAGE_ONTOLOGY_VERSION, ABOUT_ID));
+      return galaxy(owner.ctn().resources.transaction(CHAT_MESSAGE_ONTOLOGY_VERSION, {
+        [ABOUT_ID]: { op: 'put', ifUnchangedSince: latest.meta.validFrom, value: { name } },
+      }));
+    };
+    expect((await putName('Customer Tracker')).ok).toBe(true);
+    // The founder holds no grant anywhere in the app's tree, so only the grant to anyone admits its read.
+    const appTree = await galaxy(owner.ctn().resources.orgTree().getState());
+    expect(Object.values(appTree).filter((node) => founded.payload.sub in node.value.grants)).toEqual([]);
+
+    const bf = makeFactoryClient(star, browser);
+    await bf.ready;
+    const store = bf.store;
+    const scope = effectScope();
+    // @doc coding-your-ui.md § Reading another mesh node: store.at
+    const appName = computed(() => store.at('galaxy')._About[ABOUT_ID]?.value?.name);
+    // @end-doc
+    scope.run(() => effect(() => { void appName.value; }));
+    await vi.waitFor(() => expect(appName.value).toBe('Customer Tracker'));
+    // A rename arrives on the open page.
+    expect((await putName('Deal Desk')).ok).toBe(true);
+    await vi.waitFor(() => expect(appName.value).toBe('Deal Desk'));
+    scope.stop();
+    bf.client[Symbol.dispose]();
+    founder[Symbol.dispose]();
+    owner[Symbol.dispose]();
   });
 
   it('createNebulaClient admin/scripting config shape (api-reference)', async () => {
@@ -506,14 +762,222 @@ describe('for-docs runtime examples (real Star)', () => {
     // fails in the background and is torn down immediately.
     // @doc api-reference.md § createNebulaClient (admin/scripting overrides)
     const { client, store } = createNebulaClient({
-      baseUrl: 'https://my-app.example.com',
-      authScope: 'acme.app.tenant-a',
-      activeScope: 'acme.app.tenant-a',
-      appVersion: 'v42',
+      baseUrl: 'https://tenant-a.app.acme.lumenize.dev',   // the page whose scope the client works in
+      platformOrigin: 'https://platform.lumenize.dev',     // where its session lives
+      ontologyVersion: 'v42',
       onShouldRefreshUI: () => {},    // opt out of auto-reload (null/undefined both KEEP the default reload)
     });
     // @end-doc
     expect(typeof store).toBe('object');
     await client.dispose();
+  });
+
+  it('coding-your-ui § Data several people share: query it', async () => {
+    const star = uniqueStar();
+    const admin = await adminClientAt(NebulaClientTest, new Browser(), star, star, 'deals@example.com', ONTOLOGY_VERSION);
+    admin.client.callStarInstallOntology(star, { version: ONTOLOGY_VERSION, types: ONTOLOGY });
+    await vi.waitFor(() => { expect(admin.client.callCompleted).toBe(true); });
+    const browser = new Browser();
+    await foundAndLogin(browser, star, ownerOf('deals@example.com'), star);
+    const page = makeFactoryClient(star, browser);
+    await page.ready;
+    const client = page.client;
+    const store = page.store;
+    const DEALS_NODE_ID = crypto.randomUUID();
+    await client.orgTree.ensureNode(DEALS_NODE_ID, ROOT_NODE_ID, 'deals', 'Deals');
+    const [small, large, won] = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()];
+    await client.resources.transaction({
+      [small]: { op: 'create', typeName: 'Deal', nodeId: DEALS_NODE_ID, value: { title: 'Small', stage: 'open', amount: 500 } },
+      [large]: { op: 'create', typeName: 'Deal', nodeId: DEALS_NODE_ID, value: { title: 'Large', stage: 'open', amount: 2000 } },
+      [won]: { op: 'create', typeName: 'Deal', nodeId: DEALS_NODE_ID, value: { title: 'Won', stage: 'won', amount: 9000 } },
+    });
+    const unmount: Array<() => void> = [];
+    const onBeforeUnmount = (fn: () => void) => { unmount.push(fn); };
+
+    // As a component's setup runs, inside the component's scope, which its unmount stops.
+    const component = effectScope();
+    unmount.push(() => component.stop());
+    const shown = component.run(() => {
+      // @doc coding-your-ui.md § Data several people share: query it
+      // In a component's <script setup>
+      // One value: `ids` is undefined until the answer, and `readError` holds a refusal
+      const openDeals = store.query({ typeName: 'Deal', nodeId: DEALS_NODE_ID, filter: { 'value.stage': 'open' } });
+      const amountOf = (id: string) => store.resources.Deal[id].value.amount ?? 0;
+      const largestFirst = computed(() => openDeals.ids && [...openDeals.ids].sort((a, b) => amountOf(b) - amountOf(a)));
+      // @end-doc
+      return { openDeals, largestFirst };
+    })!;
+    expect(shown.openDeals.ids).toBeUndefined();
+    await vi.waitFor(() => { expect(shown.largestFirst.value).toEqual([large, small]); });
+    expect(shown.openDeals.readError).toBeUndefined();
+
+    {
+      // @doc api-reference.md § Sort, count and total in the page
+      const deals = client.resources.subscribeQuery({
+        typeName: 'Deal', nodeId: DEALS_NODE_ID, filter: { 'value.stage': 'open' },
+      });
+      await deals.ready;
+      const amountOf = (id: string) => store.resources.Deal[id].value.amount ?? 0;
+      const largestFirst = [...(deals.resourceIds ?? [])].sort((a, b) => amountOf(b) - amountOf(a));
+      const pipeline = (deals.resourceIds ?? []).reduce((sum, id) => sum + amountOf(id), 0);
+      // @end-doc
+      expect([largestFirst, pipeline]).toEqual([[large, small], 2500]);
+      deals[Symbol.dispose]();
+    }
+
+    // The page's own subscription above is the roster's one entry.
+    // @doc api-reference.md § client.subscribeQuerySubscribers
+    // In a component's <script setup>
+    const people = shallowRef<SubscriberEntry[]>([]);   // [{ sub, profileId }, …]
+    const here = client.subscribeQuerySubscribers({
+      typeName: 'Deal', nodeId: DEALS_NODE_ID, filter: { 'value.stage': 'open' },
+    });
+    here.onChange(() => { people.value = here.subscribers; });
+    onBeforeUnmount(() => here[Symbol.dispose]());
+    // @end-doc
+    await here.ready;
+    expect(people.value).toEqual([{ sub: client.claims.sub, profileId: client.claims.profileId }]);
+
+    for (const fn of unmount) fn();
+    await client.dispose();
+    admin.client[Symbol.dispose]();
+  });
+
+  // Alice and Bob are two real people here, since Bob's page reads the tree it holds as Bob.
+  it('access-control § What a share looks like from Bob\'s page, and api-reference § the refusals a query names', async () => {
+    const star = uniqueStar();
+    const alice = await adminClientAt(NebulaClientTest, new Browser(), star, star, 'alice@example.com', ONTOLOGY_VERSION);
+    alice.client.callStarInstallOntology(star, { version: ONTOLOGY_VERSION, types: ONTOLOGY });
+    await vi.waitFor(() => { expect(alice.client.callCompleted).toBe(true); });
+    const userAliceNodeId = crypto.randomUUID();
+    const userBobNodeId = crypto.randomUUID();
+    await alice.client.orgTree.ensureNode(userAliceNodeId, ROOT_NODE_ID, 'user-alice', 'Alice');
+    await alice.client.orgTree.ensureNode(userBobNodeId, ROOT_NODE_ID, 'user-bob', 'Bob');
+
+    const bobBrowser = new Browser();
+    await createSubject(new Browser(), star, alice.accessToken, 'bob@example.com');
+    await browserLogin(bobBrowser, star, 'bob@example.com', star);
+    const bob = makeFactoryClient(star, bobBrowser);
+    await bob.ready;
+    const client = bob.client;
+    const store = bob.store;
+    const bobsSub = client.claims.sub;
+    await alice.client.orgTree.setPermission(userBobNodeId, bobsSub, 'admin');
+
+    // Alice offers one list to co-own and shares another to read, with a todo in it.
+    const listShoppingId = crypto.randomUUID();
+    const listTripsId = crypto.randomUUID();
+    await alice.client.orgTree.ensureNode(listShoppingId, userAliceNodeId, 'list-shopping', 'Shopping');
+    await alice.client.orgTree.ensureNode(listTripsId, userAliceNodeId, 'list-trips', 'Trips');
+    await alice.client.orgTree.setPermission(listShoppingId, bobsSub, 'admin');
+    await alice.client.orgTree.setPermission(listTripsId, bobsSub, 'read');
+    const packId = crypto.randomUUID();
+    await alice.client.resources.transaction({
+      [packId]: { op: 'create', typeName: 'todo', nodeId: listTripsId, value: { title: 'Pack' } },
+    });
+    await vi.waitFor(() => {
+      expect(store.resources._OrgNode[listTripsId]?.value.grants[bobsSub]).toBe('read');
+      expect(store.resources._OrgNode[userBobNodeId]?.value.grants[bobsSub]).toBe('admin');
+    });
+
+    // @doc access-control.md § What a share looks like from Bob's page
+    const me = client.claims.sub;
+    const tree = computed(() => buildOrgTreeView(store.resources._OrgNode));   // the tree, kept current
+    const nodes = () => Object.entries(tree.value.nodes);
+    // Bob's own node: the one beneath the root that grants him `admin`
+    const myNodeId = computed(() => nodes().find(([, node]) =>
+      node.value.grants[me] === 'admin' && node.value.parents.includes(ROOT_NODE_ID))?.[0]);
+
+    // Every node someone granted Bob that is not yet among his own, with the permission they chose
+    const sharedWithMe = computed(() => nodes()
+      .filter(([nodeId, node]) => node.value.grants[me] && nodeId !== myNodeId.value
+        && !node.value.parents.includes(myNodeId.value))
+      .map(([nodeId, node]) => ({ nodeId, permission: node.value.grants[me], label: node.value.label })));
+    const offers = computed(() => sharedWithMe.value.filter((shared) => shared.permission === 'admin'));
+
+    // "Alice made you a co-owner of Shopping. Add it to your lists?"   [Add]  [Not now]
+    // The edge carries Bob's admin to the list, so the offer's grant goes.
+    const accept = async (offer) => {
+      await client.orgTree.addEdge(myNodeId.value, offer.nodeId);
+      await client.orgTree.revokePermission(offer.nodeId, me);
+    };
+
+    // Bob's page shows a shared list: one query, at that list's node
+    const shared = (list) => store.query({ typeName: 'todo', nodeId: list.nodeId, filter: {} });
+    // @end-doc
+
+    // The list granted at `admin` is an offer, and the one granted at `read` is shared with none.
+    expect(myNodeId.value).toBe(userBobNodeId);
+    expect(sharedWithMe.value.map((shared) => shared.label).sort()).toEqual(['Shopping', 'Trips']);
+    expect(offers.value.map((offer) => offer.nodeId)).toEqual([listShoppingId]);
+    // Accepting adds the edge, and the list leaves both lists for Bob's own.
+    await accept(offers.value[0]);
+    await vi.waitFor(() => { expect(offers.value).toEqual([]); });
+    await vi.waitFor(() => { expect(store.resources._OrgNode[listShoppingId].value.parents).toContain(userBobNodeId); });
+    await vi.waitFor(() => { expect(Object.hasOwn(store.resources._OrgNode[listShoppingId].value.grants, bobsSub)).toBe(false); });
+    expect(sharedWithMe.value.map((shared) => shared.label)).toEqual(['Trips']);
+    // Showing the shared list reads its todos at its node, in a component's scope as a page's would.
+    const listView = effectScope();
+    const todos = listView.run(() => shared(sharedWithMe.value[0]))!;
+    await vi.waitFor(() => { expect(todos.ids).toEqual([packId]); });
+    listView.stop();
+    // Bob leaves by removing his edge, and the list does not come back to him as an offer.
+    await client.orgTree.removeEdge(userBobNodeId, listShoppingId);
+    await vi.waitFor(() => { expect(store.resources._OrgNode[listShoppingId].value.parents).not.toContain(userBobNodeId); });
+    expect([offers.value, sharedWithMe.value.map((shared) => shared.label)]).toEqual([[], ['Trips']]);
+
+    // A list Bob cannot read is refused, and the one he can ends when Alice takes `read` away. Both
+    // find Alice, whose `admin` grant sits on her own node above each list.
+    const aliceSub = alice.client.claims.sub;
+    const privateListId = crypto.randomUUID();
+    await alice.client.orgTree.ensureNode(privateListId, userAliceNodeId, 'list-private', 'Private');
+    await alice.client.orgTree.setPermission(userAliceNodeId, aliceSub, 'admin');
+    await vi.waitFor(() => { expect(store.resources._OrgNode[userAliceNodeId]?.value.grants[aliceSub]).toBe('admin'); });
+    const unmount: Array<() => void> = [];
+    // As a component's setup runs, inside the component's scope, which its unmount stops.
+    const watchList = (LIST_NODE_ID: string) => {
+      const component = effectScope();
+      unmount.push(() => component.stop());
+      return component.run(() => {
+        // @doc api-reference.md § Show the refusal, and offer to ask
+        // In a component's <script setup>
+        // The people who can grant access at a node: those holding `admin` at the nearest node at or above it
+        function whoCanGrant(nodeId: string): string[] {
+          const tree = buildOrgTreeView(store.resources._OrgNode);
+          let level = [nodeId];
+          while (level.length > 0) {
+            const admins = level.flatMap((id) => Object.entries(tree.nodes[id]?.value.grants ?? {}))
+              .filter(([sub, permission]) => permission === 'admin' && isPersonSub(sub)).map(([sub]) => sub);
+            if (admins.length > 0) return [...new Set(admins)];
+            level = level.flatMap((id) => [...(tree.parentsByChild.get(id) ?? [])]);
+          }
+          return [];
+        }
+
+        const list = store.query({ typeName: 'todo', nodeId: LIST_NODE_ID, filter: {} });
+        // `readError` holds the Error the list was refused with, or ended with when `read` went
+        const askWhom = computed(() => list.readError?.name === 'PermissionDeniedError' ? whoCanGrant(list.readError.nodeId) : []);
+        // @end-doc
+        return { list, askWhom };
+      })!;
+    };
+    const hidden = watchList(privateListId);
+    await vi.waitFor(() => { expect(hidden.list.readError?.nodeId).toBe(privateListId); });
+    expect([hidden.list.readError?.name, hidden.askWhom.value, hidden.list.ids]).toEqual(['PermissionDeniedError', [aliceSub], undefined]);
+    const trips = watchList(listTripsId);
+    await vi.waitFor(() => { expect(trips.list.ids).toEqual([packId]); });
+    expect(trips.list.readError).toBeUndefined();
+    await alice.client.orgTree.revokePermission(listTripsId, bobsSub);
+    await vi.waitFor(() => { expect(trips.list.readError?.nodeId).toBe(listTripsId); });
+    expect([trips.list.readError?.name, trips.askWhom.value, trips.list.ids]).toEqual(['PermissionDeniedError', [aliceSub], undefined]);
+    for (const fn of unmount) fn();
+
+    // The refusals api-reference § client.resources.subscribeQuery quotes, as the code throws them.
+    await expect(client.resources.query({ typeName: 'Deal', filter: {} }))
+      .rejects.toThrow("A query names the node it reads under as nodeId: { typeName: 'Deal', nodeId, filter }");
+    await expect(client.resources.query({ typeName: 'todo', nodeId: '7c1e0000-0000-4000-8000-000000000000', filter: {} }))
+      .rejects.toThrow('The node 7c1e0000-0000-4000-8000-000000000000 is not in this tree, so no query can read under it');
+    await client.dispose();
+    alice.client[Symbol.dispose]();
   });
 });

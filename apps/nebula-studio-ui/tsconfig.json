@@ -5,9 +5,10 @@
     "moduleResolution": "Bundler",
     "strict": true,
     "jsx": "preserve",
-    "types": ["vite/client"],
+    "types": ["vite/client", "unplugin-icons/types/vue"],
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["src", "vite.config.ts"]
+  "vueCompilerOptions": { "vapor": true },
+  "include": ["src", "vite.config.ts", "../nebula/worker-configuration.d.ts"]
 }

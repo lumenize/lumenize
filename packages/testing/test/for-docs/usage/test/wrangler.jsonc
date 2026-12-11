@@ -1,0 +1,19 @@
+{
+  "name": "testing-plain-do",
+  "main": "./test-harness.ts",  // The only change from your real wrangler.jsonc
+  "compatibility_date": "2026-10-01",
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
+  "exports": {
+    "MyDO": { "type": "durable-object", "storage": "sqlite" }
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "class_name": "MyDO",
+        "name": "MY_DO"
+      }
+    ]
+  }
+}

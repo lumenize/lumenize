@@ -1,17 +1,17 @@
 ---
 title: API reference
-description: API surface for @lumenize/nebula/frontend and the NebulaClient resources namespace.
+description: API surface for @lumenize/resources/frontend and the NebulaClient resources namespace.
 ---
 
 # API reference
 
-This page is the contract for the `@lumenize/nebula/frontend` factory + NebulaClient `resources` namespace. Every signature mentioned in [Coding your UI](./coding-your-ui.md) resolves to a section here. Conceptual explanations live there; this page is the lookup.
+This page is the contract for the `@lumenize/resources/frontend` factory + NebulaClient `resources` namespace. Every signature mentioned in [Coding your UI](./coding-your-ui.md) resolves to a section here. Conceptual explanations live there; this page is the lookup.
 
 ## Status legend
 
-Each surface below carries one tag describing its provenance. The tags captured the **as-of-5.3.7-v1** state and the contract for what 5.3.7-v3 would implement; v3 has since shipped them — the surfaces below now live in `apps/nebula/src/frontend/` + NebulaClient (`apps/nebula/src/nebula-client.ts`).
+Each surface below carries one tag describing its provenance. The tags captured the **as-of-5.3.7-v1** state and the contract for what 5.3.7-v3 would implement; v3 has since shipped them — the surfaces below now live in `packages/resources/src/frontend/` + NebulaClient (`packages/resources/src/nebula-client.ts`).
 
-- **`implemented-in-spike`** — validated in the Vue-in-DOM spike, then ported to `apps/nebula/src/frontend/` in v3. (The spike — `apps/nebula/spike/vue-factory/` — was removed after the port, in 5.3.7/P11.)
+- **`implemented-in-spike`** — validated in the Vue-in-DOM spike, then ported to `packages/resources/src/frontend/` in v3. (The spike — `apps/nebula/spike/vue-factory/` — was removed after the port, in 5.3.7/P11.)
 - **`new-in-v3`** — the spike didn't cover this; v3 designed and implemented it.
 - **`deferred-post-5.3.7`** — referenced for completeness but explicitly NOT shipping in 5.3.7 (v4/post-demo). These do not exist yet.
 
@@ -19,28 +19,86 @@ Each surface below carries one tag describing its provenance. The tags captured 
 
 | Surface | Tag | Section |
 | --- | --- | --- |
+| How a call fails: what a method rejects with, and when a retry helps | new-in-v3 | [How a call fails](#how-a-call-fails) |
 | `createNebulaClient(config)` | new-in-v3 | [createNebulaClient](#createnebulaclient) |
 | `client.resources.subscribe(rt, rid)` | implemented-in-spike | [resources.subscribe](#resourcessubscribe) |
 | `client.resources.createAndSubscribe(rt, rid, nodeId, value)` | new-in-v3 | [resources.createAndSubscribe](#resourcescreateandsubscribe) |
 | `client.resources.unsubscribe(rt, rid)` | implemented-in-spike | [resources.unsubscribe](#resourcesunsubscribe) |
+| `client.resources.subscribeQuery(query)` | new-in-v3 | [resources.subscribeQuery](#resourcessubscribequery) |
 | `client.resources.read(rt, rid, options?)` | implemented-in-spike | [resources.read](#resourcesread) |
-| `client.resources.transaction(ops, options?)` | implemented-in-spike (single-resource happy path); new-in-v3 (per-resource outcomes, infrastructure-error, multi-resource) | [resources.transaction](#resourcestransaction) |
+| `client.resources.query(query)` (a query's current result, read once) | new-in-v3 | [resources.query](#resourcesquery) |
+| `client.resources.subscribeSnapshots` / `querySnapshots` (the deleted resources of a type under a node) | new-in-v3 | [resources.subscribeSnapshots](#resourcessubscribesnapshots) |
+| `client.resources.transaction(ops, options?)` | implemented-in-spike (single-resource happy path); new-in-v3 (per-resource outcomes, the refusal, multi-resource) | [resources.transaction](#resourcestransaction) |
 | `client.resources.onTransactionResourceResolution(rt, handler, options?)` | new-in-v3 (replaces shipped `onETagConflict`) | [resources.onTransactionResourceResolution](#resourcesontransactionresourceresolution) |
 | `client.resources.transactionDebounce(rt, opts)` (runtime override) | new-in-v3 | [resources.transactionDebounce](#resourcestransactiondebounce) |
 | `client.dispose()` | new-in-v3 | [client.dispose](#clientdispose) |
 | `client.logout()` | new-in-v3 | [client.logout](#clientlogout) |
-| `client.orgTree.*` (org/permission tree mutations) | new-in-v3 | [client.orgTree](#clientorgtree) |
-| org/permission tree at `store.lmz.orgTree` (dedicated channel, not a resource) | new-in-v3 | [OrgTreeState](#orgtreestate) |
-| `ROOT_NODE_ID` (`= 1`) constant | new-in-v3 | [OrgTreeState](#orgtreestate) |
-| Reserved state paths (`store.resources.*`, `store.lmz.*`) | implemented-in-spike | [Reserved state paths](#reserved-state-paths) |
+| `client.orgTree.*` (org/permission tree changes, and two reads) | new-in-v3 | [client.orgTree](#clientorgtree) |
+| org/permission tree at `store.resources._OrgNode` (read-only resources) | new-in-v3 | [The tree's nodes](#orgnode) |
+| `client.resources.permissionAt(nodeId)` (the permission a person holds at a node) | new-in-v3 | [resources.permissionAt](#resourcespermissionat) |
+| `client.at(target)` (another mesh node's resources and tree, by tier or address) | new-in-v3 | [client.at](#clientat) |
+| `store.query(descriptor)` (a live query's result as a value) | new-in-v3 | [store.query](#storequery) |
+| `store.at(target)` (another mesh node's entries, live) | new-in-v3 | [store.at](#storeat) |
+| `ROOT_NODE_ID` (sentinel UUID) constant | new-in-v3 | [The tree's nodes](#orgnode) |
+| The store's own top-level names (`resources`, `at`, `query`, `lmz`) | implemented-in-spike | [Reserved state paths](#reserved-state-paths) |
 | `store.lmz.connection.{state, connected, lastConnectedAt}` | implemented-in-spike | [lmz.connection](#lmzconnection) |
+| `client.resources.invite(invitees)` (a person onto one node or several, at a permission each) | new-in-v3 | [resources.invite](#resourcesinvite) |
+| `client.invite(scope, invitees)` (a person into a scope) | inherited from `MeshClient` | [client.invite](#clientinvite) |
+| `client.subscribeProfile(id)` (+ auto-subscribe on read) | new-in-v3 | [subscribeProfile](#subscribeprofile) |
+| `client.patchMyProfile(patch)` (a merge patch: `null` removes a field) | inherited from `MeshClient` | [patchMyProfile](#patchmyprofile) |
+| `client.personaAddress(slug)` (a dev workspace's page only) | new-in-v3 | [personaAddress](#clientpersonaaddress) |
+| `client.resources.resetDevData()` (a dev workspace only) | new-in-v3 | [resources.resetDevData](#resourcesresetdevdata) |
+| `store.lmz.profiles[profileId].value.{name, nickname, picture}` | new-in-v3 | [store.lmz.profiles](#lmzprofiles) |
+| `store.lmz.toasts`, the toasts a page shows | new-in-v3 | [Coding your UI § Toasts](./coding-your-ui.md#toasts) |
+| `client.subscribeQuerySubscribers(query)` (a query's roster, on its handle) | new-in-v3 | [subscribeQuerySubscribers](#subscribequerysubscribers) |
 | `textMerge(server, local, base)` helper | new-in-v3 | [textMerge](#textmerge) |
 | Handler `context.bindings` arg | deferred-post-5.3.7 | [Handler bindings](#handler-bindings) |
-| `TransactionOutcome` discriminated union (top-level, what `transaction()` resolves with) | implemented-in-spike (`'committed'` shape only); new-in-v3 (kinds `'committed'` / `'rejected'` / `'timeout'` / `'infrastructure-error'` / `'ontology-stale'`, `retryable` flag on failures) | [TransactionOutcome](#transactionoutcome) |
+| `TransactionOutcome` (what `transaction()` resolves with) and `TransactionRefusedError` (what it rejects with when the host refused) | implemented-in-spike (`'committed'` shape); new-in-v3 (the refusal and its per-op fates) | [TransactionOutcome](#transactionoutcome) |
 | `TransactionResourceResolution` discriminated union (per-resource, what the handler receives) | new-in-v3 | [TransactionResourceResolution](#transactionresourceresolution) |
 | `ConflictResolverVerdict` (what the handler returns for `'conflict-pending'`) | implemented-in-spike (under old `ConflictResolution` name) | [ConflictResolverVerdict](#conflictresolververdict) |
 | `Snapshot` / `SnapshotMeta` (what reads, subscribes, and store entries hold) | implemented-in-spike (`meta.mimeType` new-in-v3) | [Snapshot](#snapshot) |
-| `client.claims` (inherited JWT payload) | inherited from `LumenizeClient` | [client.claims](#clientclaims) |
+| `client.claims` (inherited JWT payload) | inherited from `MeshClient` | [client.claims](#clientclaims) |
+
+## How a call fails {#how-a-call-fails}
+
+**A method that returns a Promise resolves only when it did what its name says, and rejects with an `Error` for anything else.** `transaction` resolves once every op has committed, `ensureNode` once the node is there, and `read` with the snapshot, or with `null` for an id nothing holds. So the line after the `await` can assume the work was done, and one `try` sees every failure:
+
+```js @check-example('apps/nebula/test/test-apps/baseline/for-docs.test.ts')
+try {
+  await client.resources.transaction(ops);
+  goToNextStep();             // every op has landed
+} catch (err) {
+  if (err.retryable) showToast('Could not save. Try again?');
+  else showRefusal(err);      // err.name says which kind, as the table below lists
+}
+```
+
+- **No method throws at the call.** An argument the Client refuses, a selector it cannot run, a Client built with no ontology version: each rejects the Promise the call returned, or a handle's `ready` or `snapshot`. Such a handle holds nothing and sends nothing.
+- **A subscription is refused as a one-time read is.** For someone who cannot read the node, `subscribe` rejects its `snapshot`, and `subscribeQuery` and `subscribeSnapshots` reject `ready`, each with `PermissionDeniedError` naming the node. A subscription that loses `read` after it was made ends: its handle's `readError` holds the same Error, and `onChange` fires once. A later grant does not bring it back, so the page subscribes again, as a reload does.
+- **A write made offline waits.** A transaction made while `store.lmz.connection.connected` is `false` stays pending with no timeout running, and is sent once the Client is back. Show the connection state from [`store.lmz.connection`](#lmzconnection). One already sent when the connection drops waits too: it is answered on the new socket, or sent again when the host could not keep its answer, and a repeat of a write that landed is told it committed. Only a stop of the Client ends the wait, and the write then rejects with the Error the Client stopped with, such as `LoginRequiredError` when the session ends.
+- **A read or an `ensureNode` sent before the connection drops is sent again.** The host keeps a Client's answers for a few seconds after its socket goes. So `read`, `query`, `querySnapshots` and `ensureNode` go again on the new socket, and each resolves with the first answer to arrive. After a lost answer that is the repeat's, so an `ensureNode` whose node the first send made resolves with `created: false`. Each still rejects with `TimeoutError` when 30 s pass from its first send with no answer.
+- **Tell one Error from another by `err.name`, never by `instanceof`.** An Error from the host crosses the wire with its name and its fields, but not its class.
+- **`err.retryable` is `true` when the same call may succeed later with nothing changed,** and absent otherwise. A refusal for a permission, a value or a version carries none, since a repeat would be refused again.
+
+| `err.name` | When | `retryable` |
+| --- | --- | --- |
+| `TransactionRefusedError` | A transaction ended without committing. `err.resources` holds each op's [fate](#transactionresourceresolution) by resource id, such as `{ kind: 'permission-denied', nodeId, permission }`, and `{ kind: 'sibling-refused' }` for a sound op that another op of the batch sank. | `true` only when every op that did not commit is `retries-exhausted` or `sibling-refused` |
+| `PermissionDeniedError` | The call needs a permission you do not hold: a `read` or a one-time query of a node you cannot read, a tree change without `write` or `admin`. `err.nodeId` and `err.tier` say which node and permission to ask for. | — |
+| `NodeNotFoundError` | The call names a node the tree does not hold, a deleted node included. `err.nodeId` names it. | — |
+| `SlugTakenError` | `ensureNode`, `renameNode` or a move asks for a slug a sibling already has. | — |
+| `InvalidArgumentError` | The Client or the host refuses an argument: an empty label, an id that is no UUID, an op a platform type's entry does not allow in a transaction (any op on `_OrgNode`, or anything but a `put` of `_About`), a type name starting with `_` that names no platform type, a type of the app's named by a Client built with no ontology version, a `put` on a resource the page never subscribed to with no `ifUnchangedSince`, or an `ifUnchangedSince` later than the host's latest moment. `err.code` names the refusal where it has a code, as a picture upload's `too_large` does. | — |
+| `QueryError` | A query or a selector that cannot run, such as a filter no index can look up. Its message says what to change. | — |
+| `OntologyStaleError` | The page was built against an ontology version the host is not running. When the host named another version, `onShouldRefreshUI` has already run, and by default it reloads the page. | — |
+| `NoOntologyInstalledError` | The workspace has no ontology yet, so there is no type of the app's to read or write. | — |
+| `TimeoutError` | No answer came in time: 10 s for a transaction while connected, and 30 s for any other call once sent, connected or not. **The call may or may not have run.** Repeating a `transaction` or an `ensureNode` is harmless: a repeat of a write that landed is told it committed, and `ensureNode` finds the node it made. Repeat an app's own `@mesh()` method only once it is idempotent, and never repeat `invite`, which sends its email again. | `true` |
+| `NetworkError` | An HTTP call, such as a picture upload, got no response, or the session could not be refreshed. | `true` |
+| `QuotaExceededError` | A limit was reached: 1000 calls waiting to leave while the socket is down, or the host's 200 live queries for a type at one node. | `true` for the waiting calls, which leave once the socket is back; absent for the live queries |
+| `AbortError` | The Client was stopped while the call waited, or the call's `AbortSignal` fired. | — |
+| `LoginRequiredError` | The session has ended, and the person has to sign in again. The Client has stopped: each call waiting on it rejects with this, a write held offline included, and so does each call made before it connects again. | — |
+| `HostDeletedError` | The scope the page belongs to was deleted. The Client does not reconnect, so each call waiting on it rejects with this, and so does each later one. | — |
+| `OutOfSyncError` | The page could not catch up with the host: three catch-ups in a row failed, each timed out or refused while connected. The Client has stopped as it does for `LoginRequiredError`, and `store.lmz.connection.stoppedWith` holds this Error. The platform adds a toast with a reload button, so a page need not show one; loading the page again starts a fresh Client. | — |
+
+A rejection no code catches is an unhandled rejection, which the browser's console shows, so a forgotten `catch` is loud rather than silent.
 
 ## `createNebulaClient` {#createnebulaclient}
 
@@ -60,15 +118,16 @@ Wraps a `NebulaClient` with a Vue-reactive store and a middleware chain. The fac
 
 ### Config
 
-`NebulaClientConfig` extends [`LumenizeClientConfig`](/docs/mesh/lumenize-client) (minus `refresh` and `gatewayBindingName`) with these additional fields. In a browser session that has completed the auth discovery flow, **only `appVersion` is required** — all other fields auto-detect from the environment. The remaining fields stay configurable as escape hatches for admin/scripting callers (headless tests, server-side tooling) where there's no browser cookie or no same-origin server.
+`NebulaClientConfig` extends [`MeshClientConfig`](/docs/mesh/lumenize-client) (minus `refresh`, with `platformOrigin` required) with these additional fields. **No field names a scope**: the client takes its scope from its first token's `aud`, which the platform host's refresh mints for the page's host, and a call made before that token arrives waits for it. In a browser **every field auto-detects** from the page; they stay configurable as escape hatches for admin/scripting callers (headless tests, server-side tooling) where there's no page.
 
 | Field | Type | Default | Description |
 | --- | --- | --- | --- |
-| `appVersion` | `string` | required | Client's app version (lock-step with the server's ontology version). Auto-attached to every `resources.*` call. Studio's bootstrap substitutes this at deploy time; that's the entire reason Studio's `nebula.ts` has substitution markup. |
-| `baseUrl` | `string` | `window.location.origin` | Origin of the back end. Default works whenever UI and API share an origin, which is Nebula's standard deployment shape (the tenant's Star serves both). Specify only for cross-origin admin/scripting use. |
-| `authScope` | `string` | from deployment URL | The scope whose per-scope refresh endpoint (`/auth/{authScope}/refresh-token`) and path-scoped cookie this client uses. A deployed app is pinned to one scope, taken from the deployment URL (`window.location`). NOT readable from the refresh cookie (it's HttpOnly). Specify only for cross-origin admin/scripting callers. |
-| `activeScope` | `string` | same as `authScope` | The scope a call's JWT is bound to (`aud`) — where you're currently working. Defaults to `authScope`. A wildcard-grant admin (Galaxy/Universe) sets it to any scope under their pattern to work in a child Star or back in the parent (see [Auth flows § Admin active-scope switching](./auth-flows.md#admin-active-scope-switching-within-a-wildcard-grant)). Sent in the refresh body; the server gates it with `matchAccess`. Differs from `authScope` by at least the active branch once branches exist. |
-| `onShouldRefreshUI?` | `(info: OntologyStaleInfo) => void` | `() => window.location.reload()` | Invoked when the server signals the client's app version is stale. The arg type **`OntologyStaleInfo`** (`{ clientVersion: string; currentVersion: string; reason: 'ontology-stale' }`) is exported from `@lumenize/nebula/frontend` — note its `reason` field is distinct from the `'ontology-stale'` **`TransactionOutcome`** variant's `kind` (different objects: the hook receives `OntologyStaleInfo`; the awaited transaction resolves `{ kind: 'ontology-stale', clientVersion, currentVersion }`). Default reload fetches the new bundle. Pass a custom function for "new version available" UX (banner, save-first prompt, etc.). **To opt out, pass an explicit no-op `() => {}`; omitting it keeps the default reload** (a stray `null` is coerced to the default too — there is no "disable" sentinel, by design). The default reload is once-guarded (a `sessionStorage` sentinel) so an immediate re-stale after the reload shows nothing rather than looping. |
+| `ontologyVersion` | `string` | injected | The ontology version this page was built against. Auto-attached to every `resources.*` call, and the host runs an op only at the version it has installed. It arrives in the server-injected `<meta name="nebula-scope">`, which the scaffold reads — there is no build-time substitution. **Absent until a build lands an ontology**, and that is fine: the client still connects, authenticates and renders, and holds its tree. Only a `resources.*` call naming one of the app's types rejects, with `InvalidArgumentError`. An app that uses no resources never needs one. |
+| `baseUrl` | `string` | `window.location.origin` | The page whose host is the client's scope, e.g. `https://tenant-a.app.acme.lumenize.dev`; its socket connects at `/gateway/` there. Specify only for admin/scripting use. |
+| `platformOrigin` | `string` | from the page | The platform host, where the client refreshes: `POST {platformOrigin}/auth/refresh-token` with `credentials: 'include'` and no body. Defaults to the platform host of the deployment the page's `<meta name="lumenize-origin">` names, at the page's own port. |
+| `parentOrigin` | `string` | from the page, in a frame | The origin of the Studio that frames this page. A framed page posts `lumenize:login-required` there instead of navigating when it needs a login; it posts `lumenize:loaded` there, once as it loads and again in answer to each reload request; it obeys a reload request only from its parent at this origin; and on a `dev` workspace's page it runs code its parent posts from this origin (`lumenize:run`), which is how Studio's agent works in a tab. Defaults, in a frame only, to the `parentOrigin` the serving layer put in `nebula-scope`; with neither, a framed page posts nothing and answers nothing. |
+| `onShouldRefreshUI?` | `(info: OntologyStaleInfo \| BuildStaleInfo) => void` | `() => window.location.reload()` | Invoked when the page is on an old build. The host naming an ontology version other than this page's hands it an **`OntologyStaleInfo`**; in a page Studio frames, Studio asking the frame to reload for a build other than the one it runs hands it a **`BuildStaleInfo`** (`{ clientVersion: string; currentVersion: string; reason: 'build-stale' }`, the build version in the page's `nebula-scope` meta and the one `.dev` serves; exported beside `OntologyStaleInfo`). Studio's Reload button skips the hook, since the person asked. The arg type **`OntologyStaleInfo`** (`{ clientVersion: string; currentVersion: string; reason: 'ontology-stale' }`) is exported from `@lumenize/resources/frontend`. The awaited call rejects as well, with an `OntologyStaleError` carrying the same two versions, once the hook has run. Default reload fetches the new bundle. Pass a custom function for "new version available" UX (banner, save-first prompt, etc.). **To opt out, pass an explicit no-op `() => {}`; omitting it keeps the default reload** (a stray `null` is coerced to the default too — there is no "disable" sentinel, by design). The client calls it at most once from one version to another in a tab, whichever function you pass: it records in `sessionStorage` the version it reloaded for and the version the page ran, so a reload that lands on the same old version does not loop, while the next version reloads again, and so does a return to an earlier version from a page that has since moved. A stale answer naming this page's own version, or none, never calls it: the client restores its subscriptions after an install or a wipe, and otherwise rejects the op with `OntologyStaleError`. |
+| `personaMailDomain` | `string` | from the page | Where this deployment's personas receive mail, which [`client.personaAddress`](#clientpersonaaddress) spells an address at. Read from `nebula-scope` on a `dev` workspace's page, the only page that has one. |
 | `unsubscribeGraceMs` | `number` | `2000` | Grace period (ms) between binding-refcount reaching zero and `client.resources.unsubscribe` firing. New bindings inside the window cancel the pending unsubscribe. |
 
 ### Return shape
@@ -76,45 +135,40 @@ Wraps a `NebulaClient` with a Vue-reactive store and a middleware chain. The fac
 | Field | Type | Description |
 | --- | --- | --- |
 | `client` | `NebulaClient` | Lower-level API. Use for explicit subscriptions, reads, transactions, resolver registration. |
-| `store` | `Record<string, any>` | Vue-reactive Proxy. Reads inside a component's `setup()` auto-subscribe to the resources they touch (refcounted, grace-period-aware). Writes under `store.resources.<rt>.<rid>.value.*` flow through the synced-state middleware → optimistic apply + debounced transaction submission. Seeded with `resources`, `lmz.connection`, and empty `ui` / `app` objects. |
-| `ready` | `Promise<void>` | **Resolves** after the first successful connection — the initial token refresh has completed and `client.claims` is populated. Studio's bootstrap top-level-awaits it, so components in Studio-generated apps always render with claims present (see [client.claims](#clientclaims)). **Rejects** with a `LoginRequiredError` (mesh's existing terminal-auth signal, also delivered via the `onLoginRequired` hook — there is no separate `AuthRequiredError`) on *terminal* auth failure (no valid session — e.g. the refresh endpoint returns 401 for a logged-out visitor); the bootstrap catches it and redirects to the login / auth-discovery flow. It stays **pending** through *transient* failures (network blips, server restarts), which the client retries with backoff — so a flaky connection shows a loading state, not an error. The distinction matters: without it, a logged-out visitor's `ready` would hang forever and the top-level `await` would leave a blank page. |
+| `store` | `Record<string, any>` | Vue-reactive Proxy. Reads inside a component's `setup()` auto-subscribe to the resources they touch (refcounted, grace-period-aware). Writes under `store.resources.<rt>.<rid>.value.*` flow through the synced-state middleware → optimistic apply + debounced transaction submission. Seeded with `resources`, `lmz` (`connection`, `profiles`, `toasts`), and empty `ui` / `app` objects. |
+| `ready` | `Promise<void>` | **Resolves** after the first successful connection — the initial token refresh has completed and `client.claims` is populated. Studio's bootstrap top-level-awaits it, so components in Studio-generated apps always render with claims present (see [client.claims](#clientclaims)). **Rejects** with a `LoginRequiredError` (mesh's existing terminal-auth signal, also delivered via the `onLoginRequired` hook — there is no separate `AuthRequiredError`) on *terminal* auth failure (no valid session — e.g. the refresh endpoint returns 401 for a logged-out visitor). By then the factory's default `onLoginRequired` has acted: a top-level page goes to the platform host's login with `return_to` naming it, and a framed page posts to its parent instead. It stays **pending** through *transient* failures (network blips, server restarts), which the client retries with backoff — so a flaky connection shows a loading state, not an error. The distinction matters: without it, a logged-out visitor's `ready` would hang forever and the top-level `await` would leave a blank page. |
 | `use(middleware)` | `(mw: Middleware) => () => void` | Register an additional middleware. Returns a deregistration function. Synced-state middleware is always-on; user-supplied middleware layers on top. |
-| `dispose()` | `() => void` | Same as [`client.dispose()`](#clientdispose): flush pending debounced writes, clear refcount + pending-unsubscribe timers, dispose internal scopes, and disconnect the underlying `LumenizeClient` WebSocket. |
+| `dispose()` | `() => void` | Same as [`client.dispose()`](#clientdispose): flush pending debounced writes, clear refcount + pending-unsubscribe timers, dispose internal scopes, and disconnect the underlying `MeshClient` WebSocket. |
 
 ### Example
 
 The Studio-generated `nebula.ts` in a browser app:
 
-```typescript @skip-check
-// nebula.ts (Studio bootstrap)
-import { createNebulaClient } from '@lumenize/nebula/frontend';
+```typescript @check-example('apps/nebula/container/app/src/nebula.ts')
+// nebula.ts (the scaffold). The page names no scope: the client takes it from its first
+// token. `ontologyVersion` arrives in the server-injected `<meta name="nebula-scope">`,
+// and is absent until a build lands an ontology — a resource-free app boots without one.
+const { ontologyVersion } = readInjectedScope();
 
-export const { client, store, ready } = createNebulaClient({
-  appVersion: __APP_VERSION__,   // Studio substitutes at deploy time
-});
+// With no session, the factory sends a top-level page to log in and brings it back here, and a
+// page framed in Studio tells Studio instead; `ready` rejects either way.
+export const { client, store, ready } = createNebulaClient({ ontologyVersion });
 
-// Top-level await: main.ts (and every component) imports this module, so the
-// app mounts only after the first connection — client.claims is populated
-// before any component renders. See § client.claims.
-try {
-  await ready;
-} catch {
-  // Terminal auth failure (logged-out visitor) — go authenticate. Transient
-  // failures don't reject; they keep retrying behind a loading state.
-  window.location.assign('/login');
-}
+// Top-level await: main.ts (and every component) imports this module, so the app mounts
+// only after the first connection — client.claims is populated before any component
+// renders. See § client.claims.
+await ready.catch(() => { /* the factory has already acted on it */ });
 ```
 
-All other fields auto-detect: `baseUrl` from `window.location.origin`, `authScope` from the deployment URL (`window.location`) with `activeScope` defaulting to it, `onShouldRefreshUI` from the default reload.
+All other fields auto-detect: `baseUrl` from `window.location.origin`, `platformOrigin` from the page's `lumenize-origin` meta, `parentOrigin` (in a frame) from `nebula-scope`, and `onShouldRefreshUI` from the default reload.
 
 Admin/scripting form with all overrides explicit:
 
 ```typescript @check-example('apps/nebula/test/test-apps/baseline/for-docs.test.ts')
 const { client, store } = createNebulaClient({
-  baseUrl: 'https://my-app.example.com',
-  authScope: 'acme.app.tenant-a',
-  activeScope: 'acme.app.tenant-a',
-  appVersion: 'v42',
+  baseUrl: 'https://tenant-a.app.acme.lumenize.dev',   // the page whose scope the client works in
+  platformOrigin: 'https://platform.lumenize.dev',     // where its session lives
+  ontologyVersion: 'v42',
   onShouldRefreshUI: () => {},    // opt out of auto-reload (null/undefined both KEEP the default reload)
 });
 ```
@@ -129,10 +183,15 @@ See [Coding your UI § Building your UI on top of Resources](./coding-your-ui.md
 subscribe(resourceType: string, resourceId: string): ResourceSubscription;
 
 interface ResourceSubscription extends Disposable {
-  /** Resolves with the initial snapshot on the first server-side `handleResourceUpdate`
-   *  for `(rt, rid)`. Subsequent fanout updates write through to bound state but
-   *  do not re-resolve this promise. */
+  /** Resolves on the first server answer for `(rt, rid)`: the snapshot, or `null` for an id
+   *  nothing holds yet, whose create is then pushed. Later updates write through to bound state
+   *  but do not re-resolve it. Rejects for a resource you cannot read (`PermissionDeniedError`),
+   *  a wrong type, or an argument the Client refuses (see How a call fails). */
   readonly snapshot: Promise<Snapshot | null>;
+  /** The `PermissionDeniedError` the subscription ended with once you lost `read`; absent while it is alive. */
+  readonly readError?: Error;
+  /** Fired once, when the subscription ends. */
+  onChange(cb: () => void): void;
   /** Manual unsubscribe; equivalent to leaving a `using` scope. */
   [Symbol.dispose](): void;
 }
@@ -140,11 +199,15 @@ interface ResourceSubscription extends Disposable {
 
 Subscribes synchronously (registers the subscriber row immediately); the **initial snapshot** arrives asynchronously via `handleResourceUpdate` and is exposed on `.snapshot`.
 
-:::note[The resource must already exist]
+### When you cannot read it
 
-`subscribe` requires the resource to exist — there is no subscribe-before-create path on the server (a subscription's read authorization is derived from the resource's current snapshot, which a not-yet-created resource doesn't have). Subscribing to an absent resource **rejects** `.snapshot`. To create a resource and start observing it in one step, use [`createAndSubscribe`](#resourcescreateandsubscribe).
+A subscriber without `read` on the resource's node is **refused**. Its `.snapshot` rejects with `PermissionDeniedError`, whose `nodeId` names the node. The store entry says the same: `store.resources.<rt>[rid].readError` is that Error, and the entry has no `value` or `meta`, so a `v-model` bound to it submits nothing. There is no `meta.validFrom` to submit against.
 
-:::
+A subscription that loses `read` after it was made **ends**. The revoke shows at the resource's next update: the handle's `readError` and the store entry's `readError` fill in, `value` and `meta` go, and `onChange` fires once. A later grant does not bring it back. The page gets the value again by subscribing again, as a reload does. Show the refusal and offer to ask for access, as for a [query](#show-the-refusal-and-offer-to-ask).
+
+### An id nothing holds yet
+
+A subscribe to an id nothing holds yet is **alive**. Its `.snapshot` resolves `null`, as [`read`](#resourcesread) does, and the store entry `store.resources.<rt>[rid]` reads `null`. When someone creates that id, the create is pushed to the subscription and replaces the `null`. The check that you can read it runs then, at the node the create names, so a create you cannot read ends the subscription as above. A deleted resource is not absent: its subscribe answers the tombstone, with `meta.deleted: true`. To create a resource and start observing it in one step, use [`createAndSubscribe`](#resourcescreateandsubscribe).
 
 If a pending subscribe for the same `(rt, rid)` already exists, the new handle's `.snapshot` piggybacks on that pending settlement instead of issuing a duplicate request. `[Symbol.dispose]()` decrements per-handle; the underlying server-side subscription releases when the last handle disposes (mirrors auto-subscribe's refcount-with-grace).
 
@@ -180,14 +243,14 @@ client.resources.unsubscribe('todo', 'task-42');                // standalone AP
 createAndSubscribe(
   resourceType: string,
   resourceId: string,
-  nodeId: number,
+  nodeId: string,
   value: unknown,
 ): ResourceSubscription;
 ```
 
-The ergonomic form of the **create-then-subscribe** pattern: since [`subscribe`](#resourcessubscribe) requires the resource to already exist, this method sequences a `create` [transaction](#resourcestransaction) followed by a `subscribe`, client-side, so you get one call and a `using`-compatible handle. Returns the [`ResourceSubscription`](#resourcessubscribe) **synchronously** (refcount + `[Symbol.dispose]()` behave exactly as `subscribe`); the underlying server subscribe is deferred until the create commits, so `.snapshot` resolves with the **freshly-created snapshot**.
+The ergonomic form of the **create-then-subscribe** pattern: this method sequences a `create` [transaction](#resourcestransaction) followed by a `subscribe`, client-side, so you get one call and a `using`-compatible handle. A plain [`subscribe`](#resourcessubscribe) sent first would resolve `null` and then hear the create. Returns the [`ResourceSubscription`](#resourcessubscribe) **synchronously** (refcount + `[Symbol.dispose]()` behave exactly as `subscribe`); the underlying server subscribe is deferred until the create commits, so `.snapshot` resolves with the **freshly-created snapshot**.
 
-If the create does **not** commit (the resource already exists, or a permission / validation failure), `.snapshot` **rejects** — use plain `subscribe` for a resource that already exists. Disposing the handle before the create lands cancels the pending subscription (the already-submitted create is not unwound). It routes to the active scope's Star binding like every other resource call (so it works against a dev Star too).
+If the create does **not** commit (the resource already exists, or a permission / validation failure), `.snapshot` **rejects** with the transaction's own Error, such as `TransactionRefusedError` — use plain `subscribe` for a resource that already exists. Disposing the handle before the create lands cancels the pending subscription (the already-submitted create is not unwound). It routes to the active scope's Star binding like every other resource call (so it works against a dev Star too).
 
 ```typescript @check-example('apps/nebula/test/test-apps/baseline/nebula-client-create-and-subscribe.test.ts')
 using sub = client.resources.createAndSubscribe('Todo', rid, ROOT_NODE_ID, { title: 'made', done: false });
@@ -208,6 +271,141 @@ Unsubscribe from a resource. Fire-and-forget. Server drops the subscriber row.
 
 Auto-subscribe handles the common case (component unmount → grace period → unsubscribe). Call explicitly only when you subscribed explicitly.
 
+## `client.resources.subscribeQuery` {#resourcessubscribequery}
+
+**Tag**: `new-in-v3`
+
+```typescript @check-example('packages/resources/src/client-resources.ts')
+subscribeQuery: (query: QueryDescriptor): QuerySubscription
+```
+
+Subscribe to a **live query**: the resources of one type, under one node of the [org tree](./access-control.md), that match a filter, kept current as resources are created, changed and deleted. The handle holds the whole result, each resource's value included, and a change reaches it as a patch of just what changed. It returns at once (the client computes the query's hash itself), so the result arrives asynchronously: `await handle.ready`.
+
+```typescript @check-example('packages/resources/src/query-hash.ts')
+interface QueryDescriptor {
+  typeName: string;      // the type being matched, e.g. 'Deal'
+  nodeId: string;        // the node to read under, and every node beneath it
+  filter: Filter;        // which of them, e.g. { 'value.stage': 'open', 'value.amount': { $gt: 1000 } }
+  allowScan?: boolean;   // read every resource of the type under the node; see "A query needs an index" below
+  deleted?: true;        // set only by a snapshots read, which lists the deleted; see subscribeSnapshots
+}
+```
+
+**The node** is where the query reads: what sits at it, and at every node beneath it along every parent a node has. A caller is checked once, for `read` at that node, and reads every result or none of them: one who cannot read it is refused with `PermissionDeniedError` naming the node. Query a list at the node its resources are created under. A query that names no node is refused with a `QueryError`, *A query names the node it reads under as nodeId: \{ typeName: 'Deal', nodeId, filter \}*, and one naming a node the tree does not hold with a `NodeNotFoundError`, *The node 7c1e… is not in this tree, so no query can read under it*.
+
+**A type holds at most 200 different live queries at one node.** Every page subscribed to the same descriptor counts once, and a 201st is refused with a `QuotaExceededError`, *Deal already has 200 different live queries at this node, which is the most a type may have at one node. Filter one of them further in the page*. Filtering in the page, over a list the query already holds, keeps the count down.
+
+**The filter** is an object of paths and conditions, MongoDB-style. Several paths are ANDed.
+
+**A path is where the page reads the same thing in a snapshot.** A page reads a Deal's stage at `entry.value.stage` and the moment it was last written at `entry.meta.validFrom`, so a filter names them `'value.stage'` and `'meta.validFrom'`. Every key starts `value.` or `meta.`, or is an operator. A bare `stage` is refused, by the type check when the app is built and by the host, with a message that says to write `'value.stage'`.
+
+| Condition | Meaning |
+|---|---|
+| `{ 'value.stage': 'open' }` | equals. A relationship field compares to the related resource's id: `{ 'value.owner': personId }`. |
+| `{ 'value.amount': { $gt: 1000, $lte: 5000 } }` | `$gt`, `$gte`, `$lt`, `$lte` on a number, a string or a `Date`. |
+| `{ 'value.stage': { $gte: 'open' } }` | the same four on a union of string literals, by the order the ontology declares its values in. With `stage: 'lead' \| 'open' \| 'won'` this selects `open` and `won`. |
+| `{ 'value.stage': { $in: ['open', 'won'] } }` | any of a list; `$nin` is none of it. |
+| `{ 'value.stage': { $ne: 'won' } }` | not equal. |
+| `{ 'value.due': { $exists: true } }` | the field holds a value. `{ 'value.due': null }` and `$exists: false` select resources where it does not. |
+| `{ 'value.title': { $startsWith: 'Ac' } }` | also `$endsWith` and `$contains`, on a string field. Case-sensitive. |
+| `{ 'value.address.city': 'Raleigh' }` | a field inside an inline object, by a dotted path. |
+| `{ 'meta.validFrom': { $gt: since } }` | what was written after a moment, an ISO string such as `'2026-12-01T00:00:00.000Z'`. |
+| `{ 'meta.recordedClaims.act.sub': 'agent:lumenize' }` | a claim the write was recorded under: here, what the agent wrote for a person. |
+| `{ $or: [f1, f2] }` | also `$and`, `$nor`, and `$not: f`. |
+
+**A snapshot's meta, by path.** A filter can name `meta.validFrom`, `meta.nodeId`, `meta.typeName` and `meta.ontologyVersion`, and the fields of `meta.recordedClaims`, which holds who wrote the snapshot: `sub`, `profileId`, `aud`, `access.authScope`, `access.scopeAdmin`, and the `act` chain, each link with a `sub`, a `profileId` and the next `act`. Each compares as its own type, as a value's field does: `{ 'meta.recordedClaims.access.scopeAdmin': true }` matches and `1` is refused, as is a field the claims do not have. Those types are the platform's `_SnapshotMeta`, declared in `src/ontology/_platform.d.ts` beside `_OrgNode` and compiled into your ontology with your own types. A filter follows the `act` chain a few links down, and refuses a path deeper than the ontology does. `scopeAdmin` is left out of the claims when it is not true, so a write by someone who was no admin is `{ 'meta.recordedClaims.access.scopeAdmin': { $exists: false } }`.
+
+- **A query holds each resource at its current snapshot, and a deleted resource has none,** so a list needs no condition to leave deleted resources out. `meta.validTo` and `meta.deleted` are refused, since neither says anything about a current snapshot.
+- **A meta path gives no index anything to look up.** Put it beside a condition on an indexed field, as in `{ 'meta.validFrom': { $gt: since }, 'value.stage': 'open' }`, or pass `allowScan: true`.
+- **`meta.recordedClaims.sub` answers who last changed a resource, never whose it is.** `{ 'value.stage': 'open', 'meta.recordedClaims.sub': me }` loses a Deal from "my open deals" as soon as a colleague edits it, and the page's console says so when it runs. To list what is someone's, give each person a node of their own and query at it ([Access control § Drawing the tree](./access-control.md#drawing-the-tree-a-node-for-each-audience)).
+
+- A `Date` field compares to a `Date`, a boolean to `true` or `false`, and a union of string literals to one of its values. A value of the wrong type is refused, by a message naming the field.
+- `$ne`, `$nin`, `$not` and `$nor` also match a resource whose field holds no value.
+- An array, `Set`, `Map` or bigint field cannot be filtered on. Filter those in the page.
+- A refused query rejects `handle.ready` with a `QueryError` giving the reason. Read it: it says what to change.
+
+**A query needs an index.** A filter must give one of the type's indexes something to look up: equality, `$in`, a range or `$startsWith` on a field the ontology declares with [`@index`](./ontology.md#indexes), at the filter's top level or inside a top-level `$and`. The rest of the filter then tests only what that lookup found, so `$ne`, `$exists` and the others are fine beside it. A filter with no such condition is refused, because it would read every resource of the type, and the refusal lists the fields the type's indexes start with.
+
+Two ways out, and which is right depends on how many resources the type will hold:
+
+- **Add `@index` to the field** when the type can grow: Deals, Messages, Orders. An index adds one row to every write of that type, so add one for a filter the app really runs, not for every field.
+- **Pass `allowScan: true`** when the type will only ever hold a few resources, such as a workspace's five Pipelines. It reads them all each time, which costs nothing at that size and saves the index's write on every change.
+
+`{}` matches every resource of the type under the node and needs neither.
+
+**The whole result arrives, however long.** A large result arrives in parts of about 2 MB, and `ready` resolves when the last has landed, so a long list makes the page wait: 10 MB takes about 4 seconds at 20 Mbit/s. Keep a list to what the page shows, with its filter or by querying at a lower node.
+
+**Sort, count and total in the page.** The handle holds every result, so the order a list shows, how many it counts and what it adds up to are the page's own:
+
+```typescript @check-example('apps/nebula/test/test-apps/baseline/for-docs.test.ts')
+const deals = client.resources.subscribeQuery({
+  typeName: 'Deal', nodeId: DEALS_NODE_ID, filter: { 'value.stage': 'open' },
+});
+await deals.ready;
+const amountOf = (id: string) => store.resources.Deal[id].value.amount ?? 0;
+const largestFirst = [...(deals.resourceIds ?? [])].sort((a, b) => amountOf(b) - amountOf(a));
+const pipeline = (deals.resourceIds ?? []).reduce((sum, id) => sum + amountOf(id), 0);
+```
+
+The handle is a `using`-compatible `QuerySubscription`:
+
+```typescript @check-example('packages/resources/src/client-resources.ts')
+interface QuerySubscription extends Disposable {
+  readonly ready: Promise<void>;          // resolves once the whole result has arrived; rejects if the query is refused, or you can't read its node
+  readonly resourceIds: string[] | undefined; // every result, in no order; undefined until the answer, and once refused
+  readonly readError?: Error;             // the PermissionDeniedError it was refused with, or ended with once you lost `read`; absent while it is alive
+  onChange(cb: () => void): void;          // fired on every change to the results, and once when it ends
+}
+```
+
+**The query delivers each result's value too.** Read it the normal way, `store.resources.<typeName>[id].value.*`: the store already holds it, so reading it opens nothing more, however long the list. `resourceIds` carries no order. Sort on `store.resources.<typeName>[id].meta.validFrom` for the order of each resource's latest write, in which an edited resource moves; a list whose order a person sets by hand, by dragging, is a container resource's array of ids (see [Coding your UI § Lists](./coding-your-ui.md)).
+
+**Everyone who reads the node gets the same list, and anyone else is refused.** A grant at a node reaches everything beneath it, so the one check at the query's node decides every result. A page whose viewers read different parts of a list queries at the node each viewer reads. A node added, moved or removed beneath the query's node reaches the list when the page loads again. `[Symbol.dispose]()` is per-handle (refcounted); the server-side `unsubscribeQuery` fires when the last handle releases.
+
+### Show the refusal, and offer to ask
+
+A page shows a query's result through [`store.query`](#storequery), whose `readError` holds the refusal.
+
+- **Someone who cannot read the query's node is refused.** `readError` holds a `PermissionDeniedError`, its `nodeId` names the node, and `ids` stays `undefined`. A handle's `ready` rejects with the same Error.
+- **A grant removed at or above the node ends the subscription at once.** `readError` holds the same Error, and `ids` reads `undefined` again.
+- **A grant given later does not bring it back.** The store lets go of the query once nothing on the page reads it, and a later read subscribes again. So a person told they now have access sees the list once the view showing it remounts, or the page reloads.
+- **A page shows the refusal where the list would be, and never only logs it.** An empty list there would tell the person there is nothing, when they have no access.
+- **It offers to ask for access on the spot.** Every page holds the whole tree ([Access control](./access-control.md)), so it finds who can grant access by climbing from the refused node to the nearest node holding an `admin` grant. How the ask travels is the app's: a message resource those people read, or a link to write to them.
+
+```typescript @check-example('apps/nebula/test/test-apps/baseline/for-docs.test.ts')
+// In a component's <script setup>
+// The people who can grant access at a node: those holding `admin` at the nearest node at or above it
+function whoCanGrant(nodeId: string): string[] {
+  const tree = buildOrgTreeView(store.resources._OrgNode);
+  let level = [nodeId];
+  while (level.length > 0) {
+    const admins = level.flatMap((id) => Object.entries(tree.nodes[id]?.value.grants ?? {}))
+      .filter(([sub, permission]) => permission === 'admin' && isPersonSub(sub)).map(([sub]) => sub);
+    if (admins.length > 0) return [...new Set(admins)];
+    level = level.flatMap((id) => [...(tree.parentsByChild.get(id) ?? [])]);
+  }
+  return [];
+}
+
+const list = store.query({ typeName: 'todo', nodeId: LIST_NODE_ID, filter: {} });
+// `readError` holds the Error the list was refused with, or ended with when `read` went
+const askWhom = computed(() => list.readError?.name === 'PermissionDeniedError' ? whoCanGrant(list.readError.nodeId) : []);
+```
+
+```html @skip-check
+<div v-if="list.readError?.name === 'PermissionDeniedError'" role="alert" class="alert alert-warning">
+  You can't see {{ store.resources._OrgNode[list.readError.nodeId]?.value.label }}.
+  <button v-if="askWhom.length > 0" class="btn btn-sm" @click="askForAccess(list.readError.nodeId, askWhom)">Ask for access</button>
+</div>
+<div v-else-if="list.readError" role="alert" class="alert alert-error">{{ list.readError.message }}</div>
+```
+
+`askForAccess` is the app's own: it sends the ask the way the app reaches people. A grant's key that `isPersonSub` rejects, such as `agent:lumenize`, is skipped, since nobody reads an ask sent there.
+
+**A page that was away catches up.** A tab whose connection dropped, or that missed a change, names the moment its lists hold when it comes back, and receives what was written since, in parts of about 2 MB, applied as one step so two lists never disagree. A list whose moment the host cannot answer from, as after the app's data was reset, reads again from the start.
+
+To watch **who is subscribed** to a query (its live roster) rather than its data, see [`client.subscribeQuerySubscribers`](#subscribequerysubscribers).
+
 ## `client.resources.read` {#resourcesread}
 
 **Tag**: `implemented-in-spike`
@@ -220,7 +418,7 @@ read(
 ): Promise<Snapshot | null>;
 
 interface ReadOptions {
-  appVersion?: string;   // override constructor's version for this call
+  ontologyVersion?: string;   // override constructor's version for this call
 }
 ```
 
@@ -228,11 +426,57 @@ Ad-hoc read of a resource. Each call gets its own `requestId`; concurrent reads 
 
 **Does NOT write to the store.** `read` is for scripting and ad-hoc inspection. For reactive UI, use the store + auto-subscribe (or `subscribe` explicitly).
 
-Returns `null` only if the resource was **never created**. A soft-deleted resource returns a real `Snapshot` with `meta.deleted: true` (see [Snapshot](#snapshot)) — `null` never means "deleted."
+Resolves `null` only if the resource was **never created**. Rejects with `PermissionDeniedError` naming the node when you cannot read the resource. A deleted resource returns its tombstone, a real `Snapshot` with `meta.deleted: true` whose `meta.validFrom` is the moment of the delete and whose `value` is the last one it held (see [Snapshot](#snapshot)) — `null` never means "deleted."
+
+## `client.resources.query` {#resourcesquery}
+
+**Tag**: `new-in-v3`
+
+```typescript @check-example('packages/resources/src/client-resources.ts')
+query: async (query: QueryDescriptor): Promise<QueryReadResult>
+```
+
+```typescript @check-example('packages/resources/src/query-hash.ts')
+interface QueryReadResult {
+  snapshots: Array<{ resourceId: string; value: any; meta: SnapshotMeta }>;  // every result, by latest write, oldest first
+}
+```
+
+A query's current result, **read once**. It takes the same [`QueryDescriptor`](#resourcessubscribequery) as `subscribeQuery`, and answers each result's whole snapshot, checked as a subscription's results are. A large result is read in parts, and the Promise resolves once the last has arrived. Nothing is subscribed: no later change reaches the page, and the snapshots do not enter the store.
+
+**What a read once promises:** each result as it stood when the read began. A result written while the read runs arrives as it stood then, and one that left while it ran, deleted or no longer matching, may be missing. A list that has to be exact as it changes is a subscription.
+
+Subscribe to what stays on screen and can change, and read once what will not change or will not stay. A query a subscription would refuse — a filter the engine refuses, or one no index can look up — rejects the Promise with the same `QueryError`. Someone who cannot read the query's node is refused with `PermissionDeniedError` naming it, as a subscription is. A page on an old build is answered stale, as [`read`](#resourcesread) is.
+
+## `client.resources.subscribeSnapshots` and `querySnapshots` {#resourcessubscribesnapshots}
+
+**Tag**: `new-in-v3`
+
+```typescript @skip-check
+client.resources.subscribeSnapshots(selector: { typeName: string; nodeId: string; deleted: true }): QuerySubscription;
+client.resources.querySnapshots(selector: { typeName: string; nodeId: string; deleted: true }): Promise<QueryReadResult>;
+```
+
+The **deleted** resources of a type under a node. A query holds resources at their current snapshot, and a deleted resource has none, so this is where a page asks for them. Each comes as its tombstone: the `value` it deleted, with `meta.deleted` set and `meta.recordedClaims` naming who deleted it at `meta.validFrom`.
+
+```typescript @check-example('apps/nebula/test/test-apps/baseline/for-docs.test.ts')
+// The tree's deleted nodes, held while a "Deleted" branch is open
+const deleted = client.resources.subscribeSnapshots({ typeName: '_OrgNode', nodeId: ROOT_NODE_ID, deleted: true });
+await deleted.ready;
+for (const id of deleted.resourceIds ?? []) console.log(store.resources._OrgNode[id].value.label);
+deleted[Symbol.dispose]();   // when the branch is collapsed
+```
+
+- **`subscribeSnapshots` is live, as `subscribeQuery` is.** A delete enters the listing and an undelete leaves it, each with the change that caused it. It answers the same handle, with `resourceIds`, `readError`, `ready` and `onChange`. `querySnapshots` reads the listing once.
+- **Each tombstone sits in the store at its type and id,** `store.resources[typeName][id]`, where a read of a deleted resource by id puts one.
+- **It asks what a query asks:** `read` at the node, and nothing for the tree's own nodes, which it lists wherever they sat. Someone who cannot read the node is refused by both, with `PermissionDeniedError` naming it.
+- **"Under a node" is today's tree.** A deleted resource is listed where the node it was deleted from sits under the selector's node now. So one at a deleted node is listed again once that node is undeleted, and an edge removed above it takes it out.
+- **`{ typeName, nodeId, deleted: true }` is the one selector.** Any other is refused with a `QueryError`, a selector with no `deleted` among them, and `query` and `subscribeQuery` refuse a query that names `deleted`.
+- **Open it when someone looks.** A page holds the listing while its "Deleted" branch is expanded and disposes the handle when it is collapsed, so no page pays for deleted resources until someone asks.
 
 ## `client.resources.transaction` {#resourcestransaction}
 
-**Tag**: `implemented-in-spike` for single-resource happy path; `new-in-v3` for the new two-level `TransactionOutcome` shape + per-resource handler invocations + infrastructure-error wrapping.
+**Tag**: `implemented-in-spike` for single-resource happy path; `new-in-v3` for the per-resource handler invocations and the refusal that carries each op's fate.
 
 ```typescript @skip-check
 transaction(
@@ -241,9 +485,16 @@ transaction(
 ): Promise<TransactionOutcome>;
 ```
 
-Submit a transaction. **Always resolves** with a [`TransactionOutcome`](#transactionoutcome); never rejects. Infrastructure failures (network drops, mesh crashes) come back as `{ kind: 'infrastructure-error', error }` so the caller's `switch` at the await-site handles every transaction-wide terminal state in one place.
+Submit a transaction. It **resolves** with `{ kind: 'committed', resources }` once every op has committed, and **rejects** otherwise ([How a call fails](#how-a-call-fails)):
 
-Per-resource outcomes (commit, server-wins, conflict-pending, validation-failed, permission-denied, etc.) are NOT handled at the await-site — they're delivered to the per-type [`onTransactionResourceResolution`](#resourcesontransactionresourceresolution) handler (or its per-call override). The await-site's `switch` only needs to handle the transaction-wide cases.
+- **`TransactionRefusedError`** when the host refused an op, or a conflict ended in anything but your value. `err.resources` holds each op's [fate](#transactionresourceresolution).
+- **`TimeoutError`** when no answer came while connected. The write may have landed, and a repeat of it is told it committed.
+- **`OntologyStaleError`** when the host runs another ontology version. `onShouldRefreshUI` has already run.
+- **`InvalidArgumentError`** for an op refused before it is sent, such as a `put` with no baseline (below), or one the host refuses whole, such as a create on an id that exists or an `ifUnchangedSince` later than the host's latest moment.
+
+**A write made offline waits.** A transaction made while the Client is disconnected stays pending with no timeout running, and is sent once the socket is back. One already sent waits too: it is answered on the new socket, or sent again when the host could not keep its answer, and the host tells a repeat of a write that landed that it committed. A write still held when the session ends rejects with `LoginRequiredError`, since the Client stops. Held writes live in memory, so a page reload while offline drops what was not sent.
+
+Each op's fate also reaches the per-type [`onTransactionResourceResolution`](#resourcesontransactionresourceresolution) handler, or its per-call override, before the Promise settles. The handler navigates or shows a field's error, and the `catch` is left to what the whole transaction needs.
 
 ### `ops` shape
 
@@ -251,15 +502,17 @@ Per-resource outcomes (commit, server-wins, conflict-pending, validation-failed,
 
 ```typescript @skip-check
 type OperationDescriptor =
-  | { op: 'create'; typeName: string; nodeId: number; value: any }
-  | { op: 'put';    typeName: string; value: any;       eTag?: string }
-  | { op: 'move';   typeName: string; nodeId: number;   eTag?: string }
-  | { op: 'delete'; typeName: string;                   eTag?: string };
+  | { op: 'create'; typeName: string; nodeId: string; value: any }
+  | { op: 'put';    typeName: string; value: any;       ifUnchangedSince?: string }
+  | { op: 'move';   typeName: string; nodeId: string;   ifUnchangedSince?: string }
+  | { op: 'delete'; typeName: string;                   ifUnchangedSince?: string };
 ```
 
-`typeName` is required on every op (needed for client-side `eTag` lookup on put/move/delete; matches `create`'s pre-existing requirement).
+`typeName` is required on every op (needed for the client-side version lookup on put/move/delete; matches `create`'s pre-existing requirement).
 
-**`eTag` auto-derives from the local store.** For `put` / `move` / `delete`, omitting `eTag` causes the factory to look up `store.resources.<typeName>[<resourceId>]?.meta?.eTag` at call time and use that as the optimistic-concurrency baseline. This is the normal case — UI code never has to wire eTags manually. If the resource isn't in the local store (e.g., admin/scripting code that hasn't subscribed), the call throws a clear client-side error rather than letting the server reject; pass `eTag` explicitly to bypass auto-derive (see [Explicit eTag override](#explicit-etag-override) below).
+**`ifUnchangedSince` names a moment, and the op commits only if its resource is unchanged since then.** The host refuses the op as a conflict when the resource's current `validFrom` is later than the moment named.
+
+**`ifUnchangedSince` auto-derives from the local store.** For `put` / `move` / `delete`, omitting it causes the factory to look up `store.resources.<typeName>[<resourceId>]?.meta?.validFrom` at call time and name that moment, the version the edit was based on. This is the normal case — UI code never has to wire versions manually. If the resource isn't in the local store (e.g., admin/scripting code that hasn't subscribed), the transaction rejects with `InvalidArgumentError` before anything is sent; pass `ifUnchangedSince` explicitly to bypass auto-derive (see [Explicit version override](#explicit-version-override) below). The server mints each version: a committed transaction's one moment, its `validFrom`, is what every resource it wrote carries.
 
 Multi-resource transactions are atomic: every op commits or none do.
 
@@ -267,15 +520,14 @@ Multi-resource transactions are atomic: every op commits or none do.
 
 | Field | Type | Default | Description |
 | --- | --- | --- | --- |
-| `appVersion` | `string` | constructor's `appVersion` | Override for admin/scripting calls. |
-| `newETag` | `string` | `crypto.randomUUID()` | One `newETag` shared across every op in the batch. Override for the idempotency-retry pattern (a dropped response is retried with the same `newETag` to avoid double-write). |
+| `ontologyVersion` | `string` | constructor's `ontologyVersion` | Override for admin/scripting calls. |
 | `onTransactionResourceResolution` | `Record<string, ResourceHandler>` | per-type registered, else framework default | Per-call handlers, **keyed by `resourceId`** — e.g. `{ 'task-42': handler }`. Each entry handles only its own resource; resources NOT in the map fall through to their per-type handler automatically (no defensive `rid` filtering needed). A listed resource's entry **layers in front of** its per-type handler — verdict-returning on `'conflict-pending'`, additive on terminal branches. See [Precedence](#precedence). |
-| `maxRetries` | `number` | per-call value, else min across involved per-type values, else `5` | **Batch-level** cap on the conflict resolve-and-resubmit loop. On exhaustion the batch lands at top-level `{ kind: 'rejected', retryable: true }` with that resource at `'retries-exhausted'`. The retry budget is client-side policy (the server stays stateless + `newETag`-idempotent). In a multi-type batch the per-call value wins, else the **min** across the involved per-type values. |
+| `maxRetries` | `number` | per-call value, else min across involved per-type values, else `5` | **Batch-level** cap on the conflict resolve-and-resubmit loop. On exhaustion the transaction rejects with `TransactionRefusedError` carrying `retryable: true`, with that resource at `'retries-exhausted'`. The retry budget is client-side policy (the server keeps no per-call state, and recognizes a repeat from the snapshots it wrote). In a multi-type batch the per-call value wins, else the **min** across the involved per-type values. |
 
 ### Example — single resource
 
 ```typescript @check-example('apps/nebula/test/test-apps/baseline/for-docs.test.ts')
-// eTag auto-derives from store.resources.todo['task-42']?.meta?.eTag.
+// ifUnchangedSince auto-derives from store.resources.todo['task-42']?.meta?.validFrom.
 const outcome = await client.resources.transaction({
   'task-42': { op: 'put', typeName: 'todo', value: { title: 'New title' } },
 });
@@ -286,7 +538,7 @@ const outcome = await client.resources.transaction({
 ```typescript @check-example('apps/nebula/test/test-apps/baseline/for-docs.test.ts')
 const newId = crypto.randomUUID();
 const outcome = await client.resources.transaction({
-  [newId]: { op: 'create', typeName: 'todo', nodeId: 1,
+  [newId]: { op: 'create', typeName: 'todo', nodeId: ROOT_NODE_ID,
              value: { title, description: '', status: 'open' } },
   // per-user keying — see Coding your UI § Lists with v-for
   [client.claims.sub]: { op: 'put', typeName: 'todoList',
@@ -294,25 +546,33 @@ const outcome = await client.resources.transaction({
 });
 ```
 
-If either op fails (validation, conflict, permission), neither commits. Use this shape when one resource references another by ID — atomicity prevents orphans and dangling references.
+If either op fails (validation, conflict, permission), neither commits, and the transaction rejects with each op's fate: the sound one is `sibling-refused`. Use this shape when one resource references another by ID — atomicity prevents orphans and dangling references.
 
-### Explicit eTag override {#explicit-etag-override}
+### Explicit version override {#explicit-version-override}
 
-Pass `eTag` explicitly to bypass auto-derive. Two real use cases:
+A write commits when its resource is unchanged since the moment it names as `ifUnchangedSince`. A put naming `2026-12-07T15:04:50.588Z` commits on a resource last written at that moment or earlier, and is refused as a conflict on one written at `2026-12-07T15:04:51.002Z`. The resource's own version is the earliest moment that passes, which is why auto-derive names it.
 
-1. **Resource not in the local store** — admin/scripting code that submits a put/delete without first subscribing. Auto-derive would throw; passing `eTag` lets the call proceed.
-2. **Baseline on a stashed snapshot, not the current local one** — e.g., the human-in-the-loop conflict pattern stashes a `server.meta.eTag` at conflict-detection time and submits resolution later against that specific baseline. The local store may have moved on; the stashed eTag is the right baseline. See [Resources § human-in-the-loop verdict](./resources.md#human-in-the-loop-verdict-non-blocking--defer-to-the-app).
+Pass `ifUnchangedSince` explicitly to bypass auto-derive. Real use cases:
+
+1. **Resource not in the local store** — admin/scripting code that submits a put/delete without first subscribing. Auto-derive would reject; passing `ifUnchangedSince` lets the call proceed.
+2. **A second attempt after a conflict, which keeps the person's value** — name the refusal's `latestMoment`, as below.
+
+**A refusal the conflict check made carries `latestMoment`,** the host's latest moment when it refused. No resource had changed after that moment then, so a second attempt naming `latestMoment` for every op commits, unless something changed in between. That attempt overwrites each change the first one was refused for. So send it only when the person chose to keep their value over what changed, as a form's second Save does:
 
 ```typescript @check-example('apps/nebula/test/test-apps/baseline/for-docs.test.ts')
-// Explicit baseline — Bob's resolution submission against the stashed snapshot.
-const outcome = await client.resources.transaction({
-  'task-42': { op: 'put', typeName: 'todo',
-               eTag: conflict.server.meta.eTag,            // ← stashed baseline, not auto-derived
-               value: resolvedValue },
-});
+try {
+  await client.resources.transaction(ops);
+} catch (err) {
+  if (err.name !== 'TransactionRefusedError' || err.latestMoment === undefined) throw err;
+  // Bob saw what changed and saved again: overwrite it with his value.
+  await client.resources.transaction(Object.fromEntries(Object.entries(ops)
+    .map(([id, op]) => [id, { ...op, ifUnchangedSince: err.latestMoment }])));
+}
 ```
 
-In typical UI code (every example outside this subsection), omit `eTag` and let the framework derive it.
+A refusal for validation or permission carries no `latestMoment`. The host decides those before it checks any op for a conflict, so a stale op beside an invalid one was never checked, and a moment there would let a second attempt overwrite a change nobody was shown.
+
+In typical UI code (every example outside this subsection), omit `ifUnchangedSince` and let the framework derive it.
 
 ## `client.resources.onTransactionResourceResolution` {#resourcesontransactionresourceresolution}
 
@@ -336,39 +596,35 @@ type ResourceHandler = (
 interface OnTransactionResourceResolutionOptions {
   /** Per-type contribution to the **batch-level** `'use-this'` retry cap (the min across a
    *  batch's involved types is used; a per-call `maxRetries` overrides). On exhaustion the
-   *  batch lands at top-level `{ kind: 'rejected', retryable: true }` with this resource at
-   *  `'retries-exhausted'`. Default 5. */
+   *  transaction rejects with `TransactionRefusedError`, `retryable: true`, with this resource
+   *  at `'retries-exhausted'`. Default 5. */
   maxRetries?: number;
-  /** Default flash classes for this resource's resolution. **Reserved — DOM flash is deferred
-   *  to v4**; no effect in 5.3.7. `null` disables the corresponding default once flash lands. */
-  flashClass?: {
-    committed?: string | null;    // default 'lumenize-commit-success' (green outline animation)
-    rolledBack?: string | null;   // default 'lumenize-conflict-revert' (red outline animation)
-  };
-  /** Flash duration in ms. Default 1000. */
-  flashDuration?: number;
 }
 ```
 
 Register a per-type handler. Fires once per resource per transaction with a [`TransactionResourceResolution`](#transactionresourceresolution). The handler does two jobs in one place:
 
 1. **Decide conflict resolutions** — when called with `{ kind: 'conflict-pending', local, server, base, context }`, the handler returns a [`ConflictResolverVerdict`](#conflictresolververdict) that drives the next step (`'use-server'` / `'use-this'` / `'human-in-the-loop'`). Return `undefined` to fall through to the next handler in the chain (a per-type handler if this is a per-call override, then the framework default `{ kind: 'use-server' }` — see [Precedence](#precedence)). `base` is the common ancestor needed for a correct 3-way merge — see [`textMerge`](#textmerge).
-2. **React to terminal outcomes** — for all other resolution values, the handler's return is ignored; the handler is purely informational (flash custom classes, surface validation errors, navigate, etc.).
+2. **React to terminal outcomes** — for all other resolution values, the handler's return is ignored; the handler is purely informational (surface validation errors, navigate, etc.).
 
 The same handler can fire multiple times for a single resource in a single transaction if the chain involves `'use-this'`: first call is `'conflict-pending'` → handler returns `{ kind: 'use-this', value }` → framework re-submits → maybe conflicts again → handler fires with `'conflict-pending'` again → eventually terminates at `'committed'` or `'retries-exhausted'`.
 
-### Default flashes
+### A write the page did not await
 
-**Deferred to v4** — no DOM-flash mechanism ships in 5.3.7. Finding the bound elements needs a binding-discovery mechanism Vue doesn't provide for free, so the decision (a compiler-injected flash directive is the leading candidate) is deferred. The class vocabulary and the `flashClass` / `flashDuration` options are **reserved** so the API stays stable; they have no DOM effect in 5.3.7. When flash lands, the framework will add these classes to the affected fields' elements:
+A store write, a `v-model` field or an assignment under `store.resources`, has no caller to reject to. So the store says what became of it, in two places:
 
-| Resolution branch | Default class | Intent |
+- **`store.resources.<rt>[rid].writeError`** holds the Error the write ended with: a [`TransactionRefusedError`](#transactionrefusederror) whose `resources` holds this entry's resolution, an `OntologyStaleError`, a `TimeoutError`, or the Error the Client stopped with. A later write of the entry that commits clears it.
+- **`store.lmz.toasts`** gains one toast, its message the Error's sentence, such as *"You do not have permission to make this change."* A `'human-in-the-loop'` end adds a `warning` toast, and an `OntologyStaleError` a `warning` one with a reload button. A toast with the same message and color as one already showing is not added again.
+
+| End | Toast | `writeError` |
 | --- | --- | --- |
-| `'committed'` | `lumenize-commit-success` | Green outline, brief animation — signals "your write landed." |
-| `'use-server'`, `'permission-denied'`, `'validation-failed'`, `'retries-exhausted'` | `lumenize-conflict-revert` | Red outline, brief animation — signals "your write was reverted to a server-authoritative value." |
-| `'human-in-the-loop'` | (none — app handles UX explicitly) | — |
-| `'conflict-pending'` | (none — handler is deciding) | — |
+| `'committed'` | none | cleared |
+| `'use-server'`, a lost conflict | none | none |
+| `'validation-failed'`, `'permission-denied'`, `'deleted'`, `'retries-exhausted'`, `'human-in-the-loop'` | one | `TransactionRefusedError` |
+| an `OntologyStaleError`, a timeout, a failed send or catch-up, an answer the Client does not recognize | one | that Error |
+| a stop of the Client | none; an `OutOfSyncError` stop adds one, with a reload button, for the page | the stop's Error |
 
-When it lands, the framework will just toggle class names (the user-facing CSS lives in app stylesheets). See [Resources § Custom flash visuals](./resources.md#custom-flash-visuals).
+An awaited [`transaction()`](#resourcestransaction) adds neither, since it rejects to its caller, and so does a store edit that a `transaction()` call took into its batch.
 
 ### Precedence
 
@@ -398,11 +654,11 @@ transactionDebounce(
 
 **The primary surface for debounce config is the ontology**, not this call. Field-type-derived defaults (e.g., `boolean` → `quietMs: 0`) and explicit `@debounce(q, m)` / `@longform` annotations on the .d.ts compile into the bundle the factory loads at startup. See [Ontology § Annotations](./ontology.md#annotations).
 
-`transactionDebounce` exists as a **runtime override** for edge cases the annotation model doesn't cover — A/B testing different debounce values, slower-network modes, role-based tuning. Precedence: runtime override > ontology annotation > type-based default > framework default (`500` / `2000`).
+`transactionDebounce` exists as a **runtime override** for edge cases the annotation model doesn't cover — A/B testing different debounce values, slower-network modes, role-based tuning. Precedence: runtime override > ontology annotation > type-based default > framework default (`1000` / `3000`).
 
-**Resource-level merge rule** when multiple fields have pending writes with different timings: **shortest active timer wins** for both `quietMs` and `maxWaitMs`. Clicking a `@debounce(0)` checkbox flushes the entire pending resource transaction immediately, including any pending text-field edits — which matches the intuition that the click was a deliberate commit.
+**Resource-level merge rule** when multiple fields have pending writes with different timings: **shortest active timer wins** for both `quietMs` and `maxWaitMs`. Clicking a `@debounce(0)` checkbox flushes the entire pending resource transaction immediately, including any pending text-field edits — which matches the intuition that the click was a deliberate commit. While the page catches up with its host, the flush waits for the catch-up to end.
 
-Other middleware-level behaviors (always-on, not configurable per-call): pending writes flush on input blur (a `focusout` on the bound input) and on `client.dispose()` (component unmount does not itself flush — the quiet/max-wait timers, which are per-`(rt, rid)` not per-component, still submit a buffered write on schedule). At most one transaction in flight per `(rt, rid)`; subsequent writes buffer and submit using the in-flight transaction's resulting eTag. State machine + property tests at [tasks/archive/debounce-serial-queue.md](https://github.com/lumenize/lumenize/blob/main/tasks/archive/debounce-serial-queue.md).
+Other middleware-level behaviors (always-on, not configurable per-call): pending writes flush on input blur (a `focusout` on the bound input) and on `client.dispose()` (component unmount does not itself flush — the quiet/max-wait timers, which are per-`(rt, rid)` not per-component, still submit a buffered write on schedule). At most one transaction in flight per `(rt, rid)`; subsequent writes buffer and submit using the in-flight transaction's resulting version. State machine + property tests at [tasks/archive/debounce-serial-queue.md](https://github.com/lumenize/lumenize/blob/main/tasks/archive/debounce-serial-queue.md).
 
 ## `client.dispose` {#clientdispose}
 
@@ -418,7 +674,7 @@ Tear down the factory:
 1. Flush every pending debounced write through the serial-per-resource queue.
 2. Clear refcount + pending-unsubscribe timers.
 3. Dispose internal effectScopes.
-4. Disconnect the underlying `LumenizeClient` WebSocket.
+4. Disconnect the underlying `MeshClient` WebSocket.
 
 After dispose, the store remains readable (Vue reactivity is independent) but writes no longer trigger transactions and no new subscribes fire. Typically called only in tests or at full page teardown.
 
@@ -430,121 +686,411 @@ After dispose, the store remains readable (Vue reactivity is independent) but wr
 client.logout(): Promise<void>;
 ```
 
-User-initiated **sign-out**: revokes + clears the (HttpOnly, path-scoped) refresh cookie via the auth logout endpoint, drops the in-memory access token, and sets `store.lmz.connection.state` to `'disconnected'`. The app then redirects to login — typically the same redirect the `ready` / `onLoginRequired` terminal-auth path uses.
+User-initiated **sign-out**, ending every session this browser holds: drops the in-memory access token, sets `store.lmz.connection.state` to `'disconnected'`, and sends the page to the platform host's logout page, which ends the sessions. Every session lives on the platform host, so a page cannot end one itself. A page framed inside Studio tells Studio instead. A client from `impersonate()` only ends itself, since the session it would end is the admin's, and so does a page whose own token carries `act`, as a persona's does when it is opened in a tab of its own.
 
-Distinct from [`client.dispose()`](#clientdispose), which tears down the client/connection **without** revoking the session (a disposed client could reconnect with the same valid cookie; a logged-out one cannot). The server-side logout endpoint is a nebula-auth concern added alongside this method.
+Distinct from [`client.dispose()`](#clientdispose), which tears down the client/connection **without** ending the session (a disposed client could reconnect with the same valid cookie; a logged-out one cannot).
 
 ## `client.orgTree` {#clientorgtree}
 
-**Tag**: `new-in-v3`. The client-facing namespace is built in v3; the server-side methods it proxies already exist at [`apps/nebula/src/dag-tree.ts`](https://github.com/lumenize/lumenize/blob/main/apps/nebula/src/dag-tree.ts).
+**Tag**: `new-in-v3`. The client-facing namespace is built in v3; each method calls the host's method of the same name, in [`packages/resources/src/org-tree.ts`](https://github.com/lumenize/lumenize/blob/main/packages/resources/src/org-tree.ts).
 
-Mutations to the app's **org/permission tree** (the DAG that resources attach to for tenancy and access control). The conceptual model — cascading permissions, the two sharing approaches — is in [Resources § Access control](./access-control.md); the usage patterns and worked examples are in [Coding your UI § Mutating the org/permission tree](./coding-your-ui.md#mutating-the-orgpermission-tree).
+Calls that change the app's **org/permission tree** (the DAG that resources attach to for tenancy and access control). The conceptual model — cascading permissions, the two sharing approaches — is in [Resources § Access control](./access-control.md); the usage patterns and worked examples are in [Coding your UI § Mutating the org/permission tree](./coding-your-ui.md#mutating-the-orgpermission-tree).
 
-**Reads do not go through this namespace.** The full tree is delivered on a dedicated channel to `store.lmz.orgTree.value` (an [`OrgTreeState`](#orgtreestate)) — under the framework-reserved `store.lmz.*` prefix, not `store.resources.*` (the tree isn't a resource). Bind to it reactively rather than polling a query method. `client.orgTree.*` is mutations only.
+**A page reads the tree from its store.** Every node is a resource at [`store.resources._OrgNode`](#orgnode), held from the moment the page connects and kept current. Bind to it reactively rather than asking for it. Two calls read it for code written to run where there is no store. `client.orgTree.getState()` answers that same object once the tree is ready. `client.orgTree.checkPermission(nodeId, permission, sub)` answers whether `sub` holds `permission` at `nodeId`, through a grant there or above it. Everything else in this namespace changes the tree.
 
-**Unlike [`transaction()`](#resourcestransaction), these reject the returned Promise on failure.** Each method is a request/response mesh call, Promise-correlated client-side: a permission failure, cycle violation, slug collision, or unknown node rejects the returned Promise. There is no `TransactionOutcome` wrapper — `try`/`catch` (or `.catch`) at the call site. (Tree mutations are infrequent and individually meaningful, so a plain reject is the right ergonomics here; the always-resolve `TransactionOutcome` is for the high-frequency resource-write path.)
+**`checkPermission` reads grants alone, from the page's copy of the tree.** A scope admin who holds no grant at a node gets `false`, though the host lets them act there. A page deciding what to offer its viewer reads [`permissionAt`](#resourcespermissionat), which counts that. The answer can trail the host's by a push. It waits for the tree as `getState()` does, so a page that asks at mount gets the host's answer. It rejects with `NodeNotFoundError` for a node the tree does not hold, and `sub` is required: pass `client.claims.sub` to ask about the current user.
 
-**While disconnected:** there is no connection-gating here (unlike the resource write path — tree mutations hold no optimistic store state to roll back, and the await-site handles the reject). A call issued while offline is queued and sent on reconnect (or rejects on timeout); a call already in flight when the socket drops is **not** auto-resubmitted — it times out and rejects.
+**Each method that changes the tree resolves when the tree changed, and rejects otherwise** ([How a call fails](#how-a-call-fails)): a missing permission with `PermissionDeniedError`, a cycle or a bad argument with `InvalidArgumentError`, a slug a sibling holds with `SlugTakenError`, and a node the tree does not hold with `NodeNotFoundError`.
 
-Every method requires the caller to hold a permission on the relevant node, resolved by the same cascading rules as resource access (`admin` on the node grants everything below it). Node ids are integers; `sub` is a JWT subject claim — a bare UUID as minted by nebula-auth (the current user's is `client.claims.sub`; grants are matched by exact string equality against the JWT `sub`). `nodeId === 1` (`ROOT_NODE_ID`) cannot be deleted, undeleted, or renamed. (One nuance: an **idempotent no-op** — adding an edge that exists, removing one that doesn't, revoking an absent grant, deleting an already-deleted node, or undeleting a live one — short-circuits to success *before* the permission check, so it neither mutates nor requires permission. This short-circuit is non-disclosing **only because** the tree is universally visible (M7) — a caller can already see every edge/grant, so "exists" (success) vs "absent" (permission-checked) reveals nothing new. If tree visibility is ever scoped per-branch, these short-circuits must move *after* the permission check, or they become an existence oracle for unauthorized callers.)
+**While disconnected:** a tree call holds no optimistic store state to roll back, so its wait runs while the socket is down, unlike a resource write's. A call issued while offline is queued and sent on reconnect, or rejects with `TimeoutError` when its wait runs out first. An `ensureNode` already in flight when the socket drops is sent again on the new socket, since a repeat finds the node it made. Any other tree call in flight is **not** sent again, since a repeat landing late could undo a change someone made meanwhile. It rejects with `TimeoutError` unless its answer reaches the new socket.
+
+Every method that changes the tree requires the caller to hold a permission on the relevant node, resolved by the same cascading rules as resource access (`admin` on the node grants everything below it). Node ids are **client-supplied UUID strings** (`crypto.randomUUID()`); `sub` is a JWT subject claim — a bare UUID as minted by Mesh's auth layer (the current user's is `client.claims.sub`; grants are matched by exact string equality against the JWT `sub`). A grant read back from the tree can also be keyed by what holds it, as `agent:lumenize` is; `isPersonSub` tells the two apart (see [Access control § Permissions table and resolution](./access-control.md#permissions-table-and-resolution)). `ROOT_NODE_ID` (a reserved sentinel node) cannot be deleted, undeleted, or renamed. `ensureNode` is deliberately **not** one of the before-permission short-circuits below — its answer says whether the node exists, so it checks `write` on the parent *first*, then looks the id up. (One nuance: an **idempotent no-op** — adding an edge that exists, removing one that doesn't, revoking an absent grant, deleting an already-deleted node, or undeleting a live one — short-circuits to success *before* the permission check, so it neither mutates nor requires permission. This short-circuit is non-disclosing **only because** the tree is universally visible (M7) — a caller can already see every edge/grant, so "exists" (success) vs "absent" (permission-checked) reveals nothing new. If tree visibility is ever scoped per-branch, these short-circuits must move *after* the permission check, or they become an existence oracle for unauthorized callers.)
 
 ### Structural mutations (require `write`)
 
 ```typescript @skip-check
-// Create a child node. `slug` must match /^[a-z0-9](?:[a-z0-9-]{0,98}[a-z0-9])?$/
-// and be unique among siblings. Returns the new node's integer id.
-createNode(parentNodeId: number, slug: string, label: string): Promise<number>;
+// Make sure a child node is there under `nodeId`. The CALLER supplies the id (a v4
+// UUID, `crypto.randomUUID()`, or a constant in your source for a node your code
+// names). `slug` follows the scope grammar — at most 30 characters of lowercase
+// letters, digits and single hyphens, with no leading or trailing hyphen — and is
+// unique among siblings. The slug, label, parent and `grants` are used only when the
+// node is created; a node already there is left as it stands. Resolves with whether
+// this call created it, and the node as it stands now, value and meta. Passing any
+// `grants` requires `admin` on the parent, as setPermission does.
+ensureNode(
+  nodeId: string, parentNodeId: string, slug: string, label: string,
+  grants?: Array<{ sub: string; permission: 'read' | 'write' | 'admin' }>,
+): Promise<{ created: boolean; node: { value: _OrgNode; meta: SnapshotMeta } }>;
 
 // Add a second parent edge (the co-ownership pattern — see Resources §
 // Access control for the two-party share-accept flow). Requires `write` on
 // the new parent AND `admin` on the child: adding a parent edge is an access
 // grant in structural clothing (everyone with grants on/above the new parent
 // gains cascaded access to the child's subtree), so the child side demands
-// setPermission's tier. Idempotent; cycle- and sibling-slug-uniqueness-checked.
-addEdge(parentNodeId: number, childNodeId: number): Promise<void>;
+// the permission setPermission demands. Idempotent; cycle- and sibling-slug-uniqueness-checked.
+addEdge(parentNodeId: string, childNodeId: string): Promise<void>;
 
 // Remove a parent edge ("remove from my account"). Idempotent.
-removeEdge(parentNodeId: number, childNodeId: number): Promise<void>;
+removeEdge(parentNodeId: string, childNodeId: string): Promise<void>;
 
 // Move a node from one parent to another in one step. Requires `write` on BOTH
 // the old and the new parent, PLUS `admin` on the child — re-parenting adds a
 // parent edge, so it has addEdge's access-widening property (see addEdge above).
-// Cycle- and slug-uniqueness-checked.
-reparentNode(childNodeId: number, oldParentId: number, newParentId: number): Promise<void>;
+// Cycle- and slug-uniqueness-checked. Idempotent: a node already under the new
+// parent and not the old one is left as it stands.
+reparentNode(childNodeId: string, oldParentId: string, newParentId: string): Promise<void>;
 
-// Soft-delete (sets the node's `deleted` flag; the row survives). Idempotent.
-deleteNode(nodeId: number): Promise<void>;
+// Delete the node: it leaves the tree, and its tombstone is listed by subscribeSnapshots.
+// Its children keep their edge to it. Idempotent.
+deleteNode(nodeId: string): Promise<void>;
 
-// Reverse a soft-delete. Idempotent.
-undeleteNode(nodeId: number): Promise<void>;
+// Bring a deleted node back as it was. Refused where that would make a loop, or put two
+// nodes with one slug under a parent. Idempotent.
+undeleteNode(nodeId: string): Promise<void>;
 
 // Change the slug (the URL/path segment). Validated and re-checked for
 // uniqueness under every parent of the node.
-renameNode(nodeId: number, newSlug: string): Promise<void>;
+renameNode(nodeId: string, newSlug: string): Promise<void>;
 
 // Change the human-readable display label (non-empty, ≤ 500 chars).
-relabelNode(nodeId: number, newLabel: string): Promise<void>;
+relabelNode(nodeId: string, newLabel: string): Promise<void>;
 ```
 
-The `write` permission is checked on the node being changed — for `createNode`/`removeEdge` that's the parent; for the node-targeting methods it's the node itself. Both edge-*adding* operations also require **`admin` on the child** because they widen who has cascaded access to it: `addEdge` checks `write` on the new parent **plus `admin` on the child**, and `reparentNode` checks `write` on **both** parents **plus `admin` on the child** (see the comments above).
+The `write` permission is checked on the node being changed — for `ensureNode`/`removeEdge` that's the parent; for the node-targeting methods it's the node itself. Both edge-*adding* operations also require **`admin` on the child** because they widen who has cascaded access to it: `addEdge` checks `write` on the new parent **plus `admin` on the child**, and `reparentNode` checks `write` on **both** parents **plus `admin` on the child** (see the comments above).
 
-**`createNode` is the one non-idempotent method** — it assigns a fresh server-side id, where the others are idempotent no-ops on replay. A same-slug replay *errors* on sibling-slug-uniqueness rather than creating a duplicate (no silent double-create), but an **ambiguous in-flight disconnect** (the create landed, the response was lost) rejects *without* returning the new id — the node exists and reappears in `store.lmz.orgTree` after the client reconnects. Until `createNode` becomes idempotent (a planned move to client-supplied node ids), treat a `createNode` rejection as "may or may not have landed — reload to re-sync" rather than blindly retrying (a retry with a *different* slug could duplicate).
+**`ensureNode` is safe to repeat** — the caller supplies the node's id, so a repeat with the same id resolves `{ created: false, node }` rather than creating a duplicate, and code can call it every time it starts. Because the client already holds the id it minted, it can always address the node it may have created, even if the response was lost. A node an admin has since renamed or moved is left as it stands, and `node.value` shows its slug, label and parents now: the id names the node's role in your code, and its slug and label are what people see and may change. Compare what you asked for with `node.value` to see such a change.
+
+`ensureNode` rejects when no node can be there: with `NodeNotFoundError` for an id a deleted node holds, as every other tree call answers it, and with `InvalidArgumentError` for an id another type's resource holds. A slug another node under the same parent already holds rejects with `SlugTakenError`, on a create, a rename or a move. A call whose answer never arrives rejects with `TimeoutError`, and the page calls again with the same id.
 
 ### Permission management (require `admin`)
 
 ```typescript @skip-check
-// Grant or upsert a permission tier for `sub` on `nodeId`. Cascades to all
+// Grant or upsert a permission for `sub` on `nodeId`. Cascades to all
 // descendants.
-setPermission(nodeId: number, sub: string, level: 'admin' | 'write' | 'read'): Promise<void>;
+setPermission(nodeId: string, sub: string, level: 'admin' | 'write' | 'read'): Promise<void>;
 
 // Revoke `sub`'s direct grant on `nodeId`. Idempotent — no-op if absent.
-revokePermission(nodeId: number, sub: string): Promise<void>;
+revokePermission(nodeId: string, sub: string): Promise<void>;
 ```
 
 `setPermission` only manages grants attached directly to `nodeId`; a user can still hold an effective permission via a grant on an ancestor. To narrow effective access, attach the resource deeper rather than revoking ancestor grants.
 
-### `OrgTreeState` {#orgtreestate}
+**A grant to `anyone` lets anyone at all read what the node and its descendants hold:** a member or not, with a login or without one. Until a page opens for a visitor with no login, a reader still has to log in first. The key is `ANYONE`, exported from `@lumenize/resources/frontend`. It is only ever `read`, so `setPermission` and `ensureNode`'s starting grants refuse `write` or `admin` for it with `InvalidArgumentError`. An app that means every member names its members in grants.
 
-**Tag**: `new-in-v3` — both the type export and the tree delivery. The tree is **not a resource**: it's delivered on a dedicated channel (server `DagTree.#onChanged` → broadcast to a `clientId`-keyed registry, synthesized from `dagTree.getState()`) to `store.lmz.orgTree`, and mutated via [`client.orgTree.*`](#clientorgtree) — never `transaction()`. It's universally visible by design (every connected client gets the full tree; see M7). Authoritative spec: the "Org/permission tree delivery (design B)" item in [tasks/archive/nebula-frontend.md § Phase 5.3.7-v3](https://github.com/lumenize/lumenize/blob/main/tasks/archive/nebula-frontend.md); the superseded design-space record is § DAG-tree-as-special-resource.
+### The tree's nodes: `_OrgNode` {#orgnode}
 
-The shape of the tree at `store.lmz.orgTree.value`. Exported from `@lumenize/nebula/frontend`.
+**Tag**: `new-in-v3`. Each node of the tree is a resource of the platform type `_OrgNode`, and a page holds them all at `store.resources._OrgNode`, keyed by node id. Every client `createNebulaClient` builds holds the tree as one live query from the moment it connects, so a change arrives as a patch to the one node it wrote. The tree is visible by design to anyone with passage into the host, whatever they hold in it (see [Access control](./access-control.md)).
 
 ```typescript @skip-check
-interface OrgTreeState {
-  nodes: Map<number, { slug: string; label: string; deleted: boolean }>;
-  edges: Set<`${number}:${number}`>;   // "parentId:childId" edge keys
-  permissions: Map<number, Map<string, 'admin' | 'write' | 'read'>>;
+// store.resources._OrgNode[nodeId].value
+interface _OrgNode {
+  slug: string;
+  label: string;
+  parents: string[];                                // the ids of this node's parents
+  grants: Record<string, 'admin' | 'write' | 'read'>;   // sub → permission, the direct grants here
 }
 ```
 
-`edges` is the canonical, wire-shippable adjacency form. For O(1) parent/child lookups during a tree walk, build an `OrgTreeView` with `buildOrgTreeView(state)` (also exported from `@lumenize/nebula/frontend`) — it derives `childrenByParent` and `parentsByChild` indexes from `edges`. See [Coding your UI § Worked example: rendering the built-in tree](./coding-your-ui.md#worked-example-rendering-the-built-in-tree).
+- **Read-only.** A write to `store.resources._OrgNode`, or to any type whose name starts with `_` except `_About`, throws `InvalidArgumentError` in the page before anything is sent, since an assignment has no Promise to reject. That holds through [`store.at`](#storeat) too. Change the tree with [`client.orgTree.*`](#clientorgtree), never with `transaction()`, which refuses those types too.
+- **A deleted node is not there.** `deleteNode` takes the node out, and `undeleteNode` brings it back. The deleted ones are listed by [`subscribeSnapshots`](#resourcessubscribesnapshots). An edge to a deleted parent stays in the child's `parents`, and a view leaves it out.
+- **Every node is held, wherever it sits,** one with no path to the root included.
+- **Walk the tree through a view.** An entry is not always a live node: a read of an id the tree does not hold leaves an entry with no `value`, and a deleted node a page has read by id is its tombstone, with `meta.deleted`. `buildOrgTreeView` leaves both out, so `view.nodes` holds the live nodes alone.
+- **A query can filter it** like any type: `client.resources.subscribeQuery({ typeName: '_OrgNode', nodeId: ROOT_NODE_ID, filter: { 'value.slug': 'lists' } })`.
 
-`ROOT_NODE_ID` (`= 1`, the root node every Star is provisioned with) is also exported from `@lumenize/nebula/frontend` — the bootstrap and admin-gating examples in Coding your UI import it.
+For O(1) parent/child lookups during a tree walk, build an `OrgTreeView` with `buildOrgTreeView(store.resources._OrgNode)` (exported from `@lumenize/resources/frontend`) — it derives `childrenByParent` and `parentsByChild` from each node's `parents`, and holds the nodes as `view.nodes`. See [Coding your UI § Worked example: rendering the built-in tree](./coding-your-ui.md#worked-example-rendering-the-built-in-tree).
+
+`ROOT_NODE_ID` (a reserved sentinel UUID, the root node every Star is provisioned with) is also exported from `@lumenize/resources/frontend` — the bootstrap and admin-gating examples in Coding your UI import it.
+
+### `resources.permissionAt` {#resourcespermissionat}
+
+**Tag**: `new-in-v3`
+
+```typescript @skip-check
+client.resources.permissionAt(nodeId: string): 'admin' | 'write' | 'read' | null | undefined;
+```
+
+The permission the person on this page holds at a node of the page's own tree, worked out in the page with no call. It reads the tree and the claims the Client already holds, so it takes the node id alone. It answers `'admin'` at every node for an admin of the page's scope, who holds no grant and acts through their token, and otherwise the person's best grant at the node or above it. `undefined` means the page does not hold the tree yet, before its first token included, so a page waits rather than hides what it would offer. `null` means they hold nothing there, or the tree does not hold the node. Read inside a `computed`, it follows the tree as it changes.
+
+It answers for the page's own mesh node alone, since that is the only tree a page holds. `client.at(target).resources` has no `permissionAt`: to act at another mesh node, make the call, and the mesh node refuses it if the caller lacks the permission.
+
+Build a node's menu from it: `write` renames, relabels, adds a child or deletes, and `admin` also grants, invites and moves the node. It decides what a page offers and never what a call may do: the host checks every call, so after a demotion a menu can offer an action until the token's next refresh, and the call is refused. `resolvePermission` and `getEffectivePermission`, exported from `@lumenize/resources/frontend`, read grants alone, for a view of who was granted what.
+
+## `client.at` {#clientat}
+
+**Tag**: `new-in-v3`
+
+```typescript @check-example('packages/resources/src/resource-key.ts')
+export interface MeshNodeAddress {
+  bindingName: string;
+  instanceName: string;
+}
+
+export type MeshNodeTier = 'universe' | 'galaxy' | 'star';
+
+export type MeshNodeTarget = MeshNodeAddress | MeshNodeTier;
+```
+
+`client.at(target)` takes a `MeshNodeTarget` and answers an object with `resources` and `orgTree`, each shaped as the client's own.
+
+Every call on `client.resources` and `client.orgTree` reaches the page's own mesh node, the one its address spells: a workspace's page reaches that workspace's Star. `client.at(target)` hands back the same two namespaces for another mesh node, so a workspace's page reads the tree of the app above it with the call it already knows.
+
+```js @check-example('apps/nebula/test/test-apps/baseline/for-docs.test.ts')
+// On a workspace's page: the tree of the app above it, read once.
+const appTree = await client.at('galaxy').orgTree.getState();
+const appRoot = appTree[ROOT_NODE_ID];
+```
+
+**A tier names a mesh node at or above the page's own.** The page's address is its scope, and each tier is a prefix of it:
+
+| Tier | The mesh node it names | From the page `tenant1.crm.acme.lumenize.dev` |
+| --- | --- | --- |
+| `'universe'` | the account's | `acme` |
+| `'galaxy'` | the app's | `acme.crm` |
+| `'star'` | the workspace's | `acme.crm.tenant1` |
+
+The page's own tier is the page's own mesh node, so on a workspace's page `client.at('star').orgTree` is `client.orgTree`. A tier below the page's own names nothing, since an app's page sits above many workspaces: each call made through it rejects with `InvalidArgumentError`.
+
+**An address names a mesh node outright.** It is the pair every mesh call takes, a binding's name and an instance's name. `client.resolveAddress(tier)` answers the pair a tier resolves to, so no code cuts a scope's name apart. It answers `undefined` until the page has connected, and throws `InvalidArgumentError` for a target it cannot read or a tier beneath the page's own:
+
+```js @check-example('apps/nebula/test/test-apps/baseline/for-docs.test.ts')
+const address = client.resolveAddress('galaxy');
+const sameTree = await client.at(address).orgTree.getState();
+```
+
+**`at` never throws.** It can be called before the page has connected, and a call made through it waits for the page's address as a call on `client.resources` does. A target it cannot read, such as a pair with an empty name, rejects each call made through it with `InvalidArgumentError` ([How a call fails](#how-a-call-fails)).
+
+**At another mesh node a page reaches the platform's types alone**, the ones whose names start with `_`, such as [`_OrgNode`](#orgnode). An app's own types belong to the version of the app the page was built with, and only the page's own mesh node runs that version. So a call that names one of the app's types rejects in the page with `InvalidArgumentError`, and nothing is sent:
+
+```js @check-example('apps/nebula/test/test-apps/baseline/for-docs.test.ts')
+const refused = await client.at('galaxy').resources.read('Deal', dealId).catch((err) => err);
+```
+
+A platform type is the same at every version: a field is only ever added to one, as optional, so code written against today's `_OrgNode` reads tomorrow's.
+
+**The other mesh node decides what the call may do, as the page's own does.** Passage runs upward, so anyone a workspace admits reaches the app's and the account's mesh nodes, and reads their trees, which are visible to everyone admitted. A change there, such as `client.at('galaxy').orgTree.ensureNode(...)`, needs the permission that node's tree asks, and rejects with `PermissionDeniedError` without it.
+
+For data a component shows, read [`store.at`](#storeat), which stays current, rather than calling `getState()` again.
+
+## `client.resources.invite` {#resourcesinvite}
+
+**Tag**: `new-in-v3`
+
+```typescript @skip-check
+client.resources.invite(
+  invitees: Array<{
+    email: string;
+    grants: Array<{ nodeId: string; permission: 'admin' | 'write' | 'read' }>;
+  }>,
+): Promise<{ accepted: number; errors: Array<{ email: string; error: string }> }>;
+```
+
+Invite people onto **nodes** of the org tree. Each invitee names every grant the invite gives them: a node and a permission there, which cascades to everything beneath it. Each becomes a member of the page's scope, if they are not one already, and gets one email however many grants they are given. The caller needs `admin` on every node named, and an invite that names a node where they lack it is refused whole.
+
+The Promise resolves once the invites are submitted, with how many were accepted and why any was not. The membership, the grants and the email land a moment later. Inviting someone who is already a member adds the grants and sends them no new link. An invite never lowers a grant: where the person already holds the permission, or a higher one, at the node or above it, nothing is written there.
+
+```typescript @skip-check
+// One person, one node.
+const ack = await client.resources.invite([
+  { email: 'pat@example.com', grants: [{ nodeId: listsNodeId, permission: 'write' }] },
+]);
+// { accepted: 1, errors: [] }
+
+// One person, two nodes: read the list, and write its items.
+await client.resources.invite([
+  { email: 'sam@example.com', grants: [
+    { nodeId: listNodeId, permission: 'read' },
+    { nodeId: itemsNodeId, permission: 'write' },
+  ] },
+]);
+```
+
+A malformed address is reported in `errors` and the other invitees go on. The call is refused whole for an invitee with no grants, a permission outside the three, an address named twice, or one node named twice for one address.
+
+## `client.invite` {#clientinvite}
+
+**Tag**: inherited from `MeshClient`
+
+```typescript @skip-check
+client.invite(
+  targetScope: string,
+  invitees: Array<{ email: string; scopeAdmin?: boolean }>,
+  inviterName?: string,
+): Promise<InviteSummary>;
+```
+
+Invite people into a **scope**, with no grant on any node. With `scopeAdmin: true` the invitee administers the scope, which only someone who administers it themself may give. `targetScope` is the page's own scope, `client.claims.aud`, or one beneath it. Use [`client.resources.invite`](#resourcesinvite) when the person should reach one part of the tree.
+
+## `client.subscribeProfile` {#subscribeprofile}
+
+**Tag**: `new-in-v3`
+
+```typescript @skip-check
+subscribeProfile(profileId: string): ProfileSubscription;
+```
+
+Subscribe to a person's **public profile** (`name` / `nickname` / `picture`) by their `profileId` — a global, cross-Star identity handle, delivered on a dedicated channel to [`store.lmz.profiles[profileId]`](#lmzprofiles). Returns a `using`-compatible `ProfileSubscription`: `.snapshot` resolves with the first snapshot, `{ value, meta: { eTag } }`. A profile nobody has written yet resolves as `{ value: {}, meta: { eTag: '00000000000000000000000000' } }`. Once the person sets a name it arrives at `store.lmz.profiles[profileId]` on their own page at once, and on any other page at its next reconnect or reload. The handle's `[Symbol.dispose]()` releases on the last handle. No permission ever denies a profile, so no read of one is refused for access.
+
+You rarely call this directly — **reading `store.lmz.profiles[profileId].value` inside a component auto-subscribes it** (refcounted, grace-period-aware, windowed), exactly like reading a resource. The common pattern is resolving display identity for ids you already hold (the current user's own `client.claims.profileId` for the app chrome, or each `profileId` in a roster).
+
+Profiles are read-only through the store; the owner edits their own profile with [`client.patchMyProfile`](#patchmyprofile). A profile is a **shape**, not a resource — it lives under `store.lmz.*` (never `store.resources.*`), so a dev-user ontology type named `Profile` does **not** collide with it.
+
+## `client.patchMyProfile` {#patchmyprofile}
+
+**Tag**: inherited from `MeshClient`
+
+```typescript @skip-check
+client.patchMyProfile(patch: { name?: string | null; nickname?: string | null; picture?: string | null }): Promise<void>;
+```
+
+Change public fields of the signed-in person's own profile, the one `client.claims.profileId` names, by a merge patch ([RFC 7396](https://www.rfc-editor.org/rfc/rfc7396)):
+
+- **A field given a string is set.**
+- **A field given `null` is removed.**
+- **A field left out is kept.**
+
+```typescript @skip-check
+await client.patchMyProfile({ name: 'Pat Participant' });          // nickname and picture stay
+await client.patchMyProfile({ nickname: 'pat', picture: null });   // sets the nickname, removes the picture
+```
+
+A field given `undefined` is refused with a `TypeError`, because it reads as either "keep" or "remove": leave the field out, or give it `null`. A key that is not one of the three is refused too. The change reaches every subscriber of the profile, this page included, and a patch that changes nothing sends nothing.
+
+## `client.personaAddress` {#clientpersonaaddress}
+
+**Tag**: `new-in-v3`
+
+```typescript @skip-check
+client.personaAddress(slug: string): Promise<string>;
+```
+
+The email address of a **persona**: a test member of an app's `dev` workspace, who has a tab of their own in Studio's preview. Inviting that address makes the persona a member with no link to click, because the platform receives the mail and accepts it. The address is spelled from the page's own host, so nothing else should compose one:
+
+```typescript @skip-check
+await client.personaAddress('gerry');
+// on https://dev.crm.acme.lumenize.dev/  →  'gerry--dev.crm.acme@lumenize.dev'
+```
+
+A persona's address is invited only into the workspace it names. Sent anywhere else, into the app say, the invite is refused for that invitee: its entry in `errors` says so and no membership is made.
+
+It rejects on any page but a `dev` workspace's, which alone has personas, and for a `slug` that is not 3 to 30 characters of lowercase letters, digits and single hyphens. A workspace with long names gets a shorter address than its host, which is one more reason to ask for it.
+
+## `client.resources.resetDevData` {#resourcesresetdevdata}
+
+**Tag**: `new-in-v3`
+
+```typescript @skip-check
+client.resources.resetDevData(): Promise<void>;
+```
+
+Erase the test data of an app's `dev` workspace: every record, every node of the org tree but its root, every grant, and the installed ontology, which the next operation installs again. Memberships survive, so each persona is still a member afterwards, holding no grant. The caller must administer the workspace, as the app's owner and its collaborators do.
+
+It rejects on any workspace but `dev`, so a tenant's data cannot be erased this way. Every page open on the workspace is told, and takes its subscriptions again without reloading.
+
+## `client.subscribeQuerySubscribers` {#subscribequerysubscribers}
+
+**Tag**: `new-in-v3`
+
+```typescript @check-example('packages/resources/src/nebula-client.ts')
+subscribeQuerySubscribers(query: QueryDescriptor): SubscriberListSubscription
+```
+
+Subscribe to a query's **roster**: who is subscribed to that query's data right now, one entry a person, without subscribing to the data itself. "Who's here" for a shared view. The handle holds the roster as `subscribers`, kept current as people join and leave, and calls `onChange` on each change, as a live query's handle does.
+
+```typescript @check-example('packages/resources/src/client-resources.ts')
+interface SubscriberListSubscription extends Disposable {
+  readonly ready: Promise<void>;              // resolves on the first roster; rejects if the query is refused
+  readonly subscribers: SubscriberEntry[];    // { sub, profileId } for everyone subscribed to the query's data
+  onChange(cb: () => void): void;             // called on every change to subscribers
+}
+```
+
+```typescript @check-example('apps/nebula/test/test-apps/baseline/for-docs.test.ts')
+// In a component's <script setup>
+const people = shallowRef<SubscriberEntry[]>([]);   // [{ sub, profileId }, …]
+const here = client.subscribeQuerySubscribers({
+  typeName: 'Deal', nodeId: DEALS_NODE_ID, filter: { 'value.stage': 'open' },
+});
+here.onChange(() => { people.value = here.subscribers; });
+onBeforeUnmount(() => here[Symbol.dispose]());
+```
+
+`subscribers` is a plain array, so a template redraws the roster from a ref that `onChange` sets, as above, and `onChange` fires for the first roster too. Resolve each entry's `profileId` to a name and picture by reading [`store.lmz.profiles[profileId]`](#lmzprofiles), for the rows you render. The roster is for display and carries no permission data. Hold the handle for as long as the page shows the roster.
 
 ## Reserved state paths
 
 **Tag**: `implemented-in-spike`
 
-Two top-level prefixes on the store are framework-reserved — but "reserved" doesn't mean read-only. `store.resources.<rt>.<rid>.value.*` is the **primary write surface**: `v-model` and assignments there flow through the synced-state middleware → optimistic apply + transaction (see the `set`-trap note below). What's restricted is narrower: `meta.*` is server-owned (writes pass through but are warned in debug builds), and `store.lmz.*` is framework-written only (user writes dropped) — this prefix holds `store.lmz.connection.*` (connection state) and `store.lmz.orgTree` (the org/permission tree, delivered on its own channel and mutated via [`client.orgTree.*`](#clientorgtree), never by writing the store). For when to read off `store` vs when to call methods on `client`, see [Coding your UI § `store` vs `client`](./coding-your-ui.md#store-vs-client--what-goes-where).
+The store's own top-level names are `resources`, `at`, `query` and `lmz`, and every other top-level name is the app's. "Reserved" doesn't mean read-only. `store.resources.<rt>.<rid>.value.*` is the **primary write surface**: `v-model` and assignments there flow through the synced-state middleware → optimistic apply + transaction (see the `set`-trap note below). What's restricted is narrower: `meta.*` is server-owned (writes pass through but are warned in debug builds), a type whose name starts with `_` is the platform's, so a write under `store.resources._OrgNode` throws (the org tree is changed via [`client.orgTree.*`](#clientorgtree)) and `_About` takes a write beneath an entry's `value` and nothing else, and an app writes under `store.lmz.*` only by a `push` onto `store.lmz.toasts`; the prefix also holds `store.lmz.connection.*` (connection state) and `store.lmz.profiles`, which an app reads and never writes. For when to read off `store` vs when to call methods on `client`, see [Coding your UI § `store` vs `client`](./coding-your-ui.md#store-vs-client--what-goes-where).
 
-- **`store.resources.*`** — Synced resource snapshots, written by the framework on every server push. `store.resources.{type}.{id}.value` holds the resource value; `store.resources.{type}.{id}.meta` holds the eTag, change metadata, etc.
-- **`store.lmz.*`** — Other framework-owned state. Today: `store.lmz.connection.*` (see [below](#lmzconnection)) and `store.lmz.orgTree` (the org/permission tree — see [OrgTreeState](#orgtreestate)). Future framework-meta paths land under this prefix too.
+- **`store.resources.*`** — Synced resource snapshots, written by the framework on every server push. `store.resources.{type}.{id}.value` holds the resource value; `store.resources.{type}.{id}.meta` holds the version (`validFrom`), change metadata, etc. Another mesh node's entries are read through [`store.at`](#storeat).
+- **`store.at`** — the store's own function, which no app state can replace.
+- **`store.query`** — the store's own function, which no app state can replace ([store.query](#storequery)).
+- **`store.lmz.*`** — Other framework-owned state, which an app never assigns whole. It holds `store.lmz.connection.*` (connection state — see [below](#lmzconnection)), `store.lmz.profiles[profileId]` (public profiles — see [store.lmz.profiles](#lmzprofiles)), each on its own dedicated channel, and `store.lmz.toasts`, the toasts the page shows, which an app adds to with a `push` ([Coding your UI § Toasts](./coding-your-ui.md#toasts)). Future framework-meta paths land under this prefix too.
 
 Every other top-level segment is yours. Common conventions:
 
-- `store.ui.*` — transient UI state (modal open/closed, form drafts, conflict tracking).
+- `store.ui.*` — transient UI state (modal open/closed, conflict tracking). A form's fields live in the form's own refs.
 - `store.app.*` — application-wide local state (active view, current user prefs).
 - Anything else — free.
 
 The factory pre-seeds `store.ui` and `store.app` as empty objects so first-level access works with no setup. They are conveniences, not reserved — the framework never touches them after seeding. Deeper intermediate objects are app-created (no auto-vivification under non-reserved prefixes).
 
-The factory's `set` trap routes writes under `store.resources.<rt>.<rid>.value(\.|$)` to the synced-state middleware. Writes to `store.resources.<rt>.<rid>.meta.*` pass through middleware unchanged (server-owned, intentional) — but those paths are still server-managed in practice; user-code writes to `meta.eTag` will be warned-on in debug builds.
+The factory's `set` trap routes writes under `store.resources.<rt>.<rid>.value(\.|$)` to the synced-state middleware. Writes to `store.resources.<rt>.<rid>.meta.*` pass through middleware unchanged (server-owned, intentional) — but those paths are still server-managed in practice; user-code writes to `meta.validFrom` will be warned-on in debug builds.
+
+## `store.query` {#storequery}
+
+**Tag**: `new-in-v3`
+
+```typescript @check-example('packages/resources/src/frontend/types.ts')
+readonly query: (descriptor: QueryDescriptor) => StoreQuery;
+```
+
+A live query's result as a value a component reads, for every place the result goes on the page. Read it in a component's `<script setup>`, a `computed` or a template: the store subscribes for the scope that reads it, so a read outside any scope is never answered and stays at `ids: undefined`. It takes the [`QueryDescriptor`](#resourcessubscribequery) `subscribeQuery` takes, and hands back one reactive object:
+
+```typescript @check-example('packages/resources/src/frontend/types.ts')
+interface StoreQuery {
+  readonly ids: string[] | undefined;   // every result, in no order; undefined until the answer, and once refused
+  readonly readError?: Error;           // the PermissionDeniedError it was refused with, or ended with once you lost `read`
+}
+```
+
+- **Reading it is what subscribes, and the component's unmount lets go.** A page writes no dispose. A `computed` whose descriptor changes lets go of the old query while the component lives.
+- **One descriptor is one object.** The store keys it by the query's canonical hash, so the same descriptor read in two components, or written out in a template on every render, is one query, whatever the order of its filter's keys.
+- **The object leaves the store once nothing holds it** and a short grace period has passed. A later read starts again at `ids: undefined`.
+- **Each result's value is in the store,** at `store.resources.<typeName>[id]`, as for [`subscribeQuery`](#resourcessubscribequery).
+- **Use the handle instead when nothing goes on the page,** or when the result needs handling before it does.
+- **`query` is the store's own name.** An app's state cannot use it, and assigning `store.query` throws.
+
+[Coding your UI § Data several people share](./coding-your-ui.md) shows it in a component, and [Show the refusal, and offer to ask](#show-the-refusal-and-offer-to-ask) shows its `readError`.
+
+## `store.at` {#storeat}
+
+**Tag**: `new-in-v3`
+
+```typescript @check-example('packages/resources/src/frontend/types.ts')
+readonly at: (target: MeshNodeTarget) => MeshNodeView;
+```
+
+Another mesh node's entries, shaped as `store.resources` is: the type, then the id, so the app's root node is `store.at('galaxy')._OrgNode[ROOT_NODE_ID]`. It takes what [`client.at`](#clientat) takes. Reading an entry subscribes to it at that mesh node, as a read under `store.resources` subscribes at the page's own, and the subscription is let go when the last reader unmounts.
+
+```js @check-example('apps/nebula/test/test-apps/baseline/for-docs.test.ts')
+const appRootNode = computed(() => store.at('galaxy')._OrgNode[ROOT_NODE_ID]);
+```
+
+- **Another mesh node's view holds the platform's types alone,** for the reason `client.at` reaches only those. The page's own tier, `store.at('star')` on a workspace's page, is `store.resources`: the app's types too, and writable.
+- **Another mesh node's view takes what its platform types take.** A write beneath an `_About` entry's `value` is sent to that mesh node, as one under `store.resources` is sent to the page's own. Any other assignment beneath the view throws `InvalidArgumentError`, as one under `store.resources._OrgNode` does, and so does an assignment to the view whole. Change another mesh node's tree with `client.at(target).orgTree.*`.
+- **An id names one resource per mesh node.** Every tree's root has the id `ROOT_NODE_ID`, so `store.at('galaxy')._OrgNode[ROOT_NODE_ID]` and `store.resources._OrgNode[ROOT_NODE_ID]` are two entries: the app's root and the page's own.
+- **It can be read before the page has connected.** The view is empty until the page's address is known, and a `computed` or a template that read it then fills in when the address arrives.
+- **A tier the page's scope lacks is an empty view.** A read cannot reject, so the `InvalidArgumentError` is logged once at `warn`.
+- **`at` is the store's own name.** An app's state cannot use it, and assigning `store.at` throws.
+
+The view `store.at(target)` hands back also sits in the store under the mesh node's address, beside the page's own types. An app reads it through `store.at`, and meets the address only as a [middleware](#middleware)'s `path`.
 
 ## `store.lmz.connection` {#lmzconnection}
 
 **Tag**: `implemented-in-spike`
 
-The factory mirrors the underlying `LumenizeClient` connection state to three reserved paths so the UI can bind declaratively without event listeners:
+The factory mirrors the underlying `MeshClient` connection state to three reserved paths so the UI can bind declaratively without event listeners:
 
 | Path | Type | Description |
 | --- | --- | --- |
@@ -554,36 +1100,53 @@ The factory mirrors the underlying `LumenizeClient` connection state to three re
 
 The factory writes to these paths on every transition; user code never registers a connection-state listener. The initial seed values are intentional so first-paint reads never return `undefined`.
 
+## `store.lmz.profiles` {#lmzprofiles}
+
+**Tag**: `new-in-v3`
+
+Public profiles keyed by `profileId`, delivered on a dedicated channel (never `store.resources.*`). **Reading a path auto-subscribes** the profile (refcounted, grace-period-aware, windowed) — the same auto-subscribe as resources. The entry reads `undefined` until the profile's first answer arrives, so read it as `store.lmz.profiles[profileId]?.value?.nickname`.
+
+| Path | Type | Notes |
+| --- | --- | --- |
+| `store.lmz.profiles[profileId].value.name` | `string \| undefined` | Full name (OIDC). |
+| `store.lmz.profiles[profileId].value.nickname` | `string \| undefined` | Display / casual name. |
+| `store.lmz.profiles[profileId].value.picture` | `string \| undefined` | Avatar image URL. |
+
+Read-only through the store. Resolve `profileId`s you already hold — `client.claims.profileId` for the current user, or the ids in a roster. See [`client.subscribeProfile`](#subscribeprofile).
+
 ## `client.claims` {#clientclaims}
 
-**Tag**: inherited from `LumenizeClient`
+**Tag**: inherited from `MeshClient`
 
-NebulaClient extends [`LumenizeClient`](/docs/mesh/lumenize-client), so `client.claims` (the decoded JWT payload — `sub`, `aud`, `access`, etc.) is available with no Nebula-specific wrapping. See [mesh: LumenizeClient § Client identity](/docs/mesh/lumenize-client#client-identity-clientclaims) for the full surface. Idiomatic Nebula use is per-user keying: `store.resources.todoList[client.claims.sub]`. For admin-only UI, gate on **both** `client.claims.access?.admin` (Galaxy/Universe scope admin) and an `admin` grant in the org-tree (app admin) — see [Coding your UI § Gating admin-only UI](./coding-your-ui.md#gating-admin-only-ui).
+NebulaClient extends [`MeshClient`](/docs/mesh/lumenize-client), so `client.claims` (the decoded JWT payload — `sub`, `aud`, `access`, etc.) is available with no Nebula-specific wrapping. See [mesh: the Client § Client identity](/docs/mesh/lumenize-client#client-identity-clientclaims) for the full surface. Idiomatic Nebula use is per-user keying: `store.resources.todoList[client.claims.sub]`. For admin-only UI, gate on **both** `client.claims.access?.scopeAdmin` (Galaxy/Universe scope admin) and an `admin` grant in the org-tree (app admin) — see [Coding your UI § Gating admin-only UI](./coding-your-ui.md#gating-admin-only-ui).
 
-**Type — non-null on NebulaClient.** `LumenizeClient` is generic over its claims payload — `LumenizeClient<TClaims extends { sub: string } = JwtPayload>` with `get claims(): Readonly<TClaims> | null` (it has a genuine null window before first refresh). `NebulaClient extends LumenizeClient<NebulaJwtPayload>` and **re-declares the getter to drop the `| null`** — `get claims(): Readonly<NebulaJwtPayload>` — because the availability contract below guarantees it's populated by the time app code runs. The re-declaration is behaviorally neutral (the runtime getter is the inherited one; it only narrows the type). This is what lets the doc examples write `client.claims.sub` without a `!` or `?.` and still pass strict TypeScript.
+**Type — non-null on NebulaClient.** `MeshClient` is generic over its claims payload — `MeshClient<TClaims extends AuthClaims = AuthClaims>` with `get claims(): Readonly<TClaims> | null` (it has a genuine null window before first refresh). `NebulaClient extends MeshClient<AuthClaims>` and **re-declares the getter to drop the `| null`** — `get claims(): Readonly<AuthClaims>` — because the availability contract below guarantees it's populated by the time app code runs. The re-declaration is behaviorally neutral (the runtime getter is the inherited one; it only narrows the type). This is what lets the doc examples write `client.claims.sub` without a `!` or `?.` and still pass strict TypeScript.
 
-The fields app code relies on (full payload is minted by nebula-auth):
+The fields app code relies on (full payload is minted by Mesh's auth layer):
 
-```typescript @skip-check
-interface NebulaJwtPayload {
-  sub: string;        // subject UUID — keys per-user resources and org-tree grants
-  aud: string;        // the active universeGalaxyStarId this token is scoped to
-  email: string;
-  access: {
-    authScopePattern: string;   // scope or wildcard, e.g. "george-solopreneur.*"
-    admin?: boolean;            // true = Galaxy/Universe scope admin; omitted when false
-  };
-  // ...standard JWT claims (iss, exp, iat, jti) plus nebula-auth extras
+```typescript @check-example('packages/mesh/src/auth/types.ts')
+export interface AuthClaims {
+  iss: string;
+  aud: string;
+  sub: string;
+  exp: number;
+  iat: number;
+  jti: string;
+  access: AccessEntry;
+  profileId: string;
+  act?: ActClaim;
 }
 ```
 
+`access` carries `authScope` (the membership this token rests on, verbatim — e.g. `"george-solopreneur"` for a Universe-level member) and `scopeAdmin` (`true` for a Galaxy/Universe scope admin, omitted when false). `aud` is the scope of the page's host, and it is what the token acts from: with `scopeAdmin`, it administers that scope and everything beneath it, and every token reaches the scopes above it by passage alone. A scope covers itself and every scope beneath it, by whole dot-separated segment. `profileId` is the bearer's own public profile handle; `act` is present only under impersonation.
+
 **Availability contract (pinned).** Under the hood `claims` is `null` until the client's first token refresh completes, and `client` is not Vue-reactive — claims-gated bindings never re-evaluate on their own. Studio-generated apps close this window structurally: the bootstrap top-level-awaits the factory's [`ready`](#createnebulaclient) promise, so **`client.claims` is populated by the time any component renders** — which is exactly what makes the non-null narrowing sound. Code that runs *outside* that contract (admin tools, scripts, anything before `ready`) is the one place the narrowing over-promises: there, treat `claims` as possibly-null and guard with `?.`.
 
-`sub` is a bare UUID minted by nebula-auth — the same string that keys org/permission-tree grants (see [client.orgTree](#clientorgtree)).
+`sub` is a bare UUID minted by Mesh's auth layer — the same string that keys org/permission-tree grants (see [client.orgTree](#clientorgtree)).
 
 ## `Snapshot` and `SnapshotMeta` {#snapshot}
 
-**Tag**: `implemented-in-spike` (shape shipped server-side in [`apps/nebula/src/resources.ts`](https://github.com/lumenize/lumenize/blob/main/apps/nebula/src/resources.ts); `mimeType` lands new-in-v3 alongside files-as-resources)
+**Tag**: `implemented-in-spike` (shape shipped server-side in [`packages/resources/src/snapshots.ts`](https://github.com/lumenize/lumenize/blob/main/packages/resources/src/snapshots.ts); `mimeType` lands new-in-v3 alongside files-as-resources)
 
 What `resources.read` and `resources.subscribe` resolve with, and what every store entry holds: `store.resources.<rt>[<rid>].value` is `Snapshot.value`; `store.resources.<rt>[<rid>].meta` is `Snapshot.meta`.
 
@@ -594,10 +1157,9 @@ interface Snapshot {
 }
 
 interface SnapshotMeta {
-  eTag: string;        // client-generated UUID; optimistic-concurrency token + idempotency key
-  nodeId?: number;     // org/permission-tree node the resource is attached to (present on every resource snapshot)
+  validFrom: string;   // the resource's version: ISO 8601, the moment the write that produced this snapshot committed
+  nodeId?: string;     // org/permission-tree node the resource is attached to (present on every resource snapshot)
   typeName?: string;   // ontology type name
-  validFrom?: string;  // ISO 8601 — when this snapshot committed server-side
   deleted?: boolean;   // true for soft-deleted (tombstoned) resources
   mimeType?: string;   // IETF media type, set where MIME is meaningful (file resources, blobs)
 }
@@ -605,8 +1167,9 @@ interface SnapshotMeta {
 
 - **User code reads `meta`; only the framework writes it.** Writes to `meta.*` pass through middleware unchanged but are warned-on in debug builds.
 - **Tombstones are real snapshots.** A deleted resource keeps its last `value`; `meta.deleted: true` is the only deletion signal — check it *before* any `value` truthiness test (see [Coding your UI § Loading and first paint](./coding-your-ui.md#loading-and-first-paint)). A `null` from `read` means "never created", not "deleted".
+- `meta.nodeId` and `meta.typeName` are on a resource the page has just created too: the store writes them from the create's own op, before any push arrives.
 - `meta.nodeId` is how UI code attaches new resources next to existing ones — [Coding your UI § Atomic append](./coding-your-ui.md#atomic-append--adding-to-a-collection) creates a todo at the list's `meta.nodeId`.
-- Additional framework-owned fields (`validTo`, `changedBy`, `ontologyVersion`) exist server-side and may appear; treat `meta` as an open, read-only shape.
+- `meta.recordedClaims` is on every snapshot a page receives: who wrote it, as `sub`, `profileId`, `aud`, `access` and any `act` chain, whole. `meta.validTo` and `meta.ontologyVersion` ride with it. Treat `meta` as an open, read-only shape.
 
 ## `textMerge` {#textmerge}
 
@@ -616,11 +1179,11 @@ interface SnapshotMeta {
 function textMerge(server: string, local: string, base: string): string;
 ```
 
-Three-way merge helper (LCS-based) for long-form text fields, used inside a `'use-this'` resolver to preserve both the local user's edits and a concurrent server-side commit. Exported from `@lumenize/nebula/frontend`'s top level.
+Three-way merge helper (LCS-based) for long-form text fields, used inside a `'use-this'` resolver to preserve both the local user's edits and a concurrent server-side commit. Exported from `@lumenize/resources/frontend`'s top level.
 
 `base` is the **common ancestor** — the value both `local` and `server` diverged from — and it is required for the merge to preserve both sides: pass `resolution.base.value.<field>`, never `resolution.server.value.<field>`. (With `base === server` the server→base diff is empty and the merge collapses to "local wins," silently dropping the concurrent edit.) The `'conflict-pending'` resolution supplies `base` directly (see [TransactionResourceResolution](#transactionresourceresolution)) — your handler just reads `resolution.base.value`. The framework sources it client-side as the value the local edit was based on and keeps it current as that baseline advances (across a clean commit, and across a chained `'use-this'` re-conflict, where `base` becomes the previous conflict's `server` snapshot). It is never a server-side history lookup.
 
-**Auto-registration**: a field annotated [`@longform`](./ontology.md#annotations) gets a text-merge resolver registered for it automatically — most apps never call `textMerge` directly. Call it by hand only for a custom merge inside a hand-written [`onTransactionResourceResolution`](#resourcesontransactionresourceresolution) handler. See [Resources § Text fields specifically — don't leave the default](./resources.md#text-fields-specifically--dont-leave-the-default).
+**Registration**: annotating a field [`@longform`](./ontology.md#annotations) does not register a resolver yet. A type with a long-form field needs its own [`onTransactionResourceResolution`](#resourcesontransactionresourceresolution) handler, calling `textMerge` for each such field. See [Resources § Text fields specifically — don't leave the default](./resources.md#text-fields-specifically--dont-leave-the-default).
 
 **Limitations**: `textMerge` preserves *non-overlapping* concurrent edits but can garble or drop characters when two edits overlap the same span. Full protection for keystrokes typed *before* a concurrent fanout arrives is provided by the synced-state middleware holding fanouts while a resource has pending optimistic writes (shipped alongside this helper in v3). Conflict-free collaborative editing under arbitrary interleaving needs a CRDT — out of scope for 5.3.7 (see [tasks/archive/nebula-frontend.md § Out of scope](https://github.com/lumenize/lumenize/blob/main/tasks/archive/nebula-frontend.md)). The sibling `setUnion` / `counterMerge` helpers remain deferred-post-5.3.7.
 
@@ -628,65 +1191,62 @@ Three-way merge helper (LCS-based) for long-form text fields, used inside a `'us
 
 **Tag**: `deferred-post-5.3.7`
 
-When the handler is called with `'conflict-pending'`, the resolution carries a `context.bindings` field intended to expose the per-field DOM bindings under the conflicting resource, so the handler can trigger custom UX beyond the default flash classes (apply a class to a parent card, fire a JS animation, jump-scroll to the conflict, etc.).
+When the handler is called with `'conflict-pending'`, the resolution carries a `context.bindings` field intended to expose the per-field DOM bindings under the conflicting resource, so the handler can trigger custom UX of its own (apply a class to a parent card, fire a JS animation, jump-scroll to the conflict, etc.).
 
 ```typescript @skip-check
 // Shape, when the resolution is 'conflict-pending':
 type ConflictPending = {
   kind: 'conflict-pending';
-  local:  { value: unknown; eTag: string };
+  local:  { value: unknown; ifUnchangedSince: string };
   server: Snapshot;
-  base:   { value: unknown; eTag: string };
+  base:   { value: unknown; ifUnchangedSince: string };
   context: { bindings: Map<string, HTMLElement[]> };
 };
 ```
 
-**Status in 5.3.7**: `context.bindings` is always an empty `Map`; DOM flash + binding discovery are **deferred to v4**. Vue has no element→path map for free, so v4 decides the mechanism — a **compiler-injected flash directive** is the leading candidate (the SFC compile pass we own injects it, so the author writes nothing). Earlier options weighed and not chosen: an author-written `v-flash` directive (authors would later have to remove it — fails the no-churn principle) and a `client.bindings(rt, rid, field)` runtime registry (most code, brittle).
-
-Decision deferred to post-5.3.7. The argument's shape is locked so handler signatures don't churn when it lands.
+**Status**: `context.bindings` is always an empty `Map`. No element is mapped to a path, and a refused store write shows through the entry's `writeError` and a toast instead ([Coding your UI § Toasts](./coding-your-ui.md#toasts)). The argument's shape stays, so a handler's signature does not change if binding discovery lands.
 
 ## `TransactionOutcome` {#transactionoutcome}
 
-**Tag**: `implemented-in-spike` for the `'committed'` happy path (under the old single-level shape); **`new-in-v3`** for the five-kind top-level shape (`'committed'` / `'rejected'` / `'timeout'` / `'infrastructure-error'` / `'ontology-stale'`) and the move of per-resource detail into the handler.
+**Tag**: `implemented-in-spike` for the `'committed'` shape; **`new-in-v3`** for `TransactionRefusedError` and the per-op fates it carries.
 
-`transaction()` **always resolves** with a `TransactionOutcome` — never rejects. Top-level handles transaction-wide concerns only; per-resource detail is delivered to the per-type [`onTransactionResourceResolution`](#resourcesontransactionresourceresolution) handler (or its per-call override) and is also available on `outcome.resources` for inspection at the await-site.
+What `transaction()` resolves with, once every op has committed:
 
-```typescript @skip-check
-type ResourceMap = Record<string, TransactionResourceResolution>;
-
-// The await-site's one decision is "do I resubmit?" — answered by `retryable`. `kind` says
-// what happened; per-op detail lives in `resources` (committed/rejected only). The union
-// shows which extra fields each kind carries.
-type TransactionOutcome =
-  // Every op landed (atomicity ⟹ a committed batch committed every op; an op may still
-  // show 'use-server' in `resources` — committed, but the server's value, not yours).
-  | { kind: 'committed';            resources: ResourceMap }
-
-  // The server processed it but nothing committed, for a per-op reason — see `resources`
-  // (permission-denied / validation-failed / conflict-retries-exhausted / human-in-the-loop).
-  // `retryable` is the framework's verdict on whether a blind resubmit can help (an exhausted
-  // conflict → true; a permission/validation failure → false).
-  | { kind: 'rejected';             retryable: boolean; resources: ResourceMap }
-
-  // Transaction-wide failures — no per-op detail.
-  | { kind: 'timeout';              retryable: true }
-  | { kind: 'infrastructure-error'; retryable: true;  error: Error }
-  | { kind: 'ontology-stale';       retryable: false; clientVersion: string; currentVersion: string };
+```typescript @check-example('packages/resources/src/frontend/conflict-outcome.ts')
+type TransactionOutcome = { kind: 'committed'; resources: ResourceMap };
 ```
 
-The discriminant key is `kind` (same as on the per-resource [`TransactionResourceResolution`](#transactionresourceresolution) below). The variable name (`outcome` for transaction-wide, `resolution` for per-resource) carries the level distinction; the discriminant is uniformly `.kind`. (The three-level vocabulary — `TransactionOutcome` / `TransactionResourceResolution` / `ConflictResolverVerdict` — is deliberate over a flatter single type: each names a different altitude, and collapsing them would lose the await-site-vs-handler distinction. One-line anchor in [Resources § Awaiting transaction()](./resources.md#awaiting-transaction-at-the-call-site).)
+`resources` holds each op's [`TransactionResourceResolution`](#transactionresourceresolution) by resource id: `committed`, with the `value` that landed, which is a handler's merge when one answered `'use-this'`. Every other end rejects ([How a call fails](#how-a-call-fails)), so a caller reads the outcome only to see a merge.
 
-Effect on the optimistic store, per branch:
+### `TransactionRefusedError` {#transactionrefusederror}
 
-| Outcome | Optimistic store | Caller responsibility |
-| --- | --- | --- |
-| `'committed'` | Per-resource — see [`TransactionResourceResolution`](#transactionresourceresolution) (an op may be `'use-server'`: committed, but the server's value). Per-type handler already fired (DOM flash is v4). | Usually nothing; the handler is the primary place. Inspect `outcome.resources` only for aggregate decisions (e.g., did every op commit *your* value, or did some resolve to `'use-server'`). |
-| `'rejected'` | Per-resource, per each op's [`TransactionResourceResolution`](#transactionresourceresolution): `'permission-denied'` / `'validation-failed'` / `'retries-exhausted'` → rolled back; `'human-in-the-loop'` → optimistic paint stays. | `outcome.retryable` is the resubmit verdict (an exhausted conflict → `true`; permission/validation → `false`). Per-op detail in `outcome.resources`: `'permission-denied'` → climb the orgTree to the nearest admin → request-access; `'validation-failed'` → surface per-field errors to fix. |
-| `'timeout'` | Roll back all optimistic writes. No server response within 5–10 s **while connected**. **Connection-gated** — a mere disconnect never produces it. | `retryable: true` — an idempotent resubmit (same `newETag`) can land. |
-| `'infrastructure-error'` | Roll back all optimistic writes. **Connection-gated.** `error` carries the underlying `Error` (network drop, mesh crash). | `retryable: true` — resubmit (idempotent) or surface to user. |
-| `'ontology-stale'` | Optimistic state untouched. The `onShouldRefreshUI` hook fires (typically reloads). | Usually nothing; page reload handles it. |
+What `transaction()` rejects with when nothing committed: the host refused the transaction, or the tab caught up and decided from what it then held that the host would refuse it.
 
-The `'timeout'` and `'infrastructure-error'` outcomes fire only for failures that occur **while the client is connected**. A plain disconnect does *not* produce them: the write path suspends while `store.lmz.connection.connected` is `false` — writes are held and re-submitted on reconnect (idempotent via `newETag`) — so a transient blip never rolls anything back. That is what makes the "your changes are queued" disconnected banner honest. (Held writes live in memory only; a full page reload while offline drops anything unsent.)
+| Field | Holds |
+| --- | --- |
+| `name` | `'TransactionRefusedError'` |
+| `resources` | each op's fate by resource id, the same map a commit resolves with |
+| `retryable` | `true` when every op that did not commit is `'retries-exhausted'` or `'sibling-refused'`, since a repeat of the whole batch may then commit; absent otherwise |
+| `latestMoment` | present only when a conflict refused the round that ended the transaction. It is the host's latest moment when the host refused, or the moment the tab caught up to when the tab decided. It is absent when the last refusal was for validation or permission. A second attempt may name it ([Explicit version override](#explicit-version-override)) |
+
+Each op's fate says what to show:
+
+- **`'permission-denied'`, with `nodeId` and `permission`:** whom to ask, found by climbing the org tree from that node to the nearest person holding `admin` there.
+- **`'validation-failed'`, with `errors`:** the fields to fix.
+- **`'use-server'` and `'human-in-the-loop'`, with the server's `snapshot`:** a conflict ended with the server's value, or was left for the person to merge. The tab takes that snapshot from the catch-up the conflict started, not from the refusal. Neither carries `retryable`, since a blind resubmit would overwrite the value the page chose to keep.
+- **`'deleted'`, with its `tombstone`:** the resource is gone.
+- **`'sibling-refused'`:** another op of the batch sank this one: it was sound, or its conflict was being merged.
+
+What each end does to the optimistic store:
+
+| End | Optimistic store |
+| --- | --- |
+| Resolves | Per op, as its [`TransactionResourceResolution`](#transactionresourceresolution) says. The per-type handler has already run. |
+| `TransactionRefusedError` | Per op, as its fate says: most roll back, `'use-server'` writes the server's value through, `'human-in-the-loop'` stays painted, `'deleted'` writes the tombstone. The per-type handler has already run. |
+| `TimeoutError`, or the send's own Error | Every optimistic write rolls back, and no handler runs. |
+| `OntologyStaleError` | Nothing changes: `onShouldRefreshUI` has run, and a reload follows. |
+
+The transaction's own 10 s timeout runs only while the Client is connected. A write made offline waits, so a blip never rolls it back, and a "your changes are queued" banner stays honest. A write already sent when the connection drops waits as well, and is sent again when the host could not keep its answer. Only a stop of the Client ends the wait, with the Error it stopped with: `LoginRequiredError` when the session ends, `HostDeletedError` when the scope was deleted, and `OutOfSyncError` when catch-ups keep failing. (Held writes live in memory only; a full page reload while offline drops anything unsent.)
 
 ## `TransactionResourceResolution` {#transactionresourceresolution}
 
@@ -694,25 +1254,27 @@ The `'timeout'` and `'infrastructure-error'` outcomes fire only for failures tha
 
 What the per-type handler receives for each resource in a transaction. The handler fires once per resource per transaction for terminal branches; for the non-terminal `'conflict-pending'` branch, it may fire multiple times across a `'use-this'` chain before the resource reaches a terminal resolution.
 
-```typescript @skip-check
+```typescript @check-example('packages/resources/src/frontend/conflict-outcome.ts')
 type TransactionResourceResolution =
   // Non-terminal — handler MAY return a ConflictResolverVerdict to drive the chain.
   // Undefined return falls through to the framework default ({ kind: 'use-server' }).
   | {
       kind: 'conflict-pending';
-      local:  { value: unknown; eTag: string };   // your in-flight edit + the baseline it was based on
+      local:  { value: unknown; ifUnchangedSince: string };   // your in-flight edit + the moment its write named
       server: Snapshot;                            // the conflicting committed version
-      base:   { value: unknown; eTag: string };    // common ancestor — the value `local` diverged from (see below)
+      base:   { value: unknown; ifUnchangedSince: string };    // common ancestor — the value `local` diverged from (see below)
       context: { bindings: Map<string, HTMLElement[]> };  // deferred-post-5.3.7; empty Map in 5.3.7
     }
 
   // Terminal — handler return is ignored.
-  | { kind: 'committed';         eTag: string }
+  | { kind: 'committed';         validFrom: string; value: unknown }   // value: what landed, yours or a handler's merge
   | { kind: 'use-server';        snapshot: Snapshot }
   | { kind: 'human-in-the-loop'; snapshot: Snapshot }
   | { kind: 'retries-exhausted'; snapshot: Snapshot; attempts: number }
   | { kind: 'validation-failed'; errors: unknown }
-  | { kind: 'permission-denied' };
+  | { kind: 'permission-denied'; nodeId: string; permission: PermissionTier }   // the node and permission to ask for
+  | { kind: 'sibling-refused' }                                          // sunk by another op of the batch
+  | { kind: 'deleted';           tombstone: Snapshot };
 ```
 
 Effect on the optimistic store, per branch:
@@ -720,16 +1282,18 @@ Effect on the optimistic store, per branch:
 | Resolution | Optimistic state for that resource | Notes |
 | --- | --- | --- |
 | `'conflict-pending'` | Optimistic state unchanged from pre-resolution. Handler is deciding. | Handler returns a [`ConflictResolverVerdict`](#conflictresolververdict) to drive the next step. |
-| `'committed'` | `meta.eTag` updated to the new value. Framework adds default `lumenize-commit-success` flash class. | The user's write landed. |
-| `'use-server'` | Server's `value` + `meta` already written through. Framework adds default `lumenize-conflict-revert` flash class at diff fields. | The user's write was reverted to the server's authoritative value. |
-| `'human-in-the-loop'` | Optimistic stays painted; no flash class. | App owns the eventual resolution submission (typically a "review later" UI). |
-| `'retries-exhausted'` | Roll back to the B4 baseline (the value at the eTag the failed submission asserted; for a `use-this` chain, the last conflict's server snapshot). Framework adds default `lumenize-conflict-revert` flash. `snapshot` is the latest server snapshot; `attempts` is how many `'use-this'` re-submits ran. | Surface to user. |
-| `'validation-failed'` | Roll back to the B4 baseline (the value at the eTag the failed submission asserted; for a `use-this` chain, the last conflict's server snapshot). Framework adds default `lumenize-conflict-revert` flash. `errors` carries the server's per-field messages. | Surface validation messages. |
-| `'permission-denied'` | Roll back to the B4 baseline (the value at the eTag the failed submission asserted; for a `use-this` chain, the last conflict's server snapshot). Framework adds default `lumenize-conflict-revert` flash. | Surface "not authorized" message. |
+| `'committed'` | `meta.validFrom` updated to the moment the write committed at. | The write landed; `value` is what landed, a handler's merge included. |
+| `'use-server'` | Server's `value` + `meta` already written through. | The user's write was reverted to the server's authoritative value, and the transaction rejects. |
+| `'human-in-the-loop'` | Optimistic stays painted. | App owns the eventual resolution submission (typically a "review later" UI). |
+| `'retries-exhausted'` | Roll back to the baseline (the value at the version the failed submission named; for a `use-this` chain, the last conflict's server snapshot). `snapshot` is the latest server snapshot; `attempts` is how many `'use-this'` re-submits ran. | Surface to user. |
+| `'validation-failed'` | Roll back to the baseline (the value at the version the failed submission named; for a `use-this` chain, the last conflict's server snapshot). `errors` carries the server's per-field messages. | Surface validation messages. |
+| `'permission-denied'` | Roll back to the baseline (the value at the version the failed submission named; for a `use-this` chain, the last conflict's server snapshot). | Surface "not authorized", naming whom to ask from `nodeId` and `permission`. |
+| `'sibling-refused'` | Roll back to the baseline, or, for an op whose conflict a handler was merging when another op's verdict sank the batch, the server's value is written through. | Another op of the batch was refused, and nothing committed. |
+| `'deleted'` | The tombstone is written through, so `meta.deleted` is `true`. No resolver runs and nothing is sent again. | The resource was deleted before the write arrived. Tell the user it is gone. |
 
-The `'use-this'` verdict from the handler is intermediate — never appears as a `TransactionResourceResolution` branch — it triggers a recursive re-submission with the handler-returned value at the server's current eTag. A successful chain terminates in `'committed'`; a failed one terminates in `'retries-exhausted'`.
+The `'use-this'` verdict from the handler is intermediate — never appears as a `TransactionResourceResolution` branch — it triggers a re-submission of the whole batch: this op with the handler-returned value at the server's current version, and every other op with its own value at its own version. A sound op stays painted while a handler decides, since nothing has committed. A successful chain terminates in `'committed'`; a failed one terminates in `'retries-exhausted'`.
 
-**Atomicity invariant**: the server is atomic (all-or-nothing), so there is no mixed top-level outcome. A transaction's top-level [`TransactionOutcome`](#transactionoutcome) is `'committed'` whenever every op landed — even when a resource lands at `'use-server'` (the server's value won and the user's original `value` didn't, but the data is consistent and the op committed) — and `'rejected'` when an op failed for a per-op reason (`'permission-denied'` / `'validation-failed'` / `'human-in-the-loop'` / `'retries-exhausted'`). The per-resource breakdown in `resources` reveals each resource's final state.
+**Atomicity invariant**: the server is atomic (all-or-nothing), so a transaction commits every op or none. It resolves when every op landed with the value the page sent or a handler merged, and rejects with [`TransactionRefusedError`](#transactionrefusederror) otherwise, including when a conflict ended at `'use-server'` or `'human-in-the-loop'`. `resources`, on the outcome or on the Error, holds each resource's final state.
 
 ## `ConflictResolverVerdict` {#conflictresolververdict}
 
@@ -745,12 +1309,12 @@ type ConflictResolverVerdict =
 ```
 
 - `'use-server'` — accept the server's value, abandon local changes for this resource.
-- `'use-this'` — re-submit with `value` and the server's new `eTag`. The verdict `value` is also painted optimistically (it's a fresh optimistic write at the server baseline — the merged text is visible while the re-submission is in flight and stays painted when it commits). Bounded by `maxRetries` — on cap, the resource lands at `'retries-exhausted'`.
+- `'use-this'` — re-submit the whole batch, this op with `value` and the server's new version. The verdict `value` is also painted optimistically (it's a fresh optimistic write at the server baseline — the merged text is visible while the re-submission is in flight and stays painted when it commits). Bounded by `maxRetries` — on cap, the resource lands at `'retries-exhausted'`.
 - `'human-in-the-loop'` — defer to the user. Optimistic state stays painted; the handler (or app code outside it) is responsible for any follow-up `transaction()`.
 
-The handler can be sync or async. The in-flight queue's 5–10 s timeout is **suspended** during handler execution at `'conflict-pending'` — a modal can sit open for minutes without triggering `'timeout'`.
+The handler can be sync or async. The in-flight queue's 10 s timeout is **suspended** during handler execution at `'conflict-pending'` — a modal can sit open for minutes without a `TimeoutError`.
 
-Returning `undefined` (or omitting the return) from `'conflict-pending'` falls through to the framework default `{ kind: 'use-server' }`. The handler is required for nothing — without one, the framework still applies sensible defaults (server-wins on conflict, default flash classes on every outcome).
+Returning `undefined` (or omitting the return) from `'conflict-pending'` falls through to the framework default `{ kind: 'use-server' }`. The handler is required for nothing — without one, the framework still applies sensible defaults (server-wins on conflict, and a toast for a store write that was not saved).
 
 For details on `context.bindings`, see [Handler bindings](#handler-bindings).
 
@@ -778,8 +1342,10 @@ Fires on every write through the Proxy `set` trap — and on intercepted collect
 - `'local'` — user-driven write (v-model, direct assignment). Synced-state middleware processes these.
 - `'remote'` — server fanout. Synced-state middleware skips.
 - `'rollback'` — framework restoring a pre-write value after a failed transaction. Synced-state middleware skips.
-- `'computed'` — framework vivifying intermediate containers under `store.resources.*` so descendant access works before snapshot arrival. Synced-state middleware skips.
+- `'computed'` — the factory filing the `resources` an app passed as its initial state. Synced-state middleware skips.
 
 Register additional middleware via `use()` from the factory return. Synced-state middleware is always-on and runs LAST, after the user chain: a user middleware abort (throw) therefore also aborts the submission, and synced-state sees the final post-substitution value.
+
+**`path` is a lodash-style path, and a segment that holds a dot is quoted.** An entry of the page's own mesh node is `resources.Todo.<id>.value.title`, and an id with a dot in it is `resources.Todo["list.1"]`. An entry of another mesh node carries that node's address as its second segment, the binding's name and the instance's name joined by `/`: `resources["GALAXY/acme.crm"]._OrgNode.<id>.value`. lodash's `toPath` splits either back into its segments.
 
 **Contract**: a middleware MUST NOT write to its own path inside its callback (would re-enter the `set` trap). Cross-path writes from inside a middleware ARE allowed and fire their own middleware chains.

@@ -5,20 +5,19 @@
  * many sequential steps, destructive step last), this single test strings
  * together what would otherwise be four separate real-Star tests:
  *
- *   1. CONNECTIVITY + bundle regression — `@lumenize/nebula/frontend` bundles
+ *   1. CONNECTIVITY + bundle regression — `@lumenize/resources/frontend` bundles
  *      for real chromium (Vite would fail on any transitive cloudflare:workers /
- *      node:async_hooks import), the factory connects through the proxy to a real
+ *      node:async_hooks import), the factory connects through Studio's vite to a real
  *      Star, and `ready` resolves with claims populated + `lmz.connection` connected.
  *   2. PATH 4 — mid-session drop → reconnect: `connected`→`reconnecting`→`connected`;
  *      `lastConnectedAt` never cleared while reconnecting; banner state is
  *      `reconnecting`, NOT a fresh `connecting` flash (the four states stay distinct).
- *   3. orgTree survives the reconnect: after reconnecting, a `client.orgTree`
- *      mutation still echoes to `store.lmz.orgTree` (NebulaClient re-fires
- *      `subscribeTree` on every `'connected'`). End-to-end resilience, not a
- *      re-subscribe-line isolation (a TreeSubscribers row persists across a bare
- *      disconnect, and isolating the line needs a second independent actor
- *      mutating while this client is down — impossible single-page; that line is
- *      covered by the baseline `orgtree-factory-autosubscribe` + step 2's reconnect).
+ *   3. The org tree survives the reconnect: after reconnecting, a `client.orgTree`
+ *      mutation still reaches `store.resources._OrgNode`, which the page holds as the
+ *      tree's query. End-to-end resilience, not an isolation of the catch-up: the
+ *      query's row persists across a bare disconnect, and isolating it needs a second
+ *      actor mutating while this client is down, which one page cannot be. The
+ *      baseline `tree-in-the-store` and `resubscribe-on-signal` cover those.
  *   4. PATH 5 — mid-session terminal (finale, destructive): the token is cleared
  *      (real "expired" precursor) and the refresh is revoked, so the reconnect's
  *      refresh 401s → terminal `LoginRequiredError` → `onLoginRequired` + state
@@ -30,14 +29,15 @@
  * browser↔vitest-server channel and hangs the run (see ws-disconnect.ts).
  */
 import { describe, it, expect, vi } from 'vitest';
-import { ROOT_NODE_ID } from '@lumenize/nebula/frontend';
-import { bootstrapFactory } from './factory-harness';
+import { ROOT_NODE_ID } from '@lumenize/resources/frontend';
+import { bootstrapFactory, pageEndpoints, PAGE_STAR } from './factory-harness';
+import { OntologyAdminClient } from './ontology-admin';
 import { recordingWebSocket, refresh401AfterFlag } from './ws-disconnect';
 
-function nodeLabels(state: unknown): string[] {
-  const nodes = (state as { nodes?: Map<number, { label: string }> } | undefined)?.nodes;
-  if (!(nodes instanceof Map)) return [];
-  return [...nodes.values()].map((n) => n.label);
+/** The labels of the tree's nodes a store holds, as its `_OrgNode` resources. */
+function nodeLabels(store: { resources: Record<string, unknown> }): string[] {
+  const nodes = (store.resources._OrgNode ?? {}) as Record<string, { value?: { label: string } }>;
+  return Object.values(nodes).filter((n) => n.value).map((n) => n.value!.label);
 }
 
 describe('factory connection lifecycle (real chromium, real WS)', () => {
@@ -47,7 +47,16 @@ describe('factory connection lifecycle (real chromium, real WS)', () => {
     const transitions: string[] = [];
     let loginRequiredCount = 0;
 
-    const { client, store, ready, dispose } = await bootstrapFactory({
+    // The page holds the tree as a query, which names the page's version, so the Star runs one,
+    // as every Star a page reaches does.
+    const { baseUrl, platformOrigin } = pageEndpoints();
+    const admin = new OntologyAdminClient({ baseUrl, platformOrigin, ontologyVersion: 'v1' });
+    await vi.waitFor(() => expect(admin.connectionState).toBe('connected'), { timeout: 15000 });
+    admin.callStarInstallOntology(PAGE_STAR, { version: 'v1', types: 'interface todo { title: string }' });
+    await vi.waitFor(() => expect(admin.callCompleted).toBe(true), { timeout: 10000 });
+    admin[Symbol.dispose]();
+
+    const { client, store, ready, dispose } = bootstrapFactory({
       WebSocket: rec.WebSocket,
       fetch: refresh401AfterFlag(() => revoked),
       onConnectionStateChange: (s) => transitions.push(s),
@@ -63,10 +72,8 @@ describe('factory connection lifecycle (real chromium, real WS)', () => {
       await vi.waitFor(() => expect(store.lmz.connection.state).toBe('connected'), { timeout: 10000 });
       expect(store.lmz.connection.connected).toBe(true);
       expect(store.lmz.connection.lastConnectedAt).toBeTypeOf('number');
-      // orgTree auto-subscribed on the initial connect.
-      await vi.waitFor(() => {
-        expect((store.lmz.orgTree.value as { nodes?: Map<number, unknown> } | undefined)?.nodes).toBeInstanceOf(Map);
-      }, { timeout: 10000 });
+      // The factory opened the tree's query, so the root is in the store.
+      await vi.waitFor(() => expect(nodeLabels(store)).toContain('Root'), { timeout: 10000 });
 
       // ── Step 2: mid-session drop → reconnect (path 4) ─────────────────────
       const lastConnectedBefore = store.lmz.connection.lastConnectedAt as number;
@@ -90,9 +97,9 @@ describe('factory connection lifecycle (real chromium, real WS)', () => {
 
       // ── Step 3: orgTree still delivers after the reconnect ────────────────
       const slug = `team-${crypto.randomUUID().slice(0, 8)}`;
-      await client.orgTree.createNode(ROOT_NODE_ID, slug, 'AfterReconnect');
+      await client.orgTree.ensureNode(crypto.randomUUID(), ROOT_NODE_ID, slug, 'AfterReconnect');
       await vi.waitFor(() => {
-        expect(nodeLabels(store.lmz.orgTree.value)).toContain('AfterReconnect');
+        expect(nodeLabels(store)).toContain('AfterReconnect');
       }, { timeout: 10000 });
 
       // ── Step 4: mid-session terminal (finale, destructive) ────────────────

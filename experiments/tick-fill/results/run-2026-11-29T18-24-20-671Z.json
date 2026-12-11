@@ -1,0 +1,1681 @@
+{
+ "startedAt": "2026-11-29T18:24:20.671Z",
+ "url": "https://experiment-tick-fill.transformation.workers.dev",
+ "records": [
+  {
+   "kind": "fill",
+   "round": 0,
+   "object": "d10",
+   "n": 12,
+   "arm": "sweep-pk",
+   "seq": 1795976660671006,
+   "attempts": 1,
+   "cells": 15230,
+   "rows": 18653,
+   "rowsRead": 40000,
+   "adds": 24000,
+   "statements": 1,
+   "check": 3128048342,
+   "logs": {
+    "cpuMs": 186,
+    "wallMs": 312,
+    "outcome": "ok"
+   }
+  },
+  {
+   "kind": "fill",
+   "round": 0,
+   "object": "d100",
+   "n": 12,
+   "arm": "sweep-two-pass",
+   "seq": 1795976660671007,
+   "attempts": 1,
+   "cells": 15098,
+   "rows": 183774,
+   "rowsRead": 423993,
+   "adds": 24000,
+   "statements": 23994,
+   "check": 597459951,
+   "logs": {
+    "cpuMs": 2077,
+    "wallMs": 2247,
+    "outcome": "ok"
+   }
+  },
+  {
+   "kind": "fill",
+   "round": 0,
+   "object": "d10",
+   "n": 12,
+   "arm": "sweep-written",
+   "seq": 1795976660671008,
+   "attempts": 1,
+   "cells": 15230,
+   "rows": 18653,
+   "rowsRead": 20178,
+   "adds": 24000,
+   "statements": 1,
+   "check": 3128048342,
+   "logs": {
+    "cpuMs": 416,
+    "wallMs": 466,
+    "outcome": "ok"
+   }
+  },
+  {
+   "kind": "fill",
+   "round": 0,
+   "object": "d100",
+   "n": 12,
+   "arm": "sweep-written",
+   "seq": 1795976660671009,
+   "attempts": 1,
+   "cells": 15098,
+   "rows": 183774,
+   "rowsRead": 200454,
+   "adds": 24000,
+   "statements": 1,
+   "check": 597459951,
+   "logs": {
+    "cpuMs": 4910,
+    "wallMs": 5359,
+    "outcome": "ok"
+   }
+  },
+  {
+   "kind": "fill",
+   "round": 0,
+   "object": "d100",
+   "n": 52,
+   "arm": "sweep-two-pass",
+   "seq": 1795976660671010,
+   "attempts": 1,
+   "cells": 65593,
+   "rows": 196620,
+   "rowsRead": 488862,
+   "adds": 104000,
+   "statements": 88863,
+   "check": 1807355230,
+   "logs": {
+    "cpuMs": 4821,
+    "wallMs": 5497,
+    "outcome": "ok"
+   }
+  },
+  {
+   "kind": "fill",
+   "round": 0,
+   "object": "d100",
+   "n": 52,
+   "arm": "sweep-written",
+   "seq": 1795976660671011,
+   "attempts": 1,
+   "cells": 65593,
+   "rows": 196620,
+   "rowsRead": 200454,
+   "adds": 104000,
+   "statements": 1,
+   "check": 1807355230,
+   "logs": {
+    "cpuMs": 5822,
+    "wallMs": 6344,
+    "outcome": "ok"
+   }
+  },
+  {
+   "kind": "fill",
+   "round": 0,
+   "object": "d100",
+   "n": 365,
+   "arm": "sweep-pk",
+   "seq": 1795976660671012,
+   "attempts": 1,
+   "cells": 459885,
+   "rows": 199886,
+   "rowsRead": 400000,
+   "adds": 730000,
+   "statements": 1,
+   "check": 3327417192,
+   "logs": {
+    "cpuMs": 4463,
+    "wallMs": 5210,
+    "outcome": "ok"
+   }
+  },
+  {
+   "kind": "fill",
+   "round": 0,
+   "object": "d10",
+   "n": 12,
+   "arm": "sweep-two-pass",
+   "seq": 1795976660671013,
+   "attempts": 1,
+   "cells": 15230,
+   "rows": 18653,
+   "rowsRead": 53648,
+   "adds": 24000,
+   "statements": 13649,
+   "check": 3128048342,
+   "logs": {
+    "cpuMs": 643,
+    "wallMs": 695,
+    "outcome": "ok"
+   }
+  },
+  {
+   "kind": "fill",
+   "round": 0,
+   "object": "d100",
+   "n": 365,
+   "arm": "sweep-written",
+   "seq": 1795976660671014,
+   "attempts": 1,
+   "cells": 459885,
+   "rows": 199886,
+   "rowsRead": 200454,
+   "adds": 730000,
+   "statements": 1,
+   "check": 3327417192,
+   "logs": {
+    "cpuMs": 7892,
+    "wallMs": 9000,
+    "outcome": "ok"
+   }
+  },
+  {
+   "kind": "fill",
+   "round": 0,
+   "object": "d100",
+   "n": 12,
+   "arm": "seek",
+   "seq": 1795976660671015,
+   "attempts": 1,
+   "cells": 15098,
+   "rows": 24000,
+   "rowsRead": 2453448,
+   "adds": 24000,
+   "statements": 12,
+   "check": 597459951,
+   "logs": {
+    "cpuMs": 42461,
+    "wallMs": 46813,
+    "outcome": "ok"
+   }
+  },
+  {
+   "kind": "fill",
+   "round": 0,
+   "object": "d100",
+   "n": 365,
+   "arm": "sweep-two-pass",
+   "seq": 1795976660671016,
+   "attempts": 1,
+   "cells": 459885,
+   "rows": 199886,
+   "rowsRead": 575260,
+   "adds": 730000,
+   "statements": 175261,
+   "check": 3327417192,
+   "logs": {
+    "cpuMs": 13120,
+    "wallMs": 15080,
+    "outcome": "ok"
+   }
+  },
+  {
+   "kind": "fill",
+   "round": 0,
+   "object": "d10",
+   "n": 365,
+   "arm": "sweep-written",
+   "seq": 1795976660671017,
+   "attempts": 1,
+   "cells": 461995,
+   "rows": 20121,
+   "rowsRead": 20178,
+   "adds": 730000,
+   "statements": 1,
+   "check": 1092054494,
+   "logs": {
+    "cpuMs": 1874,
+    "wallMs": 2373,
+    "outcome": "ok"
+   }
+  },
+  {
+   "kind": "fill",
+   "round": 0,
+   "object": "d100",
+   "n": 12,
+   "arm": "asof",
+   "seq": 1795976660671018,
+   "attempts": 1,
+   "cells": 15098,
+   "rows": 24000,
+   "rowsRead": 4800000,
+   "adds": 24000,
+   "statements": 12,
+   "check": 597459951,
+   "logs": {
+    "cpuMs": 4684,
+    "wallMs": 5199,
+    "outcome": "ok"
+   }
+  },
+  {
+   "kind": "fill",
+   "round": 0,
+   "object": "d10",
+   "n": 52,
+   "arm": "sweep-two-pass",
+   "seq": 1795976660671019,
+   "attempts": 1,
+   "cells": 65796,
+   "rows": 19824,
+   "rowsRead": 58335,
+   "adds": 104000,
+   "statements": 18336,
+   "check": 1113372129,
+   "logs": {
+    "cpuMs": 817,
+    "wallMs": 910,
+    "outcome": "ok"
+   }
+  },
+  {
+   "kind": "fill",
+   "round": 0,
+   "object": "d10",
+   "n": 12,
+   "arm": "seek",
+   "seq": 1795976660671020,
+   "attempts": 1,
+   "cells": 15230,
+   "rows": 24000,
+   "rowsRead": 290136,
+   "adds": 24000,
+   "statements": 12,
+   "check": 3128048342,
+   "logs": {
+    "cpuMs": 2111,
+    "wallMs": 2261,
+    "outcome": "ok"
+   }
+  },
+  {
+   "kind": "fill",
+   "round": 0,
+   "object": "d10",
+   "n": 52,
+   "arm": "seek",
+   "seq": 1795976660671021,
+   "attempts": 1,
+   "cells": 65796,
+   "rows": 104000,
+   "rowsRead": 1257256,
+   "adds": 104000,
+   "statements": 52,
+   "check": 1113372129,
+   "logs": {
+    "cpuMs": 10744,
+    "wallMs": 11622,
+    "outcome": "ok"
+   }
+  },
+  {
+   "kind": "fill",
+   "round": 0,
+   "object": "d10",
+   "n": 365,
+   "arm": "sweep-two-pass",
+   "seq": 1795976660671022,
+   "attempts": 1,
+   "cells": 461995,
+   "rows": 20121,
+   "rowsRead": 59880,
+   "adds": 730000,
+   "statements": 19881,
+   "check": 1092054494,
+   "logs": {
+    "cpuMs": 2674,
+    "wallMs": 3196,
+    "outcome": "ok"
+   }
+  },
+  {
+   "kind": "fill",
+   "round": 0,
+   "object": "d10",
+   "n": 365,
+   "arm": "seek",
+   "seq": 1795976660671023,
+   "attempts": 1,
+   "cells": 461995,
+   "rows": 730000,
+   "rowsRead": 8824970,
+   "adds": 730000,
+   "statements": 365,
+   "check": 1092054494,
+   "logs": {
+    "cpuMs": 71193,
+    "wallMs": 77149,
+    "outcome": "ok"
+   }
+  },
+  {
+   "kind": "fill",
+   "round": 0,
+   "object": "d100",
+   "n": 365,
+   "arm": "seek",
+   "error": "TypeError: fetch failed"
+  },
+  {
+   "kind": "fill",
+   "round": 0,
+   "object": "d10",
+   "n": 52,
+   "arm": "sweep-pk",
+   "seq": 1795976660671025,
+   "attempts": 1,
+   "cells": 65796,
+   "rows": 19824,
+   "rowsRead": 40000,
+   "adds": 104000,
+   "statements": 1,
+   "check": 1113372129,
+   "logs": {
+    "cpuMs": 486,
+    "wallMs": 677,
+    "outcome": "ok"
+   }
+  },
+  {
+   "kind": "fill",
+   "round": 0,
+   "object": "d100",
+   "n": 12,
+   "arm": "sweep-pk",
+   "seq": 1795976660671026,
+   "attempts": 2,
+   "cells": 15098,
+   "rows": 183774,
+   "rowsRead": 400000,
+   "adds": 24000,
+   "statements": 1,
+   "check": 597459951,
+   "logs": {
+    "cpuMs": 1286,
+    "wallMs": 1416,
+    "outcome": "ok"
+   }
+  },
+  {
+   "kind": "fill",
+   "round": 0,
+   "object": "d10",
+   "n": 52,
+   "arm": "sweep-written",
+   "seq": 1795976660671027,
+   "attempts": 1,
+   "cells": 65796,
+   "rows": 19824,
+   "rowsRead": 20178,
+   "adds": 104000,
+   "statements": 1,
+   "check": 1113372129,
+   "logs": {
+    "cpuMs": 501,
+    "wallMs": 603,
+    "outcome": "ok"
+   }
+  },
+  {
+   "kind": "fill",
+   "round": 0,
+   "object": "d10",
+   "n": 365,
+   "arm": "sweep-pk",
+   "seq": 1795976660671028,
+   "attempts": 1,
+   "cells": 461995,
+   "rows": 20121,
+   "rowsRead": 40000,
+   "adds": 730000,
+   "statements": 1,
+   "check": 1092054494,
+   "logs": {
+    "cpuMs": 1985,
+    "wallMs": 2401,
+    "outcome": "ok"
+   }
+  },
+  {
+   "kind": "fill",
+   "round": 0,
+   "object": "d100",
+   "n": 52,
+   "arm": "seek",
+   "seq": 1795976660671029,
+   "attempts": 1,
+   "cells": 65593,
+   "rows": 104000,
+   "rowsRead": 10631608,
+   "adds": 104000,
+   "statements": 52,
+   "check": 1807355230,
+   "logs": {
+    "cpuMs": 188555,
+    "wallMs": 208470,
+    "outcome": "ok"
+   }
+  },
+  {
+   "kind": "fill",
+   "round": 0,
+   "object": "d10",
+   "n": 12,
+   "arm": "asof",
+   "seq": 1795976660671030,
+   "attempts": 1,
+   "cells": 15230,
+   "rows": 24000,
+   "rowsRead": 480000,
+   "adds": 24000,
+   "statements": 12,
+   "check": 3128048342,
+   "logs": {
+    "cpuMs": 468,
+    "wallMs": 604,
+    "outcome": "ok"
+   }
+  },
+  {
+   "kind": "fill",
+   "round": 0,
+   "object": "d100",
+   "n": 52,
+   "arm": "sweep-pk",
+   "seq": 1795976660671031,
+   "attempts": 1,
+   "cells": 65593,
+   "rows": 196620,
+   "rowsRead": 400000,
+   "adds": 104000,
+   "statements": 1,
+   "check": 1807355230,
+   "logs": {
+    "cpuMs": 1753,
+    "wallMs": 1903,
+    "outcome": "ok"
+   }
+  },
+  {
+   "kind": "fill",
+   "round": 1,
+   "object": "d100",
+   "n": 365,
+   "arm": "sweep-two-pass",
+   "seq": 1795976660671032,
+   "attempts": 1,
+   "cells": 459885,
+   "rows": 199886,
+   "rowsRead": 575260,
+   "adds": 730000,
+   "statements": 175261,
+   "check": 3327417192,
+   "logs": {
+    "cpuMs": 10666,
+    "wallMs": 12292,
+    "outcome": "ok"
+   }
+  },
+  {
+   "kind": "fill",
+   "round": 1,
+   "object": "d100",
+   "n": 52,
+   "arm": "sweep-pk",
+   "seq": 1795976660671033,
+   "attempts": 1,
+   "cells": 65593,
+   "rows": 196620,
+   "rowsRead": 400000,
+   "adds": 104000,
+   "statements": 1,
+   "check": 1807355230,
+   "logs": {
+    "cpuMs": 1571,
+    "wallMs": 1806,
+    "outcome": "ok"
+   }
+  },
+  {
+   "kind": "fill",
+   "round": 1,
+   "object": "d10",
+   "n": 52,
+   "arm": "sweep-written",
+   "seq": 1795976660671034,
+   "attempts": 1,
+   "cells": 65796,
+   "rows": 19824,
+   "rowsRead": 20178,
+   "adds": 104000,
+   "statements": 1,
+   "check": 1113372129,
+   "logs": {
+    "cpuMs": 599,
+    "wallMs": 699,
+    "outcome": "ok"
+   }
+  },
+  {
+   "kind": "fill",
+   "round": 1,
+   "object": "d10",
+   "n": 365,
+   "arm": "seek",
+   "seq": 1795976660671035,
+   "attempts": 1,
+   "cells": 461995,
+   "rows": 730000,
+   "rowsRead": 8824970,
+   "adds": 730000,
+   "statements": 365,
+   "check": 1092054494,
+   "logs": {
+    "cpuMs": 67446,
+    "wallMs": 72324,
+    "outcome": "ok"
+   }
+  },
+  {
+   "kind": "fill",
+   "round": 1,
+   "object": "d100",
+   "n": 12,
+   "arm": "seek",
+   "seq": 1795976660671036,
+   "attempts": 1,
+   "cells": 15098,
+   "rows": 24000,
+   "rowsRead": 2453448,
+   "adds": 24000,
+   "statements": 12,
+   "check": 597459951,
+   "logs": {
+    "cpuMs": 42158,
+    "wallMs": 46496,
+    "outcome": "ok"
+   }
+  },
+  {
+   "kind": "fill",
+   "round": 1,
+   "object": "d10",
+   "n": 52,
+   "arm": "seek",
+   "seq": 1795976660671037,
+   "attempts": 1,
+   "cells": 65796,
+   "rows": 104000,
+   "rowsRead": 1257256,
+   "adds": 104000,
+   "statements": 52,
+   "check": 1113372129,
+   "logs": {
+    "cpuMs": 10763,
+    "wallMs": 11533,
+    "outcome": "ok"
+   }
+  },
+  {
+   "kind": "fill",
+   "round": 1,
+   "object": "d10",
+   "n": 365,
+   "arm": "sweep-two-pass",
+   "seq": 1795976660671038,
+   "attempts": 1,
+   "cells": 461995,
+   "rows": 20121,
+   "rowsRead": 59880,
+   "adds": 730000,
+   "statements": 19881,
+   "check": 1092054494,
+   "logs": {
+    "cpuMs": 3146,
+    "wallMs": 3684,
+    "outcome": "ok"
+   }
+  },
+  {
+   "kind": "fill",
+   "round": 1,
+   "object": "d10",
+   "n": 12,
+   "arm": "sweep-pk",
+   "seq": 1795976660671039,
+   "attempts": 1,
+   "cells": 15230,
+   "rows": 18653,
+   "rowsRead": 40000,
+   "adds": 24000,
+   "statements": 1,
+   "check": 3128048342,
+   "logs": {
+    "cpuMs": 189,
+    "wallMs": 241,
+    "outcome": "ok"
+   }
+  },
+  {
+   "kind": "fill",
+   "round": 1,
+   "object": "d10",
+   "n": 12,
+   "arm": "sweep-written",
+   "seq": 1795976660671040,
+   "attempts": 1,
+   "cells": 15230,
+   "rows": 18653,
+   "rowsRead": 20178,
+   "adds": 24000,
+   "statements": 1,
+   "check": 3128048342,
+   "logs": {
+    "cpuMs": 293,
+    "wallMs": 340,
+    "outcome": "ok"
+   }
+  },
+  {
+   "kind": "fill",
+   "round": 1,
+   "object": "d100",
+   "n": 12,
+   "arm": "sweep-written",
+   "seq": 1795976660671041,
+   "attempts": 1,
+   "cells": 15098,
+   "rows": 183774,
+   "rowsRead": 200454,
+   "adds": 24000,
+   "statements": 1,
+   "check": 597459951,
+   "logs": {
+    "cpuMs": 4921,
+    "wallMs": 5326,
+    "outcome": "ok"
+   }
+  },
+  {
+   "kind": "fill",
+   "round": 1,
+   "object": "d100",
+   "n": 52,
+   "arm": "sweep-two-pass",
+   "seq": 1795976660671042,
+   "attempts": 1,
+   "cells": 65593,
+   "rows": 196620,
+   "rowsRead": 488862,
+   "adds": 104000,
+   "statements": 88863,
+   "check": 1807355230,
+   "logs": {
+    "cpuMs": 4761,
+    "wallMs": 5387,
+    "outcome": "ok"
+   }
+  },
+  {
+   "kind": "fill",
+   "round": 1,
+   "object": "d100",
+   "n": 12,
+   "arm": "asof",
+   "seq": 1795976660671043,
+   "attempts": 1,
+   "cells": 15098,
+   "rows": 24000,
+   "rowsRead": 4800000,
+   "adds": 24000,
+   "statements": 12,
+   "check": 597459951,
+   "logs": {
+    "cpuMs": 5012,
+    "wallMs": 5437,
+    "outcome": "ok"
+   }
+  },
+  {
+   "kind": "fill",
+   "round": 1,
+   "object": "d10",
+   "n": 12,
+   "arm": "sweep-two-pass",
+   "seq": 1795976660671044,
+   "attempts": 1,
+   "cells": 15230,
+   "rows": 18653,
+   "rowsRead": 53648,
+   "adds": 24000,
+   "statements": 13649,
+   "check": 3128048342,
+   "logs": {
+    "cpuMs": 438,
+    "wallMs": 491,
+    "outcome": "ok"
+   }
+  },
+  {
+   "kind": "fill",
+   "round": 1,
+   "object": "d10",
+   "n": 52,
+   "arm": "sweep-pk",
+   "seq": 1795976660671045,
+   "attempts": 1,
+   "cells": 65796,
+   "rows": 19824,
+   "rowsRead": 40000,
+   "adds": 104000,
+   "statements": 1,
+   "check": 1113372129,
+   "logs": {
+    "cpuMs": 332,
+    "wallMs": 404,
+    "outcome": "ok"
+   }
+  },
+  {
+   "kind": "fill",
+   "round": 1,
+   "object": "d100",
+   "n": 52,
+   "arm": "sweep-written",
+   "seq": 1795976660671046,
+   "attempts": 1,
+   "cells": 65593,
+   "rows": 196620,
+   "rowsRead": 200454,
+   "adds": 104000,
+   "statements": 1,
+   "check": 1807355230,
+   "logs": {
+    "cpuMs": 5073,
+    "wallMs": 5546,
+    "outcome": "ok"
+   }
+  },
+  {
+   "kind": "fill",
+   "round": 1,
+   "object": "d10",
+   "n": 365,
+   "arm": "sweep-pk",
+   "seq": 1795976660671047,
+   "attempts": 1,
+   "cells": 461995,
+   "rows": 20121,
+   "rowsRead": 40000,
+   "adds": 730000,
+   "statements": 1,
+   "check": 1092054494,
+   "logs": {
+    "cpuMs": 1956,
+    "wallMs": 2364,
+    "outcome": "ok"
+   }
+  },
+  {
+   "kind": "fill",
+   "round": 1,
+   "object": "d10",
+   "n": 12,
+   "arm": "seek",
+   "seq": 1795976660671048,
+   "attempts": 1,
+   "cells": 15230,
+   "rows": 24000,
+   "rowsRead": 290136,
+   "adds": 24000,
+   "statements": 12,
+   "check": 3128048342,
+   "logs": {
+    "cpuMs": 1935,
+    "wallMs": 2041,
+    "outcome": "ok"
+   }
+  },
+  {
+   "kind": "fill",
+   "round": 1,
+   "object": "d100",
+   "n": 365,
+   "arm": "sweep-written",
+   "seq": 1795976660671049,
+   "attempts": 1,
+   "cells": 459885,
+   "rows": 199886,
+   "rowsRead": 200454,
+   "adds": 730000,
+   "statements": 1,
+   "check": 3327417192,
+   "logs": {
+    "cpuMs": 7885,
+    "wallMs": 9000,
+    "outcome": "ok"
+   }
+  },
+  {
+   "kind": "fill",
+   "round": 1,
+   "object": "d100",
+   "n": 12,
+   "arm": "sweep-two-pass",
+   "seq": 1795976660671050,
+   "attempts": 1,
+   "cells": 15098,
+   "rows": 183774,
+   "rowsRead": 423993,
+   "adds": 24000,
+   "statements": 23994,
+   "check": 597459951,
+   "logs": {
+    "cpuMs": 1804,
+    "wallMs": 1968,
+    "outcome": "ok"
+   }
+  },
+  {
+   "kind": "fill",
+   "round": 1,
+   "object": "d100",
+   "n": 365,
+   "arm": "sweep-pk",
+   "seq": 1795976660671051,
+   "attempts": 1,
+   "cells": 459885,
+   "rows": 199886,
+   "rowsRead": 400000,
+   "adds": 730000,
+   "statements": 1,
+   "check": 3327417192,
+   "logs": {
+    "cpuMs": 3737,
+    "wallMs": 4360,
+    "outcome": "ok"
+   }
+  },
+  {
+   "kind": "fill",
+   "round": 1,
+   "object": "d10",
+   "n": 52,
+   "arm": "sweep-two-pass",
+   "seq": 1795976660671052,
+   "attempts": 1,
+   "cells": 65796,
+   "rows": 19824,
+   "rowsRead": 58335,
+   "adds": 104000,
+   "statements": 18336,
+   "check": 1113372129,
+   "logs": {
+    "cpuMs": 811,
+    "wallMs": 901,
+    "outcome": "ok"
+   }
+  },
+  {
+   "kind": "fill",
+   "round": 1,
+   "object": "d100",
+   "n": 365,
+   "arm": "seek",
+   "error": "TypeError: fetch failed"
+  },
+  {
+   "kind": "fill",
+   "round": 1,
+   "object": "d100",
+   "n": 52,
+   "arm": "seek",
+   "seq": 1795976660671054,
+   "attempts": 2,
+   "cells": 65593,
+   "rows": 104000,
+   "rowsRead": 10631608,
+   "adds": 104000,
+   "statements": 52,
+   "check": 1807355230,
+   "logs": {
+    "cpuMs": 190851,
+    "wallMs": 212649,
+    "outcome": "ok"
+   }
+  },
+  {
+   "kind": "fill",
+   "round": 1,
+   "object": "d100",
+   "n": 12,
+   "arm": "sweep-pk",
+   "seq": 1795976660671055,
+   "attempts": 1,
+   "cells": 15098,
+   "rows": 183774,
+   "rowsRead": 400000,
+   "adds": 24000,
+   "statements": 1,
+   "check": 597459951,
+   "logs": {
+    "cpuMs": 1428,
+    "wallMs": 1611,
+    "outcome": "ok"
+   }
+  },
+  {
+   "kind": "fill",
+   "round": 1,
+   "object": "d10",
+   "n": 365,
+   "arm": "sweep-written",
+   "seq": 1795976660671056,
+   "attempts": 1,
+   "cells": 461995,
+   "rows": 20121,
+   "rowsRead": 20178,
+   "adds": 730000,
+   "statements": 1,
+   "check": 1092054494,
+   "logs": {
+    "cpuMs": 2523,
+    "wallMs": 3211,
+    "outcome": "ok"
+   }
+  },
+  {
+   "kind": "fill",
+   "round": 1,
+   "object": "d10",
+   "n": 12,
+   "arm": "asof",
+   "seq": 1795976660671057,
+   "attempts": 1,
+   "cells": 15230,
+   "rows": 24000,
+   "rowsRead": 480000,
+   "adds": 24000,
+   "statements": 12,
+   "check": 3128048342,
+   "logs": {
+    "cpuMs": 716,
+    "wallMs": 798,
+    "outcome": "ok"
+   }
+  },
+  {
+   "kind": "fill",
+   "round": 2,
+   "object": "d100",
+   "n": 12,
+   "arm": "sweep-pk",
+   "seq": 1795976660671058,
+   "attempts": 1,
+   "cells": 15098,
+   "rows": 183774,
+   "rowsRead": 400000,
+   "adds": 24000,
+   "statements": 1,
+   "check": 597459951,
+   "logs": {
+    "cpuMs": 1592,
+    "wallMs": 1735,
+    "outcome": "ok"
+   }
+  },
+  {
+   "kind": "fill",
+   "round": 2,
+   "object": "d10",
+   "n": 52,
+   "arm": "seek",
+   "seq": 1795976660671059,
+   "attempts": 1,
+   "cells": 65796,
+   "rows": 104000,
+   "rowsRead": 1257256,
+   "adds": 104000,
+   "statements": 52,
+   "check": 1113372129,
+   "logs": {
+    "cpuMs": 10491,
+    "wallMs": 11294,
+    "outcome": "ok"
+   }
+  },
+  {
+   "kind": "fill",
+   "round": 2,
+   "object": "d100",
+   "n": 52,
+   "arm": "sweep-pk",
+   "seq": 1795976660671060,
+   "attempts": 1,
+   "cells": 65593,
+   "rows": 196620,
+   "rowsRead": 400000,
+   "adds": 104000,
+   "statements": 1,
+   "check": 1807355230,
+   "logs": {
+    "cpuMs": 1841,
+    "wallMs": 2032,
+    "outcome": "ok"
+   }
+  },
+  {
+   "kind": "fill",
+   "round": 2,
+   "object": "d100",
+   "n": 12,
+   "arm": "seek",
+   "seq": 1795976660671061,
+   "attempts": 1,
+   "cells": 15098,
+   "rows": 24000,
+   "rowsRead": 2453448,
+   "adds": 24000,
+   "statements": 12,
+   "check": 597459951,
+   "logs": {
+    "cpuMs": 43608,
+    "wallMs": 48382,
+    "outcome": "ok"
+   }
+  },
+  {
+   "kind": "fill",
+   "round": 2,
+   "object": "d100",
+   "n": 365,
+   "arm": "sweep-written",
+   "seq": 1795976660671062,
+   "attempts": 1,
+   "cells": 459885,
+   "rows": 199886,
+   "rowsRead": 200454,
+   "adds": 730000,
+   "statements": 1,
+   "check": 3327417192,
+   "logs": {
+    "cpuMs": 8243,
+    "wallMs": 9398,
+    "outcome": "ok"
+   }
+  },
+  {
+   "kind": "fill",
+   "round": 2,
+   "object": "d10",
+   "n": 365,
+   "arm": "sweep-two-pass",
+   "seq": 1795976660671063,
+   "attempts": 1,
+   "cells": 461995,
+   "rows": 20121,
+   "rowsRead": 59880,
+   "adds": 730000,
+   "statements": 19881,
+   "check": 1092054494,
+   "logs": {
+    "cpuMs": 2901,
+    "wallMs": 3422,
+    "outcome": "ok"
+   }
+  },
+  {
+   "kind": "fill",
+   "round": 2,
+   "object": "d100",
+   "n": 12,
+   "arm": "asof",
+   "seq": 1795976660671064,
+   "attempts": 1,
+   "cells": 15098,
+   "rows": 24000,
+   "rowsRead": 4800000,
+   "adds": 24000,
+   "statements": 12,
+   "check": 597459951,
+   "logs": {
+    "cpuMs": 5271,
+    "wallMs": 5793,
+    "outcome": "ok"
+   }
+  },
+  {
+   "kind": "fill",
+   "round": 2,
+   "object": "d10",
+   "n": 52,
+   "arm": "sweep-written",
+   "seq": 1795976660671065,
+   "attempts": 1,
+   "cells": 65796,
+   "rows": 19824,
+   "rowsRead": 20178,
+   "adds": 104000,
+   "statements": 1,
+   "check": 1113372129,
+   "logs": {
+    "cpuMs": 445,
+    "wallMs": 522,
+    "outcome": "ok"
+   }
+  },
+  {
+   "kind": "fill",
+   "round": 2,
+   "object": "d100",
+   "n": 365,
+   "arm": "seek",
+   "error": "TypeError: fetch failed"
+  },
+  {
+   "kind": "fill",
+   "round": 2,
+   "object": "d10",
+   "n": 12,
+   "arm": "seek",
+   "seq": 1795976660671067,
+   "attempts": 1,
+   "cells": 15230,
+   "rows": 24000,
+   "rowsRead": 290136,
+   "adds": 24000,
+   "statements": 12,
+   "check": 3128048342,
+   "logs": {
+    "cpuMs": 2089,
+    "wallMs": 2422,
+    "outcome": "ok"
+   }
+  },
+  {
+   "kind": "fill",
+   "round": 2,
+   "object": "d100",
+   "n": 365,
+   "arm": "sweep-pk",
+   "seq": 1795976660671068,
+   "attempts": 2,
+   "cells": 459885,
+   "rows": 199886,
+   "rowsRead": 400000,
+   "adds": 730000,
+   "statements": 1,
+   "check": 3327417192,
+   "logs": {
+    "cpuMs": 4168,
+    "wallMs": 4970,
+    "outcome": "ok"
+   }
+  },
+  {
+   "kind": "fill",
+   "round": 2,
+   "object": "d100",
+   "n": 12,
+   "arm": "sweep-two-pass",
+   "seq": 1795976660671069,
+   "attempts": 1,
+   "cells": 15098,
+   "rows": 183774,
+   "rowsRead": 423993,
+   "adds": 24000,
+   "statements": 23994,
+   "check": 597459951,
+   "logs": {
+    "cpuMs": 1715,
+    "wallMs": 1846,
+    "outcome": "ok"
+   }
+  },
+  {
+   "kind": "fill",
+   "round": 2,
+   "object": "d100",
+   "n": 52,
+   "arm": "sweep-written",
+   "seq": 1795976660671070,
+   "attempts": 1,
+   "cells": 65593,
+   "rows": 196620,
+   "rowsRead": 200454,
+   "adds": 104000,
+   "statements": 1,
+   "check": 1807355230,
+   "logs": {
+    "cpuMs": 5268,
+    "wallMs": 5771,
+    "outcome": "ok"
+   }
+  },
+  {
+   "kind": "fill",
+   "round": 2,
+   "object": "d10",
+   "n": 365,
+   "arm": "sweep-pk",
+   "seq": 1795976660671071,
+   "attempts": 1,
+   "cells": 461995,
+   "rows": 20121,
+   "rowsRead": 40000,
+   "adds": 730000,
+   "statements": 1,
+   "check": 1092054494,
+   "logs": {
+    "cpuMs": 2539,
+    "wallMs": 3132,
+    "outcome": "ok"
+   }
+  },
+  {
+   "kind": "fill",
+   "round": 2,
+   "object": "d10",
+   "n": 12,
+   "arm": "sweep-written",
+   "seq": 1795976660671072,
+   "attempts": 1,
+   "cells": 15230,
+   "rows": 18653,
+   "rowsRead": 20178,
+   "adds": 24000,
+   "statements": 1,
+   "check": 3128048342,
+   "logs": {
+    "cpuMs": 368,
+    "wallMs": 410,
+    "outcome": "ok"
+   }
+  },
+  {
+   "kind": "fill",
+   "round": 2,
+   "object": "d10",
+   "n": 12,
+   "arm": "sweep-pk",
+   "seq": 1795976660671073,
+   "attempts": 1,
+   "cells": 15230,
+   "rows": 18653,
+   "rowsRead": 40000,
+   "adds": 24000,
+   "statements": 1,
+   "check": 3128048342,
+   "logs": {
+    "cpuMs": 190,
+    "wallMs": 233,
+    "outcome": "ok"
+   }
+  },
+  {
+   "kind": "fill",
+   "round": 2,
+   "object": "d10",
+   "n": 12,
+   "arm": "asof",
+   "seq": 1795976660671074,
+   "attempts": 1,
+   "cells": 15230,
+   "rows": 24000,
+   "rowsRead": 480000,
+   "adds": 24000,
+   "statements": 12,
+   "check": 3128048342,
+   "logs": {
+    "cpuMs": 538,
+    "wallMs": 582,
+    "outcome": "ok"
+   }
+  },
+  {
+   "kind": "fill",
+   "round": 2,
+   "object": "d10",
+   "n": 52,
+   "arm": "sweep-pk",
+   "seq": 1795976660671075,
+   "attempts": 1,
+   "cells": 65796,
+   "rows": 19824,
+   "rowsRead": 40000,
+   "adds": 104000,
+   "statements": 1,
+   "check": 1113372129,
+   "logs": {
+    "cpuMs": 394,
+    "wallMs": 471,
+    "outcome": "ok"
+   }
+  },
+  {
+   "kind": "fill",
+   "round": 2,
+   "object": "d100",
+   "n": 52,
+   "arm": "sweep-two-pass",
+   "seq": 1795976660671076,
+   "attempts": 1,
+   "cells": 65593,
+   "rows": 196620,
+   "rowsRead": 488862,
+   "adds": 104000,
+   "statements": 88863,
+   "check": 1807355230,
+   "logs": {
+    "cpuMs": 4822,
+    "wallMs": 5322,
+    "outcome": "ok"
+   }
+  },
+  {
+   "kind": "fill",
+   "round": 2,
+   "object": "d10",
+   "n": 365,
+   "arm": "seek",
+   "seq": 1795976660671077,
+   "attempts": 1,
+   "cells": 461995,
+   "rows": 730000,
+   "rowsRead": 8824970,
+   "adds": 730000,
+   "statements": 365,
+   "check": 1092054494,
+   "logs": {
+    "cpuMs": 72561,
+    "wallMs": 78539,
+    "outcome": "ok"
+   }
+  },
+  {
+   "kind": "fill",
+   "round": 2,
+   "object": "d100",
+   "n": 12,
+   "arm": "sweep-written",
+   "seq": 1795976660671078,
+   "attempts": 1,
+   "cells": 15098,
+   "rows": 183774,
+   "rowsRead": 200454,
+   "adds": 24000,
+   "statements": 1,
+   "check": 597459951,
+   "logs": {
+    "cpuMs": 5488,
+    "wallMs": 6059,
+    "outcome": "ok"
+   }
+  },
+  {
+   "kind": "fill",
+   "round": 2,
+   "object": "d100",
+   "n": 365,
+   "arm": "sweep-two-pass",
+   "seq": 1795976660671079,
+   "attempts": 1,
+   "cells": 459885,
+   "rows": 199886,
+   "rowsRead": 575260,
+   "adds": 730000,
+   "statements": 175261,
+   "check": 3327417192,
+   "logs": {
+    "cpuMs": 13659,
+    "wallMs": 15694,
+    "outcome": "ok"
+   }
+  },
+  {
+   "kind": "fill",
+   "round": 2,
+   "object": "d10",
+   "n": 52,
+   "arm": "sweep-two-pass",
+   "seq": 1795976660671080,
+   "attempts": 1,
+   "cells": 65796,
+   "rows": 19824,
+   "rowsRead": 58335,
+   "adds": 104000,
+   "statements": 18336,
+   "check": 1113372129,
+   "logs": {
+    "cpuMs": 873,
+    "wallMs": 976,
+    "outcome": "ok"
+   }
+  },
+  {
+   "kind": "fill",
+   "round": 2,
+   "object": "d100",
+   "n": 52,
+   "arm": "seek",
+   "seq": 1795976660671081,
+   "attempts": 1,
+   "cells": 65593,
+   "rows": 104000,
+   "rowsRead": 10631608,
+   "adds": 104000,
+   "statements": 52,
+   "check": 1807355230,
+   "logs": {
+    "cpuMs": 187427,
+    "wallMs": 207723,
+    "outcome": "ok"
+   }
+  },
+  {
+   "kind": "fill",
+   "round": 2,
+   "object": "d10",
+   "n": 12,
+   "arm": "sweep-two-pass",
+   "seq": 1795976660671082,
+   "attempts": 1,
+   "cells": 15230,
+   "rows": 18653,
+   "rowsRead": 53648,
+   "adds": 24000,
+   "statements": 13649,
+   "check": 3128048342,
+   "logs": {
+    "cpuMs": 582,
+    "wallMs": 706,
+    "outcome": "ok"
+   }
+  },
+  {
+   "kind": "fill",
+   "round": 2,
+   "object": "d10",
+   "n": 365,
+   "arm": "sweep-written",
+   "seq": 1795976660671083,
+   "attempts": 1,
+   "cells": 461995,
+   "rows": 20121,
+   "rowsRead": 20178,
+   "adds": 730000,
+   "statements": 1,
+   "check": 1092054494,
+   "logs": {
+    "cpuMs": 2259,
+    "wallMs": 2665,
+    "outcome": "ok"
+   }
+  },
+  {
+   "kind": "store",
+   "object": "d10",
+   "layout": "cell",
+   "n": 52,
+   "seq": 1795976660671084,
+   "attempts": 1,
+   "cells": 65796,
+   "rowsWritten": 65796,
+   "bytes": 4593359,
+   "grew": 12849152,
+   "logs": {
+    "cpuMs": 2967,
+    "wallMs": 3593,
+    "outcome": "ok"
+   }
+  },
+  {
+   "kind": "store",
+   "object": "d10",
+   "layout": "tick",
+   "n": 52,
+   "seq": 1795976660671085,
+   "attempts": 1,
+   "cells": 65796,
+   "rowsWritten": 52,
+   "bytes": 7923555,
+   "grew": 8040448,
+   "logs": {
+    "cpuMs": 477,
+    "wallMs": 743,
+    "outcome": "ok"
+   }
+  },
+  {
+   "kind": "store",
+   "object": "d10",
+   "layout": "tick",
+   "n": 365,
+   "seq": 1795976660671086,
+   "attempts": 1,
+   "cells": 461995,
+   "rowsWritten": 365,
+   "bytes": 55634129,
+   "grew": 56434688,
+   "logs": {
+    "cpuMs": 4324,
+    "wallMs": 6095,
+    "outcome": "ok"
+   }
+  },
+  {
+   "kind": "store",
+   "object": "d100",
+   "layout": "cell",
+   "n": 52,
+   "seq": 1795976660671087,
+   "attempts": 1,
+   "cells": 65593,
+   "rowsWritten": 65593,
+   "bytes": 4582792,
+   "grew": 12812288,
+   "logs": {
+    "cpuMs": 4827,
+    "wallMs": 5593,
+    "outcome": "ok"
+   }
+  },
+  {
+   "kind": "store",
+   "object": "d100",
+   "layout": "tick",
+   "n": 52,
+   "seq": 1795976660671088,
+   "attempts": 1,
+   "cells": 65593,
+   "rowsWritten": 52,
+   "bytes": 7901975,
+   "grew": 7999488,
+   "logs": {
+    "cpuMs": 1823,
+    "wallMs": 2127,
+    "outcome": "ok"
+   }
+  },
+  {
+   "kind": "store",
+   "object": "d100",
+   "layout": "tick",
+   "n": 365,
+   "seq": 1795976660671089,
+   "attempts": 1,
+   "cells": 459885,
+   "rowsWritten": 365,
+   "bytes": 55401099,
+   "grew": 56111104,
+   "logs": {
+    "cpuMs": 8475,
+    "wallMs": 11208,
+    "outcome": "ok"
+   }
+  }
+ ],
+ "plans": {
+  "sweep-pk": [
+   "SCAN S"
+  ],
+  "sweep-written": [
+   "SEARCH S USING INDEX idx_S_written (typeName=? AND validFrom<?)"
+  ],
+  "sweep-two-pass": [
+   "SCAN S",
+   "SEARCH S USING PRIMARY KEY (resourceId=? AND validFrom=?)"
+  ],
+  "seek": [
+   "SEARCH c USING INDEX idx_S_written (typeName=?)",
+   "SEARCH s USING PRIMARY KEY (resourceId=? AND validFrom=?)",
+   "CORRELATED SCALAR SUBQUERY 1",
+   "  SEARCH S USING PRIMARY KEY (resourceId=? AND validFrom<?)"
+  ],
+  "asof": [
+   "SCAN S"
+  ]
+ },
+ "errors": [
+  {
+   "kind": "fill",
+   "round": 0,
+   "object": "d100",
+   "n": 365,
+   "arm": "seek",
+   "error": "TypeError: fetch failed"
+  },
+  {
+   "kind": "fill",
+   "round": 1,
+   "object": "d100",
+   "n": 365,
+   "arm": "seek",
+   "error": "TypeError: fetch failed"
+  },
+  {
+   "kind": "fill",
+   "round": 2,
+   "object": "d100",
+   "n": 365,
+   "arm": "seek",
+   "error": "TypeError: fetch failed"
+  }
+ ],
+ "finishedAt": "2026-11-29T19:36:27.383Z",
+ "logsJoinedAt": "2026-11-29T19:44:34.997Z"
+}

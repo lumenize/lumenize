@@ -10,18 +10,22 @@
     "examples/*",
     "tooling/*",
     "website",
-    "doc-test/*/*",
     "packages/ts-runtime-parser-validator/forks/typia/core",
     "packages/ts-runtime-parser-validator/forks/typia/transform",
     "packages/ts-runtime-parser-validator/forks/typia/interface",
     "packages/ts-runtime-parser-validator/forks/typia/utils",
-    "experiments/structured-clone-object-format",
-    "experiments/onstart-repro",
-    "experiments/container-vite-spike",
-    "experiments/container-agent-channel",
-    "experiments/container-node-phase0",
-    "experiments/container-egress-catrust",
-    "experiments/interim-dev-loop"
+    "experiments/residency-hold",
+    "experiments/preview-self-binding",
+    "experiments/email-quota-probe",
+    "experiments/workers-issues",
+    "experiments/depth-chain",
+    "experiments/tail-abort",
+    "experiments/abort-neighbor",
+    "experiments/do-read-cache",
+    "experiments/do-alarm-retry",
+    "experiments/merge-patch-sql",
+    "experiments/query-subtree-and-catchup",
+    "experiments/asof-index-cost"
   ],
   "scripts": {
     "prepare": "chmod +x scripts/*.sh",
@@ -29,29 +33,48 @@
     "dev:studio": "./scripts/dev-studio.sh",
     "types": "./scripts/generate-types.sh",
     "audit:test-mode": "./scripts/audit-test-mode.sh",
+    "audit:prose": "node scripts/check-prose.mjs",
+    "audit:mesh-vocab": "node scripts/check-mesh-vocab.mjs",
+    "audit:ui-copy": "node scripts/check-ui-copy.mjs",
+    "audit:email-isolation": "node scripts/check-email-isolation.mjs",
+    "audit:do-http": "node scripts/audit-do-http.mjs",
+    "audit:test-assertions": "node scripts/audit-test-assertions.mjs",
+    "audit:act-readers": "node scripts/audit-act-readers.mjs",
     "test:code": "./scripts/test-code.sh",
     "test:doc": "./scripts/test-doc.sh",
     "test": "npm run test:code && npm run test:doc",
     "coverage": "./scripts/coverage.sh",
     "type-check": "./scripts/type-check.sh",
-    "clean": "rm -rf packages/*/dist lumenize-monolith/dist doc-test/*/*/coverage",
-    "clean:deps": "rm -rf node_modules packages/*/node_modules lumenize-monolith/node_modules website/node_modules doc-test/*/*/node_modules",
+    "clean": "rm -rf packages/*/dist lumenize-monolith/dist",
+    "clean:deps": "rm -rf node_modules packages/*/node_modules lumenize-monolith/node_modules website/node_modules",
     "clean:all": "npm run clean && npm run clean:deps && npm install",
     "release:dry-run": "./scripts/release-dry-run.sh",
     "release": "./scripts/release.sh",
     "deploy:nebula": "bash apps/nebula/scripts/deploy.sh",
-    "restore-dev-mode": "./scripts/restore-dev-mode.sh"
+    "restore-dev-mode": "./scripts/restore-dev-mode.sh",
+    "audit:dep-direction": "node scripts/audit-dep-direction.mjs",
+    "audit:roadmap-ids": "node scripts/next-roadmap-id.mjs --check"
   },
+  "//devDependencies": "vite and vitest are declared here to choose the copies npm hoists to the root. @vitejs/plugin-vue and @tailwindcss/vite hoist to the root and resolve their vite peer there, and plugin-vue 6.1.1 imports isFileLoadingAllowed, which vite 5 lacks. Without the vite entry the lockfile kept a vite 5.4.21 that met both peer ranges, and Studio's dev server failed on its first request. @cloudflare/vitest-plugin also hoists to the root, and imports vitest, vitest/node, vitest/runtime and vitest/worker from there. So the vitest entry is the exact version every workspace pins, and moves with them. Until 2026-12-07 the root held @vitest/coverage-istanbul ^4.1.4 instead, which put vitest 4.1.4 at the root: the plugin loaded it beside the 4.1.10 each workspace ran.",
   "devDependencies": {
     "@aws-sdk/client-s3": "^3.934.0",
-    "@cloudflare/workers-types": "^4.20251011.0",
-    "@types/node": "^25.5.0",
-    "@vitest/coverage-istanbul": "^4.1.4",
+    "@types/node": "^24.13.3",
+    "lerna": "9.0.7",
     "terser": "^5.44.0",
-    "typescript": "^5.9.2"
+    "typescript": "^5.9.2",
+    "vite": "^8.2.0",
+    "vitest": "4.1.10",
+    "vue": "3.6.0-rc.18"
+  },
+  "//overrides": "Lets lucide-vue-next, whose vue peer range admits no prerelease, accept the 3.6.0-rc.18 pinned above, and unplugin-icons accept the @vue/compiler-sfc beside it, whose optional peer range ^3.0.2 admits none either. compiler-sfc ships in step with vue, under the same version, so $vue serves it too. @vitejs/plugin-vue's range admits the prerelease since 6.1.0. $vue follows the root's own vue devDependency, which exists only for it, so a bump edits that entry and never this block. When Vue 3.6.0 ships, delete this block and that devDependency, then confirm npm install re-resolves.",
+  "overrides": {
+    "vue": "$vue",
+    "unplugin-icons": {
+      "@vue/compiler-sfc": "$vue"
+    }
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=24"
   },
   "optionalDependencies": {
     "@esbuild/linux-arm64": "^0.27.3",

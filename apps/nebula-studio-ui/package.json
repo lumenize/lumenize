@@ -2,23 +2,32 @@
   "name": "nebula-studio-ui",
   "private": true,
   "type": "module",
-  "//": "The Studio UI (chat-first authoring SPA). DEV: runs via its own vite dev server + a same-origin proxy to `wrangler dev` (see vite.config.ts + README.md). Deps mirror container/app (no new project deps) + @lumenize/nebula for the mesh client. A workspace member so @lumenize/* resolve. PROD serving (Workers Assets, Decision 3) is a later step.",
+  "//": "Our own pages: Studio and the auth screens, one vite build with two entries, and a pure Vapor app. DEV: its own vite dev server, with a same-origin proxy to `wrangler dev` (vite.config.ts, README.md). PROD: deploy.sh builds dist/, which the Worker serves through Workers Assets. Icons come from unplugin-icons with @iconify-json/lucide, compiled into Vapor components at build time, so lucide-vue-next is no dependency here, though container/app still lists it. @lumenize/nebula is Studio's client, on @lumenize/resources and @lumenize/mesh. A workspace member so @lumenize/* resolve.",
   "scripts": {
-    "dev": "vite",
-    "build": "vite build"
+    "dev": "vite --configLoader runner",
+    "build": "vite build --configLoader runner",
+    "audit:classes": "vite build --configLoader runner --logLevel silent && node scripts/audit-classes.mjs",
+    "audit:urls": "node scripts/audit-urls.mjs",
+    "audit:drawn": "node scripts/audit-drawn.mjs --selftest && node scripts/audit-drawn.mjs"
   },
   "dependencies": {
+    "@lumenize/mesh": "*",
     "@lumenize/nebula": "*",
+    "@lumenize/resources": "*",
+    "@lumenize/ui": "*",
     "daisyui": "^5.0.0",
-    "lucide-vue-next": "^0.469.0",
-    "vue": "^3.5.13"
+    "vue": "3.6.0-rc.18"
   },
   "devDependencies": {
-    "@tailwindcss/vite": "^4.0.0",
-    "@vitejs/plugin-vue": "^5.2.1",
-    "tailwindcss": "^4.0.0",
+    "@iconify-json/lucide": "^1.2.165",
+    "@swc/core": "^1.13.5",
+    "@tailwindcss/vite": "^4.3.3",
+    "@vitejs/plugin-vue": "^6.1.1",
+    "tailwindcss": "^4.3.3",
     "typescript": "^5.9.2",
-    "unplugin-swc": "^1.5.9",
-    "vite": "^6.0.7"
+    "unplugin-icons": "^24.0.0",
+    "unplugin-swc": "^1.5.10",
+    "vite": "^8.2.0",
+    "vue-tsc": "^3.3.14"
   }
 }

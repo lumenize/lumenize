@@ -1,0 +1,16 @@
+{
+  "name": "experiment-tick-fill",
+  "main": "./src/index.ts",
+  "compatibility_date": "2026-10-01",
+  "workers_dev": true,
+  "limits": { "cpu_ms": 300000 },
+  "durable_objects": {
+    "bindings": [{ "name": "FILL", "class_name": "FillDO" }]
+  },
+  "exports": {
+    "FillDO": { "type": "durable-object", "storage": "sqlite" }
+  },
+  // Workers Logs is the capture: each object invocation's record carries its cpuTimeMs, which the
+  // object's own clock cannot give (experiments/do-read-cache). KEY arrives by `--var` at deploy.
+  "observability": { "logs": { "enabled": true, "invocation_logs": true } }
+}

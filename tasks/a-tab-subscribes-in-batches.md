@@ -1,0 +1,250 @@
+---
+vocabulary:            # the key is the name this file uses; the list holds the names it rejects
+  subscription: [member]
+---
+
+# A tab subscribes in batches, and each batch brings it to one moment
+
+**Status:** Pass 1, drafted 2026-12-09 for Larry's read, with no phases yet. It follows [a-tab-is-caught-up-to-one-moment.md](archive/a-tab-is-caught-up-to-one-moment.md), built and archived the same day. Larry set its direction while that build closed. The root term is `subscribe`, a catch-up is something a batch `subscribe` does, and a host has one moment for a tab. It takes that build's reaper race. D4 has the tab keep one moment for each host. On 2026-12-10 Larry decided that a message from the host carries only a moment (D2), and DI7, DI9 and DI10 were written to it. He also asked whether a page should name its subscriptions where a program can read them. D3 keeps a page subscribing where it reads. D5 and D6 set the shape of a batch's answer, after the Resource Events proposal. Stage 1's review led to D7: every batch names everything the tab holds at its host. The review then led to a rewrite from first principles: § *The flows* shows the model, and the sections around it are being rewritten to it. On 2026-12-11 Larry had the tab apply each page of a batch as it lands (D8), so a batch cut off partway keeps what it brought. D9 reads a held subscription whole when one moment's changes are too large for a page. It builds after the rest of [roadmap-pre-alpha.md](roadmap-pre-alpha.md), as row RM329 of [roadmap-pre-alpha-fast-follow.md](roadmap-pre-alpha-fast-follow.md).
+
+## Conventions
+
+IDs are numbered in the order items were raised, and never reused, so Q2 is the second question asked, wherever it sits. A gap is an item removed or answered.
+
+- `B` is something in today's code that stands in the way.
+- `DI` is an item of design intent, and `C` a claim a reviewer can check against the code.
+- `Q` is an open question, and `D` a decision.
+
+A **tab** is one `NebulaClient`, as the code says. A **host** is the mesh node a tab subscribes at, such as the Star `acme.crm.tenant1`, and it has one timeline. The **tab's moment** at a host is the moment everything it holds from that host is as of. A **subscription** is one thing a tab subscribes to at a host, and the host keeps a row for it: a query such as the open deals under a node, a listing of a type's deleted resources, or one resource by id. A **batch** is one `subscribe` call that names a list of subscriptions.
+
+A moment is always a full ISO string (ADR-011). The examples write only its milliseconds, so `105` stands for `2026-12-09T15:04:50.105Z`.
+
+## Objective
+
+**A tab sends one `subscribe` whenever it adds a subscription at a host or falls behind there. The call names every subscription the tab holds at that host, and the tab's one moment there. Its answer brings every subscription it names to one later moment. A message from the host carries only the moment of a commit, and tells the tab it is behind.**
+
+An example. A tab opens a deals page on the Star `acme.crm.tenant1`. The page shows a list of open deals and a count of the person's tasks. It also shows a form on deal `d1`, which it subscribes to by id.
+
+| | Today | After |
+|---|---|---|
+| The page opens at `106` | Three calls: `subscribeQuery` twice and `subscribe` once. Each answer joins the tab on its own. | One `subscribe` names the three subscriptions as added. Its answer is as of `106`, and joins in one step. |
+| A commit at `108` changes both lists | The host writes a `QueryMoments` row for each list. Each list's entry in the tab's message names the moment of that list's last push. | The host writes nothing to order its messages, and builds no patch. The tab's message names `108` and nothing else. The tab then sends one `subscribe` that names the three subscriptions as held at `106`. Its answer brings both lists to `108`. |
+| The socket drops, a send at `109` fails, and the tab reconnects at `112` | One `catchUp` names each list at `108` and `d1` at the version it holds, `101`. A catch-up that lands before the reaper of the send at `109` writes no row, and the reaper then drops all three. | One `subscribe` names the three subscriptions as held at `108`. It writes each one's row at `112`, so the reaper of the send at `109` leaves them. |
+
+## Context
+
+[a-tab-is-caught-up-to-one-moment.md](archive/a-tab-is-caught-up-to-one-moment.md) made a tab hold everything from a host as of one moment. Its catch-up names everything the tab holds there. One read of the host's timeline then brings all of it to a later moment. Its D3 kept parts of the older model. A gap is still noticed for each query on its own, and a catch-up names each subscription with its own moment.
+
+While that build closed, Larry set the next step (2026-12-09). "subscribe" is the root term, and a catch-up is something a batch `subscribe` does. A host has one moment for a tab, the same for every subscription it holds there.
+
+Checking that against the code showed that the socket already gives the tab what the per-query chain was for. A send that fails reaps every row of the tab's address. The host then tells the tab's next connection `subscriptionRequired: true`, and closes a socket still open with 4408. So a tab never applies a message after one it missed, and its one moment is enough.
+
+On 2026-12-10 Larry set a second change. A message from the host carries only a moment, and the tab learns what changed from a batch, even for one resource it subscribes to by id. That is the model of Resource Events, [modelcontextprotocol/ext-events#19](https://github.com/modelcontextprotocol/ext-events/pull/19). Its event names what changed and carries none of it. A client that lacks a revision then catches up with one call. Today a message carries the change, and a message that carries only moments is a fallback. Under D2 the tab's moment moves only when a batch's answer is applied, so a missed message only delays the tab's next batch (C1).
+
+These things stand in the way:
+
+- **B1. Each subscription carries its own moment on the wire.** `CatchUpRequest` names a query with its own `moment` and a resource by id with its own `validFrom`. Each query's entry in a message names that query's `previousMoment`. `#startsCatchUp` compares it with the moment the tab holds that query at.
+- **B2. That chain costs a write for each live query a commit touches.** Before it sends, `#fanOut` reads the query's `QueryMoments` row and writes it again with `setLastPushMoment`, for each touched query on every commit.
+- **B3. What a page opens reaches the host one subscription at a time.** A query's first page is a `subscribeQuery` or a `subscribeSnapshots`, and a resource by id is a `subscribe`. What the tab already holds is a `catchUp`. So a page that opens three subscriptions makes three calls, and each is paged and answered on its own.
+- **B4. A catch-up that lands before a reaper loses its rows.** A catch-up writes a subscription's row only where the host holds none, or where the caller's `sub` or admin verdict differs. `removeAddress` then drops every row of the address that is no newer than the failed send. On one host that order is all but closed, since the Gateway records the loss and fires the failed send back in one call. On a second mesh node that a page's store addresses, that node's reaper and the catch-up are separate calls.
+- **B5. A message carries the change, built in the commit.** `#fanOut` checks each subscriber's read of what the commit wrote. It builds each touched query's patch with `patchOf`, and puts each resource subscribed by id in the message whole. A message past `PUSH_BYTES` goes out with each query's moment alone, and so does a query whose patch throws. So a tab learns of a change from the message or from a catch-up, and the catch-up runs only for a large commit or a bug.
+
+The sections that follow say what a batch names, how its answer is paged and applied, and what becomes of each part the last build made.
+
+## Goals
+
+1. **One moment for each host on the wire.** A batch names the tab's moment, and its answer names the moment it ends at. Today each subscription carries its own (B1).
+2. **A commit writes nothing to order its messages.** Today each live query a commit touches costs a `QueryMoments` write (B2).
+3. **What a page opens together goes in one call.** Today each subscription is a call of its own (B3).
+4. **A batch that lands before a reaper keeps its rows.** Today a catch-up keeps none (B4).
+5. **A message carries a moment and nothing else.** Today it carries each change, and carries moments alone only as a fallback (B5).
+
+## Relationships
+
+- **Builds on [the-store-answers-in-values.md](archive/the-store-answers-in-values.md), built and archived 2026-12-10.** Its `store.query` sits over the Client's `subscribeQuery`, and this file keeps that method's signature (DI6).
+- **Follows [a-tab-is-caught-up-to-one-moment.md](archive/a-tab-is-caught-up-to-one-moment.md).** It reverses that file's D3 (D4), and takes the reaper race that its § *Build notes* sent here.
+- **Comes before [roadmap-backlog.md](roadmap-backlog.md), row RM326,** whose narrow windows sit in code this file replaces. It also answers row RM325's question, whether a reconnect subscribes again: it does.
+- **Kept in step with `../resource-webhooks-on-events/tasks/events-carry-only-the-moment.md`, which revises the Resource Events proposal, [modelcontextprotocol/ext-events#19](https://github.com/modelcontextprotocol/ext-events/pull/19).** That file waited on Lumenize's live-query design, and on 2026-12-10 followed D2 here. An event names only its timeline and moment (its D6 and D8). It goes only to a subscription that covers a resource the change touched (its D7, DI9 here).
+- **The proposal's catch-up already has D5's shape.** Its R19 makes each entry in a catch-up's `changes` one resource's net change from `from` to `nextFrom`. The entry carries a patch from the resource's `previousRevision`, or its whole contents. Its R13 sends a deleted resource as a tombstone. A resource subscribed by id is a `uri` there, a collection of one (its R22).
+- **What that file still decides, where this file bears on it.**
+  - **One moment for a set.** Its D4 names each uri-specification of a set with its own `from`. Its D8 has a client whose set holds everything it reads on a timeline keep one moment for that timeline, as D4 here does.
+  - **A resource that enters or leaves.** Its Q7(b) would let a format cover a resource by its contents, as a Lumenize query does. It would mark a resource that leaves as `deleted`, and one that enters as `created`. D5 keeps a resource's change apart from which subscriptions it enters or leaves, since one resource can leave one query and stay in another in the same batch.
+  - **A delete and an undelete.** A Lumenize delete closes the last version with a zero-length tombstone, and an undelete opens a version after the gap. R19 asks only whether a resource exists at each end of a catch-up's span, so these read as `deleted` and `created`, and the gap never shows (DI3). The proposal need not know of it. A Lumenize tombstone also carries the value it deleted and who deleted it, where the proposal's carries a uri and a moment. Lumenize's listing of deleted resources covers resources by their state, a Q7(b) format. Neither needs anything from the proposal.
+  - **A batch's pages and a moment too large for one.** Each page the tab applies (D8) is the proposal's catch-up result with `hasMore` (its R14), and like it never ends inside a moment (its D15). Where the proposal answers `momentTooLarge` and the client starts its whole set over, D9 reads whole only the subscriptions the large moment touched. That file's Q11 asks whether a set that names several uri-specifications should do the same, with D9 as its recommended option.
+  - **A refusal of one uri-specification in a set.** D6 answers it as data in the batch's one result. That file's D4 makes a set one subscription with one result, and SEP-3415 answers a refusal as one error for the whole request. So today one refused uri-specification fails the set. That file's Q10 asks what a set answers instead, with D6 as its recommended option.
+
+## Current state
+
+Built already on the Client, in `client-resources.ts`, each with its fate:
+
+- **Carried over: the tab's moment for a host,** `#moment` on `MeshNodeResources`. A batch now names it.
+- **Carried over: the step and its order.** A message, a first read's join and a catch-up apply in the order they were queued. A read or a catch-up under way puts off every message behind it.
+- **Carried over: `#holdOwnCommit`,** which shows the tab's own commit at once.
+- **Carried over: the public `resources.subscribe`, `subscribeQuery` and `subscribeSnapshots`,** each returning its handle at once.
+- **Adapted: the count of failed catch-ups,** which stops the Client with `OutOfSyncError`. A page applied sets it back to zero (D8), where today only a whole catch-up does, so a batch that keeps making progress never stops the Client.
+- **Adapted: `#firstRead`, `#sendSubscribe` and `#catchUp`.** Each puts its subscriptions in the next batch instead of making a call of its own.
+- **Adapted: the one step `#runCatchUp` applies after its last page.** Each page of held changes gets a step of its own (DI5).
+- **Adapted: `onSubscriptionRequired`'s restore,** which names every subscription the tab holds in one batch.
+- **Adapted: a write refused as stale,** which waits for the batch the refusal starts, as it waits for a catch-up today.
+- **Adapted: the random wait,** `SHARED_CAUSE_SPREAD_MS`. It stays for a reported loss. A message starts its batch with no wait (DI7).
+- **Left behind: each query's own moment,** `QueryEntry.moment`, and the comparison of `push.previousMoment` with it in `#startsCatchUp`.
+- **Left behind: the step's split between a message it applies and a message that starts a catch-up,** `step.missed` and `step.momentsOnly`. Every message starts a batch (DI7).
+
+Built already on the host, in `resources.ts`, `subscriptions.ts` and `query-hash.ts`:
+
+- **Carried over: the one-time reads** `read`, `query` and `querySnapshots`.
+- **Adapted: `#sendMessages`.** Every tab a commit touches is sent the same message, the commit's moment. Tabs with the same message already share one `lmz.broadcast`, so a commit sends one.
+- **Adapted: `#fanOut`.** It still finds the subscriber rows of what a commit touched, and of what a change to the tree's shape rechecks. It builds no patch and checks no subscriber's read (DI9). `patchOf` stays for the batch's pages.
+- **Carried over: the `Subscriptions` rows and the reaper,** `removeAddress(clientAddress, sentAt)`.
+- **Carried over: the roster,** `subscribeQuerySubscribers`.
+- **Adapted: `doCatchUp`'s read of the timeline,** one read of `idx_Snapshots_written` for each type, merged by moment. It reads from the tab's moment.
+- **Adapted: the rule for writing a row.** Every subscription a batch names gets its row written, where a catch-up writes one only where none is held or the claims differ.
+- **Left behind: `QueryPush`, `ResourceDeniedPush`, `PUSH_BYTES` and `momentsOnly`.** `PushMessage` keeps its `moment` alone.
+- **Replaced: `subscribe`, `subscribeQuery`, `subscribeSnapshots` and `catchUp` on `ResourcesRequests`,** by one `subscribe`. `CatchUpRequest`, `CatchUpPage` and `SubscribeAnswer` go with them.
+- **Left behind: the `QueryMoments` table,** with `lastPushMoment`, `setLastPushMoment` and `#dropMomentIfUnused`.
+
+## The flows
+
+These diagrams are the model this file is being rewritten to, from first principles. A row is the host's record that a tab wants to hear of a commit: the tab's address, what the subscription covers, and the tab's connection id. `c1` stands for a random id the tab mints for each socket. A row holds no claims, since nothing decides access from it. A batch's claims ride its call.
+
+**A page opens, then a commit lands.** The batch's answer needs nothing stored about the tab. The commit sends only its moment, to every address with a row that covers what it touched.
+
+```mermaid
+sequenceDiagram
+    participant A as alice's tab
+    participant S as Star acme.crm.tenant1
+    participant B as bob's tab
+    A->>S: subscribe { connection: c1, deals whole, tasks whole, d1 whole }
+    Note over S: reads at 106, writes a row for each, stamped c1
+    S-->>A: the three, as of 106
+    Note over A: applies them, moment 106
+    B->>S: transaction, d1's amount
+    Note over S: commits at 108, finds alice's rows that cover d1
+    S-->>B: committed at 108
+    S-->>A: { moment: 108 }
+    A->>S: subscribe { connection: c1, moment: 106, deals, tasks, d1 }
+    Note over S: each row is stamped c1 already, so it writes nothing. It reads 106 to 108 under the call's claims
+    S-->>A: d1 as a patch, ends at 108
+    Note over A: applies it, moment 108
+```
+
+**A grant is removed.** A change to a node is a commit like any other, so it reaches the tabs the same way. The batch checks access under the tab's live claims.
+
+```mermaid
+sequenceDiagram
+    participant A as alice's tab
+    participant S as Star acme.crm.tenant1
+    participant C as carol's tab, an admin
+    C->>S: remove alice's read on the tasks node
+    Note over S: commits the node at 110, finds alice's rows under it
+    S-->>A: { moment: 110 }
+    A->>S: subscribe { connection: c1, moment: 108, deals, tasks, d1 }
+    Note over S: alice no longer reads the tasks node, so that row goes
+    S-->>A: tasks answered with deniedNodes, ends at 110
+    Note over A: the task count shows readError
+```
+
+**The socket drops, and a send from a second node fails.** The tab sends a batch at every host on each new connection. The reaper deletes only rows still stamped with the connection its send went to, so a batch that lands first keeps its rows.
+
+```mermaid
+sequenceDiagram
+    participant A as alice's tab
+    participant S as Star acme.crm.tenant1, which holds alice's socket
+    participant G as Galaxy acme.crm, a second node the page reads
+    Note over A,S: alice's socket drops
+    G->>S: { moment: 109 } for alice, sent for rows stamped c1
+    Note over S: no socket past the grace period
+    A->>S: reconnects, connection c2
+    A->>S: subscribe { connection: c2, moment: 108, deals, tasks, d1 }
+    Note over S: restamps each row c2, one write each
+    A->>G: subscribe { connection: c2, moment: 107, ... } through S
+    Note over G: restamps its row c2
+    S-->>G: ClientDisconnectedError for the send at 109
+    Note over G: the reaper deletes rows still stamped c1, and finds none
+```
+
+## Design intent
+
+- **DI1. A batch names the tab's moment at its host, and a subscription the tab holds carries no moment or version of its own** (D4). The moment is the one `#moment` keeps. The host keeps no moment for the tab, and reads none to answer.
+  - **C1. The tab's moment moves only when a page of a batch's answer is applied (DI5, DI7). That batch named every subscription the tab holds at the host (DI2), and each page of held changes brings every one it still names as held to the page's end (DI3).** A subscription a page answers as read whole is added from then on (D9), so the tab names no subscription as held at a moment its copy lacks. So a message the tab missed can delay its next batch, but cannot leave its moment past a change it lacks. On the socket a missed message is a failed send. The host then tells the tab's next connection `subscriptionRequired`, which starts a batch, as `removeAddress`'s JSDoc states.
+- **DI2. A batch names every subscription the tab holds at a host, each as added or held** (D7). An added subscription is one the tab has no copy of yet, and the host reads it whole. A held one gets the changes after the tab's moment.
+  - **The tab sends a batch when it adds a subscription, and whenever it is behind.** It is behind after `subscriptionRequired`, after every message (DI7), and after a write refused as stale.
+  - **A batch for an added subscription names the held ones too, so a commit in flight cannot be lost.** Say the tab holds the deals list at `106`, and a commit at `108` changes a deal while its message is still on the way. A component mounts and adds the task count. The batch names the task count as added, and the deals list and `d1` as held at `106`. It ends at `108`, so the deals list gets the change, and the message at `108` then starts nothing. A batch that named only the task count would move the tab to `108` with the deals list still at `106`.
+  - **Naming a held subscription writes its row only where DI4 says,** so a batch that names it costs no write in the usual case. In § *Objective*'s table, the page's opening names three subscriptions as added, and the reconnect names the same three as held at `108`.
+  - **A resource whose copy the tab made from its own commit has its subscription named as added,** so the host answers it whole. That carries the archived file's D21, which named such a resource with no version.
+  - **A resource a refused write named, which the tab holds by no subscription, is read once in the batch.** The host answers it whole and writes no row for it, as a catch-up does today.
+- **DI3. A batch ends at one moment, the host's latest when it reads the first page.** A subscription the tab holds gets every change after the tab's moment, up to that moment. A subscription the tab adds is read whole as of it. A commit after it arrives as a message, which the tab puts off until the batch's last page is applied.
+  - **Pages.** The held subscriptions' changes come first, in pages that walk the timeline and each end at a moment boundary, as `doCatchUp`'s pages do today. The added subscriptions follow, as of the end moment, in pages of about `QUERY_PAGE_BYTES`.
+  - **A moment too large for one page is read whole** (D9). A page never ends inside a moment, and runs past `QUERY_PAGE_BYTES` to finish one, as today. A moment whose own changes pass `QUERY_PAGE_BYTES` ends the page before it instead. Each held subscription that moment touches is then answered as DI8 answers a query the host cannot patch: read whole as of the end moment, as an added subscription is, and joined with them. The other held subscriptions walk on past that moment in later pages, since it wrote none of their types.
+    - **A subscription is touched when the moment wrote its type.** The page already reads each type's changes from its own index, as `doCatchUp` does today, so the host knows which types the moment wrote without reading its rows. Every held subscription of such a type is read whole, even one whose filter matched none of the moment's rows, since telling them apart means testing every row against every filter.
+    - **From that page on, the tab treats a touched subscription as added.** Its copy stays short of the tab's moment until its read joins, so a batch cut off before then names it as added again, never as held at a moment it lacks.
+    - **Say an import writes 200,000 deals at `150`, and the tab holds the open-deals list and the task count from `106`.** The open-deals list is read whole as of the end moment, in pages, and the task count gets its changes from `106` as usual.
+  - **A page carries each resource it brings once** (D5). A changed resource comes with a patch from its version at the page's start, or whole. A deleted one comes as its tombstone. Each subscription's entry names only the resources that entered or left it. In § *Objective*'s example, a change to `d1`'s amount at `108` comes once, and the open-deals list's entry names nothing, since `d1` stayed open.
+  - **A resource subscribed by id is one more resource on a page,** on whichever page its change falls.
+  - **A delete and an undelete come as those three forms, and the gap between them never shows.** A resource that ends the page's span as a tombstone comes as that tombstone. One that began the span in the gap after a tombstone, and ends it as a version, comes whole. One deleted and undeleted inside the span comes as a patch from its version at the page's start. These are the Resource Events proposal's `deleted`, `created` and `updated` (its R19).
+  - **The host keeps nothing between pages.** The tab asks for each page after the first with what the last page handed back.
+  - **C2. A whole read as of a moment already past is how a first read's later pages work today.** Every page of one read is as of the moment its first page names (`QueryPage.moment`), however many commits land between pages.
+- **DI4. A batch writes the row of every subscription it adds. After `subscriptionRequired` it writes the row of every subscription it names.** It writes them in the turn that reads its first page, with that turn's time as `subscribedAt`. Every commit after the end moment is then pushed to the tab. A reaper for a send that failed before the batch drops none of those rows, since `removeAddress` drops only rows no newer than the failed send. In the example, the batch at `112` writes the row of each list and of `d1`, and the reaper of the send at `109` leaves every one.
+  - **A batch that a message or a stale refusal starts writes a held subscription's row only where a catch-up writes one today.** That is where the host holds none, or where the caller's `sub` or admin verdict differs. Every commit now starts a batch in each tab it touches (DI7). A batch that wrote every held row would cost a write for each subscription, in each tab, on every commit.
+  - **C3. Those writes grow only with what the tab adds, and with its reconnects,** though every batch names everything the tab holds. A row costs one write, and a query's row one more for its index. A batch that a message starts writes no row the host still holds, and an added subscription's row is written today too.
+- **DI5. The tab applies each page of a batch's answer in a step of its own, as the page lands, and moves its moment to the page's end** (D8). A page of held changes ends at a moment boundary and brings every held subscription to it (DI3). So after each page the tab holds every subscription it is catching up as of one moment. One read whole joins at the end moment (DI3).
+  - **A subscription the tab adds joins once its read's last page lands.** Its read is as of the batch's end moment, and its pages come after every page of held changes (DI3), so the tab is at that moment when it joins.
+  - **A message that lands while a batch runs waits for the batch's last page.** It then starts a batch only if it is past the batch's end moment (DI7).
+  - **Writes stay held until the batch's last page is applied,** so a held write is decided from one moment, as a catch-up's are today.
+  - **A batch cut off partway resumes from the last page applied.** Say a tab offline since `106` reconnects, and its held changes come in pages that end at `200`, `300` and `400`. The socket drops after the second page. The tab is at `300`, so its next batch names its subscriptions as held at `300`, and reads one page. Today the retry asks again from `106`, and after `CATCH_UP_FAILURE_LIMIT` failures in a row the Client stops with `OutOfSyncError`.
+  - **A batch asked for while another runs at the same host waits for it.** It then goes, with every subscription asked for meanwhile.
+- **DI6. Subscriptions asked for in one tick go in one batch.** The Client's `resources.subscribe`, `subscribeQuery` and `subscribeSnapshots` keep their signatures, and each still returns its handle at once. A page whose setup opens three lists sends one batch, and declares nothing (D3).
+  - **A page opens a subscription where it reads it, and the Client keeps the list.** The deals page's template reads `store.query` for the open deals, and that read opens the subscription. The Client adds it to the subscriptions it holds at the host, and drops it when the component that read it goes away. A component that mounts later, such as a row shown once the list arrives, adds its own in a later batch.
+  - **The Client subscribes again from that list, with no code on the page.** A batch after `subscriptionRequired` or after a message (DI2, DI7) names what the list holds.
+- **DI7. Every message starts a batch, and the tab's moment stays where it was until a page of that batch is applied.** The message tells the tab only that its host has moved past it.
+  - **A message the tab is already past starts nothing.** That is a message at or before the tab's moment, or at or before the end moment of a batch running at that host, once its first page names it. A batch ends at the host's latest moment (DI3), so messages that land during one batch cost at most one more batch (DI5).
+  - **A message starts its batch with no random wait.** A wait on every message would delay every change a tab shows. The wait stays for a reported loss, when every tab of a host asks at once.
+- **DI8. A batch has one result, and the host answers each subscription in it as data** (D6).
+  - **A refusal of the call itself refuses the whole batch:** a stale ontology version, as it refuses a `catchUp` today, or a call that names no list of subscriptions.
+  - **Nothing about one subscription is the call's error.** A subscription whose node the caller cannot read brings no resources and keeps no row, and its entry names the node in `deniedNodes`. A subscription the host refuses keeps no row, and its entry carries the Error a subscribe would throw. A query the host cannot patch from the tab's moment is read whole, as an added subscription is.
+  - **Each handle's `ready` resolves or rejects on its own subscription's entry** (ADR-026). In § *Objective*'s example, a person who cannot read the task count's node sees `readError` on that count, while the deals list and `d1` arrive in the same batch.
+- **DI9. A message names the moment of its commit and nothing else** (D2). In § *Objective*'s table, the commit at `108` sends the tab `{ moment: '108' }`. A write to `d1` at `110` sends a tab that holds only `d1` the same, `{ moment: '110' }`.
+  - **The host sends one to each tab `#fanOut` chooses today.** That is each tab with a row for a subscription the commit touched, or for a query whose node a change to the tree's shape rechecked.
+  - **The host checks no subscriber's read before it sends.** The batch checks it, as DI8 says, and drops the row of a subscription the caller no longer reads.
+  - **C4. A message tells a person shut out of a node nothing they could not learn already.** It names a moment at which something they subscribed to changed, and carries none of it. Their batch then answers them the node in `deniedNodes`, which ADR-008 discloses anyway.
+- **DI10. The build measures what a batch after every commit costs the host.** A message that carried the change cost the host nothing more after it was sent. A message that carries a moment costs it one batch from every tab it touched.
+  - **A `/live` scenario holds 50 tabs on one list and commits to it once a second.** It reports the batches the host answers each second, and the rows each one reads. It also reports the time from a commit to its change showing in a tab. It runs the same load on the commit before the build, for comparison.
+  - **The ceiling is one Durable Object's throughput,** which ADR-018 measures. The coalescing in DI7 lowers what one tab sends, but not the number of tabs. If a busy list comes near that ceiling, the numbers go to Larry.
+
+## Constraints
+
+- **ADR-003.** Each page is the Client's `callAsync`, and no node waits on another.
+- **ADR-004.** A whole read as of the end moment reads the host's history.
+- **ADR-005.** A write still names `ifUnchangedSince`. A refusal's `latestMoment` starts a batch.
+- **ADR-008, and `security.md`'s rule for reads.** A subscription to `_OrgNode` resources asks passage alone, and any other subscription asks the tree's `read`, as today. C4 checks what DI9's message tells a person shut out.
+- **ADR-018's measurements of one Durable Object's throughput,** which DI10 measures against.
+- **ADR-024.** A batch carries one ontology version.
+- **ADR-026.** It binds each handle's `ready` in DI8.
+- **`durable-objects.md`.** The host keeps no state between pages (§ *No mutable instance state*). DI4's writes, and the `QueryMoments` writes this file removes, are priced by § *SQLite write-cost optimization*.
+- **`mesh.md` § *Nebula reaches its resources the way an app does*.** A batch is a Client operation that an app's page makes too, and that section's list of operations changes with it.
+- **`live.md`.** `/live` is the default tier. This changes what a Client hears back, so its close-out ends with a deployed pass of its own scenarios.
+
+## Beyond this task
+
+- ⚠️ **Design consideration: RM222's set declared per route becomes one batch per navigation.** A declared set is one more source of subscriptions, and a batch takes them with no new call. D3 leaves it to RM222, built on this batch.
+- ⚠️ **Design consideration: a batch could also drop subscriptions.** A navigation that closes two lists sends an unsubscribe for each today. Leave room in the request for a list of subscriptions to drop.
+- ⚠️ **Design consideration: an HTTP client has no socket that closes when a send fails.** It needs some way to notice a lost message, such as the MCP proposal's one `previousMoment` per set (that file's DI9). Each message keeps its `moment`, so a chain for that transport can be added without changing a tab on a socket.
+- ⚠️ **Design consideration: a list painted from RM221's cache is held at the cache's moment, not the tab's.** With one moment on the wire, the batch names that list's subscription as added, so the host reads it whole. If that cost shows, such a subscription could carry its own moment. That is the one case where a moment per subscription pays.
+
+## Open questions
+
+Every question raised so far is answered in § *Decisions*.
+
+## Decisions
+
+| ID | Decision | Rejected alternative — why |
+|---|---|---|
+| D1 | One thing a tab subscribes to at a host is a subscription (Larry, 2026-12-09). | `member`, the archived file's word for one entry of a catch-up request: a reader had to translate it, and it reads as a person's membership of a scope. |
+| D2 | A message names the moment of its commit and nothing else. A tab learns every change from a batch, a resource it subscribes to by id included (Larry, 2026-12-10). It follows Resource Events, [modelcontextprotocol/ext-events#19](https://github.com/modelcontextprotocol/ext-events/pull/19). | A message that carries the change, as built: a tab learns of a change from the message or from a catch-up, and the catch-up runs only for a large commit or a bug. The commit also checks every subscriber's read and builds every patch. Naming each changed resource with its new version, as #19's event does: a tab holds the new version of nothing another tab wrote. The writer's own copy lacks the defaults the host fills (the archived file's D21). So every tab would send its batch anyway. |
+| D3 | A page subscribes where it reads, and the Client sends what one tick asks for as one batch (was Q3, Larry, 2026-12-10). A declaration of a page's subscriptions, readable before the page renders, stays row RM222 of [roadmap-backlog.md](roadmap-backlog.md), built on this batch. It adds no field to the batch, since it only hands the batch its list sooner. | A callback with a reserved name, such as `onPageSubscribe`, that the Client calls when the page opens and whenever the tab must subscribe again: the Client already subscribes again from the list it holds. A callback run again could name a different set from the one the page shows. Its handling of a refusal would be a second place beside `readError` (ADR-026). Building RM222's declaration here: it helps only where a page's whole route, from its layout down, is named before anything renders. A generated app has no router, so where a page declares needs a design of its own. |
+| D4 | The tab keeps one moment for each host and sends it with every batch, and no subscription carries a moment or version of its own (was Q1, Larry, 2026-12-10). The host keeps no moment for the tab. `QueryMoments`, each query's `previousMoment` and the write each commit makes for them go. It reverses the archived file's D3. | Each subscription keeps its own moment, as built: under D2 a message carries no change for a gap to corrupt, so the chain of moments guards nothing. It would also keep a `QueryMoments` write for each touched query on every commit. The host works out a chain for each tab from what it stores: it costs an index write on every subscribe and a read on every commit, to find a gap that no longer matters. |
+| D5 | A page of a batch's answer carries each resource it brings once: changed, with a patch from its version at the page's start or whole, or deleted, as its tombstone (was Q2, Larry, 2026-12-10). Each subscription's entry names only the resources that entered or left it, or what DI8 answers for it. A resource subscribed by id is one more resource on the page. It is the shape of a catch-up's `changes` in the Resource Events proposal (its R13 and R19). | One patch for each subscription, as built: under D4 every subscription starts from the tab's one moment, so two subscriptions' patches for one resource are the same patch. Under D2 every commit starts a batch, so a resource in a list and open in a form would travel twice on every commit. The changes in timeline order: the tab applies a whole page in one step, so a resource's net change over the page is all it needs. |
+| D6 | A batch has one result (Larry, 2026-12-10). A refusal of the call itself refuses the whole batch, as SEP-3415's one error response does: a stale ontology version, or a call that names no list of subscriptions. Anything about one subscription is data in its entry, never the call's error: its node in `deniedNodes`, or the Error a subscribe would throw for it. The sibling task's Q10 offers this to the Resource Events proposal. | Any refusal fails the whole batch, as a set in the proposal fails today: ADR-008 shows every node while it gates each node's data, so a page often shows one the person cannot read. One such list, or one scan refused as its type grows, would blank the page, and a revoke at one node would end every subscription the tab holds at that host. The Client cannot put such subscriptions in batches of their own, since it cannot know ahead which will be refused. One call for each subscription, as SEP-3415 has one subscription per request: it undoes Goal 3. |
+| D7 | Every batch names every subscription the tab holds at its host, each as added or held (Larry, 2026-12-10, from Stage 1's review). A batch for an added subscription then also brings what the tab holds to the batch's end moment. | A tab that is current names only what it adds, as drafted: a commit in flight when a component mounts moves the tab's moment past a change its held lists never get, and the message that follows starts nothing. A batch from a current tab read as of the tab's moment, which then stays put: a commit that touched only the added subscription sends the tab no message, since its row did not exist yet, so that list stays behind for good. A second batch when the end moment passes the tab's: the tab would hold its subscriptions at two moments until it lands, which D4 rules out. |
+| D8 | The tab applies each page of a batch's answer as it lands, and moves its moment to the page's end (Larry, 2026-12-11). A subscription the tab adds joins once its read is whole, and messages and writes wait for the batch's last page. A catch-up's result in the Resource Events proposal leaves the client at one moment in the same way (its R14). | One step after the last page, as built and as DI5 was first drafted: a batch cut off partway leaves the tab's moment where it began, so the retry reads every page again. `CATCH_UP_FAILURE_LIMIT` failures in a row then stop the Client, and the person loads the page again. Under D2 every change reaches a tab through a batch, so the long batch after time offline is the one most likely to be cut off. What one step buys, a single change to what the page shows, matters less, since each page's step is as of one moment too. |
+| D9 | A moment whose changes pass `QUERY_PAGE_BYTES` ends the page before it, and each held subscription of a type it wrote is read whole as of the end moment (Larry, 2026-12-11). `doCatchUp` already answers one query `readWhole` while the others page on, for a query the host cannot patch, so this adds one more case to an answer the tab handles today. It follows the Resource Events proposal, where a server that can't send one moment in a single result answers `momentTooLarge` and the client starts over with an initial sync (its R14 and D15). The read can bring more than the moment would have, but in pages of `QUERY_PAGE_BYTES`, as a first read does. | One page that runs past `QUERY_PAGE_BYTES` to finish any moment, however large, as built: a page past the transport's message limit fails on every retry, until `CATCH_UP_FAILURE_LIMIT` failures stop the Client and the person loads the page again. A page that stops inside the moment, held by the tab until the moment's last page: the tab buffers as much as the read whole it saves, and the answer needs a field to say a page ended inside a moment. |

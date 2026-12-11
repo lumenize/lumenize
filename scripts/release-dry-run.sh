@@ -73,65 +73,28 @@ cd "$ROOT_DIR"
 echo "✅ Package tests passed"
 echo ""
 
-# Step 2: Run all doc-tests (advisory — see release.sh for rationale.
-# Mirror the actual release behavior so the dry-run accurately reflects
-# what the release will do.)
-echo "2️⃣  Running doc-tests (advisory)..."
-echo ""
-
-DOC_TEST_DIRS=(
-  "doc-test/testing/testing-plain-do"
-  "doc-test/testing/testing-agent-with-agent-client"
-  "doc-test/rpc/quick-start"
-)
-
-DOC_TEST_FAILURES=()
-
-for doc_test in "${DOC_TEST_DIRS[@]}"; do
-  if [ -d "$doc_test" ]; then
-    echo "Running tests in $doc_test..."
-    cd "$ROOT_DIR/$doc_test"
-    if npm run test; then
-      echo ""
-    else
-      DOC_TEST_FAILURES+=("$doc_test")
-      echo "⚠️  doc-test failed in $doc_test — continuing (advisory)."
-      echo ""
-    fi
-  fi
-done
-
-cd "$ROOT_DIR"
-if [ ${#DOC_TEST_FAILURES[@]} -eq 0 ]; then
-  echo "✅ Doc-tests passed"
-else
-  echo "⚠️  Doc-tests failed in: ${DOC_TEST_FAILURES[*]}"
-  echo "   Continuing dry-run — doc-test infrastructure is being sunset."
-fi
-echo ""
-
-# Step 3: Build packages
-echo "3️⃣  Building packages..."
+# Step 2: Build packages
+echo "2️⃣  Building packages..."
 echo ""
 ./scripts/prepare-for-publish.sh
 echo ""
 
-# Step 4: Version bump (dry-run)
-echo "4️⃣  Simulating version bump..."
+# Step 3: Version bump (dry-run)
+echo "3️⃣  Simulating version bump..."
 echo ""
 echo "This would run: npx lerna version --no-git-tag-version --no-push"
 echo "Skipping actual version bump in dry-run mode"
 echo ""
 
-# Step 5: Publish (dry-run)
-echo "5️⃣  Simulating npm publish..."
+# Step 4: Publish (dry-run)
+echo "4️⃣  Simulating npm publish..."
 echo ""
 echo "This would run: npx lerna publish from-package --yes"
 echo "Skipping actual publish in dry-run mode"
 echo ""
 
-# Step 6: Restore dev mode
-echo "6️⃣  Restoring development mode..."
+# Step 5: Restore dev mode
+echo "5️⃣  Restoring development mode..."
 echo ""
 ./scripts/restore-dev-mode.sh
 echo ""
@@ -140,11 +103,6 @@ echo "✅ Dry-run complete!"
 echo ""
 echo "📋 Summary:"
 echo "   ✓ All package tests passed"
-if [ ${#DOC_TEST_FAILURES[@]} -eq 0 ]; then
-  echo "   ✓ All doc-tests passed"
-else
-  echo "   ⚠ Doc-tests failed (advisory): ${DOC_TEST_FAILURES[*]}"
-fi
 echo "   ✓ All packages built successfully"
 echo "   ✓ Development mode restored"
 echo ""

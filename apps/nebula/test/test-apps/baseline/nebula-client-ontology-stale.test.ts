@@ -7,7 +7,7 @@
  *
  * Client-side: detects via `isOntologyStaleError(err)` and:
  *   - fires the constructor-registered `onShouldRefreshUI({ clientVersion, currentVersion, reason: 'ontology-stale' })`
- *   - on `transaction()` → resolves the Promise with `{ resolution: 'ontology-stale', clientVersion, currentVersion }`
+ *   - on `transaction()` → rejects the Promise with the structured Error, once the hook has run
  *   - on `read()` → rejects the Promise with the structured Error
  *   - on `subscribe()` → rejects the Promise with the structured Error
  *
@@ -17,25 +17,24 @@
  */
 import { describe, it, expect, vi } from 'vitest';
 import { Browser } from '@lumenize/testing';
-import { generateUuid } from '@lumenize/auth';
-import { ROOT_NODE_ID } from '@lumenize/nebula';
-import type { OntologyStaleInfo, TransactionOutcome } from '@lumenize/nebula';
-import { isOntologyStaleError } from '@lumenize/nebula';
-import { createAuthenticatedClient } from '../../test-helpers';
+import { ROOT_NODE_ID } from '@lumenize/resources';
+import type { BuildStaleInfo, OntologyStaleInfo, TransactionOutcome } from '@lumenize/resources';
+import { isOntologyStaleError } from '@lumenize/resources';
+import { adminClientAt } from '../../test-helpers';
 import { NebulaClientTest } from './index';
 
 const TEST_TYPES = `interface TestResource { title: string; }`;
 
-/** Pull the committed eTag for `rid` out of a committed outcome. */
-function committedETag(outcome: TransactionOutcome, rid: string): string {
+/** Pull the committed version for `rid` out of a committed outcome. */
+function committedMoment(outcome: TransactionOutcome, rid: string): string {
   if (outcome.kind !== 'committed') throw new Error(`Expected committed, got ${outcome.kind}`);
   const r = outcome.resources[rid];
   if (r?.kind !== 'committed') throw new Error(`Expected committed resource, got ${r?.kind}`);
-  return r.eTag;
+  return r.validFrom;
 }
 
 function uniqueStar(): string {
-  return `acme-${generateUuid().slice(0, 8)}.app.tenant-a`;
+  return `acme-${crypto.randomUUID().slice(0, 8)}.app.tenant-a`;
 }
 
 /**
@@ -45,51 +44,56 @@ function uniqueStar(): string {
  */
 async function setupStaleScenario() {
   const star = uniqueStar();
-  const refreshHookSpy = vi.fn<(info: OntologyStaleInfo) => void>();
+  const refreshHookSpy = vi.fn<(info: OntologyStaleInfo | BuildStaleInfo) => void>();
 
   // Construct the client with v1 + the hook
-  const a = await createAuthenticatedClient(
+  const a = await adminClientAt(
     NebulaClientTest, new Browser(), star, star, 'admin@example.com',
     'v1',
     { onShouldRefreshUI: refreshHookSpy },
   );
 
-  // Apply v1 to the Star (DevStudio's setOntology path replaced the Galaxy lazy-pull).
-  a.client.callStarApplyOntology(star, { version: 'v1', types: TEST_TYPES });
+  // Install v1 on the Star (the test-app door onto the pulled-row path).
+  a.client.callStarInstallOntology(star, { version: 'v1', types: TEST_TYPES });
   await vi.waitFor(() => { expect(a.client.callCompleted).toBe(true); });
 
   // Create a resource at v1 so we have something to operate on
-  const resourceId = generateUuid();
+  const resourceId = crypto.randomUUID();
   const created = await a.client.resources.transaction({
     [resourceId]: { op: 'create', typeName: 'TestResource', nodeId: ROOT_NODE_ID, value: { title: 'V1-resource' } },
   });
-  const eTag = committedETag(created, resourceId);
+  const version = committedMoment(created, resourceId);
 
   // Advance the Star's cache to v2 (apply replaces the cached row). The v1-pinned
   // client's next op will now mismatch.
-  a.client.callStarApplyOntology(star, { version: 'v2', types: TEST_TYPES });
+  a.client.callStarInstallOntology(star, { version: 'v2', types: TEST_TYPES });
   await vi.waitFor(() => { expect(a.client.callCompleted).toBe(true); });
-  // refreshHookSpy hasn't fired — applyOntology is a server-side install, not a
+  // refreshHookSpy hasn't fired — installOntology is a server-side install, not a
   // client op that could detect a mismatch.
   expect(refreshHookSpy).not.toHaveBeenCalled();
 
-  return { star, resourceId, eTag, client: a.client, refreshHookSpy };
+  return { star, resourceId, version, client: a.client, refreshHookSpy };
 }
 
 describe('nebula-client ontology-stale signal (5.3.3d)', () => {
 
-  it('transaction: stale-v1 → resolves with ontology-stale + fires onShouldRefreshUI', async () => {
-    const { client, resourceId, eTag, refreshHookSpy } = await setupStaleScenario();
+  it('transaction: stale-v1 → rejects with OntologyStaleError after onShouldRefreshUI fires', async () => {
+    const { client, resourceId, version, refreshHookSpy } = await setupStaleScenario();
 
-    // Constructor-pinned v1 transaction — Star has v2 cached, mismatch fires
-    const outcome = await client.resources.transaction({
-      [resourceId]: { op: 'put', typeName: 'TestResource', eTag, value: { title: 'V1-write-attempt' } },
-    });
+    // Constructor-pinned v1 transaction — Star has v2 cached, mismatch fires. The stale answer is
+    // decided before the Promise settles (ADR-024), so the hook has run when the rejection lands.
+    let hookCallsAtRejection = -1;
+    const stale = await client.resources.transaction({
+      [resourceId]: { op: 'put', typeName: 'TestResource', ifUnchangedSince: version, value: { title: 'V1-write-attempt' } },
+    }).then(
+      () => { throw new Error('Expected the transaction to reject'); },
+      (e: Error & { clientVersion?: string; currentVersion?: string }) => { hookCallsAtRejection = refreshHookSpy.mock.calls.length; return e; },
+    );
 
-    expect(outcome.kind).toBe('ontology-stale');
-    if (outcome.kind !== 'ontology-stale') throw new Error('Expected ontology-stale');
-    expect(outcome.clientVersion).toBe('v1');
-    expect(outcome.currentVersion).toBe('v2');
+    expect(stale.name).toBe('OntologyStaleError');
+    expect(stale.clientVersion).toBe('v1');
+    expect(stale.currentVersion).toBe('v2');
+    expect(hookCallsAtRejection).toBe(1);
 
     expect(refreshHookSpy).toHaveBeenCalledTimes(1);
     expect(refreshHookSpy).toHaveBeenCalledWith({
@@ -150,34 +154,47 @@ describe('nebula-client ontology-stale signal (5.3.3d)', () => {
     client[Symbol.dispose]();
   });
 
-  it('no onShouldRefreshUI registered: stale signal still resolves the Promise variant', async () => {
+  // The tree's query names the page's version, as every query does.
+  // MUTATION: answer the tree's query whatever version it names, and a stale page keeps its tree
+  // and is never asked to reload for it.
+  it('the tree\'s query: stale-v1 → its ready rejects + fires onShouldRefreshUI, as a list\'s does', async () => {
+    const { client, refreshHookSpy } = await setupStaleScenario();
+
+    const thrown = await client.holdTree().then(() => undefined, (err: unknown) => err);
+    expect(isOntologyStaleError(thrown), `expected OntologyStaleError, got ${thrown}`).toBe(true);
+    if (isOntologyStaleError(thrown)) expect([thrown.clientVersion, thrown.currentVersion]).toEqual(['v1', 'v2']);
+    expect(refreshHookSpy).toHaveBeenCalledWith({ reason: 'ontology-stale', clientVersion: 'v1', currentVersion: 'v2' });
+
+    client[Symbol.dispose]();
+  });
+
+  it('no onShouldRefreshUI registered: the stale signal still rejects with its structured Error', async () => {
     // Same setup but no hook
     const star = uniqueStar();
 
-    const a = await createAuthenticatedClient(
+    const a = await adminClientAt(
       NebulaClientTest, new Browser(), star, star, 'admin@example.com',
       'v1',
       // no onShouldRefreshUI
     );
 
-    a.client.callStarApplyOntology(star, { version: 'v1', types: TEST_TYPES });
+    a.client.callStarInstallOntology(star, { version: 'v1', types: TEST_TYPES });
     await vi.waitFor(() => { expect(a.client.callCompleted).toBe(true); });
 
-    const resourceId = generateUuid();
+    const resourceId = crypto.randomUUID();
     const created = await a.client.resources.transaction({
       [resourceId]: { op: 'create', typeName: 'TestResource', nodeId: ROOT_NODE_ID, value: { title: 'V1' } },
     });
-    const eTag = committedETag(created, resourceId);
+    const version = committedMoment(created, resourceId);
 
-    a.client.callStarApplyOntology(star, { version: 'v2', types: TEST_TYPES });
+    a.client.callStarInstallOntology(star, { version: 'v2', types: TEST_TYPES });
     await vi.waitFor(() => { expect(a.client.callCompleted).toBe(true); });
 
-    // No hook registered — should still get the structured outcome without
-    // any error from the framework
-    const outcome = await a.client.resources.transaction({
-      [resourceId]: { op: 'put', typeName: 'TestResource', eTag, value: { title: 'V1-write' } },
-    });
-    expect(outcome.kind).toBe('ontology-stale');
+    // No hook registered — the structured Error still arrives, and nothing else throws
+    const stale = await a.client.resources.transaction({
+      [resourceId]: { op: 'put', typeName: 'TestResource', ifUnchangedSince: version, value: { title: 'V1-write' } },
+    }).catch((e: Error) => e);
+    expect((stale as Error).name).toBe('OntologyStaleError');
 
     a.client[Symbol.dispose]();
   });

@@ -1,34 +1,40 @@
 /**
- * Resources temporal storage tests
+ * Snapshots temporal storage tests
  *
- * Tests the Resources class: CRUD via transaction(), read(),
+ * Tests the Snapshots class: CRUD via transaction(), read(),
  * optimistic concurrency, debounce, DAG permission integration,
  * and rich type round-trip (Map, Set, Date, cycle).
  */
 import { describe, it, expect, vi } from 'vitest';
+import { setDebugSink, clearDebugSink, type DebugLogOutput } from '@lumenize/debug';
 import { Browser } from '@lumenize/testing';
-import { generateUuid } from '@lumenize/auth';
-import { ROOT_NODE_ID, END_OF_TIME } from '@lumenize/nebula';
-import type { Snapshot, TransactionResult, TransactionError } from '@lumenize/nebula';
-import { createAuthenticatedClient, browserLogin, createSubject } from '../../test-helpers';
+import { ROOT_NODE_ID, END_OF_TIME } from '@lumenize/resources';
+import type { Snapshot, TransactionResult, TransactionError } from '@lumenize/resources';
+import { adminClientAt, createInvitedClient, foundAndLogin, createSubject, ownerOf } from '../../test-helpers';
 import { NebulaClientTest } from './index';
 
+/** Each universe's founder has its own address: one address may own at most MAX_GALAXIES_PER_OWNER
+ *  galaxies, and every founding's claim writes one, so a shared address hits the cap mid-file. */
+const adminOf = (scope: string) => `admin-${scope.split('.')[0]}@example.com`;
+
 const ONTOLOGY_VERSION = 'v1';
+/** A moment before any write, so a put naming it is stale. A later one is refused as past the host's latest moment. */
+const BEFORE_ANY_WRITE = '2000-01-01T00:00:00.000Z';
 const TEST_TYPES = `interface TestResource { title: string; tags: any; metadata: any; createdAt: any; self: any; }`;
 
 // Helper: unique star scope per test
 function uniqueStar(): string {
-  return `acme-${generateUuid().slice(0, 8)}.app.tenant-a`;
+  return `acme-${crypto.randomUUID().slice(0, 8)}.app.tenant-a`;
 }
 
 // Helper: admin client
 async function adminClient(star: string) {
   const browser = new Browser();
-  const result = await createAuthenticatedClient(NebulaClientTest, browser, star, star, 'admin@example.com');
+  const result = await adminClientAt(NebulaClientTest, browser, star, star, adminOf(star));
 
   // Register ontology on the Galaxy
   const galaxyName = star.split('.').slice(0, 2).join('.');
-  result.client.callStarApplyOntology(star, {
+  result.client.callStarInstallOntology(star, {
     version: ONTOLOGY_VERSION,
     types: TEST_TYPES,
   });
@@ -40,10 +46,10 @@ async function adminClient(star: string) {
 // Helper: non-admin user client
 async function userClient(star: string, adminToken: string, email = 'user@example.com') {
   const adminBrowser = new Browser();
-  const { accessToken } = await browserLogin(adminBrowser, star, 'admin@example.com', star);
+  const { accessToken } = await foundAndLogin(adminBrowser, star, ownerOf(adminOf(star)));
   const userBrowser = new Browser();
   await createSubject(adminBrowser, star, accessToken, email);
-  return createAuthenticatedClient(NebulaClientTest, userBrowser, star, star, email);
+  return createInvitedClient(NebulaClientTest, userBrowser, star, star, email);
 }
 
 // Standard test value — includes Set, Map, Date, and cycle for structured clone validation
@@ -101,7 +107,7 @@ describe('star-resources', () => {
     it('create a resource and read it back with rich types', async () => {
       const star = uniqueStar();
       const { client } = await adminClient(star);
-      const resourceId = generateUuid();
+      const resourceId = crypto.randomUUID();
 
       // Create
       client.callStarTransaction(star, ONTOLOGY_VERSION, {
@@ -110,7 +116,7 @@ describe('star-resources', () => {
       const txnResult = await waitForSuccess(client) as TransactionResult;
       expect(txnResult.ok).toBe(true);
       if (!txnResult.ok) throw new Error('Expected ok');
-      expect(txnResult.eTags[resourceId]).toBeDefined();
+      expect(txnResult.validFrom).toBeDefined();
 
       // Read back
       client.callStarRead(star, ONTOLOGY_VERSION, resourceId);
@@ -119,16 +125,16 @@ describe('star-resources', () => {
       expect(snapshot.meta.nodeId).toBe(ROOT_NODE_ID);
       expect(snapshot.meta.validTo).toBe(END_OF_TIME);
       expect(snapshot.meta.deleted).toBe(false);
-      expect(snapshot.meta.eTag).toBe(txnResult.eTags[resourceId]);
-      expect(snapshot.meta.changedBy.sub).toBeDefined();
+      expect(snapshot.meta.validFrom).toBe(txnResult.validFrom);
+      expect(snapshot.meta.recordedClaims.sub).toBeDefined();
 
       client[Symbol.dispose]();
     });
 
-    it('put with correct eTag succeeds', async () => {
+    it('put with correct version succeeds', async () => {
       const star = uniqueStar();
       const { client } = await adminClient(star);
-      const resourceId = generateUuid();
+      const resourceId = crypto.randomUUID();
 
       // Create
       client.callStarTransaction(star, ONTOLOGY_VERSION, {
@@ -136,17 +142,17 @@ describe('star-resources', () => {
       });
       const createResult = await waitForSuccess(client) as TransactionResult;
       if (!createResult.ok) throw new Error('Expected ok');
-      const eTag = createResult.eTags[resourceId];
+      const version = createResult.validFrom;
 
       // Put (full replacement)
       client.callStarTransaction(star, ONTOLOGY_VERSION, {
-        [resourceId]: { op: 'put', eTag, value: makeTestValue('Updated Task') },
+        [resourceId]: { op: 'put', ifUnchangedSince: version, value: makeTestValue('Updated Task') },
       });
       const updateResult = await waitForSuccess(client) as TransactionResult;
       expect(updateResult.ok).toBe(true);
       if (!updateResult.ok) throw new Error('Expected ok');
-      expect(updateResult.eTags[resourceId]).toBeDefined();
-      expect(updateResult.eTags[resourceId]).not.toBe(eTag);
+      expect(updateResult.validFrom).toBeDefined();
+      expect(updateResult.validFrom).not.toBe(version);
 
       // Read back
       client.callStarRead(star, ONTOLOGY_VERSION, resourceId);
@@ -156,30 +162,25 @@ describe('star-resources', () => {
       client[Symbol.dispose]();
     });
 
-    it('put with wrong eTag returns conflict', async () => {
+    it('put with wrong version returns conflict', async () => {
       const star = uniqueStar();
       const { client } = await adminClient(star);
-      const resourceId = generateUuid();
+      const resourceId = crypto.randomUUID();
 
       // Create
       client.callStarTransaction(star, ONTOLOGY_VERSION, {
         [resourceId]: { op: 'create', typeName: 'TestResource', nodeId: ROOT_NODE_ID, value: makeTestValue() },
       });
-      await waitForSuccess(client);
+      const created = await waitForSuccess(client) as TransactionResult;
+      if (!created.ok) throw new Error('Expected the create to commit');
 
-      // Update with fabricated eTag
+      // Update naming a moment before the resource was created: the refusal names the resource
+      // alone, with the host's latest moment, the create's, for the caller to catch up to.
       client.callStarTransaction(star, ONTOLOGY_VERSION, {
-        [resourceId]: { op: 'put', eTag: generateUuid(), value: makeTestValue('Bad Update') },
+        [resourceId]: { op: 'put', ifUnchangedSince: BEFORE_ANY_WRITE, value: makeTestValue('Bad Update') },
       });
       const result = await waitForSuccess(client) as TransactionResult;
-      expect(result.ok).toBe(false);
-      if (result.ok) throw new Error('Expected conflict');
-      expect(result.errors[resourceId]).toBeDefined();
-      const error = result.errors[resourceId] as TransactionError;
-      expect(error.type).toBe('conflict');
-      if (error.type === 'conflict') {
-        assertTestValue(error.currentSnapshot.value); // original value
-      }
+      expect(result).toEqual({ ok: false, errors: { [resourceId]: { type: 'conflict' } }, latestMoment: created.validFrom });
 
       client[Symbol.dispose]();
     });
@@ -187,7 +188,7 @@ describe('star-resources', () => {
     it('soft delete and read back', async () => {
       const star = uniqueStar();
       const { client } = await adminClient(star);
-      const resourceId = generateUuid();
+      const resourceId = crypto.randomUUID();
 
       // Create
       client.callStarTransaction(star, ONTOLOGY_VERSION, {
@@ -195,11 +196,11 @@ describe('star-resources', () => {
       });
       const createResult = await waitForSuccess(client) as TransactionResult;
       if (!createResult.ok) throw new Error('Expected ok');
-      const eTag = createResult.eTags[resourceId];
+      const version = createResult.validFrom;
 
       // Delete
       client.callStarTransaction(star, ONTOLOGY_VERSION, {
-        [resourceId]: { op: 'delete', eTag },
+        [resourceId]: { op: 'delete', ifUnchangedSince: version },
       });
       const deleteResult = await waitForSuccess(client) as TransactionResult;
       expect(deleteResult.ok).toBe(true);
@@ -218,20 +219,36 @@ describe('star-resources', () => {
       const star = uniqueStar();
       const { client } = await adminClient(star);
 
-      client.callStarRead(star, ONTOLOGY_VERSION, generateUuid());
+      client.callStarRead(star, ONTOLOGY_VERSION, crypto.randomUUID());
       const result = await waitForSuccess(client);
       expect(result).toBeNull();
 
       client[Symbol.dispose]();
     });
 
-    it('empty transaction is a no-op', async () => {
+    it('an empty transaction writes nothing and answers the latest moment', async () => {
       const star = uniqueStar();
       const { client } = await adminClient(star);
 
+      // A Star with no moment yet answers the current time.
       client.callStarTransaction(star, ONTOLOGY_VERSION, {});
-      const result = await waitForSuccess(client) as TransactionResult;
-      expect(result).toEqual({ ok: true, eTags: {} });
+      const fresh = await waitForSuccess(client) as TransactionResult;
+      if (!fresh.ok) throw new Error('Expected ok');
+      expect(fresh.validFrom).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
+
+      const resourceId = crypto.randomUUID();
+      client.callStarTransaction(star, ONTOLOGY_VERSION, {
+        [resourceId]: { op: 'create', typeName: 'TestResource', nodeId: ROOT_NODE_ID, value: makeTestValue() },
+      });
+      const created = await waitForSuccess(client) as TransactionResult;
+      if (!created.ok) throw new Error('Expected ok');
+      await new Promise((r) => setTimeout(r, 20)); // the wall clock moves past the commit
+
+      // The latest moment, not the later wall time. Mutation: answer the current time → this differs.
+      client.callStarTransaction(star, ONTOLOGY_VERSION, {});
+      const after = await waitForSuccess(client) as TransactionResult;
+      if (!after.ok) throw new Error('Expected ok');
+      expect(after.validFrom).toBe(created.validFrom);
 
       client[Symbol.dispose]();
     });
@@ -246,13 +263,13 @@ describe('star-resources', () => {
       const { client } = await adminClient(star);
 
       // Create a child node for move target
-      client.callStarCreateNode(star, ROOT_NODE_ID, 'child', 'Child');
+      client.callStarEnsureNode(star, ROOT_NODE_ID, 'child', 'Child');
       await waitForResult(client);
-      const childNodeId = client.lastResult as number;
+      const childNodeId = client.lastResult as string;
 
       // Create two resources
-      const r1 = generateUuid();
-      const r2 = generateUuid();
+      const r1 = crypto.randomUUID();
+      const r2 = crypto.randomUUID();
       client.callStarTransaction(star, ONTOLOGY_VERSION, {
         [r1]: { op: 'create', typeName: 'TestResource', nodeId: ROOT_NODE_ID, value: makeTestValue('R1') },
         [r2]: { op: 'create', typeName: 'TestResource', nodeId: ROOT_NODE_ID, value: makeTestValue('R2') },
@@ -261,16 +278,16 @@ describe('star-resources', () => {
       if (!createResult.ok) throw new Error('Expected ok');
 
       // Mixed batch: update r1, move r2 to child
-      const r3 = generateUuid();
+      const r3 = crypto.randomUUID();
       client.callStarTransaction(star, ONTOLOGY_VERSION, {
-        [r1]: { op: 'put', eTag: createResult.eTags[r1], value: makeTestValue('R1 Updated') },
-        [r2]: { op: 'move', eTag: createResult.eTags[r2], nodeId: childNodeId },
+        [r1]: { op: 'put', ifUnchangedSince: createResult.validFrom, value: makeTestValue('R1 Updated') },
+        [r2]: { op: 'move', ifUnchangedSince: createResult.validFrom, nodeId: childNodeId },
         [r3]: { op: 'create', typeName: 'TestResource', nodeId: childNodeId, value: makeTestValue('R3') },
       });
       const batchResult = await waitForSuccess(client) as TransactionResult;
       expect(batchResult.ok).toBe(true);
       if (!batchResult.ok) throw new Error('Expected ok');
-      expect(Object.keys(batchResult.eTags)).toHaveLength(3);
+      expect(batchResult.validFrom > createResult.validFrom).toBe(true);
 
       // Verify r2 moved
       client.callStarRead(star, ONTOLOGY_VERSION, r2);
@@ -283,8 +300,8 @@ describe('star-resources', () => {
     it('one conflict in batch rolls back entire transaction', async () => {
       const star = uniqueStar();
       const { client } = await adminClient(star);
-      const r1 = generateUuid();
-      const r2 = generateUuid();
+      const r1 = crypto.randomUUID();
+      const r2 = crypto.randomUUID();
 
       // Create two resources
       client.callStarTransaction(star, ONTOLOGY_VERSION, {
@@ -294,10 +311,10 @@ describe('star-resources', () => {
       const createResult = await waitForSuccess(client) as TransactionResult;
       if (!createResult.ok) throw new Error('Expected ok');
 
-      // Batch with one bad eTag
+      // Batch with one stale moment
       client.callStarTransaction(star, ONTOLOGY_VERSION, {
-        [r1]: { op: 'put', eTag: createResult.eTags[r1], value: makeTestValue('R1 Updated') },
-        [r2]: { op: 'put', eTag: generateUuid(), value: makeTestValue('R2 Updated') },
+        [r1]: { op: 'put', ifUnchangedSince: createResult.validFrom, value: makeTestValue('R1 Updated') },
+        [r2]: { op: 'put', ifUnchangedSince: BEFORE_ANY_WRITE, value: makeTestValue('R2 Updated') },
       });
       const result = await waitForSuccess(client) as TransactionResult;
       expect(result.ok).toBe(false);
@@ -313,7 +330,7 @@ describe('star-resources', () => {
     it('multiple creates in one transaction', async () => {
       const star = uniqueStar();
       const { client } = await adminClient(star);
-      const ids = [generateUuid(), generateUuid(), generateUuid()];
+      const ids = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()];
 
       const ops: Record<string, any> = {};
       for (const id of ids) {
@@ -323,101 +340,59 @@ describe('star-resources', () => {
       const result = await waitForSuccess(client) as TransactionResult;
       expect(result.ok).toBe(true);
       if (!result.ok) throw new Error('Expected ok');
-      expect(Object.keys(result.eTags)).toHaveLength(3);
-      // All share same eTag (single transaction)
-      const eTags = Object.values(result.eTags);
-      expect(eTags[0]).toBe(eTags[1]);
-      expect(eTags[1]).toBe(eTags[2]);
+      // All three carry the transaction's one moment.
+      for (const id of ids) {
+        client.callStarRead(star, ONTOLOGY_VERSION, id);
+        expect((await waitForSuccess(client) as Snapshot).meta.validFrom).toBe(result.validFrom);
+      }
 
       client[Symbol.dispose]();
     });
   });
 
-  // ─── Debounce ─────────────────────────────────────────────────────
+  // ─── Every write is a snapshot ────────────────────────────────────
 
-  describe('debounce', () => {
+  describe('every write is a snapshot', () => {
 
-    it('same sub within debounce window overwrites in place (no new timeline entry)', async () => {
+    it('a same-person write within the hour opens a new snapshot at a later moment', async () => {
       const star = uniqueStar();
       const { client } = await adminClient(star);
-      const resourceId = generateUuid();
+      const resourceId = crypto.randomUUID();
 
-      // Default debounceMs is 1 hour — all writes within this test are within the window
-
-      // Create
       client.callStarTransaction(star, ONTOLOGY_VERSION, {
         [resourceId]: { op: 'create', typeName: 'TestResource', nodeId: ROOT_NODE_ID, value: makeTestValue('v1') },
       });
       const createResult = await waitForSuccess(client) as TransactionResult;
       if (!createResult.ok) throw new Error('Expected ok');
+      client.callStarRead(star, ONTOLOGY_VERSION, resourceId);
+      const created = await waitForSuccess(client) as Snapshot;
 
-      // Update (same sub, within debounce window — should overwrite in place)
       client.callStarTransaction(star, ONTOLOGY_VERSION, {
-        [resourceId]: { op: 'put', eTag: createResult.eTags[resourceId], value: makeTestValue('v2') },
+        [resourceId]: { op: 'put', ifUnchangedSince: createResult.validFrom, value: makeTestValue('v2') },
       });
       const updateResult = await waitForSuccess(client) as TransactionResult;
       if (!updateResult.ok) throw new Error('Expected ok');
 
-      // Read — should see v2
+      // A new snapshot, not an overwrite: a later moment. Mutation: restore coalescing's in-place
+      // UPDATE → the put keeps the create's validFrom.
       client.callStarRead(star, ONTOLOGY_VERSION, resourceId);
       const snap = await waitForSuccess(client) as Snapshot;
       expect(snap.value.title).toBe('v2');
-
-      // The validFrom should be the same as the create (debounced in place)
-      // The eTag should be different (new eTag per transaction)
-      expect(snap.meta.eTag).toBe(updateResult.eTags[resourceId]);
+      expect(snap.meta.validFrom > created.meta.validFrom).toBe(true);
+      expect(snap.meta.validTo).toBe(END_OF_TIME);
 
       client[Symbol.dispose]();
     });
 
-    it('debounceMs: 0 creates new snapshot on every update', async () => {
-      const star = uniqueStar();
-      const { client } = await adminClient(star);
-      const resourceId = generateUuid();
-
-      // Set debounceMs to 0
-      client.callStarSetConfig(star, 'debounceMs', 0);
-      await waitForSuccess(client);
-
-      // Create
-      client.callStarTransaction(star, ONTOLOGY_VERSION, {
-        [resourceId]: { op: 'create', typeName: 'TestResource', nodeId: ROOT_NODE_ID, value: makeTestValue('v1') },
-      });
-      const createResult = await waitForSuccess(client) as TransactionResult;
-      if (!createResult.ok) throw new Error('Expected ok');
-
-      // Read to get validFrom
-      client.callStarRead(star, ONTOLOGY_VERSION, resourceId);
-      const snap1 = await waitForSuccess(client) as Snapshot;
-      const validFrom1 = snap1.meta.validFrom;
-
-      // Update
-      client.callStarTransaction(star, ONTOLOGY_VERSION, {
-        [resourceId]: { op: 'put', eTag: createResult.eTags[resourceId], value: makeTestValue('v2') },
-      });
-      const updateResult = await waitForSuccess(client) as TransactionResult;
-      if (!updateResult.ok) throw new Error('Expected ok');
-
-      // Read — validFrom should be different (new snapshot created)
-      client.callStarRead(star, ONTOLOGY_VERSION, resourceId);
-      const snap2 = await waitForSuccess(client) as Snapshot;
-      expect(snap2.value.title).toBe('v2');
-      expect(snap2.meta.validFrom).not.toBe(validFrom1);
-      // Previous snapshot should have validTo set to new validFrom
-      expect(snap2.meta.validTo).toBe(END_OF_TIME);
-
-      client[Symbol.dispose]();
-    });
-
-    it('different sub chain within window creates new snapshot', async () => {
+    it('a write by someone else records them as its writer', async () => {
       const star = uniqueStar();
       const { client: admin, accessToken } = await adminClient(star);
-      const resourceId = generateUuid();
+      const resourceId = crypto.randomUUID();
 
       // Create a child node and grant user write permission
-      admin.callStarCreateNode(star, ROOT_NODE_ID, 'shared', 'Shared');
+      admin.callStarEnsureNode(star, ROOT_NODE_ID, 'shared', 'Shared');
       await waitForResult(admin);
-      const nodeId = admin.lastResult as number;
+      const nodeId = admin.lastResult as string;
 
       // Create resource as admin
       admin.callStarTransaction(star, ONTOLOGY_VERSION, {
@@ -429,7 +404,7 @@ describe('star-resources', () => {
       // Grant write to user
       const { client: user } = await userClient(star, accessToken);
       admin.callStarSetPermission(star, nodeId, user.lastResult?.sub ?? '', 'write');
-      // Actually, let me grant via the dagTree
+      // Actually, let me grant via the orgTree
       // Get user sub first
       user.callStarWhoAmI(star);
       await waitForResult(user);
@@ -438,19 +413,24 @@ describe('star-resources', () => {
       admin.callStarSetPermission(star, nodeId, userSub, 'write');
       await waitForSuccess(admin);
 
-      // Update resource as user (different sub chain — should create new snapshot)
+      // Update the resource as the user
       user.callStarTransaction(star, ONTOLOGY_VERSION, {
-        [resourceId]: { op: 'put', eTag: createResult.eTags[resourceId], value: makeTestValue('v2') },
+        [resourceId]: { op: 'put', ifUnchangedSince: createResult.validFrom, value: makeTestValue('v2') },
       });
       const updateResult = await waitForSuccess(user) as TransactionResult;
       expect(updateResult.ok).toBe(true);
       if (!updateResult.ok) throw new Error('Expected ok');
 
-      // Read — changedBy should be the user
+      // Read — the recorded claims' subject should be the user
       user.callStarRead(star, ONTOLOGY_VERSION, resourceId);
       const snap = await waitForSuccess(user) as Snapshot;
       expect(snap.value.title).toBe('v2');
-      expect(snap.meta.changedBy.sub).toBe(userSub);
+      expect(snap.meta.recordedClaims.sub).toBe(userSub);
+      // A reader receives the record whole: identity, the display `profileId`, and the `access`
+      // the writer's token asserted. Mutation: hand a reader a pick of `sub`, `act` and
+      // `profileId` in `metaOfRow` → `access` is absent.
+      expect(snap.meta.recordedClaims.profileId).toBeDefined();
+      expect(snap.meta.recordedClaims.access).toEqual({ authScope: star });
 
       admin[Symbol.dispose]();
       user[Symbol.dispose]();
@@ -461,14 +441,10 @@ describe('star-resources', () => {
 
   describe('temporal storage', () => {
 
-    it('validTo of previous snapshot equals validFrom of new snapshot (debounceMs: 0)', async () => {
+    it('validTo of previous snapshot equals validFrom of new snapshot', async () => {
       const star = uniqueStar();
       const { client } = await adminClient(star);
-      const resourceId = generateUuid();
-
-      // Set debounceMs to 0 for full audit trail
-      client.callStarSetConfig(star, 'debounceMs', 0);
-      await waitForSuccess(client);
+      const resourceId = crypto.randomUUID();
 
       // Create then update twice
       client.callStarTransaction(star, ONTOLOGY_VERSION, {
@@ -478,13 +454,13 @@ describe('star-resources', () => {
       if (!r1.ok) throw new Error('Expected ok');
 
       client.callStarTransaction(star, ONTOLOGY_VERSION, {
-        [resourceId]: { op: 'put', eTag: r1.eTags[resourceId], value: makeTestValue('v2') },
+        [resourceId]: { op: 'put', ifUnchangedSince: r1.validFrom, value: makeTestValue('v2') },
       });
       const r2 = await waitForSuccess(client) as TransactionResult;
       if (!r2.ok) throw new Error('Expected ok');
 
       client.callStarTransaction(star, ONTOLOGY_VERSION, {
-        [resourceId]: { op: 'put', eTag: r2.eTags[resourceId], value: makeTestValue('v3') },
+        [resourceId]: { op: 'put', ifUnchangedSince: r2.validFrom, value: makeTestValue('v3') },
       });
       const r3 = await waitForSuccess(client) as TransactionResult;
       if (!r3.ok) throw new Error('Expected ok');
@@ -508,9 +484,9 @@ describe('star-resources', () => {
       const { client: admin, accessToken } = await adminClient(star);
 
       // Create node
-      admin.callStarCreateNode(star, ROOT_NODE_ID, 'team', 'Team');
+      admin.callStarEnsureNode(star, ROOT_NODE_ID, 'team', 'Team');
       await waitForResult(admin);
-      const nodeId = admin.lastResult as number;
+      const nodeId = admin.lastResult as string;
 
       // Create user and grant write
       const { client: user } = await userClient(star, accessToken);
@@ -522,7 +498,7 @@ describe('star-resources', () => {
       await waitForSuccess(admin);
 
       // User creates resource
-      const resourceId = generateUuid();
+      const resourceId = crypto.randomUUID();
       user.callStarTransaction(star, ONTOLOGY_VERSION, {
         [resourceId]: { op: 'create', typeName: 'TestResource', nodeId, value: makeTestValue() },
       });
@@ -538,11 +514,11 @@ describe('star-resources', () => {
       const { client: admin, accessToken } = await adminClient(star);
 
       // Create node and resource as admin
-      admin.callStarCreateNode(star, ROOT_NODE_ID, 'readonly', 'Read Only');
+      admin.callStarEnsureNode(star, ROOT_NODE_ID, 'readonly', 'Read Only');
       await waitForResult(admin);
-      const nodeId = admin.lastResult as number;
+      const nodeId = admin.lastResult as string;
 
-      const resourceId = generateUuid();
+      const resourceId = crypto.randomUUID();
       admin.callStarTransaction(star, ONTOLOGY_VERSION, {
         [resourceId]: { op: 'create', typeName: 'TestResource', nodeId, value: makeTestValue() },
       });
@@ -566,7 +542,7 @@ describe('star-resources', () => {
       // User cannot write — permission failures now arrive as a typed
       // TransactionError, not a thrown Error (5.3.3b widening).
       user.callStarTransaction(star, ONTOLOGY_VERSION, {
-        [resourceId]: { op: 'put', eTag: createResult.eTags[resourceId], value: makeTestValue('Hacked') },
+        [resourceId]: { op: 'put', ifUnchangedSince: createResult.validFrom, value: makeTestValue('Hacked') },
       });
       const result = await waitForSuccess(user) as TransactionResult;
       expect(result.ok).toBe(false);
@@ -586,11 +562,11 @@ describe('star-resources', () => {
       const { client: admin, accessToken } = await adminClient(star);
 
       // Create node and resource as admin
-      admin.callStarCreateNode(star, ROOT_NODE_ID, 'private', 'Private');
+      admin.callStarEnsureNode(star, ROOT_NODE_ID, 'private', 'Private');
       await waitForResult(admin);
-      const nodeId = admin.lastResult as number;
+      const nodeId = admin.lastResult as string;
 
-      const resourceId = generateUuid();
+      const resourceId = crypto.randomUUID();
       admin.callStarTransaction(star, ONTOLOGY_VERSION, {
         [resourceId]: { op: 'create', typeName: 'TestResource', nodeId, value: makeTestValue() },
       });
@@ -605,7 +581,7 @@ describe('star-resources', () => {
       expect(readError).toContain('read permission required');
 
       // User cannot write — typed TransactionError per 5.3.3b widening
-      const newResourceId = generateUuid();
+      const newResourceId = crypto.randomUUID();
       user.callStarTransaction(star, ONTOLOGY_VERSION, {
         [newResourceId]: { op: 'create', typeName: 'TestResource', nodeId, value: makeTestValue() },
       });
@@ -614,6 +590,80 @@ describe('star-resources', () => {
       if (writeResult.ok) throw new Error('Expected permission denial');
       const writeErr = writeResult.errors[newResourceId] as TransactionError;
       expect(writeErr.type).toBe('permission');
+
+      admin[Symbol.dispose]();
+      user[Symbol.dispose]();
+    });
+
+    // m6 (Child 1 / nebula-devstudio-data-plane.md): the capability's Handler-2
+    // catch (doRead/doTransaction) must deliver the ORIGINAL typed error, so a
+    // not-found node and a permission denial stay distinguishable downstream by
+    // `name` + property (detect by name, NOT instanceof — structured-clone drops
+    // instanceof but preserves name + custom props). A broadened catch that
+    // flattened to a generic Error (or conflated the two) would redden this.
+    it('m6: not-found-node vs permission-denied deliver DISTINCT typed errors through the capability', async () => {
+      const star = uniqueStar();
+      const { client: admin, accessToken } = await adminClient(star);
+
+      // Set up a resource on a private node with NO grant for the user.
+      admin.callStarEnsureNode(star, ROOT_NODE_ID, 'private', 'Private');
+      await waitForResult(admin);
+      const nodeId = admin.lastResult as string;
+      const resourceId = crypto.randomUUID();
+      admin.callStarTransaction(star, ONTOLOGY_VERSION, {
+        [resourceId]: { op: 'create', typeName: 'TestResource', nodeId, value: makeTestValue() },
+      });
+      await waitForSuccess(admin);
+
+      // (1) permission-denied READ → PermissionDeniedError via doRead's catch.
+      const { client: user } = await userClient(star, accessToken);
+      const entries: DebugLogOutput[] = [];
+      setDebugSink((e) => entries.push(e));
+      try {
+        user.callStarRead(star, ONTOLOGY_VERSION, resourceId);
+        await waitForError(user);
+      } finally {
+        clearDebugSink();
+      }
+      // A refused read is the caller's answer, so it is logged as a warning: an error line would
+      // raise a Workers Issue for every refusal. Mutation: log it at error, and the warning is missing.
+      const doRead = entries.filter((e) => e.namespace === 'nebula.Resources.doRead');
+      expect(doRead.map((e) => `${e.level} ${e.message}`), 'a refused read must log one warning and no error').toEqual(['warn read refused']);
+      const permErr = user.lastErrorObject!;
+      expect(permErr.name).toBe('PermissionDeniedError');
+      // property check (the detection contract is name + property, not instanceof)
+      expect(typeof (permErr as unknown as { tier?: unknown }).tier).toBe('string');
+      expect(typeof (permErr as unknown as { nodeId?: unknown }).nodeId).toBe('string');
+
+      // (2) not-found node via create on a nonexistent nodeId → NodeNotFoundError
+      //     via doTransaction's catch. Then a create of an id that exists, with a new value, since
+      //     the same value would be a retry of the first create (ADR-005): the refusal a turn's
+      //     code met deployed. Each is the caller's answer, so each is a warning, as a refused read
+      //     is. Mutation: log a typed refusal at error, and the warnings are missing.
+      let notFoundErr: Error;
+      setDebugSink((e) => entries.push(e));
+      try {
+        admin.callStarTransaction(star, ONTOLOGY_VERSION, {
+          [crypto.randomUUID()]: { op: 'create', typeName: 'TestResource', nodeId: '99999999-9999-4999-8999-999999999999', value: makeTestValue() },
+        });
+        await waitForError(admin);
+        notFoundErr = admin.lastErrorObject!;
+        admin.callStarTransaction(star, ONTOLOGY_VERSION, {
+          [resourceId]: { op: 'create', typeName: 'TestResource', nodeId, value: makeTestValue('Dupe') },
+        });
+        await waitForError(admin);
+        expect(admin.lastErrorObject!.name, 'a create of an existing id is refused').toBe('InvalidArgumentError');
+      } finally {
+        clearDebugSink();
+      }
+      const doTransaction = entries.filter((e) => e.namespace === 'nebula.Resources.doTransaction');
+      expect(doTransaction.map((e) => `${e.level} ${e.message}`), 'a refused transaction must log a warning and no error')
+        .toEqual(['warn transaction refused', 'warn transaction refused']);
+      expect(notFoundErr.name).toBe('NodeNotFoundError');
+      expect((notFoundErr as unknown as { nodeId?: unknown }).nodeId).toBe('99999999-9999-4999-8999-999999999999');
+
+      // Distinct — the catch did not conflate a malformed request with a permission failure.
+      expect(notFoundErr.name).not.toBe(permErr.name);
 
       admin[Symbol.dispose]();
       user[Symbol.dispose]();
@@ -629,16 +679,16 @@ describe('star-resources', () => {
       const { client } = await adminClient(star);
 
       // Create two nodes
-      client.callStarCreateNode(star, ROOT_NODE_ID, 'node-a', 'Node A');
+      client.callStarEnsureNode(star, ROOT_NODE_ID, 'node-a', 'Node A');
       await waitForResult(client);
-      const nodeA = client.lastResult as number;
+      const nodeA = client.lastResult as string;
 
-      client.callStarCreateNode(star, ROOT_NODE_ID, 'node-b', 'Node B');
+      client.callStarEnsureNode(star, ROOT_NODE_ID, 'node-b', 'Node B');
       await waitForResult(client);
-      const nodeB = client.lastResult as number;
+      const nodeB = client.lastResult as string;
 
       // Create resource on node A
-      const resourceId = generateUuid();
+      const resourceId = crypto.randomUUID();
       client.callStarTransaction(star, ONTOLOGY_VERSION, {
         [resourceId]: { op: 'create', typeName: 'TestResource', nodeId: nodeA, value: makeTestValue() },
       });
@@ -647,7 +697,7 @@ describe('star-resources', () => {
 
       // Move to node B
       client.callStarTransaction(star, ONTOLOGY_VERSION, {
-        [resourceId]: { op: 'move', eTag: createResult.eTags[resourceId], nodeId: nodeB },
+        [resourceId]: { op: 'move', ifUnchangedSince: createResult.validFrom, nodeId: nodeB },
       });
       const moveResult = await waitForSuccess(client) as TransactionResult;
       expect(moveResult.ok).toBe(true);
@@ -661,29 +711,32 @@ describe('star-resources', () => {
       client[Symbol.dispose]();
     });
 
-    it('move to same node is idempotent no-op', async () => {
+    it('a move to the node a resource is already on writes a snapshot', async () => {
       const star = uniqueStar();
       const { client } = await adminClient(star);
-      const resourceId = generateUuid();
+      const resourceId = crypto.randomUUID();
 
-      // Create
       client.callStarTransaction(star, ONTOLOGY_VERSION, {
         [resourceId]: { op: 'create', typeName: 'TestResource', nodeId: ROOT_NODE_ID, value: makeTestValue() },
       });
       const createResult = await waitForSuccess(client) as TransactionResult;
       if (!createResult.ok) throw new Error('Expected ok');
-      const originalETag = createResult.eTags[resourceId];
+      client.callStarRead(star, ONTOLOGY_VERSION, resourceId);
+      const created = await waitForSuccess(client) as Snapshot;
 
-      // Move to same node
       client.callStarTransaction(star, ONTOLOGY_VERSION, {
-        [resourceId]: { op: 'move', eTag: originalETag, nodeId: ROOT_NODE_ID },
+        [resourceId]: { op: 'move', ifUnchangedSince: createResult.validFrom, nodeId: ROOT_NODE_ID },
       });
       const moveResult = await waitForSuccess(client) as TransactionResult;
-      expect(moveResult.ok).toBe(true);
       if (!moveResult.ok) throw new Error('Expected ok');
 
-      // eTag should be the original (no-op)
-      expect(moveResult.eTags[resourceId]).toBe(originalETag);
+      // The move is recorded like any op. Mutation: restore Step 10's same-node skip → the result
+      // keeps the create's version and the read keeps its validFrom.
+      expect(moveResult.validFrom).not.toBe(createResult.validFrom);
+      client.callStarRead(star, ONTOLOGY_VERSION, resourceId);
+      const moved = await waitForSuccess(client) as Snapshot;
+      expect(moved.meta.nodeId).toBe(ROOT_NODE_ID);
+      expect(moved.meta.validFrom > created.meta.validFrom).toBe(true);
 
       client[Symbol.dispose]();
     });
@@ -693,16 +746,16 @@ describe('star-resources', () => {
       const { client: admin, accessToken } = await adminClient(star);
 
       // Create two nodes
-      admin.callStarCreateNode(star, ROOT_NODE_ID, 'src', 'Source');
+      admin.callStarEnsureNode(star, ROOT_NODE_ID, 'src', 'Source');
       await waitForResult(admin);
-      const srcNode = admin.lastResult as number;
+      const srcNode = admin.lastResult as string;
 
-      admin.callStarCreateNode(star, ROOT_NODE_ID, 'dst', 'Destination');
+      admin.callStarEnsureNode(star, ROOT_NODE_ID, 'dst', 'Destination');
       await waitForResult(admin);
-      const dstNode = admin.lastResult as number;
+      const dstNode = admin.lastResult as string;
 
       // Create resource on source
-      const resourceId = generateUuid();
+      const resourceId = crypto.randomUUID();
       admin.callStarTransaction(star, ONTOLOGY_VERSION, {
         [resourceId]: { op: 'create', typeName: 'TestResource', nodeId: srcNode, value: makeTestValue() },
       });
@@ -721,7 +774,7 @@ describe('star-resources', () => {
       // User tries to move — should fail (no write on dst).
       // Typed TransactionError per 5.3.3b widening.
       user.callStarTransaction(star, ONTOLOGY_VERSION, {
-        [resourceId]: { op: 'move', eTag: createResult.eTags[resourceId], nodeId: dstNode },
+        [resourceId]: { op: 'move', ifUnchangedSince: createResult.validFrom, nodeId: dstNode },
       });
       const moveResult = await waitForSuccess(user) as TransactionResult;
       expect(moveResult.ok).toBe(false);
@@ -741,7 +794,7 @@ describe('star-resources', () => {
     it('create on already-existing resourceId throws', async () => {
       const star = uniqueStar();
       const { client } = await adminClient(star);
-      const resourceId = generateUuid();
+      const resourceId = crypto.randomUUID();
 
       // Create
       client.callStarTransaction(star, ONTOLOGY_VERSION, {
@@ -762,7 +815,7 @@ describe('star-resources', () => {
     it('create on deleted resourceId also throws', async () => {
       const star = uniqueStar();
       const { client } = await adminClient(star);
-      const resourceId = generateUuid();
+      const resourceId = crypto.randomUUID();
 
       // Create and delete
       client.callStarTransaction(star, ONTOLOGY_VERSION, {
@@ -772,7 +825,7 @@ describe('star-resources', () => {
       if (!r1.ok) throw new Error('Expected ok');
 
       client.callStarTransaction(star, ONTOLOGY_VERSION, {
-        [resourceId]: { op: 'delete', eTag: r1.eTags[resourceId] },
+        [resourceId]: { op: 'delete', ifUnchangedSince: r1.validFrom },
       });
       await waitForSuccess(client);
 
@@ -786,10 +839,10 @@ describe('star-resources', () => {
       client[Symbol.dispose]();
     });
 
-    it('put a deleted resource succeeds (deleted is informational)', async () => {
+    it('a put of a deleted resource is refused as deleted, and the tombstone stays the latest snapshot', async () => {
       const star = uniqueStar();
       const { client } = await adminClient(star);
-      const resourceId = generateUuid();
+      const resourceId = crypto.randomUUID();
 
       // Create and delete
       client.callStarTransaction(star, ONTOLOGY_VERSION, {
@@ -799,37 +852,39 @@ describe('star-resources', () => {
       if (!r1.ok) throw new Error('Expected ok');
 
       client.callStarTransaction(star, ONTOLOGY_VERSION, {
-        [resourceId]: { op: 'delete', eTag: r1.eTags[resourceId] },
+        [resourceId]: { op: 'delete', ifUnchangedSince: r1.validFrom },
       });
       const r2 = await waitForSuccess(client) as TransactionResult;
       if (!r2.ok) throw new Error('Expected ok');
 
       // Update the deleted resource
       client.callStarTransaction(star, ONTOLOGY_VERSION, {
-        [resourceId]: { op: 'put', eTag: r2.eTags[resourceId], value: makeTestValue('Resurrected') },
+        [resourceId]: { op: 'put', ifUnchangedSince: r2.validFrom, value: makeTestValue('Resurrected') },
       });
       const r3 = await waitForSuccess(client) as TransactionResult;
-      expect(r3.ok).toBe(true);
+      // Refused as deleted, naming the resource alone, with the delete's moment as the host's
+      // latest: nothing was written.
+      expect(r3).toEqual({ ok: false, errors: { [resourceId]: { type: 'deleted' } }, latestMoment: r2.validFrom });
 
-      // Deleted flag should still be true (update doesn't clear it)
       client.callStarRead(star, ONTOLOGY_VERSION, resourceId);
       const snap = await waitForSuccess(client) as Snapshot;
       expect(snap.meta.deleted).toBe(true);
-      expect(snap.value.title).toBe('Resurrected');
+      expect(snap.meta.validFrom).toBe(r2.validFrom);
+      expect(snap.value.title).not.toBe('Resurrected');
 
       client[Symbol.dispose]();
     });
 
-    it('move a deleted resource succeeds', async () => {
+    it('a move of a deleted resource is refused as deleted, and it stays at its node', async () => {
       const star = uniqueStar();
       const { client } = await adminClient(star);
 
       // Create target node
-      client.callStarCreateNode(star, ROOT_NODE_ID, 'target', 'Target');
+      client.callStarEnsureNode(star, ROOT_NODE_ID, 'target', 'Target');
       await waitForResult(client);
-      const targetNode = client.lastResult as number;
+      const targetNode = client.lastResult as string;
 
-      const resourceId = generateUuid();
+      const resourceId = crypto.randomUUID();
 
       // Create and delete
       client.callStarTransaction(star, ONTOLOGY_VERSION, {
@@ -839,30 +894,32 @@ describe('star-resources', () => {
       if (!r1.ok) throw new Error('Expected ok');
 
       client.callStarTransaction(star, ONTOLOGY_VERSION, {
-        [resourceId]: { op: 'delete', eTag: r1.eTags[resourceId] },
+        [resourceId]: { op: 'delete', ifUnchangedSince: r1.validFrom },
       });
       const r2 = await waitForSuccess(client) as TransactionResult;
       if (!r2.ok) throw new Error('Expected ok');
 
       // Move the deleted resource
       client.callStarTransaction(star, ONTOLOGY_VERSION, {
-        [resourceId]: { op: 'move', eTag: r2.eTags[resourceId], nodeId: targetNode },
+        [resourceId]: { op: 'move', ifUnchangedSince: r2.validFrom, nodeId: targetNode },
       });
       const r3 = await waitForSuccess(client) as TransactionResult;
-      expect(r3.ok).toBe(true);
+      // Refused as deleted, naming the resource alone, with the delete's moment as the host's
+      // latest: nothing was written.
+      expect(r3).toEqual({ ok: false, errors: { [resourceId]: { type: 'deleted' } }, latestMoment: r2.validFrom });
 
       client.callStarRead(star, ONTOLOGY_VERSION, resourceId);
       const snap = await waitForSuccess(client) as Snapshot;
-      expect(snap.meta.nodeId).toBe(targetNode);
+      expect(snap.meta.nodeId).toBe(ROOT_NODE_ID);
       expect(snap.meta.deleted).toBe(true);
 
       client[Symbol.dispose]();
     });
 
-    it('delete already-deleted resource succeeds idempotently (new eTag)', async () => {
+    it('a delete naming the tombstone is refused as deleted, and writes no version', async () => {
       const star = uniqueStar();
       const { client } = await adminClient(star);
-      const resourceId = generateUuid();
+      const resourceId = crypto.randomUUID();
 
       // Create and delete
       client.callStarTransaction(star, ONTOLOGY_VERSION, {
@@ -872,41 +929,41 @@ describe('star-resources', () => {
       if (!r1.ok) throw new Error('Expected ok');
 
       client.callStarTransaction(star, ONTOLOGY_VERSION, {
-        [resourceId]: { op: 'delete', eTag: r1.eTags[resourceId] },
+        [resourceId]: { op: 'delete', ifUnchangedSince: r1.validFrom },
       });
       const r2 = await waitForSuccess(client) as TransactionResult;
       if (!r2.ok) throw new Error('Expected ok');
 
       // Delete again
       client.callStarTransaction(star, ONTOLOGY_VERSION, {
-        [resourceId]: { op: 'delete', eTag: r2.eTags[resourceId] },
+        [resourceId]: { op: 'delete', ifUnchangedSince: r2.validFrom },
       });
       const r3 = await waitForSuccess(client) as TransactionResult;
-      expect(r3.ok).toBe(true);
-      if (!r3.ok) throw new Error('Expected ok');
-      expect(r3.eTags[resourceId]).not.toBe(r2.eTags[resourceId]); // new eTag
+      // Refused as deleted, naming the resource alone, with the delete's moment as the host's
+      // latest: nothing was written.
+      expect(r3).toEqual({ ok: false, errors: { [resourceId]: { type: 'deleted' } }, latestMoment: r2.validFrom });
 
       client[Symbol.dispose]();
     });
   });
 
-  // ─── eTag Abuse ───────────────────────────────────────────────────
+  // ─── version Abuse ───────────────────────────────────────────────────
 
-  describe('eTag abuse', () => {
+  describe('version abuse', () => {
 
-    it('fabricated eTag returns conflict', async () => {
+    it('fabricated version returns conflict', async () => {
       const star = uniqueStar();
       const { client } = await adminClient(star);
-      const resourceId = generateUuid();
+      const resourceId = crypto.randomUUID();
 
       client.callStarTransaction(star, ONTOLOGY_VERSION, {
         [resourceId]: { op: 'create', typeName: 'TestResource', nodeId: ROOT_NODE_ID, value: makeTestValue() },
       });
       await waitForSuccess(client);
 
-      // Update with random UUID that never existed
+      // Update naming a moment before the resource existed
       client.callStarTransaction(star, ONTOLOGY_VERSION, {
-        [resourceId]: { op: 'put', eTag: generateUuid(), value: makeTestValue('Bad') },
+        [resourceId]: { op: 'put', ifUnchangedSince: BEFORE_ANY_WRITE, value: makeTestValue('Bad') },
       });
       const result = await waitForSuccess(client) as TransactionResult;
       expect(result.ok).toBe(false);
@@ -914,11 +971,11 @@ describe('star-resources', () => {
       client[Symbol.dispose]();
     });
 
-    it('eTag from different resourceId returns conflict', async () => {
+    it('version from different resourceId returns conflict', async () => {
       const star = uniqueStar();
       const { client } = await adminClient(star);
-      const r1 = generateUuid();
-      const r2 = generateUuid();
+      const r1 = crypto.randomUUID();
+      const r2 = crypto.randomUUID();
 
       client.callStarTransaction(star, ONTOLOGY_VERSION, {
         [r1]: { op: 'create', typeName: 'TestResource', nodeId: ROOT_NODE_ID, value: makeTestValue('R1') },
@@ -927,17 +984,17 @@ describe('star-resources', () => {
       const createResult = await waitForSuccess(client) as TransactionResult;
       if (!createResult.ok) throw new Error('Expected ok');
 
-      // Use r1's eTag to update r2 — even though it's the same UUID value
-      // (all eTags in a batch are the same), the second update with a DIFFERENT
-      // eTag should fail
-      // Actually in a batch they share the same eTag, so let's create separately
+      // Use r1's version to update r2 — even though it's the same UUID value
+      // (all versions in a batch are the same), the second update with a DIFFERENT
+      // version should fail
+      // Actually in a batch they share the same version, so let's create separately
       client[Symbol.dispose]();
 
-      // Create in separate transactions for different eTags
+      // Create in separate transactions for different versions
       const { client: c2 } = await adminClient(star);
 
-      const ra = generateUuid();
-      const rb = generateUuid();
+      const ra = crypto.randomUUID();
+      const rb = crypto.randomUUID();
 
       c2.callStarTransaction(star, ONTOLOGY_VERSION, {
         [ra]: { op: 'create', typeName: 'TestResource', nodeId: ROOT_NODE_ID, value: makeTestValue('RA') },
@@ -951,9 +1008,9 @@ describe('star-resources', () => {
       const rbResult = await waitForSuccess(c2) as TransactionResult;
       if (!rbResult.ok) throw new Error('Expected ok');
 
-      // Use ra's eTag on rb
+      // Use ra's version on rb
       c2.callStarTransaction(star, ONTOLOGY_VERSION, {
-        [rb]: { op: 'put', eTag: raResult.eTags[ra], value: makeTestValue('Bad') },
+        [rb]: { op: 'put', ifUnchangedSince: raResult.validFrom, value: makeTestValue('Bad') },
       });
       const result = await waitForSuccess(c2) as TransactionResult;
       expect(result.ok).toBe(false);
@@ -984,7 +1041,7 @@ describe('star-resources', () => {
       const { client } = await adminClient(star);
 
       client.callStarTransaction(star, ONTOLOGY_VERSION, {
-        [generateUuid()]: { op: 'create', typeName: 'TestResource', nodeId: ROOT_NODE_ID, value: null },
+        [crypto.randomUUID()]: { op: 'create', typeName: 'TestResource', nodeId: ROOT_NODE_ID, value: null },
       });
       const error = await waitForError(client);
       expect(error).toContain('must not be null or undefined');
@@ -992,10 +1049,31 @@ describe('star-resources', () => {
       client[Symbol.dispose]();
     });
 
-    it('put with null value throws', async () => {
+    it('create with no nodeId is refused by name, and writes nothing', async () => {
       const star = uniqueStar();
       const { client } = await adminClient(star);
-      const resourceId = generateUuid();
+      const resourceId = crypto.randomUUID();
+
+      client.callStarTransaction(star, ONTOLOGY_VERSION, {
+        [resourceId]: { op: 'create', typeName: 'TestResource', value: makeTestValue() } as any,
+      });
+      const error = await waitForError(client);
+      expect(error).toContain('A create needs `nodeId`');
+
+      // The id is still free: the same create, with its node, lands.
+      client.callStarTransaction(star, ONTOLOGY_VERSION, {
+        [resourceId]: { op: 'create', typeName: 'TestResource', nodeId: ROOT_NODE_ID, value: makeTestValue() },
+      });
+      const r = await waitForSuccess(client) as TransactionResult;
+      expect(r.ok).toBe(true);
+
+      client[Symbol.dispose]();
+    });
+
+    it('move with no nodeId is refused by name', async () => {
+      const star = uniqueStar();
+      const { client } = await adminClient(star);
+      const resourceId = crypto.randomUUID();
 
       client.callStarTransaction(star, ONTOLOGY_VERSION, {
         [resourceId]: { op: 'create', typeName: 'TestResource', nodeId: ROOT_NODE_ID, value: makeTestValue() },
@@ -1004,7 +1082,50 @@ describe('star-resources', () => {
       if (!r1.ok) throw new Error('Expected ok');
 
       client.callStarTransaction(star, ONTOLOGY_VERSION, {
-        [resourceId]: { op: 'put', eTag: r1.eTags[resourceId], value: null },
+        [resourceId]: { op: 'move', ifUnchangedSince: r1.validFrom } as any,
+      });
+      const error = await waitForError(client);
+      expect(error).toContain('A move needs `nodeId`');
+
+      client[Symbol.dispose]();
+    });
+
+    it('create with no typeName, and a put with no version, are refused by name', async () => {
+      const star = uniqueStar();
+      const { client } = await adminClient(star);
+      const resourceId = crypto.randomUUID();
+
+      client.callStarTransaction(star, ONTOLOGY_VERSION, {
+        [resourceId]: { op: 'create', nodeId: ROOT_NODE_ID, value: makeTestValue() } as any,
+      });
+      expect(await waitForError(client)).toContain('A create needs `typeName`');
+
+      client.callStarTransaction(star, ONTOLOGY_VERSION, {
+        [resourceId]: { op: 'put', value: makeTestValue() } as any,
+      });
+      expect(await waitForError(client)).toContain('A put needs `ifUnchangedSince`');
+
+      client.callStarTransaction(star, ONTOLOGY_VERSION, {
+        [resourceId]: { op: 'upsert', value: makeTestValue() } as any,
+      });
+      expect(await waitForError(client)).toContain("Unknown op 'upsert'");
+
+      client[Symbol.dispose]();
+    });
+
+    it('put with null value throws', async () => {
+      const star = uniqueStar();
+      const { client } = await adminClient(star);
+      const resourceId = crypto.randomUUID();
+
+      client.callStarTransaction(star, ONTOLOGY_VERSION, {
+        [resourceId]: { op: 'create', typeName: 'TestResource', nodeId: ROOT_NODE_ID, value: makeTestValue() },
+      });
+      const r1 = await waitForSuccess(client) as TransactionResult;
+      if (!r1.ok) throw new Error('Expected ok');
+
+      client.callStarTransaction(star, ONTOLOGY_VERSION, {
+        [resourceId]: { op: 'put', ifUnchangedSince: r1.validFrom, value: null },
       });
       const error = await waitForError(client);
       expect(error).toContain('must not be null or undefined');
@@ -1017,7 +1138,7 @@ describe('star-resources', () => {
       const { client } = await adminClient(star);
 
       client.callStarTransaction(star, ONTOLOGY_VERSION, {
-        [generateUuid()]: { op: 'put', eTag: generateUuid(), value: makeTestValue() },
+        [crypto.randomUUID()]: { op: 'put', ifUnchangedSince: BEFORE_ANY_WRITE, value: makeTestValue() },
       });
       const error = await waitForError(client);
       expect(error).toContain('not found');
@@ -1030,7 +1151,7 @@ describe('star-resources', () => {
       const { client } = await adminClient(star);
 
       client.callStarTransaction(star, ONTOLOGY_VERSION, {
-        [generateUuid()]: { op: 'delete', eTag: generateUuid() },
+        [crypto.randomUUID()]: { op: 'delete', ifUnchangedSince: BEFORE_ANY_WRITE },
       });
       const error = await waitForError(client);
       expect(error).toContain('not found');
@@ -1045,10 +1166,10 @@ describe('star-resources', () => {
       // requirePermission checks node existence before admin bypass,
       // so even admins get a clear "Node not found" error
       client.callStarTransaction(star, ONTOLOGY_VERSION, {
-        [generateUuid()]: { op: 'create', typeName: 'TestResource', nodeId: 99999, value: makeTestValue() },
+        [crypto.randomUUID()]: { op: 'create', typeName: 'TestResource', nodeId: '99999999-9999-4999-8999-999999999999', value: makeTestValue() },
       });
       const error = await waitForError(client);
-      expect(error).toContain('Node 99999 not found');
+      expect(error).toContain('Node 99999999-9999-4999-8999-999999999999 not found');
 
       client[Symbol.dispose]();
     });
@@ -1056,7 +1177,7 @@ describe('star-resources', () => {
     it('value containing rich types in nested positions', async () => {
       const star = uniqueStar();
       const { client } = await adminClient(star);
-      const resourceId = generateUuid();
+      const resourceId = crypto.randomUUID();
 
       // Rich types (Map, Date) inside a TestResource object — verifies structured clone round-trip
       const value = makeTestValue('Rich Nested');

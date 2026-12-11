@@ -1,0 +1,209 @@
+/**
+ * The tree's own nodes, read by a member who holds no grant anywhere: every member of a host sees
+ * its whole tree (ADR-008), through the reads any resource takes, with no subtree and no grant.
+ *
+ * vitest-plugin rather than `/live` for what each case must see that a running system does not
+ * show on demand: SQLite's plan for the page read, the exact entries of two pushes in a row, a
+ * catch-up asked from a moment chosen by hand, and an `_InviteStatus`, which only the plane
+ * writes. The `/live` scenario `tree-change-moves-lists` drives the tree's changes through members'
+ * lists on a running Star.
+ */
+import { describe, it, expect, vi } from 'vitest';
+import { env } from 'cloudflare:test';
+import { Browser } from '@lumenize/testing';
+import { mesh } from '@lumenize/mesh/client';
+import { ABOUT_NODE_ID, NebulaClient, ROOT_NODE_ID } from '@lumenize/resources/client';
+import { canonicalQueryHash } from '@lumenize/resources';
+import type { CatchUpPage, PushMessage, QueryDescriptor, QueryPage, Snapshot } from '@lumenize/resources';
+import { PLATFORM } from '../../mesh/test/auth/test-helpers';
+import { loginAt, uniqueScope, type Login } from '../../mesh/test/support/login';
+import { ONTOLOGY_VERSION } from './test-worker';
+import type { ResourcesHostDO } from './test-worker';
+
+/** A page's client that keeps every message and every resource update it is sent, in order. */
+class RecordingClient extends NebulaClient {
+  readonly pushes: PushMessage[] = [];
+  readonly updates: Array<{ resourceId: string; result: unknown }> = [];
+  @mesh()
+  override handlePush(message: PushMessage): void {
+    this.pushes.push(message);
+    super.handlePush(message);
+  }
+  override applyResourceUpdate(resourceType: string, resourceId: string, result: Parameters<NebulaClient['applyResourceUpdate']>[2], from?: Parameters<NebulaClient['applyResourceUpdate']>[3]): void {
+    this.updates.push({ resourceId, result });
+    super.applyResourceUpdate(resourceType, resourceId, result, from);
+  }
+}
+
+async function pageClient(login: Login, tab = 'tab1'): Promise<RecordingClient> {
+  const browser = new Browser();
+  browser.setCookie(login.cookie.name, login.cookie.value, { domain: new URL(PLATFORM).hostname, path: '/' });
+  const page = browser.context(login.baseUrl);
+  const client = new RecordingClient({
+    instanceName: `${login.sub}.${tab}`, baseUrl: login.baseUrl, platformOrigin: PLATFORM,
+    ontologyVersion: ONTOLOGY_VERSION, fetch: page.fetch, WebSocket: page.WebSocket,
+  });
+  await vi.waitFor(() => expect(client.connectionState).toBe('connected'), { timeout: 10000 });
+  return client;
+}
+
+const uuid = () => crypto.randomUUID();
+const TREE: QueryDescriptor = { typeName: '_OrgNode', nodeId: ROOT_NODE_ID, filter: {} };
+const host = (universe: string) => env.STAR.getByName(universe) as unknown as DurableObjectStub<ResourcesHostDO>;
+const rejection = async (promise: Promise<unknown>): Promise<string> => promise.then(() => 'resolved', (e: Error) => e.message);
+
+/** A host whose admin made `team` under the root, and a member of it holding no grant anywhere. */
+async function hostWithMember() {
+  const universe = uniqueScope();
+  const admin = await pageClient(await loginAt(universe));
+  const team = uuid();
+  await admin.orgTree.ensureNode(team, ROOT_NODE_ID, 'team', 'Team');
+  const member = await pageClient(await loginAt(universe));
+  return { universe, admin, member, team };
+}
+
+/** The tree's entry in the message `client` was sent after `from` of them, once it arrives. */
+async function treeEntry(client: RecordingClient, from: number): Promise<{ patch: Record<string, unknown> }> {
+  await vi.waitFor(() => expect(client.pushes.length).toBeGreaterThan(from));
+  return client.pushes[from]!.pushes[canonicalQueryHash(TREE)] as { patch: Record<string, unknown> };
+}
+
+describe('a member with no grant anywhere reads the tree', { timeout: 120000 }, () => {
+  // MUTATION: ask `read` at the query's node for the tree as for any type, and each read is denied.
+  it('by a query, by a read of one node and by a catch-up, and the page read goes through the index of current nodes', async () => {
+    const { universe, admin, member, team } = await hostWithMember();
+    const page = await member.resources.query(TREE) as QueryPage;
+    expect(page.deniedNodes).toBeUndefined();
+    expect(page.snapshots.map((x) => x.resourceId).sort()).toEqual([ROOT_NODE_ID, ABOUT_NODE_ID, team].sort());
+
+    const node = await member.resources.read('_OrgNode', team) as Snapshot;
+    expect((node.value as { slug: string }).slug).toBe('team');
+
+    // A filter over the tree's nodes runs with no index and no `allowScan`.
+    const named = await member.resources.query({ typeName: '_OrgNode', nodeId: ROOT_NODE_ID, filter: { 'value.slug': 'team' } }) as QueryPage;
+    expect(named.snapshots.map((x) => x.resourceId)).toEqual([team]);
+
+    // The catch-up brings a node with no path to the root, which no subtree holds.
+    const orphan = uuid();
+    await admin.orgTree.ensureNode(orphan, team, 'orphan', 'Orphan');
+    await admin.orgTree.removeEdge(team, orphan);
+    const caught = await member.lmz.callAsync('STAR', universe,
+      (member.ctn() as any).resources.catchUp(ONTOLOGY_VERSION, [{ query: TREE, moment: node.meta.validFrom }])) as CatchUpPage;
+    const entry = caught.queries[canonicalQueryHash(TREE)] as { patch: Record<string, unknown> };
+    expect(Object.keys(entry.patch ?? {}), JSON.stringify(caught)).toEqual([orphan]);
+
+    // MUTATION: read the tree's page through the node index, as a scan of any type does, and the
+    // plan names that index.
+    const plan = await host(universe).treePagePlanForTest();
+    expect(plan.length).toBeGreaterThan(0);
+    for (const detail of plan) expect(detail).toContain('idx_Snapshots_orgNodes');
+    admin[Symbol.dispose](); member[Symbol.dispose]();
+  });
+
+  // The orphan sits under no node the member could hold a grant above, and the second push is the
+  // one a subscriber shut out at the first would miss.
+  // MUTATION: check `read` at the query's node at each push for the tree as for any type, and the
+  // member's row is gone at the first push, so the second never arrives. Test a node's write
+  // against the query's subtree, and the orphan's relabel reaches nobody.
+  it('holds the tree\'s query across two pushes, receiving an orphan\'s relabel and a delete\'s null', async () => {
+    const { admin, member, team } = await hostWithMember();
+    const orphan = uuid();
+    await admin.orgTree.ensureNode(orphan, team, 'orphan', 'Orphan');
+    await admin.orgTree.removeEdge(team, orphan);
+    using tree = member.resources.subscribeQuery(TREE);
+    await tree.ready;
+    expect([...tree.resourceIds!].sort()).toEqual([ROOT_NODE_ID, ABOUT_NODE_ID, team, orphan].sort());
+    expect(tree.readError).toBeUndefined();
+
+    let seen = member.pushes.length;
+    await admin.orgTree.relabelNode(orphan, 'Still here');
+    expect(Object.keys((await treeEntry(member, seen)).patch)).toEqual([orphan]);
+
+    seen = member.pushes.length;
+    await admin.orgTree.deleteNode(team);
+    expect((await treeEntry(member, seen)).patch).toEqual({ [team]: null });
+    await vi.waitFor(() => expect([...tree.resourceIds!].sort()).toEqual([ROOT_NODE_ID, ABOUT_NODE_ID, orphan].sort()));
+    admin[Symbol.dispose](); member[Symbol.dispose]();
+  });
+
+  // MUTATION: check `read` at a node's own place before sending its snapshot to a subscriber, and
+  // the member is sent a denial; check it in a read by id, and the read of a deleted node throws,
+  // since the tree no longer holds the node to check at.
+  it('receives the tombstone on a subscription to one node, and a read of the deleted node answers it', async () => {
+    const { admin, member, team } = await hostWithMember();
+    using held = member.resources.subscribe('_OrgNode', team);
+    await held.snapshot;
+    await admin.orgTree.deleteNode(team);
+    await vi.waitFor(() => {
+      const last = member.updates.filter((u) => u.resourceId === team).at(-1)?.result as Snapshot | undefined;
+      expect(last?.meta?.deleted).toBe(true);
+    });
+    const tombstone = await member.resources.read('_OrgNode', team) as Snapshot;
+    expect(tombstone.meta.deleted).toBe(true);
+    expect(tombstone.meta.validTo).toBe(tombstone.meta.validFrom);
+    expect((tombstone.value as { slug: string }).slug).toBe('team');
+    admin[Symbol.dispose](); member[Symbol.dispose]();
+  });
+
+  // A write to a resource leaves its writer's tab out, since that tab holds what it wrote. A tree
+  // call writes nothing in the tab, so its node goes to the writer's own subscription too.
+  // MUTATION: leave the writer's tab out of a node's push, and the relabel never reaches it.
+  it('a node\'s writer receives the node on their own subscription to it', async () => {
+    const { admin, member, team } = await hostWithMember();
+    using held = admin.resources.subscribe('_OrgNode', team);
+    await held.snapshot;
+    await admin.orgTree.relabelNode(team, 'Mine to relabel');
+    await vi.waitFor(() => {
+      const last = admin.updates.filter((u) => u.resourceId === team).at(-1)?.result as Snapshot | undefined;
+      expect((last?.value as { label?: string } | undefined)?.label).toBe('Mine to relabel');
+    });
+    admin[Symbol.dispose](); member[Symbol.dispose]();
+  });
+
+  // MUTATION: read every type whose name starts with `_` as the tree is read, and the member reads
+  // an invite's status row, which names an address.
+  it('is refused a Board at the same node, and an invite\'s status by query, by subscribe, by read and by catch-up', async () => {
+    const { universe, admin, member } = await hostWithMember();
+    const board = uuid();
+    const made = await admin.resources.transaction({ [board]: { op: 'create', typeName: 'Board', nodeId: ROOT_NODE_ID, value: { title: 'b' } } });
+    expect(made.kind, JSON.stringify(made)).toBe('committed');
+    // A one-time read the member may not make rejects naming the node (ADR-026).
+    const deniedAt = (p: Promise<unknown>) => p.then(() => 'resolved', (e: Error & { nodeId?: string }) => [e.name, e.nodeId]);
+    expect(await deniedAt(member.resources.query({ typeName: 'Board', nodeId: ROOT_NODE_ID, filter: {} }))).toEqual(['PermissionDeniedError', ROOT_NODE_ID]);
+
+    const node = await member.resources.read('_OrgNode', ROOT_NODE_ID) as Snapshot;
+    const status = uuid();
+    expect((await host(universe).seedInviteStatusForTest(status)).ok).toBe(true);
+    const INVITES: QueryDescriptor = { typeName: '_InviteStatus', nodeId: ROOT_NODE_ID, filter: {} };
+    // The positive control: the admin reads the row each way the member is refused.
+    expect(((await admin.resources.query(INVITES)) as QueryPage).snapshots.map((x) => x.resourceId)).toEqual([status]);
+
+    expect(await deniedAt(member.resources.query(INVITES))).toEqual(['PermissionDeniedError', ROOT_NODE_ID]);
+    using list = member.resources.subscribeQuery(INVITES);
+    expect(await deniedAt(list.ready)).toEqual(['PermissionDeniedError', ROOT_NODE_ID]);
+    expect(list.resourceIds).toBeUndefined();
+    expect(await rejection(member.resources.read('_InviteStatus', status))).toMatch(/permission/i);
+    const caught = await member.lmz.callAsync('STAR', universe,
+      (member.ctn() as any).resources.catchUp(ONTOLOGY_VERSION, [{ query: INVITES, moment: node.meta.validFrom }])) as CatchUpPage;
+    expect(caught.queries[canonicalQueryHash(INVITES)]).toEqual({ deniedNodes: [ROOT_NODE_ID] });
+    admin[Symbol.dispose](); member[Symbol.dispose]();
+  });
+
+  // MUTATION: have a grant's re-check drop a tree query's row as it drops any query's, and the
+  // member is sent a denial where the revoke's own patch belongs.
+  it('whose only grant is revoked keeps the tree\'s query and receives that revoke\'s patch', async () => {
+    const { admin, member, team } = await hostWithMember();
+    await admin.orgTree.setPermission(team, member.claims.sub, 'read');
+    using tree = member.resources.subscribeQuery(TREE);
+    await tree.ready;
+    const seen = member.pushes.length;
+    await admin.orgTree.revokePermission(team, member.claims.sub);
+    expect(Object.keys((await treeEntry(member, seen)).patch)).toEqual([team]);
+    // The next change still reaches the member, whose row the revoke left.
+    const next = member.pushes.length;
+    await admin.orgTree.relabelNode(team, 'Renamed');
+    expect(Object.keys((await treeEntry(member, next)).patch)).toEqual([team]);
+    expect(tree.readError).toBeUndefined();
+    admin[Symbol.dispose](); member[Symbol.dispose]();
+  });
+});

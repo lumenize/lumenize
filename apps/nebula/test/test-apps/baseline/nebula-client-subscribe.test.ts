@@ -14,30 +14,29 @@
  */
 import { describe, it, expect, vi } from 'vitest';
 import { Browser } from '@lumenize/testing';
-import { generateUuid } from '@lumenize/auth';
-import { ROOT_NODE_ID } from '@lumenize/nebula';
-import type { TransactionResult } from '@lumenize/nebula';
-import { createAuthenticatedClient } from '../../test-helpers';
+import { ROOT_NODE_ID } from '@lumenize/resources';
+import type { TransactionResult } from '@lumenize/resources';
+import { adminClientAt } from '../../test-helpers';
 import { NebulaClientTest } from './index';
 
 const ONTOLOGY_VERSION = 'v1';
 const TEST_TYPES = `interface TestResource { title: string; }`;
 
 function uniqueStar(): string {
-  return `acme-${generateUuid().slice(0, 8)}.app.tenant-a`;
+  return `acme-${crypto.randomUUID().slice(0, 8)}.app.tenant-a`;
 }
 
 async function twoAdminClients(star: string) {
-  const a = await createAuthenticatedClient(NebulaClientTest, new Browser(), star, star, 'admin@example.com');
+  const a = await adminClientAt(NebulaClientTest, new Browser(), star, star, 'admin@example.com');
 
   const galaxyName = star.split('.').slice(0, 2).join('.');
-  a.client.callStarApplyOntology(star, {
+  a.client.callStarInstallOntology(star, {
     version: ONTOLOGY_VERSION,
     types: TEST_TYPES,
   });
   await waitForResult(a.client);
 
-  const b = await createAuthenticatedClient(NebulaClientTest, new Browser(), star, star, 'admin@example.com');
+  const b = await adminClientAt(NebulaClientTest, new Browser(), star, star, 'admin@example.com');
   return { a, b };
 }
 
@@ -64,7 +63,7 @@ async function createResource(
   });
   const result = await waitForSuccess(client) as TransactionResult;
   if (!result.ok) throw new Error('Expected create ok');
-  return result.eTags[resourceId];
+  return result.validFrom;
 }
 
 describe('nebula-client.resources.subscribe (5.3.3a)', () => {
@@ -72,35 +71,45 @@ describe('nebula-client.resources.subscribe (5.3.3a)', () => {
   it('subscribe() resolves with the initial snapshot', async () => {
     const star = uniqueStar();
     const { a } = await twoAdminClients(star);
-    const resourceId = generateUuid();
-    const eTag = await createResource(a.client, star, resourceId, 'Initial value');
+    const resourceId = crypto.randomUUID();
+    const version = await createResource(a.client, star, resourceId, 'Initial value');
 
     const snap = await a.client.resources.subscribe('TestResource', resourceId).snapshot;
     expect(snap).not.toBeNull();
     expect(snap!.value.title).toBe('Initial value');
-    expect(snap!.meta.eTag).toBe(eTag);
+    expect(snap!.meta.validFrom).toBe(version);
     expect(snap!.meta.typeName).toBe('TestResource');
 
     a.client[Symbol.dispose]();
   });
 
-  it('subscribe() returns null-or-rejection on non-existent resource', async () => {
+  // A subscribe to an id nothing holds yet resolves `null`, as `read` does, and stays alive, so the
+  // create that makes the id is pushed to it.
+  // MUTATION: refuse an absent id at the host again → the snapshot rejects.
+  it('subscribe() to an id nothing holds resolves null, and hears the create', async () => {
     const star = uniqueStar();
-    const { a } = await twoAdminClients(star);
+    const { a, b } = await twoAdminClients(star);
+    const resourceId = crypto.randomUUID();
 
-    // Phase 5.3.1 makes subscribe-before-create reject. The Promise should
-    // reject; we should NOT get a null resolve.
-    await expect(
-      a.client.resources.subscribe('TestResource', generateUuid()).snapshot,
-    ).rejects.toThrow(/not found/);
+    const sub = a.client.resources.subscribe('TestResource', resourceId);
+    await expect(sub.snapshot).resolves.toBeNull();
 
+    const version = await createResource(b.client, star, resourceId, 'Made after');
+    await vi.waitFor(() => {
+      const pushed = a.client.pushes.map((m) => m.resources[resourceId]).filter(Boolean);
+      expect(pushed).toHaveLength(1);
+      expect((pushed[0] as { meta: { validFrom: string } }).meta.validFrom).toBe(version);
+    });
+
+    sub[Symbol.dispose]();
     a.client[Symbol.dispose]();
+    b.client[Symbol.dispose]();
   });
 
   it('coalesces concurrent subscribe() calls to the same (rt, rid)', async () => {
     const star = uniqueStar();
     const { a } = await twoAdminClients(star);
-    const resourceId = generateUuid();
+    const resourceId = crypto.randomUUID();
     await createResource(a.client, star, resourceId, 'Coalesced');
 
     const p1 = a.client.resources.subscribe('TestResource', resourceId);
@@ -112,8 +121,8 @@ describe('nebula-client.resources.subscribe (5.3.3a)', () => {
     expect(s2!.value.title).toBe('Coalesced');
     expect(s3!.value.title).toBe('Coalesced');
     // All three resolved with the same snapshot (deep-equal check)
-    expect(s1!.meta.eTag).toBe(s2!.meta.eTag);
-    expect(s2!.meta.eTag).toBe(s3!.meta.eTag);
+    expect(s1!.meta.validFrom).toBe(s2!.meta.validFrom);
+    expect(s2!.meta.validFrom).toBe(s3!.meta.validFrom);
 
     a.client[Symbol.dispose]();
   });
@@ -121,12 +130,12 @@ describe('nebula-client.resources.subscribe (5.3.3a)', () => {
   it('subscribe() Promise rejects when ontology version is stale at construction', async () => {
     const star = uniqueStar();
     const { a } = await twoAdminClients(star);
-    const resourceId = generateUuid();
+    const resourceId = crypto.randomUUID();
     await createResource(a.client, star, resourceId, 'Stale-test');
 
     // Register v2 on Galaxy
     const galaxyName = star.split('.').slice(0, 2).join('.');
-    a.client.callStarApplyOntology(star, {
+    a.client.callStarInstallOntology(star, {
       version: 'v2',
       types: TEST_TYPES,
     });
@@ -149,7 +158,7 @@ describe('nebula-client.resources.subscribe (5.3.3a)', () => {
   it('disposing the handle unsubscribes (server row dropped)', async () => {
     const star = uniqueStar();
     const { a } = await twoAdminClients(star);
-    const resourceId = generateUuid();
+    const resourceId = crypto.randomUUID();
     await createResource(a.client, star, resourceId, 'dispose-test');
 
     const sub = a.client.resources.subscribe('TestResource', resourceId);
@@ -170,7 +179,7 @@ describe('nebula-client.resources.subscribe (5.3.3a)', () => {
   it('standalone unsubscribe() is equivalent to disposing the handle', async () => {
     const star = uniqueStar();
     const { a } = await twoAdminClients(star);
-    const resourceId = generateUuid();
+    const resourceId = crypto.randomUUID();
     await createResource(a.client, star, resourceId, 'standalone');
 
     await a.client.resources.subscribe('TestResource', resourceId).snapshot;
@@ -189,7 +198,7 @@ describe('nebula-client.resources.subscribe (5.3.3a)', () => {
   it('two handles for the same (rt, rid): first dispose keeps the subscription; second releases it', async () => {
     const star = uniqueStar();
     const { a } = await twoAdminClients(star);
-    const resourceId = generateUuid();
+    const resourceId = crypto.randomUUID();
     await createResource(a.client, star, resourceId, 'shared');
 
     const sub1 = a.client.resources.subscribe('TestResource', resourceId);
@@ -197,16 +206,16 @@ describe('nebula-client.resources.subscribe (5.3.3a)', () => {
     await Promise.all([sub1.snapshot, sub2.snapshot]);
 
     a.client.callStarInspectSubscribers(star);
-    expect(await waitForSuccess(a.client)).toHaveLength(1); // one row per (resourceId, clientId)
+    expect(await waitForSuccess(a.client)).toHaveLength(1); // one row per (resourceId, clientAddress)
 
-    // First dispose: refcount 2→1, NO Star.unsubscribe. The unsubscribe (if a
+    // First dispose: refcount 2→1, NO Star.resources.unsubscribe. The unsubscribe (if a
     // buggy impl issued one) would precede this inspect on the same ordered
     // client→Star channel, so a per-call refcount regression shows 0 here.
     sub1[Symbol.dispose]();
     a.client.callStarInspectSubscribers(star);
     expect(await waitForSuccess(a.client)).toHaveLength(1); // still subscribed
 
-    // Second dispose: refcount 1→0 → Star.unsubscribe.
+    // Second dispose: refcount 1→0 → Star.resources.unsubscribe.
     sub2[Symbol.dispose]();
     await vi.waitFor(async () => {
       a.client.callStarInspectSubscribers(star);
