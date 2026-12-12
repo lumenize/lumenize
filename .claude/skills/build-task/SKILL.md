@@ -24,6 +24,23 @@ Read the task file, its linked sub-tasks, the docs it references and the relevan
 ### 2. Implement, one phase at a time
 Follow `.claude/rules/`; the path-scoped ones load as you touch files. While a phase is in progress, run the narrowest type-check and tests for the files you touched. When reality diverges from the plan, update the task file.
 
+**Run `/simplify` once the phase's code is written and its narrow tests pass, before the steps below** (Larry, 2026-12-12). It edits source, so it runs first and the steps below cover what it changed. A phase that changed no source skips it. `/simplify` does not know the task file, so pass it this boundary as its arguments:
+
+- **It simplifies the phase's uncommitted diff.**
+- **It may edit outside that diff only in these cases.** Where the new code duplicates code that already exists, the two become one and the existing callers move. It may also tidy a function or a file the phase already changed.
+- **It stays inside the packages the phase touched.** 2c and 2d already run those suites and scenarios, so the edit costs no further run.
+- **Whatever else it notices is recorded and not edited.** Write it into the close-out notes of 2e, as a candidate row for `tasks/roadmap-backlog.md`.
+
+Its edits are yours to answer for. Revert one that removes what a success criterion requires, or that merges what a rule keeps apart. Name in the build notes each edit you keep outside the diff, so that 2b's read of the deleted lines finds it accounted for.
+
+**Then run `/simplify` once more, on one file the phase did not touch.** This is how old code gets cleaner over time, and it happens whether or not the cases above led to an edit.
+
+- **Pick the file at random from the packages the phase touched.** A model left to choose picks the same files every time. `git ls-files 'packages/mesh/src/*.ts' | sort -R | head -1` picks one, with a pathspec for each touched package. Pick again when it names a file in the phase's diff.
+- **Mutate the lines it would change before it changes them** (`scripts/mutate.mjs`). 2a covers only new tests, and old code can be thinly covered. When no existing test reds, make no edit and record the file in the build notes as untested.
+- **Make no edit that widens the phase's run in 2d.** A file most scenarios lean on, such as the store or the Client, would turn a few named scenarios into `drive.ts all --fast`. Record what `/simplify` saw there and leave the file alone.
+- **One file, one pass.** A pick that ends in no edit is not followed by a second pick.
+- **Commit its edit on its own in 2g, by path, just before the phase's commit.** The phase's diff then stays the phase, and the cleanup can be reverted alone.
+
 **A phase ends with the steps below, in this order.** The first three can change source, and the sweep has to run on the tree the phase commits.
 
 #### 2a. Mutation-check every new test
