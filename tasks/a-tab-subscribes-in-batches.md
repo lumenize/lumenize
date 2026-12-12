@@ -14,6 +14,7 @@ IDs are numbered in the order items were raised, and never reused, so Q2 is the 
 - `B` is something in today's code that stands in the way.
 - `DI` is an item of design intent, and `C` a claim a reviewer can check against the code.
 - `Q` is an open question, and `D` a decision.
+- `F` is a review finding not yet resolved.
 
 A **tab** is one `NebulaClient`, as the code says. A **host** is the mesh node a tab subscribes at, such as the Star `acme.crm.tenant1`, and it has one timeline. The **tab's moment** at a host is the moment everything it holds from that host is as of. A **subscription** is one thing a tab subscribes to at a host, and the host keeps a row for it: a query such as the open deals under a node, a listing of a type's deleted resources, or one resource by id. A **batch** is one `subscribe` call that names a list of subscriptions. It names each one as **added**, when the tab has no copy of it and the host reads all of it, or as **held**, when the tab has a copy as of its moment. A **message** is what a host sends a tab after a commit that touched something the tab subscribes to. A **reaper** is the host's code that removes a tab's rows after a send to that tab failed. It is no part of a page's own unsubscribe.
 
@@ -255,12 +256,27 @@ sequenceDiagram
 
 - ⚠️ **Design consideration: RM222's set declared per route becomes one batch per navigation.** A declared set is one more source of subscriptions, and a batch takes them with no new call. D3 leaves it to RM222, built on this batch.
 - ⚠️ **Design consideration: a batch could also drop subscriptions.** A navigation that closes two lists sends an unsubscribe for each today. Leave room in the request for a list of subscriptions to drop.
+- ⚠️ **Design consideration: one browser could hold one set of rows for all its tabs** (Larry, 2026-12-12). A shared worker would hold the subscriptions and write what a batch brings to RM221's cache, and each tab would update from the cache's change events. The host would then send one message for a browser, where it sends one for each tab today. Nothing here rules it out: a row belongs to an address, and the shared worker would be the one address.
 - ⚠️ **Design consideration: an HTTP client has no socket that closes when a send fails.** It needs some way to notice a lost message, such as the MCP proposal's one `previousMoment` per set (that file's DI9). Each message keeps its `moment`, so a chain for that transport can be added without changing a tab on a socket.
 - ⚠️ **Design consideration: a list painted from RM221's cache is held at the cache's moment, not the tab's.** With one moment on the wire, the batch names that list's subscription as added, so the host reads it whole. If that cost shows, such a subscription could carry its own moment. That is the one case where a moment per subscription pays.
 
 ## Open questions
 
 Every question raised so far is answered in § *Decisions*.
+
+## Findings still open
+
+Stage 1's review of 2026-12-10 raised these, and the rewrite to § *The flows* left them. Each is resolved before Stage 2.
+
+- **F1. DI10 measures a cost and names no number that would change the design.** It needs a threshold, the venue it runs in, and what the build does past the threshold. Larry decides the threshold.
+- **F2. Some rows of [roadmap-backlog.md](roadmap-backlog.md) that this build touches have no disposition here.** They are RM70, RM81, RM206, RM226 and RM227. Each is folded in, or left with its row updated.
+- **F3. D2 reverses a decision of `nebula-query-upgrade.md` without naming it.** D2's row names it.
+- **F4. Does a subscription the host denied stay on the Client's list?** DI8 says its handle rejects, and not whether a later batch names it again.
+- **F5. RM222's declaration assumes a router, and a generated app has none.** D3 says so, and the row in the backlog should too.
+- **F6. Row RM329's goal in the fast-follow roadmap leaves out D2.**
+- **F7. `removeAddress`'s JSDoc and `onPushResult`'s comments describe the comparison of times,** which D11 removes. The phases name them.
+- **F8. Status, Context and Relationships are long.** They are shortened once the design holds still.
+- **F9. The file needs a fresh Stage 1,** since the rewrite reshaped it.
 
 ## Decisions
 
