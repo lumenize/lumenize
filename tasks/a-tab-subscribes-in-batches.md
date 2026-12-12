@@ -173,14 +173,15 @@ sequenceDiagram
 
 ## Design intent
 
-- **DI1. A batch names the tab's moment at its host, and a subscription the tab holds carries no moment or version of its own** (D4). The moment is the one `#moment` keeps. The host keeps no moment for the tab and no claims for it (DI4), and reads neither to answer.
-  - **C1. The tab's moment moves only when a page of a batch's answer is applied (DI5, DI7). That batch named every subscription the tab holds at the host (DI2), and each page of held changes brings every one it still names as held to the page's end (DI3).** A subscription a page answers as read whole is added from then on (D9), so the tab names no subscription as held at a moment its copy lacks. So a message the tab missed can delay its next batch, but cannot leave its moment past a change it lacks. On the socket a missed message is a failed send. The Gateway closes a socket still open after one, so the tab's next message from the host comes on a new connection, and every new connection starts a batch (DI4).
+- **DI1. A batch names the tab's moment at its host, and a subscription the tab holds carries no moment or version of its own** (D4). <!-- I had to read that sentence three times. Can we say it in plainer language? The next two sentence make perfect sense though. --> The moment is the one `#moment` keeps. The host keeps no moment for the tab and no claims for it (DI4), and reads neither to answer.
+  
+  - **C1. The tab's moment moves only when a page of a batch's answer is applied (DI5, DI7). That batch named <!-- Should that be "includes" instead of "named" --> every subscription the tab holds at the host (DI2), and each page of held changes brings every one it still names as held to the page's end (DI3).** A subscription a page answers as read whole is added from then on (D9), so the tab names no subscription as held at a moment its copy lacks. So a message the tab missed can delay its next batch, but cannot leave its moment past a change it lacks. On the socket a missed message is a failed send. The Gateway closes a socket still open after one, so the tab's next message from the host comes on a new connection, and every new connection starts a batch (DI4).  <!-- These sort of things make so much more sense to me when described with examples. You don't need to switch to that mode if it makes perfect sense to you though. I can't pinpoint something wrong with the wording. I'm just saying it's easier to understand with examples like we have in DI2.  -->
 - **DI2. A batch names every subscription the tab holds at a host, each as added or held** (D7). An added subscription is one the tab has no copy of yet, and the host reads it whole. A held one gets the changes after the tab's moment. On the wire an added one carries `whole: true`, and a held one carries nothing more:
 
   ```ts
   // The reconnect in § Objective's table. The field names are the build's to settle.
   { moment: '2026-12-09T15:04:50.108Z', subscriptions: [
-    { query: openDeals }, { query: myTaskCount }, { resourceId: 'd1' },
+    { query: openDeals }, { query: myTaskCount }, { resourceId: 'd1' },  // [[How can we have a query that's a count? I don't think we have built the aggregation fuctionality into our query language yet. Or is it just an abstract example?]]
   ] }
   // A component then mounts and adds the contacts list
   { moment: '2026-12-09T15:04:50.112Z', subscriptions: [
