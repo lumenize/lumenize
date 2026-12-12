@@ -147,7 +147,7 @@ sequenceDiagram
     Note over A: the task count shows readError
 ```
 
-**The socket drops, and a send from a second node fails late.** The tab sends a batch at every host on each new connection. A reaper removes every row of the address its send failed for, and tells that address to sync again.
+**The socket drops, and a send from a second node fails late.** The tab sends a batch at every host on each new connection, which covers the usual order: the reaper runs, then the tab reconnects and its batch writes the rows again. This diagram shows the other order. The Star reports the failed send to the Galaxy as one call, and alice's batch after she reconnects is another, so the batch can land first. The reaper then removes a row she believes she holds. So a reaper that removed any row tells that address to sync again.
 
 ```mermaid
 sequenceDiagram
@@ -160,13 +160,14 @@ sequenceDiagram
     A->>S: reconnects
     A->>S: sync { moment: 108, deals, tasks, d1 }
     Note over S: each row is there, so it writes nothing
-    A->>G: sync { moment: 107, ... } through S
+    A->>G: sync { moment: 107, ... } through the Star
     Note over G: its row is there, so it writes nothing, and answers to 109
     S-->>G: ClientDisconnectedError for the send at 109
     Note over G: the reaper removes alice's row
     G->>S: { syncAgain: true } for alice
+    Note over A,S: alice is connected again, so the Star delivers it
     S-->>A: { syncAgain: true }
-    A->>G: sync { moment: 109, ... } through S
+    A->>G: sync { moment: 109, ... } through the Star
     Note over G: writes the row again, and reads from 109
 ```
 
@@ -212,6 +213,7 @@ sequenceDiagram
   - **A row holds no claims.** Today it holds the subscriber's `sub` and admin verdict, which a commit reads to check each subscriber's read. No commit checks one now (DI9), and a batch checks access under its own call's claims (DI8). A roster row keeps its `profileId`, which the roster shows.
   - **The tab sends a batch at each host on every new connection.** It no longer waits to be told `subscriptionRequired`, which stays for resending transactions. In the example the reaper of the send at `109` has run, so the batch at `112` writes each row again. Where no send failed while the tab was away, the batch finds each row and writes none.
   - **A reaper removes every row of the address its send failed for, and tells that address to sync again where it removed any.** It compares no times. The message is `{ syncAgain: true }`, sent as any message is. A tab that is back gets it and sends a batch at that host, which writes its rows again and brings every commit since its moment. It sends its roster subscriptions again too. A tab that is gone fails that send as well, and the reaper then finds no row and sends nothing.
+  - **The batch on every new connection covers the usual order, and `syncAgain` the other.** Usually the reaper runs while the tab is away, and the tab's batch on its new connection writes the rows again. `syncAgain` is for a reaper that lands after that batch. On the tab's own host that order is all but closed. On a second node the failure and the batch are separate calls, so it can happen (B4).
   - **So a tab never lacks rows without being told.** In § *The flows*, the Galaxy's send at `109` fails late, after alice's tab has synced there on its new connection. The reaper removes her row and sends `syncAgain`, and her next batch writes it back.
   - **Several sends that failed in one outage can each remove the rows and send `syncAgain`.** That is at most one for each commit that touched the tab before the first reaper ran, since a reaped tab is sent nothing.
   - **C3. Row writes grow only with what the tab adds, and with the times a reaper removed its rows,** though every batch names everything the tab holds. A row costs one write, and a query's row one more for its index. A batch that finds its rows writes none, on a new connection too.
