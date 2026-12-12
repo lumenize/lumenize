@@ -24,6 +24,7 @@
 | RM51 | **Shared pages** — a new founder is asked for the account's name on the account's page and for the first app's in Studio, Galaxy create asks for each later app's name, Studio shows each account's and app's name and picture, and each page decides whether an app forwards to ours or runs its own | § *Shared pages*. The names are [nebula-accounts-and-apps-have-names.md](archive/nebula-accounts-and-apps-have-names.md) | deploy |
 | RM52 | **Denied access shows in the app** — a generated app shows what a subscriber cannot read and who can grant it | § *Denied access in generated apps* | deploy |
 | RM54 | **Generated apps are pure Vapor** | [generated-apps-are-pure-vapor.md](generated-apps-are-pure-vapor.md) | deploy |
+| RM334 | **A subscription made in code goes away with its component** — a raw `client.resources.subscribe` call made in a component's setup is released when the component goes away, as a store read is | § *RM334: A subscription made in code goes away with its component* | deploy |
 | RM47 | **Use the turn record** — Claude Code reads turns back from production, and the first invite waits on it reading one | § *RM47: Use the turn record* | deploy |
 
 **Why this order.** The riskiest goes first, and risk here is unresolved design, not hard implementation (Larry, 2026-09-02). Our hosts' lifecycle hooks went first, so the Galaxy dropped its seed before the query change built on it (Larry, 2026-11-22). The query change followed, since its open questions were the most unresolved design left, and denied access renders what it decided a caller without `read` is answered. The org tree's history is next, placed there by Larry on 2026-11-24. An app's `onNewOntologyVersion` hook comes after it, so a generated app can name its own nodes in the queries the change introduced. Resource calls that name their mesh node come before Shared pages, whose app page reads its account's name from the Universe (Larry, 2026-12-03). The `computed()` fix comes before Vapor, so Vapor builds on a store whose every read subscribes. RM47 comes last because its check reads a turn back from the deploy itself.
@@ -86,6 +87,14 @@ This item settles:
 ### Scope full names
 
 **[nebula-accounts-and-apps-have-names.md](archive/nebula-accounts-and-apps-have-names.md) holds the design, and is built and archived.** An account's or app's name, picture and description are one Resource, on a node slugged `about` by convention, which each host's `onStart` creates, which everyone with passage reads through a grant to `anyone` there. Its gate is `deploy`: a start creates the node in a tree that already exists, and a page that finds no name asks the next admin who opens it, so a scope created before it is named the same way as a new one.
+
+## RM334: A subscription made in code goes away with its component
+
+**A handle from `client.resources.subscribe`, `subscribeQuery` or `subscribeSnapshots` is tied to nothing today, so a component that takes one and never disposes it holds its subscription until the tab closes** (Larry, 2026-12-12). The host then sends that tab a message for every commit that touches it. A store read has no such gap: the store factory releases it when the component's effect scope ends, after `unsubscribeGraceMs`.
+
+- **The fix.** A raw subscribe call made while a Vue effect scope is active releases its handle when that scope ends. The store factory in `packages/resources/src/frontend/create-nebula-client.ts` adds this, since the Client itself has no Vue dependency. A handle disposed by hand first is unaffected, since dispose is idempotent.
+- **What stays manual.** A call made outside any scope, and a call made after an `await` in setup, where Vue has no active scope, as with its own `watch`. `website/docs/nebula/coding-your-ui.md` says so, and its listing example reads the store or drops its hand-written `onBeforeUnmount`.
+- **Checked by** a component that takes a raw handle in setup and unmounts: the host holds no row for it afterwards.
 
 ## RM50: The wipe
 
