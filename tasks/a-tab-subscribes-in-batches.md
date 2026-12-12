@@ -24,7 +24,7 @@ A moment is always a full ISO string (ADR-011). The examples write only its mill
 
 **A tab sends one `sync` whenever it adds a subscription at a host or falls behind there. The call names every subscription the tab holds at that host, and the tab's one moment there. Its answer brings every subscription it names to one later moment. A message from the host carries only the moment of a commit, and tells the tab it is behind.**
 
-An example. A tab opens a deals page on the Star `acme.crm.tenant1`. The page shows a list of open deals and a count of the person's tasks. It also shows a form on deal `d1`, which it subscribes to by id.
+An example. A tab opens a deals page on the Star `acme.crm.tenant1`. The page shows a list of open deals and a list of the person's tasks. It also shows a form on deal `d1`, which it subscribes to by id.
 
 | | Today | After |
 |---|---|---|
@@ -144,7 +144,7 @@ sequenceDiagram
     A->>S: sync { moment: 108, deals, tasks, d1 }
     Note over S: alice no longer reads the tasks node, so that row goes
     S-->>A: tasks answered with deniedNodes, ends at 110
-    Note over A: the task count shows readError
+    Note over A: the task list shows readError
 ```
 
 **The socket drops, and a send from a second node fails late.** The tab sends a batch at every host on each new connection, which covers the usual order: the reaper runs, then the tab reconnects and its batch writes the rows again. This diagram shows the other order. The Star reports the failed send to the Galaxy as one call, and alice's batch after she reconnects is another, so the batch can land first. The reaper then removes a row she believes she holds. So a reaper that removed any row tells that address to sync again.
@@ -171,21 +171,48 @@ sequenceDiagram
     Note over G: writes the row again, and reads from 109
 ```
 
+**One moment is too large for a page, and the batch is cut off after it.** Alice's tab has been away since `108`. Meanwhile a task changed at `120`, an import wrote 200,000 deals at `150`, and a task changed at `160`. The host reads the deals list and `d1` whole in place of sending the import. The tab's moment still moves past `150`, with the tasks' pages. So from that page on the tab treats the deals list and `d1` as added, and a batch after a cut-off asks for them whole. Had it named them as held at `160`, the host would send only what came after `160`, and the import would never arrive.
+
+```mermaid
+sequenceDiagram
+    participant A as alice's tab
+    participant S as Star acme.crm.tenant1
+    A->>S: sync { moment: 108, deals, tasks, d1 }
+    Note over S: the batch ends at 160. The first page stops before 150
+    S-->>A: page 1, the task changed at 120, ends at 120
+    Note over A: applies it, moment 120
+    Note over S: 150 is too large for a page. It wrote deals, so the deals list and d1 are read whole. It wrote no task, so the task list walks on
+    S-->>A: page 2, deals and d1 answered readWhole, the task changed at 160, ends at 160
+    Note over A: applies it, moment 160. Its copies of deals and d1 are still as of 120, so it treats them as added
+    S-->>A: page 3, the first deals as of 160
+    Note over A,S: the socket drops before the last page
+    A->>S: reconnects
+    A->>S: sync { moment: 160, tasks, deals whole, d1 whole }
+    Note over S: the batch ends at 162, the host's latest
+    S-->>A: deals and d1 as of 162, in pages
+    Note over A: the last page lands, deals and d1 join, moment 162
+```
+
+Until the last page lands the page shows the deals as of `120` beside the tasks as of `160`.
+
 ## Design intent
 
-- **DI1. A batch names the tab's moment at its host, and a subscription the tab holds carries no moment or version of its own** (D4). <!-- I had to read that sentence three times. Can we say it in plainer language? The next two sentence make perfect sense though. --> The moment is the one `#moment` keeps. The host keeps no moment for the tab and no claims for it (DI4), and reads neither to answer.
+- **DI1. A batch carries one moment, the tab's moment at that host. No subscription in it carries a moment or a version of its own** (D4). The moment is the one `#moment` keeps. The host keeps no moment for the tab and no claims for it (DI4), and reads neither to answer.
   
-  - **C1. The tab's moment moves only when a page of a batch's answer is applied (DI5, DI7). That batch named <!-- Should that be "includes" instead of "named" --> every subscription the tab holds at the host (DI2), and each page of held changes brings every one it still names as held to the page's end (DI3).** A subscription a page answers as read whole is added from then on (D9), so the tab names no subscription as held at a moment its copy lacks. So a message the tab missed can delay its next batch, but cannot leave its moment past a change it lacks. On the socket a missed message is a failed send. The Gateway closes a socket still open after one, so the tab's next message from the host comes on a new connection, and every new connection starts a batch (DI4).  <!-- These sort of things make so much more sense to me when described with examples. You don't need to switch to that mode if it makes perfect sense to you though. I can't pinpoint something wrong with the wording. I'm just saying it's easier to understand with examples like we have in DI2.  -->
+  - **C1. The tab's moment moves only when a page of a batch's answer is applied (DI5, DI7). That batch includes every subscription the tab holds at the host (DI2), and each page of held changes brings every one it still names as held to the page's end (DI3).**
+    - **Say the message at `108` never reaches alice's tab.** The tab stays at `106` and shows `d1`'s old amount. Its next batch names `106`, whether a message at `110` starts it or a new connection does, and brings `d1`'s change with everything else from `106` to `110`. The missed message delayed the change and lost nothing.
+    - **A missed message is a failed send, and a failed send ends in a new connection.** The Gateway closes a socket still open after one, and every new connection starts a batch (DI4). So the tab does not wait on a later commit to catch up.
+    - **A subscription a page answers as read whole is added from then on** (D9), so the tab names no subscription as held at a moment its copy lacks. In § *The flows*' last diagram, the second page moves the tab to `160` while its deals are as of `120`, and the batch after the cut-off asks for the deals whole.
 - **DI2. A batch names every subscription the tab holds at a host, each as added or held** (D7). An added subscription is one the tab has no copy of yet, and the host reads it whole. A held one gets the changes after the tab's moment. On the wire an added one carries `whole: true`, and a held one carries nothing more:
 
   ```ts
   // The reconnect in § Objective's table. The field names are the build's to settle.
   { moment: '2026-12-09T15:04:50.108Z', subscriptions: [
-    { query: openDeals }, { query: myTaskCount }, { resourceId: 'd1' },  // [[How can we have a query that's a count? I don't think we have built the aggregation fuctionality into our query language yet. Or is it just an abstract example?]]
+    { query: openDeals }, { query: myTasks }, { resourceId: 'd1' },
   ] }
   // A component then mounts and adds the contacts list
   { moment: '2026-12-09T15:04:50.112Z', subscriptions: [
-    { query: openDeals }, { query: myTaskCount }, { resourceId: 'd1' },
+    { query: openDeals }, { query: myTasks }, { resourceId: 'd1' },
     { query: contacts, whole: true },
   ] }
   // The message a commit sends
@@ -195,7 +222,7 @@ sequenceDiagram
   ```
 
   - **The tab sends a batch when it adds a subscription, and whenever it is behind.** It is behind on every new connection, after every message (DI7), after a reaper's `syncAgain` (DI4), and after a write refused as stale.
-  - **A batch for an added subscription names the held ones too, so a commit in flight cannot be lost.** Say the tab holds the deals list at `106`, and a commit at `108` changes a deal while its message is still on the way. A component mounts and adds the task count. The batch names the task count as added, and the deals list and `d1` as held at `106`. It ends at `108`, so the deals list gets the change, and the message at `108` then starts nothing. A batch that named only the task count would move the tab to `108` with the deals list still at `106`.
+  - **A batch for an added subscription names the held ones too, so a commit in flight cannot be lost.** Say the tab holds the deals list at `106`, and a commit at `108` changes a deal while its message is still on the way. A component mounts and adds the task list. The batch names the task list as added, and the deals list and `d1` as held at `106`. It ends at `108`, so the deals list gets the change, and the message at `108` then starts nothing. A batch that named only the task list would move the tab to `108` with the deals list still at `106`.
   - **Naming a held subscription writes its row only where the host holds none (DI4),** so a batch costs no write in the usual case. In § *Objective*'s table, the page's opening names three subscriptions as added, and the reconnect names the same three as held at `108`.
   - **A resource whose copy the tab made from its own commit has its subscription named as added,** so the host answers it whole. That carries the archived file's D21, which named such a resource with no version.
   - **A resource a refused write named, which the tab holds by no subscription, is read once in the batch.** The host answers it whole and writes no row for it, as a catch-up does today.
@@ -204,7 +231,7 @@ sequenceDiagram
   - **A moment too large for one page is read whole** (D9). A page never ends inside a moment, and runs past `QUERY_PAGE_BYTES` to finish one, as today. A moment whose own changes pass `QUERY_PAGE_BYTES` ends the page before it instead. Each held subscription that moment touches is then answered as DI8 answers a query the host cannot patch: read whole as of the end moment, as an added subscription is, and joined with them. The other held subscriptions walk on past that moment in later pages, since it wrote none of their types.
     - **A subscription is touched when the moment wrote its type.** The page already reads each type's changes from its own index, as `doCatchUp` does today, so the host knows which types the moment wrote without reading its rows. Every held subscription of such a type is read whole, even one whose filter matched none of the moment's rows, since telling them apart means testing every row against every filter.
     - **From that page on, the tab treats a touched subscription as added.** Its copy stays short of the tab's moment until its read joins, so a batch cut off before then names it as added again, never as held at a moment it lacks.
-    - **Say an import writes 200,000 deals at `150`, and the tab holds the open-deals list and the task count from `106`.** The open-deals list is read whole as of the end moment, in pages, and the task count gets its changes from `106` as usual.
+    - **Say an import writes 200,000 deals at `150`, and the tab holds the open-deals list and the task list from `106`.** The open-deals list is read whole as of the end moment, in pages, and the task list gets its changes from `106` as usual.
   - **A page carries each resource it brings once** (D5). A changed resource comes with a patch from its version at the page's start, or whole. A deleted one comes as its tombstone. Each subscription's entry names only the resources that entered or left it. In § *Objective*'s example, a change to `d1`'s amount at `108` comes once, and the open-deals list's entry names nothing, since `d1` stayed open.
   - **A resource subscribed by id is one more resource on a page,** on whichever page its change falls.
   - **A delete and an undelete come as those three forms, and the gap between them never shows.** A resource that ends the page's span as a tombstone comes as that tombstone. One that began the span in the gap after a tombstone, and ends it as a version, comes whole. One deleted and undeleted inside the span comes as a patch from its version at the page's start. These are the Resource Events proposal's `deleted`, `created` and `updated` (its R19).
@@ -226,7 +253,7 @@ sequenceDiagram
   - **A batch asked for while another runs at the same host waits for it.** It then goes, with every subscription asked for meanwhile.
 - **DI6. Subscriptions asked for in one tick go in one batch.** The Client's `resources.subscribe`, `subscribeQuery` and `subscribeSnapshots` keep their signatures, and each still returns its handle at once. A page whose setup opens three lists sends one batch, and declares nothing (D3).
   - **A page opens a subscription where it reads it, and the Client keeps the list.** The deals page's template reads `store.query` for the open deals, and that read opens the subscription. The Client adds it to the subscriptions it holds at the host, and drops it when the component that read it goes away. A component that mounts later, such as a row shown once the list arrives, adds its own in a later batch.
-  - **A route change drops and adds subscriptions, and the menu bar's stay.** Say the menu bar reads the person's task count, and the main part shows the deals page. The person goes to the contacts page. The deals page's components go away, and the store drops their subscriptions `unsubscribeGraceMs` later, 2 s by default. The contacts page's components read their lists in the same tick, so one batch names them as added. It names the task count and the deals page's subscriptions as held, since the wait has not passed. A person who goes back within that wait finds the deals page's subscriptions still held, and nothing is read again. After it, going back reads them whole, as a first visit does.
+  - **A route change drops and adds subscriptions, and the menu bar's stay.** Say the menu bar reads the person's task list, and the main part shows the deals page. The person goes to the contacts page. The deals page's components go away, and the store drops their subscriptions `unsubscribeGraceMs` later, 2 s by default. The contacts page's components read their lists in the same tick, so one batch names them as added. It names the task list and the deals page's subscriptions as held, since the wait has not passed. A person who goes back within that wait finds the deals page's subscriptions still held, and nothing is read again. After it, going back reads them whole, as a first visit does.
   - **Grouping decides only which call a new subscription goes in, never how long it lives.** The Client collects what is asked for and sends one batch when the JavaScript that is running finishes, in a microtask. Vue mounts every component of a route change in one such run, so their reads share a batch. A subscription asked for later, such as one made after an `await`, goes in a later batch.
   - **A subscription lives as long as the component that asked for it, in code as in a template.** A `store.query` read in a component's setup code is tied to that component as a template's read is, and goes away with it. Code outside any component reads the store in an `effectScope` of its own, or calls `client.resources.subscribeQuery` and holds the handle it returns until it calls the handle's dispose. Handles to one subscription are counted, and the last release drops it. `using` releases a handle at the end of its block, which suits only code that needs the subscription for one function's run, such as a script that waits for one change.
   - **The Client subscribes again from that list, with no code on the page.** A batch on a new connection or after a message (DI4, DI7) names what the list holds.
@@ -236,10 +263,10 @@ sequenceDiagram
 - **DI8. A batch has one result, and the host answers each subscription in it as data** (D6).
   - **A refusal of the call itself refuses the whole batch:** a stale ontology version, as it refuses a `catchUp` today, or a call that names no list of subscriptions.
   - **Nothing about one subscription is the call's error.** A subscription whose node the caller cannot read brings no resources and keeps no row, and its entry names the node in `deniedNodes`. A subscription the host refuses keeps no row, and its entry carries the Error a subscribe would throw. A query the host cannot patch from the tab's moment is read whole, as an added subscription is.
-  - **Each handle's `ready` resolves or rejects on its own subscription's entry** (ADR-026). In § *Objective*'s example, a person who cannot read the task count's node sees `readError` on that count, while the deals list and `d1` arrive in the same batch.
+  - **Each handle's `ready` resolves or rejects on its own subscription's entry** (ADR-026). In § *Objective*'s example, a person who cannot read the task list's node sees `readError` on that list, while the deals list and `d1` arrive in the same batch.
 - **DI9. A message names the moment of its commit and nothing else** (D2). In § *Objective*'s table, the commit at `108` sends the tab `{ moment: '108' }`. A write to `d1` at `110` sends a tab that holds only `d1` the same, `{ moment: '110' }`.
   - **The host sends one to every address with a row that covers what the commit touched** (D10). A write to a resource touches the row of each query it entered, left or changed in, and its own row by id, as `#fanOut` finds them today.
-  - **A write to a node touches every row at that node or beneath it.** A grant, a move and a delete are each a write to a node, and a commit like any other. In § *The flows*, carol removes alice's `read` on the tasks node at `110`. Every tab with a row under that node is sent `{ moment: '110' }`, and alice's batch answers her task count with `deniedNodes`. `#recheckGrant` goes. A grant names one person, and an address starts with its tab's `sub`, so the build may send a grant's message only to that person's tabs.
+  - **A write to a node touches every row at that node or beneath it.** A grant, a move and a delete are each a write to a node, and a commit like any other. In § *The flows*, carol removes alice's `read` on the tasks node at `110`. Every tab with a row under that node is sent `{ moment: '110' }`, and alice's batch answers her task list with `deniedNodes`. `#recheckGrant` goes. A grant names one person, and an address starts with its tab's `sub`, so the build may send a grant's message only to that person's tabs.
   - **The writer's tab is sent one too.** Today `#fanOut` skips it. Its copy lacks the defaults the host fills, so it reads its commit back in a batch (DI2).
   - **The host checks no subscriber's read before it sends.** The batch checks it under the call's claims, as DI8 says, and drops the row of a subscription the caller no longer reads. A person whose grant was removed gets nothing more than moments until then.
   - **C4. A message tells a person shut out of a node nothing they could not learn already.** It names a moment at which something they subscribed to changed, and carries none of it. Their batch then answers them the node in `deniedNodes`, which ADR-008 discloses anyway.
