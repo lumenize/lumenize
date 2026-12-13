@@ -13,6 +13,27 @@ that matches what you changed.
 Lerna owns the published-package stream. `apps/nebula` is `private`, so Lerna **skips it
 entirely** — `release.sh` never deploys Nebula. See `scripts/release.sh`.
 
+### Packages out of step — `scripts/release-one.sh`
+
+Two packages are released by themselves for now, each at its own version (2026-12-13):
+
+- **`@lumenize/sse-bridge`**, new at 0.1.0. It imports no other package.
+- **`@lumenize/structured-clone`**, at 0.26.1. Version 0.26.0 named `vitest` and the Workers
+  vitest pool as peer dependencies, pinned to versions that stopped a current project
+  installing it. Its code is 0.26.0's.
+
+```bash
+./scripts/release-one.sh packages/sse-bridge --dry-run   # everything but the upload
+./scripts/release-one.sh packages/sse-bridge
+```
+
+It publishes the version the package's `package.json` names, and does not touch `lerna.json`.
+Both packages are cut from `main`, whose docs match what is on npm.
+
+**Both rejoin the lock step at the next `npm run release`.** Lerna bumps every public package
+to one number, these two included, so nothing needs undoing. `release.sh` reads the registry
+version from `@lumenize/debug`, so a package that is ahead does not stop it.
+
 ## Nebula deploy — `npm run deploy:nebula`
 
 A single repeatable command (`apps/nebula/scripts/deploy.sh`) that captures the **current

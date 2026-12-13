@@ -1,6 +1,6 @@
 {
   "name": "@lumenize/structured-clone",
-  "version": "0.26.0",
+  "version": "0.26.1",
   "description": "De✨light✨ful serialization of complex JavaScript types including Errors, Web API objects (Request/Response/Headers/URL), special numbers, cycles, and aliases",
   "type": "module",
   "main": "src/index.ts",
@@ -36,10 +36,6 @@
     "typescript": "^5.9.2",
     "vitest": "4.1.4",
     "wrangler": "^4.86.0"
-  },
-  "peerDependencies": {
-    "@cloudflare/vitest-pool-workers": "^0.15.1",
-    "vitest": "4.1.4"
   },
   "keywords": [
     "structured-clone",
