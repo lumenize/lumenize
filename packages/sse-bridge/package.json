@@ -1,0 +1,49 @@
+{
+  "name": "@lumenize/sse-bridge",
+  "version": "0.1.0",
+  "description": "De✨light✨ful server-sent events from a Durable Object that sleeps: SSE to the client, a hibernating WebSocket to the object, and a client stream that opens itself again",
+  "type": "module",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "import": "./src/index.ts"
+    },
+    "./client": {
+      "types": "./src/client.ts",
+      "import": "./src/client.ts"
+    }
+  },
+  "files": [
+    "src/**/*",
+    "LICENSE",
+    "README.md"
+  ],
+  "scripts": {
+    "test": "vitest --run",
+    "coverage": "vitest --run --coverage",
+    "test:watch": "vitest"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-pool-workers": "^0.15.1",
+    "@cloudflare/workers-types": "^4.20250110.0",
+    "@vitest/coverage-istanbul": "4.1.4",
+    "typescript": "^5.9.2",
+    "vitest": "4.1.4",
+    "wrangler": "^4.86.0"
+  },
+  "keywords": [
+    "server-sent-events",
+    "sse",
+    "websocket",
+    "hibernation",
+    "cloudflare-workers",
+    "durable-objects"
+  ],
+  "author": "Larry Maccherone",
+  "license": "MIT",
+  "publishConfig": {
+    "access": "public"
+  }
+}

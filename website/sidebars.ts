@@ -366,6 +366,15 @@ const sidebars: SidebarsConfig = {
       ],
     },
 
+    // SSE Bridge
+    {
+      type: 'category',
+      label: 'SSE Bridge',
+      items: [
+        'sse-bridge/index',
+      ],
+    },
+
   ],
 };
 

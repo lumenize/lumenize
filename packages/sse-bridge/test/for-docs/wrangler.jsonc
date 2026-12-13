@@ -1,0 +1,9 @@
+{
+  "name": "sse-bridge-for-docs",
+  "main": "room.ts",
+  "compatibility_date": "2026-03-12",
+  "durable_objects": {
+    "bindings": [{ "name": "ROOM", "class_name": "Room" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }]
+}
