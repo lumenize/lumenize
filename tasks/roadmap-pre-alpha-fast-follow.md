@@ -30,7 +30,7 @@ On 2026-12-05 Larry split this file, and each part has a branch and a pull reque
 
 ## RM329: A tab subscribes in batches
 
-**Goal:** a tab sends one `subscribe` for the subscriptions it adds at a host, and for every subscription it holds there whenever it is behind. The call names the tab's one moment at that host, and its answer brings every subscription it names to one later moment. A commit then writes nothing to order its messages, and a batch that lands before a reaper keeps its rows.
+**Goal:** a tab sends one `sync` whenever it adds a subscription at a host or falls behind there. The call names every subscription the tab holds at that host and the tab's one moment there, and its answer brings every subscription it names to one later moment. A message from the host carries only the moment of a commit. A commit then writes nothing to order its messages, and a tab whose rows a reaper removes is told to sync again.
 
 **Task file:** [a-tab-subscribes-in-batches.md](a-tab-subscribes-in-batches.md), Pass 1 drafted 2026-12-09. It follows [a-tab-is-caught-up-to-one-moment.md](archive/a-tab-is-caught-up-to-one-moment.md), and builds after [the-store-answers-in-values.md](archive/the-store-answers-in-values.md), row RM317 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md) (Larry, 2026-12-09).
 
