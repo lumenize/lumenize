@@ -7,7 +7,7 @@
     "types": ["vitest/globals", "@cloudflare/vitest-pool-workers/types"]
   },
   "include": ["src/**/*", "test/**/*"],
-  "exclude": ["node_modules", "dist"],
+  "exclude": ["node_modules", "dist", "test/for-docs-mcp"],
   "files": [
     "test/for-docs/worker-configuration.d.ts",
     "cloudflare-test-env.d.ts"

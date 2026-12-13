@@ -24,6 +24,18 @@ export default defineConfig({
           testTimeout: 10000,
         },
       },
+      // SPIKE: the official MCP SDK over the same pattern.
+      {
+        plugins: [cloudflareTest({
+          isolatedStorage: false,
+          wrangler: { configPath: './test/for-docs-mcp/wrangler.jsonc' },
+        })],
+        test: {
+          name: 'mcp',
+          include: ['test/for-docs-mcp/**/*.test.ts'],
+          testTimeout: 15000,
+        },
+      },
     ],
     coverage: {
       provider: 'istanbul',
