@@ -5,7 +5,7 @@ vocabulary:            # the key is the name this file uses; the list holds the 
 
 # A tab subscribes in batches, and each batch brings it to one moment
 
-**Status:** Pass 1, drafted 2026-12-09 for Larry's read, with no phases yet. It follows [a-tab-is-caught-up-to-one-moment.md](archive/a-tab-is-caught-up-to-one-moment.md), built and archived the same day. Larry set its direction while that build closed. A page's term is subscribe, a catch-up is something one batch call does, and a host has one moment for a tab. D13 names that call `sync`. It takes that build's reaper race. D4 has the tab keep one moment for each host. On 2026-12-10 Larry decided that a message from the host carries only a moment (D2), and DI7, DI9 and DI10 were written to it. He also asked whether a page should name its subscriptions where a program can read them. D3 keeps a page subscribing where it reads. D5 and D6 set the shape of a batch's answer, after the Resource Events proposal. Stage 1's review led to D7: every batch names everything the tab holds at its host. The review then led to a rewrite from first principles (D10, D11): § *The flows* shows the model, and the sections around it were rewritten to it on 2026-12-12. On 2026-12-11 Larry had the tab apply each page of a batch as it lands (D8), so a batch cut off partway keeps what it brought. D9 keeps a page that runs past its budget to finish a moment. It builds after the rest of [roadmap-pre-alpha.md](roadmap-pre-alpha.md), as row RM329 of [roadmap-pre-alpha-fast-follow.md](roadmap-pre-alpha-fast-follow.md).
+**Status:** Pass 1, settled 2026-12-13 for Larry's read, with no phases yet. Stage 1 reviewed it on 2026-12-10 and 2026-12-12, and § *Decisions* holds what each review and each of Larry's reads decided. It builds after the rest of [roadmap-pre-alpha.md](roadmap-pre-alpha.md), as row RM329 of [roadmap-pre-alpha-fast-follow.md](roadmap-pre-alpha-fast-follow.md).
 
 ## Conventions
 
@@ -38,11 +38,12 @@ An example. A tab opens a deals page on the Star `acme.crm.tenant1`. The page sh
 
 [a-tab-is-caught-up-to-one-moment.md](archive/a-tab-is-caught-up-to-one-moment.md) made a tab hold everything from a host as of one moment. Its catch-up names everything the tab holds there. One read of the host's timeline then brings all of it to a later moment. Its D3 kept parts of the older model. A gap is still noticed for each query on its own, and a catch-up names each subscription with its own moment.
 
-While that build closed, Larry set the next step (2026-12-09). "subscribe" is the root term, and a catch-up is something a batch call does. A host has one moment for a tab, the same for every subscription it holds there. D13 later kept subscribe for a page's methods and named the call `sync`.
+Larry then set the next step.
 
-The per-query chain is there so that a tab notices a message it missed before it applies the next one. D2, below, has the tab apply no message at all, so the chain has nothing left to guard.
+- **On 2026-12-09: a host has one moment for a tab,** the same for every subscription the tab holds there, and a catch-up is something one batch call does (D4).
+- **On 2026-12-10: a message from the host carries only a moment,** and the tab learns what changed from a batch, even for one resource it subscribes to by id (D2). That is the model of Resource Events, [modelcontextprotocol/ext-events#19](https://github.com/modelcontextprotocol/ext-events/pull/19), whose event names what changed and carries none of it.
 
-On 2026-12-10 Larry set a second change. A message from the host carries only a moment, and the tab learns what changed from a batch, even for one resource it subscribes to by id. That is the model of Resource Events, [modelcontextprotocol/ext-events#19](https://github.com/modelcontextprotocol/ext-events/pull/19). Its event names what changed and carries none of it. A client that lacks a revision then catches up with one call. Today a message carries the change, and a message that carries only moments is a fallback. Under D2 the tab's moment moves only when a batch's answer is applied, so a missed message only delays the tab's next batch (C1).
+D2 removes what the per-query chain was for. The chain lets a tab notice a message it missed before it applies the next one. With D2 the tab applies no message, so a missed one only delays its next batch (C1).
 
 These things stand in the way:
 
@@ -70,14 +71,16 @@ The sections that follow say what a batch names, how its answer is paged and app
   - **Closed by it:** RM81, since no row holds an admin verdict (D10). RM206, since every new connection sends a batch (DI4). RM226, since the build rewrites `#fanOut`, and a send that throws now only delays a tab (C1).
   - **Left, with the row updated:** RM70, RM203, RM222 and RM227. Each row says what this build changes for it.
 - **Comes before [roadmap-backlog.md](roadmap-backlog.md), row RM326,** whose narrow windows sit in code this file replaces. It also answers row RM325's question, whether a reconnect subscribes again: it does.
-- **Kept in step with `../resource-webhooks-on-events/tasks/events-carry-only-the-moment.md`, which revises the Resource Events proposal, [modelcontextprotocol/ext-events#19](https://github.com/modelcontextprotocol/ext-events/pull/19).** That file waited on Lumenize's live-query design, and on 2026-12-10 followed D2 here. An event names only its timeline and moment (its D6 and D8). It goes only to a subscription that covers a resource the change touched (its D7, DI9 here).
-- **The proposal's catch-up already has D5's shape.** Its R19 makes each entry in a catch-up's `changes` one resource's net change from `from` to `nextFrom`. The entry carries a patch from the resource's `previousRevision`, or its whole contents. Its R13 sends a deleted resource as a tombstone. A resource subscribed by id is a `uri` there, a collection of one (its R22).
-- **What that file still decides, where this file bears on it.**
-  - **One moment for a set.** Its D4 names each uri-specification of a set with its own `from`. Its D8 has a client whose set holds everything it reads on a timeline keep one moment for that timeline, as D4 here does.
-  - **A resource that enters or leaves.** Its Q7(b) would let a format cover a resource by its contents, as a Lumenize query does. It would mark a resource that leaves as `deleted`, and one that enters as `created`. D5 keeps a resource's change apart from which subscriptions it enters or leaves, since one resource can leave one query and stay in another in the same batch.
-  - **A delete and an undelete.** A Lumenize delete closes the last version with a zero-length tombstone, and an undelete opens a version after the gap. R19 asks only whether a resource exists at each end of a catch-up's span, so these read as `deleted` and `created`, and the gap never shows (DI3). The proposal need not know of it. A Lumenize tombstone also carries the value it deleted and who deleted it, where the proposal's carries a uri and a moment. Lumenize's listing of deleted resources covers resources by their state, a Q7(b) format. Neither needs anything from the proposal.
-  - **A batch's pages and a moment too large for one.** Each page the tab applies (D8) is the proposal's catch-up result with `hasMore` (its R14), and like it never ends inside a moment (its D15). Lumenize sends every moment in one page (D9). That file's Q11 asks whether a set that names several uri-specifications should do the same, with D9 as its recommended option.
-  - **A refusal of one uri-specification in a set.** D6 answers it as data in the batch's one result. That file's D4 makes a set one subscription with one result, and SEP-3415 answers a refusal as one error for the whole request. So today one refused uri-specification fails the set. That file's Q10 asks what a set answers instead, with D6 as its recommended option.
+- **Kept in step with `../resource-webhooks-on-events/tasks/events-carry-only-the-moment.md`,** which revises the Resource Events proposal, [modelcontextprotocol/ext-events#19](https://github.com/modelcontextprotocol/ext-events/pull/19). On 2026-12-10 that file followed D2 here: an event names only its timeline and moment, and goes only to a subscription that covers what the change touched. That file compares the two designs point by point.
+- **Where the two agree.**
+  - **One resource's net change.** Each entry of the proposal's catch-up is one resource's change across the span, as a patch or whole, and a deleted resource comes as a tombstone (its R19 and R13). That is D5 here.
+  - **Pages.** Its catch-up answers in pages with `hasMore`, and no page ends inside a moment (its R14 and D15). That is D8 and D9 here.
+  - **One moment for a timeline.** A client whose set holds everything it reads on a timeline keeps one moment for it (its D8). That is D4 here.
+  - **A resource by id.** It is a `uri` there, a collection of one (its R22).
+- **Where this file bears on a question that file still asks.**
+  - **A resource that enters or leaves a collection** (its Q7(b)). D5 keeps a resource's change apart from which subscriptions it enters or leaves, since one resource can leave one query and stay in another in the same batch.
+  - **A refusal of one part of a set** (its Q10). D6 answers it as data in the batch's one result, where the proposal fails the whole set today.
+- **A Lumenize delete and undelete need nothing from the proposal.** A delete closes the last version with a tombstone, and an undelete opens a version after the gap. The proposal's R19 asks only whether a resource exists at each end of a span, so these read as `deleted` and `created`, and the gap never shows (DI3).
 
 ## Current state
 
@@ -293,7 +296,6 @@ Every question raised so far is answered in § *Decisions*.
 Stage 1's reviews of 2026-12-10 and 2026-12-12 raised these. Each is resolved before Stage 2.
 
 - **F7. `removeAddress`'s JSDoc and `onPushResult`'s comments describe the comparison of times,** which D11 removes. So do `mesh.md`'s `onPushResult(sentAt, …)` example and the JSDoc of `ClientGateway.#subscriptionLost`. The phases name each.
-- **F8. Status, Context and Relationships are long.** They are shortened once the design holds still.
 
 ## Decisions
 
