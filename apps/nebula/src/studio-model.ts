@@ -3,17 +3,19 @@
  * and the model's name is never shown in the UI or to the model. A leaf, so a Node harness that
  * sends a request to the same model imports it with nothing else.
  *
- * GLM-5.3 since 2026-11-20, when Workers AI deprecated Kimi K2.7 Code (error 5028, `410 Gone`).
- * Its replies and streamed deltas carry the keys Kimi's did: `content`, `reasoning_content` and
- * `tool_calls`, probed that day.
+ * DeepSeek V4.1 Flash 1214 since 2026-12-14. On the `shared-lists-turn` request it landed a clean
+ * build in five turns of five, where GLM-5.3, the model from 2026-11-20, had stopped finishing
+ * one. Its replies and streamed deltas carry the keys the loop reads: `content`,
+ * `reasoning_content` and `tool_calls`. The id names a dated release, so Workers AI's alias of an
+ * older release to a newer one never moves it.
  */
-export const STUDIO_MODEL = '@cf/zai-org/glm-5.3';
+export const STUDIO_MODEL = '@cf/deepseek-ai/deepseek-v4.1-flash-1214';
 
 /**
  * What every request to {@link STUDIO_MODEL} sends beside the conversation, kept here with the id
- * because it is the model's own knob. GLM-5.3 reasons at `max` unless told otherwise; at `max` it
- * spent a whole round's budget thinking before writing a file (2026-11-20), and `high` costs fewer
- * tokens.
+ * because it is the model's own knob. `high` is this model's default, stated so a change of the
+ * default changes nothing here. It accepts `none`, `low`, `high` and `max`. At `high` its largest
+ * round on those five turns used about 20,000 completion tokens, under the loop's cap.
  */
 export const STUDIO_MODEL_OPTIONS = { reasoning_effort: 'high' } as const;
 
