@@ -70,7 +70,7 @@
 - **The script runs in a facet on the Galaxy, and the Galaxy hands it a handle to the loop's tools.** The loop's tools already run inside the Galaxy. So a call on that handle goes from the facet to its own host, with no hop to another mesh node.
 - **The Galaxy still waits on the facet.** It awaits the script's run in memory, so the amendment to ADR-003 in *What it needs* is needed here too.
 - **The other needs listed in *What it needs* stand for this loop.** A tool the script calls runs under the claims of the post the turn took up, as each of the loop's tools does today. Identity never comes from the script.
-- **`@cloudflare/codemode` is not required.** Larry: there could be good reasons not to use it. A handle of our own is the design above, and the package stays unchecked below.
+- **`@cloudflare/codemode` is not required.** Larry's reason not to use it is the handle above: our own facet gets the loop's tools with no network hop. The package stays unchecked below.
 
 **Open:**
 
