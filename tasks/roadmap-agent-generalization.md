@@ -64,10 +64,20 @@
 - **An amendment to ADR-003.** ADR-003 keeps awaiting to Clients, and `mesh.md` says a node never waits in memory on a mesh call it sends. This is such a wait. The case for it: the script and its Promise die in the same eviction, so nothing is left waiting.
 - **The plane's door admits a chain a node started.** `#caller()` in `packages/resources/src/resources.ts` throws unless a Client started the chain, and `transaction` calls it for the address it leaves out of the fan-out. The subscribes stay for Clients only.
 
+**For Studio's own loop (Larry, 2026-12-14):**
+
+- **Code mode is also for the loop that builds an app, and Studio's guidance does not ask for it yet.** Today the loop's model calls one tool for each operation, such as `write_file`, `build` and `run_in_tab`. On 2026-12-14 a `shared-lists-turn` build took 26 to 64 rounds that way. `run_in_tab` is code the model writes, but it runs in a persona's tab to test the app. It replaces none of the loop's tools.
+- **The script runs in a facet on the Galaxy, and the Galaxy hands it a handle to the loop's tools.** The loop's tools already run inside the Galaxy. So a call on that handle goes from the facet to its own host, with no hop to another mesh node.
+- **The Galaxy still waits on the facet.** It awaits the script's run in memory, so the amendment to ADR-003 in *What it needs* is needed here too.
+- **The other needs listed in *What it needs* stand for this loop.** A tool the script calls runs under the claims of the post the turn took up, as each of the loop's tools does today. Identity never comes from the script.
+- **`@cloudflare/codemode` is not required.** Larry: there could be good reasons not to use it. A handle of our own is the design above, and the package stays unchecked below.
+
 **Open:**
 
 - **What a woken turn does with a script that was cut off after it wrote.** Proposed: each call is recorded on the turn's `Round`, the model is told what ran, and the script is never run again.
-- **Whether the `onNewOntologyVersion` hook moves to the same call path in this work.** The agent loop's in-process tools are a separate, larger move.
+- **Whether the `onNewOntologyVersion` hook moves to the same call path in this work.**
+- **Whether Studio's own loop moves to code mode in this work or in a later one.** Its tools are in-process today, which makes it the larger move.
+- **Which of the needs above a handle with no hop removes for Studio's own loop.** The `callAsync` for a node that holds a sandbox carries a call to another mesh node, and the loop's tools make none.
 
 **Checked 2026-12-05:**
 
@@ -79,7 +89,7 @@
 
 **Not checked:**
 
-- `@cloudflare/codemode`, whose runtime now lives in a facet and takes `execute(code, fns)`.
+- `@cloudflare/codemode`, whose runtime now lives in a facet and takes `execute(code, fns)`. It is not required (§ *For Studio's own loop*).
 - Whether a plain Dynamic Worker can be stopped as `facets.delete` stops a facet.
 - Whether the per-ID charge also falls on the validator facet, one ID per tenant, and on each hook run.
 
