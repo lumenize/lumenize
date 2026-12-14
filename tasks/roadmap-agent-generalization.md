@@ -40,6 +40,8 @@
 
 **Why now (Larry, 2026-12-05):** It is for the app's agent, RM29. On the AIA project, moving from tool calls to code mode made the agent both better and cheaper. Larry first raised it on 2026-10-09 as work for after pre-alpha, with tool-call limits as its trigger, which he expected to bite before cost did.
 
+**Where it pays most (Larry, 2026-12-14):** the agents a user-developer builds into their own app. Most of their work is to query resources, manipulate the results, and query again from what the manipulation showed. Much of that is deterministic, more so once the time-series calculator and the other aggregation capabilities exist. A script can pass those results along without the model reading them, which is close to the AIA case.
+
 **Decided (Larry, 2026-12-05):**
 
 - The agent can do everything the person who prompted it can do, and nothing more. There is no narrower tier and no approval step, because its actions are reversible and attributed.
