@@ -44,7 +44,8 @@ import { refreshAccessToken } from '../../test/lib/email-login';
 export const needsContainer = true;
 
 /** The loop's own backstop is fourteen minutes, and the reply lands after it. */
-const TURN_TIMEOUT_MS = 16 * 60_000;
+// `HARNESS_TURN_TIMEOUT_MIN` lengthens the wait, to get the record of a turn that ran past it.
+const TURN_TIMEOUT_MS = Number(process.env.HARNESS_TURN_TIMEOUT_MIN ?? 16) * 60_000;
 const COMPOSER = 'Describe a change…';
 /** Larry's words, spelling included: the model reads what a person types. */
 const REQUEST = 'I want to build a shopping list app. I want users to have multiple shopping lists and I want them to be able to share them with other users. Those shares can either be with write privledges or with read-only ones.';

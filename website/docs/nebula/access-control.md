@@ -234,6 +234,7 @@ const shared = (list) => store.query({ typeName: 'todo', nodeId: list.nodeId, fi
 
 - **A list granted at `read` or `write` is shared, and gets no offer.** Bob's `admin` at his own node would reach it through an edge, more than its owner chose.
 - **Bob's page queries a shared list at that list's node,** never by querying every node granted to him and joining what comes back.
+- **Someone who administers the app has no node of their own, and the page must not stop there.** They hold no grant, so `myNodeId` is `undefined` for them, while `client.resources.permissionAt(ROOT_NODE_ID)` answers `'admin'`. Show them every person's node, and offer to make one of their own.
 
 ### When to use which
 

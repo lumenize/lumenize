@@ -209,9 +209,11 @@ export const CODEGEN_TOOLS = [
         'pages of the built app in the dev Star: "me" is the own page of the person whose post ' +
         'this turn took up, and each persona that docs/personas.md names has a tab under its ' +
         'slug, such as "gerry". The code is the body of an async function, in plain JavaScript ' +
-        'with no TypeScript, with the app\'s own `client` and `store` in scope. It can do what ' +
-        'that tab\'s person can do in the app, and nothing more. Use "me" to build the cast, ' +
-        'and a persona\'s tab to make what that persona would make or to see what they see. ' +
+        'with no TypeScript, with the app\'s own `client` and `store` in scope. It runs in the ' +
+        'tab\'s own page, so `document` is in scope too, and `document.body.innerText` returns ' +
+        'what the tab shows. It can do what that tab\'s person can do in the app, and nothing ' +
+        'more. Use "me" to build the cast and to wipe, and a persona\'s tab to make what that ' +
+        'persona would make or to see what they see. ' +
         'Before the first run of a turn, read .platform/skills/define-the-cast/SKILL.md, which ' +
         'has the calls to copy. The result is { ok: true, value }, shown to you as text with a ' +
         'Map as an array of its entries, or { ok: false, error } when the code threw. ok: true ' +
@@ -224,7 +226,7 @@ export const CODEGEN_TOOLS = [
         required: ['tab', 'code'],
         properties: {
           tab: { type: 'string', description: '"me", or a persona\'s slug from docs/personas.md.' },
-          code: { type: 'string', description: 'The body of an async function. `client` and `store` are in scope. Return what you want to read.' },
+          code: { type: 'string', description: 'The body of an async function. `client`, `store` and the page\'s `document` are in scope. Return what you want to read.' },
         },
       },
     },
@@ -623,7 +625,12 @@ export const DEFAULT_LOOP_CONFIG: CodegenLoopConfig = {
   // checks what each persona sees used all 32 in 7.3 minutes, with its last build clean.
   // 64, raised the next day: a later run of the same request finished cleanly in 45 rounds,
   // too near 48 for a cap that is only the runaway stop.
-  maxToolDepth: 64,
+  // 256, raised on 2026-12-14 (Larry): a turn told to read what each persona's tab shows built an
+  // admin persona, fixed three faults it found by looking, and used all 64 twice, once with
+  // edits left unbuilt. It is the only bound on such a turn: `run_in_tab` and `build` are exempt
+  // from the repeat detector, and the generation deadline starts again at each tab's answer. The
+  // prompt was 112,623 tokens at round 64, so 256 rounds fit the model's 1,048,576-token window.
+  maxToolDepth: 256,
   // 32768, raised from 8192 on 2026-11-20: reasoning counts against the budget, and GLM-5.3 spent
   // all 8192 thinking before the round that writes `App.vue`, which then ended `length` with no tool
   // call. 8192 had been raised from 4096 on 2026-11-16, when a 15 KB `App.vue` (about 4,000 tokens)
