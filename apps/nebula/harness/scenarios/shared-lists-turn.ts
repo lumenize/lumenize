@@ -24,7 +24,7 @@
  * `needsContainer = true` — the app is built in the build container.
  */
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Browser } from '@lumenize/testing';
 import { NebulaClient } from '@lumenize/resources/client';
@@ -222,6 +222,13 @@ export async function run(stack: DevStack): Promise<void> {
     writeFileSync(join(dir, 'personas.md'), personas);
     writeFileSync(join(dir, 'tree.json'), JSON.stringify(tree ?? null, null, 1));
     console.error(`[shared-lists-turn] the turn's record is in ${dir}`);
+    // `HARNESS_HOLD_FILE` keeps the stack and the browser up until that file exists, so the built
+    // app can be driven by hand over `HARNESS_CDP_PORT`.
+    const holdFile = process.env.HARNESS_HOLD_FILE;
+    if (holdFile) {
+      console.error(`[shared-lists-turn] holding until ${holdFile} exists; Studio is at ${o.page.url()}`);
+      await until(90 * 60_000, async () => existsSync(holdFile));
+    }
   } finally {
     for (const d of disposers.reverse()) { try { d(); } catch { /* already released */ } }
     await browser.close();

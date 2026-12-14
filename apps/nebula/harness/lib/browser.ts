@@ -61,7 +61,9 @@ export async function launchChromium(): Promise<Browser> {
     headless: process.env.HARNESS_HEADED !== '1',
     // Every host of a local stack is a `*.lumenize.localhost` name on loopback. Chromium resolves
     // `*.localhost` there itself; the rule makes that explicit, so no resolver is ever asked.
-    args: ['--host-resolver-rules=MAP *.lumenize.localhost 127.0.0.1, MAP lumenize.localhost 127.0.0.1'],
+    args: ['--host-resolver-rules=MAP *.lumenize.localhost 127.0.0.1, MAP lumenize.localhost 127.0.0.1',
+      // `HARNESS_CDP_PORT` lets a second process attach to this browser and drive its pages by hand.
+      ...(process.env.HARNESS_CDP_PORT ? [`--remote-debugging-port=${process.env.HARNESS_CDP_PORT}`] : [])],
   }));
 }
 
