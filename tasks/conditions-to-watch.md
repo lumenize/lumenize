@@ -64,6 +64,14 @@ reading_mode: register
   - **The line:** a rollup that takes more than a few hundred milliseconds.
   - **What we do:** keep whole rollups in a cache, which the cube task holds in § *Beyond this task*.
 
+## A tab that never catches up
+
+- **W10. A tab whose batch is cut off again and again.** Not built yet: it arrives with [a-tab-subscribes-in-batches.md](a-tab-subscribes-in-batches.md) (Larry, 2026-12-15).
+  - **Why:** a tab applies a batch only after its last page, and a batch cut off by a dropped socket starts again from the tab's moment. A tab whose connection never lasts as long as its batch takes stays at its old moment with its writes held, and looks connected.
+  - **How to read it:** the Client logs at `warn` from the third cut-off in a row at a host, with the count and the pages it discarded. That line is in the page's console. Nothing sends it to us yet, so today it is read from a person's report or a turn record.
+  - **The line:** any report of it from a person who was not on a failing connection, or the same person reporting it twice.
+  - **What we do:** measure how large their batch is. Then choose between smaller pages, a resume from the pages already read, and a whole read of fewer subscriptions at a time. The task file's row D29 has why none was built first.
+
 ## The model's host
 
 - **W9. Workers AI refusing Studio's model call for capacity** (Larry, 2026-12-15).
