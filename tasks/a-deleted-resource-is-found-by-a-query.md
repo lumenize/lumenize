@@ -20,7 +20,7 @@ A moment is always a full ISO string (ADR-011). The examples write only its mill
 
 ## Objective
 
-**A filter names `meta.deleted` as it names any other path of a snapshot's meta, and a transaction can undelete a resource. So a page finds a type's deleted resources with the call it uses for any list, and can bring one back. `subscribeSnapshots` and `querySnapshots` go.**
+**A filter names `meta.deleted` as it names any other path of a snapshot's meta, and a transaction can undelete a resource. So a page finds a type's deleted resources with the call it uses for any query, and can bring one back. `subscribeSnapshots` and `querySnapshots` go.**
 
 Today a page holds the open deals and the deleted deals under `sales` through two calls, and has no call that brings a deal back:
 
