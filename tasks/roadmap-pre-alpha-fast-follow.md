@@ -32,7 +32,7 @@ On 2026-12-05 Larry split this file, and each part has a branch and a pull reque
 
 **Goal:** a tab sends one `sync` whenever it adds a subscription at a host or falls behind there. The call names every subscription the tab holds at that host and the tab's one moment there, and its answer brings every subscription it names to one later moment. A message from the host carries only the moment of a commit. A commit then writes nothing to order its messages, and a tab whose rows a reaper removes is told to sync again.
 
-**Task file:** [a-tab-subscribes-in-batches.md](a-tab-subscribes-in-batches.md), Pass 1 drafted 2026-12-09. It follows [a-tab-is-caught-up-to-one-moment.md](archive/a-tab-is-caught-up-to-one-moment.md), and builds after [the-store-answers-in-values.md](archive/the-store-answers-in-values.md), row RM317 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md) (Larry, 2026-12-09).
+**Task file:** [a-tab-subscribes-in-batches.md](a-tab-subscribes-in-batches.md), Pass 1 drafted 2026-12-09, and its paging settled on 2026-12-15. Its design is settled ahead of its build so that the Resource Events proposal can follow it. The build stays here, first after pre-alpha's list, and after pre-alpha's row RM338, which makes a deleted resource a query (Larry, 2026-12-15). It follows [a-tab-is-caught-up-to-one-moment.md](archive/a-tab-is-caught-up-to-one-moment.md), and builds after [the-store-answers-in-values.md](archive/the-store-answers-in-values.md), row RM317 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md) (Larry, 2026-12-09).
 
 ## RM1: User-app media storage (photos/blobs)
 
