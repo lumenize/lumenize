@@ -239,9 +239,9 @@ export const CODEGEN_TOOLS = [
         'Call when the app is finished and the last build report is acceptable — ' +
         'bundle ok, and any remaining type findings are ones you have judged harmless. A build ' +
         'you did not preview is served nowhere. Pass message: what everyone in the chat reads, ' +
-        'and the only part of your work they see. In a few sentences, say what a person can now ' +
-        'do, name each persona in the cast and their role, say what you checked and what you ' +
-        'fixed because of it, and say what you know is wrong or did not check. For an answer ' +
+        'and the only part of your work they see. After a build, write a few short paragraphs: what a ' +
+        'person can now do, each persona in the cast and their role, what you checked and what ' +
+        'you fixed because of it, and what you know is wrong or did not check. For an answer ' +
         'that changed nothing, the message is the answer. Pass answers: the ids of the OTHER ' +
         'posts that message answers, each done, refused or asked back; the post this turn took ' +
         'up is counted without being named.',
