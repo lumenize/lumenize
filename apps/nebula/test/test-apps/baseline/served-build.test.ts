@@ -149,8 +149,8 @@ describe('a landing records its build as .dev\'s newest ServedBuild', () => {
       { choices: [{ message: { content: '', reasoning_content: '', tool_calls: [
         { id: `b${n}`, type: 'function', function: { name: 'build', arguments: '{}' } },
       ] } }] },
-      { choices: [{ message: { content: 'done', reasoning_content: '', tool_calls: [
-        { id: `c${n}`, type: 'function', function: { name: 'mark_complete', arguments: '{}' } },
+      { choices: [{ message: { content: '', reasoning_content: '', tool_calls: [
+        { id: `c${n}`, type: 'function', function: { name: 'mark_complete', arguments: JSON.stringify({ message: 'done' }) } },
       ] } }] },
     ];
     o.callGalaxySeedChatScript(scope, turn(1));

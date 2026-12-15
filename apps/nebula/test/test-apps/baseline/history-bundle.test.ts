@@ -33,7 +33,7 @@ const writeThenComplete = (content: string) => [
     { id: 'w1', type: 'function', function: { name: 'write_file', arguments: JSON.stringify({ path: 'src/App.vue', content }) } },
   ] } }] },
   { choices: [{ message: { content: '', reasoning_content: '', tool_calls: [
-    { id: 'c1', type: 'function', function: { name: 'mark_complete', arguments: '{}' } },
+    { id: 'c1', type: 'function', function: { name: 'mark_complete', arguments: JSON.stringify({ message: 'Wrote the wishlist.' }) } },
   ] } }] },
 ];
 const FOUR_HUNDRED_LINES = Array.from({ length: 400 }, (_, i) => `<!-- line ${i} of a long App.vue -->`).join('\n');
@@ -104,7 +104,7 @@ describe('the chat history in the prompt', () => {
     // Mutations: drop the post id from a person's entry → the first line reds; label every
     // speaker by its sub → the agent reads `human 2` and the second line reds.
     expect(history).toContain(`- human 1 (post ${m1}): Build me a wishlist app.`);
-    expect(history).toContain(`- agent (answers ${m1}): Saved the changes; nothing was built, so the preview is unchanged. [stop=complete rounds=2 applied=src/App.vue sourceCommit=`);
+    expect(history).toContain(`- agent (answers ${m1}): Wrote the wishlist. [stop=complete rounds=2 applied=src/App.vue sourceCommit=`);
     expect(history).toMatch(/sourceCommit=[0-9a-f]{7}\]$/);
     // The history is the system layer's LAST bundle: nothing lists which posts can be acted on,
     // since every waiting post can. Mutation: append a block of held posts after the history →
@@ -127,7 +127,7 @@ describe('the chat history in the prompt', () => {
     // the diff is not one entry → red. Drop the speaker → the owner's line and a peer's aside are one string.
     const [a, b] = [uniqueScope(), uniqueScope()];
     const bundles: string[] = [];
-    for (const [scope, script] of [[a, writeThenComplete(FOUR_HUNDRED_LINES)], [b, [round('Saved the changes; nothing was built, so the preview is unchanged.')]]] as const) {
+    for (const [scope, script] of [[a, writeThenComplete(FOUR_HUNDRED_LINES)], [b, [round('Wrote the wishlist.')]]] as const) {
       const { client } = await devClient(scope);
       using sub = client.resources.subscribeQuery(chatQuery); await sub.ready;
       await seed(client, scope, [...script]);

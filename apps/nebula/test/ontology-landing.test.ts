@@ -9,7 +9,7 @@
  * drives the landing through a real build and a real Star.
  */
 import { describe, it, expect } from 'vitest';
-import { completedTurnFallback, decideLanding, heldBackLine, isDevStarCall, stepLimitFallback, unbuiltWrites } from '../src/galaxy';
+import { decideLanding, heldBackLine, isDevStarCall, stepLimitFallback, unbuiltWrites } from '../src/galaxy';
 import { SKIPPED_FOR_ONTOLOGY } from '../src/build-report';
 import type { BuildReport } from '../src/build-report';
 
@@ -107,22 +107,6 @@ describe('heldBackLine', () => {
       line: 'The preview was not updated: the last build did not land (the compiled types do not match the version the build was asked for — build again).' },
   ])('$name', ({ r, line }) => {
     expect(heldBackLine(r)).toBe(line);
-  });
-});
-
-describe('completedTurnFallback', () => {
-  // What a completed turn says when the model wrote nothing. Mutations: read `appliedPaths` before
-  // the landing and the preview-only row reds; drop the held-back arm and its row gains a sentence
-  // beside the Galaxy's own line.
-  it.each([
-    { name: 'a build that landed, with files written', applied: 2, r: report({ preview: { refreshed: true, why: 'clean build, landed' } }), text: 'Updated the preview.' },
-    { name: 'a build that landed with no file written, as a preview-it-anyway turn',
-      applied: 0, r: report({ preview: { refreshed: true, why: "landed on the model's { \"preview\": true }" } }), text: 'Updated the preview.' },
-    { name: 'a held-back build, whose line says why', applied: 1, r: report({ preview: { refreshed: false, why: HELD_FOR_FINDINGS } }), text: '' },
-    { name: 'files written and nothing built', applied: 1, r: undefined, text: 'Saved the changes; nothing was built, so the preview is unchanged.' },
-    { name: 'nothing written and nothing built', applied: 0, r: undefined, text: 'Done — no changes.' },
-  ])('$name', ({ applied, r, text }) => {
-    expect(completedTurnFallback(applied, r)).toBe(text);
   });
 });
 

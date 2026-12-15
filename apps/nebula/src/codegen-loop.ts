@@ -238,23 +238,44 @@ export const CODEGEN_TOOLS = [
       description:
         'Call when the app is finished and the last build report is acceptable — ' +
         'bundle ok, and any remaining type findings are ones you have judged harmless. A build ' +
-        'you did not preview is served nowhere. Your text beside this call is the message ' +
-        'everyone reads. Pass answers: the ids of the OTHER posts that message answers, each ' +
-        'done, refused or asked back; the post this turn took up is counted without being named.',
+        'you did not preview is served nowhere. Pass message: what everyone in the chat reads, ' +
+        'and the only part of your work they see. In a few sentences, say what a person can now ' +
+        'do, name each persona in the cast and their role, say what you checked and what you ' +
+        'fixed because of it, and say what you know is wrong or did not check. For an answer ' +
+        'that changed nothing, the message is the answer. Pass answers: the ids of the OTHER ' +
+        'posts that message answers, each done, refused or asked back; the post this turn took ' +
+        'up is counted without being named.',
       parameters: {
         type: 'object',
         additionalProperties: false,
         properties: {
+          message: {
+            type: 'string',
+            description: 'The message everyone in the chat reads. Never empty.',
+          },
           answers: {
             type: 'array',
             items: { type: 'string' },
             description: 'Ids of the posts your message answers. Never a post you only promise to get to.',
           },
         },
+        required: ['message'],
       },
     },
   },
 ] as const;
+
+/** What a `mark_complete` whose message is blank is told. */
+export const EMPTY_MESSAGE = 'mark_complete\'s message is empty. Write the message everyone in the chat reads, then call mark_complete again.';
+
+/**
+ * The message a `mark_complete` call carries, or `undefined` when it carries none or a blank one.
+ * It is the turn's reply whatever text the model wrote beside the call.
+ */
+export function markCompleteMessage(args: unknown): string | undefined {
+  const message = (args as { message?: unknown } | undefined)?.message;
+  return typeof message === 'string' && message.trim().length > 0 ? message : undefined;
+}
 
 /** `mark_complete`'s definition, the one tool every step is offered. */
 const MARK_COMPLETE_TOOL = CODEGEN_TOOLS[CODEGEN_TOOLS.length - 1]!;
@@ -306,13 +327,13 @@ How you work:
 - Act with the tools; never put code in your reply. Read a file before you change it. Write every file the change needs, then check them all with ONE build; read its per-step report and fix what it names.
 - typeCheck findings are ADVISORY and you are the judge: a finding may be a real bug a user would hit, or something the checker cannot see is safe. Fixing is not always the right call — finishing with a reasoned findings list is a legitimate outcome. A build you do not preview is served nowhere; the build tool says how to preview one.
 - When the app is done and the last build report is acceptable, call mark_complete. When the request needs no change — a question, a conversation — answer it in prose and call no tool.
-- Your reply is what the people in the chat read. Say what you did in a sentence or two; the files themselves are not shown to them.
+- mark_complete's message is what the people in the chat read; the files and your steps are not shown to them. When you call no tool, your reply is that message.
 Several people may post in one chat:
 - You post as yourself. Everything else you do in a turn, you do under the claims of the person whose post the turn took up: every tool runs under them, and you cannot choose another's.
 - So do in a turn only what that person asked for or said yes to, and say in your reply whose authority you used. Work another person asked for waits for a turn that takes up their post. Ask before acting on what nobody asked for.
 - A tool is refused when that person lacks the permission it needs, and the refusal says which. Say so in your reply, and ask someone who holds it.
-- End every turn with a message that answers the post it took up. If that message also answers other posts, name them in mark_complete's answers; name a post only when the message answers it, done, refused or asked back, never for work you only promise.
-- When you are asked to decide what to take up next, call take_up with one waiting post's id, or answer in a message.`;
+- End every turn with a message that answers the post it took up, in mark_complete's message. If that message also answers other posts, name them in mark_complete's answers; name a post only when the message answers it, done, refused or asked back, never for work you only promise.
+- When you are asked to decide what to take up next, call take_up with one waiting post's id, or answer with mark_complete.`;
 
 /**
  * The keys of `args` that `toolName` does not declare in its `parameters.properties`,
@@ -732,8 +753,8 @@ export function renderDecisionRequest(waiting: Array<{ postId: string; speaker: 
     'No turn is running, and these posts are still waiting for an answer, oldest first:',
     ...posts,
     'Decide what to do next. Call take_up with the id of one of them to work on it now, under ' +
-    'its poster\'s claims. Or write a message that answers one or more of them, and name each ' +
-    'post it answers in mark_complete\'s answers.',
+    'its poster\'s claims. Or call mark_complete with a message that answers one or more of ' +
+    'them, and name each post it answers in its answers.',
   ].join('\n');
 }
 
@@ -746,9 +767,9 @@ export function renderClosingRequest(arrived: Array<{ postId: string; speaker: s
   return [
     'While you worked, these posts arrived, oldest first:',
     ...arrived.map((a) => `- post ${a.postId} (${a.speaker}): ${a.content}`),
-    'Write the message that ends this turn now. It replaces your reply above, so it must still ' +
-    'answer the post this turn took up, and it may also answer any of these: name each one it ' +
-    'answers in mark_complete\'s answers. A post you do not answer waits, and you can take it up ' +
+    'Call mark_complete with the message that ends this turn now. It replaces your message ' +
+    'above, so it must still answer the post this turn took up, and it may also answer any of ' +
+    'these: name each one it answers in mark_complete\'s answers. A post you do not answer waits, and you can take it up ' +
     'next. No tool that acts is offered in this step.',
   ].join('\n');
 }
@@ -1179,6 +1200,7 @@ export function rebuildTurn(input: {
         toolCalls.push({ name: tc.name, args: named ? { answers: named } : {} });
         messages.push(toolResultMessage(tc.id, call.result));
         if (named) answers = named;
+        output = markCompleteMessage(tc.args) ?? output;
         next = { kind: 'stop', stop: 'complete', detail: 'mark_complete' };
         break rounds;
       }
@@ -1398,7 +1420,11 @@ async function dispatch(
   // for every tool alike, `mark_complete` included.
   const shape = await deps.validateToolArgs(tc.name, tc.args);
   if (!shape.ok) return record({ error: shape.error });
-  if (tc.name === 'mark_complete') return record({ result: { ok: true } });
+  if (tc.name === 'mark_complete') {
+    return markCompleteMessage(tc.args) === undefined
+      ? record({ error: EMPTY_MESSAGE })
+      : record({ result: { ok: true } });
+  }
   // A pick belongs to a decision, which is not this loop.
   if (tc.name === 'take_up') return record({ error: TAKE_UP_IN_TURN });
   // The identical-call detector: the same name and arguments as an earlier call. A write_file

@@ -147,8 +147,8 @@ describe('a waiting post is worked under its own poster\'s recorded claims, and 
       say('Done, Jennifer.'),
       call('take_up', { postId: a1 }),
       call('write_file', { path: 'src/austen.txt', content: 'asked for by Austen' }),
-      call('mark_complete', {}, 'Done, Austen.'),
-      call('mark_complete', { answers: [j2] }, 'Jennifer, your file is written too.'),
+      call('mark_complete', { message: 'Done, Austen.' }),
+      call('mark_complete', { message: 'Jennifer, your file is written too.', answers: [j2] }),
     ]);
 
     await post(c.j, j1, 'Add a shared lists page.');
@@ -322,7 +322,7 @@ describe('a post edited while its turn runs', () => {
       // The loop stops at that call, so the next round is the decision's.
       call('take_up', { postId: j1 }),
       call('write_file', { path: 'src/austen.txt', content: 'asked for in the edit' }),
-      call('mark_complete', {}, 'Done with the edited request.'),
+      call('mark_complete', { message: 'Done with the edited request.' }),
     ]);
     await post(c.j, j1, 'Write me a file.');
     await turnUnderWay(scope);
@@ -360,8 +360,8 @@ describe('a post edited while its turn runs', () => {
     using sub = c.j.resources.subscribeQuery(chatQuery); await sub.ready;
     const j1 = crypto.randomUUID();
     await c.seed([
-      { __delayMs: 1500 }, call('mark_complete', { answers: [j1] }, 'Here is my answer.'),
-      call('mark_complete', { answers: [j1] }, 'And to what you wrote instead.'),
+      { __delayMs: 1500 }, call('mark_complete', { message: 'Here is my answer.', answers: [j1] }),
+      call('mark_complete', { message: 'And to what you wrote instead.', answers: [j1] }),
     ]);
     await post(c.j, j1, 'A question.');
     await turnUnderWay(scope);
@@ -391,8 +391,8 @@ describe('a post edited while its turn runs', () => {
     const j1 = crypto.randomUUID();
     await c.seed([
       call('write_file', { path: 'src/first.txt', content: 'before the edit' }),
-      { __delayMs: 1500 }, call('mark_complete', {}, 'Done.'),
-      call('mark_complete', { answers: [j1] }, 'Noted, as it reads now.'),
+      { __delayMs: 1500 }, call('mark_complete', { message: 'Done.' }),
+      call('mark_complete', { message: 'Noted, as it reads now.', answers: [j1] }),
     ]);
     await post(c.j, j1, 'Write me a file.');
     const wrote = () => entries.some((e) => e.namespace === 'nebula.Galaxy.writeSource' && e.data?.instanceName === scope && e.data?.path === 'src/first.txt');
@@ -418,7 +418,7 @@ describe('a post edited while its turn runs', () => {
     using sub = c.j.resources.subscribeQuery(chatQuery); await sub.ready;
     const j1 = crypto.randomUUID();
     await c.j.lmz.callAsync('GALAXY', scope, c.j.ctn<GalaxyTest>().holdNextAgentCommitForTest());
-    await c.seed([say('Here is my answer.'), call('mark_complete', { answers: [j1] }, 'And to what you wrote instead.')]);
+    await c.seed([say('Here is my answer.'), call('mark_complete', { message: 'And to what you wrote instead.', answers: [j1] })]);
     await post(c.j, j1, 'A question.');
     const held = () => entries.some((e) => e.namespace === 'nebula.GalaxyTest.commit' && e.data?.instanceName === scope);
     await vi.waitFor(() => expect(held()).toBe(true), { timeout: 15_000 });
@@ -472,7 +472,7 @@ describe('a post edited while its turn runs', () => {
       call('write_file', { path: 'src/stale.txt', content: 'for words since replaced' }),
       call('take_up', { postId: a1 }),
       call('write_file', { path: 'src/fresh.txt', content: 'for the words as they read now' }),
-      call('mark_complete', {}, 'Done, Austen.'),
+      call('mark_complete', { message: 'Done, Austen.' }),
     ]);
     await post(c.j, j1, 'First request.');
     await turnUnderWay(scope);
@@ -509,7 +509,7 @@ describe('a message answers a post only as the model read it', () => {
     const [j1, a1] = [crypto.randomUUID(), crypto.randomUUID()];
     await c.seed([
       { __delayMs: 1500 }, say('A draft for Jennifer.'), say('Done, Jennifer.'),
-      { __delayMs: 1500 }, call('mark_complete', { answers: [a1] }, 'Austen, noted.'),
+      { __delayMs: 1500 }, call('mark_complete', { message: 'Austen, noted.', answers: [a1] }),
     ]);
     await post(c.j, j1, 'First request.');
     await turnUnderWay(scope);
@@ -533,8 +533,8 @@ describe('a message answers a post only as the model read it', () => {
     const [j1, a1] = [crypto.randomUUID(), crypto.randomUUID()];
     await c.seed([
       { __delayMs: 1500 }, say('A draft for Jennifer.'),
-      { __delayMs: 1500 }, call('mark_complete', { answers: [a1] }, 'Done, both of you.'),
-      call('mark_complete', { answers: [a1] }, 'Austen, as you now put it.'),
+      { __delayMs: 1500 }, call('mark_complete', { message: 'Done, both of you.', answers: [a1] }),
+      call('mark_complete', { message: 'Austen, as you now put it.', answers: [a1] }),
     ]);
     await post(c.j, j1, 'First request.');
     await turnUnderWay(scope);
@@ -603,7 +603,7 @@ describe('a turn that ends after posts arrived mid-turn closes by reading them',
     const [j1, a1] = [crypto.randomUUID(), crypto.randomUUID()];
     await c.seed([
       { __delayMs: 1500 }, say('A draft for Jennifer.'),
-      call('mark_complete', { answers: [a1] }, 'Done, Jennifer. Austen, yours conflicts with it, so I held it.'),
+      call('mark_complete', { message: 'Done, Jennifer. Austen, yours conflicts with it, so I held it.', answers: [a1] }),
       say('a round only a needless decision would use'),
     ]);
     await post(c.j, j1, 'Sort by when items were added.');
@@ -693,7 +693,7 @@ describe('each source commit names whose authority it used', () => {
     const head = () => c.j.lmz.callAsync('GALAXY', scope, c.j.ctn<GalaxyTest>().headCommitForTest()) as Promise<{ oid: string; author: string; committer: string }>;
     await c.seed([
       call('write_file', { path: 'src/austen.txt', content: 'asked for by Austen' }),
-      call('mark_complete', {}, 'Done, Austen.'),
+      call('mark_complete', { message: 'Done, Austen.' }),
     ]);
     await post(c.a, a1, 'Write me a file.');
     await vi.waitFor(async () => expect((await agentMessages(c.j, sub.resourceIds!)).size).toBe(1), { timeout: 15_000 });
@@ -730,7 +730,7 @@ describe('a post whose turn an eviction cut off', () => {
     const j1 = crypto.randomUUID();
     await c.seed([
       call('write_file', { path: 'src/wishlist.txt', content: 'asked for by Jennifer, before the reset' }),
-      call('mark_complete', {}, 'Jennifer, your wishlist is built.'),
+      call('mark_complete', { message: 'Jennifer, your wishlist is built.' }),
     ]);
     await c.j.lmz.callAsync('GALAXY', scope, c.j.ctn<GalaxyTest>().holdModelCallForTest(1));
     await post(c.j, j1, 'Build me a wishlist.');
@@ -812,7 +812,7 @@ describe('the agent invites, under the claims of the post its turn took up', () 
     await c.seed([
       call('invite', { email: collaborator }),
       call('invite', { email: admin, scopeAdmin: true }),
-      call('mark_complete', {}, 'Both invites are on their way.'),
+      call('mark_complete', { message: 'Both invites are on their way.' }),
     ]);
     await c.j.postUserMessage('Invite a collaborator and an admin.');
     // The turn's message, then the handler's post with the admin invite's result.
@@ -862,7 +862,7 @@ describe('the agent invites, under the claims of the post its turn took up', () 
     const friend = someone();
     const adminAt = async () => (await membershipsOf(morganEmail)).find(([at]) => at === scope)?.[1];
     expect(await adminAt()).toBe(true);
-    await c.seed([{ __delayMs: 1500 }, call('invite', { email: friend }), call('mark_complete', {}, 'Invited.')]);
+    await c.seed([{ __delayMs: 1500 }, call('invite', { email: friend }), call('mark_complete', { message: 'Invited.' })]);
     const m1 = await morgan.client.postUserMessage('Invite my friend as a collaborator.');
     await turnUnderWay(scope);
     await (env.AUTH_REGISTRY.getByName(REGISTRY_INSTANCE_NAME) as unknown as {
@@ -893,7 +893,7 @@ describe('the agent invites, under the claims of the post its turn took up', () 
       call('take_up', { postId: a1 }),
       call('invite', { email: friend }),
       say('Austen, I cannot invite your friend: that needs an admin of the app.'),
-      call('mark_complete', { answers: [j2] }, 'Jennifer, noted.'),
+      call('mark_complete', { message: 'Jennifer, noted.', answers: [j2] }),
     ]);
     await post(c.j, j1, 'First request.');
     await turnUnderWay(scope);
@@ -1009,7 +1009,7 @@ describe('the thread the agent reads', () => {
     // A third post starts a turn, and the two before it ride its history. The decision after it
     // answers both, so no further turn runs.
     await c.j.lmz.callAsync('GALAXY', scope, c.j.ctn<GalaxyTest>().takeSeenMessagesForTest());
-    await c.seed([say('Done.'), call('mark_complete', { answers: [first, second] }, 'Both answered.')]);
+    await c.seed([say('Done.'), call('mark_complete', { message: 'Both answered.', answers: [first, second] })]);
     await post(c.j, crypto.randomUUID(), 'Written third.');
     await vi.waitFor(() => expect(turnLines(scope, 'decision')).toHaveLength(1), { timeout: 20_000 });
     const seen = await c.j.lmz.callAsync('GALAXY', scope, c.j.ctn<GalaxyTest>().takeSeenMessagesForTest()) as Array<Array<{ content?: string }>>;

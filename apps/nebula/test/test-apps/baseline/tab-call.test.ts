@@ -133,11 +133,11 @@ describe('a tab call leaves by its result handler', { timeout: 120_000 }, () => 
     expect(await c.calls()).toBe(1);
 
     await c.seed([
-      call('mark_complete', {}, 'Ran it.'),
+      call('mark_complete', { message: 'Ran it.' }),
       // The closing step sees Austen's post and answers nobody.
-      call('mark_complete', {}, 'Ran it, and saw your post, Austen.'),
+      call('mark_complete', { message: 'Ran it, and saw your post, Austen.' }),
       call('take_up', { postId: a1 }),
-      call('mark_complete', {}, 'Done for Austen.'),
+      call('mark_complete', { message: 'Done for Austen.' }),
     ]);
     tab.release();
     const first = await c.message('Ran it, and saw your post, Austen.');
@@ -160,7 +160,7 @@ describe('a tab call leaves by its result handler', { timeout: 120_000 }, () => 
     const noPreview = held<RunAnswer>(() => { throw Object.assign(new Error('no preview here'), { name: 'NoPreviewError' }); });
     c.answers(first!, 'first', noPreview.answer);
     c.answers(second!, 'second');
-    await c.seed([call('run_in_tab', { tab: 'me', code: 'return 1' }), call('mark_complete', {}, 'never sent')]);
+    await c.seed([call('run_in_tab', { tab: 'me', code: 'return 1' }), call('mark_complete', { message: 'never sent' })]);
     const a1 = await second!.postUserMessage('Run something for me.');
     await asked(c);
     const current = await c.a.resources.read('Message', a1) as Snapshot;
@@ -184,7 +184,7 @@ describe('a tab call leaves by its result handler', { timeout: 120_000 }, () => 
     using sub = c.a.resources.subscribeQuery(chatQuery); await sub.ready;
     const answered = held<RunAnswer>(() => ({ ok: true, value: { from: 'austen' } }));
     c.answers(c.a, 'austen', answered.answer);
-    await c.seed([call('run_in_tab', { tab: 'me', code: 'return 1' }), call('mark_complete', {}, 'never sent')]);
+    await c.seed([call('run_in_tab', { tab: 'me', code: 'return 1' }), call('mark_complete', { message: 'never sent' })]);
     const a1 = await c.a.postUserMessage('Run something for me.');
     const taken = await c.a.resources.read('Message', a1) as Snapshot;
     await asked(c);
@@ -211,7 +211,7 @@ describe('a tab call leaves by its result handler', { timeout: 120_000 }, () => 
     const scope = uniqueScope();
     const c = await cast(scope);
     c.answers(c.j, 'jennifer', () => new Promise<RunAnswer>(() => { /* never answers */ }));
-    await c.seed([call('run_in_tab', { tab: 'me', code: 'return 1' }), call('mark_complete', {}, 'Done after the reset.')]);
+    await c.seed([call('run_in_tab', { tab: 'me', code: 'return 1' }), call('mark_complete', { message: 'Done after the reset.' })]);
     await c.probe((g) => g.holdModelCallForTest(2));
     await c.j.postUserMessage('Run something in my tab.');
     await asked(c);
@@ -233,7 +233,7 @@ describe('a tab call leaves by its result handler', { timeout: 120_000 }, () => 
   it('the same answer delivered twice adds one snapshot, and the model is called once', async () => {
     const scope = uniqueScope();
     const c = await cast(scope);
-    await c.seed([call('run_in_tab', { tab: 'me', code: 'return 1' }), call('mark_complete', {}, 'Answered once.')]);
+    await c.seed([call('run_in_tab', { tab: 'me', code: 'return 1' }), call('mark_complete', { message: 'Answered once.' })]);
     await c.probe((g) => g.holdModelCallForTest(2));
     await c.j.postUserMessage('Run something in my tab.');
     await vi.waitFor(() => expect(entries.some((e) => e.namespace === 'nebula.GalaxyTest.hold' && e.data?.call === 2)).toBe(true), { timeout: 15_000 });
@@ -255,7 +255,7 @@ describe('a tab call leaves by its result handler', { timeout: 120_000 }, () => 
     const c = await cast(scope);
     const tab = held<RunAnswer>(() => ({ ok: true, value: 'ran' }));
     c.answers(c.j, 'jennifer', tab.answer);
-    await c.seed([call('run_in_tab', { tab: 'me', code: 'return 1' }), call('mark_complete', {}, 'never sent')]);
+    await c.seed([call('run_in_tab', { tab: 'me', code: 'return 1' }), call('mark_complete', { message: 'never sent' })]);
     await c.j.postUserMessage('Run something in my tab.');
     await asked(c);
     const { message } = (await c.row())!;
@@ -285,7 +285,7 @@ describe('a tab call leaves by its result handler', { timeout: 120_000 }, () => 
     const noPreview = held<RunAnswer>(() => { throw Object.assign(new Error('no preview here'), { name: 'NoPreviewError' }); });
     c.answers(first!, 'first', noPreview.answer);
     c.answers(second!, 'second');
-    await c.seed([call('run_in_tab', { tab: 'me', code: 'return 1' }), call('mark_complete', {}, 'never sent')]);
+    await c.seed([call('run_in_tab', { tab: 'me', code: 'return 1' }), call('mark_complete', { message: 'never sent' })]);
     await second!.postUserMessage('Run something for me.');
     await asked(c);
     const { message } = (await c.row())!;
@@ -320,7 +320,7 @@ describe('a tab call leaves by its result handler', { timeout: 120_000 }, () => 
       call('write_file', { path: 'src/hello.txt', content: 'hello' }),
       call('run_in_tab', { tab: 'me', code: 'return 1' }),
       call('build', {}),
-      call('mark_complete', {}, 'Wrote, ran and built.'),
+      call('mark_complete', { message: 'Wrote, ran and built.' }),
     ]);
     await c.j.postUserMessage('Write, run, build.');
     await asked(c);
@@ -350,7 +350,7 @@ describe('a tab call leaves by its result handler', { timeout: 120_000 }, () => 
     await c.probe((g) => g.setGenerationDeadlineForTest(3_000));
     await c.seed([
       { __delayMs: 1_800 }, call('run_in_tab', { tab: 'me', code: 'return 1' }),
-      { __delayMs: 1_800 }, call('mark_complete', {}, 'Two short runs.'),
+      { __delayMs: 1_800 }, call('mark_complete', { message: 'Two short runs.' }),
     ]);
     await c.j.postUserMessage('Two short runs, please.');
     const short = await c.message('Two short runs.');
@@ -358,7 +358,7 @@ describe('a tab call leaves by its result handler', { timeout: 120_000 }, () => 
 
     await c.seed([
       call('run_in_tab', { tab: 'me', code: 'return 2' }),
-      { __delayMs: 4_000 }, call('mark_complete', {}, 'never sent'),
+      { __delayMs: 4_000 }, call('mark_complete', { message: 'never sent' }),
     ]);
     const post = await c.j.postUserMessage('A short run, then a long one.');
     const long = await c.message(DEADLINE);

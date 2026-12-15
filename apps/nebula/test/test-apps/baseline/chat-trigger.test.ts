@@ -17,9 +17,8 @@
  *  - T5a–d the container WARM LATCH (T5's successor — the fork is gone): a run's first
  *    write warms, before the build cycle; the hint warms a no-tool-calls turn and a
  *    teardown follows; a verdict landing after the turn warms nothing; hint plus write is
- *    still one warm. T8: the reply is the model's own text, the fixed strings only when
- *    it is empty. T8b: a turn whose last build did not land says so in the Galaxy's own line,
- *    and `Updated the preview.` appears only when it landed.
+ *    still one warm. T8: the reply is `mark_complete`'s message, and a blank one is
+ *    refused. T8b: a turn whose last build did not land says so in the Galaxy's own line.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { Browser } from '@lumenize/testing';
@@ -216,8 +215,8 @@ describe('the commit IS the codegen trigger (Phase 4)', () => {
     { choices: [{ message: { content: '', reasoning_content: '', tool_calls: [
       { id: 'b1', type: 'function', function: { name: 'build', arguments: '{}' } },
     ] } }] },
-    { choices: [{ message: { content: 'Wrote and built it.', reasoning_content: '', tool_calls: [
-      { id: 'c1', type: 'function', function: { name: 'mark_complete', arguments: '{}' } },
+    { choices: [{ message: { content: '', reasoning_content: '', tool_calls: [
+      { id: 'c1', type: 'function', function: { name: 'mark_complete', arguments: JSON.stringify({ message: 'Wrote and built it.' }) } },
     ] } }] },
   ];
 
@@ -312,7 +311,7 @@ describe('the commit IS the codegen trigger (Phase 4)', () => {
     client[Symbol.dispose]();
   });
 
-  it('T8: the reply is the model\'s own final text on every stop, and the fixed string only when it is empty', async () => {
+  it('T8: the reply is mark_complete\'s message, or the model\'s final text on any other stop', async () => {
     const scope = uniqueChatScope();
     const { client } = await devClient(scope);
     using sub = client.resources.subscribeQuery(chatQuery); await sub.ready;
@@ -320,8 +319,8 @@ describe('the commit IS the codegen trigger (Phase 4)', () => {
       ...(applied ? [{ choices: [{ message: { content: '', reasoning_content: '', tool_calls: [
         { id: 'w1', type: 'function', function: { name: 'write_file', arguments: JSON.stringify({ path: 'src/App.vue', content: `<template><p>${content.length}</p></template>` }) } },
       ] } }] }] : []),
-      { choices: [{ message: { content, reasoning_content: '', tool_calls: [
-        { id: 'c1', type: 'function', function: { name: 'mark_complete', arguments: '{}' } },
+      { choices: [{ message: { content: '', reasoning_content: '', tool_calls: [
+        { id: 'c1', type: 'function', function: { name: 'mark_complete', arguments: JSON.stringify({ message: content }) } },
       ] } }] },
     ];
     const contentOf = async (q: string) => (((await agentReplies(client, sub.resourceIds!)).get(q)!).value as { content?: string }).content;
@@ -331,12 +330,12 @@ describe('the commit IS the codegen trigger (Phase 4)', () => {
       await vi.waitFor(async () => { expect((await agentReplies(client, sub.resourceIds!)).get(q)).toBeTruthy(); }, { timeout: 15000 });
       return contentOf(q);
     };
-    // Mutation: keep the hardwired "Updated the preview." → the first two red.
+    // Mutation: take the reply from the text beside the call → the first two red.
     expect(await turn(complete('Added the counter you asked for.', true), 'add a counter')).toBe('Added the counter you asked for.');
     expect(await turn(complete('Nothing to change here.', false), 'anything to fix?')).toBe('Nothing to change here.');
-    // Files changed but nothing was built, so nothing anyone sees changed.
-    expect(await turn(complete('', true), 'add another')).toBe('Saved the changes; nothing was built, so the preview is unchanged.');
-    expect(await turn(complete('', false), 'and now?')).toBe('Done — no changes.');
+    // A blank message is refused, so the turn goes on to the call that carries one. Mutation:
+    // accept a blank `mark_complete` → the turn ends there with an empty reply → red.
+    expect(await turn([...complete('  ', false), ...complete('Now with words.', false)], 'and now?')).toBe('Now with words.');
     expect(await turn([round('Just chatting.')], 'hi')).toBe('Just chatting.');
     // The failure stops too — "every stop": a `loop-detected` turn (identical text twice,
     // each round with a distinct write so only the text detector trips) replies with its
@@ -366,9 +365,9 @@ describe('the commit IS the codegen trigger (Phase 4)', () => {
   // The scripted turn builds over the faked job (`fake-build.ts`), whose `findings` stand in for a
   // real type error, so the landing runs unchanged. The baseline lane, because which build ends a
   // turn is the model's choice, and a scripted model makes it certain.
-  // Mutations: append the line on every turn (the landed cases red), on none (the held-back cases
-  // red), or let the fallback ignore the landing (the first case reds on a held-back build).
-  it("T8b: a turn whose last build did not land says so, and claims an update only when it landed", async () => {
+  // Mutations: append the line on every turn (the landed cases red), or on none (the held-back
+  // case reds).
+  it("T8b: a turn whose last build did not land says so, after the model's own message", async () => {
     const scope = uniqueChatScope();
     const { client } = await devClient(scope);
     using sub = client.resources.subscribeQuery(chatQuery); await sub.ready;
@@ -382,8 +381,8 @@ describe('the commit IS the codegen trigger (Phase 4)', () => {
         { choices: [{ message: { content: '', reasoning_content: '', tool_calls: [
           { id: `b${n}`, type: 'function', function: { name: 'build', arguments: JSON.stringify(buildArgs) } },
         ] } }] },
-        { choices: [{ message: { content, reasoning_content: '', tool_calls: [
-          { id: `c${n}`, type: 'function', function: { name: 'mark_complete', arguments: '{}' } },
+        { choices: [{ message: { content: '', reasoning_content: '', tool_calls: [
+          { id: `c${n}`, type: 'function', function: { name: 'mark_complete', arguments: JSON.stringify({ message: content }) } },
         ] } }] },
       ];
     };
@@ -397,9 +396,8 @@ describe('the commit IS the codegen trigger (Phase 4)', () => {
     };
     const HELD = 'The preview was not updated: the last build was held back for its type findings.';
     await faults({});
-    expect(await turn(built(''), 'add a counter')).toBe('Updated the preview.');
+    expect(await turn(built('Added the counter.'), 'add a counter')).toBe('Added the counter.');
     await faults({ findings: ['src/App.vue(1,1): error TS2322: Type x is not assignable to type y.'] });
-    expect(await turn(built(''), 'add a title')).toBe(HELD);
     expect(await turn(built('Added the title.'), 'add a subtitle')).toBe(`Added the title.\n\n${HELD}`);
     // The model's call lands it anyway, and nothing is appended.
     expect(await turn(built('Landed it; the finding is a checker blind spot.', { preview: true }), 'ship it'))

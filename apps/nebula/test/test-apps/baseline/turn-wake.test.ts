@@ -119,7 +119,7 @@ describe('a turn cut off at a model call', { timeout: 120_000 }, () => {
   it('makes that call again once the Galaxy\'s constructor runs again, sending each file as the model first read it', async () => {
     const a = await app();
     const original = await a.source('src/App.vue');
-    const posted = await heldAtRound4(a, [reply([toolCall('mark_complete', {}, 'c1')], 'Rewrote the app.')]);
+    const posted = await heldAtRound4(a, [reply([toolCall('mark_complete', { message: 'Rewrote the app.' }, 'c1')])]);
     await a.probe((g) => g.takeSeenMessagesForTest());
     await a.probe((g) => g.holdModelCallForTest(5));
     await reset(a.scope);
@@ -144,7 +144,7 @@ describe('a turn cut off at a model call', { timeout: 120_000 }, () => {
   // never end it → a third call is made for round 4.
   it('ends in a line of ours, keeping the turn\'s summary, when the same call is cut off twice', async () => {
     const a = await app();
-    const posted = await heldAtRound4(a, [reply([toolCall('mark_complete', {}, 'c1')], 'never sent')]);
+    const posted = await heldAtRound4(a, [reply([toolCall('mark_complete', { message: 'never sent' }, 'c1')])]);
     const before = (await a.row())!;
     await a.probe((g) => g.holdModelCallForTest(5));
     await reset(a.scope);
@@ -168,7 +168,7 @@ describe('a turn cut off at a model call', { timeout: 120_000 }, () => {
     const posted = await heldAtRound4(a, [
       reply([toolCall('read_file', { path: 'src/App.vue' }, 'r3')], 'Reading it again.'),
       reply([toolCall('write_file', { path: 'src/notes.txt', content: 'round five' }, 'w2')], 'Taking a note.'),
-      reply([toolCall('mark_complete', {}, 'c1')], 'Done, twice over.'),
+      reply([toolCall('mark_complete', { message: 'Done, twice over.' }, 'c1')]),
     ]);
     await a.probe((g) => g.holdModelCallForTest(7));
     await reset(a.scope);
@@ -193,7 +193,7 @@ describe('a turn cut off while one of its calls ran', { timeout: 120_000 }, () =
     await a.probe((g) => g.seedChatScriptForTest([
       reply([toolCall('write_file', { path: 'src/App.vue', content: 'hello world' }, 'w1')], 'Writing.'),
       reply([toolCall('edit_file', { path: 'src/App.vue', anchor: 'hello', replacement: 'hello hello' }, 'e1'), toolCall('build', {}, 'b1')], 'Editing, then building.'),
-      reply([toolCall('mark_complete', {}, 'c1')], 'Edited once.'),
+      reply([toolCall('mark_complete', { message: 'Edited once.' }, 'c1')]),
     ]));
     await a.probe((g) => g.holdNextBuildForTest());
     const posted = await a.admin.postUserMessage('Say hello twice.');
@@ -219,7 +219,7 @@ describe('a turn cut off while one of its calls ran', { timeout: 120_000 }, () =
     const a = await app();
     await a.probe((g) => g.seedChatScriptForTest([
       reply([toolCall('read_file', { path: 'AGENTS.md' }, 'r1'), toolCall('build', {}, 'b1'), toolCall('write_file', { path: 'src/after.txt', content: 'after the build' }, 'w1')], 'Three calls.'),
-      reply([toolCall('mark_complete', {}, 'c1')], 'Wrote after the build.'),
+      reply([toolCall('mark_complete', { message: 'Wrote after the build.' }, 'c1')]),
     ]));
     await a.probe((g) => g.holdNextBuildForTest());
     const posted = await a.admin.postUserMessage('Read, build, then write.');
@@ -238,7 +238,7 @@ describe('a turn cut off while one of its calls ran', { timeout: 120_000 }, () =
 describe('a turn cut off at its closing step', { timeout: 120_000 }, () => {
   /** A turn that finishes in round 1 while a second post arrives, held at its closing call, the 2nd. */
   async function heldAtClosing(a: Awaited<ReturnType<typeof app>>, closing: unknown[]) {
-    await a.probe((g) => g.seedChatScriptForTest([reply([toolCall('mark_complete', {}, 'c1')], 'First, done.'), ...closing]));
+    await a.probe((g) => g.seedChatScriptForTest([reply([toolCall('mark_complete', { message: 'First, done.' }, 'c1')]), ...closing]));
     await a.probe((g) => g.holdModelCallForTest(1));
     const first = await a.admin.postUserMessage('The first thing.');
     await held(a.scope, 'model call held', 1);
@@ -253,7 +253,7 @@ describe('a turn cut off at its closing step', { timeout: 120_000 }, () => {
   it('makes the closing call again, once, and commits one message answering both posts', async () => {
     const a = await app();
     const { first, second } = await heldAtClosing(a, []);
-    await a.probe((g) => g.seedChatScriptForTest([reply([toolCall('mark_complete', { answers: [second] }, 'c2')], 'Both, done.')]));
+    await a.probe((g) => g.seedChatScriptForTest([reply([toolCall('mark_complete', { message: 'Both, done.', answers: [second] }, 'c2')])]));
     await a.probe((g) => g.holdModelCallForTest(3));
     await reset(a.scope);
     await held(a.scope, 'model call held', 3);
@@ -291,7 +291,7 @@ describe('a turn that had ended when the Galaxy went away', { timeout: 120_000 }
   // MUTATION: make a model call on every wake → the count moves.
   it('commits its message with no model call when no closing step is due', async () => {
     const a = await app();
-    await a.probe((g) => g.seedChatScriptForTest([reply([toolCall('mark_complete', {}, 'c1')], 'All done.')]));
+    await a.probe((g) => g.seedChatScriptForTest([reply([toolCall('mark_complete', { message: 'All done.' }, 'c1')])]));
     await a.probe((g) => g.holdNextAgentCommitForTest());
     const posted = await a.admin.postUserMessage('Finish quickly.');
     await vi.waitFor(() => expect(lines(a.scope, 'nebula.GalaxyTest.commit', 'agent commit held')).toHaveLength(1), { timeout: 15_000 });
@@ -341,7 +341,7 @@ describe('a run that cannot go on', { timeout: 120_000 }, () => {
     const a = await app();
     await a.probe((g) => g.seedChatScriptForTest([
       reply([toolCall('read_file', { path: 'AGENTS.md' }, 'r1')], 'Reading.'),
-      reply([toolCall('mark_complete', {}, 'c1')], 'never sent'),
+      reply([toolCall('mark_complete', { message: 'never sent' }, 'c1')]),
     ]));
     await a.probe((g) => g.holdModelCallForTest(2));
     const posted = await a.admin.postUserMessage('Read the conventions.');
@@ -383,8 +383,8 @@ describe('two Clients reaching a reset Galaxy at once', { timeout: 120_000 }, ()
     const a = await app();
     const member = await a.collaborator();
     await a.probe((g) => g.seedChatScriptForTest([
-      reply([toolCall('mark_complete', {}, 'c1')], 'Done.'),
-      reply([toolCall('mark_complete', {}, 'c2')], 'Done, and seen.'),
+      reply([toolCall('mark_complete', { message: 'Done.' }, 'c1')]),
+      reply([toolCall('mark_complete', { message: 'Done, and seen.' }, 'c2')]),
     ]));
     await a.probe((g) => g.holdModelCallForTest(1));
     const posted = await a.admin.postUserMessage('Do the thing.');
@@ -415,7 +415,7 @@ describe('a run past its deadline', { timeout: 120_000 }, () => {
     await a.probe((g) => g.setGenerationDeadlineForTest(2_000));
     await a.probe((g) => g.seedChatScriptForTest([
       reply([toolCall('write_file', { path: 'src/late.txt', content: 'too late' }, 'w1')], 'Writing late.'),
-      reply([toolCall('mark_complete', {}, 'c1')], 'The second turn, done.'),
+      reply([toolCall('mark_complete', { message: 'The second turn, done.' }, 'c1')]),
     ]));
     await a.probe((g) => g.holdModelCallForTest(1));
     const first = await a.admin.postUserMessage('A request whose reply comes late.');
@@ -466,7 +466,7 @@ describe('a decision the deadline cuts off', { timeout: 120_000 }, () => {
       reply([], 'The first, done.'),
       reply([], 'Seen your second request.'),
       reply([toolCall('take_up', { postId: waiting }, 't1')], ''),
-      reply([toolCall('mark_complete', {}, 'c1')], 'The next turn, done.'),
+      reply([toolCall('mark_complete', { message: 'The next turn, done.' }, 'c1')]),
     ]));
     // The decision after the first turn has a short deadline of its own, and its call is held past it.
     await a.probe((g) => g.setGenerationDeadlineForTest(3_000));
@@ -500,7 +500,7 @@ describe('a Galaxy with a cut-off turn that no Client reaches', { timeout: 120_0
   // MUTATION: drop the wake from `onStart` → nothing continues the turn, and its row stays.
   it('continues it whenever the constructor runs, whatever runs it, and the turn commits its message', async () => {
     const a = await app();
-    await a.probe((g) => g.seedChatScriptForTest([reply([toolCall('mark_complete', {}, 'c1')], 'Done, with nobody here.')]));
+    await a.probe((g) => g.seedChatScriptForTest([reply([toolCall('mark_complete', { message: 'Done, with nobody here.' }, 'c1')])]));
     await a.probe((g) => g.holdModelCallForTest(1));
     await a.admin.postUserMessage('A request nobody comes back for.');
     await held(a.scope, 'model call held', 1);

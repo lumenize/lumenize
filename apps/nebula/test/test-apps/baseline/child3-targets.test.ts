@@ -44,7 +44,7 @@ const BUILD_THEN_COMPLETE = [
     { id: 'b1', type: 'function', function: { name: 'build', arguments: '{}' } },
   ] } }] },
   { choices: [{ message: { content: '', reasoning_content: '', tool_calls: [
-    { id: 'c1', type: 'function', function: { name: 'mark_complete', arguments: '{}' } },
+    { id: 'c1', type: 'function', function: { name: 'mark_complete', arguments: JSON.stringify({ message: 'Done.' }) } },
   ] } }] },
 ];
 

@@ -118,7 +118,7 @@ describe('run_in_tab runs in a Studio tab of the person the turn is working for'
 
     // Both ways round, since which of two addresses sorts first is chance: with the filter gone,
     // both turns would land on whichever does.
-    await c.seed([call('run_in_tab', { tab: 'me', code: 'return 1' }), call('mark_complete', {}, 'Ran for Austen.')]);
+    await c.seed([call('run_in_tab', { tab: 'me', code: 'return 1' }), call('mark_complete', { message: 'Ran for Austen.' })]);
     await c.a.postUserMessage('Make my sample data.');
     const forAusten = await toolCallsOf(c.j, () => js.resourceIds!, 'Ran for Austen.');
     expect(c.ran).toEqual([['austen', 'me', 'return 1']]);
@@ -136,7 +136,7 @@ describe('run_in_tab runs in a Studio tab of the person the turn is working for'
     const history = await c.j.lmz.callAsync('GALAXY', scope, c.j.ctn<GalaxyTest>().snapshotRowsForTest(tabRound.resourceId)) as Array<{ validFrom: string; sub: string }>;
     expect(history.sort((x, y) => (x.validFrom < y.validFrom ? -1 : 1)).at(-1)!.sub).toBe(NEBULA_SUB);
 
-    await c.seed([call('run_in_tab', { tab: 'gerry', code: 'return 2' }), call('mark_complete', {}, 'Ran for Jennifer.')]);
+    await c.seed([call('run_in_tab', { tab: 'gerry', code: 'return 2' }), call('mark_complete', { message: 'Ran for Jennifer.' })]);
     await c.j.postUserMessage('Make Gerry\'s sample data.');
     const forJennifer = await toolCallsOf(c.j, () => js.resourceIds!, 'Ran for Jennifer.');
     expect(c.ran).toEqual([['austen', 'me', 'return 1'], ['jennifer', 'gerry', 'return 2']]);
@@ -176,7 +176,7 @@ describe('run_in_tab runs in a Studio tab of the person the turn is working for'
       call('run_in_tab', { tab: 'me', code: 'return odd' }),
       call('run_in_tab', { tab: 'me', code: 'throw long' }),
       call('run_in_tab', { tab: 'me', code: 'return map' }),
-      call('mark_complete', {}, 'Six runs.'),
+      call('mark_complete', { message: 'Six runs.' }),
     ]);
     await c.j.postUserMessage('Try six things.');
     const [threw, silent, clipped, odd, longError, map] = await toolCallsOf(c.j, () => js.resourceIds!, 'Six runs.');
@@ -212,7 +212,7 @@ describe('run_in_tab runs in a Studio tab of the person the turn is working for'
     const scope = uniqueScope();
     const c = await cast(scope);
     using js = c.j.resources.subscribeQuery(chatQuery); await js.ready;
-    await c.seed([call('run_in_tab', { tab: 'me', code: 'return 1' }), call('mark_complete', {}, 'Could not run it.')]);
+    await c.seed([call('run_in_tab', { tab: 'me', code: 'return 1' }), call('mark_complete', { message: 'Could not run it.' })]);
     await c.a.postUserMessage('Make my sample data.');
     const [run] = await toolCallsOf(c.j, () => js.resourceIds!, 'Could not run it.');
     expect([run!.name, run!.result, run!.error]).toEqual(['run_in_tab', undefined, NO_STUDIO_TAB]);
@@ -238,7 +238,7 @@ describe('run_in_tab runs in a Studio tab of the person the turn is working for'
     const [first, second] = [c.a, a2].sort((x, y) => addressOfClient(x) < addressOfClient(y) ? -1 : 1);
     const nameOf = (client: StudioClientTest) => client === c.a ? 'austen-1' : 'austen-2';
 
-    await c.seed([{ __delayMs: 1500 }, call('run_in_tab', { tab: 'me', code: 'return 1' }), call('mark_complete', {}, 'Ran in the open window.')]);
+    await c.seed([{ __delayMs: 1500 }, call('run_in_tab', { tab: 'me', code: 'return 1' }), call('mark_complete', { message: 'Ran in the open window.' })]);
     await second!.postUserMessage('Make my sample data.');
     await turnUnderWay(scope);
     first![Symbol.dispose]();
@@ -265,7 +265,7 @@ describe('run_in_tab runs in a Studio tab of the person the turn is working for'
     using js = c.j.resources.subscribeQuery(chatQuery); await js.ready;
     const s1 = first!.resources.subscribeQuery(chatQuery); await s1.ready;
     const s2 = second!.resources.subscribeQuery(chatQuery); await s2.ready;
-    await c.seed([call('run_in_tab', { tab: 'me', code: 'return 1' }), call('mark_complete', {}, 'Ran in Austen\'s Studio.')]);
+    await c.seed([call('run_in_tab', { tab: 'me', code: 'return 1' }), call('mark_complete', { message: 'Ran in Austen\'s Studio.' })]);
     await second!.postUserMessage('Make my sample data.');
     const [run] = await toolCallsOf(c.j, () => js.resourceIds!, 'Ran in Austen\'s Studio.');
     expect(run).toMatchObject({ name: 'run_in_tab', result: { ok: true, value: { from: 'austen-studio' } } });
@@ -289,7 +289,7 @@ describe('run_in_tab runs in a Studio tab of the person the turn is working for'
     expect(await c.j.lmz.callAsync('GALAXY', scope,
       c.j.ctn<GalaxyTest>().copyQuerySubscriberForTest(addressOfClient(c.j), foreign, c.aSub))).toBe(1);
     expect(await c.chatRows()).toContain(foreign);
-    await c.seed([call('run_in_tab', { tab: 'me', code: 'return 1' }), call('mark_complete', {}, 'Nothing hosted here.')]);
+    await c.seed([call('run_in_tab', { tab: 'me', code: 'return 1' }), call('mark_complete', { message: 'Nothing hosted here.' })]);
     await c.a.postUserMessage('Make my sample data.');
     const [run] = await toolCallsOf(c.j, () => js.resourceIds!, 'Nothing hosted here.');
     expect([run!.name, run!.error]).toEqual(['run_in_tab', NO_STUDIO_TAB]);
@@ -313,7 +313,7 @@ describe('run_in_tab runs in a Studio tab of the person the turn is working for'
 
     // Austen's Studio is closed: the one row under her `sub` is the impersonating client's, which
     // ran nothing, so there is no tab to ask. Jennifer's own Studio, open, is never asked.
-    await c.seed([call('run_in_tab', { tab: 'me', code: 'return 1' }), call('mark_complete', {}, 'Her Studio is closed.')]);
+    await c.seed([call('run_in_tab', { tab: 'me', code: 'return 1' }), call('mark_complete', { message: 'Her Studio is closed.' })]);
     await asAusten.postUserMessage('Make my sample data.');
     const [closed] = await toolCallsOf(c.j, () => js.resourceIds!, 'Her Studio is closed.');
     expect([closed!.name, closed!.result, closed!.error]).toEqual(['run_in_tab', undefined, NO_STUDIO_TAB]);
@@ -323,7 +323,7 @@ describe('run_in_tab runs in a Studio tab of the person the turn is working for'
 
     // Austen opens Studio, and the same impersonated post now runs there.
     using as = c.a.resources.subscribeQuery(chatQuery); await as.ready;
-    await c.seed([call('run_in_tab', { tab: 'me', code: 'return 2' }), call('mark_complete', {}, 'Ran in her Studio.')]);
+    await c.seed([call('run_in_tab', { tab: 'me', code: 'return 2' }), call('mark_complete', { message: 'Ran in her Studio.' })]);
     await asAusten.postUserMessage('Try again.');
     const [open] = await toolCallsOf(c.j, () => js.resourceIds!, 'Ran in her Studio.');
     expect(open).toMatchObject({
@@ -350,7 +350,7 @@ describe('run_in_tab runs in a Studio tab of the person the turn is working for'
     const [first, second] = [c.a, a2].sort((x, y) => addressOfClient(x) < addressOfClient(y) ? -1 : 1);
     c.answers(first!, 'silent', () => new Promise<RunAnswer>(() => { /* never answers */ }));
     c.answers(second!, 'awake');
-    await c.seed([call('run_in_tab', { tab: 'me', code: 'return 1' }), call('mark_complete', {}, 'The tab stayed silent.')]);
+    await c.seed([call('run_in_tab', { tab: 'me', code: 'return 1' }), call('mark_complete', { message: 'The tab stayed silent.' })]);
     const started = Date.now();
     await second!.postUserMessage('Make my sample data.');
     const found = await toolCallsOf(c.j, () => js.resourceIds!, 'The tab stayed silent.', 60_000);

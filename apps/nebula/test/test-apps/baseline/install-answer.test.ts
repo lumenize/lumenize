@@ -117,7 +117,7 @@ describe('a turn\'s build hands .dev its row and waits for the answer', { timeou
     await c.faults({ hookBundle: hookOf(`await orgTree.ensureNode('${node}', rootNodeId, 'deals', 'Deals');`) });
     await c.types('stage');
     const version = await scaffoldVersionWith(TYPES('stage'));
-    await c.seed([call('build', {}), call('mark_complete', {}, 'Built it.')]);
+    await c.seed([call('build', {}), call('mark_complete', { message: 'Built it.' })]);
     await c.j.postUserMessage('Build it.');
     const reply = await c.message('Built it.');
 
@@ -156,7 +156,7 @@ describe('a turn\'s build hands .dev its row and waits for the answer', { timeou
     await c.seed([
       call('write_file', { path: 'src/App.vue', content: '<template><p>only the page</p></template>' }),
       call('build', {}),
-      call('mark_complete', {}, 'Page rebuilt.'),
+      call('mark_complete', { message: 'Page rebuilt.' }),
     ]);
     await c.j.postUserMessage('Change the page.');
     const reply = await c.message('Page rebuilt.');
@@ -173,7 +173,7 @@ describe('a turn\'s build hands .dev its row and waits for the answer', { timeou
     await c.faults({ hookBundle: hookOf(`throw new Error('the hook gave up');`) });
     await c.types('owner');
     const version = await scaffoldVersionWith(TYPES('owner'));
-    await c.seed([call('build', {}), call('mark_complete', {}, 'Saw the hook fail.')]);
+    await c.seed([call('build', {}), call('mark_complete', { message: 'Saw the hook fail.' })]);
     await c.j.postUserMessage('Build it.');
     const reply = await c.message('Saw the hook fail.');
     const { install } = (await c.buildCall(reply.id)).result;
@@ -197,7 +197,7 @@ describe('a turn\'s build hands .dev its row and waits for the answer', { timeou
         orgTree.ensureNode('${uuid()}', rootNodeId, 'dup', 'Second'),
       ]);`) });
     await c.types('slug');
-    await c.seed([call('build', {}), call('mark_complete', {}, 'Saw the slug taken.')]);
+    await c.seed([call('build', {}), call('mark_complete', { message: 'Saw the slug taken.' })]);
     await c.j.postUserMessage('Build it.');
     const reply = await c.message('Saw the slug taken.');
     const { install } = (await c.buildCall(reply.id)).result;
@@ -218,7 +218,7 @@ describe('a turn\'s build hands .dev its row and waits for the answer', { timeou
       await orgTree.ensureNode('${node}', rootNodeId, 'deals', 'Deals');
       await orgTree.ensureNode('${node}', rootNodeId, 'deals', 'Renamed');`) });
     await c.types('label');
-    await c.seed([call('build', {}), call('mark_complete', {}, 'Saw it differ.')]);
+    await c.seed([call('build', {}), call('mark_complete', { message: 'Saw it differ.' })]);
     await c.j.postUserMessage('Build it.');
     const reply = await c.message('Saw it differ.');
     expect((await c.buildCall(reply.id)).result.install).toMatchObject({ outcome: 'installed', differs: [node], refused: [] });
@@ -231,7 +231,7 @@ describe('a turn\'s build hands .dev its row and waits for the answer', { timeou
     await c.faults({ hookBundle: hookOf('await new Promise(() => {});') });
     await c.types('held');
     const held = await scaffoldVersionWith(TYPES('held'));
-    await c.seed([call('build', {}), call('mark_complete', {}, 'Saw it replaced.')]);
+    await c.seed([call('build', {}), call('mark_complete', { message: 'Saw it replaced.' })]);
     await c.j.postUserMessage('Build it.');
     await logged('nebula.Resources.hook', 'run', (d) => d.instanceName === c.dev && d.version === held);
     // A direct build lands a newer version while the turn's install runs its hook.
@@ -256,7 +256,7 @@ describe('a turn\'s build hands .dev its row and waits for the answer', { timeou
     const c = await owner();
     await c.probe((g) => g.setInstallAnswerForTest('hold'));
     await c.types('hold');
-    await c.seed([call('build', {}), call('mark_complete', {}, 'Read the held answer.')]);
+    await c.seed([call('build', {}), call('mark_complete', { message: 'Read the held answer.' })]);
     await c.j.postUserMessage('Build it.');
     await logged('nebula.GalaxyTest.hold', 'install answer held');
     const { message } = (await c.probe((g) => g.turnRowForTest()))!;
@@ -276,7 +276,7 @@ describe('a turn\'s build hands .dev its row and waits for the answer', { timeou
     const c = await owner();
     await c.probe((g) => g.abortBeforeInstallForTest());
     await c.types('reset');
-    await c.seed([call('build', {}), call('mark_complete', {}, 'Went on after the reset.')]);
+    await c.seed([call('build', {}), call('mark_complete', { message: 'Went on after the reset.' })]);
     await c.j.postUserMessage('Build it.');
     await logged('nebula.GalaxyTest.hold', 'reset before the install was sent');
     const reply = await c.message('Went on after the reset.');
@@ -299,7 +299,7 @@ describe('a turn\'s build hands .dev its row and waits for the answer', { timeou
     // The hook takes a few seconds, so the Galaxy is reset before `.dev` answers.
     await c.faults({ hookBundle: hookOf('await new Promise((r) => setTimeout(r, 3000));') });
     await c.types('slow');
-    await c.seed([call('build', {}), call('mark_complete', {}, 'Read it once.')]);
+    await c.seed([call('build', {}), call('mark_complete', { message: 'Read it once.' })]);
     await c.j.postUserMessage('Build it.');
     await logged('nebula.Galaxy.install', 'sent');
     await (runInDurableObject as any)(env.GALAXY.getByName(c.scope), (_i: unknown, ctx: DurableObjectState) => { ctx.abort('an eviction, in a test'); })
@@ -320,7 +320,7 @@ describe('a turn\'s build hands .dev its row and waits for the answer', { timeou
     const c = await owner();
     await c.probe((g) => g.setInstallAnswerForTest('drop'));
     await c.types('between');
-    await c.seed([call('build', {}), call('mark_complete', {}, 'Read the answer that landed mid-read.')]);
+    await c.seed([call('build', {}), call('mark_complete', { message: 'Read the answer that landed mid-read.' })]);
     await c.probe((g) => g.holdNextBuildForTest());
     await c.j.postUserMessage('Build it.');
     // The build is out, so the next read of the rounds is the one after its report and its send.
@@ -354,7 +354,7 @@ describe('a turn\'s build hands .dev its row and waits for the answer', { timeou
     await c.seed([
       call('build', {}),
       call('run_in_tab', { tab: 'me', code: 'return 1' }),
-      call('mark_complete', {}, 'Ran it after the build.'),
+      call('mark_complete', { message: 'Ran it after the build.' }),
     ]);
     await c.j.postUserMessage('Build it, then run something in my tab.');
     await logged('nebula.GalaxyTest.hold', 'install answer dropped');
@@ -385,7 +385,7 @@ describe('a turn\'s build hands .dev its row and waits for the answer', { timeou
     const c = await owner();
     await c.probe((g) => g.setInstallAnswerForTest('drop'));
     await c.types('drop');
-    await c.seed([call('build', {}), call('mark_complete', {}, 'Went on without .dev.')]);
+    await c.seed([call('build', {}), call('mark_complete', { message: 'Went on without .dev.' })]);
     await c.j.postUserMessage('Build it.');
     await logged('nebula.GalaxyTest.hold', 'install answer dropped');
     await c.probe((g) => g.fireInstallJobForTest());
@@ -406,7 +406,7 @@ describe('a turn\'s build hands .dev its row and waits for the answer', { timeou
     const c = await owner();
     await c.j.lmz.callAsync('STAR', c.dev, c.j.ctn<StarTest>().refuseInstallForTest());
     await c.types('refused');
-    await c.seed([call('build', {}), call('mark_complete', {}, 'Saw the refusal.')]);
+    await c.seed([call('build', {}), call('mark_complete', { message: 'Saw the refusal.' })]);
     await c.j.postUserMessage('Build it.');
     const reply = await c.message('Saw the refusal.');
     expect((await c.buildCall(reply.id)).result.install.error).toMatchObject({
@@ -424,7 +424,7 @@ describe('only a turn\'s build writes an install on a round', { timeout: 120_000
     const c = await owner();
     await c.probe((g) => g.setInstallAnswerForTest('hold'));
     await c.types('turn');
-    await c.seed([call('build', {}), call('mark_complete', {}, 'Read my own answer.')]);
+    await c.seed([call('build', {}), call('mark_complete', { message: 'Read my own answer.' })]);
     await c.j.postUserMessage('Build it.');
     await logged('nebula.GalaxyTest.hold', 'install answer held');
     const row = (await c.probe((g) => g.turnRowForTest()))!;

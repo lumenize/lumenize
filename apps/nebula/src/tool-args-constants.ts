@@ -15,8 +15,9 @@
  *  (never landing when the bundle failed — no `dist` exists). `EditFileArgs`
  *  names one span: `anchor` must occur exactly once. No loop tool names a post: each runs
  *  under the claims recorded on the post its turn took up, and the model cannot choose another.
- *  `TakeUpArgs` is a decision's pick, and `MarkCompleteArgs.answers` the posts the turn's final
- *  message answers. ⚠️ The facet is `createValidate`,
+ *  `TakeUpArgs` is a decision's pick. `MarkCompleteArgs.message` is the message everyone in the
+ *  chat reads, an argument because a model fills a required argument and may leave out text beside
+ *  a call, and `answers` the posts that message answers. ⚠️ The facet is `createValidate`,
  *  which IGNORES excess keys — `Galaxy.#validateToolArgs` refuses them by name against
  *  the tool's declared properties, so a stale `publish` key cannot be silently dropped. */
 export const TOOL_ARGS_TYPES = `
@@ -24,7 +25,7 @@ interface WriteFileArgs { path: string; content: string; }
 interface ReadFileArgs { path: string; }
 interface EditFileArgs { path: string; anchor: string; replacement: string; }
 interface BuildArgs { preview?: boolean; }
-interface MarkCompleteArgs { answers?: string[]; }
+interface MarkCompleteArgs { message: string; answers?: string[]; }
 interface TakeUpArgs { postId: string; }
 interface InviteArgs { email: string; scopeAdmin?: boolean; }
 interface RunInTabArgs { tab: string; code: string; }
@@ -43,4 +44,4 @@ interface RunInTabArgs { tab: string; code: string; }
  * `take_up`, and `mark_complete`'s `answers` (2026-11-11). v6: `invite` joined (2026-11-11).
  * v7: the loop tools lost `postId` (2026-11-12). v8: `run_in_tab` joined (2026-11-14).
  */
-export const TOOL_ARGS_BUNDLE_ID = 'nebula-devstudio-tool-args-v8';
+export const TOOL_ARGS_BUNDLE_ID = 'nebula-devstudio-tool-args-v9';

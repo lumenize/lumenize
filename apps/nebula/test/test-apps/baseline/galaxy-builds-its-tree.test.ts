@@ -202,7 +202,7 @@ describe('a post finds the agent\'s grant revoked', { timeout: 60_000 }, () => {
   // the trigger reads the waiting posts, and no turn starts, so no model call is held.
   it('writes it back before the agent reads the thread, so the post starts its turn', async () => {
     const a = await app();
-    await a.probe((g) => g.seedChatScriptForTest([reply([{ id: 'c1', type: 'function', function: { name: 'mark_complete', arguments: '{}' } }], 'Hello.')]));
+    await a.probe((g) => g.seedChatScriptForTest([reply([{ id: 'c1', type: 'function', function: { name: 'mark_complete', arguments: JSON.stringify({ message: 'Hello.' }) } }])]));
     await a.probe((g) => g.holdModelCallForTest(1));
     await a.admin.orgTree.revokePermission(CHAT_NODE_ID, NEBULA_SUB);
     expect(await agentGrants(a.scope)).toEqual({});
@@ -247,7 +247,7 @@ describe('one of the chat\'s own nodes is deleted', { timeout: 60_000 }, () => {
       { sub: payload.sub, deleted: true, covers: false, version: V },      // the collaborator's tombstone
       { sub: `system:${a.scope}`, deleted: false, covers: true, version: V }, // the one restore
     ]);
-    await a.probe((g) => g.seedChatScriptForTest([reply([{ id: 'c1', type: 'function', function: { name: 'mark_complete', arguments: '{}' } }], 'Hello.')]));
+    await a.probe((g) => g.seedChatScriptForTest([reply([{ id: 'c1', type: 'function', function: { name: 'mark_complete', arguments: JSON.stringify({ message: 'Hello.' }) } }])]));
     const posted = await a.admin.postUserMessage('Still here?');
     expect((await a.admin.resources.read('Message', posted))?.meta.nodeId).toBe(MESSAGES_NODE_ID);
     expect(await a.probe((g) => g.grantsForTest(payload.sub))).toEqual(expect.arrayContaining([{ nodeId: MESSAGES_NODE_ID, permission: 'write' }]));

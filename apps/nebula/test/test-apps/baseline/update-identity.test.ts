@@ -158,7 +158,7 @@ describe('no subscription update carries the identity of the caller whose call c
       { choices: [{ message: { content: '', reasoning_content: '', tool_calls: [
         { id: 'b1', type: 'function', function: { name: 'build', arguments: '{}' } }] } }] },
       { choices: [{ message: { content: '', reasoning_content: '', tool_calls: [
-        { id: 'c1', type: 'function', function: { name: 'mark_complete', arguments: '{}' } }] } }] },
+        { id: 'c1', type: 'function', function: { name: 'mark_complete', arguments: JSON.stringify({ message: 'Done.' }) } }] } }] },
     ]);
     await vi.waitFor(() => expect(count(gProbe, 'handleStreamChunk')).toBeGreaterThanOrEqual(1));
     // The whole turn, not only its first chunk, so the offenders check covers every push it made.

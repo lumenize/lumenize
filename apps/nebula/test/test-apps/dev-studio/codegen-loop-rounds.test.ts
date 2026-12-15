@@ -146,7 +146,7 @@ const SCRIPTS: Array<{ stop: string; script: unknown[]; seed?: Record<string, st
       resp([call('write_file', { path: 'src/App.vue', content: 'v1' }, 'w1'), call('build', {}, 'b1')], 'writing'),
       resp([malformed('write_file', 'w2')], 'fixing'),
       resp([call('write_file', { path: 'src/App.vue', content: 'v2' }, 'w3'), call('build', {}, 'b2')], 'fixed'),
-      resp([call('mark_complete', { answers: ['post-2'] }, 'c1')], 'done'),
+      resp([call('mark_complete', { message: 'done', answers: ['post-2'] }, 'c1')]),
     ],
     setup: (w) => { w.buildScript = [findings]; },
   },
@@ -176,7 +176,7 @@ const SCRIPTS: Array<{ stop: string; script: unknown[]; seed?: Record<string, st
   },
   {
     stop: 'build-unavailable',
-    script: [resp([call('build', {}, 'b1')], 'building'), resp([call('build', {}, 'b2')], 'again'), resp([call('mark_complete', {}, 'c1')])],
+    script: [resp([call('build', {}, 'b1')], 'building'), resp([call('build', {}, 'b2')], 'again'), resp([call('mark_complete', { message: 'Done.' }, 'c1')])],
     setup: (w) => { w.buildScript = [noBox, noBox]; },
   },
   {
@@ -190,7 +190,7 @@ const SCRIPTS: Array<{ stop: string; script: unknown[]; seed?: Record<string, st
   },
   {
     stop: 'conflict',
-    script: [resp([call('write_file', { path: 'a.vue', content: 'a' }, 'w1'), call('write_file', { path: 'b.vue', content: 'b' }, 'w2')], 'one'), resp([call('mark_complete', {}, 'c1')])],
+    script: [resp([call('write_file', { path: 'a.vue', content: 'a' }, 'w1'), call('write_file', { path: 'b.vue', content: 'b' }, 'w2')], 'one'), resp([call('mark_complete', { message: 'Done.' }, 'c1')])],
     // Another writer changes the round between its two calls.
     store: () => {
       const inner = memoryRoundStore();
@@ -237,7 +237,7 @@ async function rounds(store: RoundStore): Promise<StoredRound[]> {
 
 describe('a stop that lands mid-round', () => {
   const STOPPERS: Array<[string, unknown[], (w: World) => void]> = [
-    ['mark_complete', [resp([call('write_file', { path: 'b.vue', content: 'b' }, 'w1'), call('mark_complete', {}, 'c1'), call('write_file', { path: 'c.vue', content: 'c' }, 'w2')])], () => {}],
+    ['mark_complete', [resp([call('write_file', { path: 'b.vue', content: 'b' }, 'w1'), call('mark_complete', { message: 'Done.' }, 'c1'), call('write_file', { path: 'c.vue', content: 'c' }, 'w2')])], () => {}],
     ['a repeated call', [
       resp([call('write_file', { path: 'a.vue', content: 'a' }, 'w0')], 'first'),
       resp([call('write_file', { path: 'b.vue', content: 'b' }, 'w1'), call('write_file', { path: 'a.vue', content: 'a' }, 'w2'), call('write_file', { path: 'c.vue', content: 'c' }, 'w3')], 'second'),
@@ -286,7 +286,7 @@ describe('an invocation continues the turn the one before it left', () => {
     };
     const seen: Seen = [];
     const from = { i: 0 };
-    const script = [resp([call('write_file', { path: 'a.vue', content: 'a' }, 'w1'), call('write_file', { path: 'b.vue', content: 'b' }, 'w2'), call('mark_complete', {}, 'c1')])];
+    const script = [resp([call('write_file', { path: 'a.vue', content: 'a' }, 'w1'), call('write_file', { path: 'b.vue', content: 'b' }, 'w2'), call('mark_complete', { message: 'Done.' }, 'c1')])];
     await expect(runCodegenLoop(INITIAL, depsOf(w, store, memoryBlobs(), model(script, seen, from)))).rejects.toThrow('evicted');
     expect(w.writes).toEqual(['a.vue']);
     const result = await runCodegenLoop(INITIAL, depsOf(w, store, memoryBlobs(), model(script, seen, from)));
@@ -309,7 +309,7 @@ describe('an invocation continues the turn the one before it left', () => {
     const w = world();
     const store = await seeded([{ index: 1, text: 'done', calls: [
       done(call('write_file', { path: 'a.vue', content: 'a' }, 'w1'), { written: 'a.vue', oid: 'c1' }),
-      { raw: call('mark_complete', { answers: ['post-2'] }, 'c1'), result: { ok: true } },
+      { raw: call('mark_complete', { message: 'Done.', answers: ['post-2'] }, 'c1'), result: { ok: true } },
       { raw: call('build', {}, 'b1') },
     ] }]);
     const seen: Seen = [];
@@ -338,7 +338,7 @@ describe('an invocation continues the turn the one before it left', () => {
       { raw: call('write_file', { path: 'c.vue', content: 'c' }, 'w3') },
     ] }]);
     const seen: Seen = [];
-    const deps = { ...depsOf(w, store, memoryBlobs(), model([resp([call('mark_complete', {}, 'c1')])], seen, { i: 0 })), woken: true };
+    const deps = { ...depsOf(w, store, memoryBlobs(), model([resp([call('mark_complete', { message: 'Done.' }, 'c1')])], seen, { i: 0 })), woken: true };
     const result = await runCodegenLoop(INITIAL, deps);
     expect(result.stop).toBe('complete');
     expect(w.writes).toEqual(['c.vue']);
@@ -356,7 +356,7 @@ describe('an invocation continues the turn the one before it left', () => {
     const seen: Seen = [];
     const result = await runCodegenLoop(INITIAL, { ...depsOf(w, store, memoryBlobs(), model([
       resp([call('write_file', { path: 'a.vue', content: 'a' }, 'w2')], 'writing it again'),
-      resp([call('mark_complete', {}, 'c1')], 'done'),
+      resp([call('mark_complete', { message: 'done' }, 'c1')]),
     ], seen, { i: 0 })), woken: true });
     expect([result.stop, w.writes]).toEqual(['complete', ['a.vue']]);
   });
@@ -366,7 +366,7 @@ describe('an invocation continues the turn the one before it left', () => {
     const w = world();
     const store = await seeded([{ index: 1, text: 'one', calls: [done(call('write_file', { path: 'a.vue', content: 'a' }, 'w1'), { written: 'a.vue', oid: 'c1' })] }]);
     const seen: Seen = [];
-    const result = await runCodegenLoop(INITIAL, { ...depsOf(w, store, memoryBlobs(), model([resp([call('mark_complete', {}, 'c2')], 'done')], seen, { i: 0 })), woken: true });
+    const result = await runCodegenLoop(INITIAL, { ...depsOf(w, store, memoryBlobs(), model([resp([call('mark_complete', { message: 'done' }, 'c2')])], seen, { i: 0 })), woken: true });
     expect(result.stop).toBe('complete');
     expect(await store.interrupted()).toEqual([2]);
     expect(seen).toHaveLength(1);
@@ -422,7 +422,7 @@ describe('a store that refuses a write stops the invocation', () => {
     const inner = memoryRoundStore();
     const store: RoundStore = { ...inner, update: async () => refusal };
     const seen: Seen = [];
-    const script = [resp([call('write_file', { path: 'a.vue', content: 'a' }, 'w1'), call('write_file', { path: 'b.vue', content: 'b' }, 'w2')]), resp([call('mark_complete', {}, 'c1')])];
+    const script = [resp([call('write_file', { path: 'a.vue', content: 'a' }, 'w1'), call('write_file', { path: 'b.vue', content: 'b' }, 'w2')]), resp([call('mark_complete', { message: 'Done.' }, 'c1')])];
     const result = await runCodegenLoop(INITIAL, depsOf(w, store, memoryBlobs(), model(script, seen, { i: 0 })));
     expect([result.stop, w.writes, seen.length]).toEqual([refusal, ['a.vue'], 1]);
   });
@@ -448,7 +448,7 @@ describe('a blob is read once per invocation', () => {
       resp([call('write_file', { path: 'x.vue', content: 'x' }, 'w1')], 'two'),
       resp([call('read_file', { path: 'b.md' }, 'r2')], 'three'),
       resp([call('write_file', { path: 'y.vue', content: 'y' }, 'w2')], 'four'),
-      resp([call('mark_complete', {}, 'c1')], 'five'),
+      resp([call('mark_complete', { message: 'Done.' }, 'c1')], 'five'),
     ];
     const from = { i: 0 };
     const seen: Seen = [];

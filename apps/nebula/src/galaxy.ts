@@ -112,6 +112,7 @@ import {
   type BuildOutcome,
   type BuildCallResult,
   type InstallOutcome,
+  markCompleteMessage,
 } from './codegen-loop';
 
 // Type-only re-exports survive (erased — no value edge to the compile half); a VALUE re-export of
@@ -217,8 +218,7 @@ const HELD_FOR_FINDINGS = 'type findings — held back, so .dev still serves the
  * The line a turn's reply ends with when its last build did not land, or `undefined` when it landed
  * or the turn built nothing. It is the Galaxy's own sentence, appended whatever the model wrote, so
  * a turn never ends saying "done" while the preview silently shows the last build. Pure and
- * exported so the reply's two readers of it, the line and the `Updated the preview.` fallback,
- * agree, and so every arm is unit-testable.
+ * exported so every arm is unit-testable.
  */
 export function heldBackLine(lastBuild: BuildReport | undefined): string | undefined {
   if (!lastBuild || lastBuild.preview.refreshed) return undefined;
@@ -230,18 +230,6 @@ export function heldBackLine(lastBuild: BuildReport | undefined): string | undef
         ? 'the last build was held back for its type findings'
         : `the last build did not land (${lastBuild.preview.why})`;
   return `The preview was not updated: ${reason}.`;
-}
-
-/**
- * What a completed turn's reply says when the model wrote none: that the preview moved, nothing
- * at all when the build was held back (the Galaxy's own {@link heldBackLine} says why), or what
- * the turn changed without a build. Pure and exported, so the order of these arms is a table's,
- * not a template's (calibration §12).
- */
-export function completedTurnFallback(appliedPaths: number, lastBuild: BuildReport | undefined): string {
-  if (lastBuild?.preview.refreshed) return 'Updated the preview.';
-  if (heldBackLine(lastBuild)) return '';
-  return appliedPaths === 0 ? 'Done — no changes.' : 'Saved the changes; nothing was built, so the preview is unchanged.';
 }
 
 /**
@@ -2456,7 +2444,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
         instanceName: this.lmz.instanceName, step: 'decision', postId: null, answers,
         ...(typeof picked === 'string' ? { refusedPick: picked } : {}),
       });
-      const text = parsed.text.trim();
+      const text = (markCompleteMessage(named('mark_complete')) ?? parsed.text).trim();
       if (text.length > 0) {
         // The decision read each waiting post once, before its model call.
         const read = new Map(posts.map(({ id, snap }) => [id, snap.meta.validFrom]));
@@ -2592,15 +2580,16 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
     const stop: StopReason = result.stop;
     // The reply is the model's own final text on EVERY stop — what the person reads, and
     // what the history bundle carries as "the agent's reply" — with the fixed strings only
-    // when it is empty (a `mark_complete` with no words, a bound that tripped mid-sentence).
+    // when it is empty (a bound that tripped mid-sentence).
     const text = result.output.trim();
     // A turn whose last build did not land says so in our own words, whatever the model wrote,
     // so it never reads as done while the preview still shows the last build.
     const heldBack = stop === 'build-unavailable' ? undefined : heldBackLine(result.lastBuild);
     // A turn that could not go on says so in our own words, whatever the model wrote last.
     const cutShort = line ?? CUT_SHORT_LINES[stop];
+    // A completed turn has no fallback: `mark_complete` is refused without a message.
     const fallback = stop === 'complete'
-      ? completedTurnFallback(result.appliedPaths.length, result.lastBuild)
+      ? ''
       : stop === 'no-tool-calls'
         ? 'See the thought process.'
         : stop === 'build-unavailable'
@@ -3673,9 +3662,12 @@ function withClosing(result: LoopResult, closing: StoredRound): LoopResult {
   const mark = closing.calls
     .map((c) => c.raw as { function?: { name?: string; arguments?: string } } | undefined)
     .find((raw) => raw?.function?.name === 'mark_complete');
-  let named: unknown;
-  try { named = mark ? (JSON.parse(mark.function?.arguments ?? '{}') as { answers?: unknown }).answers : undefined; } catch { named = undefined; }
-  const wrote = closing.text.trim().length > 0;
+  let args: { answers?: unknown } | undefined;
+  try { args = mark ? JSON.parse(mark.function?.arguments ?? '{}') as { answers?: unknown } : undefined; } catch { args = undefined; }
+  const named = args?.answers;
+  // The step's message is `mark_complete`'s, or its text when the model called nothing.
+  const message = markCompleteMessage(args) ?? closing.text;
+  const wrote = message.trim().length > 0;
   const answers = [
     ...(result.answers ?? []),
     ...(wrote && Array.isArray(named) ? named.filter((id): id is string => typeof id === 'string' && posts.includes(id)) : []),
@@ -3683,7 +3675,7 @@ function withClosing(result: LoopResult, closing: StoredRound): LoopResult {
   return {
     ...result,
     rounds: result.rounds + 1,
-    ...(wrote ? { output: closing.text } : {}),
+    ...(wrote ? { output: message } : {}),
     ...(answers.length > 0 ? { answers } : {}),
     closing,
   };

@@ -35,7 +35,7 @@ const BUILD_ROUND = { choices: [{ message: { content: '', reasoning_content: '',
   { id: 'b1', type: 'function', function: { name: 'build', arguments: '{}' } },
 ] } }] };
 const COMPLETE_ROUND = { choices: [{ message: { content: '', reasoning_content: '', tool_calls: [
-  { id: 'c1', type: 'function', function: { name: 'mark_complete', arguments: '{}' } },
+  { id: 'c1', type: 'function', function: { name: 'mark_complete', arguments: JSON.stringify({ message: 'Done.' }) } },
 ] } }] };
 
 type SinkEntry = { namespace: string; message: string; data?: Record<string, unknown> };

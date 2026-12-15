@@ -67,7 +67,7 @@ describe('a turn is stored as a row and its rounds', { timeout: 90_000 }, () => 
       reply([toolCall('build', {}, 'b1')], 'building'),
       reply([{ id: 'w1', type: 'function', function: { name: 'write_file', arguments: '{ not json' } }], 'oops'),
       reply([toolCall('read_file', { path: 'src/App.vue' }, 'r2')], 'again'),
-      reply([toolCall('mark_complete', {}, 'c1')], 'done'),
+      reply([toolCall('mark_complete', { message: 'done' }, 'c1')]),
     ];
     const runs: Array<{ out: { stop: string; invocations: number; params: unknown[] }; seen: unknown[][] }> = [];
     for (const perRound of [false, true]) {
@@ -95,7 +95,7 @@ describe('a turn is stored as a row and its rounds', { timeout: 90_000 }, () => 
       reply([toolCall('read_file', { path: 'AGENTS.md' }, 'r1')], big('one')),
       reply([toolCall('read_file', { path: 'AGENTS.md' }, 'r2')], big('two')),
       reply([toolCall('read_file', { path: 'AGENTS.md' }, 'r3')], big('three')),
-      reply([toolCall('mark_complete', {}, 'c1')], 'done'),
+      reply([toolCall('mark_complete', { message: 'done' }, 'c1')]),
     ];
     const a = await app();
     const message = crypto.randomUUID();
@@ -120,7 +120,7 @@ describe('a turn is stored as a row and its rounds', { timeout: 90_000 }, () => 
     await a.probe((g) => g.seedChatScriptForTest([
       reply([toolCall('read_file', { path: 'AGENTS.md' }, 'r1')], 'one'),
       reply([toolCall('read_file', { path: 'src/App.vue' }, 'r2'), toolCall('build', {}, 'b1')], 'two'),
-      reply([toolCall('mark_complete', {}, 'c1')], 'Looked around.'),
+      reply([toolCall('mark_complete', { message: 'Looked around.' }, 'c1')]),
     ]));
     await a.probe((g) => g.holdModelCallForTest(1));
     const posted = await a.admin.postUserMessage('Look around the app.');
@@ -163,7 +163,7 @@ describe('a turn is stored as a row and its rounds', { timeout: 90_000 }, () => 
       reply([toolCall('read_file', { path: 'src/App.vue' }, 'r1')], 'reading'),
       reply([toolCall('write_file', { path: 'src/App.vue', content: '<template><p>changed</p></template>\n' }, 'w1')], 'writing'),
       reply([toolCall('read_file', { path: 'src/App.vue' }, 'r2')], 'reading again'),
-      reply([toolCall('mark_complete', {}, 'c1')], 'Changed it.'),
+      reply([toolCall('mark_complete', { message: 'Changed it.' }, 'c1')]),
     ]));
     const posted = await a.admin.postUserMessage('Change the app.');
     const message = await a.replyTo(posted);
@@ -184,7 +184,7 @@ describe('a turn is stored as a row and its rounds', { timeout: 90_000 }, () => 
     const a = await app();
     await a.probe((g) => g.seedChatScriptForTest([
       reply([toolCall('write_file', { path: 'src/a.txt', content: 'a' }, 'w1'), toolCall('build', {}, 'b1')], 'writing'),
-      reply([toolCall('mark_complete', {}, 'c1')], 'Built.'),
+      reply([toolCall('mark_complete', { message: 'Built.' }, 'c1')]),
     ]));
     await a.probe((g) => g.holdNextBuildForTest());
     const posted = await a.admin.postUserMessage('Write and build.');
@@ -218,7 +218,7 @@ describe('a turn is stored as a row and its rounds', { timeout: 90_000 }, () => 
     const { client: member } = await createInvitedClient(NebulaClientTest, new Browser(), a.scope, a.scope, memberEmail, V);
     await a.probe((g) => g.seedChatScriptForTest([
       reply([toolCall('build', {}, 'b1')], 'Building.'),
-      reply([toolCall('mark_complete', {}, 'c1')], 'Done, untouched.'),
+      reply([toolCall('mark_complete', { message: 'Done, untouched.' }, 'c1')]),
     ]));
     await a.probe((g) => g.holdNextBuildForTest());
     const posted = await a.admin.postUserMessage('Build it.');

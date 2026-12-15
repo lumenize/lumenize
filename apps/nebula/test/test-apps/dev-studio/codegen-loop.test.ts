@@ -29,6 +29,7 @@ import {
   assembleCodegenPrompt,
   parseModelTurn,
   unknownToolArgKeys,
+  EMPTY_MESSAGE,
   DEFAULT_LOOP_CONFIG,
   type BuildReport,
   type CodegenLoopDeps,
@@ -152,7 +153,7 @@ describe('loop driver: stop conditions', () => {
   it('write_file then mark_complete → stop=complete, file written once, PURE write (no check ran)', async () => {
     const h = harness([
       resp([toolCall('write_file', { path: 'src/App.vue', content: GOOD_APP })]),
-      resp([toolCall('mark_complete', {})]),
+      resp([toolCall('mark_complete', { message: 'Done.' })]),
     ]);
     const r = await runCodegenLoop(INITIAL, h.deps);
     expect(r.stop).toBe('complete');
@@ -179,7 +180,7 @@ describe('loop driver: stop conditions', () => {
     // 2026-09-06: a Workers AI 429 threw out of the turn; no reply landed and the client
     // waited on nothing for its whole budget. Mutation: drop the try/catch around
     // `deps.callModel` → the loop rejects → red.
-    const h = harness([resp([toolCall('mark_complete', {})])], {
+    const h = harness([resp([toolCall('mark_complete', { message: 'Done.' })])], {
       callModel: async () => { throw new Error('Workers AI REST 429 at /ai/run/x'); },
     });
     const r = await runCodegenLoop(INITIAL, h.deps);
@@ -290,7 +291,7 @@ describe('malformed envelopes + tool errors, captured not crashed', () => {
   it('m2a: malformed tool arguments JSON → captured tool error, write not dispatched', async () => {
     const h = harness([
       resp([malformedToolCall('write_file', '{ not json')]),
-      resp([toolCall('mark_complete', {})]),
+      resp([toolCall('mark_complete', { message: 'Done.' })]),
     ]);
     const r = await runCodegenLoop(INITIAL, h.deps);
     expect(r.stop).toBe('complete');
@@ -305,7 +306,7 @@ describe('malformed envelopes + tool errors, captured not crashed', () => {
   it('m2b: unknown tool name → captured tool error, loop continues', async () => {
     const h = harness([
       resp([toolCall('frobnicate', { x: 1 })]),
-      resp([toolCall('mark_complete', {})]),
+      resp([toolCall('mark_complete', { message: 'Done.' })]),
     ]);
     const r = await runCodegenLoop(INITIAL, h.deps);
     expect(r.stop).toBe('complete');
@@ -316,7 +317,7 @@ describe('malformed envelopes + tool errors, captured not crashed', () => {
     const h = harness(
       [
         resp([toolCall('write_file', { path: 'src/App.vue', content: GOOD_APP })]),
-        resp([toolCall('mark_complete', {})]),
+        resp([toolCall('mark_complete', { message: 'Done.' })]),
       ],
       { write_file: async () => { throw new Error('disk boom'); } },
     );
@@ -331,7 +332,7 @@ describe('malformed envelopes + tool errors, captured not crashed', () => {
     // above `validateToolArgs` → the first round ends the turn `complete` → red.
     const h = harness([
       resp([toolCall('mark_complete', { reason: 'done' }, 'c0')]),
-      resp([toolCall('mark_complete', {}, 'c1')]),
+      resp([toolCall('mark_complete', { message: 'Done.' }, 'c1')]),
     ], { validateToolArgs: async (name, a) => {
       const unknown = unknownToolArgKeys(name, a);
       return unknown.length > 0 ? { ok: false, error: `unknown key on ${name} args: '${unknown[0]}'` } : { ok: true };
@@ -342,11 +343,31 @@ describe('malformed envelopes + tool errors, captured not crashed', () => {
     expect(r.stop).toBe('complete');
   });
 
+  it('mark_complete\'s message is the turn\'s reply, whatever text sits beside the call', async () => {
+    // Mutation: leave `output` as the round's text → 'beside the call' → red.
+    const h = harness([resp([toolCall('mark_complete', { message: 'Built the wishlist.' })], { content: 'beside the call' })]);
+    const r = await runCodegenLoop(INITIAL, h.deps);
+    expect(r.stop).toBe('complete');
+    expect(r.output).toBe('Built the wishlist.');
+  });
+
+  it('a blank mark_complete message is refused, and the turn CONTINUES to one with words', async () => {
+    // Mutation: accept the blank message → one round, stop=complete, an empty reply → red.
+    const h = harness([
+      resp([toolCall('mark_complete', { message: '  ' }, 'c0')]),
+      resp([toolCall('mark_complete', { message: 'Now with words.' }, 'c1')]),
+    ]);
+    const r = await runCodegenLoop(INITIAL, h.deps);
+    expect(r.rounds).toBe(2);
+    expect(r.toolCalls[0]).toEqual({ name: 'mark_complete', args: { message: '  ' }, error: EMPTY_MESSAGE });
+    expect(r.output).toBe('Now with words.');
+  });
+
   it('invalid tool-call args (typia reject) → tool error, never dispatched', async () => {
     const h = harness(
       [
         resp([toolCall('write_file', { path: 'src/App.vue', content: GOOD_APP })]),
-        resp([toolCall('mark_complete', {})]),
+        resp([toolCall('mark_complete', { message: 'Done.' })]),
       ],
       // Refuse the WRITE only — the gate now runs for `mark_complete` too, so a fake that
       // refused everything would never let the turn end.
@@ -369,7 +390,7 @@ describe('the build report round-trips into the next round', () => {
     const h = harness([
       resp([toolCall('write_file', { path: 'src/App.vue', content: GOOD_APP }, 'w1')]),
       resp([toolCall('build', {}, 'b1')]),
-      resp([toolCall('mark_complete', {}, 'c1')]),
+      resp([toolCall('mark_complete', { message: 'Done.' }, 'c1')]),
     ], { build: async () => findingsReport([FINDING]) });
     const r = await runCodegenLoop(INITIAL, h.deps);
     expect(r.stop).toBe('complete');
@@ -387,7 +408,7 @@ describe('the build report round-trips into the next round', () => {
   it('a failed ontology step round-trips its tail the same way (each operand of the fix trigger)', async () => {
     const h = harness([
       resp([toolCall('build', {}, 'b1')]),
-      resp([toolCall('mark_complete', {}, 'c1')]),
+      resp([toolCall('mark_complete', { message: 'Done.' }, 'c1')]),
     ], {
       build: async () => cleanReport({
         ontology: { ran: true, ok: false, tail: 'Ontology type name "_Bad" starts with "_"' },
@@ -406,7 +427,7 @@ describe('the build report round-trips into the next round', () => {
   it('a failed container step carries its tail, and the feedback says NOT to build again', async () => {
     const h = harness([
       resp([toolCall('build', {}, 'b1')]),
-      resp([toolCall('mark_complete', {}, 'c1')]),
+      resp([toolCall('mark_complete', { message: 'Done.' }, 'c1')]),
     ], {
       build: async () => cleanReport({
         container: { ran: true, ok: false, tail: 'build job killed (failed, exit 137) — likely the 180000 ms build timeout' },
@@ -439,7 +460,7 @@ describe('the read and edit tools (loop-level; the real deps are the Galaxy laye
     const VISION = '# Vision\nA wishlist app.';
     const h = harness([
       resp([toolCall('read_file', { path: 'docs/vision.md' }, 'r1')]),
-      resp([toolCall('mark_complete', {}, 'c1')]),
+      resp([toolCall('mark_complete', { message: 'Done.' }, 'c1')]),
     ], {}, { 'docs/vision.md': VISION });
     const r = await runCodegenLoop(INITIAL, h.deps);
     expect(r.stop).toBe('complete');
@@ -472,7 +493,7 @@ describe('the read and edit tools (loop-level; the real deps are the Galaxy laye
     const h = harness([
       resp([toolCall('read_file', { path: 'AGENTS.md' }, 'r1')], { content: 'first look' }),
       resp([toolCall('read_file', { path: 'AGENTS.md' }, 'r2')], { content: 'second look' }),
-      resp([toolCall('mark_complete', {}, 'c1')]),
+      resp([toolCall('mark_complete', { message: 'Done.' }, 'c1')]),
     ], {}, { 'AGENTS.md': '# App' });
     const r = await runCodegenLoop(INITIAL, h.deps);
     expect(r.stop).toBe('complete');
@@ -491,7 +512,7 @@ describe('the read and edit tools (loop-level; the real deps are the Galaxy laye
     const h = harness([
       resp([toolCall('run_in_tab', { tab: 'gerry', code: 'return 1' }, 't1')], { content: 'first try' }),
       resp([toolCall('run_in_tab', { tab: 'gerry', code: 'return 1' }, 't2')], { content: 'second try' }),
-      resp([toolCall('mark_complete', {}, 'c1')]),
+      resp([toolCall('mark_complete', { message: 'Done.' }, 'c1')]),
     ], { run_in_tab: (_tab, _code, at) => { sent.push(at); } });
     let r = await runCodegenLoop(INITIAL, h.deps);
     for (const outcome of [{ error: '`gerry` is not a member of the dev Star yet' }, { result: { ok: true, value: 2 } }]) {
@@ -517,7 +538,7 @@ describe('the read and edit tools (loop-level; the real deps are the Galaxy laye
   it('edit_file: the dep is called with (path, anchor, replacement); the edited path is APPLIED', async () => {
     const h = harness([
       resp([toolCall('edit_file', { path: 'AGENTS.md', anchor: '# App', replacement: '# App\n- No timers.' }, 'e1')]),
-      resp([toolCall('mark_complete', {}, 'c1')]),
+      resp([toolCall('mark_complete', { message: 'Done.' }, 'c1')]),
     ], {}, { 'AGENTS.md': '# App\n' });
     const r = await runCodegenLoop(INITIAL, h.deps);
     expect(r.stop).toBe('complete');
@@ -531,7 +552,7 @@ describe('the read and edit tools (loop-level; the real deps are the Galaxy laye
   it('an edit_file dep that THROWS (an absent or ambiguous anchor, in the real dep) is a captured tool error', async () => {
     const h = harness([
       resp([toolCall('edit_file', { path: 'AGENTS.md', anchor: 'x', replacement: 'y' }, 'e1')]),
-      resp([toolCall('mark_complete', {}, 'c1')]),
+      resp([toolCall('mark_complete', { message: 'Done.' }, 'c1')]),
     ], { edit_file: async () => { throw new Error('edit_file: anchor matches 2 times in AGENTS.md — nothing written; widen it so it matches once'); } });
     const r = await runCodegenLoop(INITIAL, h.deps);
     expect(r.stop).toBe('complete');
@@ -658,7 +679,7 @@ describe('prompt assembly (re-derived for the cache) + per-call params', () => {
     // fixMode's successor fires on ANY failed step or non-empty findings.
     const h = harness([
       resp([toolCall('build', {}, 'b1')]),
-      resp([toolCall('mark_complete', {}, 'c1')]),
+      resp([toolCall('mark_complete', { message: 'Done.' }, 'c1')]),
     ], { build: async () => findingsReport(['src/App.vue(1,1): error TS2322: broken']) });
     const cfg: CodegenLoopConfig = {
       maxToolDepth: 8,
@@ -700,7 +721,7 @@ describe('integration — real Galaxy loop (probe replays a script)', () => {
     const dev = uniqueGalaxyScope();
     const { result } = (await inDO(env.GALAXY, dev, (s) => s.runLoopForTest(
       'build a todo app',
-      [aiResp([tc('write_file', { path: 'src/App.vue', content: GOOD_APP })]), aiResp([tc('mark_complete', {})])],
+      [aiResp([tc('write_file', { path: 'src/App.vue', content: GOOD_APP })]), aiResp([tc('mark_complete', { message: 'Done.' })])],
     ))) as any;
     expect(result.stop).toBe('complete');
     expect(result.appliedPaths).toEqual(['src/App.vue']);
@@ -720,7 +741,7 @@ describe('integration — real Galaxy loop (probe replays a script)', () => {
     const dev = uniqueGalaxyScope();
     const { result } = (await inDO(env.GALAXY, dev, (s) => s.runLoopForTest(
       'escape',
-      [aiResp([tc('write_file', { path, content: 'x' })]), aiResp([tc('mark_complete', {})])],
+      [aiResp([tc('write_file', { path, content: 'x' })]), aiResp([tc('mark_complete', { message: 'Done.' })])],
     ))) as any;
     expect(result.stop).toBe('complete');
     expect(result.toolCalls[0].error).toContain(needle);
@@ -736,7 +757,7 @@ describe('integration — real Galaxy loop (probe replays a script)', () => {
       const dev = uniqueGalaxyScope();
       const { result } = (await inDO(env.GALAXY, dev, (s) => s.runLoopForTest(
         'build',
-        [aiResp([tc('build', { preview: true })]), aiResp([tc('mark_complete', {})])],
+        [aiResp([tc('build', { preview: true })]), aiResp([tc('mark_complete', { message: 'Done.' })])],
       ))) as any;
       expect(result.stop).toBe('complete');
       expect(spy).toHaveBeenCalledTimes(1);
@@ -764,7 +785,7 @@ describe('integration — real Galaxy loop (probe replays a script)', () => {
         [
           aiResp([tc('build', { publish: true }, 'b1')]),
           aiResp([tc('build', { preview: 'yes' }, 'b2')]),
-          aiResp([tc('mark_complete', {}, 'c1')]),
+          aiResp([tc('mark_complete', { message: 'Done.' }, 'c1')]),
         ],
       ))) as any;
       expect(result.stop).toBe('complete');
@@ -816,7 +837,7 @@ describe('integration — real Galaxy loop (probe replays a script)', () => {
         aiResp([tc('edit_file', { path: 'src/App.vue', anchor: 'class=', replacement: 'x' }, 'e2')]),
         aiResp([tc('edit_file', { path: 'src/nope.vue', anchor: 'a', replacement: 'b' }, 'e3')]),
         aiResp([tc('edit_file', { path: 'src/App.vue', anchor: 'warming up…', replacement: 'READY' }, 'e4')]),
-        aiResp([tc('mark_complete', {}, 'c1')]),
+        aiResp([tc('mark_complete', { message: 'Done.' }, 'c1')]),
       ],
     ))) as any;
     expect(result.toolCalls[0].error).toMatch(/anchor not found in src\/App\.vue — nothing written/);
@@ -847,7 +868,7 @@ describe('integration — real Galaxy loop (probe replays a script)', () => {
     const dev = uniqueGalaxyScope();
     const args = tool === 'write_file' ? { path, content: 'x' } : { path, anchor: 'a', replacement: 'b' };
     const { result } = (await inDO(env.GALAXY, dev, (s) => s.runLoopForTest(
-      'plant', [aiResp([tc(tool, args)]), aiResp([tc('mark_complete', {})])],
+      'plant', [aiResp([tc(tool, args)]), aiResp([tc('mark_complete', { message: 'Done.' })])],
     ))) as any;
     expect(result.toolCalls[0].error).toMatch(/^Reserved path rejected for write/);
     expect(result.appliedPaths).toEqual([]);
@@ -865,7 +886,7 @@ describe('integration — real Galaxy loop (probe replays a script)', () => {
         aiResp([tc('write_file', { path: '.agents/skills/x/SKILL.md', content: '---\nname: x\n---\n' }, 'w1')]),
         aiResp([tc('write_file', { path: './src/App.vue', content: GOOD_APP }, 'w2')]),
         aiResp([tc('edit_file', { path: './.agents/skills/x/SKILL.md', anchor: 'name: x', replacement: 'name: y' }, 'e1')]),
-        aiResp([tc('mark_complete', {}, 'c1')]),
+        aiResp([tc('mark_complete', { message: 'Done.' }, 'c1')]),
       ],
     ))) as any;
     expect(result.stop).toBe('complete');
@@ -879,7 +900,7 @@ describe('integration — real Galaxy loop (probe replays a script)', () => {
     const dev = uniqueGalaxyScope();
     const { result } = (await inDO(env.GALAXY, dev, (s) => s.runLoopForTest(
       'build',
-      [aiResp([tc('write_file', { path: 123, content: 'x' })]), aiResp([tc('mark_complete', {})])],
+      [aiResp([tc('write_file', { path: 123, content: 'x' })]), aiResp([tc('mark_complete', { message: 'Done.' })])],
     ))) as any;
     expect(result.toolCalls[0].error).toContain('invalid write_file args');
     // Capable-of-failing: nothing landed in the Workspace. The scaffold seeds
@@ -899,7 +920,7 @@ describe('integration — real Galaxy loop (probe replays a script)', () => {
     const devRow = () => inDO(env.GALAXY, dev, (s) => s.ctx.storage.kv.get('galaxy:devOntologyRow')?.version ?? null);
     const { result: written } = (await inDO(env.GALAXY, dev, (s) => s.runLoopForTest(
       'add a Todo type',
-      [aiResp([tc('write_file', { path: 'src/ontology/types.d.ts', content: VALID_ONTOLOGY })]), aiResp([tc('mark_complete', {})])],
+      [aiResp([tc('write_file', { path: 'src/ontology/types.d.ts', content: VALID_ONTOLOGY })]), aiResp([tc('mark_complete', { message: 'Done.' })])],
     ))) as any;
     expect(written.stop).toBe('complete');
     // A write is a pure write: nothing compiles until a build, and nothing lands.
@@ -908,7 +929,7 @@ describe('integration — real Galaxy loop (probe replays a script)', () => {
     expect(await devRow()).toBeNull();
 
     const { result: built } = (await inDO(env.GALAXY, dev, (s) => s.runLoopForTest(
-      'build it', [aiResp([tc('build', {})]), aiResp([tc('mark_complete', {})])],
+      'build it', [aiResp([tc('build', {})]), aiResp([tc('mark_complete', { message: 'Done.' })])],
     ))) as any;
     expect(built.lastBuild?.ontology).toMatchObject({ ran: true, ok: true });
     expect(await devRow()).toBe(await scaffoldVersionWith(VALID_ONTOLOGY));
@@ -936,7 +957,7 @@ describe('the build TOOL (the per-step report as a tool result)', () => {
     const buildCalls: unknown[] = [];
     const h = harness([
       resp([toolCall('build', {}, 'b1')]),
-      resp([toolCall('mark_complete', {}, 'c1')]),
+      resp([toolCall('mark_complete', { message: 'Done.' }, 'c1')]),
     ], { build: async (opts) => { buildCalls.push(opts); return cleanReport(); } });
     const r = await runCodegenLoop(INITIAL, h.deps);
     expect(r.stop).toBe('complete');
@@ -956,7 +977,7 @@ describe('the build TOOL (the per-step report as a tool result)', () => {
     const buildCalls: unknown[] = [];
     const h = harness([
       resp([toolCall('build', { preview: true }, 'b1')]),
-      resp([toolCall('mark_complete', {}, 'c1')]),
+      resp([toolCall('mark_complete', { message: 'Done.' }, 'c1')]),
     ], { build: async (opts) => { buildCalls.push(opts); return cleanReport(); } });
     await runCodegenLoop(INITIAL, h.deps);
     expect(buildCalls).toEqual([{ preview: true }]);
@@ -974,7 +995,7 @@ describe('the build TOOL (the per-step report as a tool result)', () => {
       resp([toolCall('build', {}, 'b1')]),
       resp([toolCall('write_file', { path: 'src/App.vue', content: GOOD_APP }, 'w1')]),
       resp([toolCall('build', {}, 'b2')]),
-      resp([toolCall('mark_complete', {}, 'c1')]),
+      resp([toolCall('mark_complete', { message: 'Done.' }, 'c1')]),
     ], { build: async () => reports.shift()! });
     const r = await runCodegenLoop(INITIAL, h.deps);
     expect(r.stop).toBe('complete');
@@ -992,7 +1013,7 @@ describe('the build TOOL (the per-step report as a tool result)', () => {
     const buildCalls: unknown[] = [];
     const h = harness([
       resp([malformedToolCall('build', '{preview: yes')]),
-      resp([toolCall('mark_complete', {}, 'c1')]),
+      resp([toolCall('mark_complete', { message: 'Done.' }, 'c1')]),
     ], { build: async () => { buildCalls.push(1); return cleanReport(); } });
     const r = await runCodegenLoop(INITIAL, h.deps);
     expect(r.stop).toBe('complete');
@@ -1004,7 +1025,7 @@ describe('the build TOOL (the per-step report as a tool result)', () => {
     const buildCalls: unknown[] = [];
     const h = harness([
       resp([toolCall('build', { preview: 'yes' }, 'b1')]),
-      resp([toolCall('mark_complete', {}, 'c1')]),
+      resp([toolCall('mark_complete', { message: 'Done.' }, 'c1')]),
     ], {
       build: async () => { buildCalls.push(1); return cleanReport(); },
       validateToolArgs: async (name) => (name === 'build'
