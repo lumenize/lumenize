@@ -4,7 +4,7 @@
 
 ## Conventions
 
-IDs are numbered in the order items were raised, and never reused, so Q5 is the fifth question asked, wherever it sits. A gap is an item removed or answered.
+IDs are numbered in the order items were raised, and never reused, so Q6 is the sixth question asked, wherever it sits. A gap is an item removed or answered.
 
 - `B` is something in today's code that stands in the way.
 - `DI` is an item of design intent, and `C` a claim a reviewer can check against the code.
@@ -40,8 +40,12 @@ const gone = client.resources.subscribeQuery({
 const bigGone = client.resources.subscribeQuery({
   typeName: 'Deal', nodeId: 'sales', filter: { 'meta.deleted': true, 'value.amount': { $gt: 1000 } }, allowScan: true,
 });
-// Bring d1 back, naming the tombstone it was last seen as (the op's shape is Q5)
+// Bring d1 back as it was, naming the tombstone the page holds
 await client.resources.transaction({ d1: { op: 'undelete', ifUnchangedSince: '…50.120Z' } });
+// Or bring it back with a new value, in the same write
+await client.resources.transaction({
+  d1: { op: 'undelete', ifUnchangedSince: '…50.120Z', value: { stage: 'open', amount: 4000 } },
+});
 ```
 
 Say alice creates the deal `d1` at `sales` at moment `100`, with `{ stage: 'open', amount: 5000 }`. Bob deletes it at `120`, and alice undeletes it at `150`. The host then holds three snapshots of `d1`: a version from `100` to `120`, a tombstone at `120`, and a version from `150`. The host asks what `d1` was at a moment by taking its latest snapshot written at or before that moment:
@@ -85,7 +89,7 @@ The sections that follow give what the change is for, what it sits beside, what 
 
 - **[a-tab-subscribes-in-batches.md](a-tab-subscribes-in-batches.md) comes after this,** as row RM329 of [roadmap-pre-alpha-fast-follow.md](roadmap-pre-alpha-fast-follow.md). Its § *Relationships* already assumes a batch names only queries and resources by id.
 - **Row RM334 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md) comes before this in the table.** It names `subscribeSnapshots` among the raw subscribe calls, and it edits the same "Deleted" branch example in `coding-your-ui.md` that this task rewrites.
-- **This task takes over row RM218 of [roadmap-backlog.md](roadmap-backlog.md),** the undelete of an app's resource (D6). The row lists what was left to design, which Q5 takes up.
+- **This task takes over row RM218 of [roadmap-backlog.md](roadmap-backlog.md),** the undelete of an app's resource (D6). The row lists what was left to design, which DI11 and D10 settle.
 
 ## Current state
 
@@ -146,7 +150,12 @@ The sections that follow give what the change is for, what it sits beside, what 
   - **C10.** The read opens one index entry for each tombstone the host holds of the type, and reads one more row by key for each written at or before the moment. `experiments/experiment-tombstone-listing/RESULTS.md` measured the listing at 250 rows read for 100 results out of 125 tombstones.
   - **C11.** Bounding that read by a moment adds a bound to each read by key and no row. Nothing has measured it.
   - **C12.** The count follows the type's tombstones on the whole host, whatever node the query names, and counts a resource once for each time it was deleted. A query at a node with 3 deleted deals on a host with 10,000 reads 10,000 entries.
-- **DI11. A transaction undeletes a resource with an `undelete` op, and the snapshot it opens is DI1's answer from then on.** The op writes one snapshot after the gap, at the node the tombstone sits at. The tombstone stays as it is. So the resource leaves each query whose filter asks for `'meta.deleted': true` and enters each other query it matches, through `#changes`, as any write does. Q5 holds the op's shape.
+- **DI11. A transaction undeletes a resource with `{ op: 'undelete', ifUnchangedSince, value? }`, and the snapshot it opens is DI1's answer from then on** (D10). The op writes one snapshot after the gap, at the node the tombstone sits at. The tombstone stays as it is. So the resource leaves each query whose filter asks for `'meta.deleted': true` and enters each other query it matches, through `#changes`, as any write does.
+  - **The version it names.** `ifUnchangedSince` is the tombstone's `validFrom`, which a page reads from the tombstone its query holds. It must match with or without a value. An op that names an older tombstone, or a version from before the delete, fails as a conflict.
+  - **Its value.** With no `value`, the new snapshot carries the value the tombstone carries. With one, it carries that value, so one write restores and edits.
+  - **It runs through `put`'s code.** Past the test of whether the resource is deleted, an `undelete` is a `put` whose value defaults to the tombstone's. Validation, the permission check, the recorded claims and the recognition of a repeat are `put`'s.
+  - **Permission.** It asks `write` at the tombstone's node, as a `put` does, and is refused with `NodeNotFoundError` at a deleted node, as a create there is.
+  - **C18.** A value the installed ontology refuses fails as `validation-failed`, whether the op carried it or the tombstone did. A page then sends the op again with a value the ontology accepts.
   - **C16.** A `put`, a `move` and a `delete` of a deleted resource still answer `deleted`. An `undelete` of a resource that is not deleted is refused, and one sent twice is recognized as a repeat (ADR-005).
   - **C17.** An `undelete` op that names a tree node is refused at the Client's door, as a `delete` of one is. A node comes back through `orgTree.undeleteNode`, which checks the tree's shape.
 - **DI8. The docs teach one way to list the deleted, and it reads the store.** `api-reference.md` drops its section on the two calls. Its table of a filter's meta paths gains `meta.deleted`, with DI9's rule and what the scan costs. Its transaction section gains `undelete`. `DeletedBranch.vue` reads `store.query` and holds no handle. `apps/nebula/platform/AGENTS.md` gains nothing, since the docs already carry it.
@@ -175,18 +184,17 @@ The sections that follow give what the change is for, what it sits beside, what 
 
 ## Open questions
 
-- **Q5. What is the `undelete` op's shape?** RM218 left its permission, the version it names and its value undecided.
-  - **Permission.** `write` at the node the tombstone sits at, which is what a delete asks. `orgTree.undeleteNode` follows the same rule: whoever could delete it can bring it back. An undelete at a deleted node is refused with `NodeNotFoundError`, as a create there is.
-  - **The version it names.** `ifUnchangedSince` holds the tombstone's `validFrom`, as every op but `create` names the snapshot it worked from. A page reads it from the tombstone its query holds.
-  - **Its value: (a) the value the tombstone carries,** as a node comes back as it was. A page that wants to change it sends a `put` next. **(b) A value the op carries,** which lets one write restore and edit. It also lets an undelete replace what was deleted with something else, and the tombstone's own value is then only a default.
-  - **A value the installed ontology no longer accepts** is refused as `validation-failed`, since the new snapshot is written under the installed version. Under (a) the page then has no way to bring it back but a new create.
-  - **Recommendation: `{ op: 'undelete', ifUnchangedSince }`, `write` at the node, and (a).** It is the node's rule, and the op means one thing.
 - **Q6. Which indexes serve a filter that names `meta.deleted`?** Larry, 2026-12-15: this is the bigger question, and it probably needs experiments. Today `idx_Snapshots_deleted` is `(typeName, resourceId) WHERE deleted = 1`. It costs a delete one more row written and every other write nothing. A scan through it reads the type's tombstones and never its history. It also reads the tombstones of resources undeleted since, or deleted more than once, and drops those by one read by key each.
   - **(a) Keep that index as it is.** C12 is the cost: the scan reads every tombstone of the type on the host, whatever node the query names and whatever else its filter says.
   - **(b) Lead it with the node,** `(typeName, nodeId, resourceId) WHERE deleted = 1`. A query under `sales` then reads only the tombstones at the nodes under `sales`. The write cost is the same row.
   - **(c) Let an app's own indexes hold tombstones too.** Then `{ 'value.stage': 'won', 'meta.deleted': true }` looks up `won` and needs no `allowScan`. Each delete then writes one more row for each index its type has.
   - **What an experiment would measure.** It runs deployed, on the fixture `experiment-tombstone-listing` used, grown to many tombstones at many nodes. For each arm it measures rows read and CPU for three scans: one under a small node, one with a value condition and one bounded by a moment (C11). It also measures the rows a delete writes.
   - **Recommendation: run that experiment before Stage 2, and decide there.** Without it, (a) holds for pre-alpha, where a type's deletes on one host are few. (b) looks free and (c) is the only one that costs a write.
+- **Q7. Is the engine one query with no rule about `deleted`, under wrappers that add the clause?** Larry raised it on 2026-12-15. DI9's default would move out of the engine. The engine would test each resource's latest snapshot against the filter as written, so `{}` holds current and deleted deals alike. A wrapper for current values would add `'meta.deleted': false`.
+  - **(a) Split inside the plane only.** The plane's door adds `'meta.deleted': false` to a filter that names the path nowhere, and the engine below it has no default. The Galaxy's in-process calls pass the same door. A page still calls `subscribeQuery`, and nothing public is added. A filter that spells the clause out and one that leaves it out then hash as one live query, with no rule written for it.
+  - **(b) Two public calls over the engine,** one for current values and one that adds nothing. The second needs a name, and it holds each resource's latest snapshot, not every snapshot, so `subscribeSnapshots` would mislead.
+  - **(c) An engine over every snapshot, history included,** where "latest" is itself a clause. That is the Timeline query. "Latest" is no test of one row, since a tombstone is latest only when no later snapshot exists.
+  - **Recommendation: (a) now, and (b) when the Timeline query gives the second call something a filter cannot say.**
 
 ## Decisions
 
@@ -201,3 +209,4 @@ The sections that follow give what the change is for, what it sits beside, what 
 | D7 | `meta.deleted` stands anywhere in a filter a path may stand, and the docs teach what it costs (was Q2, Larry, 2026-12-15). | Allowing it only at a filter's top level. Where a cost is the reason, the choice is the user-developer's. |
 | D8 | `'meta.deleted': false` is a condition like any other, hashed as written (was Q3, Larry, 2026-12-15). | Dropping it before the query is hashed, so both spellings are one live query. That tunes queries for `deleted` before any need has shown. |
 | D9 | A filter that names `meta.deleted` meets the index rule every query meets (was Q4, Larry, 2026-12-15). | Excusing it from `allowScan`. That treats one meta path differently from a value's field, which is the mistake this task exists to undo. |
+| D10 | An `undelete` takes an optional `value`, its `ifUnchangedSince` must match either way, and it reuses `put`'s code (was Q5, Larry, 2026-12-15). | Restoring only the tombstone's value. A page would need a second write to edit, and a value the ontology no longer accepts could never come back. |
