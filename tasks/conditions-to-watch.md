@@ -64,6 +64,16 @@ reading_mode: register
   - **The line:** a rollup that takes more than a few hundred milliseconds.
   - **What we do:** keep whole rollups in a cache, which the cube task holds in § *Beyond this task*.
 
+## The model's host
+
+- **W9. Workers AI refusing Studio's model call for capacity** (Larry, 2026-12-15).
+  - **Why:** a refused call ends the turn. The person reads "I couldn't finish", with whatever the turn had built left half done, and must ask again. Studio's default model, DeepSeek V4.1 Flash 1214, was released on Workers AI on 2026-12-14 and runs on capacity shared with every other account.
+  - **How to read it:** the Galaxy logs a `model call refused` warning under `nebula.Galaxy.model` with the status and the service's own body. The refusal is a `429` whose body carries code 3040, "Capacity temporarily exceeded". Nothing counts them yet: each was seen by reading a `/live` run's output. Deployed, a query over Workers Logs for that message would count them.
+  - **What has been seen:** four refusals in two days of local `/live` runs. One ended a turn at its 23rd round on 2026-12-14. Three came within about five minutes on 2026-12-15, two of them on a turn's first call. Each had already been retried twice by `galaxy.ts`, after 5 s and 15 s. Runs minutes later went through.
+  - **The line:** not set. A refusal in more than about one turn in twenty would make the default model unfit for a person's first session.
+  - **What we do:** first lengthen the retry, since the refusals seen cleared within minutes and a turn can wait where a person cannot be asked to. If they persist, weigh the default model again: `STUDIO_ALT_MODEL` is the lane that already runs another one.
+  - **What it is not:** a billing limit. The refusals cleared with no change to the account, and a spent allowance has its own wording.
+
 ## After a deploy
 
 - **W8. A new Workers Issue on a deployed target.**
