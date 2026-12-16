@@ -57,7 +57,7 @@ The 10-order batch shows the same pattern at a smaller scale; `scripts/summarize
 
 - **A procedure in a facet should read in batches,** with `$in`. Written that way, a join of 100 orders cost 7 to 13 ms, against 3 to 4 ms in the object.
 - **An engine-side include would save a facet little over a `$in` it writes itself.** Its one call would still carry the same rows across. The measured facet include is close to what it would cost.
-- **So the case for a declarative join is not the facet's cost.** It is what a facet cannot give: a join a page can subscribe to, and one round trip from a client.
+- **So the case for a declarative join is not the facet's cost.** A procedure already answers a client in one round trip. What a procedure does not give is a join a page can subscribe to, or one a client can ask for when nobody wrote a procedure.
 
 ## What this does not cover
 
