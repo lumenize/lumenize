@@ -191,6 +191,7 @@ The sections that follow give what the change is for, what it sits beside, what 
   - **(c) Let an app's own indexes hold tombstones too.** Then `{ 'value.stage': 'won', 'meta.deleted': true }` looks up `won` and needs no `allowScan`. Each delete then writes one more row for each index its type has.
   - **What an experiment would measure.** It runs deployed, on the fixture `experiment-tombstone-listing` used, grown to many tombstones at many nodes. For each arm it measures rows read and CPU for three scans: one under a small node, one with a value condition and one bounded by a moment (C11). It also measures the rows a delete writes.
   - **Recommendation: run that experiment before Stage 2, and decide there.** Without it, (a) holds for pre-alpha, where a type's deletes on one host are few. (b) looks free and (c) is the only one that costs a write.
+
 ## Decisions
 
 | ID | Decision | Rejected alternative — why |
