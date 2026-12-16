@@ -227,6 +227,8 @@ Every other call picks from these rows by its clause. `queryLatest` and `queryCu
 
 ### What a read costs
 
+<!-- Maybe we should start with  a table of indexes today and ones after? -->
+
 The indexes that hold current rows keep the rows they hold, and say so by the stored `latest` (D24). No index is added and none is widened (D15). So some calls are slow on a large type, and these items say which and why.
 
 - **DI10. The index rule is the one every query meets** (D9). A query gives an index something to look up, or sets `allowScan`. A meta path gives no index anything to look up, as `api-reference.md` already says of `meta.validFrom`. An app's indexes hold current rows, so an indexed field looks nothing up for `subscribeDeleted` either. So the deleted pair, the latest pair and `querySnapshots` set `allowScan: true` today, unless the filter names `resourceId` (C26). The later work on speed may change that. The docs say what such a scan reads (C12).
