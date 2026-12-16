@@ -1,0 +1,10 @@
+{
+  "name": "experiment-facet-join-cost",
+  "private": true,
+  "type": "module",
+  "//": "Deploy-only probe: what a query costs when a facet makes it through an RpcTarget its Durable Object hands it, against the same query made in the object, and what that does to a join done in a facet against one done in the object. See RESULTS.md. Deploys with the repo root wrangler, so it is not a workspace and needs no npm install.",
+  "scripts": {
+    "deploy": "../../node_modules/.bin/wrangler deploy",
+    "drive": "node scripts/drive.mjs"
+  }
+}

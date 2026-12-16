@@ -1,0 +1,14 @@
+{
+  "name": "experiment-facet-join-cost",
+  "main": "src/index.js",
+  "compatibility_date": "2026-10-01",
+  "workers_dev": true,
+  "observability": { "logs": { "enabled": true, "invocation_logs": true } },
+  "worker_loaders": [{ "binding": "LOADER" }],
+  "durable_objects": {
+    "bindings": [{ "name": "STORE", "class_name": "Store" }]
+  },
+  "exports": {
+    "Store": { "type": "durable-object", "storage": "sqlite" }
+  }
+}
