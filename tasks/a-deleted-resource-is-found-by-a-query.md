@@ -203,6 +203,7 @@ Every other call picks from these rows by its clause. `queryLatest` and `queryCu
   - **A deleted node is not in today's tree,** so a row at it is in no result until the node is undeleted.
   - **C8.** A tombstone at a deleted node is in no result above it. Once the node is undeleted, the tombstone enters each query above it that its filter matches, by the tree change's own message.
   - **C37.** A deal is created at a node under Retail and later moved to a node under Platform. `querySnapshots` under Platform answers its snapshots from the move on. Under Retail it answers the ones from before.
+  - **Only `querySnapshots` can split a resource that way.** The latest, the current and the deleted calls answer one row for a resource, its latest, so each lists it under the node it was last at. A deal moved to Platform and then deleted is in Platform's deleted list and not in Retail's, and an undelete brings it back at that node.
 
 ### The calls
 
