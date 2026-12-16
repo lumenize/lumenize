@@ -20,7 +20,7 @@ A moment is always a full ISO string (ADR-011). The examples write only its mill
 
 ## Objective
 
-**A page lists a type's deleted resources with `subscribeDeleted`, which is the call for any list with one clause changed, and a transaction can undelete a resource. Underneath, a filter names `meta.deleted` as it names any other path of a snapshot's meta. Today's `subscribeSnapshots` and `querySnapshots` go, and `query` and `subscribeQuery` become `queryCurrent` and `subscribeCurrent`.**
+**A page lists a type's deleted resources with `queryDeleted` and `subscribeDeleted`, which is the call for any list with one clause changed, and a transaction can undelete a resource. Underneath, a query and subscribe engine covers all snapshots and allows filtereing on any value or meta field including `meta.deleted`. Today's `subscribeSnapshots` and `querySnapshots` go, and `query` and `subscribeQuery` become `queryCurrent` and `subscribeCurrent`.**
 
 Today a page holds the open deals and the deleted deals under `sales` through two calls, and has no call that brings a deal back:
 
