@@ -225,6 +225,7 @@ The sections that follow give what the change is for, what it sits beside, what 
 - **A batch names only queries and resources by id,** which [a-tab-subscribes-in-batches.md](a-tab-subscribes-in-batches.md) builds on.
 - ⚠️ Design consideration: the work on speed comes after this task (D15). It covers which indexes hold tombstones and history, and how a query names the indexes it uses. `experiments/experiment-tombstone-listing` is the fixture to grow for it. The candidates on record are the tombstone index led by the node, an app's own indexes holding tombstones, and an index on a meta path.
 - ⚠️ Design consideration: the time-series work reads history through `querySnapshots` and keeps it in a form of its own, one prototype chain for each resource with a level for each change (Larry, 2026-12-16). Nothing here may put history in the store.
+- **A write that sends a patch** is `tasks/roadmap-backlog.md`, row RM339. An undelete here takes a whole value or none, as a put does, so nothing in this task waits on it.
 
 ## Open questions
 
