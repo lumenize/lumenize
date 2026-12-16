@@ -20,7 +20,7 @@ A moment is always a full ISO string (ADR-011). The examples write only its mill
 
 ## Objective
 
-**A filter names `meta.deleted` as it names any other path of a snapshot's meta, and a transaction can undelete a resource. So a page finds a type's deleted resources with the call it uses for any query, and can bring one back. `subscribeSnapshots` and `querySnapshots` go.**
+**A page lists a type's deleted resources with `subscribeDeleted`, which is the call for any list with one clause changed, and a transaction can undelete a resource. Underneath, a filter names `meta.deleted` as it names any other path of a snapshot's meta. Today's `subscribeSnapshots` and `querySnapshots` go, and `query` and `subscribeQuery` become `queryCurrent` and `subscribeCurrent`.**
 
 Today a page holds the open deals and the deleted deals under `sales` through two calls, and has no call that brings a deal back:
 
@@ -29,16 +29,16 @@ const open = client.resources.subscribeQuery({ typeName: 'Deal', nodeId: 'sales'
 const gone = client.resources.subscribeSnapshots({ typeName: 'Deal', nodeId: 'sales', deleted: true });
 ```
 
-After this task it holds both through one call, and undeletes through a transaction:
+After this task it holds them through two calls that differ by one clause, and undeletes through a transaction:
 
 ```ts
-const open = client.resources.subscribeQuery({ typeName: 'Deal', nodeId: 'sales', filter: { 'value.stage': 'open' } });
-const gone = client.resources.subscribeQuery({
-  typeName: 'Deal', nodeId: 'sales', filter: { 'meta.deleted': true }, allowScan: true,
-});
+// Each resource's latest snapshot, where it is not deleted
+const open = client.resources.subscribeCurrent({ typeName: 'Deal', nodeId: 'sales', filter: { 'value.stage': 'open' } });
+// Each resource's latest snapshot, where it is deleted
+const gone = client.resources.subscribeDeleted({ typeName: 'Deal', nodeId: 'sales', allowScan: true });
 // The deleted deals over 1000, which the old call could not ask for
-const bigGone = client.resources.subscribeQuery({
-  typeName: 'Deal', nodeId: 'sales', filter: { 'meta.deleted': true, 'value.amount': { $gt: 1000 } }, allowScan: true,
+const bigGone = client.resources.subscribeDeleted({
+  typeName: 'Deal', nodeId: 'sales', filter: { 'value.amount': { $gt: 1000 } }, allowScan: true,
 });
 // Bring d1 back as it was, naming the tombstone the page holds
 await client.resources.transaction({ d1: { op: 'undelete', ifUnchangedSince: '…50.120Z' } });
@@ -107,21 +107,22 @@ The sections that follow give what the change is for, what it sits beside, what 
 |---|---|---|
 | `packages/resources/src/index.ts`, `client-index.ts` | the `SnapshotsSelector` export | removed |
 | `packages/resources/src/errors.ts` | `PermissionDeniedError`'s JSDoc names `querySnapshots` | reworded |
-| `packages/resources/test/deleted-listing.test.ts` | the listing's cases: who reads it, a delete entering it, a revoked read, a node deleted twice, a catch-up, an edge removed above, 3,000 tombstones in pages, a stale version | each rewritten against `subscribeQuery`, except the selector's refusals, which go |
+| `packages/resources/test/deleted-listing.test.ts` | the listing's cases: who reads it, a delete entering it, a revoked read, a node deleted twice, a catch-up, an edge removed above, 3,000 tombstones in pages, a stale version | each rewritten against `subscribeDeleted`, except the selector's refusals, which go |
 | `packages/resources/test/query-once.test.ts`, `client-resources.test.ts` | a refused selector, and the two methods in a table of every Client method | the case goes and the rows go |
 | `packages/resources/test/filter-keys.types.ts`, `query/where.test.ts` | `'meta.deleted'` fails the type check, and is refused by message | each flips |
 | `apps/nebula/test/offline/codegen-gate.test.ts` | a generated app's `'meta.deleted'` fails its type check | flips |
 | `apps/nebula/test/test-apps/baseline/version-rule.test.ts`, `resources-door.test.ts`, `scope-isolation.test.ts`, `dev-studio/galaxy-resource-surface.test.ts` | the two door members, in each list of every member | the rows go |
-| `apps/nebula/test/test-apps/baseline/no-ontology-still-boots.test.ts`, `plane-wipe.test.ts`, `chromium/refused-handle-browser.test.ts` | a listing used as one more kind of subscription | each uses a query whose filter names `'meta.deleted': true` |
+| `apps/nebula/test/test-apps/baseline/no-ontology-still-boots.test.ts`, `plane-wipe.test.ts`, `chromium/refused-handle-browser.test.ts` | a listing used as one more kind of subscription | each uses `subscribeDeleted` |
 | `apps/nebula/test/test-apps/baseline/for-docs.test.ts` | the docs' example of the tree's deleted nodes | rewritten with the docs |
 | `/live` scenario `client-outcome` | a limb where a bad selector rejects | the limb goes, since a bad filter already has one |
 | `/live` scenario `tree-change-moves-lists` | limb 9: a deleted node enters an open listing, and an undelete takes it out | the limb holds a query instead |
 | `/live` scenario `catch-up-keeps-failing` | the two names in a list that classifies frames | the names go |
 | `website/docs/nebula/api-reference.md` | the section on the two calls, the `deleted` line of `QueryDescriptor`, the bullet that says `meta.deleted` is refused, and pointers from the tree's section | rewritten |
-| `website/docs/nebula/coding-your-ui.md` | `DeletedBranch.vue`, which holds a hand-made handle | reads `store.query` |
+| `website/docs/nebula/coding-your-ui.md` | `DeletedBranch.vue`, which holds a hand-made handle | reads the store's reader for the deleted |
 | `apps/nebula/src/platform-embed.ts` | a generated copy of those two docs | regenerated by `scripts/gen-platform.mjs` |
 | `.claude/rules/mesh.md` § *Nebula reaches its resources the way an app does* | the two calls, in its list of what a Client calls | the names go |
-| ADR-026 | `subscribeSnapshots`, beside `subscribe` and `subscribeQuery` | the name goes |
+| ADR-026 | `subscribeSnapshots`, beside `subscribe` and `subscribeQuery` | the first name goes and the last is renamed |
+| every caller of `query` and `subscribeQuery`, in `packages/resources`, `apps/nebula`, the harness, Studio's UI and the docs | today's names for the current pair | renamed, and checked with a grep of the bare names |
 | [roadmap-backlog.md](roadmap-backlog.md), row RM218 | the undelete this task builds | the row leaves |
 
 **How a generated app learns to show deleted resources today.** `apps/nebula/platform/AGENTS.md` and its skills say nothing about them. Its only line on deleting is that a delete goes through `client.resources.transaction`. The model learns the listing from the two docs above, which the bundle carries as `.platform/docs/`. Those docs show one use, the tree's deleted nodes under a "Deleted" branch, held by a raw handle. The store has no reader for a listing: `DeletedBranch.vue` calls `client.resources.subscribeSnapshots` itself and disposes it in `onBeforeUnmount`. Studio's own UI holds no listing.
@@ -133,13 +134,13 @@ The sections that follow give what the change is for, what it sits beside, what 
   - **C2.** Every closed snapshot but a tombstone is followed by one whose `validFrom` is its `validTo`. So for a filter that names no `meta.deleted`, the new question and the old span test pick the same row at every moment, and nothing a page sees changes.
 - **DI2. A filter names `meta.deleted` as it names `meta.nodeId`.** It is a boolean column of the snapshot. It stands wherever a path may stand, inside `$or` and `$not` too, and takes every operator a boolean field takes (D7). A query tests each resource's latest snapshot, which is DI1's answer. A snapshot is in a result when it is of the query's type, sits under the query's node and matches the filter. The rest of a filter tests the same row. So on a tombstone, `'value.amount'` is the amount the deal had when it was deleted, `'meta.validFrom'` is when it was deleted, and `'meta.recordedClaims.sub'` is who deleted it.
   - **C3.** `_SnapshotMeta` declares `deleted: boolean`, so `meta.deleted` resolves as a boolean against the ontology an app already has, and no ontology version changes.
-  - **C14.** `{ $or: [{ 'meta.deleted': true }, { 'value.stage': 'open' }] }` holds each deleted deal and each open one. A result arrives once across the pages of its first read.
-- **DI9. The engine has no rule about `deleted`, and the plane's door adds the default** (D3, D11). The engine tests each resource's latest snapshot against the filter as written, so `{}` matches current and deleted deals alike. A page's query passes the plane's door first. The door adds `'meta.deleted': false` at the top level of a filter that names the path nowhere, and the Galaxy's in-process calls pass the same door. So `{ 'value.stage': 'open' }` holds open deals that are not deleted, as today. A filter that writes `'meta.deleted': false` itself reaches the engine as the same filter, and is the same live query.
-- **DI3. A descriptor says it only in its filter.** The descriptor has no `deleted` field. `client.resources.query` reads the same descriptor once, in place of `querySnapshots`, and `store.query` holds it for a component.
-  - **C4.** `canonicalQueryHash` hashes the filter, so `{ 'meta.deleted': true }` and `{}` under `sales` have different hashes with no element of their own.
-- **DI10. The index rule is the one every query meets** (D9). A query gives an index something to look up, or sets `allowScan`. A meta path gives no index anything to look up, as `api-reference.md` already says of `meta.validFrom`. An app's indexes hold current rows, so an indexed field beside `'meta.deleted': true` looks nothing up either. So a query that can hold a deleted resource sets `allowScan: true` today, and Q6 asks whether an index should change that. The docs say what such a scan reads (C12).
-  - **C15.** `{ 'value.stage': 'won', 'meta.deleted': true }` with no `allowScan` is refused with the `QueryError` any unindexed filter gets, though `Deal` has an index on `stage`.
-  - **C9.** A query of `_OrgNode` always may scan, as today. So `store.query({ typeName: '_OrgNode', nodeId: ROOT_NODE_ID, filter: { 'meta.deleted': true } })` holds the tree's deleted nodes. It applies no subtree and asks passage alone, as a query of the tree's nodes does today (ADR-008).
+  - **C14.** At the engine, `{ $or: [{ 'meta.deleted': true }, { 'value.stage': 'open' }] }` holds each deleted deal and each open one, and a result arrives once across the pages of its first read. No public call reaches that list, since each adds its clause. It waits for the snapshots pair (D12), and the engine's test of it is a unit test.
+- **DI9. The engine has no rule about `deleted`, and each public call adds one clause** (D3, D11, D12). The engine tests each resource's latest snapshot against the filter as written, so `{}` matches current and deleted deals alike. No page calls it bare. `queryCurrent` and `subscribeCurrent` add `'meta.deleted': false` to the filter's top level. `queryDeleted` and `subscribeDeleted` add `'meta.deleted': true`. Each is a member of the plane's door that adds its clause and calls the engine, and the Galaxy's in-process calls pass the same members. A caller's own filter may still name `meta.deleted`, and the added clause is joined to it as any two conditions are joined.
+- **DI3. A descriptor has no field for it: the call says it.** `QueryDescriptor.deleted` goes. The descriptor the engine stores and hashes is the caller's with the call's clause in its filter, so the current and the deleted list of one type at one node are two live queries. The store gains a reader for the deleted beside `store.query`, which stays the reader for the current. Its name follows Q8.
+  - **C4.** `canonicalQueryHash` hashes the filter, so the deleted and the current list under `sales`, whose filters differ by the added clause, have different hashes with no element of their own.
+- **DI10. The index rule is the one every query meets** (D9). A query gives an index something to look up, or sets `allowScan`. A meta path gives no index anything to look up, as `api-reference.md` already says of `meta.validFrom`. An app's indexes hold current rows, so an indexed field looks nothing up for `subscribeDeleted` either. So `queryDeleted` and `subscribeDeleted` set `allowScan: true` today, and Q6 asks whether an index should change that. The docs say what such a scan reads (C12).
+  - **C15.** `subscribeDeleted` with `{ 'value.stage': 'won' }` and no `allowScan` is refused with the `QueryError` any unindexed filter gets, though `Deal` has an index on `stage`.
+  - **C9.** A query of `_OrgNode` always may scan, as today. So the store's reader for the deleted, given `{ typeName: '_OrgNode', nodeId: ROOT_NODE_ID }`, holds the tree's deleted nodes. It applies no subtree and asks passage alone, as a query of the tree's nodes does today (ADR-008).
 - **DI4. A query takes the same paths, in the same order, whatever its filter says of `meta.deleted`.** Its first read comes in pages, each as of the moment the read began. A commit's message patches it. A catch-up patches it from the tab's moment to the page's. A tree change moves what sits at the nodes that came under its node or left it. A subscriber who loses `read` is sent the denial. A version change ends it. It counts toward the 200 live queries a type may have at a node.
   - **C5.** A delete of `d1` reaches a tab that holds both `open` and `gone` in one message. `d1` leaves `open` and enters `gone` in one step, so no render shows it in both or in neither. An undelete does the reverse.
   - **C6.** A catch-up across a tree change answers `gone` with a patch, where `#catchUpListing` answers `readWhole` today.
@@ -158,7 +159,7 @@ The sections that follow give what the change is for, what it sits beside, what 
   - **C18.** A value the installed ontology refuses fails as `validation-failed`, whether the op carried it or the tombstone did. A page then sends the op again with a value the ontology accepts.
   - **C16.** A `put`, a `move` and a `delete` of a deleted resource still answer `deleted`. An `undelete` of a resource that is not deleted is refused, and one sent twice is recognized as a repeat (ADR-005).
   - **C17.** An `undelete` op that names a tree node is refused at the Client's door, as a `delete` of one is. A node comes back through `orgTree.undeleteNode`, which checks the tree's shape.
-- **DI8. The docs teach one way to list the deleted, and it reads the store.** `api-reference.md` drops its section on the two calls. Its table of a filter's meta paths gains `meta.deleted`, with DI9's rule and what the scan costs. Its transaction section gains `undelete`. `DeletedBranch.vue` reads `store.query` and holds no handle. `apps/nebula/platform/AGENTS.md` gains nothing, since the docs already carry it.
+- **DI8. The docs teach one way to list the deleted, and it reads the store.** `api-reference.md` drops its section on the two calls. It gains the deleted pair beside the current pair, with what the scan costs, and its table of a filter's meta paths gains `meta.deleted`. Its transaction section gains `undelete`. `DeletedBranch.vue` reads the store and holds no handle. `apps/nebula/platform/AGENTS.md` gains nothing, since the docs already carry it.
 - **DI12. The check is a `/live` scenario with two people's tabs.** Each tab holds `open` and `gone`. One person deletes `d1` and then undeletes it. In both tabs `d1` leaves `open` and enters `gone`, then goes back.
 
 ## Constraints
@@ -190,15 +191,8 @@ The sections that follow give what the change is for, what it sits beside, what 
   - **(c) Let an app's own indexes hold tombstones too.** Then `{ 'value.stage': 'won', 'meta.deleted': true }` looks up `won` and needs no `allowScan`. Each delete then writes one more row for each index its type has.
   - **What an experiment would measure.** It runs deployed, on the fixture `experiment-tombstone-listing` used, grown to many tombstones at many nodes. For each arm it measures rows read and CPU for three scans: one under a small node, one with a value condition and one bounded by a moment (C11). It also measures the rows a delete writes.
   - **Recommendation: run that experiment before Stage 2, and decide there.** Without it, (a) holds for pre-alpha, where a type's deletes on one host are few. (b) looks free and (c) is the only one that costs a write.
-- **Q8. What are the six calls named?** Larry, 2026-12-15: name them now, since the one that exists may have to be renamed for the set to be coherent. A query can test any of the sets of rows listed next, and each set has a one-time read and a subscription. Today's names are `query` and `subscribeQuery`.
-  - **The rows.** Every snapshot, history included. Each resource's latest snapshot, which is current or a tombstone. Each resource's current version, which is the second with `'meta.deleted': false` added.
-  - **(a) A suffix that names the rows the answer holds.** `querySnapshots` and `subscribeSnapshots` for every snapshot. `queryLatest` and `subscribeLatest` for the latest. `queryCurrent` and `subscribeCurrent` for the current, which renames today's pair. The names this task removes come back later, meaning what they say.
-  - **(b) Keep `query` and `subscribeQuery` for the current,** as the short names for the common case, and suffix the others. `subscribeQuery` beside `subscribeLatest` is then no set.
-  - **(c) One pair of calls, and a field of the descriptor that names the rows,** `over: 'current' | 'latest' | 'snapshots'`. `store.query` then needs no second and third reader. The field is one more thing a descriptor carries.
-  - **What it changes here.** Under (a) or (b) the latest pair is the engine this task builds, so it is public now, and a page lists deleted deals with `subscribeLatest`. The current pair is the wrapper. Under (c) the same holds through the field.
-  - **A pair for the deleted** (Larry, 2026-12-16). `queryDeleted` and `subscribeDeleted` are the latest pair with `'meta.deleted': true` added, as the current pair adds `false`. The two wrappers are then alike, each one clause over the latest pair, and a page's list of deleted deals has a call that says so.
-  - **`Active` in place of `Current`** (Larry, 2026-12-16). `Active` reads well beside `Deleted`, and is further from `Latest` than `Current` is. Against it: ADR-004 and the code already call a version that is not closed the current one, and an app's own types use the word, as in an active deal.
-  - **Recommendation: (a) with the deleted pair, keeping `Current`.** The latest, current and deleted pairs are built here, and the snapshots pair when the engine tests history.
+- **Q8. Is the not-deleted pair `Current` or `Active`?** D12 settled the rest of the names. `Active` is the usual opposite of `Deleted`. Against it: ADR-004 and the code already call a version that is not closed the current one, so `Active` would be a second name for it. An app's own types also use the word, as in an active deal, so `subscribeActive({ typeName: 'Deal' })` reads as a list of those.
+  - **Recommendation: `Current`.** This file writes `queryCurrent` and `subscribeCurrent` until the answer.
 
 ## Decisions
 
@@ -215,3 +209,4 @@ The sections that follow give what the change is for, what it sits beside, what 
 | D9 | A filter that names `meta.deleted` meets the index rule every query meets (was Q4, Larry, 2026-12-15). | Excusing it from `allowScan`. That treats one meta path differently from a value's field, which is the mistake this task exists to undo. |
 | D10 | An `undelete` takes an optional `value`, its `ifUnchangedSince` must match either way, and it reuses `put`'s code (was Q5, Larry, 2026-12-15). | Restoring only the tombstone's value. A page would need a second write to edit, and a value the ontology no longer accepts could never come back. |
 | D11 | The engine has no default for `deleted`: a wrapper adds `'meta.deleted': false`, at the plane's door for now. The engine later tests every snapshot, history and deleted included, once a query can name the indexes it uses (was Q7, Larry, 2026-12-15 and 2026-12-16). | A default inside the engine. It is the one rule that treats `deleted` unlike any other path. An engine over all history now: it has no way to name an index yet. |
+| D12 | There are three pairs of calls, each a one-time read and a subscription. `querySnapshots` and `subscribeSnapshots` test every snapshot, and wait for D11's engine. The current pair and `queryDeleted` and `subscribeDeleted` test each resource's latest snapshot, not deleted and deleted. Today's `query` and `subscribeQuery` are renamed to the current pair (Larry, 2026-12-16). | A public `queryLatest` and `subscribeLatest`, with the current pair its only wrapper. A page's list of deleted deals is a real screen, and a list of both is rare. One pair with a descriptor field that names the rows: Larry preferred the names. |
