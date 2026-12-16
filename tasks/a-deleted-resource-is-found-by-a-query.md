@@ -20,7 +20,7 @@ A moment is always a full ISO string (ADR-011). The examples write only its mill
 
 ## Objective
 
-**A page lists a type's deleted resources with `queryDeleted` and `subscribeDeleted`, which is the call for any list with one clause changed, and a transaction can undelete a resource. Underneath, one query and subscribe engine covers every snapshot, and a filter names any path of a snapshot's value or meta, `meta.deleted` among them. `querySnapshots` is rebuilt as that engine's one-time read, today's `subscribeSnapshots` goes, and `query` and `subscribeQuery` become `queryCurrent` and `subscribeCurrent`.**
+**A page lists a type's deleted resources with `queryDeleted` and `subscribeDeleted`, which is the call for any list with one clause changed, and a transaction can undelete a resource. Underneath, one query and subscribe engine covers every snapshot, and a filter names any path of a snapshot's value or meta, `meta.deleted` among them. `querySnapshots` is rebuilt as that engine's one-time read, today's `subscribeSnapshots` becomes a private primative for use by the other methods which become sugar wrappers on top. `query` and `subscribeQuery` become `queryCurrent` and `subscribeCurrent`.**
 
 Today a page holds the open deals and the deleted deals under `sales` through two calls, and has no call that brings a deal back:
 
@@ -29,19 +29,22 @@ const open = client.resources.subscribeQuery({ typeName: 'Deal', nodeId: 'sales'
 const gone = client.resources.subscribeSnapshots({ typeName: 'Deal', nodeId: 'sales', deleted: true });
 ```
 
-After this task it holds them through two calls that differ by one clause, and undeletes through a transaction:
+After this task it holds them through two calls <!-- Couldn't they be one call now? You show all flavors below but only mention the split approach here. My lean would be to just let the examples do the talking with a simple "After this task, we'll have:" instead of this sentence. --> that differ by one clause, and undeletes through a transaction <!-- Mentioning undelete seems like another sentence but this part of the sentence can also go if we let the example below do the talking. -->:
 
 ```ts
 // Each resource's latest snapshot, where it is not deleted
 const open = client.resources.subscribeCurrent({ typeName: 'Deal', nodeId: 'sales', filter: { 'value.stage': 'open' } });
+
 // Each resource's latest snapshot, where it is deleted
 const gone = client.resources.subscribeDeleted({ typeName: 'Deal', nodeId: 'sales', allowScan: true });
 // The deleted deals over 1000, which the old call could not ask for
 const bigGone = client.resources.subscribeDeleted({
   typeName: 'Deal', nodeId: 'sales', filter: { 'value.amount': { $gt: 1000 } }, allowScan: true,
 });
+
 // Every snapshot of the deals under sales: the engine itself, read in code and never held by the store
 const history = await client.resources.querySnapshots({ typeName: 'Deal', nodeId: 'sales', allowScan: true });
+
 // Bring d1 back as it was, naming the tombstone the page holds
 await client.resources.transaction({ d1: { op: 'undelete', ifUnchangedSince: '…50.120Z' } });
 // Or bring it back with a new value, in the same write
@@ -50,9 +53,9 @@ await client.resources.transaction({
 });
 ```
 
-Say alice creates the deal `d1` at `sales` at moment `100`, with `{ stage: 'open', amount: 5000 }`. Bob deletes it at `120`, and alice undeletes it at `150`. The host then holds three snapshots of `d1`: a version from `100` to `120`, a tombstone at `120`, and a version from `150`. The host asks what `d1` was at a moment by taking its latest snapshot written at or before that moment:
+Say alice creates the deal `d1` at `sales` at moment `100`, with `{ stage: 'open', amount: 5000 }`. Bob deletes it at `120`, and alice undeletes it at `150`. The host then holds three snapshots of `d1`: a version from `100` to `120`, a tombstone at `120`, and a version from `150`. The host asks what `d1` was at a moment by taking its latest snapshot written at or before that moment <!-- I see that you are using `gone` in the example above and table below so you can show updating the value when you undelete it. That works for demonstration purposes in this file but I my instinct would be to not support a state `gone`. The tombstone would still show `stage: open` so the restore wouldn't need the update. Also, this has another problem. I don't believe that we can modify the value when we delete the resource. So, for the example to be a realisitic one we'd have to add that. Alternatively, we'd have to think of a different example where changing the value upon undelete made sense and was doable. The `amount` field could carry the day. I can't think of super realistic reason why you'd change that during an undelete but it doesn't have the same problems as `gone`. -->:
 
-| Moment | Latest snapshot of `d1` at or before it | `open` holds | `gone` holds |
+| Moment | Latest snapshot of `d1` | `open` holds | `gone` holds |
 |---|---|---|---|
 | `110` | the version written at `100` | `d1` | nothing |
 | `120` | the tombstone | nothing | `d1`, as its tombstone |
