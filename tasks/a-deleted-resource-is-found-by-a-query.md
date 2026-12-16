@@ -4,7 +4,7 @@
 
 ## Conventions
 
-IDs are numbered in the order items were raised, and never reused, so Q10 is the tenth question asked, wherever it sits. A gap is an item removed or answered.
+IDs are numbered in the order items were raised, and never reused, so Q11 is the eleventh question asked, wherever it sits. A gap is an item removed or answered.
 
 - `B` is something in today's code that stands in the way.
 - `DI` is an item of design intent, and `C` a claim a reviewer can check against the code.
@@ -100,7 +100,7 @@ The sections that follow give what the change is for, what it sits beside, what 
 
 - **Carried over unchanged.** The `Snapshots` table. `_SnapshotMeta`, which already declares `deleted: boolean`. `compileWhere`, which tests one row by its `value` and its own columns. The rule that a query gives an index something to look up or sets `allowScan`. A query's row in `Subscriptions`, with its roster and its cap of 200 at a node. `#whoReads`, `patchOf` and `PushMessage`. The store, where `store.query(descriptor)` takes any descriptor and a tombstone sits at `store.resources[typeName][id]`. `orgTree.undeleteNode`, which stays the one way a tree node comes back.
 - **Carried over, with no index changed** (D15). Each index, `idx_Snapshots_deleted` among them. `idx_Snapshots_written`, on `(typeName, validFrom)`, already holds every snapshot of a type in the order written.
-- **Adapted.** `resolveFilterPath` and the `Filter` type admit `meta.deleted`. `#versionAt`, the `at` read inside `doCatchUp` and the replaced-row read in `#changes` ask DI1's question. `#latestBefore` already asks it for the listing. `#deletedRows` is bounded by a moment, and feeds any read that can hold a deleted resource. `#readPage`, `#compile`, `#movedQueries` and `doCatchUp` lose their `query.deleted` branches. `canonicalQueryHash` loses its `deleted` element, since the filter it already hashes now says it. The transaction's ops gain `undelete`, on the host in `snapshots.ts` and in the Client's engine.
+- **Adapted.** `resolveFilterPath` and the `Filter` type admit `meta.deleted`, `meta.validTo` and `meta.latest`. `#versionAt`, the `at` read inside `doCatchUp` and the replaced-row read in `#changes` ask DI1's question. `#latestBefore` already asks it for the listing. `#deletedRows` is bounded by a moment, and feeds any read that can hold a deleted resource. `#readPage`, `#compile`, `#movedQueries` and `doCatchUp` lose their `query.deleted` branches. `canonicalQueryHash` loses its `deleted` element, since the filter it already hashes now says it. The transaction's ops gain `undelete`, on the host in `snapshots.ts` and in the Client's engine.
 - **Left behind on the host.** `listingOf`, `refuseListing`, `isListing`, `SnapshotsSelector` and `QueryDescriptor.deleted` in `query-hash.ts`. `#catchUpListing`, `#readDeletedPage`, `#listingHolds` and `#deletedChanges` in `resources.ts`. The `querySnapshots` and `subscribeSnapshots` members of the plane's `requests` surface as they are, which hold only tombstones. DI13 builds a `querySnapshots` over the engine, and no public `subscribeSnapshots`.
 - **Left behind in the Client.** `subscribeSnapshots` and `querySnapshots` in `client-resources.ts` as they are, the branches on `query.deleted` in `#queryOnce` and `#readQueryPages`, and the two names in the method-kind table at the file's end.
 
@@ -205,8 +205,15 @@ The sections that follow give what the change is for, what it sits beside, what 
 
 ## Open questions
 
-- **Q10. May a filter name `meta.validTo`?** D4 keeps it refused, decided when no call read history. `querySnapshots` reads rows whose `validTo` differs, and "closed before June" is a thing a caller of it would ask. DI13 reads a row's `validTo` as of the moment, so the path would mean that. With `meta.latest` a filter no longer needs it to ask for the latest.
-  - **Recommendation: allow it on every pair,** as one more column a filter names. The current pair's own clause is a test of it.
+- **Q11. Is `latest` stored?** Larry asked on 2026-12-16. DI9 works it out at each read, by one read by key for each candidate row.
+  - **(a) Worked out, as DI9 has it.** No table changes, and no write costs more.
+  - **(b) A stored column, `latest INTEGER`, 1 on each resource's newest snapshot.** A put, a move and a delete already rewrite the row they close, so they set it to 0 in that same write. An undelete rewrites the tombstone it follows, which is one more row written and the first time anything changes a tombstone. A read as of now is then a plain test of the column. A read as of an earlier moment still looks at later rows, only for a tombstone undeleted since that moment. A snapshot read back carries `meta.latest`, and `_SnapshotMeta` gains it as an optional field (ADR-024).
+  - **What decides it.** The later work on speed needs a column to put in an index, and "latest" is the one the latest and the deleted pair look up. The table is edited in place only until the wipe (`durable-objects.md` § *Initialization*). After it a new column needs a migration that fills it for every snapshot.
+  - **Recommendation: (b).** It costs one row at each undelete. The test target's kept apps predate the column, so the build resets them.
+- **Q12. May a call leave its filter out?** Today `QueryDescriptor.filter` is required, and `compileWhere` refuses `{}` as a filter that selects nothing in particular. So "every deal under `sales`" has no plain spelling, for a value's field or a meta path alike. The examples in § *Objective* leave the filter out of `subscribeDeleted` and `querySnapshots`, and C19 does too.
+  - **Recommendation: the filter is optional on every call, and an empty one matches every row the call tests.** `allowScan` already guards the cost.
+- **Q13. May a filter name the resource's id?** A snapshot is `{ value, meta }`, and neither holds the id: a result is keyed by it. So no filter can say "every version of `d1`", which is the history read a caller of `querySnapshots` wants first, and the one the table's primary key serves.
+  - **Recommendation: `meta.resourceId` as a path a filter names,** read from the row's own column.
 
 ## Decisions
 
@@ -229,3 +236,4 @@ The sections that follow give what the change is for, what it sits beside, what 
 | D15 | This task changes no index and adds no way to name one. Some queries are slow until that work (was Q6, Larry, 2026-12-16). | Deciding the indexes here by an experiment. The calls are worth finishing first, and speed changes none of them. |
 | D16 | `querySnapshots` is public, and the engine's bare subscription has no public call, for now and perhaps for good (Larry, 2026-12-16). | A public `subscribeSnapshots`. Studio's agent would write it into a generated app before it is fast. A one-time read costs once, where a subscription costs at every write. |
 | D17 | A filter names `'meta.latest': true` for a resource's latest snapshot, and every read that tests the end-of-time constant switches to it (was Q9, Larry, 2026-12-16). | A clause only the door adds: `querySnapshots` could not ask what `queryLatest` asks. Marking a tombstone when an undelete follows it: that changes the table, and a read as of an earlier moment still looks at later rows. |
+| D18 | A filter names `meta.validTo`, on every call (was Q10, Larry, 2026-12-16). It replaces D4. | Keeping it refused. It is a stored column like `meta.validFrom`, and `querySnapshots` reads rows where it differs. |
