@@ -155,4 +155,10 @@ DO SQLite charges **$1.00/M rows written — 1,000× the cost of reads** ($0.001
 
 Evidence: [blog post](../../website/blog/2026-02-23-do-sqlite-write-costs/index.md) and `experiments/do-write-costs/`.
 
+## A partial index and a bound parameter
+**A Durable Object's SQLite uses a partial index when the query states the index's condition with a bound parameter, as long as the bound value equals the index's constant.** So the condition MAY be bound, and need not be a literal. Measured deployed 2026-12-16 (`experiments/experiment-partial-index-bound-param/RESULTS.md`): `latest = ?` bound to 1 read 21 rows through an index `WHERE latest = 1`, as the literal did. The belief that only a literal matches is SQLite's rule from before it looked at bound values, and it was asserted here twice before anyone measured.
+
+- **The plan follows the value at each call.** The same statement bound to 0 scanned all 2000 rows, and used the index again when next bound to 1.
+- **A JavaScript boolean MUST NOT be bound for an INTEGER flag.** `true` matched no row where 1 matched 20, and raised no error. Bind 1 or 0.
+
 To see what a deployed Worker's statements cost, run `node scripts/do-queries.mjs --worker <name>`. It ranks each statement by its share of the bill, using the span Workers Traces records for every `sql.exec`, and `--deploy <version>` limits it to one deploy.

@@ -212,7 +212,7 @@ The indexes that hold current rows keep the rows they hold, and say so by the st
   - **The reads that spell the constant themselves move to it too.** In `resources.ts` that is `#rowsAt`. In `snapshots.ts` it is each read of the tree's current nodes, `CURRENT_NODES_SQL` among them. It is also `liveValues`, which binds the constant as a parameter.
   - **`meta.validTo` stays a stored column** that a filter names (D18) and a read as of a moment tests.
   - **C20.** "Latest and not deleted" is the same set of rows as `validTo` at the end of time. So `queryCurrent` reads the rows `query` reads today, through the same indexes under their new text.
-  - **C35.** The compiler writes `latest = 1` and `deleted = 0` as literals in the SQL, never as bound parameters. A literal matches a partial index's WHERE when the statement is prepared. A bound parameter matches only where SQLite looks at its value and prepares again, which no measurement here has shown a Durable Object to do.
+  - **C35.** The compiler may write `latest = 1` as a literal or bind the 1: a Durable Object's SQLite uses the partial index either way (`durable-objects.md` § *A partial index and a bound parameter*). It binds 1 and 0 for a filter's `true` and `false`, never the boolean, which matches no row.
   - **C24.** Today each read that tests the constant means "latest and not deleted", and is right: the tombstones are read by paths of their own. So the change moves text and fixes no wrong answer.
   - **C25.** After it, `grep -rn 'END_OF_TIME' packages/resources/src apps/nebula/src` prints only these, and no other read:
     - the constant's definition and its exports
