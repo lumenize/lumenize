@@ -227,9 +227,18 @@ Every other call picks from these rows by its clause. `queryLatest` and `queryCu
 
 ### What a read costs
 
-<!-- Maybe we should start with  a table of indexes today and ones after? -->
+The indexes on `Snapshots`, today and after this task. "Current" below is `latest = 1 AND deleted = 0`:
 
-The indexes that hold current rows keep the rows they hold, and say so by the stored `latest` (D24). No index is added and none is widened (D15). So some calls are slow on a large type, and these items say which and why.
+| Index | Keyed on | Its WHERE today | Its WHERE after | What reads it after |
+|---|---|---|---|---|
+| the primary key | `(resourceId, validFrom)` | none | unchanged | a read by id, and a filter that names `resourceId` |
+| `idx_Snapshots_node` | `(nodeId, typeName)` | `validTo` at the end of time | current | the current pair, by node |
+| each index an app declares with `@index` | the app's fields | its type, and `validTo` at the end of time | its type, and current | the current pair, by the indexed fields |
+| `idx_Snapshots_orgNodes` | `(resourceId)` | `_OrgNode`, and `validTo` at the end of time | `_OrgNode`, and current | the tree's rebuild |
+| `idx_Snapshots_deleted` | `(typeName, resourceId)` | `deleted = 1` | unchanged | the deleted pair |
+| `idx_Snapshots_written` | `(typeName, validFrom)` | none | unchanged | `querySnapshots`, the latest pair, and every catch-up |
+
+The indexes that hold current rows keep the rows they hold, and say so by the stored `latest` (D24). No index is added and none is widened (D15). So the current pair is as fast as `query` is today, and the other calls are slow on a large type. These items say which and why.
 
 - **DI10. The index rule is the one every query meets** (D9). A query gives an index something to look up, or sets `allowScan`. A meta path gives no index anything to look up, as `api-reference.md` already says of `meta.validFrom`. An app's indexes hold current rows, so an indexed field looks nothing up for `subscribeDeleted` either. So the deleted pair, the latest pair and `querySnapshots` set `allowScan: true` today, unless the filter names `resourceId` (C26). The later work on speed may change that. The docs say what such a scan reads (C12).
   - **C15.** `subscribeDeleted` with `{ 'value.stage': 'won' }` and no `allowScan` is refused with the `QueryError` any unindexed filter gets, though `Deal` has an index on `stage`.
