@@ -1,6 +1,6 @@
 # A deleted resource is found by a query
 
-**Status:** Pass 1, with no phases yet. It is row RM338 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md), gated `deploy`, decided by Larry on 2026-12-15. His replies since are D6 to D15. It builds before [a-tab-subscribes-in-batches.md](a-tab-subscribes-in-batches.md).
+**Status:** Pass 1, with no phases yet. It is row RM338 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md), gated `deploy`, decided by Larry on 2026-12-15. His replies since are D6 to D24. It builds before [a-tab-subscribes-in-batches.md](a-tab-subscribes-in-batches.md).
 
 ## Conventions
 
