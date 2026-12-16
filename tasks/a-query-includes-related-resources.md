@@ -102,7 +102,6 @@ The sections that follow give what the change is for, what it sits beside, what 
 
 - **[a-deleted-resource-is-found-by-a-query.md](a-deleted-resource-is-found-by-a-query.md) comes before this,** as row RM338 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md). An include is a clause of the calls it names, `queryCurrent` and its siblings, and DI5 leans on its rule that a resource's slot holds its latest snapshot.
 - **[a-tab-subscribes-in-batches.md](a-tab-subscribes-in-batches.md) comes before this,** as row RM329 of [roadmap-pre-alpha-fast-follow.md](roadmap-pre-alpha-fast-follow.md). A held query and its included resources are brought to a batch's end moment as one subscription (DI12).
-- **[outside-world.md](outside-world.md) § *D2 — Execution* is where a procedure runs:** a facet of the Star, handed the capabilities the host allows. Q2 asks whether this task builds procedures or leaves them to that file.
 
 ## Current state
 
@@ -178,7 +177,7 @@ The sections that follow give what the change is for, what it sits beside, what 
 
 ## Beyond this task
 
-- **Procedures,** if Q2 leaves them to [outside-world.md](outside-world.md).
+- **Procedures get a task file of their own** (D5), not yet written. It starts from the facet an app's `onNewOntologyVersion` hook runs in today, whose context already reads, queries and writes. It decides whose claims a procedure runs under: its caller's, as ADR-025 has our own code act for a person, or its author's, as SQL's `SECURITY DEFINER` does.
 - ⚠️ Design consideration: a filter on a related resource's field, such as the orders whose customer's region is `CA`. Prisma calls these relation filters. An include's path and a filter's path are the same spelling, so a filter path through a relationship, `'value.customer.region'`, stays open. InstantDB and Triplit spell it that way. Through a to-many relationship a filter needs a word for any or all: Prisma's `some`, `every` and `none`, or Zero's `whereExists`. Its subscription would have to test a written customer against every row that names it, which DI11's look-up already does.
 - ⚠️ Design consideration: a procedure that answers with query descriptors instead of rows. The host would then read them and send the rows to the tab, so no row crosses into the facet, and the tab could subscribe to the answer. The experiment's figures say what that saves: the rows' crossing, which was most of a procedure's cost.
 - ⚠️ Design consideration: a live procedure. Convex records the index ranges and the reads by id that a query function makes, and runs the function again when a write overlaps them. A procedure here could be held live that way, paying the facet's boundary on each run, or answer with descriptors, as the bullet above says.
@@ -192,9 +191,6 @@ The sections that follow give what the change is for, what it sits beside, what 
   - *Pre-alpha's fast-follow list, after RM329.* Generated apps meet related lists early, and the docs' advice for them is the array on the parent. Recommended.
   - *The D1 alternative's own milestone.* That product does not exist yet, and Nebula is the engine's only consumer.
   - *After the agent's generalization.* Nothing gates it there.
-- **Q2. Does this task build procedures, or only the include they call?**
-  - *Only the include.* [outside-world.md](outside-world.md) already plans the facet a Star runs app code in, and DI15 needs nothing from it. A procedure's design turns on that file's capabilities, its secrets and its egress. Recommended.
-  - *Both.* The D1 alternative's pitch needs both, and a procedure is the include's first caller beyond a page.
 - **Q3. How is an include spelled?** The surveyed systems name a relationship's reverse direction in one of these ways. InstantDB and Prisma declare both names on one relationship. Zero, Hasura and Drizzle declare each direction on its own. EdgeQL (`.<customer[is Order]`) and Datomic (`:order/_customer`) derive it in the query from the forward link. `include` is the word Prisma, JSON:API and Triplit use.
   - *An object keyed by path, with a reverse include keyed `Type.path`.* `'value.customer'` and `'LineItem.value.order'`, as § *Objective* shows. Each key is a filter's spelling, and a nested include is an object again. The reverse is derived from the forward link, as EdgeQL and Datomic derive it, so the TS types stay the one declaration (ADR-001). `canonicalQueryHash` sorts an object's keys at every depth, so two pages that name the same includes in another order share one live query. Recommended.
   - *A reverse name declared on the forward field, as InstantDB declares both names of a link.* `/** @index @reverse lineItems */ order: Order` on `LineItem`, then `include: { lineItems: {} }` on an `Order` query. A template then reads `order.lineItems`. The tag is a second thing to keep right beside the type. A field `lineItems: LineItem[]` on `Order` cannot carry the name instead, since ADR-006 makes it a stored array of ids.
@@ -226,3 +222,4 @@ Only decisions already made are here. Pass 2 completes the table.
 | D2 | An include follows only relationships the ontology declares (Larry, 2026-12-16) | A join on any two fields the query names, as MongoDB's `$lookup` allows. The ontology already says which fields relate, so a second declaration in each query is one more thing to get wrong. An ORM mapping objects to tables was set aside too: the engine stores objects already. |
 | D3 | An include takes no sort, limit or skip. Paging is on the wire, by cursor (Larry, 2026-12-16) | Skip, which he does not want in the API at all. Limit and sort may come later for queries, and an include would take them then. |
 | D4 | Procedures run in a facet of the host (Larry, 2026-12-16): *"facets for stored procedures, maybe to combine multiple declarative join and/or non-join queries."* | A procedure as a separate Worker, which reads its host's data over a network hop. |
+| D5 | This task builds the include only. Procedures get a task file of their own, which starts from the facet an app's hook runs in (was Q2; Larry, 2026-12-16) | Both in this task, which would hold the include until a procedure's claims are decided. Procedures left to [outside-world.md](outside-world.md), whose facet serves `onRequest` and `onSchedule` behind its secrets and egress phases. A procedure a Client calls needs neither. |
