@@ -4,7 +4,7 @@
 
 ## Conventions
 
-IDs are numbered in the order items were raised, and never reused, so Q9 is the ninth question asked, wherever it sits. A gap is an item removed or answered.
+IDs are numbered in the order items were raised, and never reused, so Q10 is the tenth question asked, wherever it sits. A gap is an item removed or answered.
 
 - `B` is something in today's code that stands in the way.
 - `DI` is an item of design intent, and `C` a claim a reviewer can check against the code.
@@ -142,8 +142,18 @@ The sections that follow give what the change is for, what it sits beside, what 
   - **A row as of a moment.** A snapshot closed after the moment is read as open, since at that moment it was. So a read as of `110` holds `d1`'s first version with `validTo` at the end of time.
   - **Under a node.** A row's node is tested against the tree as of the read's moment, whatever the row's age, as DI5 says of a tombstone.
   - **C19.** `querySnapshots` for `d1`'s type under `sales`, after the timeline in § *Objective*, answers these rows for `d1`: the version from `100`, the tombstone at `120` and the version from `150`.
-- **DI9. Each other pair is the engine with one clause added** (D3, D11, D12). `queryLatest` and `subscribeLatest` add "this is its resource's latest snapshot as of the moment", which is DI1's answer. `queryCurrent` and `subscribeCurrent` add "this row is open as of the moment", which holds for a latest snapshot that is not a tombstone. `queryDeleted` and `subscribeDeleted` add the latest clause and `'meta.deleted': true`. Each is a member of the plane's door, and the Galaxy's in-process calls pass the same members. A caller's own filter may still name `meta.deleted`, and an added clause is joined to it as any two conditions are joined. Q9 asks how the latest clause is spelled.
-  - **C20.** The current pair's clause is the text an app's indexes and `idx_Snapshots_node` are partial on. So a query that names no `meta.deleted` reads what it reads today, through the index it uses today.
+- **DI9. Each other call is the engine with a filter added, and `meta.latest` is what lets a filter say it** (D11 to D17). `'meta.latest': true` matches a snapshot that is its resource's latest as of the moment, which is DI1's answer. It is a path of the filter alone: no stored snapshot has the field, and a snapshot read back carries none. The latest pair adds `{ 'meta.latest': true }`. The current pair adds `{ 'meta.latest': true, 'meta.deleted': false }`, and the deleted pair `{ 'meta.latest': true, 'meta.deleted': true }`. Each is a member of the plane's door, and the Galaxy's in-process calls pass the same members. A caller's own filter may name either path too, and what a call adds is joined to it as any two conditions are joined.
+  - **C22.** `queryLatest` with a filter `f` answers what `querySnapshots` answers for `{ $and: [f, { 'meta.latest': true }] }`, and the same holds for the current and the deleted read with their clauses.
+  - **C23.** After the timeline in § *Objective*, `d1`'s latest snapshot is the version from `150`. So `querySnapshots` with `{ 'meta.latest': false }` answers the version from `100` and the tombstone at `120`.
+  - **C20.** "Latest and not deleted" is the same set of rows as "open", `validTo` at the end of time. The compiler writes the current pair's clause as that text, which an app's indexes and `idx_Snapshots_node` are partial on. So a query that names no `meta.deleted` reads what it reads today, through the index it uses today.
+- **DI15. `meta.latest` replaces every read that asks "is this row open" by the end-of-time constant** (D17). Since a delete leaves a gap, an open row is no longer every resource's latest snapshot, so the test means "latest and not deleted" and nothing else. One function owns that text, `currentRowsSql` in `query/fields.ts`, defined as C20's clause. The reads that spell the constant themselves go through it: `#rowsAt` in `resources.ts`, and the reads of the tree's current nodes in `snapshots.ts`.
+  - **C24.** Today each read that tests the constant means "latest and not deleted", and is right: the tombstones are read by paths of their own. So the change moves text and fixes no wrong answer.
+  - **C25.** After it, `grep -rn 'END_OF_TIME' packages/resources/src apps/nebula/src` prints only these, and no other read:
+    - the constant's definition and its exports
+    - the table's column default and its partial indexes
+    - the writes of an open row
+    - the default of a moment or a bound
+    - `currentRowsSql`
 - **DI3. A descriptor has no field for it: the call says it.** `QueryDescriptor.deleted` goes. The descriptor the engine stores and hashes is the caller's with the call's clause, so `subscribeDeleted` with `{}` and `subscribeLatest` with `{ 'meta.deleted': true }` are one live query.
 - **DI14. The store holds each resource's latest snapshot and nothing older** (Larry, 2026-12-16). `store.query` becomes `store.queryCurrent`, beside a new `store.queryLatest` and `store.queryDeleted`. A deleted resource's slot holds its tombstone, which a "Deleted" list renders. History never enters the store and is never edited. `querySnapshots` answers rows to the code that called it, each keyed by its resource id and `validFrom`.
   - **C4.** `canonicalQueryHash` hashes the filter, so the deleted and the current list under `sales`, whose filters differ by the added clause, have different hashes with no element of their own.
@@ -195,11 +205,7 @@ The sections that follow give what the change is for, what it sits beside, what 
 
 ## Open questions
 
-- **Q9. How is "this is its resource's latest snapshot" said?** The latest and the deleted pair add it. No stored column holds it: a tombstone stays as written when an undelete follows it, so only a look at later snapshots says it.
-  - **(a) A clause only the door's members add.** No filter can say it. The three pairs are then more than sugar, since `querySnapshots` cannot ask what `queryLatest` asks.
-  - **(b) A path a filter names, `'meta.latest': true`.** Then each one-time read is `querySnapshots` with a filter, exactly, and each subscription is the engine's with the same filter. `meta.latest` is on no stored snapshot, so it is a path of the filter alone, and a row's answer changes when a later row is written.
-  - **Recommendation: (b).** It makes the wrappers what D11 calls them, and it is one path, not a rule.
-- **Q10. May a filter name `meta.validTo`?** D4 keeps it refused, decided when no call read history. `querySnapshots` reads rows whose `validTo` differs, and "closed before June" is a thing a caller of it would ask. DI13 reads a row's `validTo` as of the moment, so the path would mean that.
+- **Q10. May a filter name `meta.validTo`?** D4 keeps it refused, decided when no call read history. `querySnapshots` reads rows whose `validTo` differs, and "closed before June" is a thing a caller of it would ask. DI13 reads a row's `validTo` as of the moment, so the path would mean that. With `meta.latest` a filter no longer needs it to ask for the latest.
   - **Recommendation: allow it on every pair,** as one more column a filter names. The current pair's own clause is a test of it.
 
 ## Decisions
@@ -222,3 +228,4 @@ The sections that follow give what the change is for, what it sits beside, what 
 | D14 | The engine tests every snapshot, history and deleted included, and this task builds every call over it. The store holds only each resource's latest snapshot, and history takes a path of its own. `querySnapshots` is public now: the aggregation work reads through it, and Larry's experiments toward that work start before it does (Larry, 2026-12-16). | The engine over latest snapshots now, and history later. The set of calls would be finished twice, and the wrappers rebuilt under the second engine. |
 | D15 | This task changes no index and adds no way to name one. Some queries are slow until that work (was Q6, Larry, 2026-12-16). | Deciding the indexes here by an experiment. The calls are worth finishing first, and speed changes none of them. |
 | D16 | `querySnapshots` is public, and the engine's bare subscription has no public call, for now and perhaps for good (Larry, 2026-12-16). | A public `subscribeSnapshots`. Studio's agent would write it into a generated app before it is fast. A one-time read costs once, where a subscription costs at every write. |
+| D17 | A filter names `'meta.latest': true` for a resource's latest snapshot, and every read that tests the end-of-time constant switches to it (was Q9, Larry, 2026-12-16). | A clause only the door adds: `querySnapshots` could not ask what `queryLatest` asks. Marking a tombstone when an undelete follows it: that changes the table, and a read as of an earlier moment still looks at later rows. |
