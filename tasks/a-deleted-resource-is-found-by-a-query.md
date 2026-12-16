@@ -196,7 +196,9 @@ The sections that follow give what the change is for, what it sits beside, what 
   - **(b) Keep `query` and `subscribeQuery` for the current,** as the short names for the common case, and suffix the others. `subscribeQuery` beside `subscribeLatest` is then no set.
   - **(c) One pair of calls, and a field of the descriptor that names the rows,** `over: 'current' | 'latest' | 'snapshots'`. `store.query` then needs no second and third reader. The field is one more thing a descriptor carries.
   - **What it changes here.** Under (a) or (b) the latest pair is the engine this task builds, so it is public now, and a page lists deleted deals with `subscribeLatest`. The current pair is the wrapper. Under (c) the same holds through the field.
-  - **Recommendation: (a), with the latest and current pairs built here and the snapshots pair when the engine tests history.**
+  - **A pair for the deleted** (Larry, 2026-12-16). `queryDeleted` and `subscribeDeleted` are the latest pair with `'meta.deleted': true` added, as the current pair adds `false`. The two wrappers are then alike, each one clause over the latest pair, and a page's list of deleted deals has a call that says so.
+  - **`Active` in place of `Current`** (Larry, 2026-12-16). `Active` reads well beside `Deleted`, and is further from `Latest` than `Current` is. Against it: ADR-004 and the code already call a version that is not closed the current one, and an app's own types use the word, as in an active deal.
+  - **Recommendation: (a) with the deleted pair, keeping `Current`.** The latest, current and deleted pairs are built here, and the snapshots pair when the engine tests history.
 
 ## Decisions
 
