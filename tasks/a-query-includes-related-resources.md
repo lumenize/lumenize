@@ -1,6 +1,6 @@
 # A query includes the resources related to its rows
 
-**Status:** Pass 1, with no phases yet, drafted on 2026-12-16 for Larry's read. It has no roadmap row, and Q1 asks where it builds. It builds after [a-deleted-resource-is-found-by-a-query.md](a-deleted-resource-is-found-by-a-query.md) and [a-tab-subscribes-in-batches.md](a-tab-subscribes-in-batches.md), whose calls and batch it extends. It is docs-first, so the docs it names in DI14 are drafted before the phases.
+**Status:** Pass 1, with no phases yet, drafted on 2026-12-16 for Larry's read. It is exploratory, with no roadmap row (D6): what building it teaches may port back to the main line. Its design assumes [a-deleted-resource-is-found-by-a-query.md](a-deleted-resource-is-found-by-a-query.md) and [a-tab-subscribes-in-batches.md](a-tab-subscribes-in-batches.md), whose calls and batch it extends. It is docs-first, so the docs it names in DI14 are drafted before the phases.
 
 ## Conventions
 
@@ -187,10 +187,6 @@ The sections that follow give what the change is for, what it sits beside, what 
 
 ## Open questions
 
-- **Q1. Where does this build?**
-  - *Pre-alpha's fast-follow list, after RM329.* Generated apps meet related lists early, and the docs' advice for them is the array on the parent. Recommended.
-  - *The D1 alternative's own milestone.* That product does not exist yet, and Nebula is the engine's only consumer.
-  - *After the agent's generalization.* Nothing gates it there.
 - **Q3. How is an include spelled?** The surveyed systems name a relationship's reverse direction in one of these ways. InstantDB and Prisma declare both names on one relationship. Zero, Hasura and Drizzle declare each direction on its own. EdgeQL (`.<customer[is Order]`) and Datomic (`:order/_customer`) derive it in the query from the forward link. `include` is the word Prisma, JSON:API and Triplit use.
   - *An object keyed by path, with a reverse include keyed `Type.path`.* `'value.customer'` and `'LineItem.value.order'`, as § *Objective* shows. Each key is a filter's spelling, and a nested include is an object again. The reverse is derived from the forward link, as EdgeQL and Datomic derive it, so the TS types stay the one declaration (ADR-001). `canonicalQueryHash` sorts an object's keys at every depth, so two pages that name the same includes in another order share one live query. Recommended.
   - *A reverse name declared on the forward field, as InstantDB declares both names of a link.* `/** @index @reverse lineItems */ order: Order` on `LineItem`, then `include: { lineItems: {} }` on an `Order` query. A template then reads `order.lineItems`. The tag is a second thing to keep right beside the type. A field `lineItems: LineItem[]` on `Order` cannot carry the name instead, since ADR-006 makes it a stored array of ids.
@@ -202,7 +198,7 @@ The sections that follow give what the change is for, what it sits beside, what 
 - **Q5. How deep may includes nest?**
   - *As deep as the ontology goes, with each level one more read.* A cycle stops at a resource already in the answer, as Datomic's pull stops at an entity it has already pulled. Recommended.
   - *One level.* Simpler to subscribe to, and a page needing a second level reads it by id.
-- **Q6. What does a reverse include through a to-many relationship do?** `Project.members: User[]`, included from a user, asks which projects' arrays hold the user's id, and no index looks into an array.
+- **Q6. What does a reverse include through a to-many relationship do?** `Project.members: User[]`, included from a user, asks which projects' arrays hold the user's id, and no index looks into an array. A query cannot look inside an array at all today: `compileWhere` refuses `$elemMatch`, `$size` and `$all`. Jennifer's almanac, the first user-developer spec, needs this. Its season view lists the entries whose `seasons` array names the season, and no `Season` holds its entries.
   - *It needs `allowScan`,* as any unindexed filter does. Recommended for now.
   - *It is refused,* and a page keeps the array's forward include, which reads by key.
   - *The host keeps a side table of each array's ids,* indexed. Every write to the array then writes a row for each id it adds or drops. MongoDB's multikey index does this for an array field.
@@ -223,3 +219,4 @@ Only decisions already made are here. Pass 2 completes the table.
 | D3 | An include takes no sort, limit or skip. Paging is on the wire, by cursor (Larry, 2026-12-16) | Skip, which he does not want in the API at all. Limit and sort may come later for queries, and an include would take them then. |
 | D4 | Procedures run in a facet of the host (Larry, 2026-12-16): *"facets for stored procedures, maybe to combine multiple declarative join and/or non-join queries."* | A procedure as a separate Worker, which reads its host's data over a network hop. |
 | D5 | This task builds the include only. Procedures get a task file of their own, which starts from the facet an app's hook runs in (was Q2; Larry, 2026-12-16) | Both in this task, which would hold the include until a procedure's claims are decided. Procedures left to [outside-world.md](outside-world.md), whose facet serves `onRequest` and `onSchedule` behind its secrets and egress phases. A procedure a Client calls needs neither. |
+| D6 | This work is exploratory, and gets no roadmap row. What building it teaches may port back to the main line (was Q1; Larry, 2026-12-16) | A row in [roadmap-pre-alpha-fast-follow.md](roadmap-pre-alpha-fast-follow.md), before the agent work, for Jennifer's almanac. Where anything goes in the main line is decided when it ports back. |
