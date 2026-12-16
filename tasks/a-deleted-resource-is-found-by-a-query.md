@@ -20,7 +20,7 @@ A moment is always a full ISO string (ADR-011). The examples write only its mill
 
 ## Objective
 
-**A page lists a type's deleted resources with `queryDeleted` and `subscribeDeleted`, which is the call for any list with one clause changed, and a transaction can undelete a resource. Underneath, one query and subscribe engine covers every snapshot, and a filter names any path of a snapshot's value or meta, `meta.deleted` among them. `querySnapshots` is rebuilt as that engine's one-time read. Its subscription becomes a private primitive, and the other calls become sugar wrappers on top of the two. `query` and `subscribeQuery` become `queryCurrent` and `subscribeCurrent`.**
+**A page lists a type's deleted resources with `queryDeleted` and `subscribeDeleted`, which is the call for any list with one clause changed, and a transaction can undelete a resource. Underneath, one query and subscribe engine covers every snapshot, and a filter names any path of a snapshot's value or meta, `meta.deleted` among them. `querySnapshots` is rebuilt as that engine's one-time read. Its subscription becomes a private primitive, and the other calls become sugar wrappers on top of the two. `query` and `subscribeQuery` become `queryCurrent` and `subscribeCurrent`, and a transaction's `put` becomes `update`.**
 
 Today a page holds the open deals and the deleted deals under `sales` through two calls, and has no call that brings a deal back:
 
@@ -50,8 +50,8 @@ const history = await client.resources.querySnapshots({ typeName: 'Deal', nodeId
 
 // Bring d1 back as it was, naming the tombstone the page holds
 await client.resources.transaction({ d1: { op: 'undelete', ifUnchangedSince: '…50.120Z' } });
-// Or bring it back at a new amount in the same write. A put's value replaces the whole value,
-// and this is a put's value, so it names `stage` too
+// Or bring it back at a new amount in the same write. An update's value replaces the whole
+// value, and this is an update's value, so it names `stage` too
 await client.resources.transaction({
   d1: { op: 'undelete', ifUnchangedSince: '…50.120Z', value: { stage: 'open', amount: 4000 } },
 });
@@ -162,7 +162,7 @@ The sections that follow give what the change is for, what it sits beside, what 
     - the default of a moment or a bound
     - `currentRowsSql`
 - **DI18. `latest` is a stored column, 1 on each resource's newest snapshot and 0 on every other** (D21). It is `latest INTEGER NOT NULL CHECK (latest IN (0, 1))`. `_SnapshotMeta` gains `latest?: boolean`, so a snapshot read back carries it.
-  - **Who writes it.** A create and an undelete write 1 on the row they open. A put, a move and a delete already rewrite the row they close, and set it to 0 in that write. An undelete also sets the tombstone it follows to 0. That is one more row written at each undelete, and the one time a tombstone changes after it is written.
+  - **Who writes it.** A create and an undelete write 1 on the row they open. An update, a move and a delete already rewrite the row they close, and set it to 0 in that write. An undelete also sets the tombstone it follows to 0. That is one more row written at each undelete, and the one time a tombstone changes after it is written.
   - **A read as of now** tests the column and reads no other row.
   - **A read as of an earlier moment** reads `latest` as of that moment, as DI13 reads `validTo`. A row whose column is 1 is latest then if it was written by then. A closed version is latest then if it closed after the moment. Only a tombstone whose column is 0 needs a look at the snapshot after it.
   - **One function writes every snapshot row.** Two do today, each with its own `UPDATE` and `INSERT`. `#writeSnapshot` writes a transaction's ops. `#writeAsPlane` writes every tree node and each platform resource the plane makes. Both come to call one function that closes the row before, clears `latest` on it or on the tombstone before, and inserts the new row. A tree write stays out of `transaction` itself. A transaction awaits the validator, checks the tree's permission and takes `ifUnchangedSince`. A tree write is synchronous, makes the tree's own checks, and runs before any ontology is installed.
@@ -170,7 +170,7 @@ The sections that follow give what the change is for, what it sits beside, what 
   - **C32.** `grep -n 'INSERT INTO Snapshots' packages/resources/src` prints one statement, and `grep -n 'UPDATE Snapshots'` one.
   - **C27.** For every resource, a tree node among them, exactly one snapshot has `latest` 1, after every transaction and after every write of the plane's own.
   - **C29.** A node deleted, undeleted and deleted again has two tombstones, and only the second has `latest` 1. Missed, `store.queryDeleted` of `_OrgNode` would list a node that is back in the tree.
-  - **C28.** A put, a move and a delete write the rows they write today, and an undelete writes one more than a create.
+  - **C28.** An update, a move and a delete write the rows they write today, and an undelete writes one more than a create.
 - **DI19. The tree's own reads keep the test they have, and it is the current pair's clause.** The tree asks which nodes it held at a moment, and a node deleted then is not one of them. `nodeValueAt` and `#treeAt` ask it by the span that covers the moment, which is "open as of the moment" in DI13's words. A node's tombstone covers no time, so the span never finds one, which is the answer the tree wants. So these reads do not move to DI1's question, and nothing here changes how a past tree is rebuilt.
   - **C30.** Some reads find one resource's latest snapshot by its key, newest first. Each is right with or without the column and stays as it is. They are `#getCurrentSnapshot`, `latestRow`, `currentRecord` and `currentTypeName`, and `#deletedNode` reads through `latestRow`.
   - **C31.** `querySnapshots` of `_OrgNode` answers every past version of every node, with the grants each held and who wrote it, to every caller the host admits. That is ADR-008's rule for the tree, applied to its history.
@@ -197,11 +197,14 @@ The sections that follow give what the change is for, what it sits beside, what 
 - **DI11. A transaction undeletes a resource with `{ op: 'undelete', ifUnchangedSince, value? }`, and the snapshot it opens is DI1's answer from then on** (D10). The op writes one snapshot after the gap, at the node the tombstone sits at. The tombstone stays as it is. So the resource leaves each query whose filter asks for `'meta.deleted': true` and enters each other query it matches, through `#changes`, as any write does.
   - **The version it names.** `ifUnchangedSince` is the tombstone's `validFrom`, which a page reads from the tombstone its query holds. It must match with or without a value. An op that names an older tombstone, or a version from before the delete, fails as a conflict.
   - **Its value.** With no `value`, the new snapshot carries the value the tombstone carries. With one, it carries that value, so one write restores and edits.
-  - **It runs through `put`'s code.** Past the test of whether the resource is deleted, an `undelete` is a `put` whose value defaults to the tombstone's. Validation, the permission check, the recorded claims and the recognition of a repeat are `put`'s.
-  - **Permission.** It asks `write` at the tombstone's node, as a `put` does, and is refused with `NodeNotFoundError` at a deleted node, as a create there is.
+  - **It runs through `update`'s code.** Past the test of whether the resource is deleted, an `undelete` is an `update` whose value defaults to the tombstone's. Validation, the permission check, the recorded claims and the recognition of a repeat are `update`'s.
+  - **Permission.** It asks `write` at the tombstone's node, as an `update` does, and is refused with `NodeNotFoundError` at a deleted node, as a create there is.
   - **C18.** A value the installed ontology refuses fails as `validation-failed`, whether the op carried it or the tombstone did. A page then sends the op again with a value the ontology accepts.
-  - **C16.** A `put`, a `move` and a `delete` of a deleted resource still answer `deleted`. An `undelete` of a resource that is not deleted is refused, and one sent twice is recognized as a repeat (ADR-005).
+  - **C16.** An `update`, a `move` and a `delete` of a deleted resource still answer `deleted`. An `undelete` of a resource that is not deleted is refused, and one sent twice is recognized as a repeat (ADR-005).
   - **C17.** An `undelete` op that names a tree node is refused at the Client's door, as a `delete` of one is. A node comes back through `orgTree.undeleteNode`, which checks the tree's shape.
+- **DI20. A transaction's `put` op is named `update`** (D23). It is the same op under a new name: `{ op: 'update', ifUnchangedSince, value }`, where `value` is the whole value. The ops are then `create`, `update`, `move`, `delete` and `undelete`. `put` is not kept as a second name. The rename covers `OperationDescriptor`, the Client's own op type in `frontend/conflict-outcome.ts`, every caller in `apps/nebula/src`, the tests and the harness. It also covers the words a reader is taught: `website/docs` and the guidance under `apps/nebula/platform`, where "put" in prose is read line by line.
+  - **C33.** `grep -rnE "op: ?'put'|op === 'put'|case 'put'" packages apps website/docs` prints nothing.
+  - **C34.** A transaction that sends `{ op: 'put', … }` is refused as an op the host does not know, and writes nothing.
 - **DI8. The docs teach one way to list the deleted, and it reads the store.** `api-reference.md` drops its section on the two calls. It gains `querySnapshots`, the latest pair and the deleted pair beside the current pair, with what the scan costs, and its table of a filter's meta paths gains `meta.deleted`. Its transaction section gains `undelete`. `DeletedBranch.vue` reads `store.queryDeleted` and holds no handle. `apps/nebula/platform/AGENTS.md` gains nothing, since the docs already carry it.
 - **DI12. The check is a `/live` scenario with two people's tabs.** Each tab holds `openDeals` and `deletedDeals`. One person deletes `d1` and then undeletes it. In both tabs `d1` leaves `openDeals` and enters `deletedDeals`, then goes back.
 
@@ -225,7 +228,7 @@ The sections that follow give what the change is for, what it sits beside, what 
 - **A batch names only queries and resources by id,** which [a-tab-subscribes-in-batches.md](a-tab-subscribes-in-batches.md) builds on.
 - ⚠️ Design consideration: the work on speed comes after this task (D15). It covers which indexes hold tombstones and history, and how a query names the indexes it uses. `experiments/experiment-tombstone-listing` is the fixture to grow for it. The candidates on record are the tombstone index led by the node, an app's own indexes holding tombstones, and an index on a meta path.
 - ⚠️ Design consideration: the time-series work reads history through `querySnapshots` and keeps it in a form of its own, one prototype chain for each resource with a level for each change (Larry, 2026-12-16). Nothing here may put history in the store.
-- **A write that sends a patch** is `tasks/roadmap-backlog.md`, row RM339. An undelete here takes a whole value or none, as a put does, so nothing in this task waits on it.
+- **A write that sends a patch** is `tasks/roadmap-backlog.md`, row RM339. An `update` and an `undelete` here take a whole value, and RM339 adds a `patch` field to both, so nothing in this task waits on it.
 
 ## Open questions
 
@@ -244,7 +247,7 @@ None.
 | D7 | `meta.deleted` stands anywhere in a filter a path may stand, and the docs teach what it costs (was Q2, Larry, 2026-12-15). | Allowing it only at a filter's top level. Where a cost is the reason, the choice is the user-developer's. |
 | D8 | `'meta.deleted': false` is a condition like any other, and the engine hashes each filter as it receives it (was Q3, Larry, 2026-12-15). D11's door makes the written and the unwritten form one filter before the engine sees either. | A rule in the engine that drops the clause before hashing. That tunes the engine for `deleted` before any need has shown. |
 | D9 | A filter that names `meta.deleted` meets the index rule every query meets (was Q4, Larry, 2026-12-15). | Excusing it from `allowScan`. That treats one meta path differently from a value's field, which is the mistake this task exists to undo. |
-| D10 | An `undelete` takes an optional `value`, its `ifUnchangedSince` must match either way, and it reuses `put`'s code (was Q5, Larry, 2026-12-15). | Restoring only the tombstone's value. A page would need a second write to edit, and a value the ontology no longer accepts could never come back. |
+| D10 | An `undelete` takes an optional `value`, its `ifUnchangedSince` must match either way, and it reuses the code of `put`, which D23 renames `update` (was Q5, Larry, 2026-12-15). | Restoring only the tombstone's value. A page would need a second write to edit, and a value the ontology no longer accepts could never come back. |
 | D11 | The engine has no default for `deleted`: each call that wants one adds the clause, at the plane's door (was Q7, Larry, 2026-12-15 and 2026-12-16). D14 says what the engine tests. | A default inside the engine. It is the one rule that treats `deleted` unlike any other path. |
 | D12 | There are four sets of rows, each with a one-time read and a subscription, named by one suffix. `querySnapshots` tests every snapshot, and D16 keeps its subscription private. `queryLatest` and `subscribeLatest` test each resource's latest snapshot. The current pair adds `'meta.deleted': false` to that, and `queryDeleted` and `subscribeDeleted` add `true`. Today's `query` and `subscribeQuery` are renamed to the current pair (Larry, 2026-12-16). | The latest pair with only the current pair over it. A page's list of deleted deals is a real screen, and should have a call that says so. One pair with a descriptor field that names the rows: Larry preferred the names. |
 | D13 | The not-deleted pair is `queryCurrent` and `subscribeCurrent` (was Q8, Larry, 2026-12-16). | `Active`. ADR-004 and the code already call a version that is not closed the current one, and an app's own types use the word, as in an active deal. |
@@ -257,3 +260,4 @@ None.
 | D20 | A snapshot is `{ resourceId, value, meta }`, and a filter names `resourceId` (was Q13, Larry, 2026-12-16). | `meta.resourceId`. The id says which resource a snapshot is of, and is no fact about one version. Adding the id to every held `Snapshot`: the maps and the store are keyed by it already, and leaving them is the least to change. |
 | D21 | `latest` is a stored column of every snapshot (was Q11, Larry, 2026-12-16). It replaces the half of D17's row that turned storing down. | Working it out at each read. The later work on speed needs a column to index, and after the wipe a new column needs a migration that fills it for every snapshot. |
 | D22 | A snapshot has no id of its own: its resource's id and its `validFrom` name it (Larry, 2026-12-16). | A separate id. The pair is already the table's primary key and unique, since a transaction has one moment. A second key is a column and an index written at every write. |
+| D23 | A transaction's `put` op is renamed `update`, in this task (Larry, 2026-12-16). | Keeping `put`: row RM339 gives the op a `patch` field, and a put with a patch contradicts its name. `write`: it is a permission's name, and a create, a move and a delete are writes too. Renaming with RM339: generated apps and their guidance would teach `put` for longer. |
