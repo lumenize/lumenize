@@ -1,6 +1,6 @@
 # A deleted resource is found by a query
 
-**Status:** Pass 1, with no phases yet. It is row RM338 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md), gated `deploy`, decided by Larry on 2026-12-15. His replies since are D6 to D26. It builds before [a-tab-subscribes-in-batches.md](a-tab-subscribes-in-batches.md).
+**Status:** Pass 1, with no phases yet. It is row RM338 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md), gated `deploy`, decided by Larry on 2026-12-15. His replies since are D6 to D27. It builds before [a-tab-subscribes-in-batches.md](a-tab-subscribes-in-batches.md).
 
 ## Conventions
 
@@ -234,9 +234,9 @@ The indexes on `Snapshots`, today and after this task (D26). A resource's latest
 | Index | Keyed on today | Its WHERE today | After this task | What reads it after |
 |---|---|---|---|---|
 | the primary key | `(resourceId, validFrom)` | none | unchanged | a read by id, and a filter that names `resourceId` |
-| `idx_Snapshots_node` | `(nodeId, typeName)` | `validTo` at the end of time | gains `deleted` in its key, WHERE `latest = 1` | the current, the deleted and the latest pair, by node |
-| each index an app declares with `@index` | the app's fields | its type, and `validTo` at the end of time | gains `deleted` in its key, WHERE its type and `latest = 1` | the same pairs, by the indexed fields |
-| `idx_Snapshots_orgNodes` | `(resourceId)` | `_OrgNode`, and `validTo` at the end of time | gains `deleted` in its key, WHERE `_OrgNode` and `latest = 1` | the tree's rebuild, and the list of its deleted nodes |
+| `idx_Snapshots_node` | `(nodeId, typeName)` | `validTo` at the end of time | gains `deleted` first in its key, WHERE `latest = 1` | the current, the deleted and the latest pair, by node |
+| each index an app declares with `@index` | the app's fields | its type, and `validTo` at the end of time | gains `deleted` first in its key, WHERE its type and `latest = 1` | the same pairs, by the indexed fields |
+| `idx_Snapshots_orgNodes` | `(resourceId)` | `_OrgNode`, and `validTo` at the end of time | gains `deleted` first in its key, WHERE `_OrgNode` and `latest = 1` | the tree's rebuild, and the list of its deleted nodes |
 | `idx_Snapshots_deleted` | `(typeName, resourceId)` | `deleted = 1` | dropped | nothing |
 | `idx_Snapshots_written` | `(typeName, validFrom)` | none | unchanged | `querySnapshots`, and every pair's catch-up |
 
@@ -263,9 +263,11 @@ So the current, the deleted and the latest pair each read what they answer. `que
   - **C30.** Some reads find one resource's latest snapshot by its key, newest first. Each is right with or without the column and stays as it is. They are `#getCurrentSnapshot`, `latestRow`, `currentRecord` and `currentTypeName`, and `#deletedNode` reads through `latestRow`.
   - **The tree's history is readable by everyone the host admits.** `querySnapshots` of `_OrgNode` answers every past version of every node, with the grants each held and who wrote it. That is ADR-008's rule for the tree, applied to its history.
   - **C31.** A member with no grant at `sales` reads `sales`' past versions through `querySnapshots` of `_OrgNode`.
-- **DI6. Where `deleted` sits in each widened index's key is measured, not argued** (D26). Leading, the current pair's seek costs what it costs today and the latest pair makes two seeks. Trailing, the latest pair makes one and the current pair steps over tombstone entries. An early step of the build runs both on the fixture of `experiments/experiment-tombstone-listing`, deployed, and takes the cheaper for the current pair.
+- **DI6. `deleted` leads each widened index's key, and each stays partial on `latest = 1`** (D26, D27). No experiment decides it: an index can change later and break no caller.
+  - **Why it leads.** The current pair seeks `deleted = 0` and the deleted pair `deleted = 1`, so each reads only its own rows whatever share of a type is deleted. Filtering tombstones out after the index is cheap only while few resources are deleted, and a type such as finished jobs is mostly deleted. The latest pair reads both halves.
+  - **Why partial, and not `latest` as a key column.** A partial index holds one entry for a resource. With `latest` in the key it would hold one for every snapshot ever written, so it would grow with history, and every update would move the old row's entry as well as add the new one.
   - **C10.** A deleted pair's first read opens index entries only for the latest tombstones of its type at the nodes under its node. `experiments/experiment-tombstone-listing/RESULTS.md` measured today's listing at 250 rows read for 100 results out of 125 tombstones.
-  - **C11.** Nothing has measured a read through the widened indexes.
+  - **C11.** Nothing has measured a read or a write through the widened indexes.
   - **C12.** The count follows the deleted resources under the query's node, and counts a resource once however often it was deleted. A query at a node with 3 deleted deals, on a host with 10,000, reads about 3 entries. Today's listing reads 10,000.
   - **C39.** A tombstone undeleted after a read began is in no index by the time a later page is read. The page still answers it, as it stood, through the pass over resources written since the read began, which reads `idx_Snapshots_written`.
   - **C40.** A delete writes one more row for each index that holds its type's latest rows, and one less for the dropped index. A create, an update and a move write the rows they write today.
@@ -358,3 +360,4 @@ None.
 | D24 | The indexes that hold current rows say so by the stored `latest`, and no read tests the end-of-time constant (Larry, 2026-12-16). It narrows D15, and D26 widens the same indexes. | Keeping the `validTo` text until the work on speed. The column is stored now, and a second way to say "current" is one more thing to keep agreeing. |
 | D25 | A call refuses a filter that names a path its own clause fixes, with an error that names the call to use (was Q14, Larry, 2026-12-16). | Joining the two as any conditions are joined. `queryCurrent` with `'meta.deleted': true` then answers an empty list and no error, to someone who wanted the deleted deals. |
 | D26 | The indexes that hold current rows widen to each resource's latest row, with `deleted` in their keys, and `idx_Snapshots_deleted` is dropped (Larry, 2026-12-16). The deleted and the latest pair are then as fast as the current pair. | Leaving them for the work on speed. The deleted pair would read every tombstone of the type on the host, and the fix costs one row for each index at a delete. |
+| D27 | `deleted` leads each widened index's key, chosen with no experiment (Larry, 2026-12-16: this is early for tuning, and an index changes later with nothing broken). | Measuring leading against trailing first, as DI6 had it. Trailing, or filtering after the index: both lean on few resources being deleted. `latest` as a key column in place of the partial WHERE: the index then holds every snapshot. |
