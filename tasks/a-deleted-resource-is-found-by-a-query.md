@@ -153,7 +153,7 @@ The items below are grouped under headings, in the order a reader needs them. Th
 ### What a filter names
 
 - **DI16. A query's row is `{ resourceId, value, meta }`** (D20). A page of results already carries the three side by side on the wire, so every call's rows have this shape with no change. The `Snapshot` type the host and the Client hold stays `{ value, meta }` wherever it sits in a map keyed by the id, the store among them. That is the least to change, and the key already says whose it is.
-- **DI2. A filter names any path of a row under one rule** (D7, D17, D18, D20). A value's field, a meta path and `resourceId` each stand wherever a path may stand, inside `$or` and `$not` too. Each takes the operators its type takes. This task opens the paths the compiler refuses or lacks today:
+- **DI2. A filter names any path of a row under one rule** (D7, D17, D18, D20). A value's field, a meta path and `resourceId` each stand wherever a path may stand, inside `$or` and `$not` too. Each takes the operators its type takes. This task opens the paths the compiler currently refuses or lacks today:
 
   | Path | Type | What it says of the snapshot |
   |---|---|---|
@@ -163,19 +163,19 @@ The items below are grouped under headings, in the order a reader needs them. Th
   | `resourceId` | id | whose snapshot it is. It has no prefix, and takes equality and `$in` |
 
   - **Every condition of a filter tests the same row.** So on a tombstone, `'value.amount'` is the amount the deal had when it was deleted, `'meta.validFrom'` is when it was deleted, and `'meta.recordedClaims.sub'` is who deleted it.
-  - **Nothing rewrites a filter before it is hashed** (D8). `'meta.deleted': false` stays in it as the caller wrote it.
-  - **C3.** `_SnapshotMeta` already declares `deleted: boolean` and `validTo`, so both resolve against the ontology as `meta.validFrom` does. DI18 adds `latest` to it.
+  - **Nothing rewrites a filter before it is hashed** (D8). `'meta.deleted': false` stays in it as the caller wrote it. <!-- Hmmm, that means we have to duplicate that code and keep track of which method called it before it was hashed. That creates different categories of subscription queries. That argues against this. What argues for it? -->
+  - **C3.** `_SnapshotMeta` already declares `deleted: boolean` and `validTo`, so both resolve against the ontology as `meta.validFrom` does. DI18 adds `latest` to it.  <!-- We rewrite query clauses on boolean fields on the way in. Do we convert them from 1/0 to true/false on the way out? Should we? The nice thing in JS is that truthiness still works with 1/0, so we're really talking about edge case footguns. -->
   - **C14.** `subscribeLatest` with `{ $or: [{ 'meta.deleted': true }, { 'value.stage': 'open' }] }` holds each deleted deal and each open one. A result arrives once across the pages of its first read.
-  - **C26.** `querySnapshots({ typeName: 'Deal', nodeId: 'sales', filter: { resourceId: 'd1' } })` answers `d1`'s snapshots and no other deal's. It reads them by the table's primary key, so it sets no `allowScan`.
+  - **C26.** `querySnapshots({ typeName: 'Deal', nodeId: 'sales', filter: { resourceId: 'd1' } })` answers `d1`'s snapshots and no other deal's. It reads them by the table's primary key, so it sets no `allowScan`. 
 - **DI17. A call may leave its filter out** (D19). An absent filter and `{}` are the same query, and match every row the call tests. So `subscribeCurrent({ typeName: 'Deal', nodeId: 'sales', allowScan: true })` holds every deal under `sales`.
 
 ### The engine
 
 - **DI13. One engine tests every snapshot of a type against a filter, as of a moment** (D14). A row is in a result when it is of the query's type, was written at or before the moment, sits under the query's node and matches the filter. The engine has no rule of its own about `deleted` or about `latest`: a filter says both.
-  - **A row as of a moment.** A snapshot closed after the moment is read as open, since at that moment it was. So a read as of `110` holds `d1`'s first version with `validTo` at the end of time.
+  - **A row as of a moment.** A snapshot closed after the moment is read as open, since at that moment it was. So a read as of `110` holds `d1`'s first version with `validTo` at the end of time.  <!-- I don't understand the use of "as of a moment" here. We may one day have syntactic sugar to issue a query as of a moment, but today, you'd have to build that with filters on validFrom and validTo, right? If all you are saying is that snapshots from different moments are returned, then you should say this more plainly. -->
   - **Its one-time read is `querySnapshots`,** with nothing added.
-  - **Its subscription with nothing added has no public call** (D16): no member of the plane's door, no method of the Client, and nothing in the docs. The door is the `requests` surface a call arrives at.
-  - **C19.** `querySnapshots` for `d1`'s type under `sales`, after the timeline in § *Objective*, answers these rows for `d1`: the version from `100`, the tombstone at `120` and the version from `150`.
+  - **Its subscription with nothing added has no public call** (D16): no member of the plane's door, no method of the Client, and nothing in the docs. The door is the `requests` surface a call arrives at.  <!-- What do you mean by "The door is the `requests` surface a call arrives at."? -->
+  - **C19.** `querySnapshots` for `d1`'s type under `sales`, after the timeline in § *Objective*, answers these rows for `d1`: the version from `100`, the tombstone at `120` and the version from `150`. <!-- An example would illustrate this better and should be at the top of this section -->
 - **DI1. A resource's latest snapshot as of a moment is the newest one written at or before it, and `'meta.latest': true` asks for it.** A tombstone means the resource was deleted then. Any other snapshot is its current version then. No snapshot means it did not exist yet.
   - **Every path of a query asks it, each at its own moment.** The page read asks it of a row written since the read began. A commit asks it for the row a write replaced. A catch-up asks it at the tab's moment and at the page's.
   - **As of now, the stored column answers it** (DI18), and the engine reads no other row.
