@@ -56,7 +56,7 @@ await client.resources.transaction({
 });
 ```
 
-Say alice creates the deal `d1` at `sales` at moment `100`, with `{ stage: 'open', amount: 5000 }`. Bob deletes it at `120`. A delete carries no value, so the tombstone holds the deal as it was, still `stage: 'open'`. Alice undeletes it at `150` with the first of the two calls above, so it comes back unchanged. The host then holds three snapshots of `d1`: a version from `100` to `120`, a tombstone at `120`, and a version from `150`. The host asks what `d1` was at a moment by taking its latest snapshot written at or before that moment:
+Say alice creates the deal `d1` at `sales` at moment `100`, with `{ stage: 'open', amount: 5000 }`. Bob deletes it at `120`. A delete carries no value, so the tombstone holds the deal as it was, still `stage: 'open'`. Alice undeletes it at `150` with the first of the two calls above, so it comes back unchanged <!-- Maybe alice should change the amount as in the last example above -->. The host then holds three snapshots of `d1`: a version from `100` to `120`, a tombstone at `120`, and a version from `150`. The host asks what `d1` was at a moment by taking its latest snapshot written at or before that moment:
 
 | Moment | Latest snapshot of `d1` | `openDeals` holds | `deletedDeals` holds |
 |---|---|---|---|
