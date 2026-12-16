@@ -50,20 +50,21 @@ const history = await client.resources.querySnapshots({ typeName: 'Deal', nodeId
 
 // Bring d1 back as it was, naming the tombstone the page holds
 await client.resources.transaction({ d1: { op: 'undelete', ifUnchangedSince: '…50.120Z' } });
-// Or bring it back at a new amount in the same write. `value` is the whole value, as a put's is
+// Or bring it back at a new amount in the same write. A put's value replaces the whole value,
+// and this is a put's value, so it names `stage` too
 await client.resources.transaction({
   d1: { op: 'undelete', ifUnchangedSince: '…50.120Z', value: { stage: 'open', amount: 4000 } },
 });
 ```
 
-Say alice creates the deal `d1` at `sales` at moment `100`, with `{ stage: 'open', amount: 5000 }`. Bob deletes it at `120`. A delete carries no value, so the tombstone holds the deal as it was, still `stage: 'open'`. Alice undeletes it at `150` with the first of the two calls above, so it comes back unchanged <!-- Maybe alice should change the amount as in the last example above -->. The host then holds three snapshots of `d1`: a version from `100` to `120`, a tombstone at `120`, and a version from `150`. The host asks what `d1` was at a moment by taking its latest snapshot written at or before that moment:
+Say alice creates the deal `d1` at `sales` at moment `100`, with `{ stage: 'open', amount: 5000 }`. Bob deletes it at `120`. A delete carries no value, so the tombstone holds the deal as it was, still `stage: 'open'`. Alice undeletes it at `150` with the second of the two calls above, so it comes back at 4000. The host then holds three snapshots of `d1`: a version from `100` to `120`, a tombstone at `120`, and a version from `150`. The host asks what `d1` was at a moment by taking its latest snapshot written at or before that moment:
 
 | Moment | Latest snapshot of `d1` | `openDeals` holds | `deletedDeals` holds |
 |---|---|---|---|
 | `110` | the version written at `100` | `d1` | nothing |
 | `120` | the tombstone | nothing | `d1`, as its tombstone |
 | `130` | the tombstone | nothing | `d1`, as its tombstone |
-| `160` | the version written at `150` | `d1` | nothing |
+| `160` | the version written at `150` | `d1`, at 4000 | nothing |
 
 The tombstone in `deletedDeals` has `value.stage` `'open'`, `value.amount` 5000, `meta.validFrom` `120`, and bob's `sub` in `meta.recordedClaims`. `everyDeal` holds `d1` at every one of those moments, as whichever snapshot the second column names.
 
