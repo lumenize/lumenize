@@ -20,49 +20,52 @@ A moment is always a full ISO string (ADR-011). The examples write only its mill
 
 ## Objective
 
-**A page lists a type's deleted resources with `queryDeleted` and `subscribeDeleted`, which is the call for any list with one clause changed, and a transaction can undelete a resource. Underneath, one query and subscribe engine covers every snapshot, and a filter names any path of a snapshot's value or meta, `meta.deleted` among them. `querySnapshots` is rebuilt as that engine's one-time read, today's `subscribeSnapshots` becomes a private primative for use by the other methods which become sugar wrappers on top. `query` and `subscribeQuery` become `queryCurrent` and `subscribeCurrent`.**
+**A page lists a type's deleted resources with `queryDeleted` and `subscribeDeleted`, which is the call for any list with one clause changed, and a transaction can undelete a resource. Underneath, one query and subscribe engine covers every snapshot, and a filter names any path of a snapshot's value or meta, `meta.deleted` among them. `querySnapshots` is rebuilt as that engine's one-time read. Its subscription becomes a private primitive, and the other calls become sugar wrappers on top of the two. `query` and `subscribeQuery` become `queryCurrent` and `subscribeCurrent`.**
 
 Today a page holds the open deals and the deleted deals under `sales` through two calls, and has no call that brings a deal back:
 
 ```ts
-const open = client.resources.subscribeQuery({ typeName: 'Deal', nodeId: 'sales', filter: { 'value.stage': 'open' } });
-const gone = client.resources.subscribeSnapshots({ typeName: 'Deal', nodeId: 'sales', deleted: true });
+const openDeals = client.resources.subscribeQuery({ typeName: 'Deal', nodeId: 'sales', filter: { 'value.stage': 'open' } });
+const deletedDeals = client.resources.subscribeSnapshots({ typeName: 'Deal', nodeId: 'sales', deleted: true });
 ```
 
-After this task it holds them through two calls <!-- Couldn't they be one call now? You show all flavors below but only mention the split approach here. My lean would be to just let the examples do the talking with a simple "After this task, we'll have:" instead of this sentence. --> that differ by one clause, and undeletes through a transaction <!-- Mentioning undelete seems like another sentence but this part of the sentence can also go if we let the example below do the talking. -->:
+After this task, we'll have:
 
 ```ts
 // Each resource's latest snapshot, where it is not deleted
-const open = client.resources.subscribeCurrent({ typeName: 'Deal', nodeId: 'sales', filter: { 'value.stage': 'open' } });
+const openDeals = client.resources.subscribeCurrent({ typeName: 'Deal', nodeId: 'sales', filter: { 'value.stage': 'open' } });
 
 // Each resource's latest snapshot, where it is deleted
-const gone = client.resources.subscribeDeleted({ typeName: 'Deal', nodeId: 'sales', allowScan: true });
+const deletedDeals = client.resources.subscribeDeleted({ typeName: 'Deal', nodeId: 'sales', allowScan: true });
 // The deleted deals over 1000, which the old call could not ask for
-const bigGone = client.resources.subscribeDeleted({
+const bigDeletedDeals = client.resources.subscribeDeleted({
   typeName: 'Deal', nodeId: 'sales', filter: { 'value.amount': { $gt: 1000 } }, allowScan: true,
 });
 
-// Every snapshot of the deals under sales: the engine itself, read in code and never held by the store
-const history = await client.resources.querySnapshots({ typeName: 'Deal', nodeId: 'sales', allowScan: true });
+// Each resource's latest snapshot, deleted or not: both lists in one call
+const everyDeal = client.resources.subscribeLatest({ typeName: 'Deal', nodeId: 'sales', allowScan: true });
+
+// Every snapshot of d1: the engine itself, read in code and never held by the store
+const history = await client.resources.querySnapshots({ typeName: 'Deal', nodeId: 'sales', filter: { resourceId: 'd1' } });
 
 // Bring d1 back as it was, naming the tombstone the page holds
 await client.resources.transaction({ d1: { op: 'undelete', ifUnchangedSince: '…50.120Z' } });
-// Or bring it back with a new value, in the same write
+// Or bring it back at a new amount in the same write. `value` is the whole value, as a put's is
 await client.resources.transaction({
   d1: { op: 'undelete', ifUnchangedSince: '…50.120Z', value: { stage: 'open', amount: 4000 } },
 });
 ```
 
-Say alice creates the deal `d1` at `sales` at moment `100`, with `{ stage: 'open', amount: 5000 }`. Bob deletes it at `120`, and alice undeletes it at `150`. The host then holds three snapshots of `d1`: a version from `100` to `120`, a tombstone at `120`, and a version from `150`. The host asks what `d1` was at a moment by taking its latest snapshot written at or before that moment <!-- I see that you are using `gone` in the example above and table below so you can show updating the value when you undelete it. That works for demonstration purposes in this file but I my instinct would be to not support a state `gone`. The tombstone would still show `stage: open` so the restore wouldn't need the update. Also, this has another problem. I don't believe that we can modify the value when we delete the resource. So, for the example to be a realisitic one we'd have to add that. Alternatively, we'd have to think of a different example where changing the value upon undelete made sense and was doable. The `amount` field could carry the day. I can't think of super realistic reason why you'd change that during an undelete but it doesn't have the same problems as `gone`. -->:
+Say alice creates the deal `d1` at `sales` at moment `100`, with `{ stage: 'open', amount: 5000 }`. Bob deletes it at `120`. A delete carries no value, so the tombstone holds the deal as it was, still `stage: 'open'`. Alice undeletes it at `150` with the first of the two calls above, so it comes back unchanged. The host then holds three snapshots of `d1`: a version from `100` to `120`, a tombstone at `120`, and a version from `150`. The host asks what `d1` was at a moment by taking its latest snapshot written at or before that moment:
 
-| Moment | Latest snapshot of `d1` | `open` holds | `gone` holds |
+| Moment | Latest snapshot of `d1` | `openDeals` holds | `deletedDeals` holds |
 |---|---|---|---|
 | `110` | the version written at `100` | `d1` | nothing |
 | `120` | the tombstone | nothing | `d1`, as its tombstone |
 | `130` | the tombstone | nothing | `d1`, as its tombstone |
 | `160` | the version written at `150` | `d1` | nothing |
 
-The tombstone in `gone` has `value.amount` 5000, `meta.validFrom` `120`, and bob's `sub` in `meta.recordedClaims`.
+The tombstone in `deletedDeals` has `value.stage` `'open'`, `value.amount` 5000, `meta.validFrom` `120`, and bob's `sub` in `meta.recordedClaims`. `everyDeal` holds `d1` at every one of those moments, as whichever snapshot the second column names.
 
 ## Context
 
@@ -180,8 +183,8 @@ The sections that follow give what the change is for, what it sits beside, what 
   - **C15.** `subscribeDeleted` with `{ 'value.stage': 'won' }` and no `allowScan` is refused with the `QueryError` any unindexed filter gets, though `Deal` has an index on `stage`.
   - **C9.** A query of `_OrgNode` always may scan, as today. So `store.queryDeleted({ typeName: '_OrgNode', nodeId: ROOT_NODE_ID })` holds the tree's deleted nodes. It applies no subtree and asks passage alone, as a query of the tree's nodes does today (ADR-008).
 - **DI4. A query takes the same paths, in the same order, whatever its filter says of `meta.deleted`.** Its first read comes in pages, each as of the moment the read began. A commit's message patches it. A catch-up patches it from the tab's moment to the page's. A tree change moves what sits at the nodes that came under its node or left it. A subscriber who loses `read` is sent the denial. A version change ends it. It counts toward the 200 live queries a type may have at a node.
-  - **C5.** A delete of `d1` reaches a tab that holds both `open` and `gone` in one message. `d1` leaves `open` and enters `gone` in one step, so no render shows it in both or in neither. An undelete does the reverse.
-  - **C6.** A catch-up across a tree change answers `gone` with a patch, where `#catchUpListing` answers `readWhole` today.
+  - **C5.** A delete of `d1` reaches a tab that holds both `openDeals` and `deletedDeals` in one message. `d1` leaves `openDeals` and enters `deletedDeals` in one step, so no render shows it in both or in neither. An undelete does the reverse.
+  - **C6.** A catch-up across a tree change answers `deletedDeals` with a patch, where `#catchUpListing` answers `readWhole` today.
   - **C7.** A page of a first read carries no resource deleted after the read began. The tab hears of that delete by its own message.
 - **DI5. "Under a node" means for a tombstone what it means for a current row.** A tombstone sits at the node its resource was deleted from. A first read tests that node against the tree as it stood when the read began, and a catch-up against the tree at each of its two moments, as `#readPage` and `doCatchUp` do today. The listing tests today's tree instead.
   - **C8.** A tombstone at a deleted node is in no result above it. Once the node is undeleted, the tombstone enters each query above it that its filter matches, by the tree change's own message.
@@ -199,7 +202,7 @@ The sections that follow give what the change is for, what it sits beside, what 
   - **C16.** A `put`, a `move` and a `delete` of a deleted resource still answer `deleted`. An `undelete` of a resource that is not deleted is refused, and one sent twice is recognized as a repeat (ADR-005).
   - **C17.** An `undelete` op that names a tree node is refused at the Client's door, as a `delete` of one is. A node comes back through `orgTree.undeleteNode`, which checks the tree's shape.
 - **DI8. The docs teach one way to list the deleted, and it reads the store.** `api-reference.md` drops its section on the two calls. It gains `querySnapshots`, the latest pair and the deleted pair beside the current pair, with what the scan costs, and its table of a filter's meta paths gains `meta.deleted`. Its transaction section gains `undelete`. `DeletedBranch.vue` reads `store.queryDeleted` and holds no handle. `apps/nebula/platform/AGENTS.md` gains nothing, since the docs already carry it.
-- **DI12. The check is a `/live` scenario with two people's tabs.** Each tab holds `open` and `gone`. One person deletes `d1` and then undeletes it. In both tabs `d1` leaves `open` and enters `gone`, then goes back.
+- **DI12. The check is a `/live` scenario with two people's tabs.** Each tab holds `openDeals` and `deletedDeals`. One person deletes `d1` and then undeletes it. In both tabs `d1` leaves `openDeals` and enters `deletedDeals`, then goes back.
 
 ## Constraints
 
