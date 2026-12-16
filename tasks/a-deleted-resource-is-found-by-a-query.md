@@ -1,6 +1,6 @@
 # A deleted resource is found by a query
 
-**Status:** Pass 1, with no phases yet. It is row RM338 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md), gated `deploy`, decided by Larry on 2026-12-15. His replies since are D6 to D24. It builds before [a-tab-subscribes-in-batches.md](a-tab-subscribes-in-batches.md).
+**Status:** Pass 1, with no phases yet. It is row RM338 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md), gated `deploy`, decided by Larry on 2026-12-15. His replies since are D6 to D25. It builds before [a-tab-subscribes-in-batches.md](a-tab-subscribes-in-batches.md).
 
 ## Conventions
 
@@ -214,7 +214,8 @@ Every other call picks from these rows by its clause. `queryLatest` and `queryCu
 - **DI9. The latest, the current and the deleted pair are each the engine with one clause added** (D11, D12, D13). A pair is a query call and its subscribe call, such as `queryLatest` and `subscribeLatest`. The table that opens this section gives each pair's clause. The clause is joined to the caller's filter with `$and`.
   - **Where the clause is added.** The plane has an in-process entry for each read today, `doQuery` and `doSubscribeQuery`, and a member of `Resources.requests` calls it when a Client's call arrives. After this task there is an entry for each call: `doQueryCurrent`, `doQueryLatest`, `doQueryDeleted` and `doQuerySnapshots`, and one for each subscribe. An entry adds its clause and calls the engine, which is private to the plane.
   - **Our own code calls the entries.** The Galaxy's agent loop reads its chat's messages and rounds through `doQuery`, in-process and with no socket (`mesh.md` § *Nebula reaches its resources the way an app does*). Those calls become `doQueryCurrent`. So no caller, ours or an app's, gets every snapshot except by asking for `querySnapshots`.
-  - **A caller's filter that names a path the clause already fixes** is Q14.
+  - **A call refuses a filter that names a path its own clause fixes** (D25). The current and the deleted pair fix `meta.latest` and `meta.deleted`, and the latest pair fixes `meta.latest`. The refusal is a `QueryError` that names the call to use, and it applies wherever the filter names the path, inside `$or` too. The entry makes the check, so the engine has no such rule: `querySnapshots` takes every path.
+  - **C38.** `queryCurrent` with `{ 'meta.deleted': true }` is refused, and the error names `queryLatest`. `queryLatest` with the same filter answers each deleted deal.
   - **C22.** `queryLatest` with a filter `f` answers what `querySnapshots` answers for `{ $and: [f, { 'meta.latest': true }] }`. The same holds for the current and the deleted read with their clauses.
 - **DI3. The engine stores and hashes a filter with the call's clause already in it, so it has one kind of subscription.** It keeps no record of which call opened one. So `subscribeDeleted` with `{}` and `subscribeLatest` with `{ 'meta.deleted': true }` are the same live query. `QueryDescriptor.deleted` goes, since the clause says what it said.
   - **C4.** `canonicalQueryHash` hashes the filter. So the deleted list and the current list under `sales`, whose filters differ by the added clause, have different hashes with no element of their own.
@@ -311,11 +312,7 @@ The indexes that hold current rows keep the rows they hold, and say so by the st
 
 ## Open questions
 
-- **Q14. What does a call do with a filter that names a path its own clause fixes?** Larry asked on 2026-12-16. The current and the deleted pair fix `meta.latest` and `meta.deleted`, and the latest pair fixes `meta.latest`.
-  - **What goes wrong.** `queryCurrent` with `{ 'meta.deleted': true }` is joined to the clause's `'meta.deleted': false`. It answers nothing and raises no error, so someone who wanted the deleted deals gets an empty list. `queryDeleted` with `{ 'meta.latest': false }` does the same. A filter that repeats the clause is harmless.
-  - **(a) Join them as any two conditions,** as DI9 has it. The engine and the calls have no rule of their own.
-  - **(b) Refuse, with a `QueryError` that names the call to use.** "`queryCurrent` already says `meta.deleted` is false. To filter on it, call `queryLatest`." A call refuses a path its clause fixes wherever the filter names it, inside `$or` too.
-  - **Recommendation: (b).** The silent empty list is the mistake a user-developer or the Studio agent will make, and the refusal teaches which call to use. It is a rule of the calls and not of the engine: `querySnapshots` takes every path, and `queryLatest` still takes `meta.deleted` (C14).
+None.
 
 ## Decisions
 
@@ -345,3 +342,4 @@ The indexes that hold current rows keep the rows they hold, and say so by the st
 | D22 | A snapshot has no id of its own: its resource's id and its `validFrom` name it (Larry, 2026-12-16). | A separate id. The pair is already the table's primary key and unique, since a transaction has one moment. A second key is a column and an index written at every write. |
 | D23 | A transaction's `put` op is renamed `update`, in this task (Larry, 2026-12-16). | Keeping `put`: row RM339 gives the op a `patch` field, and a put with a patch contradicts its name. `write`: it is a permission's name, and a create, a move and a delete are writes too. Renaming with RM339: generated apps and their guidance would teach `put` for longer. |
 | D24 | The indexes that hold current rows say so by the stored `latest`, and no read tests the end-of-time constant (Larry, 2026-12-16). It narrows D15, which still defers every index added or widened. | Keeping the `validTo` text until the work on speed. The column is stored now, and a second way to say "current" is one more thing to keep agreeing. |
+| D25 | A call refuses a filter that names a path its own clause fixes, with an error that names the call to use (was Q14, Larry, 2026-12-16). | Joining the two as any conditions are joined. `queryCurrent` with `'meta.deleted': true` then answers an empty list and no error, to someone who wanted the deleted deals. |
