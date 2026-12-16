@@ -4,7 +4,7 @@
 
 ## Conventions
 
-IDs are numbered in the order items were raised, and never reused, so Q11 is the eleventh question asked, wherever it sits. A gap is an item removed or answered.
+IDs are numbered in the order items were raised, and never reused, so Q11 is the eleventh question asked, wherever it sits. A gap is an item removed or answered. A claim adds no design: it is a test or a grep of what the item above it already says.
 
 - `B` is something in today's code that stands in the way.
 - `DI` is an item of design intent, and `C` a claim a reviewer can check against the code.
@@ -222,7 +222,8 @@ Every other call picks from these rows by its clause. `queryLatest` and `queryCu
   - **C4.** `canonicalQueryHash` hashes the filter. So the deleted list and the current list under `sales`, whose filters differ by the added clause, have different hashes with no element of their own.
 - **DI14. The store holds each resource's latest snapshot and nothing older** (Larry, 2026-12-16). `store.query` becomes `store.queryCurrent`, beside a new `store.queryLatest` and `store.queryDeleted`. A deleted resource's slot holds its tombstone, which a "Deleted" list renders. History never enters the store and is never edited. `querySnapshots` answers rows to the code that called it, each keyed by its resource id and `validFrom`.
 - **DI4. A subscription takes the same paths, in the same order, whichever call opened it.** Its first read comes in pages, each as of the moment the read began. A commit's message patches it. A catch-up patches it from the tab's moment to the page's. A tree change moves what sits at the nodes that came under its node or left it. A subscriber who loses `read` is sent the denial. A version change ends it. It counts toward the 200 live queries a type may have at a node.
-  - **C5.** A delete of `d1` reaches a tab that holds both `openDeals` and `deletedDeals` in one message. `d1` leaves `openDeals` and enters `deletedDeals` in one step, so no render shows it in both or in neither. An undelete does the reverse.
+  - **A write that moves a resource from one list to another reaches a tab as one message, and the store applies it in one step.** No render shows the resource in both lists or in neither.
+  - **C5.** A delete of `d1` reaches a tab that holds both `openDeals` and `deletedDeals` in one message. `d1` leaves `openDeals` and enters `deletedDeals` in one step. An undelete does the reverse.
   - **C6.** A catch-up across a tree change answers `deletedDeals` with a patch, where `#catchUpListing` answers `readWhole` today.
   - **C7.** A page of a first read carries no resource deleted after the read began. The tab hears of that delete by its own message.
 
@@ -241,14 +242,14 @@ The indexes on `Snapshots`, today and after this task (D26). A resource's latest
 
 So the current, the deleted and the latest pair each read what they answer. `querySnapshots` stays slow on a type with a long history, and that work comes later (D15).
 
-- **DI10. The index rule is the one every query meets** (D9). A query gives an index something to look up, or sets `allowScan`. An app's index holds each resource's latest row, so an indexed field gives the deleted and the latest pair something to look up, as it does the current pair. A call with no filter sets `allowScan` and reads by node, as `query` does today. `querySnapshots` sets `allowScan` unless its filter names `resourceId` (C26). A meta path gives no index anything to look up, as `api-reference.md` already says of `meta.validFrom`.
+- **DI10. The index rule is the one every query meets** (D9). A query gives an index something to look up, or sets `allowScan`. An indexed field now does that for the deleted and the latest pair too. A call with no filter sets `allowScan` and reads by node, as `query` does today. `querySnapshots` sets it unless its filter names `resourceId` (C26). A meta path gives no index anything to look up.
   - **C15.** `subscribeDeleted` with `{ 'value.stage': 'won' }` and no `allowScan` is answered through `Deal`'s index on `stage`. On a type with no such index it is refused with the `QueryError` any unindexed filter gets.
-  - **C9.** A query of `_OrgNode` always may scan, as today. So `store.queryDeleted({ typeName: '_OrgNode', nodeId: ROOT_NODE_ID })` holds the tree's deleted nodes. It applies no subtree and asks passage alone, as a query of the tree's nodes does today (ADR-008).
-- **DI15. "Current" is `latest = 1 AND deleted = 0` in every read, and no read tests the end-of-time constant** (D17, D24). Today a read asks "is this row open" by comparing `validTo` to the constant. Since a delete leaves a gap, an open row is no longer every resource's latest snapshot. It is exactly "latest and not deleted", which the stored columns now say outright.
-  - **The current pair's clause compiles to that text with no special case.** `'meta.latest': true` compiles to `latest = 1` and `'meta.deleted': false` to `deleted = 0`, as any filter's conditions compile.
-  - **The indexes that are partial on the constant become partial on `latest = 1`** (D26). They are `idx_Snapshots_node`, `idx_Snapshots_orgNodes`, and every index an app declares with `@index`, which `compileIndex` writes. Each holds the rows it holds today and each resource's latest tombstone. Each pair's clause says `latest = 1`, so each pair's query implies the index's WHERE.
-  - **`currentRowsSql` is a rewrite of the query before it runs,** not a pass over its result. It stays as the one place the index's WHERE is written, under a name that says latest rows. SQLite uses a partial index when the query's WHERE repeats the index's WHERE, so the two must be the same text.
-  - **The reads that spell the constant themselves move to it too.** In `resources.ts` that is `#rowsAt`. In `snapshots.ts` it is each read of the tree's current nodes, `CURRENT_NODES_SQL` among them. It is also `liveValues`, which binds the constant as a parameter.
+  - **The tree's deleted nodes are a query like any other,** `store.queryDeleted` of `_OrgNode` at the root. A query of `_OrgNode` always may scan, applies no subtree and asks passage alone, as it does today (ADR-008). So everyone the host admits sees which nodes were deleted.
+  - **C9.** `store.queryDeleted({ typeName: '_OrgNode', nodeId: ROOT_NODE_ID })` holds the tree's deleted nodes, with no `allowScan`.
+- **DI15. "Current" is `latest = 1 AND deleted = 0` in every read, and no read tests the end-of-time constant** (D17, D24). Since a delete leaves a gap, an open row is no longer every resource's latest snapshot, so the constant no longer says what a read means by it.
+  - **The current pair's clause compiles to that text with no special case,** as any filter's conditions compile.
+  - **`currentRowsSql` stays as the one place an index's WHERE is written,** under a name that says latest rows. It rewrites the query before it runs. SQLite uses a partial index when the query's WHERE repeats the index's WHERE, so the two must be the same text.
+  - **The reads that spell the constant themselves change too.** In `resources.ts` that is `#rowsAt`. In `snapshots.ts` it is each read of the tree's current nodes, `CURRENT_NODES_SQL` among them. It is also `liveValues`, which binds the constant as a parameter.
   - **`meta.validTo` stays a stored column** that a filter names (D18), and that the engine tests to answer a row as it stood when a read began.
   - **C20.** "Latest and not deleted" is the same set of rows as `validTo` at the end of time. So `queryCurrent` answers the rows `query` answers today, through the same indexes. Its `deleted = 0` seeks past the tombstones those indexes now hold.
   - **C35.** The compiler may write `latest = 1` as a literal or bind the 1: a Durable Object's SQLite uses the partial index either way (`durable-objects.md` § *A partial index and a bound parameter*). It binds 1 and 0 for a filter's `true` and `false`, never the boolean, which matches no row.
@@ -260,10 +261,9 @@ So the current, the deleted and the latest pair each read what they answer. `que
     - the default of a moment or a bound
 - **DI19. The tree's own reads of a past tree keep the test they have, and it is the current pair's clause.** The tree asks which nodes it held at a moment, and a node deleted then is not one of them. `nodeValueAt` and `#treeAt` ask it by the span that covers the moment, which is "open as of the moment" in DI13's words. A node's tombstone covers no time, so the span never finds one, which is the answer the tree wants. So nothing here changes how a past tree is rebuilt.
   - **C30.** Some reads find one resource's latest snapshot by its key, newest first. Each is right with or without the column and stays as it is. They are `#getCurrentSnapshot`, `latestRow`, `currentRecord` and `currentTypeName`, and `#deletedNode` reads through `latestRow`.
-  - **C31.** `querySnapshots` of `_OrgNode` answers every past version of every node, with the grants each held and who wrote it, to every caller the host admits. That is ADR-008's rule for the tree, applied to its history.
-- **DI6. The deleted and the latest pair read what they answer, through the indexes the current pair reads** (D26). `deleted` is a key column of each, so the current pair seeks `deleted = 0`, the deleted pair `deleted = 1`, and the latest pair both.
-  - **Where `deleted` sits in each key is measured, not argued.** Leading, the current pair's seek costs what it costs today and the latest pair makes two seeks. Trailing, the latest pair makes one and the current pair steps over tombstone entries. An early step of the build runs both on the fixture of `experiments/experiment-tombstone-listing`, deployed, and takes the cheaper for the current pair.
-  - **`idx_Snapshots_deleted` is dropped.** Only today's listing reads it, and this task removes the listing.
+  - **The tree's history is readable by everyone the host admits.** `querySnapshots` of `_OrgNode` answers every past version of every node, with the grants each held and who wrote it. That is ADR-008's rule for the tree, applied to its history.
+  - **C31.** A member with no grant at `sales` reads `sales`' past versions through `querySnapshots` of `_OrgNode`.
+- **DI6. Where `deleted` sits in each widened index's key is measured, not argued** (D26). Leading, the current pair's seek costs what it costs today and the latest pair makes two seeks. Trailing, the latest pair makes one and the current pair steps over tombstone entries. An early step of the build runs both on the fixture of `experiments/experiment-tombstone-listing`, deployed, and takes the cheaper for the current pair.
   - **C10.** A deleted pair's first read opens index entries only for the latest tombstones of its type at the nodes under its node. `experiments/experiment-tombstone-listing/RESULTS.md` measured today's listing at 250 rows read for 100 results out of 125 tombstones.
   - **C11.** Nothing has measured a read through the widened indexes.
   - **C12.** The count follows the deleted resources under the query's node, and counts a resource once however often it was deleted. A query at a node with 3 deleted deals, on a host with 10,000, reads about 3 entries. Today's listing reads 10,000.
@@ -291,9 +291,11 @@ So the current, the deleted and the latest pair each read what they answer. `que
   - **Its value.** With no `value`, the new snapshot carries the value the tombstone carries. With one, it carries that value, so one write restores and edits.
   - **It runs through `update`'s code.** Past the test of whether the resource is deleted, an `undelete` is an `update` whose value defaults to the tombstone's. Validation, the permission check, the recorded claims and the recognition of a repeat are `update`'s.
   - **Permission.** It asks `write` at the tombstone's node, as an `update` does, and is refused with `NodeNotFoundError` at a deleted node, as a create there is.
-  - **C18.** A value the installed ontology refuses fails as `validation-failed`, whether the op carried it or the tombstone did. A page then sends the op again with a value the ontology accepts.
-  - **C16.** An `update`, a `move` and a `delete` of a deleted resource still answer `deleted`. An `undelete` of a resource that is not deleted is refused, and one sent twice is recognized as a repeat (ADR-005).
-  - **C17.** An `undelete` op that names a tree node is refused at the Client's door, as a `delete` of one is. A node comes back through `orgTree.undeleteNode`, which checks the tree's shape.
+  - **The installed ontology checks the value an undelete writes, whichever value it is.** A tombstone can hold a value the ontology has since stopped accepting. An undelete with no `value` then fails as `validation-failed`, and the page sends it again with a value the ontology accepts.
+  - **C18.** An undelete with no `value`, of a tombstone whose value the installed ontology refuses, fails as `validation-failed` and writes nothing. The same op with an accepted `value` commits.
+  - **What each op answers.** An `update`, a `move` and a `delete` of a deleted resource still answer `deleted`. An `undelete` of a resource that is not deleted is refused. An `undelete` sent twice is recognized as a repeat (ADR-005).
+  - **A tree node is not undeleted this way.** An `undelete` op that names one is refused at the Client's door, as a `delete` of one is. A node comes back through `orgTree.undeleteNode`, which checks the tree's shape.
+  - **C16.** An `update` of a deleted resource answers `deleted`. An `undelete` of a current one is refused, and so is one that names a tree node. The same `undelete` sent twice commits once.
 
 ### The docs and the check
 
