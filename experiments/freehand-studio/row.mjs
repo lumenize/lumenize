@@ -35,5 +35,17 @@ if (dir && existsSync(join(dir, 'reply.json'))) {
 }
 const model = /claude|opus/i.test(t.model) ? 'Opus 5.5' : 'DeepSeek';
 const fmt = (x) => x.toLocaleString('en-US');
+if (scenario === 'cast-from-a-tab') {
+  // Its limbs, each printed when it passed; the run's minutes from the files run.sh wrote; the run
+  // calls of every turn, from the record each turn's `record` printed.
+  const limb = (k) => (new RegExp(`✓ limb ${k} `).test(text) ? 'pass' : verdict === 'PASSED' ? '–' : 'no');
+  const base = file.replace(/\.log$/, '');
+  const at = (ext) => (existsSync(`${base}.${ext}`) ? Date.parse(readFileSync(`${base}.${ext}`, 'utf8').trim()) : NaN);
+  const mins = ((at('end') - at('start')) / 60_000).toFixed(1);
+  const runLines = text.split('\n').filter((l) => /^  · turn \d run /.test(l)).length;
+  const failure = verdict === 'FAILED' ? (/AssertionError[^:]*: (.*)/.exec(text)?.[1] ?? /Error: (.*)/.exec(text)?.[1] ?? '').slice(0, 160) : '';
+  console.log(`| ${n} | ${arm} | ${model} | ${verdict} | ${limb(1)} | ${limb(2)} | ${limb(3)} | ${t.turnRounds} | ${mins} | ${fmt(t.input)} | ${fmt(t.cached)} | ${fmt(t.output)} | $${t.cost.toFixed(4)} | ${arm === 'A' ? '–' : runLines} | ${failure} |`);
+  process.exit(0);
+}
 console.log(`| ${n} | ${scenario} | ${arm} | ${model} | ${landed} | ${['a', 'b', 'c', 'd', 'e', 'g', 'h'].map(finding).join(' | ')} | ${rounds} | ${minutes} | ${fmt(t.input)} | ${fmt(t.cached)} | ${fmt(t.cacheWrite)} | ${fmt(t.output)} | $${t.cost.toFixed(4)} | ${runs} | ${threw} | ${longest} |`);
 console.error(`verdict ${verdict}; model calls ${t.calls} ${JSON.stringify(t.steps)}; artifacts ${dir ?? 'none'}`);
