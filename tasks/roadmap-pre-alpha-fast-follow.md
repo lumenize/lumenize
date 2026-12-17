@@ -1,10 +1,10 @@
 # Nebula Pre-Alpha Fast-Follow
 
-**What this file is.** The work that follows pre-alpha's first invite and comes before the agent work in § *Items in other files*. Most items are picked up when their trigger fires. A few are here because Jennifer's app needs them. [roadmap-pre-alpha.md](roadmap-pre-alpha.md) comes first, and nothing here jumps ahead of it. An item gets a task file of its own, drafted with `/write-task`, when it goes active, and this file then keeps its goal and a pointer. No task file is drafted ahead as a stub.
+**What this file is.** The work that follows pre-alpha's first invite and comes before the agent work in § *Items in other files*. Most items are picked up when their trigger fires. A few are here because Jennifer's app needs them. [roadmap-pre-alpha.md](roadmap-pre-alpha.md) comes first, and nothing here jumps ahead of it. The table in § *The items, by when they start* says which items need a task file. One is drafted with `/write-task` when its item goes active, and this file then keeps the item's goal and a pointer. The publish file for RM4, RM5 and RM321 is the exception: Larry had it stubbed ahead on 2026-12-17, with its objective and references only.
 
 **Nothing here is done.** When an item is built it leaves this file: its archived task file, or pre-alpha's § *Shipped*, records it.
 
-**`RM` numbers are handles other files cite.** One series runs through every `roadmap-*.md`. A number is assigned once and never reused, so it says nothing about order, a gap is an item that left, and an item keeps its number when it moves between these files. `node scripts/next-roadmap-id.mjs` prints the next free number. RM7 became pre-alpha's personas work, built on 2026-11-14 ([archive/nebula-personas-are-real-members.md](archive/nebula-personas-are-real-members.md)), RM8 was built as [archive/nebula-build-reaches-every-studio.md](archive/nebula-build-reaches-every-studio.md), RM9, a connected client that never re-checked its token, was fixed on 2026-09-03 (`4066b17`), RM17, reading a user's turns, became pre-alpha's RM47 on 2026-11-18, and RM21, a query that names the node it reads under, became pre-alpha work in [nebula-query-upgrade.md](archive/nebula-query-upgrade.md) on 2026-11-20, built 2026-11-25.
+**`RM` numbers are handles other files cite.** One series runs through every `roadmap-*.md`. A number is assigned once and never reused, so it says nothing about order, a gap is an item that left, and an item keeps its number when it moves between these files. `node scripts/next-roadmap-id.mjs` prints the next free number. RM7 became pre-alpha's personas work, built on 2026-11-14 ([archive/nebula-personas-are-real-members.md](archive/nebula-personas-are-real-members.md)), RM8 was built as [archive/nebula-build-reaches-every-studio.md](archive/nebula-build-reaches-every-studio.md), RM9, a connected client that never re-checked its token, was fixed on 2026-09-03 (`4066b17`), RM17, reading a user's turns, became pre-alpha's RM47 on 2026-11-18, and RM21, a query that names the node it reads under, became pre-alpha work in [nebula-query-upgrade.md](archive/nebula-query-upgrade.md) on 2026-11-20, built 2026-11-25. RM23, the preview's error channel, moved back into pre-alpha on 2026-12-17.
 
 **RM1 and RM2 came from the first user-developer spec**, on 2026-07-02: Jennifer's [Luminize Almanac vision, requirements and data model](https://docs.google.com/document/d/1P_YF2qVwQSAFYvg43qCvj3Nc170zBkpBboG8kcjdBGc/edit) and her [UX brief](https://docs.google.com/document/d/10UZ5KaZJXG2MdaHTwA2UPGrFKM_daGDdJaSbg6wGeFo/edit). The question asked of them was what the spec teaches Nebula, not whether the spec is right.
 
@@ -12,12 +12,22 @@
 
 ## The items, by when they start
 
-| When | Items |
-|---|---|
-| Before wrangler's support ends | RM12 `cf` replaces `wrangler` |
-| At the first invite | RM19 The feedback loop · RM20 Data-bound generation · RM22 The model reports what misled it · RM23 The preview's error channel · RM32 A URL-synced view-state store |
-| Jennifer needs them, so before the agent work | RM1 Media storage · RM24 Anonymous visitors read what anyone may · RM4 A first publish's ontology · RM5 The published tier · RM321 Studio takes files into an app's source |
-| When users ask, or a problem shows | RM13 A person with no name · RM18 The superuser join scenario · RM25 The build checks templates |
+*Task file* says whether an item needs a task file before it is built. Within each group the items are in order.
+
+| When | Item | Task file |
+|---|---|---|
+| At the first invite | RM19 The feedback loop | Needed |
+| | RM22 The model reports what misled it, after RM19, whose digest is its trigger | None: its section is the spec |
+| | RM20 Data-bound generation | None: its section describes an exploratory loop, with nothing to transcribe |
+| | RM32 A URL-synced view-state store, after pre-alpha's RM54 | Needed |
+| Jennifer needs them, so before the agent work | RM1 Media storage | Needed |
+| | RM4 A first publish's ontology · RM5 The published tier · RM321 Studio takes files into an app's source | Stubbed: [a-tenant-star-runs-the-published-app.md](a-tenant-star-runs-the-published-app.md) |
+| | RM24 Anonymous visitors read what anyone may | Pass 1 written: [anonymous-visitors-read-what-anyone-may.md](anonymous-visitors-read-what-anyone-may.md) |
+| Before wrangler's support ends | RM12 `cf` replaces `wrangler` | Needed |
+| When users ask, or a problem shows | RM18 The superuser join scenario | None: it is one scenario, and a gap it finds earns a task file then |
+| | RM25 The build checks templates, after pre-alpha's RM54 | Needed |
+
+**Why this order** (Claude, 2026-12-17, with Larry's agreement). RM1 comes first of Jennifer's items, since an `Entry` in her app needs a photo, so she cannot build without it. The publish items come next, since she needs them only to show her app. RM24 is of use to her once RM5 serves her tenant Star. RM32 and RM25 wait for pre-alpha's RM54, which changes how a generated app mounts and compiles.
 
 ## Items in other files
 
@@ -26,6 +36,7 @@ On 2026-12-05 Larry split this file, and each part has a branch and a pull reque
 - **In [roadmap-agent-generalization.md](roadmap-agent-generalization.md):** RM2, RM6, RM15, RM16, RM26, RM29 and RM30.
 - **In [roadmap-after-agent-generalization.md](roadmap-after-agent-generalization.md):** RM3, RM10, RM14, RM27 and RM28.
 - **In [roadmap-backlog.md](roadmap-backlog.md) § *Other Nebula backlog*:** RM11, the R2 archive for the build box's deps, deferred indefinitely, and RM31, ontology migration, which expand and contract replaced on 2026-12-05.
+- **In [roadmap-backlog.md](roadmap-backlog.md) § *Nebula Studio UI*:** RM13, a person with no name is asked for one, moved on 2026-12-17 to sit beside RM347, whose app login is its first trigger.
 
 ## RM1: User-app media storage (photos/blobs)
 
@@ -53,6 +64,8 @@ On 2026-12-05 Larry split this file, and each part has a branch and a pull reque
 ## RM4: The prod ontology install path
 
 **Goal:** an ontology reaches a Star the Galaxy did not push to, with no install step per Star.
+
+**[a-tenant-star-runs-the-published-app.md](a-tenant-star-runs-the-published-app.md) is this item's task file, shared with RM5 and RM321.** It is a stub, with an objective and references only, so this section stays the authority until its Pass 1 is written.
 
 **A user-developer's types change by expand and contract, and nothing migrates** (Larry, 2026-12-05; [ADR-024](../docs/adr/024-two-versions-keep-an-app-in-step.md)). A published version must be one that the data already stored still fits. Jennifer adds `dueDate?: string` to `Deal` and publishes, and every stored `Deal` is still valid. Making `dueDate` required is a contract step: Studio's agent first runs a script that gives every current `Deal` a due date, and the publish follows. Migration by the user-developer's own code was this item's plan until then, and is a row in [roadmap-backlog.md](roadmap-backlog.md) § *Other Nebula backlog*.
 
@@ -104,7 +117,7 @@ This item replaces [icebox/ontology-history-file.md](icebox/ontology-history-fil
 
 **Goal:** every Star but `.dev` serves its app's published build. One copy, `/dist-prod/`, serves every tenant Star, and a per-Star staged rollout is deliberately not a thing. Today a tenant Star's page answers 404 (`#serveBuiltApp` in `apps/nebula/src/galaxy.ts`).
 
-**Trigger:** RM4's. The two land together.
+**Trigger:** RM4's. The two land together, in RM4's task file.
 
 **How it works:**
 
@@ -139,7 +152,7 @@ This item replaces [icebox/ontology-history-file.md](icebox/ontology-history-fil
 - **Adding one is a new build**, and RM5's publish ships it to every tenant Star. Jennifer's docs place curation outside the end user's workflow, and the content changes about once a season, so a release per change suits it.
 - **The release is the provenance.** RM5's publish commits the source and points a shipped ref at that commit, so each image is tied to the build that shipped it. An entry a person starts from a template records the template's id and that build, so a later release never overwrites a personal entry.
 
-**When:** with RM4 and RM5. A tenant Star serves nothing until RM5, and Jennifer needs all three.
+**When:** with RM4 and RM5, in their task file. A tenant Star serves nothing until RM5, and Jennifer needs all three.
 
 **What exists:**
 
@@ -206,28 +219,6 @@ This item replaces [icebox/ontology-history-file.md](icebox/ontology-history-fil
 
 `cf` cannot delete a Durable Object namespace, so `workflow.md` § *Experiments* keeps its rule to delete experiment Workers from the dashboard. That touches experiment cleanup, not adopting `cf`.
 
-## RM13: A person with no name is asked for one
-
-**Goal:** someone whose Profile has never been written is told their name is missing, and asked for it. Moved here from pre-alpha on 2026-10-09 (Larry), because nobody in pre-alpha reaches it. A never-written Profile answers with the empty profile and a fixed never-written `eTag`. A page watching it subscribes again at its next new socket, or at once after its own write ([archive/mesh-gateway-routes-client-calls.md](archive/mesh-gateway-routes-client-calls.md), its D5 and D7).
-
-**Triggers, either one:**
-
-1. **An app runs its own login page that collects no nickname** ([roadmap-backlog.md](roadmap-backlog.md), row RM347). Real people then reach a generated app without passing our consent card, and the rare case becomes the common one. That item could instead require a nickname on that path, which keeps this one dormant.
-2. **A pre-alpha user sees a blank name.**
-
-**Who can reach a never-written Profile today, and what covers each:**
-
-- **A real person names themselves before their first session.** Both consent surfaces, `MagicLinkScreen` and `ConsentModal`, keep Accept disabled until a nickname is filled in (`canAccept` in `apps/nebula-studio-ui/src/auth/home-logic.ts`). Both run on the platform host, so a tenant user of a generated app passes one too.
-- **A person whose display-name write failed at consent** is asked again by the next consent card they see. `settleAcceptance` logs the failure and carries on, and the next card reads the empty Profile and holds Accept until a nickname is typed. That card comes at their next magic-link login, within the refresh cookie's 30 days, or with their next invite.
-- **A persona is named from its own tab:** the agent asks that tab to set its Profile's name ([archive/nebula-personas-are-real-members.md](archive/nebula-personas-are-real-members.md) § *Design intent*). A persona never sees Studio, only the generated app.
-- **The harness accepts with a nickname**, as the consent screen does. The personas build carries that change.
-
-**The design, as far as it got:**
-
-- **Studio:** on finding its own profile never written, it opens the profile form, with *Remind me later*, which asks again on a later visit. Saving it is the first write. The person's own page shows it at once, and another page watching that profile picks it up at its next new socket or reload.
-- **Generated apps: undecided, on purpose.** Either the guidance teaches the model to ask, or the scaffold ships the prompt as our code. Since 2026-11-14 `website/docs/nebula/api-reference.md` documents the write, `client.patchMyProfile`, and `define-the-cast` uses it to name a persona. Nothing yet has a generated app ask a real person for a name.
-- **If an empty byline is ever reported, write the Profile earlier**, before anyone else reads it. Studio could require a name on the way into the chat rather than offer *Remind me later*, and the codegen model could then be taught the same. A Client that re-asks on a timer was weighed and declined (Larry, 2026-10-09).
-
 ## RM18: The superuser join scenario
 
 **Goal:** one `/live` scenario that chains a superuser's login, Home, a pre-alpha user's host, and impersonating that user there. That chain is a coaching session: Larry signs in as himself, opens a user's app, and sees it as they do.
@@ -264,24 +255,13 @@ This item replaces [icebox/ontology-history-file.md](icebox/ontology-history-fil
 - **Its parts have different homes.** The record field rides the `Message`. The filing a person approves belongs to the digest. The instruction telling the model when to report is guidance, and goes where `studio-guidance.md` places it.
 - **A broken link in the platform guidance is not its job.** That tree's generator resolves every link at build time and fails on a bad one.
 
-## RM23: The preview's error channel
-
-**Goal:** a user-developer says "the preview screen is blank", and the model's first move is to read the app's log tail. Its first consumer was the personas work ([archive/nebula-personas-are-real-members.md](archive/nebula-personas-are-real-members.md)), where a denied persona tab and a broken one look the same without logs. That work built `run_in_tab`, the tool the model reads a tab with, so this item keeps a buffer and adds no tool of its own.
-
-**Trigger:** the first invite. Moved here from pre-alpha's RM47 on 2026-11-18.
-
-- **`@lumenize/debug` gains a second callback: filtered by `DEBUG`, and added to console output.** `setDebugSink` exists, but it is for tests: it bypasses the `DEBUG` filter and replaces console output. Production wants the opposite of both. A second slot beats a flag, since neither behaviour is then re-derived at the call site and no sink has to repeat the filter.
-- **The client factory installs it**, as it already starts `answerRunRequests` (`packages/resources/src/frontend/create-nebula-client.ts`). The factory is vendored into the build-box image, so every build takes the current one, and an app created before this lands gets the hook at its next build. The scaffold's `nebula.ts` is written once per app, so a hook installed there would never reach an earlier app.
-- **An entry carries the persona slug, decided before the buffer is written.** Several previews can be open at once, so an untagged tail is several streams interleaved. Tagging is cheap at the write and cannot be recovered afterwards.
-- A later tool that lets the model widen its own `DEBUG` filter adds to this and is not owed now.
-
 ## RM32: A URL-synced view-state store
 
 **Goal:** a generated app's filter, selection and open record ride its URL without the model remembering to put them there. The scaffold ships a store, `useViewState('filter', 'String', '')` in Vue terms. A component reads and writes the store's value, and one query parameter stays in step with it in both directions.
 
 **Why:** [ADR-017](../docs/adr/017-the-url-is-the-view-state.md) is a universal rule. Whoever is sent a URL sees what its sender saw, apart from differences in permission. Enterprise users share URLs constantly, and chat is where they now share them (Larry, 2026-12-06). ADR-017 reaches generated apps today through one rule line in `apps/nebula/platform/AGENTS.md` § *Rules for the code you write*, and a model is hard to teach to code that way by instruction.
 
-**When:** at the first invite, before pre-alpha apps exist in number (Claude, 2026-12-06, with Larry's agreement that it is no detour inside another task file). The first app with a list wants a filter in its URL. Moved here from [roadmap-backlog.md](roadmap-backlog.md), where it was captured on 2026-09-04.
+**When:** at the first invite, before pre-alpha apps exist in number (Claude, 2026-12-06, with Larry's agreement that it is no detour inside another task file). The first app with a list wants a filter in its URL. Moved here from [roadmap-backlog.md](roadmap-backlog.md), where it was captured on 2026-09-04. It comes after pre-alpha's RM54, which settles how a generated app mounts, since this item settles Vue Router or a module for good.
 
 **What exists:**
 
@@ -320,7 +300,7 @@ This item replaces [icebox/ontology-history-file.md](icebox/ontology-history-fil
 
 On 2026-11-20 a copy of the scaffold got these mistakes: `{{ name.toUpperCas() }}`, a click handler handed the event where it takes options, a string bound to a `number` prop, and a required prop left out. `checkVueSfc` reported none of them, though it did report a type error put in the script block. `vue-tsc` 3.3.14 reported every one. Studio's own `.vue` files are checked with `vue-tsc` in `npm run type-check` since `71f9912`.
 
-**Trigger:** a preview breaks on a template mistake the build's check let through.
+**Trigger:** a preview breaks on a template mistake the build's check let through. It is designed after pre-alpha's RM54, which changes the build's template compile and adds a check of its own.
 
 **What it has to answer:**
 

@@ -6,7 +6,7 @@
 
 **How to read this file.** § *What remains* is the plan, in order. Each section after it holds what one item needs and has no task file for yet. Once a task file exists it is the authority, and this file keeps one line. Built work is one line in § *Shipped*. Work deferred past pre-alpha is not tracked here: it lives in `tasks/on-hold/` and [roadmap-backlog.md](roadmap-backlog.md). Task files are written one at a time and archived when built.
 
-**`RM` numbers are handles other files cite.** One series runs through every `roadmap-*.md`. A number is assigned once and never reused, so it says nothing about order, a gap is an item that left, and an item keeps its number when it moves between these files. `node scripts/next-roadmap-id.mjs` prints the next free number. RM45, RM46 and RM48 are in § *Shipped*. So are RM49, RM51 and RM53.
+**`RM` numbers are handles other files cite.** One series runs through every `roadmap-*.md`. A number is assigned once and never reused, so it says nothing about order, a gap is an item that left, and an item keeps its number when it moves between these files. `node scripts/next-roadmap-id.mjs` prints the next free number. RM45, RM46 and RM48 are in § *Shipped*. So are RM49, RM51, RM52 and RM53.
 
 ## What remains
 
@@ -17,27 +17,29 @@
 
 **Before the wipe, or wipe again after it:** the rows gated `data` below.
 
+*Task file* says whether a row still needs a task file, or whether its section here is enough to build from.
+
 **Before the first invite, in this order:**
 
-| # | Item | Specified in | Gate |
-|---|---|---|---|
-| RM329 | **A tab subscribes in batches** — a tab sends one `sync` at a host whenever it adds a subscription there or falls behind, and a host's message carries only a commit's moment | § *RM329: A tab subscribes in batches* | data |
-| RM52 | **Denied access shows in the app** — a generated app shows what a subscriber cannot read and who can grant it | § *Denied access in generated apps* | deploy |
-| RM54 | **Generated apps are pure Vapor** | [generated-apps-are-pure-vapor.md](generated-apps-are-pure-vapor.md) | deploy |
-| RM334 | **A subscription made in code goes away with its component** — a raw `client.resources.subscribe` call made in a component's setup is released when the component goes away, as a store read is | § *RM334: A subscription made in code goes away with its component* | deploy |
-| RM47 | **Use the turn record** — Claude Code reads turns back from production, and the first invite waits on it reading one | § *RM47: Use the turn record* | deploy |
+| # | Item | Specified in | Task file | Gate |
+|---|---|---|---|---|
+| RM329 | **A tab subscribes in batches** — a tab sends one `sync` at a host whenever it adds a subscription there or falls behind, and a host's message carries only a commit's moment | § *RM329: A tab subscribes in batches* | Written, ready for `/build-task` | data |
+| RM50 | **The wipe** — a worker-delete from the dashboard, then a redeploy | § *RM50: The wipe* | None: its section is the runbook | — |
+| RM334 | **A subscription made in code goes away with its component** — a raw `client.resources.subscribe` call made in a component's setup is released when the component goes away, as a store read is | § *RM334: A subscription made in code goes away with its component* | None: its section is the spec | deploy |
+| RM54 | **Generated apps are pure Vapor** | [generated-apps-are-pure-vapor.md](generated-apps-are-pure-vapor.md) | Pass 1 written, Pass 2 next | deploy |
+| RM23 | **The preview's error channel** — the model reads a preview tab's log tail | § *RM23: The preview's error channel* | None: its section is the spec | deploy |
+| RM47 | **Use the turn record** — Claude Code reads turns back from production, and the first invite waits on it reading one | § *RM47: Use the turn record* | None: its section is the spec | deploy |
 
-**Why this order.** The riskiest goes first, and risk here is unresolved design, not hard implementation (Larry, 2026-09-02). Our hosts' lifecycle hooks went first, so the Galaxy dropped its seed before the query change built on it (Larry, 2026-11-22). The query change followed, since its open questions were the most unresolved design left, and denied access renders what it decided a caller without `read` is answered. The org tree's history is next, placed there by Larry on 2026-11-24. An app's `onNewOntologyVersion` hook comes after it, so a generated app can name its own nodes in the queries the change introduced. The `computed()` fix comes before Vapor, so Vapor builds on a store whose every read subscribes. RM47 comes last because its check reads a turn back from the deploy itself. A tab subscribing in batches goes first of what remains (Claude, 2026-12-17, when Larry moved it here from fast-follow). Its design is settled, and no other remaining row's is. It changes a stored shape, so it lands before the wipe. RM334 and Vapor then build on its batches, not on the calls it removes.
+**Why this order.** The riskiest goes first, and risk here is unresolved design, not hard implementation (Larry, 2026-09-02). Our hosts' lifecycle hooks went first, so the Galaxy dropped its seed before the query change built on it (Larry, 2026-11-22). The query change followed, since its open questions were the most unresolved design left, and denied access renders what it decided a caller without `read` is answered. The org tree's history is next, placed there by Larry on 2026-11-24. An app's `onNewOntologyVersion` hook comes after it, so a generated app can name its own nodes in the queries the change introduced. The `computed()` fix comes before Vapor, so Vapor builds on a store whose every read subscribes. RM47 comes last because its check reads a turn back from the deploy itself. A tab subscribing in batches goes first of what remains (Claude, 2026-12-17, when Larry moved it here from fast-follow). Its design is settled, and no other remaining row's is. It changes a stored shape, so it lands before the wipe. RM334 and Vapor then build on its batches, not on the calls it removes. The wipe follows RM329, since no row after it changes a stored shape (Claude, 2026-12-17, with Larry's agreement). RM334 comes next, while the subscription code RM329 rewrites is fresh. RM23 moved here from fast-follow the same day. When an invited user says the preview is blank, nobody can see the page's console today.
 
 **The first invite waits on both tables, and on RM47 reading a turn back from production.** Larry then sends ~4–5 users a link to Universe Signup. Each signs up for a Universe of their own, and he recommends their name or nickname as its address. Each has a first-app idea chosen for them (Sydney: secret santa with a wishlist).
 
-**What needs users waits for them, in [roadmap-pre-alpha-fast-follow.md](roadmap-pre-alpha-fast-follow.md):** the superuser join scenario (RM18), the feedback loop (RM19), data-bound generation (RM20), the model's own findings (RM22) and the preview's error channel (RM23).
+**What needs users waits for them, in [roadmap-pre-alpha-fast-follow.md](roadmap-pre-alpha-fast-follow.md):** the superuser join scenario (RM18), the feedback loop (RM19), data-bound generation (RM20) and the model's own findings (RM22).
 
 **Cheap before invites, and never a gate.** Each has a backlog row with its reasoning. They are listed here because the chance closes once someone other than Larry reads the output:
 
 - Typed errors from the scope and admin gates, so "it's broken" can be told from "you were refused": [roadmap-backlog.md](roadmap-backlog.md) § *Nebula*, the bare-`Error` row.
 - `@lumenize/structured-clone`'s error rehydration and its published doc caveat: [roadmap-backlog.md](roadmap-backlog.md) § *Lumenize Mesh*, the `globalThis` row.
-- A runtime verify step for the codegen loop: [roadmap-backlog.md](roadmap-backlog.md) § *Nebula*, the runtime-verify row.
 
 **Close-out, after pre-alpha ships.**
 
@@ -58,22 +60,13 @@
 
 **What is recorded.** Each agent `Message` carries a `codegen` value object: `sourceCommit`, captured before the loop writes, so a prompt can be replayed from the code it started on; `stop`, how the turn ended; and the paths it wrote. With [archive/nebula-turn-stored-round-by-round.md](archive/nebula-turn-stored-round-by-round.md), each round of a turn is a `Round` Resource holding its tool calls, and a turn cut off at its deadline ends in a `Message` whose `codegen.stop` is `deadline`. `codegen.stop` is the record of how a turn ended, so `Message.status` needs no terminal value of its own.
 
-**Before the first invite: read a turn back from production.** After the deploy, one turn runs on production, and Claude Code reads back its `Message` and its `Round`s. `apps/nebula/harness/prod.ts` signs in to production and lists the Universes, then stops; the read extends it, and `apps/nebula/harness/lib/turn-calls.ts` already reads a turn's calls from its rounds on a local stack. It runs under Larry's superuser login, which holds dominion on every host (§ *Building blocks that exist*), so the same read reaches any tester's Galaxy with no impersonation. It writes a local JSON corpus that Claude reads to answer Larry's questions about how a user's builds went. It is local tooling inside the harness and never rides a deploy.
+**Before the first invite: read a turn back from production.** After the deploy, one turn runs on production, and Claude Code reads back its `Message` and its `Round`s. `apps/nebula/harness/prod.ts` signs in to production and lists the Universes, then stops; the read extends it, and `apps/nebula/harness/lib/turn-calls.ts` already reads a turn's calls from its rounds on a local stack. It runs under Larry's superuser login, which holds dominion on every host (§ *Building blocks that exist*), so the same read reaches any tester's Galaxy with no impersonation. It writes a local JSON corpus that Claude reads to answer Larry's questions about how a user's builds went. It is local tooling inside the harness and never rides a deploy. It and the notice below can be built and tried on the test target before the wipe. Only the read from production waits for it.
 
 **A notice to Larry when a turn ends badly.** The Galaxy knows as the turn ends. A turn past its deadline and a turn that throws already log at error level, so each raises a Workers Issue. A turn that stops on `max-depth`, `loop-detected` or `build-unavailable`, or whose last build had findings, ends through the loop's own commit and logs nothing at error. One error-level line there, naming the Galaxy and the stop, covers those, so no sink of ours is built. Whether an Issue can then reach Larry as an email or a push is still to check. With four or five testers, hearing of a stuck turn within the hour is most of what stepping in live would buy.
 
 **Later uses of the same record are in fast-follow:** the daily digest (RM19), the model's own findings (RM22), and the nightly replay loop, which runs testers' turns against the bench in [on-hold/offline-prompt-harness.md](on-hold/offline-prompt-harness.md).
 
 ⚠️ Design consideration: after a turn ends badly, the Galaxy could run the next one on a stronger model, through the AI Gateway. It is the same agent on another model, and no second participant. That is routing, not a use of the record, so it is not owed here; the notice above is what tells us how often it would have helped.
-
-## Denied access in generated apps
-
-**A page that cannot read a node is refused, and a page that loses `read` has its subscription end, so an app with no UI for the refusal shows nothing where the data would be.** The first design answered each resource on its own: Bob saw 20 of a project's 21 tasks, and nothing told him one was missing (Larry, 2026-09-28). For a query, Larry reversed that on 2026-11-20 ([archive/nebula-query-upgrade.md](archive/nebula-query-upgrade.md) § *Decisions*, D6): a query is checked only at the node it names, so a denial is all or nothing. On 2026-12-02 ADR-026 made every subscription reject as a one-time read does, since resolving gave no partial answer, only a page that looked like it worked ([nebula-client-resolves-its-outcome-or-rejects.md](archive/nebula-client-resolves-its-outcome-or-rejects.md) § *Decisions*, D33 to D36).
-
-This item settles:
-
-- **What a generated app shows.** A subscription the person cannot read rejects its `ready` or its `snapshot` with `PermissionDeniedError`, whose `nodeId` names the node. One that loses `read` later ends, holding that Error as its handle's `readError`. A store entry holds it as `readError`, and so does the value `store.queryCurrent` hands back for a query. The app shows the refusal where the data would be. It names what is missing, and who can grant it: the people holding `admin` at the nearest node at or above it. Nothing asks again by itself. Once an admin grants access, the page gets the data by subscribing again, as a reload does (`grant-needs-a-new-subscribe` drives this). Who to name when no admin is found, and how the request reaches them, are open in [on-hold/request-access.md](on-hold/request-access.md). This item needs only enough of that for the app to point somewhere.
-- **What Studio's guidance says.** The model builds that UI by default, without being asked. Each piece lands where `studio-guidance.md` places it. The convention is in `apps/nebula/platform/AGENTS.md` § *Rules for the code you write*, and the reference with its example is in `api-reference.md` § *Show the refusal, and offer to ask*, both since 2026-12-02. A procedure in a skill is still open.
 
 ## Generated apps are pure Vapor
 
@@ -87,6 +80,19 @@ This item settles:
 - **What stays manual.** A call made outside any scope, and a call made after an `await` in setup, where Vue has no active scope, as with its own `watch`. `website/docs/nebula/coding-your-ui.md` says so.
 - **Checked by** a component that takes a raw handle in setup and unmounts: the host holds no row for it afterwards.
 
+## RM23: The preview's error channel
+
+**Goal:** a user-developer says "the preview screen is blank", and the model's first move is to read the app's log tail. Its first consumer was the personas work ([archive/nebula-personas-are-real-members.md](archive/nebula-personas-are-real-members.md)), where a denied persona tab and a broken one look the same without logs. That work built `run_in_tab`, the tool the model reads a tab with, so this item keeps a buffer and adds no tool of its own.
+
+**Before the first invite** (Larry, 2026-12-17). A browser's console is in no Worker's log, and `run_in_tab` answers only with the value of the code it ran. So when an invited user says the preview is blank, neither the model nor Larry can see why. This item moved to fast-follow from RM47 on 2026-11-18, and back here on 2026-12-17.
+
+**It replaces backlog row RM198**, a runtime verify step for the codegen loop. That row asked for a driver and a session, and the personas work brought both: the model runs code in each persona's tab with `run_in_tab`, and the tab holds that persona's session. What the row still lacked is what the page logged and what it threw. This buffer holds the first. An error the page throws becomes a toast through `createLumenizeUi`, and this item decides whether the buffer holds it too.
+
+- **`@lumenize/debug` gains a second callback: filtered by `DEBUG`, and added to console output.** `setDebugSink` exists, but it is for tests: it bypasses the `DEBUG` filter and replaces console output. Production wants the opposite of both. A second slot beats a flag, since neither behaviour is then re-derived at the call site and no sink has to repeat the filter.
+- **The client factory installs it**, as it already starts `answerRunRequests` (`packages/resources/src/frontend/create-nebula-client.ts`). The factory is vendored into the build-box image, so every build takes the current one, and an app created before this lands gets the hook at its next build. The scaffold's `nebula.ts` is written once per app, so a hook installed there would never reach an earlier app.
+- **An entry carries the persona slug, decided before the buffer is written.** Several previews can be open at once, so an untagged tail is several streams interleaved. Tagging is cheap at the write and cannot be recovered afterwards.
+- A later tool that lets the model widen its own `DEBUG` filter adds to this and is not owed now.
+
 ## RM50: The wipe
 
 **A worker-delete from the Cloudflare dashboard, then a redeploy.** Every database is created fresh. The runbook is [archive/do-exports-and-toolchain-upgrade.md](archive/do-exports-and-toolchain-upgrade.md) § *Phase 4*, not the surrogate-sub file's older narration, which is written for `migrations` and was superseded when the config moved to declarative `exports`.
@@ -95,7 +101,7 @@ This item settles:
 
 **Free schema surgery lasts until the first invite, not until the wipe.** Until then production holds only Larry's test data, and a dashboard worker-delete takes the Worker's secrets with it, so a second wipe costs a redeploy and re-entering secrets. After the first invite, it costs users their data.
 
-**So the wipe can come as soon as the builds in flight land.** A `data` row that lands after it means wiping again. Going early lets Larry use production on its real hosts, and proves this runbook's outward-facing steps on `lumenize.dev` before anyone depends on them. The plan's old rule of one wipe dates from July, when the aim was to fold the auth foundation's wipe into everyone else's. It was never about users.
+**So the wipe comes right after RM329, the last row gated `data`.** A `data` row that lands after it means wiping again. Going early lets Larry use production on its real hosts, and proves this runbook's outward-facing steps on `lumenize.dev` before anyone depends on them. The plan's old rule of one wipe dates from July, when the aim was to fold the auth foundation's wipe into everyone else's. It was never about users.
 
 **At the wipe:**
 
@@ -162,6 +168,7 @@ One line each. The archived file is the record, and the code is the authority.
 
 Newest first. Where a build's own date was not recorded, the date is the day its task file was archived.
 
+- 2026-12-17 — RM52, denied access shows in the app. A subscription a person cannot read rejects with `PermissionDeniedError`, whose `nodeId` names the node. An entry or a query that loses `read` holds that Error as its `readError`, and a page reads it through `isPermissionDeniedError`. Studio's guidance has a generated app show the refusal where the data would be and name who can grant access. A refusal the page does not show adds a toast. How an ask for access travels waits in [on-hold/request-access.md](on-hold/request-access.md) (Larry, 2026-12-17) → [archive/nebula-client-resolves-its-outcome-or-rejects.md](archive/nebula-client-resolves-its-outcome-or-rejects.md), [archive/the-store-answers-in-values.md](archive/the-store-answers-in-values.md)
 - 2026-12-17 — RM338, a deleted resource is found by a query: one engine answers every query call, `queryDeleted` and `subscribeDeleted` among them. An `undelete` op restores a deleted resource, and a stored `latest` marks each resource's newest snapshot. Its closing sweep found a built app mounting with no session, fixed in the scaffold → [archive/a-deleted-resource-is-found-by-a-query.md](archive/a-deleted-resource-is-found-by-a-query.md)
 - 2026-12-10 — A deployed run reuses its apps: the test target keeps a small pool of apps, and a scenario that needs a Galaxy leases one, reset to a fresh claim by `Galaxy.resetToClaimed`, which only the test deploy turns on. A deployed run prints the certificate packs it ordered, and its pass of the 27 leasing scenarios ordered none. [Archived file](archive/a-deployed-run-reuses-its-apps.md).
 - 2026-12-10 — RM317, the store answers in values: a page reads a value and needs only `v-if`. A loading value shows a skeleton, and a failure nothing shows adds a toast. A refused read is `readError`, and a query's result is `store.query`. Its deployed pass moved the test target's certificates to Let's Encrypt → [archive/the-store-answers-in-values.md](archive/the-store-answers-in-values.md)
