@@ -7,7 +7,7 @@
  * connects to it under the `STAR` binding, the one `NebulaClient` names by default.
  */
 import { defineRoutes, mesh, ScopedMeshDO } from '@lumenize/mesh';
-import { ABOUT_ID, ABOUT_NODE_ID, Resources, ROOT_NODE_ID } from '@lumenize/resources';
+import { ABOUT_ID, ABOUT_NODE_ID, END_OF_TIME, Resources, ROOT_NODE_ID } from '@lumenize/resources';
 import type {
   InstallOntologyVersionAnswer, OntologySource, ResourcesHost, ResourcesRequests, ResourcesResults, TransactionResult,
 } from '@lumenize/resources';
@@ -70,6 +70,15 @@ function compiledRow(): OntologyVersionRow {
 /** `version` over the host's types, with `hook` as its bundled `index.ts` when given. */
 export function rowFor(version: string, hook: string | undefined): OntologyVersionRow {
   return { ...compiledRow(), version, ...(hook === undefined ? {} : { indexBundle: hook }) };
+}
+
+/**
+ * Throw when a seed left a resource with other than one row marked `latest`, its newest, as no
+ * write leaves it. Every seed that writes `Snapshots` rows by hand ends with it.
+ */
+export function requireOneLatest(sql: { exec(query: string): { toArray(): Array<Record<string, unknown>> } }): void {
+  const wrong = sql.exec('SELECT resourceId FROM Snapshots GROUP BY resourceId HAVING SUM(latest) <> 1').toArray();
+  if (wrong.length) throw new Error(`a seed left ${wrong.map((r) => r.resourceId).join(', ')} with other than one latest row`);
 }
 
 /** Where a test keeps the row this host's source answers in place of {@link ONTOLOGY_VERSION}'s:
@@ -234,12 +243,13 @@ export class ResourcesHostDO extends ScopedMeshDO<Env> implements ResourcesHost 
   seedDealsForTest(count: number, nodeId: string, stage: string): void {
     for (let i = 0; i < count; i++) {
       this.ctx.storage.sql.exec(
-        `INSERT INTO Snapshots (resourceId, nodeId, typeName, ontologyVersion, validFrom, recordedClaims, value)
-         VALUES (?, ?, 'Deal', ?, ?, '{"sub":"seed","profileId":"seed"}', ?)`,
-        `seed-${String(i).padStart(5, '0')}`, nodeId, ONTOLOGY_VERSION, '2026-01-01T00:00:00.000Z',
+        `INSERT INTO Snapshots (resourceId, nodeId, typeName, ontologyVersion, validFrom, validTo, recordedClaims, deleted, latest, value)
+         VALUES (?, ?, 'Deal', ?, ?, ?, '{"sub":"seed","profileId":"seed"}', 0, 1, ?)`,
+        `seed-${String(i).padStart(5, '0')}`, nodeId, ONTOLOGY_VERSION, '2026-01-01T00:00:00.000Z', END_OF_TIME,
         JSON.stringify({ title: `Deal ${i}`, stage }),
       );
     }
+    requireOneLatest(this.ctx.storage.sql);
   }
 
   /** Write `count` deleted Deals at `nodeId` straight to storage, each a current row closed at a
@@ -250,11 +260,12 @@ export class ResourcesHostDO extends ScopedMeshDO<Env> implements ResourcesHost 
       const id = `gone-${String(i).padStart(5, '0')}`;
       const value = JSON.stringify({ title: `${i}:${'x'.repeat(bytes)}`, stage: 'open' });
       this.ctx.storage.sql.exec(
-        `INSERT INTO Snapshots (resourceId, nodeId, typeName, ontologyVersion, validFrom, validTo, recordedClaims, deleted, value)
-         VALUES (?, ?, 'Deal', ?, ?, ?, '{"sub":"seed","profileId":"seed"}', 0, ?), (?, ?, 'Deal', ?, ?, ?, '{"sub":"seed","profileId":"seed"}', 1, ?)`,
+        `INSERT INTO Snapshots (resourceId, nodeId, typeName, ontologyVersion, validFrom, validTo, recordedClaims, deleted, latest, value)
+         VALUES (?, ?, 'Deal', ?, ?, ?, '{"sub":"seed","profileId":"seed"}', 0, 0, ?), (?, ?, 'Deal', ?, ?, ?, '{"sub":"seed","profileId":"seed"}', 1, 1, ?)`,
         id, nodeId, ONTOLOGY_VERSION, made, deleted, value, id, nodeId, ONTOLOGY_VERSION, deleted, deleted, value,
       );
     }
+    requireOneLatest(this.ctx.storage.sql);
   }
 
   /** Install `version` over the host's types with a validator whose `parseBatch` waits `ms` first:

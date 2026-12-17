@@ -14,7 +14,6 @@
  */
 import type { FieldInfo, FieldsMap } from '@lumenize/ts-runtime-parser-validator/compile';
 import { SNAPSHOT_META_TYPE } from '../platform-types';
-import { END_OF_TIME } from '../snapshots';
 import { QueryError } from './errors';
 
 export type { FieldInfo, FieldsMap };
@@ -175,13 +174,13 @@ export function resolveField(fields: FieldsMap, typeName: string, path: string):
 }
 
 /**
- * The SQL that selects a type's current rows. A deleted resource has none: its tombstone closes at
- * its own moment, so the end-of-time test alone leaves it out. A query's WHERE and an index's WHERE both start with
- * exactly this text, so SQLite sees at a glance that the query's rows are the index's. The type
- * and the end-of-time sentinel are literals because an index's WHERE takes no parameters; the type's
- * name comes from the ontology and is a plain identifier.
+ * The SQL that selects a type's rows: `typeName = 'Deal'`. A query's WHERE and an index's WHERE
+ * both start with exactly this text, so SQLite sees at a glance that the query's rows are the
+ * index's. The type is a literal because an index's WHERE takes no parameters, and its name comes
+ * from the ontology, a plain identifier. Which of the type's rows, latest or not, deleted or not,
+ * each caller says after it.
  */
-export function currentRowsSql(fields: FieldsMap, typeName: string): string {
+export function typeRowsSql(fields: FieldsMap, typeName: string): string {
   fieldsOfType(fields, typeName);
-  return `typeName = '${typeName}' AND validTo = '${END_OF_TIME}'`;
+  return `typeName = '${typeName}'`;
 }

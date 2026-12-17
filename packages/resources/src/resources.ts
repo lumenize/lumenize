@@ -41,11 +41,11 @@ import type { OrgNodes, OrgNodeValue, OrgTreeView, PermissionTier } from './org-
 import { ABOUT_ID, ABOUT_NODE_ID, ABOUT_TYPE, ANYONE, buildOrgTreeView, checkSlugUniqueness, getNodeAncestors, getNodeDescendants, isPermissionTier, nodeOf, resolveOwnPermission, ROOT_NODE_ID } from './org-ops';
 import { OrgTree } from './org-tree';
 import type { TreeChange } from './org-tree';
-import { END_OF_TIME, metaOfRow, MOMENT_SHAPE, OLDEST_MOMENT_KEY, ORG_NODE_TYPE, SNAPSHOT_COLUMNS, Snapshots, snapshotOfRow } from './snapshots';
+import { CURRENT_ROW_SQL, END_OF_TIME, metaOfRow, MOMENT_SHAPE, OLDEST_MOMENT_KEY, ORG_NODE_TYPE, SNAPSHOT_COLUMNS, Snapshots, snapshotOfRow } from './snapshots';
 import { Subscriptions } from './subscriptions';
 import type { DroppedAddress, QuerySubscriberRow } from './subscriptions';
 import { compileIndex, compileQuery, compileWhere, QUERY_INDEX_PREFIX, resolveField } from './query';
-import { currentRowsSql } from './query/fields';
+import { fieldsOfType } from './query/fields';
 import type { CompiledQuery, CompiledWhere, Filter } from './query';
 import { canonicalQueryHash, isListing, LARGE_QUERY_BYTES, listingOf, PUSH_BYTES, QUERY_PAGE_BYTES, refuseListing } from './query-hash';
 import type { SnapshotsSelector } from './query-hash';
@@ -2342,7 +2342,7 @@ export class Resources {
     return this.#ctx.storage.sql.exec(
       `SELECT ${SNAPSHOT_COLUMNS}, ${clause.sql ? `(${clause.sql})` : '1'} AS matches
          FROM Snapshots INDEXED BY idx_Snapshots_node
-        WHERE ${IN_SUBTREE} AND typeName = ? AND validTo = '${END_OF_TIME}'`,
+        WHERE ${IN_SUBTREE} AND typeName = ? AND ${CURRENT_ROW_SQL}`,
       ...clause.params, JSON.stringify(nodes), query.typeName,
     ).toArray();
   }
@@ -2781,7 +2781,7 @@ export class Resources {
     if (query.deleted !== undefined) {
       // A listing of the deleted compiles no filter: it reads a type's tombstones through their
       // own index. The call below refuses a type the installed version does not declare.
-      currentRowsSql(row.fields, query.typeName);
+      fieldsOfType(row.fields, query.typeName);
       return { where: '', params: [], scans: false, fixed: [] };
     }
     // A tree is small and read whole through its own index, so a filter over its nodes scans it.

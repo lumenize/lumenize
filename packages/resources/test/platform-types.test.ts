@@ -29,13 +29,20 @@ const ACT = {
 } as Declared<Act>;
 ACT.act = { kind: 'object', optional: true, fields: ACT };
 
-const META: Declared<SnapshotMeta> = {
+/**
+ * `SnapshotMeta` as the declaration states it. A platform type gains a field only as optional
+ * (ADR-024), so `latest`, which every row the code writes carries, is declared `latest?`.
+ */
+type DeclaredMeta = Omit<SnapshotMeta, 'latest'> & Partial<Pick<SnapshotMeta, 'latest'>>;
+
+const META: Declared<DeclaredMeta> = {
   nodeId: { kind: 'id', target: '_OrgNode', optional: false },
   typeName: { kind: 'string', optional: false },
   ontologyVersion: { kind: 'string', optional: false },
   validFrom: { kind: 'string', optional: false },
   validTo: { kind: 'string', optional: false },
   deleted: { kind: 'boolean', optional: false },
+  latest: { kind: 'boolean', optional: true },
   recordedClaims: { kind: 'object', optional: false, fields: {
     sub: { kind: 'string', optional: false },
     profileId: { kind: 'string', optional: false },

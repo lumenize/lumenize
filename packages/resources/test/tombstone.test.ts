@@ -16,7 +16,7 @@ import type { QueryDescriptor, Snapshot, CatchUpPage, TransactionResult } from '
 import type { OperationDescriptor } from '../src/snapshots';
 import { PLATFORM } from '../../mesh/test/auth/test-helpers';
 import { loginAt, uniqueScope, type Login } from '../../mesh/test/support/login';
-import { ONTOLOGY_VERSION, TYPES } from './test-worker';
+import { ONTOLOGY_VERSION, requireOneLatest, TYPES } from './test-worker';
 import type { ResourcesHostDO } from './test-worker';
 
 /** A page's client that keeps every resource update it is sent, in order. */
@@ -78,6 +78,9 @@ function wireTransaction(client: NebulaClient, universe: string, ops: Record<str
 
 const sorted = (ids: readonly string[]): string[] => [...ids].sort();
 
+/** The statement a host stores for the test types' Deal index, as SQLite keeps it in `sqlite_master`. */
+const DEAL_INDEX_SQL = `CREATE INDEX "idx_Snapshots_q_Deal:stage,amount" ON Snapshots(json_extract(value, '$.stage'), json_extract(value, '$.amount'), deleted) WHERE typeName = 'Deal' AND latest = 1`;
+
 describe('a delete writes a tombstone that covers no time', { timeout: 120000 }, () => {
   // MUTATIONS: leave the tombstone's `validTo` at the end of time → the last expectation and both
   // queries below red. End it 1 ms after its `validFrom` → `validFrom` no longer equals `validTo`,
@@ -117,8 +120,8 @@ describe('a delete writes a tombstone that covers no time', { timeout: 120000 },
     expect(await asOf(new Date(Date.parse(tombstone.validFrom) - 1).toISOString())).toEqual([changed]);
   });
 
-  // MUTATION: put `AND deleted = 0` back in `currentRowsSql` → the index's statement holds it.
-  it('a query with no conditions and one by an indexed field leave it out, through an index that names no `deleted`', async () => {
+  // MUTATION: write `AND deleted = 0` into `compileIndex`'s WHERE → the index's statement holds it.
+  it('a query with no conditions and one by an indexed field leave it out, through an index whose key ends in `deleted`', async () => {
     const universe = uniqueScope();
     using client = await pageClient(await loginAt(universe));
     const kept = await deal(client, { title: 'Kept', stage: 'open', amount: 10 });
@@ -131,15 +134,15 @@ describe('a delete writes a tombstone that covers no time', { timeout: 120000 },
     const { indexSql, plan, held } = await inHost(universe, (ctx) => ({
       indexSql: ctx.storage.sql.exec(`SELECT sql FROM sqlite_master WHERE name = 'idx_Snapshots_q_Deal:stage,amount'`).one().sql as string,
       plan: ctx.storage.sql.exec(
-        `EXPLAIN QUERY PLAN SELECT resourceId, value FROM Snapshots WHERE typeName = 'Deal' AND validTo = '${END_OF_TIME}' AND json_extract(value, '$.stage') = ?`, 'open',
+        `EXPLAIN QUERY PLAN SELECT resourceId, value FROM Snapshots WHERE typeName = 'Deal' AND latest = 1 AND deleted = 0 AND json_extract(value, '$.stage') = ?`, 'open',
       ).toArray().map((r) => r.detail as string).join('\n'),
-      // The rows the index's own condition selects: the tombstone is not among them.
-      held: ctx.storage.sql.exec(`SELECT resourceId FROM Snapshots WHERE typeName = 'Deal' AND validTo = '${END_OF_TIME}'`).toArray().map((r) => r.resourceId as string),
+      // The rows the index's own condition selects: each Deal's latest row, the tombstone among them.
+      held: ctx.storage.sql.exec(`SELECT resourceId, deleted FROM Snapshots WHERE typeName = 'Deal' AND latest = 1 ORDER BY deleted`)
+        .toArray().map((r) => [r.resourceId as string, r.deleted as number]),
     }));
-    expect(indexSql).not.toContain('deleted');
-    expect(indexSql).toContain(`WHERE typeName = 'Deal' AND validTo = '${END_OF_TIME}'`);
+    expect(indexSql).toBe(DEAL_INDEX_SQL);
     expect(plan).toContain('idx_Snapshots_q_Deal:stage,amount');
-    expect(held).toEqual([kept]);
+    expect(held).toEqual([[kept, 0], [gone, 1]]);
   });
 
   // MUTATION: keep an index by its name alone in `#matchIndexes` → the old statement stays.
@@ -160,8 +163,7 @@ describe('a delete writes a tombstone that covers no time', { timeout: 120000 },
     // An install of another version matches the host's indexes to its row.
     const host = env.STAR.getByName(universe);
     await host.installTypesForTest('v2', TYPES);
-    expect(await indexSql()).not.toContain('deleted');
-    expect(await indexSql()).toBe(current);
+    expect(await indexSql()).toBe(DEAL_INDEX_SQL);
   });
 
   // A deploy changes how an index is compiled and installs nothing on a host that keeps its version.
@@ -314,10 +316,12 @@ describe('a delete writes a tombstone that covers no time', { timeout: 120000 },
     const after = new Date(Date.parse(tombstone.validFrom) + 1).toISOString();
     const stored = (await rowsOf(universe, twin))[0]!.value;
     await inHost(universe, (ctx) => {
+      ctx.storage.sql.exec('UPDATE Snapshots SET latest = 0 WHERE resourceId = ? AND validFrom = ?', id, tombstone.validFrom);
       ctx.storage.sql.exec(
-        `INSERT INTO Snapshots (resourceId, nodeId, typeName, ontologyVersion, validFrom, validTo, recordedClaims, deleted, value)
-         VALUES (?, ?, 'Deal', ?, ?, ?, ?, 0, ?)`,
+        `INSERT INTO Snapshots (resourceId, nodeId, typeName, ontologyVersion, validFrom, validTo, recordedClaims, deleted, latest, value)
+         VALUES (?, ?, 'Deal', ?, ?, ?, ?, 0, 1, ?)`,
         id, ROOT_NODE_ID, ONTOLOGY_VERSION, after, END_OF_TIME, tombstone.recordedClaims, stored);
+      requireOneLatest(ctx.storage.sql);
     });
 
     // The write that would have opened the seeded row names the tombstone's version. Sent again,

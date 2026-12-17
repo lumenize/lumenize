@@ -601,3 +601,39 @@ Each phase ends with `npm run type-check` clean, `npm run test:doc` passing, and
   - After Phase 3 the host answers none of its `query`, `subscribeQuery`, `subscribeSnapshots` and `subscribeQuerySubscribers`. Its `querySnapshots` answers another shape. After Phase 4 the host refuses its `{ op: 'put' }`.
   - A subscription row stored before the deploy holds no clause, and `#changes` leaves the test of `deleted` to the filter, so the row can take in a tombstone, with no error.
   - That is accepted because nobody is invited yet. Locally each run builds a fresh app. Deployed, the `KEPT_GENERATION` bump claims fresh kept apps, since `shared-app.ts` otherwise reuses one, and every other app a run uses is claimed by that run.
+
+## Build notes
+
+### Phase 1
+
+- **For the human:**
+  - **A range on a current list's first indexed field now sorts within each value, where today it reads in order** (found while building, for RM341). Each index's key now ends in `deleted`, and the current pair fixes `deleted = 0`. Measured in Node SQLite 3.53.3: with today's index on `amount`, a read of `amount > ?` ordered by `amount, resourceId` reads the index in order. With the index on `(amount, deleted)`, the same read's plan adds `USE TEMP B-TREE FOR LAST TERM OF ORDER BY`. Adding `deleted` to the order does not remove the sort, since SQLite reads no column after a range in order. The answers are right. A page of a range over many rows that share one value now sorts them, which RM341 should weigh. An equality on every field, and the latest pair, need no sort.
+  - **Three tests pinned a current read's text, which C20 counts as an index's text.** `query/indexes.test.ts` and `query/where.test.ts` assert the compiler's exact SQL, and now read `latest = 1` in an index's WHERE and `latest = 1 AND deleted = 0` in a query's. `indexes.test.ts` asked that an index's WHERE end each query's WHERE; it now asks that a query's WHERE open with it, since the query adds `deleted = 0`. `moments.test.ts` finds the statement it measures by its text, so it found none and failed on its own check that it saw the query.
+  - **Two tests changed that C20 does not list.** `platform-types.test.ts` types its table from `SnapshotMeta`, whose `latest` is required, while the declaration says `latest?` (ADR-024). The table now makes `latest` optional through `Pick`, so it still fails to compile if `SnapshotMeta` loses the field. `org-tree.test.ts` counts the rows each tree call writes. A node's delete went from 4 to 6, since its tombstone now enters `idx_Snapshots_node` and `idx_Snapshots_orgNodes`, as C40 says. Its undelete went from 4 to 5, one more than a create, as C28 says.
+  - **`/simplify` changed what the task file had worded, and nothing it decided.** The one `UPDATE` sets `validTo = MIN(validTo, ?)`, so a closed row's `validTo` never moves later, a tombstone's included, with no branch on `deleted`. `validTo` and `deleted` lost their defaults, as `latest` has none, so a writer that leaves one out fails. `LATEST_ROW_SQL` holds `latest = 1`, and every partial index's WHERE and `CURRENT_ROW_SQL` are built from it, since SQLite matches a query to an index by their text. `typeRowsSql`'s two callers that used it only to refuse an unknown type now call `fieldsOfType`. The test seeds share one `requireOneLatest`, exported from `test-worker.ts`. `galaxy-builds-its-tree.test.ts` keeps a copy, since `apps/nebula`'s tests do not import `packages/resources/test`.
+- **Retro notes:**
+  - The second mutation of C27 and C29, as worded, leaves a created resource with no latest row, since a create closes nothing. The root node is then never current, and the test reds at its first write with `NodeNotFoundError`, before its check runs. The mutation that keeps one row at 1 for each resource writes 0 only on a row that follows another. It reds only the test's check that the latest row is the newest, which the test asks beside C27's query.
+  - The narrow runs left out `org-tree.test.ts`, which pins the rows a tree call writes, so its red waited for `/simplify`'s rerun. A phase that changes a write SHOULD run each test that pins `rowsWritten`.
+  - The narrow runs also left out the tests that pin a compiled statement's text, so three reds waited for the whole suites. Before the change, `grep -rln "validTo = '9999" packages apps '--include=*.test.ts'` listed them. It also lists `galaxy-builds-its-tree.test.ts` and `plane-wipe.test.ts`, whose reads of the current nodes still pass, since C20's two tests pick the same rows.
+  - The new counts fit Durable Object SQLite counting each row a statement inserts into the table or an index, and not a row an `UPDATE` removes from a partial index. No probe told those apart.
+- **Close-out notes:**
+  - `durable-objects.md` § *SQL naming* still gives `idx_Snapshots_node` its old `WHERE validTo = <end-of-time sentinel>`. Phase 3 rewrites it.
+  - Phase 2 adds to `SnapshotMeta.latest`'s JSDoc that a later page answers it as it stood at the read's moment.
+  - Phase 3 drops `idx_Snapshots_deleted`, so `org-tree.test.ts`' count for a node's delete becomes 5.
+  - `/simplify` saw these, and they were not edited:
+    - **Candidate row:** the Client builds the meta of its own commit's snapshot, now `latest: true` beside `validTo` and `deleted`, and each is true only as of the commit. The host could answer the committed meta in the commit's outcome instead.
+    - **Candidate row:** `pageClient` and `inHost` are written again in many files under `packages/resources/test`, each a little different.
+    - A tombstone now enters each partial index of its type's latest rows, and an undelete closes the tombstone. C40 and C28 price both.
+  - The second `/simplify`, on `packages/resources/src/query/errors.ts`, found nothing to change, and made no edit.
+- **Suites and sweep.** `packages/resources`: 22 files, 419 passed and 1 skipped, after the three tests above took the new text. `apps/nebula`: 166 files passed and 1 skipped, 1777 tests passed and 2 skipped, on a rerun after `moments.test.ts` took its fix. The first run's one counted error was an `EnvironmentTeardownError` from `nebula-client-ontology-stale.test.ts`, a `testing.md` (C) artifact. `npm run type-check` and `npm run test:doc` passed. The phase changed the store and every index, so it ran `drive.ts all --fast`: 77 of 77 passed in 34 minutes, with `redeploy-strands-no-client` parked as always, and no flake.
+- **Mutations run** (`scripts/mutate.mjs`, from `packages/resources`, each against the assertion's own message):
+  - The one write leaves `latest` at 1 on the row it closes → CAUGHT, `latest-column.test.ts` at "the update".
+  - It writes 1 on the row it closes and 0 on every row it opens → reds `latest-column.test.ts` with `NodeNotFoundError` for the root at the first create, before the check. Refused as a verdict, since the failure is not the check's.
+  - It writes 1 on the row it closes and 0 on a row that follows another → CAUGHT, `latest-column.test.ts`' `notNewest`.
+  - It sets a closed row's `validTo` to the moment, a tombstone's included → CAUGHT, `latest-column.test.ts`' check of the node's two tombstones.
+  - `#writeAsPlane` passes no row before → CAUGHT, `latest-column.test.ts` at the node steps.
+  - `compileQuery` drops `deleted = 0` → CAUGHT, `query-sqlite.test.ts`' "no conditions: every current Deal, and no superseded, deleted or Task row".
+  - `compileIndex` writes `AND deleted = 0` into its WHERE → CAUGHT, both index tests in `tombstone.test.ts`.
+  - `idx_Snapshots_orgNodes` drops `AND latest = 1` → CAUGHT, `org-tree.test.ts`' statement check.
+  - `query-sqlite.test.ts`' seed marks every row latest → CAUGHT, the seed throws.
+  - The test worker's deleted-Deal seed marks the closed row latest → CAUGHT, the seed throws in `deleted-listing.test.ts`.

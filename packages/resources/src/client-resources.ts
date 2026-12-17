@@ -1230,6 +1230,7 @@ class MeshNodeResources {
         validTo: op.op === 'delete' ? validFrom : END_OF_TIME,
         recordedClaims: toRecordedClaims(claims as AuthClaims),
         deleted: op.op === 'delete',
+        latest: true,
       },
     };
     this.#held.set(key, copy);

@@ -206,8 +206,10 @@ describe('each node is one _OrgNode resource the host writes and reads', { timeo
       renameNode: 5, 'renameNode, the slug held': 0,
       relabelNode: 5, 'relabelNode, the label held': 0,
       addEdge: 5, removeEdge: 5, reparentNode: 5,
-      // A delete's tombstone enters the index of tombstones, which a listing of the deleted reads.
-      deleteNode: 4, 'deleteNode, already deleted': 0, undeleteNode: 4,
+      // A delete's tombstone is its node's latest row, so it enters the tree's two indexes of latest
+      // rows, and the index of tombstones a listing of the deleted reads. An undelete also closes
+      // the tombstone it follows, which a create has none of.
+      deleteNode: 6, 'deleteNode, already deleted': 0, undeleteNode: 5,
     });
   });
 
@@ -677,7 +679,7 @@ describe('a deleted node leaves the tree until it is undeleted', { timeout: 1200
       .toArray().map((r) => r.detail as string).join(' | '));
     expect(plan).toContain('idx_Snapshots_orgNodes');
     expect(await inHost(universe, (ctx) => ctx.storage.sql.exec(`SELECT sql FROM sqlite_master WHERE name = 'idx_Snapshots_orgNodes'`).one().sql as string))
-      .toContain(`WHERE typeName = '_OrgNode' AND validTo = '${END_OF_TIME}'`);
+      .toContain(`ON Snapshots(resourceId, deleted)\n        WHERE typeName = '_OrgNode' AND latest = 1`);
     expect(await inHost(universe, (ctx) => ctx.storage.sql.exec(`SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('Nodes', 'Edges', 'Permissions')`).toArray())).toEqual([]);
     t.dispose();
   });

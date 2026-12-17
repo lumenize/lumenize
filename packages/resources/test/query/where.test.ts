@@ -74,8 +74,8 @@ describe('compileWhere: the SQL and the bound values', () => {
     expect(where(filter)).toEqual({ sql, params });
   });
 
-  it('compileQuery opens with the type\'s current rows, as literals', () => {
-    const rows = `typeName = 'Deal' AND validTo = '9999-01-01T00:00:00.000Z'`;
+  it('compileQuery opens with the type\'s current rows: its latest snapshots that are not tombstones, as literals', () => {
+    const rows = `typeName = 'Deal' AND latest = 1 AND deleted = 0`;
     expect(compileQuery(fields(), 'Deal', {}, [])).toEqual({ where: rows, params: [], scans: true, fixed: [] });
     expect(compileQuery(fields(), 'Deal', { 'value.stage': 'open' }, [{ type: 'Deal', fields: ['stage'] }]))
       .toEqual({ where: `${rows} AND ${STAGE} = ?`, params: ['open'], scans: false, index: { type: 'Deal', fields: ['stage'] }, fixed: ['stage'] });
@@ -165,7 +165,7 @@ describe('compileQuery: a filter must give an index something to look up', () =>
   });
 
   it('compiles a filter no index serves when the scan is allowed, and says it scans', () => {
-    const rows = `typeName = 'Deal' AND validTo = '9999-01-01T00:00:00.000Z'`;
+    const rows = `typeName = 'Deal' AND latest = 1 AND deleted = 0`;
     expect(compileQuery(fields(), 'Deal', { 'value.owner': 'p1' }, INDEXES, { allowScan: true }))
       .toEqual({ where: `${rows} AND json_extract(value, '$.owner') = ?`, params: ['p1'], scans: true, fixed: ['owner'] });
     // Only `true` allows it, and a filter an index serves is still reported as looked up.

@@ -144,7 +144,7 @@ describe('a read that history does not slow', () => {
     }
     const rows = await (runInDurableObject as any)(stub(dev), (_i: unknown, c: DurableObjectState) => ({
       history: c.storage.sql.exec('SELECT COUNT(*) AS n FROM Snapshots WHERE resourceId = ?', child).toArray()[0].n as number,
-      current: c.storage.sql.exec(`SELECT COUNT(*) AS n FROM Snapshots WHERE validTo = '9999-01-01T00:00:00.000Z'`).toArray()[0].n as number,
+      current: c.storage.sql.exec('SELECT COUNT(*) AS n FROM Snapshots WHERE latest = 1 AND deleted = 0').toArray()[0].n as number,
     }));
     expect(rows.history).toBe(100); // fixture guard: the history the reads must not walk
 
@@ -175,7 +175,7 @@ describe('a read that history does not slow', () => {
     }
 
     const read = seen.filter((s) => /^\s*SELECT resourceId, nodeId, typeName[\s\S]*FROM Snapshots\s+WHERE resourceId = \?/.test(s.sql));
-    const query = seen.filter((s) => /FROM Snapshots(?: INDEXED BY "[^"]+")?\s+WHERE typeName = 'Child' AND validTo = '/.test(s.sql));
+    const query = seen.filter((s) => /FROM Snapshots(?: INDEXED BY "[^"]+")?\s+WHERE typeName = 'Child' AND latest = 1 AND deleted = 0 /.test(s.sql));
     expect(read.length).toBeGreaterThan(0); // the instrument saw the read at all
     expect(query.length).toBeGreaterThan(0); // and the query
     for (const s of read) expect(s.cursor.rowsRead).toBeLessThanOrEqual(2);

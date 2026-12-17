@@ -88,6 +88,10 @@ export const PLATFORM_FIELDS: FieldsMap = {
       "kind": "boolean",
       "optional": false
     },
+    "latest": {
+      "kind": "boolean",
+      "optional": true
+    },
     "recordedClaims": {
       "kind": "object",
       "fields": {

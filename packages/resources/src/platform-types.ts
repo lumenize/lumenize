@@ -78,6 +78,7 @@ export const PLATFORM_RESOURCE_TYPES: readonly PlatformTypeEntry[] = [
   validFrom: string;
   validTo: string;
   deleted: boolean;
+  latest?: boolean;
   recordedClaims: {
     sub: string;
     profileId: string;

@@ -68,6 +68,8 @@ export interface SnapshotMeta {
    */
   recordedClaims: RecordedClaims;
   deleted: boolean;
+  /** Whether this is its resource's latest snapshot, a tombstone or not. */
+  latest: boolean;
 }
 
 export interface Snapshot {
@@ -137,7 +139,7 @@ export interface TransactionOpts {
 }
 
 /** The columns a snapshot is built from, in a row read from `Snapshots`. */
-export const SNAPSHOT_COLUMNS = 'resourceId, nodeId, typeName, ontologyVersion, validFrom, validTo, recordedClaims, deleted, value';
+export const SNAPSHOT_COLUMNS = 'resourceId, nodeId, typeName, ontologyVersion, validFrom, validTo, recordedClaims, deleted, latest, value';
 
 /**
  * A stored row of {@link SNAPSHOT_COLUMNS} as the snapshot every reader receives: `read()`, a
@@ -158,6 +160,7 @@ export function metaOfRow(row: Record<string, SqlStorageValue>): Snapshot['meta'
     validTo: row.validTo as string,
     recordedClaims: JSON.parse(row.recordedClaims as string) as RecordedClaims,
     deleted: Boolean(row.deleted),
+    latest: Boolean(row.latest),
   };
 }
 
@@ -237,11 +240,23 @@ function assertOpFields(resourceId: string, op: OperationDescriptor): void {
 export { ORG_NODE_TYPE };
 
 /**
+ * What makes a row its resource's latest snapshot, a tombstone included. Every partial index of
+ * latest rows says it in its WHERE, and a query says it in the same text, since SQLite matches the
+ * two by their text. A statement that names such an index with `INDEXED BY` writes it as this
+ * literal, since SQLite plans the statement before any value is bound (`durable-objects.md`
+ * § *A partial index and a bound parameter*).
+ */
+export const LATEST_ROW_SQL = 'latest = 1';
+
+/** What makes a row current: its resource's latest snapshot, and no tombstone. */
+export const CURRENT_ROW_SQL = `${LATEST_ROW_SQL} AND deleted = 0`;
+
+/**
  * The statement a tree's rebuild reads every current node by. It names the index that holds
  * exactly those rows, since `idx_Snapshots_written` also fits and holds every version.
  */
 export const CURRENT_NODES_SQL = `SELECT resourceId, value FROM Snapshots INDEXED BY idx_Snapshots_orgNodes
-       WHERE typeName = '${ORG_NODE_TYPE}' AND validTo = '${END_OF_TIME}'`;
+       WHERE typeName = '${ORG_NODE_TYPE}' AND ${CURRENT_ROW_SQL}`;
 
 export class Snapshots {
   #ctx: DurableObjectState;
@@ -271,17 +286,21 @@ export class Snapshots {
   // ─── Schema ───────────────────────────────────────────────────────
 
   /**
-   * `idx_Snapshots_node` covers current rows by node and type, so a query that no filter index
-   * serves reads only what sits under its node. It is partial, so closing a row writes nothing to
-   * it, and a current row's read by key goes through the primary key ({@link #getCurrentSnapshot}).
+   * Every column is written by {@link #writeRow}, and none has a default: a writer that left one
+   * out would then mark a closed row open or latest, and no check would see it.
+   * `idx_Snapshots_node` holds each resource's latest row, a tombstone included, by node and type,
+   * so a query that no filter index serves reads only what sits under its node. `deleted` ends its
+   * key, so a read of current rows seeks past the tombstones. It is partial, so a row leaves it when
+   * it is closed, and a current row's read by key goes through the primary key
+   * ({@link #getCurrentSnapshot}).
    * `idx_Snapshots_written` holds every row by type and the moment it was written, so a catch-up
    * finds what was written since a moment; closing a row changes neither column, so it costs one
    * write per row written and none per row closed. ⚠️ SQLite takes it for any statement that holds
    * `typeName` to a value and names no index, and it holds every version, so a read by type names
    * the index it reads through, as the page read and the catch-up do.
-   * `idx_Snapshots_orgNodes` holds the current snapshot of every org tree node, by node id, so
-   * the tree's view is rebuilt without reading a node's past versions or knowing any node's id.
-   * It is partial too, and costs a tree write one more row.
+   * `idx_Snapshots_orgNodes` holds the latest snapshot of every org tree node, a tombstone
+   * included, by node id and then `deleted`, so the tree's view is rebuilt without reading a node's
+   * past versions or knowing any node's id. It is partial too, and costs a tree write one more row.
    * `idx_Snapshots_deleted` holds every tombstone by type and resource, so a listing of a type's
    * deleted resources reads the tombstones alone and none of the type's history: 250 rows where
    * `idx_Snapshots_written` read 20,375 (`experiments/experiment-tombstone-listing/RESULTS.md`).
@@ -298,23 +317,24 @@ export class Snapshots {
         typeName TEXT NOT NULL,
         ontologyVersion TEXT NOT NULL,
         validFrom TEXT NOT NULL,
-        validTo TEXT NOT NULL DEFAULT '${END_OF_TIME}',
+        validTo TEXT NOT NULL,
         recordedClaims TEXT NOT NULL,
-        deleted INTEGER NOT NULL DEFAULT 0 CHECK (deleted IN (0, 1)),
+        deleted INTEGER NOT NULL CHECK (deleted IN (0, 1)),
+        latest INTEGER NOT NULL CHECK (latest IN (0, 1)),
         value TEXT NOT NULL,
         PRIMARY KEY (resourceId, validFrom)
       ) WITHOUT ROWID;
 
       CREATE INDEX IF NOT EXISTS idx_Snapshots_node
-        ON Snapshots(nodeId, typeName)
-        WHERE validTo = '${END_OF_TIME}';
+        ON Snapshots(nodeId, typeName, deleted)
+        WHERE ${LATEST_ROW_SQL};
 
       CREATE INDEX IF NOT EXISTS idx_Snapshots_written
         ON Snapshots(typeName, validFrom);
 
       CREATE INDEX IF NOT EXISTS idx_Snapshots_orgNodes
-        ON Snapshots(resourceId)
-        WHERE typeName = '${ORG_NODE_TYPE}' AND validTo = '${END_OF_TIME}';
+        ON Snapshots(resourceId, deleted)
+        WHERE typeName = '${ORG_NODE_TYPE}' AND ${LATEST_ROW_SQL};
 
       CREATE INDEX IF NOT EXISTS idx_Snapshots_deleted
         ON Snapshots(typeName, resourceId)
@@ -327,9 +347,9 @@ export class Snapshots {
   /**
    * The resource's latest snapshot, which is its current one, or its tombstone when it is deleted.
    * Read by primary key, latest moment first: every write opens a row at a later moment than the
-   * one before it, so the last row is the latest. A `validTo = END_OF_TIME` filter would read no fewer rows, because with no
-   * statistics SQLite searches the primary key's `resourceId` prefix rather than the partial index,
-   * walking every past snapshot of the resource.
+   * one before it, so the last row is the latest, and the read stops at it. A `latest = 1` test in
+   * its place would walk every past snapshot of the resource, since only the tree's own index holds
+   * a latest row by its id.
    */
   #getCurrentSnapshot(resourceId: string): Snapshot | null {
     const rows = this.#ctx.storage.sql.exec(
@@ -416,24 +436,41 @@ export class Snapshots {
 
     // The FULL record goes into the column (ADR-016: `sub` + complete `act` chain + `profileId` +
     // asserted `access` and `aud`), and every reader receives it as stored.
-    const recordedClaimsJson = JSON.stringify(recordedClaims);
+    this.#writeRow(
+      { resourceId, nodeId, typeName, ontologyVersion, moment: validFrom, recordedClaims: JSON.stringify(recordedClaims), deleted, value },
+      current?.meta.validFrom,
+    );
+  }
 
-    // Every committed op is a snapshot: close the current one, then open one at this moment. No
-    // op reaches here with a tombstone as `current`: a put, move or delete of a deleted resource
-    // is refused before any write.
-    if (current) {
+  /**
+   * The one write of a snapshot row, for every writer: a transaction's op, a tree node, and a
+   * platform resource the plane makes. It opens the new row at `row.moment` as its resource's
+   * latest, and closes the resource's latest row before it, whose `validFrom` is `before`.
+   *
+   * - **A row it closes** stops being latest, and its `validTo` never moves later: a version, open
+   *   until then, takes the moment, and a tombstone keeps its own `validFrom` as its `validTo`.
+   *   The gap between a tombstone and the row after it is the time the resource was deleted.
+   * - **A delete's row is a tombstone:** it opens and closes at the moment, so it covers no time,
+   *   and no read as of a moment finds it by the span that covers the moment.
+   */
+  #writeRow(
+    row: {
+      resourceId: string; nodeId: string; typeName: string; ontologyVersion: string; moment: string;
+      recordedClaims: string; deleted: boolean; value: string;
+    },
+    before: string | undefined,
+  ): void {
+    if (before !== undefined) {
       this.#ctx.storage.sql.exec(
-        `UPDATE Snapshots SET validTo = ? WHERE resourceId = ? AND validFrom = ?`,
-        validFrom, resourceId, current.meta.validFrom,
+        `UPDATE Snapshots SET validTo = MIN(validTo, ?), latest = 0 WHERE resourceId = ? AND validFrom = ?`,
+        row.moment, row.resourceId, before,
       );
     }
-
-    // A delete's snapshot is a tombstone: it opens and closes at the delete's moment, so it covers
-    // no time, no read as of a moment finds it, and the resource has no current snapshot.
     this.#ctx.storage.sql.exec(
-      `INSERT INTO Snapshots (resourceId, nodeId, typeName, ontologyVersion, validFrom, validTo, recordedClaims, deleted, value)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      resourceId, nodeId, typeName, ontologyVersion, validFrom, deleted ? validFrom : END_OF_TIME, recordedClaimsJson, deleted ? 1 : 0, value,
+      `INSERT INTO Snapshots (resourceId, nodeId, typeName, ontologyVersion, validFrom, validTo, recordedClaims, deleted, latest, value)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`,
+      row.resourceId, row.nodeId, row.typeName, row.ontologyVersion, row.moment, row.deleted ? row.moment : END_OF_TIME,
+      row.recordedClaims, row.deleted ? 1 : 0, row.value,
     );
   }
 
@@ -555,7 +592,7 @@ export class Snapshots {
     const nodes: Record<string, Snapshot> = {};
     const rows = this.#ctx.storage.sql.exec(
       `SELECT ${SNAPSHOT_COLUMNS} FROM Snapshots INDEXED BY idx_Snapshots_orgNodes
-       WHERE typeName = '${ORG_NODE_TYPE}' AND validTo = '${END_OF_TIME}'`,
+       WHERE typeName = '${ORG_NODE_TYPE}' AND ${CURRENT_ROW_SQL}`,
     );
     for (const row of rows) nodes[row.resourceId as string] = snapshotOfRow(row);
     return nodes;
@@ -568,7 +605,7 @@ export class Snapshots {
   currentNodeSnapshot(nodeId: string): Snapshot | null {
     const row = this.#ctx.storage.sql.exec(
       `SELECT ${SNAPSHOT_COLUMNS} FROM Snapshots INDEXED BY idx_Snapshots_orgNodes
-       WHERE typeName = '${ORG_NODE_TYPE}' AND validTo = '${END_OF_TIME}' AND resourceId = ?`,
+       WHERE typeName = '${ORG_NODE_TYPE}' AND ${CURRENT_ROW_SQL} AND resourceId = ?`,
       nodeId,
     ).toArray()[0];
     return row ? snapshotOfRow(row) : null;
@@ -620,8 +657,8 @@ export class Snapshots {
    * Write an org tree node's next snapshot, in one synchronous step: mint the moment every write
    * takes, close the node's current snapshot, and open the next at itself, stamped with the
    * version the host runs and the full claims of the call in context (ADR-016). `deleted` writes a
-   * tombstone, closed at its own moment. A snapshot that follows a tombstone leaves the tombstone
-   * as it is, so the gap between them is the time the node was deleted. Answers the moment.
+   * tombstone, closed at its own moment. A snapshot that follows a tombstone leaves the tombstone's
+   * moments as they are, so the gap between them is the time the node was deleted. Answers the moment.
    *
    * It runs no validator and no permission check: the tree has made its own checks, and its only
    * caller is the tree.
@@ -648,19 +685,12 @@ export class Snapshots {
     let moment = '';
     this.#ctx.storage.transactionSync(() => {
       moment = this.#nextMoment();
-      const latest = this.#ctx.storage.sql.exec(
-        `SELECT validFrom, deleted FROM Snapshots WHERE resourceId = ? ORDER BY validFrom DESC LIMIT 1`, resourceId,
+      const latest = this.#ctx.storage.sql.exec<{ validFrom: string }>(
+        `SELECT validFrom FROM Snapshots WHERE resourceId = ? ORDER BY validFrom DESC LIMIT 1`, resourceId,
       ).toArray()[0];
-      if (latest && !latest.deleted) {
-        this.#ctx.storage.sql.exec(
-          `UPDATE Snapshots SET validTo = ? WHERE resourceId = ? AND validFrom = ?`, moment, resourceId, latest.validFrom,
-        );
-      }
-      this.#ctx.storage.sql.exec(
-        `INSERT INTO Snapshots (resourceId, nodeId, typeName, ontologyVersion, validFrom, validTo, recordedClaims, deleted, value)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        resourceId, nodeId, typeName, this.#installedVersion(), moment, deleted ? moment : END_OF_TIME,
-        recordedClaims, deleted ? 1 : 0, stored,
+      this.#writeRow(
+        { resourceId, nodeId, typeName, ontologyVersion: this.#installedVersion(), moment, recordedClaims, deleted, value: stored },
+        latest?.validFrom,
       );
       this.#ctx.storage.kv.put(LATEST_MOMENT_KEY, moment);
       if (this.#ctx.storage.kv.get<string>(OLDEST_MOMENT_KEY) === undefined) {
@@ -709,8 +739,8 @@ export class Snapshots {
    */
   liveValues(limit: number): Array<{ resourceId: string; typeName: string; value: unknown }> {
     return this.#ctx.storage.sql.exec(
-      `SELECT resourceId, typeName, value FROM Snapshots WHERE validTo = ? LIMIT ?`,
-      END_OF_TIME, limit,
+      `SELECT resourceId, typeName, value FROM Snapshots WHERE ${CURRENT_ROW_SQL} LIMIT ?`,
+      limit,
     ).toArray().map((row) => ({
       resourceId: row.resourceId as string, typeName: row.typeName as string, value: parse(row.value as string),
     }));

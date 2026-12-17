@@ -36,7 +36,8 @@
  * type, and a write costs a thousand times a read. The answer's `scans` says which queries did.
  */
 import { QueryError } from './errors';
-import { currentRowsSql, resolveFilterPath } from './fields';
+import { fieldsOfType, resolveFilterPath, typeRowsSql } from './fields';
+import { CURRENT_ROW_SQL } from '../snapshots';
 import { writerNote, writerPathIn } from './writer-note';
 import type { FieldsMap, ResolvedField, ScalarKind } from './fields';
 import type { IndexSpec } from './indexes';
@@ -285,7 +286,7 @@ class Compilation {
  */
 export function compileWhere(fields: FieldsMap, typeName: string, filter: Filter): CompiledWhere {
   const compilation = new Compilation(fields, typeName);
-  currentRowsSql(fields, typeName);
+  fieldsOfType(fields, typeName); // refuses a type the version does not declare
   if (isPlainObject(filter) && Object.keys(filter).length === 0) return compilation.done('');
   return compilation.done(compilation.filter(filter, 'the filter'));
 }
@@ -329,8 +330,9 @@ function topLevelFields(filter: Filter, test: (condition: unknown) => boolean, i
 }
 
 /**
- * The whole WHERE for a type's current resources that match `filter`: the type's current rows, in
- * the exact text an index from {@link compileIndex} carries, then the filter's clause.
+ * The whole WHERE for a type's current resources that match `filter`: the type's current rows,
+ * `typeName = 'Deal' AND latest = 1 AND deleted = 0`, then the filter's clause. Its first two terms
+ * are the exact text an index from {@link compileIndex} carries in its WHERE.
  *
  * `indexes` is every index the host has created. A filter none of them can look anything up for is
  * refused, since it would read every current resource of the type; the file's header says what
@@ -347,7 +349,7 @@ export function compileQuery(
   options: { allowScan?: boolean } = {},
 ): CompiledQuery {
   const { sql, params } = compileWhere(fields, typeName, filter);
-  const rows = currentRowsSql(fields, typeName);
+  const rows = `${typeRowsSql(fields, typeName)} AND ${CURRENT_ROW_SQL}`;
   if (!sql) return { where: rows, params, scans: true, fixed: [] };
   const fixed = [...topLevelFields(filter, fixesValue)];
   const ofType = indexes.filter((index) => index.type === typeName && index.fields.length > 0);

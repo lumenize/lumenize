@@ -15,6 +15,7 @@ import { compileIndex, compileQuery, compileWhere, findUnqueryable, MAX_BOUND_PA
 import { WRITTEN_SINCE } from '../../src/resources';
 import type { Filter } from '../../src/query';
 import { fields } from './fixture';
+import { requireOneLatest } from '../test-worker';
 
 const shared = { city: 'Cary' };
 const DEALS: Record<string, Record<string, unknown>> = {
@@ -43,12 +44,15 @@ async function seed(name: string): Promise<void> {
   rows.push(['task', 'Task', '2026-01-01T00:00:00.000Z', END_OF_TIME, 0, await stringify({ title: 'Acme renewal', stage: 'open' })]);
   await inHost(name, (sql) => {
     for (const [id, typeName, validFrom, validTo, deleted, value] of rows) {
+      // A resource's newest row is the one still open, or its tombstone, which opens and closes at once.
+      const latest = validTo === END_OF_TIME || validFrom === validTo ? 1 : 0;
       sql.exec(
-        `INSERT INTO Snapshots (resourceId, nodeId, typeName, ontologyVersion, validFrom, validTo, recordedClaims, deleted, value)
-         VALUES (?, ?, ?, 'v1', ?, ?, '{}', ?, ?)`,
-        id, ROOT_NODE_ID, typeName, validFrom, validTo, deleted, value,
+        `INSERT INTO Snapshots (resourceId, nodeId, typeName, ontologyVersion, validFrom, validTo, recordedClaims, deleted, latest, value)
+         VALUES (?, ?, ?, 'v1', ?, ?, '{}', ?, ?, ?)`,
+        id, ROOT_NODE_ID, typeName, validFrom, validTo, deleted, latest, value,
       );
     }
+    requireOneLatest(sql);
   });
 }
 
@@ -267,10 +271,11 @@ describe('a filter names a snapshot\'s meta', () => {
     await inHost(host, (sql) => {
       for (const [i, [id, , validFrom, who]] of rows.entries()) {
         sql.exec(
-          `INSERT INTO Snapshots (resourceId, nodeId, typeName, ontologyVersion, validFrom, validTo, recordedClaims, deleted, value)
-           VALUES (?, ?, 'Deal', 'v1', ?, ?, ?, 0, ?)`,
+          `INSERT INTO Snapshots (resourceId, nodeId, typeName, ontologyVersion, validFrom, validTo, recordedClaims, deleted, latest, value)
+           VALUES (?, ?, 'Deal', 'v1', ?, ?, ?, 0, 1, ?)`,
           id, ROOT_NODE_ID, validFrom, END_OF_TIME, JSON.stringify(claims[who]), seeded[i]![1]);
       }
+      requireOneLatest(sql);
       sql.exec(compileIndex(fields(), spec).createSql);
     });
   });
@@ -308,7 +313,7 @@ describe('a query that scans reads its node\'s subtree through the node index', 
     expect(scans).toBe(true);
     const detail = await plan(host,
       // It reads `value`, as a page read does. A statement that reads only what the index holds is
-      // answered from the index alone, now that no row condition names `deleted`.
+      // answered from the index alone, since the index holds `deleted` and its WHERE says `latest`.
       `SELECT resourceId, value FROM Snapshots INDEXED BY "idx_Snapshots_node" WHERE ${where} AND nodeId IN (SELECT value FROM json_each(?))`,
       ...params, JSON.stringify([ROOT_NODE_ID]));
     expect(detail).toContain('SEARCH Snapshots USING INDEX idx_Snapshots_node (nodeId=?');

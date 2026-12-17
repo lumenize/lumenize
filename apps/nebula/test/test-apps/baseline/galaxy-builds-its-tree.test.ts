@@ -263,10 +263,11 @@ describe('one of the chat\'s own nodes is deleted', { timeout: 60_000 }, () => {
       const row = sql.exec('SELECT * FROM Snapshots WHERE resourceId = ?', ROUNDS_NODE_ID).toArray()[0]!;
       // A millisecond after the node's own last write, so every later moment the host mints follows it.
       const moment = new Date(Date.parse(row.validFrom as string) + 1).toISOString();
-      sql.exec('UPDATE Snapshots SET validTo = ? WHERE resourceId = ?', moment, ROUNDS_NODE_ID);
+      sql.exec('UPDATE Snapshots SET validTo = ?, latest = 0 WHERE resourceId = ?', moment, ROUNDS_NODE_ID);
       sql.exec(
-        `INSERT INTO Snapshots (resourceId, nodeId, typeName, ontologyVersion, validFrom, validTo, recordedClaims, deleted, value) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)`,
+        `INSERT INTO Snapshots (resourceId, nodeId, typeName, ontologyVersion, validFrom, validTo, recordedClaims, deleted, latest, value) VALUES (?, ?, ?, ?, ?, ?, ?, 1, 1, ?)`,
         ROUNDS_NODE_ID, ROUNDS_NODE_ID, '_OrgNode', row.ontologyVersion, moment, moment, row.recordedClaims, row.value);
+      requireOneLatest(sql);
     });
     expect((await slugs(a.scope))[ROUNDS_NODE_ID]).toBeUndefined();
 
@@ -285,11 +286,20 @@ describe('one of the chat\'s own nodes is deleted', { timeout: 60_000 }, () => {
 const tombstone = (scope: string, nodeId: string) => inStorage(scope, (sql) => {
   const row = sql.exec('SELECT * FROM Snapshots WHERE resourceId = ? AND validTo = ?', nodeId, '9999-01-01T00:00:00.000Z').toArray()[0]!;
   const moment = new Date(Date.parse(row.validFrom as string) + 1).toISOString();
-  sql.exec('UPDATE Snapshots SET validTo = ? WHERE resourceId = ? AND validTo = ?', moment, nodeId, '9999-01-01T00:00:00.000Z');
+  sql.exec('UPDATE Snapshots SET validTo = ?, latest = 0 WHERE resourceId = ? AND validTo = ?', moment, nodeId, '9999-01-01T00:00:00.000Z');
   sql.exec(
-    `INSERT INTO Snapshots (resourceId, nodeId, typeName, ontologyVersion, validFrom, validTo, recordedClaims, deleted, value) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)`,
+    `INSERT INTO Snapshots (resourceId, nodeId, typeName, ontologyVersion, validFrom, validTo, recordedClaims, deleted, latest, value) VALUES (?, ?, ?, ?, ?, ?, ?, 1, 1, ?)`,
     nodeId, nodeId, '_OrgNode', row.ontologyVersion, moment, moment, row.recordedClaims, row.value);
+  requireOneLatest(sql);
 });
+/**
+ * Throw when a seed left a resource with other than one row marked `latest`, as no write leaves it.
+ * A copy of `requireOneLatest` in `packages/resources/test/test-worker.ts`, which this app's tests do not import.
+ */
+function requireOneLatest(sql: SqlStorage): void {
+  const wrong = sql.exec('SELECT resourceId FROM Snapshots GROUP BY resourceId HAVING SUM(latest) <> 1').toArray();
+  if (wrong.length) throw new Error(`a seed left ${wrong.map((r) => r.resourceId).join(', ')} with other than one latest row`);
+}
 const parentsOf = (scope: string): Promise<Record<string, string[]>> => inStorage(scope, (sql) =>
   Object.fromEntries(storedNodes(sql).map(([nodeId, value]) => [nodeId, value.parents])));
 
@@ -331,9 +341,10 @@ describe('a Galaxy whose own nodes were deleted has them back at its next start'
       const row = sql.exec('SELECT * FROM Snapshots WHERE resourceId = ? ORDER BY validFrom DESC LIMIT 1', CHAT_NODE_ID).toArray()[0]!;
       const squatter = crypto.randomUUID();
       sql.exec(
-        `INSERT INTO Snapshots (resourceId, nodeId, typeName, ontologyVersion, validFrom, validTo, recordedClaims, deleted, value) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?)`,
+        `INSERT INTO Snapshots (resourceId, nodeId, typeName, ontologyVersion, validFrom, validTo, recordedClaims, deleted, latest, value) VALUES (?, ?, ?, ?, ?, ?, ?, 0, 1, ?)`,
         squatter, squatter, '_OrgNode', row.ontologyVersion, row.validFrom, '9999-01-01T00:00:00.000Z', row.recordedClaims,
         JSON.stringify({ slug: 'chat', label: 'Squatter', parents: [ROOT_NODE_ID], grants: {} }));
+      requireOneLatest(sql);
     });
     await reset(a.scope);
     expect(await a.probe((g) => g.resources.read(V, crypto.randomUUID()))).toBeNull();

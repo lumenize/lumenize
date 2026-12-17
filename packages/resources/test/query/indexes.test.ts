@@ -6,30 +6,32 @@ import { describe, it, expect } from 'vitest';
 import { compileIndex, compileQuery, compileWhere, MAX_INDEX_FIELDS, QUERY_INDEX_PREFIX } from '../../src/query';
 import { fields } from './fixture';
 
-const ROWS = `typeName = 'Deal' AND validTo = '9999-01-01T00:00:00.000Z'`;
+const ROWS = `typeName = 'Deal' AND latest = 1`;
 const refusal = (spec: { type: string; fields: string[] }): string => {
   try { compileIndex(fields(), spec); } catch (e) { expect((e as Error).name).toBe('QueryError'); return (e as Error).message; }
   throw new Error('compiled, where a refusal was expected');
 };
 
 describe('compileIndex', () => {
-  it('names the index for its type and fields, and limits it to the type\'s current rows', () => {
+  it('names the index for its type and fields, and limits it to the type\'s latest rows, with `deleted` last in its key', () => {
     expect(compileIndex(fields(), { type: 'Deal', fields: ['stage', 'due', 'address.city'] })).toEqual({
       name: 'idx_Snapshots_q_Deal:stage,due,address.city',
       createSql: `CREATE INDEX IF NOT EXISTS "idx_Snapshots_q_Deal:stage,due,address.city" ON Snapshots(` +
-        `json_extract(value, '$.stage'), json_extract(value, '$.due.iso'), json_extract(value, '$.address.city')) WHERE ${ROWS}`,
+        `json_extract(value, '$.stage'), json_extract(value, '$.due.iso'), json_extract(value, '$.address.city'), deleted) WHERE ${ROWS}`,
       dropSql: `DROP INDEX IF EXISTS "idx_Snapshots_q_Deal:stage,due,address.city"`,
     });
   });
 
   // SQLite matches a query to an index by the expression's text and the index's WHERE, so each
-  // must be exactly what the WHERE compiler writes for the same field.
+  // must be exactly what the WHERE compiler writes for the same field, and a query's WHERE must
+  // open with the index's.
   it.each(['title', 'stage', 'amount', 'won', 'due', 'owner', 'address.city', 'address.geo.lat'])(
     'indexes %s on the expression a filter on it compares', (path) => {
       const { createSql } = compileIndex(fields(), { type: 'Deal', fields: [path] });
-      const expression = createSql.slice(createSql.indexOf('ON Snapshots(') + 'ON Snapshots('.length, createSql.indexOf(') WHERE '));
+      const expression = createSql.slice(createSql.indexOf('ON Snapshots(') + 'ON Snapshots('.length, createSql.indexOf(', deleted) WHERE '));
       expect(compileWhere(fields(), 'Deal', { [`value.${path}`]: { $exists: true } }).sql).toContain(expression.replace('json_extract', 'json_type'));
-      expect(createSql.endsWith(` WHERE ${compileQuery(fields(), 'Deal', {}, []).where}`)).toBe(true);
+      const indexWhere = createSql.slice(createSql.indexOf(') WHERE ') + ') WHERE '.length);
+      expect(compileQuery(fields(), 'Deal', {}, []).where.startsWith(indexWhere)).toBe(true);
     });
 
   it('gives one specification one name, and another order another', () => {

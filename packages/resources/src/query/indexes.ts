@@ -2,17 +2,21 @@
  * Compile an index specification to the SQL that creates and drops it.
  *
  * `{ type: 'Deal', fields: ['stage', 'amount'] }` becomes an index on two expressions over the
- * `value` column, limited to `Deal`'s current rows. Each expression is the text
- * {@link compileWhere} writes for the same field, and the index's WHERE is the text
- * {@link compileQuery} opens with, so SQLite matches a query to its index by reading them.
+ * `value` column, then `deleted`, limited to each `Deal` resource's latest row:
+ * `ON Snapshots(<stage>, <amount>, deleted) WHERE typeName = 'Deal' AND latest = 1`. Each
+ * expression is the text {@link compileWhere} writes for the same field, and the index's WHERE is
+ * the text {@link compileQuery} opens with, so SQLite matches a query to its index by reading them.
+ * `deleted` comes last, so a filter that fixes every field by equality seeks to its current rows,
+ * or to its tombstones, as one key.
  *
  * An index costs one more row written for each write of the type (`durable-objects.md`
  * § *SQLite write-cost optimization*), and a field with no index still filters, by a scan of the
- * type's current rows.
+ * type's latest rows.
  */
 import { QueryError } from './errors';
-import { currentRowsSql, resolveField } from './fields';
+import { resolveField, typeRowsSql } from './fields';
 import type { FieldsMap } from './fields';
+import { LATEST_ROW_SQL } from '../snapshots';
 
 /** One index: a type, and its fields in order, the leftmost serving a query on it alone. */
 export interface IndexSpec {
@@ -39,7 +43,7 @@ export const MAX_INDEX_FIELDS = 8;
  * compare, or the list is empty, repeats a field, or is longer than {@link MAX_INDEX_FIELDS}.
  */
 export function compileIndex(fields: FieldsMap, spec: IndexSpec): CompiledIndex {
-  const rows = currentRowsSql(fields, spec.type);
+  const rows = `${typeRowsSql(fields, spec.type)} AND ${LATEST_ROW_SQL}`;
   if (!Array.isArray(spec.fields) || spec.fields.length === 0) {
     throw new QueryError(`An index on ${spec.type} names at least one field`, spec.type);
   }
@@ -60,7 +64,7 @@ export function compileIndex(fields: FieldsMap, spec: IndexSpec): CompiledIndex 
   const name = `${QUERY_INDEX_PREFIX}${spec.type}:${spec.fields.join(',')}`;
   return {
     name,
-    createSql: `CREATE INDEX IF NOT EXISTS "${name}" ON Snapshots(${expressions.join(', ')}) WHERE ${rows}`,
+    createSql: `CREATE INDEX IF NOT EXISTS "${name}" ON Snapshots(${expressions.join(', ')}, deleted) WHERE ${rows}`,
     dropSql: `DROP INDEX IF EXISTS "${name}"`,
   };
 }
