@@ -74,12 +74,38 @@
 - **The other needs listed in *What it needs* stand for this loop.** A tool the script calls runs under the claims of the post the turn took up, as each of the loop's tools does today. Identity never comes from the script.
 - **`@cloudflare/codemode` is not required.** Larry's reason not to use it is the handle above: our own facet gets the loop's tools with no network hop. The package stays unchecked below.
 
+**What the Freehand paper measured (read 2026-12-17):** Zeng et al., *Freehand: The Bitter Lesson Comes to Agent Harnesses* (arXiv 2612.02442, code at `github.com/microsoft/FreeHand`), tests a harness that makes almost no decisions for the model. Its thesis is the one Larry has held for six months: decisions a harness makes before the model sees the task help weaker models and hold back frontier ones. What follows comes from the README and about half of the paper's text. The rest of the paper was not read.
+
+- **What Freehand gives the model.** A prompt of about 200 words describes only how the loop works. One tool, `bash(command, timeout_s)`, takes a timeout the model picks, up to 24 hours. The model edits its own `transcript.json`, kept in the provider's message format. After each turn it gets a one-line meter: turn number, context size, tokens, cost and minutes elapsed.
+- **Frontier models scored higher and cost less.** Across 11 settings, Freehand scored 5.1 percentage points higher than each model's own vendor harness, at 45% less cost. On Terminal-Bench 4, Opus 5.5 scored 61.9 in Freehand and 54.9 in Claude Code.
+- **Predefined tools cost score and money.** Codex's prompt and tools, put back into Freehand's loop, lowered GPT-6-astra's score from 67.5 to 63.7 on Agents' Last Exam and from 57.1 to 54.6 on Terminal-Bench 4. They raised the cost by 52% to 67%.
+- **Editing the transcript saved cost, not score.** Compaction at 90% of the window in its place kept the score and raised the cost by 5% to 18%. The paper credits most of the gain to the short prompt and the single tool.
+- **Weaker models scored lower than in their vendors' harnesses.** This was measured on Terminal-Bench 4 only. DeepSeek V4.1 Flash scored 23.8 in Freehand and 28.9 in DeepSeek's own harness, and Sonnet 5.5 and GPT-6 Sol lost by similar margins. Each comparison is with the vendor's tuned harness, so it says nothing about how DeepSeek does in ours. The paper leaves the crossover point as future work.
+
+**What the paper means here (2026-12-17):**
+
+- **Code mode is our bash (Larry).** The model already knows TypeScript, as it knows bash. It learns our surface by reading types (ADR-001), and the Galaxy already writes the platform's types into the workspace before each build. `@cloudflare/computer` is not needed for this.
+- **A script keeps bulky reads out of the model's context.** In the paper, Freehand turned a 78-page PDF into text on disk and grepped it. That cost $2.66, against $13.09 for a harness that loaded the PDF whole. On 2026-12-07, about 80% of an Opus build turn's cost was cache writes of files and docs the model read. So code mode should save the most on Opus. DeepSeek reads its cache at $0.006 per million tokens, so it gains less.
+- **The model Larry would like to run (Larry).** He would like Lumenize on Opus 5.5 or on the newest OpenAI model, which costs less than Opus. On 2026-12-14 one `shared-lists-turn` app cost $0.19 on DeepSeek and $1.30 on Opus, and the Opus run built no cast. Freehand's saving and OpenAI's lower price together might close most of that gap.
+- **The model decides how long to wait.** In the paper, a harness with a fixed 30-second timeout polled 334 times for $71.45. Freehand waited in one call for $2.47. Our loop has a fixed limit of the same kind: `run_in_tab` gives up after 30 s (`TAB_STAYED_SILENT` in `galaxy.ts`). Under ADR-003 the fix is not a longer wait. Proposed: a script that has to wait ends, and leaves a continuation that wakes the turn. The loop's depth cap and its 14-minute backstop stay, as ceilings on cost.
+- **The meter is cheap.** The loop's ledger already has its numbers. The paper did not measure the meter on its own.
+- **The guidance keeps its knowledge and drops its decisions.** What a Lumenize app is and how its surface works stay, as files the model reads when it needs them. The files under `.platform/skills/` already work that way. A step chosen for the model goes. An example is `run_in_tab`'s instruction to read `define-the-cast/SKILL.md` before its first run in a turn.
+- **The order, proposed.** Code mode, the short prompt and the meter come first, because they are what the paper measured. Then `shared-lists-turn` runs on Opus and on an OpenAI model, each against today's loop. Memory comes after.
+
+**Memory (Larry, 2026-12-17):** The chat's history is context, not memory. The paper's transcript editing is context too, and the paper measures nothing that outlives a session. Larry estimates the memory work at about a week. Where it lives, proposed:
+
+- **Within a turn: the facet's own SQLite.** It is scratch space, as Freehand's disk is. Each turn gets a facet named by its turn, deleted when the turn ends.
+- **Across turns for Studio: files under `.agents/`.** `assertModelPath` in `galaxy.ts` already lets the model write there, and the workspace keeps their history in git.
+- **Across turns for an app's agent: resources in the Star.** They get history (ADR-004), attribution (ADR-016) and the orgTree's check (ADR-025). A delete is a tombstone. An app's agent remembers tenant data, so its memory stays where that data lives.
+
 **Open:**
 
 - **What a woken turn does with a script that was cut off after it wrote.** Proposed: each call is recorded on the turn's `Round`, the model is told what ran, and the script is never run again.
 - **Whether the `onNewOntologyVersion` hook moves to the same call path in this work.**
 - **Whether Studio's own loop moves to code mode in this work or in a later one.** Its tools are in-process today, which makes it the larger move.
 - **Which of the needs above a handle with no hop removes for Studio's own loop.** The `callAsync` for a node that holds a sandbox carries a call to another mesh node, and the loop's tools make none.
+- **Whether Studio's script calls the loop's tools on the Galaxy's handle or with `lmz.call`.** On the handle, they need no `@mesh()`, and `LOOP_TOOL_ENTRIES`'s JSDoc in `galaxy.ts` says `buildForTurn`, `invite` and `runInTab` have none. With `lmz.call` they would need it. The person's own browser could then call them too, because the script runs with that person's claims.
+- **Whether the facet's memory and the turn's `Round`s are enough for a woken turn, or memory has to be written before each call.**
 
 **Checked 2026-12-05:**
 
@@ -93,6 +119,8 @@
 
 - `@cloudflare/codemode`, whose runtime now lives in a facet and takes `execute(code, fns)`. It is not required (§ *For Studio's own loop*).
 - Whether a plain Dynamic Worker can be stopped as `facets.delete` stops a facet.
+- Whether `facets.delete` also removes the facet's SQLite, which the per-turn scratch space depends on.
+- The rest of the Freehand paper, including its full prompt and its appendices on statistics and runtime.
 - Whether the per-ID charge also falls on the validator facet, one ID per tenant, and on each hook run.
 
 ## RM2: App-branded AI persona
