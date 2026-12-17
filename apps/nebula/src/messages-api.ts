@@ -66,8 +66,9 @@ export function toMessagesRequest(messages: ChatMessage[], tools: ReadonlyArray<
  */
 function systemBlocks(s: string): Block[] {
   const at = s.indexOf(HISTORY_HEADER);
-  const stable = (at === -1 ? s : s.slice(0, at)).trimEnd();
-  const history = at === -1 ? '' : s.slice(at);
+  const cut = at === -1 ? s.length : at;
+  const stable = s.slice(0, cut).trimEnd();
+  const history = s.slice(cut);
   return [
     ...(stable ? [{ type: 'text', text: stable }] : []),
     ...(history.trim() ? [{ type: 'text', text: history }] : []),
@@ -99,9 +100,17 @@ const FINISH: Record<string, string> = {
   tool_use: 'tool_calls', end_turn: 'stop', stop_sequence: 'stop', max_tokens: 'length', refusal: 'content_filter',
 };
 
+const USAGE_KEYS = ['input_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens', 'output_tokens'] as const;
+
 /** The token counts a Messages stream reports, in its own field names. */
-export interface MessagesUsage {
-  input_tokens?: number; cache_creation_input_tokens?: number; cache_read_input_tokens?: number; output_tokens?: number;
+export type MessagesUsage = Partial<Record<typeof USAGE_KEYS[number], number>>;
+
+/** Copy each count `u` reports onto the accumulator's: a stream reports input at its start and
+ *  output at its end, each in an event of its own. */
+function takeUsage(acc: StreamAccumulator, u: MessagesUsage | undefined): void {
+  if (!u) return;
+  const usage = (acc.usage ??= {}) as MessagesUsage;
+  for (const k of USAGE_KEYS) if (typeof u[k] === 'number') usage[k] = u[k];
 }
 
 /**
@@ -118,19 +127,12 @@ export function reduceMessagesEvent(acc: StreamAccumulator, payload: unknown): s
     usage?: MessagesUsage; error?: { type?: string; message?: string };
   } | null;
   if (!p || typeof p !== 'object') return undefined;
-  const usage = (acc.usage ?? {}) as MessagesUsage;
-  const takeUsage = (u: MessagesUsage | undefined) => {
-    if (!u) return;
-    for (const k of ['input_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens', 'output_tokens'] as const) {
-      if (typeof u[k] === 'number') usage[k] = u[k];
-    }
-    acc.usage = usage;
-  };
+  const i = p.index ?? 0;
   switch (p.type) {
-    case 'message_start': takeUsage(p.message?.usage); break;
+    case 'message_start': takeUsage(acc, p.message?.usage); break;
     case 'content_block_start':
       if (p.content_block?.type === 'tool_use') {
-        acc.toolCalls.set(p.index ?? 0, { id: p.content_block.id, type: 'function', function: { name: p.content_block.name, arguments: '' } });
+        acc.toolCalls.set(i, { id: p.content_block.id, type: 'function', function: { name: p.content_block.name, arguments: '' } });
         // A call's arguments stream in silence, a whole file sometimes, so say which call has begun.
         acc.pendingDelta += pendingLine(p.content_block.name ?? 'a tool');
       }
@@ -140,20 +142,20 @@ export function reduceMessagesEvent(acc: StreamAccumulator, payload: unknown): s
       if (d.type === 'text_delta' && d.text) { acc.content += d.text; acc.pendingDelta += d.text; }
       else if (d.type === 'thinking_delta' && d.thinking) { acc.reasoning += d.thinking; acc.pendingDelta += d.thinking; }
       else if (d.type === 'input_json_delta' && d.partial_json) {
-        const call = acc.toolCalls.get(p.index ?? 0);
+        const call = acc.toolCalls.get(i);
         if (call) call.function.arguments += d.partial_json;
       }
       break;
     }
     case 'content_block_stop': {
       // A call with no arguments streams no JSON at all, and the loop parses '' as malformed.
-      const call = acc.toolCalls.get(p.index ?? 0);
+      const call = acc.toolCalls.get(i);
       if (call && call.function.arguments === '') call.function.arguments = '{}';
       break;
     }
     case 'message_delta':
       if (p.delta?.stop_reason) acc.finishReason = FINISH[p.delta.stop_reason] ?? p.delta.stop_reason;
-      takeUsage(p.usage);
+      takeUsage(acc, p.usage);
       break;
     case 'error':
       throw new Error(`model stream error: ${p.error?.type ?? 'unknown'}: ${p.error?.message ?? ''}`);
