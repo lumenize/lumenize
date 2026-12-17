@@ -35,6 +35,15 @@ echo "   links refreshed"
 echo "▸ [3/3] Start the Docker daemon"
 # Docker is preinstalled in the web image, but nothing starts its daemon (no systemd or
 # PID-1 init), so start dockerd directly. setsid + </dev/null detach it from this shell.
+# Docker Hub limits anonymous pulls by address, and a cloud session shares its address
+# with many others, so the build box's `debian:stable-slim` pull can answer 429. dockerd
+# reads its mirror list only at start, so the list is written first, and only where no
+# daemon.json exists, since one there is someone's deliberate configuration.
+if [ ! -f /etc/docker/daemon.json ] && [ "$(id -u)" = 0 ]; then
+  mkdir -p /etc/docker
+  printf '{ "registry-mirrors": ["https://mirror.gcr.io"] }\n' > /etc/docker/daemon.json
+  echo "   pulls from Docker Hub go through mirror.gcr.io"
+fi
 if docker info >/dev/null 2>&1; then
   echo "   docker daemon already running"
 elif command -v dockerd >/dev/null 2>&1; then

@@ -22,12 +22,13 @@
  *
  * @see tasks/nebula-local-smoke.md — Phase 1 (exploratory harness)
  */
-import { mkdirSync, readFileSync, copyFileSync, rmSync, existsSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { resolve as resolvePath } from 'node:path';
 import type { TestProject } from 'vitest/node';
 import { spawnWranglerDev } from '@lumenize/testing/wrangler';
 import { hostOrigin } from '@lumenize/mesh/client';
 import { bootStudioVite } from '../../harness/lib/browser';
+import { stageContainerProxyCa } from '../../harness/lib/container-ca';
 import { HAS_DOCKER } from './gates';
 
 // ⚠️ NEVER `./wrangler.jsonc` directly: its `routes` entry makes `wrangler dev` present the
@@ -38,26 +39,6 @@ import { HAS_DOCKER } from './gates';
 // @ts-expect-error — plain JS with JSDoc types (no build in dev, workflow.md); shared with `npm run dev`.
 import { deriveLocalConfig, LOCAL_ORIGIN } from '../../scripts/local-config.mjs';
 const STUDIO_UI_DIR = resolvePath(process.cwd(), '../nebula-studio-ui');
-
-/** DevContainer build-context root (the dir wrangler builds `./container/Dockerfile` from). */
-const CONTAINER_CTX_DIR = resolvePath(process.cwd(), 'container');
-/** Where the optional sandbox-proxy CA is staged for the Dockerfile's prod-inert hook. Gitignored. */
-const STAGED_CA_PATH = resolvePath(CONTAINER_CTX_DIR, 'ccr-ca.crt');
-
-/**
- * Stage the sandbox egress-proxy CA into the DevContainer build context so the image's
- * `npm install` trusts the TLS-intercepting proxy (the Dockerfile's prod-inert `ccr-ca.crt*`
- * hook picks it up). Sandboxes that re-terminate TLS publish the bundle via the standard
- * CA env vars; absent those (GHA, local dev — direct internet), this is a no-op and the
- * Dockerfile hook stays inert. Returns a cleanup that removes the staged file.
- */
-function stageContainerProxyCa(): () => void {
-  const caSource = process.env.NODE_EXTRA_CA_CERTS || process.env.SSL_CERT_FILE;
-  if (!caSource || !existsSync(caSource)) return () => {};
-  mkdirSync(CONTAINER_CTX_DIR, { recursive: true });
-  copyFileSync(caSource, STAGED_CA_PATH);
-  return () => rmSync(STAGED_CA_PATH, { force: true });
-}
 
 /** TEST_TOKEN authenticates the deployed `email-test` Worker WebSocket (real magic-link loop). */
 function readTestToken(): string {
