@@ -333,7 +333,9 @@ So the current, the deleted and the latest pair each read what they answer. `que
 ## Beyond this task
 
 - **A batch names only queries and resources by id,** which [a-tab-subscribes-in-batches.md](a-tab-subscribes-in-batches.md) builds on.
-- ⚠️ Design consideration: the work on speed comes after this task (D15). It covers which indexes hold history, what a catch-up reads, and how a query names the indexes it uses. `experiments/experiment-tombstone-listing` is the fixture to grow for it. An index on a meta path is a candidate on record.
+- ⚠️ Design consideration: the work on speed comes after this task (D15). It covers which indexes hold history, what a catch-up reads, and how a query names the indexes it uses. `experiments/experiment-tombstone-listing` is the fixture to grow for it. The candidates on record:
+  - an index on a meta path
+  - indexes over every snapshot with `validTo` last in their keys, which make a read as of a past moment a seek. Each then grows with history, and an update writes one more row for each (Larry's question, 2026-12-16).
 - ⚠️ Design consideration: the time-series work reads history through `querySnapshots` and keeps it in a form of its own, one prototype chain for each resource with a level for each change (Larry, 2026-12-16). Nothing here may put history in the store.
 - **A write that sends a patch** is `tasks/roadmap-backlog.md`, row RM339. An `update` and an `undelete` here take a whole value, and RM339 adds a `patch` field to both, so nothing in this task waits on it.
 
