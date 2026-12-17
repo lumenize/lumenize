@@ -12,7 +12,7 @@ import { env, runInDurableObject } from 'cloudflare:test';
 import { Browser } from '@lumenize/testing';
 import { mesh } from '@lumenize/mesh/client';
 import { NebulaClient, ROOT_NODE_ID } from '@lumenize/resources/client';
-import { canonicalQueryHash, isOntologyStaleError } from '@lumenize/resources';
+import { canonicalQueryHash, isOntologyStaleError, storedHashOf } from '@lumenize/resources';
 import type { CatchUpPage, PushMessage, QueryDescriptor, QueryPage, SnapshotsSelector } from '@lumenize/resources';
 import { PLATFORM } from '../../mesh/test/auth/test-helpers';
 import { loginAt, uniqueScope, type Login } from '../../mesh/test/support/login';
@@ -298,7 +298,7 @@ describe('a snapshots read lists what is deleted', { timeout: 120000 }, () => {
     await Promise.all([listing.ready, live.ready]);
     const rows = () => (runInDurableObject as any)(env.STAR.getByName(universe), (_i: unknown, ctx: DurableObjectState) =>
       ctx.storage.sql.exec(`SELECT topic FROM Subscriptions WHERE kind = 'query' ORDER BY topic`).toArray().map((r) => r.topic as string));
-    expect(await rows()).toEqual(sorted([hashOf(deletedAt(team)), canonicalQueryHash({ typeName: 'Deal', nodeId: team, filter: {} })]));
+    expect(await rows()).toEqual(sorted([hashOf(deletedAt(team)), storedHashOf('current', { typeName: 'Deal', nodeId: team, filter: {} })]));
 
     await host(universe).installTypesForTest('v2', TYPES);
     expect(await rows()).toEqual([]);

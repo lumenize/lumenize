@@ -21,7 +21,7 @@ import { env, runInDurableObject } from 'cloudflare:test';
 import { Browser } from '@lumenize/testing';
 import { scaffoldVersionWith } from '../fake-build';
 import { setDebugSink, clearDebugSink } from '@lumenize/debug';
-import { ABOUT_NODE_ID, ROOT_NODE_ID, canonicalQueryHash, ORG_TREE_QUERY } from '@lumenize/resources';
+import { ABOUT_NODE_ID, ORG_TREE_QUERY, ROOT_NODE_ID, storedFormOf, storedHashOf } from '@lumenize/resources';
 import { CHAT_MESSAGE_ONTOLOGY_VERSION } from '@lumenize/nebula';
 import type { Galaxy } from '@lumenize/nebula';
 import type { CatchUpPage, QueryDescriptor, QueryPage, Snapshot, TransactionResult, OntologyVersionConfig } from '@lumenize/resources';
@@ -115,8 +115,8 @@ describe('a reset of the .dev Star', () => {
     await resetDev(a, dev);
     await install(a, dev, { version: 'v1', types: V1 });
     const query: QueryDescriptor = { typeName: 'TestResource', nodeId: ROOT_NODE_ID, filter: {}, allowScan: true };
-    const page = await a.lmz.callAsync('STAR', dev, a.ctn<StarTest>().resources.catchUp('v1', [{ query, moment: (out as { validFrom: string }).validFrom }])) as CatchUpPage;
-    expect(page.queries[canonicalQueryHash(query)]).toEqual({ readWhole: true });
+    const page = await a.lmz.callAsync('STAR', dev, a.ctn<StarTest>().resources.catchUp('v1', [{ query: storedFormOf('current', query), moment: (out as { validFrom: string }).validFrom }])) as CatchUpPage;
+    expect(page.queries[storedHashOf('current', query)]).toEqual({ readWhole: true });
   });
 
   it('completes, sends its notice, and leaves no plane row but what every tree holds: the root, the about node and its empty _About', async () => {

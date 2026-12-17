@@ -340,7 +340,7 @@ describe('the DAG permission plane is confined to its host', () => {
         const lmz = { callContext: { callChain: [] } as unknown as CallContext, instanceName: g };
         const plane = new Resources(inst.ctx, () => lmz as never, { current: () => null, bundleId: (v: string) => v, installer: () => undefined });
         try {
-          plane.doQuery(CHAT_QUERY);
+          plane.doQueryCurrent(CHAT_QUERY);
           return 'answered';
         } catch (e) {
           return (e as Error).message;

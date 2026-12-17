@@ -49,7 +49,7 @@
 import assert from 'node:assert/strict';
 import { Browser } from '@lumenize/testing';
 import { waitForEmail, uniqueTestEmail } from '@lumenize/email-test/client';
-import { ORG_TREE_QUERY, ROOT_NODE_ID, canonicalQueryHash } from '@lumenize/resources/client';
+import { canonicalQueryHash, ORG_TREE_QUERY, ROOT_NODE_ID, storedHashOf } from '@lumenize/resources/client';
 import type { OrgNodes } from '@lumenize/resources';
 import { createNebulaClient } from '@lumenize/resources/frontend';
 import type { Galaxy, Star } from '@lumenize/nebula';
@@ -304,12 +304,12 @@ export async function run(stack: DevStack): Promise<void> {
       await settleForAbsence();
       const lines = debugLines(stack.logs());
       const answered = caughtUp(lines).flatMap((l) => Object.entries(l.data.queries as Record<string, string[] | string>));
-      const ids = answered.filter(([hash, value]) => hash === canonicalQueryHash(todosAt(userBob)) && Array.isArray(value)).flatMap(([, value]) => value as string[]);
+      const ids = answered.filter(([hash, value]) => hash === storedHashOf('current', todosAt(userBob)) && Array.isArray(value)).flatMap(([, value]) => value as string[]);
       assert.deepEqual(sorted(ids), sorted([milk, eggs]), 'the catch-up must answer his list with the two todos the edge brought');
       // Each of the tab's queries, counted by its own hash: its list at `user-bob`, and the tree,
       // which the page holds as a query too.
       const reads = (query: QueryDescriptor) => new Set(lines.filter((l) => l.message === 'subscribe' && l.data.event === 'subscribe'
-        && clientIdIn(l.data) === asleepId && l.data.queryHash === canonicalQueryHash(query)).map((l) => l.at)).size;
+        && clientIdIn(l.data) === asleepId && l.data.queryHash === storedHashOf('current', query)).map((l) => l.at)).size;
       assert.deepEqual([reads(todosAt(userBob)), reads(ORG_TREE_QUERY)], [1, 1],
         `the tab must read its list and its tree from the start once each, before it slept: ${JSON.stringify(caughtUp(lines).map((l) => l.data.queries))}`);
     });
@@ -334,7 +334,7 @@ export async function run(stack: DevStack): Promise<void> {
     // Bob's page holds the tree and would end the list for itself, so the list's own state shows
     // nothing here. What the host sent his socket does: a message naming this list as denied.
     const framesBefore = bobFrames.length;
-    const choresHash = canonicalQueryHash(todosAt(chores));
+    const choresHash = storedHashOf('current', todosAt(chores));
     await alice.client.orgTree.removeEdge(shared, chores);
     await limb('limb 4 — Bob\'s list at chores was told it is denied, and ended, when Alice removed the edge he read it through', async () => {
       const told = () => bobFrames.slice(framesBefore).some((frame) => frame.includes('handlePush') && frame.includes(choresHash) && frame.includes('deniedNodes'));
@@ -365,7 +365,7 @@ export async function run(stack: DevStack): Promise<void> {
     await alice.client.orgTree.setPermission(work, bobSub, 'admin');
     const deletedNodes = { typeName: '_OrgNode', nodeId: ROOT_NODE_ID, deleted: true } as const;
     const listingHash = canonicalQueryHash({ typeName: '_OrgNode', nodeId: ROOT_NODE_ID, filter: {}, deleted: true });
-    const treeHash9 = canonicalQueryHash(ORG_TREE_QUERY);
+    const treeHash9 = storedHashOf('current', ORG_TREE_QUERY);
     const bobDeleted = bob.client.resources.subscribeSnapshots(deletedNodes);
     closers.push(() => bobDeleted[Symbol.dispose]());
     await bobDeleted.ready;
@@ -416,7 +416,7 @@ export async function run(stack: DevStack): Promise<void> {
     await limb('limb 8 — a relabel in a tree of 500 nodes reached Bob\'s page as a frame naming one node, the other entries untouched', async () => {
       assert.ok(await until(60_000, () => many.every((id) => treeIn(bob)[id]?.value !== undefined)), 'Bob\'s page never held the 500 nodes');
       const before = new Map(many.map((id) => [id, treeIn(bob)[id]]));
-      const treeHash = canonicalQueryHash(ORG_TREE_QUERY);
+      const treeHash = storedHashOf('current', ORG_TREE_QUERY);
       const framesAt = bobFrames.length;
       const relabelled = many[250]!;
       await owner!.client.orgTree.relabelNode(relabelled, 'Relabelled');

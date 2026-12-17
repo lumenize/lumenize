@@ -9,7 +9,7 @@
  */
 import { describe, it, expect, vi } from 'vitest';
 import { Browser } from '@lumenize/testing';
-import { ROOT_NODE_ID, canonicalQueryHash } from '@lumenize/resources';
+import { ROOT_NODE_ID, storedHashOf } from '@lumenize/resources';
 import type { Snapshot, TransactionResult, QuerySubscriberRow } from '@lumenize/resources';
 import { adminClientAt, createInvitedClient, createSubject, addressOfClient } from '../../test-helpers';
 import { NebulaClientTest } from './index';
@@ -104,7 +104,7 @@ describe('child2 query subscriptions (Phase 3)', () => {
     expect(b.lastQueryUpdate?.result.resourceIds).not.toContain(cDel);
     expect(b.lastQueryUpdate?.result.resourceIds).not.toContain(P);
     // Correlates by the LOCALLY-computable canonical hash (subscribeQuery is void).
-    expect(b.lastQueryUpdate?.queryHash).toBe(canonicalQueryHash(query));
+    expect(b.lastQueryUpdate?.queryHash).toBe(storedHashOf('current', query));
 
     a[Symbol.dispose](); b[Symbol.dispose]();
   });
@@ -122,7 +122,7 @@ describe('child2 query subscriptions (Phase 3)', () => {
     // explicitly not allowed.
     const formA = { typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { 'value.parent': P, 'value.label': 'c1' } };
     const formB = { filter: { 'value.label': 'c1', 'value.parent': P }, nodeId: ROOT_NODE_ID, typeName: 'Child', allowScan: false };
-    expect(canonicalQueryHash(formA)).toBe(canonicalQueryHash(formB));
+    expect(storedHashOf('current', formA)).toBe(storedHashOf('current', formB));
 
     a.callStarSubscribeQuery(star, formA);
     await awaitQueryPush(a);
@@ -133,7 +133,7 @@ describe('child2 query subscriptions (Phase 3)', () => {
     const rows = await waitForSuccess(a) as QuerySubscriberRow[];
     // One client, one canonical query → exactly one row (idempotent re-subscribe).
     expect(rows.filter((r) => r.clientAddress === addressOfClient(a))).toHaveLength(1);
-    expect(rows[0].queryHash).toBe(canonicalQueryHash(formA));
+    expect(rows[0].queryHash).toBe(storedHashOf('current', formA));
 
     a[Symbol.dispose]();
   });

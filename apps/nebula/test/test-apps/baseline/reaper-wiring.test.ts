@@ -35,7 +35,7 @@ import { Browser } from '@lumenize/testing';
 import { preprocess } from '@lumenize/structured-clone';
 import { newContinuation } from '@lumenize/mesh';
 import type { Continuation } from '@lumenize/mesh';
-import { ROOT_NODE_ID, canonicalQueryHash } from '@lumenize/resources';
+import { ROOT_NODE_ID, storedFormOf, storedHashOf } from '@lumenize/resources';
 import { CHAT_MESSAGE_ONTOLOGY_VERSION } from '@lumenize/nebula';
 import type { QueryDescriptor, ResourcesHost, SubscriptionKind, TransactionResult } from '@lumenize/resources';
 import { adminClientAt, universeAdminClient, createInvitedClient, createSubject, uniqueStar, addressOfClient } from '../../test-helpers';
@@ -165,7 +165,7 @@ describe('a send that finds a tab gone removes every row of its address', () => 
 
     await vi.waitFor(async () => expect(await everyRow('STAR', star, id)).toEqual({ resource: 0, query: 0, roster: 0 }));
     await vi.waitFor(() => expect(roster.subscribers.map((s) => s.sub)).not.toContain(payload.sub));
-    expect(await momentRows(star, canonicalQueryHash(query))).toBe(0);
+    expect(await momentRows(star, storedHashOf('current', query))).toBe(0);
     admin[Symbol.dispose](); watcher[Symbol.dispose]();
   });
 });
@@ -296,7 +296,7 @@ describe('a re-subscribe that lands before its reaper keeps its row', () => {
     // The tab comes back and catches up, which writes its row again, and a second reaper for that
     // same failed send arrives after it.
     const moment = (await tab.resources.read('Parent', parent))!.meta.validFrom;
-    await tab.lmz.callAsync('STAR', star, tab.ctn<StarTest>().resources.catchUp(VERSION, [{ query, moment }]));
+    await tab.lmz.callAsync('STAR', star, tab.ctn<StarTest>().resources.catchUp(VERSION, [{ query: storedFormOf('current', query), moment }]));
     expect(await rows('STAR', star, 'query', id)).toBe(1);
     await fireBack('STAR', star, id, through('resourcesResults', 'onPushResult')(failedAt, gone()));
     await receipt(entries, id, 2);

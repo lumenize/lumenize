@@ -222,7 +222,10 @@ client.resources.subscribeQuerry({ typeName: 'Deal', filter: { 'value.pipeline':
   // and a build with a finding is held back from `.dev` unless the model previews it
   // (`decideLanding`, whose rows are in `ontology-landing.test.ts`: this lane is Node, and the
   // Galaxy's module loads only in workerd).
+  // A snapshot's meta columns are paths too, so `meta.deleted` and `meta.latest` type-check, and the
+  // call that writes its own clause refuses them when it runs.
   // Mutation: widen `Filter`'s keys to `string` → the bare key type-checks, and this reds.
+  // Mutation: drop `deleted` from the meta keys `Filter` takes → the second case is a finding.
   it("a filter's bare key is a finding naming its line, and `value.` spells it clean", () => {
     const listing = (filter: string) => setup(`import { client } from './nebula';
 const NODE = '00000000-0000-4000-8000-0000000000d1';
@@ -233,9 +236,7 @@ void list;`);
     expect(bare.ok).toBe(false);
     expect(bare.errorTail).toContain("src/App.vue(5,13): error TS2353");
     expect(bare.errorTail).toContain("'pipeline' does not exist in type 'Filter'");
-    const deleted = compileSource('src/App.vue', listing("{ 'value.pipeline': 'p1', 'meta.deleted': false }"));
-    expect(deleted.errorTail).toContain("src/App.vue(5,37): error TS2353");
-    expect(deleted.errorTail).toContain("''meta.deleted'' does not exist in type 'Filter'");
+    expect(compileSource('src/App.vue', listing("{ 'value.pipeline': 'p1', 'meta.deleted': false }"))).toEqual({ ok: true });
     expect(compileSource('src/App.vue', listing("{ 'value.pipeline': 'p1', 'meta.validFrom': { $gt: '2026-12-01T00:00:00.000Z' } }"))).toEqual({ ok: true });
   });
 

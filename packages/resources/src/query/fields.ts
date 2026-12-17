@@ -61,41 +61,39 @@ export function fieldsOfType(fields: FieldsMap, typeName: string): Record<string
  * the ontology's `_SnapshotMeta`; this says only where each is stored. `recordedClaims` is a column
  * too, of plain JSON, and a filter names a field inside it.
  */
-const META_COLUMNS = new Set(['validFrom', 'nodeId', 'ontologyVersion', 'typeName']);
+const META_COLUMNS = new Set(['validFrom', 'validTo', 'deleted', 'latest', 'nodeId', 'ontologyVersion', 'typeName']);
 
 /**
- * Resolve a filter's key: `value.<field>` to the type's field, and `meta.<field>` to a column of
- * the snapshot or a path into its recorded claims.
+ * Resolve a filter's key: `value.<field>` to the type's field, `meta.<field>` to a column of the
+ * snapshot or a path into its recorded claims, and `resourceId` to the resource's id.
  *
  * A filter names the paths a reader holds, so a page that reads `entry.value.stage` and
- * `entry.meta.validFrom` filters by `'value.stage'` and `'meta.validFrom'`. A query covers each
- * resource at its current snapshot, where `validTo` is the end of time and `deleted` is false, so
- * neither says anything and both are refused. A meta path resolves against the ontology's
+ * `entry.meta.validFrom` filters by `'value.stage'` and `'meta.validFrom'`, and a row's
+ * `entry.resourceId` by `'resourceId'`. A meta path resolves against the ontology's
  * `_SnapshotMeta`, as a value's path does against its type, so only a name the ontology declares
- * reaches SQL.
+ * reaches SQL. `resourceId` is an id, so it takes equality and `$in`.
  */
 export function resolveFilterPath(fields: FieldsMap, typeName: string, path: string): ResolvedField {
   if (path.startsWith('value.')) {
     const valuePath = path.slice('value.'.length);
     return { ...resolveField(fields, typeName, valuePath), path, valuePath };
   }
+  if (path === 'resourceId') {
+    fieldsOfType(fields, typeName);
+    return { path, info: { kind: 'id', target: typeName, optional: false }, sql: 'resourceId', holdsValueSql: 'resourceId IS NOT NULL' };
+  }
   if (!path.startsWith('meta.')) {
     throw new QueryError(
       `A filter names a snapshot's paths, so "${path}" is written "value.${path}". A field of the value is "value.<field>", ` +
-      'and the snapshot\'s meta is "meta.<field>"', path);
+      'the snapshot\'s meta is "meta.<field>", and its id is "resourceId"', path);
   }
   fieldsOfType(fields, typeName);
   const [, name, ...rest] = path.split('.');
-  if (name === 'validTo' || name === 'deleted') {
-    throw new QueryError(
-      `A filter cannot name "${path}": a query holds each resource at its current snapshot, whose validTo is the end of ` +
-      'time and which is not deleted, so the condition says nothing', path);
-  }
   const columnHeld = name !== undefined && META_COLUMNS.has(name) && rest.length === 0;
   if (!columnHeld && !(name === 'recordedClaims' && rest.length > 0)) {
     throw new QueryError(
-      `A snapshot's meta has no "${path}" a filter can name. It can name meta.validFrom, meta.nodeId, meta.ontologyVersion, ` +
-      'meta.typeName, and the fields of meta.recordedClaims', path);
+      `A snapshot's meta has no "${path}" a filter can name. It can name meta.validFrom, meta.validTo, meta.deleted, meta.latest, ` +
+      'meta.nodeId, meta.ontologyVersion, meta.typeName, and the fields of meta.recordedClaims', path);
   }
   if (!Object.hasOwn(fields, SNAPSHOT_META_TYPE)) {
     throw new QueryError(

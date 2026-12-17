@@ -10,7 +10,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { env, runInDurableObject } from 'cloudflare:test';
 import { Browser } from '@lumenize/testing';
 import { REGISTRY_INSTANCE_NAME } from '@lumenize/mesh/auth';
-import { ROOT_NODE_ID, canonicalQueryHash, ORG_TREE_QUERY } from '@lumenize/resources';
+import { ORG_TREE_QUERY, ROOT_NODE_ID, storedHashOf } from '@lumenize/resources';
 import { setDebugSink, clearDebugSink } from '@lumenize/debug';
 import type { TransactionResult } from '@lumenize/resources';
 import { adminClientAt, pageOf, addressOfClient } from '../../test-helpers';
@@ -189,7 +189,7 @@ describe('NebulaClient re-subscribes when something was lost', () => {
       if (e.message === 'catch-up answered' && String(e.data?.clientAddress).endsWith(`/${client.lmz.instanceName}`)) answered.push(e.data!.queries as Record<string, unknown>);
     });
     try {
-      const forTree = () => answered.filter((queries) => Object.hasOwn(queries, canonicalQueryHash(ORG_TREE_QUERY))).length;
+      const forTree = () => answered.filter((queries) => Object.hasOwn(queries, storedHashOf('current', ORG_TREE_QUERY))).length;
 
       // This project's grace period is 100 ms, so a reconnect after the 1 s backoff is told
       // `subscriptionRequired: true`. MUTATION: leave the queries out of the walk, and no catch-up goes.

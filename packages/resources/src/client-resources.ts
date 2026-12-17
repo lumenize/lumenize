@@ -45,7 +45,7 @@ import type { HeldMember, QueueSubmission } from './frontend/debounce';
 import type { OperationDescriptor as WireOp, TransactionError, TransactionResult, Snapshot } from './snapshots';
 import { END_OF_TIME } from './snapshots';
 import type { CatchUpPage, CatchUpRequest, CatchUpResourceEntry, PushMessage, QueryDescriptor, QueryPage, QueryReadResult, SnapshotsSelector, SubscribeAnswer, SubscriberEntry, SubscriberRosterPayload } from './query-hash';
-import { canonicalQueryHash, LARGE_QUERY_BYTES, listingOf, refuseListing } from './query-hash';
+import { canonicalQueryHash, LARGE_QUERY_BYTES, listingOf, refuseListing, storedFormOf } from './query-hash';
 import { writerNote, writerPathIn } from './query/writer-note';
 import { QueryError } from './query/errors';
 import { applyMergePatch, postprocess, preprocess, stringify } from '@lumenize/structured-clone';
@@ -247,9 +247,17 @@ interface QuerySubscriberEntry {
   ready: { promise: Promise<void>; resolve: () => void; reject: (e: unknown) => void; settled: boolean };
 }
 
-/** Internal per-query state shared across handles of the same canonical query. */
+/**
+ * A query as its host stores it, which is what every push and catch-up names: `queryCurrent`'s
+ * clause written into the filter, or a listing of the deleted as given. Throws `QueryError` for a
+ * filter that names `meta.latest` or `meta.deleted`, which the host refuses too.
+ */
+function storedOf(query: QueryDescriptor): QueryDescriptor {
+  return query.deleted ? query : storedFormOf('current', query);
+}
+
 /** The hash of the tree's query, the key of the entry a tab holds the tree under. */
-const TREE_HASH = canonicalQueryHash(ORG_TREE_QUERY);
+const TREE_HASH = canonicalQueryHash(storedOf(ORG_TREE_QUERY));
 
 /** A query's `ready` before any read has settled it. */
 function pendingReady(): QueryEntry['ready'] {
@@ -1031,17 +1039,19 @@ class MeshNodeResources {
   }
 
   /**
-   * A query's hash, or the refusal of a query no host could run: `QueryError` for one that is no
-   * object, `InvalidArgumentError` for a filter holding a value no message can carry, such as a
-   * `Symbol`. Thrown inside a public method's own refusal path, so it never escapes at the call.
+   * The hash of a query as its host stores it ({@link storedOf}), or the refusal of a query no host
+   * could run: `QueryError` for one that is no object or whose filter names `meta.latest` or
+   * `meta.deleted`, `InvalidArgumentError` for a filter holding a value no message can carry, such
+   * as a `Symbol`. Thrown inside a public method's own refusal path, so it never escapes at the call.
    */
   #hashOf(query: QueryDescriptor): string {
     if (typeof query !== 'object' || query === null) {
       // The host's own words for the same refusal, so a page reads one message from either side.
       throw new QueryError('A query names a type, a node and a filter: { typeName, nodeId, filter }');
     }
+    const stored = storedOf(query);
     try {
-      return canonicalQueryHash(query);
+      return canonicalQueryHash(stored);
     } catch (err) {
       throw new InvalidArgumentError(`A query's filter holds a value no message can carry: ${(err as Error).message}`, { cause: err });
     }
@@ -1634,7 +1644,7 @@ class MeshNodeResources {
   #warnWriterFilter(query: QueryDescriptor): void {
     const path = writerPathIn(query?.filter);
     if (path === undefined) return;
-    const queryHash = canonicalQueryHash(query);
+    const queryHash = canonicalQueryHash(storedOf(query));
     if (this.#writerWarned.has(queryHash)) return;
     this.#writerWarned.add(queryHash);
     console.warn(`A query of ${query.typeName} filters by ${writerNote(path)}`);
@@ -1643,7 +1653,7 @@ class MeshNodeResources {
   /** Hold a query or a listing live: the body `subscribeQuery` and `subscribeSnapshots` share. Its
    *  callers refuse what they refuse first, so nothing here throws. */
   #subscribeQuery(query: QueryDescriptor): QuerySubscription {
-    const queryHash = canonicalQueryHash(query);
+    const queryHash = canonicalQueryHash(storedOf(query));
     let entry = this.#queryEntries.get(queryHash);
     if (!entry) {
       entry = { query, queryHash, resourceIds: new Set(), refcount: 0, ready: pendingReady(), listeners: new Set() };
@@ -2549,7 +2559,7 @@ class MeshNodeResources {
       const pages: CatchUpPage[] = [];
       for (let page = 1; moments.size + byId.length + readOnce.length > 0; page++) {
         const requests: CatchUpRequest[] = [
-          ...[...moments].map(([entry, moment]) => ({ query: entry.query, moment })),
+          ...[...moments].map(([entry, moment]) => ({ query: storedOf(entry.query), moment })),
           ...byId.map(({ resourceId, base }) => (base ? { resourceId, validFrom: base.meta.validFrom } : { resourceId })),
           ...readOnce.map(({ resourceId, validFrom }) => (validFrom === undefined
             ? { resourceId, readOnce: true as const } : { resourceId, validFrom, readOnce: true as const })),

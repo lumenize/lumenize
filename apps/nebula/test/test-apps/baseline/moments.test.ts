@@ -175,7 +175,8 @@ describe('a read that history does not slow', () => {
     }
 
     const read = seen.filter((s) => /^\s*SELECT resourceId, nodeId, typeName[\s\S]*FROM Snapshots\s+WHERE resourceId = \?/.test(s.sql));
-    const query = seen.filter((s) => /FROM Snapshots(?: INDEXED BY "[^"]+")?\s+WHERE typeName = 'Child' AND latest = 1 AND deleted = 0 /.test(s.sql));
+    // The query's clause opens its filter, which the compiler writes in parentheses after the type.
+    const query = seen.filter((s) => /FROM Snapshots(?: INDEXED BY "[^"]+")?\s+WHERE typeName = 'Child' AND \(latest = 1 AND deleted = 0 /.test(s.sql));
     expect(read.length).toBeGreaterThan(0); // the instrument saw the read at all
     expect(query.length).toBeGreaterThan(0); // and the query
     for (const s of read) expect(s.cursor.rowsRead).toBeLessThanOrEqual(2);

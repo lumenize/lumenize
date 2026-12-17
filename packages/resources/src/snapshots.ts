@@ -68,7 +68,10 @@ export interface SnapshotMeta {
    */
   recordedClaims: RecordedClaims;
   deleted: boolean;
-  /** Whether this is its resource's latest snapshot, a tombstone or not. */
+  /**
+   * Whether this is its resource's latest snapshot, a tombstone or not. A page of a read answers
+   * it, with `validTo`, as they stood when the read began, so a later write leaves both unchanged.
+   */
   latest: boolean;
 }
 
@@ -140,6 +143,16 @@ export interface TransactionOpts {
 
 /** The columns a snapshot is built from, in a row read from `Snapshots`. */
 export const SNAPSHOT_COLUMNS = 'resourceId, nodeId, typeName, ontologyVersion, validFrom, validTo, recordedClaims, deleted, latest, value';
+
+/**
+ * {@link SNAPSHOT_COLUMNS} as a row read as the latest snapshot at some moment had it, each under
+ * its stored name: `latest` 1, and `validTo` at the end of time unless it is a tombstone, which
+ * covers no time.
+ */
+export const AS_LATEST_COLUMNS = SNAPSHOT_COLUMNS.split(', ').map((column) =>
+  column === 'validTo' ? `CASE WHEN deleted = 1 THEN validFrom ELSE '${END_OF_TIME}' END AS validTo`
+  : column === 'latest' ? '1 AS latest'
+  : column).join(', ');
 
 /**
  * A stored row of {@link SNAPSHOT_COLUMNS} as the snapshot every reader receives: `read()`, a
@@ -616,10 +629,18 @@ export class Snapshots {
    * set: the nodes to put back to read the tree as it stood. One read of `idx_Snapshots_written`.
    */
   nodesWrittenSince(moment: string, fromMoment = false): string[] {
+    return this.resourcesWrittenSince(ORG_NODE_TYPE, moment, fromMoment);
+  }
+
+  /**
+   * The ids of `typeName`'s resources written after `moment`, or at or after it when `fromMoment`
+   * is set, each once. One read of `idx_Snapshots_written`.
+   */
+  resourcesWrittenSince(typeName: string, moment: string, fromMoment = false): string[] {
     return this.#ctx.storage.sql.exec<{ resourceId: string }>(
       `SELECT DISTINCT resourceId FROM Snapshots INDEXED BY idx_Snapshots_written
-       WHERE typeName = '${ORG_NODE_TYPE}' AND validFrom ${fromMoment ? '>=' : '>'} ?`,
-      moment,
+       WHERE typeName = ? AND validFrom ${fromMoment ? '>=' : '>'} ?`,
+      typeName, moment,
     ).toArray().map((row) => row.resourceId);
   }
 

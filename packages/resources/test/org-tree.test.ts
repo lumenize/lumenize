@@ -13,7 +13,7 @@ import { env, runInDurableObject } from 'cloudflare:test';
 import { Browser } from '@lumenize/testing';
 import { mesh } from '@lumenize/mesh/client';
 import { setDebugSink, clearDebugSink } from '@lumenize/debug';
-import { ABOUT_NODE_ID, NebulaClient, ROOT_NODE_ID, END_OF_TIME, buildOrgTreeView, canonicalQueryHash, ORG_TREE_QUERY } from '@lumenize/resources/client';
+import { ABOUT_NODE_ID, buildOrgTreeView, END_OF_TIME, NebulaClient, ORG_TREE_QUERY, ROOT_NODE_ID, storedFormOf, storedHashOf } from '@lumenize/resources/client';
 import type { OrgNodes, OrgTreeView, PushMessage, TransactionResult } from '@lumenize/resources';
 import { CURRENT_NODES_SQL } from '../src/snapshots';
 import type { OperationDescriptor } from '../src/snapshots';
@@ -27,7 +27,7 @@ class TreeClient extends NebulaClient {
   treeUpdates = 0;
   @mesh()
   override handlePush(message: PushMessage): void {
-    if (message.pushes[canonicalQueryHash(ORG_TREE_QUERY)] !== undefined) this.treeUpdates++;
+    if (message.pushes[storedHashOf('current', ORG_TREE_QUERY)] !== undefined) this.treeUpdates++;
     super.handlePush(message);
   }
 }
@@ -128,7 +128,7 @@ describe('each node is one _OrgNode resource the host writes and reads', { timeo
     // Only tree writes so far: the root's and this node's.
     const query = { typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: {} };
     const latest = (await rowsOf(universe, a)).at(-1)!.validFrom;
-    const page = await admin.lmz.callAsync('STAR', universe, client_catchUp(admin, [{ query, moment: latest }])) as { queries: Record<string, unknown> };
+    const page = await admin.lmz.callAsync('STAR', universe, client_catchUp(admin, [{ query: storedFormOf('current', query), moment: latest }])) as { queries: Record<string, unknown> };
     expect(Object.values(page.queries)).toEqual([{ patch: {} }]);
 
     const deal = uuid();

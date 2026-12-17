@@ -11,7 +11,7 @@ import { env, runInDurableObject } from 'cloudflare:test';
 import { Browser } from '@lumenize/testing';
 import { setDebugSink, clearDebugSink } from '@lumenize/debug';
 import { NebulaClient, ROOT_NODE_ID, END_OF_TIME } from '@lumenize/resources/client';
-import { canonicalQueryHash } from '@lumenize/resources';
+import { storedFormOf, storedHashOf } from '@lumenize/resources';
 import type { QueryDescriptor, Snapshot, CatchUpPage, TransactionResult } from '@lumenize/resources';
 import type { OperationDescriptor } from '../src/snapshots';
 import { PLATFORM } from '../../mesh/test/auth/test-helpers';
@@ -297,8 +297,8 @@ describe('a delete writes a tombstone that covers no time', { timeout: 120000 },
     await vi.waitFor(() => expect(open.resourceIds).toEqual([kept]));
 
     const page = await client.lmz.callAsync('STAR', universe,
-      client.ctn<ResourcesHostDO>().resources.catchUp(ONTOLOGY_VERSION, [{ query, moment: before }])) as CatchUpPage;
-    expect(page.queries[canonicalQueryHash(query)]).toEqual({ patch: { [gone]: null } });
+      client.ctn<ResourcesHostDO>().resources.catchUp(ONTOLOGY_VERSION, [{ query: storedFormOf('current', query), moment: before }])) as CatchUpPage;
+    expect(page.queries[storedHashOf('current', query)]).toEqual({ patch: { [gone]: null } });
   });
 
   // No door writes a snapshot after a tombstone until a node can be undeleted, so this one is

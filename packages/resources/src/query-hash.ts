@@ -14,24 +14,27 @@ import { stringify } from '@lumenize/structured-clone';
 import type { MergePatch } from '@lumenize/structured-clone';
 import type { Filter } from './query/where';
 import { QueryError } from './query/errors';
+import { pathsIn } from './query/writer-note';
 // Type-only, so this isomorphic module pulls nothing of the server's storage engine into a page.
 import type { Snapshot, SnapshotMeta } from './snapshots';
 
 /**
- * A query: the resources of one type, at one node of the org tree or beneath it, that match a
- * filter.
+ * A query: the snapshots of one type, at one node of the org tree or beneath it, that match a
+ * filter. An absent filter is `{}`, which matches every snapshot the call reads.
  *
- * `{ typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { 'value.chat': chatId } }` is a chat's
- * Messages. "Beneath" follows every path of the tree, so a resource under a node with two parents
- * is under both. A caller is checked once, for `read` at `nodeId`, and reads every result or none.
- * `src/query/where.ts` says what a filter may hold and what each operator means. A query must give
- * one of the type's indexes something to look up, or set `allowScan`, which reads every resource of
- * the type under the node and is right only where that is a few.
+ * `{ typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { 'value.chat': chatId } }` read by
+ * `query` is a chat's current Messages: the call writes its clause into the filter
+ * ({@link storedFormOf}). "Beneath" follows every path of the tree, so a resource under a node
+ * with two parents is under both. A caller is checked once, for `read` at `nodeId`, and reads
+ * every result or none. `src/query/where.ts` says what a filter may hold and what each operator
+ * means. A query must give one of the type's indexes something to look up, name `resourceId`, or
+ * set `allowScan`, which reads every resource of the type under the node and is right only where
+ * that is a few.
  */
 export interface QueryDescriptor {
   typeName: string;
   nodeId: string;
-  filter: Filter;
+  filter?: Filter;
   allowScan?: boolean;
   /**
    * Set only by a snapshots read ({@link SnapshotsSelector}): the query then holds the deleted
@@ -82,6 +85,63 @@ export function refuseListing(query: QueryDescriptor): void {
  */
 export function isListing(query: QueryDescriptor): boolean {
   return query.deleted === true && Object.keys(query.filter ?? {}).length === 0;
+}
+
+/**
+ * The clause each call writes into the top level of the filter it is given, before the engine
+ * reads it. `query` given `{ 'value.stage': 'won' }` reads `{ 'meta.latest': true,
+ * 'meta.deleted': false, 'value.stage': 'won' }`, and every hash of a subscription is of that
+ * stored form, in the tab and on the host alike.
+ *
+ * A change to a clause changes the wire for every built page. A page's code changes only at its
+ * app's next build (ADR-024), so until then it hashes and catches up in the form its build wrote.
+ */
+export const CLAUSES = {
+  current: { 'meta.latest': true, 'meta.deleted': false },
+  latest: { 'meta.latest': true },
+  deleted: { 'meta.latest': true, 'meta.deleted': true },
+  snapshots: {},
+} as const satisfies Record<string, Filter>;
+
+/** Which set of rows a call reads: the key of its clause in {@link CLAUSES}. */
+export type ReadCall = keyof typeof CLAUSES;
+
+/**
+ * Refuse a filter, given to a call that writes a clause, that names a path the clause fixes, at
+ * any depth: the call says it. `queryLatest` fixes only `meta.latest`, so its filter may name
+ * `meta.deleted`, and `querySnapshots` fixes nothing. The refusal names the call that reads what
+ * the filter asked for.
+ */
+function refuseClauseKeys(call: ReadCall, filter: unknown): void {
+  const fixed: string[] = Object.keys(CLAUSES[call]);
+  const named = [...pathsIn(filter)].filter((path) => fixed.includes(path));
+  if (named.length === 0) return;
+  const clause = Object.entries(CLAUSES[call]).map(([key, value]) => `'${key}': ${value}`).join(', ');
+  throw new QueryError(
+    `This call writes { ${clause} } into its filter itself, so the filter it is given names none of ${fixed.join(' and ')}, ` +
+    `and this one names ${named.join(' and ')}. Read current resources with queryCurrent, deleted ones with queryDeleted, ` +
+    "each resource's latest snapshot with queryLatest, and any snapshot with querySnapshots, or with each one's subscribe",
+    named[0]);
+}
+
+/**
+ * The query a call reads: `query` with the call's clause written into its filter's top level,
+ * after refusing a filter that names a path the clause fixes. A filter that is no object is left
+ * as it is, for the compiler's own refusal.
+ */
+export function storedFormOf(call: ReadCall, query: QueryDescriptor): QueryDescriptor {
+  const filter = (query as { filter?: unknown } | null)?.filter;
+  refuseClauseKeys(call, filter);
+  const isObject = filter === undefined || (typeof filter === 'object' && filter !== null && !Array.isArray(filter));
+  return { ...query, filter: isObject ? { ...CLAUSES[call], ...(filter as Filter | undefined) } : filter as Filter };
+}
+
+/**
+ * The hash of `query` as `call` stores it ({@link storedFormOf}): what a subscription's row, every
+ * push and every catch-up name. Throws `QueryError` where {@link storedFormOf} does.
+ */
+export function storedHashOf(call: ReadCall, query: QueryDescriptor): string {
+  return canonicalQueryHash(storedFormOf(call, query));
 }
 
 /**
@@ -262,14 +322,14 @@ function sortedKeys(value: unknown): unknown {
 
 /**
  * The canonical `queryHash` for a query: its content key, as `resourceId` is a single resource's.
- * It hashes the type, the node, the filter with its keys sorted, whether the scan is allowed, and
- * whether it lists the deleted,
+ * It hashes the type, the node, the filter with its keys sorted and an absent one as `{}`, whether
+ * the scan is allowed, and whether it lists the deleted,
  * through the shared `stringify` (so a `Date` in a filter hashes as itself) and the synchronous
  * `fnv1a64`. Stable across clients and across re-subscribes.
  */
 export function canonicalQueryHash(query: QueryDescriptor): string {
   return fnv1a64(stringify([
-    query.typeName, query.nodeId, sortedKeys(query.filter), query.allowScan === true,
+    query.typeName, query.nodeId, sortedKeys(query.filter ?? {}), query.allowScan === true,
     // A listing of the deleted is a query of its own, and a query's hash is what it was.
     ...(query.deleted === true ? ['deleted'] : []),
   ]));

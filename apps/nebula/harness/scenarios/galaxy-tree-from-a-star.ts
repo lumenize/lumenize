@@ -43,7 +43,7 @@ import { Browser } from '@lumenize/testing';
 import { waitForEmail, uniqueTestEmail } from '@lumenize/email-test/client';
 import { effect, effectScope } from '@vue/reactivity';
 import { createNebulaClient } from '@lumenize/resources/frontend';
-import { NebulaClient, ROOT_NODE_ID, ORG_TREE_QUERY, canonicalQueryHash } from '@lumenize/resources/client';
+import { NebulaClient, ORG_TREE_QUERY, ROOT_NODE_ID, storedHashOf } from '@lumenize/resources/client';
 import type { MeshNodeSurface, NebulaClientConfig } from '@lumenize/resources/client';
 import { MESSAGES_NODE_ID, DEFAULT_CHAT_ID } from '@lumenize/nebula/client';
 import type { DevStack } from '../lib/harness';
@@ -60,7 +60,7 @@ export const bootVars = {
 
 /** A version no host runs. */
 const MADE_UP_VERSION = 'made-up-by-galaxy-tree-from-a-star';
-const TREE_HASH = canonicalQueryHash(ORG_TREE_QUERY);
+const TREE_HASH = storedHashOf('current', ORG_TREE_QUERY);
 
 async function until(ready: () => boolean, ms: number, what: string): Promise<void> {
   const deadline = Date.now() + ms;
@@ -159,7 +159,7 @@ export async function run(stack: DevStack): Promise<void> {
     const afterBarrier = async (barrier: NebulaClient): Promise<void> => {
       const id = barrier.lmz.instanceName!;
       const query = { typeName: '_InviteStatus', nodeId: ROOT_NODE_ID, filter: { 'value.node': crypto.randomUUID() } };
-      const hash = canonicalQueryHash(query);
+      const hash = storedHashOf('current', query);
       const handle = barrier.resources.subscribeQuery(query);
       await handle.ready.catch(() => {});
       await waitForDebugLines(stack, (all) => all.some((l) => l.message === 'subscribe' && clientIdIn(l.data) === id

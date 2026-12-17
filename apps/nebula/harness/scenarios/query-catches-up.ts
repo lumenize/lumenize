@@ -23,7 +23,7 @@
 import assert from 'node:assert/strict';
 import { createNebulaClient } from '@lumenize/resources/frontend';
 import type { QueryDescriptor } from '@lumenize/resources';
-import { canonicalQueryHash } from '@lumenize/resources/client';
+import { storedHashOf } from '@lumenize/resources/client';
 import { CHAT_MESSAGE_ONTOLOGY_VERSION, CHAT_NODE_ID, MESSAGES_NODE_ID, StudioClient } from '@lumenize/nebula/client';
 import type { DevStack } from '../lib/harness';
 import { connectDriver, readDevVar, scopeUrlOf } from '../lib/harness';
@@ -159,11 +159,11 @@ export async function run(stack: DevStack): Promise<void> {
     const lines = loggedLines(stack.logs());
     const answered = caughtUp(lines).flatMap((l) => Object.entries(l.data.queries as Record<string, string[] | string>));
     const idsFor = (query: QueryDescriptor) => answered
-      .filter(([queryHash, ids]) => queryHash === canonicalQueryHash(query) && Array.isArray(ids)).flatMap(([, ids]) => ids as string[]);
+      .filter(([queryHash, ids]) => queryHash === storedHashOf('current', query) && Array.isArray(ids)).flatMap(([, ids]) => ids as string[]);
     assert.deepEqual(sorted(idsFor(all)), sorted([one, two, three, four]), 'the catch-up must answer the list of every Chat with each one written');
     assert.deepEqual(sorted(idsFor(kept)), sorted([one, two, three]), 'the catch-up must answer the kept list with each kept Chat written');
     // The page's own lists, by their hashes: it also holds the tree, a query of its own.
-    const listHashes = [canonicalQueryHash(all), canonicalQueryHash(kept)];
+    const listHashes = [storedHashOf('current', all), storedHashOf('current', kept)];
     const reads = lines.filter((l) => l.message === 'subscribe' && l.data.event === 'subscribe' && clientIdIn(l.data) === awayId
       && listHashes.includes(l.data.queryHash as string));
     assert.equal(reads.length, 2, `the page must read each list from the start once, before it went away: ${reads.length}`);

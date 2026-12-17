@@ -48,7 +48,7 @@ import assert from 'node:assert/strict';
 import { request as httpRequest } from 'node:http';
 import { request as httpsRequest } from 'node:https';
 import { Browser } from '@lumenize/testing';
-import { ABOUT_ID, NebulaClient, ORG_TREE_QUERY, ROOT_NODE_ID, canonicalQueryHash } from '@lumenize/resources/client';
+import { ABOUT_ID, NebulaClient, ORG_TREE_QUERY, ROOT_NODE_ID, storedHashOf } from '@lumenize/resources/client';
 import type { PushMessage } from '@lumenize/resources';
 import { personaAddress } from '@lumenize/mesh/client';
 import { CHAT_MESSAGE_ONTOLOGY_VERSION } from '@lumenize/nebula/client';
@@ -109,7 +109,7 @@ class HostedTab extends NebulaClient {
   }
 
   override handlePush(message: PushMessage): void {
-    if (message.pushes[canonicalQueryHash(ORG_TREE_QUERY)] !== undefined) this.treePushes += 1;
+    if (message.pushes[storedHashOf('current', ORG_TREE_QUERY)] !== undefined) this.treePushes += 1;
     return super.handlePush(message);
   }
 

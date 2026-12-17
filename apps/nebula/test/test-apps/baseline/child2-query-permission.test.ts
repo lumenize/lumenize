@@ -14,7 +14,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { env, runInDurableObject } from 'cloudflare:test';
 import { setDebugSink, clearDebugSink } from '@lumenize/debug';
 import { Browser } from '@lumenize/testing';
-import { ROOT_NODE_ID, canonicalQueryHash, ORG_TREE_QUERY } from '@lumenize/resources';
+import { ORG_TREE_QUERY, ROOT_NODE_ID, storedHashOf } from '@lumenize/resources';
 import { MESSAGES_NODE_ID, CHAT_MESSAGE_ONTOLOGY_VERSION, DEFAULT_CHAT_ID } from '@lumenize/nebula';
 import type { TransactionResult, QuerySubscriberRow, QueryDescriptor, Snapshot } from '@lumenize/resources';
 import { createNebulaClient } from '@lumenize/resources/frontend';
@@ -103,9 +103,9 @@ describe('a permission change and a query subscriber', () => {
     await q2.ready;
     expect([q2.resourceIds, q2.readError]).toEqual([[c1], undefined]);
     using r2 = member.client.resources.subscribe('Child', c1);
-    expect(((await r2.snapshot) as Snapshot).value).toEqual({ parent: query.filter['value.parent'], label: 'c1' });
+    expect(((await r2.snapshot) as Snapshot).value).toEqual({ parent: query.filter!['value.parent'], label: 'c1' });
     const entry = member.store.resources.Child[c1];
-    expect([entry.readError, entry.value]).toEqual([undefined, { parent: query.filter['value.parent'], label: 'c1' }]);
+    expect([entry.readError, entry.value]).toEqual([undefined, { parent: query.filter!['value.parent'], label: 'c1' }]);
 
     a[Symbol.dispose]();
   });
@@ -153,7 +153,7 @@ describe('a permission change and a query subscriber', () => {
     const arrivals: string[] = [];
     setDebugSink((e) => {
       const d = e.data as { kind?: string; topic?: string; instanceName?: string } | undefined;
-      if (e.namespace === 'nebula.Resources.subscribe' && e.message === 'arrived' && d?.kind === 'query' && d.topic === canonicalQueryHash(query)) arrivals.push(String(d.instanceName));
+      if (e.namespace === 'nebula.Resources.subscribe' && e.message === 'arrived' && d?.kind === 'query' && d.topic === storedHashOf('current', query)) arrivals.push(String(d.instanceName));
     });
     const rowsOf = (topic: string) => (runInDurableObject as any)((env as any).STAR.getByName(star), (_i: unknown, c: DurableObjectState) =>
       c.storage.sql.exec(`SELECT COUNT(*) AS n FROM Subscriptions WHERE kind = 'query' AND topic = ? AND clientAddress = ?`,
@@ -161,8 +161,8 @@ describe('a permission change and a query subscriber', () => {
     try {
       using q = user.resources.subscribeQuery(query);
       expect(await deniedAt(q.ready)).toEqual(['PermissionDeniedError', priv]);
-      expect(await rowsOf(canonicalQueryHash(query))).toBe(0);
-      expect(await rowsOf(canonicalQueryHash(ORG_TREE_QUERY))).toBe(0);
+      expect(await rowsOf(storedHashOf('current', query))).toBe(0);
+      expect(await rowsOf(storedHashOf('current', ORG_TREE_QUERY))).toBe(0);
 
       // The tab holds the tree from here, as a page's factory has it, so it hears the grant.
       await user.orgTree.open();

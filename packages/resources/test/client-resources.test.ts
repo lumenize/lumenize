@@ -19,7 +19,7 @@ import { Browser } from '@lumenize/testing';
 import { REGISTRY_INSTANCE_NAME } from '@lumenize/mesh/auth';
 import { setDebugSink, clearDebugSink } from '@lumenize/debug';
 import { NebulaClient, ROOT_NODE_ID, ORG_TREE_QUERY } from '@lumenize/resources/client';
-import { canonicalQueryHash } from '@lumenize/resources';
+import { storedHashOf } from '@lumenize/resources';
 import type { QueryDescriptor } from '@lumenize/resources';
 import { PLATFORM } from '../../mesh/test/auth/test-helpers';
 import { loginAt, uniqueScope, type Login } from '../../mesh/test/support/login';
@@ -197,7 +197,7 @@ describe('a query whose first read was refused', { timeout: 60000 }, () => {
     await held;
 
     expect(Object.keys(await client.orgTree.getState())).toContain(ROOT_NODE_ID);
-    const tree = canonicalQueryHash(ORG_TREE_QUERY);
+    const tree = storedHashOf('current', ORG_TREE_QUERY);
     const reads = firstReads.filter((h) => h === tree).length;
     expect(reads).toBe(2);
     expect(await client.orgTree.checkPermission(ROOT_NODE_ID, 'read', login.sub)).toBeTypeOf('boolean');

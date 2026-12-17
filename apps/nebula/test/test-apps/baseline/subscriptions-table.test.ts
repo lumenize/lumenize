@@ -13,7 +13,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { env, runInDurableObject } from 'cloudflare:test';
 import { Browser } from '@lumenize/testing';
-import { ROOT_NODE_ID, canonicalQueryHash } from '@lumenize/resources';
+import { ROOT_NODE_ID, storedHashOf } from '@lumenize/resources';
 import { ensureSubscribersTable } from '@lumenize/mesh/auth/profile';
 import type { QueryDescriptor, SubscriptionKind, TransactionResult } from '@lumenize/resources';
 import { adminClientAt, addressOfClient } from '../../test-helpers';
@@ -116,7 +116,7 @@ describe('each kind hears only its own updates', () => {
     const admin = await starAdmin(star);
     const P = uuid();
     const query: QueryDescriptor = { typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { 'value.parent': P } };
-    const topic = canonicalQueryHash(query); // the resource shares the query's topic, so a missing kind filter shows
+    const topic = storedHashOf('current', query); // the resource shares the query's topic, so a missing kind filter shows
     await commit(admin, star, {
       [P]: { op: 'create', typeName: 'Parent', nodeId: ROOT_NODE_ID, value: { name: 'p' } },
       [topic]: { op: 'create', typeName: 'Parent', nodeId: ROOT_NODE_ID, value: { name: 't' } },
@@ -173,7 +173,7 @@ async function holdEveryKind() {
   const star = uniqueStar();
   const admin = await starAdmin(star);
   const query: QueryDescriptor = { typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { 'value.parent': uuid() } };
-  const topic = canonicalQueryHash(query);
+  const topic = storedHashOf('current', query);
   await commit(admin, star, { [topic]: { op: 'create', typeName: 'Parent', nodeId: ROOT_NODE_ID, value: { name: 'h' } } });
 
   const { client } = await adminClientAt(NebulaClientTest, new Browser(), star, star, adminOf(star));

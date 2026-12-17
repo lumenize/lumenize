@@ -5,9 +5,12 @@
 import { describe, it, expect } from 'vitest';
 import { compileQuery, compileWhere, MAX_BOUND_PARAMS, QueryError } from '../../src/query';
 import type { Filter } from '../../src/query';
+import { CLAUSES } from '../../src/query-hash';
 import { fields } from './fixture';
 
 const where = (filter: Filter) => compileWhere(fields(), 'Deal', filter);
+/** A filter as `queryCurrent` stores it: its clause, then the filter as given. */
+const current = (filter: Filter): Filter => ({ ...CLAUSES.current, ...filter });
 const refusal = (filter: unknown, typeName = 'Deal'): string => {
   try {
     compileWhere(fields(), typeName, filter as Filter);
@@ -20,6 +23,7 @@ const refusal = (filter: unknown, typeName = 'Deal'): string => {
 };
 
 const STAGE = `json_extract(value, '$.stage')`;
+const OWNER = `json_extract(value, '$.owner')`;
 const PRIORITY = `json_extract(value, '$.priority')`;
 const AMOUNT = `json_extract(value, '$.amount')`;
 const AMOUNT_HOLDS = `json_type(value, '$.amount') IN ('integer', 'real')`;
@@ -31,8 +35,8 @@ describe('compileWhere: the SQL and the bound values', () => {
     ['a bare value is equality', { 'value.stage': 'open' }, `${STAGE} = ?`, ['open']],
     ['$eq', { 'value.amount': { $eq: 5 } }, `${AMOUNT} = ?`, [5]],
     ['$ne matches a missing value too', { 'value.amount': { $ne: 5 } }, `${AMOUNT} IS NOT ?`, [5]],
-    ['a boolean binds as 1 or 0', { 'value.won': true }, `json_extract(value, '$.won') = ?`, [1]],
-    ['false binds as 0', { 'value.won': false }, `json_extract(value, '$.won') = ?`, [0]],
+    ['a boolean is the literal 1, and binds nothing', { 'value.won': true }, `json_extract(value, '$.won') = 1`, []],
+    ['false is the literal 0', { 'value.won': false }, `json_extract(value, '$.won') = 0`, []],
     ['a Date is read at .iso and bound as its ISO string', { 'value.due': new Date('2026-12-01T00:00:00Z') },
       `json_extract(value, '$.due.iso') = ?`, ['2026-12-01T00:00:00.000Z']],
     ['a dotted path', { 'value.address.geo.lat': 3 }, `json_extract(value, '$.address.geo.lat') = ?`, [3]],
@@ -74,27 +78,35 @@ describe('compileWhere: the SQL and the bound values', () => {
     expect(where(filter)).toEqual({ sql, params });
   });
 
-  it('compileQuery opens with the type\'s current rows: its latest snapshots that are not tombstones, as literals', () => {
-    const rows = `typeName = 'Deal' AND latest = 1 AND deleted = 0`;
-    expect(compileQuery(fields(), 'Deal', {}, [])).toEqual({ where: rows, params: [], scans: true, fixed: [] });
-    expect(compileQuery(fields(), 'Deal', { 'value.stage': 'open' }, [{ type: 'Deal', fields: ['stage'] }]))
-      .toEqual({ where: `${rows} AND ${STAGE} = ?`, params: ['open'], scans: false, index: { type: 'Deal', fields: ['stage'] }, fixed: ['stage'] });
+  // A call's clause is in the filter it hands the compiler, which writes none of its own: so the
+  // latest snapshots and the tombstones are whatever the filter says, as literals a partial
+  // index's `latest = 1` matches. MUTATION: write `latest = 1` into every WHERE → the first reds.
+  it('compileQuery opens with the type\'s rows, and writes no clause of its own', () => {
+    expect(compileQuery(fields(), 'Deal', {}, [], { allowScan: true })).toMatchObject({ where: `typeName = 'Deal'`, params: [], access: 'scan', latest: false });
+    const rows = `typeName = 'Deal' AND (latest = 1 AND deleted = 0`;
+    expect(compileQuery(fields(), 'Deal', current({}), [])).toEqual({
+      where: `${rows})`, params: [], access: 'scan', latest: true, held: ['latest', 'deleted'],
+    });
+    expect(compileQuery(fields(), 'Deal', current({ 'value.stage': 'open' }), [{ type: 'Deal', fields: ['stage'] }])).toEqual({
+      where: `${rows} AND ${STAGE} = ?)`, params: ['open'], access: 'index', latest: true,
+      index: { type: 'Deal', fields: ['stage'] }, held: ['latest', 'deleted', STAGE],
+    });
   });
 
   // A read pages in its index's order, less the fields held to one value, so these decide the order.
   // Mutation: answer the first index of the type rather than the first the filter looks up → the
-  // `owner` case names the `stage` index; count `$in` as one value → it lands in `fixed`.
+  // `owner` case names the `stage` index; count `$in` as one value → it lands in `held`.
   it('names the index that serves the lookup, and the fields the filter holds to one value', () => {
     const two = [{ type: 'Deal', fields: ['stage', 'amount'] }, { type: 'Deal', fields: ['owner'] }];
     const served = (filter: Record<string, unknown>) => {
-      const { index, fixed } = compileQuery(fields(), 'Deal', filter, two);
-      return { index: index?.fields, fixed };
+      const { index, held } = compileQuery(fields(), 'Deal', current(filter as Filter), two);
+      return { index: index?.fields, held: held.filter((column) => column !== 'latest' && column !== 'deleted') };
     };
-    expect(served({ 'value.owner': 'p1' })).toEqual({ index: ['owner'], fixed: ['owner'] });
-    expect(served({ 'value.stage': { $eq: 'open' }, 'value.amount': { $gt: 5 } })).toEqual({ index: ['stage', 'amount'], fixed: ['stage'] });
-    expect(served({ $and: [{ 'value.stage': 'open' }, { 'value.owner': 'p1' }] })).toEqual({ index: ['stage', 'amount'], fixed: ['stage', 'owner'] });
-    expect(served({ 'value.stage': { $in: ['lead', 'open'] } })).toEqual({ index: ['stage', 'amount'], fixed: [] });
-    expect(served({ 'value.stage': { $gte: 'open' }, 'value.owner': null })).toEqual({ index: ['stage', 'amount'], fixed: [] });
+    expect(served({ 'value.owner': 'p1' })).toEqual({ index: ['owner'], held: [OWNER] });
+    expect(served({ 'value.stage': { $eq: 'open' }, 'value.amount': { $gt: 5 } })).toEqual({ index: ['stage', 'amount'], held: [STAGE] });
+    expect(served({ $and: [{ 'value.stage': 'open' }, { 'value.owner': 'p1' }] })).toEqual({ index: ['stage', 'amount'], held: [STAGE, OWNER] });
+    expect(served({ 'value.stage': { $in: ['lead', 'open'] } })).toEqual({ index: ['stage', 'amount'], held: [] });
+    expect(served({ 'value.stage': { $gte: 'open' }, 'value.owner': null })).toEqual({ index: ['stage', 'amount'], held: [] });
   });
 
   it('is pure: the same filter compiles to the same text twice, and leaves the filter as it was', () => {
@@ -110,7 +122,7 @@ describe('compileQuery: a filter must give an index something to look up', () =>
     { type: 'Deal', fields: ['stage', 'amount'] }, { type: 'Deal', fields: ['title'] }, { type: 'Task', fields: ['owner'] },
   ];
   const served = (filter: Filter, indexes = INDEXES): string => {
-    try { compileQuery(fields(), 'Deal', filter, indexes); } catch (e) { expect((e as Error).name).toBe('QueryError'); return (e as Error).message; }
+    try { compileQuery(fields(), 'Deal', current(filter), indexes); } catch (e) { expect((e as Error).name).toBe('QueryError'); return (e as Error).message; }
     return 'served';
   };
 
@@ -161,17 +173,19 @@ describe('compileQuery: a filter must give an index something to look up', () =>
 
   it('still refuses what compileWhere refuses, before it looks at the indexes', () => {
     expect(served({ 'value.nope': 1 })).toBe('Deal has no field "nope"');
-    expect(() => compileQuery(fields(), 'Deal', { 'value.nope': 1 }, [], { allowScan: true })).toThrow('Deal has no field "nope"');
+    expect(() => compileQuery(fields(), 'Deal', current({ 'value.nope': 1 }), [], { allowScan: true })).toThrow('Deal has no field "nope"');
   });
 
   it('compiles a filter no index serves when the scan is allowed, and says it scans', () => {
-    const rows = `typeName = 'Deal' AND latest = 1 AND deleted = 0`;
-    expect(compileQuery(fields(), 'Deal', { 'value.owner': 'p1' }, INDEXES, { allowScan: true }))
-      .toEqual({ where: `${rows} AND json_extract(value, '$.owner') = ?`, params: ['p1'], scans: true, fixed: ['owner'] });
+    const rows = `typeName = 'Deal' AND (latest = 1 AND deleted = 0`;
+    expect(compileQuery(fields(), 'Deal', current({ 'value.owner': 'p1' }), INDEXES, { allowScan: true })).toEqual({
+      where: `${rows} AND ${OWNER} = ?)`, params: ['p1'], access: 'scan', latest: true,
+      held: ['latest', 'deleted', OWNER],
+    });
     // Only `true` allows it, and a filter an index serves is still reported as looked up.
-    expect(() => compileQuery(fields(), 'Deal', { 'value.owner': 'p1' }, INDEXES, { allowScan: false })).toThrow(REFUSED);
-    expect(() => compileQuery(fields(), 'Deal', { 'value.owner': 'p1' }, INDEXES, { allowScan: 'yes' as never })).toThrow(REFUSED);
-    expect(compileQuery(fields(), 'Deal', { 'value.stage': 'open' }, INDEXES, { allowScan: true }).scans).toBe(false);
+    expect(() => compileQuery(fields(), 'Deal', current({ 'value.owner': 'p1' }), INDEXES, { allowScan: false })).toThrow(REFUSED);
+    expect(() => compileQuery(fields(), 'Deal', current({ 'value.owner': 'p1' }), INDEXES, { allowScan: 'yes' as never })).toThrow(REFUSED);
+    expect(compileQuery(fields(), 'Deal', current({ 'value.stage': 'open' }), INDEXES, { allowScan: true }).access).toBe('index');
     expect(served({ 'value.owner': 'p1' })).toContain('For a type that will only ever hold a few resources, allow the scan instead');
   });
 });
@@ -232,8 +246,6 @@ describe('compileWhere: what it refuses, by message', () => {
   it.each<[string, unknown, string]>([
     ['a bare key, naming the path it meant', { stage: 'open' }, 'A filter names a snapshot\'s paths, so "stage" is written "value.stage"'],
     ['a bare dotted key', { 'address.city': 'Cary' }, '"address.city" is written "value.address.city"'],
-    ['meta.validTo', { 'meta.validTo': '9999-01-01T00:00:00.000Z' }, 'A filter cannot name "meta.validTo": a query holds each resource at its current snapshot'],
-    ['meta.deleted', { 'meta.deleted': false }, 'A filter cannot name "meta.deleted": a query holds each resource at its current snapshot'],
     ['a meta path the snapshot has none of', { 'meta.foo': 1 }, 'A snapshot\'s meta has no "meta.foo" a filter can name'],
     ['a path past a meta column', { 'meta.validFrom.year': 1 }, 'A snapshot\'s meta has no "meta.validFrom.year" a filter can name'],
     ['recordedClaims with no path', { 'meta.recordedClaims': 1 }, 'A snapshot\'s meta has no "meta.recordedClaims" a filter can name'],
@@ -259,7 +271,14 @@ describe('compileWhere: what it refuses, by message', () => {
     ['a node by its column', { 'meta.nodeId': 'n1' }, 'nodeId = ?', ['n1']],
     ['a version by its column', { 'meta.ontologyVersion': { $ne: '' } }, 'ontologyVersion IS NOT ?', ['']],
     ['a claim that is a string', { 'meta.recordedClaims.aud': 'acme.crm' }, `json_extract(recordedClaims, '$.aud') = ?`, ['acme.crm']],
-    ['a claim that is a boolean binds as 1 or 0', { 'meta.recordedClaims.access.scopeAdmin': true }, `json_extract(recordedClaims, '$.access.scopeAdmin') = ?`, [1]],
+    ['a claim that is a boolean is the literal 1', { 'meta.recordedClaims.access.scopeAdmin': true }, `json_extract(recordedClaims, '$.access.scopeAdmin') = 1`, []],
+    // Every column of a row is a path, which a call's clause and `querySnapshots` both name.
+    // MUTATION: bind `meta.latest`'s true → the bound value is 1, not the literal a partial index matches.
+    ['the latest snapshot as the literal a partial index matches', { 'meta.latest': true }, 'latest = 1', []],
+    ['a tombstone, or not, as a literal', { 'meta.deleted': false }, 'deleted = 0', []],
+    ['the end of a version by its column', { 'meta.validTo': { $lt: '2026-12-01T00:00:00.000Z' } }, '(validTo < ? AND validTo IS NOT NULL)', ['2026-12-01T00:00:00.000Z']],
+    ['a resource by its id', { resourceId: 'd1' }, 'resourceId = ?', ['d1']],
+    ['resources by their ids', { resourceId: { $in: ['d1', 'd2'] } }, 'resourceId IN (?, ?)', ['d1', 'd2']],
     ['a claim two actors deep', { 'meta.recordedClaims.act.act.sub': { $in: ['a', 'b'] } }, `json_extract(recordedClaims, '$.act.act.sub') IN (?, ?)`, ['a', 'b']],
     ['a claim that is absent', { 'meta.recordedClaims.act': null }, `(json_type(recordedClaims, '$.act') = 'object' IS NOT TRUE)`, []],
     ['a boolean claim that is present', { 'meta.recordedClaims.access.scopeAdmin': { $exists: true } }, `json_type(recordedClaims, '$.access.scopeAdmin') IN ('true', 'false')`, []],
@@ -274,17 +293,17 @@ describe('compileWhere: what it refuses, by message', () => {
   it('a meta path alone is refused without the scan, and a writer path is told what it answers', () => {
     const two = [{ type: 'Deal', fields: ['stage', 'amount'] }];
     const refused = (filter: Filter): string => {
-      try { compileQuery(fields(), 'Deal', filter, two); } catch (e) { return (e as Error).message; }
+      try { compileQuery(fields(), 'Deal', current(filter), two); } catch (e) { return (e as Error).message; }
       return 'compiled';
     };
     expect(refused({ 'meta.validFrom': { $gt: 'm' } })).toContain('This filter would read every current Deal');
     expect(refused({ 'meta.validFrom': { $gt: 'm' } })).not.toContain('who last changed');
     // An index on a value's field of the same name serves `value.validFrom`, never the meta path.
     const sameName = [{ type: 'Deal', fields: ['validFrom'] }];
-    expect((() => { try { compileQuery(fields(), 'Deal', { 'meta.validFrom': { $gt: 'm' } }, sameName); } catch (e) { return (e as Error).message; } return 'compiled'; })())
+    expect((() => { try { compileQuery(fields(), 'Deal', current({ 'meta.validFrom': { $gt: 'm' } }), sameName); } catch (e) { return (e as Error).message; } return 'compiled'; })())
       .toContain('This filter would read every current Deal');
-    expect(compileQuery(fields(), 'Deal', { 'meta.validFrom': { $gt: 'm' }, 'value.stage': 'open' }, two))
-      .toMatchObject({ scans: false, index: two[0], fixed: ['stage'] });
+    expect(compileQuery(fields(), 'Deal', current({ 'meta.validFrom': { $gt: 'm' }, 'value.stage': 'open' }), two))
+      .toMatchObject({ access: 'index', index: two[0], held: ['latest', 'deleted', STAGE] });
     expect(refused({ 'meta.recordedClaims.sub': 's1' }))
       .toContain('"meta.recordedClaims.sub" answers who last changed a resource, never whose it is');
     expect(refused({ $and: [{ 'meta.recordedClaims.profileId': 'p1' }] })).toContain('"meta.recordedClaims.profileId" answers who last changed');

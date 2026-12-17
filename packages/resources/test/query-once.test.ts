@@ -15,7 +15,7 @@ import { env, runInDurableObject } from 'cloudflare:test';
 import { Browser } from '@lumenize/testing';
 import { setDebugSink, clearDebugSink } from '@lumenize/debug';
 import { NebulaClient, ROOT_NODE_ID } from '@lumenize/resources/client';
-import { isOntologyStaleError, LARGE_QUERY_BYTES, QUERY_PAGE_BYTES } from '@lumenize/resources';
+import { END_OF_TIME, isOntologyStaleError, LARGE_QUERY_BYTES, QUERY_PAGE_BYTES } from '@lumenize/resources';
 import type { OntologyStaleInfo, BuildStaleInfo, QueryDescriptor, QueryPage, TransactionResult, WireOperationDescriptor } from '@lumenize/resources';
 import { PLATFORM } from '../../mesh/test/auth/test-helpers';
 import { loginAt, uniqueScope, type Login } from '../../mesh/test/support/login';
@@ -271,7 +271,8 @@ const SEVEN_TENTHS = Math.floor(QUERY_PAGE_BYTES * 0.35);
 describe('a query read in pages', { timeout: 120000 }, () => {
   // MUTATION: read each page's rows with no start moment, and the Note written between the pages
   // arrives as it is now. Carry a row written since without its lookup by key, and the Note
-  // created between the pages, and the one that came to match, arrive too.
+  // created between the pages, and the one that came to match, arrive too. Skip a resource whose
+  // latest row is a tombstone in the second pass, and the Note deleted between the pages is missing.
   it('arrives in more than one page, each result once and as it stood when the read began', async () => {
     const universe = uniqueScope('q');
     using client = await pageClient(await loginAt(universe));
@@ -308,8 +309,10 @@ describe('a query read in pages', { timeout: 120000 }, () => {
     const second = await pageOf(client, universe, notes, first.cursor);
     expect(second.cursor).toBeUndefined();
     expect(second.moment).toBe(first.moment);
-    expect(second.snapshots.map((s) => [s.resourceId, (s.value.title as string).slice(0, 37)])).toEqual([[n2, `${n2}:`]]);
-    expect(second.snapshots[0].meta.validFrom).toBe(at[n2]);
+    // n2 as it stood, and n3, current when the read began, though deleted before this page.
+    expect(second.snapshots.map((s) => [s.resourceId, (s.value.title as string).slice(0, 37)])).toEqual([[n2, `${n2}:`], [n3, `${n3}:`]]);
+    expect(second.snapshots.map((s) => [s.meta.validFrom, s.meta.validTo, s.meta.deleted, s.meta.latest]))
+      .toEqual([[at[n2], END_OF_TIME, false, true], [at[n3], END_OF_TIME, false, true]]);
   });
 
   describe('through the client', () => {
@@ -509,7 +512,7 @@ describe('a query read in pages', { timeout: 120000 }, () => {
     });
 
     // The first page ends at `c1`, which then moves out from under `p`: the read goes on from its
-    // place, through the subtree as it now stands.
+    // place, through the subtree as it stood when the read began, where `c1` still sits under `p`.
     // MUTATION: refuse a cursor whose node is no longer under the query's node, and the second page
     // is refused.
     it('goes on when the node where the last page ended has moved out of the query\'s subtree', async () => {

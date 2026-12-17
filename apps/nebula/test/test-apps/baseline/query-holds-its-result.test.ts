@@ -13,7 +13,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { env, runInDurableObject } from 'cloudflare:test';
 import { Browser } from '@lumenize/testing';
 import { setDebugSink, clearDebugSink, type DebugLogOutput } from '@lumenize/debug';
-import { ROOT_NODE_ID, canonicalQueryHash, ORG_TREE_QUERY, Resources } from '@lumenize/resources';
+import { ORG_TREE_QUERY, Resources, ROOT_NODE_ID, storedFormOf, storedHashOf } from '@lumenize/resources';
 import type { CatchUpPage, CatchUpRequest, QueryDescriptor, PushMessage, Snapshot, WireOperationDescriptor } from '@lumenize/resources';
 import { adminClientAt, createInvitedClient, createSubject, uniqueStar, addressOfClient } from '../../test-helpers';
 import { NebulaClientTest } from './index';
@@ -32,11 +32,11 @@ afterEach(() => { clearDebugSink(); vi.restoreAllMocks(); });
 
 /** First reads a client started for `query`, from its own debug line. */
 const firstReads = (query: QueryDescriptor) => entries.filter((e) =>
-  e.namespace === 'lumenize.nebula-client' && e.message === 'first read' && e.data?.queryHash === canonicalQueryHash(query)).length;
+  e.namespace === 'lumenize.nebula-client' && e.message === 'first read' && e.data?.queryHash === storedHashOf('current', query)).length;
 
 /** Catch-up requests a client sent naming `query`, from its own debug line. */
 const catchUps = (query: QueryDescriptor) => entries.filter((e) =>
-  e.namespace === 'lumenize.nebula-client' && e.message === 'catch up' && (e.data?.queries as string[] | undefined)?.includes(canonicalQueryHash(query))).length;
+  e.namespace === 'lumenize.nebula-client' && e.message === 'catch up' && (e.data?.queries as string[] | undefined)?.includes(storedHashOf('current', query))).length;
 
 /** Each Star's admin address. One owner may found only so many apps, and this file founds more,
  *  so every Star gets an admin of its own. */
@@ -129,7 +129,7 @@ const holdSecondPage = (client: NebulaClientTest): HeldCall => holdCalls(client,
 async function rowsOf(name: string, clientAddress: string, kind: string): Promise<number> {
   return (runInDurableObject as any)((env as any).STAR.getByName(name), (_i: unknown, c: DurableObjectState) =>
     c.storage.sql.exec('SELECT COUNT(*) AS n FROM Subscriptions WHERE clientAddress = ? AND kind = ? AND topic != ?',
-      clientAddress, kind, canonicalQueryHash(ORG_TREE_QUERY)).toArray()[0].n as number);
+      clientAddress, kind, storedHashOf('current', ORG_TREE_QUERY)).toArray()[0].n as number);
 }
 
 describe('a message carries a commit to a tab as one step', () => {
@@ -151,7 +151,7 @@ describe('a message carries a commit to a tab as one step', () => {
     await vi.waitFor(() => expect(after(tab, seen)).toHaveLength(1));
     let message = after(tab, seen)[0]!;
     expect((message.resources[s.parent] as { value: { name: string } }).value.name).toBe('p2');
-    expect(Object.keys(message.pushes[canonicalQueryHash(query)]!)).toContain('patch');
+    expect(Object.keys(message.pushes[storedHashOf('current', query)]!)).toContain('patch');
 
     seen = tab.pushes.length;
     await write(s.admin, {
@@ -160,7 +160,7 @@ describe('a message carries a commit to a tab as one step', () => {
     await vi.waitFor(() => expect(after(tab, seen)).toHaveLength(1));
     message = after(tab, seen)[0]!;
     expect((message.resources[s.parent] as { value: { name: string } }).value.name).toBe('p3');
-    expect(Object.keys(message.pushes[canonicalQueryHash(query)]!)).toEqual(['previousMoment']);
+    expect(Object.keys(message.pushes[storedHashOf('current', query)]!)).toEqual(['previousMoment']);
     // Told it missed the patch, the list catches up and holds the big child.
     await vi.waitFor(() => expect(list.resourceIds).toHaveLength(2));
     tab[Symbol.dispose](); s.admin[Symbol.dispose]();
@@ -183,9 +183,9 @@ describe('a message carries a commit to a tab as one step', () => {
     await watched.ready;
     await write(s.admin, { [uuid()]: child(s.parent, s.team) });
     await vi.waitFor(() => expect(watched.resourceIds).toHaveLength(4));
-    const denials = after(tab, seen).filter((m) => 'deniedNodes' in (m.pushes[canonicalQueryHash(query)] ?? {}));
+    const denials = after(tab, seen).filter((m) => 'deniedNodes' in (m.pushes[storedHashOf('current', query)] ?? {}));
     expect(denials).toHaveLength(1);
-    expect(after(tab, seen).filter((m) => m.pushes[canonicalQueryHash(query)] !== undefined)).toHaveLength(1);
+    expect(after(tab, seen).filter((m) => m.pushes[storedHashOf('current', query)] !== undefined)).toHaveLength(1);
     tab[Symbol.dispose](); watcher[Symbol.dispose](); s.admin[Symbol.dispose]();
   });
 
@@ -212,16 +212,16 @@ describe('a message carries a commit to a tab as one step', () => {
       // subscriber holding nothing.
       await (runInDurableObject as any)((env as any).STAR.getByName(s.star), (_i: unknown, c: DurableObjectState) =>
         c.storage.sql.exec(`UPDATE Subscriptions SET sub = ? WHERE kind = 'query' AND topic = ? AND clientAddress = ?`,
-          uuid(), canonicalQueryHash(a), addressOfClient(tab)));
+          uuid(), storedHashOf('current', a), addressOfClient(tab)));
       const [seenTab, seenWatcher] = [tab.pushes.length, watcher.pushes.length];
       await write(s.admin, { [uuid()]: child(s.parent, s.team, big(bytes)), [uuid()]: child(s.parent, other, big(bytes)) });
       await vi.waitFor(() => expect(after(tab, seenTab)).toHaveLength(1));
       await vi.waitFor(() => expect(after(watcher, seenWatcher)).toHaveLength(1));
       const mine = after(tab, seenTab)[0]!.pushes;
-      expect(mine[canonicalQueryHash(a)]).toEqual({ deniedNodes: [s.team] });
-      expect(Object.keys(mine[canonicalQueryHash(b)]!)).toEqual(bytes ? ['previousMoment'] : ['previousMoment', 'patch']);
+      expect(mine[storedHashOf('current', a)]).toEqual({ deniedNodes: [s.team] });
+      expect(Object.keys(mine[storedHashOf('current', b)]!)).toEqual(bytes ? ['previousMoment'] : ['previousMoment', 'patch']);
       const theirs = after(watcher, seenWatcher)[0]!.pushes;
-      expect(Object.keys(theirs[canonicalQueryHash(a)]!)).toEqual(bytes ? ['previousMoment'] : ['previousMoment', 'patch']);
+      expect(Object.keys(theirs[storedHashOf('current', a)]!)).toEqual(bytes ? ['previousMoment'] : ['previousMoment', 'patch']);
       tab[Symbol.dispose](); watcher[Symbol.dispose](); s.admin[Symbol.dispose]();
     });
 });
@@ -245,7 +245,7 @@ describe('a grant or a path changes who is sent a query', () => {
     // Nothing is written after the cut, so only the cut itself can tell the tab.
     await s.admin.orgTree.removeEdge(side, s.team);
     await vi.waitFor(() => expect(after(tab, seen)).toHaveLength(1));
-    expect(after(tab, seen)[0]!.pushes[canonicalQueryHash(query)]).toEqual({ deniedNodes: [s.team] });
+    expect(after(tab, seen)[0]!.pushes[storedHashOf('current', query)]).toEqual({ deniedNodes: [s.team] });
     expect(await rowsOf(s.star, id, 'query')).toBe(0);
     await vi.waitFor(() => expect(endedAt(list)).toBe(s.team));
     expect(list.resourceIds).toBeUndefined();
@@ -329,7 +329,7 @@ describe('a tab in step stays in step', () => {
     }).catch(() => { /* the abort rejects the call that made it */ });
     expect(await rowsOf(s.star, addressOfClient(out), 'query')).toBe(0);
     const stored = await (runInDurableObject as any)((env as any).STAR.getByName(s.star), (_i: unknown, c: DurableObjectState) =>
-      c.storage.sql.exec('SELECT moment FROM QueryMoments WHERE queryHash = ?', canonicalQueryHash(query)).toArray()[0]?.moment);
+      c.storage.sql.exec('SELECT moment FROM QueryMoments WHERE queryHash = ?', storedHashOf('current', query)).toArray()[0]?.moment);
     expect(stored).toBe(first);
     // The tab comes back on a new socket and catches its list up from the moment it holds.
     const caughtUp = catchUps(query);
@@ -341,10 +341,10 @@ describe('a tab in step stays in step', () => {
     const [seenTab, seenOut] = [tab.pushes.length, out.pushes.length];
     await write(s.admin, { [uuid()]: child(s.parent, s.team) });
     await vi.waitFor(() => expect(list.resourceIds).toHaveLength(2));
-    const entry = after(tab, seenTab).map((m) => m.pushes[canonicalQueryHash(query)]).find(Boolean) as { previousMoment: string } | undefined;
+    const entry = after(tab, seenTab).map((m) => m.pushes[storedHashOf('current', query)]).find(Boolean) as { previousMoment: string } | undefined;
     expect(entry?.previousMoment).toBe(first);
     expect(firstReads(query)).toBe(readsBack);
-    expect(after(out, seenOut).filter((m) => m.pushes[canonicalQueryHash(query)] !== undefined)).toEqual([]);
+    expect(after(out, seenOut).filter((m) => m.pushes[storedHashOf('current', query)] !== undefined)).toEqual([]);
     tab[Symbol.dispose](); out[Symbol.dispose](); s.admin[Symbol.dispose]();
   });
 
@@ -371,7 +371,7 @@ describe('a tab in step stays in step', () => {
     await vi.waitFor(() => expect(listB.resourceIds).toEqual([y]));
     expect(firstReads(a)).toBe(readsA + 1);
     expect(firstReads(b)).toBe(readsB);
-    expect(Object.keys(after(tabB, seenB)[0]!.pushes[canonicalQueryHash(b)]!)).toContain('patch');
+    expect(Object.keys(after(tabB, seenB)[0]!.pushes[storedHashOf('current', b)]!)).toContain('patch');
     tabA[Symbol.dispose](); tabB[Symbol.dispose](); s.admin[Symbol.dispose]();
   });
 
@@ -612,7 +612,7 @@ describe('a patch keeps the whole value', () => {
       parent: s.parent, label: 'patched', at: new Date('2026-11-24T12:00:00.000Z'), big: 2n ** 70n, tags, same: tags,
     } } });
     await vi.waitFor(() => expect(tab._heldForTest(id)?.value.label).toBe('patched'));
-    expect(Object.keys(after(tab, seen)[0]!.pushes[canonicalQueryHash(query)]!)).toContain('previousValidFrom');
+    expect(Object.keys(after(tab, seen)[0]!.pushes[storedHashOf('current', query)]!)).toContain('previousValidFrom');
     const host = await tab.resources.read('Child', id);
     expect(tab._heldForTest(id)).toEqual(host);
     expect(tab._heldForTest(id)!.value.same).toBe(tab._heldForTest(id)!.value.tags);
@@ -715,7 +715,7 @@ describe('what a commit writes and what a subscribe answers', () => {
 
 /** The host's answers to catch-ups naming `query`, from its own debug line. */
 const answered = (query: QueryDescriptor) => entries
-  .filter((e) => e.message === 'catch-up answered' && (e.data?.queries as Record<string, unknown> | undefined)?.[canonicalQueryHash(query)] !== undefined)
+  .filter((e) => e.message === 'catch-up answered' && (e.data?.queries as Record<string, unknown> | undefined)?.[storedHashOf('current', query)] !== undefined)
   .map((e) => e.data as { moment: string; hasMore: boolean; queries: Record<string, string[] | string> });
 
 /** What `run` read from the Star's `Snapshots` rows, counted on every statement that names the table. */
@@ -742,9 +742,10 @@ async function snapshotRowsRead(name: string, run: () => Promise<unknown>): Prom
   }
 }
 
-/** A catch-up as a page sends it, answered by the Star. */
+/** A catch-up as a page sends it, each query in the form its subscription stored, answered by the Star. */
 const catchUpCall = (client: NebulaClientTest, name: string, requests: CatchUpRequest[], version = VERSION) =>
-  client.lmz.callAsync('STAR', name, client.ctn<StarTest>().resources.catchUp(version, requests)) as Promise<CatchUpPage>;
+  client.lmz.callAsync('STAR', name, client.ctn<StarTest>().resources.catchUp(version, requests.map((r) =>
+    'query' in r && !r.query.deleted ? { ...r, query: storedFormOf('current', r.query) } : r))) as Promise<CatchUpPage>;
 
 describe('a tab that missed writes catches up from the moment it holds', () => {
   // MUTATION: answer every catch-up with `readWhole`, and the tab reads again from the start.
@@ -824,7 +825,7 @@ describe('a tab that missed writes catches up from the moment it holds', () => {
     tab._restoreSubscriptionsForTest();
     await vi.waitFor(() => expect(a.resourceIds).toContain(c));
     await vi.waitFor(() => expect(b.resourceIds).toContain(p));
-    const both = [canonicalQueryHash(children), canonicalQueryHash(parents)];
+    const both = [storedHashOf('current', children), storedHashOf('current', parents)];
     expect(entries.filter((e) => e.message === 'catch up' && both.every((h) => (e.data?.queries as string[]).includes(h)))).toHaveLength(1);
     const pages = answered(children);
     expect(pages).toHaveLength(1);
@@ -913,7 +914,7 @@ describe('a tab that missed writes catches up from the moment it holds', () => {
     await vi.waitFor(() => expect(b.resourceIds).toContain(p4));
     const [first] = answered(children);
     expect([first!.moment, first!.hasMore]).toEqual([third, true]);
-    expect([[...(first!.queries[canonicalQueryHash(children)] as string[])].sort(), first!.queries[canonicalQueryHash(parents)]])
+    expect([[...(first!.queries[storedHashOf('current', children)] as string[])].sort(), first!.queries[storedHashOf('current', parents)]])
       .toEqual([[c1, c3].sort(), [p2]]);
     expect(a.resourceIds!.sort()).toEqual([c1, c3].sort());
     tab[Symbol.dispose](); s.admin[Symbol.dispose]();
@@ -962,7 +963,7 @@ describe('a tab that missed writes catches up from the moment it holds', () => {
     await vi.waitFor(() => expect(answered(query).at(-1)?.hasMore).toBe(false));
     const pages = answered(query);
     expect(pages[0]!.hasMore).toBe(true);
-    expect(pages[0]!.queries[canonicalQueryHash(query)]).toEqual([]);
+    expect(pages[0]!.queries[storedHashOf('current', query)]).toEqual([]);
     expect(pages.at(-1)!.moment).toBe(latest);
     await vi.waitFor(() => expect(list.resourceIds).toEqual([kept]));
     // At the host's latest, the next commit is a push it applies as it is.
@@ -988,7 +989,7 @@ describe('a tab that missed writes catches up from the moment it holds', () => {
     tab._restoreSubscriptionsForTest();
     await vi.waitFor(() => expect(endedAt(list)).toBe(s.team));
     expect(list.resourceIds).toBeUndefined();
-    expect(answered(query).at(-1)!.queries[canonicalQueryHash(query)]).toBe('denied');
+    expect(answered(query).at(-1)!.queries[storedHashOf('current', query)]).toBe('denied');
     tab[Symbol.dispose](); s.admin[Symbol.dispose]();
   });
 
@@ -1002,7 +1003,7 @@ describe('a tab that missed writes catches up from the moment it holds', () => {
     await s.admin.orgTree.revokePermission(s.team, sub);
     let page: CatchUpPage | undefined;
     const rows = await snapshotRowsRead(s.star, async () => { page = await catchUpCall(tab, s.star, [{ query, moment }]); });
-    expect(page!.queries[canonicalQueryHash(query)]).toEqual({ deniedNodes: [s.team] });
+    expect(page!.queries[storedHashOf('current', query)]).toEqual({ deniedNodes: [s.team] });
     expect(rows).toBe(0);
     // Positive control: the same request granted reads rows.
     await s.admin.orgTree.setPermission(s.team, sub, 'read');
@@ -1018,8 +1019,8 @@ describe('a tab that missed writes catches up from the moment it holds', () => {
     await write(s.admin, { [uuid()]: child(s.parent, s.team) });
     const other: QueryDescriptor = { typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { 'value.parent': s.parent } };
     const page = await catchUpCall(s.admin, s.star, [{ query }, { query: other, moment: '2000-01-01T00:00:00.000Z' }]);
-    expect(page.queries[canonicalQueryHash(query)]).toEqual({ readWhole: true });
-    expect(page.queries[canonicalQueryHash(other)]).toEqual({ readWhole: true });
+    expect(page.queries[storedHashOf('current', query)]).toEqual({ readWhole: true });
+    expect(page.queries[storedHashOf('current', other)]).toEqual({ readWhole: true });
     await expect(catchUpCall(s.admin, s.star, [{ query, moment: page.moment }], 'v0')).rejects.toMatchObject({ name: 'OntologyStaleError' });
     s.admin[Symbol.dispose]();
   });
@@ -1051,7 +1052,7 @@ describe('a tab that missed writes catches up from the moment it holds', () => {
     await write(s.admin, { [after]: child(s.parent, s.team, 'after') });
     tab.connect();
     await vi.waitFor(() => expect(list.resourceIds).toEqual([after]));
-    expect(answered(query).at(-1)!.queries[canonicalQueryHash(query)]).toBe('readWhole');
+    expect(answered(query).at(-1)!.queries[storedHashOf('current', query)]).toBe('readWhole');
     expect(firstReads(query)).toBe(reads + 1);
     tab[Symbol.dispose](); s.admin[Symbol.dispose]();
   }, 30_000);
@@ -1205,7 +1206,7 @@ describe('a tab that missed writes catches up from the moment it holds', () => {
     await Promise.all(held.map((q) => q.ready));
     const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
     tab._restoreSubscriptionsForTest();
-    await vi.waitFor(() => expect(answered(s.at(s.team)).at(-1)?.queries[canonicalQueryHash(s.at(s.team))]).toBe('refused'));
+    await vi.waitFor(() => expect(answered(s.at(s.team)).at(-1)?.queries[storedHashOf('current', s.at(s.team))]).toBe('refused'));
     await vi.waitFor(() => expect(errors.mock.calls.map((args) => String(args[0]))).toEqual([
       `A live query of Child under the node ${s.team} was refused by its host and no longer updates: `
         + 'Child already has 200 different live queries at this node, which is the most a type may have at one node. Filter one of them further in the page',
@@ -1244,7 +1245,7 @@ describe('a tab that missed writes catches up from the moment it holds', () => {
     await vi.waitFor(() => expect(tab.dropPushes).toBe(0));
     tab._restoreSubscriptionsForTest();
     await vi.waitFor(() => expect(list.resourceIds).toEqual([id]));
-    expect(answered(query).at(-1)!.queries[canonicalQueryHash(query)]).toEqual([id]);
+    expect(answered(query).at(-1)!.queries[storedHashOf('current', query)]).toEqual([id]);
     const host = await tab.resources.read('Child', id);
     expect(tab._heldForTest(id)).toEqual(host);
     expect(tab._heldForTest(id)!.value.same).toBe(tab._heldForTest(id)!.value.tags);
@@ -1275,8 +1276,8 @@ describe('what a catch-up writes', () => {
     const past: QueryDescriptor = { typeName: 'Child', nodeId: s.team, filter: { 'value.parent': s.parent, 'value.label': 'one too many' } };
     const standing: QueryDescriptor = { typeName: 'Child', nodeId: s.team, filter: { 'value.parent': s.parent, 'value.label': 'l0' } };
     const page = await catchUpCall(tab, s.star, [{ query: past, moment }, { query: standing, moment }]);
-    expect((page.queries[canonicalQueryHash(past)] as { refused: Error }).refused.message).toMatch(/already has 200 different live queries at this node/);
-    expect(page.queries[canonicalQueryHash(standing)]).toEqual({ patch: {} });
+    expect((page.queries[storedHashOf('current', past)] as { refused: Error }).refused.message).toMatch(/already has 200 different live queries at this node/);
+    expect(page.queries[storedHashOf('current', standing)]).toEqual({ patch: {} });
     expect(await rowsOf(s.star, addressOfClient(tab), 'query')).toBe(200);
     for (const q of held) q[Symbol.dispose]();
     tab[Symbol.dispose](); s.admin[Symbol.dispose]();
@@ -1488,7 +1489,7 @@ describe('a catch-up names each resource the tab holds by id', () => {
     const read = holdCalls(tab, 2)(2);
     tab._restoreSubscriptionsForTest();
     await read.reached;
-    expect(answered(children).at(-1)!.queries[canonicalQueryHash(children)]).toBe('readWhole');
+    expect(answered(children).at(-1)!.queries[storedHashOf('current', children)]).toBe('readWhole');
     const [c2, p2] = [uuid(), uuid()];
     await write(s.admin, { [c2]: child(s.parent, s.team, 'meanwhile') });
     await write(s.admin, { [p2]: { op: 'create', typeName: 'Parent', nodeId: ROOT_NODE_ID, value: { name: 'meanwhile' } } });
@@ -1516,7 +1517,7 @@ describe('a cause every tab shares spreads the work it sets off', () => {
     const asked = Date.now();
     using list = tab.resources.subscribeQuery(query);
     await list.ready;
-    const read = entries.find((e) => e.message === 'first read' && e.data?.queryHash === canonicalQueryHash(query))!;
+    const read = entries.find((e) => e.message === 'first read' && e.data?.queryHash === storedHashOf('current', query))!;
     expect(at(read) - asked).toBeLessThan(500);
     // Past 256 KiB, the message carries moments alone, which every tab of the query is sent.
     await write(s.admin, { [uuid()]: child(s.parent, s.team, big(300_000)) });
@@ -1604,7 +1605,7 @@ describe('an edge change', () => {
     const seen = tab.pushes.length;
     await s.admin.orgTree.addEdge(s.team, elsewhere);
     await vi.waitFor(() => expect(list.resourceIds).toEqual([id]));
-    expect(Object.keys((after(tab, seen)[0]!.pushes[canonicalQueryHash(s.at(s.team))] as { patch: object }).patch)).toEqual([id]);
+    expect(Object.keys((after(tab, seen)[0]!.pushes[storedHashOf('current', s.at(s.team))] as { patch: object }).patch)).toEqual([id]);
     await s.admin.orgTree.removeEdge(s.team, elsewhere);
     await vi.waitFor(() => expect(list.resourceIds).toEqual([]));
     tab[Symbol.dispose](); s.admin[Symbol.dispose]();
@@ -1629,7 +1630,7 @@ describe('an edge change', () => {
     const next = uuid();
     await write(s.admin, { [next]: child(s.parent, s.team) });
     await vi.waitFor(() => expect(list.resourceIds).toContain(next));
-    expect(after(tab, seen).filter((m) => m.pushes[canonicalQueryHash(query)] !== undefined)).toHaveLength(1);
+    expect(after(tab, seen).filter((m) => m.pushes[storedHashOf('current', query)] !== undefined)).toHaveLength(1);
     tab[Symbol.dispose](); s.admin[Symbol.dispose]();
   });
 
@@ -1651,8 +1652,8 @@ describe('an edge change', () => {
     await s.admin.orgTree.deleteNode(kid);
     await vi.waitFor(() => expect(after(tab, seen)).toHaveLength(1));
     const sent = after(tab, seen)[0]!.pushes;
-    expect((sent[canonicalQueryHash(s.at(s.team))] as { patch: unknown }).patch).toEqual({ [id]: null });
-    expect(sent[canonicalQueryHash(s.at(kid))]).toEqual({ deniedNodes: [kid] });
+    expect((sent[storedHashOf('current', s.at(s.team))] as { patch: unknown }).patch).toEqual({ [id]: null });
+    expect(sent[storedHashOf('current', s.at(kid))]).toEqual({ deniedNodes: [kid] });
     await vi.waitFor(() => expect(above.resourceIds).toEqual([]));
     await s.admin.orgTree.undeleteNode(kid);
     await vi.waitFor(() => expect(above.resourceIds).toEqual([id]));
@@ -1677,7 +1678,7 @@ describe('an edge change', () => {
     const seen = tab.pushes.length;
     await s.admin.orgTree.deleteNode(kid);
     await vi.waitFor(() => expect(after(tab, seen)).toHaveLength(1));
-    expect(after(tab, seen)[0]!.pushes[canonicalQueryHash(query)]).toEqual({ deniedNodes: [below] });
+    expect(after(tab, seen)[0]!.pushes[storedHashOf('current', query)]).toEqual({ deniedNodes: [below] });
     tab[Symbol.dispose](); s.admin[Symbol.dispose]();
   });
 
@@ -1697,7 +1698,7 @@ describe('an edge change', () => {
     const [seen, reads] = [tab.pushes.length, firstReads(query)];
     await s.admin.orgTree.addEdge(s.team, elsewhere);
     await vi.waitFor(() => expect(list.resourceIds).toHaveLength(2000), { timeout: 30_000 });
-    expect(Object.keys(after(tab, seen)[0]!.pushes[canonicalQueryHash(query)]!)).toEqual(['previousMoment']);
+    expect(Object.keys(after(tab, seen)[0]!.pushes[storedHashOf('current', query)]!)).toEqual(['previousMoment']);
     expect(catchUps(query)).toBe(1);
     expect(firstReads(query)).toBe(reads);
     tab[Symbol.dispose](); s.admin[Symbol.dispose]();
@@ -1746,7 +1747,7 @@ describe('an edge change', () => {
     const second = await vi.mocked(tab.lmz.callAsync).mock.results[1]!.value as { snapshots: Array<{ resourceId: string }> };
     expect(second.snapshots.map((x) => x.resourceId)).toEqual([large[2]]);
     await vi.waitFor(() => expect([...list.resourceIds!].sort()).toEqual([...large, brought].sort()));
-    const carrying = after(tab, seen).filter((m) => brought in ((m.pushes[canonicalQueryHash(query)] as { patch?: object } | undefined)?.patch ?? {}));
+    const carrying = after(tab, seen).filter((m) => brought in ((m.pushes[storedHashOf('current', query)] as { patch?: object } | undefined)?.patch ?? {}));
     expect(carrying).toHaveLength(1);
     tab[Symbol.dispose](); s.admin[Symbol.dispose]();
   });
@@ -1756,8 +1757,8 @@ describe('a catch-up reads through the tree as it stood', () => {
   /** One page of a catch-up for `query` from `moment`, asked on the wire as `client`. */
   const catchUp = async (s: Awaited<ReturnType<typeof star>>, client: NebulaClientTest, query: QueryDescriptor, moment: string) => {
     const page = await client.lmz.callAsync('STAR', s.star,
-      (client.ctn<StarTest>() as any).resources.catchUp(VERSION, [{ query, moment }])) as CatchUpPage;
-    return { page, entry: page.queries[canonicalQueryHash(query)] as { patch: Record<string, unknown> } };
+      (client.ctn<StarTest>() as any).resources.catchUp(VERSION, [{ query: storedFormOf('current', query), moment }])) as CatchUpPage;
+    return { page, entry: page.queries[storedHashOf('current', query)] as { patch: Record<string, unknown> } };
   };
 
   /** A Star with `kid` under `team` holding one Child, and the moment after it was written. */
@@ -1958,7 +1959,7 @@ describe('a catch-up reads through the tree as it stood', () => {
   it('a query at a node deleted in the gap is answered a denial', async () => {
     const { s, kid, moment } = await withKid();
     await s.admin.orgTree.deleteNode(kid);
-    expect((await catchUp(s, s.admin, s.at(kid), moment)).page.queries[canonicalQueryHash(s.at(kid))]).toEqual({ deniedNodes: [kid] });
+    expect((await catchUp(s, s.admin, s.at(kid), moment)).page.queries[storedHashOf('current', s.at(kid))]).toEqual({ deniedNodes: [kid] });
     s.admin[Symbol.dispose]();
   });
 });

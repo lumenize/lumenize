@@ -36,7 +36,7 @@ import {
   CHAT_MESSAGE_ONTOLOGY_VERSION,
   DEFAULT_CHAT_ID,
 } from '@lumenize/nebula';
-import { ABOUT_ID, ABOUT_NODE_ID, Resources, ROOT_NODE_ID, canonicalQueryHash } from '@lumenize/resources';
+import { ABOUT_ID, ABOUT_NODE_ID, Resources, ROOT_NODE_ID, storedHashOf } from '@lumenize/resources';
 import type { QueryDescriptor, TransactionResult } from '@lumenize/resources';
 import { adminClientAt, universeAdminClient, createSubject, createInvitedClient, addressOfClient } from '../../test-helpers';
 import { NebulaClientTest, StudioClientTest } from './index';
@@ -294,7 +294,7 @@ describe('the door derives the caller\'s own address — a trailing one is ignor
     const b = await host.client();
     const rid = uuid();
     await commit(a, host, { [rid]: host.createOp() });
-    const hash = canonicalQueryHash(host.query);
+    const hash = storedHashOf('current', host.query);
 
     // A and B each hold a resource, query and roster row, through the public API. The handles are
     // never disposed: disposing would unsubscribe for real.

@@ -57,7 +57,7 @@ import {
   Galaxy,
   StudioClient,
 } from '@lumenize/nebula';
-import { NebulaClient, END_OF_TIME, canonicalQueryHash, ORG_TREE_QUERY, InstallerRequiredError, ABOUT_ID, ABOUT_NODE_ID } from '@lumenize/resources';
+import { ABOUT_ID, ABOUT_NODE_ID, END_OF_TIME, InstallerRequiredError, NebulaClient, ORG_TREE_QUERY, storedHashOf } from '@lumenize/resources';
 import { parse } from '@lumenize/structured-clone';
 // The compile fn left the barrel with the Worker's compilers — a test Worker may
 // still carry it (this app never deploys), imported from the leaf directly.
@@ -386,7 +386,7 @@ export class StarTest extends Star {
   inspectTreeSubscribers(): Array<{ clientAddress: string; subscribedAt: string }> {
     const rows = this.ctx.storage.sql.exec(
       `SELECT clientAddress, subscribedAt FROM Subscriptions WHERE kind = 'query' AND topic = ? ORDER BY clientAddress`,
-      canonicalQueryHash(ORG_TREE_QUERY),
+      storedHashOf('current', ORG_TREE_QUERY),
     ).toArray();
     return rows as unknown as Array<{ clientAddress: string; subscribedAt: string }>;
   }
@@ -1582,7 +1582,7 @@ const withClientTestCaptures = <TBase extends new (...args: any[]) => NebulaClie
     this.lastQueryError = undefined;
     this.queryUpdateCount = 0;
     const remote = this.ctn<Star>().resources.subscribeQuery(this.requireOntologyVersion('subscribeQuery'), query);
-    this.lmz.call('STAR', starName, remote, this.ctn<this>().recordQueryAnswer(canonicalQueryHash(query), remote));
+    this.lmz.call('STAR', starName, remote, this.ctn<this>().recordQueryAnswer(storedHashOf('current', query), remote));
   }
 
   /** A raw query subscribe's first page, or its refusal. */
@@ -1816,7 +1816,7 @@ const withClientTestCaptures = <TBase extends new (...args: any[]) => NebulaClie
 };
 
 /** The hash of the tree's query, the key a message carries the tree's entry under. */
-const TREE_HASH = canonicalQueryHash(ORG_TREE_QUERY);
+const TREE_HASH = storedHashOf('current', ORG_TREE_QUERY);
 
 /** The Resources suites' client: the class a generated app builds, plus the test captures. */
 export class NebulaClientTest extends withClientTestCaptures(NebulaClient) {

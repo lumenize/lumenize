@@ -29,7 +29,7 @@ import { env, runInDurableObject } from 'cloudflare:test';
 import { Browser } from '@lumenize/testing';
 import { scaffoldVersionWith } from '../fake-build';
 import { setDebugSink, clearDebugSink } from '@lumenize/debug';
-import { ROOT_NODE_ID, canonicalQueryHash } from '@lumenize/resources';
+import { ROOT_NODE_ID, storedFormOf, storedHashOf } from '@lumenize/resources';
 import { MESSAGES_NODE_ID, CHAT_MESSAGE_ONTOLOGY_VERSION, CHAT_MESSAGE_TYPES, DEFAULT_CHAT_ID } from '@lumenize/nebula';
 import type { Galaxy, Star } from '@lumenize/nebula';
 import type { QueryDescriptor, TransactionResult } from '@lumenize/resources';
@@ -288,12 +288,12 @@ describe('a call with no version reaches the platform\'s types only', () => {
     const { scope, owner, call } = await galaxyWithMessage();
     await call(door(owner).subscribeQuerySubscribers(NONE, CHAT_QUERY));
     await vi.waitFor(() => {
-      expect(owner.lastQuerySubscribersUpdate?.queryHash).toBe(canonicalQueryHash(CHAT_QUERY));
+      expect(owner.lastQuerySubscribersUpdate?.queryHash).toBe(storedHashOf('current', CHAT_QUERY));
       expect(owner.lastQuerySubscribersUpdate?.error?.name).toBe('InvalidArgumentError');
     });
-    expect(await rows(scope, `kind = 'roster' AND topic = '${canonicalQueryHash(CHAT_QUERY)}'`)).toBe(0);
+    expect(await rows(scope, `kind = 'roster' AND topic = '${storedHashOf('current', CHAT_QUERY)}'`)).toBe(0);
     await call(door(owner).subscribeQuerySubscribers(NONE, ORG_QUERY));
-    await vi.waitFor(async () => expect(await rows(scope, `kind = 'roster' AND topic = '${canonicalQueryHash(ORG_QUERY)}'`)).toBe(1));
+    await vi.waitFor(async () => expect(await rows(scope, `kind = 'roster' AND topic = '${storedHashOf('current', ORG_QUERY)}'`)).toBe(1));
   });
 
   it('a write: an app type is refused for its missing version, a platform type by the platform-type check', async () => {
@@ -328,12 +328,12 @@ describe('a call with no version reaches the platform\'s types only', () => {
     const { scope, owner, call } = await galaxyWithMessage();
     // Hold the tree's query first, so the catch-up has a row to answer from.
     await call(door(owner).subscribeQuery(NONE, ORG_QUERY));
-    const page = await call(door(owner).catchUp(NONE, [{ query: ORG_QUERY }, { query: CHAT_QUERY }])) as
+    const page = await call(door(owner).catchUp(NONE, [{ query: storedFormOf('current', ORG_QUERY) }, { query: storedFormOf('current', CHAT_QUERY) }])) as
       { queries: Record<string, { refused?: Error }> };
-    expect(page.queries[canonicalQueryHash(ORG_QUERY)]).toBeDefined();
-    expect(page.queries[canonicalQueryHash(ORG_QUERY)].refused).toBeUndefined();
-    refusedNoVersion(page.queries[canonicalQueryHash(CHAT_QUERY)].refused ?? null);
-    expect(await rows(scope, `topic = '${canonicalQueryHash(CHAT_QUERY)}'`)).toBe(0);
+    expect(page.queries[storedHashOf('current', ORG_QUERY)]).toBeDefined();
+    expect(page.queries[storedHashOf('current', ORG_QUERY)].refused).toBeUndefined();
+    refusedNoVersion(page.queries[storedHashOf('current', CHAT_QUERY)].refused ?? null);
+    expect(await rows(scope, `topic = '${storedHashOf('current', CHAT_QUERY)}'`)).toBe(0);
   });
 
   it('an invite runs with the host\'s version and with none', async () => {
@@ -370,7 +370,7 @@ describe('a call with no version reaches the platform\'s types only', () => {
   /** A roster's refusal arrives by push, keyed by the query's hash. */
   const rosterError = async ({ owner, call }: Walked, version: string | undefined, query: QueryDescriptor) => {
     await call(door(owner).subscribeQuerySubscribers(version, query));
-    await vi.waitFor(() => expect(owner.lastQuerySubscribersUpdate?.queryHash).toBe(canonicalQueryHash(query)));
+    await vi.waitFor(() => expect(owner.lastQuerySubscribersUpdate?.queryHash).toBe(storedHashOf('current', query)));
     return (owner.lastQuerySubscribersUpdate?.error as Error | undefined) ?? null;
   };
   const GATED: Record<string, { withVersion: (w: Walked, v: string | undefined) => Promise<Error | null>; namesAppType: boolean }> = {
@@ -386,8 +386,8 @@ describe('a call with no version reaches the platform\'s types only', () => {
     // With no version a catch-up refuses request by request, inside the page it answers.
     catchUp: { namesAppType: true, withVersion: async ({ owner, call }, v) => {
       try {
-        const page = await call(door(owner).catchUp(v, [{ query: WALK_QUERY }])) as { queries: Record<string, { refused?: Error }> };
-        return page.queries[canonicalQueryHash(WALK_QUERY)]?.refused ?? null;
+        const page = await call(door(owner).catchUp(v, [{ query: storedFormOf('current', WALK_QUERY) }])) as { queries: Record<string, { refused?: Error }> };
+        return page.queries[storedHashOf('current', WALK_QUERY)]?.refused ?? null;
       } catch (e) { return e as Error; }
     } },
     // These name only platform types, so with no version they run: the tree gate's test and the
@@ -513,7 +513,7 @@ describe('every op on an empty host takes the same path', () => {
     const star = newStar();
     const admin = await starAdmin(star);
     const query: QueryDescriptor = { typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { 'value.parent': uuid() } };
-    const hash = canonicalQueryHash(query);
+    const hash = storedHashOf('current', query);
 
     const txn = await answer(admin.lmz.callAsync('STAR', star, door(admin).transaction('v1', {
       [uuid()]: { op: 'create', typeName: 'TestResource', nodeId: ROOT_NODE_ID, value: { title: 'x' } },

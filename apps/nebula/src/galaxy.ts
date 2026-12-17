@@ -50,7 +50,7 @@ import { withHeartbeat } from './turn-heartbeat';
 import { assembleStream } from './model-stream';
 import { TURN_HEARTBEAT_MS } from './turn-liveness';
 import type { BuildReport, StepResult } from './build-report';
-import { isNodeNotFoundError, isOntologyStaleError, Resources, ROOT_NODE_ID } from '@lumenize/resources';
+import { isNodeNotFoundError, isOntologyStaleError, Resources, ROOT_NODE_ID, storedFormOf } from '@lumenize/resources';
 import type { InstallOntologyVersionAnswer, NewOntologyVersionContext, NodeInviteOutcome, OntologySource, ResourcesHost, ResourcesRequests, ResourcesResults } from '@lumenize/resources';
 import type { QueryDescriptor, QueryPage, TransactionResult, WireOperationDescriptor as OperationDescriptor } from '@lumenize/resources';
 import { chatOntologySeedRow } from './chat-ontology';
@@ -427,6 +427,10 @@ export function assertModelPath(path: string, opts: { write: boolean }): string 
 
 /** The chat's own nodes: the ones this Galaxy creates at its start and never leaves deleted. */
 const OWN_NODE_IDS: readonly string[] = [CHAT_NODE_ID, MESSAGES_NODE_ID, ROUNDS_NODE_ID];
+
+/** The chat's Messages as a Studio tab's subscription stores them, which every stream chunk and
+ *  every tab lookup names. */
+const CHAT_MESSAGES_STORED = storedFormOf('current', messagesOf(DEFAULT_CHAT_ID));
 
 /** A loop tool → the Galaxy entries it reaches. `runCodegenTurn` builds the tool deps from
  *  this table ({@link Galaxy.loopToolDeps}), so a tool cannot reach an entry the table does
@@ -1927,9 +1931,8 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
   /** The Studio tabs this Galaxy hosts whose chat subscription was made under `sub`, in the order
    *  the plane lists them. */
   #studioTabsOf(sub: string): string[] {
-    const chat = messagesOf(DEFAULT_CHAT_ID);
     const hosted = `${this.lmz.bindingName}/${this.lmz.instanceName}/`;
-    return this.#resources.subscriberAddresses(chat, sub).filter((address) => address.startsWith(hosted));
+    return this.#resources.subscriberAddresses(CHAT_MESSAGES_STORED, sub).filter((address) => address.startsWith(hosted));
   }
 
   /** Send a `run_in_tab` call to `sub`'s first Studio tab after `after`, or to the first of all,
@@ -2113,7 +2116,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
       const thread: Array<{ id: string; snap: Snapshot }> = [];
       let cursor: string | undefined;
       do {
-        const page = this.lmz.asAgentPrincipal(NEBULA_SUB, () => this.#resources.doQuery(messagesOf(DEFAULT_CHAT_ID), cursor));
+        const page = this.lmz.asAgentPrincipal(NEBULA_SUB, () => this.#resources.doQueryCurrent(messagesOf(DEFAULT_CHAT_ID), cursor));
         if (page.deniedNodes) {
           log.warn('the agent cannot read the thread', { instanceName: this.lmz.instanceName, nodeId: MESSAGES_NODE_ID });
           return [];
@@ -2702,7 +2705,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
    * whose turn it is.
    */
   #chatProgress(agentMessageId: string, progress: string, userMessageId: string): void {
-    this.#resources.streamProgress(messagesOf(DEFAULT_CHAT_ID), agentMessageId, progress, MESSAGES_NODE_ID, userMessageId);
+    this.#resources.streamProgress(CHAT_MESSAGES_STORED, agentMessageId, progress, MESSAGES_NODE_ID, userMessageId);
   }
 
   /**
@@ -3300,7 +3303,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
         const snapshots: QueryPage['snapshots'] = [];
         let cursor: string | undefined;
         do {
-          const page = this.lmz.asAgentPrincipal(NEBULA_SUB, () => this.#resources.doQuery(roundsOf(message), cursor));
+          const page = this.lmz.asAgentPrincipal(NEBULA_SUB, () => this.#resources.doQueryCurrent(roundsOf(message), cursor));
           if (page.deniedNodes) throw new Error(`the agent cannot read this turn's rounds at ${ROUNDS_NODE_ID}`);
           snapshots.push(...page.snapshots);
           cursor = page.cursor;

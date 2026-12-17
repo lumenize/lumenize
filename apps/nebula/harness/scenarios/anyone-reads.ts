@@ -24,7 +24,7 @@
 import assert from 'node:assert/strict';
 import { Browser } from '@lumenize/testing';
 import { waitForEmail, uniqueTestEmail } from '@lumenize/email-test/client';
-import { ANYONE, ROOT_NODE_ID, canonicalQueryHash } from '@lumenize/resources/client';
+import { ANYONE, ROOT_NODE_ID, storedHashOf } from '@lumenize/resources/client';
 import { createNebulaClient } from '@lumenize/resources/frontend';
 import type { Galaxy, Star } from '@lumenize/nebula';
 import type { NodeInviteAck, QueryDescriptor } from '@lumenize/resources';
@@ -212,7 +212,7 @@ export async function run(stack: DevStack): Promise<void> {
       closers.push(() => list[Symbol.dispose]());
       assert.ok(await until(15_000, () => (list.resourceIds ?? []).includes(atOpen)), `Bo's list at open must hold its Item first: ${JSON.stringify(list.resourceIds)}`);
       const framesBefore = boFrames.length;
-      const hash = canonicalQueryHash(query);
+      const hash = storedHashOf('current', query);
       await admin!.client.orgTree.revokePermission(open, ANYONE);
       const told = () => boFrames.slice(framesBefore).some((frame) => frame.includes('handlePush') && frame.includes(hash) && frame.includes('deniedNodes'));
       assert.ok(await until(15_000, told), 'nothing is written after the revoke, so only the revoke can send Bo\'s tab a message denying his list');

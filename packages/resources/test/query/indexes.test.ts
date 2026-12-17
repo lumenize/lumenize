@@ -4,6 +4,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { compileIndex, compileQuery, compileWhere, MAX_INDEX_FIELDS, QUERY_INDEX_PREFIX } from '../../src/query';
+import { CLAUSES } from '../../src/query-hash';
 import { fields } from './fixture';
 
 const ROWS = `typeName = 'Deal' AND latest = 1`;
@@ -23,15 +24,17 @@ describe('compileIndex', () => {
   });
 
   // SQLite matches a query to an index by the expression's text and the index's WHERE, so each
-  // must be exactly what the WHERE compiler writes for the same field, and a query's WHERE must
-  // open with the index's.
+  // must be exactly what the WHERE compiler writes for the same field. SQLite splits a WHERE at
+  // each AND, a parenthesized group's included, and uses a partial index when each term of the
+  // index's WHERE is a term of the query's, so each term must be what a current query writes.
   it.each(['title', 'stage', 'amount', 'won', 'due', 'owner', 'address.city', 'address.geo.lat'])(
     'indexes %s on the expression a filter on it compares', (path) => {
       const { createSql } = compileIndex(fields(), { type: 'Deal', fields: [path] });
       const expression = createSql.slice(createSql.indexOf('ON Snapshots(') + 'ON Snapshots('.length, createSql.indexOf(', deleted) WHERE '));
       expect(compileWhere(fields(), 'Deal', { [`value.${path}`]: { $exists: true } }).sql).toContain(expression.replace('json_extract', 'json_type'));
       const indexWhere = createSql.slice(createSql.indexOf(') WHERE ') + ') WHERE '.length);
-      expect(compileQuery(fields(), 'Deal', {}, []).where.startsWith(indexWhere)).toBe(true);
+      const queryTerms = compileQuery(fields(), 'Deal', { ...CLAUSES.current }, []).where.replace(/[()]/g, '').split(' AND ');
+      for (const term of indexWhere.split(' AND ')) expect(queryTerms).toContain(term);
     });
 
   it('gives one specification one name, and another order another', () => {

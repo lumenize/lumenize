@@ -285,7 +285,7 @@ Subscribe to a **live query**: the resources of one type, under one node of the 
 interface QueryDescriptor {
   typeName: string;      // the type being matched, e.g. 'Deal'
   nodeId: string;        // the node to read under, and every node beneath it
-  filter: Filter;        // which of them, e.g. { 'value.stage': 'open', 'value.amount': { $gt: 1000 } }
+  filter?: Filter;       // which of them, e.g. { 'value.stage': 'open', 'value.amount': { $gt: 1000 } }; left out, all of them
   allowScan?: boolean;   // read every resource of the type under the node; see "A query needs an index" below
   deleted?: true;        // set only by a snapshots read, which lists the deleted; see subscribeSnapshots
 }

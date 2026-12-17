@@ -13,7 +13,7 @@ import { env } from 'cloudflare:test';
 import { Browser } from '@lumenize/testing';
 import { mesh } from '@lumenize/mesh/client';
 import { ABOUT_NODE_ID, NebulaClient, ROOT_NODE_ID } from '@lumenize/resources/client';
-import { canonicalQueryHash } from '@lumenize/resources';
+import { storedFormOf, storedHashOf } from '@lumenize/resources';
 import type { CatchUpPage, PushMessage, QueryDescriptor, QueryPage, Snapshot } from '@lumenize/resources';
 import { PLATFORM } from '../../mesh/test/auth/test-helpers';
 import { loginAt, uniqueScope, type Login } from '../../mesh/test/support/login';
@@ -65,7 +65,7 @@ async function hostWithMember() {
 /** The tree's entry in the message `client` was sent after `from` of them, once it arrives. */
 async function treeEntry(client: RecordingClient, from: number): Promise<{ patch: Record<string, unknown> }> {
   await vi.waitFor(() => expect(client.pushes.length).toBeGreaterThan(from));
-  return client.pushes[from]!.pushes[canonicalQueryHash(TREE)] as { patch: Record<string, unknown> };
+  return client.pushes[from]!.pushes[storedHashOf('current', TREE)] as { patch: Record<string, unknown> };
 }
 
 describe('a member with no grant anywhere reads the tree', { timeout: 120000 }, () => {
@@ -88,8 +88,8 @@ describe('a member with no grant anywhere reads the tree', { timeout: 120000 }, 
     await admin.orgTree.ensureNode(orphan, team, 'orphan', 'Orphan');
     await admin.orgTree.removeEdge(team, orphan);
     const caught = await member.lmz.callAsync('STAR', universe,
-      (member.ctn() as any).resources.catchUp(ONTOLOGY_VERSION, [{ query: TREE, moment: node.meta.validFrom }])) as CatchUpPage;
-    const entry = caught.queries[canonicalQueryHash(TREE)] as { patch: Record<string, unknown> };
+      (member.ctn() as any).resources.catchUp(ONTOLOGY_VERSION, [{ query: storedFormOf('current', TREE), moment: node.meta.validFrom }])) as CatchUpPage;
+    const entry = caught.queries[storedHashOf('current', TREE)] as { patch: Record<string, unknown> };
     expect(Object.keys(entry.patch ?? {}), JSON.stringify(caught)).toEqual([orphan]);
 
     // MUTATION: read the tree's page through the node index, as a scan of any type does, and the
@@ -184,8 +184,8 @@ describe('a member with no grant anywhere reads the tree', { timeout: 120000 }, 
     expect(list.resourceIds).toBeUndefined();
     expect(await rejection(member.resources.read('_InviteStatus', status))).toMatch(/permission/i);
     const caught = await member.lmz.callAsync('STAR', universe,
-      (member.ctn() as any).resources.catchUp(ONTOLOGY_VERSION, [{ query: INVITES, moment: node.meta.validFrom }])) as CatchUpPage;
-    expect(caught.queries[canonicalQueryHash(INVITES)]).toEqual({ deniedNodes: [ROOT_NODE_ID] });
+      (member.ctn() as any).resources.catchUp(ONTOLOGY_VERSION, [{ query: storedFormOf('current', INVITES), moment: node.meta.validFrom }])) as CatchUpPage;
+    expect(caught.queries[storedHashOf('current', INVITES)]).toEqual({ deniedNodes: [ROOT_NODE_ID] });
     admin[Symbol.dispose](); member[Symbol.dispose]();
   });
 

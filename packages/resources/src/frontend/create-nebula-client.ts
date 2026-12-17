@@ -50,7 +50,7 @@ import { debug } from '@lumenize/debug';
 import { preprocess } from '@lumenize/structured-clone';
 import { deepEquals } from './deep-equals';
 import type { Middleware, NebulaStore, StoreClient, StoreQuery, WriteContext } from './types';
-import { canonicalQueryHash, type QueryDescriptor } from '../query-hash';
+import { canonicalQueryHash, storedHashOf, type QueryDescriptor } from '../query-hash';
 import { NebulaClient } from '../nebula-client';
 import { deploymentOriginOfPage, platformOriginOf, InvalidArgumentError } from '@lumenize/mesh/client';
 import { isPermissionDeniedError } from '../errors';
@@ -78,6 +78,16 @@ const log = debug('lumenize.nebula-frontend');
 const STOP_ERRORS = new Set(['OutOfSyncError', 'LoginRequiredError', 'HostDeletedError', 'AbortError']);
 
 const OUT_OF_SYNC_TOAST = 'This page lost track of the latest changes. Reload it to go on.';
+
+/**
+ * The key `store.query` holds a query's value under: the hash of the query as its host stores it.
+ * A query the host would refuse for naming `meta.latest` or `meta.deleted` keys under `refused:`
+ * and its own hash, so the read hands back the refusal as its `readError` rather than throwing,
+ * and no other call's stored form can share its key.
+ */
+function storeQueryKeyOf(descriptor: QueryDescriptor): string {
+  try { return storedHashOf('current', descriptor); } catch { return `refused:${canonicalQueryHash(descriptor)}`; }
+}
 
 /**
  * The toast for a refused read the page does not show. It names no node, since a
@@ -507,7 +517,7 @@ export function createNebulaStore(
    * handle, so a later read starts again at `undefined` and subscribes again.
    */
   function storeQuery(descriptor: QueryDescriptor): StoreQuery {
-    const key = `lmz.query:${canonicalQueryHash(descriptor)}`;
+    const key = `lmz.query:${storeQueryKeyOf(descriptor)}`;
     let value = queries.get(key);
     if (!value) queries.set(key, value = shallowReactive({ ids: undefined, readError: undefined }));
     const shown = value;

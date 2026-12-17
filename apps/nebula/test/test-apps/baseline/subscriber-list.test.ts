@@ -19,7 +19,7 @@ import { deploymentOrigin, platformOrigin } from '@lumenize/mesh/client';
 import { Browser } from '@lumenize/testing';
 import { createTestToken } from '@lumenize/mesh/auth/testing';
 import { setDebugSink, clearDebugSink } from '@lumenize/debug';
-import { canonicalQueryHash, ROOT_NODE_ID } from '@lumenize/resources';
+import { ROOT_NODE_ID, storedHashOf } from '@lumenize/resources';
 import { DEFAULT_CHAT_ID, CHAT_MESSAGE_ONTOLOGY_VERSION, MESSAGES_NODE_ID } from '@lumenize/nebula';
 import type { QueryDescriptor, OntologyVersionConfig } from '@lumenize/resources';
 import { NebulaClientTest } from './index';
@@ -166,7 +166,7 @@ describe('subscriber-list — the STANDALONE roster of a query subscription', ()
     const star = uniqueStar();
     await admin(star);
     const query = mkQuery();
-    const qh = canonicalQueryHash(query);
+    const qh = storedHashOf('current', query);
 
     const w = await connect({ star });
     await w.subscribeQuerySubscribers(query).ready;
@@ -183,7 +183,7 @@ describe('subscriber-list — the STANDALONE roster of a query subscription', ()
     const star = uniqueStar();
     await admin(star);
     const query = mkQuery();
-    const qh = canonicalQueryHash(query);
+    const qh = storedHashOf('current', query);
 
     const w = await connect({ star });
     await w.subscribeQuerySubscribers(query).ready;
@@ -204,7 +204,7 @@ describe('subscriber-list — the STANDALONE roster of a query subscription', ()
     const star = uniqueStar();
     await admin(star);
     const query = mkQuery();
-    const qh = canonicalQueryHash(query);
+    const qh = storedHashOf('current', query);
     const aSub = uuid(); const bSub = uuid();
 
     const w = await connect({ star });
@@ -238,7 +238,7 @@ describe('subscriber-list — the STANDALONE roster of a query subscription', ()
     const star = uniqueStar();
     await admin(star);
     const query = mkQuery();
-    const qh = canonicalQueryHash(query);
+    const qh = storedHashOf('current', query);
 
     // DR is BOTH a data-subscriber AND a watcher of Q (the pinned chat-participant shape).
     const drSub = uuid();
@@ -302,7 +302,7 @@ describe('subscriber-list — the STANDALONE roster of a query subscription', ()
     const star = uniqueStar();
     const { client: adminClient } = await admin(star);
     const query = mkQuery();
-    const qh = canonicalQueryHash(query);
+    const qh = storedHashOf('current', query);
 
     const w = await connect({ star });
     await w.subscribeQuerySubscribers(query).ready;
@@ -320,7 +320,7 @@ describe('subscriber-list — the STANDALONE roster of a query subscription', ()
     const star = uniqueStar();
     await admin(star);
     const query = mkQuery();
-    const qh = canonicalQueryHash(query);
+    const qh = storedHashOf('current', query);
 
     const w = await connect({ star });
     const h1 = w.subscribeQuerySubscribers(query);

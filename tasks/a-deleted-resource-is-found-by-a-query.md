@@ -637,3 +637,67 @@ Each phase ends with `npm run type-check` clean, `npm run test:doc` passing, and
   - `idx_Snapshots_orgNodes` drops `AND latest = 1` → CAUGHT, `org-tree.test.ts`' statement check.
   - `query-sqlite.test.ts`' seed marks every row latest → CAUGHT, the seed throws.
   - The test worker's deleted-Deal seed marks the closed row latest → CAUGHT, the seed throws in `deleted-listing.test.ts`.
+
+### Phase 2
+
+- **For the human:**
+  - **The clause refusal follows D25 now, where the first build refused both clause keys for every call.** `storedFormOf('latest', …)` therefore takes `'meta.deleted': true` and stores `{ 'meta.latest': true, 'meta.deleted': true }`, and refuses only `meta.latest`. `snapshots` refuses nothing. `query-hash.test.ts` pins both.
+  - **A filter the current clause refuses keys the frontend store by `refused:` and its raw hash** (`storeQueryKeyOf` in `create-nebula-client.ts`). Keyed by the raw hash alone, a refused `{ 'meta.latest': true }` would share a key with the stored form of `queryLatest({})` once Phase 3 adds it.
+  - **The Client and the host disagree on the hash of a roster opened on a listing.** The Client passes a listing as given (`storedOf` in `client-resources.ts`), and the host's `doSubscribeQuerySubscribers` writes the current clause into it. No caller opens a roster on a listing, and Phase 3 replaces the roster with `subscribeCurrentSubscribers` (D30), so it was left as it is.
+- **Retro notes:**
+  - The scenario passed every limb on its first write, which `/build-task` reads as a warning. Each limb then got its own mutation, below, and the mutations found a few limbs to fix:
+    - Limb 6 awaited `ready`, which rejects for a refused list, so the limb's own message never printed. It now reports the refusal.
+    - Limb 11 awaited a roster's `ready`, which never settles for a hash the Client does not hold. It now waits only for the roster's subscriber.
+    - Limb 5 checked the node moved out before the node moved in, so the second check's mutation redded on the first. The two checks swapped.
+    - Limb 8's mutation still saw the filter refused, for its scan, so the limb's first check held and its check of the message redded. The mutation now expects that check.
+  - Limb 9 failed once, in the clean run before the mutations, and passed in each run after. It counted B's frames from a `Date.now()` taken before the commit, and the catch-up's own answer, which names the refused hash, could be recorded in that same millisecond. It now counts by position in B's log. That is a flaw in the scenario, not a flake of the code, and the two clean runs after the fix passed.
+  - The hash rewrite in the tests went in two passes. The first wrote `canonicalQueryHash(storedFormOf('current', X))` at 106 sites in 26 files. `/simplify` then exported `storedHashOf`, and a script with balanced-paren matching rewrote 105 of them to `storedHashOf('current', X)` and fixed each file's imports.
+  - Two `apps/nebula` tests failed in the first full run and passed alone after their fixes. `moments.test.ts` found the statement it measures by a regex of the old text, and `codegen-gate.test.ts` still expected `'meta.deleted'` to be refused.
+- **Close-out notes:**
+  - `/simplify` edited these outside the diff, where the new code duplicated old code:
+    - `pathsIn` in `query/writer-note.ts` walks a filter's paths through `$and`, `$or`, `$nor` and `$not`. `writerPathIn` and `query-hash.ts`' clause refusal both use it.
+    - `Snapshots.resourcesWrittenSince(typeName, moment, fromMoment)` in `snapshots.ts` reads `idx_Snapshots_written`. `nodesWrittenSince` calls it, and so do both of the engine's reads that `RESOURCES_WRITTEN_SINCE` held.
+    - `AS_LATEST_COLUMNS` in `snapshots.ts` is `SNAPSHOT_COLUMNS` read as the latest snapshot at a moment had it. The `END_OF_TIME` CASE moved there from `#latestBefore`, so C25's grep now prints `snapshots.ts`' line for it.
+  - `/simplify`'s other edits inside the diff:
+    - `CompiledQuery` lost `scans`, which was always `access === 'scan'`.
+    - Its `fixed`, `deletedFixed` and `resourceIdFixed` became one `held`, the SQL columns the filter holds by equality, which `#readPlan` removes from each plan's key list.
+    - `holdsTrue` became `holdsValue(condition, value)`.
+    - `#changes` reads the two rows around a commit in one `LIMIT 2` read (`#aroundCommit`), where it made two reads for each resource.
+    - The Galaxy's stored chat query is one module constant.
+    - `storedHashOf` is exported from both entries, and the client entry no longer exports `CLAUSES`.
+  - **Candidate rows** `/simplify` saw and did not edit:
+    - The Client guesses a query's call from its shape (`storedOf`). Phase 3 MUST store the call on each `QueryEntry`, since `queryLatest` and `queryDeleted` cannot be told apart by shape.
+    - A branded `StoredQuery` type would keep a raw descriptor from reaching a hash of a stored one.
+    - The harness's frame parser and frame recorder now have four copies. `harness/lib/socket-stand-in.ts` could hold one.
+    - The second pass reads each resource written since the moment with its own statement. One statement could read them all, and one bounded by `resourceId` when the plan has no keys.
+    - `#readSubtree` checks `read` at each node that left the subtree, one check per node.
+  - The second `/simplify`, on `apps/nebula/src/studio-client.ts`, merged its two imports of `@lumenize/resources/client` and moved `NO_PREVIEW_ERROR` above the class's JSDoc, which it had split from the class. The import's mutation reds `tsc`.
+- **Suites and sweep:**
+  - `packages/resources` passed 429 tests in 23 files and skipped 1. `apps/nebula` passed 1777 tests in 166 files, and skipped 2 tests and 1 file. `npm run type-check` passed.
+  - The phase ran `drive.ts all --fast`, since it changed the Client and how it hashes a query, which most scenarios lean on. `cast-from-a-tab` and `persona-tabs` ran by name after it, since they need Docker, and both passed.
+  - The fast sweep passed 75 scenarios. `resubscribe-when-lost`, `push-survives-token-lapse` and `certificate-wake` each failed waiting for an email that Resend had accepted. Each passed on `--rerun` with nothing changed, so each is a **flake**, of the mail and not of this phase.
+  - `npm run test:doc` failed after the phase, on `api-reference.md`'s `QueryDescriptor` block, since the type's `filter` became optional. The block now says `filter?:`, and says that a filter left out reads every resource of the type. `platform-embed.ts` is regenerated with it.
+- **Mutations run** (`scripts/mutate.mjs`, each against the assertion's own message). From `packages/resources`:
+  - The compiler writes `latest = 1` into every query's WHERE → CAUGHT, `where.test.ts`' compiled text.
+  - The filter's paths are read at its top level alone, never inside a logical operator → CAUGHT, `query-hash.test.ts`' refusals of a clause key inside `$or`, `$not` and `$nor`.
+  - Every call but `snapshots` refuses both clause keys → CAUGHT, `query-hash.test.ts`' case of `queryLatest` with `'meta.deleted': true`.
+  - An absent filter hashes as `undefined`, not `{}` → CAUGHT, `query-hash.test.ts`' check that the two hash alike.
+  - The second pass skips a resource whose latest row is a tombstone → CAUGHT, `query-once.test.ts`' page test (C7).
+  - A later page answers a row's stored `validTo` → CAUGHT, `query-once.test.ts`' check of `END_OF_TIME`.
+  - A later page answers a row's stored `latest` → CAUGHT, `query-once.test.ts`' page test, whose clause then rejects the row (`expected [] to deeply equal [ … ]`).
+  - The compiler binds a boolean, `latest = ?` → CAUGHT, `where.test.ts`' compiled text.
+  - The current clause drops `'meta.deleted': false` → CAUGHT, `query-hash.test.ts`' stored form.
+  - `Filter`'s meta keys drop `deleted` → CAUGHT by `tsc` at `filter-keys.types.ts`. From `apps/nebula`, the same mutation → CAUGHT, `codegen-gate.test.ts`' filter case, `expected { ok: false, … } to deeply equal { ok: true }`.
+  - From `apps/nebula`, a later page asks no `read` at a node that left the query's subtree → CAUGHT, `query-holds-its-result.test.ts`' case of a member granted `read` after a node moved out, from a cursor (D31).
+- **Scenario mutations** (`one-engine-answers-every-call`, one for each limb, each against its limb's own message). Every one was CAUGHT:
+  - limb 1: a later page answers the stored `validTo`; the second pass reads the row strictly before the moment
+  - limb 2: a catch-up names the descriptor raw
+  - limb 3: the second pass skips a resource deleted since
+  - limb 4: the second pass reads past the moment
+  - limb 5: a later page drops a node that left; a later page reads the subtree as it stands now
+  - limb 6: an absent filter reads as `{ resourceId: 'none' }`
+  - limb 7: `resourceId` gets no key access
+  - limb 8: a clause key inside `$or` goes unseen
+  - limb 9: the catch-up's refusal is gone
+  - limb 10: the refusal tests for an absent `'meta.latest'` alone
+  - limb 11: the roster hashes the descriptor raw

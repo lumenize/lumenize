@@ -537,7 +537,7 @@ export class OrgTree {
    *   - **Push path** (`resources.ts` `#targetsForQuery` / query-push / mutation-broadcast)
    *     passes the stored row's verdict, which IS confined at write time. That is the path that
    *     matters, and the one tasks/archive/nebula-confine-admin-bypass.md closed.
-   *   - **One-time query read** (`Resources.doQuery`) computes the verdict live, through
+   *   - **One-time query read** (`Resources.doQueryCurrent`) computes the verdict live, through
    *     `hasDominionOverHost`, from the caller's own claims.
    *   - **Wire path** — every host's `resources` door is a bare `@mesh()` handing back
    *     `resources.orgTree()`, and mesh's "gate once, then chain" checks for `@mesh()` only on a chain's

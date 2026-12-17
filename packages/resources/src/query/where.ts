@@ -24,12 +24,14 @@
  * literals, a value of the wrong type.
  *
  * **A query must give an index something to look up.** {@link compileQuery} refuses a filter that
- * would read every current resource of the type. A condition an index can look up is equality,
- * `$in`, a range or `$startsWith`, on the first field of one of the type's indexes, standing at the
- * filter's top level or inside a top-level `$and`. The rest of the filter then tests only the rows
- * that lookup found, so `$ne`, `$nin`, `$not`, `$nor`, `$exists`, `null`, `$endsWith` and
- * `$contains` are all fine beside one, and refused alone. `{}` is the one exception: it asks for
- * every resource of the type, and says so.
+ * would read every resource of the type under its node. A type's indexes hold each resource's latest
+ * row, so they serve a filter holding `'meta.latest': true` at its top level. A condition such an
+ * index can look up is equality, `$in`, a range or `$startsWith`, on the first field of one of the
+ * type's indexes, standing at the filter's top level or inside a top-level `$and`. The rest of the
+ * filter then tests only the rows that lookup found, so `$ne`, `$nin`, `$not`, `$nor`, `$exists`,
+ * `null`, `$endsWith` and `$contains` are all fine beside one, and refused alone. The table's key
+ * looks up a filter that names `resourceId` by equality or `$in`. A filter that names only
+ * `'meta.latest': true` and `meta.deleted` asks for every such resource of the type, and says so.
  *
  * A caller that means to read them all passes `allowScan: true`, which is right for a type that
  * will only ever hold a few resources: an index costs one more row written on every write of the
@@ -37,25 +39,25 @@
  */
 import { QueryError } from './errors';
 import { fieldsOfType, resolveFilterPath, typeRowsSql } from './fields';
-import { CURRENT_ROW_SQL } from '../snapshots';
 import { writerNote, writerPathIn } from './writer-note';
 import type { FieldsMap, ResolvedField, ScalarKind } from './fields';
 import type { IndexSpec } from './indexes';
 
-/** The columns of a snapshot's meta a filter may name. `validTo` and `deleted` are not among them. */
-type MetaColumn = 'validFrom' | 'nodeId' | 'ontologyVersion' | 'typeName';
+/** The columns of a snapshot's meta a filter may name. */
+type MetaColumn = 'validFrom' | 'validTo' | 'deleted' | 'latest' | 'nodeId' | 'ontologyVersion' | 'typeName';
 
 /**
- * A filter: paths into the snapshot a reader holds, each mapped to a condition, and `$and`, `$or`,
+ * A filter: paths into the row a reader holds, each mapped to a condition, and `$and`, `$or`,
  * `$nor` and `$not`. A field of the value is `'value.stage'`, a column of the meta is
- * `'meta.validFrom'`, and a path into the recorded claims is `'meta.recordedClaims.sub'`. The keys
- * are typed, so a bare `stage` or a `'meta.deleted'` in an object literal fails the type check.
+ * `'meta.validFrom'`, a path into the recorded claims is `'meta.recordedClaims.sub'`, and the
+ * resource's id is `'resourceId'`. The keys are typed, so a bare `stage` in an object literal fails
+ * the type check.
  */
 export type Filter = {
-  [path in `value.${string}` | `meta.${MetaColumn}` | `meta.recordedClaims.${string}`]?: unknown;
+  [path in `value.${string}` | `meta.${MetaColumn}` | `meta.recordedClaims.${string}` | 'resourceId']?: unknown;
 } & { $and?: Filter[]; $or?: Filter[]; $nor?: Filter[]; $not?: Filter };
 
-/** A bound value. SQLite has no boolean, so a boolean is bound as 1 or 0. */
+/** A bound value. A boolean is never bound: it compiles to the literal 1 or 0. */
 export type SqlParam = string | number;
 
 export interface CompiledWhere {
@@ -64,18 +66,27 @@ export interface CompiledWhere {
   params: SqlParam[];
 }
 
+/**
+ * What a query's pages look up in `Snapshots`, which {@link compileQuery} picks from the filter:
+ * one of the type's indexes, the table's key `(resourceId, validFrom)`, or nothing, so it scans.
+ */
+export type QueryAccess = 'index' | 'key' | 'scan';
+
 export interface CompiledQuery {
-  /** The whole WHERE: the type's current rows, then the filter's clause. */
+  /** The whole WHERE: the type's rows, `typeName = 'Deal'`, then the filter's clause. */
   where: string;
   params: SqlParam[];
-  /** True when the query reads every current resource of the type, with no index lookup. */
-  scans: boolean;
-  /** The index whose lookup serves the query: the first of the type's indexes whose leading field
-   *  the filter looks up. Absent when the query scans. */
+  access: QueryAccess;
+  /** Whether the filter holds `'meta.latest': true` at its top level, so only latest snapshots
+   *  match, which every partial index of the table holds. */
+  latest: boolean;
+  /** The index whose lookup serves the query, when `access` is `'index'`: the first of the type's
+   *  indexes whose leading field the filter looks up. */
   index?: IndexSpec;
-  /** The fields the filter holds to one value by equality, so every result has the same value
-   *  there, each as an index names it: `stage` in `{ 'value.stage': 'open' }`. A read's order can leave them out. */
-  fixed: string[];
+  /** The columns the filter holds to one value by equality at its top level, each as SQL names
+   *  it: `deleted` for `'meta.deleted': false`, `json_extract(value, '$.stage')` for
+   *  `'value.stage': 'open'`. Every result has the same value there, so a read's order leaves them out. */
+  held: string[];
 }
 
 /**
@@ -235,8 +246,11 @@ class Compilation {
         if (typeof value !== 'number' || !Number.isFinite(value)) throw wrong('a finite number');
         return this.push(value);
       case 'boolean':
+        // A literal, never a bound value: a statement naming a partial index with `INDEXED BY`
+        // must state the index's condition as one (`durable-objects.md` § *A partial index and
+        // a bound parameter*), and `'meta.latest': true` is that condition.
         if (typeof value !== 'boolean') throw wrong('true or false');
-        return this.push(value ? 1 : 0);
+        return value ? '1' : '0';
       case 'date':
         if (!(value instanceof Date) || Number.isNaN(value.getTime())) throw wrong('a valid Date');
         return this.push(value.toISOString());
@@ -277,18 +291,20 @@ class Compilation {
  * Compile `filter` for resources of `typeName`. Pure: the same inputs give the same SQL text,
  * which is what an index compiled from the same ontology matches.
  *
- * The clause tests one row, by its `value` and, for a `meta.` path, its own columns, so a caller
- * adds what selects the rows: a type's
- * current ones through {@link compileQuery}, or one snapshot by its `resourceId` and `validFrom`, to
- * ask whether a write just entered or left a query's results.
+ * The clause tests one row by its own columns, `value` among them, and names each by its stored
+ * name, so it runs unchanged on a row read as it stood at a moment. A caller adds what selects the
+ * rows: a type's through {@link compileQuery}, or one snapshot by its `resourceId` and `validFrom`,
+ * to ask whether a write just entered or left a query's results. An absent filter is `{}`, which
+ * compiles to `''`.
  *
  * @throws QueryError for anything it refuses, before it produces SQL.
  */
-export function compileWhere(fields: FieldsMap, typeName: string, filter: Filter): CompiledWhere {
+export function compileWhere(fields: FieldsMap, typeName: string, filter: Filter | undefined): CompiledWhere {
   const compilation = new Compilation(fields, typeName);
   fieldsOfType(fields, typeName); // refuses a type the version does not declare
-  if (isPlainObject(filter) && Object.keys(filter).length === 0) return compilation.done('');
-  return compilation.done(compilation.filter(filter, 'the filter'));
+  const given = filter ?? {};
+  if (isPlainObject(given) && Object.keys(given).length === 0) return compilation.done('');
+  return compilation.done(compilation.filter(given, 'the filter'));
 }
 
 /** Whether `condition` on a field is one an index on that field can look up. */
@@ -313,59 +329,90 @@ function fixesValue(condition: unknown): boolean {
   return condition.$eq !== undefined && condition.$eq !== null;
 }
 
-/**
- * The value fields of `filter` whose condition passes `test`, each as an index names it, `stage`
- * for the key `value.stage`: the filter's top level, and through `$and`. A `meta.` path is never
- * among them, since an index is declared on a type's fields.
- */
-function topLevelFields(filter: Filter, test: (condition: unknown) => boolean, into = new Set<string>()): Set<string> {
+/** Whether `condition` holds a field to `value`: the bare value, or `$eq` with it. */
+function holdsValue(condition: unknown, value: boolean): boolean {
+  return condition === value || (isPlainObject(condition) && condition.$eq === value);
+}
+
+/** Whether `condition` on `resourceId` is one the table's key can look up: equality, or `$in` with values. */
+function looksUpId(condition: unknown): boolean {
+  if (condition === null) return false;
+  if (!isPlainObject(condition)) return true;
+  return condition.$eq !== undefined || (Array.isArray(condition.$in) && condition.$in.length > 0);
+}
+
+/** The keys of `filter` whose condition passes `test`, at its top level and through `$and`. */
+function topLevelKeys(filter: Filter, test: (condition: unknown) => boolean, into = new Set<string>()): Set<string> {
   for (const [key, condition] of Object.entries(filter)) {
     if (key === '$and' && Array.isArray(condition)) {
-      for (const each of condition) if (isPlainObject(each)) topLevelFields(each as Filter, test, into);
-    } else if (key.startsWith('value.') && test(condition)) {
-      into.add(key.slice('value.'.length));
+      for (const each of condition) if (isPlainObject(each)) topLevelKeys(each as Filter, test, into);
+    } else if (!key.startsWith('$') && test(condition)) {
+      into.add(key);
     }
   }
   return into;
 }
 
+/** The value fields among `keys`, each as an index names it: `stage` for the key `value.stage`. */
+function valueFields(keys: Set<string>): string[] {
+  return [...keys].filter((key) => key.startsWith('value.')).map((key) => key.slice('value.'.length));
+}
+
 /**
- * The whole WHERE for a type's current resources that match `filter`: the type's current rows,
- * `typeName = 'Deal' AND latest = 1 AND deleted = 0`, then the filter's clause. Its first two terms
- * are the exact text an index from {@link compileIndex} carries in its WHERE.
+ * The whole WHERE for the rows of a type that `filter` matches, and how a read finds them. The
+ * WHERE is the type's rows, `typeName = 'Deal'`, then the filter's clause, which says which of a
+ * resource's snapshots it wants. A read's call writes `'meta.latest': true` into the filter for
+ * each resource's latest snapshot, and `meta.deleted` beside it for the current or the deleted
+ * ones, so a filter for every current Deal compiles to `typeName = 'Deal' AND (latest = 1 AND
+ * deleted = 0)`. Its first term is the text every index of the type carries in its WHERE.
  *
- * `indexes` is every index the host has created. A filter none of them can look anything up for is
- * refused, since it would read every current resource of the type; the file's header says what
- * counts. `{}` is allowed, as the request for all of them, and so is any filter under
- * `allowScan: true`.
+ * `access` says what a read looks up, by the first of these the filter allows:
  *
- * `scans` in the answer is true when the query reads every current resource of the type, so a host
- * can count or log the ones that do.
+ * - **`index`**: a filter holding `'meta.latest': true` at its top level, with a condition one of
+ *   `indexes` can look up on its first field. Every index holds only latest snapshots.
+ * - **`key`**: a filter naming `resourceId` by equality or `$in`, looked up by the table's key.
+ * - **`scan`**: anything else, which reads every row of the type under the query's node that
+ *   `meta.latest` lets in. It needs `allowScan: true`, unless the filter names only
+ *   `'meta.latest': true` and `meta.deleted`, which asks for all of them and says so.
  *
- * @throws QueryError for a filter {@link compileWhere} refuses, and for one no index serves.
+ * An absent filter is `{}`.
+ *
+ * @throws QueryError for a filter {@link compileWhere} refuses, and for one that would scan
+ * without `allowScan`.
  */
 export function compileQuery(
-  fields: FieldsMap, typeName: string, filter: Filter, indexes: readonly IndexSpec[],
+  fields: FieldsMap, typeName: string, filter: Filter | undefined, indexes: readonly IndexSpec[],
   options: { allowScan?: boolean } = {},
 ): CompiledQuery {
-  const { sql, params } = compileWhere(fields, typeName, filter);
-  const rows = `${typeRowsSql(fields, typeName)} AND ${CURRENT_ROW_SQL}`;
-  if (!sql) return { where: rows, params, scans: true, fixed: [] };
-  const fixed = [...topLevelFields(filter, fixesValue)];
+  const given = filter ?? {};
+  const { sql, params } = compileWhere(fields, typeName, given);
+  const rows = typeRowsSql(fields, typeName);
+  const where = sql ? `${rows} AND ${sql}` : rows;
+  const held = [...topLevelKeys(given, fixesValue)].map((key) => resolveFilterPath(fields, typeName, key).sql);
+  const latest = topLevelKeys(given, (condition) => holdsValue(condition, true)).has('meta.latest');
+  const shape = { where, params, held, latest };
   const ofType = indexes.filter((index) => index.type === typeName && index.fields.length > 0);
-  const leading = [...new Set(ofType.map((index) => index.fields[0]!))];
-  const lookedUp = topLevelFields(filter, looksUp);
-  const index = ofType.find((each) => lookedUp.has(each.fields[0]!));
-  if (!index) {
-    if (options.allowScan === true) return { where: `${rows} AND ${sql}`, params, scans: true, fixed };
-    const writer = writerPathIn(filter);
-    const have = leading.length > 0
-      ? `${typeName}'s indexes start with ${leading.map((field) => `"${field}"`).join(', ')}`
-      : `${typeName} has no index`;
-    throw new QueryError(
-      `This filter would read every current ${typeName}. Give it a condition an index can look up, which is equality, $in, ` +
-      `a range or $startsWith on the first field of an index, at the filter's top level or inside a top-level $and. ${have}. ` +
-      `For a type that will only ever hold a few resources, allow the scan instead${writer ? `. ${writerNote(writer)}` : ''}`);
-  }
-  return { where: `${rows} AND ${sql}`, params, scans: false, index, fixed };
+  const lookedUp = new Set(valueFields(topLevelKeys(given, looksUp)));
+  const index = latest ? ofType.find((each) => lookedUp.has(each.fields[0]!)) : undefined;
+  if (index) return { ...shape, access: 'index', index };
+  if (topLevelKeys(given, looksUpId).has('resourceId')) return { ...shape, access: 'key' };
+  const onlyItsRows = latest && Object.keys(given).every((key) => key === 'meta.latest' || key === 'meta.deleted');
+  if (onlyItsRows || options.allowScan === true) return { ...shape, access: 'scan' };
+  const deleted = (given as Record<string, unknown>)['meta.deleted'];
+  const which = !latest ? `every snapshot of every ${typeName}`
+    : holdsValue(deleted, true) ? `every deleted ${typeName}`
+    : holdsValue(deleted, false) ? `every current ${typeName}`
+    : `the latest snapshot of every ${typeName}`;
+  const leading = [...new Set(ofType.map((each) => each.fields[0]!))];
+  const have = leading.length > 0
+    ? `${typeName}'s indexes start with ${leading.map((field) => `"${field}"`).join(', ')}`
+    : `${typeName} has no index`;
+  // An index holds each resource's latest snapshot alone, so it serves only a filter that asks for those.
+  const besideLatest = latest ? '' : ", beside 'meta.latest': true, since an index holds only each resource's latest snapshot";
+  const writer = writerPathIn(given);
+  throw new QueryError(
+    `This filter would read ${which}. Give it a condition an index can look up, which is equality, $in, ` +
+    `a range or $startsWith on the first field of an index, at the filter's top level or inside a top-level $and${besideLatest}. ` +
+    `Or name resourceId, which the table's key looks up. ${have}. ` +
+    `For a type that will only ever hold a few resources, allow the scan instead${writer ? `. ${writerNote(writer)}` : ''}`);
 }

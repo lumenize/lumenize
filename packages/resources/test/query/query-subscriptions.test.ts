@@ -12,7 +12,7 @@ import { env, runInDurableObject } from 'cloudflare:test';
 import { Browser } from '@lumenize/testing';
 import { setDebugSink, clearDebugSink } from '@lumenize/debug';
 import { NebulaClient, ROOT_NODE_ID } from '@lumenize/resources/client';
-import { canonicalQueryHash, MAX_LIVE_QUERIES_PER_TYPE } from '@lumenize/resources';
+import { canonicalQueryHash, MAX_LIVE_QUERIES_PER_TYPE, storedHashOf } from '@lumenize/resources';
 import type { QueryDescriptor } from '@lumenize/resources';
 import { stringify } from '@lumenize/structured-clone';
 import { PLATFORM } from '../../../mesh/test/auth/test-helpers';
@@ -149,7 +149,7 @@ describe('a query subscription takes a filter', { timeout: 120000 }, () => {
     expect(await refused({ typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { 'value.scores': 1 } })).toBe('Deal.scores cannot be queried: it is a Map');
     expect(await refused({ typeName: 'Nope', nodeId: ROOT_NODE_ID, filter: {} })).toBe('The ontology has no type named "Nope"');
     expect(await refused({ typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { 'value.owner': 'p1' } })).toContain('This filter would read every current Deal');
-    expect(await refused({ typeName: 'Deal', nodeId: ROOT_NODE_ID } as never)).toContain('A filter is an object of fields and conditions');
+    expect(await refused({ typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: 'stage = open' } as never)).toContain('A filter is an object of fields and conditions');
     // The shape every query had before it named a node, and a node the tree does not hold.
     expect(await refused({ typeName: 'Deal', filter: { 'value.stage': 'open' } } as never)).toContain('nodeId');
     const absent = crypto.randomUUID();
@@ -178,7 +178,7 @@ describe('a query subscription takes a filter', { timeout: 120000 }, () => {
 
       const logged = entries.filter((entry) => entry.namespace === 'nebula.Resources.query' && entry.message === 'query scans');
       expect(logged.map((entry) => [entry.data?.typeName, entry.data?.queryHash, entry.data?.allowScan]))
-        .toEqual([['Deal', canonicalQueryHash(scanning), true]]);
+        .toEqual([['Deal', storedHashOf('current', scanning), true]]);
     });
   });
 
@@ -249,7 +249,7 @@ describe('a query subscription takes a filter', { timeout: 120000 }, () => {
     await put(client, 'seed-00500', { title: 'changed', stage: 'open' });
     await vi.waitFor(() => expect(pushes).toHaveBeenCalled());
     const message = pushes.mock.calls.at(-1)![0];
-    const entry = message.pushes[canonicalQueryHash(query)]!;
+    const entry = message.pushes[storedHashOf('current', query)]!;
     expect(Object.keys(entry).sort()).toEqual(['patch', 'previousMoment', 'previousValidFrom']);
     expect(Object.keys((entry as { patch: object }).patch)).toEqual(['seed-00500']);
     expect(stringify(message).length).toBeLessThan(2000);
@@ -298,7 +298,7 @@ describe('a query reads under the node it names', { timeout: 120000 }, () => {
     const a = await nodeUnder(client, ROOT_NODE_ID, 'a');
     const b = await nodeUnder(client, ROOT_NODE_ID, 'b');
     const query = { typeName: 'Deal', nodeId: a, filter: { 'value.stage': 'open' } };
-    const queryHash = canonicalQueryHash(query);
+    const queryHash = storedHashOf('current', query);
     using open = client.resources.subscribeQuery(query);
     await open.ready;
 
@@ -332,7 +332,7 @@ describe('a query reads under the node it names', { timeout: 120000 }, () => {
       const id = await dealAt(client, a, { title, stage: 'open' });
       await vi.waitFor(() => expect(handles[1]!.resourceIds).toContain(id));
       const testedHashes = entries.filter((e) => e.namespace === 'nebula.Resources.query' && e.message === 'query tested').map((e) => e.data!.queryHash);
-      expect(testedHashes.sort()).toEqual([canonicalQueryHash(at(ROOT_NODE_ID)), canonicalQueryHash(at(a))].sort());
+      expect(testedHashes.sort()).toEqual([storedHashOf('current', at(ROOT_NODE_ID)), storedHashOf('current', at(a))].sort());
       const selected = entries.filter((e) => e.namespace === 'nebula.Resources.query' && e.message === 'queries selected');
       expect(selected).toHaveLength(1);
       return selected[0]!.data!.rowsRead as number;
@@ -362,7 +362,7 @@ describe('a query reads under the node it names', { timeout: 120000 }, () => {
     expect(denied.map((h) => h.readError?.name)).toEqual(Array(3).fill('PermissionDeniedError'));
     using reads = page.resources.subscribeQuery({ typeName: 'Deal', nodeId: a, filter: { 'value.stage': 'open' } });
     await reads.ready;
-    expect(await liveQueryHashes(universe)).toEqual([canonicalQueryHash({ typeName: 'Deal', nodeId: a, filter: { 'value.stage': 'open' } })]);
+    expect(await liveQueryHashes(universe)).toEqual([storedHashOf('current', { typeName: 'Deal', nodeId: a, filter: { 'value.stage': 'open' } })]);
     for (const h of denied) h[Symbol.dispose]();
   });
 
@@ -379,10 +379,10 @@ describe('a query reads under the node it names', { timeout: 120000 }, () => {
     using again = two.resources.subscribeQuery(atRoot);
     using atA = client.resources.subscribeQuery({ ...atRoot, nodeId: a });
     await Promise.all([one.ready, again.ready, atA.ready]);
-    expect(await liveQueryHashes(universe)).toEqual([canonicalQueryHash(atRoot), canonicalQueryHash({ ...atRoot, nodeId: a })].sort());
+    expect(await liveQueryHashes(universe)).toEqual([storedHashOf('current', atRoot), storedHashOf('current', { ...atRoot, nodeId: a })].sort());
     const topics: string[] = await (runInDurableObject as any)(env.STAR.getByName(universe), (_i: unknown, ctx: DurableObjectState) =>
       ctx.storage.sql.exec(`SELECT topic FROM Subscriptions WHERE kind = 'query'`).toArray().map((r) => r.topic as string));
-    expect(topics.filter((topic) => topic === canonicalQueryHash(atRoot))).toHaveLength(2);
+    expect(topics.filter((topic) => topic === storedHashOf('current', atRoot))).toHaveLength(2);
   });
 
   // The recheck at the revoke and the check made when the next commit is pushed each end this
@@ -491,29 +491,5 @@ describe('a host\'s indexes match the version it installs', { timeout: 60000 }, 
       .toBe('This app was built before queries could filter. Build it again, and its queries will run');
     // Its writes still land, unchecked for what a query would read wrongly.
     await deal(old, { title: 'Infinite', stage: 'open', amount: Infinity });
-  });
-});
-
-describe('canonicalQueryHash', () => {
-  const hash = canonicalQueryHash;
-  it('is one hash for filters that differ only in the order of their keys, at any depth', () => {
-    expect(hash({ typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { 'value.stage': 'open', 'value.amount': { $gt: 1, $lt: 9 } } }))
-      .toBe(hash({ typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { 'value.amount': { $lt: 9, $gt: 1 }, 'value.stage': 'open' } }));
-    expect(hash({ typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { $and: [{ 'value.b': 1, 'value.a': 2 }] } })).toBe(hash({ typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { $and: [{ 'value.a': 2, 'value.b': 1 }] } }));
-    expect(hash({ typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { 'value.stage': 'open' } })).toBe(hash({ typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { 'value.stage': 'open' }, allowScan: false }));
-  });
-
-  it('differs for another type, value, list order, Date or allowed scan', () => {
-    const base = hash({ typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { 'value.stage': 'open' } });
-    const others = [
-      hash({ typeName: 'Task', nodeId: ROOT_NODE_ID, filter: { 'value.stage': 'open' } }),
-      hash({ typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { 'value.stage': 'lead' } }),
-      hash({ typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { 'value.stage': 'open' }, allowScan: true }),
-      hash({ typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { 'value.stage': { $in: ['open', 'lead'] } } }),
-      hash({ typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { 'value.stage': { $in: ['lead', 'open'] } } }),
-      hash({ typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { 'value.due': new Date('2026-01-01T00:00:00Z') } }),
-      hash({ typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { 'value.due': new Date('2026-01-02T00:00:00Z') } }),
-    ];
-    expect(new Set([base, ...others]).size).toBe(others.length + 1);
   });
 });

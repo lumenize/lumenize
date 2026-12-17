@@ -14,7 +14,7 @@
 import { afterAll, beforeAll, describe, it, expect, vi } from 'vitest';
 import { Browser } from '@lumenize/testing';
 import { setDebugSink, clearDebugSink } from '@lumenize/debug';
-import { ABOUT_NODE_ID, ROOT_NODE_ID, ORG_TREE_QUERY, buildOrgTreeView, canonicalQueryHash } from '@lumenize/resources';
+import { ABOUT_NODE_ID, buildOrgTreeView, ORG_TREE_QUERY, ROOT_NODE_ID, storedHashOf } from '@lumenize/resources';
 import type { OrgNodes } from '@lumenize/resources';
 import { createNebulaClient } from '@lumenize/resources/frontend';
 import { browserLogin, createInvitedClient, createSubject, foundAndLogin, ORIGIN, pageOf, universeAdminClient } from '../../test-helpers';
@@ -59,7 +59,7 @@ describe('a page holds the tree in its store', () => {
     const s = await star();
     const reads: string[] = [];
     setDebugSink((e) => {
-      if (e.message === 'subscribe' && e.data?.event === 'subscribe' && e.data.queryHash === canonicalQueryHash(ORG_TREE_QUERY)) reads.push(String(e.data.clientAddress));
+      if (e.message === 'subscribe' && e.data?.event === 'subscribe' && e.data.queryHash === storedHashOf('current', ORG_TREE_QUERY)) reads.push(String(e.data.clientAddress));
     });
     const [a, b] = [await page(s.name), await page(s.name)];
     await vi.waitFor(() => expect(Object.keys(nodesOf(a.store) ?? {}).sort()).toEqual([ROOT_NODE_ID, ABOUT_NODE_ID].sort()));
