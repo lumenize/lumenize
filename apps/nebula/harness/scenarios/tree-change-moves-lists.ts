@@ -235,10 +235,11 @@ export async function run(stack: DevStack): Promise<void> {
     assert.deepEqual([bobList.resourceIds, asleepList.resourceIds], [[], []], 'Bob\'s list at his own node must begin empty in both tabs');
     assert.deepEqual([bobChores.resourceIds, bobChores.readError], [[dishes], undefined], 'Bob must read chores through the edge from the shared node');
     const asleepId = bobAsleep.client.lmz.instanceName!;
-    const caughtUp = (lines: ReturnType<typeof debugLines>) =>
-      lines.filter((l) => l.message === 'catch-up answered' && clientIdIn(l.data) === asleepId);
-    /** Counted by when each was logged, since a deployed capture can hold one line twice. */
-    const distinct = (lines: ReturnType<typeof debugLines>) => new Set(caughtUp(lines).map((l) => l.at)).size;
+    /** One per catch-up, keyed by when it was logged, since a deployed capture can hold one line twice. */
+    const caughtUp = (lines: ReturnType<typeof debugLines>) => [...new Map(lines
+      .filter((l) => l.message === 'catch-up answered' && clientIdIn(l.data) === asleepId)
+      .map((l) => [l.at, l] as const)).values()];
+    const distinct = (lines: ReturnType<typeof debugLines>) => caughtUp(lines).length;
     const catchUps = () => distinct(debugLines(stack.logs()));
     /** Close the sleeping tab's socket and return a wake that waits out the grace period first. */
     const sleep = async () => {

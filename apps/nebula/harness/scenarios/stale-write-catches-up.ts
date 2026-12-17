@@ -376,7 +376,13 @@ export async function run(stack: DevStack): Promise<void> {
     await limb('limb 7 — a list joining during a catch-up shows the change made meanwhile', async () => {
       const h = crypto.randomUUID();
       const vh = validFromOf(await bWrite(create(h, third, `h-${tag}`)), h);
-      await bWrite(bigInList());
+      const big = bigInList();
+      const mBig = validFromOf(await bWrite(big), Object.keys(big)[0]!);
+      // B's answer and A's message race, deployed above all. A's catch-up starts its wait when the
+      // message arrives, so the second list subscribes only after it, or its read is not under way
+      // during the catch-up and may join first.
+      const isBigMessage = (r: (typeof received)[number]) => r.type === GatewayMessageType.INCOMING_CALL && r.text.includes(mBig);
+      await until(10_000, () => received.some(isBigMessage), "B's message to reach A's socket");
       const from = Date.now();
       const second = A.client.resources.subscribeCurrent({ typeName: 'Chat', nodeId: third, filter: {} });
       closers.push(() => second[Symbol.dispose]());
