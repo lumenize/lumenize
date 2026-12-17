@@ -31,6 +31,7 @@ import type { InviteSummary, AuthClaims } from '@lumenize/mesh/auth/testing';
 import { hostOrigin, platformOrigin } from '@lumenize/mesh/client';
 import { provisionAndLogin, refreshCookieName } from '../../test/lib/email-login';
 import { waitForHost } from './wait-for-host';
+import { stageContainerProxyCa } from './container-ca';
 export { waitForHost, NEW_HOST_TIMEOUT_MS } from './wait-for-host';
 import { signJwt, importPrivateKey, createJwtPayload, parseJwtUnsafe } from '@lumenize/crypto';
 // @ts-expect-error — plain JS with JSDoc types (no build in dev, workflow.md); shared with `npm run dev`.
@@ -192,33 +193,43 @@ export async function bootDevStack(
   // `DEBUG` is opt-in (HARNESS_WORKER_DEBUG) — flooding every DO onStart slows startup.
   const localMode = process.env.HARNESS_LOCAL === '1';
   const configPath = deriveLocalConfig({ containers: withContainer });
-  const { baseUrl: workerUrl, cleanup } = await spawnWranglerDev({
-    configPath,
-    cwd: NEBULA_DIR,
-    // A cold container image build can be slow; give generous headroom.
-    readyTimeoutMs: opts.readyTimeoutMs ?? 300_000,
-    extraArgs: [
-      ...(localMode ? ['--local'] : []),
-      '--var', 'PRIMARY_JWT_KEY:BLUE',
-      ...(process.env.HARNESS_WORKER_DEBUG ? ['--var', `DEBUG:${process.env.HARNESS_WORKER_DEBUG}`] : []),
-      // Turnstile is OFF in local dev by default (no secret → checkTurnstile skips). The
-      // turnstile-canary scenario turns it ON for ONE boot by injecting a Turnstile *test* secret
-      // (`1x0000…AA` = always-passes) via --var — no `.dev.vars` mutation, auto-reverts per boot.
-      ...(process.env.HARNESS_TURNSTILE_SECRET
-        ? ['--var', `TURNSTILE_SECRET_KEY:${process.env.HARNESS_TURNSTILE_SECRET}`]
-        : []),
-      ...Object.entries(opts.vars ?? {}).flatMap(([k, v]) => ['--var', `${k}:${v}`]),
-      '--log-level', 'info',
-    ],
-    onStdio: (chunk) => {
-      if (process.env.HARNESS_DEBUG) process.stderr.write(chunk);
-      // Kept for scenarios that read the Worker's own markers (a scenario that sets
-      // `bootVars: { DEBUG: '<namespaces>' }` gets those namespaces' debug lines here).
-      // Bounded from the tail: the interesting lines are the recent ones.
-      captured += chunk;
-      if (captured.length > STDIO_KEEP) captured = captured.slice(-STDIO_KEEP);
-    },
-  });
+  // The image builds during this boot, so a sandbox's proxy CA is staged before it and removed
+  // once the boot ends, or at once if the boot fails.
+  const unstageCa = withContainer ? stageContainerProxyCa() : () => {};
+  let spawned: Awaited<ReturnType<typeof spawnWranglerDev>>;
+  try {
+    spawned = await spawnWranglerDev({
+      configPath,
+      cwd: NEBULA_DIR,
+      // A cold container image build can be slow; give generous headroom.
+      readyTimeoutMs: opts.readyTimeoutMs ?? 300_000,
+      extraArgs: [
+        ...(localMode ? ['--local'] : []),
+        '--var', 'PRIMARY_JWT_KEY:BLUE',
+        ...(process.env.HARNESS_WORKER_DEBUG ? ['--var', `DEBUG:${process.env.HARNESS_WORKER_DEBUG}`] : []),
+        // Turnstile is OFF in local dev by default (no secret → checkTurnstile skips). The
+        // turnstile-canary scenario turns it ON for ONE boot by injecting a Turnstile *test* secret
+        // (`1x0000…AA` = always-passes) via --var — no `.dev.vars` mutation, auto-reverts per boot.
+        ...(process.env.HARNESS_TURNSTILE_SECRET
+          ? ['--var', `TURNSTILE_SECRET_KEY:${process.env.HARNESS_TURNSTILE_SECRET}`]
+          : []),
+        ...Object.entries(opts.vars ?? {}).flatMap(([k, v]) => ['--var', `${k}:${v}`]),
+        '--log-level', 'info',
+      ],
+      onStdio: (chunk) => {
+        if (process.env.HARNESS_DEBUG) process.stderr.write(chunk);
+        // Kept for scenarios that read the Worker's own markers (a scenario that sets
+        // `bootVars: { DEBUG: '<namespaces>' }` gets those namespaces' debug lines here).
+        // Bounded from the tail: the interesting lines are the recent ones.
+        captured += chunk;
+        if (captured.length > STDIO_KEEP) captured = captured.slice(-STDIO_KEEP);
+      },
+    });
+  } catch (error) {
+    unstageCa();
+    throw error;
+  }
+  const { baseUrl: workerUrl, cleanup } = spawned;
 
   // A part of the local stack, as it is of `npm run dev`: no mail can be routed to this Worker, so
   // the relay hands it each persona's message from the test mailbox as it arrived (its header says
@@ -233,7 +244,7 @@ export async function bootDevStack(
   return {
     id: crypto.randomUUID(), baseUrl, origin: LOCAL_ORIGIN, personaMailDomain: LOCAL_PERSONA_MAIL_DOMAIN,
     signingKey, activeKey: 'BLUE',
-    cleanup: async () => { relay.stop(); await cleanup(); },
+    cleanup: async () => { relay.stop(); await cleanup(); unstageCa(); },
     logs: () => captured,
   };
 }

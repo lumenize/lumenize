@@ -46,9 +46,26 @@ FROM ghcr.io/cloudflare/computer-computerd-linux-x64:0.9.0 AS computerd
 
 FROM debian:stable-slim
 
+# Optional sandbox-proxy CA hook (PROD-INERT). Some build environments, Claude Code on
+# the web among them, route the image build's egress through a TLS-terminating proxy
+# whose CA the base image does not trust, so the nodesource `curl` below fails its TLS
+# check and the `npm install`s fail SELF_SIGNED_CERT_IN_CHAIN. When such a lane stages a
+# `ccr-ca.crt` into the build context (`stageContainerProxyCa` in
+# apps/nebula/harness/lib/container-ca.ts, which the /live harness and the ui-smoke lane
+# both call; the file is gitignored and ABSENT in prod and CI), this build trusts it:
+# appended to the system bundle for curl and apt, and set as npm's cafile further down.
+# The glob makes the COPY a no-op when the CA is absent; `README.md` is the always-present
+# sibling that keeps the COPY legal with zero matches. It is the sibling because it rarely
+# changes: this COPY sits above the base layers, so a change to it rebuilds them. This
+# never ships a CA into a deployed image.
+COPY apps/nebula/container/README.md apps/nebula/container/ccr-ca.crt* /ccr/
+
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
       fuse3 libfuse2t64 ca-certificates curl gnupg git \
+ && if [ -f /ccr/ccr-ca.crt ]; then \
+      cat /ccr/ccr-ca.crt >> /etc/ssl/certs/ca-certificates.crt && echo "trusting sandbox proxy CA for this build"; \
+    fi \
  && mkdir -p /etc/apt/keyrings \
  && curl -fsSL https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key \
       | gpg --dearmor -o /etc/apt/keyrings/nodesource.gpg \
@@ -60,15 +77,8 @@ RUN apt-get update \
 
 COPY --from=computerd /usr/local/bin/computerd /usr/local/bin/computerd
 
-# Optional sandbox-proxy CA hook (PROD-INERT). Some build environments — e.g. Claude
-# Code on the web — route container-build egress through a TLS-terminating proxy whose
-# CA the base image doesn't trust, so the `npm install` below fails
-# SELF_SIGNED_CERT_IN_CHAIN. When such a lane drops a `ccr-ca.crt` into the build context
-# (apps/nebula/test/ui-smoke/global-setup.ts does this ONLY in that lane; the file is
-# gitignored and ABSENT in prod/CI), trust it for this build's npm. The glob makes the
-# COPY a no-op when the CA is absent — `app/package.json` is the always-present sibling
-# that keeps COPY legal with zero matches. This never ships a CA into the prod image.
-COPY apps/nebula/container/app/package.json apps/nebula/container/ccr-ca.crt* /ccr/
+# npm reads its own CA list, not the system bundle, so the sandbox CA staged above is
+# set as its cafile too (a no-op in prod and CI, where /ccr holds no CA).
 RUN if [ -f /ccr/ccr-ca.crt ]; then \
       npm config set cafile /ccr/ccr-ca.crt && echo "trusting sandbox proxy CA for build npm"; \
     fi
