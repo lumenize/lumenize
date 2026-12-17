@@ -1,6 +1,6 @@
 # A deleted resource is found by a query
 
-**Status:** Pass 1, with no phases yet. It is row RM338 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md), gated `deploy`, decided by Larry on 2026-12-15. His replies since are D6 to D27. It builds before [a-tab-subscribes-in-batches.md](a-tab-subscribes-in-batches.md).
+**Status:** Pass 1, with no phases yet. It is row RM338 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md), gated `deploy`, decided by Larry on 2026-12-15. His replies since are D6 to D27, and he finished his hand review of Pass 1 on 2026-12-16. It builds before [a-tab-subscribes-in-batches.md](a-tab-subscribes-in-batches.md).
 
 ## Conventions
 
@@ -164,7 +164,7 @@ The items below are grouped under headings, in the order a reader needs them. Th
 
 ### What a filter names
 
-- **DI16. A query's row is `{ resourceId, value, meta }`** (D20). A page of results already carries the three side by side on the wire, so every call's rows have this shape with no change. The `Snapshot` type the host and the Client hold stays `{ value, meta }` wherever it sits in a map keyed by the id, the store among them. That is the least to change, and the key already says whose it is.
+- **DI16. A query's row is `{ resourceId, value, meta }`** (D20). A page of results already carries the three side by side on the wire, so every call's rows have this shape with no change. The `Snapshot` type the host and the Client hold stays `{ value, meta }` wherever it sits in a map keyed by the id, the store among them. That is the least to change, and the key already says whose it is. A snapshot has no id of its own: its `resourceId` and its `meta.validFrom` name it (D22).
 - **DI2. A filter names any path of a row under one rule** (D7, D17, D18, D20). A value's field, a meta path and `resourceId` each stand wherever a path may stand, inside `$or` and `$not` too. Each takes the operators its type takes. This task opens the paths the compiler refuses or lacks today:
 
   | Path | Type | What it says of the snapshot |
@@ -289,7 +289,7 @@ So the current, the deleted and the latest pair each read what they answer. `que
 - **DI18. `latest` is a stored column, 1 on each resource's newest snapshot and 0 on every other** (D21). It is `latest INTEGER NOT NULL CHECK (latest IN (0, 1))`. `_SnapshotMeta` gains `latest?: boolean`, so a snapshot read back carries it.
   - **Who writes it.** A create and an undelete write 1 on the row they open. An update, a move and a delete already rewrite the row they close, and set it to 0 in that write. An undelete also sets the tombstone it follows to 0. That is one more row written at each undelete, and the one time a tombstone changes after it is written.
   - **One function writes every snapshot row.** Two do today, each with its own `UPDATE` and `INSERT`. `#writeSnapshot` writes a transaction's ops. `#writeAsPlane` writes every tree node and each platform resource the plane makes. Both come to call one function that closes the row before, clears `latest` on it or on the tombstone before, and inserts the new row.
-  - **A tree write stays out of `transaction` itself.** A transaction awaits the validator, checks the tree's permission and takes `ifUnchangedSince`. A tree write is synchronous, makes the tree's own checks, and runs before any ontology is installed. <!-- Yes, we want to guard against making orgTree changes by transaction ops. We have specific methods to assure that we enforce other constraints and keep the in-memory form consistent with the stored form. Do we have this guard already? Do we enforce it simply via the types it uses? That said, we want to allow queries against orgTree transactions back in history to accomplish attribution and to possibly assist with reversing actions. -->
+  - **A tree write stays out of `transaction` itself.** A transaction awaits the validator, checks the tree's permission and takes `ifUnchangedSince`. A tree write is synchronous, makes the tree's own checks, and runs before any ontology is installed. The host already keeps a transaction's ops off the tree: `_OrgNode` lists no op a Client's transaction may send, and `transaction` checks that list before it runs anything. It is a check on the host, not one the types make. The list's ops gain `undelete`, and its `put` becomes `update`. The tree's past stays readable for attribution and for undoing a change, through `querySnapshots` of `_OrgNode` (DI19).
   - **`orgTree.undeleteNode` writes through that function,** so a node's tombstone is cleared where a deal's is.
   - **C32.** `grep -n 'INSERT INTO Snapshots' packages/resources/src` prints one statement, and `grep -n 'UPDATE Snapshots'` one.
   - **C27.** For every resource, a tree node among them, exactly one snapshot has `latest` 1, after every transaction and after every write of the plane's own.
@@ -347,10 +347,10 @@ None.
 
 | ID | Decision | Rejected alternative — why |
 |---|---|---|
-| D1 | A type's deleted resources are an ordinary query, whose filter names `'meta.deleted': true`, and `subscribeSnapshots` and `querySnapshots` go (Larry, 2026-12-15). | Keeping the listing as a call of its own. Its path differs from a query's: its read is not as of one moment, it is read whole whenever any node was written, and it takes no other condition. |
-| D2 | The query path asks for a resource's latest version at or before a moment. A tombstone means deleted then, and anything else is current then (Larry, 2026-12-15). | Finding the version whose span covers the moment. A tombstone has zero length, so no span covers one. |
-| D3 | `deleted` is one more thing a filter matches, false unless the filter says true (Larry, 2026-12-15). | A filter that may not name it, as since 2026-11-28. A page then needs a second call for the deleted. |
-| D4 | `meta.validTo` stays refused (Larry, 2026-12-15). | Opening it with `meta.deleted`. A result's `validTo` is the end of time, or for a tombstone its own `validFrom`, so it says nothing the other two paths do not. |
+| D1 | A type's deleted resources are an ordinary query, whose filter names `'meta.deleted': true`, and today's listing calls, `subscribeSnapshots` and `querySnapshots`, go (Larry, 2026-12-15). D12 adds calls that say it for the caller, and D14 gives the name `querySnapshots` to a new call. | Keeping the listing as a call of its own. Its path differs from a query's: its read is not as of one moment, it is read whole whenever any node was written, and it takes no other condition. |
+| D2 | The query path asks for a resource's latest version at or before a moment. A tombstone means deleted then, and anything else is current then (Larry, 2026-12-15). D21 stores which version is latest now, and DI1 says when the engine still looks. | Finding the version whose span covers the moment. A tombstone has zero length, so no span covers one. |
+| D3 | `deleted` is one more thing a filter matches, false unless the filter says true (Larry, 2026-12-15). D11 replaces the default: the engine has none, and each call adds its clause. | A filter that may not name it, as since 2026-11-28. A page then needs a second call for the deleted. |
+| D4 | `meta.validTo` stays refused (Larry, 2026-12-15). Replaced by D18. | Opening it with `meta.deleted`. A result's `validTo` is the end of time, or for a tombstone its own `validFrom`, so it says nothing the other two paths do not. |
 | D5 | It builds in pre-alpha, before the first invite and before [a-tab-subscribes-in-batches.md](a-tab-subscribes-in-batches.md) (Larry, 2026-12-15). | After the invites. An invited builder's app would start to call `subscribeSnapshots`, and a call is harder to remove once an app depends on it. |
 | D6 | This task adds the undelete of an app's resource, and its check uses it (was Q1, Larry, 2026-12-15). | Checking an undelete only on a tree node, and leaving a deal's to RM218. The check would then name a resource no page can bring back. |
 | D7 | `meta.deleted` stands anywhere in a filter a path may stand, and the docs teach what it costs (was Q2, Larry, 2026-12-15). | Allowing it only at a filter's top level. Where a cost is the reason, the choice is the user-developer's. |
