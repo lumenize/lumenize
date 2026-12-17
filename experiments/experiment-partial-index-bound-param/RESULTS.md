@@ -32,6 +32,8 @@ Each arm asks for `stage = 'open'`. A statement that uses the index reads about 
 | text, bound other | `validTo = ?`, another moment | scan | 2000 | 180 |
 | not null, bound | `note = ?` | index | 20 | 20 |
 | no index possible | none | scan | 2000 | 200 |
+| flag, literal, `INDEXED BY` | `latest = 1` | index | 21 | 20 |
+| flag, bound 1, `INDEXED BY` | `latest = ?`, 1 | refused: `no query solution` | none | none |
 
 ## What it shows
 
@@ -39,6 +41,7 @@ Each arm asks for `stage = 'open'`. A statement that uses the index reads about 
 - **The plan follows the value at each call.** The same statement text scanned when it was bound to 0, and used the index again when it was next bound to 1. So a bound value never gets a wrong answer from the index.
 - **`IS NOT NULL` needs no look at the value.** Any equality implies it.
 - **A JavaScript `true` is not 1 to a bound parameter.** Bound to an INTEGER flag it matched no row, where 1 matched 20. It raised no error.
+- **`INDEXED BY` naming the partial index refuses a bound condition.** The two `INDEXED BY` arms were added on 2026-12-16, after the rest, and are in `results/deployed-indexed-by.json`. SQLite plans the statement before any value is bound, and `INDEXED BY` forbids the scan it would otherwise fall back to, so it refuses with `no query solution`. Node's SQLite 3.53.3 refuses it the same way. The literal is used.
 - **`sqlite_version()` is refused,** so the version this ran on is not recorded.
 
 ## What it does not show

@@ -30,6 +30,10 @@ export class PlanDO extends DurableObject<Env> {
 
   #arm(name: string, statement: string, bindings: unknown[]) {
     const sql = this.ctx.storage.sql;
+    // An INDEXED BY the planner cannot honor is refused, so an arm records the refusal.
+    try { sql.exec(statement, ...bindings).toArray(); } catch (e) {
+      return { name, statement, bindings, refused: e instanceof Error ? e.message : String(e) };
+    }
     const plan = sql.exec(`EXPLAIN QUERY PLAN ${statement}`, ...bindings).toArray().map((row) => row.detail);
     const runs = [0, 1, 2].map(() => {
       const cursor = sql.exec(statement, ...bindings);
@@ -59,6 +63,8 @@ export class PlanDO extends DurableObject<Env> {
         this.#arm('text, bound other', text('validTo = ?'), ['open', '2026-12-16T00:00:00.000Z']),
         this.#arm('not null, bound', `SELECT id FROM ByNull WHERE note = ?`, ['open']),
         this.#arm('no index possible', `SELECT id FROM ByFlag WHERE stage = ?`, ['open']),
+        this.#arm('flag, literal, INDEXED BY', `SELECT id FROM ByFlag INDEXED BY idx_ByFlag_stage WHERE stage = ? AND latest = 1`, ['open']),
+        this.#arm('flag, bound 1, INDEXED BY', `SELECT id FROM ByFlag INDEXED BY idx_ByFlag_stage WHERE stage = ? AND latest = ?`, ['open', 1]),
       ],
     };
   }
