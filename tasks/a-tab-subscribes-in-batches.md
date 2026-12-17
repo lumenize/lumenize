@@ -380,7 +380,6 @@ These findings are open. F7 and F8 are carried into the phases, and the rest are
   - DI3 shows no literal value of an answer. It needs one worked batch of two pages, from `108` to `180`.
 - **F15. The limit of rows read is an undeclared decision.** It counts every row a page reads, in every part. It needs a row in § *Decisions*, marked as the author's.
 - **F17. Smaller decisions for Larry.**
-  - A save or a small list waiting behind a large batch (D22, D28) has no row in [conditions-to-watch.md](conditions-to-watch.md).
   - A denied list stays at `readError` after the grant returns, until every reader of it has gone (D19, DI8).
 - **F18. Wording the second pass asked for.**
   - DI10 gains a blip of 200 ms among what it times (D33).

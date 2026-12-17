@@ -71,6 +71,11 @@ reading_mode: register
   - **How to read it:** the Client logs at `error` from the third cut-off in a row at a host, with the count and the pages it discarded. That line is in the page's console, and the person sees a toast. Nothing sends it to us yet, so today it is read from a person's report or a turn record.
   - **The line:** any report of it from a person who was not on a failing connection, or the same person reporting it twice.
   - **What we do:** measure how large their batch is. Then choose between smaller pages, a resume from the pages already read, and a whole read of fewer subscriptions at a time. The task file's row D29 has why none was built first.
+- **W11. A save or a small list that waits behind a large batch.** Not built yet: it arrives with [a-tab-subscribes-in-batches.md](a-tab-subscribes-in-batches.md).
+  - **Why:** a tab's writes at a host are held while a batch to that host runs, and a batch asked for meanwhile waits for the running one. Both were chosen as the simpler rule, on the view that a large batch is rare.
+  - **How to read it:** nothing measures it. It is read from a person's report that a save was slow, or that a list stayed empty while another loaded.
+  - **The line:** the same report twice.
+  - **What we do:** the task file's rows D22 and D28 each name the alternative that was turned down. They are holding no write for a batch that an add started, and letting a small batch go ahead of a large one.
 
 ## The model's host
 
