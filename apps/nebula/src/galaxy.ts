@@ -3189,6 +3189,8 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
       promptTokens: r?.usage?.prompt_tokens ?? null, completionTokens: r?.usage?.completion_tokens ?? null,
       cachedTokens: r?.usage?.prompt_tokens_details?.cached_tokens ?? null,
       cacheWriteTokens: r?.usage?.cache_creation_input_tokens ?? null,
+      // EXPERIMENT (arm B): how many meter lines this call's messages carried, and the latest.
+      ...(meter ? { meterLines: meter.lines.filter(Boolean).length, meterLast: meter.lines.filter(Boolean).at(-1) ?? null } : {}),
     });
     if (meter) {
       meter.usages[meterRound - 1] = {

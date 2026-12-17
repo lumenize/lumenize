@@ -19,7 +19,8 @@ const finding = (limb) => new RegExp(`^  \\(${limb}\\) (pass|FAIL)`, 'm').exec(t
 const minutes = /took ([\d.]+) min/.exec(text)?.[1] ?? '–';
 const e = /^  \(e\) \w+ · (.*)$/m.exec(text)?.[1] ?? '';
 const rounds = /rounds=(\d+)/.exec(e)?.[1] ?? String(t.turnRounds);
-const landed = /landed=true/.test(e) ? 'yes' : e ? 'no' : '–';
+// A landed app is finding (e): a clean last build, landed on .dev, after the last write, no runaway stop.
+const landed = finding('e') === 'pass' ? 'yes' : finding('e') === 'FAIL' ? 'no' : '–';
 const dir = /the turn's record is in (\S+)/.exec(text)?.[1];
 let runs = '–', threw = '–', longest = '–';
 if (dir && existsSync(join(dir, 'reply.json'))) {
