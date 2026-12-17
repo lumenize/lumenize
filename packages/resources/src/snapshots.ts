@@ -810,11 +810,14 @@ export class Snapshots {
       assertOpFields(resourceId, op);
     }
 
-    // Step 1: Read current snapshots outside transaction (for the Step 4.5 pre-check)
+    // Step 1: Read current snapshots outside transaction (for the Step 4.5 pre-check), and the
+    // latest moment as they stood, with no await between the two reads. Step 7 refuses a moment
+    // later than this one.
     const currentSnapshots = new Map<string, Snapshot | null>();
     for (const [resourceId] of entries) {
       currentSnapshots.set(resourceId, this.#getCurrentSnapshot(resourceId));
     }
+    const latestAtStep1 = this.#ctx.storage.kv.get<string>(LATEST_MOMENT_KEY);
 
     // Step 4: Build the recorded claims from callContext
     const recordedClaims = this.#buildRecordedClaims();
@@ -950,9 +953,12 @@ export class Snapshots {
         return;
       }
 
-      // Step 7: Validate operations. A moment later than the host's latest is refused, so no write
-      // names the far future to pass the conflict check. A repeat named a moment its first attempt
-      // named, at or before the latest then, and recognition has already answered it.
+      // Step 7: Validate operations. A moment later than the host's latest at Step 1 is refused.
+      // Every write that commits while the validator runs takes a later moment than that, so Step 9
+      // answers it as a conflict, and Step 10 never writes over a change Step 5 did not see: an
+      // update of a resource created during the wait, or a value-less undelete of one deleted
+      // during it, which Step 5 had no tombstone to validate. A repeat named a moment its first
+      // attempt named, at or before the latest then, and recognition has already answered it.
       const latestMoment = this.#ctx.storage.kv.get<string>(LATEST_MOMENT_KEY);
       for (const [resourceId, op] of entries) {
         const current = authoritative.get(resourceId)!;
@@ -972,7 +978,7 @@ export class Snapshots {
           if (op.op === 'update' && op.value == null) {
             throw new InvalidArgumentError(`Value must not be null or undefined for update on '${resourceId}'`);
           }
-          if (latestMoment === undefined || op.ifUnchangedSince > latestMoment) {
+          if (latestAtStep1 === undefined || op.ifUnchangedSince > latestAtStep1) {
             throw new InvalidArgumentError(
               `'${resourceId}' names ${op.ifUnchangedSince} as ifUnchangedSince, later than this host's latest moment`,
             );

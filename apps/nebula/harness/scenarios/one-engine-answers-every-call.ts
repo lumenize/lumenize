@@ -349,7 +349,10 @@ export async function run(stack: DevStack): Promise<void> {
     });
 
     // ── LIMB 9: a catch-up names its query as its subscription stored it ─────────────────────
-    // Mutation: `doCatchUp` drops the refusal.
+    // Mutations: `doCatchUp` drops the refusal. `doCatchUp` registers the query's row before it
+    // refuses → the commit sends B a frame under the raw hash.
+    // Limbs 9 and 10 hash the query as sent, not its stored form: a catch-up keys its answer, and
+    // any row it would register, by `canonicalQueryHash` of what it was handed.
     await limb("limb 9 — a catch-up without 'meta.latest': true is refused, and opens no subscription", async () => {
       const { nodeId, moment } = await twoSmall('noclause');
       const held = { typeName: 'Chat', nodeId, filter: {} };

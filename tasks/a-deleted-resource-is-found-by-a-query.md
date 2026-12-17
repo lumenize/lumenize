@@ -764,7 +764,7 @@ Each phase ends with `npm run type-check` clean, `npm run test:doc` passing, and
   - **`assertOpFields` now picks its article from the op**: "An update needs `ifUnchangedSince`", where it said "A put needs". `star-resources.test.ts` asserts the new text.
   - **The rename reached beyond the files the phase listed**: ADR-005, `security.md`'s `_OrgNode` bullet and the `/live` skill now say `update`. Test titles and harness limb labels took the new name too.
   - **The docs example types `todo` in lowercase**, as the baseline ontology declares it, where the criterion wrote `Todo`.
-  - **C33's instrument prints one line it should not**: `packages/mesh/test/auth/claim-and-acceptance.test.ts:256`, a Workers KV mock's `put` method, added 2026-10-08. The grep should name `packages/resources apps website/docs` and leave `packages/mesh` out.
+  - **C33's instrument prints lines that are not the op.** One is a Workers KV mock's `put` method in `packages/mesh/test/auth/claim-and-acceptance.test.ts`, added 2026-10-08. The others are `one-engine-answers-every-call`'s limb 19, which sends `put` to see it refused. This grep prints nothing, and counts 262 against `3f0b9d8`: `grep -rnE "['\"]put['\"]" packages/resources apps website/docs --exclude-dir=node_modules --exclude-dir=.artifacts --exclude-dir=.wrangler --exclude-dir=dist --exclude-dir=forks --exclude=one-engine-answers-every-call.ts`. Neither grep finds `put` in backticks in `website/docs`, which is how the panel's one major finding hid.
 - **Retro notes:**
   - **`tombstone.test.ts`' seeded test of the successor became a real undelete.** It had built the row after a tombstone by hand, since no op wrote one. It now sends the undelete twice and asks that the second be answered as the first was, which is what C34 names.
   - **`query-by-filter` limb 9 calls the door's `transaction` and `read` raw**, so the refusal's entry is asserted whole: `{ type: 'permission', requiredTier: 'write', nodeId }`. The Client's own `transaction` rejects with `TransactionRefusedError`, whose message does not carry the tier. The read goes through the door with the version too, since the scenario's driver Client may carry none.
@@ -819,3 +819,32 @@ Each phase ends with `npm run type-check` clean, `npm run test:doc` passing, and
     - `assertOpFields` keeps `put` as a second name for `update`.
   - `query-by-filter` limb 9: Step 8 has no `undelete` case, which limb 6 also redded, since it undeletes; Step 8 asks no permission for an undelete.
   - Limb 6: the host takes no tombstone a later undelete replaced as the row before it.
+
+### Phase 5
+
+- **For the human:**
+  - **The verifier panel found a race, and the fix refuses a moment later than the host's latest at Step 1** (Claude).
+    - **The race.** Step 5 validates a value-less undelete only when the snapshot Step 1 read is deleted. A delete that commits while the validator runs leaves such an undelete unvalidated. A second write during the same wait can move the latest moment past the moment the undelete named. Step 7 read the latest inside the transaction, so it let that moment through. Step 9 then found no conflict, since the tombstone came before that moment, and Step 10 wrote a live resource with no value.
+    - **The fix.** Step 7 now compares the named moment with the latest read at Step 1, with no await between that read and Step 1's reads of the resources. Every write that commits during the wait takes a later moment, so Step 9 answers it as a conflict. The fix also closes an older hole of the same shape: an update naming a future moment, of a resource created during the wait, which Step 5 never validated.
+    - **What it refuses.** A Client names only a moment it has seen committed, which is no later than the latest at its transaction's Step 1. So the change refuses no moment a Client could have seen.
+  - **Each query entry compiles the query before the `read` check, where Phase 3's bullet says each entry calls the check first** (found by the panel, left as built). A caller with no `read` whose filter cannot run is therefore answered `QueryError`, which can name the type's indexes, and not `deniedNodes`. `query-by-filter` limb 7 relies on that order: it passes `allowScan: true` to `querySnapshots` because the index rule refuses before the read check runs. The panel judged that under ADR-008 this reveals nothing that matters.
+  - **`galaxy-reset.test.ts` flakes, from timing races older than this build** (it came with `3592d5c`). Neither touches code this build changed. In the closing `apps/nebula` run, "a reset Galaxy holds what a fresh claim holds" failed on one git object's id. `#seedScaffold` commits with isomorphic-git's default time, in seconds. So a reset Galaxy and a fresh claim that seed in different seconds hash their scaffold commit apart. Run alone four times, the file passed three. The failure in the first of them was "refuses while the pack is pending_validation": the alarm the order arms at 0 ran between the test's two storage reads and re-armed itself 10 s on. The second race wants a test-only fix. The first wants a choice: a fixed time for the scaffold commit, which makes every Galaxy's scaffold commit one id, or a test that pins the clock for both seedings.
+  - **The `ui-smoke` codegen test timed out once at 180 s and passed on its rerun.** It drives the real model through a turn and a container build, so its time follows the model's.
+- **Retro notes:**
+  - **No test had landed a write in Step 5's wait that moves the latest moment.** `org-tree.test.ts`' held validator landed tree calls there, which a value-less undelete never meets. `held()` now takes a seed, so a test can make resources before the validator is held. The new test names a moment a second ahead and deletes the resource during the wait. It then waits for the clock to pass that moment, and lands a tree call to move the latest past it.
+  - **The panel failed only Phase 4, for `access-control.md`'s `put`.** Studio's model reads that page in every turn through `platform-embed.ts`, so it would have taught built apps an op the host refuses. Phase 4's rename grep looked for `put` in quotes, and the page wrote it in backticks.
+  - **The type check of a built app refuses `op: 'put'`.** Run offline against today's client through `compileSource`, an update type-checks clean and a `put` is refused with TS2345. The Phase 3 sweep's `shared-lists-turn` built an app that wrote `put`, which was the op's name then. The Phase 4 sweep's app wrote `update`.
+- **Close-out notes:**
+  - The panel's fixes to text the phases made false outside their diffs:
+    - `access-control.md` says `update`, `delete` and `undelete` need `write` on the resource's node.
+    - `api-reference.md` says "a query it cannot run", and drops "a selector" from the `QueryError` row. Its read-once line says a resource that left while the query ran is missing, where it said "may be".
+    - ADR-026 names `queryCurrent`.
+    - `where.ts`' JSDoc says a query that scans is answered with `access` set to `'scan'`.
+    - Roadmap rows RM268, RM326, RM330 and RM339 name the new calls.
+    - `roadmap-pre-alpha.md`'s line on the store names `store.queryCurrent`.
+    - `coding-your-ui.md` says what a conflicted undelete does. Restored first, the todo is a conflict. Deleted again, its fate is `'deleted'`.
+    - `tombstone.test.ts` lost a task-file handle from a comment.
+    - `one-engine-answers-every-call` says why limbs 9 and 10 hash the query as sent: a catch-up keys its answer, and any row it would register, by the hash of what it was handed.
+- **Mutations run.** Each was CAUGHT, against the assertion's own message:
+  - Step 7 compares the named moment with the latest read inside the transaction, as before the fix → `org-tree.test.ts`: the undelete must be refused as naming a moment later than the host's latest. Under the mutation the undelete committed, so the race was real.
+  - `one-engine-answers-every-call` limb 9: `doCatchUp` registers the query's row before it refuses → "the commit must send B nothing under the refused query's hash". Only the limb's second check could red, since the refusal still arrived.

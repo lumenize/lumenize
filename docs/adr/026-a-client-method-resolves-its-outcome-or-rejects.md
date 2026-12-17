@@ -26,7 +26,7 @@ The rest of this ADR says what a method's outcome is, commits every Client metho
 
 ### Terminology
 
-- **Outcome** — what the method resolves with, which is what it was asked for. `query` asked for the Deals under a node: the list is an outcome, and so is an empty list when there are none. A timeout is not an outcome: nothing came back, so the Promise rejects, with an Error that says it timed out. For example, `TransactionOutcome` is the type for a transaction's outcome.
+- **Outcome** — what the method resolves with, which is what it was asked for. `queryCurrent` asked for the Deals under a node: the list is an outcome, and so is an empty list when there are none. A timeout is not an outcome: nothing came back, so the Promise rejects, with an Error that says it timed out. For example, `TransactionOutcome` is the type for a transaction's outcome.
 
 ### The rule
 
@@ -45,7 +45,7 @@ client.resources.transaction(ops)
 **These are outcomes:**
 
 - **A write that committed.** For a transaction, every op, since the server commits all or none.
-- **What a one-time read was asked for,** which can be nothing: an empty list from `query`, `null` from `read` for an id nothing holds.
+- **What a one-time read was asked for,** which can be nothing: an empty list from `queryCurrent`, `null` from `read` for an id nothing holds.
 - **A subscription that is alive,** holding whatever is there now, an empty list included.
 - **A repeat of a call that already did its work.** It resolves as its first attempt did, and never rejects for having been done before: a write that landed is told it committed ([ADR-005](005-optimistic-concurrency.md)), and `orgTree.ensureNode` with an id a node holds resolves with that node. A repeat can still reject for what rejects any call, such as nothing answering in time.
 

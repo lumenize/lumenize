@@ -35,7 +35,8 @@
  *
  * A caller that means to read them all passes `allowScan: true`, which is right for a type that
  * will only ever hold a few resources: an index costs one more row written on every write of the
- * type, and a write costs a thousand times a read. The answer's `scans` says which queries did.
+ * type, and a write costs a thousand times a read. A query that scans is answered with `access` set
+ * to `'scan'`.
  */
 import { QueryError } from './errors';
 import { fieldsOfType, resolveFilterPath, typeRowsSql } from './fields';

@@ -15,7 +15,7 @@ import { mesh } from '@lumenize/mesh/client';
 import { setDebugSink, clearDebugSink } from '@lumenize/debug';
 import { ABOUT_NODE_ID, buildOrgTreeView, END_OF_TIME, NebulaClient, ORG_TREE_QUERY, ROOT_NODE_ID, storedFormOf, storedHashOf } from '@lumenize/resources/client';
 import type { OrgNodes, OrgTreeView, PushMessage, TransactionResult } from '@lumenize/resources';
-import { CURRENT_NODES_SQL } from '../src/snapshots';
+import { CURRENT_NODES_SQL, LATEST_MOMENT_KEY } from '../src/snapshots';
 import type { OperationDescriptor } from '../src/snapshots';
 import { PLATFORM } from '../../mesh/test/auth/test-helpers';
 import { loginAt, uniqueScope, type Login } from '../../mesh/test/support/login';
@@ -313,18 +313,22 @@ function client_catchUp(client: NebulaClient, requests: Array<{ query: unknown; 
 
 // A transaction awaits the app's validator before its commit re-reads and checks each resource, and
 // a tree call is synchronous. Each case holds a transaction at its validator, as `plane-wipe.test.ts` does, and
-// lands a tree call inside the wait: the one arrangement that shows which of the two wins.
+// lands a tree call, or a write that needs no validator, inside the wait: the one arrangement that
+// shows which of the two wins.
 describe('a tree call and a transaction issued together', { timeout: 120000 }, () => {
   const HELD = 'held-v';
   const HOLD_MS = 4000;
   const entries: Array<{ message: string; data?: Record<string, unknown> }> = [];
   beforeEach(() => { entries.length = 0; setDebugSink((entry) => { entries.push(entry as never); }); });
   afterEach(() => clearDebugSink());
-  async function held() {
+  /** `seed` writes under the host's first version, before HELD installs, so HELD's validator still
+   *  loads at the held transaction's first call on it. */
+  async function held(seed?: (admin: NebulaClient, universe: string) => Promise<void>) {
     const universe = uniqueScope('t');
     // No tree query: the host is about to install another version, which would leave one stale.
     const admin = await pageClient(await loginAt(universe), 'tab1', false);
     await admin.orgTree.relabelNode(ROOT_NODE_ID, 'Root'); // build and stamp the host
+    await seed?.(admin, universe);
     await env.STAR.getByName(universe).installHeldTypesForTest(HELD, HOLD_MS);
     // The host now runs HELD and the client was built for another version, so its own tree calls
     // would be refused as stale. Each tree call below goes with no version, which the tree takes.
@@ -372,6 +376,41 @@ describe('a tree call and a transaction issued together', { timeout: 120000 }, (
     await h.orgTree(tree(h.admin).deleteNode(n));
     expect(await pending).toContain(`Node ${n} not found`);
     expect(await inHost(h.universe, (ctx) => ctx.storage.sql.exec('SELECT COUNT(*) AS c FROM Snapshots WHERE resourceId = ?', board).one().c)).toBe(0);
+    h.admin[Symbol.dispose]();
+  });
+
+  // The update of Z holds the transaction at its validator. A value-less undelete of Y writes the
+  // value of the tombstone it names, which Step 5 validates, but Y was live there, so nothing was
+  // validated for it. A delete of Y then lands during the wait, and a tree call passes the moment
+  // the undelete named, which was later than the host's latest when the transaction began.
+  // MUTATION: compare Step 7's moment with the host's latest inside the transaction, not at
+  // Step 1 → the undelete commits, writing a value the validator never saw.
+  it('an undelete naming a moment past the host\'s latest is refused, though writes during its wait pass that moment', async () => {
+    const [y, z, w] = [uuid(), uuid(), uuid()];
+    const h = await held(async (admin, universe) => {
+      expect((await wireTransaction(admin, universe, {
+        [y]: { op: 'create', typeName: 'Board', nodeId: ROOT_NODE_ID, value: { title: 'Y' } },
+        [z]: { op: 'create', typeName: 'Board', nodeId: ROOT_NODE_ID, value: { title: 'Z' } },
+      })).ok).toBe(true);
+    });
+    const made = await inHost(h.universe, (ctx) => ctx.storage.kv.get<string>(LATEST_MOMENT_KEY)!);
+    const named = new Date(Date.now() + 1000).toISOString();
+    let settled = false;
+    const pending = h.transaction({
+      [z]: { op: 'update', ifUnchangedSince: made, value: { title: 'Z2' } },
+      [y]: { op: 'undelete', ifUnchangedSince: named },
+    });
+    void pending.then(() => { settled = true; });
+    // Refused at once, or held at the validator: either way the writes below land after Step 1.
+    await vi.waitFor(() => expect(settled || entries.some((e) =>
+      e.message === 'facet cold load' && e.data?.bundleId === `${h.universe}/${HELD}`)).toBe(true), { timeout: 5000 });
+    expect(await h.transaction({ [y]: { op: 'delete', ifUnchangedSince: made } })).toBe('done');
+    await vi.waitFor(() => expect(Date.now()).toBeGreaterThan(Date.parse(named) + 50), { timeout: 5000 });
+    await h.orgTree(tree(h.admin).ensureNode(w, ROOT_NODE_ID, 'w', 'W'));
+    expect(await inHost(h.universe, (ctx) => ctx.storage.kv.get<string>(LATEST_MOMENT_KEY)! > named)).toBe(true);
+
+    expect(await pending).toContain(`'${y}' names ${named} as ifUnchangedSince, later than this host's latest moment`);
+    expect(await inHost(h.universe, (ctx) => ctx.storage.sql.exec('SELECT deleted FROM Snapshots WHERE resourceId = ? AND latest = 1', y).one().deleted)).toBe(1);
     h.admin[Symbol.dispose]();
   });
 

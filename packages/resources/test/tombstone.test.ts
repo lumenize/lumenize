@@ -282,7 +282,7 @@ describe('a delete writes a tombstone that covers no time', { timeout: 120000 },
   // row → the push patches from the tombstone, and the list keeps the resource. (Taken as the
   // first such row it holds only because rows arrive in primary-key order, which nothing asks for.)
   // Drop the tombstone test from the push → the list keeps the resource.
-  // C18. The host's version changes between the delete and the undelete, to one that refuses the
+  // The host's version changes between the delete and the undelete, to one that refuses the
   // tombstone's stage. A running app narrows a type only by a build nothing makes on purpose, so
   // the lane installs the narrower version itself.
   // MUTATIONS: let a value-less undelete skip validation in Step 5 → the first undelete commits.

@@ -552,7 +552,7 @@ const restore = (id: string) => client.resources.transaction({ [id]: { op: 'unde
 
 - **An undelete with no `value` writes the value the todo was deleted with.** Pass a `value` to restore it changed. The host checks either against the ontology, so a value today's `todo` type refuses fails as `validation-failed`.
 - **The restored todo leaves `deleted.ids` and enters a `store.queryCurrent` of the same node in one change,** so no render shows it in both lists or in neither.
-- **Someone may restore it first, or delete it again.** The undelete then names a moment before that change, and the host refuses it as a conflict. An undelete of a todo that is not deleted is refused with `InvalidArgumentError`.
+- **Someone may restore it first, or restore it and delete it again.** The undelete then names a moment before that change, and the host refuses it. Restored first, the todo is a conflict, which its type's handler settles as any conflict. Deleted again, its fate is `'deleted'`, and the store holds the newer tombstone. An undelete of a todo that is not deleted is refused with `InvalidArgumentError`.
 - **No other op writes a deleted resource.** An `update`, `move` or `delete` of one answers `deleted`, whatever moment it names.
 - **A tree node comes back through `client.orgTree.undeleteNode`,** never an undelete, which the host refuses for `_OrgNode` ([The "Deleted" branch](#the-deleted-branch-deletedbranchvue)).
 
