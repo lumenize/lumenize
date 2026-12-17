@@ -72,6 +72,9 @@ import { deploymentOrigin, hostOrigin, personaMailDomain } from '@lumenize/mesh/
 import { deriveKind, waitingPosts, roundsOf, messagesOf } from './participants';
 import { SCAFFOLD_FILES } from './scaffold-seed';
 import { PLATFORM_FILES, PLATFORM_AGENTS_MD } from './platform-embed';
+// EXPERIMENT (`experiments/freehand-studio`, arm B; its branch only, which never merges).
+import { FREEHAND_CONTRACT, HANDLE_DTS, RUN_DEFAULT_TIMEOUT_S, RUN_MAX_TIMEOUT_S, RUN_TOOL, clipRunValue, globRegExp, meterLine, pricesFor, runModuleSource, studioArm, withMeterLines, type HandleCall, type RoundUsage, type RunCallResult } from './freehand';
+import { FreehandHandle, type FreehandOps } from './freehand-handle';
 import type { Snapshot } from '@lumenize/resources/client';
 import { TOOL_ARGS_BUNDLE_ID } from './tool-args-constants';
 import { TOOL_ARGS_VALIDATOR_MODULE } from './validator-seeds';
@@ -465,6 +468,14 @@ function noSuchFile(path: string, e: unknown): Error {
 }
 
 /** What `run_in_tab` tells the model when the person its turn works for has no Studio tab to ask. */
+/** EXPERIMENT (arm B): the facet a turn's scripts run in, one per turn. */
+function freehandFacetName(message: string): string {
+  return `freehand:${message}`;
+}
+
+/** EXPERIMENT (arm B): what a script's `runInTab` answers when no tab answered in 40 s. */
+const FREEHAND_TAB_SILENT = 'No Studio tab answered in 40 s. The code may still have run there.';
+
 export const NO_STUDIO_TAB = 'The person this turn is working for has no Studio tab open, so there is no tab to run code in. Say so, and ask them to open Studio and ask again.';
 
 /** What `run_in_tab` tells the model when a Studio tab held its connection and did not answer. */
@@ -551,6 +562,12 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
   // in memory for the same reason: an eviction loses them, and the wake reads the answer from the round.
   #waitingOn: string | undefined;
   #answeredCall: string | undefined;
+  /** EXPERIMENT (arm B): each turn's model usage by round, and the meter lines already sent, so a
+   *  line once sent never changes. In memory: a woken run starts without the earlier rounds'. */
+  #freehandMeters = new Map<string, { started: number; usages: Array<RoundUsage | undefined>; lines: Array<string | undefined> }>();
+  /** EXPERIMENT (arm B): the answers a running script waits for in memory, a tab's or `.dev`'s
+   *  install, by key. The accepted ADR-003 exception the experiment's brief names. */
+  #freehandWaits = new Map<string, { resolve: (answer: unknown) => void; snapshot?: MessageSnapshot }>();
   /** The generation deadline of each run of a turn — a hung `env.AI` await past this ends the
    *  turn in a line of ours, releases the latch and ends the heartbeat, so a fresh message can
    *  start a NEW generation.
@@ -1752,6 +1769,8 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
       const { version, at } = sent;
       if (!at) {
         log[installLogLevel(answer)]('.dev answered a landing\'s install', { instanceName, version, ...installLogFields(answer) });
+        // EXPERIMENT (arm B): a script's build waits in memory for this answer.
+        this.#freehandWaits.get(`install:${version}`)?.resolve(answer);
         return;
       }
       const install = answer instanceof Error ? { error: answer } : answer as InstallOutcome;
@@ -1891,6 +1910,217 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
     if (outcome.failed.length === 0) return;
     const text = outcome.failed.map((f) => `I could not invite ${f.email}: ${f.error}`).join('\n');
     await this.commitAgentMessage(DEFAULT_CHAT_ID, crypto.randomUUID(), text, MESSAGES_NODE_ID, undefined);
+  }
+
+  // ─── EXPERIMENT (`experiments/freehand-studio`, arm B): the `run` tool ───
+
+  /**
+   * One `run` call: the model's script, loaded as a module of its own into the turn's facet and
+   * handed {@link FreehandHandle}, whose every method runs back here under the claims of the post
+   * the turn took up. The facet keeps its SQLite across the turn's scripts, so it is aborted before
+   * each new class loads, and deleted when the turn ends ({@link #freehandEnd}). The Galaxy waits
+   * for the script in memory, up to `timeout_s`: the ADR-003 exception the brief accepts.
+   */
+  async #freehandRun(
+    row: TurnRow, code: string, timeoutS: number | undefined,
+    wrap: { under: <T>(run: () => T) => T; atChatFloor: <T>(run: () => T) => T; entries: LoopToolDeps; fire: () => void },
+  ): Promise<RunCallResult> {
+    const timeout_s = Math.min(Math.max(timeoutS ?? RUN_DEFAULT_TIMEOUT_S, 1), RUN_MAX_TIMEOUT_S);
+    const started = performance.now();
+    const ms = (): number => Math.round(performance.now() - started);
+    const calls: HandleCall[] = [];
+    // The run's own record names the post's claims, whatever the script calls; a post that moved
+    // on throws here, as A's first tool call would.
+    wrap.under(() => undefined);
+    const ops: FreehandOps = {
+      readSource: async (path) => {
+        const rel = path.replace(/^(\.\/)+/, '');
+        if (rel === '.platform/handle.d.ts') return HANDLE_DTS;
+        return wrap.atChatFloor(() => wrap.entries.read_file(path));
+      },
+      writeSource: (path, content) => wrap.atChatFloor(() => { wrap.fire(); return wrap.entries.write_file(path, content); }),
+      buildForTurn: (opts) => wrap.atChatFloor(() => this.#freehandBuild(opts)),
+      invite: (email, scopeAdmin) => wrap.under(() => wrap.entries.invite(email, scopeAdmin)),
+      runInTab: (tab, code) => wrap.under(() => this.#freehandRunInTab(row.messageSnapshot, tab, code)),
+      grep: (glob, pattern, ignoreCase) => wrap.atChatFloor(() => this.#freehandGrep(glob, pattern, ignoreCase)),
+    };
+    const handle = new FreehandHandle(ops, calls);
+    const facet = freehandFacetName(row.message);
+    try { this.ctx.facets.abort(facet, new Error('a new script')); } catch { /* none running */ }
+    const bundleId = `freehand:${this.lmz.instanceName}:${crypto.randomUUID()}`;
+    const stub = this.ctx.facets.get(facet, () => {
+      const worker = this.env.LOADER.get(bundleId, () => ({
+        compatibilityDate: '2026-10-01', mainModule: 'run.js', modules: { 'run.js': runModuleSource(code) }, globalOutbound: null,
+      }));
+      return { class: worker.getDurableObjectClass('FreehandRun') };
+    }) as unknown as { run(h: FreehandHandle): Promise<{ ok: boolean; value?: unknown; error?: string; logs?: string[] }> };
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const bound = new Promise<'timeout'>((resolve) => { timer = setTimeout(() => resolve('timeout'), timeout_s * 1000); });
+    let out: RunCallResult;
+    try {
+      const ran = await Promise.race([stub.run(handle), bound]);
+      if (ran === 'timeout') {
+        try { this.ctx.facets.abort(facet, new Error('timed out')); } catch { /* already gone */ }
+        out = { ok: false, error: `the script ran past timeout_s (${timeout_s} s) and was stopped`, timeout_s, ms: ms(), calls, timedOut: true };
+      } else {
+        out = { ...clipRunValue(ran), timeout_s, ms: ms(), calls };
+      }
+    } catch (e) {
+      out = { ok: false, error: e instanceof Error ? (e.stack ?? e.message) : String(e), timeout_s, ms: ms(), calls };
+    } finally {
+      clearTimeout(timer);
+    }
+    debug('nebula.Galaxy.model').info('freehand run', {
+      instanceName: this.lmz.instanceName, message: row.message, ok: out.ok, timedOut: out.timedOut ?? false,
+      timeout_s, ms: out.ms, calls: calls.map((c) => `${c.fn}${c.error ? '!' : ''}`),
+    });
+    return out;
+  }
+
+  /** A script's build: one cycle as {@link buildForTurn} runs it, then, when it landed a new
+   *  ontology row, `.dev`'s answer to its install, waited for in memory for 60 s. */
+  async #freehandBuild(opts: { preview?: boolean }): Promise<unknown> {
+    this.#logBuildAsked(opts);
+    const { report, row } = await this.#queueBuild({ preview: opts.preview });
+    if (!row) return report;
+    const key = `install:${row.version}`;
+    const answer = new Promise<unknown>((resolve) => this.#freehandWaits.set(key, { resolve }));
+    try {
+      this.#sendInstall(row);
+    } catch (e) {
+      this.#freehandWaits.delete(key);
+      return { ...report, install: { error: `the install could not be sent: ${e instanceof Error ? e.message : String(e)}` } };
+    }
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const silent = new Promise<unknown>((resolve) => { timer = setTimeout(() => resolve({ error: INSTALL_STAYED_SILENT }), 60_000); });
+    const install = await Promise.race([answer, silent]);
+    clearTimeout(timer);
+    this.#freehandWaits.delete(key);
+    return { ...report, install: install instanceof Error ? { error: `${install.name}: ${install.message}` } : install };
+  }
+
+  /** A script's `runInTab`: sent to the poster's Studio tab as {@link runInTab} sends a turn's,
+   *  and waited for in memory, at most 40 s, past the Gateway's own 30 s for a silent tab. */
+  async #freehandRunInTab(snapshot: MessageSnapshot, tab: string, code: string): Promise<unknown> {
+    const claims = this.#claimsIfAny();
+    if (!claims) throw new Error('runInTab runs in a tab of the person a turn is working for, and this call names nobody');
+    const key = `tab:${crypto.randomUUID()}`;
+    const answer = new Promise<unknown>((resolve) => this.#freehandWaits.set(key, { resolve, snapshot }));
+    try {
+      this.#freehandAskTab(key, claims.sub, tab, code);
+    } catch (e) {
+      this.#freehandWaits.delete(key);
+      throw e;
+    }
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const silent = new Promise<unknown>((resolve) => { timer = setTimeout(() => resolve(new Error(FREEHAND_TAB_SILENT)), 40_000); });
+    const got = await Promise.race([answer, silent]);
+    clearTimeout(timer);
+    this.#freehandWaits.delete(key);
+    if (got instanceof Error) return { ok: false, error: got.name === 'Error' ? got.message : `${got.name}: ${got.message}` };
+    return clipRunResult(runAnswerOf(got));
+  }
+
+  #freehandAskTab(key: string, sub: string, tab: string, code: string, after?: string): void {
+    const tabs = this.#studioTabsOf(sub);
+    const address = tabs[after === undefined ? 0 : tabs.indexOf(after) + 1];
+    if (address === undefined) throw new Error(NO_STUDIO_TAB);
+    const { bindingName, instanceName } = splitAddress(address);
+    this.lmz.call(bindingName, instanceName,
+      this.ctn<StudioClient>().runInTab(tab, code),
+      this.ctn<Galaxy>().onFreehandTabAnswer(key, sub, tab, code, address));
+  }
+
+  /**
+   * EXPERIMENT (arm B). A Studio tab's answer to a script's `runInTab`, as {@link #freehandAskTab}
+   * named it. It has no `@mesh()`: a result handler, reached only at the fire-back door. A tab that
+   * ran nothing is passed over for the person's next, under the post's claims, as
+   * {@link onTabAnswer} does; anything else is handed to the waiting script.
+   */
+  onFreehandTabAnswer(key: string, sub: string, tab: string, code: string, address: string, answer?: unknown): void {
+    const wait = this.#freehandWaits.get(key);
+    if (!wait) return;
+    const passedOver = answer instanceof Error && (answer.name === NO_PREVIEW_ERROR
+      || (answer.name === 'ClientDisconnectedError' && !(answer as { unanswered?: boolean }).unanswered));
+    if (passedOver) {
+      try {
+        const ask = (): void => this.#freehandAskTab(key, sub, tab, code, address);
+        if (wait.snapshot) this.actUnder(wait.snapshot, ask); else ask();
+        return;
+      } catch (e) {
+        wait.resolve(e);
+        return;
+      }
+    }
+    wait.resolve(answer);
+  }
+
+  /** A script's `grep`: lines matching `pattern` in the files `glob` matches, across the Workspace
+   *  (less `dist`, `node_modules`, `.git` and `.nebula`) and the embedded `.platform/`. */
+  async #freehandGrep(glob: string, pattern: string, ignoreCase: boolean): Promise<unknown> {
+    let re: RegExp;
+    try { re = new RegExp(pattern, ignoreCase ? 'i' : ''); } catch (e) {
+      throw new Error(`grep: the pattern is not a regular expression: ${e instanceof Error ? e.message : String(e)}`);
+    }
+    const pathRe = globRegExp(glob.replace(/^(\.\/)+/, ''));
+    const files: Array<[string, () => Promise<string>]> = [];
+    for (const [path, content] of Object.entries({ ...PLATFORM_FILES, '.platform/handle.d.ts': HANDLE_DTS })) {
+      if (pathRe.test(path)) files.push([path, async () => content]);
+    }
+    const ws = await this.#workspace();
+    const skip = new Set(['dist', 'node_modules', '.git', '.nebula']);
+    const walk = async (rel: string): Promise<void> => {
+      let entries: Array<{ name: string; isDirectory: boolean }>;
+      try { entries = await ws.fs.readdir(rel ? wsPath(rel) : WS_ROOT); } catch { return; }
+      for (const e of entries) {
+        const r = rel ? `${rel}/${e.name}` : e.name;
+        if (e.isDirectory) { if (!skip.has(e.name)) await walk(r); continue; }
+        if (pathRe.test(r)) files.push([r, () => ws.fs.readFile(wsPath(r), 'utf8')]);
+      }
+    };
+    await walk('');
+    const matches: Array<{ path: string; line: number; text: string }> = [];
+    let truncated = false;
+    for (const [path, read] of files) {
+      let text: string;
+      try { text = await read(); } catch { continue; }
+      const lines = text.split('\n');
+      for (let i = 0; i < lines.length; i++) {
+        if (!re.test(lines[i]!)) continue;
+        if (matches.length >= 200) { truncated = true; break; }
+        matches.push({ path, line: i + 1, text: lines[i]!.slice(0, 300) });
+      }
+      if (truncated) break;
+    }
+    return { matches, truncated, files: files.length };
+  }
+
+  /** A turn's end, for arm B: its meter forgotten, and its facet deleted, with whether the facet's
+   *  SQLite went with it — the tables a fresh instance under the same name finds — logged. */
+  async #freehandEnd(message: string): Promise<void> {
+    this.#freehandMeters.delete(message);
+    if (studioArm(this.env.STUDIO_ARM) === 'A') return;
+    const facet = freehandFacetName(message);
+    const probe = (): Promise<string[]> => {
+      const bundleId = `freehand-probe:${this.lmz.instanceName}:${crypto.randomUUID()}`;
+      const stub = this.ctx.facets.get(facet, () => {
+        const worker = this.env.LOADER.get(bundleId, () => ({
+          compatibilityDate: '2026-10-01', mainModule: 'run.js', modules: { 'run.js': runModuleSource('return undefined;') }, globalOutbound: null,
+        }));
+        return { class: worker.getDurableObjectClass('FreehandRun') };
+      }) as unknown as { probeTables(): Promise<string[]> };
+      return stub.probeTables();
+    };
+    const log = debug('nebula.Galaxy.model');
+    try {
+      const before = await probe();
+      this.ctx.facets.delete(facet);
+      const after = await probe();
+      this.ctx.facets.delete(facet);
+      log.info('freehand facet deleted', { instanceName: this.lmz.instanceName, message, tablesBefore: before, tablesAfter: after });
+    } catch (error) {
+      log.warn('freehand facet could not be probed or deleted', { instanceName: this.lmz.instanceName, message, error });
+    }
   }
 
   // ─── The agent runs code in a tab ───────────────────────────────────
@@ -2580,6 +2810,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
       debug('nebula.Galaxy.turn').info('stopped: the row names another turn', { instanceName: this.lmz.instanceName, message: agentMessageId });
       return;
     }
+    await this.#freehandEnd(agentMessageId);
     const stop: StopReason = result.stop;
     // The reply is the model's own final text on EVERY stop — what the person reads, and
     // what the history bundle carries as "the agent's reply" — with the fixed strings only
@@ -2861,6 +3092,16 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
     toolName: string,
     args: unknown,
   ): Promise<{ ok: true } | { ok: false; error: string }> {
+    // EXPERIMENT (arm B): `run`'s two arguments, checked here; the validator module predates it.
+    if (toolName === 'run') {
+      const a = args as { code?: unknown; timeout_s?: unknown } | null;
+      if (typeof a !== 'object' || a === null || Array.isArray(a)) return { ok: false, error: 'invalid run args — expected an object' };
+      if (typeof a.code !== 'string') return { ok: false, error: 'invalid run args — $input.code: expected string' };
+      if (a.timeout_s !== undefined && typeof a.timeout_s !== 'number') return { ok: false, error: 'invalid run args — $input.timeout_s: expected (number | undefined)' };
+      const unknownKeys = unknownToolArgKeys(toolName, args);
+      if (unknownKeys.length > 0) return { ok: false, error: `unknown key${unknownKeys.length > 1 ? 's' : ''} on run args: ${unknownKeys.map((k) => `'${k}'`).join(', ')}` };
+      return { ok: true };
+    }
     const typeName = TOOL_ARG_TYPE[toolName];
     if (!typeName) return { ok: false, error: `unknown tool '${toolName}'` };
     const res = await this.#ensureToolArgsFacet().parse(args, typeName);
@@ -2893,9 +3134,25 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
    */
   protected async callModel(
     messages: ChatMessage[], params: ModelParams, onDelta?: (text: string) => void,
-    offered: { tools?: OfferedTools; step?: 'turn' | 'decision' | 'closing'; postId?: string } = {},
+    offered: { tools?: OfferedTools; step?: 'turn' | 'decision' | 'closing'; postId?: string; meterFor?: string } = {},
   ): Promise<unknown> {
     const tools = offered.tools ?? CODEGEN_TOOLS;
+    // EXPERIMENT (arm B): a meter line after each round's tool results, and this call's usage kept
+    // for the next. The round this call answers is one past the assistant messages already sent.
+    let meter: { started: number; usages: Array<RoundUsage | undefined>; lines: Array<string | undefined> } | undefined;
+    let meterRound = 0;
+    if (offered.meterFor !== undefined) {
+      const m = this.#freehandMeters.get(offered.meterFor) ?? { started: Date.now(), usages: [], lines: [] };
+      this.#freehandMeters.set(offered.meterFor, m);
+      meter = m;
+      meterRound = messages.filter((msg) => msg.role === 'assistant').length + 1;
+      const prices = pricesFor(!!this.env.STUDIO_ALT_MODEL_EFFORT);
+      messages = withMeterLines(messages, (n) => {
+        if (m.lines[n - 1] !== undefined) return m.lines[n - 1];
+        if (m.usages[n - 1] === undefined) return undefined;
+        return (m.lines[n - 1] = meterLine(n, m.usages, prices, (Date.now() - m.started) / 60_000));
+      });
+    }
     // What this request offers the model: a decision and a closing step are offered no tool that acts.
     debug('nebula.Galaxy.turn').debug('request', {
       instanceName: this.lmz.instanceName, step: offered.step ?? 'turn', postId: offered.postId ?? null,
@@ -2926,6 +3183,12 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
       cachedTokens: r?.usage?.prompt_tokens_details?.cached_tokens ?? null,
       cacheWriteTokens: r?.usage?.cache_creation_input_tokens ?? null,
     });
+    if (meter) {
+      meter.usages[meterRound - 1] = {
+        prompt: r?.usage?.prompt_tokens ?? 0, cached: r?.usage?.prompt_tokens_details?.cached_tokens ?? 0,
+        write: r?.usage?.cache_creation_input_tokens ?? 0, completion: r?.usage?.completion_tokens ?? 0,
+      };
+    }
     return reply;
   }
 
@@ -3230,7 +3493,14 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
       // tab themself, and writes none of the app's source.
       run_in_tab: (tab, code, at) => under(() => entries.run_in_tab(tab, code, at)),
     };
-    const offered = { tools: CODEGEN_TOOLS, step: 'turn' as const, postId: row.messageSnapshot.id };
+    // EXPERIMENT (arm B and B1): one `run` tool, beside mark_complete, and B alone has the meter.
+    const arm = studioArm(this.env.STUDIO_ARM);
+    if (arm !== 'A') tools.run = (code, timeoutS) => this.#freehandRun(row, code, timeoutS, { under, atChatFloor, entries, fire });
+    const offered = {
+      tools: arm === 'A' ? CODEGEN_TOOLS : [RUN_TOOL, ...MESSAGE_ONLY_TOOLS] as OfferedTools,
+      step: 'turn' as const, postId: row.messageSnapshot.id,
+      ...(arm === 'B' ? { meterFor: row.message } : {}),
+    };
     // Whether this run wrote a round: a woken run that wrote none found its turn already ended.
     let stepped = false;
     const store = this.roundStore(row.message);
@@ -3472,6 +3742,8 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
    * turn's start, which is what makes an edit take effect on the next message.
    */
   async #guidanceBundles(): Promise<string[]> {
+    // EXPERIMENT (arm B): the loop contract is the whole system layer; the rest is read from files.
+    if (studioArm(this.env.STUDIO_ARM) === 'B') return [FREEHAND_CONTRACT];
     // The Galaxy layer — absent on a Workspace seeded before the layer existed, and then
     // the turn simply runs without it.
     let galaxyAgents: string | undefined;

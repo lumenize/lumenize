@@ -28,6 +28,8 @@ import type { InstallOntologyVersionAnswer } from '@lumenize/resources';
 import type { MessageSnapshot } from './chat-constants';
 import { stepFailed } from './build-report';
 import { stepLine } from './turn-liveness';
+// EXPERIMENT (freehand-studio arm B): the `run` tool and its result's model view.
+import { RUN_TOOL, runModelView, type HandleCall, type RunCallResult } from './freehand';
 import type { BuildReport, Finding, StepResult } from './build-report';
 
 // Re-exported for the loop's consumers (tests, the Galaxy record) — the shapes live in
@@ -69,6 +71,7 @@ export const TOOL_ARG_TYPE: Record<string, string> = {
   take_up: 'TakeUpArgs',
   invite: 'InviteArgs',
   run_in_tab: 'RunInTabArgs',
+  run: 'RunArgs',
 };
 
 /**
@@ -310,7 +313,7 @@ export const DECISION_TOOLS = [TAKE_UP_TOOL, MARK_COMPLETE_TOOL] as const;
 export const MESSAGE_ONLY_TOOLS = [MARK_COMPLETE_TOOL] as const;
 
 /** Every tool definition the model can be sent, for a lookup by name. */
-const ALL_TOOLS = [...CODEGEN_TOOLS, TAKE_UP_TOOL] as const;
+const ALL_TOOLS = [...CODEGEN_TOOLS, TAKE_UP_TOOL, RUN_TOOL] as const;
 
 /**
  * The TOOL CONTRACT — the first system bundle of every turn, beside the tool definitions
@@ -416,7 +419,7 @@ export function modelText(value: unknown): string {
  *  ends the turn before the detector runs. `run_in_tab` because the same code is rightly
  *  run again: a persona's tab opens a few seconds after its invite, and a read of a page is
  *  worth repeating after a change. */
-const LOOP_DETECTOR_EXEMPT: ReadonlySet<string> = new Set(['build', 'read_file', 'run_in_tab']);
+const LOOP_DETECTOR_EXEMPT: ReadonlySet<string> = new Set(['build', 'read_file', 'run_in_tab', 'run']);
 
 // ─── Message + model-turn shapes ─────────────────────────────────────────
 
@@ -549,6 +552,9 @@ export interface LoopToolDeps {
    * loop ends its invocation `waiting`. Throws when no tab can be asked, which is the call's error.
    */
   run_in_tab(tab: string, code: string, at: CallPlace): void;
+  /** EXPERIMENT (freehand-studio arm B): run a script in the turn's facet with the handle, waiting
+   *  for it in memory up to `timeoutS`. Present only on a boot that runs arm B or B1. */
+  run?(code: string, timeoutS?: number): Promise<RunCallResult>;
 }
 
 /** Where a call that leaves the host is answered: its round, the version of the round it was sent
@@ -574,7 +580,7 @@ export type InstallOutcome = InstallOntologyVersionAnswer | { error: unknown };
 export type BuildCallResult = BuildReport & { install?: InstallOutcome };
 
 /** The loop tools that reach an entry — the keys of {@link LoopToolDeps}. */
-export type LoopToolName = keyof LoopToolDeps;
+export type LoopToolName = Exclude<keyof LoopToolDeps, 'run'>;
 
 export interface CodegenLoopDeps {
   /** Abstracts `env.AI.run(STUDIO_MODEL, …)` — fake (script) in tests. */
@@ -1239,6 +1245,20 @@ export function rebuildTurn(input: {
         messages.push(toolResultMessage(tc.id, { path, content }));
         continue;
       }
+      if (tc.name === 'run') {
+        // EXPERIMENT (freehand-studio arm B): the model reads the script's outcome; the handle
+        // calls it made say which files it wrote and what its last build reported.
+        const run = call.result as RunCallResult;
+        for (const hc of run.calls ?? []) {
+          if (hc.fn === 'writeSource' && hc.error === undefined) appliedPaths.push(String(hc.args.path));
+          if (hc.fn === 'buildForTurn' && hc.error === undefined && hc.result) {
+            const { install: _install, ...report } = hc.result as BuildCallResult;
+            lastBuild = report;
+          }
+        }
+        messages.push(toolResultMessage(tc.id, runModelView(run)));
+        continue;
+      }
       if (tc.name === 'write_file') appliedPaths.push((call.result as { written: string }).written);
       if (tc.name === 'edit_file') appliedPaths.push((call.result as { edited: string }).edited);
       messages.push(toolResultMessage(tc.id, call.result));
@@ -1487,6 +1507,19 @@ async function dispatch(
       } catch (e) { return failed(e); }
       deps.onProgress?.(stepLine(`asked the ${args.tab} tab to run code`));
       return 'waiting';
+    case 'run': {
+      // EXPERIMENT (freehand-studio arm B): one script, waited for in memory; its outcome and the
+      // record of its handle calls are the call's result.
+      if (!deps.tools.run) return record({ error: 'run is not offered on this boot' });
+      deps.onProgress?.(stepLine('running a script…'));
+      try {
+        const result = await deps.tools.run(args.code, args.timeout_s);
+        const by = acted();
+        const calls: HandleCall[] = result.calls;
+        deps.onProgress?.(stepLine(`ran a script: ${calls.map((c) => c.fn).join(', ') || 'no handle calls'}`));
+        return record({ result, ...by });
+      } catch (e) { return failed(e); }
+    }
     case 'read_file':
       try {
         const content = await deps.tools.read_file(args.path);

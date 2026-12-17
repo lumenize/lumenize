@@ -12,7 +12,30 @@ export async function turnCallsOf(
   client: { resources: { queryCurrent(query: QueryDescriptor): Promise<QueryReadResult> } },
   messageId: string,
 ): Promise<TurnCall[]> {
-  return turnCalls((await client.resources.queryCurrent(roundsOf(messageId))).snapshots);
+  return expandRunCalls(turnCalls((await client.resources.queryCurrent(roundsOf(messageId))).snapshots));
+}
+
+/** EXPERIMENT (`experiments/freehand-studio`, arm B): the handle method each A tool stands for. */
+const RUN_AS_TOOL: Record<string, string> = {
+  readSource: 'read_file', writeSource: 'write_file', buildForTurn: 'build', runInTab: 'run_in_tab', invite: 'invite', grep: 'grep',
+};
+
+/**
+ * EXPERIMENT (`experiments/freehand-studio`, arm B). A `run` call keeps the handle calls its script
+ * made, in order, on its result. Each is listed after the `run` call under the name of the A tool
+ * it stands for, marked `via: 'run'`, so a scenario's findings read an arm-B turn unchanged and the
+ * `run` calls themselves stay countable. An arm-A turn has no `run` call and passes through as is.
+ */
+export function expandRunCalls(calls: TurnCall[]): TurnCall[] {
+  return calls.flatMap((c) => {
+    if (c.name !== 'run') return [c];
+    const inner = (c.result as { calls?: Array<{ fn: string; args?: Record<string, unknown>; result?: unknown; error?: string }> } | undefined)?.calls ?? [];
+    return [c, ...inner.map((h) => ({
+      round: c.round, call: c.call, name: RUN_AS_TOOL[h.fn] ?? h.fn, args: h.args ?? {}, via: 'run',
+      ...(h.result !== undefined ? { result: h.result } : {}),
+      ...(h.error !== undefined ? { error: h.error } : {}),
+    } as TurnCall))];
+  });
 }
 
 /**
