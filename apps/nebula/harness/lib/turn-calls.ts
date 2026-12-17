@@ -34,6 +34,9 @@ export function expandRunCalls(calls: TurnCall[]): TurnCall[] {
       round: c.round, call: c.call, name: RUN_AS_TOOL[h.fn] ?? h.fn, args: h.args ?? {}, via: 'run',
       ...(h.result !== undefined ? { result: h.result } : {}),
       ...(h.error !== undefined ? { error: h.error } : {}),
+      // Every handle call ran under the claims the `run` call's record names.
+      ...(c.messageSnapshot !== undefined ? { messageSnapshot: c.messageSnapshot } : {}),
+      ...(c.claims !== undefined ? { claims: c.claims } : {}),
     } as TurnCall))];
   });
 }

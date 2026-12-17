@@ -307,10 +307,18 @@ export async function run(stack: DevStack): Promise<void> {
       const after = teardowns.filter((l) => loggedAfter(l, answer)).sort((a, b) => (loggedAfter(a, b) ? 1 : -1))[0];
       return { before, after };
     };
-    const lines = await waitForDebugLines(stack, (all) => boundary(all)?.after !== undefined, 'a run\'s teardown after the turn\'s first tab answer', LOG_WAIT_MS);
-    const around = boundary(lines)!;
-    assert.ok(around.before, 'the run that sent the turn\'s first run_in_tab call must have ended, tearing down, before the tab answered');
-    assert.notEqual(around.before.data.run, around.after!.data.run, 'the tab\'s answer must continue the turn in a run of its own');
+    // EXPERIMENT (`experiments/freehand-studio`): arm B's script waits for a tab in memory, the
+    // ADR-003 exception its brief accepts, so no run ends between the send and the answer there.
+    // These two checks are of arm A's architecture, and an arm-B boot records them instead.
+    const armB = /(^|,)STUDIO_ARM:B1?(,|$)/.test(process.env.HARNESS_BOOT_VARS ?? '');
+    if (armB) {
+      console.error('  [observation] arm B waits for a tab inside one run, so the run-boundary checks are not asked');
+    } else {
+      const lines = await waitForDebugLines(stack, (all) => boundary(all)?.after !== undefined, 'a run\'s teardown after the turn\'s first tab answer', LOG_WAIT_MS);
+      const around = boundary(lines)!;
+      assert.ok(around.before, 'the run that sent the turn\'s first run_in_tab call must have ended, tearing down, before the tab answered');
+      assert.notEqual(around.before.data.run, around.after!.data.run, 'the tab\'s answer must continue the turn in a run of its own');
+    }
     const oHeard = await heard(o.page);
     assert.ok(oHeard.length >= builtRuns.filter((tc) => tc.result !== undefined).length,
       `O's Studio must have heard a tab answer each run that returned: heard ${oHeard.length}`);
