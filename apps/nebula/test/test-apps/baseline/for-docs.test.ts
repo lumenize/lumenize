@@ -6,6 +6,12 @@
 // from the doc are off the table. The test is validated by RUNNING against a real
 // Star (vitest transpiles, never type-checks) + the substring match — not by tsc.
 //
+// That reason expired on 2026-10-15, when the build box began type-checking every
+// built app: a doc block this file runs untyped can teach code the build box
+// refuses, as `list.readError.nodeId` did until 2026-12-17. Until the doc blocks
+// compile as an app (tasks/roadmap-backlog.md, row RM345), no type check reads a
+// block this file backs.
+//
 /**
  * for-docs (real Star) — backs the runtime-behavior @check-example blocks in
  * website/docs/nebula/{coding-your-ui,api-reference,resources}.md:
