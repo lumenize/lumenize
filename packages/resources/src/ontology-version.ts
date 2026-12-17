@@ -47,11 +47,7 @@ export interface OntologyVersionRow {
 
 const encoder = new TextEncoder();
 
-async function sha1(bytes: Uint8Array): Promise<Uint8Array> {
-  return new Uint8Array(await crypto.subtle.digest('SHA-1', bytes as Uint8Array<ArrayBuffer>));
-}
-
-function concat(parts: Uint8Array[]): Uint8Array {
+function concat(parts: Uint8Array[]): Uint8Array<ArrayBuffer> {
   const out = new Uint8Array(parts.reduce((n, part) => n + part.length, 0));
   let at = 0;
   for (const part of parts) { out.set(part, at); at += part.length; }
@@ -59,8 +55,8 @@ function concat(parts: Uint8Array[]): Uint8Array {
 }
 
 /** A git object's id: the SHA-1 of its header, `<kind> <length>` and a NUL, then its body. */
-function objectId(kind: 'blob' | 'tree', body: Uint8Array): Promise<Uint8Array> {
-  return sha1(concat([encoder.encode(`${kind} ${body.length}\0`), body]));
+async function objectId(kind: 'blob' | 'tree', body: Uint8Array): Promise<Uint8Array> {
+  return new Uint8Array(await crypto.subtle.digest('SHA-1', concat([encoder.encode(`${kind} ${body.length}\0`), body])));
 }
 
 /** One entry of a folder listing, as {@link readOntologyFolder} asks a reader for it. */
@@ -102,13 +98,14 @@ interface TreeEntry {
   bytes: Uint8Array;
   mode: '100644' | '40000';
   id: Uint8Array;
+  /** What git orders the entry by: its name, and a subfolder's with a trailing `/`. */
+  key: Uint8Array;
 }
 
-/** A git tree object's id, over entries git would order by name, a subfolder's name read with a trailing `/`. */
+/** A git tree object's id, over its entries in git's order. */
 async function treeId(entries: TreeEntry[]): Promise<Uint8Array> {
-  const key = (e: TreeEntry) => e.mode === '40000' ? concat([e.bytes, encoder.encode('/')]) : e.bytes;
   entries.sort((a, b) => {
-    const [x, y] = [key(a), key(b)];
+    const [x, y] = [a.key, b.key];
     for (let i = 0; i < Math.min(x.length, y.length); i++) {
       if (x[i] !== y[i]) return x[i]! - y[i]!;
     }
@@ -126,12 +123,16 @@ async function treeId(entries: TreeEntry[]): Promise<Uint8Array> {
  * renamed file, or a file added or removed gives another version. Versions are compared by
  * equality and carry no order (ADR-024).
  *
- * It builds git's tree objects by hand: each file an entry `100644 <name>`, a NUL and its blob's
- * id, and each folder in a path an entry `40000 <name>`, a NUL and its own tree's id. It hashes
- * with `crypto.subtle`, which is why it is async. A path with an empty segment, a `.` or `..`
+ * It is async because it hashes with `crypto.subtle`. A path with an empty segment, a `.` or `..`
  * segment or a NUL is refused, as is a name used both for a file and for a folder.
  */
 export async function ontologyVersionOf(files: Record<string, string>): Promise<string> {
+  for (const path of Object.keys(files)) {
+    if (path.split('/').some((segment) => segment === '' || segment === '.' || segment === '..' || segment.includes('\0'))) {
+      // Plain: only the Galaxy, the build box and a script name these files, so a bad path is a bug in that code.
+      throw new Error(`An ontology version's file is named by its path within the folder, and "${path}" is not one`);
+    }
+  }
   const tree = await treeOf(files, '');
   return Array.from(tree, (byte) => byte.toString(16).padStart(2, '0')).join('');
 }
@@ -140,26 +141,23 @@ async function treeOf(files: Record<string, string>, prefix: string): Promise<Ui
   const blobs = new Map<string, string>();
   const folders = new Map<string, Record<string, string>>();
   for (const [path, text] of Object.entries(files)) {
-    const segments = path.split('/');
-    if (segments.some((segment) => segment === '' || segment === '.' || segment === '..' || segment.includes('\0'))) {
-      // Plain: only the Galaxy, the build box and a script name these files, so a bad path is a bug in that code.
-      throw new Error(`An ontology version's file is named by its path within the folder, and "${prefix}${path}" is not one`);
-    }
-    const [head, ...rest] = segments as [string, ...string[]];
-    if (rest.length === 0) blobs.set(head, text);
+    const slash = path.indexOf('/');
+    if (slash < 0) blobs.set(path, text);
     else {
+      const head = path.slice(0, slash);
       const sub = folders.get(head) ?? {};
-      sub[rest.join('/')] = text;
+      sub[path.slice(slash + 1)] = text;
       folders.set(head, sub);
     }
   }
   const entries: TreeEntry[] = [];
   for (const [name, text] of blobs) {
     if (folders.has(name)) throw new Error(`An ontology version's folder names "${prefix}${name}" both as a file and as a folder`);
-    entries.push({ bytes: encoder.encode(name), mode: '100644', id: await objectId('blob', encoder.encode(text)) });
+    const bytes = encoder.encode(name);
+    entries.push({ bytes, mode: '100644', id: await objectId('blob', encoder.encode(text)), key: bytes });
   }
   for (const [name, sub] of folders) {
-    entries.push({ bytes: encoder.encode(name), mode: '40000', id: await treeOf(sub, `${prefix}${name}/`) });
+    entries.push({ bytes: encoder.encode(name), mode: '40000', id: await treeOf(sub, `${prefix}${name}/`), key: encoder.encode(`${name}/`) });
   }
   return treeId(entries);
 }
