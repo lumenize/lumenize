@@ -73,7 +73,7 @@ reading_mode: register
     - **Build only the query's subtree.** This saves nothing for a query at the root, but on a large tree a query rarely starts there.
     - **Keep the tree's history in memory.** Each node, edge and grant keeps its latest version whole, and each earlier version as a diff on the next, linked through object prototypes. Larry built such a store before: it used little memory, and a lookup down the prototype chain cost far less than expected.
   - **What need not be watched:** the size of the subtree a query binds. It is one bound value read through `json_each`, so the limit of 100 bound parameters does not apply. A Durable Object's SQLite takes a string up to 8 MB, and a node id is a 36-character UUID, so about 200,000 nodes fit. A read through `idx_Snapshots_node` binds only the nodes from the cursor's node on, as that experiment recommended.
-  - **Where it came from:** [a-deleted-resource-is-found-by-a-query.md](a-deleted-resource-is-found-by-a-query.md). It was row RM346 of [roadmap-backlog.md](roadmap-backlog.md) until it moved here, the day it was written.
+  - **Where it came from:** [a-deleted-resource-is-found-by-a-query.md](archive/a-deleted-resource-is-found-by-a-query.md). It was row RM346 of [roadmap-backlog.md](roadmap-backlog.md) until it moved here, the day it was written.
 
 ## A tab that never catches up
 

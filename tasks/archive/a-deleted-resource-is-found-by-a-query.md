@@ -1,6 +1,6 @@
 # A deleted resource is found by a query
 
-**Status:** Passes 1 and 2. It is row RM338 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md), gated `deploy`, decided by Larry on 2026-12-15. His replies since are D6 to D31, and he finished his hand review of Pass 1 on 2026-12-16. Stage 1 of the review closed the same day, and the phases followed it. Stage 2 of the review closed on 2026-12-16. It builds before [a-tab-subscribes-in-batches.md](a-tab-subscribes-in-batches.md).
+**Status:** Built and archived 2026-12-17. Its line is in [roadmap-pre-alpha.md](../roadmap-pre-alpha.md) § *Shipped*. It was row RM338 there, gated `deploy`, decided by Larry on 2026-12-15. His replies since are D6 to D31, and he finished his hand review of Pass 1 on 2026-12-16. Stage 1 and Stage 2 of the review closed the same day, and the phases followed Stage 1. [a-tab-subscribes-in-batches.md](../a-tab-subscribes-in-batches.md) builds after it.
 
 ## Conventions
 
@@ -87,7 +87,7 @@ A few things in today's code stand in the way:
 - **B2. The query path finds a resource's version at a moment by the span that covers it.** `#versionAt` and the `at` read inside `doCatchUp` both test `validFrom <= ? AND validTo > ?`. A tombstone covers no time, so neither ever finds one. `#changes` finds the row a commit replaced by `validTo = moment`. After an undelete that finds nothing, since the tombstone closed at its own moment.
 - **B3. Every read a query makes starts from current rows.** `compileQuery` opens each WHERE with `currentRowsSql`, which is `validTo` at the end of time. Each index an app declares is partial on the same text, so none holds a tombstone. `#readPage` scans current rows, and `#rowsAt` reads what a tree change moved through `idx_Snapshots_node`, which is partial too.
 - **B4. The listing runs beside each of those.** The first read branches on `query.deleted` in `#readPage` and `#compile`, to `#readDeletedPage`. A commit branches in `#changes`, to `#deletedChanges`. A tree change branches in `#movedQueries`, to `#deletedRows`. A catch-up branches in `doCatchUp`, to `#catchUpListing`. `#listingHolds` tests a tombstone's node against today's tree.
-- **B5. An app's own resource cannot be undeleted.** A transaction has `create`, `put`, `move` and `delete`, and each answers `deleted` for a deleted resource. Only a tree node comes back, through `orgTree.undeleteNode`. Row RM218 of [roadmap-backlog.md](roadmap-backlog.md) holds the missing op, and this task builds it (D6).
+- **B5. An app's own resource cannot be undeleted.** A transaction has `create`, `put`, `move` and `delete`, and each answers `deleted` for a deleted resource. Only a tree node comes back, through `orgTree.undeleteNode`. Row RM218 of [roadmap-backlog.md](../roadmap-backlog.md) holds the missing op, and this task builds it (D6).
 - **B6. A later page of a read can carry a row as it was closed.** `#versionAt` finds the version a read began with, and the page sends it as stored, with the `validTo` a later write closed it at. A subscriber then holds a current resource whose `validTo` is a moment, until that write's own message arrives (DI13).
 
 The sections that follow give what the change is for, what it sits beside, what exists today with the fate of each part, and then the design. The open questions follow it, then the decisions already made, the phases and the non-goals.
@@ -95,7 +95,7 @@ The sections that follow give what the change is for, what it sits beside, what 
 ## Goals
 
 - **`meta.deleted` is a path like any other.** Today it is refused, and the deleted have a call, a selector and a host path of their own (B1, B4). Each fix to the query path has to be made twice or the two drift.
-- **A list that holds deleted resources is as of one moment.** Today the listing's first read is as of whenever each page is read. [a-tab-subscribes-in-batches.md](a-tab-subscribes-in-batches.md) brings everything a tab holds to one moment, and a listing could not be brought there.
+- **A list that holds deleted resources is as of one moment.** Today the listing's first read is as of whenever each page is read. [a-tab-subscribes-in-batches.md](../a-tab-subscribes-in-batches.md) brings everything a tab holds to one moment, and a listing could not be brought there.
 - **A tree change costs such a list what it costs any list.** Today `#catchUpListing` answers `readWhole` when any node was written since the tab's moment, and the tab reads every tombstone again.
 - **Such a list takes other conditions.** Today the one selector is `{ typeName, nodeId, deleted: true }`. A page that wants the deals bob deleted reads them all and filters in the page.
 - **A deleted resource can be brought back.** Today a page can list a type's deleted resources and has nothing to restore one with (B5).
@@ -103,13 +103,13 @@ The sections that follow give what the change is for, what it sits beside, what 
 
 ## Relationships
 
-- **[a-tab-subscribes-in-batches.md](a-tab-subscribes-in-batches.md) comes after this,** as row RM329 of [roadmap-pre-alpha-fast-follow.md](roadmap-pre-alpha-fast-follow.md). Its § *Relationships* already assumes a batch names only queries and resources by id.
+- **[a-tab-subscribes-in-batches.md](../a-tab-subscribes-in-batches.md) comes after this,** as row RM329 of [roadmap-pre-alpha-fast-follow.md](../roadmap-pre-alpha-fast-follow.md). Its § *Relationships* already assumes a batch names only queries and resources by id.
   - **Why this one is first.** This task renames calls an invited builder's app would make, `query`, `subscribeQuery` and `put`, and removes `subscribeSnapshots`. Those are cheapest before pre-alpha opens. The batches file changes no name an app calls, and it would otherwise carry today's listing through its own design.
   - **What that file rewrites of this one.** It replaces the host's `subscribe`, `subscribeQuery` and `catchUp` calls with one `sync`. So the subscribe entries DI9 adds, and the catch-up this task widens to every snapshot, are rewritten there. Its later pages also check the tree as it stands when each is read (its D26), where every page here reads the tree as it stood when the read began (D31).
   - **What that file must re-read.** It was written against this task as it stood on 2026-12-15. Its line on what this task removes names `querySnapshots`, which now stays. Its Pass 2 opens by checking its § *Current state* against the code this task leaves.
-- **Row RM334 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md) comes before this in the table.** It names `subscribeSnapshots` among the raw subscribe calls, and it edits the same "Deleted" branch example in `coding-your-ui.md` that this task rewrites. This task owns that example. RM334 drops `subscribeSnapshots` from its list and leaves the example alone.
-- **This task takes over row RM218 of [roadmap-backlog.md](roadmap-backlog.md),** the undelete of an app's resource (D6). The row lists what was left to design, which DI11 and D10 settle.
-- **What this task changes in other files' rows.** Phase 3 edits RM334's section of [roadmap-pre-alpha.md](roadmap-pre-alpha.md). Phase 4 moves row RM218 out of [roadmap-backlog.md](roadmap-backlog.md) and rewords its row RM234. Phase 5 marks RM338's row built.
+- **Row RM334 of [roadmap-pre-alpha.md](../roadmap-pre-alpha.md) comes before this in the table.** It names `subscribeSnapshots` among the raw subscribe calls, and it edits the same "Deleted" branch example in `coding-your-ui.md` that this task rewrites. This task owns that example. RM334 drops `subscribeSnapshots` from its list and leaves the example alone.
+- **This task takes over row RM218 of [roadmap-backlog.md](../roadmap-backlog.md),** the undelete of an app's resource (D6). The row lists what was left to design, which DI11 and D10 settle.
+- **What this task changes in other files' rows.** Phase 3 edits RM334's section of [roadmap-pre-alpha.md](../roadmap-pre-alpha.md). Phase 4 moves row RM218 out of [roadmap-backlog.md](../roadmap-backlog.md) and rewords its row RM234. Phase 5 marks RM338's row built.
 - **It owns no skipped test.** No `it.skip` in `packages/resources/test` or `apps/nebula/test` names a deleted resource, a listing or an undelete (grep, 2026-12-16).
 
 ## Current state
@@ -144,12 +144,12 @@ The sections that follow give what the change is for, what it sits beside, what 
 | `.claude/rules/durable-objects.md` § *SQL naming and write costs* | the WHERE it gives `idx_Snapshots_node` | reworded |
 | ADR-004's Consequences, and its line in `workflow.md` | a current query filters on the `validTo` sentinel | Larry's to reword |
 | `docs/vision/auth.md`, its note on today's code | a listing names what was deleted, and no query reads earlier versions | Larry's to reword |
-| [roadmap-backlog.md](roadmap-backlog.md), row RM234 | that this task adds an `undelete` op and `querySnapshots` | reworded to say both exist |
+| [roadmap-backlog.md](../roadmap-backlog.md), row RM234 | that this task adds an `undelete` op and `querySnapshots` | reworded to say both exist |
 | `apps/nebula/src/platform-embed.ts` | a generated copy of those two docs | regenerated by `apps/nebula/scripts/gen-platform.mjs` |
 | `.claude/rules/mesh.md` § *Nebula reaches its resources the way an app does* | the two calls, in its list of what a Client calls | `subscribeSnapshots` goes, and the list takes the new names |
 | ADR-026 | `subscribeSnapshots`, beside `subscribe` and `subscribeQuery`, and examples that call `client.resources.query` | the first name goes, and the others are renamed |
 | every caller of `query`, `subscribeQuery` and `store.query`, in `packages/resources`, `apps/nebula`, the harness, Studio's UI and the docs | today's names for the current pair | renamed, and checked with a grep of the bare names |
-| [roadmap-backlog.md](roadmap-backlog.md), row RM218 | the undelete this task builds | the row leaves |
+| [roadmap-backlog.md](../roadmap-backlog.md), row RM218 | the undelete this task builds | the row leaves |
 
 **How a generated app learns to show deleted resources today.** `apps/nebula/platform/AGENTS.md` and its skills say nothing about them. Its only line on deleting is that a delete goes through `client.resources.transaction`. The model learns the listing from the two docs above, which the bundle carries as `.platform/docs/`. Those docs show one use, the tree's deleted nodes under a "Deleted" branch, held by a raw handle. The store has no reader for a listing: `DeletedBranch.vue` calls `client.resources.subscribeSnapshots` itself and disposes it in `onBeforeUnmount`. Studio's own UI holds no listing.
 
@@ -218,7 +218,7 @@ Every other call picks from these rows by its clause. `queryLatest` and `queryCu
   - **C1.** `Snapshots` has the primary key `(resourceId, validFrom)`, so that look is one row, read by key.
   - **C2.** Every closed snapshot but a tombstone is followed by one whose `validFrom` is its `validTo`. So "latest and not deleted" and today's span test pick the same row, whenever the read began. So `subscribeCurrent` holds the resources `subscribeQuery` holds today.
   - **C23.** After the timeline in § *Objective*, `d1`'s latest snapshot is the version from `150`. So `querySnapshots` with `{ 'meta.latest': false }` answers the version from `100` and the tombstone at `120`.
-- **DI5. Every row is seen through today's tree: the past through the window of now.** A query names a node. A row is under it when the node the row was written at is under the query's node in today's tree. The row's age does not matter, and neither does where its node sat in the tree when the row was written. [time-series-cube.md](time-series-cube.md) § *Objective* makes the same choice for a chart.
+- **DI5. Every row is seen through today's tree: the past through the window of now.** A query names a node. A row is under it when the node the row was written at is under the query's node in today's tree. The row's age does not matter, and neither does where its node sat in the tree when the row was written. [time-series-cube.md](../time-series-cube.md) § *Objective* makes the same choice for a chart.
   - **An example.** The Payments unit moved from the Retail division to the Platform division in October. `querySnapshots` under Platform answers the snapshots of Payments' deals from every month, the months before the move among them. Under Retail it answers none of them.
   - **Why today's tree: it is what the caller's grant covers.** A query asks `read` once, at its node, and a grant reaches everything beneath that node today. A read through the tree of the past would answer rows at nodes the caller holds no grant over now.
   - **Why today's tree: it is what a person asks about.** Someone who runs Platform today asks about what Platform is today, and its history comes with it.
@@ -355,8 +355,8 @@ So the current, the deleted and the latest pair each read what they answer. `que
 
 ## Beyond this task
 
-- **A batch names only queries and resources by id,** which [a-tab-subscribes-in-batches.md](a-tab-subscribes-in-batches.md) builds on.
-- ⚠️ Design consideration: the work on speed comes after this task (D15), as row RM341 of [roadmap-backlog.md](roadmap-backlog.md). It covers which indexes hold history, what a catch-up reads, and how a query names the indexes it uses. `experiments/experiment-tombstone-listing` is the fixture to grow for it. The candidates on record:
+- **A batch names only queries and resources by id,** which [a-tab-subscribes-in-batches.md](../a-tab-subscribes-in-batches.md) builds on.
+- ⚠️ Design consideration: the work on speed comes after this task (D15), as row RM341 of [roadmap-backlog.md](../roadmap-backlog.md). It covers which indexes hold history, what a catch-up reads, and how a query names the indexes it uses. `experiments/experiment-tombstone-listing` is the fixture to grow for it. The candidates on record:
   - an index on a meta path
   - indexes over every snapshot with `validTo` last in their keys, which make a read as of a past moment a seek. Each then grows with history, and an update writes one more row for each (Larry's question, 2026-12-16).
 - ⚠️ Design consideration: the time-series work reads history through `querySnapshots` and keeps it in a form of its own, one prototype chain for each resource with a level for each change (Larry, 2026-12-16). Nothing here may put history in the store.
@@ -374,7 +374,7 @@ None.
 | D2 | The query path asks for a resource's latest version at or before a moment. A tombstone means deleted then, and anything else is current then (Larry, 2026-12-15). D21 stores which version is latest now, and DI1 says when the engine still looks. | Finding the version whose span covers the moment. A tombstone has zero length, so no span covers one. |
 | D3 | `deleted` is one more thing a filter matches, false unless the filter says true (Larry, 2026-12-15). D11 replaces the default: the engine has none, and each call adds its clause. | A filter that may not name it, as since 2026-11-28. A page then needs a second call for the deleted. |
 | D4 | `meta.validTo` stays refused (Larry, 2026-12-15). Replaced by D18. | Opening it with `meta.deleted`. A result's `validTo` is the end of time, or for a tombstone its own `validFrom`, so it says nothing the other two paths do not. |
-| D5 | It builds in pre-alpha, before the first invite and before [a-tab-subscribes-in-batches.md](a-tab-subscribes-in-batches.md) (Larry, 2026-12-15). | After the invites. An invited builder's app would start to call `subscribeSnapshots`, and a call is harder to remove once an app depends on it. |
+| D5 | It builds in pre-alpha, before the first invite and before [a-tab-subscribes-in-batches.md](../a-tab-subscribes-in-batches.md) (Larry, 2026-12-15). | After the invites. An invited builder's app would start to call `subscribeSnapshots`, and a call is harder to remove once an app depends on it. |
 | D6 | This task adds the undelete of an app's resource, and its check uses it (was Q1, Larry, 2026-12-15). | Checking an undelete only on a tree node, and leaving a deal's to RM218. The check would then name a resource no page can bring back. |
 | D7 | `meta.deleted` stands anywhere in a filter a path may stand, and the docs teach what it costs (was Q2, Larry, 2026-12-15). | Allowing it only at a filter's top level. Where a cost is the reason, the choice is the user-developer's. |
 | D8 | `'meta.deleted': false` is a condition like any other, and the engine hashes each filter as it receives it (was Q3, Larry, 2026-12-15). The call adds its clause before the engine sees the filter (DI3), so the engine hashes one filter whichever call sent it. | A rule in the engine that drops the clause before hashing. That tunes the engine for `deleted` before any need has shown. |
@@ -588,12 +588,12 @@ Each phase ends with `npm run type-check` clean, `npm run test:doc` passing, and
 
 ## Non-goals
 
-- **New indexes, a way to name one, and faster history and catch-ups.** Row RM341 of [roadmap-backlog.md](roadmap-backlog.md) holds them (D15).
+- **New indexes, a way to name one, and faster history and catch-ups.** Row RM341 of [roadmap-backlog.md](../roadmap-backlog.md) holds them (D15).
 - **A public subscription of every snapshot** (D16).
-- **A write that sends a patch.** Row RM339 of [roadmap-backlog.md](roadmap-backlog.md) holds it.
+- **A write that sends a patch.** Row RM339 of [roadmap-backlog.md](../roadmap-backlog.md) holds it.
 - **A read through the tree of the past** (DI5).
-- **History in the store,** and the form the time-series work keeps it in (DI14, [time-series-cube.md](time-series-cube.md)).
-- **The batched subscribe and its `sync` call,** which [a-tab-subscribes-in-batches.md](a-tab-subscribes-in-batches.md) builds.
+- **History in the store,** and the form the time-series work keeps it in (DI14, [time-series-cube.md](../time-series-cube.md)).
+- **The batched subscribe and its `sync` call,** which [a-tab-subscribes-in-batches.md](../a-tab-subscribes-in-batches.md) builds.
 - **The wording of ADR-004's Consequences, its line in `workflow.md`, and `auth.md`'s note on today's code.** Larry rewords them.
 - **An undelete of a tree node through a transaction** (DI11).
 - **A page built before this deploys (Claude).** A generated app's page bundles `@lumenize/resources/frontend`, and under ADR-024 its code moves only at its app's next build. Until then such a page breaks:
@@ -850,7 +850,7 @@ Each phase ends with `npm run type-check` clean, `npm run test:doc` passing, and
     - `coding-your-ui.md` says what a conflicted undelete does. Restored first, the todo is a conflict. Deleted again, its fate is `'deleted'`.
     - `tombstone.test.ts` lost a task-file handle from a comment.
     - `one-engine-answers-every-call` says why limbs 9 and 10 hash the query as sent: a catch-up keys its answer, and any row it would register, by the hash of what it was handed.
-  - A later page's rebuild of the past tree is row W12 of [conditions-to-watch.md](conditions-to-watch.md), to watch rather than build (Larry). It records the cheaper rebuilds he named: build only the query's subtree, or keep the tree's history in memory as prototype-chained diffs. It was backlog row RM346 until the close-out moved it.
+  - A later page's rebuild of the past tree is row W12 of [conditions-to-watch.md](../conditions-to-watch.md), to watch rather than build (Larry). It records the cheaper rebuilds he named: build only the query's subtree, or keep the tree's history in memory as prototype-chained diffs. It was backlog row RM346 until the close-out moved it.
   - The candidate rows `/simplify` saw in every phase are rows in `roadmap-backlog.md`: RM342 for the resources engine, RM343 for an ontology version row, and RM344 for the test helpers. The docs example the closing sweep found is RM345. RM341 gains the range sort Phase 1 found, and now follows RM339's bullets, which it had split from RM339.
 - **Instruments rerun on the final tree.**
   - C32 prints one `INSERT INTO Snapshots` and one `UPDATE Snapshots`, both in `snapshots.ts`.
@@ -860,6 +860,19 @@ Each phase ends with `npm run type-check` clean, `npm run test:doc` passing, and
 - **Pre-deploy reads.** Each branch on `HARNESS_TARGET_URL` reads nothing whose answer this build changed. `kept-apps.ts` reads `subscribeCurrent(...).resourceIds`, and `harness.ts` subscribes to the tree. The last deployed run that ordered packs was on 2026-12-10, outside Let's Encrypt's 7-day window. `KEPT_GENERATION` is 3, so the next deployed run claims three new kept apps.
 - **Closing suites, after the scaffold fix.** `packages/resources` passed 432 tests in 23 files and skipped 1. `apps/nebula` passed 1783 tests in 166 files, and skipped 2 tests and 1 file. Neither total moved, since the fix added a scenario limb and no vitest test.
 - **Closing sweep.** Its run before the scaffold fix passed 96 of 97 in 71.3 minutes. `shared-lists-turn` failed there and passed on its rerun, the flake above. The fix changed the tree, so `drive.ts all --rerun` then ran every scenario again. It passed 97 of 97 in 71.6 minutes, with no flake. `redeploy-strands-no-client` and `deploy-cuts-a-turn` were parked both times.
+- **Deployed pass.** `deploy-test.sh` matched HEAD `585b9f4` as version `fd9e5a62`, and the pass began at 15:29:34Z. It ran 45 scenarios two at a time: the scenarios the build wrote or touched, and `dev-tab-frame`, which the scaffold fix changed.
+  - 42 passed in 76.9 minutes.
+  - `shared-lists-turn` timed out at its driver's connect, and passed on a rerun with nothing changed. It is a flake.
+  - `tree-change-moves-lists` limb 2 read each todo twice. The deployed capture held the catch-up's line twice, once from the tail and once from Workers Logs, and the limb read both. It now keys each line by when it was logged, as `live-scenarios.md` asks.
+  - `stale-write-catches-up` limb 7 failed twice. It subscribed its second list once B's oversized write was answered, and deployed A's message for that write came later. So the list joined before A's catch-up began, and the catch-up rightly named it. The limb now waits for A's message, the `incoming_call` frame carrying the write's moment, and passed deployed and locally.
+  - Both fixes are commit `bdbea64`. `live-scenarios.md` § *Timing a limb against the code it drives* now says to wait for the message itself.
+  - `deploy-cuts-a-turn` ran alone after, with `HARNESS_REDEPLOY=1`, and passed. Its redeploy matched HEAD `bdbea64` as version `726a8ba2`, which the target now runs.
+  - The pass ordered 26 certificate packs and its reruns one more. They are the three kept apps of generation 3, and one for each app a scenario claims for itself.
+- **Workers Issues since the pass began.** Three issues are new, and each is `no such column: latest`: `chat ontology install failed`, `tree setup failed` and `call failed`.
+  - Workers Logs puts every occurrence in the run's first 30 s, at the `kept-v2` apps and one app of 2026-12-10, which the run retired.
+  - Their `Snapshots` tables predate the column, so the teardown's wake failed their `onStart`. Each teardown still finished, and the zone kept only the new kept apps' packs.
+  - The other issues are standing, or are `certificate pack delete failed`, which recurs since 2026-10-13.
+- **C10, C11, C12, C28 and C40 could not be recorded deployed.** `do-queries.mjs` found no `durable_object_storage_exec` span. Workers Logs holds none from `test-nebula` or `experiment-partial-index-bound-param` in the seven days it keeps, though their `put`, `get`, `delete` and `setAlarm` spans arrive. So traces are on, and the script's hint that they are off is wrong. Row RM175 of [roadmap-backlog.md](../roadmap-backlog.md) records it. For C28 and C40 the in-lane counts stand, which `org-tree.test.ts` holds and Phase 4's notes give.
 - **Mutations run.** Each was CAUGHT, against the assertion's own message:
   - Step 7 compares the named moment with the latest read inside the transaction, as before the fix → `org-tree.test.ts`: the undelete must be refused as naming a moment later than the host's latest. Under the mutation the undelete committed, so the race was real.
   - `one-engine-answers-every-call` limb 9: `doCatchUp` registers the query's row before it refuses → "the commit must send B nothing under the refused query's hash". Only the limb's second check could red, since the refusal still arrived.
@@ -868,3 +881,45 @@ Each phase ends with `npm run type-check` clean, `npm run test:doc` passing, and
   - A KV write before the reset's certificate refusal, run again after the alarm's `time` left the comparison → `galaxy-reset.test.ts`: "storage after a refused reset", in both pack states.
   - The test mutated to read the second Galaxy's Workspace a second after the first's → "a reset Galaxy holds what a fresh claim holds" names the scaffold commit's git object.
   - The scaffold's `nebula.ts` put back to swallow a rejected `ready` and mount anyway → `dev-tab-frame` limb 5: "a page with no session must mount no app". Limbs 1 to 4 passed under it.
+  - The client's catch-up asks a list whose first read is joining, run locally after limb 7's fix → `stale-write-catches-up` limb 7: "A's catch-up must not name the second list, whose first read is joining".
+
+## Phase Retro
+
+Written at the close-out from each phase's notes, the hand-off, and a retro of the whole task by the session that wrote Pass 1 and Pass 2 and ran Stage 1.
+
+1. **What did we learn?**
+   - **Reading every page as of the moment the read began came out simpler than the per-call code it replaced.** The listing, `idx_Snapshots_deleted` and the special cases for a deleted resource are gone. One function writes every snapshot, so C32 prints one `INSERT` and one `UPDATE`.
+   - **Larry's read of where the design was going was right, and the Pass 1 session's caution was not.** At the Stage 1 gate he accepted a later page reading the tree as it stands now, and said he would push harder if another edge case came up. Stage 2 found one, and D31 has every page read the tree as it stood when the read began. `query-holds-its-result.test.ts`' case of a member granted `read` after a node moved out is the test that catches it (`calibration.md` §8).
+   - **A claim about how SQLite plans a query has to be measured the first time.** Larry challenged Pass 1 twice on partial indexes and bound parameters, and `experiments/experiment-partial-index-bound-param` settled it: `INDEXED BY` refuses a condition written as a bound parameter. `durable-objects.md` § *A partial index and a bound parameter* now says so.
+   - **A check inside the transaction can pass an op that Step 5 never validated.** Step 5's `await` opens the input gate, so what Step 1 read can be stale by Step 7. Step 7 compared the named moment with the latest read inside the transaction, which writes during the wait had already moved. Comparing it with the latest read at Step 1 closed that hole, and an older one of the same shape. The panel found it by modelling an interleaving the tests did not arrange, and a mutation showed the race was real.
+   - **Only the real model tests what the docs teach a built app.** `api-reference.md` taught `list.readError.nodeId` after a check of `err.name`, which the type check refuses, since `readError` is typed `Error`. Its `@check-example` passed, because `for-docs.test.ts` carries `@ts-nocheck`. That file's header says its blocks are loose JS that is only run, a reason that expired when the build box began type-checking built apps on 2026-10-15. The closing sweep's `first-app-built` found it when the model copied the example.
+   - **The real model also found a promise in the docs that the scaffold broke.** `api-reference.md` promised every component claims at setup, and the scaffold mounted the app on a page whose `ready` had rejected. No test opened a page with no session whose app read claims.
+   - **The build box's type check catches a stale op name.** Run offline against today's Client, `op: 'put'` is refused with TS2345, so a built app that wrote `put` would not land.
+   - **A Galaxy reads a `Date` that a test moves, but a frozen `Date` does not hold its clock still.** The reset test had to move the clock to the start of a second and read both Workspaces at once.
+2. **What did we struggle with?**
+   - **The renames reached files the phases did not list.** The hook context's `query` took the new name too. `turn-calls.ts` failed `npm run type-check`, and `codegen-gate.test.ts`' misspelling case went red. Only a grep found ADR-005, `security.md`'s `_OrgNode` bullet and the `/live` skill. The panel still found `put` in `access-control.md`, and the old call names in `api-reference.md`, ADR-026 and several roadmap rows.
+   - **The narrow runs skipped the tests that pin compiled SQL text or `rowsWritten`**, so their reds waited for the whole suites (Phase 1).
+   - **Several mutations needed a second form**, because the first never reached its target or redded a different check first: C27 and C29 in Phase 1, and four scenario mutations in Phase 3.
+   - **Scenario limbs that passed on first write.** Each needed a mutation of its own. In Phase 2 the mutations found limbs that could not fail as written: 5, 6, 8, 9 and 11. Each was fixed before the build moved on.
+   - **Time.** `/build-task` § *2d* runs the full registry with Docker when a phase changes Studio's source. Phases 3 and 4 each did, for a rename in `App.vue` and in `AboutForm.vue`, at 68.3 and 65.2 minutes, and neither found anything.
+3. **Did any tests fail unexpectedly?**
+   - **The panel failed Phase 4 for `put` in backticks in `access-control.md`.** Studio's model reads that page on every turn through `platform-embed.ts`, so built apps would have learned an op the host refuses. Pass 2 wrote C33 to search for `put` in quotes, and its check for `` `put` `` covered `docs` and `.claude` and not `website/docs`. Design intent's DI20 names `website/docs` and `apps/nebula/platform` as covered by the rename. `workflow.md` § *Symbol renames* already asks for the bare identifier, and the narrower grep was written so the criterion could expect no output.
+   - **The undelete race above.** Pass 1 never said what a write committing during the validator's await does to each op in the transaction. `/write-task`'s bullet on interleavings names a push, a page and a reconnect, and not a transaction's await.
+   - **`first-app-built` in the closing sweep**, on the docs example above, which predates this build.
+   - **Flakes, none from this build's code.** Resend's mail in Phase 2's fast sweep (`resubscribe-when-lost`, `push-survives-token-lapse` and `certificate-wake`), `galaxy-reset.test.ts`' two timing races, and `ui-smoke`'s codegen test at its 180 s timeout. The reset test's races are fixed in the test, and it then passed 12 runs of 12.
+   - **`shared-lists-turn` in the closing sweep**, a flake whose cause predates this build. A persona frame loaded before its invite was accepted, and the scaffold mounted the app with no session, so the setup read of `client.claims.sub` in the model's app threw. The close-out fixed the scaffold and the docs, and the closing sweep then passed 97 of 97 with no flake.
+   - **The deployed pass's three reds, none from this build's code.** `shared-lists-turn` is a flake. Each of the others was a limb that read deployed timing wrong. `tree-change-moves-lists` limb 2 counted a log line the capture held twice. `stale-write-catches-up` limb 7 subscribed before the message that starts its catch-up had arrived. Both pass deployed now.
+4. **Impact on follow-on work?**
+   - **Every app built before this change has to be rebuilt.** The host refuses `put` and the old call names. The kept apps move to `KEPT_GENERATION` 3.
+   - **Backlog.** RM218 is closed, and RM234 and RM339 are updated. RM341 gains the range sort Phase 1 found. RM342, RM343 and RM344 hold what `/simplify` saw and left, and RM345 is the docs example check. RM175 records that `do-queries.mjs` finds no `sql.exec` span deployed, so this build's write costs went unrecorded there.
+   - **`a-tab-subscribes-in-batches.md` builds next.** If a catch-up comes to name each query by its call, that changes what a batch sends.
+   - **A page with no session now mounts nothing, in every Workspace seeded from now on.** A Galaxy seeds the scaffold once, at its Workspace's first use, so an app seeded before the fix keeps the old `nebula.ts`. A kept app's reset on the test target clears storage, so it seeds again.
+   - **Row W12 of [conditions-to-watch.md](../conditions-to-watch.md) watches a later page's rebuild of the past tree.** A later page of a query rebuilds the tree as it stood when the read began, and nobody has timed that on a large tree. Larry chose to watch it, and to change it only if it costs us.
+5. **Process changes?**
+   - **Made:** `workflow.md` § *Symbol renames* says a rename of a name a built app writes greps the bare word in `website/docs/nebula` and `apps/nebula/platform`, and reads each hit.
+   - **Made:** `/build-task` § *2b*'s retired-name grep covers the prose in `website/docs` and `apps/nebula/platform`.
+   - **Made:** `durable-objects.md` § *Avoid opening input gates or account for race condition risk* says a check after an await must be one that every write landing during the await fails. It was drafted for `/write-task`, and Larry gave it this home instead.
+   - **Made:** the header of `for-docs.test.ts` says the reason for its `@ts-nocheck` expired on 2026-10-15, and points at RM345.
+   - **Made:** `live-scenarios.md` § *Timing a limb against the code it drives* says a limb that needs a message to reach one Client before it acts on another waits for that message, never for the writer's answer.
+   - **Made:** a data point at the top of `/build-task`'s `history.md`.
+   - **Declined by Larry:** a `/build-task` § *2c* paragraph adding every test that pins `rowsWritten` or a statement's text to a phase's narrow runs. Those reds were loud and caught in the same phase.

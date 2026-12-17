@@ -166,6 +166,8 @@ whose `bootVars` named six other namespaces. With `nebula.Galaxy.model` added, a
 
 **A limb's page MUST act only after its connection is up, as an app waits on the factory's `ready`.** A page that acts sooner has its first ops sent twice, once queued and once by the first connection's restore, and the second copy can answer what the code under test was holding. Bit 2026-10-11: a gate's resend survived its mutation for exactly that reason.
 
+**A limb that needs a message to reach one Client before it acts on another MUST wait for that message itself, never for the answer to the write that sent it.** The writer's answer and the other socket's message leave the host together, and deployed either can arrive first. Bit 2026-12-17: `stale-write-catches-up` limb 7 subscribed a second list once B's oversized write was answered. Twice deployed, A's message came later, so the list joined before A's catch-up began, and the limb failed on a catch-up that rightly named it. It now waits for the `incoming_call` frame carrying the write's moment.
+
 **A mark on a frame's window measures a navigation only once the frame holds the document the limb
 means.** An iframe starts at `about:blank`, and its first real load clears whatever was set there.
 Bit 2026-10-15: `build-reaches-every-studio` limb 5b marked a frame before its first load and read

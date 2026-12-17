@@ -6,7 +6,7 @@ vocabulary:            # the key is the name this file uses; the list holds the 
 
 # A tab subscribes in batches, and each batch brings it to one moment
 
-**Status:** Pass 1, with no phases yet, and parked there on 2026-12-15 (Larry). It builds as row RM329 of [roadmap-pre-alpha-fast-follow.md](roadmap-pre-alpha-fast-follow.md), after [a-deleted-resource-is-found-by-a-query.md](a-deleted-resource-is-found-by-a-query.md), which is built. D23, D31 and D36 are the author's and await Larry's read. The second Stage 1 pass of 2026-12-15 is resolved, and § *Findings still open* holds only what the phases carry. § *Current state* names that build's calls as of 2026-12-17, and Pass 2 begins by checking it and B1 to B6 against the code after row RM334 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md).
+**Status:** Pass 1, with no phases yet, and parked there on 2026-12-15 (Larry). It builds as row RM329 of [roadmap-pre-alpha-fast-follow.md](roadmap-pre-alpha-fast-follow.md), after [a-deleted-resource-is-found-by-a-query.md](archive/a-deleted-resource-is-found-by-a-query.md), which is built. D23, D31 and D36 are the author's and await Larry's read. The second Stage 1 pass of 2026-12-15 is resolved, and § *Findings still open* holds only what the phases carry. § *Current state* names that build's calls as of 2026-12-17, and Pass 2 begins by checking it and B1 to B6 against the code after row RM334 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md).
 
 ## Conventions
 
@@ -102,7 +102,7 @@ The sections that follow say what a batch names, how its answer is paged and app
 - **Rows of [roadmap-backlog.md](roadmap-backlog.md) this build closes or leaves.**
   - **Closed by it:** RM81, since no row holds an admin verdict (D10). RM206, since every new connection sends a batch (DI4). RM226, since a send that throws no longer fails the write (DI9).
   - **Left, with the row updated:** RM70, RM99, RM203 and RM219. So are RM221, RM222, RM227 and RM261. Each row says what this build changes for it.
-- **Comes after [a-deleted-resource-is-found-by-a-query.md](a-deleted-resource-is-found-by-a-query.md), built 2026-12-17.** It made a type's deleted resources a query whose filter names `'meta.deleted': true`, and removed the listing. So a batch here names queries and resources by id, and a deleted deal enters or leaves a query as any resource does. This file builds on what it left:
+- **Comes after [a-deleted-resource-is-found-by-a-query.md](archive/a-deleted-resource-is-found-by-a-query.md), built 2026-12-17.** It made a type's deleted resources a query whose filter names `'meta.deleted': true`, and removed the listing. So a batch here names queries and resources by id, and a deleted deal enters or leaves a query as any resource does. This file builds on what it left:
   - **A resource's latest version at or before a moment,** read by key and tested against a query's clause, in `#asLatest` and `#versionAt`. A batch reads each changed resource this way at the tab's moment and at the end moment (D25, D31).
   - **A one-time read as of one moment across its pages.** Its cursor carries the moment the read began. A batch's whole read is that read, begun at the end moment.
   - **Its rule for the tree's shape,** which a batch takes too (D32).

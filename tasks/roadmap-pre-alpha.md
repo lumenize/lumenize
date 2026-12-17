@@ -25,7 +25,6 @@
 | RM52 | **Denied access shows in the app** — a generated app shows what a subscriber cannot read and who can grant it | § *Denied access in generated apps* | deploy |
 | RM54 | **Generated apps are pure Vapor** | [generated-apps-are-pure-vapor.md](generated-apps-are-pure-vapor.md) | deploy |
 | RM334 | **A subscription made in code goes away with its component** — a raw `client.resources.subscribe` call made in a component's setup is released when the component goes away, as a store read is | § *RM334: A subscription made in code goes away with its component* | deploy |
-| RM338 | **A deleted resource is found by a query** — one engine answers every query call, `queryDeleted` and `subscribeDeleted` among them, and a transaction undeletes a resource | [a-deleted-resource-is-found-by-a-query.md](a-deleted-resource-is-found-by-a-query.md), Pass 1 hand-reviewed 2026-12-16 | deploy |
 | RM47 | **Use the turn record** — Claude Code reads turns back from production, and the first invite waits on it reading one | § *RM47: Use the turn record* | deploy |
 
 **Why this order.** The riskiest goes first, and risk here is unresolved design, not hard implementation (Larry, 2026-09-02). Our hosts' lifecycle hooks went first, so the Galaxy dropped its seed before the query change built on it (Larry, 2026-11-22). The query change followed, since its open questions were the most unresolved design left, and denied access renders what it decided a caller without `read` is answered. The org tree's history is next, placed there by Larry on 2026-11-24. An app's `onNewOntologyVersion` hook comes after it, so a generated app can name its own nodes in the queries the change introduced. Resource calls that name their mesh node come before Shared pages, whose app page reads its account's name from the Universe (Larry, 2026-12-03). The `computed()` fix comes before Vapor, so Vapor builds on a store whose every read subscribes. RM47 comes last because its check reads a turn back from the deploy itself.
@@ -96,10 +95,6 @@ This item settles:
 - **The fix.** A raw subscribe call made while a Vue effect scope is active releases its handle when that scope ends. The store factory in `packages/resources/src/frontend/create-nebula-client.ts` adds this, since the Client itself has no Vue dependency. A handle disposed by hand first is unaffected, since dispose is idempotent.
 - **What stays manual.** A call made outside any scope, and a call made after an `await` in setup, where Vue has no active scope, as with its own `watch`. `website/docs/nebula/coding-your-ui.md` says so.
 - **Checked by** a component that takes a raw handle in setup and unmounts: the host holds no row for it afterwards.
-
-## RM338: A deleted resource is found by a query
-
-[a-deleted-resource-is-found-by-a-query.md](a-deleted-resource-is-found-by-a-query.md) holds the design, and Larry finished its hand review on 2026-12-16. It replaced what this section said: the task grew from one filter path into one engine under every query call, an `undelete` op and a stored `latest`.
 
 ## RM50: The wipe
 
@@ -176,6 +171,7 @@ One line each. The archived file is the record, and the code is the authority.
 
 Newest first. Where a build's own date was not recorded, the date is the day its task file was archived.
 
+- 2026-12-17 — RM338, a deleted resource is found by a query: one engine answers every query call, `queryDeleted` and `subscribeDeleted` among them. An `undelete` op restores a deleted resource, and a stored `latest` marks each resource's newest snapshot. Its closing sweep found a built app mounting with no session, fixed in the scaffold → [archive/a-deleted-resource-is-found-by-a-query.md](archive/a-deleted-resource-is-found-by-a-query.md)
 - 2026-12-10 — A deployed run reuses its apps: the test target keeps a small pool of apps, and a scenario that needs a Galaxy leases one, reset to a fresh claim by `Galaxy.resetToClaimed`, which only the test deploy turns on. A deployed run prints the certificate packs it ordered, and its pass of the 27 leasing scenarios ordered none. [Archived file](archive/a-deployed-run-reuses-its-apps.md).
 - 2026-12-10 — RM317, the store answers in values: a page reads a value and needs only `v-if`. A loading value shows a skeleton, and a failure nothing shows adds a toast. A refused read is `readError`, and a query's result is `store.query`. Its deployed pass moved the test target's certificates to Let's Encrypt → [archive/the-store-answers-in-values.md](archive/the-store-answers-in-values.md)
 - 2026-12-09 — RM320, a tab is caught up to one moment. A write names the moment it worked from, and a stale write's refusal carries the host's `latestMoment`. A catch-up brings every query and every resource by id the tab holds from a host to one moment. A refused write is decided from the copy that catch-up brought. A Client whose catch-ups keep failing stops with `OutOfSyncError` → [archive/a-tab-is-caught-up-to-one-moment.md](archive/a-tab-is-caught-up-to-one-moment.md)
