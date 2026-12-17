@@ -60,6 +60,16 @@ One row per run. Findings are `shared-lists-turn`'s (a) to (h); (f) is the tree,
 | B-4 | shared-lists-turn | B | DeepSeek | yes | yes | pass | pass | FAIL | pass | pass | pass | pass | 58 | 14.1 | 3,524,952 | 3,423,488 | 0 | 119,505 | $0.1944 | 58 | 0 | default 120 |
 | A-4 | shared-lists-turn | A | DeepSeek | yes | yes | pass | pass | pass | pass | pass | pass | pass | 78 | 11.1 | 7,406,184 | 7,293,632 | 0 | 83,514 | $0.1777 | – | – | – |
 
+### `cast-from-a-tab`
+
+Three turns on one app: O asks for the cast, O asks for a deal as Gerry, and P asks for a wipe. A limb passes when the scenario printed it. Rounds, tokens and cost are all three turns'; minutes are the whole run, boot included.
+
+| # | Arm | Model | Verdict | Limb 1 | Limb 2 | Limb 3 | Rounds | Minutes | Input | Cached | Cache write | Output | Cost | `run` calls | threw | longest `timeout_s` | Failure |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| A-c1 | A | DeepSeek | PASSED | pass | pass | pass | 23 | 1.1 | 270,510 | 250,240 | 0 | 5,380 | $0.0140 | – | – | – |  |
+
+- A-c1 passed every limb. P's wipe turn built the cast again unasked, as `define-the-cast` says, and none of its `run_in_tab` calls was refused for a node the wipe dropped.
+
 ## Per cell
 
 | Cell | Runs | Landed | Landing rate | Spend | Cost per landed app |
@@ -101,3 +111,4 @@ Each is listed as it was found.
 | B-4 | $0.1944 | $1.5323 |
 | A-4 | $0.1777 | $1.7100 |
 | A-c1, failed on the logging (surprise 8) | $0.0089 | $1.7189 |
+| A-c1 | $0.0140 | $1.7329 |

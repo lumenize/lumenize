@@ -52,9 +52,13 @@ if (scenario === 'cast-from-a-tab') {
   const base = file.replace(/\.log$/, '');
   const at = (ext) => (existsSync(`${base}.${ext}`) ? Date.parse(readFileSync(`${base}.${ext}`, 'utf8').trim()) : NaN);
   const mins = ((at('end') - at('start')) / 60_000).toFixed(1);
-  const runLines = text.split('\n').filter((l) => /^  · turn \d run /.test(l)).length;
+  // Arm B's `run` calls, from the Galaxy's `freehand run` lines, across all three turns.
+  const freehand = [...text.matchAll(/"message": "freehand run",[\s\S]*?"ok": (true|false),[\s\S]*?"timeout_s": (\d+)/g)];
+  const runCalls = freehand.length;
+  const runThrew = freehand.filter((m) => m[1] === 'false').length;
+  const runLongest = runCalls > 0 ? Math.max(...freehand.map((m) => Number(m[2]))) : 0;
   const failure = verdict === 'FAILED' ? (/AssertionError[^:]*: (.*)/.exec(text)?.[1] ?? /Error: (.*)/.exec(text)?.[1] ?? '').slice(0, 160) : '';
-  console.log(`| ${n} | ${arm} | ${model} | ${verdict} | ${limb(1)} | ${limb(2)} | ${limb(3)} | ${t.turnRounds} | ${mins} | ${fmt(t.input)} | ${fmt(t.cached)} | ${fmt(t.output)} | $${t.cost.toFixed(4)} | ${arm === 'A' ? '–' : runLines} | ${failure} |`);
+  console.log(`| ${n} | ${arm} | ${model} | ${verdict} | ${limb(1)} | ${limb(2)} | ${limb(3)} | ${t.turnRounds} | ${mins} | ${fmt(t.input)} | ${fmt(t.cached)} | ${fmt(t.cacheWrite)} | ${fmt(t.output)} | $${t.cost.toFixed(4)} | ${arm === 'A' ? '– | – | –' : `${runCalls} | ${runThrew} | ${runLongest}`} | ${failure} |`);
   process.exit(0);
 }
 console.log(`| ${n} | ${scenario} | ${arm} | ${model} | ${landed} | ${appLanded} | ${['a', 'b', 'c', 'd', 'e', 'g', 'h'].map(finding).join(' | ')} | ${rounds} | ${minutes} | ${fmt(t.input)} | ${fmt(t.cached)} | ${fmt(t.cacheWrite)} | ${fmt(t.output)} | $${t.cost.toFixed(4)} | ${runs} | ${threw} | ${longest} |`);
