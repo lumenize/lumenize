@@ -617,9 +617,6 @@ Each phase ends with `npm run type-check` clean, `npm run test:doc` passing, and
   - The narrow runs also left out the tests that pin a compiled statement's text, so three reds waited for the whole suites. Before the change, `grep -rln "validTo = '9999" packages apps '--include=*.test.ts'` listed them. It also lists `galaxy-builds-its-tree.test.ts` and `plane-wipe.test.ts`, whose reads of the current nodes still pass, since C20's two tests pick the same rows.
   - The new counts fit Durable Object SQLite counting each row a statement inserts into the table or an index, and not a row an `UPDATE` removes from a partial index. No probe told those apart.
 - **Close-out notes:**
-  - `durable-objects.md` § *SQL naming* still gives `idx_Snapshots_node` its old `WHERE validTo = <end-of-time sentinel>`. Phase 3 rewrites it.
-  - Phase 2 adds to `SnapshotMeta.latest`'s JSDoc that a later page answers it as it stood at the read's moment.
-  - Phase 3 drops `idx_Snapshots_deleted`, so `org-tree.test.ts`' count for a node's delete becomes 5.
   - `/simplify` saw these, and they were not edited:
     - **Candidate row:** the Client builds the meta of its own commit's snapshot, now `latest: true` beside `validTo` and `deleted`, and each is true only as of the commit. The host could answer the committed meta in the commit's outcome instead.
     - **Candidate row:** `pageClient` and `inHost` are written again in many files under `packages/resources/test`, each a little different.
@@ -643,7 +640,6 @@ Each phase ends with `npm run type-check` clean, `npm run test:doc` passing, and
 - **For the human:**
   - **The clause refusal follows D25 now, where the first build refused both clause keys for every call.** `storedFormOf('latest', …)` therefore takes `'meta.deleted': true` and stores `{ 'meta.latest': true, 'meta.deleted': true }`, and refuses only `meta.latest`. `snapshots` refuses nothing. `query-hash.test.ts` pins both.
   - **A filter the current clause refuses keys the frontend store by `refused:` and its raw hash** (`storeQueryKeyOf` in `create-nebula-client.ts`). Keyed by the raw hash alone, a refused `{ 'meta.latest': true }` would share a key with the stored form of `queryLatest({})` once Phase 3 adds it.
-  - **The Client and the host disagree on the hash of a roster opened on a listing.** The Client passes a listing as given (`storedOf` in `client-resources.ts`), and the host's `doSubscribeQuerySubscribers` writes the current clause into it. No caller opens a roster on a listing, and Phase 3 replaces the roster with `subscribeCurrentSubscribers` (D30), so it was left as it is.
 - **Retro notes:**
   - The scenario passed every limb on its first write, which `/build-task` reads as a warning. Each limb then got its own mutation, below, and the mutations found a few limbs to fix:
     - Limb 6 awaited `ready`, which rejects for a refused list, so the limb's own message never printed. It now reports the refusal.
@@ -666,9 +662,7 @@ Each phase ends with `npm run type-check` clean, `npm run test:doc` passing, and
     - The Galaxy's stored chat query is one module constant.
     - `storedHashOf` is exported from both entries, and the client entry no longer exports `CLAUSES`.
   - **Candidate rows** `/simplify` saw and did not edit:
-    - The Client guesses a query's call from its shape (`storedOf`). Phase 3 MUST store the call on each `QueryEntry`, since `queryLatest` and `queryDeleted` cannot be told apart by shape.
     - A branded `StoredQuery` type would keep a raw descriptor from reaching a hash of a stored one.
-    - The harness's frame parser and frame recorder now have four copies. `harness/lib/socket-stand-in.ts` could hold one.
     - The second pass reads each resource written since the moment with its own statement. One statement could read them all, and one bounded by `resourceId` when the plan has no keys.
     - `#readSubtree` checks `read` at each node that left the subtree, one check per node.
   - The second `/simplify`, on `apps/nebula/src/studio-client.ts`, merged its two imports of `@lumenize/resources/client` and moved `NO_PREVIEW_ERROR` above the class's JSDoc, which it had split from the class. The import's mutation reds `tsc`.
@@ -850,6 +844,13 @@ Each phase ends with `npm run type-check` clean, `npm run test:doc` passing, and
     - `coding-your-ui.md` says what a conflicted undelete does. Restored first, the todo is a conflict. Deleted again, its fate is `'deleted'`.
     - `tombstone.test.ts` lost a task-file handle from a comment.
     - `one-engine-answers-every-call` says why limbs 9 and 10 hash the query as sent: a catch-up keys its answer, and any row it would register, by the hash of what it was handed.
+  - The candidate rows `/simplify` saw in every phase are rows in `roadmap-backlog.md`: RM342 for the resources engine, RM343 for an ontology version row, and RM344 for the test helpers. The docs example the closing sweep found is RM345. RM341 gains the range sort Phase 1 found, and now follows RM339's bullets, which it had split from RM339.
+- **Instruments rerun on the final tree.**
+  - C32 prints one `INSERT INTO Snapshots` and one `UPDATE Snapshots`, both in `snapshots.ts`.
+  - Phase 3's old-names grep prints nothing. Its known-hit run against `3f0b9d8` counted 438.
+  - C33's grep prints only limb 19's deliberate `put` and the KV mock in `packages/mesh/test/auth/claim-and-acceptance.test.ts`.
+  - C25 prints no read but the kinds of line it lists. The rest are imports, the constant and comments.
+- **Pre-deploy reads.** Each branch on `HARNESS_TARGET_URL` reads nothing whose answer this build changed. `kept-apps.ts` reads `subscribeCurrent(...).resourceIds`, and `harness.ts` subscribes to the tree. The last deployed run that ordered packs was on 2026-12-10, outside Let's Encrypt's 7-day window. `KEPT_GENERATION` is 3, so the next deployed run claims three new kept apps.
 - **Mutations run.** Each was CAUGHT, against the assertion's own message:
   - Step 7 compares the named moment with the latest read inside the transaction, as before the fix → `org-tree.test.ts`: the undelete must be refused as naming a moment later than the host's latest. Under the mutation the undelete committed, so the race was real.
   - `one-engine-answers-every-call` limb 9: `doCatchUp` registers the query's row before it refuses → "the commit must send B nothing under the refused query's hash". Only the limb's second check could red, since the refusal still arrived.
