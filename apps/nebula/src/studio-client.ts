@@ -1,13 +1,15 @@
-import { NebulaClient } from '@lumenize/resources/client';
+import { NebulaClient, type NebulaClientConfig } from '@lumenize/resources/client';
 import { mesh, InvalidArgumentError, LoginRequiredError } from '@lumenize/mesh/client';
 import type { RunAnswer } from '@lumenize/resources/frontend';
 import type { CastEntry } from './cast';
-import type { NebulaClientConfig } from '@lumenize/resources/client';
 import { DEFAULT_CHAT_ID, MESSAGES_NODE_ID } from './chat-constants';
 import type { Galaxy } from './galaxy';
 
 /** What a {@link StudioClient} is built with: a `NebulaClient`'s config, with nothing added. */
 export type StudioClientConfig = NebulaClientConfig;
+
+/** The `name` of the Error a {@link StudioClient} answers `runInTab` with when it shows no preview. */
+export const NO_PREVIEW_ERROR = 'NoPreviewError';
 
 /**
  * Studio's own Client: a {@link NebulaClient} plus what only Studio does — post to the build
@@ -20,9 +22,6 @@ export type StudioClientConfig = NebulaClientConfig;
  * may not import (`mesh.md` § *Package dependency direction*). Studio gets one from the same
  * factory a generated app calls, by passing the class: `createNebulaClient({ Client: StudioClient, … })`.
  */
-/** The `name` of the Error a {@link StudioClient} answers `runInTab` with when it shows no preview. */
-export const NO_PREVIEW_ERROR = 'NoPreviewError';
-
 export class StudioClient extends NebulaClient {
   /** The page this client was built for; `undefined` when the browser auto-detected it, and an
    *  upload then falls back to the current origin. */
