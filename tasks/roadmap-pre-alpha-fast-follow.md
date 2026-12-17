@@ -212,7 +212,7 @@ This item replaces [icebox/ontology-history-file.md](icebox/ontology-history-fil
 
 **Triggers, either one:**
 
-1. **Shared pages lets an app run its own login page that collects no nickname** ([roadmap-pre-alpha.md](roadmap-pre-alpha.md) § *Shared pages*). Real people then reach a generated app without passing our consent card, and the rare case becomes the common one. That item could instead require a nickname on that path, which keeps this one dormant.
+1. **An app runs its own login page that collects no nickname** ([roadmap-backlog.md](roadmap-backlog.md), row RM347). Real people then reach a generated app without passing our consent card, and the rare case becomes the common one. That item could instead require a nickname on that path, which keeps this one dormant.
 2. **A pre-alpha user sees a blank name.**
 
 **Who can reach a never-written Profile today, and what covers each:**
