@@ -57,7 +57,8 @@ if (scenario === 'cast-from-a-tab') {
   const runCalls = freehand.length;
   const runThrew = freehand.filter((m) => m[1] === 'false').length;
   const runLongest = runCalls > 0 ? Math.max(...freehand.map((m) => Number(m[2]))) : 0;
-  const failure = verdict === 'FAILED' ? (/AssertionError[^:]*: (.*)/.exec(text)?.[1] ?? /Error: (.*)/.exec(text)?.[1] ?? '').slice(0, 160) : '';
+  // The lines between the FAILED verdict and its stack, which name what failed.
+  const failure = verdict === 'FAILED' ? (/FAILED after [\d.]+s:\n([\s\S]*?)\n\s+at /.exec(text)?.[1] ?? '').replace(/\s+/g, ' ').slice(0, 200) : '';
   console.log(`| ${n} | ${arm} | ${model} | ${verdict} | ${limb(1)} | ${limb(2)} | ${limb(3)} | ${t.turnRounds} | ${mins} | ${fmt(t.input)} | ${fmt(t.cached)} | ${fmt(t.cacheWrite)} | ${fmt(t.output)} | $${t.cost.toFixed(4)} | ${arm === 'A' ? '– | – | –' : `${runCalls} | ${runThrew} | ${runLongest}`} | ${failure} |`);
   process.exit(0);
 }
