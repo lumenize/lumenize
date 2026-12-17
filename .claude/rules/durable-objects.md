@@ -58,6 +58,8 @@ One-time setup — `CREATE TABLE IF NOT EXISTS`, in-DO schema migration, config 
 ## Avoid opening input gates or account for race condition risk
 `setTimeout`, `setInterval`, or `await` from inside a DO will open input gates, so they SHOULD be avoided unless you account for the race-condition risk. `waitUntil` is not needed for work a DO method awaits; for work it floats past its return, see the timer bullet in § *Wall-clock billing*. A default Worker or `WorkerEntrypoint` MAY use it as usual.
 
+**A method that reads, awaits, then checks again and writes in one synchronous block MUST make that second check one that every write landing during the await fails.** A check against a value the caller sends, such as a moment, MUST compare it with state read before the await. Bit 2026-12-17: the Resources transaction checked a named moment against the host's latest moment, read after the validator's await. A delete and a second write landing during the await moved that latest past a moment the caller had named ahead of it. An undelete then committed a live resource with no value.
+
 ## Keep methods synchronous
 These entry points SHOULD be `async`: `fetch()`, `alarm()`, `webSocketMessage()`, `webSocketClose()`, `webSocketError()`. Every other method — business logic, route handlers, helpers — SHOULD be synchronous.
 
