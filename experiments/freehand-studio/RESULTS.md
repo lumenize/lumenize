@@ -67,8 +67,10 @@ Three turns on one app: O asks for the cast, O asks for a deal as Gerry, and P a
 | # | Arm | Model | Verdict | Limb 1 | Limb 2 | Limb 3 | Rounds | Minutes | Input | Cached | Cache write | Output | Cost | `run` calls | threw | longest `timeout_s` | Failure |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | A-c1 | A | DeepSeek | PASSED | pass | pass | pass | 23 | 1.1 | 270,510 | 250,240 | 0 | 5,380 | $0.0140 | – | – | – |  |
+| B-c1 | B | DeepSeek | PASSED | pass | pass | pass | 85 | 2.8 | 1,145,281 | 1,080,256 | 0 | 15,844 | $0.0450 | 85 | 1 | 120 |  |
 
 - A-c1 passed every limb. P's wipe turn built the cast again unasked, as `define-the-cast` says, and none of its `run_in_tab` calls was refused for a node the wipe dropped.
+- B-c1 passed every limb, in 85 rounds to A-c1's 23 and at 3.2 times the cost. Its scripts made 58 `readSource` and 15 `grep` calls across the three turns, against 30 `runInTab`. One script threw after 19 ms with no handle call. In P's wipe turn one `run_in_tab` call was refused with `NodeNotFoundError`, a step made before the install had put `deals` back, and the turn built the cast again.
 
 ## Per cell
 
@@ -112,3 +114,4 @@ Each is listed as it was found.
 | A-4 | $0.1777 | $1.7100 |
 | A-c1, failed on the logging (surprise 8) | $0.0089 | $1.7189 |
 | A-c1 | $0.0140 | $1.7329 |
+| B-c1 | $0.0450 | $1.7779 |
