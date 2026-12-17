@@ -79,6 +79,7 @@ try {
 - **A write made offline waits.** A transaction made while `store.lmz.connection.connected` is `false` stays pending with no timeout running, and is sent once the Client is back. Show the connection state from [`store.lmz.connection`](#lmzconnection). One already sent when the connection drops waits too: it is answered on the new socket, or sent again when the host could not keep its answer, and a repeat of a write that landed is told it committed. Only a stop of the Client ends the wait, and the write then rejects with the Error the Client stopped with, such as `LoginRequiredError` when the session ends.
 - **A read or an `ensureNode` sent before the connection drops is sent again.** The host keeps a Client's answers for a few seconds after its socket goes. So `read`, each `query…` call and `ensureNode` go again on the new socket, and each resolves with the first answer to arrive. After a lost answer that is the repeat's, so an `ensureNode` whose node the first send made resolves with `created: false`. Each still rejects with `TimeoutError` when 30 s pass from its first send with no answer.
 - **Tell one Error from another by `err.name`, never by `instanceof`.** An Error from the host crosses the wire with its name and its fields, but not its class.
+- **Read an Error's own fields through its guard.** A `readError` or a caught `err` is typed `Error`, so the type check refuses `err.nodeId` after a check of `err.name`. `isPermissionDeniedError(err)`, `isNodeNotFoundError(err)` and `isTransactionRefusedError(err)`, from `@lumenize/resources/frontend`, check the name and the fields, and let the code read them.
 - **`err.retryable` is `true` when the same call may succeed later with nothing changed,** and absent otherwise. A refusal for a permission, a value or a version carries none, since a repeat would be refused again.
 
 | `err.name` | When | `retryable` |
@@ -427,11 +428,11 @@ function whoCanGrant(nodeId: string): string[] {
 
 const list = store.queryCurrent({ typeName: 'todo', nodeId: LIST_NODE_ID });
 // `readError` holds the Error the list was refused with, or ended with when `read` went
-const askWhom = computed(() => list.readError?.name === 'PermissionDeniedError' ? whoCanGrant(list.readError.nodeId) : []);
+const askWhom = computed(() => isPermissionDeniedError(list.readError) ? whoCanGrant(list.readError.nodeId) : []);
 ```
 
 ```html @skip-check
-<div v-if="list.readError?.name === 'PermissionDeniedError'" role="alert" class="alert alert-warning">
+<div v-if="isPermissionDeniedError(list.readError)" role="alert" class="alert alert-warning">
   You can't see {{ store.resources._OrgNode[list.readError.nodeId]?.value.label }}.
   <button v-if="askWhom.length > 0" class="btn btn-sm" @click="askForAccess(list.readError.nodeId, askWhom)">Ask for access</button>
 </div>

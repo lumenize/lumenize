@@ -41,7 +41,7 @@ const COMPLETE_ROUND = { choices: [{ message: { content: '', reasoning_content: 
 type SinkEntry = { namespace: string; message: string; data?: Record<string, unknown> };
 let entries: SinkEntry[] = [];
 beforeEach(() => { entries = []; setDebugSink((e) => entries.push(e as unknown as SinkEntry)); });
-afterEach(() => clearDebugSink());
+afterEach(() => { clearDebugSink(); vi.useRealTimers(); });
 
 /** A fake certificate API whose order answers `status`, so a Galaxy's pack settles there at once. */
 function fakePack(scope: string, status = 'active'): FakeCertificates {
@@ -81,9 +81,12 @@ async function refusal(p: Promise<unknown>): Promise<string | null> {
 /**
  * A Galaxy's whole storage, as this file compares it: every table's rows and every key, with the Galaxy's
  * own name replaced by a placeholder, every timestamp dropped (ISO, and the epoch milliseconds the
- * Workspace's file table keeps), and an empty table counted as no table, since two Galaxies built a
- * moment apart differ in those and in nothing else a claim decides. A table appears empty after
- * Mesh first schedules a job and runs it, and the reset Galaxy schedules no certificate job.
+ * Workspace's file table and Mesh's alarm table keep), and an empty table counted as no table, since
+ * two Galaxies built a moment apart differ in those and in nothing else a claim decides. A table
+ * appears empty after Mesh first schedules a job and runs it, and the reset Galaxy schedules no
+ * certificate job. A pack still pending keeps its poll armed, and each poll sets the job's `time`
+ * about 10 s on, so a poll landing between two reads changed the comparison though a refusal wrote
+ * nothing.
  * `Subscriptions` is left out: it lists the Clients connected now, and the owner's Client, still
  * open across the reset, subscribes to the tree again when its socket comes back.
  */
@@ -101,7 +104,7 @@ async function storageOf(scope: string): Promise<Record<string, unknown>> {
     .split(scope).join('<galaxy>')
     .split(slug).join('<slug>')
     .replace(/"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z"/g, '"<time>"')
-    .replace(/(\\?"(?:mtime|last_seen)\\?":)\d+/g, '$1"<ms>"');
+    .replace(/(\\?"(?:mtime|last_seen|time)\\?":)\d+/g, '$1"<ms>"');
   const parsed = JSON.parse(normalized) as Record<string, unknown[]>;
   for (const [k, v] of Object.entries(parsed)) if (k.startsWith('table:') && (v as unknown[]).length === 0) delete parsed[k];
   // Row order within a table follows insertion, which a moment's tie can swap; compare as sorted text.
@@ -136,10 +139,22 @@ describe('Galaxy.resetToClaimed puts a used Galaxy back as a fresh claim leaves 
       await vi.waitFor(() => expect(sub.resourceIds?.length ?? 0).toBeGreaterThanOrEqual(2), { timeout: 15_000 });
     }
     const before = await certificateOf(a.scope);
+    // A second Galaxy, claimed fresh. Neither Galaxy seeds its Workspace until its first read.
+    const b = await claimed();
 
     // The abort that ends the reset rejects the call; the reads after it are the confirmation.
     await refusal(reset(a.client, a.scope));
-    await touch(a.client, a.scope);
+    // The owner's Client is back on its socket and the Galaxy has started again, with no read of
+    // its Workspace yet.
+    await vi.waitFor(async () => {
+      expect(await a.client.orgTree.checkPermission(CHAT_NODE_ID, 'write', NEBULA_SUB)).toBe(true);
+    }, { timeout: 15_000 });
+    // The scaffold commit's time is in whole seconds and is hashed into its id, which names git
+    // objects in the Workspace's file table. So the clock moves to the start of a second, and both
+    // Galaxies seed at once, in that second. The Galaxies read the moved `Date`. Timers stay real.
+    vi.useFakeTimers({ toFake: ['Date'], shouldAdvanceTime: true });
+    vi.setSystemTime(Math.ceil(Date.now() / 1000) * 1000);
+    await Promise.all([touch(a.client, a.scope), touch(b.client, b.scope)]);
 
     // The certificate state is the one from before the reset.
     expect(await certificateOf(a.scope)).toEqual(before);
@@ -157,9 +172,6 @@ describe('Galaxy.resetToClaimed puts a used Galaxy back as a fresh claim leaves 
     const logged = entries.find((e) => e.namespace === 'nebula.Galaxy.resetToClaimed' && e.message === 'reset');
     expect((logged?.data?.recordedClaims as { sub?: string } | null)?.sub).toBe(a.sub);
 
-    // A second Galaxy, claimed fresh, touched as the reset one was.
-    const b = await claimed();
-    await touch(b.client, b.scope);
     expect(await storageOf(a.scope)).toEqual(await storageOf(b.scope));
 
     a.client[Symbol.dispose](); b.client[Symbol.dispose]();

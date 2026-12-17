@@ -22,7 +22,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { Browser } from '@lumenize/testing';
 import { ROOT_NODE_ID, buildOrgTreeView, type SubscriberEntry } from '@lumenize/resources';
-import { ABOUT_ID, createNebulaClient, isPersonSub, textMerge } from '@lumenize/resources/frontend';
+import { ABOUT_ID, createNebulaClient, isPermissionDeniedError, isPersonSub, textMerge } from '@lumenize/resources/frontend';
 import { computed, shallowRef } from '@vue/reactivity';
 import { CHAT_MESSAGE_ONTOLOGY_VERSION } from '@lumenize/nebula';
 import { effect, effectScope } from '@vue/reactivity';
@@ -1008,7 +1008,7 @@ describe('for-docs runtime examples (real Star)', () => {
 
         const list = store.queryCurrent({ typeName: 'todo', nodeId: LIST_NODE_ID });
         // `readError` holds the Error the list was refused with, or ended with when `read` went
-        const askWhom = computed(() => list.readError?.name === 'PermissionDeniedError' ? whoCanGrant(list.readError.nodeId) : []);
+        const askWhom = computed(() => isPermissionDeniedError(list.readError) ? whoCanGrant(list.readError.nodeId) : []);
         // @end-doc
         return { list, askWhom };
       })!;

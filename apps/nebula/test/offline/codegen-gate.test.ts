@@ -255,6 +255,21 @@ void parents; void tier;`);
     expect(misspelt.errorTail).toContain("src/App.vue(4,62): error TS2551: Property 'parent' does not exist on type 'Stored<_OrgNode>'. Did you mean 'parents'?");
   });
 
+  // A list's `readError` is typed `Error`, so a check of its name alone leaves `nodeId` unread, and
+  // the docs teach the guard instead. Mutation: drop `isPermissionDeniedError` from
+  // `@lumenize/resources/client`'s exports → the guarded case is a finding.
+  it("a refusal's `nodeId` reads through its guard, and a check of its name alone is a finding", () => {
+    const refusal = (check: string) => setup(`import { isPermissionDeniedError } from '@lumenize/resources/frontend';
+import { store } from './nebula';
+const list = store.queryCurrent({ typeName: 'Deal', nodeId: '00000000-0000-4000-8000-0000000000d1' });
+const refusedAt: string | undefined = ${check} ? list.readError.nodeId : undefined;
+void refusedAt; void isPermissionDeniedError;`);
+    expect(compileSource('src/App.vue', refusal('isPermissionDeniedError(list.readError)'))).toEqual({ ok: true });
+    const named = compileSource('src/App.vue', refusal("list.readError?.name === 'PermissionDeniedError'"));
+    expect(named.ok).toBe(false);
+    expect(named.errorTail).toContain("error TS2339: Property 'nodeId' does not exist on type 'Error'");
+  });
+
   it('a finding names its line in the .vue, wherever the <script setup> block sits', () => {
     // Mutation: drop the padding in `checkVueSfc` → the line counts from the block → red.
     const r = compileSource('src/App.vue', `<template>
