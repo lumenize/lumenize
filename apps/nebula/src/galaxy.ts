@@ -55,7 +55,7 @@ import type { InstallOntologyVersionAnswer, NewOntologyVersionContext, NodeInvit
 import type { QueryDescriptor, QueryPage, TransactionResult, WireOperationDescriptor as OperationDescriptor } from '@lumenize/resources';
 import { chatOntologySeedRow } from './chat-ontology';
 import { DEFAULT_CHAT_ID, CHAT_NODE_ID, MESSAGES_NODE_ID, ROUNDS_NODE_ID, COLLABORATOR_GRANTS, type MessageSnapshot } from './chat-constants';
-import { STUDIO_ALT_MODEL, STUDIO_MODEL, STUDIO_MODEL_OPTIONS } from './studio-model';
+import { STUDIO_ALT_MODEL, STUDIO_ALT_MODEL_GATEWAY, STUDIO_MODEL, STUDIO_MODEL_OPTIONS } from './studio-model';
 import { chatUsageOf, reduceMessagesEvent, toMessagesRequest, type DeclaredTool, type MessagesUsage } from './messages-api';
 import { parseCast, type CastEntry } from './cast';
 import { NO_PREVIEW_ERROR } from './studio-client';
@@ -3334,19 +3334,30 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
    * round reads back what the round before it sent. The reply comes back in the chat-completions
    * shape `parseModelTurn` reads, its usage in the names the `reply` log reads.
    *
-   * **Never log the key or the request headers** (critical.md); a refusal logs its status and the
-   * provider's body, beside identifiers.
+   * With an `ANTHROPIC_API_KEY` the call goes to Anthropic. Without one it goes through the
+   * account's AI Gateway REST API under the `WORKERS_AI_TOKEN` the REST lane already holds, paid
+   * from the account's Unified Billing credits, and asks the gateway to store neither the prompt nor
+   * the reply. The two routes send the same body and stream back the same events.
+   *
+   * **Never log the key, the token or the request headers** (critical.md); a refusal logs its
+   * status and the provider's body, beside identifiers.
    */
   async #callMessagesModel(
     messages: ChatMessage[], tools: ReadonlyArray<DeclaredTool>, params: ModelParams, effort: string,
     onDelta?: (text: string) => void,
   ): Promise<unknown> {
     const key = this.env.ANTHROPIC_API_KEY;
-    if (!key) throw new Error('STUDIO_ALT_MODEL_EFFORT is set, and ANTHROPIC_API_KEY is not');
-    const url = 'https://api.anthropic.com/v1/messages';
+    const token = this.env.WORKERS_AI_TOKEN;
+    const accountId = this.env.CLOUDFLARE_ACCOUNT_ID;
+    if (!key && !(token && accountId)) {
+      throw new Error('STUDIO_ALT_MODEL_EFFORT is set, and neither ANTHROPIC_API_KEY nor WORKERS_AI_TOKEN with CLOUDFLARE_ACCOUNT_ID is');
+    }
+    const url = key
+      ? 'https://api.anthropic.com/v1/messages'
+      : `https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/v1/messages`;
     const request = toMessagesRequest(messages, tools);
     const payload = JSON.stringify({
-      model: STUDIO_ALT_MODEL,
+      model: key ? STUDIO_ALT_MODEL : STUDIO_ALT_MODEL_GATEWAY,
       max_tokens: params.max_tokens,
       stream: true,
       thinking: { type: 'adaptive', display: 'summarized' },
@@ -3354,7 +3365,9 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
       cache_control: { type: 'ephemeral' },
       ...request,
     });
-    const headers = { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' };
+    const headers: Record<string, string> = key
+      ? { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' }
+      : { authorization: `Bearer ${token}`, 'content-type': 'application/json', 'cf-aig-collect-log-payload': 'false' };
     const { resp, attempt } = await this.#postModelCall(url, headers, payload);
     if (!resp.ok || !resp.body) {
       const text = await resp.text().catch(() => '');

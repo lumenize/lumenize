@@ -23,6 +23,14 @@ export const STUDIO_MODEL_OPTIONS = { reasoning_effort: 'high' } as const;
  * A second model a local boot may choose, to compare its cost per finished turn against
  * {@link STUDIO_MODEL}. A boot that sets `STUDIO_ALT_MODEL_EFFORT` to an effort (`low`, `medium`,
  * `high`, `xhigh`, `max`) sends every model call here at that effort instead, over the Messages API
- * with `ANTHROPIC_API_KEY` (`messages-api.ts` maps the loop's shapes). Unset, nothing reads it.
+ * with `ANTHROPIC_API_KEY`, or through AI Gateway when that is unset (`messages-api.ts` maps the
+ * loop's shapes). Unset, nothing reads it.
  */
 export const STUDIO_ALT_MODEL = 'claude-opus-5-5';
+
+/**
+ * {@link STUDIO_ALT_MODEL} by the name Cloudflare's model catalog gives it, which a call through
+ * AI Gateway's REST API names instead (`Galaxy`'s Messages call takes that route when the boot has
+ * no `ANTHROPIC_API_KEY`).
+ */
+export const STUDIO_ALT_MODEL_GATEWAY = 'anthropic/claude-opus-5.5';
