@@ -31,8 +31,8 @@ export { Subscriptions } from './subscriptions';
 export type {
   SubscriptionKind, SubscriberRow, QuerySubscriberRow, AddressRow, ResourceSubscribeOutcome,
 } from './subscriptions';
-export { canonicalQueryHash, CLAUSES, LARGE_QUERY_BYTES, PUSH_BYTES, QUERY_PAGE_BYTES, storedFormOf, storedHashOf } from './query-hash';
-export type { CatchUpEntry, CatchUpPage, CatchUpRequest, CatchUpResourceEntry, PushMessage, QueryDescriptor, QueryPage, QueryPush, QueryReadResult, ReadCall, ResourceDeniedPush, SubscribeAnswer, SubscriberEntry, SubscriberRosterPayload } from './query-hash';
+export { canonicalQueryHash, CLAUSES, LARGE_QUERY_BYTES, PUSH_BYTES, QUERY_PAGE_BYTES, storedFormOf, storedHashOf, SYNC_PAGE_BYTES, SYNC_PAGE_ROWS, SYNC_SUBSCRIPTIONS_MAX } from './query-hash';
+export type { CatchUpEntry, CatchUpPage, CatchUpRequest, CatchUpResourceEntry, PushMessage, QueryDescriptor, QueryPage, QueryPush, QueryReadResult, ReadCall, ResourceDeniedPush, SubscribeAnswer, SubscriberEntry, SubscriberRosterPayload, SyncPage, SyncPageFigures, SyncQueryEntry, SyncRequest, SyncResourceEntry, SyncSubscription } from './query-hash';
 
 // Errors
 export {

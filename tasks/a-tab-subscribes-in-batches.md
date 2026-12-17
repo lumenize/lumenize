@@ -710,3 +710,79 @@ Each phase ends with `npm run type-check` clean and the suites of every workspac
   - `takeUsage` keeps only `output_tokens` → CAUGHT.
   - Every tool call's deltas go to index 0 → CAUGHT.
   - `systemBlocks` keeps a blank stable block → SURVIVED, so its line was left alone.
+
+### Phase 2
+
+**For Larry.**
+
+- **A query that does not hash refuses the whole call, and so does an end moment on a first call (Claude).** The file lists what refuses a call and what refuses one subscription, and names neither case. A query `canonicalQueryHash` cannot hash has no key for its entry, so only a forged call sends one. A first call that names an end moment is forged as well, since the first page takes the host's latest.
+- **A query not in its stored form is refused in its own entry.** The check is that its filter holds `'meta.latest': true` at the top level. Without it, a batch would register a query that no subscribe call makes.
+- **The fixture is the chat's `Chat`, not the file's `Deal` (Claude).** The scenario works in the run's shared app, which has no build, so the Galaxy's chat ontology is the only app type it holds. A big Chat carries its 1.5 MB in its `title`.
+- **`Star.syncPageFigures()` is the option's seam.** It is protected and answers `undefined`. The baseline app's `StarTest` overrides it to read `KV_SYNC_PAGE` at each page, so a test lowers the figures with one storage write. The Galaxy passes no figures.
+- **`SyncPage.endMoment` is optional.** A host with no write has no latest moment, so its first page names none and hands back no cursor, and the batch ends there.
+- **`one-engine-answers-every-call`'s `HALF_PAGE` still reads the old 2 MB page.** It measures the catch-up's page, which Phase 3 replaces with a batch, and moving it now would red a scenario that does not call `sync`. It reads `SYNC_PAGE_BYTES` from Phase 3 on.
+- **The moved part works out its candidates again on every page.** Both moments ride every call, so the set is the same on each page, and the host keeps nothing between pages.
+- **Limb 6's mutation differs from the file's wording.** The file says to check grants as of the end moment. No edit does that, since `#readsQuery` reads today's tree through `evaluatePermissions`. The limb runs under limb 4's mutation, which gates grants on the first page alone, and a later call with a made-up end moment meets that too.
+- **The first page removes every row its list does not name, the Client's own tree subscription included.** A Client that sends a batch naming less than it holds loses the rest. Phase 3 builds the list, and the hand-off checks this there.
+- **`workflow.md`'s handle grep misses a handle from 20 up.** `(1[0-9]|[1-9])` matches no `D32`, and this phase's source walk used `[0-9]+`. That is a candidate edit to the rule for the retro.
+
+**Retro notes.**
+
+- **`/simplify` found a real defect.** Each later page of the written part kept the span's start as its lower bound, with its resume as a second condition. So every later page re-read every write of the pages before it, uncounted by the budget. The plan shows one search of `idx_Snapshots_written` either way, so `query-sqlite.test.ts` asserts the rows SQLite read. `writtenInSpan` now builds one lower bound for each case.
+- **The catch-up reads rows from `#rowsAt` and `#latestBefore` through one check.** Renaming only `#latestBefore`'s match column to `m0` failed `deleted-listing.test.ts`'s catch-up across a tree change. `#rowsAt` names its column `m0` too.
+- **The scenario's first run failed limbs 8 and 15 on its own code.** Limb 8 passed an explicit `undefined` for the version, which a default parameter replaced, so `null` now stands for no version. Limb 15 subscribed the roster with a stored form, which the subscribe refuses, so it passes the plain query.
+
+**The sweep.** `drive.ts all --fast`, run after the mutations. `#readPage`, `#readSubtree` and `#asLatest` serve every one-time read, catch-up and push, so the phase touches what most scenarios lean on. No Docker scenario reads differently, since the build box and Studio are untouched. 79 of 79 passed, with 1 parked, in 36.6 minutes, and none failed first.
+
+**Edits outside the phase's diff, from `/simplify`.**
+
+- `#asLatest` takes a list of clauses and answers each as `m0`, `m1` and on, so the written part reads one row per resource for every query of its type. `#latestBefore`, `#aroundCommit` and `#versionAt` pass a list, and `#rowsAt` names its column `m0`.
+- `patchesBetween` serves `patchOf`'s changed branch, `#catchUpResource` and `#netChange`.
+- `#readPage` takes the batch's `treeAt`, so a whole read shares the page's trees.
+- `writtenInSpan` is exported for its plan test.
+- The scenario uses `recordingSocket` from `harness/lib/socket-stand-in.ts` in place of its own socket stand-in.
+- Four lists of what the `resources` gate hands back name `sync`: `resources-door.test.ts`, `galaxy-resource-surface.test.ts`, `scope-isolation.test.ts`'s reasons, and `version-rule.test.ts`'s walk. The walk asserts a stale version refuses the call and an app's type with no version refuses its entry. The phase's first full run of `apps/nebula` found all four red, since the narrow runs read none of them.
+
+**Not taken from `/simplify`.**
+
+- doCatchUp's admission, `holdsCaller` and merge copies, since Phase 5 retires `doCatchUp`.
+- `#syncArrived`, which Phase 3's port of `stale-guard-and-retry` may read.
+- Merging `SyncBudget`'s counters, which answer different stops.
+- Moving the budget into `#readPage`, which would change one-time reads.
+
+**The untouched file, `apps/nebula/src/studio-model.ts`.** Three constants and their JSDoc, with nothing to simplify. No edit, so no mutation.
+
+**Close-out notes (candidate rows for `tasks/roadmap-backlog.md`).**
+
+- `#pastCap` and `registerQuery` each call `forQuery` for one query.
+- `holdsCaller` calls `#identity` for each row.
+- `firstWrite` runs a statement for each resource the written part meets, which the stream could carry.
+- `Subscriptions.reconcile` would serve Phase 5's row writes.
+- The scenario's `until`, `limb`, `node` and invite-accept steps repeat other scenarios' copies, and could live in `harness/lib`.
+
+**Mutations run** (`scripts/mutate.mjs`, each against the assertion's own message, and CAUGHT unless marked).
+
+- From `packages/resources`, in `query-sqlite.test.ts`:
+  - A later page keeps the span's start as its lower bound, with its resume beside it → the rows read, in each case that resumes.
+- From `apps/nebula`, in `query-holds-its-result.test.ts`:
+  - The written part counts only the rows a page sends → page 2 ends the batch.
+  - The first page writes each named row again → the second batch's `rowsWritten`.
+- From `apps/nebula`, in `version-rule.test.ts`'s walk:
+  - `sync` passes no version gate → "sync with no version".
+  - `sync` throws no stale version → "sync with a version that differs".
+- From the repo root, on `sync-answers-in-pages`, one for each limb. A limb named after the arrow also red, since the mutation removes what it leans on too:
+  - The written part sends a resource at each of its writes → limb 1.
+  - The cursor hands back the write's moment alone → limb 2.
+  - The moved part reads a query whole once its resources pass the page → limb 3.
+  - Grants are checked on the first page alone → limbs 4 and 6.
+  - A later page reads at the host's latest moment → limb 5, and 7a and 7b, whose bounds it skips.
+  - Each bound dropped in turn → 7a, 7b, 7c and 7d, each alone.
+  - The version gate runs on the first page alone → limb 8.
+  - The written part sends the net change of every resource a held query held at either end → limb 9.
+  - The first page skips the check for a held id → limb 10.
+  - The first page skips the check for a refused-write id → limb 11.
+  - The moved part reads the tree at the end moment without `#readSubtree`'s rule → limb 12.
+  - `#netChange` skips the check on a patch's base → limb 13.
+  - The first page removes no row it does not name → limb 14, and limb 16, whose rows read then count the rows earlier limbs left.
+  - A removed row sends no roster → limb 15.
+  - A resource by id rides the timeline with the queries → limb 16.

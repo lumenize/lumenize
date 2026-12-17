@@ -17,7 +17,7 @@ import { mesh } from '@lumenize/mesh';
 import { debug } from '@lumenize/debug';
 import { ScopedMeshDO } from '@lumenize/mesh';
 import { Resources } from '@lumenize/resources';
-import type { OntologySource, ResourcesHost, ResourcesRequests, ResourcesResults } from '@lumenize/resources';
+import type { OntologySource, ResourcesHost, ResourcesRequests, ResourcesResults, SyncPageFigures } from '@lumenize/resources';
 import type { Galaxy } from './galaxy';
 
 export class Star extends ScopedMeshDO implements ResourcesHost {
@@ -27,7 +27,17 @@ export class Star extends ScopedMeshDO implements ResourcesHost {
     // Construction is observable: `ctx.id.name`, since `onStart` runs before any identity is
     // stamped. A route that refuses a binding before routing proves itself by this never appearing.
     debug('nebula.Star.onStart').debug('started', { name: this.ctx.id.name })
-    this.#resources = new Resources(this.ctx, () => this.lmz, this.#ontologySource())
+    this.#resources = new Resources(this.ctx, () => this.lmz, this.#ontologySource(), undefined,
+      { syncPage: () => this.syncPageFigures() })
+  }
+
+  /**
+   * The figures a batch's pages use here where they differ from the plane's own, read at each
+   * page: none on a running system. The baseline test app's Star answers smaller ones, so a test
+   * can end a page on a handful of rows.
+   */
+  protected syncPageFigures(): SyncPageFigures | undefined {
+    return undefined
   }
 
   /**

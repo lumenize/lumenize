@@ -105,6 +105,7 @@ import * as queryCatchesUp from './scenarios/query-catches-up';
 import * as staleWriteCatchesUp from './scenarios/stale-write-catches-up';
 import * as tabAtOneMoment from './scenarios/tab-at-one-moment';
 import * as oneEngineAnswersEveryCall from './scenarios/one-engine-answers-every-call';
+import * as syncAnswersInPages from './scenarios/sync-answers-in-pages';
 import * as catchUpKeepsFailing from './scenarios/catch-up-keeps-failing';
 import * as clientSenderPassage from './scenarios/client-sender-passage';
 import * as nodeChainPassage from './scenarios/node-chain-passage';
@@ -269,6 +270,7 @@ const SCENARIOS: Record<string, Scenario> = {
   'stale-write-catches-up': staleWriteCatchesUp, // a write refused as stale brings its tab to the refusal's moment before its handler runs, or skips when it is there (no Docker)
   'tab-at-one-moment': tabAtOneMoment, // a subscribe by id answered during a catch-up's wait joins in its step, keeps a later version, and never moves the tab's moment back (no Docker)
   'one-engine-answers-every-call': oneEngineAnswersEveryCall, // a read answers each page as of the moment it began, through the tree as it stood; a filter names any path of a row; a catch-up names its query as its subscription stored it (no Docker)
+  'sync-answers-in-pages': syncAnswersInPages, // a batch answers in pages that each end under the host's figures, holds each named subscription after its page, removes what it no longer names, and refuses a malformed call whole (no Docker)
   'catch-up-keeps-failing': catchUpKeepsFailing, // a catch-up that fails is tried again, and three failures in a row stop the Client with an OutOfSyncError, the count carried across a reconnect and reset by a success (no Docker)
   // ── a call from another tab reaches the receiving Client, which refuses it ─────────────────
   'client-sender-passage': clientSenderPassage, // a tab's call to another tab is refused by the receiving Client, before it decodes the chain (no Docker)

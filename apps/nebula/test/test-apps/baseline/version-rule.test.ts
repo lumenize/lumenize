@@ -32,7 +32,7 @@ import { setDebugSink, clearDebugSink } from '@lumenize/debug';
 import { ROOT_NODE_ID, storedFormOf, storedHashOf } from '@lumenize/resources';
 import { MESSAGES_NODE_ID, CHAT_MESSAGE_ONTOLOGY_VERSION, CHAT_MESSAGE_TYPES, DEFAULT_CHAT_ID } from '@lumenize/nebula';
 import type { Galaxy, Star } from '@lumenize/nebula';
-import type { QueryDescriptor, TransactionResult } from '@lumenize/resources';
+import type { QueryDescriptor, SyncPage, TransactionResult } from '@lumenize/resources';
 import { adminClientAt, universeAdminClient, addressOfClient } from '../../test-helpers';
 import { NebulaClientTest } from './index';
 import type { GalaxyTest, StarTest } from './index';
@@ -404,6 +404,13 @@ describe('a call with no version reaches the platform\'s types only', () => {
       try {
         const page = await call(door(owner).catchUp(v, [{ query: storedFormOf('current', WALK_QUERY) }])) as { queries: Record<string, { refused?: Error }> };
         return page.queries[storedHashOf('current', WALK_QUERY)]?.refused ?? null;
+      } catch (e) { return e as Error; }
+    } },
+    // With no version a batch refuses subscription by subscription, inside the page it answers.
+    sync: { namesAppType: true, withVersion: async ({ owner, call }, v) => {
+      try {
+        const page = await call(door(owner).sync(v, { subscriptions: [{ query: storedFormOf('current', WALK_QUERY) }] })) as SyncPage;
+        return (page.queries[storedHashOf('current', WALK_QUERY)] as { refused?: Error } | undefined)?.refused ?? null;
       } catch (e) { return e as Error; }
     } },
     // These name only platform types, so with no version they run: the tree gate's test and the

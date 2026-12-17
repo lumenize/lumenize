@@ -65,7 +65,7 @@ import { compileOntologyVersion } from '../../../src/ontology-compile';
 import { PLATFORM_TYPES_DTS } from '../../../src/platform-types';
 import { fakeBuildJob } from '../fake-build';
 import type { BuildFaults } from '../fake-build';
-import type { ResourcesRequests, ResourcesResults } from '@lumenize/resources';
+import type { ResourcesRequests, ResourcesResults, SyncPageFigures } from '@lumenize/resources';
 import type { NebulaClientConfig, OrgNodes, OrgNodeValue, PermissionTier, WireOperationDescriptor as OperationDescriptor, TransactionResult, Snapshot, OntologyVersionConfig, OntologyVersionRow, SubscriberRow, QueryDescriptor, QuerySubscriberRow, PushMessage, QueryPage, SubscriberEntry, SubscriberRosterPayload, ResourceDenied, SubscribeAnswer } from '@lumenize/resources';
 import type { StudioClientConfig, MessageSnapshot } from '@lumenize/nebula';
 import { MESSAGES_NODE_ID, CHAT_MESSAGE_ONTOLOGY_VERSION, DEFAULT_CHAT_ID } from '../../../src/chat-constants';
@@ -137,7 +137,16 @@ const KV_REFUSE_INSTALL = 'test:refuseInstall';
 /** How many of the next catch-ups {@link StarTest} refuses. A test writes it in the Star with
  *  `runInDurableObject`: no host of ours refuses a well-formed catch-up on demand. */
 export const KV_REFUSE_CATCH_UPS = 'test:refuseCatchUps';
+/** The figures a batch's pages use at {@link StarTest}. A test writes them in the Star with
+ *  `runInDurableObject`, so a page ends on a handful of rows: no running system does. */
+export const KV_SYNC_PAGE = 'test:syncPage';
+
 export class StarTest extends Star {
+  /** The figures {@link KV_SYNC_PAGE} holds, or none, and the plane's own serve. */
+  protected override syncPageFigures(): SyncPageFigures | undefined {
+    return this.ctx.storage.kv.get(KV_SYNC_PAGE);
+  }
+
   @mesh()
   whoAmI(): string {
     return `You are ${this.lmz.callContext.originAuth!.sub}`;

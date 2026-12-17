@@ -165,7 +165,7 @@ describe('each host has one door, and the per-op entries are gone', () => {
     expect(names).toEqual([
       'catchUp', 'installOntologyVersion', 'invite', 'orgTree', 'queryCurrent', 'queryDeleted', 'queryLatest', 'querySnapshots',
       'read', 'resetDevData', 'subscribe', 'subscribeCurrent', 'subscribeCurrentSubscribers', 'subscribeDeleted', 'subscribeLatest',
-      'transaction', 'unsubscribe', 'unsubscribeCurrentSubscribers', 'unsubscribeQuery',
+      'sync', 'transaction', 'unsubscribe', 'unsubscribeCurrentSubscribers', 'unsubscribeQuery',
     ]);
     expect(toPlane).toEqual([]);
   });

@@ -134,7 +134,7 @@ describe('Galaxy @mesh surface freeze — three guard tiers, and what the door h
     expect(surfaces.requests).toEqual([
       'catchUp', 'installOntologyVersion', 'invite', 'orgTree', 'queryCurrent', 'queryDeleted', 'queryLatest', 'querySnapshots',
       'read', 'resetDevData', 'subscribe', 'subscribeCurrent', 'subscribeCurrentSubscribers', 'subscribeDeleted', 'subscribeLatest',
-      'transaction', 'unsubscribe', 'unsubscribeCurrentSubscribers', 'unsubscribeQuery',
+      'sync', 'transaction', 'unsubscribe', 'unsubscribeCurrentSubscribers', 'unsubscribeQuery',
     ]);
     expect(surfaces.results).toEqual([
       'onInviteResult', 'onOntologyPulled', 'onPushResult', 'onPushUndelivered',

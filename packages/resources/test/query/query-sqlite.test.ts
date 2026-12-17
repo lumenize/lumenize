@@ -12,7 +12,7 @@ import { env, runInDurableObject } from 'cloudflare:test';
 import { stringify } from '@lumenize/structured-clone';
 import { END_OF_TIME, ROOT_NODE_ID } from '../../src/index';
 import { compileIndex, compileQuery, compileWhere, findUnqueryable, MAX_BOUND_PARAMS, QUERY_INDEX_PREFIX } from '../../src/query';
-import { WRITTEN_SINCE } from '../../src/resources';
+import { WRITTEN_SINCE, writtenInSpan } from '../../src/resources';
 import type { Filter } from '../../src/query';
 import { CLAUSES } from '../../src/query-hash';
 import { fields } from './fixture';
@@ -334,6 +334,46 @@ describe('a catch-up finds what was written since from the index alone', () => {
   it('one type is a search of `idx_Snapshots_written` that opens no row and sorts nothing', async () => {
     const detail = await plan(host, WRITTEN_SINCE, 'Deal', '');
     expect(detail).toBe('SEARCH Snapshots USING COVERING INDEX idx_Snapshots_written (typeName=? AND validFrom>?)');
+  });
+});
+
+// The plane's own statement for a batch's written part, as `doSync` builds it for each type.
+// Forty writes of each of three types, one a second, and a second Deal at the twentieth second.
+// A later page resumes after `d20`, the Deal written at the twentieth second, which the merge
+// reads after that second's Contact and before its Task.
+describe('a batch\'s later page reads from where the last one stopped', () => {
+  const host = `span-${crypto.randomUUID().slice(0, 8)}`;
+  const second = (i: number) => new Date(Date.UTC(2026, 0, 1, 0, 0, i)).toISOString();
+  const ids = (prefix: string, from: number) => Array.from({ length: 40 - from }, (_, i) => `${prefix}${String(from + i).padStart(2, '0')}`);
+  beforeAll(() => inHost(host, (sql) => {
+    const write = (resourceId: string, typeName: string, at: number) => sql.exec(
+      `INSERT INTO Snapshots (resourceId, nodeId, typeName, ontologyVersion, validFrom, validTo, recordedClaims, deleted, latest, value)
+       VALUES (?, ?, ?, 'v1', ?, ?, '{}', 0, 1, '{}')`,
+      resourceId, ROOT_NODE_ID, typeName, second(at), END_OF_TIME,
+    );
+    for (let i = 0; i < 40; i++) for (const [prefix, typeName] of [['c', 'Contact'], ['d', 'Deal'], ['t', 'Task']]) write(`${prefix}${String(i).padStart(2, '0')}`, typeName, i);
+    write('e20', 'Deal', 20);
+  }));
+  const at = { moment: second(20), typeName: 'Deal', resourceId: 'd20' };
+
+  // MUTATION: bound a later page below by the span's start, with the resume a filter beside it
+  // (`validFrom > ? AND (validFrom > ? OR (validFrom = ? AND resourceId > ?))`), and every case
+  // but the first reads the twenty writes before the resume again.
+  it.each([
+    ['the first page, from the span\'s start', 'Contact', undefined, ids('c', 0), 'validFrom>?'],
+    ['a type the last page read past', 'Contact', at, ids('c', 21), 'validFrom>?'],
+    ['the type the last page stopped in', 'Deal', at, ['e20', ...ids('d', 21)], '(validFrom,resourceId)>(?,?)'],
+    ['a type the last page has not reached', 'Task', at, ids('t', 20), 'validFrom>?'],
+  ] as const)('%s reads only its own writes, from `idx_Snapshots_written` alone', async (_name, typeName, resume, expected, lower) => {
+    const { sql, params } = writtenInSpan(typeName, second(-1), second(39), resume);
+    const read = await inHost(host, (s) => {
+      const cursor = (s as unknown as SqlStorage).exec<{ resourceId: string }>(sql, ...params);
+      return { ids: cursor.toArray().map((row) => row.resourceId), rowsRead: cursor.rowsRead };
+    });
+    expect(read.ids).toEqual(expected);
+    // SQLite also counts the entry past the last it returns, and a seek by row value the one it seeks past.
+    expect(read.rowsRead, 'rows read').toBeLessThanOrEqual(expected.length + 2);
+    expect(await plan(host, sql, ...params)).toBe(`SEARCH Snapshots USING COVERING INDEX idx_Snapshots_written (typeName=? AND ${lower} AND validFrom<?)`);
   });
 });
 

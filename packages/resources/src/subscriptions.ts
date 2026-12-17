@@ -210,7 +210,7 @@ export class Subscriptions {
       return { deniedNodes: [e.nodeId] };
     }
     if (snapshot === null) {
-      this.#insertResource(resourceId, clientAddress);
+      this.writeResource(resourceId, clientAddress);
       return { snapshot: null };
     }
     if (snapshot.meta.typeName !== resourceType) {
@@ -218,11 +218,16 @@ export class Subscriptions {
         refused: `Resource type mismatch: '${resourceId}' is type '${snapshot.meta.typeName}', requested '${resourceType}'`,
       };
     }
-    this.#insertResource(resourceId, clientAddress);
+    this.writeResource(resourceId, clientAddress);
     return { snapshot };
   }
 
-  #insertResource(resourceId: string, clientAddress: string): void {
+  /**
+   * Write a resource row for the caller, whatever the client held before: `INSERT OR REPLACE`,
+   * one billed write. A batch calls it for a resource it names by id, once it has found the row
+   * absent or held under other claims ({@link holdsCaller}).
+   */
+  writeResource(resourceId: string, clientAddress: string): void {
     const { sub, profileId, dominion } = this.#identity();
     this.#ctx.storage.sql.exec(
       `INSERT OR REPLACE INTO Subscriptions
@@ -238,13 +243,12 @@ export class Subscriptions {
    * from the caller's, so a row reaped while the tab was away comes back. Writes nothing otherwise.
    */
   registerResource(resourceId: string, clientAddress: string): void {
-    const { sub, dominion } = this.#identity();
     const row = this.#ctx.storage.sql.exec<{ sub: string; dominionOverHostAtSubscribe: number }>(
       `SELECT sub, dominionOverHostAtSubscribe FROM Subscriptions WHERE kind = 'resource' AND topic = ? AND clientAddress = ?`,
       resourceId, clientAddress,
     ).toArray()[0];
-    if (row && row.sub === sub && Number(row.dominionOverHostAtSubscribe) === dominion) return;
-    this.#insertResource(resourceId, clientAddress);
+    if (row && this.holdsCaller(row)) return;
+    this.writeResource(resourceId, clientAddress);
   }
 
   /** Drop one resource row, on an unsubscribe. PK-targeted: one billed write. */
@@ -319,6 +323,26 @@ export class Subscriptions {
     ).toArray();
     for (const { kind, topic } of removed) if (kind === 'query') this.#dropMomentIfUnused(topic);
     return removed;
+  }
+
+  /**
+   * Every resource and query row `clientAddress` holds, which a batch's first page compares with
+   * the list it names. Reads through `idx_Subscriptions_clientAddress`, so it reads the address's
+   * rows and no others; a roster row is not among them, since no batch names one.
+   */
+  rowsOf(clientAddress: string): Array<{ kind: 'resource' | 'query'; topic: string; sub: string; dominionOverHostAtSubscribe: number }> {
+    return this.#ctx.storage.sql.exec<{ kind: 'resource' | 'query'; topic: string; sub: string; dominionOverHostAtSubscribe: number }>(
+      `SELECT kind, topic, sub, dominionOverHostAtSubscribe FROM Subscriptions INDEXED BY idx_Subscriptions_clientAddress
+        WHERE clientAddress = ? AND kind IN ('resource', 'query')`,
+      clientAddress,
+    ).toArray();
+  }
+
+  /** Whether `row` was written under the caller's claims: its `sub` and its dominion verdict. A
+   *  row that differs is written again, so it carries what the call carries. */
+  holdsCaller(row: { sub: string; dominionOverHostAtSubscribe: number }): boolean {
+    const { sub, dominion } = this.#identity();
+    return row.sub === sub && Number(row.dominionOverHostAtSubscribe) === dominion;
   }
 
   /** Every subscriber of one query. */

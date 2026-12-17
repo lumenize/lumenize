@@ -67,8 +67,8 @@ export type {
 } from './org-ops';
 
 // A query, and what a one-time read of one answers (`client.resources.query`).
-export type { CatchUpPage, CatchUpRequest, CatchUpResourceEntry, QueryDescriptor, QueryPage, QueryReadResult, SubscribeAnswer } from './query-hash';
-export { canonicalQueryHash, LARGE_QUERY_BYTES, PUSH_BYTES, QUERY_PAGE_BYTES, storedFormOf, storedHashOf } from './query-hash';
+export type { CatchUpPage, CatchUpRequest, CatchUpResourceEntry, QueryDescriptor, QueryPage, QueryReadResult, SubscribeAnswer, SyncPage, SyncQueryEntry, SyncRequest, SyncResourceEntry, SyncSubscription } from './query-hash';
+export { canonicalQueryHash, LARGE_QUERY_BYTES, PUSH_BYTES, QUERY_PAGE_BYTES, storedFormOf, storedHashOf, SYNC_PAGE_BYTES, SYNC_PAGE_ROWS, SYNC_SUBSCRIPTIONS_MAX } from './query-hash';
 
 // Ontology config types — the shape contract for a test lane's Star install initiators.
 export type { OntologyVersionConfig, OntologyVersionRow } from './ontology-version';

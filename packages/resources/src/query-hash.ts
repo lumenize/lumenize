@@ -237,6 +237,92 @@ export const QUERY_PAGE_BYTES = 2_000_000;
  *  names the cause of a slow load: 10 MB takes about 4 s at 20 Mbit/s. */
 export const LARGE_QUERY_BYTES = 10_000_000;
 
+/**
+ * One subscription a batch names (`ResourcesRequests.sync`): a query as its subscribe call stores
+ * it ({@link storedFormOf}), or a resource by id. A held one gets the changes after the tab's
+ * moment. `whole` marks one the tab holds no copy of, which the host reads whole as of the batch's
+ * end moment: one the tab adds, and on a later page a query the first page answered `readWhole`.
+ * `readOnce` marks a resource a refused write named, which the tab holds by no subscription: it is
+ * answered whole and keeps no row.
+ */
+export type SyncSubscription =
+  | { query: QueryDescriptor; whole?: true }
+  | { resourceId: string; whole?: true; readOnce?: true };
+
+/**
+ * One call of a batch. The first names the tab's moment at the host, absent when it holds nothing
+ * there, and every subscription it holds there. Each later call names the same moment, the end
+ * moment the first page named, the subscriptions the first page admitted, and the cursor the last
+ * page handed back, unchanged.
+ *
+ * `{ moment: '2026-12-09T15:04:50.108Z', subscriptions: [{ query: openDeals }, { resourceId: 'd1' }] }`
+ */
+export interface SyncRequest {
+  moment?: string;
+  subscriptions: SyncSubscription[];
+  endMoment?: string;
+  cursor?: string;
+}
+
+/**
+ * One resource as a batch's page brings it, as of the batch's end moment: its snapshot, its
+ * tombstone, or `null` when the host holds neither; a merge patch from the version the host held
+ * at the tab's moment, cut from the version `previousValidFrom` names; or, for a resource the
+ * batch names by id, its node in `deniedNodes` for a caller who cannot read it, or the error a
+ * subscribe would throw for it in `refused`. A resource a page leaves out did not change.
+ */
+export type SyncResourceEntry =
+  | { snapshot: Snapshot | null }
+  | { patch: MergePatch[]; previousValidFrom: string }
+  | { deniedNodes: string[] }
+  | { refused: Error };
+
+/**
+ * One query's part of a batch's page. A caller who cannot read its node is answered the node in
+ * `deniedNodes`, and a query the host refuses carries the error a subscribe would throw. Otherwise
+ * it names the resources that `entered` or `left` its result between the tab's moment and the end
+ * moment, each of whose values comes in the page's `resources` where the tab holds no copy; or,
+ * for a query read whole, a stretch of its result as of the end moment in `snapshots`.
+ * `readWhole`, on the first page only, marks a held query the host cannot patch from the tab's
+ * moment, so the tab names it `whole` on every later page. A query's entries ride any page, and
+ * the tab collects them.
+ */
+export type SyncQueryEntry =
+  | { deniedNodes: string[] }
+  | { refused: Error }
+  | { readWhole?: true; entered?: string[]; left?: string[]; snapshots?: QueryReadResult['snapshots'] };
+
+/**
+ * One page of a batch. `endMoment` is the host's latest moment when the first page was read, the
+ * same on every page, and every value is as of it; it is absent on a host nothing has written.
+ * `cursor` is present while more pages follow: hand it back unchanged with the end moment. The
+ * tab applies nothing until the last page.
+ */
+export interface SyncPage {
+  endMoment?: string;
+  resources: Record<string, SyncResourceEntry>;
+  queries: Record<string, SyncQueryEntry>;
+  cursor?: string;
+}
+
+/** The most subscriptions one batch may name at one host. A call naming more is refused whole. */
+export const SYNC_SUBSCRIPTIONS_MAX = 1000;
+
+/**
+ * A batch's page ends at about this many bytes of what it carries. At 200 Mbit/s a 4 MB page
+ * takes 160 ms to send, beside a round trip of 40 ms to 1 s for the next.
+ */
+export const SYNC_PAGE_BYTES = 4_000_000;
+
+/**
+ * A batch's page also ends once it has read this many rows: of the timeline, by key, or of a
+ * whole read. A write a page passes over adds no bytes, so bytes alone would not bound its work.
+ */
+export const SYNC_PAGE_ROWS = 50_000;
+
+/** Smaller figures for a batch's pages than {@link SYNC_PAGE_BYTES} and {@link SYNC_PAGE_ROWS}, for a host a test runs. */
+export interface SyncPageFigures { bytes?: number; rows?: number }
+
 
 /** One entry in a query's subscriber-list roster — a distinct PERSON (deduped by `sub`) subscribed to a
  *  query's data, with their public `profileId` display handle, which every token carries. "Presence"

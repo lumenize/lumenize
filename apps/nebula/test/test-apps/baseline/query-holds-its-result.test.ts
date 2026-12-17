@@ -5,7 +5,8 @@
  * commit path. They run here rather than against a running stack for what each must place or read
  * that a running system does not show on demand: a write landing between two pages of one read,
  * a message dropped or held at a client, a host reset with `ctx.abort()`, a patch made to throw,
- * the plane's `Subscriptions` and `QueryMoments` rows, and the rows a commit writes. The
+ * the plane's `Subscriptions` and `QueryMoments` rows, the rows a commit writes, and a batch's
+ * page ended by figures that only this app's Star lowers. The
  * `query-holds-its-result` scenario drives a page's lists, its store and its pane the same way on
  * a running stack.
  */
@@ -14,9 +15,9 @@ import { env, runInDurableObject } from 'cloudflare:test';
 import { Browser } from '@lumenize/testing';
 import { setDebugSink, clearDebugSink, type DebugLogOutput } from '@lumenize/debug';
 import { ORG_TREE_QUERY, Resources, ROOT_NODE_ID, storedFormOf, storedHashOf } from '@lumenize/resources';
-import type { CatchUpPage, CatchUpRequest, QueryDescriptor, PushMessage, Snapshot, WireOperationDescriptor } from '@lumenize/resources';
+import type { CatchUpPage, CatchUpRequest, QueryDescriptor, PushMessage, Snapshot, SyncPage, SyncRequest, WireOperationDescriptor } from '@lumenize/resources';
 import { adminClientAt, createInvitedClient, createSubject, uniqueStar, addressOfClient } from '../../test-helpers';
-import { NebulaClientTest } from './index';
+import { KV_SYNC_PAGE, NebulaClientTest } from './index';
 import type { StarTest } from './index';
 
 const VERSION = 'v1';
@@ -1946,5 +1947,53 @@ describe('a catch-up reads through the tree as it stood', () => {
     await s.admin.orgTree.deleteNode(kid);
     expect((await catchUp(s, s.admin, s.at(kid), moment)).page.queries[storedHashOf('current', s.at(kid))]).toEqual({ deniedNodes: [kid] });
     s.admin[Symbol.dispose]();
+  });
+});
+
+describe('a batch\'s pages', () => {
+  /** One call of a batch, as `tab` makes it. */
+  const sync = (name: string, tab: NebulaClientTest, request: SyncRequest): Promise<SyncPage> =>
+    tab.lmz.callAsync('STAR', name, tab.ctn<StarTest>().resources.sync(VERSION, request)) as Promise<SyncPage>;
+
+  // Here rather than on a running stack: the figures are lowered through an option only this app's
+  // Star passes, so a page ends on its rows without 50,000 of them written.
+  // MUTATION: count only the rows a page sends, and page 2 reads every write it passes over and ends
+  // the batch.
+  it('a page that reads its limit of rows passing over writes of one resource ends with more to come, and no resource', async () => {
+    const s = await star();
+    const tab = await adminTab(s.star);
+    const query = storedFormOf('current', s.at(s.team));
+    const id = uuid();
+    let at = await write(s.admin, { [id]: child(s.parent, s.team) });
+    const { endMoment: moment } = await sync(s.star, tab, { subscriptions: [{ query }] });
+    for (let i = 0; i < 12; i++) {
+      at = await write(s.admin, { [id]: { op: 'update', ifUnchangedSince: at, value: { parent: s.parent, label: `v${i}` } } });
+    }
+    await (runInDurableObject as any)((env as any).STAR.getByName(s.star), (_i: unknown, c: DurableObjectState) => {
+      c.storage.kv.put(KV_SYNC_PAGE, { rows: 4 });
+    });
+    const first = await sync(s.star, tab, { moment, subscriptions: [{ query }] });
+    // Fixture guard: the first write is the page's first unit, which it takes, so page 1 carries
+    // the resource's net change and stops at its next write.
+    expect([Object.keys(first.resources), first.cursor !== undefined]).toEqual([[id], true]);
+    const second = await sync(s.star, tab, { moment, subscriptions: [{ query }], endMoment: first.endMoment, cursor: first.cursor });
+    expect([second.resources, second.cursor !== undefined]).toEqual([{}, true]);
+    tab[Symbol.dispose](); s.admin[Symbol.dispose]();
+  });
+
+  // Here: `rowsWritten` reads the SQL cursor's count, which no running system shows.
+  // MUTATION: write each named row again, and the second batch writes rows.
+  it('a batch whose rows are all held writes no row, and one naming a new resource writes its row', async () => {
+    const s = await star();
+    const tab = await adminTab(s.star);
+    const query = storedFormOf('current', s.at(s.team));
+    const [id, other] = [uuid(), uuid()];
+    await write(s.admin, { [id]: child(s.parent, s.team), [other]: child(s.parent, s.team) });
+    const subscriptions = [{ query }, { resourceId: id }];
+    const { endMoment: moment } = await sync(s.star, tab, { subscriptions });
+    expect(await rowsWritten(s.star, () => sync(s.star, tab, { moment, subscriptions }))).toBe(0);
+    expect(await rowsWritten(s.star, () => sync(s.star, tab, { moment, subscriptions: [...subscriptions, { resourceId: other }] })))
+      .toBeGreaterThan(0);
+    tab[Symbol.dispose](); s.admin[Symbol.dispose]();
   });
 });
