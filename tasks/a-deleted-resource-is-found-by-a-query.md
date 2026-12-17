@@ -751,3 +751,71 @@ Each phase ends with `npm run type-check` clean, `npm run test:doc` passing, and
   - Limb 15: the engine tests a row against its resource's latest node; the cursor leaves out `validFrom`, after the guard's fix.
   - `tree-change-moves-lists` limb 9: `#changes` reads every replaced row as stored, which reds at the delete; it reads a replaced tombstone alone as stored, which reds at the undelete.
 
+
+### Phase 4
+
+- **For the human:**
+  - **`docs/vision/auth.md`'s "Today's code differs" note is false since Phase 3**, and is left for Larry, since the file is his reference prose. It says a listing names what was deleted and that earlier versions have no query surface. Since Phase 3, `queryDeleted` and `subscribeDeleted` answer the tombstones, and `querySnapshots` answers every version.
+  - **An undelete of a resource that is not deleted throws `InvalidArgumentError` at Step 9, after the conflict test** (Claude). A conflict therefore wins: an undelete naming a moment before someone else's undelete is answered `conflict`, which the Client resolves, and only an undelete naming the current snapshot of a live resource is refused. The tree's `undeleteNode` answers a live node with success, as its idempotent no-ops do; a resource has no such no-op, since a repeat is recognized instead (ADR-005).
+  - **A value-less undelete validates the value of the snapshot at its own `ifUnchangedSince`** (Claude). On a first attempt that is the tombstone Step 1 already holds. Only a repeat, whose resource has moved on, reads it again, through `#snapshotAt`. Step 5 writes the value into the op, so the one writer and `#recognize` take it from there as they take an update's, and recognition compares like with like.
+  - **An undelete does not paint the tab's copy before the commit** (Claude), and a conflicted undelete goes through the path where the copy decides, as a delete does.
+  - **A committed undelete that sent a value answered the tombstone's value as what landed**, found by `/simplify` and fixed in the phase. The engine recorded a sent value only for a create or an update, so the queue read the store, which held the tombstone. One predicate now says what each op sends: `valueSentBy` in `conflict-outcome.ts`. The engine, the queue's record and `#holdOwnCommit` all read it. `own-commit-copy.test.ts` asserts the resolution's value.
+  - **`_About` lists only `update`** (Claude). An `undelete` of it is refused at the door, as a `delete` is.
+  - **`assertOpFields` now picks its article from the op**: "An update needs `ifUnchangedSince`", where it said "A put needs". `star-resources.test.ts` asserts the new text.
+  - **The rename reached beyond the files the phase listed**: ADR-005, `security.md`'s `_OrgNode` bullet and the `/live` skill now say `update`. Test titles and harness limb labels took the new name too.
+  - **The docs example types `todo` in lowercase**, as the baseline ontology declares it, where the criterion wrote `Todo`.
+  - **C33's instrument prints one line it should not**: `packages/mesh/test/auth/claim-and-acceptance.test.ts:256`, a Workers KV mock's `put` method, added 2026-10-08. The grep should name `packages/resources apps website/docs` and leave `packages/mesh` out.
+- **Retro notes:**
+  - **`tombstone.test.ts`' seeded test of the successor became a real undelete.** It had built the row after a tombstone by hand, since no op wrote one. It now sends the undelete twice and asks that the second be answered as the first was, which is what C34 names.
+  - **`query-by-filter` limb 9 calls the door's `transaction` and `read` raw**, so the refusal's entry is asserted whole: `{ type: 'permission', requiredTier: 'write', nodeId }`. The Client's own `transaction` rejects with `TransactionRefusedError`, whose message does not carry the tier. The read goes through the door with the version too, since the scenario's driver Client may carry none.
+  - **`one-engine-answers-every-call` limb 19's parts each build a fixture of their own**, so a red part hides none after it.
+- **Close-out notes:**
+  - RM218 is deleted, since `queryDeleted` and the undelete close it. RM234 and RM339 are updated.
+  - `/simplify` edited these outside the diff, where the new code duplicated old code or a function the phase changed could shrink:
+    - `apps/nebula/src/platform-types.ts` still said `_About`'s entry lists `put`. It now says `update`.
+    - In `one-engine-answers-every-call`, `create`, `keptAndGone`, limbs 14 to 16 and the new limbs share one `validFromOf` and one `deletedChat`.
+    - `query-by-filter`'s `ask` takes the answer's type, so limb 9 calls the door through it.
+    - `tombstone.test.ts`' `wireTransaction` takes a version, and the C18 test calls it for `v2`.
+  - **Candidate rows** `/simplify` saw and did not edit:
+    - Three other scenarios keep a word-for-word `validFromOf`: `catch-up-keeps-failing`, `stale-write-catches-up` and `tab-at-one-moment`. One in `harness/lib` would serve all four.
+    - The host, `#recognize` and `#holdOwnCommit` each work out the snapshot an op writes from the one before it. One function could serve all three.
+    - `#decideHeld` answers `sibling-refused` for an op the host would throw on or answer `deleted`. A shared verdict would keep the tab and the host in step.
+    - A transaction stringifies each value twice, once to write it and once to recognize a repeat. That predates the phase.
+    - `own-commit-copy.test.ts` and `for-docs.test.ts` each build an admin, a Star and a page the same way.
+  - The second `/simplify` picked `packages/resources/src/ontology-version.ts`. Its three mutations below were each caught first, so it made these edits, committed on their own:
+    - `sha1` folds into `objectId`, and `concat` says it returns a `Uint8Array<ArrayBuffer>`, so the cast goes.
+    - `ontologyVersionOf` checks each path's segments once. `treeOf` checked them again at every folder level, splitting and joining each path as it went.
+    - Each tree entry carries the key git orders it by, so the sort no longer builds a subfolder's key on every comparison.
+    - `ontologyVersionOf`'s JSDoc keeps what a caller needs, and leaves how git's tree objects are built to the code.
+  - **Candidate rows** from that pass, each needing a change outside the file:
+    - The chat row's version hashes a `validator.mjs` its `files` leave out, so the Worker Loader cache never serves an old bundle. A `bundleId` from a hash of the bundle itself would let every row's version be its files' tree id, and would retire the hand-kept `TOOL_ARGS_BUNDLE_ID` too.
+    - `fields` and `indexes` are optional on a row only for rows compiled before queries existed. Making them required would let the plane's readers drop their `?? {}` and `!`.
+    - `compileOntologyVersion` takes a `version` it only passes through. The caller could attach `ontologyVersionOf(files)` instead.
+- **Suites.** `packages/resources` passed 431 tests in 23 files and skipped 1. `apps/nebula` passed 1782 tests in 166 files, and skipped 2 tests and 1 file. `npm run type-check` and `npm run test:doc` passed. The retired-name grep printed nothing but limb 19's deliberate `put`.
+- **Sweep.** The phase changed Studio's `AboutForm.vue` and `about-form.ts`, and the op name every built app writes with, so it ran the full registry with Docker, `drive.ts all`. 97 of 97 passed in 65.2 minutes, with `redeploy-strands-no-client` and `deploy-cuts-a-turn` parked as always, and no flake.
+- **Mutations run** (`scripts/mutate.mjs`, each against the assertion's own message). Every one was CAUGHT. From `packages/resources`:
+  - The update that ends the snapshot before an undelete also rewrites its value → `latest-column.test.ts`: the tombstone must stay as the delete wrote it (C27).
+  - Step 5 fills no value from the tombstone → `tombstone.test.ts`: the undelete with no value must fail validation (C18).
+  - Step 5 skips an undelete that carries a value → the same test: the undelete whose value the version refuses must fail validation (C18).
+  - `#successorOf` finds the successor only past the tombstone's `validTo` → the same file: the repeated undelete must be recognized (C34).
+  - `ontology-version.ts`, before the second `/simplify` edited it, each caught by `ontology-version.test.ts`' git ids or its refusal of a bad path:
+    - SHA-256 for SHA-1.
+    - No path check.
+    - No trailing `/` on a subfolder's key.
+- From `apps/nebula`:
+  - The copy of a delete is not latest → `own-commit-copy.test.ts`: the tab's copy of its own delete.
+  - The copy of an undelete holds the tombstone's value → the same test: the tab's copy of its own undelete.
+  - The engine records no sent value for an undelete → the same test: the undelete's resolution must answer the value it sent.
+  - The one writer writes an undelete as a tombstone → `for-docs.test.ts`: the restored todo moved lists.
+  - The Client sends an undelete without the baseline it derived → the same test, refused with "An undelete needs `ifUnchangedSince`".
+- **Scenario mutations**, each against its limb's own message. Every one was CAUGHT, and each redded its own limb alone unless noted:
+  - `one-engine-answers-every-call` limb 17: the second pass skips a resource whose latest row an undelete wrote.
+  - Limb 18: the undelete leaves the tombstone's `latest` at 1. Limb 17 redded too: its later pages carried the undeleted Chat twice, since the tombstone stayed a latest row beside the undelete's.
+  - Limb 19, one mutation for each part:
+    - Step 9 skips the test of a deleted resource, so the update commits.
+    - Step 9 skips the test of a current resource, so the undelete commits.
+    - `#refusePlatformTypes` lets an undelete of `_OrgNode` through.
+    - `#successorOf` finds the successor only past the tombstone's `validTo`, so the repeat is refused as a conflict.
+    - `assertOpFields` keeps `put` as a second name for `update`.
+  - `query-by-filter` limb 9: Step 8 has no `undelete` case, which limb 6 also redded, since it undeletes; Step 8 asks no permission for an undelete.
+  - Limb 6: the host takes no tombstone a later undelete replaced as the row before it.

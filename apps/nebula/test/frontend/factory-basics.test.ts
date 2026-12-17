@@ -437,10 +437,10 @@ describe("a created resource's meta names its node", () => {
     await done;
   });
 
-  it('a put leaves the nodeId a push gave the entry', async () => {
+  it('an update leaves the nodeId a push gave the entry', async () => {
     const { store, client } = setup({});
     client.simulateFanout('todo', 'task-1', { value: { title: 'x' }, meta: { validFrom: 'e1', nodeId: 'node-3', typeName: 'todo' } });
-    const done = client.transactionOps({ 'task-1': { rt: 'todo', op: 'put', typeName: 'todo', value: { title: 'y' } } });
+    const done = client.transactionOps({ 'task-1': { rt: 'todo', op: 'update', typeName: 'todo', value: { title: 'y' } } });
     expect(store.resources.todo['task-1'].value).toEqual({ title: 'y' });
     expect(store.resources.todo['task-1'].meta.nodeId).toBe('node-3');
     await done;
@@ -459,7 +459,7 @@ describe('the store keeps its own copy of a snapshot', () => {
     client.simulateFanout('todo', 'task-1', heard);
     // A resend naming t0, told t1, the moment it first committed at.
     client.txnResponder = () => ({ result: 'committed', validFrom: 't1' });
-    await client.transactionOps({ 'task-1': { rt: 'todo', op: 'put', typeName: 'todo', ifUnchangedSince: 't0', value: { title: 'mine' } } as any });
+    await client.transactionOps({ 'task-1': { rt: 'todo', op: 'update', typeName: 'todo', ifUnchangedSince: 't0', value: { title: 'mine' } } as any });
     // Mutation: write the fanout's own `meta` into the store → the commit writes t1 into `heard`,
     // the engine reads its newest version as t1, and the store stays at t1 holding 'mine'.
     expect(heard.meta.validFrom).toBe('t2');
@@ -478,7 +478,7 @@ describe('the store keeps its own copy of a snapshot', () => {
     // write the fanout's own `value` into the store → the edit wrote into `heard`, and the store
     // is put back holding 'invalid edit'.
     client.txnResponder = () => ({ result: 'committed', validFrom: 't1' });
-    await client.transactionOps({ 'task-1': { rt: 'todo', op: 'put', typeName: 'todo', ifUnchangedSince: 't0', value: { title: 'mine' } } as any });
+    await client.transactionOps({ 'task-1': { rt: 'todo', op: 'update', typeName: 'todo', ifUnchangedSince: 't0', value: { title: 'mine' } } as any });
     expect(heard.value.title).toBe('theirs');
     expect(store.resources.todo['task-1'].value.title).toBe('theirs');
     expect(store.resources.todo['task-1'].meta.validFrom).toBe('t2');
@@ -500,15 +500,15 @@ describe('the store keeps its own copy of a snapshot', () => {
   });
 });
 
-// A page builds a put from what it read, and what it read is the store's proxies. Pure store logic
+// A page builds an update from what it read, and what it read is the store's proxies. Pure store logic
 // over the real engine, so it needs no running system.
-describe('a put built from a store value', () => {
+describe('an update built from a store value', () => {
   it('commits a value that spreads a store value holding an array', async () => {
     const { store, client } = setup({});
     client.simulateFanout('todo', 'task-1', { value: { title: 'x', items: ['a', 'b'] }, meta: { validFrom: 'e1' } });
     const read = store.resources.todo['task-1'].value;
     const outcome = await client.transactionOps({
-      'task-1': { rt: 'todo', op: 'put', typeName: 'todo', value: { ...read, members: [{ userId: 'u', tier: 'read' }] } },
+      'task-1': { rt: 'todo', op: 'update', typeName: 'todo', value: { ...read, members: [{ userId: 'u', tier: 'read' }] } },
     });
     expect(outcome.kind).toBe('committed');
     expect(client.txns.at(-1)).toMatchObject({ value: { title: 'x', items: ['a', 'b'], members: [{ userId: 'u', tier: 'read' }] } });

@@ -238,7 +238,7 @@ describe('validation integration', () => {
     client[Symbol.dispose]();
   });
 
-  it('put validation — full value checked', async () => {
+  it('update validation — full value checked', async () => {
     const star = uniqueStar();
     const galaxy = galaxyName(star);
     const { client } = await adminClient(star);
@@ -253,9 +253,9 @@ describe('validation integration', () => {
     const r1 = await waitForSuccess(client) as TransactionResult;
     if (!r1.ok) throw new Error('Expected ok');
 
-    // Put with invalid value
+    // Update with invalid value
     client.callStarTransaction(star, 'v1', {
-      [resourceId]: { op: 'put', ifUnchangedSince: r1.validFrom, value: { title: 123, done: 'not-a-bool' } },
+      [resourceId]: { op: 'update', ifUnchangedSince: r1.validFrom, value: { title: 123, done: 'not-a-bool' } },
     });
     const r2 = await waitForSuccess(client) as TransactionResult;
     expect(r2.ok).toBe(false);

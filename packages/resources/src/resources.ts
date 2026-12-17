@@ -653,7 +653,7 @@ export class Resources {
    * on it, wherever the plane builds a tree: at each construction and at the rebuild after a wipe,
    * as it writes the root. So every tree holds an account's or app's name at fixed ids, which a
    * page reads with no lookup. Both are bookkeeping no one person asked for (ADR-025), so they are
-   * recorded as the host's own system principal, and a person's `put` fills the name later.
+   * recorded as the host's own system principal, and a person's `update` fills the name later.
    *
    * A node of this id that never existed is created. One an admin deleted is written back with
    * the grants and the place its tombstone holds. One that stands is left as it is, an admin's
@@ -938,13 +938,14 @@ export class Resources {
    * Refuse a Client's op on a platform type, one whose name starts with `_`, unless the type's
    * entry in `PLATFORM_RESOURCE_TYPES` lists the op. The plane writes what no entry opens: the
    * tree its `_OrgNode` nodes, and the invite its `_InviteStatus` rows, neither through this door.
-   * Without the refusal a member holding `write` at a node could `put` that node's resource with a
-   * grant of their own in it, since a `put` asks only `write` at the resource's node, and so turn
-   * `write` into `admin` past every check the tree makes. An op an entry lists, an `_About`'s
-   * `put`, goes on to the tree's check as an op on an app's type does. Only a `create` names its
-   * type, so a `put`, a `move` and a `delete` are judged by the stored type of the id they name: a
-   * `delete` of a node's id would otherwise write its tombstone past `deleteNode`'s checks, the
-   * root's included. A `create` that names a `_` type the list does not hold is refused as well,
+   * Without the refusal a member holding `write` at a node could `update` that node's resource
+   * with a grant of their own in it, since an `update` asks only `write` at the resource's node, and
+   * so turn `write` into `admin` past every check the tree makes. An op an entry lists, an
+   * `_About`'s `update`, goes on to the tree's check as an op on an app's type does. Only a `create`
+   * names its type, so every other op is judged by the stored type of the id it names, a deleted
+   * one's included: a `delete` of a node's id would otherwise write its tombstone past
+   * `deleteNode`'s checks, the root's included, and an `undelete` would bring a node back past
+   * `undeleteNode`'s check of the tree's shape. A `create` that names a `_` type the list does not hold is refused as well,
    * since the prefix is reserved for the platform.
    */
   #refusePlatformTypes(ops: Record<string, OperationDescriptor>): void {
@@ -967,7 +968,8 @@ export class Resources {
       }
       throw new InvalidArgumentError(
         `${typeName} is a platform type, which only the platform writes, so no transaction may name '${resourceId}'. ` +
-        'Change the org tree through client.orgTree, and invite through client.resources.invite');
+        'Change the org tree through client.orgTree, bring a deleted node back through client.orgTree.undeleteNode, ' +
+        'and invite through client.resources.invite');
     }
   }
 
@@ -1494,7 +1496,7 @@ export class Resources {
           // `_InviteStatus` keeps the field's old name, `tier`: a platform type never renames one (ADR-024).
           const value = { node: nodeId, email: v.email, tier: permission, state: 'pending' };
           if (existing) {
-            ops[existing.resourceId] = { op: 'put', ifUnchangedSince: existing.meta.validFrom, value };
+            ops[existing.resourceId] = { op: 'update', ifUnchangedSince: existing.meta.validFrom, value };
           } else {
             ops[crypto.randomUUID()] = { op: 'create', nodeId, typeName: '_InviteStatus', value };
           }
@@ -1660,7 +1662,7 @@ export class Resources {
       };
       if (flip.error === undefined) delete (value as Record<string, unknown>).error;
       const written = await this.doTransaction({
-        [existing.resourceId]: { op: 'put', ifUnchangedSince: existing.meta.validFrom, value },
+        [existing.resourceId]: { op: 'update', ifUnchangedSince: existing.meta.validFrom, value },
       }, '');
       if (!written.ok) {
         log.warn('an _InviteStatus flip did not apply (a newer writer owns the row)', {

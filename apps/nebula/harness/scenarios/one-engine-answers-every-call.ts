@@ -56,6 +56,18 @@
  * 16. **Tab B, holding `subscribeLatest`, hears a delete with the tombstone's `validTo`.** The
  *     Chat's title is short, so the push carries its patch. *Reds if `patchOf` diffs from the
  *     replaced row as stored, whose `validTo` is already the delete's moment.*
+ * 17. **A Chat undeleted between two pages of `queryDeleted` is in the later page, as its
+ *     tombstone**, with `meta.validTo` at its `meta.validFrom` and `meta.latest` `true`. *Reds if the
+ *     second pass skips a resource whose latest row an undelete wrote.*
+ * 18. **An undeleted Chat answers three snapshots by its id**: the version it was created with,
+ *     closed at the delete, the tombstone, and the undelete's version, which alone is latest. With
+ *     `'meta.latest': false` added, it answers the first two. *Reds if the undelete leaves the
+ *     tombstone's `latest` at 1.*
+ * 19. **Each op answers a deleted or a current resource as its name says.** Each is a part of its
+ *     own, with its own mutation: an `update` of a deleted Chat answers `deleted`; an `undelete` of a
+ *     current one is refused; an `undelete` of a deleted tree node is refused by an error naming
+ *     `orgTree.undeleteNode`; one `undelete` sent twice commits once; and `{ op: 'put' }` is refused
+ *     as an op the host does not know, and writes nothing.
  *
  * Each limb runs whether or not an earlier one failed, and the scenario fails at the end naming
  * every limb that did. `needsContainer = false`: the chat's types arrive with the Galaxy.
@@ -64,7 +76,7 @@ import assert from 'node:assert/strict';
 import { createNebulaClient } from '@lumenize/resources/frontend';
 import type { TransactionOutcome } from '@lumenize/resources/frontend';
 import { canonicalQueryHash, END_OF_TIME, PUSH_BYTES, QUERY_PAGE_BYTES, ROOT_NODE_ID, storedHashOf } from '@lumenize/resources/client';
-import type { CatchUpPage, QueryDescriptor, QueryPage } from '@lumenize/resources/client';
+import type { CatchUpPage, OperationDescriptor, QueryDescriptor, QueryPage, TransactionResult } from '@lumenize/resources/client';
 import { GatewayMessageType } from '@lumenize/mesh/client';
 import { CHAT_MESSAGE_ONTOLOGY_VERSION } from '@lumenize/nebula/client';
 import type { Galaxy } from '@lumenize/nebula';
@@ -170,8 +182,14 @@ export async function run(stack: DevStack): Promise<void> {
       assert.equal(outcome.kind, 'committed', `a write of the owner's did not commit: ${JSON.stringify(outcome).slice(0, 300)}`);
       return outcome;
     };
+    const validFromOf = (outcome: TransactionOutcome, id: string): string => (outcome.resources[id] as { validFrom: string }).validFrom;
     const create = async (id: string, nodeId: string, title: string): Promise<string> =>
-      ((await commit({ [id]: { op: 'create', typeName: 'Chat', nodeId, value: { title } } })).resources[id] as { validFrom: string }).validFrom;
+      validFromOf(await commit({ [id]: { op: 'create', typeName: 'Chat', nodeId, value: { title } } }), id);
+    /** A Chat created and then deleted at `nodeId`, with the moments of its create and its tombstone. */
+    const deletedChat = async (nodeId: string, title: string, id: string = crypto.randomUUID()): Promise<{ id: string; made: string; tombstone: string }> => {
+      const made = await create(id, nodeId, title);
+      return { id, made, tombstone: validFromOf(await commit({ [id]: { op: 'delete', typeName: 'Chat', ifUnchangedSince: made } }), id) };
+    };
     const node = async (label: string, parent: string = ROOT_NODE_ID, id: Uuid = crypto.randomUUID()): Promise<string> => {
       await owner.client.orgTree.ensureNode(id, parent, `engine-${label}-${tag}`, label);
       return id;
@@ -218,7 +236,7 @@ export async function run(stack: DevStack): Promise<void> {
       let updatedAt = 0;
       const pages = await readPages('queryCurrent', list, async () => {
         updatedAt = Date.now();
-        await commit({ [u]: { op: 'put', typeName: 'Chat', ifUnchangedSince: vu, value: { title: big(`u2-${tag}`) } } });
+        await commit({ [u]: { op: 'update', typeName: 'Chat', ifUnchangedSince: vu, value: { title: big(`u2-${tag}`) } } });
         await commit({ [d]: { op: 'delete', typeName: 'Chat', ifUnchangedSince: vd } });
         // B catches up before `n` is written, so no catch-up of B's carries two big Chats.
         await until(15_000, () => tagOf(bChats()[u]?.value?.title) === `u2-${tag}`, "tab B to hold u's new title").catch(() => {});
@@ -386,9 +404,8 @@ export async function run(stack: DevStack): Promise<void> {
       const nodeId = await node(label);
       const [kept, gone] = sortedIds(2);
       const vk = await create(kept, nodeId, `${label}-kept-${tag}`);
-      await commit({ [kept]: { op: 'put', typeName: 'Chat', ifUnchangedSince: vk, value: { title: `${label}-kept2-${tag}` } } });
-      const vg = await create(gone, nodeId, `${label}-gone-${tag}`);
-      await commit({ [gone]: { op: 'delete', typeName: 'Chat', ifUnchangedSince: vg } });
+      await commit({ [kept]: { op: 'update', typeName: 'Chat', ifUnchangedSince: vk, value: { title: `${label}-kept2-${tag}` } } });
+      await deletedChat(nodeId, `${label}-gone-${tag}`, gone);
       return { nodeId, kept, gone };
     };
 
@@ -423,10 +440,7 @@ export async function run(stack: DevStack): Promise<void> {
       const nodeId = await node('deleted');
       // The page's order is by id, so `late` sorts last, where a later page that read it would carry it.
       const [g1, g2, late] = sortedIds(3);
-      for (const id of [g1, g2]) {
-        const v = await create(id, nodeId, big(`${id.slice(0, 4)}-${tag}`));
-        await commit({ [id]: { op: 'delete', typeName: 'Chat', ifUnchangedSince: v } });
-      }
+      for (const id of [g1, g2]) await deletedChat(nodeId, big(`${id.slice(0, 4)}-${tag}`), id);
       const vl = await create(late, nodeId, big(`late-${tag}`));
       const pages = await readPages('queryDeleted', { typeName: 'Chat', nodeId }, async () => {
         await commit({ [late]: { op: 'delete', typeName: 'Chat', ifUnchangedSince: vl } });
@@ -447,9 +461,9 @@ export async function run(stack: DevStack): Promise<void> {
       const moved = crypto.randomUUID();
       // Each version's title passes half a page, so each snapshot fills a page of its own.
       const v1 = await create(moved, from, big(`m1-${tag}`));
-      const v2 = ((await commit({ [moved]: { op: 'put', typeName: 'Chat', ifUnchangedSince: v1, value: { title: big(`m2-${tag}`) } } })).resources[moved] as { validFrom: string }).validFrom;
-      const v3 = ((await commit({ [moved]: { op: 'move', typeName: 'Chat', ifUnchangedSince: v2, nodeId: to } })).resources[moved] as { validFrom: string }).validFrom;
-      await commit({ [moved]: { op: 'put', typeName: 'Chat', ifUnchangedSince: v3, value: { title: big(`m4-${tag}`) } } });
+      const v2 = validFromOf(await commit({ [moved]: { op: 'update', typeName: 'Chat', ifUnchangedSince: v1, value: { title: big(`m2-${tag}`) } } }), moved);
+      const v3 = validFromOf(await commit({ [moved]: { op: 'move', typeName: 'Chat', ifUnchangedSince: v2, nodeId: to } }), moved);
+      await commit({ [moved]: { op: 'update', typeName: 'Chat', ifUnchangedSince: v3, value: { title: big(`m4-${tag}`) } } });
       const titles = (pages: QueryPage[]) => pages.flatMap((p) => p.snapshots).map((s) => tagOf(s.value.title));
       const byId = (nodeId: string) => readPages('querySnapshots', { typeName: 'Chat', nodeId, filter: { resourceId: moved } });
       const all = await byId(top);
@@ -471,11 +485,99 @@ export async function run(stack: DevStack): Promise<void> {
       const before = bChats()[ids[1]];
       assert.equal(before?.meta?.validTo, END_OF_TIME, `fixture guard: B must hold the Chat as current first: ${JSON.stringify(before?.meta)}`);
       const deletedAt = Date.now();
-      const removed = await commit({ [ids[1]]: { op: 'delete', typeName: 'Chat', ifUnchangedSince: created } });
-      const moment = (removed.resources[ids[1]] as { validFrom: string }).validFrom;
+      const moment = validFromOf(await commit({ [ids[1]]: { op: 'delete', typeName: 'Chat', ifUnchangedSince: created } }), ids[1]);
       await until(15_000, () => bChats()[ids[1]]?.meta?.deleted === true, "tab B to hold the Chat's tombstone");
       assert.equal(sent.filter((s) => s.kind === 'catchUp' && s.at >= deletedAt).length, 0, 'fixture guard: the push must carry its patch, so B catches up for nothing');
       assert.equal(bChats()[ids[1]]?.meta?.validTo, moment, `B's copy must carry the tombstone's validTo, the delete's moment, and carries ${bChats()[ids[1]]?.meta?.validTo}`);
+    });
+
+    /** A transaction through the member a Client calls, so its answer is the host's own. */
+    const raw = (ops: Record<string, unknown>): Promise<TransactionResult> =>
+      owner.client.lmz.callAsync('GALAXY', SCOPE, owner.client.ctn<Galaxy>().resources.transaction(VERSION, ops as Record<string, OperationDescriptor>)) as Promise<TransactionResult>;
+    /** Asserts that `what` was refused with an `InvalidArgumentError` whose message matches `says`. */
+    const refusedWith = (settled: Settled<TransactionResult>, what: string, says: RegExp): void => {
+      assert.ok('error' in settled, `${what} must be refused, and was answered ${JSON.stringify('value' in settled ? settled.value : '')}`);
+      assert.equal(settled.error.name, 'InvalidArgumentError', `the refusal of ${what} must be an InvalidArgumentError, and is ${settled.error.name}: ${settled.error.message}`);
+      assert.match(settled.error.message, says, `the refusal of ${what} must match ${says}: ${settled.error.message}`);
+    };
+    /** Every snapshot of one Chat, oldest first, read by its id. */
+    const historyOf = (nodeId: string, id: string, filter: Record<string, unknown> = {}): Promise<QueryPage> =>
+      pageOf('querySnapshots', { typeName: 'Chat', nodeId, filter: { resourceId: id, ...filter } });
+
+    // ── LIMB 17: an undelete between two pages of queryDeleted ───────────────────────────────
+    // Mutation: the second pass skips a resource whose latest row an undelete wrote.
+    await limb('limb 17 — a Chat undeleted between two pages of queryDeleted is in the later page, as its tombstone', async () => {
+      const nodeId = await node('undeleted');
+      // The page's order is by id, so the Chat undeleted between the pages sorts last.
+      const [first, back] = sortedIds(2);
+      await deletedChat(nodeId, big(`${first.slice(0, 4)}-${tag}`), first);
+      const { tombstone } = await deletedChat(nodeId, big(`${back.slice(0, 4)}-${tag}`), back);
+      const pages = await readPages('queryDeleted', { typeName: 'Chat', nodeId }, async () => {
+        await commit({ [back]: { op: 'undelete', typeName: 'Chat', ifUnchangedSince: tombstone } });
+      });
+      assert.deepEqual(idsOf(pages[0].snapshots), [first], 'fixture guard: the first page must carry the first tombstone alone');
+      const got = pages.slice(1).flatMap((p) => p.snapshots).filter((s) => s.resourceId === back);
+      assert.equal(got.length, 1, `the later pages must carry the undeleted Chat once, and carried it ${got.length} times`);
+      assert.deepEqual([got[0].meta.validFrom, got[0].meta.validTo, got[0].meta.deleted, got[0].meta.latest], [tombstone, tombstone, true, true],
+        `the later page must carry the tombstone as it stood when the read began: ${JSON.stringify(got[0].meta)}`);
+    });
+
+    // ── LIMB 18: an undeleted Chat's snapshots ───────────────────────────────────────────────
+    // Mutation: the undelete leaves the tombstone's `latest` at 1.
+    await limb("limb 18 — an undeleted Chat answered three snapshots by its id, and the first two with 'meta.latest': false", async () => {
+      const nodeId = await node('history');
+      const { id, made, tombstone: gone } = await deletedChat(nodeId, `history-${tag}`);
+      const back = validFromOf(await commit({ [id]: { op: 'undelete', typeName: 'Chat', ifUnchangedSince: gone, value: { title: `history-back-${tag}` } } }), id);
+      const rows = (page: QueryPage) => page.snapshots.map((s) => [s.meta.validFrom, s.meta.validTo, s.meta.deleted, s.meta.latest]);
+      const all = rows(await historyOf(nodeId, id));
+      assert.deepEqual(all, [[made, gone, false, false], [gone, gone, true, false], [back, END_OF_TIME, false, true]],
+        `the three snapshots must carry validFrom, validTo, deleted and latest as the table gives: ${JSON.stringify(all)}`);
+      const past = rows(await historyOf(nodeId, id, { 'meta.latest': false }));
+      assert.deepEqual(past, all.slice(0, 2), `with 'meta.latest': false the read must answer the first two: ${JSON.stringify(past)}`);
+    });
+
+    // ── LIMB 19: each op answers a deleted or a current resource as its name says ────────────
+    const opsNode = await node('ops');
+    // Mutation: `update` skips the test of a deleted resource → the update commits.
+    await limb('limb 19 — an update of a deleted Chat answered deleted', async () => {
+      const { id, tombstone } = await deletedChat(opsNode, `ops-update-${tag}`);
+      const answer = await raw({ [id]: { op: 'update', ifUnchangedSince: tombstone, value: { title: `ops-update2-${tag}` } } });
+      assert.deepEqual((answer as { errors?: unknown }).errors, { [id]: { type: 'deleted' } }, `an update of a deleted Chat must answer deleted: ${JSON.stringify(answer)}`);
+    });
+    // Mutation: `undelete` skips the test of a current resource → the undelete commits.
+    await limb('limb 19 — an undelete of a current Chat was refused', async () => {
+      const id = crypto.randomUUID();
+      const made = await create(id, opsNode, `ops-current-${tag}`);
+      refusedWith(await settle(() => raw({ [id]: { op: 'undelete', ifUnchangedSince: made } })), 'an undelete of a current Chat', /is not deleted/);
+    });
+    // Mutation: `#refusePlatformTypes` lets an undelete of `_OrgNode` through.
+    await limb('limb 19 — an undelete of a deleted tree node was refused, naming orgTree.undeleteNode', async () => {
+      const doomed = await node('doomed', opsNode);
+      await owner.client.orgTree.deleteNode(doomed);
+      const tombstone = await owner.client.resources.read('_OrgNode', doomed);
+      assert.equal(tombstone?.meta.deleted, true, `fixture guard: the node must be deleted: ${JSON.stringify(tombstone?.meta)}`);
+      refusedWith(await settle(() => raw({ [doomed]: { op: 'undelete', ifUnchangedSince: tombstone!.meta.validFrom } })),
+        'an undelete of a tree node', /orgTree\.undeleteNode/);
+    });
+    // Mutation: `#successorOf` stops at the gap → the repeat is refused as a conflict.
+    await limb('limb 19 — one undelete sent twice committed once', async () => {
+      const { id, tombstone } = await deletedChat(opsNode, `ops-twice-${tag}`);
+      const undelete = { [id]: { op: 'undelete', ifUnchangedSince: tombstone } };
+      const first = await raw(undelete);
+      assert.equal(first.ok, true, `fixture guard: the first undelete must commit: ${JSON.stringify(first)}`);
+      const second = await raw(structuredClone(undelete));
+      assert.deepEqual(second, first, `the repeat must be answered as its first attempt was: ${JSON.stringify(second)}`);
+      const written = (await historyOf(opsNode, id)).snapshots.length;
+      assert.equal(written, 3, `the two sends must write one undelete, so the Chat holds three snapshots, and holds ${written}`);
+    });
+    // Mutation: `assertOpFields` keeps `put` as a second name for `update`.
+    await limb("limb 19 — { op: 'put' } was refused as an op the host does not know, and wrote nothing", async () => {
+      const id = crypto.randomUUID();
+      const made = await create(id, opsNode, `ops-put-${tag}`);
+      refusedWith(await settle(() => raw({ [id]: { op: 'put', ifUnchangedSince: made, value: { title: `ops-put2-${tag}` } } })),
+        "{ op: 'put' }", /^Unknown op 'put'/);
+      const written = (await historyOf(opsNode, id)).snapshots.length;
+      assert.equal(written, 1, `the refused put must write nothing, and the Chat holds ${written} snapshots`);
     });
 
     if (failures.length > 0) throw new Error(`one-engine-answers-every-call failed:\n  ${failures.join('\n  ')}`);

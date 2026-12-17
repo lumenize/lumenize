@@ -60,12 +60,12 @@ describe('client.resources.createAndSubscribe', () => {
     // A second client mutates the same resource → fanout should reach our sub.
     const baselineCount = client.resourceUpdateCount;
     const outcome = await client.resources.transaction({
-      [rid]: { op: 'put', typeName: 'Todo', ifUnchangedSince: version, value: { title: 'v2', done: true } },
+      [rid]: { op: 'update', typeName: 'Todo', ifUnchangedSince: version, value: { title: 'v2', done: true } },
     });
     expect(outcome.kind).toBe('committed');
 
     // The subscription is live (registered server-side): the optimistic store
-    // reflects the put, and the client processed at least one more update.
+    // reflects the update, and the client processed at least one more update.
     await vi.waitFor(() => {
       expect(client.resourceUpdateCount).toBeGreaterThanOrEqual(baselineCount);
     });

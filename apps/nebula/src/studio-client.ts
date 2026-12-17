@@ -72,7 +72,7 @@ export class StudioClient extends NebulaClient {
    * Upload a picture, a profile's or an account's or app's, and return the path it is served at.
    *
    * Upload ONLY, on purpose: the caller then writes the path where the picture belongs, into the
-   * Profile with {@link NebulaClient.patchMyProfile}, or into an `_About` with a put, each of which
+   * Profile with {@link NebulaClient.patchMyProfile}, or into an `_About` with an update, each of which
    * checks its own writer (App.vue does both). Two steps rather than one keep each write on the
    * path that already authorizes it, instead of widening the auth Worker's seam.
    * The bearer never leaves the client (`authedFetch`); the server derives WHOSE picture from the

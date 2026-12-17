@@ -9,7 +9,7 @@
  * Limbs, each isolated (`live.md` — per limb):
  *
  *  1. **From a tenant's page, dominion stops at the tenant.** O's token from `t1` is refused a
- *     relabel of the sibling `t2`'s `about` node by passage, its message naming `t1`, and a put of
+ *     relabel of the sibling `t2`'s `about` node by passage, its message naming `t1`, and an update of
  *     the galaxy's and the universe's `_About` by the tree, which holds no grant for O at `about`
  *     and reads dominion from the host. *Reds if the checks read `authScope` again — all three
  *     pass.*
@@ -57,14 +57,14 @@ export async function run(stack: DevStack): Promise<void> {
   /** A relabel of a Star's `about` node: its dominion probe, which needs `write` there and no ontology. */
   const relabel = (c: Driver['client'], star: string) =>
     c.at({ bindingName: 'STAR', instanceName: star }).orgTree.relabelNode(ABOUT_NODE_ID, 'host-rule');
-  /** A put of a name on the `_About` at a galaxy or the universe, through `client.at` from the
+  /** An update of a name on the `_About` at a galaxy or the universe, through `client.at` from the
    *  version it reads, as a page writes it: their dominion probe. */
-  const putName = async (c: Driver['client'], bindingName: 'GALAXY' | 'UNIVERSE', node: string) => {
+  const updateName = async (c: Driver['client'], bindingName: 'GALAXY' | 'UNIVERSE', node: string) => {
     const at = c.at({ bindingName, instanceName: node });
     const current = await at.resources.read('_About', ABOUT_ID);
-    assert.ok(current, `${node} must hold an _About to put`);
+    assert.ok(current, `${node} must hold an _About to update`);
     return at.resources.transaction({
-      [ABOUT_ID]: { op: 'put', typeName: '_About', ifUnchangedSince: current.meta.validFrom, value: { name: 'host-rule' } },
+      [ABOUT_ID]: { op: 'update', typeName: '_About', ifUnchangedSince: current.meta.validFrom, value: { name: 'host-rule' } },
     });
   };
   const treeRefusal = `TransactionRefusedError: ${ABOUT_ID} permission-denied`;
@@ -75,8 +75,8 @@ export async function run(stack: DevStack): Promise<void> {
     const c = fromT1.client;
     assert.equal(await outcome(relabel(c, t2)),
       `No passage from "${t1}" into "${t2}"`, 'a tenant page must have no passage into its sibling');
-    assert.equal(await outcome(putName(c, 'GALAXY', galaxy)), treeRefusal, 'a tenant page must hold no dominion over the galaxy');
-    assert.equal(await outcome(putName(c, 'UNIVERSE', universe)), treeRefusal, 'a tenant page must hold no dominion over the universe');
+    assert.equal(await outcome(updateName(c, 'GALAXY', galaxy)), treeRefusal, 'a tenant page must hold no dominion over the galaxy');
+    assert.equal(await outcome(updateName(c, 'UNIVERSE', universe)), treeRefusal, 'a tenant page must hold no dominion over the universe');
     console.error("  ✓ limb 1 — from t1's page, t2 was refused by passage and the galaxy's and universe's _About by the tree");
 
     // ── LIMB 4: a tenant page cannot invite into the galaxy above it ─────────────────────────
@@ -93,8 +93,8 @@ export async function run(stack: DevStack): Promise<void> {
   try {
     const c = fromU.client;
     assert.equal(await outcome(relabel(c, t2)), '(admitted)');
-    assert.equal(await outcome(putName(c, 'GALAXY', galaxy)), '(admitted)');
-    assert.equal(await outcome(putName(c, 'UNIVERSE', universe)), '(admitted)');
+    assert.equal(await outcome(updateName(c, 'GALAXY', galaxy)), '(admitted)');
+    assert.equal(await outcome(updateName(c, 'UNIVERSE', universe)), '(admitted)');
     console.error("  ✓ limb 2 — the same membership from the universe's page landed all three");
   } finally {
     fromU.dispose();

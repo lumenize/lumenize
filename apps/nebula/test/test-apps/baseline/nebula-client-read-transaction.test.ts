@@ -211,7 +211,7 @@ describe('nebula-client.resources.transaction (v3)', () => {
     client[Symbol.dispose]();
   });
 
-  it('validation-failed: bad value on put rejects with validation-failed', async () => {
+  it('validation-failed: bad value on update rejects with validation-failed', async () => {
     const star = uniqueStar();
     const { client } = await setupAdminClient(star);
     const resourceId = crypto.randomUUID();
@@ -222,7 +222,7 @@ describe('nebula-client.resources.transaction (v3)', () => {
     const version = committedMoment(created, resourceId);
 
     const refusal = await refusalOf(client.resources.transaction({
-      [resourceId]: { op: 'put', typeName: 'TestResource', ifUnchangedSince: version, value: { title: 42 as unknown as string } },
+      [resourceId]: { op: 'update', typeName: 'TestResource', ifUnchangedSince: version, value: { title: 42 as unknown as string } },
     }));
     expect(refusal.resources[resourceId]?.kind).toBe('validation-failed');
 
@@ -245,7 +245,7 @@ describe('nebula-client.resources.transaction (v3)', () => {
 
     const { client: user } = await setupUserClient(star, accessToken);
     const refusal = await refusalOf(user.resources.transaction({
-      [resourceId]: { op: 'put', typeName: 'TestResource', ifUnchangedSince: version, value: { title: 'Hacked' } },
+      [resourceId]: { op: 'update', typeName: 'TestResource', ifUnchangedSince: version, value: { title: 'Hacked' } },
     }));
     expect(refusal.resources[resourceId]?.kind).toBe('permission-denied');
 
@@ -253,7 +253,7 @@ describe('nebula-client.resources.transaction (v3)', () => {
     user[Symbol.dispose]();
   });
 
-  it('no-disclosure: unauthorized put naming a stale moment rejects permission-denied — never a snapshot', async () => {
+  it('no-disclosure: unauthorized update naming a stale moment rejects permission-denied — never a snapshot', async () => {
     const star = uniqueStar();
     const { client: admin, accessToken } = await setupAdminClient(star);
     const resourceId = crypto.randomUUID();
@@ -273,7 +273,7 @@ describe('nebula-client.resources.transaction (v3)', () => {
     // node's `read` denial. Neither path carries the value: a refusal names the resource alone.
     const { client: user } = await setupUserClient(star, accessToken);
     const refusal = await refusalOf(user.resources.transaction({
-      [resourceId]: { op: 'put', typeName: 'TestResource', ifUnchangedSince: '2000-01-01T00:00:00.000Z', value: { title: 'probe' } },
+      [resourceId]: { op: 'update', typeName: 'TestResource', ifUnchangedSince: '2000-01-01T00:00:00.000Z', value: { title: 'probe' } },
     }));
     expect(refusal.resources[resourceId]).toEqual({ kind: 'permission-denied', nodeId, permission: 'write' });
     expect(JSON.stringify(refusal.resources)).not.toContain('Secret-v1');
@@ -282,7 +282,7 @@ describe('nebula-client.resources.transaction (v3)', () => {
     user[Symbol.dispose]();
   });
 
-  it('a stale put with an invalid value: the conflict wins when another writer moved the resource on', async () => {
+  it('a stale update with an invalid value: the conflict wins when another writer moved the resource on', async () => {
     const star = uniqueStar();
     const { client, accessToken } = await setupAdminClient(star);
     const { client: other, payload } = await setupUserClient(star, accessToken, 'other@example.com');
@@ -294,7 +294,7 @@ describe('nebula-client.resources.transaction (v3)', () => {
     });
     const v1 = committedMoment(created, resourceId);
     const update = await other.resources.transaction({
-      [resourceId]: { op: 'put', typeName: 'TestResource', ifUnchangedSince: v1, value: { title: 'V2' } },
+      [resourceId]: { op: 'update', typeName: 'TestResource', ifUnchangedSince: v1, value: { title: 'V2' } },
     });
     if (update.kind !== 'committed') throw new Error('Expected committed');
 
@@ -303,7 +303,7 @@ describe('nebula-client.resources.transaction (v3)', () => {
     // and the default resolver (use-server) decides. Mutation: validate every suspect → this reads
     // validation-failed.
     const refusal = await refusalOf(client.resources.transaction({
-      [resourceId]: { op: 'put', typeName: 'TestResource', ifUnchangedSince: v1, value: { title: 42 as unknown as string } },
+      [resourceId]: { op: 'update', typeName: 'TestResource', ifUnchangedSince: v1, value: { title: 42 as unknown as string } },
     }));
     expect(refusal.resources[resourceId]?.kind).toBe('use-server');
     expect((useServerSnapshot(refusal, resourceId).value as { title: string }).title).toBe('V2');
@@ -311,7 +311,7 @@ describe('nebula-client.resources.transaction (v3)', () => {
     client[Symbol.dispose](); other[Symbol.dispose]();
   });
 
-  it('a stale put with an invalid value from the writer of the newer version is validated, so validation-failed wins', async () => {
+  it('a stale update with an invalid value from the writer of the newer version is validated, so validation-failed wins', async () => {
     const star = uniqueStar();
     const { client } = await setupAdminClient(star);
     const resourceId = crypto.randomUUID();
@@ -321,7 +321,7 @@ describe('nebula-client.resources.transaction (v3)', () => {
     });
     const v1 = committedMoment(created, resourceId);
     const update = await client.resources.transaction({
-      [resourceId]: { op: 'put', typeName: 'TestResource', ifUnchangedSince: v1, value: { title: 'V2' } },
+      [resourceId]: { op: 'update', typeName: 'TestResource', ifUnchangedSince: v1, value: { title: 'V2' } },
     });
     if (update.kind !== 'committed') throw new Error('Expected committed');
 
@@ -329,7 +329,7 @@ describe('nebula-client.resources.transaction (v3)', () => {
     // recognition compares after the validator fills it: it reaches the validator, and the invalid
     // value answers first. Mutation: let Step 4.5 skip every suspect → this resolves use-server.
     const refusal = await refusalOf(client.resources.transaction({
-      [resourceId]: { op: 'put', typeName: 'TestResource', ifUnchangedSince: v1, value: { title: 42 as unknown as string } },
+      [resourceId]: { op: 'update', typeName: 'TestResource', ifUnchangedSince: v1, value: { title: 42 as unknown as string } },
     }));
     expect(refusal.resources[resourceId]?.kind).toBe('validation-failed');
 
@@ -341,12 +341,12 @@ describe('nebula-client.resources.transaction (v3)', () => {
     const star = uniqueStar();
     const { client } = await setupAdminClient(star);
 
-    // A put naming no version, for a resource the client never created/subscribed — a programming
+    // An update naming no version, for a resource the client never created/subscribed — a programming
     // error the page refuses, through the Promise like every other (ADR-026).
     let p!: Promise<TransactionOutcome>;
     expect(() => {
       p = client.resources.transaction({
-        [crypto.randomUUID()]: { op: 'put', typeName: 'TestResource', value: { title: 'orphan' } },
+        [crypto.randomUUID()]: { op: 'update', typeName: 'TestResource', value: { title: 'orphan' } },
       });
     }).not.toThrow();
     const refusal = await p.catch((e: Error) => e) as Error;
@@ -370,7 +370,7 @@ describe('nebula-client.resources.transaction (v3)', () => {
     // b never created/subscribed this resource, so its local store is empty —
     // an OMITTED version would throw. The EXPLICIT version bypasses the store lookup.
     const outcome = await b.client.resources.transaction({
-      [resourceId]: { op: 'put', typeName: 'TestResource', ifUnchangedSince: version, value: { title: 'V2-by-B' } },
+      [resourceId]: { op: 'update', typeName: 'TestResource', ifUnchangedSince: version, value: { title: 'V2-by-B' } },
     });
     expect(outcome.kind).toBe('committed');
 
@@ -391,8 +391,8 @@ describe('nebula-client.resources.transaction (v3)', () => {
     const explicitVersion = committedMoment(created, ridExplicit);
 
     const outcome = await client.resources.transaction({
-      [ridAuto]: { op: 'put', typeName: 'TestResource', value: { title: 'A2' } },                 // auto-derived
-      [ridExplicit]: { op: 'put', typeName: 'TestResource', ifUnchangedSince: explicitVersion, value: { title: 'B2' } }, // explicit
+      [ridAuto]: { op: 'update', typeName: 'TestResource', value: { title: 'A2' } },                 // auto-derived
+      [ridExplicit]: { op: 'update', typeName: 'TestResource', ifUnchangedSince: explicitVersion, value: { title: 'B2' } }, // explicit
     });
     expect(outcome.kind).toBe('committed');
     expect((await client.resources.read('TestResource', ridAuto))!.value).toMatchObject({ title: 'A2' });

@@ -164,10 +164,10 @@ describe('structural scope isolation (Fix 1)', () => {
     expect(client.lastError).toBeUndefined();
     expect(client.lastResult).toBe('admitted');
 
-    // Negative: the SAME admin puts foreign Galaxy Y's `_About`. The Gateway's passage check
+    // Negative: the SAME admin updates foreign Galaxy Y's `_About`. The Gateway's passage check
     // refuses it before Y wakes, so the tree's check never runs → 'No passage from …'. Nothing is
-    // read first, so the version the put names is one no snapshot has.
-    client.callPutAbout('GALAXY', galaxyY, '2026-01-01T00:00:00.000Z', { name: 'k' });
+    // read first, so the version the update names is one no snapshot has.
+    client.callUpdateAbout('GALAXY', galaxyY, '2026-01-01T00:00:00.000Z', { name: 'k' });
     await vi.waitFor(() => { expect(client.callCompleted).toBe(true); });
     expect(client.lastError).toContain('No passage from');
     expect(client.lastError).not.toContain('permission required');
@@ -545,14 +545,14 @@ describe('the upward arm is bounded by the callee, not by the barrier (the host 
       // by the message naming the host and the membership, before it looks at what the host is.
       expect(await call('GALAXY', galaxy, g().resources.resetDevData())).toBe(dominionRefusal(galaxy));
       expect(await call('UNIVERSE', universe, (c.ctn<Universe>() as any).resources.resetDevData())).toBe(dominionRefusal(universe));
-      // A put of each host's `_About` reads first, as a page does, and the tree refuses it: no
+      // An update of each host's `_About` reads first, as a page does, and the tree refuses it: no
       // dominion here, and no grant of `write` at `about`.
       for (const [binding, node] of [['GALAXY', galaxy], ['UNIVERSE', universe]] as const) {
         const about = await c.lmz.callAsync(binding, node, (c.ctn() as any).resources.read(undefined, ABOUT_ID)) as { meta: { validFrom: string } };
-        const put = await c.lmz.callAsync(binding, node, (c.ctn() as any).resources.transaction(undefined, {
-          [ABOUT_ID]: { op: 'put', typeName: '_About', ifUnchangedSince: about.meta.validFrom, value: { name: 'pwned' } },
+        const update = await c.lmz.callAsync(binding, node, (c.ctn() as any).resources.transaction(undefined, {
+          [ABOUT_ID]: { op: 'update', typeName: '_About', ifUnchangedSince: about.meta.validFrom, value: { name: 'pwned' } },
         }));
-        expect(put).toEqual({ ok: false, errors: { [ABOUT_ID]: { type: 'permission', requiredTier: 'write', nodeId: ABOUT_NODE_ID } } });
+        expect(update).toEqual({ ok: false, errors: { [ABOUT_ID]: { type: 'permission', requiredTier: 'write', nodeId: ABOUT_NODE_ID } } });
       }
       // The chat floor: held to a DAG grant above the page, never waved through by the membership.
       for (const name of chatFloorMeshMethods(Galaxy)) {
@@ -720,7 +720,7 @@ describe('local-executor path does not run the passage step (T-local-skip, B3)',
 //      intended (a member of a child may reach its parent).
 //   2. A dominion check that keyed on the bare `access.scopeAdmin` bit, with no reference to which
 //      node it ran in, would let that admitted descendant-scope admin act as admin on the ANCESTOR.
-//      `requireDominionHere` once did. The check under test here is the tree's, which a put of the
+//      `requireDominionHere` once did. The check under test here is the tree's, which an update of the
 //      Universe's `_About` meets at its `about` node, and which reads dominion from the host.
 //
 // The principal is a **real star-scoped admin** (`claimStar` stamps `scopeAdmin=1` at the full 3-segment id),
@@ -743,7 +743,7 @@ describe('access.scopeAdmin is confined to the node it covers', () => {
   // Drive the Universe DO directly with the star-scoped admin token's REAL claims. Isolated-DO tier: the claims
   // come from a real login; only the transport is synthetic (a NebulaClient refreshes from a
   // Path-scoped cookie at the STAR, so it cannot drive the Universe DO under these claims). The
-  // chain is a put of the Universe's `_About` through its door, from the version it holds now. The
+  // chain is an update of the Universe's `_About` through its door, from the version it holds now. The
   // plane serves only a Client's call, so the chain opens on a Client the Universe would host. Given
   // a `callId`, the call asks for its answer, which the Universe fires back to that Client once the
   // chain has run; the Client has no socket, so the Gateway drops it and logs the `callId`.
@@ -752,7 +752,7 @@ describe('access.scopeAdmin is confined to the node it covers', () => {
       version: 1,
       chain: preprocess([
         { type: 'get', key: 'resources' }, { type: 'get', key: 'transaction' },
-        { type: 'apply', args: [undefined, { [ABOUT_ID]: { op: 'put', ifUnchangedSince, value } }] },
+        { type: 'apply', args: [undefined, { [ABOUT_ID]: { op: 'update', ifUnchangedSince, value } }] },
       ]),
       callContext: {
         callChain: [{ type: 'LumenizeClient', bindingName: 'UNIVERSE', instanceName: `${universe}/${claims.sub}.drive` }],
@@ -795,10 +795,10 @@ describe('access.scopeAdmin is confined to the node it covers', () => {
       },
     ) as Promise<{ value: Record<string, unknown>; validFrom: string } | undefined>;
 
-  it('a star-scoped admin CANNOT put the Universe\'s _About (was: full admin)', async () => {
+  it('a star-scoped admin CANNOT update the Universe\'s _About (was: full admin)', async () => {
     const { universe, starAdmin } = await starAdminPrincipal();
 
-    // Control: the covering universe admin CAN write — so the DO is reachable and the put works.
+    // Control: the covering universe admin CAN write — so the DO is reachable and the update works.
     const browser = new Browser();
     const { payload: uniAdmin } = await foundAndLogin(browser, universe, ownerOf('admin@example.com'), universe);
     const empty = await readAbout(universe);
@@ -817,7 +817,7 @@ describe('access.scopeAdmin is confined to the node it covers', () => {
     });
     try {
       await driveUniverse(universe, starAdmin.payload, named.validFrom, { name: 'star-admin' }, callId);
-      await vi.waitFor(() => expect(answered, 'the put was answered').toHaveLength(1));
+      await vi.waitFor(() => expect(answered, 'the update was answered').toHaveLength(1));
     } finally {
       clearDebugSink();
     }

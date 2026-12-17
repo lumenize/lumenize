@@ -154,7 +154,7 @@ describe('nebula-client reconnect re-subscribe (5.3.4a)', () => {
     const writer = await adminClientAt(NebulaClientTest, new Browser(), star, star, 'admin@example.com');
     const snapshot = await writer.client.resources.read('TestResource', resourceId);
     writer.client.callStarTransaction(star, ONTOLOGY_VERSION, {
-      [resourceId]: { op: 'put', ifUnchangedSince: snapshot!.meta.validFrom, value: { title: 'After the supersede' } },
+      [resourceId]: { op: 'update', ifUnchangedSince: snapshot!.meta.validFrom, value: { title: 'After the supersede' } },
     });
     await waitForSuccess(writer.client);
     await vi.waitFor(() => {

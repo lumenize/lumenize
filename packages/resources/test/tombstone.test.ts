@@ -16,7 +16,7 @@ import type { QueryDescriptor, Snapshot, CatchUpPage, TransactionResult } from '
 import type { OperationDescriptor } from '../src/snapshots';
 import { PLATFORM } from '../../mesh/test/auth/test-helpers';
 import { loginAt, uniqueScope, type Login } from '../../mesh/test/support/login';
-import { ONTOLOGY_VERSION, requireOneLatest, TYPES } from './test-worker';
+import { ONTOLOGY_VERSION, TYPES } from './test-worker';
 import type { ResourcesHostDO } from './test-worker';
 
 /** A page's client that keeps every resource update it is sent, in order. */
@@ -59,9 +59,9 @@ async function deal(client: NebulaClient, value: Record<string, unknown>): Promi
   return id;
 }
 
-async function put(client: NebulaClient, id: string, value: Record<string, unknown>): Promise<void> {
+async function update(client: NebulaClient, id: string, value: Record<string, unknown>): Promise<void> {
   const current = await client.resources.read('Deal', id);
-  const outcome = await client.resources.transaction({ [id]: { op: 'put', typeName: 'Deal', ifUnchangedSince: current!.meta.validFrom, value } });
+  const outcome = await client.resources.transaction({ [id]: { op: 'update', typeName: 'Deal', ifUnchangedSince: current!.meta.validFrom, value } });
   expect(outcome.kind, JSON.stringify(outcome)).toBe('committed');
 }
 
@@ -72,8 +72,8 @@ async function remove(client: NebulaClient, id: string): Promise<void> {
 }
 
 /** A transaction as the wire carries it, with no client engine between the test and the host. */
-function wireTransaction(client: NebulaClient, universe: string, ops: Record<string, OperationDescriptor>): Promise<TransactionResult> {
-  return client.lmz.callAsync('STAR', universe, client.ctn<ResourcesHostDO>().resources.transaction(ONTOLOGY_VERSION, ops)) as Promise<TransactionResult>;
+function wireTransaction(client: NebulaClient, universe: string, ops: Record<string, OperationDescriptor>, version = ONTOLOGY_VERSION): Promise<TransactionResult> {
+  return client.lmz.callAsync('STAR', universe, client.ctn<ResourcesHostDO>().resources.transaction(version, ops)) as Promise<TransactionResult>;
 }
 
 const sorted = (ids: readonly string[]): string[] => [...ids].sort();
@@ -89,7 +89,7 @@ describe('a delete writes a tombstone that covers no time', { timeout: 120000 },
     const universe = uniqueScope();
     using client = await pageClient(await loginAt(universe));
     const id = await deal(client, { title: 'Acme', stage: 'open' });
-    await put(client, id, { title: 'Acme renewal', stage: 'open' });
+    await update(client, id, { title: 'Acme renewal', stage: 'open' });
     const changed = (await client.resources.read('Deal', id))!.meta.validFrom;
     await remove(client, id);
 
@@ -199,7 +199,7 @@ describe('a delete writes a tombstone that covers no time', { timeout: 120000 },
     const id = await deal(watcher, { title: 'Acme', stage: 'open' });
     using held = watcher.resources.subscribe('Deal', id);
     await held.snapshot;
-    await put(writer, id, { title: 'Acme renewal', stage: 'won' });
+    await update(writer, id, { title: 'Acme renewal', stage: 'won' });
     await remove(writer, id);
 
     const tombstone = (await watcher.resources.read('Deal', id))!;
@@ -223,7 +223,7 @@ describe('a delete writes a tombstone that covers no time', { timeout: 120000 },
     /** The frames a Client sent its host, each one request. */
     const framesTo = (universe: string) => entries.filter((e) => e.namespace === 'lmz.mesh.ClientGateway.route' && e.data?.instance === universe).length;
 
-    // MUTATIONS: let a put through → a row appears after the tombstone, and the outcome is
+    // MUTATIONS: let an update through → a row appears after the tombstone, and the outcome is
     // `committed`. Have the client's engine treat a deleted copy as a conflict → its resolver keeps
     // its own value, and it sends a second transaction.
     it('is refused as deleted, writes no row, and the client ends holding the tombstone without sending again', async () => {
@@ -249,22 +249,22 @@ describe('a delete writes a tombstone that covers no time', { timeout: 120000 },
         expect(refusal.latestMoment! >= tombstone).toBe(true);
       };
       // Each names the tombstone's version, the one a read by id hands a page.
-      refused(await wireTransaction(client, universe, { [id]: { op: 'put', ifUnchangedSince: tombstone, value: { title: 'Back', stage: 'open' } } }));
+      refused(await wireTransaction(client, universe, { [id]: { op: 'update', ifUnchangedSince: tombstone, value: { title: 'Back', stage: 'open' } } }));
       refused(await wireTransaction(client, universe, { [id]: { op: 'move', ifUnchangedSince: tombstone, nodeId: target } }));
       refused(await wireTransaction(client, universe, { [id]: { op: 'delete', ifUnchangedSince: tombstone } }));
-      // A put by someone else naming the version the delete closed is no repeat of anything, and
+      // An update by someone else naming the version the delete closed is no repeat of anything, and
       // is refused as deleted too: a conflict would hand them the tombstone to write again from.
-      refused(await wireTransaction(other, universe, { [id]: { op: 'put', ifUnchangedSince: live, value: { title: 'Back', stage: 'open' } } }));
-      // The deleter's own put and move naming that version, holding what the resource held, are
+      refused(await wireTransaction(other, universe, { [id]: { op: 'update', ifUnchangedSince: live, value: { title: 'Back', stage: 'open' } } }));
+      // The deleter's own update and move naming that version, holding what the resource held, are
       // no repeat of the delete, though the tombstone follows that version and holds that value.
-      refused(await wireTransaction(client, universe, { [id]: { op: 'put', ifUnchangedSince: live, value: { title: 'Acme', stage: 'open' } } }));
+      refused(await wireTransaction(client, universe, { [id]: { op: 'update', ifUnchangedSince: live, value: { title: 'Acme', stage: 'open' } } }));
       refused(await wireTransaction(client, universe, { [id]: { op: 'move', ifUnchangedSince: live, nodeId: ROOT_NODE_ID } }));
       expect(await rowsOf(universe, id)).toEqual(rows);
 
       // Through the client's engine, with a resolver that would keep its own value on a conflict.
       const before = framesTo(universe);
       const refusal = await client.resources.transaction(
-        { [id]: { op: 'put', typeName: 'Deal', ifUnchangedSince: tombstone, value: { title: 'Back', stage: 'open' } } },
+        { [id]: { op: 'update', typeName: 'Deal', ifUnchangedSince: tombstone, value: { title: 'Back', stage: 'open' } } },
         { onTransactionResourceResolution: (_rid: string, r: { kind: string; local?: { value: unknown } }) => (r.kind === 'conflict-pending' ? { kind: 'use-this', value: r.local!.value } : undefined) } as never,
       ).catch((e: Error) => e);
       expect((refusal as Error).name).toBe('TransactionRefusedError');
@@ -282,6 +282,34 @@ describe('a delete writes a tombstone that covers no time', { timeout: 120000 },
   // row → the push patches from the tombstone, and the list keeps the resource. (Taken as the
   // first such row it holds only because rows arrive in primary-key order, which nothing asks for.)
   // Drop the tombstone test from the push → the list keeps the resource.
+  // C18. The host's version changes between the delete and the undelete, to one that refuses the
+  // tombstone's stage. A running app narrows a type only by a build nothing makes on purpose, so
+  // the lane installs the narrower version itself.
+  // MUTATIONS: let a value-less undelete skip validation in Step 5 → the first undelete commits.
+  // Build no request for an undelete that carries a value → the second commits.
+  it('an undelete is validated against the version the host runs, whether it carries a value or writes the tombstone\'s', async () => {
+    const universe = uniqueScope();
+    using client = await pageClient(await loginAt(universe));
+    const id = await deal(client, { title: 'Acme', stage: 'open' });
+    await remove(client, id);
+    const rows = await rowsOf(universe, id);
+    const tombstone = rows.at(-1)!.validFrom;
+    const narrower = TYPES.replace("stage: 'lead' | 'open' | 'won';", "stage: 'lead' | 'won';");
+    expect(narrower, 'fixture guard: the narrower version drops the stage `open`').not.toBe(TYPES);
+    await env.STAR.getByName(universe).installTypesForTest('v2', narrower);
+    const atV2 = (ops: Record<string, OperationDescriptor>) => wireTransaction(client, universe, ops, 'v2');
+    const refusal = (result: TransactionResult) => (result as Extract<TransactionResult, { ok: false }>).errors?.[id]?.type;
+
+    expect(refusal(await atV2({ [id]: { op: 'undelete', ifUnchangedSince: tombstone } })), 'the undelete with no value must fail validation').toBe('validation');
+    expect(refusal(await atV2({ [id]: { op: 'undelete', ifUnchangedSince: tombstone, value: { title: 'Back', stage: 'open' } } })), 'the undelete whose value the version refuses must fail validation').toBe('validation');
+    expect(await rowsOf(universe, id), 'a refused undelete writes nothing').toEqual(rows);
+
+    const back = await atV2({ [id]: { op: 'undelete', ifUnchangedSince: tombstone, value: { title: 'Back', stage: 'won' } } });
+    expect(back.ok, JSON.stringify(back)).toBe(true);
+    const after = await rowsOf(universe, id);
+    expect([after.length, after.at(-1)!.deleted, JSON.parse(after.at(-1)!.value)]).toEqual([3, 0, { title: 'Back', stage: 'won' }]);
+  });
+
   it('a live query holding it receives `null` at the delete, and a catch-up from before the delete answers `null`', async () => {
     const universe = uniqueScope();
     using client = await pageClient(await loginAt(universe));
@@ -301,32 +329,22 @@ describe('a delete writes a tombstone that covers no time', { timeout: 120000 },
     expect(page.queries[storedHashOf('current', query)]).toEqual({ patch: { [gone]: null } });
   });
 
-  // No door writes a snapshot after a tombstone until a node can be undeleted, so this one is
-  // seeded into storage: the row an undelete would open, a millisecond after the gap begins.
   // MUTATION: join a version's `validTo` to the next one's `validFrom` in `#successorOf` → the
   // tombstone is found as its own successor, the repeat is not recognized, and it is refused.
-  it('the snapshot after a tombstone is the tombstone\'s successor, so a repeat of the write that opened it is recognized', async () => {
+  it('the snapshot after a tombstone is the tombstone\'s successor, so a repeat of the undelete that opened it is recognized', async () => {
     const universe = uniqueScope();
     using client = await pageClient(await loginAt(universe));
     const id = await deal(client, { title: 'Acme', stage: 'open' });
     const back = { title: 'Back', stage: 'won' };
-    const twin = await deal(client, back); // its stored text is what a write of `back` stores
     await remove(client, id);
     const [, tombstone] = await rowsOf(universe, id) as [Row, Row];
-    const after = new Date(Date.parse(tombstone.validFrom) + 1).toISOString();
-    const stored = (await rowsOf(universe, twin))[0]!.value;
-    await inHost(universe, (ctx) => {
-      ctx.storage.sql.exec('UPDATE Snapshots SET latest = 0 WHERE resourceId = ? AND validFrom = ?', id, tombstone.validFrom);
-      ctx.storage.sql.exec(
-        `INSERT INTO Snapshots (resourceId, nodeId, typeName, ontologyVersion, validFrom, validTo, recordedClaims, deleted, latest, value)
-         VALUES (?, ?, 'Deal', ?, ?, ?, ?, 0, 1, ?)`,
-        id, ROOT_NODE_ID, ONTOLOGY_VERSION, after, END_OF_TIME, tombstone.recordedClaims, stored);
-      requireOneLatest(ctx.storage.sql);
-    });
+    const undelete = { [id]: { op: 'undelete' as const, ifUnchangedSince: tombstone.validFrom, value: back } };
+    const opened = await wireTransaction(client, universe, undelete);
+    expect(opened.ok, JSON.stringify(opened)).toBe(true);
+    const after = (opened as { validFrom: string }).validFrom;
 
-    // The write that would have opened the seeded row names the tombstone's version. Sent again,
-    // it is answered the moment the row was written at, and writes nothing.
-    expect(await wireTransaction(client, universe, { [id]: { op: 'put', ifUnchangedSince: tombstone.validFrom, value: back } }))
+    // Sent again, the undelete is answered the moment its first attempt wrote at, and writes nothing.
+    expect(await wireTransaction(client, universe, structuredClone(undelete)), 'the repeated undelete must be recognized')
       .toEqual({ ok: true, validFrom: after });
     // The delete's own repeat still finds the tombstone as the successor of the version it closed.
     const [created] = await rowsOf(universe, id) as [Row];

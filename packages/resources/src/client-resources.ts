@@ -39,6 +39,7 @@ import {
   type TransactionOutcome,
   type TransactionResourceResolution,
   type WriteRefusedEnd,
+  valueSentBy,
 } from './frontend/conflict-outcome';
 import type { ConflictResolverVerdict } from './frontend/text-merge';
 import type { HeldMember, QueueSubmission } from './frontend/debounce';
@@ -139,7 +140,7 @@ interface ResourcesHostNode {
  * Public operation descriptor (the engine op shape): `typeName` on every op;
  * `ifUnchangedSince` optional (auto-derived from the local store when omitted — the
  * subset still required by the server is supplied at submit time). The *wire*
- * op (`./resources`) omits `typeName` on put/move/delete — the server reads it
+ * op (`./resources`) omits `typeName` on every op but a create — the server reads it
  * from the current snapshot — so `#buildMeshOps` strips it on the way out.
  */
 export type OperationDescriptor = EngineOp;
@@ -443,7 +444,7 @@ export interface NebulaStoreAdapter {
   applyAbsent(rt: string, at: ResourceKey): void;
   /** `use-this`: paint the merged verdict value (a fresh optimistic write). */
   applyResolvedValue(rt: string, at: ResourceKey, value: unknown): void;
-  /** Explicit-transaction op value + baseline version (create/put paint). A create also passes the
+  /** Explicit-transaction op value + baseline version (create/update paint). A create also passes the
    *  node and type it named, which the entry's `meta` then holds as a pushed snapshot's does. */
   applyOptimistic(rt: string, at: ResourceKey, value: unknown, validFrom: string, created?: CreatedMeta): void;
   /** An op's value with nothing of the store left in it, so it can be cloned and sent. */
@@ -1169,14 +1170,14 @@ class MeshNodeResources {
 
 
   /** Turn queue submissions into wire ops. A submission carrying an explicit
-   *  `op` (transactionOps) becomes that op (typeName stripped on put/move/
-   *  delete — the server reads it from the current snapshot); a bare submission
-   *  (debounced write) is a `put` whose typeName IS its resourceType. */
+   *  `op` (transactionOps) becomes that op (typeName stripped on every op but a
+   *  create — the server reads it from the current snapshot); a bare submission
+   *  (debounced write) is an `update` whose typeName IS its resourceType. */
   #buildMeshOps(subs: QueueSubmission[]): Record<string, WireOp> {
     const ops: Record<string, WireOp> = {};
     for (const s of subs) {
       const op = s.op as EngineOp | undefined;
-      ops[s.rid] = op ? this.#engineOpToWire(op, s.ifUnchangedSince) : { op: 'put', ifUnchangedSince: s.ifUnchangedSince, value: s.value };
+      ops[s.rid] = op ? this.#engineOpToWire(op, s.ifUnchangedSince) : { op: 'update', ifUnchangedSince: s.ifUnchangedSince, value: s.value };
     }
     return ops;
   }
@@ -1184,9 +1185,10 @@ class MeshNodeResources {
   #engineOpToWire(op: EngineOp, baseline: string): WireOp {
     switch (op.op) {
       case 'create': return { op: 'create', typeName: op.typeName, nodeId: op.nodeId, value: op.value };
-      case 'put':    return { op: 'put', ifUnchangedSince: op.ifUnchangedSince ?? baseline, value: op.value };
+      case 'update': return { op: 'update', ifUnchangedSince: op.ifUnchangedSince ?? baseline, value: op.value };
       case 'move':   return { op: 'move', ifUnchangedSince: op.ifUnchangedSince ?? baseline, nodeId: op.nodeId };
       case 'delete': return { op: 'delete', ifUnchangedSince: op.ifUnchangedSince ?? baseline };
+      case 'undelete': return { op: 'undelete', ifUnchangedSince: op.ifUnchangedSince ?? baseline, value: op.value };
     }
   }
 
@@ -1214,17 +1216,17 @@ class MeshNodeResources {
    * and its `ontologyVersion` the page's. Its value lacks any field the host's validator filled, so
    * it is kept in {@link #ownCommits} until a copy from the host replaces it. Nothing is written
    * where the copy before it is missing and the op is no create, since the op alone does not name
-   * the resource's node.
+   * the resource's node. An undelete with no value holds the value of the tombstone before it.
    */
   #holdOwnCommit(s: QueueSubmission, validFrom: string): void {
     const key = this.#key(s.rid);
     if (!this.#subscriptionRegistry.has(key) || this.#holdCount.has(key)) return;
     const before = this.#held.get(key);
     if (before && before.meta.validFrom >= validFrom) return;
-    const op = (s.op as EngineOp | undefined) ?? { op: 'put' as const, value: s.value };
+    const op = (s.op as EngineOp | undefined) ?? { op: 'update' as const, value: s.value };
     const claims = this.#client.claims as Readonly<AuthClaims> | null;
     if ((op.op !== 'create' && !before) || !claims) return;
-    const value = op.op === 'create' || op.op === 'put' ? op.value : before!.value;
+    const value = (valueSentBy(op) ?? before!).value;
     const copy: Snapshot = {
       value: this.#storeAdapter.detach(value),
       meta: {
@@ -1353,7 +1355,7 @@ class MeshNodeResources {
   #buildResources() {
     const resources = {
       /**
-       * The factory's debounced v-model path: enqueue a debounced put of the
+       * The factory's debounced v-model path: enqueue a debounced update of the
        * resource's CURRENT (optimistic) store value. The optimistic paint has
        * already landed in the store (the factory's synced-state middleware writes
        * the value first, then calls this); `write` only drives WHEN the
@@ -1472,7 +1474,7 @@ class MeshNodeResources {
        * committed, and rejects otherwise (ADR-026): with `TransactionRefusedError` carrying each op's
        * fate when the host refused one or a conflict did not end with the caller's value written, a
        * `TimeoutError`, the send's own Error, an `OntologyStaleError`, or an `InvalidArgumentError` for
-       * a put, move or delete that names no version and has none in the local store. Per-resource
+       * an op other than a create that names no version and has none in the local store. Per-resource
        * detail is delivered first to the per-type `onTransactionResourceResolution` handler (or the
        * per-call override). `ops` is keyed by `resourceId`.
        *
@@ -2455,25 +2457,27 @@ class MeshNodeResources {
    * A transaction the hold kept, decided as its host would answer it, or nothing to send it. The
    * tab decides one only when it holds the resource of every op, by a query or by id, no op is a
    * create, and some op's resource is at a later version than the op names. Each such op is a
-   * conflict, `deleted` where the copy is a tombstone, and every other op `sibling-refused`. Each
-   * carries the tab's moment as its `latestMoment`, since the tab holds every op's resource as of it.
+   * conflict, `deleted` where the copy is a tombstone and the op no undelete, and every other op
+   * `sibling-refused`. Each carries the tab's moment as its `latestMoment`, since the tab holds
+   * every op's resource as of it.
    */
   #decideHeld(members: HeldMember[]): ServerResourceResult[] | undefined {
     const moment = this.#moment;
     if (moment === undefined) return undefined;
-    const copies: Array<{ copy: Snapshot; named: string }> = [];
+    const copies: Array<{ copy: Snapshot; named: string; undelete: boolean }> = [];
     for (const member of members) {
       const op = member.op as EngineOp | undefined;
       if (op?.op === 'create') return undefined;
       const copy = this.#copyOf(member.rid);
       if (!copy) return undefined;
-      copies.push({ copy, named: (op && op.ifUnchangedSince) ?? member.ifUnchangedSince });
+      copies.push({ copy, named: (op && op.ifUnchangedSince) ?? member.ifUnchangedSince, undelete: op?.op === 'undelete' });
     }
     if (!copies.some(({ copy, named }) => copy.meta.validFrom > named)) return undefined;
     log.debug('a held write is decided in the tab', { resources: members.map((m) => m.rid), moment });
-    return copies.map(({ copy, named }): ServerResourceResult => {
+    return copies.map(({ copy, named, undelete }): ServerResourceResult => {
       if (copy.meta.validFrom <= named) return { result: 'sibling-refused', latestMoment: moment };
-      return { result: copy.meta.deleted === true ? 'deleted' : 'conflict', latestMoment: moment };
+      // The host answers an undelete of a resource changed since its tombstone as a conflict.
+      return { result: copy.meta.deleted === true && !undelete ? 'deleted' : 'conflict', latestMoment: moment };
     });
   }
 

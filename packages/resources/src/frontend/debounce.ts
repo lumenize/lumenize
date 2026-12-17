@@ -80,10 +80,10 @@ export interface QueueSubmission {
   attempt: number;
   /**
    * Opaque operation descriptor for an explicit (non-debounced) submission —
-   * carries the op kind (`create`/`put`/`move`/`delete`) + nodeId/typeName the
+   * carries the op kind (`create`/`update`/`move`/`delete`/`undelete`) + nodeId/typeName the
    * `submit` fn turns into the wire op. Absent on debounced writes (the
-   * submitter defaults to a `put` of `value` at `ifUnchangedSince`). A `use-this` resubmit
-   * inherits no op (it's always a `put` of the merged value).
+   * submitter defaults to an `update` of `value` at `ifUnchangedSince`). A `use-this` resubmit
+   * inherits no op (it's always an `update` of the merged value).
    */
   op?: unknown;
 }
@@ -98,12 +98,12 @@ export interface NonCommitApi {
   resubmit(args: ResubmitArgs): void;
 }
 
-/** What a re-submission carries: the version it names, its value and base, and the op when it is not a put. */
+/** What a re-submission carries: the version it names, its value and base, and the op when it is not an update. */
 export interface ResubmitArgs {
   ifUnchangedSince: string;
   value: unknown;
   base: unknown;
-  /** The explicit op to send again; absent, the re-submission is a `put` of `value`. */
+  /** The explicit op to send again; absent, the re-submission is an `update` of `value`. */
   op?: unknown;
 }
 
@@ -384,10 +384,10 @@ export function createDebounceQueue(config: DebounceQueueConfig) {
    *
    * Each item may carry an explicit baseline `ifUnchangedSince` + pre-write `base` + the
    * submitted `value` + opaque `op` (the conflict-outcome engine's
-   * `transactionOps` path: creates, stashed-version puts, moves, deletes). When
+   * `transactionOps` path: creates, stashed-version updates, moves, deletes, undeletes). When
    * `ifUnchangedSince`/`value`/`op` are omitted the item behaves like the original
    * key-only form — baseline + value come from the store (the `transaction`
-   * put-from-store path + its tests are unchanged).
+   * update-from-store path + its tests are unchanged).
    */
   function explicitBatch(
     items: Array<{

@@ -19,7 +19,7 @@ Every snapshot already carries a version: its `validFrom`, the moment its transa
 
 ### A stale write fails
 
-- **A write names the moment it was working from, and fails when its resource changed after it.** A put on a resource the client last saw at `2026-11-08T21:04:50.588Z` sends `ifUnchangedSince: '2026-11-08T21:04:50.588Z'`. The server refuses the op as a conflict when the resource's current `validFrom` is later than that moment, never a silent overwrite. The resource's own version is the earliest moment that passes, so a client that names it gets the strictest check. A create names no moment, since it asserts the resource does not exist yet. It carries the id the client minted for it (ADR-006), so a second create of that id fails as "already exists".
+- **A write names the moment it was working from, and fails when its resource changed after it.** An update of a resource the client last saw at `2026-11-08T21:04:50.588Z` sends `ifUnchangedSince: '2026-11-08T21:04:50.588Z'`. The server refuses the op as a conflict when the resource's current `validFrom` is later than that moment, never a silent overwrite. The resource's own version is the earliest moment that passes, so a client that names it gets the strictest check. A create names no moment, since it asserts the resource does not exist yet. It carries the id the client minted for it (ADR-006), so a second create of that id fails as "already exists".
 - **A moment later than the server's own latest is refused as an invalid argument**, so no write names the far future to skip the check.
 - **A refusal the conflict check made carries the server's latest moment, `latestMoment`.** It names every resource that changed after the moment its op named, so each resource it does not name is unchanged up to `latestMoment`. A write sent again naming `latestMoment` therefore overwrites exactly the changes the refusal named, which is how a person who chose to keep their value saves again. A refusal for validation or permission carries none: the server decides those before it checks any op for a conflict, so a stale op beside them was never checked.
 - **Only the server mints a version: one moment per transaction, at commit.** It is the later of the clock and one millisecond past the Durable Object's latest moment. So moments only move forward, two transactions never share one, and every snapshot a transaction writes carries its moment.
@@ -27,13 +27,13 @@ Every snapshot already carries a version: its `validFrom`, the moment its transa
 
 ### A retry changes nothing
 
-- **The version check already gives this.** A put, move or delete that landed moved its resource past the moment it named, so its retry conflicts. A create that landed took its id, so its retry fails "already exists". Nothing is written or broadcast twice.
+- **The version check already gives this.** An update, move, delete or undelete that landed moved its resource past the moment it named, so its retry conflicts. A create that landed took its id, so its retry fails "already exists". Nothing is written or broadcast twice.
 
 ### A retry of a write that landed is told it succeeded
 
 The version check alone would answer that retry with a conflict or "already exists". A client acting on that wrong answer might do the wrong thing. So:
 
-- **The server recognizes a repeat.** It looks for the snapshot each op would have written. For a create, that is its first snapshot. For a put, move or delete, it is the one that followed the snapshot current at the moment the op names, the latest whose `validFrom` is at or before it. When every op's is there, all at one moment, by the same writer, holding the same stored value, it answers `committed` at that moment, which is what the first attempt was answered. It writes and broadcasts nothing.
+- **The server recognizes a repeat.** It looks for the snapshot each op would have written. For a create, that is its first snapshot. For any other op, it is the one that followed the snapshot current at the moment the op names, the latest whose `validFrom` is at or before it. When every op's is there, all at one moment, by the same writer, holding the same stored value, it answers `committed` at that moment, which is what the first attempt was answered. It writes and broadcasts nothing.
 - **Recognizing a repeat comes before the permission and conflict checks**, so neither refuses a write that landed. A resend after a revoked grant is told it committed, because it did. Only a newer ontology version comes first: a resend pinned to the old one is told it is stale.
 - **Each comparison keeps a different write from being told it committed:**
   1. **The same stored value.** Two tabs of one person both hold one version. One sets the title to "Q3 plan" and commits, then the other sets it to "Q4 plan", naming the same version. Without comparing values, the second tab would be told it committed, and "Q4 plan" would be lost without a word.

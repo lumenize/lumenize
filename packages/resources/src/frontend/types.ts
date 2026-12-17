@@ -82,7 +82,7 @@ export interface StoreClient {
   /** Flush + settle open submissions + tear down the debounce queue. */
   dispose(): Promise<void>;
   resources: {
-    /** Enqueue a debounced put of the resource's current optimistic store value. */
+    /** Enqueue a debounced update of the resource's current optimistic store value. */
     write(
       resourceType: string,
       resourceId: string,

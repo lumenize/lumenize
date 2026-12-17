@@ -72,7 +72,7 @@ describe('Galaxy resources e2e (real NebulaClient on the page of a Galaxy)', () 
     const scope = uniqueChatScope();
     const { client: a } = await devAdmin(scope);
     // Distinct Browser ⇒ distinct tabId ⇒ distinct client address (the fanout is keyed
-    // on it, so b's put fans out to a, the non-originator subscriber).
+    // on it, so b's update fans out to a, the non-originator subscriber).
     const { client: b } = await devAdmin(scope);
     const messageId = crypto.randomUUID();
 
@@ -83,7 +83,7 @@ describe('Galaxy resources e2e (real NebulaClient on the page of a Galaxy)', () 
 
     const baseline = a.resourceUpdateCount;
     const out = await b.resources.transaction({
-      [messageId]: { op: 'put', typeName: 'Message', ifUnchangedSince: version, value: { chat: 'chat-x', content: 'v2-from-b' } },
+      [messageId]: { op: 'update', typeName: 'Message', ifUnchangedSince: version, value: { chat: 'chat-x', content: 'v2-from-b' } },
     });
     expect(out.kind).toBe('committed');
 

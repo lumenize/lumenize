@@ -257,7 +257,7 @@ const SCENARIOS: Record<string, Scenario> = {
   'star-serves-current-ontology': starServesCurrentOntology, // a stale tab cannot move a Star; a reverted ontology is served (Docker — three real builds)
   'grant-needs-a-new-subscribe': grantNeedsANewSubscribe, // a refused subscribe holds its Error, and a grant reaches the page only when it subscribes again (Docker — one real build)
   'anyone-reads': anyoneReads, // a grant to anyone gives read to a member no admin named, and nothing more; an invite beneath it writes its own grant (Docker — one real build)
-  'account-and-app-names': accountAndAppNames, // anyone reads the account's name and the app's through client.at; only the tree at their own mesh node lets a put land
+  'account-and-app-names': accountAndAppNames, // anyone reads the account's name and the app's through client.at; only the tree at their own mesh node lets an update land
   'studio-shows-names': studioShowsNames, // Studio and the account's page show each name read through the store, a slug where there is none, and a picture only from the picture route
   'pages-ask-for-names': pagesAskForNames, // the account's page and Studio each ask an admin for the scope's name in the ?about form, open it from the avatar menu, and never ask a reader or a named scope
   'escape-closes-dialogs': escapeClosesDialogs, // Escape closes Profile, the transcript, About and Create an app, and takes each overlay out of the URL (no Docker)

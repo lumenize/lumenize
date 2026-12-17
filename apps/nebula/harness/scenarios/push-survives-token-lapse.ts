@@ -130,7 +130,7 @@ export async function run(stack: DevStack): Promise<void> {
     let renames = 0;
     const rename = async () => {
       renames += 1;
-      await writer.resources.transaction({ [chatId]: { op: 'put', typeName: 'Chat', value: { title: `lapse-${renames}` } } as any });
+      await writer.resources.transaction({ [chatId]: { op: 'update', typeName: 'Chat', value: { title: `lapse-${renames}` } } as any });
     };
 
     const liveTold: boolean[] = [];

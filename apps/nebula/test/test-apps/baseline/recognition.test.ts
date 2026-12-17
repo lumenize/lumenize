@@ -33,7 +33,7 @@ const rowsOf = (star: string, rid: string) => (runInDurableObject as any)((env a
   (_i: unknown, c: DurableObjectState) => c.storage.sql.exec('SELECT COUNT(*) AS n FROM Snapshots WHERE resourceId = ?', rid).toArray()[0].n as number);
 
 describe('recognition compares what was stored, after the validator filled it', () => {
-  it('a repeated create and a repeated put that leave an @default field out are each told their first moment', async () => {
+  it('a repeated create and a repeated update that leave an @default field out are each told their first moment', async () => {
     const galaxy = `rc-${uuid().slice(0, 8)}.app`;
     const dev = `${galaxy}.dev`;
     const a = (await universeAdminClient(NebulaClientTest, new Browser(), galaxy, dev, 'admin@example.com', 'v1')).client;
@@ -46,16 +46,16 @@ describe('recognition compares what was stored, after the validator filled it', 
     const repeatedCreate = await tx(a, dev, structuredClone(create));
     expect(repeatedCreate).toEqual({ ok: true, validFrom: created.validFrom });
 
-    const put = { [rid]: { op: 'put', ifUnchangedSince: created.validFrom, value: { title: 'two' } } };
-    const putOnce = await tx(a, dev, put);
-    if (!putOnce.ok) throw new Error('put failed');
+    const update = { [rid]: { op: 'update', ifUnchangedSince: created.validFrom, value: { title: 'two' } } };
+    const updateOnce = await tx(a, dev, update);
+    if (!updateOnce.ok) throw new Error('update failed');
     // The repeat names a version that has moved on, and the same writer wrote what followed it, so
     // it reaches the validator and is compared in stored form. Mutation: let the pre-check skip
     // validating every stale op → no `priority` on the op, `medium` in storage, and this answers a
     // conflict.
-    const repeatedPut = await tx(a, dev, structuredClone(put));
-    expect(repeatedPut).toEqual({ ok: true, validFrom: putOnce.validFrom });
-    expect(await rowsOf(dev, rid)).toBe(2); // the create and the put, nothing from the repeats
+    const repeatedUpdate = await tx(a, dev, structuredClone(update));
+    expect(repeatedUpdate).toEqual({ ok: true, validFrom: updateOnce.validFrom });
+    expect(await rowsOf(dev, rid)).toBe(2); // the create and the update, nothing from the repeats
     a[Symbol.dispose]();
   }, 90_000);
 });
@@ -80,7 +80,7 @@ describe('recognition reads nothing when the transaction already rules a repeat 
       return n;
     }) as Promise<number>;
 
-  it('a fresh create and a put naming the current version read nothing, and a repeat does', async () => {
+  it('a fresh create and an update naming the current version read nothing, and a repeat does', async () => {
     const galaxy = `rc-${uuid().slice(0, 8)}.app`;
     const dev = `${galaxy}.dev`;
     const a = (await universeAdminClient(NebulaClientTest, new Browser(), galaxy, dev, 'admin@example.com', 'v1')).client;
@@ -94,19 +94,19 @@ describe('recognition reads nothing when the transaction already rules a repeat 
     expect(await countRecognitionReads(dev)).toBe(0);
 
     // Mutation: drop the current-version half → this reads the successor of the version it names.
-    const put = { [rid]: { op: 'put', ifUnchangedSince: created.validFrom, value: { title: 'two' } } };
-    const putOnce = await tx(a, dev, put);
-    if (!putOnce.ok) throw new Error('put failed');
+    const update = { [rid]: { op: 'update', ifUnchangedSince: created.validFrom, value: { title: 'two' } } };
+    const updateOnce = await tx(a, dev, update);
+    if (!updateOnce.ok) throw new Error('update failed');
     expect(await countRecognitionReads(dev)).toBe(0);
 
     // Mutation: drop the no-snapshot half of the same check → this reads before it fails not-found.
-    await expect(tx(a, dev, { [uuid()]: { op: 'put', ifUnchangedSince: putOnce.validFrom, value: { title: 'x' } } }))
+    await expect(tx(a, dev, { [uuid()]: { op: 'update', ifUnchangedSince: updateOnce.validFrom, value: { title: 'x' } } }))
       .rejects.toThrow(/not found/);
     expect(await countRecognitionReads(dev)).toBe(0);
 
     // The counter can see a read: the repeat names a version that has moved on, so the Step-4.5
     // pre-check reads its successor once, and recognition reads it again.
-    expect(await tx(a, dev, structuredClone(put))).toEqual({ ok: true, validFrom: putOnce.validFrom });
+    expect(await tx(a, dev, structuredClone(update))).toEqual({ ok: true, validFrom: updateOnce.validFrom });
     expect(await countRecognitionReads(dev)).toBe(2);
     a[Symbol.dispose]();
   }, 90_000);

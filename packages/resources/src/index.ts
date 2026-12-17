@@ -20,8 +20,8 @@ export type { OntologyVersionConfig, OntologyVersionRow } from './ontology-versi
 // Snapshots — the temporal storage engine
 export { Snapshots, END_OF_TIME } from './snapshots';
 export type { SnapshotMeta, Snapshot, TransactionResult, TransactionError } from './snapshots';
-// The server-internal wire op shape (`ifUnchangedSince` required on put/move/delete, no typeName
-// on those — the server reads it from the current snapshot). Distinct from the public client
+// The server-internal wire op shape (`ifUnchangedSince` required on every op but a create, no
+// typeName on those — the server reads it from the current snapshot). Distinct from the public client
 // `OperationDescriptor` (typeName on every op, `ifUnchangedSince` auto-derived). Exposed for harnesses and tests
 // that drive a host's `resources.transaction` directly.
 export type { OperationDescriptor as WireOperationDescriptor } from './snapshots';

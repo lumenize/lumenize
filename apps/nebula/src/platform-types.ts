@@ -33,7 +33,7 @@ import { ONTOLOGY_PATH, PLATFORM_TYPES_FILE } from './build-report';
  *   writer, never keyed on. `state`/`tier` stay `string` in the schema — the enum lives in the
  *   writing code, not a second schema language (the `Message.status` precedent).
  * - `_About` — an account's or app's name, picture and description, one Resource at a fixed id
- *   (`ABOUT_ID`). The one platform type a Client's `transaction` writes: its entry lists `put`
+ *   (`ABOUT_ID`). The one platform type a Client's `transaction` writes: its entry lists `update`
  *   alone, so the record names whoever typed the name.
  *
  * - `_SnapshotMeta` — the meta every snapshot carries: its node, type, version and moments, and the

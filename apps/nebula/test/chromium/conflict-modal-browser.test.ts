@@ -47,7 +47,7 @@ describe('async-modal conflict handler (real chromium, real WS + dialog)', () =>
     try {
       await ready;
 
-      // Seed a todo to conflict on, and change it once, so a put naming its first version is stale.
+      // Seed a todo to conflict on, and change it once, so an update naming its first version is stale.
       const id = crypto.randomUUID();
       const created = await client.resources.transaction({
         [id]: { op: 'create', typeName: 'todo', nodeId: ROOT_NODE_ID, value: { title: 'original', status: 'open' } },
@@ -55,7 +55,7 @@ describe('async-modal conflict handler (real chromium, real WS + dialog)', () =>
       expect(created.kind).toBe('committed');
       const v0 = created.resources[id].validFrom;
       const changed = await client.resources.transaction({
-        [id]: { op: 'put', typeName: 'todo', ifUnchangedSince: v0, value: { title: 'theirs', status: 'open' } },
+        [id]: { op: 'update', typeName: 'todo', ifUnchangedSince: v0, value: { title: 'theirs', status: 'open' } },
       });
       expect(changed.kind).toBe('committed');
 
@@ -89,10 +89,10 @@ describe('async-modal conflict handler (real chromium, real WS + dialog)', () =>
       });
       // @end-doc
 
-      // Fire a conflict: a put naming the version before the change → the async handler runs,
+      // Fire a conflict: an update naming the version before the change → the async handler runs,
       // opens the real dialog, and parks the transaction.
       const txnPromise = client.resources.transaction({
-        [id]: { op: 'put', typeName: 'todo', ifUnchangedSince: v0, value: { title: 'my edit', status: 'open' } },
+        [id]: { op: 'update', typeName: 'todo', ifUnchangedSince: v0, value: { title: 'my edit', status: 'open' } },
       });
 
       // The handler stashed the conflict + called showModal(). Simulate the user

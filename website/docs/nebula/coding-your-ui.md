@@ -467,7 +467,7 @@ async function addTodo(title: string) {
   if (!list) return;   // snapshot not arrived yet — see "Loading and first paint"
 
   // Both ops in one call → atomic. Either both commit or neither does.
-  // ifUnchangedSince for the put auto-derives from store.resources.todoList[...]?.meta?.validFrom;
+  // ifUnchangedSince for the update auto-derives from store.resources.todoList[...]?.meta?.validFrom;
   // a missing baseline (resource never subscribed) rejects with InvalidArgumentError
   // before anything is sent — the snapshot guard above prevents that. The new todo
   // attaches under the same tree node as the list (meta.nodeId, not value — nodeId is
@@ -476,7 +476,7 @@ async function addTodo(title: string) {
   await client.resources.transaction({
     [newId]:             { op: 'create', typeName: 'todo', nodeId: listSnap.meta.nodeId,
                            value: { title, description: '', status: 'open' } },
-    [client.claims.sub]: { op: 'put',    typeName: 'todoList',
+    [client.claims.sub]: { op: 'update',    typeName: 'todoList',
                            value: { ...list, items: [...list.items, newId] } },
   });
 }
@@ -528,6 +528,33 @@ const largestFirst = computed(() => openDeals.ids && [...openDeals.ids].sort((a,
 - **A filter names a field as the page reads it, `'value.stage'`,** and a bare `stage` is a type error at build.
 - **A filter needs an `@index` on a field it looks up by,** or `allowScan: true` for a type that will only ever hold a few resources. [`subscribeCurrent`](./api-reference.md#resourcessubscribecurrent) has the operators and the rule, and [Ontology § Indexes](./ontology.md#indexes) how to declare one.
 - **Create a shared resource under a node the team can read,** not under a node only its author holds.
+
+## Deleted resources: list them, and restore one
+
+A delete leaves a tombstone, and an undelete brings the resource back. `store.queryDeleted` lists a node's deleted resources, each as its tombstone, so a page can offer a Restore button beside each one:
+
+```typescript @check-example('apps/nebula/test/test-apps/baseline/for-docs.test.ts')
+// In a component's <script setup>
+// The deleted todos, each as its tombstone, which holds the value it was deleted with
+const deleted = store.queryDeleted({ typeName: 'todo', nodeId: TODOS_NODE_ID });
+// An undelete names the tombstone's moment, which auto-derives from the store
+const restore = (id: string) => client.resources.transaction({ [id]: { op: 'undelete', typeName: 'todo' } });
+```
+
+```html @skip-check
+<ul>
+  <li v-for="id in deleted.ids ?? []" :key="id">
+    {{ store.resources.todo[id].value.title }}
+    <button class="btn btn-ghost btn-xs" @click="restore(id)">Restore</button>
+  </li>
+</ul>
+```
+
+- **An undelete with no `value` writes the value the todo was deleted with.** Pass a `value` to restore it changed. The host checks either against the ontology, so a value today's `todo` type refuses fails as `validation-failed`.
+- **The restored todo leaves `deleted.ids` and enters a `store.queryCurrent` of the same node in one change,** so no render shows it in both lists or in neither.
+- **Someone may restore it first, or delete it again.** The undelete then names a moment before that change, and the host refuses it as a conflict. An undelete of a todo that is not deleted is refused with `InvalidArgumentError`.
+- **No other op writes a deleted resource.** An `update`, `move` or `delete` of one answers `deleted`, whatever moment it names.
+- **A tree node comes back through `client.orgTree.undeleteNode`,** never an undelete, which the host refuses for `_OrgNode` ([The "Deleted" branch](#the-deleted-branch-deletedbranchvue)).
 
 ## Conditionals with `v-if`
 
@@ -594,7 +621,7 @@ async function save() {
   try {
     await client.resources.transaction({
       [props.id]: {
-        op: 'put', typeName: 'todo', ifUnchangedSince: copiedFrom,
+        op: 'update', typeName: 'todo', ifUnchangedSince: copiedFrom,
         value: { title: title.value, description: description.value, status: status.value },
       },
     });
@@ -628,7 +655,7 @@ async function save() {
 
 - **Save names the version the fields were copied from,** `meta.validFrom`, as `ifUnchangedSince`. So when someone else saved the todo after the form opened, the host refuses the Save instead of writing over their change.
 - **The refusal carries `latestMoment`,** the moment the host refused at. The form keeps what was typed, says that someone else saved, and names `latestMoment` from then on. The next Save replaces their change, and Cancel keeps it. [API reference § Explicit version override](./api-reference.md#explicit-version-override) has the rule.
-- **A deletion made since the form opened is refused the same way, with `latestMoment`,** and the next Save writes over it. The refusal's `resources[id].kind` is then `'deleted'`, so a form whose resource others can delete reads it and says the todo was deleted instead.
+- **A deletion made since the form opened is refused with `latestMoment` too,** and the refusal's `resources[id].kind` is then `'deleted'`. The next Save answers `deleted` again, whatever moment it names, since only an undelete writes a deleted resource. So a form whose resource others can delete reads the kind, says the todo was deleted, and offers the Restore of [Deleted resources](#deleted-resources-list-them-and-restore-one).
 - **Any other refusal carries no `latestMoment`,** a validation or permission refusal among them. The form shows its message.
 - **Mount the form by `v-if`, never by toggling `display`,** so each opening runs `<script setup>` again and copies the newest value.
 

@@ -40,31 +40,31 @@ async function create(a: NebulaClientTest, dev: string, title: string): Promise<
 }
 
 describe('ifUnchangedSince', () => {
-  it('a put naming a moment later than the host\'s latest is refused and writes nothing', async () => {
+  it('an update naming a moment later than the host\'s latest is refused and writes nothing', async () => {
     const { a, dev } = await devStar();
     const { rid, validFrom } = await create(a, dev, 'one');
     const ahead = new Date(Date.parse(validFrom) + 60_000).toISOString();
-    // Mutation: drop the bound → the put commits, since the resource is unchanged since `ahead`.
-    await expect(tx(a, dev, { [rid]: { op: 'put', ifUnchangedSince: ahead, value: { title: 'two' } } }))
+    // Mutation: drop the bound → the update commits, since the resource is unchanged since `ahead`.
+    await expect(tx(a, dev, { [rid]: { op: 'update', ifUnchangedSince: ahead, value: { title: 'two' } } }))
       .rejects.toMatchObject({ name: 'InvalidArgumentError', message: expect.stringMatching(/later than this host's latest moment/) });
     expect(await rowsOf(dev, rid)).toBe(1);
     a[Symbol.dispose]();
   }, 90_000);
 
-  it('a put naming a moment that is no snapshot\'s validFrom commits, and its repeat is told that first moment', async () => {
+  it('an update naming a moment that is no snapshot\'s validFrom commits, and its repeat is told that first moment', async () => {
     const { a, dev } = await devStar();
     const first = await create(a, dev, 'one');
     // A second resource's create moves the host's latest past `first`, to a moment no snapshot of
     // `first` carries.
     const other = await create(a, dev, 'other');
     expect(other.validFrom > first.validFrom).toBe(true);
-    const put = { [first.rid]: { op: 'put', ifUnchangedSince: other.validFrom, value: { title: 'two' } } };
-    const once = await tx(a, dev, put);
-    if (!once.ok) throw new Error(`put failed: ${JSON.stringify(once)}`);
+    const update = { [first.rid]: { op: 'update', ifUnchangedSince: other.validFrom, value: { title: 'two' } } };
+    const once = await tx(a, dev, update);
+    if (!once.ok) throw new Error(`update failed: ${JSON.stringify(once)}`);
     // Mutation: leave `#successorOf` on an exact match → it finds no snapshot at `other.validFrom`,
     // so the repeat is answered as a conflict.
-    expect(await tx(a, dev, structuredClone(put))).toEqual({ ok: true, validFrom: once.validFrom });
-    expect(await rowsOf(dev, first.rid)).toBe(2); // the create and the put, nothing from the repeat
+    expect(await tx(a, dev, structuredClone(update))).toEqual({ ok: true, validFrom: once.validFrom });
+    expect(await rowsOf(dev, first.rid)).toBe(2); // the create and the update, nothing from the repeat
     a[Symbol.dispose]();
   }, 90_000);
 });

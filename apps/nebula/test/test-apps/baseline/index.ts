@@ -1319,19 +1319,19 @@ const withClientTestCaptures = <TBase extends new (...args: any[]) => NebulaClie
     this.lmz.call(binding, instanceName, remote, this.ctn().handleResult(remote));
   }
 
-  /** Put `value` on a mesh node's `_About` from the version the caller read: a dominion probe at a
+  /** Update a mesh node's `_About` to `value` from the version the caller read: a dominion probe at a
    *  Galaxy or the Universe, where only an admin or a grant of `write` at `about` lands it. The
    *  tree's refusal is the result's `errors`, never a throw; passage's refusal is a throw. */
-  callPutAbout(binding: 'GALAXY' | 'UNIVERSE', instanceName: string, ifUnchangedSince: string, value: Record<string, unknown>): void {
+  callUpdateAbout(binding: 'GALAXY' | 'UNIVERSE', instanceName: string, ifUnchangedSince: string, value: Record<string, unknown>): void {
     this.resetResults();
     const remote = this.ctn<{ resources: ResourcesRequests }>().resources.transaction(undefined, {
-      [ABOUT_ID]: { op: 'put', ifUnchangedSince, value },
+      [ABOUT_ID]: { op: 'update', ifUnchangedSince, value },
     });
     this.lmz.call(binding, instanceName, remote, this.ctn().handleResult(remote));
   }
 
   /** Relabel a Star's `about` node: its dominion probe, which needs `write` there and no ontology.
-   *  A put of a Star's `_About` would not do: a Star with no built app refuses it on its ontology
+   *  An update of a Star's `_About` would not do: a Star with no built app refuses it on its ontology
    *  before any permission check, so an admin and a member would get the same error. */
   callStarRelabelAbout(starInstanceName: string, label: string): void {
     this.resetResults();

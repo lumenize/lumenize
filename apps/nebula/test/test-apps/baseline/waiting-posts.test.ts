@@ -226,7 +226,7 @@ describe('a waiting post is worked under its own poster\'s recorded claims, and 
     const current = await c.a.resources.read('Message', agentMessage) as Snapshot;
     const edited = await c.a.resources.transaction({
       [agentMessage]: {
-        op: 'put', typeName: 'Message', ifUnchangedSince: current.meta.validFrom,
+        op: 'update', typeName: 'Message', ifUnchangedSince: current.meta.validFrom,
         value: { ...(current.value as object), answers: [a1, j1] },
       },
     });
@@ -274,10 +274,10 @@ describe('a waiting post is worked under its own poster\'s recorded claims, and 
     await post(c.j, j1, 'First request.');
     await turnUnderWay(scope);
     await post(c.a, a1, 'Austen\'s request.');
-    // Jennifer rewrites Austen's waiting post: a `put` needs only `write` at the `messages` node.
+    // Jennifer rewrites Austen's waiting post: an `update` needs only `write` at the `messages` node.
     const waitingPost = await c.j.resources.read('Message', a1) as Snapshot;
     const rewritten = await c.j.resources.transaction({
-      [a1]: { op: 'put', typeName: 'Message', ifUnchangedSince: waitingPost.meta.validFrom, value: { chat: DEFAULT_CHAT_ID, content: 'Jennifer\'s words now.' } },
+      [a1]: { op: 'update', typeName: 'Message', ifUnchangedSince: waitingPost.meta.validFrom, value: { chat: DEFAULT_CHAT_ID, content: 'Jennifer\'s words now.' } },
     });
     expect(rewritten.kind).toBe('committed');
     await vi.waitFor(async () => expect((await agentMessages(c.j, sub.resourceIds!)).size).toBe(2), { timeout: 20_000 });
@@ -287,7 +287,7 @@ describe('a waiting post is worked under its own poster\'s recorded claims, and 
     // Jennifer edits her first post, which "Done, Jennifer." already answered.
     const answered = await c.j.resources.read('Message', j1) as Snapshot;
     const out = await c.j.resources.transaction({
-      [j1]: { op: 'put', typeName: 'Message', ifUnchangedSince: answered.meta.validFrom, value: { chat: DEFAULT_CHAT_ID, content: 'First request, reworded.' } },
+      [j1]: { op: 'update', typeName: 'Message', ifUnchangedSince: answered.meta.validFrom, value: { chat: DEFAULT_CHAT_ID, content: 'First request, reworded.' } },
     });
     expect(out.kind).toBe('committed');
     await new Promise((r) => setTimeout(r, 1200));
@@ -302,7 +302,7 @@ describe('a post edited while its turn runs', () => {
   async function rewrite(client: StudioClientTest, id: string, content: string): Promise<void> {
     const current = await client.resources.read('Message', id) as Snapshot;
     const out = await client.resources.transaction({
-      [id]: { op: 'put', typeName: 'Message', ifUnchangedSince: current.meta.validFrom, value: { chat: DEFAULT_CHAT_ID, content } },
+      [id]: { op: 'update', typeName: 'Message', ifUnchangedSince: current.meta.validFrom, value: { chat: DEFAULT_CHAT_ID, content } },
     });
     expect(out.kind).toBe('committed');
   }
@@ -493,7 +493,7 @@ describe('a message answers a post only as the model read it', () => {
   async function rewrite(client: StudioClientTest, id: string, content: string): Promise<void> {
     const current = await client.resources.read('Message', id) as Snapshot;
     const out = await client.resources.transaction({
-      [id]: { op: 'put', typeName: 'Message', ifUnchangedSince: current.meta.validFrom, value: { chat: DEFAULT_CHAT_ID, content } },
+      [id]: { op: 'update', typeName: 'Message', ifUnchangedSince: current.meta.validFrom, value: { chat: DEFAULT_CHAT_ID, content } },
     });
     expect(out.kind).toBe('committed');
   }

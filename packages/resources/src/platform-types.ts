@@ -10,7 +10,7 @@
  */
 
 /** An op a Client's `transaction` sends. */
-export type ClientTransactionOp = 'create' | 'put' | 'move' | 'delete';
+export type ClientTransactionOp = 'create' | 'update' | 'move' | 'delete' | 'undelete';
 
 /** One platform type. */
 export interface PlatformTypeEntry {
@@ -29,7 +29,7 @@ export interface PlatformTypeEntry {
 
 export const PLATFORM_RESOURCE_TYPES: readonly PlatformTypeEntry[] = [
   {
-    // A page changes a node through `client.orgTree`. A `put` through a transaction asks only
+    // A page changes a node through `client.orgTree`. An `update` through a transaction asks only
     // `write` at the node, so it would let a member holding `write` there grant themselves `admin`.
     name: '_OrgNode',
     clientTransaction: [],
@@ -53,10 +53,10 @@ export const PLATFORM_RESOURCE_TYPES: readonly PlatformTypeEntry[] = [
   {
     // An account's or app's name, picture and description, one Resource at a fixed id
     // (`ABOUT_ID` in `org-ops.ts`), which the plane writes when it creates the `about` node. A
-    // Client only puts it: a create would make a second `_About` where no page reads, and a delete
+    // Client only updates it: a create would make a second `_About` where no page reads, and a delete
     // would leave an id no later op can fill.
     name: '_About',
-    clientTransaction: ['put'],
+    clientTransaction: ['update'],
     dts: `export interface _About {
   name?: string;
   picture?: string;

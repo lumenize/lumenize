@@ -22,7 +22,7 @@ async function save() {
   try {
     await client.resources.transaction({
       [props.id]: {
-        op: 'put', typeName: 'todo', ifUnchangedSince: copiedFrom,
+        op: 'update', typeName: 'todo', ifUnchangedSince: copiedFrom,
         value: { title: title.value, description: description.value, status: status.value },
       },
     });

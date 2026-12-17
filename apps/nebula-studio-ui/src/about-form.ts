@@ -74,7 +74,7 @@ export function aboutFormOpens(input: {
   return entry !== undefined && entry !== null && (entry as { readError?: unknown }).readError === undefined;
 }
 
-/** The version an entry the store holds was read at, which a put from that entry names. */
+/** The version an entry the store holds was read at, which an update from that entry names. */
 export function versionOf(entry: unknown): string | undefined {
   const validFrom = (entry as { meta?: { validFrom?: unknown } } | null | undefined)?.meta?.validFrom;
   return typeof validFrom === 'string' ? validFrom : undefined;

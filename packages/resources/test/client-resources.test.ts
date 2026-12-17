@@ -233,7 +233,7 @@ describe('a method refuses through what it returns, never by throwing', { timeou
     queryCurrent: ['promise', [{ typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { 'meta.latest': false } }]],
     queryLatest: ['promise', [{ typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { 'meta.latest': false } }]],
     queryDeleted: ['promise', [{ typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { 'meta.latest': false } }]],
-    transaction: ['promise', [{ [crypto.randomUUID()]: { op: 'put', typeName: 'Deal', value: { title: 'x' } } }]],
+    transaction: ['promise', [{ [crypto.randomUUID()]: { op: 'update', typeName: 'Deal', value: { title: 'x' } } }]],
     onTransactionResourceResolution: ['void', ['Deal', () => undefined]],
     transactionDebounce: ['void', ['Deal', { quietMs: 0 }]],
     unsubscribe: ['void', ['Deal', 'nothing-subscribed']],
@@ -388,7 +388,7 @@ async function boardOnNode(admin: NebulaClient, slug: string): Promise<{ nodeId:
 /** Write the Board a new title as `admin`, which pushes it to every subscriber of it. */
 async function retitle(admin: NebulaClient, boardId: string, title: string): Promise<void> {
   const current = await admin.resources.read('Board', boardId);
-  const outcome = await admin.resources.transaction({ [boardId]: { op: 'put', typeName: 'Board', ifUnchangedSince: current!.meta.validFrom, value: { title } } });
+  const outcome = await admin.resources.transaction({ [boardId]: { op: 'update', typeName: 'Board', ifUnchangedSince: current!.meta.validFrom, value: { title } } });
   expect(outcome.kind).toBe('committed');
 }
 

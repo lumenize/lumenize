@@ -142,7 +142,7 @@ export async function run(stack: DevStack): Promise<void> {
 
     // ── LIMB 1 ─────────────────────────────────────────────────────────────────────────────────
     // Mutation: check in `setPermission` alone, and `ensureNode` creates its node with the grant.
-    // Mutation: refuse `admin` alone, and the grant of `write` lands and Bo's put passes.
+    // Mutation: refuse `admin` alone, and the grant of `write` lands and Bo's update passes.
     await limb('limb 1 — write and admin for anyone were refused on both paths, and Bo could not write at open', async () => {
       const refused = /^InvalidArgumentError: A grant to anyone is 'read' alone/;
       for (const permission of ['write', 'admin'] as const) {
@@ -156,9 +156,9 @@ export async function run(stack: DevStack): Promise<void> {
       }
       const latest = await bo.client.resources.read('Item', atOpen);
       const refusal = await bo.client.resources.transaction({
-        [atOpen]: { op: 'put', ifUnchangedSince: latest!.meta.validFrom, value: { title: 'mine now' } },
+        [atOpen]: { op: 'update', ifUnchangedSince: latest!.meta.validFrom, value: { title: 'mine now' } },
       } as never).then(() => undefined, (e: Error & { resources?: Record<string, unknown> }) => e);
-      assert.equal(refusal?.name, 'TransactionRefusedError', `Bo's put at open must be refused: ${refusal?.message}`);
+      assert.equal(refusal?.name, 'TransactionRefusedError', `Bo's update at open must be refused: ${refusal?.message}`);
       assert.deepEqual(refusal?.resources?.[atOpen], { kind: 'permission-denied', nodeId: open, permission: 'write' },
         'the refusal must name open and the write Bo lacks there');
     });
@@ -179,10 +179,10 @@ export async function run(stack: DevStack): Promise<void> {
       closers.push(() => handle[Symbol.dispose]());
       await handle.snapshot;
       const latest = await admin!.client.lmz.callAsync('STAR', star, admin!.client.ctn<Star>().resources.read(version, atOpen)) as { meta: { validFrom: string } };
-      const put = await admin!.client.lmz.callAsync('STAR', star, admin!.client.ctn<Star>().resources.transaction(version, {
-        [atOpen]: { op: 'put', ifUnchangedSince: latest.meta.validFrom, value: { title: 'changed for anyone' } },
+      const update = await admin!.client.lmz.callAsync('STAR', star, admin!.client.ctn<Star>().resources.transaction(version, {
+        [atOpen]: { op: 'update', ifUnchangedSince: latest.meta.validFrom, value: { title: 'changed for anyone' } },
       })) as { ok: boolean };
-      assert.equal(put.ok, true, `the admin's put failed: ${JSON.stringify(put)}`);
+      assert.equal(update.ok, true, `the admin's update failed: ${JSON.stringify(update)}`);
       const title = () => (bo.store.resources.Item?.[atOpen] as { value?: { title?: string } } | undefined)?.value?.title;
       assert.ok(await until(15_000, () => title() === 'changed for anyone'), `Bo's entry must hold the change: ${title()}`);
     });

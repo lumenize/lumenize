@@ -16,7 +16,7 @@
  *  2. **The join keeps the later version, and the tab's moment never goes back.** While A waits, it
  *     subscribes by id to a Chat its list holds, and the answer names the host's latest moment.
  *     B then changes that Chat, and writes another on a node no query of A's holds. After the
- *     catch-up A's copy is B's, and A applies no older version of it. A's put naming the version
+ *     catch-up A's copy is B's, and A applies no older version of it. A's update naming the version
  *     its subscribe answered with sends no catch-up. *Reds if the join sets the tab's moment to
  *     its own, if it replaces a later version, or if the host answers with the Chat's `validFrom`.*
  *  3. **A denial from after the answer outlasts the join.** Tab C is a collaborator's page, invited
@@ -157,7 +157,7 @@ export async function run(stack: DevStack): Promise<void> {
       return outcome;
     };
     const create = (id: string, nodeId: string, title: string) => ({ [id]: { op: 'create', typeName: 'Chat', nodeId, value: { title } } });
-    const put = (ifUnchangedSince: string, title: string) => ({ op: 'put' as const, typeName: 'Chat', ifUnchangedSince, value: { title } });
+    const update = (ifUnchangedSince: string, title: string) => ({ op: 'update' as const, typeName: 'Chat', ifUnchangedSince, value: { title } });
     /** B's write of a Chat into A's list past 256 KiB, which sets A's random wait going. Answers its moment. */
     const bigInList = async () => {
       const id = crypto.randomUUID();
@@ -210,7 +210,7 @@ export async function run(stack: DevStack): Promise<void> {
     });
 
     // ── LIMB 2: the join keeps the later version, and the tab's moment never goes back ────────
-    // Mutation: let the join set the tab's moment to its own → A's put sends a catch-up.
+    // Mutation: let the join set the tab's moment to its own → A's update sends a catch-up.
     // Mutation: let the join replace a later version → A's y goes back to the version it subscribed at.
     // Mutation: answer the subscribe with the resource's `validFrom` → the answer does not name B's moment.
     await limb('limb 2 — the join keeps the later version, and the tab\'s moment never goes back', async () => {
@@ -224,7 +224,7 @@ export async function run(stack: DevStack): Promise<void> {
       closers.push(() => byId[Symbol.dispose]());
       await until(SPREAD_MS, () => answerToSubscribe(y, from) !== undefined, "the answer to A's subscribe of y");
       const answer = answerToSubscribe(y, from)!;
-      const vB = validFromOf(await bWrite({ [y]: put(vy, `y2-${tag}`) }), y);
+      const vB = validFromOf(await bWrite({ [y]: update(vy, `y2-${tag}`) }), y);
       const z = crypto.randomUUID();
       await bWrite(create(z, aside, `z-${tag}`));
       const wroteAt = Date.now();
@@ -236,18 +236,18 @@ export async function run(stack: DevStack): Promise<void> {
       assert.equal(chats()[y]?.meta?.validFrom, vB, "after the catch-up, A's y must be at B's version");
       const older = (applied.get(y) ?? []).filter((a) => a.at >= catchUp.at && a.snapshot.meta.validFrom < vB);
       assert.equal(older.length, 0, `A must apply no version of y older than B's from its catch-up on: ${older.map((a) => a.snapshot.meta.validFrom).join(', ')}`);
-      const putFrom = Date.now();
+      const updateFrom = Date.now();
       const saw: HandlerSaw[] = [];
-      const err = await A.client.resources.transaction({ [y]: put(vy, 'mine') }, {
+      const err = await A.client.resources.transaction({ [y]: update(vy, 'mine') }, {
         onTransactionResourceResolution: {
           [y]: (_rid: string, res: TransactionResourceResolution) => {
             if (res.kind === 'conflict-pending') saw.push({ server: res.server as unknown as Snapshot });
             return undefined;
           },
         },
-      }).then((v) => { throw new Error(`A's put of y resolved, and should have rejected: ${JSON.stringify(v).slice(0, 300)}`); }, (e: Error) => e);
-      assert.equal(err.name, 'TransactionRefusedError', `A's put of y rejected with ${err.name}: ${err.message}`);
-      assert.equal(catchUpsBetween(putFrom).length, 0, `A's put naming the version its subscribe answered with must send no catch-up: sent ${catchUpsBetween(putFrom).length}`);
+      }).then((v) => { throw new Error(`A's update of y resolved, and should have rejected: ${JSON.stringify(v).slice(0, 300)}`); }, (e: Error) => e);
+      assert.equal(err.name, 'TransactionRefusedError', `A's update of y rejected with ${err.name}: ${err.message}`);
+      assert.equal(catchUpsBetween(updateFrom).length, 0, `A's update naming the version its subscribe answered with must send no catch-up: sent ${catchUpsBetween(updateFrom).length}`);
       assert.equal(saw[0]?.server.meta.validFrom, vB, "the handler's server copy must be at B's version");
     });
 

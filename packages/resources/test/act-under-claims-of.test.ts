@@ -80,10 +80,10 @@ describe('Resources.actUnderClaimsOf', { timeout: 60000 }, () => {
     const boardId = await boardBy(client);
     const host = hostOf(universe);
     const first = (await host.currentValidFrom(boardId))!;
-    const put = await client.resources.transaction({
-      [boardId]: { op: 'put', typeName: 'Board', ifUnchangedSince: first, value: { title: 'edited' } },
+    const update = await client.resources.transaction({
+      [boardId]: { op: 'update', typeName: 'Board', ifUnchangedSince: first, value: { title: 'edited' } },
     });
-    expect(put.kind).toBe('committed');
+    expect(update.kind).toBe('committed');
     const second = (await host.currentValidFrom(boardId))!;
     expect(second > first).toBe(true);
 

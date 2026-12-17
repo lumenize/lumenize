@@ -36,7 +36,7 @@ Bracket notation handles any `resourceId` shape (hyphens, ULIDs, UUIDs). Dot not
 ```js @check-example('apps/nebula/test/test-apps/baseline/for-docs.test.ts')
 client.resources.subscribe('todo', 'task-42');   // returns a Disposable handle (not a Promise) — see api-reference
 await client.resources.transaction({
-  'task-42': { op: 'put', typeName: 'todo', value: { title: 'New title', /* ... */ } },
+  'task-42': { op: 'update', typeName: 'todo', value: { title: 'New title', /* ... */ } },
 });
 const snap = await client.resources.read('todo', 'task-42');
 ```
@@ -87,14 +87,14 @@ A query read once takes the same descriptor as a subscription, and is refused fo
 
 ### What's a resource's version?
 
-Every resource snapshot carries `meta.validFrom`: the moment, an ISO timestamp such as `2026-11-06T15:09:41.007Z`, at which the server committed the write that produced it. Every resource one transaction writes gets that transaction's moment, and no two transactions share one. The version travels with the data into your local state at `store.resources.{type}.{id}.meta.validFrom`. When your front end submits a transaction, each put, move or delete names a moment as `ifUnchangedSince`, by default the version its edit was based on.
+Every resource snapshot carries `meta.validFrom`: the moment, an ISO timestamp such as `2026-11-06T15:09:41.007Z`, at which the server committed the write that produced it. Every resource one transaction writes gets that transaction's moment, and no two transactions share one. The version travels with the data into your local state at `store.resources.{type}.{id}.meta.validFrom`. When your front end submits a transaction, each update, move, delete or undelete names a moment as `ifUnchangedSince`, by default the version its edit was based on.
 
 The server uses it twice:
 
 - **Concurrency check** — if the resource is unchanged since the moment you named, so its current `validFrom` is that moment or earlier, your write commits at a new moment. If it changed after it, another client wrote first — your transaction conflicts and the resolver fires. A moment later than the host's latest is refused with `InvalidArgumentError`.
 - **Recognizing a retry** — if your prior transaction landed but you didn't get the response (network drop mid-flight, etc.) and the same write is sent again, the server recognizes it from the snapshots it wrote and answers `committed` at the moment it landed, rather than a conflict with your own write. Nothing commits twice either way.
 
-A delete is a write like any other. It leaves a tombstone, a snapshot with `meta.deleted: true` whose `meta.validFrom` is the moment of the delete, and that is what a read of the id answers afterward. A put, move or delete that names a deleted resource is refused with the `deleted` resolution, which carries the tombstone, and is never treated as a conflict: no resolver fires, since no retry could land.
+A delete is a write like any other. It leaves a tombstone, a snapshot with `meta.deleted: true` whose `meta.validFrom` is the moment of the delete, and that is what a read of the id answers afterward. An update, move or delete that names a deleted resource is refused with the `deleted` resolution, which carries the tombstone, and is never treated as a conflict: no resolver fires, since no retry could land. An undelete brings the resource back ([Coding your UI § Deleted resources: list them, and restore one](./coding-your-ui.md#deleted-resources-list-them-and-restore-one)).
 
 You never construct or compare versions yourself. The framework reads the cached `validFrom` from state when emitting a transaction, and adopts the moment the server answers with.
 
@@ -278,11 +278,11 @@ The banner's Review button walks the stash and saves the person's choice for eac
 ```typescript @check-example('apps/nebula/test/test-apps/baseline/for-docs.test.ts')
 async function reviewConflicts() {
   // Each op names the refusal's latestMoment, since the person reviewed the host's
-  // copy as of then. The put commits unless the resource changed after it.
+  // copy as of then. The update commits unless the resource changed after it.
   const ops = {};
   for (const conflict of Object.values(store.app.conflicts ?? {})) {
     ops[conflict.resourceId] = {
-      op: 'put',
+      op: 'update',
       typeName: conflict.resourceType,
       ifUnchangedSince: conflict.latestMoment,
       value: await showYourReviewUI(conflict),  // app-defined

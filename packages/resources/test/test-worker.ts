@@ -137,7 +137,7 @@ export class ResourcesHostDO extends ScopedMeshDO<Env> implements ResourcesHost 
   }
 
   /** Create an `_About` at `nodeId` as the host's own system principal, through the plane's write
-   *  path: a Client may only `put` the type, so something else has to write it first. */
+   *  path: a Client may only `update` the type, so something else has to write it first. */
   seedAboutForTest(resourceId: string, nodeId: string): Promise<TransactionResult> {
     return this.lmz.asSystemPrincipal(() => this.plane.doTransaction({
       [resourceId]: { op: 'create', typeName: '_About', nodeId, value: {} },

@@ -178,7 +178,7 @@ async function grant() {
 async function awaited() {
   try {
     const validFrom = store.resources.Note[NOTE]?.meta?.validFrom ?? '';
-    await client.resources.transaction({ [NOTE]: { op: 'put', typeName: 'Note', ifUnchangedSince: validFrom, value: { text: 'awaited' } } });
+    await client.resources.transaction({ [NOTE]: { op: 'update', typeName: 'Note', ifUnchangedSince: validFrom, value: { text: 'awaited' } } });
     said.value = 'committed';
   } catch (e) { said.value = (e as Error).name; }
 }

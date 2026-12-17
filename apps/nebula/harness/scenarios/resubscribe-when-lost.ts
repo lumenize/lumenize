@@ -171,7 +171,7 @@ export async function run(stack: DevStack): Promise<void> {
     let renames = 0;
     const rename = async () => {
       renames += 1;
-      await seeder.resources.transaction({ [chatId]: { op: 'put', typeName: 'Chat', value: { title: `resub-${renames}` } } as any });
+      await seeder.resources.transaction({ [chatId]: { op: 'update', typeName: 'Chat', value: { title: `resub-${renames}` } } as any });
     };
     /** A fresh tab subscribing to the Chat: its subscribe marker is a barrier for counting others'. */
     const barrierTab = async () => {
@@ -469,7 +469,7 @@ export async function run(stack: DevStack): Promise<void> {
       const resubscribed = await waitForDebugLines(stack, () => namedIt() > before, 'limb 6: the catch-up naming the Chat')
         .then(() => true, () => false);
       await owner.client.orgTree.revokePermission(grantedNode, member6.sub);
-      await owner.client.resources.transaction({ [grantedChat]: { op: 'put', typeName: 'Chat', value: { title: 'after the revoke' } } } as any);
+      await owner.client.resources.transaction({ [grantedChat]: { op: 'update', typeName: 'Chat', value: { title: 'after the revoke' } } } as any);
       const seen = () => (tab6.last as { value?: { title?: string } } | null)?.value?.title === 'after the revoke';
       await until(() => seen() || sub6.readError !== undefined, 15_000, '').catch(() => {});
       limb('limb 6 — a member promoted while subscribed', resubscribed && seen() && sub6.readError === undefined,

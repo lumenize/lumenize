@@ -64,7 +64,7 @@ describe('child2 query subscription e2e (Galaxy, public client.resources.subscri
 
     // reparent-out: edit t1.session away from S → leaves membership.
     await b.resources.transaction({
-      [t1]: { op: 'put', typeName: 'Message', ifUnchangedSince: (versions as unknown as Record<string, string>)[t1], value: { chat: Other, content: 't1' } },
+      [t1]: { op: 'update', typeName: 'Message', ifUnchangedSince: (versions as unknown as Record<string, string>)[t1], value: { chat: Other, content: 't1' } },
     });
     await vi.waitFor(() => expect(sub.resourceIds).not.toContain(t1));
     expect(sortedIds(sub.resourceIds)).toEqual(sortedIds([t2, t3]));
@@ -98,7 +98,7 @@ describe('child2 query subscription e2e (Galaxy, public client.resources.subscri
 
     const t1snap = await b.resources.read('Message', t1) as Snapshot;
     await b.resources.transaction({
-      [t1]: { op: 'put', typeName: 'Message', ifUnchangedSince: t1snap.meta.validFrom, value: { chat: S, content: 't1-v1' } },
+      [t1]: { op: 'update', typeName: 'Message', ifUnchangedSince: t1snap.meta.validFrom, value: { chat: S, content: 't1-v1' } },
     });
     await vi.waitFor(() => expect(content(t1)).toBe('t1-v1'));
     expect(content(t2)).toBe('t2-v0');

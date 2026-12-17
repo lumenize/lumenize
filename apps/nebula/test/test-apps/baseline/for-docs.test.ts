@@ -15,7 +15,7 @@
  * each labeled step embeds a doc block verbatim and exercises it end-to-end.
  *
  * Capable-of-failing: every transaction asserts a real `committed` outcome (a
- * broken put/create/auto-derive-version path would return a non-committed kind),
+ * broken update/create/auto-derive-version path would return a non-committed kind),
  * the computeds assert real derived values off live snapshots, and the orgTree
  * sequence asserts the star-scoped admin can drive every mutation against the real DAG.
  */
@@ -183,7 +183,7 @@ describe('for-docs runtime examples (real Star)', () => {
       branch.stop();
     }
 
-    // ── Setup a 'task-42' todo so the put / subscribe examples have a target ──
+    // ── Setup a 'task-42' todo so the update / subscribe examples have a target ──
     const seed = await client.resources.transaction({
       'task-42': { op: 'create', typeName: 'todo', nodeId: ROOT_NODE_ID,
                    value: { title: 'Original', description: '', status: 'open' } },
@@ -207,7 +207,7 @@ describe('for-docs runtime examples (real Star)', () => {
       // @end-doc
       expect(title).toBe('Original');
       expect(todo?.title).toBe('New title');
-      bf.flush(); // settle the debounced write before the explicit puts below
+      bf.flush(); // settle the debounced write before the explicit updates below
     }
     await vi.waitFor(() => {
       expect(store.resources.todo['task-42']?.value?.title).toBe('New title');
@@ -229,7 +229,7 @@ describe('for-docs runtime examples (real Star)', () => {
       // @doc api-reference.md § Example — single resource
       // ifUnchangedSince auto-derives from store.resources.todo['task-42']?.meta?.validFrom.
       const outcome = await client.resources.transaction({
-        'task-42': { op: 'put', typeName: 'todo', value: { title: 'New title' } },
+        'task-42': { op: 'update', typeName: 'todo', value: { title: 'New title' } },
       });
       // @end-doc
       expect(outcome.kind).toBe('committed');
@@ -240,7 +240,7 @@ describe('for-docs runtime examples (real Star)', () => {
       // @doc resources.md § Addressing resources (in code)
       client.resources.subscribe('todo', 'task-42');   // returns a Disposable handle (not a Promise) — see api-reference
       await client.resources.transaction({
-        'task-42': { op: 'put', typeName: 'todo', value: { title: 'New title', description: '', status: 'open' } },
+        'task-42': { op: 'update', typeName: 'todo', value: { title: 'New title', description: '', status: 'open' } },
       });
       const snap = await client.resources.read('todo', 'task-42');
       // @end-doc
@@ -270,15 +270,15 @@ describe('for-docs runtime examples (real Star)', () => {
 
     // ── api-reference § Explicit version override — a second attempt names latestMoment ──
     {
-      // Bob read task-42 at `readAt`; Alice's write then changes it, so Bob's put is stale.
+      // Bob read task-42 at `readAt`; Alice's write then changes it, so Bob's update is stale.
       const readAt = store.resources.todo['task-42'].meta.validFrom;
       await client.resources.transaction({
-        'task-42': { op: 'put', typeName: 'todo', value: { title: 'Alice', description: '', status: 'open' } },
+        'task-42': { op: 'update', typeName: 'todo', value: { title: 'Alice', description: '', status: 'open' } },
       });
       const alicesVersion = store.resources.todo['task-42'].meta.validFrom;
       expect(alicesVersion > readAt).toBe(true);
       const ops = {
-        'task-42': { op: 'put', typeName: 'todo', ifUnchangedSince: readAt,
+        'task-42': { op: 'update', typeName: 'todo', ifUnchangedSince: readAt,
                      value: { title: 'Bob', description: '', status: 'open' } },
       };
       const sends = vi.spyOn(client.resources, 'transaction');
@@ -343,7 +343,7 @@ describe('for-docs runtime examples (real Star)', () => {
         [newId]: { op: 'create', typeName: 'todo', nodeId: ROOT_NODE_ID,
                    value: { title, description: '', status: 'open' } },
         // per-user keying — see Coding your UI § Lists with v-for
-        [client.claims.sub]: { op: 'put', typeName: 'todoList',
+        [client.claims.sub]: { op: 'update', typeName: 'todoList',
                    value: { ...list, items: [...list.items, newId] } },
       });
       // @end-doc
@@ -359,7 +359,7 @@ describe('for-docs runtime examples (real Star)', () => {
       if (!list) return;   // snapshot not arrived yet — see "Loading and first paint"
 
       // Both ops in one call → atomic. Either both commit or neither does.
-      // ifUnchangedSince for the put auto-derives from store.resources.todoList[...]?.meta?.validFrom;
+      // ifUnchangedSince for the update auto-derives from store.resources.todoList[...]?.meta?.validFrom;
       // a missing baseline (resource never subscribed) rejects with InvalidArgumentError
       // before anything is sent — the snapshot guard above prevents that. The new todo
       // attaches under the same tree node as the list (meta.nodeId, not value — nodeId is
@@ -368,7 +368,7 @@ describe('for-docs runtime examples (real Star)', () => {
       await client.resources.transaction({
         [newId]:             { op: 'create', typeName: 'todo', nodeId: listSnap.meta.nodeId,
                                value: { title, description: '', status: 'open' } },
-        [client.claims.sub]: { op: 'put',    typeName: 'todoList',
+        [client.claims.sub]: { op: 'update',    typeName: 'todoList',
                                value: { ...list, items: [...list.items, newId] } },
       });
     }
@@ -452,7 +452,7 @@ describe('for-docs runtime examples (real Star)', () => {
     {
       const handler = (rid, resolution) => {};
       const ops = {
-        'task-42': { op: 'put', typeName: 'todo', value: { title: 'New title', description: '', status: 'open' } },
+        'task-42': { op: 'update', typeName: 'todo', value: { title: 'New title', description: '', status: 'open' } },
       };
       // @doc resources.md § Per-type or per-call override
       client.resources.onTransactionResourceResolution('todo', handler, { maxRetries: 10 });
@@ -463,12 +463,12 @@ describe('for-docs runtime examples (real Star)', () => {
 
     // ── resources § human-in-the-loop verdict ──
     {
-      // Bob read the document at `readAt`, and Alice changed it since, so Bob's put is refused.
+      // Bob read the document at `readAt`, and Alice changed it since, so Bob's update is refused.
       // Bob holds the document by no subscription, so his tab reads the host's copy once.
       const docId = crypto.randomUUID();
       await client.resources.transaction({ [docId]: { op: 'create', typeName: 'document', nodeId: ROOT_NODE_ID, value: { body: 'first' } } });
       const readAt = (await client.resources.read('document', docId)).meta.validFrom;
-      admin.client.callStarTransaction(star, ONTOLOGY_VERSION, { [docId]: { op: 'put', ifUnchangedSince: readAt, value: { body: 'theirs' } } });
+      admin.client.callStarTransaction(star, ONTOLOGY_VERSION, { [docId]: { op: 'update', ifUnchangedSince: readAt, value: { body: 'theirs' } } });
       await vi.waitFor(() => { expect(admin.client.callCompleted).toBe(true); });
       const alicesVersion = (admin.client.lastResult as { validFrom: string }).validFrom;
       const showYourReviewUI = vi.fn(async (_conflict) => ({ body: 'merged' }));
@@ -514,11 +514,11 @@ describe('for-docs runtime examples (real Star)', () => {
       // @doc resources.md § human-in-the-loop verdict (review)
       async function reviewConflicts() {
         // Each op names the refusal's latestMoment, since the person reviewed the host's
-        // copy as of then. The put commits unless the resource changed after it.
+        // copy as of then. The update commits unless the resource changed after it.
         const ops = {};
         for (const conflict of Object.values(store.app.conflicts ?? {})) {
           ops[conflict.resourceId] = {
-            op: 'put',
+            op: 'update',
             typeName: conflict.resourceType,
             ifUnchangedSince: conflict.latestMoment,
             value: await showYourReviewUI(conflict),  // app-defined
@@ -534,7 +534,7 @@ describe('for-docs runtime examples (real Star)', () => {
       }
       // @end-doc
 
-      await save({ [docId]: { op: 'put', typeName: 'document', ifUnchangedSince: readAt, value: { body: 'mine' } } });
+      await save({ [docId]: { op: 'update', typeName: 'document', ifUnchangedSince: readAt, value: { body: 'mine' } } });
       const stashed = store.app.conflicts[docId];
       expect([stashed.local.value.body, stashed.server.value.body, stashed.server.meta.validFrom]).toEqual(['mine', 'theirs', alicesVersion]);
       expect(stashed.latestMoment >= alicesVersion).toBe(true);
@@ -576,7 +576,7 @@ describe('for-docs runtime examples (real Star)', () => {
         }
         // @end-doc
       };
-      await save({ 'task-42': { op: 'put', typeName: 'todo', value: { title: 'Saved', description: '', status: 'open' } } });
+      await save({ 'task-42': { op: 'update', typeName: 'todo', value: { title: 'Saved', description: '', status: 'open' } } });
       expect([goToNextStep.mock.calls.length, showRefusal.mock.calls.length]).toEqual([1, 0]);
       // A platform type in a transaction is refused whole by the host, with no retryable.
       await save({ [crypto.randomUUID()]: { op: 'create', typeName: '_OrgNode', nodeId: ROOT_NODE_ID,
@@ -588,7 +588,7 @@ describe('for-docs runtime examples (real Star)', () => {
     // ── resources § Awaiting transaction() — the try ──
     {
       const ops = {
-        'task-42': { op: 'put', typeName: 'todo', value: { title: 'Awaited', description: '', status: 'open' } },
+        'task-42': { op: 'update', typeName: 'todo', value: { title: 'Awaited', description: '', status: 'open' } },
       };
       const showFates = vi.fn();
       const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -616,7 +616,7 @@ describe('for-docs runtime examples (real Star)', () => {
     // ── resources § Awaiting transaction() — the collapsed form ──
     {
       const ops = {
-        'task-42': { op: 'put', typeName: 'todo', value: { title: 'Collapsed', description: '', status: 'open' } },
+        'task-42': { op: 'update', typeName: 'todo', value: { title: 'Collapsed', description: '', status: 'open' } },
       };
       // @doc resources.md § Awaiting transaction() (collapsed)
       try {
@@ -731,13 +731,13 @@ describe('for-docs runtime examples (real Star)', () => {
     // The app's owner, on the app's own page, names the app.
     const owner = (await universeAdminClient(NebulaClientTest, new Browser(), app, app, ownerOf(email), CHAT_MESSAGE_ONTOLOGY_VERSION)).client;
     const galaxy = (call) => owner.lmz.callAsync('GALAXY', app, call);
-    const putName = async (name) => {
+    const updateName = async (name) => {
       const latest = await galaxy(owner.ctn().resources.read(CHAT_MESSAGE_ONTOLOGY_VERSION, ABOUT_ID));
       return galaxy(owner.ctn().resources.transaction(CHAT_MESSAGE_ONTOLOGY_VERSION, {
-        [ABOUT_ID]: { op: 'put', ifUnchangedSince: latest.meta.validFrom, value: { name } },
+        [ABOUT_ID]: { op: 'update', ifUnchangedSince: latest.meta.validFrom, value: { name } },
       }));
     };
-    expect((await putName('Customer Tracker')).ok).toBe(true);
+    expect((await updateName('Customer Tracker')).ok).toBe(true);
     // The founder holds no grant anywhere in the app's tree, so only the grant to anyone admits its read.
     const appTree = await galaxy(owner.ctn().resources.orgTree().getState());
     expect(Object.values(appTree).filter((node) => founded.payload.sub in node.value.grants)).toEqual([]);
@@ -752,7 +752,7 @@ describe('for-docs runtime examples (real Star)', () => {
     scope.run(() => effect(() => { void appName.value; }));
     await vi.waitFor(() => expect(appName.value).toBe('Customer Tracker'));
     // A rename arrives on the open page.
-    expect((await putName('Deal Desk')).ok).toBe(true);
+    expect((await updateName('Deal Desk')).ok).toBe(true);
     await vi.waitFor(() => expect(appName.value).toBe('Deal Desk'));
     scope.stop();
     bf.client[Symbol.dispose]();
@@ -843,6 +843,54 @@ describe('for-docs runtime examples (real Star)', () => {
     expect(people.value).toEqual([{ sub: client.claims.sub, profileId: client.claims.profileId }]);
 
     for (const fn of unmount) fn();
+    await client.dispose();
+    admin.client[Symbol.dispose]();
+  });
+
+  // MUTATIONS: the host writes an undelete's snapshot as a tombstone, and the todo stays in
+  // `deleted.ids`. The Client derives no `ifUnchangedSince` for an undelete, and `restore` rejects
+  // before anything is sent.
+  it('coding-your-ui § Deleted resources: list them, and restore one', async () => {
+    const star = uniqueStar();
+    const admin = await adminClientAt(NebulaClientTest, new Browser(), star, star, 'restore@example.com', ONTOLOGY_VERSION);
+    admin.client.callStarInstallOntology(star, { version: ONTOLOGY_VERSION, types: ONTOLOGY });
+    await vi.waitFor(() => { expect(admin.client.callCompleted).toBe(true); });
+    const browser = new Browser();
+    await foundAndLogin(browser, star, ownerOf('restore@example.com'), star);
+    const page = makeFactoryClient(star, browser);
+    await page.ready;
+    const client = page.client;
+    const store = page.store;
+    const TODOS_NODE_ID = crypto.randomUUID();
+    await client.orgTree.ensureNode(TODOS_NODE_ID, ROOT_NODE_ID, 'todos', 'Todos');
+    const milk = crypto.randomUUID();
+    await client.resources.transaction({
+      [milk]: { op: 'create', typeName: 'todo', nodeId: TODOS_NODE_ID, value: { title: 'Buy milk', status: 'open' } },
+    });
+    await client.resources.transaction({ [milk]: { op: 'delete', typeName: 'todo' } });
+
+    // As a component's setup runs, inside the component's scope, which its unmount stops.
+    const component = effectScope();
+    const shown = component.run(() => {
+      // @doc coding-your-ui.md § Deleted resources: list them, and restore one
+      // In a component's <script setup>
+      // The deleted todos, each as its tombstone, which holds the value it was deleted with
+      const deleted = store.queryDeleted({ typeName: 'todo', nodeId: TODOS_NODE_ID });
+      // An undelete names the tombstone's moment, which auto-derives from the store
+      const restore = (id: string) => client.resources.transaction({ [id]: { op: 'undelete', typeName: 'todo' } });
+      // @end-doc
+      const current = store.queryCurrent({ typeName: 'todo', nodeId: TODOS_NODE_ID });
+      return { deleted, restore, current };
+    })!;
+    await vi.waitFor(() => { expect([shown.deleted.ids, shown.current.ids], 'the deleted list holds the todo').toEqual([[milk], []]); });
+    expect([store.resources.todo[milk].value.title, store.resources.todo[milk].meta.deleted]).toEqual(['Buy milk', true]);
+
+    expect((await shown.restore(milk)).kind).toBe('committed');
+    // The todo left the deleted list for the current one, holding the value it was deleted with.
+    await vi.waitFor(() => { expect([shown.deleted.ids, shown.current.ids], 'the restored todo moved lists').toEqual([[], [milk]]); });
+    expect([store.resources.todo[milk].value.title, store.resources.todo[milk].meta.deleted]).toEqual(['Buy milk', false]);
+
+    component.stop();
     await client.dispose();
     admin.client[Symbol.dispose]();
   });

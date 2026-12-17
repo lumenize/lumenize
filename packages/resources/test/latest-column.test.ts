@@ -45,7 +45,9 @@ function brokenLatest(universe: string): Promise<{ notOne: string[]; notNewest: 
 describe('every write leaves each resource one latest row, its newest', { timeout: 120000 }, () => {
   // MUTATION: leave `latest` at 1 on the row `#writeRow` closes → two rows after the update.
   // MUTATION: write 1 on the closed row and 0 on the new one → no latest row after the create.
-  it('through a create, an update, a move and a delete, and a node deleted, undeleted and deleted again', async () => {
+  // MUTATION: have the UPDATE that closes a row also write the new row's value → the tombstone holds
+  // the undelete's value.
+  it('through a create, an update, a move, a delete and an undelete, and a node deleted, undeleted and deleted again', async () => {
     const universe = uniqueScope();
     using client = await pageClient(await loginAt(universe));
     const after = async (step: string) => expect(await brokenLatest(universe), step).toEqual({ notOne: [], notNewest: [] });
@@ -61,7 +63,7 @@ describe('every write leaves each resource one latest row, its newest', { timeou
       [kept]: { op: 'create', typeName: 'Deal', nodeId: ROOT_NODE_ID, value: { title: 'Kept', stage: 'open' } },
       [gone]: { op: 'create', typeName: 'Deal', nodeId: ROOT_NODE_ID, value: { title: 'Gone', stage: 'open' } },
     }, 'the creates');
-    await commit({ [kept]: { op: 'put', typeName: 'Deal', ifUnchangedSince: await moment(kept), value: { title: 'Kept', stage: 'won' } } }, 'the update');
+    await commit({ [kept]: { op: 'update', typeName: 'Deal', ifUnchangedSince: await moment(kept), value: { title: 'Kept', stage: 'won' } } }, 'the update');
 
     const [team, spare] = [crypto.randomUUID(), crypto.randomUUID()];
     await client.orgTree.ensureNode(team, ROOT_NODE_ID, 'team', 'Team');
@@ -69,6 +71,14 @@ describe('every write leaves each resource one latest row, its newest', { timeou
     await after('the nodes');
     await commit({ [kept]: { op: 'move', typeName: 'Deal', ifUnchangedSince: await moment(kept), nodeId: team } }, 'the move');
     await commit({ [gone]: { op: 'delete', typeName: 'Deal', ifUnchangedSince: await moment(gone) } }, 'the delete');
+    // The undelete leaves the tombstone as the delete wrote it, save that it is no longer latest.
+    const tombstoneOf = () => inHost(universe, (sql) => sql.exec(
+      'SELECT value, validFrom, validTo, deleted, recordedClaims FROM Snapshots WHERE resourceId = ? AND deleted = 1', gone,
+    ).toArray());
+    const tombstone = await tombstoneOf();
+    expect(tombstone, 'the delete wrote one tombstone').toHaveLength(1);
+    await commit({ [gone]: { op: 'undelete', typeName: 'Deal', ifUnchangedSince: await moment(gone), value: { title: 'Back', stage: 'won' } } }, 'the undelete');
+    expect(await tombstoneOf(), 'the undelete must leave the tombstone as the delete wrote it').toEqual(tombstone);
 
     await client.orgTree.deleteNode(spare);
     await after('the node\'s delete');

@@ -11,15 +11,15 @@
  * message for it carries moments alone and A puts off every message for 2 s.
  *
  *  1. **The catch-up comes before the handler.** A's socket holds what it receives from just
- *     before B's transaction until A sends its put, so the refusal arrives during A's wait. When
+ *     before B's transaction until A sends its update, so the refusal arrives during A's wait. When
  *     the handler runs, A's list shows B's transaction and the server's copy carries B's moment.
  *     *Reds if the handler runs when the refusal arrives, or the refusal carries a snapshot.*
- *  2. **The skip.** A already shows B's change, so its put sends no catch-up. *Reds if the skip is
+ *  2. **The skip.** A already shows B's change, so its update sends no catch-up. *Reds if the skip is
  *     dropped, or the server's copy is not taken from what the tab holds.*
  *  3. **A Chat read once.** A catch-up reads it once, the handler sees B's version, and nothing
  *     writes A's copy afterward. *Reds if the skip reads only the tab's moment, or a version the
  *     tab's own commit wrote, or a row is written for it.*
- *  4. **The tab's own commit.** A's put after its own commit sends no catch-up, and the handler's
+ *  4. **The tab's own commit.** A's update after its own commit sends no catch-up, and the handler's
  *     server copy is A's own. *Reds if the commit writes nothing to what the tab holds.*
  *  5. **A deleted Chat.** The refusal carries no tombstone, and the Error does. *Reds if the
  *     refusal carries one, or the op ends with none.*
@@ -196,7 +196,7 @@ export async function run(stack: DevStack): Promise<void> {
       return outcome;
     };
     const create = (id: string, nodeId: string, title: string) => ({ [id]: { op: 'create', typeName: 'Chat', nodeId, value: { title } } });
-    const put = (ifUnchangedSince: string, title: string) => ({ op: 'put' as const, typeName: 'Chat', ifUnchangedSince, value: { title } });
+    const update = (ifUnchangedSince: string, title: string) => ({ op: 'update' as const, typeName: 'Chat', ifUnchangedSince, value: { title } });
     const move = (ifUnchangedSince: string, nodeId: string) => ({ op: 'move' as const, typeName: 'Chat', ifUnchangedSince, nodeId });
     /** B's write of a Chat into A's list past 256 KiB, which sets A's random wait going. */
     const bigInList = () => create(crypto.randomUUID(), listNode, BIG_TITLE);
@@ -221,11 +221,11 @@ export async function run(stack: DevStack): Promise<void> {
     };
     const catchUpsBetween = (from: number, to = Infinity) => sent.filter((s) => s.kind === 'catchUp' && s.at >= from && s.at <= to);
     /** The answer to the last transaction A sent naming `id`. */
-    const answerToPut = (id: string, from: number) => {
+    const answerToUpdate = (id: string, from: number) => {
       const call = sent.filter((s) => s.kind === 'transaction' && s.at >= from && s.text.includes(id)).at(-1);
       assert.ok(call, `A sent no transaction naming ${id}`);
       const answer = received.find((r) => r.type === GatewayMessageType.RESPONSE && r.callId === call.callId);
-      assert.ok(answer, `A received no answer to its put of ${id}`);
+      assert.ok(answer, `A received no answer to its update of ${id}`);
       return answer;
     };
 
@@ -245,10 +245,10 @@ export async function run(stack: DevStack): Promise<void> {
       await until(10_000, () => stall.held > 0, "B's message to reach A's socket");
       const from = Date.now();
       const saw: HandlerSaw[] = [];
-      const err = await rejectionOf(A.client.resources.transaction({ [a]: put(va, 'mine') }, recordingHandler(a, saw)), "A's put of a");
-      assert.equal(err.name, 'TransactionRefusedError', `the put rejected with ${err.name}: ${err.message}`);
+      const err = await rejectionOf(A.client.resources.transaction({ [a]: update(va, 'mine') }, recordingHandler(a, saw)), "A's update of a");
+      assert.equal(err.name, 'TransactionRefusedError', `the update rejected with ${err.name}: ${err.message}`);
       assert.ok(stall.held > 0, `the stall must hold the message for B's transaction: held ${stall.held}`);
-      assert.equal(stall.releasedBy, 'frame', "A's put must release the stall");
+      assert.equal(stall.releasedBy, 'frame', "A's update must release the stall");
       const releasedAt = stall.startedAt! + stall.heldMs!;
       assert.equal(saw.length, 1, `the handler must run once: ran ${saw.length} times`);
       assert.ok(!saw[0]!.listIds.includes(a) && !saw[0]!.listIds.includes(b),
@@ -260,7 +260,7 @@ export async function run(stack: DevStack): Promise<void> {
       assert.ok(catchUps[0]!.at - releasedAt >= SPREAD_MS - 100,
         `A's catch-up must wait out its random wait: sent ${catchUps[0]!.at - releasedAt} ms after the message`);
       assert.ok(catchUps[0]!.text.includes(listNode) && catchUps[0]!.text.includes(a), "A's catch-up must name the list and a");
-      const refusal = answerToPut(a, from);
+      const refusal = answerToUpdate(a, from);
       assert.ok(refusal.at < catchUps[0]!.at, "fixture guard: the refusal must arrive during A's wait");
       assert.ok(refusal.text.includes('latestMoment'), "the refusal's frame must carry latestMoment");
       assert.ok(!refusal.text.includes('currentSnapshot') && !refusal.text.includes(aside),
@@ -281,7 +281,7 @@ export async function run(stack: DevStack): Promise<void> {
       const from = Date.now();
       const saw: HandlerSaw[] = [];
       // Naming the version A read before B's change, as a form opened earlier does.
-      await rejectionOf(A.client.resources.transaction({ [a2]: put(va, 'mine') }, recordingHandler(a2, saw)), "A's put of a2");
+      await rejectionOf(A.client.resources.transaction({ [a2]: update(va, 'mine') }, recordingHandler(a2, saw)), "A's update of a2");
       assert.equal(saw.length, 1, `the handler must run once, given the server's copy: ran ${saw.length} times`);
       assert.ok(!saw[0]!.listIds.includes(a2), "the handler must see A's list without a2");
       assert.equal(saw[0]!.server.meta.validFrom, mB, "the handler's server copy must be at B's version");
@@ -300,21 +300,21 @@ export async function run(stack: DevStack): Promise<void> {
       const read = await A.client.resources.read('Chat', d);
       assert.ok(read, 'A must read d');
       const v0 = read.meta.validFrom;
-      const vA = validFromOf(await A.client.resources.transaction({ [d]: put(v0, 'A own') }), d);
-      const m1 = validFromOf(await bWrite({ [d]: put(vA, 'B first') }), d);
-      const m2 = validFromOf(await bWrite({ [b3]: put(vb3, 'b3 second') }), b3);
+      const vA = validFromOf(await A.client.resources.transaction({ [d]: update(v0, 'A own') }), d);
+      const m1 = validFromOf(await bWrite({ [d]: update(vA, 'B first') }), d);
+      const m2 = validFromOf(await bWrite({ [b3]: update(vb3, 'b3 second') }), b3);
       await until(10_000, () => chats()[b3]?.meta?.validFrom === m2, 'A to apply the message for b3');
       const from = Date.now();
       const saw: HandlerSaw[] = [];
       // Naming the version before A's own commit, as a form opened earlier does.
-      await rejectionOf(A.client.resources.transaction({ [d]: put(v0, 'A again') }, recordingHandler(d, saw)), "A's put of d");
+      await rejectionOf(A.client.resources.transaction({ [d]: update(v0, 'A again') }, recordingHandler(d, saw)), "A's update of d");
       const catchUps = catchUpsBetween(from);
       assert.equal(catchUps.length, 1, `A must send one catch-up for a Chat it reads once: sent ${catchUps.length}`);
       assert.ok(catchUps[0]!.text.includes('readOnce') && catchUps[0]!.text.includes(d), "A's catch-up must name d to be read once");
       assert.equal(saw.length, 1, `the handler must run once: ran ${saw.length} times`);
       assert.equal(saw[0]!.server.meta.validFrom, m1, "the handler must see d at B's version");
-      const m3 = validFromOf(await bWrite({ [d]: put(m1, 'B second') }), d);
-      const m4 = validFromOf(await bWrite({ [b3]: put(m2, 'b3 third') }), b3);
+      const m3 = validFromOf(await bWrite({ [d]: update(m1, 'B second') }), d);
+      const m4 = validFromOf(await bWrite({ [b3]: update(m2, 'b3 third') }), b3);
       await until(10_000, () => chats()[b3]?.meta?.validFrom === m4, 'A to apply the second message for b3');
       assert.ok(!(applied.get(d) ?? []).some((s) => s.meta.validFrom === m3), "A must apply no later version of d");
       assert.equal(chats()[d]?.meta?.validFrom, m1, "A's d must stay at B's first version");
@@ -330,11 +330,11 @@ export async function run(stack: DevStack): Promise<void> {
       await byId.snapshot;
       assert.ok(!(list.resourceIds ?? []).includes(c), 'fixture guard: c is in none of A\'s lists');
       const e = crypto.randomUUID();
-      const mA = validFromOf(await A.client.resources.transaction({ [c]: put(vc, 'mine4'), ...create(e, listNode, `e-${tag}`) } as never), c);
+      const mA = validFromOf(await A.client.resources.transaction({ [c]: update(vc, 'mine4'), ...create(e, listNode, `e-${tag}`) } as never), c);
       await until(10_000, () => (list.resourceIds ?? []).includes(e), "A's list to show A's own commit");
       const from = Date.now();
       const saw: HandlerSaw[] = [];
-      await rejectionOf(A.client.resources.transaction({ [c]: put(vc, 'again') }, recordingHandler(c, saw)), "A's put of c");
+      await rejectionOf(A.client.resources.transaction({ [c]: update(vc, 'again') }, recordingHandler(c, saw)), "A's update of c");
       const catchUps = catchUpsBetween(from);
       assert.equal(catchUps.length, 0, `A must send no catch-up after its own commit: sent ${catchUps.length}`);
       assert.equal(saw.length, 1, `the handler must run once: ran ${saw.length} times`);
@@ -345,7 +345,7 @@ export async function run(stack: DevStack): Promise<void> {
     // ── LIMB 5: a deleted Chat ───────────────────────────────────────────────────────────────
     // Mutation: keep the tombstone on the refusal → the refusal's frame carries it.
     // Mutation: end the op `deleted` with no tombstone → the Error's resolution has none.
-    await limb('limb 5 — a put of a deleted Chat ends with the tombstone the catch-up brought', async () => {
+    await limb('limb 5 — an update of a deleted Chat ends with the tombstone the catch-up brought', async () => {
       const f = crypto.randomUUID();
       const vf = validFromOf(await bWrite(create(f, listNode, `f-${tag}`)), f);
       const byId = A.client.resources.subscribe('Chat', f);
@@ -356,14 +356,14 @@ export async function run(stack: DevStack): Promise<void> {
       const mDel = validFromOf(await bWrite({ [f]: { op: 'delete', typeName: 'Chat', ifUnchangedSince: vf }, ...bigInList() }), f);
       await until(10_000, () => stall.held > 0, "B's message to reach A's socket");
       const from = Date.now();
-      const err = await rejectionOf(A.client.resources.transaction({ [f]: put(vf, 'mine') }), "A's put of f");
+      const err = await rejectionOf(A.client.resources.transaction({ [f]: update(vf, 'mine') }), "A's update of f");
       assert.ok(stall.held > 0, `the stall must hold the message for B's delete: held ${stall.held}`);
-      assert.equal(stall.releasedBy, 'frame', "A's put must release the stall");
-      const refusal = answerToPut(f, from);
+      assert.equal(stall.releasedBy, 'frame', "A's update must release the stall");
+      const refusal = answerToUpdate(f, from);
       assert.ok(refusal.text.includes('latestMoment') && !refusal.text.includes('tombstone'),
         "the refusal's frame must carry latestMoment and no tombstone");
       const fate = err.resources?.[f] as { kind: string; tombstone?: Snapshot } | undefined;
-      assert.equal(fate?.kind, 'deleted', `the put must end deleted: ${JSON.stringify(fate)?.slice(0, 200)}`);
+      assert.equal(fate?.kind, 'deleted', `the update must end deleted: ${JSON.stringify(fate)?.slice(0, 200)}`);
       assert.equal(fate?.tombstone?.meta.validFrom, mDel, "the Error's resolution must carry the tombstone's validFrom");
       assert.ok(!(list.resourceIds ?? []).includes(f), "A's list must no longer hold f");
       const last = lastApplied(f);
@@ -383,7 +383,7 @@ export async function run(stack: DevStack): Promise<void> {
       await until(10_000, () => received.some((r) => r.at >= from && r.type === GatewayMessageType.RESPONSE && r.text.includes(h)),
         "the second list's first read to be answered");
       const readAnswered = Date.now();
-      const mh = validFromOf(await bWrite({ [h]: put(vh, 'h changed') }), h);
+      const mh = validFromOf(await bWrite({ [h]: update(vh, 'h changed') }), h);
       const bDone = Date.now();
       await until(10_000, () => catchUpsBetween(from).length > 0, "A's catch-up");
       const catchUp = catchUpsBetween(from)[0]!;
@@ -407,7 +407,7 @@ export async function run(stack: DevStack): Promise<void> {
       const mB = validFromOf(await bWrite({ [a8]: move(va, aside), [b8]: move(vb, aside), ...bigInList() }), a8);
       await until(10_000, () => first.held > 0, "B's message to reach A's socket");
       const saw: HandlerSaw[] = [];
-      const putDone = rejectionOf(A.client.resources.transaction({ [a8]: put(va, 'mine') }, recordingHandler(a8, saw)), "A's put of a8");
+      const updateDone = rejectionOf(A.client.resources.transaction({ [a8]: update(va, 'mine') }, recordingHandler(a8, saw)), "A's update of a8");
       await until(10_000, () => first.releasedBy !== undefined, 'the first stall to let go');
       const armed = Date.now();
       // Holds everything A receives from the catch-up's answer on, for longer than the queue waits.
@@ -420,11 +420,11 @@ export async function run(stack: DevStack): Promise<void> {
         },
         releaseAfterMs: QUEUE_TIMEOUT_MS + 2_000,
       });
-      const err = await putDone;
-      assert.ok(first.held > 0 && first.releasedBy === 'frame', "fixture guard: the first stall held B's message until A's put");
+      const err = await updateDone;
+      assert.ok(first.held > 0 && first.releasedBy === 'frame', "fixture guard: the first stall held B's message until A's update");
       assert.ok(second.held > 0, `the second stall must hold the catch-up's answer: held ${second.held}`);
-      assert.equal(err.resources?.[a8]?.kind, 'use-server', `the put must not end as a timeout: ${err.name}, ${err.resources?.[a8]?.kind}: ${err.message}`);
-      assert.equal(err.name, 'TransactionRefusedError', `the put must reject with TransactionRefusedError: ${err.name}: ${err.message}`);
+      assert.equal(err.resources?.[a8]?.kind, 'use-server', `the update must not end as a timeout: ${err.name}, ${err.resources?.[a8]?.kind}: ${err.message}`);
+      assert.equal(err.name, 'TransactionRefusedError', `the update must reject with TransactionRefusedError: ${err.name}: ${err.message}`);
       assert.equal(second.releasedBy, 'timeout', 'the second stall must let go on its timer');
       assert.ok((second.heldMs ?? 0) >= QUEUE_TIMEOUT_MS, `the second stall must hold past the queue's timeout: held ${second.heldMs} ms`);
       assert.equal(saw.length, 1, `the handler must still run: ran ${saw.length} times`);
@@ -443,9 +443,9 @@ export async function run(stack: DevStack): Promise<void> {
       await until(10_000, () => stall.held > 0, "B's message to reach A's socket");
       const from = Date.now();
       const saw: HandlerSaw[] = [];
-      const err = await rejectionOf(A.client.resources.transaction({ [x]: put(vx, 'mine9') }, recordingHandler(x, saw)), "A's put of x");
-      assert.ok(stall.held > 0 && stall.releasedBy === 'frame', "fixture guard: the stall held B's message until A's put");
-      assert.equal(err.resources?.[x]?.kind, 'use-server', `the put of a Chat that left its list must end use-server: ${err.resources?.[x]?.kind}: ${err.message}`);
+      const err = await rejectionOf(A.client.resources.transaction({ [x]: update(vx, 'mine9') }, recordingHandler(x, saw)), "A's update of x");
+      assert.ok(stall.held > 0 && stall.releasedBy === 'frame', "fixture guard: the stall held B's message until A's update");
+      assert.equal(err.resources?.[x]?.kind, 'use-server', `the update of a Chat that left its list must end use-server: ${err.resources?.[x]?.kind}: ${err.message}`);
       assert.equal(saw.length, 1, `the handler must run once: ran ${saw.length} times`);
       assert.ok(!saw[0]!.listIds.includes(x), "when the handler runs, A's list must no longer hold x");
       assert.equal(saw[0]!.server.meta.validFrom, mB, "the handler's server copy must carry B's move");
@@ -459,7 +459,7 @@ export async function run(stack: DevStack): Promise<void> {
     // Mutation: send every queued write after the step → a frame names h alone.
     // Mutation: decide each op on its own → the transaction of h and e is sent, and a frame names it.
     // Mutation: decide a transaction with an op the tab does not hold → no frame names k.
-    // Mutation: a decided transaction carries no latestMoment → the put of h ends with none.
+    // Mutation: a decided transaction carries no latestMoment → the update of h ends with none.
     await limb('limb 10 — transactions made while A waits are held, then decided', async () => {
       const { x: h, y: e, vx: vh, vy: ve } = await twoChats(listNode, listNode);
       const k = crypto.randomUUID();
@@ -476,18 +476,18 @@ export async function run(stack: DevStack): Promise<void> {
       noteOnSend = () => ((list.resourceIds ?? []).includes(bigId) ? 'after the step' : 'before the step');
       try {
         const from = Date.now();
-        const mB = validFromOf(await bWrite({ [h]: put(vh, 'h by B'), ...big }), h);
+        const mB = validFromOf(await bWrite({ [h]: update(vh, 'h by B'), ...big }), h);
         // A is waiting once B's message has reached it, and the catch-up goes out 2 s after.
         await until(10_000, () => received.some((r) => r.at >= from && r.type === GatewayMessageType.INCOMING_CALL), "B's message to reach A");
         const made = Date.now();
         const sawH: HandlerSaw[] = [];
         const sawHE: HandlerSaw[] = [];
         const sawHK: HandlerSaw[] = [];
-        const putH = rejectionOf(A.client.resources.transaction({ [h]: put(vh, 'mine h') }, recordingHandler(h, sawH)), "A's put of h");
-        const putE = A.client.resources.transaction({ [e]: put(ve, 'mine e') });
-        const putHE = rejectionOf(A.client.resources.transaction({ [h]: put(vh, 'mine he'), [e]: put(ve, 'mine he') }, recordingHandler(h, sawHE)), "A's put of h and e");
-        const putHK = rejectionOf(A.client.resources.transaction({ [h]: put(vh, 'mine hk'), [k]: put(vk, 'mine hk') }, recordingHandler(h, sawHK)), "A's put of h and k");
-        const [errH, outE, errHE, errHK] = await Promise.all([putH, putE, putHE, putHK]);
+        const updateH = rejectionOf(A.client.resources.transaction({ [h]: update(vh, 'mine h') }, recordingHandler(h, sawH)), "A's update of h");
+        const updateE = A.client.resources.transaction({ [e]: update(ve, 'mine e') });
+        const updateHE = rejectionOf(A.client.resources.transaction({ [h]: update(vh, 'mine he'), [e]: update(ve, 'mine he') }, recordingHandler(h, sawHE)), "A's update of h and e");
+        const updateHK = rejectionOf(A.client.resources.transaction({ [h]: update(vh, 'mine hk'), [k]: update(vk, 'mine hk') }, recordingHandler(h, sawHK)), "A's update of h and k");
+        const [errH, outE, errHE, errHK] = await Promise.all([updateH, updateE, updateHE, updateHK]);
 
         const catchUp = catchUpsBetween(from)[0];
         assert.ok(catchUp && catchUp.at - made >= SPREAD_MS - 500, "fixture guard: A's transactions must be made while it waits");
@@ -501,14 +501,14 @@ export async function run(stack: DevStack): Promise<void> {
         assert.ok(frames.length > 0 && frames.every((f) => f.at >= answer.at && f.note === 'after the step'),
           `A must send no transaction until the catch-up's step: ${JSON.stringify(frames.map((f) => ({ after: f.at - answer.at, at: f.note })))}`);
 
-        // The put of h: stale in the tab, so decided unsent.
+        // The update of h: stale in the tab, so decided unsent.
         assert.equal(frames.filter((f) => naming(h)(f) && notNaming(e, k)(f)).length, 0, 'no transaction frame may name h alone');
-        assert.equal(errH.resources?.[h]?.kind, 'use-server', `the put of h must go down the conflict path: ${errH.resources?.[h]?.kind}: ${errH.message}`);
-        assert.equal(sawH.length, 1, `the put of h's handler must run once: ran ${sawH.length} times`);
-        assert.equal(sawH[0]!.server.meta.validFrom, mB, "the put of h's handler must be given B's version");
-        assert.equal((errH as { latestMoment?: string }).latestMoment, pageMoment, "the decided put of h must carry the catch-up's moment");
-        // The put of e: unchanged, so sent.
-        assert.equal(outE.kind, 'committed', `the put of e must commit: ${JSON.stringify(outE).slice(0, 200)}`);
+        assert.equal(errH.resources?.[h]?.kind, 'use-server', `the update of h must go down the conflict path: ${errH.resources?.[h]?.kind}: ${errH.message}`);
+        assert.equal(sawH.length, 1, `the update of h's handler must run once: ran ${sawH.length} times`);
+        assert.equal(sawH[0]!.server.meta.validFrom, mB, "the update of h's handler must be given B's version");
+        assert.equal((errH as { latestMoment?: string }).latestMoment, pageMoment, "the decided update of h must carry the catch-up's moment");
+        // The update of e: unchanged, so sent.
+        assert.equal(outE.kind, 'committed', `the update of e must commit: ${JSON.stringify(outE).slice(0, 200)}`);
         assert.equal(frames.filter((f) => naming(e)(f) && notNaming(h)(f)).length, 1, 'one transaction frame must name e alone');
         // h and e: decided whole.
         assert.equal(frames.filter(naming(h, e)).length, 0, 'no transaction frame may name h and e');
@@ -519,7 +519,7 @@ export async function run(stack: DevStack): Promise<void> {
         // since sent alone it would commit and leave the transaction stale.
         assert.equal(frames.filter((f) => naming(k)(f) && notNaming(h)(f)).length, 0, 'no transaction frame may name k alone');
         assert.equal(frames.filter(naming(h, k)).length, 1, 'one transaction frame must name h and k');
-        const refusal = answerToPut(k, made);
+        const refusal = answerToUpdate(k, made);
         assert.ok(refusal.text.includes('latestMoment'), 'the host must refuse the transaction of h and k as stale');
         assert.equal(errHK.resources?.[h]?.kind, 'use-server', `h must end down the conflict path: ${errHK.resources?.[h]?.kind}`);
         assert.equal(errHK.resources?.[k]?.kind, 'sibling-refused', `k must end sibling-refused: ${errHK.resources?.[k]?.kind}`);

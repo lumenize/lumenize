@@ -25,10 +25,11 @@
  *     Deal beside the won one. *Reds if the comparison is by the stored string.* The build also
  *     accepts the `@deprecatedValues` tag on the field, which a refused tag would fail.
  *  6. **Sally deletes an open Deal, and in her tab and in Gerry's it leaves `store.queryCurrent`
- *     and enters `store.queryDeleted` of one descriptor in one step.** A watcher scheduled as a
- *     render is records which list holds the Deal after each change, and no record holds it in both
- *     or in neither. *Reds if the host sends each query's patch for a commit in a message of its
- *     own, or if the store keys a list by its descriptor alone.*
+ *     and enters `store.queryDeleted` of one descriptor in one step. Her undelete, which names no
+ *     version, moves it back in one step.** A watcher scheduled as a render is records which list
+ *     holds the Deal after each change, and no record holds it in both or in neither. *Reds if the
+ *     host sends each query's patch for a commit in a message of its own, if the store keys a list
+ *     by its descriptor alone, or if a commit does not find the tombstone it replaced.*
  *  7. **Each new call makes the `read` check at a node where Gerry holds no grant.** `queryLatest`,
  *     `queryDeleted`, `querySnapshots`, `subscribeLatest` and `subscribeDeleted` of the Deals at
  *     the Initech team each answer `deniedNodes` naming it, and a commit there sends Gerry nothing.
@@ -39,6 +40,8 @@
  *     `meta.deleted` inside `$or` holds each deleted Deal and each open one once. Gerry reads the
  *     Initech team's past versions through `querySnapshots` of `_OrgNode`, by `resourceId` and with
  *     no filter. *Each limb names the mutation that reds it.*
+ *  9. **Gerry's undelete of a Deal Sally deleted at the Initech team is refused for `write` there,
+ *     and writes nothing.** *Reds if the transaction's permission step asks nothing of an undelete.*
  *
  * Each limb's failure is collected by its name, and the run fails naming every one.
  *
@@ -53,7 +56,7 @@ import { effectScope, watchEffect, type EffectScope } from '@vue/runtime-core';
 import { ROOT_NODE_ID, storedHashOf } from '@lumenize/resources/client';
 import { createNebulaClient } from '@lumenize/resources/frontend';
 import type { Galaxy, Star } from '@lumenize/nebula';
-import type { NodeInviteAck, QueryDescriptor, QueryPage, TransactionResult } from '@lumenize/resources';
+import type { NodeInviteAck, QueryDescriptor, QueryPage, Snapshot, TransactionResult } from '@lumenize/resources';
 import type { DevStack, Driver } from '../lib/harness';
 import { connectDriver, readDevVar, scopeUrlOf } from '../lib/harness';
 import { ownApp, servedOntologyVersion } from '../lib/own-app';
@@ -240,7 +243,7 @@ export async function run(stack: DevStack): Promise<void> {
       let changes = 0;
       open.onChange(() => { changes++; });
       const closed = await write({
-        [acme]: { op: 'put', ifUnchangedSince: validFromOf(created), value: { title: 'Acme renewal', stage: 'won', amount: 1500 } },
+        [acme]: { op: 'update', ifUnchangedSince: validFromOf(created), value: { title: 'Acme renewal', stage: 'won', amount: 1500 } },
       });
       assert.equal(closed.ok, true, `Sally's edit failed: ${JSON.stringify(closed)}`);
       assert.ok(await until(15_000, () => (open.resourceIds ?? []).length === 0),
@@ -292,9 +295,11 @@ export async function run(stack: DevStack): Promise<void> {
         'past `open` in declared order are `won` and `lost`: the Deal Sally closed, and the lost one');
     });
 
-    // ── LIMB 6: a delete moves a Deal between a tab's two lists in one step ───────────────────
+    // ── LIMB 6: a delete and an undelete each move a Deal between a tab's two lists in one step ─
     // Mutation: the host sends each query's patch for a commit in a message of its own.
     // Mutation: the store keys a list by its descriptor alone.
+    // Mutation: `#aroundCommit` finds no replaced row when it is a tombstone → the undelete leaves
+    // the Deal in the deleted list too.
     const sallyCtx = sallyDriver.browser.context(scopeUrlOf(stack, star));
     sallyTab = createNebulaClient({
       baseUrl: scopeUrlOf(stack, star), platformOrigin: stack.baseUrl, ontologyVersion: version,
@@ -302,7 +307,7 @@ export async function run(stack: DevStack): Promise<void> {
       onShouldRefreshUI: () => {},
     });
     const sallyPage = sallyTab;
-    await limb('limb 6 — Sally\'s delete took an open Deal out of each tab\'s current list and into its deleted list in one step', async () => {
+    await limb('limb 6 — Sally\'s delete took an open Deal out of each tab\'s current list and into its deleted list in one step, and her undelete took it back in one step', async () => {
       await sallyPage.ready;
       const doomed = crypto.randomUUID();
       const made = await write({ [doomed]: { op: 'create', typeName: 'Deal', nodeId: acmeTeam, value: { title: 'Doomed', stage: 'open' } } });
@@ -331,8 +336,14 @@ export async function run(stack: DevStack): Promise<void> {
       const removed = await write({ [doomed]: { op: 'delete', ifUnchangedSince: validFromOf(made) } });
       assert.equal(removed.ok, true, `Sally's delete failed: ${JSON.stringify(removed)}`);
       await until(15_000, () => seen.sally.at(-1) === 'deleted' && seen.gerry.at(-1) === 'deleted');
+      // Sally's tab names no version: its Client takes the tombstone's from the copy its store holds.
+      const restored = await sallyPage.client.resources.transaction({ [doomed]: { op: 'undelete', typeName: 'Deal' } })
+        .then((outcome) => outcome.kind, (e: Error) => `${e.name}: ${e.message}`);
+      assert.equal(restored, 'committed', 'Sally\'s undelete with no version must commit');
+      await until(15_000, () => seen.sally.at(-1) === 'current' && seen.gerry.at(-1) === 'current');
       const steps = (states: string[]) => states.filter((state, i) => state !== states[i - 1]);
-      assert.deepEqual([steps(seen.sally), steps(seen.gerry)], [['current', 'deleted'], ['current', 'deleted']],
+      const there = ['current', 'deleted', 'current'];
+      assert.deepEqual([steps(seen.sally), steps(seen.gerry)], [there, there],
         `no state a tab rendered may hold the Deal in both lists or in neither: ${JSON.stringify(seen)}`);
     });
 
@@ -344,7 +355,7 @@ export async function run(stack: DevStack): Promise<void> {
     const atInitech: QueryDescriptor = { typeName: 'Deal', nodeId: initechTeam };
     const door = gerryTab.client.ctn<Star>().resources;
     /** Gerry's raw call of a member, so its answer is the host's own, not the Client's reading of it. */
-    const ask = (remote: unknown) => gerryTab.client.lmz.callAsync('STAR', star, remote as never) as Promise<QueryPage>;
+    const ask = <T = QueryPage>(remote: unknown) => gerryTab.client.lmz.callAsync('STAR', star, remote as never) as Promise<T>;
     // `querySnapshots` with no filter would read every snapshot of the type, so it allows the scan
     // to pass the index rule, which refuses before anyone is asked whether they read the node.
     const calls: Array<[string, () => unknown]> = [
@@ -454,6 +465,22 @@ export async function run(stack: DevStack): Promise<void> {
       const read = await gerryTab.client.resources.querySnapshots({ typeName: '_OrgNode', nodeId: ROOT_NODE_ID });
       const labels = read.snapshots.filter((s) => s.resourceId === initechTeam).map((s) => (s.value as { label?: string }).label);
       assert.deepEqual(labels, ['Initech team', 'Initech'], 'a read of every snapshot of the tree must hold each node\'s past versions');
+    });
+
+    // ── LIMB 9: an undelete asks `write` at its tombstone's node ──────────────────────────────
+    // Mutation: Step 8's `switch` has no `undelete` case → it throws for the op, and the call rejects.
+    await limb('limb 9 — Gerry\'s undelete at the Initech team, where he holds no grant, was refused for write there and wrote nothing', async () => {
+      const id = crypto.randomUUID();
+      const made = await write({ [id]: { op: 'create', typeName: 'Deal', nodeId: initechTeam, value: { title: 'Initech renewal', stage: 'open' } } });
+      assert.equal(made.ok, true, `fixture: the Deal was not written: ${JSON.stringify(made)}`);
+      const removed = await write({ [id]: { op: 'delete', ifUnchangedSince: validFromOf(made) } });
+      assert.equal(removed.ok, true, `fixture: the Deal was not deleted: ${JSON.stringify(removed)}`);
+      const tombstone = validFromOf(removed);
+      const answer = await ask<TransactionResult>(door.transaction(version, { [id]: { op: 'undelete', ifUnchangedSince: tombstone } }));
+      assert.deepEqual((answer as { errors?: unknown }).errors, { [id]: { type: 'permission', requiredTier: 'write', nodeId: initechTeam } },
+        `Gerry's undelete must be refused for write at the Initech team: ${JSON.stringify(answer)}`);
+      const after = await sally!.client.lmz.callAsync('STAR', star, sally!.client.ctn<Star>().resources.read(version, id) as never) as Snapshot | null;
+      assert.deepEqual([after?.meta.validFrom, after?.meta.deleted], [tombstone, true], 'the refused undelete must leave the tombstone the latest snapshot');
     });
 
     for (const handle of handles) handle[Symbol.dispose]();

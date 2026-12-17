@@ -40,9 +40,9 @@ async function deal(client: NebulaClient, value: Record<string, unknown>): Promi
 }
 
 /** Replace a Deal's value, from the version the host holds. */
-async function put(client: NebulaClient, id: string, value: Record<string, unknown>): Promise<void> {
+async function update(client: NebulaClient, id: string, value: Record<string, unknown>): Promise<void> {
   const current = await client.resources.read('Deal', id);
-  const outcome = await client.resources.transaction({ [id]: { op: 'put', typeName: 'Deal', ifUnchangedSince: current!.meta.validFrom, value } });
+  const outcome = await client.resources.transaction({ [id]: { op: 'update', typeName: 'Deal', ifUnchangedSince: current!.meta.validFrom, value } });
   expect(outcome.kind, JSON.stringify(outcome)).toBe('committed');
 }
 
@@ -114,24 +114,24 @@ describe('a query subscription takes a filter', { timeout: 120000 }, () => {
     // enters next is the barrier: exactly one push arrives for the two writes.
     const quiet = pushes;
     const hooli = await deal(client, { title: 'Hooli', stage: 'lead', amount: 50 });
-    await put(client, hooli, { title: 'Hooli', stage: 'lead', amount: 60 });
+    await update(client, hooli, { title: 'Hooli', stage: 'lead', amount: 60 });
     const umbrella = await deal(client, { title: 'Umbrella', stage: 'open', amount: 3000 });
     await vi.waitFor(() => expect(sorted(open.resourceIds!)).toEqual(sorted([acme, initech, umbrella])));
     expect(pushes).toBe(quiet + 1);
 
     // Staying: a matching Deal written again moves to the end of the order.
     let wait = settled([initech, umbrella, acme]);
-    await put(client, acme, { title: 'Acme renewal', stage: 'open', amount: 1600 });
+    await update(client, acme, { title: 'Acme renewal', stage: 'open', amount: 1600 });
     await wait;
 
     // Leaving: it no longer matches.
     wait = settled([umbrella, acme]);
-    await put(client, initech, { title: 'Initech', stage: 'won', amount: 2000 });
+    await update(client, initech, { title: 'Initech', stage: 'won', amount: 2000 });
     await wait;
 
     // Entering by an edit: the one that matched neither now matches.
     wait = settled([umbrella, acme, hooli]);
-    await put(client, hooli, { title: 'Hooli', stage: 'open', amount: 6000 });
+    await update(client, hooli, { title: 'Hooli', stage: 'open', amount: 6000 });
     await wait;
 
     // Deleted while matching.
@@ -246,7 +246,7 @@ describe('a query subscription takes a filter', { timeout: 120000 }, () => {
     expect(open.resourceIds).toHaveLength(1000);
 
     const pushes = vi.spyOn(client, 'handlePush');
-    await put(client, 'seed-00500', { title: 'changed', stage: 'open' });
+    await update(client, 'seed-00500', { title: 'changed', stage: 'open' });
     await vi.waitFor(() => expect(pushes).toHaveBeenCalled());
     const message = pushes.mock.calls.at(-1)![0];
     const entry = message.pushes[storedHashOf('current', query)]!;
@@ -444,7 +444,7 @@ describe('a filter names a snapshot\'s meta', { timeout: 60000 }, () => {
       expect(told).toHaveLength(1);
       expect(told[0]).toContain('"meta.recordedClaims.sub"');
       // The admin's edit takes `early` out of the member's "mine", which is what the note warns of.
-      await put(admin, early, { title: 'Early, edited', stage: 'open' });
+      await update(admin, early, { title: 'Early, edited', stage: 'open' });
       await vi.waitFor(() => expect(first.resourceIds).toEqual([late]));
       // With no index to look anything up, the host refuses, and says the same.
       expect(await rejection(member.resources.subscribeCurrent({ typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { 'meta.recordedClaims.sub': member.claims.sub } }).ready))

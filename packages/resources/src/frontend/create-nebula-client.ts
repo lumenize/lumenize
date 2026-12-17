@@ -1124,13 +1124,13 @@ export function createNebulaStore(
 
   /**
    * What a local write to a platform type's entries is refused with, through any view. A type whose
-   * entry in `PLATFORM_RESOURCE_TYPES` lists `put`, `_About`, takes a write beneath an entry's
+   * entry in `PLATFORM_RESOURCE_TYPES` lists `update`, `_About`, takes a write beneath an entry's
    * value and nothing else. Every other type takes none.
    */
   function platformTypeRefusal(name: string): InvalidArgumentError {
-    if (clientMayTransact(name, 'put')) {
+    if (clientMayTransact(name, 'update')) {
       return new InvalidArgumentError(`store.resources.${name} takes only a write beneath an entry's value, which the page `
-        + `sends as a put: no page deletes an entry of it or assigns one whole`);
+        + `sends as an update: no page deletes an entry of it or assigns one whole`);
     }
     return new InvalidArgumentError(`store.resources.${name} is read-only: a page changes the org tree through client.orgTree `
       + `(ensureNode, renameNode, relabelNode, addEdge, setPermission and the rest), and invites through client.resources.invite`);
@@ -1153,11 +1153,11 @@ export function createNebulaStore(
     const [rt, rid, field] = path.slice(addressed ? 2 : 1);
     // A page writes a platform type only as its entry in `PLATFORM_RESOURCE_TYPES` allows. The
     // tree's nodes change through `client.orgTree` and an invite's status through
-    // `client.resources.invite`, so their entries list no op. `_About`'s lists `put`, so a write
+    // `client.resources.invite`, so their entries list no op. `_About`'s lists `update`, so a write
     // beneath an entry's value passes and is sent as one. The throw stops any other write before it
     // lands in the store, through any view and at any depth, the type's whole map included, so
     // nothing is shown and nothing is sent.
-    if (rt?.startsWith('_') && !(rid !== undefined && field === 'value' && clientMayTransact(rt, 'put'))) {
+    if (rt?.startsWith('_') && !(rid !== undefined && field === 'value' && clientMayTransact(rt, 'update'))) {
       throw platformTypeRefusal(rt);
     }
     if (rid === undefined) return;
@@ -1302,7 +1302,7 @@ export function createNebulaStore(
       });
     },
     applyOptimistic(rt, at, value, validFrom, created) {
-      // Explicit transactionOps create/put paint (value + baseline version).
+      // Explicit transactionOps create/update paint (value + baseline version).
       withContext({ source: 'remote' }, () => {
         writeEntry(rt, at, ['value'], value, created?.typeName);
         writeEntry(rt, at, ['meta', 'validFrom'], validFrom);

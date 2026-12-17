@@ -15,14 +15,14 @@
  *
  * Three limbs:
  *  1. **Upward passage confers no dominion.** A star-scoped member reaches its parent Galaxy:
- *     `Galaxy.getCurrentOntology` (bare `@mesh()`) RETURNS, while a put of the Galaxy's `_About`,
+ *     `Galaxy.getCurrentOntology` (bare `@mesh()`) RETURNS, while an update of the Galaxy's `_About`,
  *     which only dominion or a grant of `write` at `about` lands, REFUSES. Collapse either
  *     direction and exactly one flips.
  *     Through the Galaxy's one `resources` door, the same member's transaction is ADMITTED and told
  *     `permission` as a resolved result, while the per-op entry it replaced is refused as ABSENT; and
  *     its subscribe to the Galaxy's tree and roster both land, since what a tree or roster shows is
  *     visible to anyone with passage (checks happen where an action is taken, never at the view).
- *  2. **Downward is total for an admin.** The Galaxy admin's own put of the `_About` lands, so
+ *  2. **Downward is total for an admin.** The Galaxy admin's own update of the `_About` lands, so
  *     limb 1's refusal is about the CALLER's dominion rather than a write nobody can make.
  *  3. **A non-admin reaches its own scope and nothing beneath it.** A galaxy-tier non-admin gets no
  *     token on a tenant Star's host beneath their galaxy — the refresh mints a plain membership on
@@ -90,14 +90,14 @@ async function refusal(op: Promise<unknown>): Promise<string | null> {
   }
 }
 
-/** A put of a name on the Galaxy's `_About`, through `client.at` from the version it reads, as a
+/** An update of a name on the Galaxy's `_About`, through `client.at` from the version it reads, as a
  *  page writes it. A refusal rejects with the tree's message. */
-async function putGalaxyName(client: Driver['client'], galaxy: string, name: string): Promise<unknown> {
+async function updateGalaxyName(client: Driver['client'], galaxy: string, name: string): Promise<unknown> {
   const at = client.at({ bindingName: 'GALAXY', instanceName: galaxy });
   const current = await at.resources.read('_About', ABOUT_ID);
-  assert.ok(current, `the Galaxy ${galaxy} must hold an _About to put`);
+  assert.ok(current, `the Galaxy ${galaxy} must hold an _About to update`);
   return at.resources.transaction({
-    [ABOUT_ID]: { op: 'put', typeName: '_About', ifUnchangedSince: current.meta.validFrom, value: { name } },
+    [ABOUT_ID]: { op: 'update', typeName: '_About', ifUnchangedSince: current.meta.validFrom, value: { name } },
   });
 }
 
@@ -166,14 +166,14 @@ export async function run(stack: DevStack): Promise<void> {
     // Same caller, same node, one call apart. That is what makes this pair capable of catching a
     // collapse: a change that granted dominion upward reds here while limb 1a stays green, and a
     // change that refused passage upward reds there while this stays green.
-    // The member holds no grant at the Galaxy's `about`, so only dominion would land the put.
+    // The member holds no grant at the Galaxy's `about`, so only dominion would land the update.
     // ⚠️ Match the TREE's message. A bare "rejected" would also be satisfied by a boundary
     // refusal, i.e. by the caller never reaching the Galaxy at all — which would mean limb 1a is
     // broken and this limb is silently agreeing with it.
-    const writeRefusal = await refusal(putGalaxyName(member.client, galaxy, 'pwned'));
+    const writeRefusal = await refusal(updateGalaxyName(member.client, galaxy, 'pwned'));
     assert.equal(
       writeRefusal ?? '(succeeded)', `TransactionRefusedError: ${ABOUT_ID} permission-denied`,
-      'a Star member must be refused a put of the Galaxy\'s _About by the tree, which reads its ' +
+      'a Star member must be refused an update of the Galaxy\'s _About by the tree, which reads its ' +
       `dominion from its host, not by the passage boundary — upward dominion is nil (ADR-015 clause 2). Got: ${writeRefusal}`,
     );
 
@@ -225,8 +225,8 @@ export async function run(stack: DevStack): Promise<void> {
     // Without this, limb 1b stays green against an `_About` nobody can write at all. The owner
     // holds no grant at `about` either, so dominion is what lands it.
     assert.equal(
-      await refusal(putGalaxyName(owner.client, galaxy, 'ok')), null,
-      'the Galaxy\'s own admin was refused a put of its _About — limb 1b would then be vacuous',
+      await refusal(updateGalaxyName(owner.client, galaxy, 'ok')), null,
+      'the Galaxy\'s own admin was refused an update of its _About — limb 1b would then be vacuous',
     );
 
     // ── LIMB 3: a non-admin reaches its own scope and NOTHING BENEATH it ────────────────────────

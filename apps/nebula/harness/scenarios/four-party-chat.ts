@@ -229,13 +229,13 @@ export async function run(stack: DevStack): Promise<void> {
         return e.name === 'TransactionRefusedError' ? `${e.name}: ${Object.entries((e as Error & { resources: Record<string, { kind: string }> }).resources).map(([id, r]) => `${id} ${r.kind}`).join(', ')}` : e.message;
       }
     };
-    /** A put of the Galaxy's `_About` through `client.at`, from the version it reads, as a page writes it. */
-    const putAbout = async (client: Driver['client']) => {
+    /** An update of the Galaxy's `_About` through `client.at`, from the version it reads, as a page writes it. */
+    const updateAbout = async (client: Driver['client']) => {
       const at = client.at({ bindingName: 'GALAXY', instanceName: SCOPE });
       const current = await at.resources.read('_About', ABOUT_ID);
       assert.ok(current, 'the Galaxy holds an _About');
       return at.resources.transaction({
-        [ABOUT_ID]: { op: 'put', typeName: '_About', ifUnchangedSince: current.meta.validFrom, value: { name: 'pwned' } },
+        [ABOUT_ID]: { op: 'update', typeName: '_About', ifUnchangedSince: current.meta.validFrom, value: { name: 'pwned' } },
       });
     };
     const aboutRefused = `TransactionRefusedError: ${ABOUT_ID} permission-denied`;
@@ -249,7 +249,7 @@ export async function run(stack: DevStack): Promise<void> {
     assert.ok(report && typeof report.container === 'object',
       'Austen (chat write) runs buildNow directly and gets a per-step report (container-free here, so its container step fails and says so)');
     assert.equal(
-      await refusal(putAbout(g)), aboutRefused,
+      await refusal(updateAbout(g)), aboutRefused,
       'the Galaxy\'s _About stays behind dominion — Austen\'s grant at the chat node gives her no write at `about`',
     );
     // Austen's `.dev` session is a DIFFERENT sub with no grant on the Galaxy's tree: passage
@@ -261,8 +261,8 @@ export async function run(stack: DevStack): Promise<void> {
       'the .dev session holds no chat floor on the Galaxy host — refused by the DAG, not the boundary',
     );
     assert.equal(
-      await refusal(putAbout(d)), aboutRefused,
-      'the .dev admin bit is not dominion over the Galaxy — the tree refuses the put of its _About',
+      await refusal(updateAbout(d)), aboutRefused,
+      'the .dev admin bit is not dominion over the Galaxy — the tree refuses the update of its _About',
     );
     console.error('  ✓ the chat floor: Austen reads, writes and builds directly; the Galaxy\'s _About refused to both her sessions');
 

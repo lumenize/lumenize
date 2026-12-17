@@ -159,21 +159,21 @@ describe('the impersonation mint — the DAG verdict', () => {
     expect(wire.meta.recordedClaims.aud).toBe(star);
 
     // ── The chain is part of who wrote it ──
-    // A put made under impersonation, resent from the member's own session, is another writer's
+    // An update made under impersonation, resent from the member's own session, is another writer's
     // write: told it conflicts, never the impersonated write's moment. The same resend from the
     // impersonating session is a repeat, which is what makes the writer the discriminator.
     // Mutation: drop the `act` subs from `identityKey` → the member's resend is recognized → reds.
-    const put = { [rid]: { op: 'put' as const, ifUnchangedSince: first.ok ? first.validFrom : '', value: { label: 'two' } } };
-    const putOnce = await impersonating.lmz.callAsync('STAR', star,
-      impersonating.ctn<Star>().resources.transaction(VERSION, put)) as TransactionResult;
-    if (!putOnce.ok) throw new Error('the impersonated put failed');
+    const update = { [rid]: { op: 'update' as const, ifUnchangedSince: first.ok ? first.validFrom : '', value: { label: 'two' } } };
+    const updateOnce = await impersonating.lmz.callAsync('STAR', star,
+      impersonating.ctn<Star>().resources.transaction(VERSION, update)) as TransactionResult;
+    if (!updateOnce.ok) throw new Error('the impersonated update failed');
     const fromMember = await memberClient.lmz.callAsync('STAR', star,
-      memberClient.ctn<Star>().resources.transaction(VERSION, structuredClone(put))) as TransactionResult;
+      memberClient.ctn<Star>().resources.transaction(VERSION, structuredClone(update))) as TransactionResult;
     expect(fromMember.ok).toBe(false);
     expect((fromMember as { ok: false; errors: Record<string, { type: string }> }).errors[rid].type).toBe('conflict');
     const fromImpersonation = await impersonating.lmz.callAsync('STAR', star,
-      impersonating.ctn<Star>().resources.transaction(VERSION, structuredClone(put))) as TransactionResult;
-    expect(fromImpersonation).toEqual({ ok: true, validFrom: putOnce.validFrom });
+      impersonating.ctn<Star>().resources.transaction(VERSION, structuredClone(update))) as TransactionResult;
+    expect(fromImpersonation).toEqual({ ok: true, validFrom: updateOnce.validFrom });
 
     admin[Symbol.dispose](); memberClient[Symbol.dispose]();
   });

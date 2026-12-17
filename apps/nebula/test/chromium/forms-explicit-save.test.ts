@@ -94,7 +94,7 @@ describe('coding-your-ui § Forms: explicit save', () => {
 
     const stored = await other.resources.read('todo', id);
     await other.resources.transaction({
-      [id]: { op: 'put', typeName: 'todo', ifUnchangedSince: stored!.meta.validFrom, value: { title: 'Buy almond milk', description: 'Two litres', status: 'open' } },
+      [id]: { op: 'update', typeName: 'todo', ifUnchangedSince: stored!.meta.validFrom, value: { title: 'Buy almond milk', description: 'Two litres', status: 'open' } },
     });
     await vi.waitFor(() => expect(page.store.resources.todo[id].value.title, 'the page hears the other save').toBe('Buy almond milk'));
     expect(title.value, 'a save elsewhere leaves the copied fields alone').toBe('Buy oat milk');

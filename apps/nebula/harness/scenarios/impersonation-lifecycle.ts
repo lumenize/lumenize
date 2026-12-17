@@ -438,7 +438,7 @@ export async function run(stack: DevStack): Promise<void> {
       const first = await asAdmin.resources.subscribe('Chat', chatId).snapshot;
       assert.equal((first?.value as { title?: string } | undefined)?.title, 'before',
         "the child's subscribe must answer with the Chat's snapshot");
-      await studio.resources.transaction({ [chatId]: { op: 'put', typeName: 'Chat', value: { title: 'after' } } as any });
+      await studio.resources.transaction({ [chatId]: { op: 'update', typeName: 'Chat', value: { title: 'after' } } as any });
       await until('the child to hear the rename', () => titles.includes('after'));
     } catch (e) {
       problems.push(`the child's resources: ${(e as Error).message}`);

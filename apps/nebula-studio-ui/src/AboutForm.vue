@@ -7,7 +7,7 @@
  * arrived (`aboutFormOpens`), so it copies its fields from the entry once, as it is set up, and a
  * form with blank fields over a stored name cannot exist.
  *
- * Save needs a name, and the page writes it as one put with the viewer's own token, naming the
+ * Save needs a name, and the page writes it as one update with the viewer's own token, naming the
  * version the form was filled from. A change someone else saved while the form was open comes back
  * as a conflict: the form says so, keeps what was typed, and a second Save replaces their change.
  * Later writes nothing. Both close the form, and nothing remembers Later, so the next load asks
@@ -44,7 +44,7 @@ const props = defineProps<{
   entry: AboutEntry;
   /** Shrinks and uploads a picked file, resolving with the path the picture route returned. */
   upload: (file: File) => Promise<string>;
-  /** Writes the value as a put from `validFrom`, rejecting with the host's refusal. */
+  /** Writes the value as an update from `validFrom`, rejecting with the host's refusal. */
   save: (value: AboutValue, validFrom: string | undefined) => Promise<void>;
 }>();
 

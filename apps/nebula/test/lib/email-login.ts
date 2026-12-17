@@ -765,10 +765,10 @@ export function nameOfSlug(slug: string): string {
 
 /**
  * Write the account's name, and its app's, as their founder: one Client on the account's host,
- * holding a token whose `aud` is the account, puts the account's `_About` at its own mesh node and
+ * holding a token whose `aud` is the account, updates the account's `_About` at its own mesh node and
  * the app's at its Galaxy through `client.at`. A Client on the app's host could not write the
  * account's, since passage runs upward and dominion downward. Each is written only where it holds
- * no name, so scenarios that share an app write once; a put that loses a race to another writer's
+ * no name, so scenarios that share an app write once; an update that loses a race to another writer's
  * name keeps theirs.
  */
 export async function nameAccountAndApp(options: {
@@ -793,7 +793,7 @@ export async function nameAccountAndApp(options: {
   }
 }
 
-/** Put `name` on the `_About` `resources` reaches, unless it holds one already. */
+/** Update the `_About` `resources` reaches to hold `name`, unless it holds one already. */
 async function nameIfMissing(resources: Pick<NebulaClient['resources'], 'read' | 'transaction'>, name: string): Promise<void> {
   const named = (entry: { value?: unknown } | null | undefined) => {
     const current = (entry?.value as { name?: unknown } | undefined)?.name;
@@ -804,7 +804,7 @@ async function nameIfMissing(resources: Pick<NebulaClient['resources'], 'read' |
   if (named(entry)) return;
   try {
     await resources.transaction({
-      [ABOUT_ID]: { op: 'put', typeName: '_About', ifUnchangedSince: entry.meta.validFrom, value: { ...(entry.value as object), name } },
+      [ABOUT_ID]: { op: 'update', typeName: '_About', ifUnchangedSince: entry.meta.validFrom, value: { ...(entry.value as object), name } },
     });
   } catch (error) {
     if (!named(await resources.read('_About', ABOUT_ID))) throw error;

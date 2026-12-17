@@ -117,13 +117,13 @@ export async function run(stack: DevStack): Promise<void> {
     drivers.push(driver);
     return driver;
   };
-  /** A put on the `_About` at `tier`, through `client.at`, from the version it read. */
-  const putAbout = async (driver: Driver, tier: Tier | { bindingName: string; instanceName: string }, value: Record<string, string>) => {
+  /** An update on the `_About` at `tier`, through `client.at`, from the version it read. */
+  const updateAbout = async (driver: Driver, tier: Tier | { bindingName: string; instanceName: string }, value: Record<string, string>) => {
     const at = driver.client.at(tier as Tier);
     const current = await at.resources.read('_About', ABOUT_ID);
-    assert.ok(current, 'the _About must exist for a put');
+    assert.ok(current, 'the _About must exist for an update');
     await at.resources.transaction({
-      [ABOUT_ID]: { op: 'put', typeName: '_About', ifUnchangedSince: current.meta.validFrom, value: { ...(current.value as object), ...value } },
+      [ABOUT_ID]: { op: 'update', typeName: '_About', ifUnchangedSince: current.meta.validFrom, value: { ...(current.value as object), ...value } },
     });
   };
   /** Every request any page sends to an off-site host. */
@@ -219,20 +219,20 @@ export async function run(stack: DevStack): Promise<void> {
 
     await limb('limb 2 — a page open before the first name was written showed it without a reload, and a rename reached a second page', async () => {
       await c.page.evaluate(() => { (window as unknown as { __names?: number }).__names = 1; });
-      await putAbout(ownerOnTracker, 'galaxy', { name: 'Customer Tracker' });
+      await updateAbout(ownerOnTracker, 'galaxy', { name: 'Customer Tracker' });
       await until('the open page', 'Customer Tracker', () => textOf(c.page, 'studio-app-name'));
       assert.equal(await c.page.evaluate(() => (window as unknown as { __names?: number }).__names), 1, 'the page must show the name without a reload');
       const second = await c.page.context().newPage();
       await studio(second, TRACKER);
       await until('the second page', 'Customer Tracker', () => textOf(second, 'studio-app-name'));
-      await putAbout(ownerOnTracker, 'galaxy', { name: 'Deal Desk' });
+      await updateAbout(ownerOnTracker, 'galaxy', { name: 'Deal Desk' });
       await until('the second page after the rename', 'Deal Desk', () => textOf(second, 'studio-app-name'));
       await until('the first page after the rename', 'Deal Desk', () => textOf(c.page, 'studio-app-name'));
       await second.close();
     });
 
     await limb('limb 3 — the collaborator\'s Studio showed the app\'s name large with the account\'s beneath, and the app\'s name as the tab\'s title', async () => {
-      await putAbout(accountPage, 'universe', { name: 'Acme' });
+      await updateAbout(accountPage, 'universe', { name: 'Acme' });
       await until('the account beneath', 'Acme', () => textOf(c.page, 'studio-account-name'));
       await until('the tab title', 'Deal Desk', () => c.page.title());
       assert.equal(await c.page.getByTestId('studio-app-name').evaluate((el) => el.tagName), 'H1', 'the app\'s name must be the heading');
@@ -248,7 +248,7 @@ export async function run(stack: DevStack): Promise<void> {
 
     await limb('limb 5 — the account\'s page showed each app\'s name to the owner, and each app\'s slug to a member with no dominion', async () => {
       const onDesk = await connect(DESK, await ownerOn(DESK));
-      await putAbout(onDesk, 'galaxy', { name: 'Inventory' });
+      await updateAbout(onDesk, 'galaxy', { name: 'Inventory' });
       await o.page.goto(`${vite.scopeUrl(UNIVERSE)}/`, { waitUntil: 'domcontentloaded' });
       await until('the owner\'s account header', 'Acme', () => textOf(o.page, 'universe-name'));
       await until('the owner\'s list', ['Deal Desk', 'Inventory'], async () =>
@@ -266,10 +266,10 @@ export async function run(stack: DevStack): Promise<void> {
 
     await limb('limb 6 — a picture rendered only as a path the picture route returned, and an off-site URL sent no request', async () => {
       const path = await (ownerOnTracker.client as StudioClient).uploadPicture(new Blob([PNG], { type: 'image/png' }));
-      await putAbout(ownerOnTracker, 'galaxy', { picture: path });
+      await updateAbout(ownerOnTracker, 'galaxy', { picture: path });
       await until('the collaborator\'s app picture', path, () => c.page.getByTestId('studio-app-picture').getAttribute('src').catch(() => null));
-      await putAbout(ownerOnTracker, 'galaxy', { picture: `https://${OFFSITE}/logo.png` });
-      await putAbout(accountPage, 'universe', { picture: `//${SHORT_OFFSITE}/${crypto.randomUUID()}.png` });
+      await updateAbout(ownerOnTracker, 'galaxy', { picture: `https://${OFFSITE}/logo.png` });
+      await updateAbout(accountPage, 'universe', { picture: `//${SHORT_OFFSITE}/${crypto.randomUUID()}.png` });
       await ownerOnTracker.client.patchMyProfile({ picture: `https://${OFFSITE}/olive.png` });
       await until('the collaborator\'s app picture after the off-site write', 0, () => c.page.getByTestId('studio-app-picture').count());
       await o.page.reload({ waitUntil: 'domcontentloaded' });
@@ -282,7 +282,7 @@ export async function run(stack: DevStack): Promise<void> {
       await ownerOnTracker.client.orgTree.revokePermission(ABOUT_NODE_ID, ANYONE);
       try {
         // The revoke reaches a resource subscriber at the resource's next update, which this is.
-        await putAbout(ownerOnTracker, 'galaxy', { name: 'Renamed Desk' });
+        await updateAbout(ownerOnTracker, 'galaxy', { name: 'Renamed Desk' });
         const seen = new Set<string | undefined>();
         await until('the collaborator\'s upper left after the revoke and the rename', 'tracker', async () => {
           const shown = await textOf(c.page, 'studio-app-name');

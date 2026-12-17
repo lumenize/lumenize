@@ -78,9 +78,9 @@ describe('one moment per transaction that writes', () => {
     const [r1, r2, r3] = [uuid(), uuid(), uuid()];
     expect((await tx(a, dev, createTest(r1))).ok).toBe(true);
     expect((await tx(a, dev, createTest(r2))).ok).toBe(true);
-    // A conflict: a put naming a moment before r1 was created. Then a refusal: a member with no grant
+    // A conflict: an update naming a moment before r1 was created. Then a refusal: a member with no grant
     // creating at the root. Neither may move the latest moment.
-    const conflict = await tx(a, dev, { [r1]: { op: 'put', ifUnchangedSince: '2000-01-01T00:00:00.000Z', value: { title: 'x' } } });
+    const conflict = await tx(a, dev, { [r1]: { op: 'update', ifUnchangedSince: '2000-01-01T00:00:00.000Z', value: { title: 'x' } } });
     expect(conflict.ok === false && Object.values(conflict.errors)[0].type).toBe('conflict');
     const refused = await tx(m, dev, createTest(uuid()));
     expect(refused.ok === false && Object.values(refused.errors)[0].type).toBe('permission');
@@ -138,9 +138,9 @@ describe('a read that history does not slow', () => {
     if (!made.ok) throw new Error('setup create failed');
     let version = made.validFrom;
     for (let i = 1; i < 100; i++) {
-      const put = await tx(a, dev, { [child]: { op: 'put', ifUnchangedSince: version, value: { parent, label: `v${i}` } } });
-      if (!put.ok) throw new Error(`put ${i} failed`);
-      version = put.validFrom;
+      const update = await tx(a, dev, { [child]: { op: 'update', ifUnchangedSince: version, value: { parent, label: `v${i}` } } });
+      if (!update.ok) throw new Error(`update ${i} failed`);
+      version = update.validFrom;
     }
     const rows = await (runInDurableObject as any)(stub(dev), (_i: unknown, c: DurableObjectState) => ({
       history: c.storage.sql.exec('SELECT COUNT(*) AS n FROM Snapshots WHERE resourceId = ?', child).toArray()[0].n as number,

@@ -2798,7 +2798,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
         ...(was.codegen !== undefined ? { codegen: was.codegen } : {}),
       });
       await this.#resources.doTransaction({
-        [messageId]: { op: 'put', ifUnchangedSince: current.meta.validFrom, value },
+        [messageId]: { op: 'update', ifUnchangedSince: current.meta.validFrom, value },
       }, '');
     });
   }
@@ -3172,7 +3172,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
       ...(sourceCommit ? { sourceCommit } : {}),
       interrupted: [],
     };
-    // Checked with no `await` before the put, so the row is never written by a run already cut off.
+    // Checked with no `await` before the update, so the row is never written by a run already cut off.
     if (opts.live?.() === false) throw new Error('the run was cut off by the deadline before its turn began');
     this.ctx.storage.kv.put(TURN_ROW_KEY, row);
     return this.#runFromRow(row, config, onProgress, opts.onFirstWrite);
@@ -3319,7 +3319,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
       },
       update: async (id, round, version) => {
         if (!mine()) return 'not-this-turn';
-        return written(id, { op: 'put', ifUnchangedSince: version, value: value(round) }, round);
+        return written(id, { op: 'update', ifUnchangedSince: version, value: value(round) }, round);
       },
       interrupted: async () => this.turnRow()?.interrupted ?? [],
       recordInterrupted: async (index) => {

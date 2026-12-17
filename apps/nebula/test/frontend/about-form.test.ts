@@ -39,7 +39,7 @@ describe('asksForName', () => {
   });
 
   // The plane writes the Resource before any Client can name it, so `null` is a scope whose plane
-  // has not run, and Save would have no version to put from.
+  // has not run, and Save would have no version to update from.
   it('does not ask when nothing holds the id', () => {
     expect(asksForName({ entry: null, permission: 'admin', asked: false })).toBe(false);
   });

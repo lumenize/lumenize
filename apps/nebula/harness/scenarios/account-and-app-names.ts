@@ -9,7 +9,7 @@
  * invite to the conversation, and a tenant's founder by claiming a Star of their own.
  *
  *  1. **The account's page sends the chat ontology's version to the Universe, and `client.at`
- *     answers there.** The owner puts the account's name on the account's page, and a one-time
+ *     answers there.** The owner writes the account's name on the account's page, and a one-time
  *     read through `client.at('universe')` from the app's page resolves with it. The owner names
  *     the app on the app's page. Mutations: take the Universe's door off, and the read rejects;
  *     give the Universe a row of its own, and its version is no longer the one the page sends.
@@ -19,12 +19,12 @@
  *  3. **A Galaxy admin cannot change the account's `_About`, and neither can the account's founder
  *     from the app's host**, each refusal matched by message and fate. The founder's `authScope`
  *     covers the account while their token's `aud` does not, which the Galaxy admin's case cannot
- *     show. Mutations: let a put pass on passage, and the Galaxy admin's lands; read `authScope`
+ *     show. Mutations: let an update pass on passage, and the Galaxy admin's lands; read `authScope`
  *     in the tree's dominion check, and the founder's lands.
- *  4. **A collaborator on the `.dev` Star's host is refused a put of the app's `_About`, and lands
+ *  4. **A collaborator on the `.dev` Star's host is refused an update of the app's `_About`, and lands
  *     it once the owner grants them `write` at `about`.** The call carries no version and goes up
  *     to the Galaxy, and the refusal is the permission fate naming the `about` node. Mutation:
- *     let a put pass on passage, and the first one lands.
+ *     let an update pass on passage, and the first one lands.
  *  5. **The collaborator still reads the name after the owner renames the `about` node.**
  *     Mutation: find the Resource through the node slugged `about`, and the read finds nothing.
  *
@@ -90,18 +90,18 @@ export async function run(stack: DevStack): Promise<void> {
   /** The name on the `_About` at `tier`, read once through `client.at`, as a page reads it. */
   const nameAt = async (driver: Driver, tier: Tier): Promise<unknown> =>
     ((await driver.client.at(tier).resources.read('_About', ABOUT_ID))?.value as { name?: string } | undefined)?.name;
-  /** A put of a name on the `_About` at `tier`, through `client.at`, from the version it read. */
-  const putNameAt = async (driver: Driver, tier: Tier, name: string): Promise<unknown> => {
+  /** An update of a name on the `_About` at `tier`, through `client.at`, from the version it read. */
+  const updateNameAt = async (driver: Driver, tier: Tier, name: string): Promise<unknown> => {
     const current = await driver.client.at(tier).resources.read('_About', ABOUT_ID);
-    assert.ok(current, `the _About at the ${tier} must exist for a put`);
+    assert.ok(current, `the _About at the ${tier} must exist for an update`);
     return driver.client.at(tier).resources.transaction({
-      [ABOUT_ID]: { op: 'put', typeName: '_About', ifUnchangedSince: current.meta.validFrom, value: { name } },
+      [ABOUT_ID]: { op: 'update', typeName: '_About', ifUnchangedSince: current.meta.validFrom, value: { name } },
     });
   };
-  /** The error a refused put rejected with, or a failure naming who should have been refused. */
-  const refusedPut = async (driver: Driver, tier: Tier, name: string, who: string): Promise<Error & { resources?: Record<string, unknown> }> => {
-    const outcome = await putNameAt(driver, tier, name).then(() => undefined, (error: Error) => error);
-    assert.ok(outcome, `${who} must be refused a put of the ${tier}'s _About, and it landed`);
+  /** The error a refused update rejected with, or a failure naming who should have been refused. */
+  const refusedUpdate = async (driver: Driver, tier: Tier, name: string, who: string): Promise<Error & { resources?: Record<string, unknown> }> => {
+    const outcome = await updateNameAt(driver, tier, name).then(() => undefined, (error: Error) => error);
+    assert.ok(outcome, `${who} must be refused an update of the ${tier}'s _About, and it landed`);
     return outcome;
   };
   const deniedAtAbout = (error: Error & { resources?: Record<string, unknown> }, who: string) => {
@@ -160,11 +160,11 @@ export async function run(stack: DevStack): Promise<void> {
     const claimsOf = (token: string) => parseJwtUnsafe(token)!.payload as unknown as { aud: string; access: { authScope: string; scopeAdmin?: boolean } };
     assert.deepEqual(claimsOf(galaxyAdmin.accessToken).access, { authScope: APP, scopeAdmin: true }, 'the Galaxy admin must hold an admin membership at the app');
 
-    await limb('limb 1 — the account\'s page put the account\'s name, and the app\'s page read it through client.at(\'universe\')', async () => {
+    await limb('limb 1 — the account\'s page wrote the account\'s name, and the app\'s page read it through client.at(\'universe\')', async () => {
       assert.deepEqual((await accountPage.client.resources.read('_About', ABOUT_ID))?.value, {}, 'the account\'s _About must start empty');
-      await putNameAt(accountPage, 'universe', 'Acme');
+      await updateNameAt(accountPage, 'universe', 'Acme');
       assert.equal(await nameAt(ownerOnApp, 'universe'), 'Acme', 'the app\'s page must read the account\'s name');
-      await putNameAt(ownerOnApp, 'galaxy', 'Customer Tracker');
+      await updateNameAt(ownerOnApp, 'galaxy', 'Customer Tracker');
       assert.equal(await nameAt(ownerOnApp, 'galaxy'), 'Customer Tracker', 'the app\'s page must read the app\'s name');
     });
 
@@ -180,21 +180,21 @@ export async function run(stack: DevStack): Promise<void> {
       assert.deepEqual(accountTree[ABOUT_NODE_ID]?.value.grants, { [ANYONE]: 'read' }, 'the account\'s about node must grant anyone read');
     });
 
-    await limb('limb 3 — a Galaxy admin and the account\'s founder on the app\'s host were each refused a put of the account\'s _About', async () => {
+    await limb('limb 3 — a Galaxy admin and the account\'s founder on the app\'s host were each refused an update of the account\'s _About', async () => {
       const admin = await connect(APP, galaxyAdmin);
-      deniedAtAbout(await refusedPut(admin, 'universe', 'Admin was here', 'the Galaxy admin'), 'the Galaxy admin');
+      deniedAtAbout(await refusedUpdate(admin, 'universe', 'Admin was here', 'the Galaxy admin'), 'the Galaxy admin');
       const onApp = claimsOf((await refreshAccessToken(origin, owner.session, APP)).accessToken);
       assert.deepEqual([onApp.aud, onApp.access.authScope, onApp.access.scopeAdmin], [APP, UNIVERSE, true],
         'the founder\'s token on the app\'s host must rest on the account\'s admin membership, with the app as its aud');
-      deniedAtAbout(await refusedPut(ownerOnApp, 'universe', 'Founder was here', 'the account\'s founder on the app\'s host'), 'the account\'s founder on the app\'s host');
+      deniedAtAbout(await refusedUpdate(ownerOnApp, 'universe', 'Founder was here', 'the account\'s founder on the app\'s host'), 'the account\'s founder on the app\'s host');
       assert.equal(await nameAt(accountPage, 'universe'), 'Acme', 'the account\'s name must be unchanged');
     });
 
-    await limb('limb 4 — a collaborator on .dev\'s host was refused a put of the app\'s _About, and landed it once granted write at about', async () => {
+    await limb('limb 4 — a collaborator on .dev\'s host was refused an update of the app\'s _About, and landed it once granted write at about', async () => {
       const collaborator = await connect(DEV, collaboratorOnDev);
-      deniedAtAbout(await refusedPut(collaborator, 'galaxy', 'Deal Desk', 'the collaborator before the grant'), 'the collaborator before the grant');
+      deniedAtAbout(await refusedUpdate(collaborator, 'galaxy', 'Deal Desk', 'the collaborator before the grant'), 'the collaborator before the grant');
       await ownerOnApp.client.orgTree.setPermission(ABOUT_NODE_ID, collaboratorOnDev.sub, 'write');
-      await putNameAt(collaborator, 'galaxy', 'Deal Desk');
+      await updateNameAt(collaborator, 'galaxy', 'Deal Desk');
       assert.equal(await nameAt(ownerOnApp, 'galaxy'), 'Deal Desk', 'the owner must read the collaborator\'s name for the app');
     });
 

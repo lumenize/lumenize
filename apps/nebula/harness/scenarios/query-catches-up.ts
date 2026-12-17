@@ -138,9 +138,9 @@ export async function run(stack: DevStack): Promise<void> {
     const oneNow = await owner.client.resources.read('Chat', one);
     await write({ [one]: { op: 'move', typeName: 'Chat', ifUnchangedSince: oneNow!.meta.validFrom, nodeId: CHAT_NODE_ID } });
     const twoNow = await owner.client.resources.read('Chat', two);
-    await write({ [two]: { op: 'put', typeName: 'Chat', ifUnchangedSince: twoNow!.meta.validFrom, value: { title: 'keep two, renamed' } } });
+    await write({ [two]: { op: 'update', typeName: 'Chat', ifUnchangedSince: twoNow!.meta.validFrom, value: { title: 'keep two, renamed' } } });
     const heldNow = await owner.client.resources.read('Chat', held);
-    await write({ [held]: { op: 'put', typeName: 'Chat', ifUnchangedSince: heldNow!.meta.validFrom, value: { title: 'held, changed' } } });
+    await write({ [held]: { op: 'update', typeName: 'Chat', ifUnchangedSince: heldNow!.meta.validFrom, value: { title: 'held, changed' } } });
     await until(15_000, () => sorted((steadyAll!.resourceIds ?? [])).join() === sorted([two, three, four]).join(), 'the connected page to hold the writes');
     await new Promise((r) => setTimeout(r, GRACE_MS + 3_000));
     away.client.connect();

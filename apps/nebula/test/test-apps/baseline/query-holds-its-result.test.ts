@@ -146,7 +146,7 @@ describe('a message carries a commit to a tab as one step', () => {
 
     let seen = tab.pushes.length;
     version = await write(s.admin, {
-      [s.parent]: { op: 'put', ifUnchangedSince: version, value: { name: 'p2' } }, [uuid()]: child(s.parent, s.team),
+      [s.parent]: { op: 'update', ifUnchangedSince: version, value: { name: 'p2' } }, [uuid()]: child(s.parent, s.team),
     });
     await vi.waitFor(() => expect(after(tab, seen)).toHaveLength(1));
     let message = after(tab, seen)[0]!;
@@ -155,7 +155,7 @@ describe('a message carries a commit to a tab as one step', () => {
 
     seen = tab.pushes.length;
     await write(s.admin, {
-      [s.parent]: { op: 'put', ifUnchangedSince: version, value: { name: 'p3' } }, [uuid()]: child(s.parent, s.team, big(300_000)),
+      [s.parent]: { op: 'update', ifUnchangedSince: version, value: { name: 'p3' } }, [uuid()]: child(s.parent, s.team, big(300_000)),
     });
     await vi.waitFor(() => expect(after(tab, seen)).toHaveLength(1));
     message = after(tab, seen)[0]!;
@@ -433,7 +433,7 @@ describe('a first read', () => {
     using reading = tab.resources.subscribeCurrent(s.at(ROOT_NODE_ID));
     await held.reached;
     const seen = tab.pushes.length;
-    await write(s.admin, { [r]: { op: 'put', ifUnchangedSince: created, value: { parent: s.parent, label: 'won' } } });
+    await write(s.admin, { [r]: { op: 'update', ifUnchangedSince: created, value: { parent: s.parent, label: 'won' } } });
     await vi.waitFor(() => expect(tab.pushes.length).toBeGreaterThan(seen));
     using listWon = tab.resources.subscribeCurrent(won);
     let bothHold = 0;
@@ -466,7 +466,7 @@ describe('a first read', () => {
     using list = tab.resources.subscribeCurrent(query);
     await held.reached;
     // Between the pages: one result changed, one added, and the last of them removed.
-    const changed = await write(s.admin, { [ids[0]!]: { op: 'put', ifUnchangedSince: at[ids[0]!]!, value: { parent: s.parent, label: 'changed' } } });
+    const changed = await write(s.admin, { [ids[0]!]: { op: 'update', ifUnchangedSince: at[ids[0]!]!, value: { parent: s.parent, label: 'changed' } } });
     const added = uuid();
     await write(s.admin, { [added]: child(s.parent, s.team, 'added') });
     await write(s.admin, { [ids[2]!]: { op: 'delete', ifUnchangedSince: at[ids[2]!]! } });
@@ -608,7 +608,7 @@ describe('a patch keeps the whole value', () => {
     } } });
     await vi.waitFor(() => expect(list.resourceIds).toEqual([id]));
     const seen = tab.pushes.length;
-    await write(s.admin, { [id]: { op: 'put', ifUnchangedSince: created, value: {
+    await write(s.admin, { [id]: { op: 'update', ifUnchangedSince: created, value: {
       parent: s.parent, label: 'patched', at: new Date('2026-11-24T12:00:00.000Z'), big: 2n ** 70n, tags, same: tags,
     } } });
     await vi.waitFor(() => expect(tab._heldForTest(id)?.value.label).toBe('patched'));
@@ -652,7 +652,7 @@ describe('what a commit writes and what a subscribe answers', () => {
     const quiet = uuid();
     await s.admin.orgTree.ensureNode(quiet, ROOT_NODE_ID, 'quiet', 'Quiet');
     const createAt = async (nodeId: string) => { const id = uuid(); return { id, at: await write(s.admin, { [id]: child(s.parent, nodeId) }) }; };
-    const update = (id: string, at: string) => write(s.admin, { [id]: { op: 'put', ifUnchangedSince: at, value: { parent: s.parent, label: 'u' } } });
+    const update = (id: string, at: string) => write(s.admin, { [id]: { op: 'update', ifUnchangedSince: at, value: { parent: s.parent, label: 'u' } } });
     const seedQuiet = await createAt(quiet);
     const seedTeam = await createAt(s.team);
     const baseCreate = await rowsWritten(s.star, () => createAt(quiet));
@@ -793,7 +793,7 @@ describe('a tab that missed writes catches up from the moment it holds', () => {
     const [inA, inB, behind] = [uuid(), uuid(), uuid()];
     const v2 = await write(s.admin, {
       [inA]: child(s.parent, s.team, 'a'), [inB]: child(s.parent, other, 'b'),
-      [r]: { op: 'put', ifUnchangedSince: v1, value: { parent: s.parent, label: 'r two' } },
+      [r]: { op: 'update', ifUnchangedSince: v1, value: { parent: s.parent, label: 'r two' } },
     });
     await held.reached;
     const received = tab.pushes.length;
@@ -1067,11 +1067,11 @@ describe('a tab that missed writes catches up from the moment it holds', () => {
     const created = await write(s.admin, { [id]: child(s.parent, s.team, 'r') });
     using list = tab.resources.subscribeCurrent(query); await list.ready;
     tab.dropPushes = 2;
-    const own = await tab.resources.transaction({ [id]: { op: 'put', typeName: 'Child', ifUnchangedSince: created, value: { parent: s.parent, label: 'r', at: new Date('2026-11-25T00:00:00.000Z') } } } as never);
+    const own = await tab.resources.transaction({ [id]: { op: 'update', typeName: 'Child', ifUnchangedSince: created, value: { parent: s.parent, label: 'r', at: new Date('2026-11-25T00:00:00.000Z') } } } as never);
     expect(own.kind).toBe('committed');
     const ownAt = (own as { validFrom?: string; results?: Record<string, { validFrom: string }> }).results?.[id]?.validFrom
       ?? (await s.admin.resources.read('Child', id))!.meta.validFrom;
-    await write(s.admin, { [id]: { op: 'put', ifUnchangedSince: ownAt, value: { parent: s.parent, label: 'r' } } });
+    await write(s.admin, { [id]: { op: 'update', ifUnchangedSince: ownAt, value: { parent: s.parent, label: 'r' } } });
     await vi.waitFor(() => expect(tab.dropPushes).toBe(0));
     const reads = entries.filter((e) => e.message === 'read whole').length;
     tab._restoreSubscriptionsForTest();
@@ -1099,12 +1099,12 @@ describe('a tab that missed writes catches up from the moment it holds', () => {
     const created = await write(s.admin, { [x]: child(s.parent, s.team, 'x') });
     const inTeam = tab.resources.subscribeCurrent(s.at(s.team)); await inTeam.ready;
     tab.dropPushes = 1;
-    const keyed = await write(s.admin, { [x]: { op: 'put', ifUnchangedSince: created, value: { parent: s.parent, label: 'x', at: new Date('2026-11-25T00:00:00.000Z') } } });
+    const keyed = await write(s.admin, { [x]: { op: 'update', ifUnchangedSince: created, value: { parent: s.parent, label: 'x', at: new Date('2026-11-25T00:00:00.000Z') } } });
     await vi.waitFor(() => expect(tab.dropPushes).toBe(0));
     const all = tab.resources.subscribeCurrent(s.at(ROOT_NODE_ID)); await all.ready;
     expect('at' in (tab._heldForTest(x)!.value as object)).toBe(true);
     const calls = holdCalls(tab, 1, ...also);
-    await write(s.admin, { [x]: { op: 'put', ifUnchangedSince: keyed, value: { parent: s.parent, label: 'x' } } });
+    await write(s.admin, { [x]: { op: 'update', ifUnchangedSince: keyed, value: { parent: s.parent, label: 'x' } } });
     await calls(1).reached;
     await afterwards(s, tab, calls);
     calls(1).release();
@@ -1305,7 +1305,7 @@ describe('a catch-up names each resource the tab holds by id', () => {
     const tab = await adminTab(s.star);
     const id = uuid();
     const v1 = await write(s.admin, { [id]: child(s.parent, s.team, 'one') });
-    const v2 = await write(s.admin, { [id]: { op: 'put', ifUnchangedSince: v1, value: { parent: s.parent, label: 'two' } } });
+    const v2 = await write(s.admin, { [id]: { op: 'update', ifUnchangedSince: v1, value: { parent: s.parent, label: 'two' } } });
     const patched = (await catchUpCall(tab, s.star, [{ resourceId: id, validFrom: v1 }])).resources?.[id];
     expect(patched && 'patch' in patched ? patched.previousValidFrom : patched).toBe(v1);
     expect((patched as { patch: unknown[] }).patch.length).toBeGreaterThan(0);
@@ -1345,7 +1345,7 @@ describe('a catch-up names each resource the tab holds by id', () => {
     const tab = await adminTab(s.star);
     const [once, held] = [uuid(), uuid()];
     const v1 = await write(s.admin, { [once]: child(s.parent, s.team, 'once'), [held]: child(s.parent, s.team, 'held') });
-    const v2 = await write(s.admin, { [once]: { op: 'put', ifUnchangedSince: v1, value: { parent: s.parent, label: 'once more' } } });
+    const v2 = await write(s.admin, { [once]: { op: 'update', ifUnchangedSince: v1, value: { parent: s.parent, label: 'once more' } } });
     const page = await catchUpCall(tab, s.star, [{ resourceId: once, validFrom: v1, readOnce: true }, { resourceId: held, validFrom: v1 }]);
     const read = page.resources?.[once];
     expect(read && 'snapshot' in read ? read.snapshot?.meta.validFrom : read).toBe(v2);
@@ -1908,7 +1908,7 @@ describe('a catch-up reads through the tree as it stood', () => {
     if (way === 'left') await s.admin.orgTree.removeEdge(s.team, elsewhere);
     else await s.admin.orgTree.addEdge(s.team, elsewhere);
     await write(s.admin, Object.fromEntries([uuid(), uuid(), uuid()].map((big3) => [big3, child(s.parent, ROOT_NODE_ID, big(900_000))])));
-    await write(s.admin, { [id]: { op: 'put', ifUnchangedSince: first, value: { parent: s.parent, label: 'new' } } as never });
+    await write(s.admin, { [id]: { op: 'update', ifUnchangedSince: first, value: { parent: s.parent, label: 'new' } } as never });
     const { page, entry } = await catchUp(s, s.admin, s.at(s.team), moment);
     expect(page.hasMore).toBe(true);
     if (way === 'left') expect(entry).toEqual({ patch: { [id]: null } });

@@ -235,7 +235,7 @@ export async function run(stack: DevStack): Promise<void> {
       () => create(writer, 'Tag', { label: 'moves .dev to v2' }));
     assert.equal(devMoved, 'committed', `the .dev Star never installed v2 (last outcome: ${devMoved})`);
 
-    // The writer subscribes too, so its `put` versions auto-derive; the watcher is the one measured.
+    // The writer subscribes too, so its `update` versions auto-derive; the watcher is the one measured.
     watcher.client.watched = xId;
     const watchSub = watcher.client.resources.subscribe('Item', xId);
     const writeSub = writer.client.resources.subscribe('Item', xId);
@@ -250,7 +250,7 @@ export async function run(stack: DevStack): Promise<void> {
       let outcome: string;
       try {
         outcome = (await step(`rename #${bumps}`, 30_000, () => writer.client.resources.transaction({
-          [xId]: { op: 'put', typeName: 'Item', value: { title: `x-${bumps}` } } as any,
+          [xId]: { op: 'update', typeName: 'Item', value: { title: `x-${bumps}` } } as any,
         }))).kind;
       } catch (err) {
         outcome = `threw: ${(err instanceof Error ? err.message : String(err)).slice(0, 70)}`;

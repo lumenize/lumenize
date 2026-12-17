@@ -135,11 +135,11 @@ describe('each kind hears only its own updates', () => {
     });
     const before = { r: counts(r), q: counts(q), w: counts(w) };
 
-    // One update of each kind: a resource put, a query member, a tree change, and q's leave (a roster change).
+    // One update of each kind: a resource update, a query member, a tree change, and q's leave (a roster change).
     admin.callStarRead(star, VERSION, topic);
     await vi.waitFor(() => expect(admin.callCompleted).toBe(true));
     const version = (admin.lastResult as { meta: { validFrom: string } }).meta.validFrom;
-    await commit(admin, star, { [topic]: { op: 'put', ifUnchangedSince: version, value: { name: 't2' } } });
+    await commit(admin, star, { [topic]: { op: 'update', ifUnchangedSince: version, value: { name: 't2' } } });
     await commit(admin, star, { [uuid()]: { op: 'create', typeName: 'Child', nodeId: ROOT_NODE_ID, value: { parent: P, label: 'c' } } });
     await vi.waitFor(() => expect(q.queryUpdateCount).toBe(before.q.query + 1));
     data[Symbol.dispose]();

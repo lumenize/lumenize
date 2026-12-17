@@ -385,13 +385,13 @@ async function uploadPicture(file: File): Promise<string> {
   return await nebula.value!.client.uploadPicture(await downscaleImage(file));
 }
 /**
- * Save is one put at this page's own mesh node, with the viewer's own token, from `validFrom`, the
+ * Save is one update at this page's own mesh node, with the viewer's own token, from `validFrom`, the
  * version the form was filled from. So a change someone else saved meanwhile is refused as a
  * conflict, which the form shows, instead of being overwritten.
  */
 async function saveAbout(value: AboutValue, validFrom: string | undefined): Promise<void> {
   await nebula.value!.client.resources.transaction({
-    [ABOUT_ID]: { op: "put", typeName: "_About", ...(validFrom ? { ifUnchangedSince: validFrom } : {}), value },
+    [ABOUT_ID]: { op: "update", typeName: "_About", ...(validFrom ? { ifUnchangedSince: validFrom } : {}), value },
   });
 }
 
@@ -808,13 +808,13 @@ function enterScope(scope: string): void {
 const NAME_REFUSAL_MS = 4000;
 
 /** Name an app just created, at its own Galaxy: one read for the version of the `_About` its plane
- *  wrote, then one put from that version. This is the one write the account's page sends to another
+ *  wrote, then one update from that version. This is the one write the account's page sends to another
  *  mesh node, named by binding and instance name since `at` takes no tier beneath the page's own. */
 async function nameNewApp(galaxy: string, name: string): Promise<void> {
   const resources = nebula.value!.client.at({ bindingName: "GALAXY", instanceName: galaxy }).resources;
   const about = await resources.read("_About", ABOUT_ID);
   await resources.transaction({
-    [ABOUT_ID]: { op: "put", typeName: "_About", ...(about?.meta.validFrom ? { ifUnchangedSince: about.meta.validFrom } : {}), value: { name } },
+    [ABOUT_ID]: { op: "update", typeName: "_About", ...(about?.meta.validFrom ? { ifUnchangedSince: about.meta.validFrom } : {}), value: { name } },
   });
 }
 

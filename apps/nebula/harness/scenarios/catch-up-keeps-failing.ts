@@ -8,7 +8,7 @@
  * `random: () => 0`, so a retry goes at once. Tab B is a second client of the owner, which writes.
  *
  * **The cause.** A reads a Chat `d` once, on a node no list of A's queries. B changes `d`, and A
- * puts `d` naming the version it read. A Chat read once always gets a catch-up, so each such put
+ * updates `d` naming the version it read. A Chat read once always gets a catch-up, so each such update
  * starts one. **The stall.** A's socket holds what it receives from each catch-up's answer on, for
  * 6 s, one stall after another, so each catch-up times out while A is connected.
  *
@@ -20,7 +20,7 @@
  *  2. **The count carries across a reconnect.** Two failures, then a drop inside the grace period,
  *     then one more failure stops the Client. *Reds if a reconnect resets the count.*
  *  3. **A success resets the count.** Two failures, then a catch-up answered in time. A second
- *     stale put starts the next catch-up, and two failures leave the Client running; a third stops
+ *     stale update starts the next catch-up, and two failures leave the Client running; a third stops
  *     it. *Reds if a success leaves the count.*
  *  4. **The stop adds one toast.** While a catch-up holds A's writes, A's store writes two Chats in
  *     its list. The stop leaves one toast with a reload button, and each Chat's entry holds the
@@ -118,7 +118,7 @@ export async function run(stack: DevStack): Promise<void> {
       return outcome;
     };
     const create = (id: string, nodeId: string, title: string) => ({ [id]: { op: 'create', typeName: 'Chat', nodeId, value: { title } } });
-    const put = (ifUnchangedSince: string, title: string) => ({ op: 'put' as const, typeName: 'Chat', ifUnchangedSince, value: { title } });
+    const update = (ifUnchangedSince: string, title: string) => ({ op: 'update' as const, typeName: 'Chat', ifUnchangedSince, value: { title } });
     // A Chat in A's list, so A holds a query whose read a failure must not start again.
     await bWrite(create(crypto.randomUUID(), listNode, `in-list-${tag}`));
 
@@ -191,13 +191,13 @@ export async function run(stack: DevStack): Promise<void> {
       closers.push(() => list[Symbol.dispose]());
       await list.ready;
       const catchUps = (from = 0) => sent.filter((s) => s.kind === 'catchUp' && s.at >= from);
-      /** A Chat on `aside`, read once by A, then changed by B: a put of A's naming `read` is stale. */
+      /** A Chat on `aside`, read once by A, then changed by B: an update of A's naming `read` is stale. */
       const staleChat = async () => {
         const d = crypto.randomUUID();
         const v0 = validFromOf(await bWrite(create(d, aside, `d-${tag}`)), d);
         const read = await A.client.resources.read('Chat', d);
         assert.equal(read?.meta.validFrom, v0, 'fixture guard: A reads d at the version B created');
-        const vB = validFromOf(await bWrite({ [d]: put(v0, 'B') }), d);
+        const vB = validFromOf(await bWrite({ [d]: update(v0, 'B') }), d);
         return { d, v0, vB };
       };
       /** Each stall let go on its timer, after holding the catch-up's answer at least the timeout. */
@@ -221,7 +221,7 @@ export async function run(stack: DevStack): Promise<void> {
       const t = await tab();
       const { d, v0 } = await t.staleChat();
       const from = Date.now();
-      const refused = rejectionOf(t.A.client.resources.transaction({ [d]: put(v0, 'A') }), "A's put of d");
+      const refused = rejectionOf(t.A.client.resources.transaction({ [d]: update(v0, 'A') }), "A's update of d");
       await until(10_000, () => t.catchUps(from).length >= 1, 'A to send its first catch-up');
       // Made while the catch-up runs, so the tab holds it.
       const e = crypto.randomUUID();
@@ -231,7 +231,7 @@ export async function run(stack: DevStack): Promise<void> {
       assert.ok(t.stopped.length > 0, `three failed catch-ups must stop the Client: A sent ${t.catchUps(from).length} and runs on`);
       assert.equal(t.stopped[0]!.name, 'OutOfSyncError', `onStopped must hear an OutOfSyncError: ${t.stopped[0]!.name}: ${t.stopped[0]!.message}`);
       assert.equal(t.catchUps(from).length, 3, `A must send three catch-ups before it stops: sent ${t.catchUps(from).length}`);
-      assert.equal((await refused).name, 'OutOfSyncError', "the refused put must reject with the stop's Error");
+      assert.equal((await refused).name, 'OutOfSyncError', "the refused update must reject with the stop's Error");
       assert.equal((await queued).name, 'OutOfSyncError', "the queued create must reject with the stop's Error");
       assert.ok(!t.sent.some((s) => s.kind === 'transaction' && s.text.includes(e)), 'the queued create must never be sent');
       const queryReads = t.sent.filter((s) => s.kind === 'queryRead' && s.at >= from);
@@ -256,7 +256,7 @@ export async function run(stack: DevStack): Promise<void> {
       t.plan.dropAt = 3;
       const from = Date.now();
       const statuses = t.log.statuses.length;
-      const refused = rejectionOf(t.A.client.resources.transaction({ [d]: put(v0, 'A') }), "A's put of d");
+      const refused = rejectionOf(t.A.client.resources.transaction({ [d]: update(v0, 'A') }), "A's update of d");
       await until(2 * TIMEOUT_MS + 5_000, () => t.catchUps(from).length >= 3, "A's third catch-up");
       const dropped = t.catchUps(from)[2]!.at + 1;
       await until(5_000, () => t.log.statuses.length > statuses, 'A to connect again');
@@ -265,33 +265,33 @@ export async function run(stack: DevStack): Promise<void> {
       assert.equal(t.stopped[0]!.name, 'OutOfSyncError', `onStopped must hear an OutOfSyncError: ${t.stopped[0]!.name}`);
       const after = t.catchUps(dropped).length;
       assert.equal(after, 1, `one catch-up after the reconnect must stop the Client, the count carried: A sent ${after}`);
-      assert.equal((await refused).name, 'OutOfSyncError', "the refused put must reject with the stop's Error");
+      assert.equal((await refused).name, 'OutOfSyncError', "the refused update must reject with the stop's Error");
       await t.stallsHeld(3);
     });
 
     // ── LIMB 3: a success resets the count ──────────────────────────────────────────────────
-    // Mutation: leave the count after a success → the second put's first failure stops the Client.
+    // Mutation: leave the count after a success → the second update's first failure stops the Client.
     await limb('limb 3 — a catch-up that succeeds resets the count', async () => {
       const t = await tab();
       t.plan.stalling = 2;
       const { d, v0, vB } = await t.staleChat();
       const from = Date.now();
-      const first = await rejectionOf(t.A.client.resources.transaction({ [d]: put(v0, 'A') }), "A's first put of d");
-      assert.equal(first.name, 'TransactionRefusedError', `the first put must end as a conflict once a catch-up succeeds: ${first.name}: ${first.message}`);
+      const first = await rejectionOf(t.A.client.resources.transaction({ [d]: update(v0, 'A') }), "A's first update of d");
+      assert.equal(first.name, 'TransactionRefusedError', `the first update must end as a conflict once a catch-up succeeds: ${first.name}: ${first.message}`);
       assert.equal(t.catchUps(from).length, 3, `fixture guard: two failures, then one answered: sent ${t.catchUps(from).length}`);
       await t.stallsHeld(2);
       t.plan.stalling = Infinity;
-      await bWrite({ [d]: put(vB, 'B again') });
+      await bWrite({ [d]: update(vB, 'B again') });
       const second = Date.now();
-      const refused = rejectionOf(t.A.client.resources.transaction({ [d]: put(v0, 'A again') }), "A's second put of d");
-      await until(10_000, () => t.catchUps(second).length >= 1, 'A to send a catch-up for its second put');
+      const refused = rejectionOf(t.A.client.resources.transaction({ [d]: update(v0, 'A again') }), "A's second update of d");
+      await until(10_000, () => t.catchUps(second).length >= 1, 'A to send a catch-up for its second update');
       await until(2 * TIMEOUT_MS + 5_000, () => t.catchUps(second).length >= 3 || t.stopped.length > 0, 'two more failures');
       assert.equal(t.stopped.length, 0, `two failures after a success must leave the Client running: it stopped with ${t.stopped[0]?.name}`);
       assert.equal(t.A.client.connectionState, 'connected');
       await until(TIMEOUT_MS + 5_000, () => t.stopped.length > 0, 'the third failure to stop the Client');
       assert.equal(t.stopped[0]!.name, 'OutOfSyncError');
-      assert.equal(t.catchUps(second).length, 3, `A must send three catch-ups for its second put: sent ${t.catchUps(second).length}`);
-      assert.equal((await refused).name, 'OutOfSyncError', "the second put must reject with the stop's Error");
+      assert.equal(t.catchUps(second).length, 3, `A must send three catch-ups for its second update: sent ${t.catchUps(second).length}`);
+      assert.equal((await refused).name, 'OutOfSyncError', "the second update must reject with the stop's Error");
       await t.stallsHeld(5);
     });
 
@@ -305,7 +305,7 @@ export async function run(stack: DevStack): Promise<void> {
       await until(10_000, () => [c1, c2, c3].every((id) => t.chats()[id]?.value), "A's list to hold the three Chats");
       const { d, v0 } = await t.staleChat();
       const from = Date.now();
-      const refused = rejectionOf(t.A.client.resources.transaction({ [d]: put(v0, 'A') }), "A's put of d");
+      const refused = rejectionOf(t.A.client.resources.transaction({ [d]: update(v0, 'A') }), "A's update of d");
       await until(10_000, () => t.catchUps(from).length >= 1, 'A to send its first catch-up');
       // Store writes, as a `v-model` field makes them, held while the catch-up runs.
       t.chats()[c1]!.value!.title = `c1-edit-${tag}`;

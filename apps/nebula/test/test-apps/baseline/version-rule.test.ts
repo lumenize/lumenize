@@ -217,7 +217,7 @@ describe('the source is asked only on a mismatch', () => {
  * Mutations, each caught by the row named for it: let a versionless call through whatever it names
  * (every "refused" row); judge a read or a subscribe by the type the caller names and not the
  * stored one (the `_OrgNode`-for-a-`Message` row); skip `#refusePlatformTypes` when the gate
- * judged every op a platform type (the root's `put`); leave the tree gate ungated (the stale
+ * judged every op a platform type (the root's `update`); leave the tree gate ungated (the stale
  * `ensureNode`); gate `unsubscribe` (the row that must go).
  */
 describe('a call with no version reaches the platform\'s types only', () => {
@@ -310,7 +310,7 @@ describe('a call with no version reaches the platform\'s types only', () => {
     // The gate lets these through, since each names only a platform type, and the second check
     // refuses them, with a version or without.
     const platformOps: Array<Record<string, unknown>> = [
-      { [ROOT_NODE_ID]: { op: 'put', value: { slug: 'root', label: 'Mine', parents: [], grants: {} } } },
+      { [ROOT_NODE_ID]: { op: 'update', value: { slug: 'root', label: 'Mine', parents: [], grants: {} } } },
       { [ROOT_NODE_ID]: { op: 'delete' } },
       { [uuid()]: create('_OrgNode', ROOT_NODE_ID) },
     ];

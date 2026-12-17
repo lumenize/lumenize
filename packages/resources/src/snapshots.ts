@@ -81,16 +81,22 @@ export interface Snapshot {
 }
 
 /**
- * One op of a transaction. A put, move or delete names a moment as `ifUnchangedSince`, and applies
- * only if its resource has not changed after that moment: the resource's current `validFrom` is at
- * or before it. The `validFrom` of the snapshot the caller read is the earliest moment that passes.
- * A moment later than the host's latest is refused. A create asserts the resource does not exist.
+ * One op of a transaction. An update, move, delete or undelete names a moment as
+ * `ifUnchangedSince`, and applies only if its resource has not changed after that moment: the
+ * resource's current `validFrom` is at or before it. The `validFrom` of the snapshot the caller
+ * read is the earliest moment that passes. A moment later than the host's latest is refused. A
+ * create asserts the resource does not exist.
+ *
+ * An undelete names a deleted resource's tombstone, and writes the snapshot after it at the
+ * tombstone's node. With no `value` that snapshot holds the tombstone's value, and the installed
+ * ontology checks it either way.
  */
 export type OperationDescriptor =
-  | { op: 'create'; nodeId: string; typeName: string; value: any }
-  | { op: 'put';    ifUnchangedSince: string; value: any }
-  | { op: 'move';   ifUnchangedSince: string; nodeId: string }
-  | { op: 'delete'; ifUnchangedSince: string };
+  | { op: 'create';   nodeId: string; typeName: string; value: any }
+  | { op: 'update';   ifUnchangedSince: string; value: any }
+  | { op: 'move';     ifUnchangedSince: string; nodeId: string }
+  | { op: 'delete';   ifUnchangedSince: string }
+  | { op: 'undelete'; ifUnchangedSince: string; value?: any };
 
 /**
  * A `conflict` or `deleted` refusal names the resource alone. The caller's copy of the resource
@@ -226,7 +232,8 @@ function storedRow(row: Record<string, SqlStorageValue>): StoredRow {
 function assertOpFields(resourceId: string, op: OperationDescriptor): void {
   const given = (op ?? {}) as { op?: unknown; typeName?: unknown; nodeId?: unknown; ifUnchangedSince?: unknown };
   const missing = (field: string, what: string): never => {
-    throw new InvalidArgumentError(`A ${String(given.op)} needs \`${field}\`, ${what}, and '${resourceId}' has none`);
+    const name = String(given.op);
+    throw new InvalidArgumentError(`${/^[aeiou]/.test(name) ? 'An' : 'A'} ${name} needs \`${field}\`, ${what}, and '${resourceId}' has none`);
   };
   const has = (v: unknown) => typeof v === 'string' && v !== '';
   if (has(given.ifUnchangedSince) && !MOMENT_SHAPE.test(given.ifUnchangedSince as string)) {
@@ -241,12 +248,13 @@ function assertOpFields(resourceId: string, op: OperationDescriptor): void {
       if (!has(given.nodeId)) missing('nodeId', 'the org-tree node the resource moves to');
       if (!has(given.ifUnchangedSince)) missing('ifUnchangedSince', 'the moment the caller last saw it at');
       return;
-    case 'put':
+    case 'update':
     case 'delete':
+    case 'undelete':
       if (!has(given.ifUnchangedSince)) missing('ifUnchangedSince', 'the moment the caller last saw it at');
       return;
     default:
-      throw new InvalidArgumentError(`Unknown op '${String(given.op)}' on '${resourceId}': an op is create, put, move or delete`);
+      throw new InvalidArgumentError(`Unknown op '${String(given.op)}' on '${resourceId}': an op is create, update, move, delete or undelete`);
   }
 }
 
@@ -422,7 +430,9 @@ export class Snapshots {
         value = stringify(op.value);
         deleted = false;
         break;
-      case 'put':
+      case 'update':
+      case 'undelete':
+        // Step 5 filled a value-less undelete's value with its tombstone's, as the validator read it.
         nodeId = current!.meta.nodeId;
         value = stringify(op.value);
         deleted = false;
@@ -485,8 +495,8 @@ export class Snapshots {
    * nothing was written after that one. A write that named `moment` and committed wrote that
    * successor, which is what recognition compares. The successor is the row with the next
    * `validFrom`, never the row that opens where this one closed: a tombstone closes at its own
-   * moment, and the snapshot that undeletes a resource opens after a gap. No op opens a snapshot
-   * across a gap yet; an undelete of a resource will be the first to be recognized through one.
+   * moment, and the snapshot that undeletes a resource opens after a gap, so a repeated undelete is
+   * recognized across it.
    */
   #successorOf(resourceId: string, moment: string): { before: StoredRow; after: StoredRow } | null {
     const row = this.#ctx.storage.sql.exec(
@@ -504,6 +514,20 @@ export class Snapshots {
         deleted: Boolean(row.bDeleted), value: row.bValue as string, writer: '' },
       after: storedRow(row),
     };
+  }
+
+  /**
+   * Whether the snapshot current at `moment` is a tombstone, and its value: the resource's latest
+   * whose `validFrom` is at or before it, read by its key, or `null` when it had none by then. A
+   * tombstone is current at its own moment and after it, until the next snapshot, though its span
+   * covers no time.
+   */
+  #snapshotAt(resourceId: string, moment: string): { deleted: boolean; value: unknown } | null {
+    const row = this.#ctx.storage.sql.exec(
+      'SELECT deleted, value FROM Snapshots WHERE resourceId = ? AND validFrom <= ? ORDER BY validFrom DESC LIMIT 1',
+      resourceId, moment,
+    ).toArray()[0];
+    return row ? { deleted: Boolean(row.deleted), value: parse(row.value as string) } : null;
   }
 
   /** The resource's first snapshot, the one its create wrote, or `null` when it has none. */
@@ -532,15 +556,16 @@ export class Snapshots {
   /**
    * The moment a repeat of a committed transaction committed at, or `null` when `entries` is not
    * one. It is a repeat when, for every op, the snapshot that op would have written exists — the
-   * one that followed the snapshot current at the moment a put, move or delete names, or a
-   * create's first snapshot — and all of them share one moment, were written by `writer`, and hold
-   * what the op writes, compared in stored form after the validator filled any `@default`. Returns
-   * only a moment, and judges the writer by identity alone, never by the stored `access` or `aud`.
+   * one that followed the snapshot current at the moment an update, move, delete or undelete
+   * names, or a create's first snapshot — and all of them share one moment, were written by
+   * `writer`, and hold what the op writes, compared in stored form after the validator filled any
+   * `@default`. An undelete's must follow a tombstone, across the gap after it. Returns only a
+   * moment, and judges the writer by identity alone, never by the stored `access` or `aud`.
    *
    * `current` is each resource's latest snapshot, deleted or not, as the transaction read it. It
    * rules out most writes with no read of its own: a create of a resource that has no snapshot,
-   * and a put, move or delete whose resource is unchanged since the moment it names, wrote nothing
-   * a repeat could match. A write that committed moved its resource past the moment it named.
+   * and any other op whose resource is unchanged since the moment it names, wrote nothing a repeat
+   * could match. A write that committed moved its resource past the moment it named.
    */
   #recognize(entries: Array<[string, OperationDescriptor]>, writer: string,
     current: Map<string, Snapshot | null>): string | null {
@@ -560,8 +585,8 @@ export class Snapshots {
         written = pair?.after ?? null;
         const before = pair?.before;
         same = written !== null && before !== undefined && (
-          op.op === 'put' ? written.nodeId === before.nodeId && !written.deleted
-            && written.value === stringify(op.value)
+          op.op === 'update' || op.op === 'undelete' ? before.deleted === (op.op === 'undelete')
+            && written.nodeId === before.nodeId && !written.deleted && written.value === stringify(op.value)
           : op.op === 'move' ? written.nodeId === op.nodeId && !written.deleted
             && written.value === before.value
           : written.nodeId === before.nodeId && written.deleted && written.value === before.value);
@@ -752,8 +777,8 @@ export class Snapshots {
   }
 
   /**
-   * The current type name of a resource, or `undefined` if it has no live snapshot — with NO
-   * permission check and nothing else from the snapshot. A resource subscribe denied on the node
+   * The type name of a resource's latest snapshot, a tombstone's included, or `undefined` if it has
+   * none — with NO permission check and nothing else from the snapshot. A resource subscribe denied on the node
    * uses it to refuse a subscriber who named the wrong type without saying what the right one
    * is, and the version gate uses it to judge a call that carries no version by the type stored
    * under each id it names. Neither answers the name to its caller.
@@ -826,10 +851,21 @@ export class Snapshots {
       if (op.op === 'create') {
         if (op.value == null) continue;
         requests.set(resourceId, { value: op.value, typeName: op.typeName });
-      } else if (op.op === 'put') {
-        if (op.value == null) continue;
+      } else if (op.op === 'update' || op.op === 'undelete') {
         const current = currentSnapshots.get(resourceId);
         if (!current) continue;
+        if (op.op === 'undelete' && op.value == null) {
+          // A value-less undelete writes the value of the tombstone it names, which the installed
+          // ontology may no longer accept. It is read at the op's moment, so a repeat, which finds
+          // the resource undeleted, validates the value its first attempt did. On a first attempt
+          // the tombstone is the current snapshot. One that names no tombstone stays empty, and
+          // Step 9 refuses it.
+          const named = current.meta.validFrom <= op.ifUnchangedSince
+            ? { deleted: current.meta.deleted, value: current.value }
+            : this.#snapshotAt(resourceId, op.ifUnchangedSince);
+          if (named?.deleted) op.value = named.value;
+        }
+        if (op.value == null) continue;
         requests.set(resourceId, { value: op.value, typeName: current.meta.typeName });
       }
       // delete and move — no validation needed
@@ -856,7 +892,7 @@ export class Snapshots {
       for (const [resourceId, result] of results) {
         if (result.valid) {
           const op = ops[resourceId];
-          if (op.op === 'create' || op.op === 'put') {
+          if (op.op === 'create' || op.op === 'update' || op.op === 'undelete') {
             op.value = result.data;
             // Checked on the value as it will be stored, defaults filled, since that is what a
             // query reads.
@@ -905,7 +941,7 @@ export class Snapshots {
       // Step 6.5: A repeat of a transaction that committed is answered with the moment it committed
       // at, from the snapshots it wrote, and writes nothing. Before op validation, the permission
       // check and the conflict check, so none of them refuses a write that landed — a repeated
-      // create would otherwise fail "already exists", and a repeated put conflict with its own
+      // create would otherwise fail "already exists", and a repeated update conflict with its own
       // write. Only the door's version rule comes first: a repeat pinned to an older ontology is
       // answered stale. A write whose Step-6 read already rules a repeat out costs no read here.
       const repeatOf = this.#recognize(entries, writer, authoritative);
@@ -923,18 +959,18 @@ export class Snapshots {
 
         if (op.op === 'create') {
           if (current) {
-            throw new InvalidArgumentError(`Resource '${resourceId}' already exists — use put instead`);
+            throw new InvalidArgumentError(`Resource '${resourceId}' already exists — use update instead`);
           }
           if (op.value == null) {
             throw new InvalidArgumentError(`Value must not be null or undefined for create on '${resourceId}'`);
           }
         } else {
-          // put, move, delete — resource must exist
+          // update, move, delete, undelete — resource must exist. An undelete's value is optional.
           if (!current) {
             throw new InvalidArgumentError(`Resource '${resourceId}' not found`);
           }
-          if (op.op === 'put' && op.value == null) {
-            throw new InvalidArgumentError(`Value must not be null or undefined for put on '${resourceId}'`);
+          if (op.op === 'update' && op.value == null) {
+            throw new InvalidArgumentError(`Value must not be null or undefined for update on '${resourceId}'`);
           }
           if (latestMoment === undefined || op.ifUnchangedSince > latestMoment) {
             throw new InvalidArgumentError(
@@ -956,14 +992,21 @@ export class Snapshots {
             case 'create':
               this.#orgTree().requirePermission(op.nodeId, 'write');
               break;
-            case 'put':
+            case 'update':
             case 'delete':
+            case 'undelete':
+              // An undelete's resource sits at its tombstone's node, and a deleted node there
+              // throws `NodeNotFoundError`, as a create at one does.
               this.#orgTree().requirePermission(current!.meta.nodeId, 'write');
               break;
             case 'move':
               this.#orgTree().requirePermission(current!.meta.nodeId, 'write');
               this.#orgTree().requirePermission(op.nodeId, 'write');
               break;
+            default: {
+              const unchecked: never = op;
+              throw new Error(`no permission check for op '${(unchecked as { op: string }).op}'`); // unreachable: assertOpFields refused it
+            }
           }
         } catch (e) {
           // Permission denial is collected into a typed `TransactionError` so
@@ -996,12 +1039,18 @@ export class Snapshots {
       for (const [resourceId, op] of entries) {
         if (op.op === 'create') continue;
         const current = authoritative.get(resourceId)!;
-        if (current.meta.deleted) {
-          // Whatever moment the op names, the resource is deleted, and no put, move or delete
-          // follows a tombstone, so a retry cannot succeed.
+        const undelete = op.op === 'undelete';
+        if (current.meta.deleted && !undelete) {
+          // Whatever moment the op names, the resource is deleted, and no update, move or delete
+          // follows a tombstone, so a retry cannot succeed. An undelete brings it back first.
           errors[resourceId] = { type: 'deleted' };
         } else if (current.meta.validFrom > op.ifUnchangedSince) {
+          // An undelete follows only the tombstone it names, so a resource undeleted or deleted
+          // again since conflicts, as a resource changed since does for any op.
           errors[resourceId] = { type: 'conflict' };
+        } else if (undelete && !current.meta.deleted) {
+          throw new InvalidArgumentError(
+            `'${resourceId}' is not deleted, so there is nothing to undelete: an update writes a resource that is not deleted`);
         }
       }
 

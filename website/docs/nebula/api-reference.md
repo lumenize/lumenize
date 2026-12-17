@@ -87,7 +87,7 @@ try {
 | `PermissionDeniedError` | The call needs a permission you do not hold: a `read` or a one-time query of a node you cannot read, a tree change without `write` or `admin`. `err.nodeId` and `err.tier` say which node and permission to ask for. | — |
 | `NodeNotFoundError` | The call names a node the tree does not hold, a deleted node included. `err.nodeId` names it. | — |
 | `SlugTakenError` | `ensureNode`, `renameNode` or a move asks for a slug a sibling already has. | — |
-| `InvalidArgumentError` | The Client or the host refuses an argument: an empty label, an id that is no UUID, an op a platform type's entry does not allow in a transaction (any op on `_OrgNode`, or anything but a `put` of `_About`), a type name starting with `_` that names no platform type, a type of the app's named by a Client built with no ontology version, a `put` on a resource the page never subscribed to with no `ifUnchangedSince`, or an `ifUnchangedSince` later than the host's latest moment. `err.code` names the refusal where it has a code, as a picture upload's `too_large` does. | — |
+| `InvalidArgumentError` | The Client or the host refuses an argument: an empty label, an id that is no UUID, an op a platform type's entry does not allow in a transaction (any op on `_OrgNode`, or anything but an `update` of `_About`), a type name starting with `_` that names no platform type, a type of the app's named by a Client built with no ontology version, an `update` on a resource the page never subscribed to with no `ifUnchangedSince`, an `undelete` of a resource that is not deleted, or an `ifUnchangedSince` later than the host's latest moment. `err.code` names the refusal where it has a code, as a picture upload's `too_large` does. | — |
 | `QueryError` | A query or a selector that cannot run, such as a filter no index can look up. Its message says what to change. | — |
 | `OntologyStaleError` | The page was built against an ontology version the host is not running. When the host named another version, `onShouldRefreshUI` has already run, and by default it reloads the page. | — |
 | `NoOntologyInstalledError` | The workspace has no ontology yet, so there is no type of the app's to read or write. | — |
@@ -528,7 +528,7 @@ Submit a transaction. It **resolves** with `{ kind: 'committed', resources }` on
 - **`TransactionRefusedError`** when the host refused an op, or a conflict ended in anything but your value. `err.resources` holds each op's [fate](#transactionresourceresolution).
 - **`TimeoutError`** when no answer came while connected. The write may have landed, and a repeat of it is told it committed.
 - **`OntologyStaleError`** when the host runs another ontology version. `onShouldRefreshUI` has already run.
-- **`InvalidArgumentError`** for an op refused before it is sent, such as a `put` with no baseline (below), or one the host refuses whole, such as a create on an id that exists or an `ifUnchangedSince` later than the host's latest moment.
+- **`InvalidArgumentError`** for an op refused before it is sent, such as an `update` with no baseline (below), or one the host refuses whole, such as a create on an id that exists, an undelete of a resource that is not deleted, or an `ifUnchangedSince` later than the host's latest moment.
 
 **A write made offline waits.** A transaction made while the Client is disconnected stays pending with no timeout running, and is sent once the socket is back. One already sent waits too: it is answered on the new socket, or sent again when the host could not keep its answer, and the host tells a repeat of a write that landed that it committed. A write still held when the session ends rejects with `LoginRequiredError`, since the Client stops. Held writes live in memory, so a page reload while offline drops what was not sent.
 
@@ -540,17 +540,27 @@ Each op's fate also reaches the per-type [`onTransactionResourceResolution`](#re
 
 ```typescript @skip-check
 type OperationDescriptor =
-  | { op: 'create'; typeName: string; nodeId: string; value: any }
-  | { op: 'put';    typeName: string; value: any;       ifUnchangedSince?: string }
-  | { op: 'move';   typeName: string; nodeId: string;   ifUnchangedSince?: string }
-  | { op: 'delete'; typeName: string;                   ifUnchangedSince?: string };
+  | { op: 'create';   typeName: string; nodeId: string; value: any }
+  | { op: 'update';   typeName: string; value: any;     ifUnchangedSince?: string }
+  | { op: 'move';     typeName: string; nodeId: string; ifUnchangedSince?: string }
+  | { op: 'delete';   typeName: string;                 ifUnchangedSince?: string }
+  | { op: 'undelete'; typeName: string; value?: any;    ifUnchangedSince?: string };
 ```
 
-`typeName` is required on every op (needed for the client-side version lookup on put/move/delete; matches `create`'s pre-existing requirement).
+`typeName` is required on every op (needed for the client-side version lookup on every op but a create; matches `create`'s pre-existing requirement).
 
 **`ifUnchangedSince` names a moment, and the op commits only if its resource is unchanged since then.** The host refuses the op as a conflict when the resource's current `validFrom` is later than the moment named.
 
-**`ifUnchangedSince` auto-derives from the local store.** For `put` / `move` / `delete`, omitting it causes the factory to look up `store.resources.<typeName>[<resourceId>]?.meta?.validFrom` at call time and name that moment, the version the edit was based on. This is the normal case — UI code never has to wire versions manually. If the resource isn't in the local store (e.g., admin/scripting code that hasn't subscribed), the transaction rejects with `InvalidArgumentError` before anything is sent; pass `ifUnchangedSince` explicitly to bypass auto-derive (see [Explicit version override](#explicit-version-override) below). The server mints each version: a committed transaction's one moment, its `validFrom`, is what every resource it wrote carries.
+**`ifUnchangedSince` auto-derives from the local store.** For every op but a create, omitting it causes the factory to look up `store.resources.<typeName>[<resourceId>]?.meta?.validFrom` at call time and name that moment, the version the edit was based on. This is the normal case — UI code never has to wire versions manually. If the resource isn't in the local store (e.g., admin/scripting code that hasn't subscribed), the transaction rejects with `InvalidArgumentError` before anything is sent; pass `ifUnchangedSince` explicitly to bypass auto-derive (see [Explicit version override](#explicit-version-override) below). The server mints each version: a committed transaction's one moment, its `validFrom`, is what every resource it wrote carries.
+
+**`undelete` brings a deleted resource back, and no other op writes one.** It writes a new snapshot after the tombstone, at the tombstone's node, and its auto-derived `ifUnchangedSince` is the tombstone's `validFrom`.
+
+- **With no `value` it writes the value the resource was deleted with,** and with one it writes that. The host checks either against the ontology, so a value today's type refuses fails as `validation-failed`.
+- **An `update`, `move` or `delete` of a deleted resource answers `deleted`,** whatever moment it names.
+- **An `undelete` conflicts as any op does** when the resource changed after the moment it names, as a second delete or someone else's undelete changes it.
+- **An `undelete` of a resource that is not deleted is refused with `InvalidArgumentError`,** and so is one of an `_OrgNode`: a tree node comes back through [`client.orgTree.undeleteNode`](#clientorgtree).
+
+[Coding your UI § Deleted resources: list them, and restore one](./coding-your-ui.md#deleted-resources-list-them-and-restore-one) shows a Restore button.
 
 Multi-resource transactions are atomic: every op commits or none do.
 
@@ -567,7 +577,7 @@ Multi-resource transactions are atomic: every op commits or none do.
 ```typescript @check-example('apps/nebula/test/test-apps/baseline/for-docs.test.ts')
 // ifUnchangedSince auto-derives from store.resources.todo['task-42']?.meta?.validFrom.
 const outcome = await client.resources.transaction({
-  'task-42': { op: 'put', typeName: 'todo', value: { title: 'New title' } },
+  'task-42': { op: 'update', typeName: 'todo', value: { title: 'New title' } },
 });
 ```
 
@@ -579,7 +589,7 @@ const outcome = await client.resources.transaction({
   [newId]: { op: 'create', typeName: 'todo', nodeId: ROOT_NODE_ID,
              value: { title, description: '', status: 'open' } },
   // per-user keying — see Coding your UI § Lists with v-for
-  [client.claims.sub]: { op: 'put', typeName: 'todoList',
+  [client.claims.sub]: { op: 'update', typeName: 'todoList',
              value: { ...list, items: [...list.items, newId] } },
 });
 ```
@@ -588,11 +598,11 @@ If either op fails (validation, conflict, permission), neither commits, and the 
 
 ### Explicit version override {#explicit-version-override}
 
-A write commits when its resource is unchanged since the moment it names as `ifUnchangedSince`. A put naming `2026-12-07T15:04:50.588Z` commits on a resource last written at that moment or earlier, and is refused as a conflict on one written at `2026-12-07T15:04:51.002Z`. The resource's own version is the earliest moment that passes, which is why auto-derive names it.
+A write commits when its resource is unchanged since the moment it names as `ifUnchangedSince`. An update naming `2026-12-07T15:04:50.588Z` commits on a resource last written at that moment or earlier, and is refused as a conflict on one written at `2026-12-07T15:04:51.002Z`. The resource's own version is the earliest moment that passes, which is why auto-derive names it.
 
 Pass `ifUnchangedSince` explicitly to bypass auto-derive. Real use cases:
 
-1. **Resource not in the local store** — admin/scripting code that submits a put/delete without first subscribing. Auto-derive would reject; passing `ifUnchangedSince` lets the call proceed.
+1. **Resource not in the local store** — admin/scripting code that submits an update or a delete without first subscribing. Auto-derive would reject; passing `ifUnchangedSince` lets the call proceed.
 2. **A second attempt after a conflict, which keeps the person's value** — name the refusal's `latestMoment`, as below.
 
 **A refusal the conflict check made carries `latestMoment`,** the host's latest moment when it refused. No resource had changed after that moment then, so a second attempt naming `latestMoment` for every op commits, unless something changed in between. That attempt overwrites each change the first one was refused for. So send it only when the person chose to keep their value over what changed, as a form's second Save does:
@@ -1275,7 +1285,7 @@ Each op's fate says what to show:
 - **`'permission-denied'`, with `nodeId` and `permission`:** whom to ask, found by climbing the org tree from that node to the nearest person holding `admin` there.
 - **`'validation-failed'`, with `errors`:** the fields to fix.
 - **`'use-server'` and `'human-in-the-loop'`, with the server's `snapshot`:** a conflict ended with the server's value, or was left for the person to merge. The tab takes that snapshot from the catch-up the conflict started, not from the refusal. Neither carries `retryable`, since a blind resubmit would overwrite the value the page chose to keep.
-- **`'deleted'`, with its `tombstone`:** the resource is gone.
+- **`'deleted'`, with its `tombstone`:** the resource was deleted, and an `undelete` brings it back.
 - **`'sibling-refused'`:** another op of the batch sank this one: it was sound, or its conflict was being merged.
 
 What each end does to the optimistic store:
@@ -1330,7 +1340,7 @@ Effect on the optimistic store, per branch:
 | `'validation-failed'` | Roll back to the baseline (the value at the version the failed submission named; for a `use-this` chain, the last conflict's server snapshot). `errors` carries the server's per-field messages. | Surface validation messages. |
 | `'permission-denied'` | Roll back to the baseline (the value at the version the failed submission named; for a `use-this` chain, the last conflict's server snapshot). | Surface "not authorized", naming whom to ask from `nodeId` and `permission`. |
 | `'sibling-refused'` | Roll back to the baseline, or, for an op whose conflict a handler was merging when another op's verdict sank the batch, the server's value is written through. | Another op of the batch was refused, and nothing committed. |
-| `'deleted'` | The tombstone is written through, so `meta.deleted` is `true`. No resolver runs and nothing is sent again. | The resource was deleted before the write arrived. Tell the user it is gone. |
+| `'deleted'` | The tombstone is written through, so `meta.deleted` is `true`. No resolver runs and nothing is sent again. | The resource was deleted before the write arrived. Tell the user it was deleted, and offer to restore it with an `undelete`. |
 
 The `'use-this'` verdict from the handler is intermediate — never appears as a `TransactionResourceResolution` branch — it triggers a re-submission of the whole batch: this op with the handler-returned value at the server's current version, and every other op with its own value at its own version. A sound op stays painted while a handler decides, since nothing has committed. A successful chain terminates in `'committed'`; a failed one terminates in `'retries-exhausted'`.
 

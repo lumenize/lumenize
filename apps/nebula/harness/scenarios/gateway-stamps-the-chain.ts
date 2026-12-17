@@ -287,7 +287,7 @@ export async function run(stack: DevStack): Promise<void> {
     const profileId = writer.client.claims.profileId;
     assert.ok(profileId, 'the session carries a profileId claim, so the Profile limb has a profile to write');
 
-    // ── one Chat; the writer subscribes so its `put` versions derive, the honest tab as any tab does ──
+    // ── one Chat; the writer subscribes so its `update` versions derive, the honest tab as any tab does ──
     const chatId = crypto.randomUUID();
     forger.client.chatId = chatId;
     honest.client.chatId = chatId;
@@ -315,7 +315,7 @@ export async function run(stack: DevStack): Promise<void> {
     let edits = 0;
     const patchProfile = () => writer.client.patchMyProfile({ nickname: `chain-${++edits}` });
     const renameChat = () => writer.client.resources.transaction({
-      [chatId]: { op: 'put', typeName: 'Chat', value: { title: `chain-${++edits}` } } as any,
+      [chatId]: { op: 'update', typeName: 'Chat', value: { title: `chain-${++edits}` } } as any,
     });
     const profileCounters = [
       { label: 'forger', read: () => forger.client.profilePushes },

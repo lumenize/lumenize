@@ -118,9 +118,20 @@ export type ServerBatchResponse =
  */
 export type EngineOp =
   | { op: 'create'; typeName: string; nodeId: string; value: unknown }
-  | { op: 'put'; typeName: string; value: unknown; ifUnchangedSince?: string }
+  | { op: 'update'; typeName: string; value: unknown; ifUnchangedSince?: string }
   | { op: 'move'; typeName: string; nodeId: string; ifUnchangedSince?: string }
-  | { op: 'delete'; typeName: string; ifUnchangedSince?: string };
+  | { op: 'delete'; typeName: string; ifUnchangedSince?: string }
+  | { op: 'undelete'; typeName: string; value?: unknown; ifUnchangedSince?: string };
+
+/**
+ * The value an op sends, boxed so a sent `undefined` differs from none: a create's or an update's,
+ * an undelete's when it names one, and none for a move or a delete. An undelete that names none
+ * writes its tombstone's value.
+ */
+export function valueSentBy(op: { op: EngineOp['op']; value?: unknown }): { value: unknown } | undefined {
+  return op.op === 'create' || op.op === 'update' || (op.op === 'undelete' && op.value !== undefined)
+    ? { value: op.value } : undefined;
+}
 
 /** What a `create` names beyond its value: the node the resource attaches to, and its type. */
 export type CreatedMeta = { nodeId: string; typeName: string };
@@ -173,13 +184,13 @@ export interface ConflictOutcomeEngineConfig {
    *  is in flight, and stays painted when that re-submission commits). */
   applyResolvedValue: (rt: string, rid: string, value: unknown) => void;
   /** Paint an explicit `transactionOps` op value + seed its baseline version
-   *  (the create/put path; move/delete don't paint). The store slot is created
+   *  (the create/update path; a move, a delete and an undelete don't paint). The store slot is created
    *  for a `create`. Rollback restores the pre-paint base captured by the
    *  engine. Optional: omit it if only the debounced `write`/`transaction`
    *  paths are used (the engine's own unit harness does not exercise it). A `create` also hands
    *  over where the resource attaches, so the entry's `meta` names its node before any push does. */
   applyOptimistic?: (rt: string, rid: string, value: unknown, validFrom: string, created?: CreatedMeta) => void;
-  /** Returns an op's value with nothing of the store left in it. A page builds a put from what it
+  /** Returns an op's value with nothing of the store left in it. A page builds an update from what it
    *  read, `{ ...list, title }`, and the store's nested values are proxies no clone accepts.
    *  Optional: a store that hands out plain values needs none. */
   detach?: (value: unknown) => unknown;
@@ -206,7 +217,7 @@ interface TxContext {
   reject: (e: Error) => void;
   /** How many times a `use-this` merge has resent this transaction's batch. */
   mergeRounds: number;
-  /** Positional per-call handler (the `transaction` put-from-store path + the
+  /** Positional per-call handler (the `transaction` update-from-store path + the
    *  engine's own tests). Fires for every resource in the batch. */
   perCallHandler?: ResourceHandler;
   /** Keyed-by-`rid` per-call handlers (the public `transactionOps` path,
@@ -727,13 +738,13 @@ export function createConflictOutcomeEngine(config: ConflictOutcomeEngineConfig)
 
   /**
    * The public `client.resources.transaction(ops)` entry: arbitrary
-   * `create`/`put`/`move`/`delete` ops keyed by `resourceId`. Resolves only when every op
+   * `create`/`update`/`move`/`delete`/`undelete` ops keyed by `resourceId`. Resolves only when every op
    * committed, and rejects otherwise (ADR-026).
    *
-   * Unlike `transaction` (put-from-store, for already-subscribed resources),
+   * Unlike `transaction` (update-from-store, for already-subscribed resources),
    * each op carries its own value/baseline, so this path supports creates (no
    * store baseline — a `CREATE_SENTINEL` lets the queue's baseline gate pass)
-   * and stashed-version puts. It paints each create/put value optimistically
+   * and stashed-version updates. It paints each create/update value optimistically
    * (so the UI reflects it immediately), captures the pre-paint value as the
    * rollback/merge `base` (the value at first divergence), records the op on the
    * submission for `submitBatch` to turn into the wire op, and stages all ops
@@ -749,7 +760,8 @@ export function createConflictOutcomeEngine(config: ConflictOutcomeEngineConfig)
     return new Promise<TransactionOutcome>((resolve, reject) => {
       const clone = config.clone ?? ((v: unknown) => v);
       // Every op's version is known before any op paints, so a refused batch leaves nothing painted:
-      // a put, move or delete with no stashed version and no local baseline names no version.
+      // an op other than a create with no stashed version and no local baseline names no version.
+      // An undelete's baseline is the tombstone the store holds.
       const baselines = new Map<string, string>();
       for (const [rid, op] of Object.entries(ops)) {
         const baselineValidFrom =
@@ -768,9 +780,9 @@ export function createConflictOutcomeEngine(config: ConflictOutcomeEngineConfig)
       }
       const items: Array<{ rt: string; rid: string; ifUnchangedSince: string; base: unknown; value?: unknown; op: EngineOp }> = [];
       for (const [rid, given] of Object.entries(ops)) {
-        const op = config.detach && (given.op === 'create' || given.op === 'put')
-          ? { ...given, value: config.detach(given.value) }
-          : given;
+        const sent = valueSentBy(given);
+        const value = sent && config.detach ? config.detach(sent.value) : sent?.value;
+        const op = sent && config.detach ? { ...given, value } : given;
         const rt = op.rt;
         const current = config.readResource(rt, rid);
         const baselineValidFrom = baselines.get(rid)!;
@@ -783,11 +795,12 @@ export function createConflictOutcomeEngine(config: ConflictOutcomeEngineConfig)
           base,
           op,
         };
-        if (op.op === 'create' || op.op === 'put') {
+        if (op.op === 'create' || op.op === 'update') {
           config.applyOptimistic?.(rt, rid, op.value, baselineValidFrom,
             op.op === 'create' ? { nodeId: op.nodeId, typeName: op.typeName } : undefined);
-          item.value = op.value;
         }
+        // What the commit's resolution answers as the value that landed. An undelete paints nothing.
+        if (sent) item.value = value;
         items.push(item);
       }
       const ctx: TxContext = {

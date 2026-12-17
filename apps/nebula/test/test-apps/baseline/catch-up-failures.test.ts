@@ -37,7 +37,7 @@ async function write(client: NebulaClientTest, ops: Record<string, WireOperation
 
 /**
  * A Star whose admin wrote a Note, and a tab of that admin which read the Note once and then put it
- * naming that read's version after the admin changed it. The put is refused as a conflict, and a
+ * naming that read's version after the admin changed it. The update is refused as a conflict, and a
  * Note the tab read once always gets a catch-up, which the Star refuses `refusals` times first.
  */
 async function staleWriteAgainst(refusals: number) {
@@ -52,12 +52,12 @@ async function staleWriteAgainst(refusals: number) {
   await write(admin, { [note]: { op: 'create', typeName: 'Note', nodeId: ROOT_NODE_ID, value: { text: 'first' } } });
   const read = await tab.resources.read('Note', note);
   const v0 = read!.meta.validFrom;
-  await write(admin, { [note]: { op: 'put', ifUnchangedSince: v0, value: { text: 'admin' } } });
+  await write(admin, { [note]: { op: 'update', ifUnchangedSince: v0, value: { text: 'admin' } } });
   await (runInDurableObject as any)((env as any).STAR.getByName(star), (_i: unknown, ctx: DurableObjectState) => {
     ctx.storage.kv.put(KV_REFUSE_CATCH_UPS, refusals);
   });
   const before = catchUpsSent();
-  const outcome = tab.resources.transaction({ [note]: { op: 'put', typeName: 'Note', ifUnchangedSince: v0, value: { text: 'tab' } } })
+  const outcome = tab.resources.transaction({ [note]: { op: 'update', typeName: 'Note', ifUnchangedSince: v0, value: { text: 'tab' } } })
     .then(() => undefined, (e: unknown) => e as Error);
   return { tab, star, note, v0, outcome, sent: () => catchUpsSent() - before };
 }
@@ -85,7 +85,7 @@ describe('a catch-up its host refuses', () => {
     const before = catchUpsSent();
     tab.connect();
     await vi.waitFor(() => expect(tab.connectionState).toBe('connected'));
-    const again = await tab.resources.transaction({ [note]: { op: 'put', typeName: 'Note', ifUnchangedSince: v0, value: { text: 'tab' } } })
+    const again = await tab.resources.transaction({ [note]: { op: 'update', typeName: 'Note', ifUnchangedSince: v0, value: { text: 'tab' } } })
       .then(() => undefined, (e: unknown) => e as Error);
     expect(again?.name, 'one refusal after the page connects again must be tried again, not stop the Client').toBe('TransactionRefusedError');
     expect(catchUpsSent() - before, 'fixture guard: the host refused a catch-up after the reconnect').toBeGreaterThanOrEqual(2);
