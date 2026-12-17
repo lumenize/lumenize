@@ -2,6 +2,20 @@
 
 Written as runs finish (`README.md` § *What `RESULTS.md` records*). Until the last section says so, this file is incomplete.
 
+## Condition names
+
+The brief names its arms by letter, and so do the run ids and the prose below. These are the names for each condition:
+
+| Name | Brief's arm and model | Run ids | What the loop is |
+|---|---|---|---|
+| DeepSeek-CurrentHarness | arm A, DeepSeek | A-1 to A-4, A-c1, A-c2 | today's Studio loop: a tool per operation, today's prompt and guidance |
+| DeepSeek-FreehandHarness | arm B, DeepSeek | B-1 to B-4, B-c1, B-c2 | one `run` tool for model-written code, a short loop contract, guidance read from files, a meter |
+| Opus-CurrentHarness | arm A, Opus | OA-1 to OA-4, OA-c1, OA-c2 | as DeepSeek-CurrentHarness, on Opus 5.5 |
+| Opus-FreehandHarness | arm B, Opus | OB-1 to OB-4, OB-c1, OB-c2 | as DeepSeek-FreehandHarness, on Opus 5.5 |
+| Opus-RunToolOnly | B1, Opus | OB1-1 to OB1-4, OB1-c1, OB1-c2 | today's prompt and guidance, with the one `run` tool in place of today's tools, and no meter |
+
+A run id ending in `-c1` or `-c2` is a `cast-from-a-tab` run; the others are `shared-lists-turn` runs.
+
 ## Run conditions
 
 - **Branch:** `experiment-freehand-studio`, started from `pre-alpha` at `0bceb9d2`. Arm B's code is commit `e93262ce` and later.
@@ -114,23 +128,23 @@ Spend is every counted run in the cell. The gate (arm A, landed, $0.2203) and th
 
 | Cell | Runs | Landed (e) | App landed | Spend | Cost per landed app (e) | Cost per app landed |
 |---|---|---|---|---|---|---|
-| `shared-lists-turn` · A · DeepSeek | 4 | 2/4 | 4/4 | $0.6462 | $0.3231 | $0.1616 |
-| `shared-lists-turn` · B · DeepSeek | 4 | 3/4 | 4/4 | $0.8435 | $0.2812 | $0.2109 |
-| `shared-lists-turn` · A · Opus | 4 | 0/4 | 4/4 | $6.5818 | none landed | $1.6455 |
-| `shared-lists-turn` · B · Opus | 4 | 0/4 | 4/4 | $6.5855 | none landed | $1.6464 |
-| `shared-lists-turn` · B1 · Opus | 4 | 1/4 | 4/4 | $6.7535 | $6.7535 | $1.6884 |
+| `shared-lists-turn` · DeepSeek-CurrentHarness | 4 | 2/4 | 4/4 | $0.6462 | $0.3231 | $0.1616 |
+| `shared-lists-turn` · DeepSeek-FreehandHarness | 4 | 3/4 | 4/4 | $0.8435 | $0.2812 | $0.2109 |
+| `shared-lists-turn` · Opus-CurrentHarness | 4 | 0/4 | 4/4 | $6.5818 | none landed | $1.6455 |
+| `shared-lists-turn` · Opus-FreehandHarness | 4 | 0/4 | 4/4 | $6.5855 | none landed | $1.6464 |
+| `shared-lists-turn` · Opus-RunToolOnly | 4 | 1/4 | 4/4 | $6.7535 | $6.7535 | $1.6884 |
 
 | Cell | Runs | Passed | Every limb passed | Spend | Cost per passed run | Cost per run with every limb |
 |---|---|---|---|---|---|---|
-| `cast-from-a-tab` · A · DeepSeek | 2 | 2/2 | 2/2 | $0.0431 | $0.0216 | $0.0216 |
-| `cast-from-a-tab` · B · DeepSeek | 2 | 1/2 | 2/2 | $0.0848 | $0.0848 | $0.0424 |
-| `cast-from-a-tab` · A · Opus | 2 | 2/2 | 2/2 | $0.4823 | $0.2412 | $0.2412 |
-| `cast-from-a-tab` · B · Opus | 2 | 2/2 | 2/2 | $0.7758 | $0.3879 | $0.3879 |
-| `cast-from-a-tab` · B1 · Opus | 2 | 2/2 | 2/2 | $0.4971 | $0.2486 | $0.2486 |
+| `cast-from-a-tab` · DeepSeek-CurrentHarness | 2 | 2/2 | 2/2 | $0.0431 | $0.0216 | $0.0216 |
+| `cast-from-a-tab` · DeepSeek-FreehandHarness | 2 | 1/2 | 2/2 | $0.0848 | $0.0848 | $0.0424 |
+| `cast-from-a-tab` · Opus-CurrentHarness | 2 | 2/2 | 2/2 | $0.4823 | $0.2412 | $0.2412 |
+| `cast-from-a-tab` · Opus-FreehandHarness | 2 | 2/2 | 2/2 | $0.7758 | $0.3879 | $0.3879 |
+| `cast-from-a-tab` · Opus-RunToolOnly | 2 | 2/2 | 2/2 | $0.4971 | $0.2486 | $0.2486 |
 
 What else separates the `shared-lists-turn` cells, per run:
 
-| | Arm A | Arm B |
+| | DeepSeek-CurrentHarness | DeepSeek-FreehandHarness |
 |---|---|---|
 | Rounds | 40, 42, 41, 78 | 48, 26, 64 (+90 cut), 58 |
 | Minutes | 9.7, 10.4, 10.6, 11.1 | 12.0, 7.2, 25.6, 14.1 |
@@ -140,7 +154,7 @@ What else separates the `shared-lists-turn` cells, per run:
 
 The same, on Opus. Opus reports cache writes apart from uncached input, which stayed under 60 tokens a run. The means count both turns of a run whose first turn asked.
 
-| | Arm A | Arm B | B1 |
+| | Opus-CurrentHarness | Opus-FreehandHarness | Opus-RunToolOnly |
 |---|---|---|---|
 | Rounds | 16, 18, 15, 15 | 29, 16, 23 (+7 asking), 23 | 19, 24, 29 (+5 asking), 21 |
 | Minutes | 4.9, 4.9, 5.2, 4.8 | 9.0, 4.9, 7.2, 7.1 | 5.6, 6.9, 9.5, 7.7 |
