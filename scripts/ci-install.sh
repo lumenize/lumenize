@@ -15,8 +15,11 @@
 # Opt-in flags — each lane requests only what it needs:
 #   --cache-clean   `npm cache clean --force` before npm ci (CI runners do this)
 #   --dev-vars      reconstruct .dev.vars from env secrets BEFORE npm ci
-#                   (RESEND_API_KEY/TEST_TOKEN required by ci-write-dev-vars.mjs;
-#                    optional WORKERS_AI_TOKEN/CLOUDFLARE_ACCOUNT_ID pass through)
+#                   (RESEND_API_KEY/TEST_TOKEN required by ci-write-dev-vars.mjs; optional
+#                    WORKERS_AI_TOKEN/CLOUDFLARE_ACCOUNT_ID/ANTHROPIC_API_KEY/OPENAI_API_KEY
+#                    pass through). The hosted web sandbox cannot use it: its setup runs
+#                    before the variables are set, so scripts/claude-web-session.sh writes
+#                    .dev.vars there instead.
 #   --lightningcss  also re-add the lightningcss Linux binding (vite lanes: ui-smoke + hosted)
 #   --chromium      `npx playwright install --with-deps chromium` (GHA; the web image pre-ships it)
 #   --bundle        build the gitignored @lumenize/ts-runtime-parser-validator dist

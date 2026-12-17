@@ -52,10 +52,9 @@ Token counts appear in the Worker's log only with `HARNESS_WORKER_DEBUG=nebula.G
 
 ## Setup, and the gate before any arm runs
 
-1. **Check out `pre-alpha`.** A cloud session clones `main`, which was frozen on 2026-06-29. Run `git fetch origin pre-alpha` and `git checkout -B experiment-freehand-studio FETCH_HEAD`, unshallowing first if the clone is shallow. Print the commit you started from.
-2. **Run the setup yourself.** `bash scripts/claude-web-setup.sh` installs, writes `.dev.vars` through `scripts/ci-write-dev-vars.mjs`, and starts Docker when `WORKERS_AI_TOKEN` is set. An environment's setup field runs before its variables are set, so the field cannot do this.
-3. **Add the keys `ci-write-dev-vars.mjs` does not write.** Append `ANTHROPIC_API_KEY`, and `OPENAI_API_KEY` when the environment has it, to `.dev.vars`, then rerun `bash scripts/setup-symlinks.sh` if the symlinks need refreshing. Never print a value (`critical.md`).
-4. **Pass the gate: run `npx tsx apps/nebula/harness/drive.ts shared-lists-turn` unchanged, on DeepSeek, and get one clean pass.** This proves that boot, real email login, Docker and the model all work in the cloud. If the gate has not passed after two hours of trying, stop and report what blocks it.
+1. **Start the experiment branch from `pre-alpha`.** A cloud session starts on `main` unless the branch picker chose another, and `main` was frozen on 2026-06-29. Run `git fetch origin pre-alpha` and `git checkout -B experiment-freehand-studio FETCH_HEAD`, unshallowing first if the clone is shallow. Print the commit you started from.
+2. **Run the session script: `bash scripts/claude-web-session.sh`.** The environment's setup already installed everything. This script writes `.dev.vars` from the environment's variables, `ANTHROPIC_API_KEY` and `OPENAI_API_KEY` included when they are set, and starts Docker. It prints no value (`critical.md`). If the setup did not run, because `node_modules` is missing, run `bash scripts/claude-web-setup.sh` first.
+3. **Pass the gate: run `npx tsx apps/nebula/harness/drive.ts shared-lists-turn` unchanged, on DeepSeek, and get one clean pass.** This proves that boot, real email login, Docker and the model all work in the cloud. If it fails on a missing variable, find its name in `.dev.vars.example` and report it: `ci-write-dev-vars.mjs` writes only a few. If the gate has not passed after two hours of trying, stop and report what blocks it.
 
 ## Rules for the session
 
@@ -86,5 +85,8 @@ Write `experiments/freehand-studio/RESULTS.md` on the branch, as runs finish, so
 
 ## What the environment needs (Larry)
 
-- **Variables:** `RESEND_API_KEY`, `TEST_TOKEN`, `WORKERS_AI_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `ANTHROPIC_API_KEY`, all copied from `.dev.vars` with their quotes removed. `OPENAI_API_KEY` comes later, for the OpenAI cells. The first four are what `scripts/claude-web-setup.sh` documents for its hosted lane.
-- **No setup script in the environment's field.** The session runs it, as step 2 says.
+The environment is **Lumenize & Nebula**. `scripts/claude-web-setup.sh`'s header has the configuration in full.
+
+- **Setup script field:** `bash /home/user/lumenize/scripts/claude-web-setup.sh`. It installs and needs no variables.
+- **Network access:** Full. Limited lacks `api.cloudflare.com` and `*.workers.dev`, and can refuse the Opus lane's calls to `api.anthropic.com`.
+- **Variables:** `RESEND_API_KEY`, `TEST_TOKEN`, `WORKERS_AI_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` and `ANTHROPIC_API_KEY`, copied from `.dev.vars` with their quotes removed, and `LUMENIZE_NO_CF_REMOTE=1`. `OPENAI_API_KEY` comes later, for the OpenAI cells.
