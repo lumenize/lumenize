@@ -44,6 +44,26 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
+echo "▸ Select the Node major .nvmrc pins"
+# The web image ships several Node majors under /opt/node<major> and starts every session
+# with /opt/node22 on PATH. Our tools assume the pinned major: under 22 a /live scenario
+# that builds a CloseEvent fails with a ReferenceError (2026-12-17). So setup installs under
+# the pinned major, and puts it first in ~/.bashrc, which the session's shell reads once at
+# its start; editing it mid-session changes nothing. claude-web-session.sh warns when a
+# session's node is not the pinned major.
+NODE_MAJOR="$(tr -d '[:space:]' < .nvmrc)"
+if [ -x "/opt/node${NODE_MAJOR}/bin/node" ]; then
+  export PATH="/opt/node${NODE_MAJOR}/bin:${PATH}"
+  NODE_LINE="export PATH=/opt/node${NODE_MAJOR}/bin:\$PATH  # lumenize: the .nvmrc major"
+  if [ "$(id -u)" = 0 ] && ! grep -qxF "$NODE_LINE" "$HOME/.bashrc" 2>/dev/null; then
+    sed -i '/# lumenize: the .nvmrc major$/d' "$HOME/.bashrc" 2>/dev/null || true
+    printf '%s\n' "$NODE_LINE" >> "$HOME/.bashrc"
+  fi
+  echo "   node $(node --version), from /opt/node${NODE_MAJOR}"
+else
+  echo "   ⚠️  no /opt/node${NODE_MAJOR}: installing under $(node --version), not the pinned major"
+fi
+
 echo "▸ Install deps + native bindings + bundle (shared scripts/ci-install.sh)"
 # Same spine CI runs (.github/workflows/ci.yml, ui-smoke.yml), so the install steps
 # cannot drift between lanes. No --dev-vars: the variables it reads are not set yet.

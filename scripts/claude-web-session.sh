@@ -62,4 +62,10 @@ else
   echo "   ⚠️  dockerd is not installed: a container build will fail"
 fi
 
+NODE_MAJOR="$(tr -d '[:space:]' < .nvmrc)"
+if [ "$(node --version | sed -E 's/^v([0-9]+).*/\1/')" != "$NODE_MAJOR" ]; then
+  echo "⚠️  this shell runs node $(node --version) and .nvmrc pins ${NODE_MAJOR}: run each command"
+  echo "   with /opt/node${NODE_MAJOR}/bin first on PATH, or a /live scenario can fail on a missing global"
+fi
+
 echo "✅ claude-web-session ready"
