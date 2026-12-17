@@ -206,6 +206,10 @@ ${code}
       return { ok: false, error: e && e.stack ? String(e.stack) : String(e), logs: __logs.slice(-200) };
     }
   }
+  markTable() {
+    this.ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS FreehandDeleteProbe (at TEXT)");
+    this.ctx.storage.sql.exec("INSERT INTO FreehandDeleteProbe (at) VALUES (?)", new Date().toISOString());
+  }
   probeTables() {
     return this.ctx.storage.sql.exec("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE '_cf_%' AND name NOT LIKE 'sqlite_%'").toArray().map((r) => r.name);
   }

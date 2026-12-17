@@ -2101,23 +2101,30 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
     this.#freehandMeters.delete(message);
     if (studioArm(this.env.STUDIO_ARM) === 'A') return;
     const facet = freehandFacetName(message);
-    const probe = (): Promise<string[]> => {
+    const probe = async () => {
       const bundleId = `freehand-probe:${this.lmz.instanceName}:${crypto.randomUUID()}`;
       const stub = this.ctx.facets.get(facet, () => {
         const worker = this.env.LOADER.get(bundleId, () => ({
           compatibilityDate: '2026-10-01', mainModule: 'run.js', modules: { 'run.js': runModuleSource('return undefined;') }, globalOutbound: null,
         }));
         return { class: worker.getDurableObjectClass('FreehandRun') };
-      }) as unknown as { probeTables(): Promise<string[]> };
-      return stub.probeTables();
+      }) as unknown as { probeTables(): Promise<string[]>; markTable(): Promise<void> };
+      return stub;
     };
     const log = debug('nebula.Galaxy.model');
     try {
-      const before = await probe();
+      // A turn whose scripts kept no table gets one of ours, so the deletion is always checked
+      // against a facet that holds data.
+      let before = await (await probe()).probeTables();
+      const marked = before.length === 0;
+      if (marked) {
+        await (await probe()).markTable();
+        before = await (await probe()).probeTables();
+      }
       this.ctx.facets.delete(facet);
-      const after = await probe();
+      const after = await (await probe()).probeTables();
       this.ctx.facets.delete(facet);
-      log.info('freehand facet deleted', { instanceName: this.lmz.instanceName, message, tablesBefore: before, tablesAfter: after });
+      log.info('freehand facet deleted', { instanceName: this.lmz.instanceName, message, marked, tablesBefore: before, tablesAfter: after });
     } catch (error) {
       log.warn('freehand facet could not be probed or deleted', { instanceName: this.lmz.instanceName, message, error });
     }
