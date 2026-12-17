@@ -97,7 +97,7 @@ describe('a landing records its build as .dev\'s newest ServedBuild', () => {
     // The platform seed comes back as the source: the new label.
     await old.lmz.callAsync('GALAXY', scope, old.ctn<GalaxyTest>().setChatSourceForTest());
     const { client } = await owner(scope);
-    using sub = client.resources.subscribeQuery(SERVED);
+    using sub = client.resources.subscribeCurrent(SERVED);
     await sub.ready;
     expect(await client.lmz.callAsync('GALAXY', scope, client.ctn<GalaxyTest>().installedChatVersionForTest())).toBe(CHAT_MESSAGE_ONTOLOGY_VERSION);
     const report = await g(client, scope).build();
@@ -113,7 +113,7 @@ describe('a landing records its build as .dev\'s newest ServedBuild', () => {
     const scope = uniqueScope();
     const { client: o, accessToken } = await owner(scope);
     const p = await collaborator(scope, accessToken, o);
-    using sub = o.resources.subscribeQuery(SERVED);
+    using sub = o.resources.subscribeCurrent(SERVED);
     await sub.ready;
     await g(o, scope).faults({ holdMs: 1_500 });
     const building = g(p.client, scope).build();
@@ -136,7 +136,7 @@ describe('a landing records its build as .dev\'s newest ServedBuild', () => {
     const scope = uniqueScope();
     const { client: o, accessToken, payload: oP } = await owner(scope);
     const p = await collaborator(scope, accessToken, o);
-    using sub = o.resources.subscribeQuery(SERVED);
+    using sub = o.resources.subscribeCurrent(SERVED);
     await sub.ready;
     const ops = g(o, scope);
 
@@ -191,7 +191,7 @@ describe('a landing records its build as .dev\'s newest ServedBuild', () => {
     const scope = uniqueScope();
     const { client: o, accessToken } = await owner(scope);
     const p = await collaborator(scope, accessToken, o);
-    using sub = o.resources.subscribeQuery(SERVED);
+    using sub = o.resources.subscribeCurrent(SERVED);
     await sub.ready;
     const first = await g(o, scope).build();
     await newestNaming(o, sub, first.bundle.indexSha256!);

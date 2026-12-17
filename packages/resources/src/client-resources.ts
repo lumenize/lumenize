@@ -44,8 +44,8 @@ import type { ConflictResolverVerdict } from './frontend/text-merge';
 import type { HeldMember, QueueSubmission } from './frontend/debounce';
 import type { OperationDescriptor as WireOp, TransactionError, TransactionResult, Snapshot } from './snapshots';
 import { END_OF_TIME } from './snapshots';
-import type { CatchUpPage, CatchUpRequest, CatchUpResourceEntry, PushMessage, QueryDescriptor, QueryPage, QueryReadResult, SnapshotsSelector, SubscribeAnswer, SubscriberEntry, SubscriberRosterPayload } from './query-hash';
-import { canonicalQueryHash, LARGE_QUERY_BYTES, listingOf, refuseListing, storedFormOf } from './query-hash';
+import type { CatchUpPage, CatchUpRequest, CatchUpResourceEntry, PushMessage, QueryDescriptor, QueryPage, QueryReadResult, ListCall, ReadCall, SubscribeAnswer, SubscriberEntry, SubscriberRosterPayload } from './query-hash';
+import { canonicalQueryHash, LARGE_QUERY_BYTES, READ_MEMBERS, storedFormOf, storedHashOf } from './query-hash';
 import { writerNote, writerPathIn } from './query/writer-note';
 import { QueryError } from './query/errors';
 import { applyMergePatch, postprocess, preprocess, stringify } from '@lumenize/structured-clone';
@@ -201,8 +201,8 @@ function deniedError(deniedNodes: string[]): PermissionDeniedError {
 }
 
 /**
- * A `using`-compatible query-subscription handle returned by
- * {@link NebulaClient.resources.subscribeQuery}. The tab holds the whole result: each result's
+ * A `using`-compatible query-subscription handle returned by each subscribe call, such as
+ * {@link NebulaClient.resources.subscribeCurrent}. The tab holds the whole result: each result's
  * snapshot fills its entry at `store.resources.<typeName>[id]`, the entry every other read of a
  * resource uses, and the handle holds the ids. A commit that touches the result arrives as a patch
  * to it. `[Symbol.dispose]()` is per-handle; the server `unsubscribeQuery` fires when the LAST
@@ -227,7 +227,7 @@ export interface QuerySubscription extends Disposable {
  * A `using`-compatible handle for a query's roster: who is subscribed to the query's data right
  * now, without subscribing to the data. A roster is read only here, as a live query's result is
  * read from its own handle. `ready` resolves on the first roster and rejects if the query is
- * refused. `[Symbol.dispose]()` releases `unsubscribeQuerySubscribers` on the last handle
+ * refused. `[Symbol.dispose]()` releases `unsubscribeCurrentSubscribers` on the last handle
  * (refcounted).
  */
 export interface SubscriberListSubscription extends Disposable {
@@ -247,17 +247,8 @@ interface QuerySubscriberEntry {
   ready: { promise: Promise<void>; resolve: () => void; reject: (e: unknown) => void; settled: boolean };
 }
 
-/**
- * A query as its host stores it, which is what every push and catch-up names: `queryCurrent`'s
- * clause written into the filter, or a listing of the deleted as given. Throws `QueryError` for a
- * filter that names `meta.latest` or `meta.deleted`, which the host refuses too.
- */
-function storedOf(query: QueryDescriptor): QueryDescriptor {
-  return query.deleted ? query : storedFormOf('current', query);
-}
-
 /** The hash of the tree's query, the key of the entry a tab holds the tree under. */
-const TREE_HASH = canonicalQueryHash(storedOf(ORG_TREE_QUERY));
+const TREE_HASH = storedHashOf('current', ORG_TREE_QUERY);
 
 /** A query's `ready` before any read has settled it. */
 function pendingReady(): QueryEntry['ready'] {
@@ -302,6 +293,9 @@ interface Step {
 }
 
 interface QueryEntry {
+  /** The call that opened it, which writes its clause into {@link query} on the host. */
+  call: ListCall;
+  /** The query as its caller gave it. Its hash is of the query as the call stores it. */
   query: QueryDescriptor;
   queryHash: string;
   resourceIds: Set<string>;
@@ -535,7 +529,7 @@ function refusedResourceHandle(err: unknown): ResourceSubscription {
   return { snapshot: Promise.reject(err), onChange: () => {}, [Symbol.dispose]: () => {} };
 }
 
-/** {@link refusedResourceHandle} for a query or a listing. */
+/** {@link refusedResourceHandle} for a list. */
 function refusedQueryHandle(err: unknown): QuerySubscription {
   return { ready: Promise.reject(err), resourceIds: undefined, onChange: () => {}, [Symbol.dispose]: () => {} };
 }
@@ -1039,17 +1033,18 @@ class MeshNodeResources {
   }
 
   /**
-   * The hash of a query as its host stores it ({@link storedOf}), or the refusal of a query no host
-   * could run: `QueryError` for one that is no object or whose filter names `meta.latest` or
-   * `meta.deleted`, `InvalidArgumentError` for a filter holding a value no message can carry, such
-   * as a `Symbol`. Thrown inside a public method's own refusal path, so it never escapes at the call.
+   * The hash of a query as `call` stores it on its host ({@link storedFormOf}), or the refusal of a
+   * query no host could run: `QueryError` for one that is no object or whose filter names a path
+   * the call's clause fixes, `InvalidArgumentError` for a filter holding a value no message can
+   * carry, such as a `Symbol`. Thrown inside a public method's own refusal path, so it never
+   * escapes at the call.
    */
-  #hashOf(query: QueryDescriptor): string {
+  #hashOf(call: ReadCall, query: QueryDescriptor): string {
     if (typeof query !== 'object' || query === null) {
       // The host's own words for the same refusal, so a page reads one message from either side.
       throw new QueryError('A query names a type, a node and a filter: { typeName, nodeId, filter }');
     }
-    const stored = storedOf(query);
+    const stored = storedFormOf(call, query);
     try {
       return canonicalQueryHash(stored);
     } catch (err) {
@@ -1329,7 +1324,7 @@ class MeshNodeResources {
     // The standalone subscriber-list watchers; the roster re-arrives via handleQuerySubscribersUpdate.
     for (const [queryHash, entry] of this.#querySubscriberEntries) {
       if (!all && entry.ready.settled) continue;
-      this.#hostCall(this.#client.ctn<ResourcesHostNode>().resources.subscribeQuerySubscribers(version, entry.query),
+      this.#hostCall(this.#client.ctn<ResourcesHostNode>().resources.subscribeCurrentSubscribers(version, entry.query),
         this.#client.ctn<NebulaClient>().onRosterSubscribeRefused(this.#nodeKey, queryHash));
     }
   }
@@ -1447,20 +1442,30 @@ class MeshNodeResources {
       },
 
       /**
-       * Read a query's current result once: every result's snapshot as it stood when the read began,
-       * by latest write, oldest first, or none. A long result arrives in pages, and this resolves
-       * after the last. Nothing is subscribed, so nothing arrives later, and the snapshots do NOT enter
-       * the store. Subscribe to what stays on screen and can change (`subscribeQuery`); read once what
-       * will not change or will not stay. Rejects, never throws (ADR-026): with `PermissionDeniedError`
-       * naming the query's node for a person who cannot read it, with `QueryError` for a query either
-       * side refuses, and with `InvalidArgumentError` for a type of an app's where the call carries no version.
+       * Read once the current resources a query names: every result's snapshot as it stood when the
+       * read began, by latest write, oldest first, or none. A long result arrives in pages, and this
+       * resolves after the last. Nothing is subscribed, so nothing arrives later, and the snapshots
+       * do NOT enter the store. Subscribe to what stays on screen and can change
+       * (`subscribeCurrent`); read once what will not change or will not stay. Rejects, never
+       * throws (ADR-026): with `PermissionDeniedError` naming the query's node for a person who
+       * cannot read it, with `QueryError` for a query either side refuses, and with
+       * `InvalidArgumentError` for a type of an app's where the call carries no version.
        */
-      query: async (query: QueryDescriptor): Promise<QueryReadResult> => {
-        this.#hashOf(query);
-        refuseListing(query);
-        this.#warnWriterFilter(query);
-        return this.#queryOnce(query);
-      },
+      queryCurrent: async (query: QueryDescriptor): Promise<QueryReadResult> => this.#queryOnce('current', query),
+
+      /** {@link queryCurrent} of each resource's latest snapshot, a tombstone or not. */
+      queryLatest: async (query: QueryDescriptor): Promise<QueryReadResult> => this.#queryOnce('latest', query),
+
+      /** {@link queryCurrent} of each deleted resource, as its tombstone. */
+      queryDeleted: async (query: QueryDescriptor): Promise<QueryReadResult> => this.#queryOnce('deleted', query),
+
+      /**
+       * {@link queryCurrent} of every snapshot the filter matches, past versions and tombstones
+       * among them: the call adds no clause, so its filter says which. A filter that names neither
+       * `resourceId` nor `'meta.latest': true` reads the type's whole history under the node, and
+       * sets `allowScan`.
+       */
+      querySnapshots: async (query: QueryDescriptor): Promise<QueryReadResult> => this.#queryOnce('snapshots', query),
 
       /**
        * Submit a transaction. Resolves `{ kind: 'committed', resources }` only when every op
@@ -1540,53 +1545,29 @@ class MeshNodeResources {
       },
 
       /**
-       * Read once the deleted resources of a type under a node, each as its tombstone: the value it
-       * deleted, and who deleted it and when in `meta`. What {@link query} is to current resources,
-       * under the same check, `read` at the node. `{ typeName, nodeId, deleted: true }` is the one
-       * selector, and any other is refused by message.
+       * Subscribe to the current resources of one type under one node that match a filter, such as
+       * `{ typeName: 'Deal', nodeId, filter: { 'value.stage': 'open' } }`. Returns a
+       * `using`-compatible {@link QuerySubscription} synchronously, keyed by the canonical
+       * `queryHash` the client computes itself. The whole result is read in pages and held, each
+       * snapshot in the store's entry for its resource, and `ready` resolves once it is; a commit
+       * that touches it arrives as a patch. A query the host refuses rejects `ready` with the
+       * host's message, and a subscribe made after that refusal reads the query again under a
+       * `ready` of its own. A person who cannot read the query's node is refused with
+       * `PermissionDeniedError` naming it. One who loses `read` later ends the subscription, with
+       * that Error as the handle's `readError`. Refcounted: `[Symbol.dispose]()` releases
+       * `unsubscribeQuery` on the last handle.
        */
-      querySnapshots: async (selector: SnapshotsSelector): Promise<QueryReadResult> => this.#queryOnce(listingOf(selector)),
+      subscribeCurrent: (query: QueryDescriptor): QuerySubscription => this.#subscribeList('current', query),
+
+      /** {@link subscribeCurrent} of each resource's latest snapshot, a tombstone or not. */
+      subscribeLatest: (query: QueryDescriptor): QuerySubscription => this.#subscribeList('latest', query),
 
       /**
-       * Hold that listing live, as {@link subscribeQuery} holds a query: a delete enters it and an
-       * undelete leaves it, with the change that caused it. Each tombstone sits in the store at its
-       * type and id, where a read of a deleted resource by id puts one. Dispose the handle when
-       * nobody is looking, as a page does when its "Deleted" branch is collapsed.
+       * {@link subscribeCurrent} of each deleted resource, as its tombstone, which sits in the store
+       * at its type and id. A delete enters it and an undelete leaves it, with the change that
+       * caused it.
        */
-      subscribeSnapshots: (selector: SnapshotsSelector): QuerySubscription => {
-        let query: QueryDescriptor;
-        try {
-          query = listingOf(selector);
-          this.#versionFor('subscribeSnapshots', query.typeName);
-        } catch (err) {
-          return refusedQueryHandle(err);
-        }
-        return this.#subscribeQuery(query);
-      },
-
-      /**
-       * Subscribe to the resources of one type under one node that match a filter, such as
-       * `{ typeName: 'Deal', nodeId, filter: { 'value.stage': 'open' } }`. Returns a `using`-compatible
-       * {@link QuerySubscription} synchronously, keyed by the canonical `queryHash` the client
-       * computes itself. The whole result is read in pages and held, each snapshot in the store's
-       * entry for its resource, and `ready` resolves once it is; a commit that touches it arrives as
-       * a patch. A query the host refuses rejects `ready` with the host's message, and a subscribe
-       * made after that refusal reads the query again under a `ready` of its own. A person who
-       * cannot read the query's node is refused with `PermissionDeniedError` naming it. One who loses
-       * `read` later ends the subscription, with that Error as the handle's `readError`. Refcounted:
-       * `[Symbol.dispose]()` releases `unsubscribeQuery` on the last handle.
-       */
-      subscribeQuery: (query: QueryDescriptor): QuerySubscription => {
-        try {
-          this.#hashOf(query);
-          refuseListing(query);
-          this.#versionFor('subscribeQuery', query.typeName);
-        } catch (err) {
-          return refusedQueryHandle(err);
-        }
-        this.#warnWriterFilter(query);
-        return this.#subscribeQuery(query);
-      },
+      subscribeDeleted: (query: QueryDescriptor): QuerySubscription => this.#subscribeList('deleted', query),
 
       /**
        * Invite people onto nodes of this host's org tree. Each invitee names every grant the invite
@@ -1641,22 +1622,30 @@ class MeshNodeResources {
    * `.profileId` answers who last changed a resource and never whose it is. The host says the same
    * when it refuses such a filter for want of an index; this reaches the one that compiles.
    */
-  #warnWriterFilter(query: QueryDescriptor): void {
+  #warnWriterFilter(queryHash: string, query: QueryDescriptor): void {
     const path = writerPathIn(query?.filter);
     if (path === undefined) return;
-    const queryHash = canonicalQueryHash(storedOf(query));
     if (this.#writerWarned.has(queryHash)) return;
     this.#writerWarned.add(queryHash);
     console.warn(`A query of ${query.typeName} filters by ${writerNote(path)}`);
   }
 
-  /** Hold a query or a listing live: the body `subscribeQuery` and `subscribeSnapshots` share. Its
-   *  callers refuse what they refuse first, so nothing here throws. */
-  #subscribeQuery(query: QueryDescriptor): QuerySubscription {
-    const queryHash = canonicalQueryHash(storedOf(query));
+  /**
+   * Hold `query` live as `call` reads it: the body every subscribe call shares. A query either
+   * side would refuse answers a handle whose `ready` has rejected, so nothing here throws.
+   */
+  #subscribeList(call: ListCall, query: QueryDescriptor): QuerySubscription {
+    let queryHash: string;
+    try {
+      queryHash = this.#hashOf(call, query);
+      this.#versionFor(READ_MEMBERS[call].subscribe, query.typeName);
+    } catch (err) {
+      return refusedQueryHandle(err);
+    }
+    this.#warnWriterFilter(queryHash, query);
     let entry = this.#queryEntries.get(queryHash);
     if (!entry) {
-      entry = { query, queryHash, resourceIds: new Set(), refcount: 0, ready: pendingReady(), listeners: new Set() };
+      entry = { call, query, queryHash, resourceIds: new Set(), refcount: 0, ready: pendingReady(), listeners: new Set() };
       this.#queryEntries.set(queryHash, entry);
       this.#firstRead(entry);
     }
@@ -1691,21 +1680,21 @@ class MeshNodeResources {
   }
 
   /**
-   * Read a query once, a page at a time, until a page carries no cursor, and answer every result
-   * by latest write, oldest first. Past {@link LARGE_QUERY_BYTES} received it warns in the page's
-   * console, where the person whose page is slow looks, measuring each value as the host stores it.
+   * Read a query once as `call` reads it, a page at a time, until a page carries no cursor, and
+   * answer every result by latest write, oldest first. Past {@link LARGE_QUERY_BYTES} received it
+   * warns in the page's console, where the person whose page is slow looks, measuring each value
+   * as the host stores it. Throws what {@link #hashOf} throws, which the async caller rejects with.
    */
-  async #queryOnce(query: QueryDescriptor): Promise<QueryReadResult> {
-    const version = this.#versionFor('query', query.typeName);
+  async #queryOnce(call: ReadCall, query: QueryDescriptor): Promise<QueryReadResult> {
+    this.#warnWriterFilter(this.#hashOf(call, query), query);
+    const version = this.#versionFor(READ_MEMBERS[call].query, query.typeName);
     const snapshots: QueryReadResult['snapshots'] = [];
     let cursor: string | undefined;
     let bytes = 0;
     do {
       const page = cursor;
       const door = this.#client.ctn<ResourcesHostNode>().resources;
-      const outcome = await this.#versioned(() => this.#hostCallAsync<QueryPage>(query.deleted
-        ? door.querySnapshots(version, { typeName: query.typeName, nodeId: query.nodeId, deleted: true }, page)
-        : door.query(version, query, page), { idempotent: true }));
+      const outcome = await this.#versioned(() => this.#hostCallAsync<QueryPage>(door[READ_MEMBERS[call].query](version, query, page), { idempotent: true }));
       if ('stale' in outcome) throw outcome.stale;
       // A person who cannot read the node is refused, naming it (ADR-008, ADR-026).
       if (outcome.value.deniedNodes) throw new PermissionDeniedError('read', query.nodeId);
@@ -2018,16 +2007,15 @@ class MeshNodeResources {
    */
   async #readQueryPages(entry: QueryEntry, stillWanted: () => boolean): Promise<NonNullable<QueryEntry['joining']> | undefined> {
     log.debug('first read', { queryHash: entry.queryHash, typeName: entry.query.typeName, nodeId: entry.query.nodeId });
-    const version = this.#versionFor('subscribeQuery', entry.query.typeName);
+    const version = this.#versionFor(READ_MEMBERS[entry.call].subscribe, entry.query.typeName);
     const pages: QueryPage[] = [];
     let cursor: string | undefined;
     do {
       const door = this.#client.ctn<ResourcesHostNode>().resources;
-      // A listing of the deleted goes through the snapshots read, by its selector.
-      const listing = entry.query.deleted ? { typeName: entry.query.typeName, nodeId: entry.query.nodeId, deleted: true as const } : undefined;
+      // The first page subscribes, and each later one reads on through the call's query member.
       const outcome = await this.#versioned(() => this.#hostCallAsync<QueryPage>(cursor === undefined
-        ? (listing ? door.subscribeSnapshots(version, listing) : door.subscribeQuery(version, entry.query))
-        : (listing ? door.querySnapshots(version, listing, cursor) : door.query(version, entry.query, cursor)), { timeoutMs: this.#subscribeTimeoutMs }));
+        ? door[READ_MEMBERS[entry.call].subscribe](version, entry.query)
+        : door[READ_MEMBERS[entry.call].query](version, entry.query, cursor), { timeoutMs: this.#subscribeTimeoutMs }));
       if (!stillWanted()) return undefined;
       if ('stale' in outcome) throw outcome.stale;
       const page = outcome.value;
@@ -2142,7 +2130,7 @@ class MeshNodeResources {
    * and go. A call after the tree's first read was refused reads it again, as a subscribe would.
    */
   #openTree(): Promise<void> {
-    this.#treeHandle ??= this.api.subscribeQuery(ORG_TREE_QUERY);
+    this.#treeHandle ??= this.api.subscribeCurrent(ORG_TREE_QUERY);
     const entry = this.#queryEntries.get(TREE_HASH);
     // A tree query that has ended answers the error it ended with.
     return entry ? this.#readyFor(entry) : this.#treeHandle.ready;
@@ -2559,7 +2547,7 @@ class MeshNodeResources {
       const pages: CatchUpPage[] = [];
       for (let page = 1; moments.size + byId.length + readOnce.length > 0; page++) {
         const requests: CatchUpRequest[] = [
-          ...[...moments].map(([entry, moment]) => ({ query: storedOf(entry.query), moment })),
+          ...[...moments].map(([entry, moment]) => ({ query: storedFormOf(entry.call, entry.query), moment })),
           ...byId.map(({ resourceId, base }) => (base ? { resourceId, validFrom: base.meta.validFrom } : { resourceId })),
           ...readOnce.map(({ resourceId, validFrom }) => (validFrom === undefined
             ? { resourceId, readOnce: true as const } : { resourceId, validFrom, readOnce: true as const })),
@@ -2783,19 +2771,20 @@ class MeshNodeResources {
   }
 
   /**
-   * Subscribe to the live subscriber-LIST roster of `query` — the STANDALONE watcher subscription (roster
-   * only; does NOT subscribe to the query's DATA). Returns a `using`-compatible {@link SubscriberListSubscription}
+   * Subscribe to the live subscriber-LIST roster of `query` read as `subscribeCurrent` reads it: who
+   * holds that current list — the STANDALONE watcher subscription (roster only; does NOT subscribe
+   * to the query's DATA). Returns a `using`-compatible {@link SubscriberListSubscription}
    * whose `ready` resolves on the first roster push and whose `subscribers` holds the latest roster.
    * Refcounted (a 2nd subscribe of the same canonical query coalesces) + reconnect-safe (re-sent on any
    * reconnect until its first roster arrives, and re-fired whenever subscriptions may be gone). It goes
    * to the mesh node this instance holds resources for.
    */
-  subscribeQuerySubscribers(query: QueryDescriptor): SubscriberListSubscription {
+  subscribeCurrentSubscribers(query: QueryDescriptor): SubscriberListSubscription {
     let version: string | undefined;
     let queryHash: string;
     try {
-      queryHash = this.#hashOf(query);
-      version = this.#versionFor('subscribeQuerySubscribers', query.typeName);
+      queryHash = this.#hashOf('current', query);
+      version = this.#versionFor('subscribeCurrentSubscribers', query.typeName);
     } catch (err) {
       return refusedRosterHandle(err);
     }
@@ -2807,7 +2796,7 @@ class MeshNodeResources {
       const made: QuerySubscriberEntry = { query, subscribers: [], listeners: new Set(), refcount: 0, ready: { promise, resolve, reject, settled: false } };
       entry = made;
       this.#querySubscriberEntries.set(queryHash, made);
-      this.#hostCall(this.#client.ctn<ResourcesHostNode>().resources.subscribeQuerySubscribers(version, query),
+      this.#hostCall(this.#client.ctn<ResourcesHostNode>().resources.subscribeCurrentSubscribers(version, query),
         this.#client.ctn<NebulaClient>().onRosterSubscribeRefused(this.#nodeKey, queryHash),
         (err) => {
           // A query that cannot be sent holds nothing: no later subscribe joins it, and no resend
@@ -2838,8 +2827,8 @@ class MeshNodeResources {
     if (!entry) return;
     if (entry.refcount > 1) { entry.refcount--; return; } // other handles still hold it open
     this.#querySubscriberEntries.delete(queryHash);
-    this.#hostCall(this.#client.ctn<ResourcesHostNode>().resources.unsubscribeQuerySubscribers(queryHash),
-      this.#client.ctn<NebulaClient>().logRefusal('unsubscribeQuerySubscribers'));
+    this.#hostCall(this.#client.ctn<ResourcesHostNode>().resources.unsubscribeCurrentSubscribers(queryHash),
+      this.#client.ctn<NebulaClient>().logRefusal('unsubscribeCurrentSubscribers'));
   }
 
   /**
@@ -3182,7 +3171,7 @@ class MeshNodeResources {
           const live = this.#querySubscriberEntries.get(queryHash);
           const version = this.#version;
           if (!live) return false;
-          this.#hostCall(this.#client.ctn<ResourcesHostNode>().resources.subscribeQuerySubscribers(version, live.query),
+          this.#hostCall(this.#client.ctn<ResourcesHostNode>().resources.subscribeCurrentSubscribers(version, live.query),
             this.#client.ctn<NebulaClient>().onRosterSubscribeRefused(this.#nodeKey, queryHash));
           return true;
         }, settle);
@@ -3238,7 +3227,7 @@ export interface MeshNodeSurface {
   isSubscribed(resourceType: string, resourceId: string): boolean;
   isHeldByQuery(resourceId: string): boolean;
   flush(resourceType?: string, resourceId?: string): void;
-  subscribeQuerySubscribers(query: QueryDescriptor): SubscriberListSubscription;
+  subscribeCurrentSubscribers(query: QueryDescriptor): SubscriberListSubscription;
 }
 
 const TIER_DEPTH: Record<MeshNodeTier, number> = { universe: 1, galaxy: 2, star: 3 };
@@ -3249,8 +3238,9 @@ type MemberKind = 'async' | 'void' | 'resource' | 'query';
 const RESOURCES_KINDS: Record<keyof MeshNodeSurface['resources'], MemberKind> = {
   write: 'void', onTransactionResourceResolution: 'void', transactionDebounce: 'void', unsubscribe: 'void',
   subscribe: 'resource', createAndSubscribe: 'resource',
-  subscribeSnapshots: 'query', subscribeQuery: 'query',
-  read: 'async', query: 'async', transaction: 'async', querySnapshots: 'async', invite: 'async', resetDevData: 'async',
+  subscribeCurrent: 'query', subscribeLatest: 'query', subscribeDeleted: 'query',
+  read: 'async', queryCurrent: 'async', queryLatest: 'async', queryDeleted: 'async', querySnapshots: 'async',
+  transaction: 'async', invite: 'async', resetDevData: 'async',
 };
 const ORG_TREE_MEMBERS: Array<keyof MeshNodeResources['orgTree']> = [
   'ensureNode', 'addEdge', 'removeEdge', 'reparentNode', 'deleteNode', 'undeleteNode', 'renameNode', 'relabelNode',
@@ -3292,7 +3282,7 @@ function deferredResourceHandle(wait: Promise<ResourceSubscription>): ResourceSu
   };
 }
 
-/** {@link deferredResourceHandle} for a query, a listing or a roster. */
+/** {@link deferredResourceHandle} for a list or a roster. */
 function deferredListHandle<H extends Disposable & { ready: Promise<void>; onChange(cb: () => void): void }>(
   wait: Promise<H>, read: (real: H | undefined) => Omit<H, 'ready' | 'onChange' | typeof Symbol.dispose>,
 ): H {
@@ -3489,7 +3479,7 @@ export class ClientResources {
   isHeldByQuery(resourceId: string): boolean { return this.#own.isHeldByQuery(resourceId); }
   isSubscribed(resourceType: string, resourceId: string): boolean { return this.#own.isSubscribed(resourceType, resourceId); }
   flush(resourceType?: string, resourceId?: string): void { this.#own.flush(resourceType, resourceId); }
-  subscribeQuerySubscribers(query: QueryDescriptor): SubscriberListSubscription { return this.#own.subscribeQuerySubscribers(query); }
+  subscribeCurrentSubscribers(query: QueryDescriptor): SubscriberListSubscription { return this.#own.subscribeCurrentSubscribers(query); }
   requireOntologyVersion(operation: string): string { return this.#own.requireOntologyVersion(operation); }
 
   /** A call to a `@mesh()`-decorated method of the Client's own mesh node, for `NebulaClient.callOwnMeshNode`. */
@@ -3536,7 +3526,7 @@ function surfaceOf(instance: MeshNodeResources): MeshNodeSurface {
     isSubscribed: (resourceType, resourceId) => instance.isSubscribed(resourceType, resourceId),
     isHeldByQuery: (resourceId) => instance.isHeldByQuery(resourceId),
     flush: (resourceType, resourceId) => instance.flush(resourceType, resourceId),
-    subscribeQuerySubscribers: (query) => instance.subscribeQuerySubscribers(query),
+    subscribeCurrentSubscribers: (query) => instance.subscribeCurrentSubscribers(query),
   };
 }
 
@@ -3574,7 +3564,7 @@ function lazySurfaceOf(pick: () => Promise<MeshNodeResources>, now: () => MeshNo
     isSubscribed: (resourceType, resourceId) => now()?.isSubscribed(resourceType, resourceId) ?? false,
     isHeldByQuery: (resourceId) => now()?.isHeldByQuery(resourceId) ?? false,
     flush: (resourceType, resourceId) => later((instance) => instance.flush(resourceType, resourceId)),
-    subscribeQuerySubscribers: (query) => deferredListHandle<SubscriberListSubscription>(
-      wait.then((instance) => instance.subscribeQuerySubscribers(query)), (real) => ({ subscribers: real?.subscribers ?? [] })),
+    subscribeCurrentSubscribers: (query) => deferredListHandle<SubscriberListSubscription>(
+      wait.then((instance) => instance.subscribeCurrentSubscribers(query)), (real) => ({ subscribers: real?.subscribers ?? [] })),
   };
 }

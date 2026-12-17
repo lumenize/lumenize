@@ -229,7 +229,7 @@ export async function run(stack: DevStack): Promise<void> {
       const log: SocketLog = { statuses: [], holdMs: 0 };
       const tab = await ownerTab({ WebSocket: socketFor(log) });
       await tab.resources.subscribe('Chat', chatId).snapshot;
-      const list = tab.resources.subscribeQuery({ typeName: 'Chat', nodeId: ROOT_NODE_ID, filter: {}, allowScan: true });
+      const list = tab.resources.subscribeCurrent({ typeName: 'Chat', nodeId: ROOT_NODE_ID, filter: {}, allowScan: true });
       await list.ready;
       const id = tab.lmz.instanceName!;
       const pushesBefore = tab.pushes;

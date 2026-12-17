@@ -8,7 +8,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { ROOT_NODE_ID } from '@lumenize/resources/client';
-import { canonicalQueryHash, CLAUSES, storedFormOf } from '@lumenize/resources';
+import { canonicalQueryHash, CLAUSES, storedFormOf, storedHashOf } from '@lumenize/resources';
 import { QueryError } from '../../src/query';
 import type { QueryDescriptor } from '@lumenize/resources';
 
@@ -81,5 +81,17 @@ describe('the clause each call writes into its filter', () => {
     expect(refusal).toBeInstanceOf(QueryError);
     expect((refusal as Error).message).toContain(named);
     expect((refusal as Error).message).toContain("This call writes { 'meta.latest': true, 'meta.deleted': false } into its filter itself");
+  });
+});
+
+describe('the hash of a stored form', () => {
+  const sales = (filter?: QueryDescriptor['filter']): QueryDescriptor => ({ typeName: 'Deal', nodeId: 'sales', filter });
+
+  // One descriptor read through two calls makes two subscriptions, and one filter reached by two
+  // calls makes one. MUTATION: the hash drops the filter's `meta.` keys → the first pair hashes alike
+  // and the test reds on it.
+  it('keeps the deleted list apart from the current list, and holds subscribeDeleted with {} as subscribeLatest with meta.deleted true', () => {
+    expect(storedHashOf('deleted', sales())).not.toBe(storedHashOf('current', sales()));
+    expect(storedHashOf('deleted', sales({}))).toBe(storedHashOf('latest', sales({ 'meta.deleted': true })));
   });
 });

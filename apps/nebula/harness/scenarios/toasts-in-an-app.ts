@@ -226,7 +226,7 @@ async function seed() {
     said.value = ack.errors.length === 0 ? 'seeded' : JSON.stringify(ack.errors);
   } catch (e) { said.value = \`\${(e as Error).name}: \${(e as Error).message}\`; }
 }
-const notes = what === 'query' ? store.query({ typeName: 'Note', nodeId: SECRETS[0], filter: {}, allowScan: true }) : undefined;
+const notes = what === 'query' ? store.queryCurrent({ typeName: 'Note', nodeId: SECRETS[0], filter: {}, allowScan: true }) : undefined;
 </script>
 
 <template>

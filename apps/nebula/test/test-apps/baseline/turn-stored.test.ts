@@ -39,7 +39,7 @@ async function app() {
   );
   const probe = (remote: (g: any) => unknown): Promise<any> =>
     admin.lmz.callAsync('GALAXY', scope, remote(admin.ctn<GalaxyTest>()) as never);
-  const thread = admin.resources.subscribeQuery(chatQuery);
+  const thread = admin.resources.subscribeCurrent(chatQuery);
   await thread.ready;
   /** The agent message that replies to `post`, once it has committed, with its id. */
   const replyTo = async (post: string, timeout = 15_000): Promise<Snapshot & { id: string }> => {
@@ -54,7 +54,7 @@ async function app() {
     return found!;
   };
   const rounds = async (message: string) => (await admin.lmz.callAsync('GALAXY', scope,
-    admin.ctn<Galaxy>().resources.query(V, roundsOf(message))) as QueryPage).snapshots;
+    admin.ctn<Galaxy>().resources.queryCurrent(V, roundsOf(message))) as QueryPage).snapshots;
   return { scope, admin, probe, thread, replyTo, rounds, dispose: () => { thread[Symbol.dispose](); admin[Symbol.dispose](); } };
 }
 

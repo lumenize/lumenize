@@ -59,10 +59,10 @@ export async function run(stack: DevStack): Promise<void> {
   const cast = await chatCast(stack, SCOPE, readDevVar('TEST_TOKEN'), app.ownerEmail);
   const { jennifer, austen } = cast;
   try {
-    using thread = austen.client.resources.subscribeQuery(chatQuery); await thread.ready;
+    using thread = austen.client.resources.subscribeCurrent(chatQuery); await thread.ready;
     const seen = new Map<string, number>(); // round id → when Austen first saw it
     let messageId: string | undefined;
-    let rounds: ReturnType<typeof austen.client.resources.subscribeQuery> | undefined;
+    let rounds: ReturnType<typeof austen.client.resources.subscribeCurrent> | undefined;
     const chunk = new Promise<string>((resolve) => {
       austen.client.setOnStreamChunk((id) => { resolve(id); });
     });
@@ -70,7 +70,7 @@ export async function run(stack: DevStack): Promise<void> {
       'In ONE reply, call read_file on AGENTS.md and read_file on src/App.vue together. Then reply with the one word READ and nothing else. Do not change any code.');
 
     messageId = await Promise.race([chunk, new Promise<never>((_, reject) => setTimeout(() => reject(new Error('no progress chunk arrived for the turn')), TURN_TIMEOUT_MS))]);
-    rounds = austen.client.resources.subscribeQuery(roundsOf(messageId));
+    rounds = austen.client.resources.subscribeCurrent(roundsOf(messageId));
     rounds.onChange(() => { for (const id of (rounds!.resourceIds ?? [])) if (!seen.has(id)) seen.set(id, performance.now()); });
     await rounds.ready;
     for (const id of (rounds.resourceIds ?? [])) if (!seen.has(id)) seen.set(id, performance.now());
@@ -88,7 +88,7 @@ export async function run(stack: DevStack): Promise<void> {
     assert.equal((message.value as { replyTo?: string }).replyTo, posted, 'the message must reply to the post its turn took up');
 
     // ── LIMB 1: every round arrives before the message ──
-    const { snapshots } = await austen.client.resources.query(roundsOf(messageId));
+    const { snapshots } = await austen.client.resources.queryCurrent(roundsOf(messageId));
     assert.ok(snapshots.length > 0, 'a turn must store at least one round');
     for (const s of snapshots) {
       const at = seen.get(s.resourceId);

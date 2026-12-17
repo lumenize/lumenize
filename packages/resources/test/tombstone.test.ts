@@ -128,8 +128,8 @@ describe('a delete writes a tombstone that covers no time', { timeout: 120000 },
     const gone = await deal(client, { title: 'Gone', stage: 'open', amount: 20 });
     await remove(client, gone);
 
-    expect(sorted((await client.resources.query({ typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: {} })).snapshots.map((s) => s.resourceId))).toEqual([kept]);
-    expect(sorted((await client.resources.query({ typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { 'value.stage': 'open' } })).snapshots.map((s) => s.resourceId))).toEqual([kept]);
+    expect(sorted((await client.resources.queryCurrent({ typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: {} })).snapshots.map((s) => s.resourceId))).toEqual([kept]);
+    expect(sorted((await client.resources.queryCurrent({ typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { 'value.stage': 'open' } })).snapshots.map((s) => s.resourceId))).toEqual([kept]);
 
     const { indexSql, plan, held } = await inHost(universe, (ctx) => ({
       indexSql: ctx.storage.sql.exec(`SELECT sql FROM sqlite_master WHERE name = 'idx_Snapshots_q_Deal:stage,amount'`).one().sql as string,
@@ -183,7 +183,7 @@ describe('a delete writes a tombstone that covers no time', { timeout: 120000 },
 
     await inHost(universe, (ctx) => { ctx.abort('an eviction, in a test'); }).catch(() => { /* the abort rejects the call that made it */ });
     await vi.waitFor(async () => {
-      const read = await client.resources.query({ typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { 'value.stage': 'open' } });
+      const read = await client.resources.queryCurrent({ typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { 'value.stage': 'open' } });
       expect(read.snapshots.map((s) => s.resourceId)).toEqual([id]);
     }, { timeout: 15000 });
     expect(await indexSql()).toBe(current);
@@ -288,7 +288,7 @@ describe('a delete writes a tombstone that covers no time', { timeout: 120000 },
     const kept = await deal(client, { title: 'Kept', stage: 'open' });
     const gone = await deal(client, { title: 'Gone', stage: 'open' });
     const query: QueryDescriptor = { typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { 'value.stage': 'open' } };
-    using open = client.resources.subscribeQuery(query);
+    using open = client.resources.subscribeCurrent(query);
     await open.ready;
     expect(sorted(open.resourceIds!)).toEqual(sorted([kept, gone]));
     const before = (await client.resources.read('Deal', gone))!.meta.validFrom;

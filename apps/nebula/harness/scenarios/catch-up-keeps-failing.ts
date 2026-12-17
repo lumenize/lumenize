@@ -143,7 +143,8 @@ export async function run(stack: DevStack): Promise<void> {
         // A query's first page is a subscribe, and each later page a query. A catch-up's own
         // requests name a `query` too, so it is told apart first.
         const kind = chain.includes('"catchUp"') ? 'catchUp'
-          : ['"subscribeQuery"', '"subscribeSnapshots"', '"query"', '"querySnapshots"'].some((key) => chain.includes(key)) ? 'queryRead'
+          : ['"subscribeCurrent"', '"subscribeLatest"', '"subscribeDeleted"', '"queryCurrent"', '"queryLatest"', '"queryDeleted"', '"querySnapshots"']
+            .some((key) => chain.includes(key)) ? 'queryRead'
             : chain.includes('"transaction"') ? 'transaction' : 'other';
         const callId = frame.callId as string;
         sent.push({ at: Date.now(), callId, kind, text });
@@ -186,7 +187,7 @@ export async function run(stack: DevStack): Promise<void> {
       });
       closers.push(() => A.client[Symbol.dispose]());
       await A.ready;
-      const list = A.client.resources.subscribeQuery({ typeName: 'Chat', nodeId: listNode, filter: {} });
+      const list = A.client.resources.subscribeCurrent({ typeName: 'Chat', nodeId: listNode, filter: {} });
       closers.push(() => list[Symbol.dispose]());
       await list.ready;
       const catchUps = (from = 0) => sent.filter((s) => s.kind === 'catchUp' && s.at >= from);

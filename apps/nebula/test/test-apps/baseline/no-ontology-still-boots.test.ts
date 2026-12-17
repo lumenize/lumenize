@@ -90,16 +90,18 @@ describe('a client with no ontology version', () => {
     lmz.call = (...args) => { sent.push(args); return call.apply(lmz, args); };
 
     const handle = client.resources.subscribe('TestResource', id);
-    const deleted = { typeName: 'TestResource', nodeId: ROOT_NODE_ID, deleted: true as const };
-    // Each call, and the operation its refusal names: a snapshots read once is refused as the query it runs as.
+    // Each call, and the operation its refusal names, which is the call's own name.
     const refusals: Array<[call: string, operation: string, thrown: unknown]> = [
       ['read', 'read', await refusal(client.resources.read('TestResource', id))],
       ['subscribe', 'subscribe', await refusal(handle.snapshot)],
-      ['query', 'query', await refusal(client.resources.query(query))],
-      ['subscribeQuery', 'subscribeQuery', await refusal(client.resources.subscribeQuery(query).ready)],
-      ['querySnapshots', 'query', await refusal(client.resources.querySnapshots(deleted))],
-      ['subscribeSnapshots', 'subscribeSnapshots', await refusal(client.resources.subscribeSnapshots(deleted).ready)],
-      ['subscribeQuerySubscribers', 'subscribeQuerySubscribers', await refusal(client.subscribeQuerySubscribers(query).ready)],
+      ['queryCurrent', 'queryCurrent', await refusal(client.resources.queryCurrent(query))],
+      ['queryLatest', 'queryLatest', await refusal(client.resources.queryLatest(query))],
+      ['queryDeleted', 'queryDeleted', await refusal(client.resources.queryDeleted(query))],
+      ['querySnapshots', 'querySnapshots', await refusal(client.resources.querySnapshots(query))],
+      ['subscribeCurrent', 'subscribeCurrent', await refusal(client.resources.subscribeCurrent(query).ready)],
+      ['subscribeLatest', 'subscribeLatest', await refusal(client.resources.subscribeLatest(query).ready)],
+      ['subscribeDeleted', 'subscribeDeleted', await refusal(client.resources.subscribeDeleted(query).ready)],
+      ['subscribeCurrentSubscribers', 'subscribeCurrentSubscribers', await refusal(client.subscribeCurrentSubscribers(query).ready)],
       ['transaction', 'transaction', await refusal(client.resources.transaction({
         [id]: { op: 'create', typeName: 'TestResource', nodeId: ROOT_NODE_ID, value: { title: 'never sent' } },
       }))],

@@ -32,22 +32,13 @@ import type { DevStack, Driver } from '../lib/harness';
 import { connectDriver, readDevVar, scopeUrlOf } from '../lib/harness';
 import { ownApp, servedOntologyVersion } from '../lib/own-app';
 import { acceptInviteAndLogin } from '../../test/lib/email-login';
+import { recordingSocket } from '../lib/socket-stand-in';
 
 export const needsContainer = true;
 /** It builds in its own Galaxy, so on a deployed target it leases a kept app (`ownApp`). */
 export const needsGalaxy = true;
 
 type Page = ReturnType<typeof createNebulaClient>;
-
-/** A `WebSocket` that keeps the text of every frame its page is sent. */
-function recordingSocket(frames: string[]): typeof WebSocket {
-  return class extends WebSocket {
-    constructor(url: string | URL, protocols?: string | string[]) {
-      super(url, protocols);
-      this.addEventListener('message', (e) => { frames.push(String(e.data)); });
-    }
-  };
-}
 
 /** Retry an op the Star answers `checking` while its first-touch pull of the ontology lands. */
 async function whileInstalling<T>(op: () => Promise<T>): Promise<T> {
@@ -208,7 +199,7 @@ export async function run(stack: DevStack): Promise<void> {
     // Mutation: leave the invite on `checkPermission`, and Ann's read at inner is refused.
     await limb('limb 5 — the revoke of anyone sent Bo\'s query at open deniedNodes, and Ann still read at inner', async () => {
       const query: QueryDescriptor = { typeName: 'Item', nodeId: open, filter: {} };
-      const list = bo.client.resources.subscribeQuery(query);
+      const list = bo.client.resources.subscribeCurrent(query);
       closers.push(() => list[Symbol.dispose]());
       assert.ok(await until(15_000, () => (list.resourceIds ?? []).includes(atOpen)), `Bo's list at open must hold its Item first: ${JSON.stringify(list.resourceIds)}`);
       const framesBefore = boFrames.length;

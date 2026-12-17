@@ -83,7 +83,7 @@ describe('a Galaxy serves a newer seed its source answers', () => {
     const owner = await galaxyOwner(scope);
     // A subscriber on the platform seed's version holds a query row.
     const old = await galaxyOwner(scope);
-    const sub = old.resources.subscribeQuery(CHAT_QUERY);
+    const sub = old.resources.subscribeCurrent(CHAT_QUERY);
     await sub.ready;
     await owner.lmz.callAsync('GALAXY', scope, owner.ctn<GalaxyTest>().setChatSourceForTest(CHAT_V2), { timeoutMs: COMPILE_TIMEOUT_MS });
 
@@ -201,7 +201,7 @@ describe('the source is asked only on a mismatch', () => {
     await answer(admin.lmz.callAsync('STAR', star, door(admin).read('v-other', uuid())));
     expect(asks(star)).toBe(1);
     // A subscribe pinned to the installed version proceeds: no ask either.
-    await admin.lmz.callAsync('STAR', star, door(admin).subscribeQuery('v1', { typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { 'value.parent': uuid() } }));
+    await admin.lmz.callAsync('STAR', star, door(admin).subscribeCurrent('v1', { typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { 'value.parent': uuid() } }));
     expect(asks(star)).toBe(1);
     admin[Symbol.dispose]();
   });
@@ -251,14 +251,20 @@ describe('a call with no version reaches the platform\'s types only', () => {
   };
 
   // One row per member that names a type: the app's type is refused, the platform's answers.
-  const SELECTOR = (typeName: string, nodeId: string) => ({ typeName, nodeId, deleted: true as const });
+  // A list of the deleted is empty: no node of this tree was deleted.
   const BY_NAMED_TYPE = [
-    { member: 'query', holdsRoot: true, app: (d: any) => d.query(NONE, CHAT_QUERY), platform: (d: any) => d.query(NONE, ORG_QUERY) },
-    { member: 'subscribeQuery', holdsRoot: true, app: (d: any) => d.subscribeQuery(NONE, CHAT_QUERY), platform: (d: any) => d.subscribeQuery(NONE, ORG_QUERY) },
-    // A snapshots read lists what was deleted, and no node of this tree was.
-    { member: 'querySnapshots', holdsRoot: false, app: (d: any) => d.querySnapshots(NONE, SELECTOR('Message', MESSAGES_NODE_ID)), platform: (d: any) => d.querySnapshots(NONE, SELECTOR('_OrgNode', ROOT_NODE_ID)) },
-    { member: 'subscribeSnapshots', holdsRoot: false, app: (d: any) => d.subscribeSnapshots(NONE, SELECTOR('Message', MESSAGES_NODE_ID)), platform: (d: any) => d.subscribeSnapshots(NONE, SELECTOR('_OrgNode', ROOT_NODE_ID)) },
-  ] as const;
+    { member: 'queryCurrent', holdsRoot: true },
+    { member: 'queryLatest', holdsRoot: true },
+    { member: 'queryDeleted', holdsRoot: false },
+    { member: 'querySnapshots', holdsRoot: true },
+    { member: 'subscribeCurrent', holdsRoot: true },
+    { member: 'subscribeLatest', holdsRoot: true },
+    { member: 'subscribeDeleted', holdsRoot: false },
+  ].map(({ member, holdsRoot }) => ({
+    member, holdsRoot,
+    app: (d: any) => d[member](NONE, CHAT_QUERY),
+    platform: (d: any) => d[member](NONE, ORG_QUERY),
+  }));
   const messageRows = (scope: string) => rows(scope, `typeName = 'Message' OR kind = 'resource'`);
   it.each(BY_NAMED_TYPE)('$member: an app type is refused and leaves no row; a platform type answers', async ({ app, platform, holdsRoot }) => {
     const { scope, owner, call } = await galaxyWithMessage();
@@ -286,13 +292,13 @@ describe('a call with no version reaches the platform\'s types only', () => {
 
   it('the roster of an app type\'s query is refused by push and leaves no row; a platform type\'s is kept', async () => {
     const { scope, owner, call } = await galaxyWithMessage();
-    await call(door(owner).subscribeQuerySubscribers(NONE, CHAT_QUERY));
+    await call(door(owner).subscribeCurrentSubscribers(NONE, CHAT_QUERY));
     await vi.waitFor(() => {
       expect(owner.lastQuerySubscribersUpdate?.queryHash).toBe(storedHashOf('current', CHAT_QUERY));
       expect(owner.lastQuerySubscribersUpdate?.error?.name).toBe('InvalidArgumentError');
     });
     expect(await rows(scope, `kind = 'roster' AND topic = '${storedHashOf('current', CHAT_QUERY)}'`)).toBe(0);
-    await call(door(owner).subscribeQuerySubscribers(NONE, ORG_QUERY));
+    await call(door(owner).subscribeCurrentSubscribers(NONE, ORG_QUERY));
     await vi.waitFor(async () => expect(await rows(scope, `kind = 'roster' AND topic = '${storedHashOf('current', ORG_QUERY)}'`)).toBe(1));
   });
 
@@ -327,7 +333,7 @@ describe('a call with no version reaches the platform\'s types only', () => {
   it('a catch-up is judged request by request', async () => {
     const { scope, owner, call } = await galaxyWithMessage();
     // Hold the tree's query first, so the catch-up has a row to answer from.
-    await call(door(owner).subscribeQuery(NONE, ORG_QUERY));
+    await call(door(owner).subscribeCurrent(NONE, ORG_QUERY));
     const page = await call(door(owner).catchUp(NONE, [{ query: storedFormOf('current', ORG_QUERY) }, { query: storedFormOf('current', CHAT_QUERY) }])) as
       { queries: Record<string, { refused?: Error }> };
     expect(page.queries[storedHashOf('current', ORG_QUERY)]).toBeDefined();
@@ -369,7 +375,7 @@ describe('a call with no version reaches the platform\'s types only', () => {
   type Walked = { owner: NebulaClientTest; messageId: string; call: (remote: unknown) => Promise<unknown> };
   /** A roster's refusal arrives by push, keyed by the query's hash. */
   const rosterError = async ({ owner, call }: Walked, version: string | undefined, query: QueryDescriptor) => {
-    await call(door(owner).subscribeQuerySubscribers(version, query));
+    await call(door(owner).subscribeCurrentSubscribers(version, query));
     await vi.waitFor(() => expect(owner.lastQuerySubscribersUpdate?.queryHash).toBe(storedHashOf('current', query)));
     return (owner.lastQuerySubscribersUpdate?.error as Error | undefined) ?? null;
   };
@@ -377,12 +383,15 @@ describe('a call with no version reaches the platform\'s types only', () => {
     transaction: { namesAppType: true, withVersion: ({ owner, call }, v) => answer(call(door(owner).transaction(v, {
       [uuid()]: { op: 'create', typeName: 'Message', nodeId: MESSAGES_NODE_ID, value: { chat: DEFAULT_CHAT_ID, content: 'walk' } } }))) },
     read: { namesAppType: true, withVersion: ({ owner, call, messageId }, v) => answer(call(door(owner).read(v, messageId))) },
-    query: { namesAppType: true, withVersion: ({ owner, call }, v) => answer(call(door(owner).query(v, WALK_QUERY))) },
+    queryCurrent: { namesAppType: true, withVersion: ({ owner, call }, v) => answer(call(door(owner).queryCurrent(v, WALK_QUERY))) },
+    queryLatest: { namesAppType: true, withVersion: ({ owner, call }, v) => answer(call(door(owner).queryLatest(v, WALK_QUERY))) },
+    queryDeleted: { namesAppType: true, withVersion: ({ owner, call }, v) => answer(call(door(owner).queryDeleted(v, WALK_QUERY))) },
     subscribe: { namesAppType: true, withVersion: ({ owner, call, messageId }, v) => answer(call(door(owner).subscribe(v, 'Message', messageId))) },
-    subscribeQuery: { namesAppType: true, withVersion: ({ owner, call }, v) => answer(call(door(owner).subscribeQuery(v, WALK_QUERY))) },
-    querySnapshots: { namesAppType: true, withVersion: ({ owner, call }, v) => answer(call(door(owner).querySnapshots(v, SELECTOR('Message', MESSAGES_NODE_ID)))) },
-    subscribeSnapshots: { namesAppType: true, withVersion: ({ owner, call }, v) => answer(call(door(owner).subscribeSnapshots(v, SELECTOR('Message', MESSAGES_NODE_ID)))) },
-    subscribeQuerySubscribers: { namesAppType: true, withVersion: (w, v) => rosterError(w, v, { ...WALK_QUERY, filter: { 'value.chat': `walk-${v ?? 'none'}` } }) },
+    subscribeCurrent: { namesAppType: true, withVersion: ({ owner, call }, v) => answer(call(door(owner).subscribeCurrent(v, WALK_QUERY))) },
+    querySnapshots: { namesAppType: true, withVersion: ({ owner, call }, v) => answer(call(door(owner).querySnapshots(v, WALK_QUERY))) },
+    subscribeLatest: { namesAppType: true, withVersion: ({ owner, call }, v) => answer(call(door(owner).subscribeLatest(v, WALK_QUERY))) },
+    subscribeDeleted: { namesAppType: true, withVersion: ({ owner, call }, v) => answer(call(door(owner).subscribeDeleted(v, WALK_QUERY))) },
+    subscribeCurrentSubscribers: { namesAppType: true, withVersion: (w, v) => rosterError(w, v, { ...WALK_QUERY, filter: { 'value.chat': `walk-${v ?? 'none'}` } }) },
     // With no version a catch-up refuses request by request, inside the page it answers.
     catchUp: { namesAppType: true, withVersion: async ({ owner, call }, v) => {
       try {
@@ -398,7 +407,7 @@ describe('a call with no version reaches the platform\'s types only', () => {
   const UNGATED: Record<string, string> = {
     unsubscribe: 'a stale page must still be able to drop its row',
     unsubscribeQuery: 'as unsubscribe',
-    unsubscribeQuerySubscribers: 'as unsubscribe',
+    unsubscribeCurrentSubscribers: 'as unsubscribe',
     resetDevData: 'checks dominion over its host itself, and names no type',
     installOntologyVersion: 'admits only the installer, and is what changes the version',
   };
@@ -530,7 +539,7 @@ describe('every op on an empty host takes the same path', () => {
     await vi.waitFor(() => expect((admin.lastErrorObject as any)?.checking).toBe(true));
     admin.callStarSubscribeQuery(star, query);
     await vi.waitFor(() => expect((admin.lastQueryError as any)?.checking).toBe(true));
-    await admin.lmz.callAsync('STAR', star, door(admin).subscribeQuerySubscribers('v1', query));
+    await admin.lmz.callAsync('STAR', star, door(admin).subscribeCurrentSubscribers('v1', query));
     await vi.waitFor(() => {
       expect(admin.lastQuerySubscribersUpdate?.queryHash).toBe(hash);
       expect((admin.lastQuerySubscribersUpdate?.error as any)?.checking).toBe(true);
@@ -583,8 +592,8 @@ async function build(owner: NebulaClientTest, galaxy: string, types: string): Pr
 
 const CHILD = () => ({ typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { 'value.parent': uuid() } });
 const EMPTY_STAR_KINDS = [
-  { kind: 'query', land: (c: NebulaClientTest) => c.resources.subscribeQuery(CHILD()).ready },
-  { kind: 'roster', land: (c: NebulaClientTest) => c.subscribeQuerySubscribers(CHILD()).ready },
+  { kind: 'query', land: (c: NebulaClientTest) => c.resources.subscribeCurrent(CHILD()).ready },
+  { kind: 'roster', land: (c: NebulaClientTest) => c.subscribeCurrentSubscribers(CHILD()).ready },
 ] as const;
 
 describe('the client retries each kind of subscribe while its host installs', () => {

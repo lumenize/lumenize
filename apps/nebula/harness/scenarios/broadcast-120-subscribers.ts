@@ -95,7 +95,7 @@ export async function run(stack: DevStack): Promise<void> {
     const subscribers = drivers.slice(1);
     assert.equal(subscribers.length, SUBSCRIBER_COUNT, 'every subscriber connection must be up');
 
-    for (const d of subscribers) handles.push(d.client.resources.subscribeQuery(chatQuery));
+    for (const d of subscribers) handles.push(d.client.resources.subscribeCurrent(chatQuery));
     await Promise.all(handles.map((h) => h.ready));
 
     // ── POSITIVE CONTROL: the subscriptions are live and the query is the right one. Without

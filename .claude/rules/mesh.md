@@ -220,7 +220,14 @@ If neither fits, that's a signal to extend Mesh itself — you MUST ask before d
 
 ## Nebula reaches its resources the way an app does
 
-**Nebula's own code MUST reach the Resources plane only through what a user-developer's app can reach: the operations a Client calls, and what an app declares in its `src/ontology/` folder** (Larry, 2026-11-21, made absolute 2026-11-22). Those operations are `transaction`, `read`, `query`, `subscribeQuery`, `querySnapshots`, `subscribeSnapshots`, `catchUp`, `invite` and the tree's methods. An app cannot add a method to its Star, so when the Galaxy needs a capability no app could use, that is a gap in the plane, to be built for both or flagged as the paragraph above says.
+**Nebula's own code MUST reach the Resources plane only through what a user-developer's app can reach: the operations a Client calls, and what an app declares in its `src/ontology/` folder** (Larry, 2026-11-21, made absolute 2026-11-22). Those operations are these:
+
+- `transaction` and `read`
+- each query call and subscribe call in `website/docs/nebula/api-reference.md` § *Queries*, such as `queryCurrent` and `subscribeDeleted`
+- `catchUp` and `invite`
+- the tree's methods
+
+An app cannot add a method to its Star, so when the Galaxy needs a capability no app could use, that is a gap in the plane, to be built for both or flagged as the paragraph above says.
 
 - **Our own Galaxy, Universe and Star code MAY call those operations in-process.** The agent loop runs in the Galaxy, so it calls the plane's `doRead` or `doQueryCurrent` directly instead of through a `NebulaClient`: the call a page makes, under the same checks, without the socket.
 - **The nodes our own code names come from our own code through `ensureNode`, as an app's come from its code.** The nodes every tree holds are the exception, and the next bullet covers them. The Galaxy's `onStart` creates `chat`, `messages` and `rounds` at every start, before any call, since its chat ontology changes only with a deploy. An app's `onNewOntologyVersion` creates its nodes when a Star installs a version, since a Star receives a version while it runs.

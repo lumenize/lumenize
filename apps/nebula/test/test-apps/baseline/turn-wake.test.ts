@@ -59,7 +59,7 @@ async function app() {
     await vi.waitFor(() => expect(admin.connectionState).toBe('connected'), { timeout: 15_000 });
     return admin.lmz.callAsync('GALAXY', scope, remote(admin.ctn<GalaxyTest>()) as never);
   };
-  const thread = admin.resources.subscribeQuery(chatQuery);
+  const thread = admin.resources.subscribeCurrent(chatQuery);
   await thread.ready;
   const agentMessages = async (): Promise<Array<Snapshot & { id: string }>> => {
     const out: Array<Snapshot & { id: string }> = [];
@@ -78,7 +78,7 @@ async function app() {
     }, { timeout });
     return found!;
   };
-  const rounds = async (message: string): Promise<StoredRound[]> => ((await probe((g) => g.resources.query(V, roundsOf(message)))) as QueryPage)
+  const rounds = async (message: string): Promise<StoredRound[]> => ((await probe((g) => g.resources.queryCurrent(V, roundsOf(message)))) as QueryPage)
     .snapshots.map((s) => s.value as StoredRound).sort((x, y) => x.index - y.index);
   const row = (): Promise<Row | undefined> => probe((g) => g.turnRowForTest());
   const calls = (): Promise<number> => probe((g) => g.modelCallsForTest());

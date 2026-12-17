@@ -7,7 +7,7 @@
 
 ## Context
 
-**A page reaches its node through the methods of its Client, a `NebulaClient`, and each returns a Promise, or a handle that carries a Promise.** `client.resources.read('Deal', id)` returns a Promise. `client.resources.subscribeQuery(query)` returns a handle whose `ready` is also a Promise.
+**A page reaches its node through the methods of its Client, a `NebulaClient`, and each returns a Promise, or a handle that carries a Promise.** `client.resources.read('Deal', id)` returns a Promise. `client.resources.subscribeCurrent(query)` returns a handle whose `ready` is also a Promise.
 
 **This ADR is about what a page's code sees: that Promise, and nothing beneath it.** How a Client's call travels and how its answer comes back is [ADR-003](003-continuation-messaging.md)'s, and the rule here holds whichever way a method is built. It also holds for the object an app's install hook is handed, which is typed from the Client.
 
@@ -18,7 +18,7 @@
 - **`query` depended on who refused.** It resolved with `deniedNodes` for a caller who cannot read the node, rejected for a filter the host refuses, and threw at the call for an argument the page itself caught.
 - **`read` rejected for a caller who cannot read the resource**, where `query` resolved for the same caller, with an empty list.
 
-Which channel a failure took depended on where its check happened to run, which a caller cannot know. Code written `client.resources.query(q).catch(show)` never reached `show` for a refusal the page caught. Code that forgot to read `outcome.kind` carried on as though its write had landed.
+Which channel a failure took depended on where its check happened to run, which a caller cannot know. Code written `client.resources.queryCurrent(q).catch(show)` never reached `show` for a refusal the page caught. Code that forgot to read `outcome.kind` carried on as though its write had landed.
 
 The rest of this ADR says what a method's outcome is, commits every Client method to resolving with it and rejecting for anything else, and lists what follows.
 
@@ -32,7 +32,7 @@ The rest of this ADR says what a method's outcome is, commits every Client metho
 
 **A Client's method resolves only when it did what its name says, and rejects with an Error for anything else.** A write resolves when it committed. A one-time read resolves with what it was asked for. It never throws at the call, and it never resolves with a value that means "this failed".
 
-**The test is whether the caller's next line can assume it.** After `await client.resources.transaction(ops)`, the write has landed. After `await client.orgTree.setPermission(…)`, the grant is set. After `await client.resources.query(…)`, the caller holds the list. Whether a "no" has detail to carry does not decide it: an Error keeps its own fields across the mesh, so a refused transaction's Error says what became of each op.
+**The test is whether the caller's next line can assume it.** After `await client.resources.transaction(ops)`, the write has landed. After `await client.orgTree.setPermission(…)`, the grant is set. After `await client.resources.queryCurrent(…)`, the caller holds the list. Whether a "no" has detail to carry does not decide it: an Error keeps its own fields across the mesh, so a refused transaction's Error says what became of each op.
 
 ```
 client.resources.transaction(ops)
@@ -70,7 +70,7 @@ client.resources.transaction(ops)
 
 ### A method that returns a handle refuses through the handle
 
-**`subscribe`, `subscribeQuery` and `subscribeSnapshots` always return a handle, and a subscription that could not be made rejects the Promise on it.** A bad selector gives a handle whose `ready` has already rejected, and a node the caller cannot read rejects it once the host answers. That handle holds nothing, its `onChange` never fires, and disposing it does nothing.
+**`subscribe` and each query subscription, such as `subscribeCurrent`, always return a handle. A subscription that could not be made rejects the Promise on it.** A query the Client refuses gives a handle whose `ready` has already rejected, and a node the caller cannot read rejects it once the host answers. That handle holds nothing, its `onChange` never fires, and disposing it does nothing.
 
 **A subscription that loses `read` after it was made ends.** Its `ready` has already resolved, so the Error arrives on the handle: `onChange` fires, the handle holds the Error and no data, and a later grant does not bring it back. The page subscribes again, as it does after a rejection.
 

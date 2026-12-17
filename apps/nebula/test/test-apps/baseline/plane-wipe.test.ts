@@ -131,7 +131,7 @@ describe('a reset of the .dev Star', () => {
     const { out } = await create(a, dev, 'v1');
     expect(out.ok).toBe(true);
     const listener = await admin(galaxy, dev);
-    await listener.lmz.callAsync('STAR', dev, door(listener).subscribeQuery('v1', ORG_TREE_QUERY));
+    await listener.lmz.callAsync('STAR', dev, door(listener).subscribeCurrent('v1', ORG_TREE_QUERY));
     // The installed version's indexes: the app's, and the platform's own on an invite's node.
     const declared = ['idx_Snapshots_q_Child:parent', 'idx_Snapshots_q__InviteStatus:node'];
     expect(await queryIndexes(dev)).toEqual(declared);
@@ -173,12 +173,12 @@ describe('a reset of the .dev Star', () => {
     const roster = await admin(galaxy, dev);
     const tree = await admin(galaxy, dev);
     await resource.lmz.callAsync('STAR', dev, door(resource).subscribe('v1', 'TestResource', rid));
-    await q.lmz.callAsync('STAR', dev, door(q).subscribeQuery('v1', query));
-    await roster.lmz.callAsync('STAR', dev, door(roster).subscribeQuerySubscribers('v1', query));
-    await tree.lmz.callAsync('STAR', dev, door(tree).subscribeQuery('v1', ORG_TREE_QUERY));
-    // A listing of the deleted is a query's row, so the wipe ends it as it ends a query.
+    await q.lmz.callAsync('STAR', dev, door(q).subscribeCurrent('v1', query));
+    await roster.lmz.callAsync('STAR', dev, door(roster).subscribeCurrentSubscribers('v1', query));
+    await tree.lmz.callAsync('STAR', dev, door(tree).subscribeCurrent('v1', ORG_TREE_QUERY));
+    // A list of the deleted is a query's row, so the wipe ends it as it ends a query.
     const listing = await admin(galaxy, dev);
-    await listing.lmz.callAsync('STAR', dev, door(listing).subscribeSnapshots('v1', { typeName: 'TestResource', nodeId: ROOT_NODE_ID, deleted: true }));
+    await listing.lmz.callAsync('STAR', dev, door(listing).subscribeDeleted('v1', { typeName: 'TestResource', nodeId: ROOT_NODE_ID }));
 
     await resetDev(a, dev);
     await vi.waitFor(() => expect({
@@ -354,15 +354,15 @@ describe('a read in pages that a reset falls between', () => {
       expect((await a.lmz.callAsync('STAR', dev, door(a).transaction('v1', { [id]: op })) as TransactionResult).ok).toBe(true);
     }
     const children: QueryDescriptor = { typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { 'value.parent': parent } };
-    const first = await a.lmz.callAsync('STAR', dev, door(a).query('v1', children)) as QueryPage;
+    const first = await a.lmz.callAsync('STAR', dev, door(a).queryCurrent('v1', children)) as QueryPage;
     expect([first.snapshots.length, typeof first.cursor]).toEqual([2, 'string']);
 
     await resetDev(a, dev);
     await install(a, dev, { version: 'v1', types: V1 });
     const refusal = 'This host\'s data was reset while the query was read';
-    expect((await answer(a.lmz.callAsync('STAR', dev, door(a).query('v1', children, first.cursor))))?.message).toContain(refusal);
+    expect((await answer(a.lmz.callAsync('STAR', dev, door(a).queryCurrent('v1', children, first.cursor))))?.message).toContain(refusal);
     expect((await create(a, dev, 'v1')).out.ok).toBe(true);
-    expect((await answer(a.lmz.callAsync('STAR', dev, door(a).query('v1', children, first.cursor))))?.message).toContain(refusal);
+    expect((await answer(a.lmz.callAsync('STAR', dev, door(a).queryCurrent('v1', children, first.cursor))))?.message).toContain(refusal);
     a[Symbol.dispose]();
   }, 60_000);
 });
@@ -417,7 +417,7 @@ describe('an answer that installs nothing new changes nothing', () => {
     const resource = listener.resources.subscribe('TestResource', rid);
     await resource.snapshot;
     const parent = uuid();
-    const query = listener.resources.subscribeQuery({ typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { 'value.parent': parent } });
+    const query = listener.resources.subscribeCurrent({ typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { 'value.parent': parent } });
     await query.ready;
 
     await a.lmz.callAsync('STAR', star, a.ctn<StarTest>().deliverOntologyAnswerForTest(kind));

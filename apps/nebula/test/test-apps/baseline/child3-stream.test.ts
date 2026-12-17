@@ -70,7 +70,7 @@ describe('child3 — transient progress stream + durable Message', () => {
     const scope = uniqueChatScope();
     const { client } = await devClient(scope);
 
-    using sub = client.resources.subscribeQuery(chatQuery);
+    using sub = client.resources.subscribeCurrent(chatQuery);
     await sub.ready;
     expect(sub.resourceIds).toEqual([]);
 
@@ -108,8 +108,8 @@ describe('child3 — transient progress stream + durable Message', () => {
       NebulaClientTest, new Browser(), scope, scope, 'denied@example.com', CHAT_MESSAGE_ONTOLOGY_VERSION);
     await admin.orgTree.setPermission(MESSAGES_NODE_ID, deniedP.sub, 'read');
 
-    using sa = admin.resources.subscribeQuery(chatQuery); await sa.ready;
-    using sd = denied.resources.subscribeQuery(chatQuery); await sd.ready;
+    using sa = admin.resources.subscribeCurrent(chatQuery); await sa.ready;
+    using sd = denied.resources.subscribeCurrent(chatQuery); await sd.ready;
     expect(sd.readError).toBeUndefined();
 
     // The turn streams to MESSAGES_NODE_ID's readers: admin (access.scopeAdmin bypass) is one; denied is not.
@@ -144,7 +144,7 @@ describe('child3 — transient progress stream + durable Message', () => {
     const { client } = await devClient(scope);
     const triggeringUserMessage = crypto.randomUUID();
 
-    using sub = client.resources.subscribeQuery(chatQuery); await sub.ready;
+    using sub = client.resources.subscribeCurrent(chatQuery); await sub.ready;
     client.callGalaxyChatScripted(scope, 'build it', [BUILD_ROUND, COMPLETE_ROUND], triggeringUserMessage);
     await vi.waitFor(() => expect(client.streamChunkCount).toBeGreaterThanOrEqual(1));
 

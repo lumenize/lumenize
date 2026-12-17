@@ -5,7 +5,7 @@
  * The owner writes the app's `Chat`s. Each title of a read that limbs 1 to 5 page through is longer
  * than half of `QUERY_PAGE_BYTES`, so each page carries one Chat. A push about such a Chat passes
  * `PUSH_BYTES` and carries moments alone, so a tab hears of it by catching up. The scenario reads a
- * list one page at a time through the member a Client calls, `ctn<Galaxy>().resources.query(version,
+ * list one page at a time through the member a Client calls, `ctn<Galaxy>().resources.queryCurrent(version,
  * query, cursor)`. Tab B is a second page of the owner's, which holds lists and sends raw calls. The
  * app is this scenario's own, so only its writes move the host's latest moment.
  *
@@ -16,7 +16,8 @@
  *  1. **A Chat updated between two pages arrives as the read began**. The later page carries
  *     `u`'s earlier title, with `meta.validTo` at the end of time and `meta.latest` `true`.
  *     *Reds if the row as it stood keeps the stored `validTo` of the version the update closed, or if
- *     the second pass finds the version the read began with by a strict `#latestBefore`.*
+ *     the second pass finds the version the read began with by reading only what was written
+ *     before the moment, not at it.*
  *  2. **Tab B holds `u`'s new title, by catching up.** *Reds if the Client's catch-up names its query
  *     as the page gave it, without its clause, which the host refuses.*
  *  3. **A Chat deleted between two pages is in the later page, as it stood**. *Reds if the
@@ -41,6 +42,20 @@
  *     refusal tests only that the key is present.*
  * 11. **A roster opened on a list's descriptor lists tab B, which holds the list.** *Reds if the
  *     roster hashes the descriptor as the page gave it.*
+ * 12. **The current and the deleted pair refuse what the other answers.** `queryCurrent` with
+ *     `{ 'meta.deleted': true }` is refused by a `QueryError` naming `queryDeleted`, and `queryLatest`
+ *     with that filter answers the deleted Chat. *Reds if the latest pair refuses `meta.deleted` too.*
+ * 13. **The latest pair answers what `querySnapshots` answers with `'meta.latest': true` written in**,
+ *     the deleted Chat's tombstone among them. *Reds if the latest pair adds `'meta.deleted': false`.*
+ * 14. **A Chat deleted between two pages of `queryDeleted` is in no page of it.** *Reds if a later
+ *     page carries a tombstone written after its read began.*
+ * 15. **A Chat moved between two nodes answers its snapshots under each node from its own side of
+ *     the move, and `{ resourceId }` with no `allowScan` answers every snapshot of it once.** Each
+ *     snapshot fills a page of its own. *Reds if the engine tests a row against its resource's
+ *     latest node, or if the cursor leaves out `validFrom`.*
+ * 16. **Tab B, holding `subscribeLatest`, hears a delete with the tombstone's `validTo`.** The
+ *     Chat's title is short, so the push carries its patch. *Reds if `patchOf` diffs from the
+ *     replaced row as stored, whose `validTo` is already the delete's moment.*
  *
  * Each limb runs whether or not an earlier one failed, and the scenario fails at the end naming
  * every limb that did. `needsContainer = false`: the chat's types arrive with the Galaxy.
@@ -74,7 +89,9 @@ interface Sent { at: number; kind: 'catchUp' | 'other'; text: string }
 interface Received { at: number; text: string }
 type Settled<T> = { value: T } | { error: Error };
 type ChatSnapshot = QueryPage['snapshots'][number];
-type StoreEntry = { value?: { title?: string } };
+type StoreEntry = { value?: { title?: string }; meta?: { deleted?: boolean; validTo?: string } };
+/** A read call's member on the door a Client calls. */
+type ReadMember = 'queryCurrent' | 'queryLatest' | 'queryDeleted' | 'querySnapshots';
 
 async function until(ms: number, holds: () => boolean, what: string): Promise<void> {
   const deadline = Date.now() + ms;
@@ -160,15 +177,15 @@ export async function run(stack: DevStack): Promise<void> {
       return id;
     };
     /** One page of a read, through the member a Client calls. */
-    const page = (query: QueryDescriptor, cursor?: string): Promise<QueryPage> =>
-      owner.client.lmz.callAsync('GALAXY', SCOPE, owner.client.ctn<Galaxy>().resources.query(VERSION, query, cursor)) as Promise<QueryPage>;
+    const pageOf = (member: ReadMember, query: QueryDescriptor, cursor?: string): Promise<QueryPage> =>
+      owner.client.lmz.callAsync('GALAXY', SCOPE, owner.client.ctn<Galaxy>().resources[member](VERSION, query, cursor)) as Promise<QueryPage>;
     /** Every page of a read, running `between` after the first. */
-    const readPages = async (query: QueryDescriptor, between?: () => Promise<void>): Promise<QueryPage[]> => {
-      const pages = [await page(query)];
+    const readPages = async (member: ReadMember, query: QueryDescriptor, between?: () => Promise<void>): Promise<QueryPage[]> => {
+      const pages = [await pageOf(member, query)];
       await between?.();
       while (pages.at(-1)!.cursor !== undefined) {
         assert.ok(pages.length < 20, 'a read did not end within 20 pages');
-        pages.push(await page(query, pages.at(-1)!.cursor));
+        pages.push(await pageOf(member, query, pages.at(-1)!.cursor));
       }
       return pages;
     };
@@ -195,11 +212,11 @@ export async function run(stack: DevStack): Promise<void> {
       const vd = await create(d, listNode, big(`d-${tag}`));
       const vu = await create(u, listNode, big(`u-${tag}`));
       const list = { typeName: 'Chat', nodeId: listNode, filter: {} };
-      const bList = B.client.resources.subscribeQuery(list);
+      const bList = B.client.resources.subscribeCurrent(list);
       closers.push(() => bList[Symbol.dispose]());
       await bList.ready;
       let updatedAt = 0;
-      const pages = await readPages(list, async () => {
+      const pages = await readPages('queryCurrent', list, async () => {
         updatedAt = Date.now();
         await commit({ [u]: { op: 'put', typeName: 'Chat', ifUnchangedSince: vu, value: { title: big(`u2-${tag}`) } } });
         await commit({ [d]: { op: 'delete', typeName: 'Chat', ifUnchangedSince: vd } });
@@ -224,7 +241,7 @@ export async function run(stack: DevStack): Promise<void> {
 
     // ── LIMB 1: an update between two pages arrives as the read began ────────────────────────
     // Mutation: the row as it stood keeps the stored validTo of the version an update closed.
-    // Mutation: the second pass calls `#latestBefore` without `through`.
+    // Mutation: `#asLatest` reads `validFrom < ?`, not `<=`, so the version the read began with is missed.
     await limb('limb 1 — a Chat updated between two pages arrives as the read began', async () => {
       const r = read();
       const got = r.later.filter((s) => s.resourceId === u);
@@ -273,7 +290,7 @@ export async function run(stack: DevStack): Promise<void> {
       await create(x1, top, big(`x1-${tag}`));
       await create(x2, child, big(`x2-${tag}`));
       await create(x3, moved, big(`x3-${tag}`));
-      const pages = await readPages({ typeName: 'Chat', nodeId: top, filter: {} }, async () => {
+      const pages = await readPages('queryCurrent', { typeName: 'Chat', nodeId: top, filter: {} }, async () => {
         await owner.client.orgTree.reparentNode(child, top, ROOT_NODE_ID);
         await owner.client.orgTree.reparentNode(moved, ROOT_NODE_ID, top);
       });
@@ -287,7 +304,7 @@ export async function run(stack: DevStack): Promise<void> {
     // Mutation: the entry reads an absent filter as one that matches nothing.
     await limb('limb 6 — a list with no filter holds every current Chat at its node', async () => {
       const { nodeId, ids } = await twoSmall('nofilter');
-      const list = B.client.resources.subscribeQuery({ typeName: 'Chat', nodeId });
+      const list = B.client.resources.subscribeCurrent({ typeName: 'Chat', nodeId });
       closers.push(() => list[Symbol.dispose]());
       const ready = await settle(() => list.ready);
       assert.ok(!('error' in ready), `a list with no filter must be answered, and was refused: ${'error' in ready ? ready.error.message : ''}`);
@@ -298,7 +315,7 @@ export async function run(stack: DevStack): Promise<void> {
     // Mutation: the primary key serves no filter.
     await limb('limb 7 — a filter on resourceId answers one Chat with no allowScan', async () => {
       const { nodeId, ids } = await twoSmall('byid');
-      const answer = await settle(() => page({ typeName: 'Chat', nodeId, filter: { resourceId: ids[1] } }));
+      const answer = await settle(() => pageOf('queryCurrent', { typeName: 'Chat', nodeId, filter: { resourceId: ids[1] } }));
       assert.ok(!('error' in answer), `a filter on resourceId must be answered, and was refused: ${'error' in answer ? answer.error.message : ''}`);
       assert.deepEqual(idsOf(answer.value.snapshots), [ids[1]], 'a filter on resourceId must answer the one Chat it names');
     });
@@ -307,7 +324,7 @@ export async function run(stack: DevStack): Promise<void> {
     // Mutation: the entry checks only the filter's top level.
     await limb("limb 8 — 'meta.deleted' inside $or is refused, naming queryDeleted", async () => {
       const { nodeId } = await twoSmall('or');
-      const answer = await settle(() => page({ typeName: 'Chat', nodeId, filter: { $or: [{ 'meta.deleted': true }, { 'value.title': 'x' }] } } as never));
+      const answer = await settle(() => pageOf('queryCurrent', { typeName: 'Chat', nodeId, filter: { $or: [{ 'meta.deleted': true }, { 'value.title': 'x' }] } } as never));
       assert.ok('error' in answer, `a filter naming meta.deleted inside $or must be refused, and was answered with ${'value' in answer ? answer.value.snapshots.length : 0} Chats`);
       assert.equal(answer.error.name, 'QueryError', `the refusal must be a QueryError, and is ${answer.error.name}: ${answer.error.message}`);
       assert.match(answer.error.message, /queryDeleted/, `the refusal must name queryDeleted: ${answer.error.message}`);
@@ -318,7 +335,7 @@ export async function run(stack: DevStack): Promise<void> {
     await limb("limb 9 — a catch-up without 'meta.latest': true is refused, and opens no subscription", async () => {
       const { nodeId, moment } = await twoSmall('noclause');
       const held = { typeName: 'Chat', nodeId, filter: {} };
-      const list = B.client.resources.subscribeQuery(held);
+      const list = B.client.resources.subscribeCurrent(held);
       closers.push(() => list[Symbol.dispose]());
       await list.ready;
       const raw = { typeName: 'Chat', nodeId, filter: {}, allowScan: true };
@@ -354,14 +371,111 @@ export async function run(stack: DevStack): Promise<void> {
     await limb("limb 11 — a roster opened on a list's descriptor lists tab B", async () => {
       const { nodeId } = await twoSmall('roster');
       const query = { typeName: 'Chat', nodeId, filter: {} };
-      const list = B.client.resources.subscribeQuery(query);
+      const list = B.client.resources.subscribeCurrent(query);
       closers.push(() => list[Symbol.dispose]());
       await list.ready;
-      const roster = owner.client.subscribeQuerySubscribers(query);
+      const roster = owner.client.subscribeCurrentSubscribers(query);
       closers.push(() => roster[Symbol.dispose]());
       // No wait on `ready`: a roster keyed by a hash the Client does not hold never settles it.
       await until(10_000, () => roster.subscribers.some((s) => s.sub === owner.sub), "the roster to list B's owner").catch(() => {});
       assert.ok(roster.subscribers.some((s) => s.sub === owner.sub), `the roster must list B, which holds the list, and lists ${roster.subscribers.length} subscribers`);
+    });
+
+    /** A node holding a Chat updated once and a Chat deleted, for the pairs' limbs. */
+    const keptAndGone = async (label: string): Promise<{ nodeId: string; kept: string; gone: string }> => {
+      const nodeId = await node(label);
+      const [kept, gone] = sortedIds(2);
+      const vk = await create(kept, nodeId, `${label}-kept-${tag}`);
+      await commit({ [kept]: { op: 'put', typeName: 'Chat', ifUnchangedSince: vk, value: { title: `${label}-kept2-${tag}` } } });
+      const vg = await create(gone, nodeId, `${label}-gone-${tag}`);
+      await commit({ [gone]: { op: 'delete', typeName: 'Chat', ifUnchangedSince: vg } });
+      return { nodeId, kept, gone };
+    };
+
+    // ── LIMB 12: the current and the deleted pair refuse what the other answers ──────────────
+    // Mutation: the latest pair's entry refuses `meta.deleted` too.
+    await limb("limb 12 — queryCurrent with 'meta.deleted': true is refused naming queryDeleted, and queryLatest answers it", async () => {
+      const { nodeId, gone } = await keptAndGone('pairs');
+      const asked = { typeName: 'Chat', nodeId, filter: { 'meta.deleted': true } };
+      const refused = await settle(() => pageOf('queryCurrent', asked));
+      assert.ok('error' in refused, "queryCurrent naming 'meta.deleted' must be refused");
+      assert.equal(refused.error.name, 'QueryError', `the refusal must be a QueryError, and is ${refused.error.name}: ${refused.error.message}`);
+      assert.match(refused.error.message, /queryDeleted/, `the refusal must name queryDeleted: ${refused.error.message}`);
+      const answered = await settle(() => pageOf('queryLatest', asked));
+      assert.ok(!('error' in answered), `queryLatest naming 'meta.deleted' must be answered, and was refused: ${'error' in answered ? answered.error.message : ''}`);
+      assert.deepEqual(idsOf(answered.value.snapshots), [gone], 'queryLatest with meta.deleted true must answer the deleted Chat alone');
+    });
+
+    // ── LIMB 13: the latest pair is querySnapshots with its clause written in ────────────────
+    // Mutation: the latest pair's entry adds `'meta.deleted': false`.
+    await limb("limb 13 — queryLatest answered what querySnapshots answers with 'meta.latest': true", async () => {
+      const { nodeId, gone } = await keptAndGone('latest');
+      const rows = (p: QueryPage) => p.snapshots.map((s) => `${s.resourceId}@${s.meta.validFrom}`).sort();
+      const latest = await pageOf('queryLatest', { typeName: 'Chat', nodeId });
+      const snapshots = await pageOf('querySnapshots', { typeName: 'Chat', nodeId, filter: { 'meta.latest': true } });
+      assert.ok(idsOf(snapshots.snapshots).includes(gone), "fixture guard: querySnapshots with 'meta.latest': true must hold the tombstone");
+      assert.deepEqual(rows(latest), rows(snapshots), "queryLatest must answer what querySnapshots answers with 'meta.latest': true, tombstone included");
+    });
+
+    // ── LIMB 14: a delete between two pages of queryDeleted ──────────────────────────────────
+    // Mutation: a later page carries a tombstone written after its read began.
+    await limb('limb 14 — a Chat deleted between two pages of queryDeleted is in no page of it', async () => {
+      const nodeId = await node('deleted');
+      // The page's order is by id, so `late` sorts last, where a later page that read it would carry it.
+      const [g1, g2, late] = sortedIds(3);
+      for (const id of [g1, g2]) {
+        const v = await create(id, nodeId, big(`${id.slice(0, 4)}-${tag}`));
+        await commit({ [id]: { op: 'delete', typeName: 'Chat', ifUnchangedSince: v } });
+      }
+      const vl = await create(late, nodeId, big(`late-${tag}`));
+      const pages = await readPages('queryDeleted', { typeName: 'Chat', nodeId }, async () => {
+        await commit({ [late]: { op: 'delete', typeName: 'Chat', ifUnchangedSince: vl } });
+      });
+      assert.deepEqual(idsOf(pages[0].snapshots), [g1], 'fixture guard: the first page must carry the first tombstone alone');
+      const all = pages.flatMap((p) => idsOf(p.snapshots));
+      assert.ok(all.includes(g2), 'fixture guard: a later page must carry the second tombstone');
+      assert.ok(!all.includes(late), 'no page may carry a tombstone written after the read began');
+    });
+
+    // ── LIMB 15: a moved Chat's snapshots under each node, and every snapshot by its id ──────
+    // Mutation: the engine tests a row against its resource's latest node.
+    // Mutation: the cursor leaves out `validFrom`.
+    await limb("limb 15 — a moved Chat answered its snapshots from each side of the move, and { resourceId } answered all four once", async () => {
+      const top = await node('movetop');
+      const from = await node('movefrom', top);
+      const to = await node('moveto', top);
+      const moved = crypto.randomUUID();
+      // Each version's title passes half a page, so each snapshot fills a page of its own.
+      const v1 = await create(moved, from, big(`m1-${tag}`));
+      const v2 = ((await commit({ [moved]: { op: 'put', typeName: 'Chat', ifUnchangedSince: v1, value: { title: big(`m2-${tag}`) } } })).resources[moved] as { validFrom: string }).validFrom;
+      const v3 = ((await commit({ [moved]: { op: 'move', typeName: 'Chat', ifUnchangedSince: v2, nodeId: to } })).resources[moved] as { validFrom: string }).validFrom;
+      await commit({ [moved]: { op: 'put', typeName: 'Chat', ifUnchangedSince: v3, value: { title: big(`m4-${tag}`) } } });
+      const titles = (pages: QueryPage[]) => pages.flatMap((p) => p.snapshots).map((s) => tagOf(s.value.title));
+      const byId = (nodeId: string) => readPages('querySnapshots', { typeName: 'Chat', nodeId, filter: { resourceId: moved } });
+      const all = await byId(top);
+      // The guard reads the first page alone, since a cursor that loses snapshots also shortens the read.
+      assert.equal(all[0].snapshots.length, 1, `fixture guard: each snapshot must fill a page of its own, and the first page held ${all[0].snapshots.length}`);
+      assert.deepEqual(titles(all).sort(), [`m1-${tag}`, `m2-${tag}`, `m2-${tag}`, `m4-${tag}`].sort(),
+        `{ resourceId } must answer each of the four snapshots once: ${JSON.stringify(titles(all))}`);
+      assert.deepEqual(titles(await byId(from)).sort(), [`m1-${tag}`, `m2-${tag}`].sort(), 'the node it left must answer the two snapshots written there');
+      assert.deepEqual(titles(await byId(to)).sort(), [`m2-${tag}`, `m4-${tag}`].sort(), 'the node it went to must answer the move and the version after it');
+    });
+
+    // ── LIMB 16: a tab's latest list hears a delete with the tombstone's validTo ─────────────
+    // Mutation: `patchOf` diffs from the replaced row as stored, whose validTo is the delete's moment.
+    await limb("limb 16 — tab B's subscribeLatest heard a delete with the tombstone's validTo", async () => {
+      const { nodeId, ids, moment: created } = await twoSmall('validto');
+      const list = B.client.resources.subscribeLatest({ typeName: 'Chat', nodeId });
+      closers.push(() => list[Symbol.dispose]());
+      await list.ready;
+      const before = bChats()[ids[1]];
+      assert.equal(before?.meta?.validTo, END_OF_TIME, `fixture guard: B must hold the Chat as current first: ${JSON.stringify(before?.meta)}`);
+      const deletedAt = Date.now();
+      const removed = await commit({ [ids[1]]: { op: 'delete', typeName: 'Chat', ifUnchangedSince: created } });
+      const moment = (removed.resources[ids[1]] as { validFrom: string }).validFrom;
+      await until(15_000, () => bChats()[ids[1]]?.meta?.deleted === true, "tab B to hold the Chat's tombstone");
+      assert.equal(sent.filter((s) => s.kind === 'catchUp' && s.at >= deletedAt).length, 0, 'fixture guard: the push must carry its patch, so B catches up for nothing');
+      assert.equal(bChats()[ids[1]]?.meta?.validTo, moment, `B's copy must carry the tombstone's validTo, the delete's moment, and carries ${bChats()[ids[1]]?.meta?.validTo}`);
     });
 
     if (failures.length > 0) throw new Error(`one-engine-answers-every-call failed:\n  ${failures.join('\n  ')}`);

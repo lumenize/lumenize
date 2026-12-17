@@ -138,7 +138,7 @@ describe('a waiting post is worked under its own poster\'s recorded claims, and 
   it('Austen\'s post, sent during Jennifer\'s turn, is taken up after it under her own claims', async () => {
     const scope = uniqueScope();
     const c = await cast(scope);
-    using sub = c.j.resources.subscribeQuery(chatQuery); await sub.ready;
+    using sub = c.j.resources.subscribeCurrent(chatQuery); await sub.ready;
     const [j1, a1, j2] = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()];
     await c.seed([
       { __delayMs: 1500 }, say('A draft for Jennifer.'),
@@ -189,7 +189,7 @@ describe('a waiting post is worked under its own poster\'s recorded claims, and 
   it('a lone post\'s turn ends with no decision', async () => {
     const scope = uniqueScope();
     const c = await cast(scope);
-    using sub = c.j.resources.subscribeQuery(chatQuery); await sub.ready;
+    using sub = c.j.resources.subscribeCurrent(chatQuery); await sub.ready;
     await c.seed([say('Here you go.'), say('a round only a needless decision would use')]);
     await c.j.postUserMessage('What does this app do?');
     await vi.waitFor(async () => expect((await agentMessages(c.j, sub.resourceIds!)).size).toBe(1), { timeout: 15_000 });
@@ -264,7 +264,7 @@ describe('a waiting post is worked under its own poster\'s recorded claims, and 
   it('a person who edits a waiting post becomes the one its turn runs under, and an edit to an answered post starts nothing', async () => {
     const scope = uniqueScope();
     const c = await cast(scope);
-    using sub = c.j.resources.subscribeQuery(chatQuery); await sub.ready;
+    using sub = c.j.resources.subscribeCurrent(chatQuery); await sub.ready;
     const [j1, a1] = [crypto.randomUUID(), crypto.randomUUID()];
     await c.seed([
       { __delayMs: 1500 }, say('A draft for Jennifer.'), say('Done, Jennifer.'),
@@ -315,7 +315,7 @@ describe('a post edited while its turn runs', () => {
   it('stops the turn at its next tool call, which writes nothing and answers no post; a decision then takes the edited post up under its editor', async () => {
     const scope = uniqueScope();
     const c = await cast(scope);
-    using sub = c.j.resources.subscribeQuery(chatQuery); await sub.ready;
+    using sub = c.j.resources.subscribeCurrent(chatQuery); await sub.ready;
     const j1 = crypto.randomUUID();
     await c.seed([
       { __delayMs: 1500 }, call('write_file', { path: 'src/jennifer.txt', content: 'asked for by Jennifer' }),
@@ -357,7 +357,7 @@ describe('a post edited while its turn runs', () => {
   it('is caught at the close when the turn called no tool: its message answers nothing, though the model named the post', async () => {
     const scope = uniqueScope();
     const c = await cast(scope);
-    using sub = c.j.resources.subscribeQuery(chatQuery); await sub.ready;
+    using sub = c.j.resources.subscribeCurrent(chatQuery); await sub.ready;
     const j1 = crypto.randomUUID();
     await c.seed([
       { __delayMs: 1500 }, call('mark_complete', { message: 'Here is my answer.', answers: [j1] }),
@@ -387,7 +387,7 @@ describe('a post edited while its turn runs', () => {
   it('is caught at the close when the edit came after the turn\'s last tool call', async () => {
     const scope = uniqueScope();
     const c = await cast(scope);
-    using sub = c.j.resources.subscribeQuery(chatQuery); await sub.ready;
+    using sub = c.j.resources.subscribeCurrent(chatQuery); await sub.ready;
     const j1 = crypto.randomUUID();
     await c.seed([
       call('write_file', { path: 'src/first.txt', content: 'before the edit' }),
@@ -415,7 +415,7 @@ describe('a post edited while its turn runs', () => {
   it('is caught after the commit when the edit lands between the close\'s comparison and the commit', async () => {
     const scope = uniqueScope();
     const c = await cast(scope);
-    using sub = c.j.resources.subscribeQuery(chatQuery); await sub.ready;
+    using sub = c.j.resources.subscribeCurrent(chatQuery); await sub.ready;
     const j1 = crypto.randomUUID();
     await c.j.lmz.callAsync('GALAXY', scope, c.j.ctn<GalaxyTest>().holdNextAgentCommitForTest());
     await c.seed([say('Here is my answer.'), call('mark_complete', { message: 'And to what you wrote instead.', answers: [j1] })]);
@@ -442,7 +442,7 @@ describe('a post edited while its turn runs', () => {
   it('a post deleted while its turn runs is answered by nothing, and no decision follows', async () => {
     const scope = uniqueScope();
     const c = await cast(scope);
-    using sub = c.j.resources.subscribeQuery(chatQuery); await sub.ready;
+    using sub = c.j.resources.subscribeCurrent(chatQuery); await sub.ready;
     const j1 = crypto.randomUUID();
     await c.seed([{ __delayMs: 1500 }, say('Here is my answer.'), say('a round only a needless decision would use')]);
     await post(c.j, j1, 'A question.');
@@ -464,7 +464,7 @@ describe('a post edited while its turn runs', () => {
   it('an edit while the decision\'s model call is pending stops the picked turn at its first tool call', async () => {
     const scope = uniqueScope();
     const c = await cast(scope);
-    using sub = c.j.resources.subscribeQuery(chatQuery); await sub.ready;
+    using sub = c.j.resources.subscribeCurrent(chatQuery); await sub.ready;
     const [j1, a1] = [crypto.randomUUID(), crypto.randomUUID()];
     await c.seed([
       { __delayMs: 1500 }, say('A draft for Jennifer.'), say('Done, Jennifer.'),
@@ -505,7 +505,7 @@ describe('a message answers a post only as the model read it', () => {
   it('a decision\'s message does not answer a post edited while its model call was pending', async () => {
     const scope = uniqueScope();
     const c = await cast(scope);
-    using sub = c.j.resources.subscribeQuery(chatQuery); await sub.ready;
+    using sub = c.j.resources.subscribeCurrent(chatQuery); await sub.ready;
     const [j1, a1] = [crypto.randomUUID(), crypto.randomUUID()];
     await c.seed([
       { __delayMs: 1500 }, say('A draft for Jennifer.'), say('Done, Jennifer.'),
@@ -529,7 +529,7 @@ describe('a message answers a post only as the model read it', () => {
   it('a closing message does not answer a post edited while the closing step\'s model call was pending', async () => {
     const scope = uniqueScope();
     const c = await cast(scope);
-    using sub = c.j.resources.subscribeQuery(chatQuery); await sub.ready;
+    using sub = c.j.resources.subscribeCurrent(chatQuery); await sub.ready;
     const [j1, a1] = [crypto.randomUUID(), crypto.randomUUID()];
     await c.seed([
       { __delayMs: 1500 }, say('A draft for Jennifer.'),
@@ -559,7 +559,7 @@ describe('a decision may pick only a post it was offered', () => {
   it('a pick of an answered post, of the agent\'s own message, or of a resource that is no post, is refused and starts no turn', async () => {
     const scope = uniqueScope();
     const c = await cast(scope);
-    using sub = c.j.resources.subscribeQuery(chatQuery); await sub.ready;
+    using sub = c.j.resources.subscribeCurrent(chatQuery); await sub.ready;
     const [j1, a1, a2] = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()];
     await c.seed([
       { __delayMs: 1500 }, say('A draft for Jennifer.'), say('Done, Jennifer.'),
@@ -599,7 +599,7 @@ describe('a turn that ends after posts arrived mid-turn closes by reading them',
   it('a closing message that names both posts answers both, and no decision follows', async () => {
     const scope = uniqueScope();
     const c = await cast(scope);
-    using sub = c.j.resources.subscribeQuery(chatQuery); await sub.ready;
+    using sub = c.j.resources.subscribeCurrent(chatQuery); await sub.ready;
     const [j1, a1] = [crypto.randomUUID(), crypto.randomUUID()];
     await c.seed([
       { __delayMs: 1500 }, say('A draft for Jennifer.'),
@@ -632,7 +632,7 @@ describe('a turn that ends after posts arrived mid-turn closes by reading them',
   it('a closing message that names only the turn\'s own post leaves the other waiting, and a decision takes it up', async () => {
     const scope = uniqueScope();
     const c = await cast(scope);
-    using sub = c.j.resources.subscribeQuery(chatQuery); await sub.ready;
+    using sub = c.j.resources.subscribeCurrent(chatQuery); await sub.ready;
     const [j1, a1] = [crypto.randomUUID(), crypto.randomUUID()];
     await c.seed([
       { __delayMs: 1500 }, say('A draft for Jennifer.'), say('Done, Jennifer.'),
@@ -659,7 +659,7 @@ describe('a closing step that names a post and writes no message', () => {
   it('answers nothing more: the turn\'s own reply stands, and the named post waits for a decision', async () => {
     const scope = uniqueScope();
     const c = await cast(scope);
-    using sub = c.j.resources.subscribeQuery(chatQuery); await sub.ready;
+    using sub = c.j.resources.subscribeCurrent(chatQuery); await sub.ready;
     const [j1, a1] = [crypto.randomUUID(), crypto.randomUUID()];
     await c.seed([
       { __delayMs: 1500 }, say('A draft for Jennifer.'),
@@ -688,7 +688,7 @@ describe('each source commit names whose authority it used', () => {
   it('a turn\'s write records the post and the claims it ran under, and its commit names the person and the agent; a direct write names its caller alone', async () => {
     const scope = uniqueScope();
     const c = await cast(scope);
-    using sub = c.j.resources.subscribeQuery(chatQuery); await sub.ready;
+    using sub = c.j.resources.subscribeCurrent(chatQuery); await sub.ready;
     const a1 = crypto.randomUUID();
     const head = () => c.j.lmz.callAsync('GALAXY', scope, c.j.ctn<GalaxyTest>().headCommitForTest()) as Promise<{ oid: string; author: string; committer: string }>;
     await c.seed([
@@ -741,7 +741,7 @@ describe('a post whose turn an eviction cut off', () => {
     await (runInDurableObject as any)(env.GALAXY.getByName(scope), (_instance: unknown, ctx: DurableObjectState) => { ctx.abort('an eviction, in a test'); })
       .catch(() => { /* the abort rejects the call that made it */ });
     await vi.waitFor(() => { expect(c.j.connectionState).toBe('connected'); expect(c.a.connectionState).toBe('connected'); }, { timeout: 15_000 });
-    using sub = c.j.resources.subscribeQuery(chatQuery); await sub.ready;
+    using sub = c.j.resources.subscribeCurrent(chatQuery); await sub.ready;
     await vi.waitFor(async () => expect((await agentMessages(c.j, sub.resourceIds!)).size).toBe(1), { timeout: 20_000 });
 
     // The one turn was taken up before the reset, and the wake went on with it.
@@ -768,7 +768,7 @@ describe('a turn the generation deadline cuts off', () => {
   it('ends in our own line answering its post, starts no decision, and its post is never taken up again', async () => {
     const scope = uniqueScope();
     const c = await cast(scope);
-    using sub = c.j.resources.subscribeQuery(chatQuery); await sub.ready;
+    using sub = c.j.resources.subscribeCurrent(chatQuery); await sub.ready;
     const [j1, a1, a2] = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()];
     await c.j.lmz.callAsync('GALAXY', scope, c.j.ctn<GalaxyTest>().setGenerationDeadlineForTest(800));
     await c.seed([{ __delayMs: 60_000 }]);
@@ -807,7 +807,7 @@ describe('the agent invites, under the claims of the post its turn took up', () 
   it('for an admin of the app, a collaborator invite and an admin invite both land, and only the admin invite\'s result is posted', async () => {
     const scope = uniqueScope();
     const c = await cast(scope);
-    using sub = c.j.resources.subscribeQuery(chatQuery); await sub.ready;
+    using sub = c.j.resources.subscribeCurrent(chatQuery); await sub.ready;
     const [collaborator, admin] = [someone(), someone()];
     await c.seed([
       call('invite', { email: collaborator }),
@@ -858,7 +858,7 @@ describe('the agent invites, under the claims of the post its turn took up', () 
       StudioClientTest, new Browser(), scope, scope, morganEmail, CHAT_MESSAGE_ONTOLOGY_VERSION,
     );
     expect(morgan.payload.access?.scopeAdmin).toBe(true);
-    using sub = c.j.resources.subscribeQuery(chatQuery); await sub.ready;
+    using sub = c.j.resources.subscribeCurrent(chatQuery); await sub.ready;
     const friend = someone();
     const adminAt = async () => (await membershipsOf(morganEmail)).find(([at]) => at === scope)?.[1];
     expect(await adminAt()).toBe(true);
@@ -885,7 +885,7 @@ describe('the agent invites, under the claims of the post its turn took up', () 
   it('an invite in Austen\'s turn runs under Austen\'s claims, though Jennifer\'s post is waiting too, and is refused', async () => {
     const scope = uniqueScope();
     const c = await cast(scope);
-    using sub = c.j.resources.subscribeQuery(chatQuery); await sub.ready;
+    using sub = c.j.resources.subscribeCurrent(chatQuery); await sub.ready;
     const [j1, a1, j2] = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()];
     const friend = someone();
     await c.seed([
@@ -918,7 +918,7 @@ describe('the agent invites, under the claims of the post its turn took up', () 
     const scope = uniqueScope();
     const c = await cast(scope);
     await c.j.lmz.callAsync('GALAXY', scope, c.j.ctn<Galaxy>().resources.orgTree().setPermission(MESSAGES_NODE_ID, c.aSub, 'admin'));
-    using sub = c.j.resources.subscribeQuery(chatQuery); await sub.ready;
+    using sub = c.j.resources.subscribeCurrent(chatQuery); await sub.ready;
     const friend = someone();
     await c.seed([call('invite', { email: friend }), say('I cannot invite them: that needs an admin of the app.')]);
     await c.a.postUserMessage('Please invite my friend.');
@@ -942,7 +942,7 @@ describe('the agent invites, under the claims of the post its turn took up', () 
     for (const { nodeId } of COLLABORATOR_GRANTS) {
       await c.j.lmz.callAsync('GALAXY', scope, c.j.ctn<Galaxy>().resources.orgTree().setPermission(nodeId, c.aSub, 'admin'));
     }
-    using sub = c.j.resources.subscribeQuery(chatQuery); await sub.ready;
+    using sub = c.j.resources.subscribeCurrent(chatQuery); await sub.ready;
     const [direct, viaNode] = [someone(), someone()];
     const refusal = `Inviting into the app "${scope}" needs dominion over it, which a member of it does not hold: ask one of its admins`;
 

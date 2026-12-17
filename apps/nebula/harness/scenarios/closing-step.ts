@@ -45,7 +45,7 @@ export async function run(stack: DevStack): Promise<void> {
   const cast = await chatCast(stack, SCOPE, readDevVar('TEST_TOKEN'), app.ownerEmail);
   const { jennifer, austen } = cast;
   try {
-    using thread = jennifer.client.resources.subscribeQuery(chatQuery); await thread.ready;
+    using thread = jennifer.client.resources.subscribeCurrent(chatQuery); await thread.ready;
     const turnLines = (all: DebugLine[], message: string): DebugLine[] =>
       all.filter((l) => l.namespace === 'nebula.Galaxy.turn' && l.message === message && l.data.instanceName === SCOPE);
 

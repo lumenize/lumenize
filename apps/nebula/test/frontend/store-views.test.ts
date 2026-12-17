@@ -212,21 +212,21 @@ describe('a mounted component reading another mesh node\'s view', () => {
   });
 });
 
-describe('`query` and `lmz` are the store\'s own, as `at` is', () => {
+describe('the three lists and `lmz` are the store\'s own, as `at` is', () => {
   // No running system is needed: the proxy's `set` trap alone decides an assignment, and the
   // factory's `initialState` filter alone decides what a seed may replace.
-  // MUTATIONS: drop `query` or `lmz` from the `set` trap, and its assignment is silent. Drop either
+  // MUTATIONS: drop a list or `lmz` from the `set` trap, and its assignment is silent. Drop either
   // from the `initialState` filter, and the seed replaces the store's own.
-  it('assigning store.query, store.lmz or store.at throws, and a seed naming them is skipped', () => {
+  it('assigning a store list, store.lmz or store.at throws, and a seed naming them is skipped', () => {
     const client = new MockClient({ quietMs: 0 });
-    const { store } = createNebulaStore(client, { initialState: { query: 'mine', lmz: { mine: true }, app: { kept: 1 } } });
+    const { store } = createNebulaStore(client, { initialState: { queryDeleted: 'mine', lmz: { mine: true }, app: { kept: 1 } } });
     const own = store as unknown as Record<string, unknown>;
-    for (const name of ['query', 'lmz', 'at']) {
+    for (const name of ['queryCurrent', 'queryLatest', 'queryDeleted', 'lmz', 'at']) {
       let thrown: unknown;
       try { own[name] = {}; } catch (e) { thrown = e; }
       expect([name, (thrown as Error | undefined)?.name]).toEqual([name, 'InvalidArgumentError']);
     }
-    expect(typeof store.query).toBe('function');
+    expect([typeof store.queryCurrent, typeof store.queryLatest, typeof store.queryDeleted]).toEqual(['function', 'function', 'function']);
     expect(store.lmz.connection.state).toBeDefined();
     expect((store.lmz as unknown as Record<string, unknown>).mine).toBeUndefined();
     expect((store as unknown as { app: { kept: number } }).app.kept).toBe(1);

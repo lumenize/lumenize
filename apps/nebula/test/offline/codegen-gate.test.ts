@@ -142,7 +142,7 @@ describe('SFC gate: Pass 2 (type-check against the real client and Vue)', () => 
 
   it('a list view on the documented query surface type-checks clean', () => {
     // A false finding holds a correct build back from `.dev` unless the model previews it.
-    // A hand-written copy of the client lacked `subscribeQuery` until 2026-10-15.
+    // A hand-written copy of the client lacked `subscribeCurrent` until 2026-10-15.
     const listing = `<script setup lang="ts">
 import { onMounted, ref } from 'vue';
 import { client } from './nebula';
@@ -150,7 +150,7 @@ import { client } from './nebula';
 const DEALS_NODE_ID = '00000000-0000-4000-8000-0000000000d1';
 const deals = ref(-1);
 onMounted(() => {
-  const list = client.resources.subscribeQuery({ typeName: 'Deal', nodeId: DEALS_NODE_ID, filter: { 'value.pipeline': 'p1' } });
+  const list = client.resources.subscribeCurrent({ typeName: 'Deal', nodeId: DEALS_NODE_ID, filter: { 'value.pipeline': 'p1' } });
   list.onChange(() => { deals.value = (list.resourceIds ?? []).length; });
 });
 </script>
@@ -212,10 +212,10 @@ describe('SFC gate: Pass 2 reads the real types, so it is exact both ways', () =
   it('a misspelled client method is a finding, naming the method the client has', () => {
     // A loose copy of the client let any member through; the real `ClientResources` does not.
     const r = compileSource('src/App.vue', setup(`import { client } from './nebula';
-client.resources.subscribeQuerry({ typeName: 'Deal', filter: { 'value.pipeline': 'p1' } });`));
+client.resources.subscribeCurent({ typeName: 'Deal', filter: { 'value.pipeline': 'p1' } });`));
     expect(r.ok).toBe(false);
-    expect(r.errorTail).toContain("src/App.vue(3,18): error TS2551: Property 'subscribeQuerry' does not exist");
-    expect(r.errorTail).toContain("Did you mean 'subscribeQuery'?");
+    expect(r.errorTail).toContain("src/App.vue(3,18): error TS2551: Property 'subscribeCurent' does not exist");
+    expect(r.errorTail).toContain("Did you mean 'subscribeCurrent'?");
   });
 
   // A filter names the paths a reader holds, so a bare key is a finding before any page runs,
@@ -229,7 +229,7 @@ client.resources.subscribeQuerry({ typeName: 'Deal', filter: { 'value.pipeline':
   it("a filter's bare key is a finding naming its line, and `value.` spells it clean", () => {
     const listing = (filter: string) => setup(`import { client } from './nebula';
 const NODE = '00000000-0000-4000-8000-0000000000d1';
-const list = client.resources.subscribeQuery({ typeName: 'Deal', nodeId: NODE,
+const list = client.resources.subscribeCurrent({ typeName: 'Deal', nodeId: NODE,
   filter: ${filter} });
 void list;`);
     const bare = compileSource('src/App.vue', listing("{ pipeline: 'p1' }"));

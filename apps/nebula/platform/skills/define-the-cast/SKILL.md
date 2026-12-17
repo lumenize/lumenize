@@ -81,7 +81,7 @@ The preview has a tab for the person you are working for, `me`, and a tab for ea
    ```js
    // run_in_tab tab: "ollie"
    const WISHES = '9c2e7f4a-1b3d-4e6f-8a5c-0d7b2e9f1a63'; // the node docs/permissions.md gives Ollie
-   const { snapshots } = await client.resources.query({ typeName: 'Wish', nodeId: WISHES, filter: {}, allowScan: true });
+   const { snapshots } = await client.resources.queryCurrent({ typeName: 'Wish', nodeId: WISHES, allowScan: true });
    return snapshots.map((s) => s.value.text);
    ```
 

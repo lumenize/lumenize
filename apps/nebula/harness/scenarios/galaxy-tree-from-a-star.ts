@@ -160,7 +160,7 @@ export async function run(stack: DevStack): Promise<void> {
       const id = barrier.lmz.instanceName!;
       const query = { typeName: '_InviteStatus', nodeId: ROOT_NODE_ID, filter: { 'value.node': crypto.randomUUID() } };
       const hash = storedHashOf('current', query);
-      const handle = barrier.resources.subscribeQuery(query);
+      const handle = barrier.resources.subscribeCurrent(query);
       await handle.ready.catch(() => {});
       await waitForDebugLines(stack, (all) => all.some((l) => l.message === 'subscribe' && clientIdIn(l.data) === id
         && l.data.queryHash === hash), 'the barrier subscribe');
@@ -170,8 +170,8 @@ export async function run(stack: DevStack): Promise<void> {
 
     // ── LIMB 1: Subscribe ───────────────────────────────────────────────────────────────────────
     {
-      const starTree = plain.resources.subscribeQuery(ORG_TREE_QUERY);
-      const galaxyOfPlain = plain.at('galaxy').resources.subscribeQuery(ORG_TREE_QUERY);
+      const starTree = plain.resources.subscribeCurrent(ORG_TREE_QUERY);
+      const galaxyOfPlain = plain.at('galaxy').resources.subscribeCurrent(ORG_TREE_QUERY);
       let starChanges = 0;
       let galaxyChanges = 0;
       starTree.onChange(() => { starChanges += 1; });
@@ -198,7 +198,7 @@ export async function run(stack: DevStack): Promise<void> {
     }
 
     // ── LIMB 2: Version ─────────────────────────────────────────────────────────────────────────
-    const galaxyOfVersioned = versioned.at('galaxy').resources.subscribeQuery(ORG_TREE_QUERY);
+    const galaxyOfVersioned = versioned.at('galaxy').resources.subscribeCurrent(ORG_TREE_QUERY);
     {
       const outcome = await settled(() => galaxyOfVersioned.ready);
       // Positive control: the same tab's own Star, which runs no version, refuses the made-up one.
@@ -212,7 +212,7 @@ export async function run(stack: DevStack): Promise<void> {
 
     // ── LIMB 3: Pair ────────────────────────────────────────────────────────────────────────────
     {
-      const byPair = versioned.at(galaxyPair).resources.subscribeQuery(ORG_TREE_QUERY);
+      const byPair = versioned.at(galaxyPair).resources.subscribeCurrent(ORG_TREE_QUERY);
       const outcome = await settled(() => byPair.ready);
       await afterBarrier(owner.client);
       const subscribes = treeSubscribes();
@@ -230,9 +230,9 @@ export async function run(stack: DevStack): Promise<void> {
         [chatId]: { op: 'create', typeName: 'Chat', nodeId: ROOT_NODE_ID, value: { title: 'galaxy-tree-from-a-star' } },
       });
       const before = reloads;
-      const query = await settled(() => versioned.at('galaxy').resources.query(messages));
+      const query = await settled(() => versioned.at('galaxy').resources.queryCurrent(messages));
       const byId = await settled(() => versioned.at('galaxy').resources.read('_OrgNode', chatId));
-      const control = await settled(() => owner.client.resources.query(messages));
+      const control = await settled(() => owner.client.resources.queryCurrent(messages));
       const controlById = await settled(() => owner.client.resources.read('Chat', chatId));
       // The query names its type, so the Client refuses it and sends nothing. The read names an id,
       // whose type only the Galaxy knows, so the Galaxy refuses it.
@@ -300,10 +300,10 @@ export async function run(stack: DevStack): Promise<void> {
     // ── LIMB 7: Roster ──────────────────────────────────────────────────────────────────────────
     {
       // The member holds the Star's tree and not the Galaxy's, so the two rosters differ by them.
-      const memberTree = member.resources.subscribeQuery(ORG_TREE_QUERY);
+      const memberTree = member.resources.subscribeCurrent(ORG_TREE_QUERY);
       await within(memberTree.ready, 'the member\'s tree');
-      const starRoster = plain.subscribeQuerySubscribers(ORG_TREE_QUERY);
-      const galaxyRoster = plain.at('galaxy').subscribeQuerySubscribers(ORG_TREE_QUERY);
+      const starRoster = plain.subscribeCurrentSubscribers(ORG_TREE_QUERY);
+      const galaxyRoster = plain.at('galaxy').subscribeCurrentSubscribers(ORG_TREE_QUERY);
       const ready = await settled(() => Promise.all([starRoster.ready, galaxyRoster.ready]));
       await until(() => starRoster.subscribers.some((s) => s.sub === memberSession.sub), 10_000, '').catch(() => {});
       const subs = (roster: { subscribers: Array<{ sub: string }> }) => roster.subscribers.map((s) => s.sub);
@@ -327,8 +327,8 @@ export async function run(stack: DevStack): Promise<void> {
       await within(Promise.all([member.orgTree.open(), member.at('galaxy').orgTree.open()]), 'the member\'s two trees');
       const statusAt = (nodeId: string) => ({ typeName: '_InviteStatus', nodeId, filter: { 'value.node': nodeId } });
       const open = async () => {
-        const atGalaxy = member.at('galaxy').resources.subscribeQuery(statusAt(galaxyNode));
-        const atStar = member.resources.subscribeQuery(statusAt(starNode));
+        const atGalaxy = member.at('galaxy').resources.subscribeCurrent(statusAt(galaxyNode));
+        const atStar = member.resources.subscribeCurrent(statusAt(starNode));
         const ready = await Promise.all([settled(() => atGalaxy.ready), settled(() => atStar.ready)]);
         return { atGalaxy, atStar, refused: ready.map((r) => r.error?.message).filter(Boolean) };
       };

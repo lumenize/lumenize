@@ -193,7 +193,7 @@ describe('the source entries sit at the chat floor', () => {
       ] } }] },
       { choices: [{ message: { content: 'Still here after the revoke.', reasoning_content: '', tool_calls: [] } }] },
     ]);
-    using sub = owner.resources.subscribeQuery(chatQuery); await sub.ready;
+    using sub = owner.resources.subscribeCurrent(chatQuery); await sub.ready;
     const posted = await member.postUserMessage('are you there?');
     await owner.lmz.callAsync('GALAXY', scope, owner.ctn<Galaxy>().resources.orgTree().revokePermission(MESSAGES_NODE_ID, payload.sub));
     try {

@@ -46,8 +46,8 @@ describe('child3 Phase 4 — client posts the user Message', () => {
     const { client: sender, payload: senderPayload } = await devClient(scope);
     const { client: observer } = await devClient(scope); // distinct participant (same admin email, different client)
 
-    using ss = sender.resources.subscribeQuery(chatQuery); await ss.ready;
-    using so = observer.resources.subscribeQuery(chatQuery); await so.ready;
+    using ss = sender.resources.subscribeCurrent(chatQuery); await ss.ready;
+    using so = observer.resources.subscribeCurrent(chatQuery); await so.ready;
     expect(ss.resourceIds).toEqual([]);
 
     // Sender posts m1, then observer posts m2 (separate transactions, advancing clock →

@@ -91,10 +91,10 @@ This item settles:
 
 ## RM334: A subscription made in code goes away with its component
 
-**A handle from `client.resources.subscribe`, `subscribeQuery` or `subscribeSnapshots` is tied to nothing today, so a component that takes one and never disposes it holds its subscription until the tab closes** (Larry, 2026-12-12). The host then sends that tab a message for every commit that touches it. A store read has no such gap: the store factory releases it when the component's effect scope ends, after `unsubscribeGraceMs`.
+**A handle from `client.resources.subscribe` or a query subscription such as `subscribeCurrent` is tied to nothing today. So a component that takes one and never disposes it holds its subscription until the tab closes** (Larry, 2026-12-12). The host then sends that tab a message for every commit that touches it. A store read has no such gap: the store factory releases it when the component's effect scope ends, after `unsubscribeGraceMs`.
 
 - **The fix.** A raw subscribe call made while a Vue effect scope is active releases its handle when that scope ends. The store factory in `packages/resources/src/frontend/create-nebula-client.ts` adds this, since the Client itself has no Vue dependency. A handle disposed by hand first is unaffected, since dispose is idempotent.
-- **What stays manual.** A call made outside any scope, and a call made after an `await` in setup, where Vue has no active scope, as with its own `watch`. `website/docs/nebula/coding-your-ui.md` says so, and its listing example reads the store or drops its hand-written `onBeforeUnmount`.
+- **What stays manual.** A call made outside any scope, and a call made after an `await` in setup, where Vue has no active scope, as with its own `watch`. `website/docs/nebula/coding-your-ui.md` says so.
 - **Checked by** a component that takes a raw handle in setup and unmounts: the host holds no row for it afterwards.
 
 ## RM338: A deleted resource is found by a query

@@ -2,7 +2,7 @@
  * A `WebSocket` stand-in a scenario hands a Client, for what no product path makes happen on
  * demand: a reconnect the network holds back or refuses, a connection lost at a chosen frame, and
  * a socket slow in one direction. It wraps a real socket, so every frame still reaches the real
- * host.
+ * host. {@link recordingSocket} is a plain real socket that keeps every frame its page is sent.
  */
 /** What a scenario-local socket recorded, and what it will do next. */
 export interface SocketLog {
@@ -196,4 +196,17 @@ export function socketFor(log: SocketLog): typeof WebSocket {
       if (this.#ws) this.#ws.close(code, reason); else this.readyState = 3;
     }
   } as unknown as typeof WebSocket;
+}
+
+/**
+ * A real `WebSocket` that keeps the text of every frame its page is sent, in order, for a limb
+ * that asserts what reached the tab and what did not.
+ */
+export function recordingSocket(frames: string[]): typeof WebSocket {
+  return class extends WebSocket {
+    constructor(url: string | URL, protocols?: string | string[]) {
+      super(url, protocols);
+      this.addEventListener('message', (e) => { frames.push(String(e.data)); });
+    }
+  };
 }

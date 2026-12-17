@@ -621,6 +621,6 @@ export async function createInvitedClient<T extends NebulaClient, C extends Nebu
  */
 export async function turnCallsOf(client: NebulaClient, scope: string, messageId: string): Promise<TurnCall[]> {
   const read = await client.lmz.callAsync('GALAXY', scope,
-    client.ctn<Galaxy>().resources.query(CHAT_MESSAGE_ONTOLOGY_VERSION, roundsOf(messageId))) as QueryPage;
+    client.ctn<Galaxy>().resources.queryCurrent(CHAT_MESSAGE_ONTOLOGY_VERSION, roundsOf(messageId))) as QueryPage;
   return turnCalls(read.snapshots);
 }

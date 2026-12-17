@@ -1,5 +1,5 @@
 /**
- * A query's evaluation, the registry's query rows, the `subscribeQuery` surface and the first
+ * A query's evaluation, the registry's query rows, the `subscribeCurrent` surface and the first
  * push, on a Star with a Parent/Child ontology.
  *
  * Covered: query evaluation (type/deleted/other-parent exclusion + (validFrom,
@@ -103,7 +103,7 @@ describe('child2 query subscriptions (Phase 3)', () => {
     expect(b.lastQueryUpdate?.result.resourceIds).not.toContain(cOther);
     expect(b.lastQueryUpdate?.result.resourceIds).not.toContain(cDel);
     expect(b.lastQueryUpdate?.result.resourceIds).not.toContain(P);
-    // Correlates by the LOCALLY-computable canonical hash (subscribeQuery is void).
+    // Correlates by the LOCALLY-computable canonical hash (subscribeCurrent is void).
     expect(b.lastQueryUpdate?.queryHash).toBe(storedHashOf('current', query));
 
     a[Symbol.dispose](); b[Symbol.dispose]();

@@ -68,7 +68,7 @@ export async function run(stack: DevStack): Promise<void> {
     return snap;
   };
   const listed = async (nodeId: string): Promise<string[]> =>
-    (await owner.client.resources.query({ typeName: 'Chat', nodeId, filter: {} })).snapshots.map((s) => s.resourceId);
+    (await owner.client.resources.queryCurrent({ typeName: 'Chat', nodeId, filter: {} })).snapshots.map((s) => s.resourceId);
 
   try {
     // ── Setup: two sibling nodes, and a member who may write at one and read the other ────────
@@ -254,7 +254,7 @@ export async function run(stack: DevStack): Promise<void> {
       const started = Date.now();
       const [snap, list, ensured] = await Promise.all([
         reading.client.resources.read('Chat', c.id) as Promise<Snapshot | null>,
-        reading.client.resources.query({ typeName: 'Chat', nodeId: writable, filter: {} }),
+        reading.client.resources.queryCurrent({ typeName: 'Chat', nodeId: writable, filter: {} }),
         reading.client.orgTree.ensureNode(node, writable, `co-lost-${node.slice(0, 8)}`, 'Made across a drop'),
       ]);
       const took = Date.now() - started;
@@ -352,11 +352,11 @@ export async function run(stack: DevStack): Promise<void> {
         assert.equal(err.name, 'PermissionDeniedError', `${what} rejected with ${err.name}: ${err.message}`);
         assert.equal((err as { nodeId?: string }).nodeId, hidden, `${what} must name the node`);
       };
-      named(await rejectionOf(m.client.resources.query(query), 'the member\'s one-time read'), 'the one-time read');
-      const refused = m.client.resources.subscribeQuery(query);
+      named(await rejectionOf(m.client.resources.queryCurrent(query), 'the member\'s one-time read'), 'the one-time read');
+      const refused = m.client.resources.subscribeCurrent(query);
       const refusedOne = m.client.resources.subscribe('Chat', kept.id);
       try {
-        named(await rejectionOf(refused.ready, 'the member\'s subscribeQuery'), 'subscribeQuery');
+        named(await rejectionOf(refused.ready, 'the member\'s subscribeCurrent'), 'subscribeCurrent');
         named(await rejectionOf(refusedOne.snapshot, 'the member\'s subscribe'), 'subscribe');
       } finally {
         refused[Symbol.dispose]();
@@ -364,7 +364,7 @@ export async function run(stack: DevStack): Promise<void> {
       }
 
       await owner.client.orgTree.setPermission(hidden, m.sub, 'read');
-      const live = m.client.resources.subscribeQuery(query);
+      const live = m.client.resources.subscribeCurrent(query);
       try {
         await live.ready;
         assert.deepEqual(live.resourceIds, [kept.id], 'once granted, a new subscription holds the node\'s resources');
@@ -381,11 +381,11 @@ export async function run(stack: DevStack): Promise<void> {
         await owner.client.orgTree.setPermission(hidden, m.sub, 'read');
         // A new subscription reads again, and a one-time read after it is answered only after any
         // ask the grant could have sent for the ended one, on the same socket.
-        const again = m.client.resources.subscribeQuery(query);
+        const again = m.client.resources.subscribeCurrent(query);
         try {
           await again.ready;
           assert.deepEqual(again.resourceIds, [kept.id], 'a new subscription after the grant reads');
-          await m.client.resources.query(query);
+          await m.client.resources.queryCurrent(query);
           assert.equal(live.readError, ended, 'the ended subscription keeps the Error it ended with');
           assert.deepEqual([live.resourceIds, changes], [undefined, 1], 'a later grant brings nothing back to the ended subscription');
         } finally {
@@ -396,14 +396,14 @@ export async function run(stack: DevStack): Promise<void> {
       }
     });
 
-    // Mutation: a plain `Error` in `listingOf` → the names red. Restore its throw at the call →
-    // the read throws here, outside the Promise.
-    await limb('a selector the page refuses rejects, and its handle\'s ready has already rejected', async () => {
-      const bad = { typeName: 'Chat', nodeId: ROOT_NODE_ID } as unknown as { typeName: string; nodeId: string; deleted: true };
-      const err = await rejectionOf(m.client.resources.querySnapshots(bad), 'a refused snapshots read');
+    // Mutation: a plain `Error` in `refuseClauseKeys` → the names red. Restore a throw at the
+    // call → the read throws here, outside the Promise.
+    await limb('a filter the call refuses rejects, and its handle\'s ready has already rejected', async () => {
+      const bad = { typeName: 'Chat', nodeId: ROOT_NODE_ID, filter: { 'meta.deleted': true } };
+      const err = await rejectionOf(m.client.resources.queryCurrent(bad), 'a refused query read');
       assert.equal(err.name, 'QueryError');
-      const handle = m.client.resources.subscribeSnapshots(bad);
-      const ready = await rejectionOf(handle.ready, 'a refused snapshots subscription');
+      const handle = m.client.resources.subscribeDeleted(bad);
+      const ready = await rejectionOf(handle.ready, 'a refused deleted subscription');
       assert.equal(ready.name, 'QueryError');
       assert.doesNotThrow(() => handle[Symbol.dispose]());
     });

@@ -90,7 +90,7 @@ export async function run(stack: DevStack): Promise<void> {
   try {
     // Every subscription is opened before the deploy, so nothing after it calls the Galaxy. Each
     // goes with its client, which the limbs below dispose.
-    const thread = studio.resources.subscribeQuery({ typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { 'value.chat': DEFAULT_CHAT_ID } });
+    const thread = studio.resources.subscribeCurrent({ typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { 'value.chat': DEFAULT_CHAT_ID } });
     await thread.ready;
     let chunked = false;
     const firstChunk = new Promise<string>((resolve) => { studio.setOnStreamChunk((id) => { chunked = true; resolve(id); }); });
@@ -111,7 +111,7 @@ export async function run(stack: DevStack): Promise<void> {
       throw new Error('no progress chunk arrived for the turn');
     })();
     const message = await Promise.race([firstChunk, endedEarly]);
-    const rounds = studio.resources.subscribeQuery(roundsOf(message));
+    const rounds = studio.resources.subscribeCurrent(roundsOf(message));
     await rounds.ready;
     assert.ok(await eventually(() => (rounds.resourceIds ?? []).length > 0, FIRST_ROUND_MS), 'the turn stored no round');
     assert.ok(!(thread.resourceIds ?? []).includes(message), 'the turn ended before the deploy began, so it cannot be cut');
@@ -141,7 +141,7 @@ export async function run(stack: DevStack): Promise<void> {
     console.log(`  ✓ limb 1 — the turn ended in its Message (stop ${(committed.value as { codegen?: { stop?: string } }).codegen?.stop}) with no call from the scenario`);
 
     // What the eviction cost, read while the clients are still connected.
-    const { snapshots } = await studio.resources.query(roundsOf(message));
+    const { snapshots } = await studio.resources.queryCurrent(roundsOf(message));
     const interrupted = snapshots.flatMap((s) => (s.value as StoredRound).calls.filter((c) => c.error === INTERRUPTED_CALL_ERROR)
       .map(() => (s.value as StoredRound).index));
 

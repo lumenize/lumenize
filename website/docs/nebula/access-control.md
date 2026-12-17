@@ -47,7 +47,7 @@ Three properties follow:
   - **A resource subscriber** sees a revoked grant at the resource's next update, with nothing from the resource in it. Its store entry holds the same Error as `readError`, with no `value`.
   - **A query subscriber** holding `read` at the query's node gets every result, and one without is refused. A grant revoked at or above the node ends the subscription at once.
   - **A grant given later reaches a page when it subscribes again**, as a reload does. Nothing asks again by itself. [API reference § Show the refusal, and offer to ask](./api-reference.md#show-the-refusal-and-offer-to-ask) has the page's side.
-  - **A new grant** shows at the next org-tree change for a client watching the tree, as every `createNebulaClient` client does, since that client asks again for whatever its view of the tree now lets it read. See [`client.resources.subscribe`](./api-reference.md#resourcessubscribe) and [`subscribeQuery`](./api-reference.md#resourcessubscribequery).
+  - **A new grant** shows at the next org-tree change for a client watching the tree, as every `createNebulaClient` client does, since that client asks again for whatever its view of the tree now lets it read. See [`client.resources.subscribe`](./api-reference.md#resourcessubscribe) and [`subscribeCurrent`](./api-reference.md#resourcessubscribecurrent).
 
 ## Worked example: sharing in a todo-list app
 
@@ -229,7 +229,7 @@ const accept = async (offer) => {
 };
 
 // Bob's page shows a shared list: one query, at that list's node
-const shared = (list) => store.query({ typeName: 'todo', nodeId: list.nodeId, filter: {} });
+const shared = (list) => store.queryCurrent({ typeName: 'todo', nodeId: list.nodeId });
 ```
 
 - **A list granted at `read` or `write` is shared, and gets no offer.** Bob's `admin` at his own node would reach it through an edge, more than its owner chose.

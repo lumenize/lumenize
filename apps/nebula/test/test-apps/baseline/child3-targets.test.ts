@@ -79,9 +79,9 @@ describe('child3 — a turn\'s chunks reach the readers of the `messages` node, 
 
     // All three subscribe the chat query → three query rows, each carrying its own sub +
     // dominionOverHostAtSubscribe flag. Permission is enforced per push, per target.
-    using sa = admin.resources.subscribeQuery(query); await sa.ready;
-    using sg = granted.resources.subscribeQuery(query); await sg.ready;
-    using sd = denied.resources.subscribeQuery(query); await sd.ready;
+    using sa = admin.resources.subscribeCurrent(query); await sa.ready;
+    using sg = granted.resources.subscribeCurrent(query); await sg.ready;
+    using sd = denied.resources.subscribeCurrent(query); await sd.ready;
     expect(sd.readError).toBeUndefined();
 
     // The turn's first commit is the post, which would drop a planted row before any chunk is

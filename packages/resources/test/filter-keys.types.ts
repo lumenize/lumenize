@@ -11,7 +11,7 @@ import type { Filter, QueryDescriptor } from '@lumenize/resources';
 
 declare const nodeId: string;
 declare const chat: string;
-declare function subscribeQuery(query: QueryDescriptor): void;
+declare function subscribeCurrent(query: QueryDescriptor): void;
 
 const open: Filter = { 'value.stage': 'open' };
 // @ts-expect-error — a bare key: a value's field is spelled `value.stage`
@@ -28,8 +28,8 @@ const writer: Filter = { 'meta.recordedClaims.act.sub': 'agent:lumenize', $or: [
 // @ts-expect-error — a bare key inside a logical operator
 const nested: Filter = { $or: [{ stage: 'open' }] };
 
-subscribeQuery({ typeName: 'Message', nodeId, filter: { 'value.chat': chat } });
+subscribeCurrent({ typeName: 'Message', nodeId, filter: { 'value.chat': chat } });
 // @ts-expect-error — an inline filter with a shorthand bare key
-subscribeQuery({ typeName: 'Message', nodeId, filter: { chat } });
+subscribeCurrent({ typeName: 'Message', nodeId, filter: { chat } });
 
 void [open, bare, since, closed, one, unknown, writer, nested];

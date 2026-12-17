@@ -1,6 +1,6 @@
 /**
- * What an app's `onNewOntologyVersion` hook is handed: a page's tree calls, its `read`, `query`
- * and `transaction`, its `at`, and the root's id, each call run as the host's own system principal. The
+ * What an app's `onNewOntologyVersion` hook is handed: a page's tree calls, its `read`,
+ * `queryCurrent` and `transaction`, its `at`, and the root's id, each call run as the host's own system principal. The
  * hook reaches it across a facet, so it is an `RpcTarget` whose members are getters and methods,
  * the only members Workers RPC reaches. A Galaxy calls the same object in-process to build its own
  * tree, so an app's nodes and the platform's come from one set of calls.
@@ -215,8 +215,8 @@ class ContextResources extends RpcTarget implements ResourcesApi {
     return this.#untilMigrations('read');
   }
 
-  async query(..._args: Parameters<ResourcesApi['query']>): Promise<never> {
-    return this.#untilMigrations('query');
+  async queryCurrent(..._args: Parameters<ResourcesApi['queryCurrent']>): Promise<never> {
+    return this.#untilMigrations('queryCurrent');
   }
 
   async transaction(..._args: Parameters<ResourcesApi['transaction']>): Promise<never> {

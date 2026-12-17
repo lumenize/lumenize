@@ -113,7 +113,7 @@ const chatQuery = { typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { 'va
 async function latestAgentTurn(stack: DevStack, galaxy: string, session: { accessToken: string; sub: string }): Promise<{ manifest: string; reply: string; heldBack: boolean }> {
   const driver = await connectDriver(stack, { scope: galaxy, session });
   try {
-    using sub = driver.client.resources.subscribeQuery(chatQuery); await sub.ready;
+    using sub = driver.client.resources.subscribeCurrent(chatQuery); await sub.ready;
     const replies: Array<{ id: string; at: string; v: Record<string, unknown> }> = [];
     for (const rid of (sub.resourceIds ?? [])) {
       const snap = await driver.client.resources.read('Message', rid) as Snapshot | null;
@@ -141,7 +141,7 @@ async function latestAgentTurn(stack: DevStack, galaxy: string, session: { acces
 async function markedCalls(stack: DevStack, galaxy: string, session: { accessToken: string; sub: string }): Promise<number> {
   const driver = await connectDriver(stack, { scope: galaxy, session });
   try {
-    using sub = driver.client.resources.subscribeQuery(chatQuery); await sub.ready;
+    using sub = driver.client.resources.subscribeCurrent(chatQuery); await sub.ready;
     let marked = 0;
     for (const rid of (sub.resourceIds ?? [])) {
       const snap = await driver.client.resources.read('Message', rid) as Snapshot | null;

@@ -150,7 +150,7 @@ async function finishReset(
   });
   const owner = await connectDriver(stack, { scope: app.galaxy, session: await refreshAccessToken(origin, app.session, app.galaxy) });
   try {
-    using thread = owner.client.resources.subscribeQuery({
+    using thread = owner.client.resources.subscribeCurrent({
       typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { 'value.chat': DEFAULT_CHAT_ID },
     });
     await thread.ready;

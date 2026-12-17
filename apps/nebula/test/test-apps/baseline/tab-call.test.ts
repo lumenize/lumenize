@@ -88,7 +88,7 @@ async function cast(scope: string) {
     await vi.waitFor(() => expect(j.connectionState).toBe('connected'), { timeout: 15_000 });
     return j.lmz.callAsync('GALAXY', scope, remote(j.ctn<GalaxyTest>()) as never);
   };
-  const thread = j.resources.subscribeQuery(chatQuery);
+  const thread = j.resources.subscribeCurrent(chatQuery);
   await thread.ready;
   /** The agent message whose content is, or contains, `content`, once it has committed. */
   const message = async (content: string, timeout = 20_000): Promise<Snapshot & { id: string }> => {
@@ -103,7 +103,7 @@ async function cast(scope: string) {
     return found!;
   };
   const rounds = async (id: string): Promise<Array<{ id: string; validFrom: string; round: StoredRound }>> =>
-    ((await probe(() => j.ctn<Galaxy>().resources.query(V, roundsOf(id)))) as QueryPage).snapshots
+    ((await probe(() => j.ctn<Galaxy>().resources.queryCurrent(V, roundsOf(id)))) as QueryPage).snapshots
       .map((s) => ({ id: s.resourceId, validFrom: s.meta.validFrom, round: s.value as StoredRound }))
       .sort((x, y) => x.round.index - y.round.index);
   return {
@@ -154,8 +154,8 @@ describe('a tab call leaves by its result handler', { timeout: 120_000 }, () => 
     const scope = uniqueScope();
     const c = await cast(scope);
     const a2 = await studioTab(c.austenBrowser, scope);
-    using s1 = c.a.resources.subscribeQuery(chatQuery); await s1.ready;
-    using s2 = a2.resources.subscribeQuery(chatQuery); await s2.ready;
+    using s1 = c.a.resources.subscribeCurrent(chatQuery); await s1.ready;
+    using s2 = a2.resources.subscribeCurrent(chatQuery); await s2.ready;
     const [first, second] = [c.a, a2].sort((x, y) => addressOfClient(x) < addressOfClient(y) ? -1 : 1);
     const noPreview = held<RunAnswer>(() => { throw Object.assign(new Error('no preview here'), { name: 'NoPreviewError' }); });
     c.answers(first!, 'first', noPreview.answer);
@@ -181,7 +181,7 @@ describe('a tab call leaves by its result handler', { timeout: 120_000 }, () => 
   it('a tab that answers after its post was edited leaves the version and claims its code ran under, beside our stop', async () => {
     const scope = uniqueScope();
     const c = await cast(scope);
-    using sub = c.a.resources.subscribeQuery(chatQuery); await sub.ready;
+    using sub = c.a.resources.subscribeCurrent(chatQuery); await sub.ready;
     const answered = held<RunAnswer>(() => ({ ok: true, value: { from: 'austen' } }));
     c.answers(c.a, 'austen', answered.answer);
     await c.seed([call('run_in_tab', { tab: 'me', code: 'return 1' }), call('mark_complete', { message: 'never sent' })]);
@@ -279,8 +279,8 @@ describe('a tab call leaves by its result handler', { timeout: 120_000 }, () => 
     const scope = uniqueScope();
     const c = await cast(scope);
     const a2 = await studioTab(c.austenBrowser, scope);
-    using s1 = c.a.resources.subscribeQuery(chatQuery); await s1.ready;
-    using s2 = a2.resources.subscribeQuery(chatQuery); await s2.ready;
+    using s1 = c.a.resources.subscribeCurrent(chatQuery); await s1.ready;
+    using s2 = a2.resources.subscribeCurrent(chatQuery); await s2.ready;
     const [first, second] = [c.a, a2].sort((x, y) => addressOfClient(x) < addressOfClient(y) ? -1 : 1);
     const noPreview = held<RunAnswer>(() => { throw Object.assign(new Error('no preview here'), { name: 'NoPreviewError' }); });
     c.answers(first!, 'first', noPreview.answer);

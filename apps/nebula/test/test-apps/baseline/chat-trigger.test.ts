@@ -77,7 +77,7 @@ describe('the commit IS the codegen trigger (Phase 4)', () => {
     const { client } = await devClient(scope);
     await seedScript(client, scope, [round('Here is your change.')]);
 
-    using sub = client.resources.subscribeQuery(chatQuery); await sub.ready;
+    using sub = client.resources.subscribeCurrent(chatQuery); await sub.ready;
     const posted = await client.postUserMessage('add a counter');
 
     await vi.waitFor(async () => {
@@ -107,7 +107,7 @@ describe('the commit IS the codegen trigger (Phase 4)', () => {
       round('reply two'),
     ]);
 
-    using sub = client.resources.subscribeQuery(chatQuery); await sub.ready;
+    using sub = client.resources.subscribeCurrent(chatQuery); await sub.ready;
     const m1 = await client.postUserMessage('first');
     const m2 = await client.postUserMessage('second (during the generation)');
 
@@ -141,7 +141,7 @@ describe('the commit IS the codegen trigger (Phase 4)', () => {
     // commit triggers a generation that CAN complete — that is what reds the count.
     await seedScript(client, scope, [round('self-answer'), round('self-answer 2')]);
 
-    using sub = client.resources.subscribeQuery(chatQuery); await sub.ready;
+    using sub = client.resources.subscribeCurrent(chatQuery); await sub.ready;
     const a1 = crypto.randomUUID();
     client.callGalaxyCommitAgent(scope, DEFAULT_CHAT_ID, a1, 'agent says something', MESSAGES_NODE_ID, crypto.randomUUID());
     await vi.waitFor(() => expect(client.callCompleted).toBe(true));
@@ -159,7 +159,7 @@ describe('the commit IS the codegen trigger (Phase 4)', () => {
     // Put REAL content at the `messages` node first (the admin's own turn), so the member's
     // denial below withholds something that exists — an empty node reports nothing.
     await seedScript(admin, scope, [round('seeded reply')]);
-    using adminSub = admin.resources.subscribeQuery(chatQuery); await adminSub.ready;
+    using adminSub = admin.resources.subscribeCurrent(chatQuery); await adminSub.ready;
     const seeded = await admin.postUserMessage('seed the thread');
     await vi.waitFor(async () => {
       expect((await agentReplies(admin, adminSub.resourceIds!)).get(seeded)).toBeTruthy();
@@ -175,7 +175,7 @@ describe('the commit IS the codegen trigger (Phase 4)', () => {
     // POSITIVE CONTROL first: the member REACHES the chat query surface (passage +
     // the subscribe op are theirs) — and the `messages` node's denial is DISCLOSED there
     // (ADR-008: the denied-node set is always disclosed, never hidden).
-    using memberSub = member.resources.subscribeQuery(chatQuery);
+    using memberSub = member.resources.subscribeCurrent(chatQuery);
     expect(await memberSub.ready.then(() => 'resolved', (e: Error) => e.name)).toBe('PermissionDeniedError');
 
     // THE DOOR: the post is refused at the DAG — match the MESSAGE (a boundary refusal
@@ -223,7 +223,7 @@ describe('the commit IS the codegen trigger (Phase 4)', () => {
   it('T5a: a run\'s FIRST WRITE warms — exactly one warm marker before the build cycle starts', async () => {
     const scope = uniqueChatScope();
     const { client } = await devClient(scope);
-    using sub = client.resources.subscribeQuery(chatQuery); await sub.ready;
+    using sub = client.resources.subscribeCurrent(chatQuery); await sub.ready;
     await seedScript(client, scope, WRITE_THEN_BUILD);
     entries = [];
     const q = await client.postUserMessage('build it');
@@ -247,7 +247,7 @@ describe('the commit IS the codegen trigger (Phase 4)', () => {
   it('T5b: a no-tool-calls run never warms, and its teardown still runs exactly once — every run owes one', async () => {
     const scope = uniqueChatScope();
     const { client } = await devClient(scope);
-    using sub = client.resources.subscribeQuery(chatQuery); await sub.ready;
+    using sub = client.resources.subscribeCurrent(chatQuery); await sub.ready;
     await seedScript(client, scope, [round('It already does that.')]);
     entries = [];
     const q = await client.postUserMessage('does it already do that?');
@@ -268,7 +268,7 @@ describe('the commit IS the codegen trigger (Phase 4)', () => {
   it('T5d: TWO writes in one run — the latch admits exactly one warm', async () => {
     const scope = uniqueChatScope();
     const { client } = await devClient(scope);
-    using sub = client.resources.subscribeQuery(chatQuery); await sub.ready;
+    using sub = client.resources.subscribeCurrent(chatQuery); await sub.ready;
     const secondWrite = { choices: [{ message: { content: '', reasoning_content: '', tool_calls: [
       { id: 'w2', type: 'function', function: { name: 'write_file', arguments: JSON.stringify({ path: 'src/nebula.ts', content: 'export const x = 1;' }) } },
     ] } }] };
@@ -286,7 +286,7 @@ describe('the commit IS the codegen trigger (Phase 4)', () => {
   it('T9: ONE assembly for a plain question — the current source rides the user message and the FULL tool set rides the call', async () => {
     const scope = uniqueChatScope();
     const { client } = await devClient(scope);
-    using sub = client.resources.subscribeQuery(chatQuery); await sub.ready;
+    using sub = client.resources.subscribeCurrent(chatQuery); await sub.ready;
     // Drain the captures, then a question the model answers in prose (no tools used).
     client.callGalaxyTakeSeenMessages(scope); await vi.waitFor(() => expect(client.callCompleted).toBe(true));
     client.callGalaxyTakeSeenToolNames(scope); await vi.waitFor(() => expect(client.callCompleted).toBe(true));
@@ -314,7 +314,7 @@ describe('the commit IS the codegen trigger (Phase 4)', () => {
   it('T8: the reply is mark_complete\'s message, or the model\'s final text on any other stop', async () => {
     const scope = uniqueChatScope();
     const { client } = await devClient(scope);
-    using sub = client.resources.subscribeQuery(chatQuery); await sub.ready;
+    using sub = client.resources.subscribeCurrent(chatQuery); await sub.ready;
     const complete = (content: string, applied: boolean) => [
       ...(applied ? [{ choices: [{ message: { content: '', reasoning_content: '', tool_calls: [
         { id: 'w1', type: 'function', function: { name: 'write_file', arguments: JSON.stringify({ path: 'src/App.vue', content: `<template><p>${content.length}</p></template>` }) } },
@@ -370,7 +370,7 @@ describe('the commit IS the codegen trigger (Phase 4)', () => {
   it("T8b: a turn whose last build did not land says so, after the model's own message", async () => {
     const scope = uniqueChatScope();
     const { client } = await devClient(scope);
-    using sub = client.resources.subscribeQuery(chatQuery); await sub.ready;
+    using sub = client.resources.subscribeCurrent(chatQuery); await sub.ready;
     let n = 0;
     const built = (content: string, buildArgs: object = {}) => {
       n += 1;
@@ -414,7 +414,7 @@ describe('the commit IS the codegen trigger (Phase 4)', () => {
     const { client: a } = await devClient(scope);
     const { client: b } = await devClient(scope);
     await seedScript(a, scope, []); // no generation in this test — raw posts only
-    using subA = a.resources.subscribeQuery(chatQuery); await subA.ready;
+    using subA = a.resources.subscribeCurrent(chatQuery); await subA.ready;
 
     // Baseline: A receives B's post via the fanout.
     await seedScript(b, scope, []);

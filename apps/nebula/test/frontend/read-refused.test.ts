@@ -94,7 +94,7 @@ describe("a refused read of a query's object", () => {
     refuse(harness.client);
     const { createApp } = await loadVue();
     document.body.innerHTML = `<div id="app"><span>{{ q.ids?.length ?? 'loading' }}</span></div>`;
-    createApp({ setup: () => ({ q: harness.store.query(DESCRIPTOR) }) }).mount('#app');
+    createApp({ setup: () => ({ q: harness.store.queryCurrent(DESCRIPTOR) }) }).mount('#app');
     await settle();
     expect(text(), 'fixture guard: the page shows the skeleton').toBe('loading');
     expect(harness.store.lmz.toasts, "a query's refusal the page does not show must add one toast").toEqual([CANNOT_SEE]);
@@ -105,7 +105,7 @@ describe("a refused read of a query's object", () => {
     refuse(harness.client);
     const { createApp } = await loadVue();
     document.body.innerHTML = `<div id="app"><span v-if="q.readError">refused</span><span v-else>{{ q.ids?.length ?? 'loading' }}</span></div>`;
-    createApp({ setup: () => ({ q: harness.store.query(DESCRIPTOR) }) }).mount('#app');
+    createApp({ setup: () => ({ q: harness.store.queryCurrent(DESCRIPTOR) }) }).mount('#app');
     await settle();
     expect(text(), 'fixture guard: the page shows the refusal').toBe('refused');
     expect(harness.store.lmz.toasts, "a query's refusal the page shows must add no toast").toEqual([]);
@@ -113,6 +113,6 @@ describe("a refused read of a query's object", () => {
 
   it('one descriptor read twice is one object', async () => {
     const { store } = setupVueStore();
-    expect(store.query(DESCRIPTOR), 'store.query must hand back one object per query').toBe(store.query(DESCRIPTOR));
+    expect(store.queryCurrent(DESCRIPTOR), 'store.queryCurrent must hand back one object per query').toBe(store.queryCurrent(DESCRIPTOR));
   });
 });

@@ -207,9 +207,8 @@ describe('each node is one _OrgNode resource the host writes and reads', { timeo
       relabelNode: 5, 'relabelNode, the label held': 0,
       addEdge: 5, removeEdge: 5, reparentNode: 5,
       // A delete's tombstone is its node's latest row, so it enters the tree's two indexes of latest
-      // rows, and the index of tombstones a listing of the deleted reads. An undelete also closes
-      // the tombstone it follows, which a create has none of.
-      deleteNode: 6, 'deleteNode, already deleted': 0, undeleteNode: 5,
+      // rows. An undelete also closes the tombstone it follows, which a create has none of.
+      deleteNode: 5, 'deleteNode, already deleted': 0, undeleteNode: 5,
     });
   });
 

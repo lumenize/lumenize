@@ -94,7 +94,7 @@ export async function run(stack: DevStack): Promise<void> {
   SCOPE = app.galaxy;
   const driver = await connectDriver(stack, { scope: SCOPE, email: app.ownerEmail, Client: StudioClient });
   try {
-    using sub = driver.client.resources.subscribeQuery(chatQuery); await sub.ready;
+    using sub = driver.client.resources.subscribeCurrent(chatQuery); await sub.ready;
 
     // ── (b)+(c) turn one: a convention, stated ───────────────────────────────────────────
     const r1 = await turn(driver, sub,

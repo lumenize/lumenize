@@ -132,8 +132,9 @@ describe('Galaxy @mesh surface freeze — three guard tiers, and what the door h
     // `installOntologyVersion` admits only the installer its source names, and the Galaxy's chat
     // source names none, so on this door it refuses every caller (`install-answer.test.ts`).
     expect(surfaces.requests).toEqual([
-      'catchUp', 'installOntologyVersion', 'invite', 'orgTree', 'query', 'querySnapshots', 'read', 'resetDevData', 'subscribe', 'subscribeQuery',
-      'subscribeQuerySubscribers', 'subscribeSnapshots', 'transaction', 'unsubscribe', 'unsubscribeQuery', 'unsubscribeQuerySubscribers',
+      'catchUp', 'installOntologyVersion', 'invite', 'orgTree', 'queryCurrent', 'queryDeleted', 'queryLatest', 'querySnapshots',
+      'read', 'resetDevData', 'subscribe', 'subscribeCurrent', 'subscribeCurrentSubscribers', 'subscribeDeleted', 'subscribeLatest',
+      'transaction', 'unsubscribe', 'unsubscribeCurrentSubscribers', 'unsubscribeQuery',
     ]);
     expect(surfaces.results).toEqual([
       'onInviteResult', 'onOntologyPulled', 'onPushResult', 'onPushUndelivered',
@@ -214,7 +215,7 @@ describe('Galaxy Session/Message facet (composed provider)', () => {
     const rels = await callGalaxy(g, 'resourceRelationshipsForTest') as
       Record<string, Record<string, { target: string; cardinality: string }>>;
     // Capable-of-failing: drop `relationships` from the provider closure → this is
-    // `undefined` and the `.Message.session` access throws (red). subscribeQuery field
+    // `undefined` and the `.Message.session` access throws (red). subscribeCurrent field
     // validation has nothing to check without this.
     expect(rels.Message.chat).toMatchObject({ target: 'Chat', cardinality: 'one' });
   });

@@ -6,7 +6,7 @@
  * member accepts a real invite email. The member holds `read` at one node and nothing at a
  * sibling. Resources ride the Galaxy's chat plane, whose `Chat` type every Galaxy installs at its
  * start, so no build is needed. The member reads through two clients: a handle on a driver, and a
- * page built as a generated app builds it, whose `store.query` each store limb reads inside a
+ * page built as a generated app builds it, whose `store.queryCurrent` each store limb reads inside a
  * reactive scope, as a component's render does. The owner's second client watches each query's
  * roster, which says whether the member's page still subscribes. Each limb runs whether or not an earlier one failed, and the
  * scenario fails at the end naming every limb that did. Each limb names the change that reds it.
@@ -239,7 +239,7 @@ export async function run(stack: DevStack): Promise<void> {
     };
     /** The owner's roster of a query: whether the member subscribes to it now. */
     const roster = async (d: QueryDescriptor) => {
-      const watched = owner.client.subscribeQuerySubscribers(d);
+      const watched = owner.client.subscribeCurrentSubscribers(d);
       await watched.ready;
       return { holdsMember: () => watched.subscribers.some((s) => s.sub === m.sub), close: () => watched[Symbol.dispose]() };
     };
@@ -267,7 +267,7 @@ export async function run(stack: DevStack): Promise<void> {
     });
 
     // A query handle the member holds open at `readable`, which the revoke limb ends.
-    const live = m.client.resources.subscribeQuery(query(readable));
+    const live = m.client.resources.subscribeCurrent(query(readable));
     try {
       // Mutation: hand back the entry's ids before the answer → `resourceIds` reads `[]` here.
       await limb('a handle read before its answer holds no ids and no readError, and after ready an array', async () => {
@@ -279,9 +279,9 @@ export async function run(stack: DevStack): Promise<void> {
 
       // Mutation: drop the refusal from the handle in `#endQuery` → `readError` stays unset.
       await limb('a query at a node the member cannot read rejects ready and holds the refusal as readError', async () => {
-        const refused = m.client.resources.subscribeQuery(query(hidden));
+        const refused = m.client.resources.subscribeCurrent(query(hidden));
         try {
-          const err = await rejectionOf(refused.ready, 'the member\'s subscribeQuery at the hidden node');
+          const err = await rejectionOf(refused.ready, 'the member\'s subscribeCurrent at the hidden node');
           assert.equal(err.name, 'PermissionDeniedError', `rejected with ${err.name}: ${err.message}`);
           assert.equal(err.nodeId, hidden, 'the refusal must name the node');
           assert.equal(refused.readError, err, 'readError holds the Error ready rejected with');
@@ -291,14 +291,14 @@ export async function run(stack: DevStack): Promise<void> {
         }
       });
 
-      // ── store.query: one value per query, held while a scope reads it ────────────────────────
+      // ── store.queryCurrent: one value per query, held while a scope reads it ────────────────────────
       // Mutation: let go of the query when the first scope stops → the roster drops the member early.
       await limb('one descriptor read in two scopes is held until both have stopped', async () => {
         const d: QueryDescriptor = { typeName: 'Chat', nodeId: readable, filter: {}, allowScan: true };
         const watched = await roster(d);
         try {
-          const first = mount(() => effect(() => { void store.query(d).ids; }));
-          const second = mount(() => effect(() => { void store.query(d).ids; }));
+          const first = mount(() => effect(() => { void store.queryCurrent(d).ids; }));
+          const second = mount(() => effect(() => { void store.queryCurrent(d).ids; }));
           await until(15_000, watched.holdsMember, 'the roster to hold the member\'s page');
           first.scope.stop();
           await sleep(GRACE_MS + 3000);
@@ -317,7 +317,7 @@ export async function run(stack: DevStack): Promise<void> {
         try {
           const title = ref('kept');
           const shown = mount(() => {
-            const list = computed(() => store.query(of(title.value)));
+            const list = computed(() => store.queryCurrent(of(title.value)));
             const seen: Array<string[] | undefined> = [];
             effect(() => { seen.push(list.value.ids); });
             return { list, seen };
@@ -342,7 +342,7 @@ export async function run(stack: DevStack): Promise<void> {
       await limb('ids is undefined until the answer, and a computed over it runs again on a create', async () => {
         const d = query(readable);
         const counted = mount(() => {
-          const list = store.query(d);
+          const list = store.queryCurrent(d);
           const count = computed(() => list.ids?.length);
           const seen: Array<number | undefined> = [];
           effect(() => { seen.push(count.value); });
@@ -357,16 +357,16 @@ export async function run(stack: DevStack): Promise<void> {
       });
 
       // Mutation: keep the object once nothing holds it → the new scope reads the old refusal.
-      await limb('a refused store.query holds readError, and recovers on a new read after a grant', async () => {
+      await limb('a refused store.queryCurrent holds readError, and recovers on a new read after a grant', async () => {
         const d: QueryDescriptor = { typeName: 'Chat', nodeId: hidden, filter: {} };
-        const refused = mount(() => { const list = store.query(d); effect(() => { void list.ids; }); return list; });
+        const refused = mount(() => { const list = store.queryCurrent(d); effect(() => { void list.ids; }); return list; });
         await until(15_000, () => refused.value.readError !== undefined, 'the refusal');
         const err = refused.value.readError as Refusal;
         assert.deepEqual([err.name, err.nodeId, refused.value.ids], ['PermissionDeniedError', hidden, undefined]);
         await owner.client.orgTree.setPermission(hidden, m.sub, 'read');
         refused.scope.stop();
         await sleep(GRACE_MS + 1000);
-        const again = mount(() => { const list = store.query(d); effect(() => { void list.ids; }); return list; });
+        const again = mount(() => { const list = store.queryCurrent(d); effect(() => { void list.ids; }); return list; });
         assert.deepEqual([again.value.ids, again.value.readError], [undefined, undefined], 'a new read must start afresh, not at the old refusal');
         await until(15_000, () => again.value.ids !== undefined, 'the ids after the grant');
         assert.deepEqual([again.value.ids?.length, again.value.readError], [1, undefined]);
@@ -377,7 +377,7 @@ export async function run(stack: DevStack): Promise<void> {
       await limb('two descriptors whose filter keys differ in order are one object', async () => {
         const a = { typeName: 'Chat', nodeId: readable, filter: { 'value.title': 'kept', 'meta.validFrom': { $gt: '2000-01-01T00:00:00.000Z' } }, allowScan: true };
         const b = { typeName: 'Chat', nodeId: readable, allowScan: true, filter: { 'meta.validFrom': { $gt: '2000-01-01T00:00:00.000Z' }, 'value.title': 'kept' } };
-        const both = mount(() => [store.query(a), store.query(b)]);
+        const both = mount(() => [store.queryCurrent(a), store.queryCurrent(b)]);
         assert.equal(both.value[0], both.value[1], 'the two descriptors handed back two objects');
         both.scope.stop();
       });

@@ -164,20 +164,24 @@ describe('for-docs runtime examples (real Star)', () => {
     });
     expect(sharedWith.value).toEqual([bobsSub]);
 
-    // ── api-reference § subscribeSnapshots ──
+    // ── coding-your-ui § The "Deleted" branch ──
     const scratchNodeId = crypto.randomUUID();
     await client.orgTree.ensureNode(scratchNodeId, ROOT_NODE_ID, 'scratch', 'Scratch');
     await client.orgTree.deleteNode(scratchNodeId);
-    const logged = vi.spyOn(console, 'log').mockImplementation(() => {});
     {
-      // The tree's deleted nodes, held while a "Deleted" branch is open
-      const deleted = client.resources.subscribeSnapshots({ typeName: '_OrgNode', nodeId: ROOT_NODE_ID, deleted: true });
-      await deleted.ready;
-      for (const id of deleted.resourceIds ?? []) console.log(store.resources._OrgNode[id].value.label);
-      deleted[Symbol.dispose]();   // when the branch is collapsed
+      // DeletedNodes.vue's scope, which the branch's v-if stops when it closes.
+      const branch = effectScope();
+      const shownDeleted = branch.run(() => {
+        // @doc coding-your-ui.md § The "Deleted" branch (`DeletedBranch.vue`)
+        const deleted = store.queryDeleted({ typeName: '_OrgNode', nodeId: ROOT_NODE_ID });
+        // @end-doc
+        return deleted;
+      })!;
+      // The list holds the deleted node's tombstone, with the label it was deleted with.
+      await vi.waitFor(() => { expect(shownDeleted.ids).toEqual([scratchNodeId]); });
+      expect([store.resources._OrgNode[scratchNodeId]?.value?.label, store.resources._OrgNode[scratchNodeId]?.meta.deleted]).toEqual(['Scratch', true]);
+      branch.stop();
     }
-    expect(logged.mock.calls).toEqual([['Scratch']]);
-    logged.mockRestore();
 
     // ── Setup a 'task-42' todo so the put / subscribe examples have a target ──
     const seed = await client.resources.transaction({
@@ -632,7 +636,7 @@ describe('for-docs runtime examples (real Star)', () => {
       });
       expect(created.kind).toBe('committed');
       // @doc resources.md § Subscribe, or read once
-      const { snapshots } = await client.resources.query({
+      const { snapshots } = await client.resources.queryCurrent({
         typeName: 'todo', nodeId: ROOT_NODE_ID, filter: { 'value.status': 'done' }, allowScan: true,
       });
       const titles = snapshots.map(({ value }) => value.title);   // by latest write, oldest first
@@ -801,7 +805,7 @@ describe('for-docs runtime examples (real Star)', () => {
       // @doc coding-your-ui.md § Data several people share: query it
       // In a component's <script setup>
       // One value: `ids` is undefined until the answer, and `readError` holds a refusal
-      const openDeals = store.query({ typeName: 'Deal', nodeId: DEALS_NODE_ID, filter: { 'value.stage': 'open' } });
+      const openDeals = store.queryCurrent({ typeName: 'Deal', nodeId: DEALS_NODE_ID, filter: { 'value.stage': 'open' } });
       const amountOf = (id: string) => store.resources.Deal[id].value.amount ?? 0;
       const largestFirst = computed(() => openDeals.ids && [...openDeals.ids].sort((a, b) => amountOf(b) - amountOf(a)));
       // @end-doc
@@ -813,7 +817,7 @@ describe('for-docs runtime examples (real Star)', () => {
 
     {
       // @doc api-reference.md § Sort, count and total in the page
-      const deals = client.resources.subscribeQuery({
+      const deals = client.resources.subscribeCurrent({
         typeName: 'Deal', nodeId: DEALS_NODE_ID, filter: { 'value.stage': 'open' },
       });
       await deals.ready;
@@ -826,10 +830,10 @@ describe('for-docs runtime examples (real Star)', () => {
     }
 
     // The page's own subscription above is the roster's one entry.
-    // @doc api-reference.md § client.subscribeQuerySubscribers
+    // @doc api-reference.md § client.subscribeCurrentSubscribers
     // In a component's <script setup>
     const people = shallowRef<SubscriberEntry[]>([]);   // [{ sub, profileId }, …]
-    const here = client.subscribeQuerySubscribers({
+    const here = client.subscribeCurrentSubscribers({
       typeName: 'Deal', nodeId: DEALS_NODE_ID, filter: { 'value.stage': 'open' },
     });
     here.onChange(() => { people.value = here.subscribers; });
@@ -903,7 +907,7 @@ describe('for-docs runtime examples (real Star)', () => {
     };
 
     // Bob's page shows a shared list: one query, at that list's node
-    const shared = (list) => store.query({ typeName: 'todo', nodeId: list.nodeId, filter: {} });
+    const shared = (list) => store.queryCurrent({ typeName: 'todo', nodeId: list.nodeId });
     // @end-doc
 
     // The list granted at `admin` is an offer, and the one granted at `read` is shared with none.
@@ -954,7 +958,7 @@ describe('for-docs runtime examples (real Star)', () => {
           return [];
         }
 
-        const list = store.query({ typeName: 'todo', nodeId: LIST_NODE_ID, filter: {} });
+        const list = store.queryCurrent({ typeName: 'todo', nodeId: LIST_NODE_ID });
         // `readError` holds the Error the list was refused with, or ended with when `read` went
         const askWhom = computed(() => list.readError?.name === 'PermissionDeniedError' ? whoCanGrant(list.readError.nodeId) : []);
         // @end-doc
@@ -972,10 +976,10 @@ describe('for-docs runtime examples (real Star)', () => {
     expect([trips.list.readError?.name, trips.askWhom.value, trips.list.ids]).toEqual(['PermissionDeniedError', [aliceSub], undefined]);
     for (const fn of unmount) fn();
 
-    // The refusals api-reference § client.resources.subscribeQuery quotes, as the code throws them.
-    await expect(client.resources.query({ typeName: 'Deal', filter: {} }))
+    // The refusals api-reference § client.resources.subscribeCurrent, subscribeLatest and subscribeDeleted quotes, as the code throws them.
+    await expect(client.resources.queryCurrent({ typeName: 'Deal', filter: {} }))
       .rejects.toThrow("A query names the node it reads under as nodeId: { typeName: 'Deal', nodeId, filter }");
-    await expect(client.resources.query({ typeName: 'todo', nodeId: '7c1e0000-0000-4000-8000-000000000000', filter: {} }))
+    await expect(client.resources.queryCurrent({ typeName: 'todo', nodeId: '7c1e0000-0000-4000-8000-000000000000', filter: {} }))
       .rejects.toThrow('The node 7c1e0000-0000-4000-8000-000000000000 is not in this tree, so no query can read under it');
     await client.dispose();
     alice.client[Symbol.dispose]();

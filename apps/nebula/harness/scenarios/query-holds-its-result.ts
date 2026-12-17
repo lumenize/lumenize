@@ -95,8 +95,8 @@ export async function run(stack: DevStack): Promise<void> {
     });
     const all: QueryDescriptor = { typeName: 'Chat', nodeId: MESSAGES_NODE_ID, filter: {} };
     const kept: QueryDescriptor = { typeName: 'Chat', nodeId: MESSAGES_NODE_ID, filter: { 'value.title': { $startsWith: 'keep' } }, allowScan: true };
-    const listAll = page.client.resources.subscribeQuery(all);
-    const listKept = page.client.resources.subscribeQuery(kept);
+    const listAll = page.client.resources.subscribeCurrent(all);
+    const listKept = page.client.resources.subscribeCurrent(kept);
     closers.push(() => listAll[Symbol.dispose](), () => listKept[Symbol.dispose]());
     await Promise.all([listAll.ready, listKept.ready]);
     assert.ok([one, two, other].every((id) => (listAll.resourceIds ?? []).includes(id)), 'the first list must hold every chat');
@@ -160,7 +160,7 @@ export async function run(stack: DevStack): Promise<void> {
     console.error('  ✓ limb 3 — the chat left both lists, and the pane stayed current through the subscription opened then');
 
     // ── LIMB 4: a grant removed and restored at Austen's list's node ─────────────────────────
-    const austenList = austen.client.resources.subscribeQuery({ typeName: 'Chat', nodeId: CHAT_NODE_ID, filter: {} });
+    const austenList = austen.client.resources.subscribeCurrent({ typeName: 'Chat', nodeId: CHAT_NODE_ID, filter: {} });
     closers.push(() => austenList[Symbol.dispose]());
     await austenList.ready;
     assert.ok((austenList.resourceIds ?? []).includes(two), 'Austen\'s list at the chat node must hold the chats beneath it');
@@ -170,7 +170,7 @@ export async function run(stack: DevStack): Promise<void> {
       'Austen\'s list to end, with no ids, naming the node');
     await jennifer.client.lmz.callAsync('GALAXY', SCOPE, tree.setPermission(CHAT_NODE_ID, cast.austenSub, 'read'));
     // Nothing asks again for a list a revoke ended (ADR-026): his page subscribes again.
-    const austenAgain = austen.client.resources.subscribeQuery({ typeName: 'Chat', nodeId: CHAT_NODE_ID, filter: {} });
+    const austenAgain = austen.client.resources.subscribeCurrent({ typeName: 'Chat', nodeId: CHAT_NODE_ID, filter: {} });
     closers.push(() => austenAgain[Symbol.dispose]());
     await austenAgain.ready;
     assert.ok((austenAgain.resourceIds ?? []).includes(two), 'once granted again, a new subscribe must hold the chats beneath the node');
@@ -193,7 +193,7 @@ export async function run(stack: DevStack): Promise<void> {
       [byIdChat]: { op: 'create', typeName: 'Chat', nodeId: MESSAGES_NODE_ID, value: { title: 'by id' } },
       [thirdChat]: { op: 'create', typeName: 'Chat', nodeId: ROUNDS_NODE_ID, value: { title: 'third' } },
     });
-    const listThird = page.client.resources.subscribeQuery({ typeName: 'Chat', nodeId: ROUNDS_NODE_ID, filter: {} });
+    const listThird = page.client.resources.subscribeCurrent({ typeName: 'Chat', nodeId: ROUNDS_NODE_ID, filter: {} });
     const byIdSub = page.client.resources.subscribe('Chat', byIdChat);
     closers.push(() => listThird[Symbol.dispose](), () => byIdSub[Symbol.dispose]());
     await Promise.all([listThird.ready, byIdSub.snapshot]);
@@ -217,8 +217,8 @@ export async function run(stack: DevStack): Promise<void> {
       [byIdChat]: { op: 'put', typeName: 'Chat', ifUnchangedSince: byIdNow!.meta.validFrom, value: { title: 'by id, changed' } },
     });
     await write({ [thirdChat]: { op: 'put', typeName: 'Chat', ifUnchangedSince: thirdNow!.meta.validFrom, value: { title: 'third, changed' } } });
-    const secondAll = second.client.resources.subscribeQuery(all);
-    const secondKept = second.client.resources.subscribeQuery(kept);
+    const secondAll = second.client.resources.subscribeCurrent(all);
+    const secondKept = second.client.resources.subscribeCurrent(kept);
     closers.push(() => secondAll[Symbol.dispose](), () => secondKept[Symbol.dispose]());
     await Promise.all([secondAll.ready, secondKept.ready]);
     await until(15_000, () => bigIn() && (listKept.resourceIds ?? []).includes(big), 'the page\'s lists to hold the big chat');
@@ -237,13 +237,13 @@ export async function run(stack: DevStack): Promise<void> {
     console.error('  ✓ limb 5 — the commit past 256 KiB landed in one step with what arrived behind it, and both lists match a second tab\'s');
 
     // ── LIMB 6: a list's roster gains a person who opens it and loses them when they leave ───────
-    const roster = page.client.subscribeQuerySubscribers(all);
+    const roster = page.client.subscribeCurrentSubscribers(all);
     closers.push(() => roster[Symbol.dispose]());
     await roster.ready;
     const onRoster = () => roster.subscribers.map((entry) => entry.sub);
     assert.ok(onRoster().includes(jennifer.sub), 'the roster must hold Jennifer, whose page reads the list');
     assert.ok(!onRoster().includes(cast.austenSub), 'Austen must not be on the roster before he opens the list');
-    const austenAll = austen.client.resources.subscribeQuery(all);
+    const austenAll = austen.client.resources.subscribeCurrent(all);
     await austenAll.ready;
     await until(10_000, () => onRoster().includes(cast.austenSub), 'the roster to gain Austen');
     austenAll[Symbol.dispose]();

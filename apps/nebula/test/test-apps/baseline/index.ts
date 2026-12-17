@@ -1207,12 +1207,12 @@ const withClientTestCaptures = <TBase extends new (...args: any[]) => NebulaClie
   // --- the tree, which a tab holds as the query of its nodes ---
   /** The messages that carried the tree's query an entry. CUMULATIVE until `resetResults`. */
   treeUpdateCount = 0;
-  #treeHandle: ReturnType<NebulaClient['resources']['subscribeQuery']> | undefined;
+  #treeHandle: ReturnType<NebulaClient['resources']['subscribeCurrent']> | undefined;
 
   /** Hold the tree's query, as a page's factory does at its start. Resolves once its first read
    *  is in. It resets nothing, so a count taken before it stands. */
   holdTree(): Promise<void> {
-    this.#treeHandle ??= this.resources.subscribeQuery(ORG_TREE_QUERY);
+    this.#treeHandle ??= this.resources.subscribeCurrent(ORG_TREE_QUERY);
     return this.#treeHandle.ready;
   }
 
@@ -1581,7 +1581,7 @@ const withClientTestCaptures = <TBase extends new (...args: any[]) => NebulaClie
     this.lastQueryUpdate = undefined;
     this.lastQueryError = undefined;
     this.queryUpdateCount = 0;
-    const remote = this.ctn<Star>().resources.subscribeQuery(this.requireOntologyVersion('subscribeQuery'), query);
+    const remote = this.ctn<Star>().resources.subscribeCurrent(this.requireOntologyVersion('subscribeCurrent'), query);
     this.lmz.call('STAR', starName, remote, this.ctn<this>().recordQueryAnswer(storedHashOf('current', query), remote));
   }
 

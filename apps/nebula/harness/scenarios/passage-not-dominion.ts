@@ -64,7 +64,7 @@ interface GalaxyMethods {
   /** The one bare `@mesh()` door onto the resource plane; each op behind it checks itself. */
   resources: {
     transaction(ontologyVersion: string, ops: Record<string, unknown>): unknown;
-    subscribeQuerySubscribers(ontologyVersion: string, query: unknown): void;
+    subscribeCurrentSubscribers(ontologyVersion: string, query: unknown): void;
     orgTree(): { ensureNode(nodeId: string, parentNodeId: string, slug: string, label: string): EnsureNodeResult };
   };
 }
@@ -213,7 +213,7 @@ export async function run(stack: DevStack): Promise<void> {
     (capture as any)[Symbol.for('lumenize.mesh.callable')] = true;
     (member.client as any).handleQuerySubscribersUpdate = capture;
     const rosterRefusal = await refusal(member.client.lmz.callAsync('GALAXY', galaxy,
-      member.client.ctn<GalaxyMethods>().resources.subscribeQuerySubscribers(CHAT_MESSAGE_ONTOLOGY_VERSION,
+      member.client.ctn<GalaxyMethods>().resources.subscribeCurrentSubscribers(CHAT_MESSAGE_ONTOLOGY_VERSION,
         { typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { 'value.chat': DEFAULT_CHAT_ID } })));
     assert.equal(rosterRefusal, null, `a Star member was refused the Galaxy's roster watch: ${rosterRefusal}`);
     const rosterDeadline = Date.now() + 15_000;

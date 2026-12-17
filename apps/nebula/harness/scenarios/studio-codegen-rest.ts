@@ -74,7 +74,7 @@ export async function run(stack: DevStack): Promise<void> {
   const driver = await connectDriver(stack, { scope: SCOPE, email: app.ownerEmail, Client: StudioClient });
   try {
     // Subscribe FIRST (the product's shape), then post — the reply arrives on the query.
-    using sub = driver.client.resources.subscribeQuery({
+    using sub = driver.client.resources.subscribeCurrent({
       typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { 'value.chat': DEFAULT_CHAT_ID },
     });
     await sub.ready;

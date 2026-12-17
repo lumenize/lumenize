@@ -185,7 +185,7 @@ export async function run(stack: DevStack): Promise<void> {
     };
     const lastApplied = (id: string) => applied.get(id)?.at(-1);
     const chats = () => ((A.store.resources as Record<string, Record<string, StoreEntry> | undefined>).Chat ?? {});
-    const list = A.client.resources.subscribeQuery({ typeName: 'Chat', nodeId: listNode, filter: {} });
+    const list = A.client.resources.subscribeCurrent({ typeName: 'Chat', nodeId: listNode, filter: {} });
     closers.push(() => list[Symbol.dispose]());
     await list.ready;
 
@@ -378,7 +378,7 @@ export async function run(stack: DevStack): Promise<void> {
       const vh = validFromOf(await bWrite(create(h, third, `h-${tag}`)), h);
       await bWrite(bigInList());
       const from = Date.now();
-      const second = A.client.resources.subscribeQuery({ typeName: 'Chat', nodeId: third, filter: {} });
+      const second = A.client.resources.subscribeCurrent({ typeName: 'Chat', nodeId: third, filter: {} });
       closers.push(() => second[Symbol.dispose]());
       await until(10_000, () => received.some((r) => r.at >= from && r.type === GatewayMessageType.RESPONSE && r.text.includes(h)),
         "the second list's first read to be answered");

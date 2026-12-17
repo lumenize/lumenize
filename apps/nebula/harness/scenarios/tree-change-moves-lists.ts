@@ -34,11 +34,13 @@
  *  8. **A relabel in a tree of 500 nodes reaches Bob's page as a frame naming that one node, and
  *     the other entries of his store are the objects they were.** *Reds if a change sends the
  *     whole tree.*
- *  9. **Alice deletes a list Bob holds a grant on, and it enters the deleted listing Bob's page
- *     has open, with her as its deleter, while a page that never opened the listing is sent
- *     nothing of it. Bob undeletes it from that entry, and it leaves the listing and enters his
- *     tree in one message.** *Reds if a delete reaches no listing, if a listing's entry goes to
- *     tabs that do not hold it, or if an undelete leaves the listing as it was.*
+ *  9. **Alice deletes a list Bob holds a grant on, and it enters the `store.queryDeleted` of the
+ *     tree that Bob's page holds, with her as its deleter, while a page that never opened that
+ *     list is sent nothing of it. Bob undeletes it from that entry, and it leaves the list and
+ *     enters his tree in one message. A second delete by Alice puts it back in the list once.**
+ *     *Reds if a delete reaches no deleted list, if its entry goes to tabs that do not hold it, or
+ *     if an undelete leaves the list as it was, as it does when a commit tests the row it replaced
+ *     as stored, whose `latest` is then 0.*
  *
  * Each limb's failure is collected by its name, and the run fails naming every one.
  *
@@ -48,8 +50,9 @@
  */
 import assert from 'node:assert/strict';
 import { Browser } from '@lumenize/testing';
+import { effect, effectScope } from '@vue/reactivity';
 import { waitForEmail, uniqueTestEmail } from '@lumenize/email-test/client';
-import { canonicalQueryHash, ORG_TREE_QUERY, ROOT_NODE_ID, storedHashOf } from '@lumenize/resources/client';
+import { ORG_TREE_QUERY, ROOT_NODE_ID, storedHashOf } from '@lumenize/resources/client';
 import type { OrgNodes } from '@lumenize/resources';
 import { createNebulaClient } from '@lumenize/resources/frontend';
 import type { Galaxy, Star } from '@lumenize/nebula';
@@ -59,6 +62,7 @@ import { connectDriver, readDevVar, scopeUrlOf } from '../lib/harness';
 import { ownApp, servedOntologyVersion } from '../lib/own-app';
 import { clientIdIn, debugLines, settleForAbsence, waitForDebugLines } from '../lib/stdio';
 import { acceptInviteAndLogin } from '../../test/lib/email-login';
+import { recordingSocket } from '../lib/socket-stand-in';
 
 export const needsContainer = true;
 /** It builds in its own Galaxy, so on a deployed target it leases a kept app (`ownApp`). */
@@ -79,16 +83,6 @@ export interface Todo {
 const GRACE_MS = 5_000;
 
 type Page = ReturnType<typeof createNebulaClient>;
-
-/** A `WebSocket` that keeps the text of every frame its page is sent. */
-function recordingSocket(frames: string[]): typeof WebSocket {
-  return class extends WebSocket {
-    constructor(url: string | URL, protocols?: string | string[]) {
-      super(url, protocols);
-      this.addEventListener('message', (e) => { frames.push(String(e.data)); });
-    }
-  };
-}
 
 /** Retry an op the Star answers `checking` while its first-touch pull of the ontology lands. */
 async function whileInstalling<T>(op: () => Promise<T>): Promise<T> {
@@ -204,7 +198,7 @@ export async function run(stack: DevStack): Promise<void> {
     };
     const todosAt = (nodeId: string): QueryDescriptor => ({ typeName: 'Todo', nodeId, filter: {} });
     const list = (page: Page, nodeId: string) => {
-      const handle = page.client.resources.subscribeQuery(todosAt(nodeId));
+      const handle = page.client.resources.subscribeCurrent(todosAt(nodeId));
       closers.push(() => handle[Symbol.dispose]());
       return handle;
     };
@@ -263,7 +257,7 @@ export async function run(stack: DevStack): Promise<void> {
     const treeIn = (page: Page) => ((page.store as { resources: Record<string, unknown> }).resources._OrgNode ?? {}) as OrgNodes;
     // What anything watching Bob's page saw, at each change to his list and to his tree: whether
     // the list held the todos, and whether his tree held his edge to the shopping list.
-    const bobTreeQuery = bob.client.resources.subscribeQuery(ORG_TREE_QUERY);
+    const bobTreeQuery = bob.client.resources.subscribeCurrent(ORG_TREE_QUERY);
     closers.push(() => bobTreeQuery[Symbol.dispose]());
     await bobTreeQuery.ready;
     const sawTogether: Array<{ todos: boolean; edge: boolean }> = [];
@@ -358,26 +352,34 @@ export async function run(stack: DevStack): Promise<void> {
         `the undelete must bring the errand back to each list: ${JSON.stringify([aliceList.resourceIds, bobShared.resourceIds])}`);
     });
 
-    // ── LIMB 9: a delete enters the deleted listing a page has open, and an undelete leaves it ──
+    // ── LIMB 9: a delete enters the deleted list a page holds, and an undelete leaves it ────────
     const work = crypto.randomUUID();
     await alice.client.orgTree.ensureNode(work, userAlice, 'list-work', 'Work');
     // Bob's grant sits on the node itself, so it stays on the node's tombstone.
     await alice.client.orgTree.setPermission(work, bobSub, 'admin');
-    const deletedNodes = { typeName: '_OrgNode', nodeId: ROOT_NODE_ID, deleted: true } as const;
-    const listingHash = canonicalQueryHash({ typeName: '_OrgNode', nodeId: ROOT_NODE_ID, filter: {}, deleted: true });
+    // The tree's deleted nodes, wherever they sat, with no `allowScan`.
+    const deletedNodes: QueryDescriptor = { typeName: '_OrgNode', nodeId: ROOT_NODE_ID };
+    const deletedHash = storedHashOf('deleted', deletedNodes);
     const treeHash9 = storedHashOf('current', ORG_TREE_QUERY);
-    const bobDeleted = bob.client.resources.subscribeSnapshots(deletedNodes);
-    closers.push(() => bobDeleted[Symbol.dispose]());
-    await bobDeleted.ready;
-    // A page of Alice's that never opens the listing, whose socket's frames are kept.
+    // Held as a "Deleted" branch's component holds it, in a scope the limb stops as an unmount does.
+    const branch = effectScope();
+    closers.push(() => branch.stop());
+    const bobDeleted = branch.run(() => {
+      const list = bob.store.queryDeleted(deletedNodes);
+      effect(() => { void list.ids; });
+      return list;
+    })!;
+    // A page of Alice's that never opens the deleted list, whose socket's frames are kept.
     const bystanderFrames: string[] = [];
     const bystander = await aliceLogin.open(bystanderFrames);
     await bystander.client.orgTree.open();
-    await limb('limb 9 — Alice\'s delete entered Bob\'s open listing with her as deleter, reached no page without it, and Bob\'s undelete took it out', async () => {
+    const timesIn = (id: string) => (bobDeleted.ids ?? []).filter((x) => x === id).length;
+    await limb('limb 9 — Alice\'s delete entered Bob\'s store.queryDeleted with her as deleter, reached no page without it, Bob\'s undelete took it out, and a second delete put it back once', async () => {
+      assert.ok(await until(15_000, () => bobDeleted.ids !== undefined), `Bob's deleted list never read: ${bobDeleted.readError}`);
       assert.ok(await until(15_000, () => treeIn(bystander)[work]?.value !== undefined && treeIn(bob)[work]?.value !== undefined), 'the new list never reached both pages\' trees');
       const bystanderAt = bystanderFrames.length;
       await alice.client.orgTree.deleteNode(work);
-      assert.ok(await until(15_000, () => (bobDeleted.resourceIds ?? []).includes(work)), 'the deleted list never entered the listing Bob\'s page holds open');
+      assert.ok(await until(15_000, () => timesIn(work) === 1), `the deleted list never entered Bob's store.queryDeleted: ${JSON.stringify(bobDeleted.ids)}`);
       const tombstone = treeIn(bob)[work] as { value?: { label: string }; meta?: { deleted?: boolean; recordedClaims?: { sub: string } } };
       assert.deepEqual([tombstone.value?.label, tombstone.meta?.deleted, tombstone.meta?.recordedClaims?.sub], ['Work', true, (alice.client.claims as { sub: string }).sub],
         'Bob\'s store must hold the list\'s tombstone, with what it deleted and Alice as its deleter');
@@ -385,15 +387,20 @@ export async function run(stack: DevStack): Promise<void> {
       assert.ok(await until(15_000, () => bystanderFrames.slice(bystanderAt).some((frame) => frame.includes('handlePush') && frame.includes(treeHash9))),
         'the delete never reached the page that holds only the tree');
       await settleForAbsence();
-      assert.deepEqual(bystanderFrames.slice(bystanderAt).filter((frame) => frame.includes(listingHash)).length, 0,
-        'a page that never opened the listing must be sent nothing of it');
+      assert.deepEqual(bystanderFrames.slice(bystanderAt).filter((frame) => frame.includes(deletedHash)).length, 0,
+        'a page that never opened the deleted list must be sent nothing of it');
 
       const undeleteAt = bobFrames.length;
       await bob.client.orgTree.undeleteNode(work);
-      assert.ok(await until(15_000, () => !(bobDeleted.resourceIds ?? []).includes(work) && treeIn(bob)[work]?.value?.label === 'Work'
-        && (treeIn(bob)[work] as { meta?: { deleted?: boolean } }).meta?.deleted !== true), 'Bob\'s undelete must take the list out of the listing and put it back in his tree');
-      const together = bobFrames.slice(undeleteAt).filter((frame) => frame.includes('handlePush') && frame.includes(listingHash) && frame.includes(treeHash9));
-      assert.equal(together.length, 1, `one message must carry the listing's change and the tree's: ${together.length}`);
+      assert.ok(await until(15_000, () => timesIn(work) === 0 && treeIn(bob)[work]?.value?.label === 'Work'
+        && (treeIn(bob)[work] as { meta?: { deleted?: boolean } }).meta?.deleted !== true), 'Bob\'s undelete must take the list out of the deleted list and put it back in his tree');
+      const together = bobFrames.slice(undeleteAt).filter((frame) => frame.includes('handlePush') && frame.includes(deletedHash) && frame.includes(treeHash9));
+      assert.equal(together.length, 1, `one message must carry the deleted list's change and the tree's: ${together.length}`);
+
+      await alice.client.orgTree.deleteNode(work);
+      assert.ok(await until(15_000, () => timesIn(work) === 1), `a second delete must put the list back in Bob's deleted list: ${JSON.stringify(bobDeleted.ids)}`);
+      await settleForAbsence();
+      assert.equal(timesIn(work), 1, `the list must be in Bob's deleted list once: ${JSON.stringify(bobDeleted.ids)}`);
     });
 
     // ── LIMB 7: an orphan stays in every page's tree ────────────────────────────────────────────

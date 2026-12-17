@@ -62,7 +62,7 @@ const busy = ref(false);
 // (refcounted; a name set later back-fills every earlier message).
 // The thread is a value in the store: `ids` is `undefined` until its query answers, and reading it
 // is what holds the query, for as long as this page shows a workspace.
-const chatThread = computed(() => (connected.value && isWorkspace(activeScope) ? nebula.value?.store.query(messagesOf(DEFAULT_CHAT_ID)) : undefined));
+const chatThread = computed(() => (connected.value && isWorkspace(activeScope) ? nebula.value?.store.queryCurrent(messagesOf(DEFAULT_CHAT_ID)) : undefined));
 const messageIds = computed<string[]>(() => {
   const ids = chatThread.value?.ids;
   return ids ? byLatestWrite("Message", ids) : [];
@@ -119,7 +119,7 @@ const turn = ref<TurnLiveness | null>(null);
 // and a restored subscription delivers the current value, so a landing missed while disconnected
 // still arrives.
 const servedBuilds = computed(() => (connected.value && isWorkspace(activeScope)
-  ? nebula.value?.store.query({ typeName: "ServedBuild", nodeId: MESSAGES_NODE_ID, filter: { 'value.chat': DEFAULT_CHAT_ID } })
+  ? nebula.value?.store.queryCurrent({ typeName: "ServedBuild", nodeId: MESSAGES_NODE_ID, filter: { 'value.chat': DEFAULT_CHAT_ID } })
   : undefined));
 /** The build `.dev` serves now: the `ServedBuild` with the latest write. */
 const servedBuild = computed<string | undefined>(() => {
@@ -310,7 +310,7 @@ watch(agentMessageIds, (ids) => {
   for (const id of ids) {
     if (marksAsked.has(id)) continue;
     marksAsked.add(id);
-    client.resources.query(roundsOf(id)).then(
+    client.resources.queryCurrent(roundsOf(id)).then(
       ({ snapshots }) => { marksByMessage.set(id, toolCallMarks(snapshots)); },
       () => { marksAsked.delete(id); },
     );

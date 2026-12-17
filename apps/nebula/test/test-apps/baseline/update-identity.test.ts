@@ -104,10 +104,10 @@ describe('no subscription update carries the identity of the caller whose call c
     await probe.resources.subscribe('Parent', readable).snapshot;               // initial resource snapshot
     const deniedAt = (p: Promise<unknown>) => p.then(() => 'resolved', (e: Error & { nodeId?: string }) => [e.name, e.nodeId]);
     expect(await deniedAt(probe.resources.subscribe('Parent', hidden).snapshot)).toEqual(['PermissionDeniedError', nodeB]); // denied initial resource answer
-    using hReadable = probe.resources.subscribeQuery(qReadable); await hReadable.ready;   // reader's initial query update
-    using hPartial = probe.resources.subscribeQuery(qPartial);                              // denied initial query update
+    using hReadable = probe.resources.subscribeCurrent(qReadable); await hReadable.ready;   // reader's initial query update
+    using hPartial = probe.resources.subscribeCurrent(qPartial);                              // denied initial query update
     expect(await deniedAt(hPartial.ready)).toEqual(['PermissionDeniedError', ROOT_NODE_ID]); // precondition: the denied path ran, since the probe reads `a` alone
-    using watch = probe.subscribeQuerySubscribers(qReadable); await watch.ready;        // initial roster
+    using watch = probe.subscribeCurrentSubscribers(qReadable); await watch.ready;        // initial roster
     await probe.holdTree();                                                               // the tree's first read
 
     // The admin's calls — each update they cause is a kind.
@@ -123,7 +123,7 @@ describe('no subscription update carries the identity of the caller whose call c
     };
     await commit(admin, star, { [readable]: { op: 'put', ifUnchangedSince: version, value: { name: 'r2' } } });                         // resource update
     await commit(admin, star, { [uuid()]: { op: 'create', typeName: 'Child', nodeId: nodeA, value: { parent: readable, label: 'x' } } }); // reader's query update
-    using joined = admin.resources.subscribeQuery(qReadable); await joined.ready;                                 // roster update
+    using joined = admin.resources.subscribeCurrent(qReadable); await joined.ready;                                 // roster update
     await admin.orgTree.ensureNode(uuid(), ROOT_NODE_ID, 'c', 'C');                                               // tree update
     await vi.waitFor(() => {
       // The resource update and the reader's query update: one message a commit. A subscriber
@@ -149,10 +149,10 @@ describe('no subscription update carries the identity of the caller whose call c
     const { client: gProbe, payload: gProbeP } = await createInvitedClient(
       NebulaClientTest, new Browser(), scope, scope, 'probe@example.com', CHAT_MESSAGE_ONTOLOGY_VERSION);
     await gAdmin.orgTree.setPermission(MESSAGES_NODE_ID, gProbeP.sub, 'read');
-    using chat = gProbe.resources.subscribeQuery({ typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { 'value.chat': DEFAULT_CHAT_ID } });
+    using chat = gProbe.resources.subscribeCurrent({ typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { 'value.chat': DEFAULT_CHAT_ID } });
     await chat.ready;
     // The landing's `ServedBuild` reaches every subscriber, the probe included, as a query update.
-    using served = gProbe.resources.subscribeQuery({ typeName: 'ServedBuild', nodeId: MESSAGES_NODE_ID, filter: { 'value.chat': DEFAULT_CHAT_ID } });
+    using served = gProbe.resources.subscribeCurrent({ typeName: 'ServedBuild', nodeId: MESSAGES_NODE_ID, filter: { 'value.chat': DEFAULT_CHAT_ID } });
     await served.ready;
     gAdmin.callGalaxyChatScripted(scope, 'build it', [
       { choices: [{ message: { content: '', reasoning_content: '', tool_calls: [

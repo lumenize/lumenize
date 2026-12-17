@@ -135,7 +135,7 @@ export async function run(stack: DevStack): Promise<void> {
     closers.push(() => A.client[Symbol.dispose]());
     await A.ready;
     const chats = () => ((A.store.resources as Record<string, Record<string, StoreEntry> | undefined>).Chat ?? {});
-    const list = A.client.resources.subscribeQuery({ typeName: 'Chat', nodeId: listNode, filter: {} });
+    const list = A.client.resources.subscribeCurrent({ typeName: 'Chat', nodeId: listNode, filter: {} });
     closers.push(() => list[Symbol.dispose]());
     await list.ready;
     // Every version of a Chat A applies by id, recorded as it is applied, with A's list as it stood
@@ -292,7 +292,7 @@ export async function run(stack: DevStack): Promise<void> {
       });
       closers.push(() => C.client[Symbol.dispose]());
       await C.ready;
-      const cList = C.client.resources.subscribeQuery({ typeName: 'Chat', nodeId: listNode, filter: {} });
+      const cList = C.client.resources.subscribeCurrent({ typeName: 'Chat', nodeId: listNode, filter: {} });
       closers.push(() => cList[Symbol.dispose]());
       await cList.ready;
       const x = crypto.randomUUID();

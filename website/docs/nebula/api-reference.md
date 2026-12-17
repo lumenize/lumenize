@@ -24,10 +24,11 @@ Each surface below carries one tag describing its provenance. The tags captured 
 | `client.resources.subscribe(rt, rid)` | implemented-in-spike | [resources.subscribe](#resourcessubscribe) |
 | `client.resources.createAndSubscribe(rt, rid, nodeId, value)` | new-in-v3 | [resources.createAndSubscribe](#resourcescreateandsubscribe) |
 | `client.resources.unsubscribe(rt, rid)` | implemented-in-spike | [resources.unsubscribe](#resourcesunsubscribe) |
-| `client.resources.subscribeQuery(query)` | new-in-v3 | [resources.subscribeQuery](#resourcessubscribequery) |
+| Queries: which call answers the current, the deleted, the latest or every snapshot, and what each reads | new-in-v3 | [Queries](#queries) |
+| `client.resources.subscribeCurrent(query)`, `subscribeLatest`, `subscribeDeleted` (a live list) | new-in-v3 | [resources.subscribeCurrent](#resourcessubscribecurrent) |
 | `client.resources.read(rt, rid, options?)` | implemented-in-spike | [resources.read](#resourcesread) |
-| `client.resources.query(query)` (a query's current result, read once) | new-in-v3 | [resources.query](#resourcesquery) |
-| `client.resources.subscribeSnapshots` / `querySnapshots` (the deleted resources of a type under a node) | new-in-v3 | [resources.subscribeSnapshots](#resourcessubscribesnapshots) |
+| `client.resources.queryCurrent(query)`, `queryLatest`, `queryDeleted` (a list, read once) | new-in-v3 | [resources.queryCurrent](#resourcesquerycurrent) |
+| `client.resources.querySnapshots(query)` (every snapshot, a type's history, read once) | new-in-v3 | [resources.querySnapshots](#resourcesquerysnapshots) |
 | `client.resources.transaction(ops, options?)` | implemented-in-spike (single-resource happy path); new-in-v3 (per-resource outcomes, the refusal, multi-resource) | [resources.transaction](#resourcestransaction) |
 | `client.resources.onTransactionResourceResolution(rt, handler, options?)` | new-in-v3 (replaces shipped `onETagConflict`) | [resources.onTransactionResourceResolution](#resourcesontransactionresourceresolution) |
 | `client.resources.transactionDebounce(rt, opts)` (runtime override) | new-in-v3 | [resources.transactionDebounce](#resourcestransactiondebounce) |
@@ -37,10 +38,10 @@ Each surface below carries one tag describing its provenance. The tags captured 
 | org/permission tree at `store.resources._OrgNode` (read-only resources) | new-in-v3 | [The tree's nodes](#orgnode) |
 | `client.resources.permissionAt(nodeId)` (the permission a person holds at a node) | new-in-v3 | [resources.permissionAt](#resourcespermissionat) |
 | `client.at(target)` (another mesh node's resources and tree, by tier or address) | new-in-v3 | [client.at](#clientat) |
-| `store.query(descriptor)` (a live query's result as a value) | new-in-v3 | [store.query](#storequery) |
+| `store.queryCurrent(descriptor)`, `queryLatest`, `queryDeleted` (a live list as a value) | new-in-v3 | [store.queryCurrent](#storequerycurrent) |
 | `store.at(target)` (another mesh node's entries, live) | new-in-v3 | [store.at](#storeat) |
 | `ROOT_NODE_ID` (sentinel UUID) constant | new-in-v3 | [The tree's nodes](#orgnode) |
-| The store's own top-level names (`resources`, `at`, `query`, `lmz`) | implemented-in-spike | [Reserved state paths](#reserved-state-paths) |
+| The store's own top-level names (`resources`, `at`, `queryCurrent`, `queryLatest`, `queryDeleted`, `lmz`) | implemented-in-spike | [Reserved state paths](#reserved-state-paths) |
 | `store.lmz.connection.{state, connected, lastConnectedAt}` | implemented-in-spike | [lmz.connection](#lmzconnection) |
 | `client.resources.invite(invitees)` (a person onto one node or several, at a permission each) | new-in-v3 | [resources.invite](#resourcesinvite) |
 | `client.invite(scope, invitees)` (a person into a scope) | inherited from `MeshClient` | [client.invite](#clientinvite) |
@@ -50,7 +51,7 @@ Each surface below carries one tag describing its provenance. The tags captured 
 | `client.resources.resetDevData()` (a dev workspace only) | new-in-v3 | [resources.resetDevData](#resourcesresetdevdata) |
 | `store.lmz.profiles[profileId].value.{name, nickname, picture}` | new-in-v3 | [store.lmz.profiles](#lmzprofiles) |
 | `store.lmz.toasts`, the toasts a page shows | new-in-v3 | [Coding your UI § Toasts](./coding-your-ui.md#toasts) |
-| `client.subscribeQuerySubscribers(query)` (a query's roster, on its handle) | new-in-v3 | [subscribeQuerySubscribers](#subscribequerysubscribers) |
+| `client.subscribeCurrentSubscribers(query)` (a current list's roster, on its handle) | new-in-v3 | [subscribeCurrentSubscribers](#subscribecurrentsubscribers) |
 | `textMerge(server, local, base)` helper | new-in-v3 | [textMerge](#textmerge) |
 | Handler `context.bindings` arg | deferred-post-5.3.7 | [Handler bindings](#handler-bindings) |
 | `TransactionOutcome` (what `transaction()` resolves with) and `TransactionRefusedError` (what it rejects with when the host refused) | implemented-in-spike (`'committed'` shape); new-in-v3 (the refusal and its per-op fates) | [TransactionOutcome](#transactionoutcome) |
@@ -74,9 +75,9 @@ try {
 ```
 
 - **No method throws at the call.** An argument the Client refuses, a selector it cannot run, a Client built with no ontology version: each rejects the Promise the call returned, or a handle's `ready` or `snapshot`. Such a handle holds nothing and sends nothing.
-- **A subscription is refused as a one-time read is.** For someone who cannot read the node, `subscribe` rejects its `snapshot`, and `subscribeQuery` and `subscribeSnapshots` reject `ready`, each with `PermissionDeniedError` naming the node. A subscription that loses `read` after it was made ends: its handle's `readError` holds the same Error, and `onChange` fires once. A later grant does not bring it back, so the page subscribes again, as a reload does.
+- **A subscription is refused as a one-time read is.** For someone who cannot read the node, `subscribe` rejects its `snapshot`, and `subscribeCurrent`, `subscribeLatest` and `subscribeDeleted` reject `ready`, each with `PermissionDeniedError` naming the node. A subscription that loses `read` after it was made ends: its handle's `readError` holds the same Error, and `onChange` fires once. A later grant does not bring it back, so the page subscribes again, as a reload does.
 - **A write made offline waits.** A transaction made while `store.lmz.connection.connected` is `false` stays pending with no timeout running, and is sent once the Client is back. Show the connection state from [`store.lmz.connection`](#lmzconnection). One already sent when the connection drops waits too: it is answered on the new socket, or sent again when the host could not keep its answer, and a repeat of a write that landed is told it committed. Only a stop of the Client ends the wait, and the write then rejects with the Error the Client stopped with, such as `LoginRequiredError` when the session ends.
-- **A read or an `ensureNode` sent before the connection drops is sent again.** The host keeps a Client's answers for a few seconds after its socket goes. So `read`, `query`, `querySnapshots` and `ensureNode` go again on the new socket, and each resolves with the first answer to arrive. After a lost answer that is the repeat's, so an `ensureNode` whose node the first send made resolves with `created: false`. Each still rejects with `TimeoutError` when 30 s pass from its first send with no answer.
+- **A read or an `ensureNode` sent before the connection drops is sent again.** The host keeps a Client's answers for a few seconds after its socket goes. So `read`, each `query…` call and `ensureNode` go again on the new socket, and each resolves with the first answer to arrive. After a lost answer that is the repeat's, so an `ensureNode` whose node the first send made resolves with `created: false`. Each still rejects with `TimeoutError` when 30 s pass from its first send with no answer.
 - **Tell one Error from another by `err.name`, never by `instanceof`.** An Error from the host crosses the wire with its name and its fields, but not its class.
 - **`err.retryable` is `true` when the same call may succeed later with nothing changed,** and absent otherwise. A refusal for a permission, a value or a version carries none, since a repeat would be refused again.
 
@@ -271,15 +272,38 @@ Unsubscribe from a resource. Fire-and-forget. Server drops the subscriber row.
 
 Auto-subscribe handles the common case (component unmount → grace period → unsubscribe). Call explicitly only when you subscribed explicitly.
 
-## `client.resources.subscribeQuery` {#resourcessubscribequery}
+## Queries {#queries}
+
+**Tag**: `new-in-v3`
+
+A query reads the resources of one type, under one node of the [org tree](./access-control.md), that match a filter. Every query call runs the same read. Each adds a clause to your filter, and the clause picks which snapshots of a resource the call answers:
+
+| Call | The clause it adds | What it answers | What it reads |
+|---|---|---|---|
+| `queryCurrent`, `subscribeCurrent` | `{ 'meta.latest': true, 'meta.deleted': false }` | each resource that is not deleted | the index entries of the resources it answers |
+| `queryDeleted`, `subscribeDeleted` | `{ 'meta.latest': true, 'meta.deleted': true }` | each deleted resource, as its tombstone | the index entries of the deleted resources, one for each however often it was deleted |
+| `queryLatest`, `subscribeLatest` | `{ 'meta.latest': true }` | each resource's latest snapshot, a tombstone or not | the index entries of both |
+| `querySnapshots` | none | every snapshot of every resource: its history | every snapshot of the type the host holds, unless the filter names `resourceId` or `'meta.latest': true` |
+
+- **A `query…` call reads once, and a `subscribe…` call holds the list live.** [`queryCurrent`](#resourcesquerycurrent) and [`subscribeCurrent`](#resourcessubscribecurrent) document each pair, and [`querySnapshots`](#resourcesquerysnapshots) has its own section.
+- **A page shows a list through the store:** [`store.queryCurrent`](#storequerycurrent), `store.queryLatest` or `store.queryDeleted`. The store subscribes and lets go for you. It holds each resource's latest snapshot and no history, so it has no `querySnapshots`.
+- **A filter that names a path its call's clause fixes is refused,** wherever the path stands, inside `$or` too. The `QueryError` names the call to use: `queryCurrent` with `{ 'meta.deleted': true }` names `queryDeleted`. `querySnapshots` fixes nothing, so it takes every path.
+- **Every condition of a filter tests the same snapshot.** On a tombstone, `'value.amount'` is the amount the Deal held when it was deleted, `'meta.validFrom'` is when it was deleted, and `'meta.recordedClaims.sub'` is who deleted it.
+- **A read answers every resource as it stood when the read began.** A large result arrives in pages, and a write that lands between two pages changes nothing in a later page. A subscriber hears of that write by its own message, so its list ends right.
+
+## `client.resources.subscribeCurrent`, `subscribeLatest` and `subscribeDeleted` {#resourcessubscribecurrent}
 
 **Tag**: `new-in-v3`
 
 ```typescript @check-example('packages/resources/src/client-resources.ts')
-subscribeQuery: (query: QueryDescriptor): QuerySubscription
+subscribeCurrent: (query: QueryDescriptor): QuerySubscription
+// ...
+subscribeLatest: (query: QueryDescriptor): QuerySubscription
+// ...
+subscribeDeleted: (query: QueryDescriptor): QuerySubscription
 ```
 
-Subscribe to a **live query**: the resources of one type, under one node of the [org tree](./access-control.md), that match a filter, kept current as resources are created, changed and deleted. The handle holds the whole result, each resource's value included, and a change reaches it as a patch of just what changed. It returns at once (the client computes the query's hash itself), so the result arrives asynchronously: `await handle.ready`.
+Subscribe to a **live query**: the resources of one type, under one node, that match a filter, kept current as resources are created, changed, deleted and undeleted. `subscribeCurrent` holds the resources that are not deleted, `subscribeDeleted` the deleted ones as their tombstones, and `subscribeLatest` both. The handle holds the whole result, each resource's value included, and a change reaches it as a patch of just what changed. It returns at once (the client computes the query's hash itself), so the result arrives asynchronously: `await handle.ready`.
 
 ```typescript @check-example('packages/resources/src/query-hash.ts')
 interface QueryDescriptor {
@@ -287,13 +311,12 @@ interface QueryDescriptor {
   nodeId: string;        // the node to read under, and every node beneath it
   filter?: Filter;       // which of them, e.g. { 'value.stage': 'open', 'value.amount': { $gt: 1000 } }; left out, all of them
   allowScan?: boolean;   // read every resource of the type under the node; see "A query needs an index" below
-  deleted?: true;        // set only by a snapshots read, which lists the deleted; see subscribeSnapshots
 }
 ```
 
 **The node** is where the query reads: what sits at it, and at every node beneath it along every parent a node has. A caller is checked once, for `read` at that node, and reads every result or none of them: one who cannot read it is refused with `PermissionDeniedError` naming the node. Query a list at the node its resources are created under. A query that names no node is refused with a `QueryError`, *A query names the node it reads under as nodeId: \{ typeName: 'Deal', nodeId, filter \}*, and one naming a node the tree does not hold with a `NodeNotFoundError`, *The node 7c1e… is not in this tree, so no query can read under it*.
 
-**A type holds at most 200 different live queries at one node.** Every page subscribed to the same descriptor counts once, and a 201st is refused with a `QuotaExceededError`, *Deal already has 200 different live queries at this node, which is the most a type may have at one node. Filter one of them further in the page*. Filtering in the page, over a list the query already holds, keeps the count down.
+**A type holds at most 200 different live queries at one node.** Every page subscribed to the same query counts once, whichever call opened it, and a 201st is refused with a `QuotaExceededError`, *Deal already has 200 different live queries at this node, which is the most a type may have at one node. Filter one of them further in the page*. Filtering in the page, over a list the query already holds, keeps the count down.
 
 **The filter** is an object of paths and conditions, MongoDB-style. Several paths are ANDed.
 
@@ -313,9 +336,18 @@ interface QueryDescriptor {
 | `{ 'meta.recordedClaims.act.sub': 'agent:lumenize' }` | a claim the write was recorded under: here, what the agent wrote for a person. |
 | `{ $or: [f1, f2] }` | also `$and`, `$nor`, and `$not: f`. |
 
-**A snapshot's meta, by path.** A filter can name `meta.validFrom`, `meta.nodeId`, `meta.typeName` and `meta.ontologyVersion`, and the fields of `meta.recordedClaims`, which holds who wrote the snapshot: `sub`, `profileId`, `aud`, `access.authScope`, `access.scopeAdmin`, and the `act` chain, each link with a `sub`, a `profileId` and the next `act`. Each compares as its own type, as a value's field does: `{ 'meta.recordedClaims.access.scopeAdmin': true }` matches and `1` is refused, as is a field the claims do not have. Those types are the platform's `_SnapshotMeta`, declared in `src/ontology/_platform.d.ts` beside `_OrgNode` and compiled into your ontology with your own types. A filter follows the `act` chain a few links down, and refuses a path deeper than the ontology does. `scopeAdmin` is left out of the claims when it is not true, so a write by someone who was no admin is `{ 'meta.recordedClaims.access.scopeAdmin': { $exists: false } }`.
+**A snapshot's own paths.** Beside a value's fields, a filter can name these:
 
-- **A query holds each resource at its current snapshot, and a deleted resource has none,** so a list needs no condition to leave deleted resources out. `meta.validTo` and `meta.deleted` are refused, since neither says anything about a current snapshot.
+| Path | Type | What it says of the snapshot |
+|---|---|---|
+| `meta.validFrom` | moment | when it was written |
+| `meta.validTo` | moment | when it closed: the end of time while it is open, and its own `validFrom` on a tombstone |
+| `meta.deleted` | boolean | it is a tombstone |
+| `meta.latest` | boolean | it is its resource's latest snapshot |
+| `resourceId` | id | whose snapshot it is. It has no prefix, and takes equality and `$in` |
+
+A filter can also name `meta.nodeId`, `meta.typeName` and `meta.ontologyVersion`, and the fields of `meta.recordedClaims`, which holds who wrote the snapshot: `sub`, `profileId`, `aud`, `access.authScope`, `access.scopeAdmin`, and the `act` chain, each link with a `sub`, a `profileId` and the next `act`. Each compares as its own type, as a value's field does: `{ 'meta.recordedClaims.access.scopeAdmin': true }` matches and `1` is refused, as is a field the claims do not have. Those types are the platform's `_SnapshotMeta`, declared in `src/ontology/_platform.d.ts` beside `_OrgNode` and compiled into your ontology with your own types. A filter follows the `act` chain a few links down, and refuses a path deeper than the ontology does. `scopeAdmin` is left out of the claims when it is not true, so a write by someone who was no admin is `{ 'meta.recordedClaims.access.scopeAdmin': { $exists: false } }`.
+
 - **A meta path gives no index anything to look up.** Put it beside a condition on an indexed field, as in `{ 'meta.validFrom': { $gt: since }, 'value.stage': 'open' }`, or pass `allowScan: true`.
 - **`meta.recordedClaims.sub` answers who last changed a resource, never whose it is.** `{ 'value.stage': 'open', 'meta.recordedClaims.sub': me }` loses a Deal from "my open deals" as soon as a colleague edits it, and the page's console says so when it runs. To list what is someone's, give each person a node of their own and query at it ([Access control § Drawing the tree](./access-control.md#drawing-the-tree-a-node-for-each-audience)).
 
@@ -324,21 +356,27 @@ interface QueryDescriptor {
 - An array, `Set`, `Map` or bigint field cannot be filtered on. Filter those in the page.
 - A refused query rejects `handle.ready` with a `QueryError` giving the reason. Read it: it says what to change.
 
-**A query needs an index.** A filter must give one of the type's indexes something to look up: equality, `$in`, a range or `$startsWith` on a field the ontology declares with [`@index`](./ontology.md#indexes), at the filter's top level or inside a top-level `$and`. The rest of the filter then tests only what that lookup found, so `$ne`, `$exists` and the others are fine beside it. A filter with no such condition is refused, because it would read every resource of the type, and the refusal lists the fields the type's indexes start with.
+**A query needs an index.** A filter must give one of the type's indexes something to look up: equality, `$in`, a range or `$startsWith` on a field the ontology declares with [`@index`](./ontology.md#indexes), at the filter's top level or inside a top-level `$and`. The rest of the filter then tests only what that lookup found, so `$ne`, `$exists` and the others are fine beside it. A filter with no such condition is refused, because it would read every resource of the type, and the refusal lists the fields the type's indexes start with. Two indexes of the platform's own serve a filter too:
+
+- **Each resource's latest snapshot is indexed by its node.** So a list of the current, the deleted or the latest resources needs no condition at all: `subscribeDeleted({ typeName: 'Deal', nodeId: DEALS_NODE_ID })` reads by node, with no `allowScan`.
+- **The table's key is the resource's id.** A filter that names `resourceId` reads by it, with no `allowScan`.
+- **`querySnapshots` reads every snapshot of the type** unless its filter names `resourceId`, or `'meta.latest': true` beside a condition an index can look up. Otherwise it needs `allowScan: true`.
+
+An `@index` on a field orders each pair's entries by that field and then by `meta.deleted`. A range on the field, such as `'value.amount': { $gt: 1000 }`, therefore steps over the entries of the other kind: `subscribeCurrent` steps over the tombstones in the range. It reads no snapshot for an entry it skips, so this costs little unless most of a type is deleted, as finished jobs are.
 
 Two ways out, and which is right depends on how many resources the type will hold:
 
 - **Add `@index` to the field** when the type can grow: Deals, Messages, Orders. An index adds one row to every write of that type, so add one for a filter the app really runs, not for every field.
 - **Pass `allowScan: true`** when the type will only ever hold a few resources, such as a workspace's five Pipelines. It reads them all each time, which costs nothing at that size and saves the index's write on every change.
 
-`{}` matches every resource of the type under the node and needs neither.
+**A call may leave its filter out.** An absent filter is `{}`, and matches every resource of the type under the node that the call answers. On the three pairs it needs neither an index nor `allowScan`.
 
 **The whole result arrives, however long.** A large result arrives in parts of about 2 MB, and `ready` resolves when the last has landed, so a long list makes the page wait: 10 MB takes about 4 seconds at 20 Mbit/s. Keep a list to what the page shows, with its filter or by querying at a lower node.
 
 **Sort, count and total in the page.** The handle holds every result, so the order a list shows, how many it counts and what it adds up to are the page's own:
 
 ```typescript @check-example('apps/nebula/test/test-apps/baseline/for-docs.test.ts')
-const deals = client.resources.subscribeQuery({
+const deals = client.resources.subscribeCurrent({
   typeName: 'Deal', nodeId: DEALS_NODE_ID, filter: { 'value.stage': 'open' },
 });
 await deals.ready;
@@ -360,11 +398,11 @@ interface QuerySubscription extends Disposable {
 
 **The query delivers each result's value too.** Read it the normal way, `store.resources.<typeName>[id].value.*`: the store already holds it, so reading it opens nothing more, however long the list. `resourceIds` carries no order. Sort on `store.resources.<typeName>[id].meta.validFrom` for the order of each resource's latest write, in which an edited resource moves; a list whose order a person sets by hand, by dragging, is a container resource's array of ids (see [Coding your UI § Lists](./coding-your-ui.md)).
 
-**Everyone who reads the node gets the same list, and anyone else is refused.** A grant at a node reaches everything beneath it, so the one check at the query's node decides every result. A page whose viewers read different parts of a list queries at the node each viewer reads. A node added, moved or removed beneath the query's node reaches the list when the page loads again. `[Symbol.dispose]()` is per-handle (refcounted); the server-side `unsubscribeQuery` fires when the last handle releases.
+**Everyone who reads the node gets the same list, and anyone else is refused.** A grant at a node reaches everything beneath it, so the one check at the query's node decides every result. A page whose viewers read different parts of a list queries at the node each viewer reads. A node added, moved or removed beneath the query's node moves the list's results with the tree change's own message. `[Symbol.dispose]()` is per-handle (refcounted); the server-side `unsubscribeQuery` fires when the last handle releases.
 
 ### Show the refusal, and offer to ask
 
-A page shows a query's result through [`store.query`](#storequery), whose `readError` holds the refusal.
+A page shows a query's result through [`store.queryCurrent`](#storequerycurrent), whose `readError` holds the refusal.
 
 - **Someone who cannot read the query's node is refused.** `readError` holds a `PermissionDeniedError`, its `nodeId` names the node, and `ids` stays `undefined`. A handle's `ready` rejects with the same Error.
 - **A grant removed at or above the node ends the subscription at once.** `readError` holds the same Error, and `ids` reads `undefined` again.
@@ -387,7 +425,7 @@ function whoCanGrant(nodeId: string): string[] {
   return [];
 }
 
-const list = store.query({ typeName: 'todo', nodeId: LIST_NODE_ID, filter: {} });
+const list = store.queryCurrent({ typeName: 'todo', nodeId: LIST_NODE_ID });
 // `readError` holds the Error the list was refused with, or ended with when `read` went
 const askWhom = computed(() => list.readError?.name === 'PermissionDeniedError' ? whoCanGrant(list.readError.nodeId) : []);
 ```
@@ -404,7 +442,7 @@ const askWhom = computed(() => list.readError?.name === 'PermissionDeniedError' 
 
 **A page that was away catches up.** A tab whose connection dropped, or that missed a change, names the moment its lists hold when it comes back, and receives what was written since, in parts of about 2 MB, applied as one step so two lists never disagree. A list whose moment the host cannot answer from, as after the app's data was reset, reads again from the start.
 
-To watch **who is subscribed** to a query (its live roster) rather than its data, see [`client.subscribeQuerySubscribers`](#subscribequerysubscribers).
+To watch **who is subscribed** to a current list (its live roster) rather than its data, see [`client.subscribeCurrentSubscribers`](#subscribecurrentsubscribers).
 
 ## `client.resources.read` {#resourcesread}
 
@@ -428,12 +466,16 @@ Ad-hoc read of a resource. Each call gets its own `requestId`; concurrent reads 
 
 Resolves `null` only if the resource was **never created**. Rejects with `PermissionDeniedError` naming the node when you cannot read the resource. A deleted resource returns its tombstone, a real `Snapshot` with `meta.deleted: true` whose `meta.validFrom` is the moment of the delete and whose `value` is the last one it held (see [Snapshot](#snapshot)) — `null` never means "deleted."
 
-## `client.resources.query` {#resourcesquery}
+## `client.resources.queryCurrent`, `queryLatest` and `queryDeleted` {#resourcesquerycurrent}
 
 **Tag**: `new-in-v3`
 
 ```typescript @check-example('packages/resources/src/client-resources.ts')
-query: async (query: QueryDescriptor): Promise<QueryReadResult>
+queryCurrent: async (query: QueryDescriptor): Promise<QueryReadResult>
+// ...
+queryLatest: async (query: QueryDescriptor): Promise<QueryReadResult>
+// ...
+queryDeleted: async (query: QueryDescriptor): Promise<QueryReadResult>
 ```
 
 ```typescript @check-example('packages/resources/src/query-hash.ts')
@@ -442,37 +484,33 @@ interface QueryReadResult {
 }
 ```
 
-A query's current result, **read once**. It takes the same [`QueryDescriptor`](#resourcessubscribequery) as `subscribeQuery`, and answers each result's whole snapshot, checked as a subscription's results are. A large result is read in parts, and the Promise resolves once the last has arrived. Nothing is subscribed: no later change reaches the page, and the snapshots do not enter the store.
+A list **read once**: the current, the latest or the deleted resources, as the [table of calls](#queries) says. Each takes the same [`QueryDescriptor`](#resourcessubscribecurrent) as its `subscribe…` call, and answers each result's whole snapshot, checked as a subscription's results are. A large result is read in parts, and the Promise resolves once the last has arrived. Nothing is subscribed: no later change reaches the page, and the snapshots do not enter the store.
 
 **What a read once promises:** each result as it stood when the read began. A result written while the read runs arrives as it stood then, and one that left while it ran, deleted or no longer matching, may be missing. A list that has to be exact as it changes is a subscription.
 
 Subscribe to what stays on screen and can change, and read once what will not change or will not stay. A query a subscription would refuse — a filter the engine refuses, or one no index can look up — rejects the Promise with the same `QueryError`. Someone who cannot read the query's node is refused with `PermissionDeniedError` naming it, as a subscription is. A page on an old build is answered stale, as [`read`](#resourcesread) is.
 
-## `client.resources.subscribeSnapshots` and `querySnapshots` {#resourcessubscribesnapshots}
+## `client.resources.querySnapshots` {#resourcesquerysnapshots}
 
 **Tag**: `new-in-v3`
 
-```typescript @skip-check
-client.resources.subscribeSnapshots(selector: { typeName: string; nodeId: string; deleted: true }): QuerySubscription;
-client.resources.querySnapshots(selector: { typeName: string; nodeId: string; deleted: true }): Promise<QueryReadResult>;
+```typescript @check-example('packages/resources/src/client-resources.ts')
+querySnapshots: async (query: QueryDescriptor): Promise<QueryReadResult>
 ```
 
-The **deleted** resources of a type under a node. A query holds resources at their current snapshot, and a deleted resource has none, so this is where a page asks for them. Each comes as its tombstone: the `value` it deleted, with `meta.deleted` set and `meta.recordedClaims` naming who deleted it at `meta.validFrom`.
+**Every snapshot** of a type's resources under a node that matches a filter, read once: their history. It adds no clause to your filter, so beside each resource's latest snapshot it answers its past versions and its tombstones.
 
-```typescript @check-example('apps/nebula/test/test-apps/baseline/for-docs.test.ts')
-// The tree's deleted nodes, held while a "Deleted" branch is open
-const deleted = client.resources.subscribeSnapshots({ typeName: '_OrgNode', nodeId: ROOT_NODE_ID, deleted: true });
-await deleted.ready;
-for (const id of deleted.resourceIds ?? []) console.log(store.resources._OrgNode[id].value.label);
-deleted[Symbol.dispose]();   // when the branch is collapsed
-```
+:::warning[An update or a delete removes no value]
 
-- **`subscribeSnapshots` is live, as `subscribeQuery` is.** A delete enters the listing and an undelete leaves it, each with the change that caused it. It answers the same handle, with `resourceIds`, `readError`, `ready` and `onChange`. `querySnapshots` reads the listing once.
-- **Each tombstone sits in the store at its type and id,** `store.resources[typeName][id]`, where a read of a deleted resource by id puts one.
-- **It asks what a query asks:** `read` at the node, and nothing for the tree's own nodes, which it lists wherever they sat. Someone who cannot read the node is refused by both, with `PermissionDeniedError` naming it.
-- **"Under a node" is today's tree.** A deleted resource is listed where the node it was deleted from sits under the selector's node now. So one at a deleted node is listed again once that node is undeleted, and an edge removed above it takes it out.
-- **`{ typeName, nodeId, deleted: true }` is the one selector.** Any other is refused with a `QueryError`, a selector with no `deleted` among them, and `query` and `subscribeQuery` refuse a query that names `deleted`.
-- **Open it when someone looks.** A page holds the listing while its "Deleted" branch is expanded and disposes the handle when it is collapsed, so no page pays for deleted resources until someone asks.
+Every value a resource ever held stays in its history. Anyone with `read` at its node reads each one through `querySnapshots`, so overwriting a field, or deleting the resource, hides the old value from nobody. A secret therefore belongs in no resource.
+
+:::
+
+- **The past is a filter.** `{ resourceId: dealId }` answers one Deal's history, through the table's key. `{ 'meta.validFrom': { $lte: m }, 'meta.validTo': { $gt: m } }` answers each resource as it stood at the moment `m`. `{ 'meta.latest': true }` answers what `queryLatest` answers.
+- **It needs `allowScan` unless its filter names `resourceId`, or `'meta.latest': true`** beside a condition an index can look up ([A query needs an index](#resourcessubscribecurrent)). It then reads every snapshot of the type the host holds, so a type with a long history makes it slow.
+- **Its rows never enter the store.** Each row is `{ resourceId, value, meta }`, named by its `resourceId` and `meta.validFrom`, and goes only to the code that called. The store holds each resource's latest snapshot alone.
+- **It asks what a query asks:** `read` at the node, and someone who cannot read it is refused with `PermissionDeniedError` naming it. The tree's own history, `querySnapshots` of `_OrgNode`, asks passage alone, as the tree does ([Access control](./access-control.md)).
+- **"Under a node" means under it in today's tree.** A snapshot is answered where the node it was written at sits under the query's node now, however old it is. A Deal moved from a node under Retail to one under Platform answers its snapshots from before the move under Retail, and the ones after it under Platform. A snapshot at a deleted node is in no result until the node is undeleted.
 
 ## `client.resources.transaction` {#resourcestransaction}
 
@@ -740,7 +778,7 @@ removeEdge(parentNodeId: string, childNodeId: string): Promise<void>;
 // parent and not the old one is left as it stands.
 reparentNode(childNodeId: string, oldParentId: string, newParentId: string): Promise<void>;
 
-// Delete the node: it leaves the tree, and its tombstone is listed by subscribeSnapshots.
+// Delete the node: it leaves the tree, and its tombstone is in store.queryDeleted of _OrgNode.
 // Its children keep their edge to it. Idempotent.
 deleteNode(nodeId: string): Promise<void>;
 
@@ -792,10 +830,10 @@ interface _OrgNode {
 ```
 
 - **Read-only.** A write to `store.resources._OrgNode`, or to any type whose name starts with `_` except `_About`, throws `InvalidArgumentError` in the page before anything is sent, since an assignment has no Promise to reject. That holds through [`store.at`](#storeat) too. Change the tree with [`client.orgTree.*`](#clientorgtree), never with `transaction()`, which refuses those types too.
-- **A deleted node is not there.** `deleteNode` takes the node out, and `undeleteNode` brings it back. The deleted ones are listed by [`subscribeSnapshots`](#resourcessubscribesnapshots). An edge to a deleted parent stays in the child's `parents`, and a view leaves it out.
+- **A deleted node is not there.** `deleteNode` takes the node out, and `undeleteNode` brings it back. A page lists the deleted ones with [`store.queryDeleted`](#storequerycurrent)`({ typeName: '_OrgNode', nodeId: ROOT_NODE_ID })`, which needs no `allowScan`. An edge to a deleted parent stays in the child's `parents`, and a view leaves it out.
 - **Every node is held, wherever it sits,** one with no path to the root included.
 - **Walk the tree through a view.** An entry is not always a live node: a read of an id the tree does not hold leaves an entry with no `value`, and a deleted node a page has read by id is its tombstone, with `meta.deleted`. `buildOrgTreeView` leaves both out, so `view.nodes` holds the live nodes alone.
-- **A query can filter it** like any type: `client.resources.subscribeQuery({ typeName: '_OrgNode', nodeId: ROOT_NODE_ID, filter: { 'value.slug': 'lists' } })`.
+- **A query can filter it** like any type: `client.resources.subscribeCurrent({ typeName: '_OrgNode', nodeId: ROOT_NODE_ID, filter: { 'value.slug': 'lists' } })`.
 
 For O(1) parent/child lookups during a tree walk, build an `OrgTreeView` with `buildOrgTreeView(store.resources._OrgNode)` (exported from `@lumenize/resources/frontend`) — it derives `childrenByParent` and `parentsByChild` from each node's `parents`, and holds the nodes as `view.nodes`. See [Coding your UI § Worked example: rendering the built-in tree](./coding-your-ui.md#worked-example-rendering-the-built-in-tree).
 
@@ -986,15 +1024,15 @@ Erase the test data of an app's `dev` workspace: every record, every node of the
 
 It rejects on any workspace but `dev`, so a tenant's data cannot be erased this way. Every page open on the workspace is told, and takes its subscriptions again without reloading.
 
-## `client.subscribeQuerySubscribers` {#subscribequerysubscribers}
+## `client.subscribeCurrentSubscribers` {#subscribecurrentsubscribers}
 
 **Tag**: `new-in-v3`
 
 ```typescript @check-example('packages/resources/src/nebula-client.ts')
-subscribeQuerySubscribers(query: QueryDescriptor): SubscriberListSubscription
+subscribeCurrentSubscribers(query: QueryDescriptor): SubscriberListSubscription
 ```
 
-Subscribe to a query's **roster**: who is subscribed to that query's data right now, one entry a person, without subscribing to the data itself. "Who's here" for a shared view. The handle holds the roster as `subscribers`, kept current as people join and leave, and calls `onChange` on each change, as a live query's handle does.
+Subscribe to a current list's **roster**: who holds `subscribeCurrent` or `store.queryCurrent` of that query right now, one entry a person, without subscribing to the data itself. "Who's here" for a shared view. The handle holds the roster as `subscribers`, kept current as people join and leave, and calls `onChange` on each change, as a live query's handle does.
 
 ```typescript @check-example('packages/resources/src/client-resources.ts')
 interface SubscriberListSubscription extends Disposable {
@@ -1007,7 +1045,7 @@ interface SubscriberListSubscription extends Disposable {
 ```typescript @check-example('apps/nebula/test/test-apps/baseline/for-docs.test.ts')
 // In a component's <script setup>
 const people = shallowRef<SubscriberEntry[]>([]);   // [{ sub, profileId }, …]
-const here = client.subscribeQuerySubscribers({
+const here = client.subscribeCurrentSubscribers({
   typeName: 'Deal', nodeId: DEALS_NODE_ID, filter: { 'value.stage': 'open' },
 });
 here.onChange(() => { people.value = here.subscribers; });
@@ -1020,11 +1058,11 @@ onBeforeUnmount(() => here[Symbol.dispose]());
 
 **Tag**: `implemented-in-spike`
 
-The store's own top-level names are `resources`, `at`, `query` and `lmz`, and every other top-level name is the app's. "Reserved" doesn't mean read-only. `store.resources.<rt>.<rid>.value.*` is the **primary write surface**: `v-model` and assignments there flow through the synced-state middleware → optimistic apply + transaction (see the `set`-trap note below). What's restricted is narrower: `meta.*` is server-owned (writes pass through but are warned in debug builds), a type whose name starts with `_` is the platform's, so a write under `store.resources._OrgNode` throws (the org tree is changed via [`client.orgTree.*`](#clientorgtree)) and `_About` takes a write beneath an entry's `value` and nothing else, and an app writes under `store.lmz.*` only by a `push` onto `store.lmz.toasts`; the prefix also holds `store.lmz.connection.*` (connection state) and `store.lmz.profiles`, which an app reads and never writes. For when to read off `store` vs when to call methods on `client`, see [Coding your UI § `store` vs `client`](./coding-your-ui.md#store-vs-client--what-goes-where).
+The store's own top-level names are `resources`, `at`, `queryCurrent`, `queryLatest`, `queryDeleted` and `lmz`, and every other top-level name is the app's. "Reserved" doesn't mean read-only. `store.resources.<rt>.<rid>.value.*` is the **primary write surface**: `v-model` and assignments there flow through the synced-state middleware → optimistic apply + transaction (see the `set`-trap note below). What's restricted is narrower: `meta.*` is server-owned (writes pass through but are warned in debug builds), a type whose name starts with `_` is the platform's, so a write under `store.resources._OrgNode` throws (the org tree is changed via [`client.orgTree.*`](#clientorgtree)) and `_About` takes a write beneath an entry's `value` and nothing else, and an app writes under `store.lmz.*` only by a `push` onto `store.lmz.toasts`; the prefix also holds `store.lmz.connection.*` (connection state) and `store.lmz.profiles`, which an app reads and never writes. For when to read off `store` vs when to call methods on `client`, see [Coding your UI § `store` vs `client`](./coding-your-ui.md#store-vs-client--what-goes-where).
 
 - **`store.resources.*`** — Synced resource snapshots, written by the framework on every server push. `store.resources.{type}.{id}.value` holds the resource value; `store.resources.{type}.{id}.meta` holds the version (`validFrom`), change metadata, etc. Another mesh node's entries are read through [`store.at`](#storeat).
 - **`store.at`** — the store's own function, which no app state can replace.
-- **`store.query`** — the store's own function, which no app state can replace ([store.query](#storequery)).
+- **`store.queryCurrent`, `store.queryLatest` and `store.queryDeleted`** — the store's own functions, which no app state can replace ([store.queryCurrent](#storequerycurrent)).
 - **`store.lmz.*`** — Other framework-owned state, which an app never assigns whole. It holds `store.lmz.connection.*` (connection state — see [below](#lmzconnection)), `store.lmz.profiles[profileId]` (public profiles — see [store.lmz.profiles](#lmzprofiles)), each on its own dedicated channel, and `store.lmz.toasts`, the toasts the page shows, which an app adds to with a `push` ([Coding your UI § Toasts](./coding-your-ui.md#toasts)). Future framework-meta paths land under this prefix too.
 
 Every other top-level segment is yours. Common conventions:
@@ -1037,15 +1075,17 @@ The factory pre-seeds `store.ui` and `store.app` as empty objects so first-level
 
 The factory's `set` trap routes writes under `store.resources.<rt>.<rid>.value(\.|$)` to the synced-state middleware. Writes to `store.resources.<rt>.<rid>.meta.*` pass through middleware unchanged (server-owned, intentional) — but those paths are still server-managed in practice; user-code writes to `meta.validFrom` will be warned-on in debug builds.
 
-## `store.query` {#storequery}
+## `store.queryCurrent`, `queryLatest` and `queryDeleted` {#storequerycurrent}
 
 **Tag**: `new-in-v3`
 
 ```typescript @check-example('packages/resources/src/frontend/types.ts')
-readonly query: (descriptor: QueryDescriptor) => StoreQuery;
+readonly queryCurrent: (descriptor: QueryDescriptor) => StoreQuery;
+readonly queryLatest: (descriptor: QueryDescriptor) => StoreQuery;
+readonly queryDeleted: (descriptor: QueryDescriptor) => StoreQuery;
 ```
 
-A live query's result as a value a component reads, for every place the result goes on the page. Read it in a component's `<script setup>`, a `computed` or a template: the store subscribes for the scope that reads it, so a read outside any scope is never answered and stays at `ids: undefined`. It takes the [`QueryDescriptor`](#resourcessubscribequery) `subscribeQuery` takes, and hands back one reactive object:
+A live list as a value a component reads, for every place the list goes on the page: `queryCurrent` holds the resources that are not deleted, `queryDeleted` the deleted ones, and `queryLatest` both, as the [table of calls](#queries) says. Read it in a component's `<script setup>`, a `computed` or a template: the store subscribes for the scope that reads it, so a read outside any scope is never answered and stays at `ids: undefined`. Each takes the [`QueryDescriptor`](#resourcessubscribecurrent) its `subscribe…` call takes, and hands back one reactive object:
 
 ```typescript @check-example('packages/resources/src/frontend/types.ts')
 interface StoreQuery {
@@ -1055,11 +1095,12 @@ interface StoreQuery {
 ```
 
 - **Reading it is what subscribes, and the component's unmount lets go.** A page writes no dispose. A `computed` whose descriptor changes lets go of the old query while the component lives.
-- **One descriptor is one object.** The store keys it by the query's canonical hash, so the same descriptor read in two components, or written out in a template on every render, is one query, whatever the order of its filter's keys.
+- **One call and descriptor are one object.** The store keys it by the hash of the query its call stores, so the same descriptor read in two components, or written out in a template on every render, is one query, whatever the order of its filter's keys.
 - **The object leaves the store once nothing holds it** and a short grace period has passed. A later read starts again at `ids: undefined`.
-- **Each result's value is in the store,** at `store.resources.<typeName>[id]`, as for [`subscribeQuery`](#resourcessubscribequery).
+- **Each result's value is in the store,** at `store.resources.<typeName>[id]`, as for [`subscribeCurrent`](#resourcessubscribecurrent). A deleted resource's entry holds its tombstone, which a "Deleted" list renders.
+- **A delete moves a resource from one list to the other in one step.** Its message reaches the page once, and the store applies it to every list at once. So no render shows a deleted Deal in both `queryCurrent` and `queryDeleted` of one descriptor, or in neither.
 - **Use the handle instead when nothing goes on the page,** or when the result needs handling before it does.
-- **`query` is the store's own name.** An app's state cannot use it, and assigning `store.query` throws.
+- **`queryCurrent`, `queryLatest` and `queryDeleted` are the store's own names.** An app's state cannot use them, and assigning one throws.
 
 [Coding your UI § Data several people share](./coding-your-ui.md) shows it in a component, and [Show the refusal, and offer to ask](#show-the-refusal-and-offer-to-ask) shows its `readError`.
 

@@ -1,19 +1,20 @@
 /**
- * A snapshots read lists the deleted resources of a type under a node, each as its tombstone.
+ * The deleted pair, `queryDeleted` and `subscribeDeleted`, finds the deleted resources of a type
+ * under a node, each as its tombstone.
  *
  * vitest-plugin rather than `/live` for what each case must see that a running system does not
  * show on demand: three thousand tombstones written straight to storage, the exact entry of one
  * push and the absence of the next, a catch-up asked from a moment chosen by hand, and a host's
  * version changed under a subscription. The `/live` scenario `tree-change-moves-lists` drives the
- * listing through a page's "Deleted" branch, with the tab that never opened it as its control.
+ * deleted pair through a page's "Deleted" branch, with the tab that never opened it as its control.
  */
 import { describe, it, expect, vi } from 'vitest';
 import { env, runInDurableObject } from 'cloudflare:test';
 import { Browser } from '@lumenize/testing';
 import { mesh } from '@lumenize/mesh/client';
 import { NebulaClient, ROOT_NODE_ID } from '@lumenize/resources/client';
-import { canonicalQueryHash, isOntologyStaleError, storedHashOf } from '@lumenize/resources';
-import type { CatchUpPage, PushMessage, QueryDescriptor, QueryPage, SnapshotsSelector } from '@lumenize/resources';
+import { isOntologyStaleError, ORG_TREE_QUERY, storedFormOf, storedHashOf } from '@lumenize/resources';
+import type { CatchUpPage, PushMessage, QueryDescriptor, QueryPage } from '@lumenize/resources';
 import { PLATFORM } from '../../mesh/test/auth/test-helpers';
 import { loginAt, uniqueScope, type Login } from '../../mesh/test/support/login';
 import { ONTOLOGY_VERSION, TYPES } from './test-worker';
@@ -43,11 +44,10 @@ async function pageClient(login: Login, tab = 'tab1', version = ONTOLOGY_VERSION
 
 const uuid = () => crypto.randomUUID();
 const host = (universe: string) => env.STAR.getByName(universe) as unknown as DurableObjectStub<ResourcesHostDO>;
-const deletedAt = (nodeId: string, typeName = 'Deal'): SnapshotsSelector => ({ typeName, nodeId, deleted: true });
-/** The query a listing runs as, whose hash keys its entry in a message. */
-const hashOf = (selector: SnapshotsSelector) => canonicalQueryHash({ typeName: selector.typeName, nodeId: selector.nodeId, filter: {}, deleted: true });
+const deletedAt = (nodeId: string, typeName = 'Deal'): QueryDescriptor => ({ typeName, nodeId });
+/** The hash a deleted list's entry in a message is keyed by: its descriptor with the clause written in. */
+const hashOf = (query: QueryDescriptor) => storedHashOf('deleted', query);
 const sorted = (ids: readonly string[]) => [...ids].sort();
-const rejection = async (promise: Promise<unknown>): Promise<string> => promise.then(() => 'resolved', (e: Error) => e.message);
 
 /** Create a Deal at `nodeId` and answer its id. */
 async function deal(client: NebulaClient, nodeId: string, title: string): Promise<string> {
@@ -74,16 +74,21 @@ async function hostWithMember() {
   return { universe, admin, member, team };
 }
 
-/** The listing's entry in the message `client` was sent after `from` of them, once it arrives. */
-async function listingEntry(client: RecordingClient, from: number, selector: SnapshotsSelector): Promise<Record<string, unknown>> {
-  await vi.waitFor(() => expect(client.pushes.slice(from).some((m) => m.pushes[hashOf(selector)] !== undefined)).toBe(true));
-  return client.pushes.slice(from).find((m) => m.pushes[hashOf(selector)] !== undefined)!.pushes[hashOf(selector)] as Record<string, unknown>;
+/** The first message `client` was sent after `from` of them that carries an entry for `query`'s deleted list. */
+async function messageFor(client: RecordingClient, from: number, query: QueryDescriptor): Promise<PushMessage> {
+  await vi.waitFor(() => expect(client.pushes.slice(from).some((m) => m.pushes[hashOf(query)] !== undefined), 'no message after the change carried the deleted list').toBe(true));
+  return client.pushes.slice(from).find((m) => m.pushes[hashOf(query)] !== undefined)!;
 }
 
-describe('a snapshots read lists what is deleted', { timeout: 120000 }, () => {
-  // MUTATIONS: list every tombstone of the type, whatever node it sits at, and the Deal deleted
-  // elsewhere is listed; ask passage alone for every type, and the member with no grant lists the Deal.
-  it('a deleted Deal is listed to a member who reads its node, as its tombstone, and refused to one who does not', async () => {
+/** The deleted list's entry in that message. */
+async function listEntry(client: RecordingClient, from: number, query: QueryDescriptor): Promise<Record<string, unknown>> {
+  return (await messageFor(client, from, query)).pushes[hashOf(query)] as Record<string, unknown>;
+}
+
+describe('the deleted pair finds what is deleted', { timeout: 120000 }, () => {
+  // MUTATIONS: find every tombstone of the type, whatever node it sits at, and the Deal deleted
+  // elsewhere is found; ask passage alone for every type, and the member with no grant finds the Deal.
+  it('a deleted Deal is found by a member who reads its node, as its tombstone, and refused to one who does not', async () => {
     const { universe, admin, member, team } = await hostWithMember();
     const [here, elsewhere, kept] = [await deal(admin, team, 'Here'), await deal(admin, ROOT_NODE_ID, 'Elsewhere'), await deal(admin, team, 'Kept')];
     await remove(admin, here);
@@ -91,108 +96,74 @@ describe('a snapshots read lists what is deleted', { timeout: 120000 }, () => {
 
     // A one-time read the member may not make rejects naming the node (ADR-026).
     const deniedAt = (p: Promise<unknown>) => p.then(() => 'resolved', (e: Error & { nodeId?: string }) => [e.name, e.nodeId]);
-    expect(await deniedAt(member.resources.querySnapshots(deletedAt(team)))).toEqual(['PermissionDeniedError', team]);
+    expect(await deniedAt(member.resources.queryDeleted(deletedAt(team)))).toEqual(['PermissionDeniedError', team]);
     await admin.orgTree.setPermission(team, member.claims.sub, 'read');
-    const listed = await member.resources.querySnapshots(deletedAt(team));
-    expect(listed.snapshots.map((s) => s.resourceId)).toEqual([here]);
-    const tombstone = listed.snapshots[0]!;
+    const found = await member.resources.queryDeleted(deletedAt(team));
+    expect(found.snapshots.map((s) => s.resourceId)).toEqual([here]);
+    const tombstone = found.snapshots[0]!;
     expect(tombstone.value).toEqual({ title: 'Here', stage: 'open' });
     expect([tombstone.meta.deleted, tombstone.meta.validTo, tombstone.meta.recordedClaims.sub])
       .toEqual([true, tombstone.meta.validFrom, admin.claims.sub]);
-    // The live Deal at the same node is in the query and not the listing, and the reverse.
-    const live = await member.resources.query({ typeName: 'Deal', nodeId: team, filter: {} });
+    // The live Deal at the same node is in the current list and not the deleted one, and the reverse.
+    const live = await member.resources.queryCurrent({ typeName: 'Deal', nodeId: team });
     expect(live.snapshots.map((s) => s.resourceId)).toEqual([kept]);
-    // At the root, which the member does not read, both listings are refused them.
-    expect(await deniedAt(member.resources.querySnapshots(deletedAt(ROOT_NODE_ID)))).toEqual(['PermissionDeniedError', ROOT_NODE_ID]);
-    expect(sorted((await admin.resources.querySnapshots(deletedAt(ROOT_NODE_ID))).snapshots.map((s) => s.resourceId))).toEqual(sorted([here, elsewhere]));
+    // At the root, which the member does not read, the deleted list is refused them.
+    expect(await deniedAt(member.resources.queryDeleted(deletedAt(ROOT_NODE_ID)))).toEqual(['PermissionDeniedError', ROOT_NODE_ID]);
+    expect(sorted((await admin.resources.queryDeleted(deletedAt(ROOT_NODE_ID))).snapshots.map((s) => s.resourceId))).toEqual(sorted([here, elsewhere]));
 
-    // A member with no grant is refused a listing of deleted invite statuses, by a read and by a subscribe.
+    // A member with no grant is refused the deleted invite statuses, by a read and by a subscribe.
     const stranger = await pageClient(await loginAt(universe));
     const invites = deletedAt(ROOT_NODE_ID, '_InviteStatus');
-    expect(await deniedAt(stranger.resources.querySnapshots(invites))).toEqual(['PermissionDeniedError', ROOT_NODE_ID]);
-    using list = stranger.resources.subscribeSnapshots(invites);
+    expect(await deniedAt(stranger.resources.queryDeleted(invites))).toEqual(['PermissionDeniedError', ROOT_NODE_ID]);
+    using list = stranger.resources.subscribeDeleted(invites);
     expect(await deniedAt(list.ready)).toEqual(['PermissionDeniedError', ROOT_NODE_ID]);
     expect([list.resourceIds, list.readError?.name]).toEqual([undefined, 'PermissionDeniedError']);
     for (const c of [admin, member, stranger]) c[Symbol.dispose]();
   });
 
-  // MUTATIONS: accept a selector without `deleted`, and it lists; let a query carry `deleted`, and
-  // `query` answers the listing.
-  it('any selector but a type, a node and `deleted: true` is refused by message, and a query refuses to list the deleted', async () => {
-    const { admin, member, team } = await hostWithMember();
-    for (const selector of [{ typeName: 'Deal', nodeId: team }, { typeName: 'Deal', nodeId: team, deleted: false }, { typeName: 'Deal', nodeId: team, deleted: true, filter: {} }]) {
-      // Refused through what each returns, never by a throw at the call (ADR-026).
-      expect(await rejection(admin.resources.querySnapshots(selector as never))).toMatch(/A snapshots read takes \{ typeName, nodeId, deleted: true \}/);
-      expect(await rejection(admin.resources.subscribeSnapshots(selector as never).ready)).toMatch(/A snapshots read takes \{ typeName, nodeId, deleted: true \}/);
-    }
-    // Past the client, the host refuses each for itself.
-    const door = () => (admin.ctn() as any).resources;
-    const universe = admin.claims.aud as string;
-    expect(await rejection(admin.lmz.callAsync('STAR', universe, door().querySnapshots(ONTOLOGY_VERSION, { typeName: 'Deal', nodeId: team }))))
-      .toMatch(/A snapshots read takes/);
-    expect(await rejection(admin.lmz.callAsync('STAR', universe, door().subscribeSnapshots(ONTOLOGY_VERSION, { typeName: 'Deal', nodeId: team, deleted: false }))))
-      .toMatch(/A snapshots read takes/);
-    const asQuery: QueryDescriptor = { typeName: 'Deal', nodeId: team, filter: {}, deleted: true };
-    expect(await rejection(admin.lmz.callAsync('STAR', universe, door().query(ONTOLOGY_VERSION, asQuery)))).toMatch(/querySnapshots or subscribeSnapshots/);
-    expect(await rejection(admin.lmz.callAsync('STAR', universe, door().subscribeQuery(ONTOLOGY_VERSION, asQuery)))).toMatch(/querySnapshots or subscribeSnapshots/);
-    // The client's own `query` and `subscribeQuery` refuse it before anything is sent.
-    expect(await rejection(admin.resources.query(asQuery))).toMatch(/querySnapshots or subscribeSnapshots/);
-    expect(await rejection(admin.resources.subscribeQuery(asQuery).ready)).toMatch(/querySnapshots or subscribeSnapshots/);
-    // A catch-up names its queries itself. One naming `deleted` as anything but a snapshots read
-    // does would hash as the plain query and be stored under its hash, so each is refused there.
-    const moment = (await admin.resources.read('_OrgNode', team))!.meta.validFrom;
-    for (const forged of [{ typeName: 'Deal', nodeId: team, filter: {}, deleted: 1 }, { typeName: 'Deal', nodeId: team, filter: {}, deleted: false },
-      { typeName: 'Deal', nodeId: team, filter: { 'value.stage': 'open' }, deleted: true }]) {
-      const page = await admin.lmz.callAsync('STAR', universe, door().catchUp(ONTOLOGY_VERSION, [{ query: forged, moment }])) as CatchUpPage;
-      const [entry] = Object.values(page.queries) as Array<{ refused?: Error }>;
-      expect(entry?.refused?.message).toMatch(/A catch-up names `deleted` only as a snapshots read does/);
-    }
-    admin[Symbol.dispose](); member[Symbol.dispose]();
-  });
-
-  // MUTATIONS: push a delete to no listing, and the open listing never gains it; push a delete to
-  // every tab, and the tab holding only the live query is sent the listing's entry.
-  it('a delete enters an open listing in the commit\'s message, with its deleter, and reaches no tab that holds only the query', async () => {
+  // MUTATIONS: push a delete to no deleted list, and the open one never gains it; push a delete to
+  // every tab, and the tab holding only the current list is sent the deleted list's entry.
+  it('a delete enters an open deleted list in the commit\'s message, with its deleter, and reaches no tab that holds only the current list', async () => {
     const { admin, member, team } = await hostWithMember();
     await admin.orgTree.setPermission(team, member.claims.sub, 'read');
     const id = await deal(admin, team, 'Going');
-    using listing = member.resources.subscribeSnapshots(deletedAt(team));
-    await listing.ready;
-    expect(listing.resourceIds).toEqual([]);
+    using deleted = member.resources.subscribeDeleted(deletedAt(team));
+    await deleted.ready;
+    expect(deleted.resourceIds).toEqual([]);
     const watcher = await pageClient(await loginAt(admin.claims.aud as string, { email: undefined }), 'tab2');
     await admin.orgTree.setPermission(team, watcher.claims.sub, 'read');
-    using live = watcher.resources.subscribeQuery({ typeName: 'Deal', nodeId: team, filter: {} });
+    using live = watcher.resources.subscribeCurrent({ typeName: 'Deal', nodeId: team });
     await live.ready;
 
     const [seen, seenWatcher] = [member.pushes.length, watcher.pushes.length];
     await remove(admin, id);
-    const entry = await listingEntry(member, seen, deletedAt(team)) as { patch: Record<string, { meta: { deleted: boolean; recordedClaims: { sub: string } } }> };
+    const entry = await listEntry(member, seen, deletedAt(team)) as { patch: Record<string, { meta: { deleted: boolean; recordedClaims: { sub: string } } }> };
     expect(Object.keys(entry.patch)).toEqual([id]);
     expect([entry.patch[id]!.meta.deleted, entry.patch[id]!.meta.recordedClaims.sub]).toEqual([true, admin.claims.sub]);
-    await vi.waitFor(() => expect(listing.resourceIds).toEqual([id]));
-    // The watcher's query loses the Deal in that commit's message, which carries it no listing.
+    await vi.waitFor(() => expect(deleted.resourceIds).toEqual([id]));
+    // The watcher's current list loses the Deal in that commit's message, which carries no deleted list.
     await vi.waitFor(() => expect(live.resourceIds).toEqual([]));
     expect(watcher.pushes.slice(seenWatcher).filter((m) => m.pushes[hashOf(deletedAt(team))] !== undefined)).toEqual([]);
     for (const c of [admin, member, watcher]) c[Symbol.dispose]();
   });
 
-  // MUTATION: skip the check of who reads a listing at a push, and the revoked member is sent the next delete.
-  it('a member whose read is revoked while the listing is open is sent the denial, and nothing at the next delete', async () => {
+  // MUTATION: skip the check of who reads a deleted list at a push, and the revoked member is sent the next delete.
+  it('a member whose read is revoked while the deleted list is open is sent the denial, and nothing at the next delete', async () => {
     const { admin, member, team } = await hostWithMember();
     await admin.orgTree.setPermission(team, member.claims.sub, 'read');
-    using listing = member.resources.subscribeSnapshots(deletedAt(team));
-    await listing.ready;
+    using deleted = member.resources.subscribeDeleted(deletedAt(team));
+    await deleted.ready;
     const seen = member.pushes.length;
     await admin.orgTree.revokePermission(team, member.claims.sub);
-    expect(await listingEntry(member, seen, deletedAt(team))).toEqual({ deniedNodes: [team] });
-    // The listing ends, naming the node.
-    await vi.waitFor(() => expect([listing.readError?.name, (listing.readError as { nodeId?: string } | undefined)?.nodeId])
+    expect(await listEntry(member, seen, deletedAt(team))).toEqual({ deniedNodes: [team] });
+    // The list ends, naming the node.
+    await vi.waitFor(() => expect([deleted.readError?.name, (deleted.readError as { nodeId?: string } | undefined)?.nodeId])
       .toEqual(['PermissionDeniedError', team]));
 
     const after = member.pushes.length;
     await remove(admin, await deal(admin, team, 'After the revoke'));
-    // The barrier: the admin's own listing hears that delete.
-    using own = admin.resources.subscribeSnapshots(deletedAt(team));
+    // The barrier: the admin's own deleted list holds that delete.
+    using own = admin.resources.subscribeDeleted(deletedAt(team));
     await own.ready;
     expect(own.resourceIds).toHaveLength(1);
     expect(member.pushes.slice(after).filter((m) => m.pushes[hashOf(deletedAt(team))] !== undefined)).toEqual([]);
@@ -200,36 +171,36 @@ describe('a snapshots read lists what is deleted', { timeout: 120000 }, () => {
   });
 
   // The tree's own nodes are the resources a page can undelete.
-  // MUTATIONS: list every tombstone, and the undeleted node is listed; list a tombstone for each
-  // delete, and the node deleted twice is listed twice; leave an undelete out of the push, and the
-  // open listing keeps the node.
-  it('a node deleted and undeleted is in no listing, one deleted twice is listed once, and an open listing follows each', async () => {
+  // MUTATIONS: find every tombstone, and the undeleted node is found; find a tombstone for each
+  // delete, and the node deleted twice is found twice; leave an undelete out of the push, and the
+  // open deleted list keeps the node.
+  it('a node deleted and undeleted is in no deleted list, one deleted twice is in it once, and an open deleted list follows each', async () => {
     const { admin, member, team } = await hostWithMember();
     const [back, twice] = [uuid(), uuid()];
     await admin.orgTree.ensureNode(back, team, 'back', 'Back');
     await admin.orgTree.ensureNode(twice, team, 'twice', 'Twice');
     const nodes = deletedAt(ROOT_NODE_ID, '_OrgNode');
-    // A member with no grant holds the listing: the tree's deleted nodes are read as the tree is.
-    using listing = member.resources.subscribeSnapshots(nodes);
-    await listing.ready;
-    expect([listing.resourceIds, listing.readError]).toEqual([[], undefined]);
+    // A member with no grant holds the deleted list: the tree's deleted nodes are read as the tree is.
+    using deleted = member.resources.subscribeDeleted(nodes);
+    await deleted.ready;
+    expect([deleted.resourceIds, deleted.readError]).toEqual([[], undefined]);
 
     await admin.orgTree.deleteNode(back);
-    await vi.waitFor(() => expect(listing.resourceIds).toEqual([back]));
+    await vi.waitFor(() => expect(deleted.resourceIds).toEqual([back]));
     await admin.orgTree.undeleteNode(back);
-    await vi.waitFor(() => expect(listing.resourceIds).toEqual([]));
+    await vi.waitFor(() => expect(deleted.resourceIds).toEqual([]));
     await admin.orgTree.deleteNode(twice);
     await admin.orgTree.undeleteNode(twice);
     await admin.orgTree.deleteNode(twice);
-    await vi.waitFor(() => expect(listing.resourceIds).toEqual([twice]));
-    const read = await member.resources.querySnapshots(nodes);
+    await vi.waitFor(() => expect(deleted.resourceIds).toEqual([twice]));
+    const read = await member.resources.queryDeleted(nodes);
     expect(read.snapshots.map((s) => s.resourceId)).toEqual([twice]);
     expect((read.snapshots[0]!.value as { slug: string }).slug).toBe('twice');
     admin[Symbol.dispose](); member[Symbol.dispose]();
   });
 
   // MUTATION: answer a catch-up from the tombstones written in the gap, whatever followed them, and
-  // the tab that slept across a delete and its undelete wakes to a listing that holds the node.
+  // the tab that slept across a delete and its undelete wakes to a deleted list that holds the node.
   it('a catch-up across a delete and its undelete brings nothing, and across a delete brings the tombstone', async () => {
     const { universe, admin, member, team } = await hostWithMember();
     const [back, gone] = [uuid(), uuid()];
@@ -241,72 +212,100 @@ describe('a snapshots read lists what is deleted', { timeout: 120000 }, () => {
     await admin.orgTree.undeleteNode(back);
     await admin.orgTree.deleteNode(gone);
     const page = await member.lmz.callAsync('STAR', universe, (member.ctn() as any).resources.catchUp(ONTOLOGY_VERSION,
-      [{ query: { typeName: '_OrgNode', nodeId: ROOT_NODE_ID, filter: {}, deleted: true }, moment: from }])) as CatchUpPage;
+      [{ query: storedFormOf('deleted', nodes), moment: from }])) as CatchUpPage;
     const entry = page.queries[hashOf(nodes)] as { patch: Record<string, { meta: { deleted: boolean } }> };
     expect(Object.keys(entry.patch)).toEqual([gone]);
     expect(entry.patch[gone]!.meta.deleted).toBe(true);
     admin[Symbol.dispose](); member[Symbol.dispose]();
   });
 
-  // MUTATION: leave a tree change out of the listings it moves, and the listing at the node above
-  // keeps a Deal whose node left, and never regains one whose node came back.
-  it('an edge removed above a deleted Deal\'s node takes it out of a listing above, and a deleted node\'s Deal is listed again once the node is back', async () => {
+  // MUTATIONS: keep `deleted = 0` in `#rowsAt`, which reads what sits at each node a tree change
+  // moved, and the undelete's message carries no Deal; read nothing at the nodes that left, and the
+  // deleted list keeps a Deal whose node's edge was removed. The undelete comes first, so the first
+  // mutation reds at its own assertion and not at the edge's removal, which reads `#rowsAt` too.
+  it('a deleted Deal at a deleted node is in no deleted list above, comes back in its node\'s undelete message, and leaves when an edge above is removed', async () => {
     const { admin, member, team } = await hostWithMember();
     const kid = uuid();
     await admin.orgTree.ensureNode(kid, team, 'kid', 'Kid');
     const id = await deal(admin, kid, 'Deleted at kid');
     await remove(admin, id);
-    using listing = admin.resources.subscribeSnapshots(deletedAt(team));
-    await listing.ready;
-    expect(listing.resourceIds).toEqual([id]);
+    await admin.orgTree.open();
+    await admin.orgTree.deleteNode(kid);
+    using deleted = admin.resources.subscribeDeleted(deletedAt(team));
+    await deleted.ready;
+    expect(deleted.resourceIds).toEqual([]);
+    expect((await admin.resources.queryDeleted(deletedAt(team))).snapshots).toEqual([]);
+
+    const seen = admin.pushes.length;
+    await admin.orgTree.undeleteNode(kid);
+    // The one message that carries the node's undelete to the tree also brings the Deal's tombstone back.
+    const message = await messageFor(admin, seen, deletedAt(team));
+    const entry = message.pushes[hashOf(deletedAt(team))] as { patch?: Record<string, { meta: { deleted: boolean } }> };
+    const tree = message.pushes[storedHashOf('current', ORG_TREE_QUERY)] as { patch?: Record<string, unknown> } | undefined;
+    expect([Object.keys(entry.patch ?? {}), entry.patch?.[id]?.meta.deleted, Object.keys(tree?.patch ?? {})]).toEqual([[id], true, [kid]]);
+    await vi.waitFor(() => expect(deleted.resourceIds).toEqual([id]));
 
     await admin.orgTree.removeEdge(team, kid);
-    await vi.waitFor(() => expect(listing.resourceIds).toEqual([]));
+    await vi.waitFor(() => expect(deleted.resourceIds).toEqual([]));
     await admin.orgTree.addEdge(team, kid);
-    await vi.waitFor(() => expect(listing.resourceIds).toEqual([id]));
-    await admin.orgTree.deleteNode(kid);
-    await vi.waitFor(() => expect(listing.resourceIds).toEqual([]));
-    expect((await admin.resources.querySnapshots(deletedAt(team))).snapshots).toEqual([]);
-    await admin.orgTree.undeleteNode(kid);
-    await vi.waitFor(() => expect(listing.resourceIds).toEqual([id]));
+    await vi.waitFor(() => expect(deleted.resourceIds).toEqual([id]));
+    admin[Symbol.dispose](); member[Symbol.dispose]();
+  });
+
+  // MUTATION: answer `readWhole` in `doCatchUp` for a query when a node was written, and the tab
+  // that slept across the tree change reads its deleted list again whole.
+  it('a catch-up across a tree change answers a deleted list with a patch', async () => {
+    const { universe, admin, member, team } = await hostWithMember();
+    const kid = uuid();
+    await admin.orgTree.ensureNode(kid, ROOT_NODE_ID, 'kid', 'Kid');
+    const id = await deal(admin, kid, 'Deleted at kid');
+    await remove(admin, id);
+    // The tab's moment is the delete's.
+    const from = (await admin.resources.queryDeleted(deletedAt(kid))).snapshots[0]!.meta.validFrom;
+    // The tab slept while the node holding the tombstone came under `team`.
+    await admin.orgTree.addEdge(team, kid);
+    const page = await admin.lmz.callAsync('STAR', universe, (admin.ctn() as any).resources.catchUp(ONTOLOGY_VERSION,
+      [{ query: storedFormOf('deleted', deletedAt(team)), moment: from }])) as CatchUpPage;
+    const entry = page.queries[hashOf(deletedAt(team))] as { patch?: Record<string, { meta: { deleted: boolean } }>; readWhole?: true };
+    expect([entry.readWhole, Object.keys(entry.patch ?? {}), entry.patch?.[id]?.meta.deleted]).toEqual([undefined, [id], true]);
     admin[Symbol.dispose](); member[Symbol.dispose]();
   });
 
   // Three thousand tombstones of about 1 KB each are past one page's 2 MB.
-  // MUTATION: answer a listing's later pages from its first resource again, and the read never ends.
-  it('a listing of 3,000 tombstones arrives in pages, and the tab ends holding all of them', async () => {
+  // MUTATION: answer a deleted list's later pages from its first resource again, and the read never ends.
+  it('a deleted list of 3,000 tombstones arrives in pages, and the tab ends holding all of them', async () => {
     const { universe, admin, member, team } = await hostWithMember();
     await deal(admin, team, 'installs the version'); // the first op naming the version installs it
     await host(universe).seedDeletedDealsForTest(3000, team, 1000);
-    const first = await admin.lmz.callAsync('STAR', universe, (admin.ctn() as any).resources.querySnapshots(ONTOLOGY_VERSION, deletedAt(team))) as QueryPage;
+    const first = await admin.lmz.callAsync('STAR', universe, (admin.ctn() as any).resources.queryDeleted(ONTOLOGY_VERSION, deletedAt(team))) as QueryPage;
     expect(first.cursor).toBeDefined();
     expect(first.snapshots.length).toBeLessThan(3000);
-    using listing = admin.resources.subscribeSnapshots(deletedAt(team));
-    await listing.ready;
-    expect(listing.resourceIds).toHaveLength(3000);
-    expect(new Set(listing.resourceIds).size).toBe(3000);
+    using deleted = admin.resources.subscribeDeleted(deletedAt(team));
+    await deleted.ready;
+    expect(deleted.resourceIds).toHaveLength(3000);
+    expect(new Set(deleted.resourceIds).size).toBe(3000);
     admin[Symbol.dispose](); member[Symbol.dispose]();
   });
 
-  // MUTATIONS: answer a listing whatever version it names, and the stale page reads it; leave a
-  // listing's rows out of a version change's drain, and its row outlives the change.
-  it('a page on a stale version is answered OntologyStaleError, and a version change ends the subscription as it ends a query\'s', async () => {
+  // MUTATIONS: answer a deleted list whatever version it names, and the stale page reads it; leave a
+  // deleted list's rows out of a version change's drain, and its row outlives the change.
+  it('a page on a stale version is answered OntologyStaleError, and a version change ends the subscription as it ends a current list\'s', async () => {
     const { universe, admin, member, team } = await hostWithMember();
     await deal(admin, team, 'installs the version');
-    using listing = admin.resources.subscribeSnapshots(deletedAt(team));
-    using live = admin.resources.subscribeQuery({ typeName: 'Deal', nodeId: team, filter: {} });
-    await Promise.all([listing.ready, live.ready]);
+    using deleted = admin.resources.subscribeDeleted(deletedAt(team));
+    using live = admin.resources.subscribeCurrent({ typeName: 'Deal', nodeId: team });
+    await Promise.all([deleted.ready, live.ready]);
     const rows = () => (runInDurableObject as any)(env.STAR.getByName(universe), (_i: unknown, ctx: DurableObjectState) =>
       ctx.storage.sql.exec(`SELECT topic FROM Subscriptions WHERE kind = 'query' ORDER BY topic`).toArray().map((r) => r.topic as string));
-    expect(await rows()).toEqual(sorted([hashOf(deletedAt(team)), storedHashOf('current', { typeName: 'Deal', nodeId: team, filter: {} })]));
+    expect(await rows()).toEqual(sorted([hashOf(deletedAt(team)), storedHashOf('current', { typeName: 'Deal', nodeId: team })]));
 
     await host(universe).installTypesForTest('v2', TYPES);
     expect(await rows()).toEqual([]);
     // A page built against a version this host does not run.
     const old = await pageClient(await loginAt(universe), 'tab1', 'a-version-this-host-does-not-run');
-    const stale = await old.resources.querySnapshots(deletedAt(team)).then(() => undefined, (e: unknown) => e);
+    const stale = await old.resources.queryDeleted(deletedAt(team)).then(() => undefined, (e: unknown) => e);
     expect(isOntologyStaleError(stale), `expected OntologyStaleError, got ${stale}`).toBe(true);
-    using again = old.resources.subscribeSnapshots(deletedAt(team));
+    using again = old.resources.subscribeDeleted(deletedAt(team));
     expect(isOntologyStaleError(await again.ready.then(() => undefined, (e: unknown) => e))).toBe(true);
     for (const c of [admin, member, old]) c[Symbol.dispose]();
   });

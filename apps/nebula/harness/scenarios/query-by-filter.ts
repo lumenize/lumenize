@@ -24,6 +24,23 @@
  *     declared last and sorts before `open`, so `{ stage: { $gt: 'open' } }` must hold the lost
  *     Deal beside the won one. *Reds if the comparison is by the stored string.* The build also
  *     accepts the `@deprecatedValues` tag on the field, which a refused tag would fail.
+ *  6. **Sally deletes an open Deal, and in her tab and in Gerry's it leaves `store.queryCurrent`
+ *     and enters `store.queryDeleted` of one descriptor in one step.** A watcher scheduled as a
+ *     render is records which list holds the Deal after each change, and no record holds it in both
+ *     or in neither. *Reds if the host sends each query's patch for a commit in a message of its
+ *     own, or if the store keys a list by its descriptor alone.*
+ *  7. **Each new call makes the `read` check at a node where Gerry holds no grant.** `queryLatest`,
+ *     `queryDeleted`, `querySnapshots`, `subscribeLatest` and `subscribeDeleted` of the Deals at
+ *     the Initech team each answer `deniedNodes` naming it, and a commit there sends Gerry nothing.
+ *     *Each reds if its entry calls the engine without the check.*
+ *  8. **The stage index serves the filters it can, and only those.** `subscribeDeleted` of the won
+ *     Deals needs no `allowScan`, and `querySnapshots` of them is refused until its filter holds
+ *     `'meta.latest': true`, when it answers what `queryLatest` does. `subscribeLatest` with
+ *     `meta.deleted` inside `$or` holds each deleted Deal and each open one once. Gerry reads the
+ *     Initech team's past versions through `querySnapshots` of `_OrgNode`, by `resourceId` and with
+ *     no filter. *Each limb names the mutation that reds it.*
+ *
+ * Each limb's failure is collected by its name, and the run fails naming every one.
  *
  * `needsContainer = true` — the Deal type and its index reach the Star only through a build's
  * compiled row. The in-lane twins, one mutation each, are in
@@ -32,14 +49,16 @@
 import assert from 'node:assert/strict';
 import { Browser } from '@lumenize/testing';
 import { waitForEmail, uniqueTestEmail } from '@lumenize/email-test/client';
-import { ROOT_NODE_ID } from '@lumenize/resources/client';
+import { effectScope, watchEffect, type EffectScope } from '@vue/runtime-core';
+import { ROOT_NODE_ID, storedHashOf } from '@lumenize/resources/client';
 import { createNebulaClient } from '@lumenize/resources/frontend';
 import type { Galaxy, Star } from '@lumenize/nebula';
-import type { NodeInviteAck, TransactionResult } from '@lumenize/resources';
+import type { NodeInviteAck, QueryDescriptor, QueryPage, TransactionResult } from '@lumenize/resources';
 import type { DevStack, Driver } from '../lib/harness';
 import { connectDriver, readDevVar, scopeUrlOf } from '../lib/harness';
 import { ownApp, servedOntologyVersion } from '../lib/own-app';
 import { acceptInviteAndLogin } from '../../test/lib/email-login';
+import { recordingSocket } from '../lib/socket-stand-in';
 
 export const needsContainer = true;
 /** It builds in its own Galaxy, so on a deployed target it leases a kept app (`ownApp`). */
@@ -76,6 +95,8 @@ async function whileInstalling<T>(op: () => Promise<T>): Promise<T> {
   throw new Error('the Star never finished installing the ontology');
 }
 
+type Page = ReturnType<typeof createNebulaClient>;
+
 async function until(ms: number, holds: () => boolean): Promise<boolean> {
   const deadline = Date.now() + ms;
   while (Date.now() < deadline) {
@@ -92,11 +113,18 @@ export async function run(stack: DevStack): Promise<void> {
   const star = app.dev;
   const gerryEmail = uniqueTestEmail();
   let sally: Driver | undefined;
-  let gerry: ReturnType<typeof createNebulaClient> | undefined;
+  let gerry: Page | undefined;
+  let sallyTab: Page | undefined;
+  const scopes: EffectScope[] = [];
   const gerryBrowser = new Browser();
   let waiter: ReturnType<typeof waitForEmail> | undefined;
   try {
-    sally = await connectDriver(stack, { scope: star, session: { accessToken: app.devToken.accessToken, sub: app.devToken.sub } });
+    // Sally's jar holds her login's refresh cookie, so a page of hers renews its token as a browser's does.
+    const sallyDriver = await connectDriver(stack, { scope: star, session: {
+      accessToken: app.devToken.accessToken, sub: app.devToken.sub,
+      refresh: { refreshToken: app.session.refreshToken, authScope: app.session.authScope },
+    } });
+    sally = sallyDriver;
 
     // The types arrive by the real path: Studio writes the ontology file and asks for a build.
     const studio = await connectDriver(stack, { scope: app.galaxy, session: app.studio });
@@ -141,102 +169,300 @@ export async function run(stack: DevStack): Promise<void> {
       baseUrl: origin, inviteLink: href.replace(/&amp;/g, '&'), scope: star, fetchImpl: gerryBrowser.fetch,
     });
     const ctx = gerryBrowser.context(scopeUrlOf(stack, star));
-    gerry = createNebulaClient({
+    const gerryFrames: string[] = [];
+    const gerryTab = createNebulaClient({
       baseUrl: scopeUrlOf(stack, star), platformOrigin: stack.baseUrl, ontologyVersion: version,
       fetch: ctx.fetch, sessionStorage: ctx.sessionStorage, BroadcastChannel: ctx.BroadcastChannel,
-      onShouldRefreshUI: () => {},
+      onShouldRefreshUI: () => {}, WebSocket: recordingSocket(gerryFrames),
     });
-    await gerry.ready;
+    gerry = gerryTab;
+    await gerryTab.ready;
+
+    const failures: string[] = [];
+    /** Run one limb, and record its failure by name rather than end the run. */
+    const limb = async (name: string, body: () => Promise<void>) => {
+      try {
+        await body();
+        console.error(`  ✓ ${name}`);
+      } catch (err) {
+        failures.push(`${name}: ${(err as Error).message}`);
+        console.error(`  ✗ ${name}: ${(err as Error).message}`);
+      }
+    };
+    const handles: Array<{ [Symbol.dispose](): void }> = [];
+    const validFromOf = (result: TransactionResult) => (result as unknown as { validFrom: string }).validFrom;
 
     // ── LIMB 1: the Deals that match under a node, where Gerry reads it ───────────────────────
-    const open = gerry.client.resources.subscribeQuery({ typeName: 'Deal', nodeId: acmeTeam, filter: { 'value.stage': 'open' } });
-    await open.ready;
-    assert.deepEqual([open.resourceIds, open.readError], [[acme], undefined], 'Gerry\'s list at his node must hold its open Deal, and no other');
+    const openAtAcme: QueryDescriptor = { typeName: 'Deal', nodeId: acmeTeam, filter: { 'value.stage': 'open' } };
+    const open = gerryTab.client.resources.subscribeCurrent(openAtAcme);
+    handles.push(open);
     /** The name and node a refused list's `ready` rejects with, or 'resolved'. */
     const refusalOf = (list: { ready: Promise<void> }) => list.ready.then(() => 'resolved', (e: Error & { nodeId?: string }) => [e.name, e.nodeId]);
-    const atRoot = gerry.client.resources.subscribeQuery({ typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { 'value.stage': 'open' } });
-    assert.deepEqual(await refusalOf(atRoot), ['PermissionDeniedError', ROOT_NODE_ID],
-      'a grant at the Acme team reaches nothing above it, so the root refuses Gerry and names itself');
-    const atGlobex = gerry.client.resources.subscribeQuery({ typeName: 'Deal', nodeId: globexTeam, filter: { 'value.stage': 'open' } });
-    assert.deepEqual(await refusalOf(atGlobex), ['PermissionDeniedError', globexTeam], 'the Globex team refuses Gerry and names itself');
-    // The positive control for the subtree: Sally, who holds dominion, reads both from the root.
-    const sallyRoot = await whileInstalling(() => sally!.client.lmz.callAsync('STAR', star,
-      sally!.client.ctn<Star>().resources.query(version, { typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { 'value.stage': 'open' } })) as Promise<{ snapshots: Array<{ resourceId: string }> }>);
-    assert.deepEqual(sallyRoot.snapshots.map((x) => x.resourceId).sort(), [acme, globex].sort(), 'the root holds both teams\' open Deals for one who reads it');
-    console.error('  ✓ limb 1 — Gerry\'s query at his node delivered "Acme renewal", and the root and the Globex team each refused him by name');
+    await limb('limb 1 — Gerry\'s query at his node delivered "Acme renewal", and the root and the Globex team each refused him by name', async () => {
+      await open.ready;
+      assert.deepEqual([open.resourceIds, open.readError], [[acme], undefined], 'Gerry\'s list at his node must hold its open Deal, and no other');
+      const atRoot = gerryTab.client.resources.subscribeCurrent({ typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { 'value.stage': 'open' } });
+      handles.push(atRoot);
+      assert.deepEqual(await refusalOf(atRoot), ['PermissionDeniedError', ROOT_NODE_ID],
+        'a grant at the Acme team reaches nothing above it, so the root refuses Gerry and names itself');
+      const atGlobex = gerryTab.client.resources.subscribeCurrent({ typeName: 'Deal', nodeId: globexTeam, filter: { 'value.stage': 'open' } });
+      assert.deepEqual(await refusalOf(atGlobex), ['PermissionDeniedError', globexTeam], 'the Globex team refuses Gerry and names itself');
+      // The refused handle holds nothing, so limb 1c's query is a new subscribe whatever happens to it.
+      atGlobex[Symbol.dispose]();
+      // The positive control for the subtree: Sally, who holds dominion, reads both from the root.
+      const sallyRoot = await whileInstalling(() => sallyDriver.client.lmz.callAsync('STAR', star,
+        sallyDriver.client.ctn<Star>().resources.queryCurrent(version, { typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { 'value.stage': 'open' } })) as Promise<QueryPage>);
+      assert.deepEqual(sallyRoot.snapshots.map((x) => x.resourceId).sort(), [acme, globex].sort(), 'the root holds both teams\' open Deals for one who reads it');
+    });
 
     // ── LIMB 1b: a query that names no node, and a node the tree does not hold ────────────────
-    const noNode = await gerry.client.resources.subscribeQuery({ typeName: 'Deal', filter: { 'value.stage': 'open' } } as never)
-      .ready.then(() => 'resolved', (e: Error) => e.message);
-    assert.match(noNode, /nodeId/, `a query in the old shape must be refused by a message naming nodeId, got: ${noNode}`);
-    const absent = crypto.randomUUID();
-    const noSuchNode = await gerry.client.resources.subscribeQuery({ typeName: 'Deal', nodeId: absent, filter: { 'value.stage': 'open' } })
-      .ready.then(() => 'resolved', (e: Error) => e.message);
-    assert.ok(noSuchNode.includes(absent), `a node the tree does not hold must be refused by a message naming it, got: ${noSuchNode}`);
-    console.error('  ✓ limb 1b — the old shape and an absent node were each refused by name');
+    await limb('limb 1b — the old shape and an absent node were each refused by name', async () => {
+      const noNode = await gerryTab.client.resources.subscribeCurrent({ typeName: 'Deal', filter: { 'value.stage': 'open' } } as never)
+        .ready.then(() => 'resolved', (e: Error) => e.message);
+      assert.match(noNode, /nodeId/, `a query in the old shape must be refused by a message naming nodeId, got: ${noNode}`);
+      const absent = crypto.randomUUID();
+      const noSuchNode = await gerryTab.client.resources.subscribeCurrent({ typeName: 'Deal', nodeId: absent, filter: { 'value.stage': 'open' } })
+        .ready.then(() => 'resolved', (e: Error) => e.message);
+      assert.ok(noSuchNode.includes(absent), `a node the tree does not hold must be refused by a message naming it, got: ${noSuchNode}`);
+    });
 
     // ── LIMB 1c: a grant at the other node, then a new subscribe ──────────────────────────────
-    // The refused handle holds nothing, so the query below is a new subscribe whatever happens to it.
-    atGlobex[Symbol.dispose]();
-    await sally.client.orgTree.setPermission(globexTeam, (gerry.client.claims as { sub: string }).sub, 'read');
-    const granted = gerry.client.resources.subscribeQuery({ typeName: 'Deal', nodeId: globexTeam, filter: { 'value.stage': 'open' } });
-    await granted.ready;
-    assert.deepEqual([granted.resourceIds, granted.readError], [[globex], undefined], 'after the grant, the Globex team must answer Gerry its Deal');
-    console.error('  ✓ limb 1c — after Sally\'s grant, Gerry\'s new subscribe at the Globex team delivered "Globex pilot"');
+    await limb('limb 1c — after Sally\'s grant, Gerry\'s new subscribe at the Globex team delivered "Globex pilot"', async () => {
+      await sallyDriver.client.orgTree.setPermission(globexTeam, (gerryTab.client.claims as { sub: string }).sub, 'read');
+      const granted = gerryTab.client.resources.subscribeCurrent({ typeName: 'Deal', nodeId: globexTeam, filter: { 'value.stage': 'open' } });
+      handles.push(granted);
+      await granted.ready;
+      assert.deepEqual([granted.resourceIds, granted.readError], [[globex], undefined], 'after the grant, the Globex team must answer Gerry its Deal');
+    });
 
     // ── LIMB 2: a Deal leaving the filter leaves his list ─────────────────────────────────────
-    let changes = 0;
-    open.onChange(() => { changes++; });
-    const closed = await write({
-      [acme]: { op: 'put', ifUnchangedSince: (created as { validFrom: string }).validFrom, value: { title: 'Acme renewal', stage: 'won', amount: 1500 } },
+    await limb('limb 2 — Sally closed the Deal and it left Gerry\'s list', async () => {
+      let changes = 0;
+      open.onChange(() => { changes++; });
+      const closed = await write({
+        [acme]: { op: 'put', ifUnchangedSince: validFromOf(created), value: { title: 'Acme renewal', stage: 'won', amount: 1500 } },
+      });
+      assert.equal(closed.ok, true, `Sally's edit failed: ${JSON.stringify(closed)}`);
+      assert.ok(await until(15_000, () => (open.resourceIds ?? []).length === 0),
+        `the Deal Sally closed must leave Gerry's list without his asking; it holds ${JSON.stringify(open.resourceIds)}`);
+      assert.ok(changes >= 1, 'the change must arrive as a push to the list he already holds');
     });
-    assert.equal(closed.ok, true, `Sally's edit failed: ${JSON.stringify(closed)}`);
-    assert.ok(await until(15_000, () => (open.resourceIds ?? []).length === 0),
-      `the Deal Sally closed must leave Gerry's list without his asking; it holds ${JSON.stringify(open.resourceIds)}`);
-    assert.ok(changes >= 1, 'the change must arrive as a push to the list he already holds');
-    console.error('  ✓ limb 2 — Sally closed the Deal and it left Gerry\'s list');
 
     // ── LIMB 3: a filter no index can look up ─────────────────────────────────────────────────
-    const refused = await gerry.client.resources.subscribeQuery({ typeName: 'Deal', nodeId: acmeTeam, filter: { 'value.title': 'Acme renewal' } })
-      .ready.then(() => 'resolved', (e: Error) => e.message);
-    assert.match(refused, /^This filter would read every current Deal\. .*Deal's indexes start with "stage"/,
-      `a filter on a field with no index must be refused by the engine's message, got: ${refused}`);
-    const scanning = gerry.client.resources.subscribeQuery({ typeName: 'Deal', nodeId: acmeTeam, filter: { 'value.title': 'Acme renewal' }, allowScan: true });
-    await scanning.ready;
-    assert.deepEqual(scanning.resourceIds, [acme], 'the same filter, allowed to scan, must run');
-    console.error('  ✓ limb 3 — a filter on an unindexed field was refused by name, and ran when it allowed the scan');
+    await limb('limb 3 — a filter on an unindexed field was refused by name, and ran when it allowed the scan', async () => {
+      const refused = await gerryTab.client.resources.subscribeCurrent({ typeName: 'Deal', nodeId: acmeTeam, filter: { 'value.title': 'Acme renewal' } })
+        .ready.then(() => 'resolved', (e: Error) => e.message);
+      assert.match(refused, /^This filter would read every current Deal\. .*Deal's indexes start with "stage"/,
+        `a filter on a field with no index must be refused by the engine's message, got: ${refused}`);
+      const scanning = gerryTab.client.resources.subscribeCurrent({ typeName: 'Deal', nodeId: acmeTeam, filter: { 'value.title': 'Acme renewal' }, allowScan: true });
+      handles.push(scanning);
+      await scanning.ready;
+      assert.deepEqual(scanning.resourceIds, [acme], 'the same filter, allowed to scan, must run');
+    });
 
     // ── LIMB 4: a value a query would read wrongly ────────────────────────────────────────────
-    const everyOpen = gerry.client.resources.subscribeQuery({ typeName: 'Deal', nodeId: acmeTeam, filter: { 'value.stage': { $in: ['open', 'lead'] } } });
-    await everyOpen.ready;
-    const before = [...(everyOpen.resourceIds ?? [])];
-    const infinite = await write({
-      [crypto.randomUUID()]: { op: 'create', typeName: 'Deal', nodeId: acmeTeam, value: { title: 'Infinite', stage: 'open', amount: Infinity } },
+    await limb('limb 4 — the Deal holding Infinity was refused by name and reached no list', async () => {
+      const everyOpen = gerryTab.client.resources.subscribeCurrent({ typeName: 'Deal', nodeId: acmeTeam, filter: { 'value.stage': { $in: ['open', 'lead'] } } });
+      handles.push(everyOpen);
+      await everyOpen.ready;
+      const before = [...(everyOpen.resourceIds ?? [])];
+      const infinite = await write({
+        [crypto.randomUUID()]: { op: 'create', typeName: 'Deal', nodeId: acmeTeam, value: { title: 'Infinite', stage: 'open', amount: Infinity } },
+      });
+      assert.equal(infinite.ok, false, 'a Deal holding Infinity must be refused');
+      assert.match(JSON.stringify(infinite), /Deal\.amount is Infinity, which a query cannot compare/,
+        `the refusal must name the field and why: ${JSON.stringify(infinite)}`);
+      // The barrier: a Deal that does land reaches the list, and the refused one is not in it.
+      const landed = crypto.randomUUID();
+      const ok = await write({ [landed]: { op: 'create', typeName: 'Deal', nodeId: acmeTeam, value: { title: 'Lands', stage: 'open', amount: 5 } } });
+      assert.equal(ok.ok, true);
+      assert.ok(await until(15_000, () => (everyOpen.resourceIds ?? []).includes(landed)), 'the Deal that landed never reached the list');
+      assert.deepEqual(everyOpen.resourceIds, [...before, landed], 'the refused Deal must not be in the list');
     });
-    assert.equal(infinite.ok, false, 'a Deal holding Infinity must be refused');
-    assert.match(JSON.stringify(infinite), /Deal\.amount is Infinity, which a query cannot compare/,
-      `the refusal must name the field and why: ${JSON.stringify(infinite)}`);
-    // The barrier: a Deal that does land reaches the list, and the refused one is not in it.
-    const landed = crypto.randomUUID();
-    const ok = await write({ [landed]: { op: 'create', typeName: 'Deal', nodeId: acmeTeam, value: { title: 'Lands', stage: 'open', amount: 5 } } });
-    assert.equal(ok.ok, true);
-    assert.ok(await until(15_000, () => (everyOpen.resourceIds ?? []).includes(landed)), 'the Deal that landed never reached the list');
-    assert.deepEqual(everyOpen.resourceIds, [...before, landed], 'the refused Deal must not be in the list');
-    console.error('  ✓ limb 4 — the Deal holding Infinity was refused by name and reached no list');
 
     // ── LIMB 5: ordering by the declared order of a fixed list of values ──────────────────────
-    const lost = crypto.randomUUID();
-    const lostWrite = await write({ [lost]: { op: 'create', typeName: 'Deal', nodeId: acmeTeam, value: { title: 'Lost one', stage: 'lost' } } });
-    assert.equal(lostWrite.ok, true, `the lost Deal was not written: ${JSON.stringify(lostWrite)}`);
-    const pastOpen = gerry.client.resources.subscribeQuery({ typeName: 'Deal', nodeId: acmeTeam, filter: { 'value.stage': { $gt: 'open' } } });
-    await pastOpen.ready;
-    assert.deepEqual([...(pastOpen.resourceIds ?? [])].sort(), [acme, lost].sort(),
-      'past `open` in declared order are `won` and `lost`: the Deal Sally closed, and the lost one');
-    console.error('  ✓ limb 5 — $gt on the stage held the won Deal and the lost one, by declared order');
+    await limb('limb 5 — $gt on the stage held the won Deal and the lost one, by declared order', async () => {
+      const lost = crypto.randomUUID();
+      const lostWrite = await write({ [lost]: { op: 'create', typeName: 'Deal', nodeId: acmeTeam, value: { title: 'Lost one', stage: 'lost' } } });
+      assert.equal(lostWrite.ok, true, `the lost Deal was not written: ${JSON.stringify(lostWrite)}`);
+      const pastOpen = gerryTab.client.resources.subscribeCurrent({ typeName: 'Deal', nodeId: acmeTeam, filter: { 'value.stage': { $gt: 'open' } } });
+      handles.push(pastOpen);
+      await pastOpen.ready;
+      assert.deepEqual([...(pastOpen.resourceIds ?? [])].sort(), [acme, lost].sort(),
+        'past `open` in declared order are `won` and `lost`: the Deal Sally closed, and the lost one');
+    });
 
-    for (const handle of [open, atRoot, granted, scanning, everyOpen, pastOpen]) handle[Symbol.dispose]();
+    // ── LIMB 6: a delete moves a Deal between a tab's two lists in one step ───────────────────
+    // Mutation: the host sends each query's patch for a commit in a message of its own.
+    // Mutation: the store keys a list by its descriptor alone.
+    const sallyCtx = sallyDriver.browser.context(scopeUrlOf(stack, star));
+    sallyTab = createNebulaClient({
+      baseUrl: scopeUrlOf(stack, star), platformOrigin: stack.baseUrl, ontologyVersion: version,
+      fetch: sallyCtx.fetch, sessionStorage: sallyCtx.sessionStorage, BroadcastChannel: sallyCtx.BroadcastChannel,
+      onShouldRefreshUI: () => {},
+    });
+    const sallyPage = sallyTab;
+    await limb('limb 6 — Sally\'s delete took an open Deal out of each tab\'s current list and into its deleted list in one step', async () => {
+      await sallyPage.ready;
+      const doomed = crypto.randomUUID();
+      const made = await write({ [doomed]: { op: 'create', typeName: 'Deal', nodeId: acmeTeam, value: { title: 'Doomed', stage: 'open' } } });
+      assert.equal(made.ok, true, `the Deal to delete was not written: ${JSON.stringify(made)}`);
+      /** Which of a tab's two lists hold the Deal, once per run of a watcher scheduled as a render is. */
+      const watch = (page: Page): string[] => {
+        const states: string[] = [];
+        const scope = effectScope();
+        scopes.push(scope);
+        scope.run(() => {
+          const current = page.store.queryCurrent(openAtAcme);
+          const deleted = page.store.queryDeleted(openAtAcme);
+          watchEffect(() => {
+            const [inCurrent, inDeleted] = [current.ids, deleted.ids];
+            if (inCurrent === undefined || inDeleted === undefined) return;
+            const both = [inCurrent.includes(doomed), inDeleted.includes(doomed)];
+            states.push(both[0] && both[1] ? 'both' : both[0] ? 'current' : both[1] ? 'deleted' : 'neither');
+          });
+        });
+        return states;
+      };
+      const seen = { sally: watch(sallyPage), gerry: watch(gerryTab) };
+      // The waits assert nothing, so a state that never comes shows in the one check below, which
+      // prints every state each tab rendered.
+      await until(15_000, () => seen.sally.length > 0 && seen.gerry.length > 0);
+      const removed = await write({ [doomed]: { op: 'delete', ifUnchangedSince: validFromOf(made) } });
+      assert.equal(removed.ok, true, `Sally's delete failed: ${JSON.stringify(removed)}`);
+      await until(15_000, () => seen.sally.at(-1) === 'deleted' && seen.gerry.at(-1) === 'deleted');
+      const steps = (states: string[]) => states.filter((state, i) => state !== states[i - 1]);
+      assert.deepEqual([steps(seen.sally), steps(seen.gerry)], [['current', 'deleted'], ['current', 'deleted']],
+        `no state a tab rendered may hold the Deal in both lists or in neither: ${JSON.stringify(seen)}`);
+    });
+
+    // ── LIMB 7: each new call makes the read check ────────────────────────────────────────────
+    const initechTeam = crypto.randomUUID();
+    await sallyDriver.client.orgTree.ensureNode(initechTeam, ROOT_NODE_ID, 'initech-team', 'Initech team');
+    // A second version of the node, for limb 8's reads of its past.
+    await sallyDriver.client.orgTree.relabelNode(initechTeam, 'Initech');
+    const atInitech: QueryDescriptor = { typeName: 'Deal', nodeId: initechTeam };
+    const door = gerryTab.client.ctn<Star>().resources;
+    /** Gerry's raw call of a member, so its answer is the host's own, not the Client's reading of it. */
+    const ask = (remote: unknown) => gerryTab.client.lmz.callAsync('STAR', star, remote as never) as Promise<QueryPage>;
+    // `querySnapshots` with no filter would read every snapshot of the type, so it allows the scan
+    // to pass the index rule, which refuses before anyone is asked whether they read the node.
+    const calls: Array<[string, () => unknown]> = [
+      ['queryLatest', () => door.queryLatest(version, atInitech)],
+      ['queryDeleted', () => door.queryDeleted(version, atInitech)],
+      ['querySnapshots', () => door.querySnapshots(version, { ...atInitech, allowScan: true })],
+      ['subscribeLatest', () => door.subscribeLatest(version, atInitech)],
+      ['subscribeDeleted', () => door.subscribeDeleted(version, atInitech)],
+    ];
+    for (const [call, remote] of calls) {
+      // Mutation, one for each call: its entry calls the engine without the read check.
+      await limb(`limb 7 — Gerry's ${call} at the Initech team, where he holds no grant, answered deniedNodes naming it`, async () => {
+        const answer = await ask(remote());
+        assert.deepEqual(answer, { snapshots: [], deniedNodes: [initechTeam] },
+          `${call} must answer deniedNodes with the Initech team and no snapshot: ${JSON.stringify(answer).slice(0, 300)}`);
+      });
+    }
+    // A one-time read registers nothing for a commit to push to, so only the subscribes' hashes can carry one.
+    await limb('limb 7 — a commit at the Initech team sent Gerry nothing of it', async () => {
+      const refusedHashes = [storedHashOf('latest', atInitech), storedHashOf('deleted', atInitech)];
+      const barrier = gerryTab.client.resources.subscribeCurrent(openAtAcme);
+      handles.push(barrier);
+      await barrier.ready;
+      const from = gerryFrames.length;
+      const [there, here] = [crypto.randomUUID(), crypto.randomUUID()];
+      const wrote = await write({
+        [there]: { op: 'create', typeName: 'Deal', nodeId: initechTeam, value: { title: 'Initech pitch', stage: 'open' } },
+        [here]: { op: 'create', typeName: 'Deal', nodeId: acmeTeam, value: { title: 'Acme upsell', stage: 'open' } },
+      });
+      assert.equal(wrote.ok, true, `the commit was not written: ${JSON.stringify(wrote)}`);
+      // The push to Gerry's own list is the barrier: a commit reaches a tab as one message, so a
+      // push about the Initech Deal would ride it. The half second after it is for a leak sent in
+      // a message of its own, which the barrier would not cover.
+      assert.ok(await until(15_000, () => gerryFrames.slice(from).some((frame) => frame.includes('handlePush') && frame.includes(here))),
+        'the commit\'s push to Gerry\'s own list never arrived');
+      await new Promise((r) => setTimeout(r, 500));
+      const leaked = gerryFrames.slice(from).filter((frame) => frame.includes(there) || refusedHashes.some((hash) => frame.includes(hash)));
+      assert.equal(leaked.length, 0, `the commit must send Gerry nothing of the Initech Deal, and sent ${leaked.length} frames`);
+    });
+
+    // ── LIMB 8: the filters an index serves ───────────────────────────────────────────────────
+    const wonAtAcme: QueryDescriptor = { typeName: 'Deal', nodeId: acmeTeam, filter: { 'value.stage': 'won' } };
+    /** A Deal at the Acme team, created and then deleted, so its tombstone holds `value`. */
+    const createThenDelete = async (value: Record<string, unknown>): Promise<string> => {
+      const id = crypto.randomUUID();
+      const made = await write({ [id]: { op: 'create', typeName: 'Deal', nodeId: acmeTeam, value } });
+      assert.equal(made.ok, true, `fixture: the Deal was not written: ${JSON.stringify(made)}`);
+      const removed = await write({ [id]: { op: 'delete', ifUnchangedSince: validFromOf(made) } });
+      assert.equal(removed.ok, true, `fixture: the Deal was not deleted: ${JSON.stringify(removed)}`);
+      return id;
+    };
+
+    // Mutation: the rule takes no app index for a filter that names `meta.deleted`.
+    await limb('limb 8 — subscribeDeleted of the won Deals, with no allowScan, was answered through the stage index', async () => {
+      const gone = await createThenDelete({ title: 'Won, then gone', stage: 'won' });
+      const list = gerryTab.client.resources.subscribeDeleted(wonAtAcme);
+      handles.push(list);
+      const refused = await list.ready.then(() => undefined, (e: Error) => e.message);
+      assert.equal(refused, undefined, `a deleted list filtered on the indexed stage must be answered with no allowScan: ${refused}`);
+      assert.deepEqual(list.resourceIds, [gone], 'the deleted list of won Deals must hold the won Deal Sally deleted, and no other');
+    });
+
+    // Mutation: the rule takes an app's index for a filter with no `'meta.latest': true`.
+    await limb("limb 8 — querySnapshots of the won Deals was refused with no allowScan, and with 'meta.latest': true answered what queryLatest answers", async () => {
+      const refused = await gerryTab.client.resources.querySnapshots(wonAtAcme).then(() => 'resolved', (e: Error) => `${e.name}: ${e.message}`);
+      assert.match(refused, /^QueryError: This filter would read every snapshot of every Deal\./,
+        `a filter of every snapshot on the indexed stage must be refused, since an index holds only latest snapshots: ${refused}`);
+      const [snapshots, latest] = await Promise.all([
+        gerryTab.client.resources.querySnapshots({ ...wonAtAcme, filter: { 'meta.latest': true, 'value.stage': 'won' } }),
+        gerryTab.client.resources.queryLatest(wonAtAcme),
+      ]);
+      const rows = (read: { snapshots: Array<{ resourceId: string; meta: { validFrom: string } }> }) =>
+        read.snapshots.map((s) => `${s.resourceId}@${s.meta.validFrom}`);
+      assert.ok(rows(latest).length > 0, 'fixture guard: the latest pair must hold a won Deal');
+      assert.deepEqual(rows(snapshots), rows(latest), "querySnapshots with 'meta.latest': true must answer what queryLatest answers");
+    });
+
+    // Mutation: the engine adds `deleted = 0` of its own.
+    await limb('limb 8 — subscribeLatest of the deleted or open Deals held each of them once', async () => {
+      // Open when it was deleted, so its tombstone matches both arms of the `$or`.
+      const both = await createThenDelete({ title: 'Open, then gone', stage: 'open' });
+      const list = gerryTab.client.resources.subscribeLatest({
+        typeName: 'Deal', nodeId: acmeTeam, filter: { $or: [{ 'meta.deleted': true }, { 'value.stage': 'open' }] }, allowScan: true,
+      });
+      handles.push(list);
+      await list.ready;
+      const [deletedNow, openNow] = await Promise.all([
+        gerryTab.client.resources.queryDeleted({ typeName: 'Deal', nodeId: acmeTeam }),
+        gerryTab.client.resources.queryCurrent(openAtAcme),
+      ]);
+      const expected = [...new Set([...deletedNow.snapshots, ...openNow.snapshots].map((s) => s.resourceId))].sort();
+      assert.ok(expected.includes(both) && openNow.snapshots.length > 0, `fixture guard: a deleted Deal and an open one: ${JSON.stringify(expected)}`);
+      const held = list.resourceIds ?? [];
+      assert.deepEqual([[...held].sort(), held.length], [expected, expected.length],
+        'the latest list must hold each deleted Deal and each open one, each once');
+    });
+
+    // Mutation: a query of `_OrgNode` asks `read` at its node.
+    await limb("limb 8 — Gerry read the Initech team's past versions through querySnapshots of _OrgNode by resourceId", async () => {
+      const read = await gerryTab.client.resources.querySnapshots({ typeName: '_OrgNode', nodeId: ROOT_NODE_ID, filter: { resourceId: initechTeam } });
+      assert.deepEqual(read.snapshots.map((s) => [s.resourceId, (s.value as { label?: string }).label]),
+        [[initechTeam, 'Initech team'], [initechTeam, 'Initech']], 'the tree asks passage alone, so Gerry reads both versions of a node he holds no grant at');
+    });
+
+    // Mutation: `#readPlan` takes `idx_Snapshots_orgNodes` for every query of `_OrgNode`.
+    await limb("limb 8 — querySnapshots of _OrgNode with no filter answered the Initech team's past versions too", async () => {
+      const read = await gerryTab.client.resources.querySnapshots({ typeName: '_OrgNode', nodeId: ROOT_NODE_ID });
+      const labels = read.snapshots.filter((s) => s.resourceId === initechTeam).map((s) => (s.value as { label?: string }).label);
+      assert.deepEqual(labels, ['Initech team', 'Initech'], 'a read of every snapshot of the tree must hold each node\'s past versions');
+    });
+
+    for (const handle of handles) handle[Symbol.dispose]();
+    if (failures.length > 0) throw new Error(`query-by-filter failed:\n  ${failures.join('\n  ')}`);
   } finally {
+    for (const scope of scopes) scope.stop();
     waiter?.cleanup();
+    try { await sallyTab?.dispose(); } catch { /* already disposed */ }
+    try { sallyTab?.client[Symbol.dispose](); } catch { /* already disposed */ }
     try { await gerry?.dispose(); } catch { /* already disposed */ }
     try { gerry?.client[Symbol.dispose](); } catch { /* already disposed */ }
     sally?.dispose();

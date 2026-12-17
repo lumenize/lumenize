@@ -160,13 +160,13 @@ export async function run(stack: DevStack): Promise<void> {
       atTenant.client.ctn<Star>().resources.orgTree().getState()).then((s) => Object.hasOwn(s, nodeId));
     // Positive controls: before the delete, the chat holds the message and the Star holds the node.
     {
-      using before = atGalaxy.client.resources.subscribeQuery(chatQuery(chatId));
+      using before = atGalaxy.client.resources.subscribeCurrent(chatQuery(chatId));
       await before.ready;
       assert.deepEqual(before.resourceIds, [messageId], 'before the delete the chat must hold the message');
     }
     assert.equal(await tenantHasNode(), true, 'before the delete the tenant must hold its node');
     // The second client stays subscribed through the delete, for limb 5.
-    const watching = watcher.client.resources.subscribeQuery(chatQuery(chatId));
+    const watching = watcher.client.resources.subscribeCurrent(chatQuery(chatId));
     await watching.ready;
 
     // The galaxy's own page deletes it, so the page's socket closes with 4410 before the facade's
@@ -222,11 +222,11 @@ export async function run(stack: DevStack): Promise<void> {
       watcher.client.connect();
       await (async () => { const t = Date.now(); while (watcher.client.connectionState !== 'connected') {
         if (Date.now() - t > 20_000) throw new Error('the watcher did not reconnect'); await new Promise((r) => setTimeout(r, 100)); } })();
-      const rewatching = watcher.client.resources.subscribeQuery(chatQuery(chatId));
+      const rewatching = watcher.client.resources.subscribeCurrent(chatQuery(chatId));
       await rewatching.ready;
     }
     const roster = async (d: Driver): Promise<unknown[]> => {
-      using rs = d.client.subscribeQuerySubscribers(chatQuery(chatId));
+      using rs = d.client.subscribeCurrentSubscribers(chatQuery(chatId));
       await rs.ready;
       return [...rs.subscribers];
     };
@@ -248,7 +248,7 @@ export async function run(stack: DevStack): Promise<void> {
     // Mutation: skip the teardown at creation → the watcher's re-created row survives → reds.
     assert.deepEqual(await roster(atGalaxy), [], "a re-created app's subscriber list must start empty");
     {
-      using fresh = atGalaxy.client.resources.subscribeQuery(chatQuery(chatId));
+      using fresh = atGalaxy.client.resources.subscribeCurrent(chatQuery(chatId));
       await fresh.ready;
       assert.deepEqual(fresh.resourceIds, [], "a re-created app's chat must start empty");
     }
@@ -265,7 +265,7 @@ export async function run(stack: DevStack): Promise<void> {
     assert.match(taken ?? '', /already claimed/, 'a create on a taken slug must be refused as slug_taken');
     // Mutation: tear down whatever the Registry answered → the message is gone → reds.
     {
-      using survived = atGalaxy.client.resources.subscribeQuery(chatQuery(keptChat));
+      using survived = atGalaxy.client.resources.subscribeCurrent(chatQuery(keptChat));
       await survived.ready;
       assert.deepEqual(survived.resourceIds, [keptMessage], 'a refused create must leave the app as it was');
     }

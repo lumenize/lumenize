@@ -23,7 +23,7 @@ import type { Snapshot, SnapshotMeta } from './snapshots';
  * filter. An absent filter is `{}`, which matches every snapshot the call reads.
  *
  * `{ typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { 'value.chat': chatId } }` read by
- * `query` is a chat's current Messages: the call writes its clause into the filter
+ * `queryCurrent` is a chat's current Messages: the call writes its clause into the filter
  * ({@link storedFormOf}). "Beneath" follows every path of the tree, so a resource under a node
  * with two parents is under both. A caller is checked once, for `read` at `nodeId`, and reads
  * every result or none. `src/query/where.ts` says what a filter may hold and what each operator
@@ -36,60 +36,11 @@ export interface QueryDescriptor {
   nodeId: string;
   filter?: Filter;
   allowScan?: boolean;
-  /**
-   * Set only by a snapshots read ({@link SnapshotsSelector}): the query then holds the deleted
-   * resources of the type under the node, each as its tombstone, where a query holds current ones.
-   */
-  deleted?: true;
-}
-
-/**
- * What a snapshots read asks for, where a query asks for resources at their current snapshot.
- * Its one form is the deleted resources of a type under a node: each resource whose latest
- * snapshot is a tombstone, as that tombstone, with the value it deleted and who deleted it.
- */
-export interface SnapshotsSelector {
-  typeName: string;
-  nodeId: string;
-  deleted: true;
-}
-
-/**
- * The query a snapshots read runs as, or a refusal by message for anything but the one selector:
- * a type, a node, and `deleted: true`.
- */
-export function listingOf(selector: SnapshotsSelector): QueryDescriptor {
-  const given = selector as unknown as Record<string, unknown> | null;
-  const keys = typeof given === 'object' && given !== null ? Object.keys(given).sort().join() : '';
-  if (keys !== 'deleted,nodeId,typeName' || typeof given!.typeName !== 'string' || typeof given!.nodeId !== 'string' || given!.deleted !== true) {
-    throw new QueryError('A snapshots read takes { typeName, nodeId, deleted: true }: the deleted resources of a type under a node. '
-      + 'For the resources that are not deleted, use query or subscribeQuery');
-  }
-  return { typeName: selector.typeName, nodeId: selector.nodeId, filter: {}, deleted: true };
-}
-
-/**
- * Refuse a query that names `deleted`, whatever its value: `query` and `subscribeQuery` hold
- * resources at their current snapshot, and only a snapshots read builds a listing, through
- * {@link listingOf}.
- */
-export function refuseListing(query: QueryDescriptor): void {
-  if ((query as { deleted?: unknown } | null)?.deleted !== undefined) {
-    throw new QueryError('A query holds resources at their current snapshot. Read the deleted ones with querySnapshots or subscribeSnapshots', 'deleted');
-  }
-}
-
-/**
- * Whether a descriptor is a listing as {@link listingOf} builds one: `deleted: true` and no
- * filter. A catch-up names its queries itself, so the host checks the shape there.
- */
-export function isListing(query: QueryDescriptor): boolean {
-  return query.deleted === true && Object.keys(query.filter ?? {}).length === 0;
 }
 
 /**
  * The clause each call writes into the top level of the filter it is given, before the engine
- * reads it. `query` given `{ 'value.stage': 'won' }` reads `{ 'meta.latest': true,
+ * reads it. `queryCurrent` given `{ 'value.stage': 'won' }` reads `{ 'meta.latest': true,
  * 'meta.deleted': false, 'value.stage': 'won' }`, and every hash of a subscription is of that
  * stored form, in the tab and on the host alike.
  *
@@ -106,6 +57,21 @@ export const CLAUSES = {
 /** Which set of rows a call reads: the key of its clause in {@link CLAUSES}. */
 export type ReadCall = keyof typeof CLAUSES;
 
+/** A call that holds a list live: each but `querySnapshots`, whose rows never enter the store. */
+export type ListCall = Exclude<ReadCall, 'snapshots'>;
+
+/**
+ * The Client's member each call reads through once, and the member each list call subscribes
+ * through. The Client sends by it and the store names its lists by it, so neither can pair a call
+ * with another call's member.
+ */
+export const READ_MEMBERS = {
+  current: { query: 'queryCurrent', subscribe: 'subscribeCurrent' },
+  latest: { query: 'queryLatest', subscribe: 'subscribeLatest' },
+  deleted: { query: 'queryDeleted', subscribe: 'subscribeDeleted' },
+  snapshots: { query: 'querySnapshots' },
+} as const satisfies { [C in ReadCall]: { query: string; subscribe?: string } };
+
 /**
  * Refuse a filter, given to a call that writes a clause, that names a path the clause fixes, at
  * any depth: the call says it. `queryLatest` fixes only `meta.latest`, so its filter may name
@@ -114,6 +80,7 @@ export type ReadCall = keyof typeof CLAUSES;
  */
 function refuseClauseKeys(call: ReadCall, filter: unknown): void {
   const fixed: string[] = Object.keys(CLAUSES[call]);
+  if (fixed.length === 0) return;
   const named = [...pathsIn(filter)].filter((path) => fixed.includes(path));
   if (named.length === 0) return;
   const clause = Object.entries(CLAUSES[call]).map(([key, value]) => `'${key}': ${value}`).join(', ');
@@ -322,15 +289,12 @@ function sortedKeys(value: unknown): unknown {
 
 /**
  * The canonical `queryHash` for a query: its content key, as `resourceId` is a single resource's.
- * It hashes the type, the node, the filter with its keys sorted and an absent one as `{}`, whether
- * the scan is allowed, and whether it lists the deleted,
- * through the shared `stringify` (so a `Date` in a filter hashes as itself) and the synchronous
+ * It hashes the type, the node, the filter with its keys sorted and an absent one as `{}`, and
+ * whether the scan is allowed, through the shared `stringify` (so a `Date` in a filter hashes as itself) and the synchronous
  * `fnv1a64`. Stable across clients and across re-subscribes.
  */
 export function canonicalQueryHash(query: QueryDescriptor): string {
   return fnv1a64(stringify([
     query.typeName, query.nodeId, sortedKeys(query.filter ?? {}), query.allowScan === true,
-    // A listing of the deleted is a query of its own, and a query's hash is what it was.
-    ...(query.deleted === true ? ['deleted'] : []),
   ]));
 }

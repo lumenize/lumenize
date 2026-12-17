@@ -164,7 +164,7 @@ describe('a read that history does not slow', () => {
     });
     try {
       await a.lmz.callAsync('STAR', dev, door(a).read('v1', child));
-      await a.lmz.callAsync('STAR', dev, door(a).subscribeQuery('v1',
+      await a.lmz.callAsync('STAR', dev, door(a).subscribeCurrent('v1',
         { typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { 'value.parent': parent } }));
     } finally {
       await (runInDurableObject as any)(stub(dev), (_i: unknown, c: DurableObjectState) => {

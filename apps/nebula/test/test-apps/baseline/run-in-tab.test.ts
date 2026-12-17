@@ -113,8 +113,8 @@ describe('run_in_tab runs in a Studio tab of the person the turn is working for'
   it('each person\'s turn runs in their own Studio and nobody else\'s, and the tab\'s value is the tool\'s result', async () => {
     const scope = uniqueScope();
     const c = await cast(scope);
-    using js = c.j.resources.subscribeQuery(chatQuery); await js.ready;
-    using as = c.a.resources.subscribeQuery(chatQuery); await as.ready;
+    using js = c.j.resources.subscribeCurrent(chatQuery); await js.ready;
+    using as = c.a.resources.subscribeCurrent(chatQuery); await as.ready;
 
     // Both ways round, since which of two addresses sorts first is chance: with the filter gone,
     // both turns would land on whichever does.
@@ -130,7 +130,7 @@ describe('run_in_tab runs in a Studio tab of the person the turn is working for'
       const snap = await c.j.resources.read('Message', id) as Snapshot | null;
       if ((snap?.value as { content?: string } | undefined)?.content === 'Ran for Austen.') ausMessage = id;
     }
-    const ausTurn = (await c.j.lmz.callAsync('GALAXY', scope, c.j.ctn<Galaxy>().resources.query(CHAT_MESSAGE_ONTOLOGY_VERSION,
+    const ausTurn = (await c.j.lmz.callAsync('GALAXY', scope, c.j.ctn<Galaxy>().resources.queryCurrent(CHAT_MESSAGE_ONTOLOGY_VERSION,
       { typeName: 'Round', nodeId: ROUNDS_NODE_ID, filter: { 'value.message': ausMessage } }))) as { snapshots: Array<{ resourceId: string; value: { calls: Array<{ raw: { function: { name: string } } }> } }> };
     const tabRound = ausTurn.snapshots.find((s) => s.value.calls.some((cl) => cl.raw.function.name === 'run_in_tab'))!;
     const history = await c.j.lmz.callAsync('GALAXY', scope, c.j.ctn<GalaxyTest>().snapshotRowsForTest(tabRound.resourceId)) as Array<{ validFrom: string; sub: string }>;
@@ -152,7 +152,7 @@ describe('run_in_tab runs in a Studio tab of the person the turn is working for'
   it('code that throws is a result the model reads, Studio\'s own failure is a tool error, and a long value is clipped', async () => {
     const scope = uniqueScope();
     const c = await cast(scope);
-    using js = c.j.resources.subscribeQuery(chatQuery); await js.ready;
+    using js = c.j.resources.subscribeCurrent(chatQuery); await js.ready;
     const long = 'x'.repeat(RUN_RESULT_MAX_CHARS + 500);
     const loop: { name: string; self?: unknown } = { name: 'loop' };
     loop.self = loop;
@@ -211,7 +211,7 @@ describe('run_in_tab runs in a Studio tab of the person the turn is working for'
   it('with no Studio tab of the poster\'s open, the tool says so and nobody else\'s tab runs the code', async () => {
     const scope = uniqueScope();
     const c = await cast(scope);
-    using js = c.j.resources.subscribeQuery(chatQuery); await js.ready;
+    using js = c.j.resources.subscribeCurrent(chatQuery); await js.ready;
     await c.seed([call('run_in_tab', { tab: 'me', code: 'return 1' }), call('mark_complete', { message: 'Could not run it.' })]);
     await c.a.postUserMessage('Make my sample data.');
     const [run] = await toolCallsOf(c.j, () => js.resourceIds!, 'Could not run it.');
@@ -232,9 +232,9 @@ describe('run_in_tab runs in a Studio tab of the person the turn is working for'
     const a2 = await studioTab(c.austenBrowser, scope);
     c.answers(a2, 'austen-2');
     c.answers(c.a, 'austen-1');
-    using js = c.j.resources.subscribeQuery(chatQuery); await js.ready;
-    const s1 = c.a.resources.subscribeQuery(chatQuery); await s1.ready;
-    const s2 = a2.resources.subscribeQuery(chatQuery); await s2.ready;
+    using js = c.j.resources.subscribeCurrent(chatQuery); await js.ready;
+    const s1 = c.a.resources.subscribeCurrent(chatQuery); await s1.ready;
+    const s2 = a2.resources.subscribeCurrent(chatQuery); await s2.ready;
     const [first, second] = [c.a, a2].sort((x, y) => addressOfClient(x) < addressOfClient(y) ? -1 : 1);
     const nameOf = (client: StudioClientTest) => client === c.a ? 'austen-1' : 'austen-2';
 
@@ -262,9 +262,9 @@ describe('run_in_tab runs in a Studio tab of the person the turn is working for'
     const [first, second] = [await studioTab(c.austenBrowser, scope), await studioTab(c.austenBrowser, scope)]
       .sort((x, y) => addressOfClient(x) < addressOfClient(y) ? -1 : 1);
     c.answers(second!, 'austen-studio'); // `first` is given no handler: it shows no preview
-    using js = c.j.resources.subscribeQuery(chatQuery); await js.ready;
-    const s1 = first!.resources.subscribeQuery(chatQuery); await s1.ready;
-    const s2 = second!.resources.subscribeQuery(chatQuery); await s2.ready;
+    using js = c.j.resources.subscribeCurrent(chatQuery); await js.ready;
+    const s1 = first!.resources.subscribeCurrent(chatQuery); await s1.ready;
+    const s2 = second!.resources.subscribeCurrent(chatQuery); await s2.ready;
     await c.seed([call('run_in_tab', { tab: 'me', code: 'return 1' }), call('mark_complete', { message: 'Ran in Austen\'s Studio.' })]);
     await second!.postUserMessage('Make my sample data.');
     const [run] = await toolCallsOf(c.j, () => js.resourceIds!, 'Ran in Austen\'s Studio.');
@@ -284,7 +284,7 @@ describe('run_in_tab runs in a Studio tab of the person the turn is working for'
   it('only a tab this Galaxy hosts is asked', async () => {
     const scope = uniqueScope();
     const c = await cast(scope);
-    using js = c.j.resources.subscribeQuery(chatQuery); await js.ready;
+    using js = c.j.resources.subscribeCurrent(chatQuery); await js.ready;
     const foreign = `STAR/${scope}.dev/${c.aSub}.elsewhere`;
     expect(await c.j.lmz.callAsync('GALAXY', scope,
       c.j.ctn<GalaxyTest>().copyQuerySubscriberForTest(addressOfClient(c.j), foreign, c.aSub))).toBe(1);
@@ -306,10 +306,10 @@ describe('run_in_tab runs in a Studio tab of the person the turn is working for'
   it('a post written while impersonating runs in the impersonated person\'s own Studio, and its record names both', async () => {
     const scope = uniqueScope();
     const c = await cast(scope);
-    using js = c.j.resources.subscribeQuery(chatQuery); await js.ready;
+    using js = c.j.resources.subscribeCurrent(chatQuery); await js.ready;
     const asAusten = await c.j.impersonate(c.aSub);
     expect([asAusten.claims?.sub, asAusten.claims?.act?.sub]).toEqual([c.aSub, c.jSub]);
-    using is = asAusten.resources.subscribeQuery(chatQuery); await is.ready;
+    using is = asAusten.resources.subscribeCurrent(chatQuery); await is.ready;
 
     // Austen's Studio is closed: the one row under her `sub` is the impersonating client's, which
     // ran nothing, so there is no tab to ask. Jennifer's own Studio, open, is never asked.
@@ -322,7 +322,7 @@ describe('run_in_tab runs in a Studio tab of the person the turn is working for'
     expect(c.ran).toEqual([]);
 
     // Austen opens Studio, and the same impersonated post now runs there.
-    using as = c.a.resources.subscribeQuery(chatQuery); await as.ready;
+    using as = c.a.resources.subscribeCurrent(chatQuery); await as.ready;
     await c.seed([call('run_in_tab', { tab: 'me', code: 'return 2' }), call('mark_complete', { message: 'Ran in her Studio.' })]);
     await asAusten.postUserMessage('Try again.');
     const [open] = await toolCallsOf(c.j, () => js.resourceIds!, 'Ran in her Studio.');
@@ -344,9 +344,9 @@ describe('run_in_tab runs in a Studio tab of the person the turn is working for'
     const scope = uniqueScope();
     const c = await cast(scope);
     const a2 = await studioTab(c.austenBrowser, scope);
-    using js = c.j.resources.subscribeQuery(chatQuery); await js.ready;
-    const s1 = c.a.resources.subscribeQuery(chatQuery); await s1.ready;
-    const s2 = a2.resources.subscribeQuery(chatQuery); await s2.ready;
+    using js = c.j.resources.subscribeCurrent(chatQuery); await js.ready;
+    const s1 = c.a.resources.subscribeCurrent(chatQuery); await s1.ready;
+    const s2 = a2.resources.subscribeCurrent(chatQuery); await s2.ready;
     const [first, second] = [c.a, a2].sort((x, y) => addressOfClient(x) < addressOfClient(y) ? -1 : 1);
     c.answers(first!, 'silent', () => new Promise<RunAnswer>(() => { /* never answers */ }));
     c.answers(second!, 'awake');

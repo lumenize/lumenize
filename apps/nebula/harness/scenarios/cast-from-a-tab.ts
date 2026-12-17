@@ -243,7 +243,7 @@ export async function run(stack: DevStack): Promise<void> {
     assert.notEqual(pToken.sub, oToken.sub);
     const watcher: Driver<StudioClient> = await connectDriver(stack, { scope: galaxy, session: pToken, Client: StudioClient });
     disposers.push(() => watcher.dispose());
-    const thread = watcher.client.resources.subscribeQuery({ typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { 'value.chat': DEFAULT_CHAT_ID } });
+    const thread = watcher.client.resources.subscribeCurrent({ typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { 'value.chat': DEFAULT_CHAT_ID } });
     disposers.push(() => thread[Symbol.dispose]());
     await thread.ready;
     const messages = async (): Promise<Array<{ id: string; snap: Snapshot }>> => {
@@ -345,7 +345,7 @@ export async function run(stack: DevStack): Promise<void> {
     record('turn 2', made);
     assert.ok(sentOf(made).every((tc) => tc.claims?.sub === oToken.sub), `every run_in_tab call sent to a tab must run under O's claims: ${describe(made)}`);
     const found = await askTab(o.page, 'me', `
-      const q = client.resources.subscribeQuery({ typeName: 'Deal', nodeId: ${JSON.stringify(ROOT_NODE_ID)}, filter: { 'value.stage': 'lead' } });
+      const q = client.resources.subscribeCurrent({ typeName: 'Deal', nodeId: ${JSON.stringify(ROOT_NODE_ID)}, filter: { 'value.stage': 'lead' } });
       await q.ready;
       const out = [];
       for (const id of q.resourceIds) {
@@ -378,7 +378,7 @@ export async function run(stack: DevStack): Promise<void> {
     const readAfter = async (): Promise<After | undefined> => {
       const read = await askTab(p.page, 'me', `
         const deals = Object.entries(store.resources._OrgNode).find(([, n]) => n?.value && n.value.slug === 'deals');
-        const q = client.resources.subscribeQuery({ typeName: 'Deal', nodeId: ${JSON.stringify(ROOT_NODE_ID)}, filter: {}, allowScan: true });
+        const q = client.resources.subscribeCurrent({ typeName: 'Deal', nodeId: ${JSON.stringify(ROOT_NODE_ID)}, filter: {}, allowScan: true });
         await q.ready;
         const titles = [];
         for (const id of q.resourceIds) {

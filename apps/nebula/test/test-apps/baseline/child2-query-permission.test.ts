@@ -84,7 +84,7 @@ describe('a permission change and a query subscriber', () => {
     await member.ready;
     await member.client.orgTree.open(); // the tree's query, which the factory opened, has read
 
-    using q = member.client.resources.subscribeQuery(query);
+    using q = member.client.resources.subscribeCurrent(query);
     expect(await deniedAt(q.ready)).toEqual(['PermissionDeniedError', priv]);
     expect(q.resourceIds).toBeUndefined();
     using r = member.client.resources.subscribe('Child', c1);
@@ -99,7 +99,7 @@ describe('a permission change and a query subscriber', () => {
     expect(member.store.resources.Child[c1].value).toBeUndefined();
 
     // The page subscribes again, and the new subscriptions read.
-    using q2 = member.client.resources.subscribeQuery(query);
+    using q2 = member.client.resources.subscribeCurrent(query);
     await q2.ready;
     expect([q2.resourceIds, q2.readError]).toEqual([[c1], undefined]);
     using r2 = member.client.resources.subscribe('Child', c1);
@@ -132,12 +132,12 @@ describe('a permission change and a query subscriber', () => {
     await member.ready;
     await member.client.orgTree.open(); // the tree's query, which the factory opened, has read
 
-    using chat = member.client.resources.subscribeQuery(CHAT_QUERY);
+    using chat = member.client.resources.subscribeCurrent(CHAT_QUERY);
     expect(await deniedAt(chat.ready)).toEqual(['PermissionDeniedError', MESSAGES_NODE_ID]);
 
     await owner.orgTree.setPermission(MESSAGES_NODE_ID, payload.sub, 'read');
     await vi.waitFor(() => expect(member.store.resources._OrgNode?.[MESSAGES_NODE_ID]?.value?.grants?.[payload.sub]).toBe('read'));
-    using again = member.client.resources.subscribeQuery(CHAT_QUERY);
+    using again = member.client.resources.subscribeCurrent(CHAT_QUERY);
     await again.ready;
     expect(again.resourceIds).toContain(posted);
     expect(chat.resourceIds).toBeUndefined();
@@ -159,7 +159,7 @@ describe('a permission change and a query subscriber', () => {
       c.storage.sql.exec(`SELECT COUNT(*) AS n FROM Subscriptions WHERE kind = 'query' AND topic = ? AND clientAddress = ?`,
         topic, addressOfClient(user)).toArray()[0].n);
     try {
-      using q = user.resources.subscribeQuery(query);
+      using q = user.resources.subscribeCurrent(query);
       expect(await deniedAt(q.ready)).toEqual(['PermissionDeniedError', priv]);
       expect(await rowsOf(storedHashOf('current', query))).toBe(0);
       expect(await rowsOf(storedHashOf('current', ORG_TREE_QUERY))).toBe(0);
@@ -186,7 +186,7 @@ describe('a permission change and a query subscriber', () => {
     const { client: user, payload } = await createInvitedClient(NebulaClientTest, new Browser(), star, star, 'coach@example.com');
     await a.orgTree.setPermission(priv, payload.sub, 'read');
 
-    using q = user.resources.subscribeQuery(query);
+    using q = user.resources.subscribeCurrent(query);
     await q.ready;
     expect(q.resourceIds).toEqual([c1]);
     let changes = 0;

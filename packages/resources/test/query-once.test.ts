@@ -1,5 +1,5 @@
 /**
- * `client.resources.query`: a query's current result, read once, through a real `NebulaClient`
+ * `client.resources.queryCurrent`: a query's current result, read once, through a real `NebulaClient`
  * logged in through Mesh's Registry and the plane on the package's test host.
  *
  * vitest-plugin rather than `/live` for what each case must see that a running system does not
@@ -90,7 +90,7 @@ describe('a query read once', { timeout: 60000 }, () => {
     using member = await pageClient(first);
 
     const before = await subscriptionRows(universe);
-    const result = await member.resources.query(OPEN);
+    const result = await member.resources.queryCurrent(OPEN);
     expect(await subscriptionRows(universe)).toEqual(before);
 
     expect(result.snapshots.map((s) => s.resourceId)).toEqual([atA[0], atB[0]]);
@@ -108,25 +108,25 @@ describe('a query read once', { timeout: 60000 }, () => {
     await admin.orgTree.setPermission(a, first.sub, 'read');
     using member = await pageClient(first);
 
-    const atNode = await member.resources.query({ ...OPEN, nodeId: a });
+    const atNode = await member.resources.queryCurrent({ ...OPEN, nodeId: a });
     expect(atNode.snapshots.map((s) => s.resourceId)).toEqual([atA[0]]);
     // A one-time read has no list to give someone who cannot read the node (ADR-026), so it
     // rejects naming the node (ADR-008). A grant at `a` reaches nothing above it.
     const denied = (p: Promise<unknown>) => p.then(() => 'resolved', (e: Error & { nodeId?: string; tier?: string }) => [e.name, e.nodeId, e.tier]);
-    expect(await denied(member.resources.query(OPEN))).toEqual(['PermissionDeniedError', ROOT_NODE_ID, 'read']);
-    expect(await denied(member.resources.query({ ...OPEN, nodeId: b }))).toEqual(['PermissionDeniedError', b, 'read']);
+    expect(await denied(member.resources.queryCurrent(OPEN))).toEqual(['PermissionDeniedError', ROOT_NODE_ID, 'read']);
+    expect(await denied(member.resources.queryCurrent({ ...OPEN, nodeId: b }))).toEqual(['PermissionDeniedError', b, 'read']);
     admin[Symbol.dispose]();
   });
 
-  // In this lane because a selector the Client refuses reaches the host only by a call made past
-  // the Client's own check. MUTATION: a plain `Error` in `listingOf` → the host's refusal is unnamed.
-  it('a selector the Client refuses, sent to the host past that check, is refused there as a QueryError too', async () => {
+  // In this lane because a filter the Client refuses reaches the host only by a call made past
+  // the Client's own check. MUTATION: a plain `Error` in `refuseClauseKeys` → the host's refusal is unnamed.
+  it('a filter the Client refuses, sent to the host past that check, is refused there as a QueryError too', async () => {
     const universe = uniqueScope('q');
     using client = await pageClient(await loginAt(universe));
-    const bad = { typeName: 'Deal', nodeId: ROOT_NODE_ID } as unknown as { typeName: string; nodeId: string; deleted: true };
-    const onClient = await client.resources.querySnapshots(bad).then(() => 'resolved', (e: Error) => e.name);
+    const bad = { typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { 'meta.deleted': true } };
+    const onClient = await client.resources.queryCurrent(bad).then(() => 'resolved', (e: Error) => e.name);
     const onHost = await client.lmz.callAsync('STAR', universe,
-      client.ctn<ResourcesHostDO>().resources.querySnapshots(ONTOLOGY_VERSION, bad)).then(() => 'resolved', (e: Error) => e.name);
+      client.ctn<ResourcesHostDO>().resources.queryCurrent(ONTOLOGY_VERSION, bad)).then(() => 'resolved', (e: Error) => e.name);
     expect([onClient, onHost]).toEqual(['QueryError', 'QueryError']);
   });
 
@@ -134,9 +134,9 @@ describe('a query read once', { timeout: 60000 }, () => {
   it('refuses a node the tree does not hold, and a query that names no node, each by a message naming it', async () => {
     const { admin } = await twoNodes();
     const absent = crypto.randomUUID();
-    expect(await message(admin.resources.query({ ...OPEN, nodeId: absent }))).toContain(absent);
+    expect(await message(admin.resources.queryCurrent({ ...OPEN, nodeId: absent }))).toContain(absent);
     const { nodeId: _gone, ...oldShape } = OPEN;
-    expect(await message(admin.resources.query(oldShape as QueryDescriptor))).toContain('nodeId');
+    expect(await message(admin.resources.queryCurrent(oldShape as QueryDescriptor))).toContain('nodeId');
     admin[Symbol.dispose]();
   });
 
@@ -150,18 +150,18 @@ describe('a query read once', { timeout: 60000 }, () => {
     using two = await pageClient(second);
     const descriptor = JSON.stringify({ ...OPEN, nodeId: a });
 
-    const r1 = await one.resources.query(JSON.parse(descriptor));
-    const r2 = await two.resources.query(JSON.parse(descriptor)).then(() => 'resolved', (e: Error & { nodeId?: string }) => [e.name, e.nodeId]);
+    const r1 = await one.resources.queryCurrent(JSON.parse(descriptor));
+    const r2 = await two.resources.queryCurrent(JSON.parse(descriptor)).then(() => 'resolved', (e: Error & { nodeId?: string }) => [e.name, e.nodeId]);
     expect(r1.snapshots.map((s) => s.resourceId)).toEqual([atA[0]]);
     expect(r2).toEqual(['PermissionDeniedError', a]);
 
     // The admin itself reads the whole tree: dominion over the host, with no grant.
-    expect((await admin.resources.query(OPEN)).snapshots).toHaveLength(2);
+    expect((await admin.resources.queryCurrent(OPEN)).snapshots).toHaveLength(2);
     using child = await admin.impersonate(first.sub);
     expect(child.claims?.act?.sub).toBe(admin.claims?.sub);
     await vi.waitFor(() => expect(child.connectionState).toBe('connected'), { timeout: 10000 });
-    const asFirstAtA = await child.resources.query({ ...OPEN, nodeId: a });
-    const asFirstAtB = await child.resources.query({ ...OPEN, nodeId: b }).then(() => 'resolved', (e: Error & { nodeId?: string }) => [e.name, e.nodeId]);
+    const asFirstAtA = await child.resources.queryCurrent({ ...OPEN, nodeId: a });
+    const asFirstAtB = await child.resources.queryCurrent({ ...OPEN, nodeId: b }).then(() => 'resolved', (e: Error & { nodeId?: string }) => [e.name, e.nodeId]);
     expect([asFirstAtA.snapshots.map((s) => s.resourceId), asFirstAtB]).toEqual([[atA[0]], ['PermissionDeniedError', b]]);
     admin[Symbol.dispose]();
   });
@@ -170,7 +170,7 @@ describe('a query read once', { timeout: 60000 }, () => {
   // `aud` are absent.
   it('records who wrote each snapshot as `read` does, whole: the writer\'s `access` and `aud` among it', async () => {
     const { admin, atA } = await twoNodes();
-    const { snapshots } = await admin.resources.query(OPEN);
+    const { snapshots } = await admin.resources.queryCurrent(OPEN);
     const queried = snapshots.find((s) => s.resourceId === atA[0])!;
     const read = await admin.resources.read('Deal', atA[0]);
     expect(queried.meta.recordedClaims).toEqual(read!.meta.recordedClaims);
@@ -194,7 +194,7 @@ describe('a query read once', { timeout: 60000 }, () => {
       using member = await pageClient(first);
       entries.length = 0;
 
-      const result = await member.resources.query(OPEN);
+      const result = await member.resources.queryCurrent(OPEN);
       expect(result.snapshots).toHaveLength(6);
       const checked = entries.filter((e) =>
         e.namespace === 'nebula.Resources.query' && e.message === 'read checked' && e.data?.sub === first.sub);
@@ -203,7 +203,7 @@ describe('a query read once', { timeout: 60000 }, () => {
     });
   });
 
-  // MUTATION: drop the version gate from `requests.query`, and the stale page's read is answered.
+  // MUTATION: drop the version gate from `requests.queryCurrent`, and the stale page's read is answered.
   it('answers a page on another version stale, as `read` does', async () => {
     const universe = uniqueScope('q');
     const login = await loginAt(universe);
@@ -212,7 +212,7 @@ describe('a query read once', { timeout: 60000 }, () => {
     const told: Array<OntologyStaleInfo | BuildStaleInfo> = [];
     using old = await pageClient(login, 'tab2', 'v0', (info) => { told.push(info); });
 
-    const refused = await old.resources.query(OPEN).then(() => undefined, (e: unknown) => e);
+    const refused = await old.resources.queryCurrent(OPEN).then(() => undefined, (e: unknown) => e);
     expect(isOntologyStaleError(refused)).toBe(true);
     expect(refused).toMatchObject({ clientVersion: 'v0', currentVersion: ONTOLOGY_VERSION });
     expect(told).toEqual([{ reason: 'ontology-stale', clientVersion: 'v0', currentVersion: ONTOLOGY_VERSION }]);
@@ -227,7 +227,7 @@ describe('a query read once', { timeout: 60000 }, () => {
     using client = await pageClient(await loginAt(universe));
     const newest = await deal(client, ROOT_NODE_ID, 'installs the version');
     await env.STAR.getByName(universe).seedDealsForTest(1000, ROOT_NODE_ID, 'open');
-    const result = await client.resources.query(OPEN);
+    const result = await client.resources.queryCurrent(OPEN);
     expect(result.snapshots).toHaveLength(1001);
     // The seeded rows carry an older moment than the Deal written through a transaction.
     expect(result.snapshots[0].resourceId).toBe('seed-00000');
@@ -242,14 +242,14 @@ describe('a query read once', { timeout: 60000 }, () => {
     const universe = uniqueScope('q');
     using client = await pageClient(await loginAt(universe));
     await deal(client, ROOT_NODE_ID, 'Acme');
-    expect(await message(client.resources.query(query as QueryDescriptor))).toContain(expected);
+    expect(await message(client.resources.queryCurrent(query as QueryDescriptor))).toContain(expected);
   });
 });
 
 /** One page of a read, asked for on the wire with the cursor the last page carried. */
 function pageOf(client: NebulaClient, universe: string, query: QueryDescriptor, cursor?: string): Promise<QueryPage> {
   return client.lmz.callAsync('STAR', universe,
-    client.ctn<ResourcesHostDO>().resources.query(ONTOLOGY_VERSION, query, cursor)) as Promise<QueryPage>;
+    client.ctn<ResourcesHostDO>().resources.queryCurrent(ONTOLOGY_VERSION, query, cursor)) as Promise<QueryPage>;
 }
 
 /** Write `ops` in one transaction on the wire, which must commit, and answer its moment. */
@@ -334,7 +334,7 @@ describe('a query read in pages', { timeout: 120000 }, () => {
         await tx(client, universe, { [id]: { op: 'create', typeName: 'Note', nodeId: ROOT_NODE_ID, value: { title: big(SEVEN_TENTHS, id), board } } });
       }
       entries.length = 0;
-      const result = await client.resources.query({ typeName: 'Note', nodeId: ROOT_NODE_ID, filter: { 'value.board': board } });
+      const result = await client.resources.queryCurrent({ typeName: 'Note', nodeId: ROOT_NODE_ID, filter: { 'value.board': board } });
       expect(result.snapshots.map((s) => s.resourceId)).toEqual(ids);
       const checks = entries.filter((e) => e.message === 'read checked' && e.data?.sub === login.sub);
       expect(checks).toHaveLength(2);
@@ -349,7 +349,7 @@ describe('a query read in pages', { timeout: 120000 }, () => {
       // Each a page of its own. The sixth carries the read past the threshold, and the seventh is a
       // page past it, which a warning at every such page would warn for again.
       for (let i = 0; i < 7; i++) await deal(client, ROOT_NODE_ID, big(1_800_000, `d${i}`));
-      const result = await client.resources.query(OPEN);
+      const result = await client.resources.queryCurrent(OPEN);
       expect(result.snapshots).toHaveLength(7);
       const host = entries.filter((e) => e.namespace === 'nebula.Resources.query' && e.message === 'large query read');
       expect(host).toHaveLength(1);

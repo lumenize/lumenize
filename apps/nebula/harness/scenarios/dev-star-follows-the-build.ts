@@ -197,7 +197,7 @@ import { client } from './nebula';
 const ROOT_NODE_ID = '${ROOT_NODE_ID}';
 const deals = ref(-1);
 onMounted(() => {
-  const list = client.resources.subscribeQuery({ typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { 'value.pipeline': '${pipelineId}' } });
+  const list = client.resources.subscribeCurrent({ typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { 'value.pipeline': '${pipelineId}' } });
   list.onChange(() => { deals.value = (list.resourceIds ?? []).length; });
 });
 </script>
@@ -552,7 +552,7 @@ export async function run(stack: DevStack): Promise<void> {
     // the go node, so the list subscription arrives while the Star still holds the old version:
     // it is answered `checking` and sent again once the install records. The two row
     // subscriptions follow it, and each answered `checking` is sent again the same way.
-    const list = current.resources.subscribeQuery(pipelineQuery);
+    const list = current.resources.subscribeCurrent(pipelineQuery);
     const listAnswer = within(45_000, list.ready); // observed from the start, so a refusal is reported
     const rows = createdDeals.slice(-2).map((id) => current.resources.subscribe('Deal', id));
     const rowsAnswer = within(30_000, Promise.all(rows.map((r) => r.snapshot)));
@@ -593,7 +593,7 @@ export async function run(stack: DevStack): Promise<void> {
     // wipe's restore sends the rows, which the wiped Star refuses as missing once it installs, and
     // the established lists, which are answered `checking` until then and sent again.
     const pipeline2 = crypto.randomUUID();
-    const list2 = current.resources.subscribeQuery({ typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { 'value.pipeline': pipeline2 } });
+    const list2 = current.resources.subscribeCurrent({ typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { 'value.pipeline': pipeline2 } });
     const [first2] = await writePiped(writer, pipeline2);
     const list2Ready = await within(30_000, list2.ready);
     const list2Saw = await until(15_000, () => (list2.resourceIds ?? []).includes(first2));
@@ -691,7 +691,7 @@ export async function run(stack: DevStack): Promise<void> {
     const fences = [fence()];
     const started = Date.now();
     // Registered, so a refusal that restored would send it again.
-    const tenantList = quiet.resources.subscribeQuery(pipelineQuery).ready.then(() => 'answered', staleOrNot);
+    const tenantList = quiet.resources.subscribeCurrent(pipelineQuery).ready.then(() => 'answered', staleOrNot);
     const tenantWrite = quiet.resources.transaction({
       [crypto.randomUUID()]: { op: 'create', typeName: 'Deal', nodeId: ROOT_NODE_ID, value: { title: 'never lands' } },
     }).then(() => 'committed', staleOrNot);
@@ -724,7 +724,7 @@ export async function run(stack: DevStack): Promise<void> {
 
     // ── LIMB 10: a held-back build changes nothing anyone sees ──────────────────────────────
     // Last, because a build left with a finding holds back every build after it.
-    const served = studio.client.resources.subscribeQuery({
+    const served = studio.client.resources.subscribeCurrent({
       typeName: 'ServedBuild', nodeId: MESSAGES_NODE_ID, filter: { 'value.chat': DEFAULT_CHAT_ID },
     });
     disposers.push(() => served[Symbol.dispose]());

@@ -1,6 +1,6 @@
 /**
  * A turn's calls, as a scenario reads them: from the rounds the turn's agent message names, read
- * once through the Client's own `resources.query`, as Studio reads them for its marks. An app's
+ * once through the Client's own `resources.queryCurrent`, as Studio reads them for its marks. An app's
  * admin reads them through dominion, and a collaborator through the `read` at `chat` their invite
  * names, which covers the `rounds` node.
  */
@@ -9,10 +9,10 @@ import type { OrgNodes, QueryDescriptor, QueryReadResult } from '@lumenize/resou
 import { roundsOf, turnCalls, type TurnCall } from '@lumenize/nebula/client';
 
 export async function turnCallsOf(
-  client: { resources: { query(query: QueryDescriptor): Promise<QueryReadResult> } },
+  client: { resources: { queryCurrent(query: QueryDescriptor): Promise<QueryReadResult> } },
   messageId: string,
 ): Promise<TurnCall[]> {
-  return turnCalls((await client.resources.query(roundsOf(messageId))).snapshots);
+  return turnCalls((await client.resources.queryCurrent(roundsOf(messageId))).snapshots);
 }
 
 /**
@@ -25,7 +25,7 @@ export async function turnCallsOf(
  * only where the turn can build: a hook runs only when a build lands.
  */
 export async function checkedTurnCallsOf(
-  client: { resources: { query(query: QueryDescriptor): Promise<QueryReadResult> } },
+  client: { resources: { queryCurrent(query: QueryDescriptor): Promise<QueryReadResult> } },
   messageId: string,
   tree?: () => Promise<OrgNodes>,
 ): Promise<TurnCall[]> {

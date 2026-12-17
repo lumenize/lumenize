@@ -259,7 +259,7 @@ export async function run(stack: DevStack): Promise<void> {
       const made = await collab.resources.transaction({ [id]: { op: 'create', typeName: 'Chat', nodeId: MESSAGES_NODE_ID, value: { title: 'to delete' } } });
       const v0 = committedAt(made, id, "the collaborator's create");
       const query = { typeName: 'Chat', nodeId: MESSAGES_NODE_ID, filter: {} };
-      using open = pageClient.resources.subscribeQuery(query);
+      using open = pageClient.resources.subscribeCurrent(query);
       await open.ready;
       assert.ok((open.resourceIds ?? []).includes(id), 'fixture guard: the open list holds the Chat before the delete');
       const deleted = committedAt(
@@ -269,7 +269,7 @@ export async function run(stack: DevStack): Promise<void> {
         assert.ok(Date.now() < deadline, 'the open list still holds the deleted Chat');
         await new Promise((r) => setTimeout(r, 50));
       }
-      const fresh = await client.resources.query(query);
+      const fresh = await client.resources.queryCurrent(query);
       assert.ok(!fresh.snapshots.some((snap) => snap.resourceId === id), 'a fresh read of the list holds the deleted Chat');
       const tombstone = await read(id);
       assert.equal(tombstone.meta.deleted, true, 'a read by id answers the tombstone');

@@ -74,9 +74,9 @@ describe('ClientResources restores its subscriptions', { timeout: 60000 }, () =>
     using note = client.resources.subscribe('Note', noteId);
     await note.snapshot;
     const query: QueryDescriptor = { typeName: 'Note', nodeId: ROOT_NODE_ID, filter: { 'value.board': boardId } };
-    using notes = client.resources.subscribeQuery(query);
+    using notes = client.resources.subscribeCurrent(query);
     await notes.ready;
-    using roster = client.subscribeQuerySubscribers(query);
+    using roster = client.subscribeCurrentSubscribers(query);
     await roster.ready;
     // Two query rows: the notes, and the tree, which a tab holds as a query of its nodes.
     const every = ['query', 'query', 'resource', 'roster'];
@@ -116,13 +116,13 @@ describe('ClientResources restores its subscriptions', { timeout: 60000 }, () =>
     using kept = client.resources.subscribe('Board', granted.boardId);
     using lost = client.resources.subscribe('Board', hidden.boardId);
     const hiddenList: QueryDescriptor = { typeName: 'Board', nodeId: hidden.nodeId, filter: {} };
-    using lostList = client.resources.subscribeQuery(hiddenList);
+    using lostList = client.resources.subscribeCurrent(hiddenList);
     await Promise.all([kept.snapshot, lost.snapshot, lostList.ready]);
     // A query the Client holds no entry for, as a page calling the host itself would send: no
     // catch-up of the Client's names it, so only the host's answer to its subscribe removes it.
     const other = await boardOnNode(client, 'other');
     const byHand = () => client.lmz.callAsync('STAR', universe,
-      (client.ctn() as any).resources.subscribeQuery(ONTOLOGY_VERSION, { typeName: 'Board', nodeId: other.nodeId, filter: {} }));
+      (client.ctn() as any).resources.subscribeCurrent(ONTOLOGY_VERSION, { typeName: 'Board', nodeId: other.nodeId, filter: {} }));
     expect((await byHand() as { snapshots: unknown[] }).snapshots).toHaveLength(1);
     expect((await rowsOf(universe, address)).map((r) => [r.kind, r.dominion])).toEqual([['query', 1], ['query', 1], ['resource', 1], ['resource', 1]]);
 
@@ -201,7 +201,7 @@ describe('a query whose first read was refused', { timeout: 60000 }, () => {
     const reads = firstReads.filter((h) => h === tree).length;
     expect(reads).toBe(2);
     expect(await client.orgTree.checkPermission(ROOT_NODE_ID, 'read', login.sub)).toBeTypeOf('boolean');
-    using again = client.resources.subscribeQuery(ORG_TREE_QUERY);
+    using again = client.resources.subscribeCurrent(ORG_TREE_QUERY);
     await again.ready;
     expect(again.resourceIds).toContain(ROOT_NODE_ID);
     expect(firstReads.filter((h) => h === tree).length).toBe(reads);
@@ -229,14 +229,18 @@ describe('a method refuses through what it returns, never by throwing', { timeou
     subscribe: ['handle', ['Deal', crypto.randomUUID()]],
     createAndSubscribe: ['handle', ['Deal', crypto.randomUUID(), ROOT_NODE_ID, { title: 'x' }]],
     read: ['promise', ['Deal', crypto.randomUUID()]],
-    query: ['promise', [{ typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: {}, deleted: true }]],
+    // Each list call refuses a filter that names its clause's `meta.latest`.
+    queryCurrent: ['promise', [{ typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { 'meta.latest': false } }]],
+    queryLatest: ['promise', [{ typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { 'meta.latest': false } }]],
+    queryDeleted: ['promise', [{ typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { 'meta.latest': false } }]],
     transaction: ['promise', [{ [crypto.randomUUID()]: { op: 'put', typeName: 'Deal', value: { title: 'x' } } }]],
     onTransactionResourceResolution: ['void', ['Deal', () => undefined]],
     transactionDebounce: ['void', ['Deal', { quietMs: 0 }]],
     unsubscribe: ['void', ['Deal', 'nothing-subscribed']],
     querySnapshots: ['promise', [{ typeName: 'Deal', nodeId: ROOT_NODE_ID }]],
-    subscribeSnapshots: ['handle', [{ typeName: 'Deal', nodeId: ROOT_NODE_ID }]],
-    subscribeQuery: ['handle', [{ typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: {} }]],
+    subscribeCurrent: ['handle', [{ typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { 'meta.latest': false } }]],
+    subscribeLatest: ['handle', [{ typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { 'meta.latest': false } }]],
+    subscribeDeleted: ['handle', [{ typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { 'meta.latest': false } }]],
     invite: ['promise', [[{ email: 'someone@example.com', grants: [] }]]],
     resetDevData: ['promise', []],
     // A Client with no version holds no tree, so it holds nothing at any node.
@@ -259,8 +263,8 @@ describe('a method refuses through what it returns, never by throwing', { timeou
     open: ['maybe-promise', []],
   };
 
-  // Mutations: restore the throw in any one method, such as `query`'s `refuseListing` outside the
-  // Promise, and it throws here; add a member to `client.orgTree` and the pinned set reds.
+  // Mutations: restore the throw in any one method, such as `queryCurrent`'s `refuseClauseKeys`
+  // outside the Promise, and it throws here; add a member to `client.orgTree` and the pinned set reds.
   it('each member of client.resources and client.orgTree returns a Promise, a handle, a value or nothing, and throws nothing', async () => {
     using client = await versionlessClient(await loginAt(uniqueScope('t')));
     const resources = client.resources as unknown as Record<string, (...a: unknown[]) => unknown>;
@@ -303,7 +307,7 @@ describe('a method refuses through what it returns, never by throwing', { timeou
       }
     }
     let roster!: { ready: Promise<void> } & Disposable;
-    expect(() => { roster = client.subscribeQuerySubscribers({ typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: {} }); }).not.toThrow();
+    expect(() => { roster = client.subscribeCurrentSubscribers({ typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: {} }); }).not.toThrow();
     settled.push(roster.ready.then(() => 'roster resolved', () => undefined));
     roster[Symbol.dispose]();
     // Every refusal of a page with no version, or of an argument, rejected; none resolved.
@@ -312,7 +316,7 @@ describe('a method refuses through what it returns, never by throwing', { timeou
 
   // On a Client with a version, past the version refusal that answers first above. In this lane, as
   // the test above: each refusal is the Client's own, made before anything is sent.
-  // Mutations: drop `#hashOf` from `subscribeQuery` → the null query throws at the call; drop the
+  // Mutations: drop `#hashOf` from `subscribeCurrent` → the null query throws at the call; drop the
   // roster's `onUnsendable` → its call throws at the call, and the repeat joins a hung entry.
   it('a query no host could run is refused through its Promise on a Client with a version, and holds nothing', async () => {
     using client = await pageClient(await loginAt(uniqueScope('t')));
@@ -321,11 +325,11 @@ describe('a method refuses through what it returns, never by throwing', { timeou
     const answers: string[] = [];
     for (const query of bad) {
       let handle!: { ready: Promise<void> } & Disposable;
-      expect(() => { handle = client.resources.subscribeQuery(query as never); }).not.toThrow();
+      expect(() => { handle = client.resources.subscribeCurrent(query as never); }).not.toThrow();
       answers.push(await nameOf(handle.ready));
-      answers.push(await nameOf(client.resources.query(query as never)));
+      answers.push(await nameOf(client.resources.queryCurrent(query as never)));
       let roster!: { ready: Promise<void> } & Disposable;
-      expect(() => { roster = client.subscribeQuerySubscribers(query as never); }).not.toThrow();
+      expect(() => { roster = client.subscribeCurrentSubscribers(query as never); }).not.toThrow();
       answers.push(await nameOf(roster.ready));
     }
     expect(answers).toEqual([
@@ -338,7 +342,7 @@ describe('a method refuses through what it returns, never by throwing', { timeou
     const unsendable = { typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { 'value.stage': () => 'open' } } as never;
     for (const attempt of [1, 2]) {
       let roster!: { ready: Promise<void> } & Disposable;
-      expect(() => { roster = client.subscribeQuerySubscribers(unsendable); }, `attempt ${attempt}`).not.toThrow();
+      expect(() => { roster = client.subscribeCurrentSubscribers(unsendable); }, `attempt ${attempt}`).not.toThrow();
       expect(await nameOf(roster.ready), `attempt ${attempt}`).toBe('InvalidArgumentError');
       roster[Symbol.dispose]();
     }
@@ -446,7 +450,7 @@ describe('a subscription the caller cannot read', { timeout: 60000 }, () => {
     const query: QueryDescriptor = { typeName: 'Board', nodeId, filter: {} };
 
     const first = member.resources.subscribe('Board', boardId);
-    const firstList = member.resources.subscribeQuery(query);
+    const firstList = member.resources.subscribeCurrent(query);
     await first.snapshot;
     await firstList.ready;
     // The revoke ends the list, and the write after it ends the resource's subscription.
@@ -456,7 +460,7 @@ describe('a subscription the caller cannot read', { timeout: 60000 }, () => {
 
     await admin.orgTree.setPermission(nodeId, memberLogin.sub, 'read');
     using second = member.resources.subscribe('Board', boardId);
-    using secondList = member.resources.subscribeQuery(query);
+    using secondList = member.resources.subscribeCurrent(query);
     expect(await second.snapshot).not.toBeNull();
     await secondList.ready;
     // A grant brings nothing back to an ended handle.

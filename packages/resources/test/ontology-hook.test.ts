@@ -80,8 +80,8 @@ const BOTH = {
 /**
  * One hook, run both ways from this function's own source: in a facet, as a module exporting it
  * the way a build bundles an app's `index.ts`, and in-process on the object the host hands out. It
- * creates two nodes, then a third whose slug the first holds, then calls `read`, `query` and
- * `transaction`, and writes what each answered into a node's label, which is free text. It holds
+ * creates two nodes, then a third whose slug the first holds, then calls `read`, `queryCurrent`
+ * and `transaction`, and writes what each answered into a node's label, which is free text. It holds
  * no nested named function, since a transform may wrap one in a helper the facet lacks.
  */
 async function bothWaysHook({ orgTree, resources, rootNodeId }: { orgTree: any; resources: any; rootNodeId: string }): Promise<void> {
@@ -92,7 +92,7 @@ async function bothWaysHook({ orgTree, resources, rootNodeId }: { orgTree: any; 
   const refused = await orgTree.ensureNode('6f1c2a90-0000-4000-8000-00000000a003', rootNodeId, 'alpha', 'Taken').then(
     () => null, (e: any) => ({ name: e.name, message: e.message, remote: e.remote === true }));
   const stale: string[] = [];
-  for (const call of ['read', 'query', 'transaction']) stale.push(await resources[call]().then(() => 'resolved', (e: any) => e.name));
+  for (const call of ['read', 'queryCurrent', 'transaction']) stale.push(await resources[call]().then(() => 'resolved', (e: any) => e.name));
   await orgTree.ensureNode('6f1c2a90-0000-4000-8000-00000000a004', rootNodeId, 'report', JSON.stringify({ made, refused, stale }));
 }
 
@@ -245,7 +245,7 @@ describe('a Star runs an app hook before it records the version', { timeout: 600
       onShouldRefreshUI: (info) => { reloads.push(info); },
     });
     // The tree's query, as a page's factory holds it: the store fills from what it joins.
-    using tree = next.resources.subscribeQuery(ORG_TREE_QUERY);
+    using tree = next.resources.subscribeCurrent(ORG_TREE_QUERY);
     void tree.ready.catch(() => {});
     await vi.waitFor(async () => expect(await installed(universe)).toBe(version), { timeout: 15000 });
     await vi.waitFor(() => expect(tree.resourceIds).toContain(made), { timeout: 10000 });

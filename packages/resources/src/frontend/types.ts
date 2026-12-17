@@ -91,8 +91,11 @@ export interface StoreClient {
     /** Subscribe to a resource (auto-subscribe 0→1). Returns a handle the factory
      *  holds and disposes after the grace period; fanout arrives via the adapter. */
     subscribe(resourceType: string, resourceId: string): ResourceSubscription;
-    /** Subscribe to a live query. `store.query` holds the handle while a scope reads it. */
-    subscribeQuery(query: QueryDescriptor): QuerySubscription;
+    /** Subscribe to a live list, one call each. `store.queryCurrent` and its siblings hold the
+     *  handle while a scope reads it. */
+    subscribeCurrent(query: QueryDescriptor): QuerySubscription;
+    subscribeLatest(query: QueryDescriptor): QuerySubscription;
+    subscribeDeleted(query: QueryDescriptor): QuerySubscription;
   };
 }
 
@@ -173,17 +176,22 @@ export interface StoreQuery {
 /**
  * The store. `resources` holds the page's own entries by type, typed from the ontology, and
  * another mesh node's view under its address, `store.resources['GALAXY/acme.crm']`. `at` hands
- * back that view for what `client.at` takes, so no app spells an address. `query` hands back a
- * live query's result. `resources`, `at`, `query` and `lmz` are the store's own, and the app's
- * state beside them cannot use those names.
+ * back that view for what `client.at` takes, so no app spells an address. `queryCurrent`,
+ * `queryLatest` and `queryDeleted` each hand back a live list. `resources`, `at`, those three and
+ * `lmz` are the store's own, and the app's state beside them cannot use those names.
  */
 export interface NebulaStore {
   resources: StoreResources & { [address: `${string}/${string}`]: MeshNodeView };
   /** Another mesh node's view, by tier or address: `store.at('galaxy')._OrgNode[id]`. It is an
    *  empty view until the page's scope is known, and for a tier the scope lacks. */
   readonly at: (target: MeshNodeTarget) => MeshNodeView;
-  /** A live query's result, held while a scope reads it: `store.query({ typeName, nodeId, filter }).ids`. */
-  readonly query: (descriptor: QueryDescriptor) => StoreQuery;
+  /** The current resources a query names, held while a scope reads it:
+   *  `store.queryCurrent({ typeName, nodeId, filter }).ids`. */
+  readonly queryCurrent: (descriptor: QueryDescriptor) => StoreQuery;
+  /** Each resource's latest snapshot a query names, a tombstone or not, held as {@link queryCurrent} is. */
+  readonly queryLatest: (descriptor: QueryDescriptor) => StoreQuery;
+  /** Each deleted resource a query names, as its tombstone, held as {@link queryCurrent} is. */
+  readonly queryDeleted: (descriptor: QueryDescriptor) => StoreQuery;
   /** The connection, the profiles, and the toasts a page shows; an app writes here only by a
    *  `push` onto `toasts`. */
   lmz: { toasts: Toast[]; [key: string]: any };

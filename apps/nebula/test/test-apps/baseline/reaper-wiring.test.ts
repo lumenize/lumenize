@@ -138,15 +138,15 @@ describe('a send that finds a tab gone removes every row of its address', () => 
     const { client: doomed, payload } = await createInvitedClient(NebulaClientTest, new Browser(), star, star, 'member@example.com');
     await admin.orgTree.setPermission(team, payload.sub, 'read');
     const watcher = await adminTab(star);
-    using roster = watcher.subscribeQuerySubscribers(query);
+    using roster = watcher.subscribeCurrentSubscribers(query);
     await roster.ready;
 
     const held = uuid();
     await commit(admin, star, { [held]: child(parent, team) });
     expect(await doomed.resources.subscribe('Child', held).snapshot).not.toBeNull();
-    using list = doomed.resources.subscribeQuery(query);
+    using list = doomed.resources.subscribeCurrent(query);
     await list.ready;
-    using watch = doomed.subscribeQuerySubscribers(query);
+    using watch = doomed.subscribeCurrentSubscribers(query);
     await watch.ready;
     await doomed.holdTree();
     const id = addressOfClient(doomed);
@@ -159,7 +159,7 @@ describe('a send that finds a tab gone removes every row of its address', () => 
     else if (send === 'the tree\'s push') await admin.orgTree.ensureNode(uuid(), ROOT_NODE_ID, 'n', 'Node');
     else {
       // A new data-subscriber's join grows the roster, which goes to every watcher, the gone tab among them.
-      using joined = admin.resources.subscribeQuery(query);
+      using joined = admin.resources.subscribeCurrent(query);
       await joined.ready;
     }
 
@@ -211,7 +211,7 @@ describe('the first answer to a new subscriber reaps a tab that is already gone'
     setDebugSink((e) => entries.push(e));
     try {
       const { star, accessToken, query } = await starWithParent();
-      const tab = await subscribeAsAbsentTab('STAR', star, star, accessToken, through('resources', 'subscribeQuerySubscribers')(VERSION, query));
+      const tab = await subscribeAsAbsentTab('STAR', star, star, accessToken, through('resources', 'subscribeCurrentSubscribers')(VERSION, query));
       await vi.waitFor(() => expect(reaped(entries, tab)).toBe(true));
       await vi.waitFor(async () => expect(await rows('STAR', star, 'roster', tab)).toBe(0));
     } finally {
@@ -286,7 +286,7 @@ describe('a re-subscribe that lands before its reaper keeps its row', () => {
     const { star, parent } = await starWithParent();
     const tab = await adminTab(star);
     const query: QueryDescriptor = { typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { 'value.parent': parent } };
-    using list = tab.resources.subscribeQuery(query); await list.ready;
+    using list = tab.resources.subscribeCurrent(query); await list.ready;
     const id = addressOfClient(tab);
     // A send to the tab failed, and its reaper took the row.
     const failedAt = new Date().toISOString();

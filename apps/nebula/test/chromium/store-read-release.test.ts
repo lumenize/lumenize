@@ -1,7 +1,7 @@
 /**
  * A store read whose input changes lets go of what it read before, while its component still
  * renders: through a `computed`, a `watchEffect` and a template read, each in a Vapor component. A
- * key some reader in the component still reads is kept. `store.query` holds a query by its hash the
+ * key some reader in the component still reads is kept. `store.queryCurrent` holds a query by its hash the
  * way an entry is held by its key, through the same `trackRead`, so an entry's key stands in for a
  * query's hash here.
  *

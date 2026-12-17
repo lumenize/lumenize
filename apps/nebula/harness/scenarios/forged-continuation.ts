@@ -200,7 +200,7 @@ export async function run(stack: DevStack): Promise<void> {
     hostile.send(JSON.stringify({
       type: 'call', callId: 'hostile-sub', loadId: 'hostile-load', binding: 'STAR', instance: devStar,
       // A roster's first answer is a push whatever version the Star runs: a stale one is pushed its refusal.
-      chain: preprocess([{ type: 'get', key: 'resources' }, { type: 'get', key: 'subscribeQuerySubscribers' },
+      chain: preprocess([{ type: 'get', key: 'resources' }, { type: 'get', key: 'subscribeCurrentSubscribers' },
         { type: 'apply', args: ['forged', { typeName: 'Thing', nodeId: '00000000-0000-4000-8000-000000000000', filter: {} }] }]),
       handler: preprocess([{ type: 'get', key: 'onAnswer' }, { type: 'apply', args: [] }]),
       onErrorOnly: true,

@@ -415,7 +415,7 @@ export async function connectDriver<C extends NebulaClient = NebulaClient>(
   });
   if (opts.onTree) {
     const onTree = opts.onTree;
-    const tree = client.resources.subscribeQuery(ORG_TREE_QUERY);
+    const tree = client.resources.subscribeCurrent(ORG_TREE_QUERY);
     const tell = () => { void client.orgTree.getState().then(onTree, () => { /* a tree not readable yet tells nothing */ }); };
     tree.onChange(tell);
     void tree.ready.then(tell, () => { /* its refusal is the scenario's to find */ });

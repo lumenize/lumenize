@@ -34,7 +34,7 @@ describe('the read_file record', () => {
     const { client } = await universeAdminClient(
       NebulaClientTest, new Browser(), scope, scope, 'admin@example.com', CHAT_MESSAGE_ONTOLOGY_VERSION,
     );
-    using sub = client.resources.subscribeQuery(chatQuery); await sub.ready;
+    using sub = client.resources.subscribeCurrent(chatQuery); await sub.ready;
 
     const userMessageId = crypto.randomUUID();
     client.callGalaxyChatScripted(scope, 'what does the API look like?', READ_THEN_ANSWER, userMessageId);

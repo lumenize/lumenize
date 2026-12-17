@@ -126,7 +126,7 @@ The asymmetry is intentional. Config-named annotations are unambiguous about sco
 
 ### Indexes {#indexes}
 
-A query filters on a field only when an index lets it look the value up ([`subscribeQuery`](./api-reference.md#resourcessubscribequery)). Declare one with `@index`:
+A query filters on a field only when an index lets it look the value up ([`subscribeCurrent`](./api-reference.md#resourcessubscribecurrent)). Declare one with `@index`:
 
 ```typescript @skip-check
 /** @index stage, amount */

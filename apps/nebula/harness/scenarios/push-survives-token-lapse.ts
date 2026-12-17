@@ -137,7 +137,7 @@ export async function run(stack: DevStack): Promise<void> {
     const { tab: live } = await ownerTab(liveTold);
     await live.resources.subscribe('Chat', chatId).snapshot;
     const listQuery = { typeName: 'Chat', nodeId: ROOT_NODE_ID, filter: {}, allowScan: true };
-    const liveList = live.resources.subscribeQuery(listQuery);
+    const liveList = live.resources.subscribeCurrent(listQuery);
     disposers.push(() => { try { liveList[Symbol.dispose](); } catch { /* already */ } });
     await liveList.ready;
     const { tab: revoked, browser: revokedBrowser } = await ownerTab();
@@ -225,7 +225,7 @@ export async function run(stack: DevStack): Promise<void> {
         + `the return was told ${toldOnReturn}; subscribes ${subscribes}, owed ${owed}; catch-ups ${catchUps}, owed ${toldTrue} (told ${JSON.stringify(liveTold)})`);
     limb('limb 2 — a push to a tab whose session was revoked', silent && state === 'disconnected' && reaped,
       `the push ${silent ? 'never arrived' : 'ARRIVED'}; the tab is ${state}; the held push reaped its row: ${reaped}`);
-    const fresh = (await live.resources.query(listQuery)).snapshots.map((x) => x.resourceId).sort();
+    const fresh = (await live.resources.queryCurrent(listQuery)).snapshots.map((x) => x.resourceId).sort();
     const held = [...(liveList.resourceIds ?? [])].sort();
     const matches = JSON.stringify(held) === JSON.stringify(fresh);
     limb(`limb 3 — the list after a return told ${toldOnReturn}`, matches && catchUps === toldTrue && listSubscribes === 1,

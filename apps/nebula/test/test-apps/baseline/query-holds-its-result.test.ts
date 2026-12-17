@@ -140,7 +140,7 @@ describe('a message carries a commit to a tab as one step', () => {
     const tab = await adminTab(s.star);
     const query = s.at(s.team);
     await tab.resources.subscribe('Parent', s.parent).snapshot;
-    using list = tab.resources.subscribeQuery(query);
+    using list = tab.resources.subscribeCurrent(query);
     await list.ready;
     let version = (await s.admin.resources.read('Parent', s.parent))!.meta.validFrom;
 
@@ -171,7 +171,7 @@ describe('a message carries a commit to a tab as one step', () => {
     const s = await star();
     const { client: tab, sub } = await member(s, s.team);
     const query = s.at(s.team);
-    using list = tab.resources.subscribeQuery(query);
+    using list = tab.resources.subscribeCurrent(query);
     await list.ready;
     const seen = tab.pushes.length;
     await s.admin.orgTree.revokePermission(s.team, sub);
@@ -179,7 +179,7 @@ describe('a message carries a commit to a tab as one step', () => {
     for (let i = 0; i < 3; i++) await write(s.admin, { [uuid()]: child(s.parent, s.team) });
     // The admin's own list hears every commit, the barrier for the member's silence.
     const watcher = await adminTab(s.star);
-    using watched = watcher.resources.subscribeQuery(query);
+    using watched = watcher.resources.subscribeCurrent(query);
     await watched.ready;
     await write(s.admin, { [uuid()]: child(s.parent, s.team) });
     await vi.waitFor(() => expect(watched.resourceIds).toHaveLength(4));
@@ -203,10 +203,10 @@ describe('a message carries a commit to a tab as one step', () => {
       await s.admin.orgTree.setPermission(other, sub, 'read');
       const watcher = await adminTab(s.star);
       const [a, b] = [s.at(s.team), s.at(other)];
-      using tabA = tab.resources.subscribeQuery(a); await tabA.ready;
-      using tabB = tab.resources.subscribeQuery(b); await tabB.ready;
-      using watchA = watcher.resources.subscribeQuery(a); await watchA.ready;
-      using watchB = watcher.resources.subscribeQuery(b); await watchB.ready;
+      using tabA = tab.resources.subscribeCurrent(a); await tabA.ready;
+      using tabB = tab.resources.subscribeCurrent(b); await tabB.ready;
+      using watchA = watcher.resources.subscribeCurrent(a); await watchA.ready;
+      using watchB = watcher.resources.subscribeCurrent(b); await watchB.ready;
       // Every change that shuts a subscriber out tells them itself, so a commit's own check is
       // reached only by a row that outlived one. This plants it: the tab's row for `a` names a
       // subscriber holding nothing.
@@ -236,7 +236,7 @@ describe('a grant or a path changes who is sent a query', () => {
     const { client: tab } = await member(s, side);
     const query = s.at(s.team);
     await write(s.admin, { [uuid()]: child(s.parent, s.team) });
-    using list = tab.resources.subscribeQuery(query);
+    using list = tab.resources.subscribeCurrent(query);
     await list.ready;
     expect(list.resourceIds).toHaveLength(1);
     const id = addressOfClient(tab);
@@ -253,7 +253,7 @@ describe('a grant or a path changes who is sent a query', () => {
 
     // Nothing asks again for a list a denial ended (ADR-026): the page subscribes again.
     await s.admin.orgTree.addEdge(side, s.team);
-    using again = tab.resources.subscribeQuery(query);
+    using again = tab.resources.subscribeCurrent(query);
     await again.ready;
     expect(again.resourceIds).toHaveLength(2);
     expect([list.resourceIds, endedAt(list)]).toEqual([undefined, s.team]);
@@ -269,7 +269,7 @@ describe('a grant or a path changes who is sent a query', () => {
     const { client: tab, sub } = await member(s, s.team);
     const query = s.at(s.team);
     await write(s.admin, { [uuid()]: child(s.parent, s.team) });
-    using list = tab.resources.subscribeQuery(query);
+    using list = tab.resources.subscribeCurrent(query);
     await list.ready;
     await tab.holdTree();
     tab.dropPushes = 1;
@@ -290,14 +290,14 @@ describe('a tab in step stays in step', () => {
     const s = await star();
     const tab = await adminTab(s.star);
     const query = s.at(s.team);
-    using list = tab.resources.subscribeQuery(query);
+    using list = tab.resources.subscribeCurrent(query);
     await list.ready;
     const reads = firstReads(query);
     await write(s.admin, { [uuid()]: child(s.parent, s.team) });
     await write(s.admin, { [uuid()]: { op: 'create', typeName: 'Parent', nodeId: ROOT_NODE_ID, value: { name: 'unrelated' } } });
     await write(s.admin, { [uuid()]: child(s.parent, ROOT_NODE_ID) });
     const second = await adminTab(s.star);
-    using joined = second.resources.subscribeQuery(query);
+    using joined = second.resources.subscribeCurrent(query);
     await joined.ready;
     await write(s.admin, { [uuid()]: child(s.parent, s.team) });
     await vi.waitFor(() => expect(list.resourceIds).toHaveLength(2));
@@ -315,9 +315,9 @@ describe('a tab in step stays in step', () => {
     const tab = await adminTab(s.star);
     const { client: out, sub } = await member(s, s.team);
     const query = s.at(s.team);
-    using list = tab.resources.subscribeQuery(query);
+    using list = tab.resources.subscribeCurrent(query);
     await list.ready;
-    using outList = out.resources.subscribeQuery(query);
+    using outList = out.resources.subscribeCurrent(query);
     await outList.ready;
     const first = await write(s.admin, { [uuid()]: child(s.parent, s.team) });
     await vi.waitFor(() => expect(list.resourceIds).toHaveLength(1));
@@ -356,8 +356,8 @@ describe('a tab in step stays in step', () => {
     const [a, b] = [s.at(s.team), s.at(other)];
     const tabA = await adminTab(s.star);
     const tabB = await adminTab(s.star);
-    using listA = tabA.resources.subscribeQuery(a); await listA.ready;
-    using listB = tabB.resources.subscribeQuery(b); await listB.ready;
+    using listA = tabA.resources.subscribeCurrent(a); await listA.ready;
+    using listB = tabB.resources.subscribeCurrent(b); await listB.ready;
     const [readsA, readsB] = [firstReads(a), firstReads(b)];
     const [x, y] = [uuid(), uuid()];
     const original = Resources.prototype.patchOf;
@@ -383,7 +383,7 @@ describe('a tab in step stays in step', () => {
     const s = await star();
     const tab = await adminTab(s.star);
     const query = s.at(s.team);
-    using list = tab.resources.subscribeQuery(query);
+    using list = tab.resources.subscribeCurrent(query);
     await list.ready;
     const reads = firstReads(query);
     await (runInDurableObject as any)((env as any).STAR.getByName(s.star), (star: { lmz: { broadcast: (...args: unknown[]) => void } }) => {
@@ -426,16 +426,16 @@ describe('a first read', () => {
     const created = await write(s.admin, { [r]: child(s.parent, s.team, 'open') });
     const open: QueryDescriptor = { typeName: 'Child', nodeId: s.team, filter: { 'value.parent': s.parent, 'value.label': 'open' } };
     const won: QueryDescriptor = { typeName: 'Child', nodeId: s.team, filter: { 'value.parent': s.parent, 'value.label': 'won' } };
-    using listOpen = tab.resources.subscribeQuery(open); await listOpen.ready;
+    using listOpen = tab.resources.subscribeCurrent(open); await listOpen.ready;
     expect(listOpen.resourceIds).toEqual([r]);
 
     const held = holdCalls(tab, 1)(1);
-    using reading = tab.resources.subscribeQuery(s.at(ROOT_NODE_ID));
+    using reading = tab.resources.subscribeCurrent(s.at(ROOT_NODE_ID));
     await held.reached;
     const seen = tab.pushes.length;
     await write(s.admin, { [r]: { op: 'put', ifUnchangedSince: created, value: { parent: s.parent, label: 'won' } } });
     await vi.waitFor(() => expect(tab.pushes.length).toBeGreaterThan(seen));
-    using listWon = tab.resources.subscribeQuery(won);
+    using listWon = tab.resources.subscribeCurrent(won);
     let bothHold = 0;
     const check = () => { if (listOpen.resourceIds!.includes(r) && listWon.resourceIds!.includes(r)) bothHold++; };
     listOpen.onChange(check);
@@ -463,7 +463,7 @@ describe('a first read', () => {
     const tab = await adminTab(s.star);
     const query = s.at(s.team);
     const held = holdSecondPage(tab);
-    using list = tab.resources.subscribeQuery(query);
+    using list = tab.resources.subscribeCurrent(query);
     await held.reached;
     // Between the pages: one result changed, one added, and the last of them removed.
     const changed = await write(s.admin, { [ids[0]!]: { op: 'put', ifUnchangedSince: at[ids[0]!]!, value: { parent: s.parent, label: 'changed' } } });
@@ -472,7 +472,7 @@ describe('a first read', () => {
     await write(s.admin, { [ids[2]!]: { op: 'delete', ifUnchangedSince: at[ids[2]!]! } });
     held.release();
     await list.ready;
-    const fresh = await tab.resources.query(query);
+    const fresh = await tab.resources.queryCurrent(query);
     expect([...list.resourceIds!].sort()).toEqual(fresh.snapshots.map((x) => x.resourceId).sort());
     expect(tab._heldForTest(ids[0]!)?.meta.validFrom).toBe(changed);
     expect(catchUps(query)).toBe(0);
@@ -488,7 +488,7 @@ describe('a first read', () => {
     const tab = await adminTab(s.star);
     const query = s.at(s.team);
     const held = holdSecondPage(tab);
-    using list = tab.resources.subscribeQuery(query);
+    using list = tab.resources.subscribeCurrent(query);
     await held.reached;
     vi.mocked(tab.lmz.callAsync).mockRestore();
     const sent = vi.spyOn(tab.lmz, 'callAsync');
@@ -497,7 +497,7 @@ describe('a first read', () => {
     sent.mockRestore();
     held.release();
     await list.ready;
-    const fresh = await tab.resources.query(query);
+    const fresh = await tab.resources.queryCurrent(query);
     expect([...list.resourceIds!].sort()).toEqual(fresh.snapshots.map((x) => x.resourceId).sort());
     tab[Symbol.dispose](); s.admin[Symbol.dispose]();
   });
@@ -512,7 +512,7 @@ describe('a first read', () => {
     const tab = await adminTab(s.star);
     const query = s.at(s.team);
     const held = holdSecondPage(tab);
-    using list = tab.resources.subscribeQuery(query);
+    using list = tab.resources.subscribeCurrent(query);
     await held.reached;
     const reads = firstReads(query);
     await write(s.admin, { [uuid()]: child(s.parent, s.team, big(300_000)) });
@@ -527,7 +527,7 @@ describe('a first read', () => {
     await s.admin.orgTree.addEdge(side, s.team);
     const { client: denied } = await member(s, side);
     const heldDenied = holdSecondPage(denied);
-    using deniedList = denied.resources.subscribeQuery(query);
+    using deniedList = denied.resources.subscribeCurrent(query);
     await heldDenied.reached;
     await s.admin.orgTree.removeEdge(side, s.team);
     heldDenied.release();
@@ -550,11 +550,11 @@ describe('a first read', () => {
     const tab = await adminTab(s.star);
     const other = uuid();
     await s.admin.orgTree.ensureNode(other, ROOT_NODE_ID, 'other', 'Other');
-    using otherList = tab.resources.subscribeQuery(s.at(other));
+    using otherList = tab.resources.subscribeCurrent(s.at(other));
     await otherList.ready;
     // Call 2 is the read's second page, and call 3 the catch-up its join starts.
     const held = holdCalls(tab, 2, 3);
-    using list = tab.resources.subscribeQuery(s.at(s.team));
+    using list = tab.resources.subscribeCurrent(s.at(s.team));
     await held(2).reached;
     const received = tab.pushes.length;
     const behind = uuid();
@@ -578,10 +578,10 @@ describe('a first read', () => {
     await threeLarge(s);
     const tab = await adminTab(s.star);
     const query = s.at(s.team);
-    using steady = tab.resources.subscribeQuery(s.at(ROOT_NODE_ID));
+    using steady = tab.resources.subscribeCurrent(s.at(ROOT_NODE_ID));
     await steady.ready;
     const held = holdSecondPage(tab);
-    using list = tab.resources.subscribeQuery(query);
+    using list = tab.resources.subscribeCurrent(query);
     await held.reached;
     await write(s.admin, { [uuid()]: child(s.parent, ROOT_NODE_ID) });
     await new Promise((r) => setTimeout(r, 32_000));
@@ -599,7 +599,7 @@ describe('a patch keeps the whole value', () => {
     const s = await star();
     const tab = await adminTab(s.star);
     const query = s.at(s.team);
-    using list = tab.resources.subscribeQuery(query);
+    using list = tab.resources.subscribeCurrent(query);
     await list.ready;
     const id = uuid();
     const tags = new Map([['q1', 3]]);
@@ -673,14 +673,14 @@ describe('what a commit writes and what a subscribe answers', () => {
     expect(baseCreate).toBe(unindexedCreate + 1);
 
     const [one, two] = [await adminTab(s.star), await adminTab(s.star)];
-    using q1 = one.resources.subscribeQuery(s.at(s.team)); await q1.ready;
-    using q1again = two.resources.subscribeQuery(s.at(s.team)); await q1again.ready;
+    using q1 = one.resources.subscribeCurrent(s.at(s.team)); await q1.ready;
+    using q1again = two.resources.subscribeCurrent(s.at(s.team)); await q1again.ready;
     // One row more than a create at a quiet node, the query's moment, which with the written index
     // is two more than a commit wrote before this task.
     expect(await rowsWritten(s.star, () => createAt(s.team))).toBe(baseCreate + 1);
     expect(await rowsWritten(s.star, () => update(seedTeam.id, seedTeam.at))).toBe(baseUpdate + 1);
 
-    using q2 = one.resources.subscribeQuery({ typeName: 'Child', nodeId: s.team, filter: { 'value.parent': s.parent, 'value.label': 'c' } }); await q2.ready;
+    using q2 = one.resources.subscribeCurrent({ typeName: 'Child', nodeId: s.team, filter: { 'value.parent': s.parent, 'value.label': 'c' } }); await q2.ready;
     expect(await rowsWritten(s.star, () => createAt(s.team))).toBe(baseCreate + 2);
     one[Symbol.dispose](); two[Symbol.dispose](); s.admin[Symbol.dispose]();
   });
@@ -691,22 +691,22 @@ describe('what a commit writes and what a subscribe answers', () => {
     const s = await star();
     const { client: denied } = await member(s, s.team);
     await s.admin.orgTree.revokePermission(s.team, (denied.claims as { sub: string }).sub);
-    using refused = denied.resources.subscribeQuery(s.at(s.team));
+    using refused = denied.resources.subscribeCurrent(s.at(s.team));
     await expect(refused.ready).rejects.toMatchObject({ name: 'PermissionDeniedError', nodeId: s.team });
 
     const stale = (await adminClientAt(NebulaClientTest, new Browser(), s.star, s.star, adminOf.get(s.star)!, 'v0')).client;
-    using old = stale.resources.subscribeQuery(s.at(s.team));
+    using old = stale.resources.subscribeCurrent(s.at(s.team));
     await expect(old.ready).rejects.toMatchObject({ name: 'OntologyStaleError' });
 
     const tab = await adminTab(s.star);
     const held: Array<{ [Symbol.dispose](): void }> = [];
     for (let i = 0; i < 200; i++) {
-      const q = tab.resources.subscribeQuery({ typeName: 'Child', nodeId: s.team, filter: { 'value.parent': s.parent, 'value.label': `l${i}` } });
+      const q = tab.resources.subscribeCurrent({ typeName: 'Child', nodeId: s.team, filter: { 'value.parent': s.parent, 'value.label': `l${i}` } });
       held.push(q);
     }
     await Promise.all(held.map((q) => (q as unknown as { ready: Promise<void> }).ready));
-    const past = tab.resources.subscribeQuery({ typeName: 'Child', nodeId: s.team, filter: { 'value.parent': s.parent, 'value.label': 'one too many' } });
-    // The message api-reference § client.resources.subscribeQuery quotes, with `Child` for `Deal`.
+    const past = tab.resources.subscribeCurrent({ typeName: 'Child', nodeId: s.team, filter: { 'value.parent': s.parent, 'value.label': 'one too many' } });
+    // The message api-reference § client.resources.subscribeCurrent quotes, with `Child` for `Deal`.
     await expect(past.ready).rejects.toThrow('Child already has 200 different live queries at this node, which is the most a type may have at one node. Filter one of them further in the page');
     for (const q of held) q[Symbol.dispose]();
     denied[Symbol.dispose](); stale[Symbol.dispose](); tab[Symbol.dispose](); s.admin[Symbol.dispose]();
@@ -745,7 +745,7 @@ async function snapshotRowsRead(name: string, run: () => Promise<unknown>): Prom
 /** A catch-up as a page sends it, each query in the form its subscription stored, answered by the Star. */
 const catchUpCall = (client: NebulaClientTest, name: string, requests: CatchUpRequest[], version = VERSION) =>
   client.lmz.callAsync('STAR', name, client.ctn<StarTest>().resources.catchUp(version, requests.map((r) =>
-    'query' in r && !r.query.deleted ? { ...r, query: storedFormOf('current', r.query) } : r))) as Promise<CatchUpPage>;
+    'query' in r ? { ...r, query: storedFormOf('current', r.query) } : r))) as Promise<CatchUpPage>;
 
 describe('a tab that missed writes catches up from the moment it holds', () => {
   // MUTATION: answer every catch-up with `readWhole`, and the tab reads again from the start.
@@ -753,8 +753,8 @@ describe('a tab that missed writes catches up from the moment it holds', () => {
     const s = await star();
     const [tab, steady] = [await adminTab(s.star), await adminTab(s.star)];
     const query = s.at(s.team);
-    using list = tab.resources.subscribeQuery(query); await list.ready;
-    using kept = steady.resources.subscribeQuery(query); await kept.ready;
+    using list = tab.resources.subscribeCurrent(query); await list.ready;
+    using kept = steady.resources.subscribeCurrent(query); await kept.ready;
     const reads = firstReads(query);
     tab.dropPushes = 1;
     await write(s.admin, { [uuid()]: child(s.parent, s.team, 'one') });
@@ -779,8 +779,8 @@ describe('a tab that missed writes catches up from the moment it holds', () => {
     await s.admin.orgTree.ensureNode(other, ROOT_NODE_ID, 'other', 'Other');
     const [qa, qb, r] = [s.at(s.team), s.at(other), uuid()];
     const v1 = await write(s.admin, { [r]: child(s.parent, ROOT_NODE_ID, 'r one') });
-    using listA = tab.resources.subscribeQuery(qa);
-    using listB = tab.resources.subscribeQuery(qb);
+    using listA = tab.resources.subscribeCurrent(qa);
+    using listB = tab.resources.subscribeCurrent(qb);
     using byId = tab.resources.subscribe('Child', r);
     await Promise.all([listA.ready, listB.ready, byId.snapshot]);
     // The first commit, to the first list alone, is lost on its way to the tab.
@@ -813,10 +813,10 @@ describe('a tab that missed writes catches up from the moment it holds', () => {
     const tab = await adminTab(s.star);
     const children = s.at(s.team);
     const parents: QueryDescriptor = { typeName: 'Parent', nodeId: ROOT_NODE_ID, filter: {}, allowScan: true };
-    using a = tab.resources.subscribeQuery(children); await a.ready;
+    using a = tab.resources.subscribeCurrent(children); await a.ready;
     // A write neither query holds moves the host past the first query's moment.
     await write(s.admin, { [uuid()]: child(s.parent, ROOT_NODE_ID, 'elsewhere') });
-    using b = tab.resources.subscribeQuery(parents); await b.ready;
+    using b = tab.resources.subscribeCurrent(parents); await b.ready;
     tab.dropPushes = 2;
     const [c, p] = [uuid(), uuid()];
     await write(s.admin, { [c]: child(s.parent, s.team, 'c') });
@@ -841,7 +841,7 @@ describe('a tab that missed writes catches up from the moment it holds', () => {
     const s = await star();
     const tab = await adminTab(s.star);
     const query = s.at(s.team);
-    using list = tab.resources.subscribeQuery(query); await list.ready;
+    using list = tab.resources.subscribeCurrent(query); await list.ready;
     tab.dropPushes = 2;
     // One moment of four large resources, past 2 MB before its last, then one more.
     const together = [uuid(), uuid(), uuid(), uuid()];
@@ -873,7 +873,7 @@ describe('a tab that missed writes catches up from the moment it holds', () => {
     const s = await star();
     const tab = await adminTab(s.star);
     const query = s.at(s.team);
-    using list = tab.resources.subscribeQuery(query); await list.ready;
+    using list = tab.resources.subscribeCurrent(query); await list.ready;
     // A page ends at the first moment past 2 MB, so four of these take two.
     tab.dropPushes = 4;
     for (let i = 0; i < 4; i++) await write(s.admin, { [uuid()]: child(s.parent, s.team, `${i}:${big(900_000)}`) });
@@ -900,8 +900,8 @@ describe('a tab that missed writes catches up from the moment it holds', () => {
     const tab = await adminTab(s.star);
     const children = s.at(s.team);
     const parents: QueryDescriptor = { typeName: 'Parent', nodeId: ROOT_NODE_ID, filter: {}, allowScan: true };
-    using a = tab.resources.subscribeQuery(children); await a.ready;
-    using b = tab.resources.subscribeQuery(parents); await b.ready;
+    using a = tab.resources.subscribeCurrent(children); await a.ready;
+    using b = tab.resources.subscribeCurrent(parents); await b.ready;
     tab.dropPushes = 4;
     const [c1, p2, c3, p4] = [uuid(), uuid(), uuid(), uuid()];
     const parent = (name: string) => ({ op: 'create' as const, typeName: 'Parent', nodeId: ROOT_NODE_ID, value: { name } });
@@ -926,7 +926,7 @@ describe('a tab that missed writes catches up from the moment it holds', () => {
     const s = await star();
     const tab = await adminTab(s.star);
     const query = s.at(s.team);
-    using list = tab.resources.subscribeQuery(query); await list.ready;
+    using list = tab.resources.subscribeCurrent(query); await list.ready;
     const reads = firstReads(query);
     tab.dropPushes = 4;
     for (let i = 0; i < 4; i++) await write(s.admin, { [uuid()]: child(s.parent, s.team, `${i}:${big(900_000)}`) });
@@ -938,7 +938,7 @@ describe('a tab that missed writes catches up from the moment it holds', () => {
     held.release();
     await vi.waitFor(() => expect(answered(query).at(-1)?.hasMore).toBe(false));
     await write(s.admin, { [uuid()]: child(s.parent, s.team, 'after') });
-    const fresh = await tab.resources.query(query);
+    const fresh = await tab.resources.queryCurrent(query);
     await vi.waitFor(() => expect([...list.resourceIds ?? []].sort()).toEqual(fresh.snapshots.map((x) => x.resourceId).sort()));
     expect(list.resourceIds).toHaveLength(6);
     expect(firstReads(query)).toBe(reads);
@@ -952,7 +952,7 @@ describe('a tab that missed writes catches up from the moment it holds', () => {
     await s.admin.orgTree.ensureNode(other, ROOT_NODE_ID, 'other', 'Other');
     const tab = await adminTab(s.star);
     const query = s.at(s.team);
-    using list = tab.resources.subscribeQuery(query); await list.ready;
+    using list = tab.resources.subscribeCurrent(query); await list.ready;
     // Writes beneath another node touch no query of the tab's, so nothing is sent it.
     for (let i = 0; i < 4; i++) await write(s.admin, { [uuid()]: child(s.parent, other, `${i}:${big(900_000)}`) });
     tab.dropPushes = 1;
@@ -980,7 +980,7 @@ describe('a tab that missed writes catches up from the moment it holds', () => {
     const { client: tab, sub } = await member(s, s.team);
     const query = s.at(s.team);
     await write(s.admin, { [uuid()]: child(s.parent, s.team) });
-    using list = tab.resources.subscribeQuery(query); await list.ready;
+    using list = tab.resources.subscribeCurrent(query); await list.ready;
     expect(list.resourceIds).toHaveLength(1);
     tab.dropPushes = 1;
     await s.admin.orgTree.revokePermission(s.team, sub);
@@ -1034,7 +1034,7 @@ describe('a tab that missed writes catches up from the moment it holds', () => {
     const query = s.at(s.team);
     const before = uuid();
     await write(s.admin, { [before]: child(s.parent, s.team, 'before') });
-    using list = tab.resources.subscribeQuery(query); await list.ready;
+    using list = tab.resources.subscribeCurrent(query); await list.ready;
     expect(list.resourceIds).toEqual([before]);
     const reads = firstReads(query);
     tab.disconnect();
@@ -1065,7 +1065,7 @@ describe('a tab that missed writes catches up from the moment it holds', () => {
     const query = s.at(s.team);
     const id = uuid();
     const created = await write(s.admin, { [id]: child(s.parent, s.team, 'r') });
-    using list = tab.resources.subscribeQuery(query); await list.ready;
+    using list = tab.resources.subscribeCurrent(query); await list.ready;
     tab.dropPushes = 2;
     const own = await tab.resources.transaction({ [id]: { op: 'put', typeName: 'Child', ifUnchangedSince: created, value: { parent: s.parent, label: 'r', at: new Date('2026-11-25T00:00:00.000Z') } } } as never);
     expect(own.kind).toBe('committed');
@@ -1097,11 +1097,11 @@ describe('a tab that missed writes catches up from the moment it holds', () => {
     const tab = await adminTab(s.star);
     const x = uuid();
     const created = await write(s.admin, { [x]: child(s.parent, s.team, 'x') });
-    const inTeam = tab.resources.subscribeQuery(s.at(s.team)); await inTeam.ready;
+    const inTeam = tab.resources.subscribeCurrent(s.at(s.team)); await inTeam.ready;
     tab.dropPushes = 1;
     const keyed = await write(s.admin, { [x]: { op: 'put', ifUnchangedSince: created, value: { parent: s.parent, label: 'x', at: new Date('2026-11-25T00:00:00.000Z') } } });
     await vi.waitFor(() => expect(tab.dropPushes).toBe(0));
-    const all = tab.resources.subscribeQuery(s.at(ROOT_NODE_ID)); await all.ready;
+    const all = tab.resources.subscribeCurrent(s.at(ROOT_NODE_ID)); await all.ready;
     expect('at' in (tab._heldForTest(x)!.value as object)).toBe(true);
     const calls = holdCalls(tab, 1, ...also);
     await write(s.admin, { [x]: { op: 'put', ifUnchangedSince: keyed, value: { parent: s.parent, label: 'x' } } });
@@ -1158,7 +1158,7 @@ describe('a tab that missed writes catches up from the moment it holds', () => {
     const after = uuid();
     await write(run.s.admin, { [after]: child(run.s.parent, ROOT_NODE_ID, 'after') });
     await vi.waitFor(() => expect(run.all.resourceIds).toContain(after));
-    const fresh = await run.tab.resources.query(run.s.at(ROOT_NODE_ID));
+    const fresh = await run.tab.resources.queryCurrent(run.s.at(ROOT_NODE_ID));
     expect([...run.all.resourceIds!].sort()).toEqual(fresh.snapshots.map((x) => x.resourceId).sort());
     expect(run.all.resourceIds).not.toContain(z);
   });
@@ -1170,14 +1170,14 @@ describe('a tab that missed writes catches up from the moment it holds', () => {
   it('a reconnect sends again a catch-up and a first read whose answers never came, and the lists move on', async () => {
     const s = await star();
     const tab = await adminTab(s.star);
-    using list = tab.resources.subscribeQuery(s.at(s.team)); await list.ready;
+    using list = tab.resources.subscribeCurrent(s.at(s.team)); await list.ready;
     tab.dropPushes = 1;
     await write(s.admin, { [uuid()]: child(s.parent, s.team, 'missed') });
     await vi.waitFor(() => expect(tab.dropPushes).toBe(0));
     const lost = holdCalls(tab, 1, 2);
     await write(s.admin, { [uuid()]: child(s.parent, s.team, 'next') });
     await lost(1).reached;   // the catch-up, never answered
-    using reading = tab.resources.subscribeQuery(s.at(ROOT_NODE_ID));
+    using reading = tab.resources.subscribeCurrent(s.at(ROOT_NODE_ID));
     await lost(2).reached;   // the first read, never answered
     const told = vi.spyOn(tab, 'onSubscriptionRequired');
     tab.disconnect();
@@ -1196,13 +1196,13 @@ describe('a tab that missed writes catches up from the moment it holds', () => {
   it('a ready list whose catch-up is refused says so in the page\'s console, naming the type, the node and the reason', async () => {
     const s = await star();
     const tab = await adminTab(s.star);
-    using list = tab.resources.subscribeQuery(s.at(s.team)); await list.ready;
+    using list = tab.resources.subscribeCurrent(s.at(s.team)); await list.ready;
     await (runInDurableObject as any)((env as any).STAR.getByName(s.star), (_i: unknown, c: DurableObjectState) => {
       c.storage.sql.exec(`DELETE FROM Subscriptions WHERE kind = 'query' AND clientAddress = ?`, addressOfClient(tab));
     });
     const other = await adminTab(s.star);
     const held = Array.from({ length: 200 }, (_, i) =>
-      other.resources.subscribeQuery({ typeName: 'Child', nodeId: s.team, filter: { 'value.parent': s.parent, 'value.label': `l${i}` } }));
+      other.resources.subscribeCurrent({ typeName: 'Child', nodeId: s.team, filter: { 'value.parent': s.parent, 'value.label': `l${i}` } }));
     await Promise.all(held.map((q) => q.ready));
     const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
     tab._restoreSubscriptionsForTest();
@@ -1220,9 +1220,9 @@ describe('a tab that missed writes catches up from the moment it holds', () => {
   it('a list let go of mid-read holds back no message for another', async () => {
     const s = await star();
     const tab = await adminTab(s.star);
-    using list = tab.resources.subscribeQuery(s.at(s.team)); await list.ready;
+    using list = tab.resources.subscribeCurrent(s.at(s.team)); await list.ready;
     const lost = holdCalls(tab, 1);
-    const gone = tab.resources.subscribeQuery(s.at(ROOT_NODE_ID));
+    const gone = tab.resources.subscribeCurrent(s.at(ROOT_NODE_ID));
     await lost(1).reached;
     gone[Symbol.dispose]();
     await write(s.admin, { [uuid()]: child(s.parent, s.team, 'after') });
@@ -1235,7 +1235,7 @@ describe('a tab that missed writes catches up from the moment it holds', () => {
     const s = await star();
     const tab = await adminTab(s.star);
     const query = s.at(s.team);
-    using list = tab.resources.subscribeQuery(query); await list.ready;
+    using list = tab.resources.subscribeCurrent(query); await list.ready;
     tab.dropPushes = 1;
     const id = uuid();
     const tags = new Map([['q1', 3]]);
@@ -1259,7 +1259,7 @@ describe('what a catch-up writes', () => {
     const s = await star();
     const tab = await adminTab(s.star);
     const query = s.at(s.team);
-    using list = tab.resources.subscribeQuery(query); await list.ready;
+    using list = tab.resources.subscribeCurrent(query); await list.ready;
     const moment = await write(s.admin, { [uuid()]: child(s.parent, s.team) });
     expect(await rowsWritten(s.star, () => catchUpCall(tab, s.star, [{ query, moment }]))).toBe(0);
     tab[Symbol.dispose](); s.admin[Symbol.dispose]();
@@ -1270,7 +1270,7 @@ describe('what a catch-up writes', () => {
     const s = await star();
     const tab = await adminTab(s.star);
     const held: Array<{ [Symbol.dispose](): void; ready: Promise<void> }> = [];
-    for (let i = 0; i < 200; i++) held.push(tab.resources.subscribeQuery({ typeName: 'Child', nodeId: s.team, filter: { 'value.parent': s.parent, 'value.label': `l${i}` } }) as never);
+    for (let i = 0; i < 200; i++) held.push(tab.resources.subscribeCurrent({ typeName: 'Child', nodeId: s.team, filter: { 'value.parent': s.parent, 'value.label': `l${i}` } }) as never);
     await Promise.all(held.map((q) => q.ready));
     const moment = await write(s.admin, { [uuid()]: child(s.parent, s.team) });
     const past: QueryDescriptor = { typeName: 'Child', nodeId: s.team, filter: { 'value.parent': s.parent, 'value.label': 'one too many' } };
@@ -1380,7 +1380,7 @@ describe('a catch-up names each resource the tab holds by id', () => {
     const hidden = uuid();
     await s.admin.orgTree.ensureNode(hidden, ROOT_NODE_ID, 'hidden', 'Hidden');
     const query = s.at(s.team);
-    using list = tab.resources.subscribeQuery(query); await list.ready;
+    using list = tab.resources.subscribeCurrent(query); await list.ready;
     // A Parent the tab holds by id alone, since its list holds Children.
     const r = uuid();
     const v1 = await write(s.admin, { [r]: { op: 'create', typeName: 'Parent', nodeId: s.team, value: { name: 'here' } } });
@@ -1468,8 +1468,8 @@ describe('a catch-up names each resource the tab holds by id', () => {
     const tab = await adminTab(s.star);
     const children = s.at(s.team);
     const parents: QueryDescriptor = { typeName: 'Parent', nodeId: ROOT_NODE_ID, filter: {}, allowScan: true };
-    using a = tab.resources.subscribeQuery(children); await a.ready;
-    using b = tab.resources.subscribeQuery(parents); await b.ready;
+    using a = tab.resources.subscribeCurrent(children); await a.ready;
+    using b = tab.resources.subscribeCurrent(parents); await b.ready;
     tab.dropPushes = 2;
     const [c1, p1] = [uuid(), uuid()];
     await write(s.admin, { [c1]: child(s.parent, s.team, 'missed') });
@@ -1515,7 +1515,7 @@ describe('a cause every tab shares spreads the work it sets off', () => {
     const tab = await spreadTab(s.star, 0.5);
     const query = s.at(s.team);
     const asked = Date.now();
-    using list = tab.resources.subscribeQuery(query);
+    using list = tab.resources.subscribeCurrent(query);
     await list.ready;
     const read = entries.find((e) => e.message === 'first read' && e.data?.queryHash === storedHashOf('current', query))!;
     expect(at(read) - asked).toBeLessThan(500);
@@ -1535,7 +1535,7 @@ describe('a cause every tab shares spreads the work it sets off', () => {
     const connectedAt: number[] = [];
     const tab = await spreadTab(s.star, 0.5, { onConnectionStateChange: (state: string) => { if (state === 'connected') connectedAt.push(Date.now()); } });
     const query = s.at(s.team);
-    using list = tab.resources.subscribeQuery(query); await list.ready;
+    using list = tab.resources.subscribeCurrent(query); await list.ready;
     const connects = connectedAt.length;
     // A reset drops every socket, and the host it comes back to has no record of the tab.
     await (runInDurableObject as any)((env as any).STAR.getByName(s.star), (_i: unknown, ctx: DurableObjectState) => {
@@ -1556,7 +1556,7 @@ describe('a cause every tab shares spreads the work it sets off', () => {
     const s = await star();
     const refreshedAt: number[] = [];
     const tab = await spreadTab(s.star, 0.5, { onShouldRefreshUI: () => { refreshedAt.push(Date.now()); } });
-    using list = tab.resources.subscribeQuery(s.at(s.team)); await list.ready;
+    using list = tab.resources.subscribeCurrent(s.at(s.team)); await list.ready;
     s.admin.callStarInstallOntology(s.star, { version: 'v2', types: TYPES });
     await vi.waitFor(() => expect(s.admin.callCompleted).toBe(true));
     const installed = Date.now();
@@ -1579,7 +1579,7 @@ describe('an edge change', () => {
     await s.admin.orgTree.ensureNode(shared, s.team, 'shared', 'Shared');
     await s.admin.orgTree.addEdge(mine, shared);
     const tab = await adminTab(s.star);
-    using list = tab.resources.subscribeQuery(s.at(mine));
+    using list = tab.resources.subscribeCurrent(s.at(mine));
     await list.ready;
     expect(list.resourceIds).toEqual([]);
     const seen = tab.pushes.length;
@@ -1598,7 +1598,7 @@ describe('an edge change', () => {
     const id = uuid();
     await write(s.admin, { [id]: child(s.parent, elsewhere) });
     const tab = await adminTab(s.star);
-    using list = tab.resources.subscribeQuery(s.at(s.team));
+    using list = tab.resources.subscribeCurrent(s.at(s.team));
     await list.ready;
     expect(list.resourceIds).toEqual([]);
     await strayChild(s, elsewhere);
@@ -1622,7 +1622,7 @@ describe('an edge change', () => {
     await write(s.admin, { [id]: child(s.parent, kid) });
     const tab = await adminTab(s.star);
     const query = s.at(s.team);
-    using list = tab.resources.subscribeQuery(query);
+    using list = tab.resources.subscribeCurrent(query);
     await list.ready;
     const seen = tab.pushes.length;
     await s.admin.orgTree.addEdge(mid, kid);
@@ -1644,8 +1644,8 @@ describe('an edge change', () => {
     await write(s.admin, { [id]: child(s.parent, kid) });
     await strayChild(s, kid);
     const tab = await adminTab(s.star);
-    using above = tab.resources.subscribeQuery(s.at(s.team));
-    using atNode = tab.resources.subscribeQuery(s.at(kid));
+    using above = tab.resources.subscribeCurrent(s.at(s.team));
+    using atNode = tab.resources.subscribeCurrent(s.at(kid));
     await Promise.all([above.ready, atNode.ready]);
     expect([above.resourceIds, atNode.resourceIds]).toEqual([[id], [id]]);
     const seen = tab.pushes.length;
@@ -1672,7 +1672,7 @@ describe('an edge change', () => {
     await write(s.admin, { [uuid()]: child(s.parent, below) });
     const { client: tab } = await member(s, s.team);
     const query = s.at(below);
-    using list = tab.resources.subscribeQuery(query);
+    using list = tab.resources.subscribeCurrent(query);
     await list.ready;
     expect(list.resourceIds).toHaveLength(1);
     const seen = tab.pushes.length;
@@ -1693,7 +1693,7 @@ describe('an edge change', () => {
     }
     const tab = await adminTab(s.star);
     const query = s.at(s.team);
-    using list = tab.resources.subscribeQuery(query);
+    using list = tab.resources.subscribeCurrent(query);
     await list.ready;
     const [seen, reads] = [tab.pushes.length, firstReads(query)];
     await s.admin.orgTree.addEdge(s.team, elsewhere);
@@ -1713,7 +1713,7 @@ describe('an edge change', () => {
     for (let i = 0; i < 3; i++) await write(s.admin, { [uuid()]: child(s.parent, elsewhere, big(700_000)) });
     const tab = await adminTab(s.star);
     const query = s.at(s.team);
-    using list = tab.resources.subscribeQuery(query);
+    using list = tab.resources.subscribeCurrent(query);
     await list.ready;
     const reads = firstReads(query);
     await s.admin.orgTree.addEdge(s.team, elsewhere);
@@ -1738,7 +1738,7 @@ describe('an edge change', () => {
     const tab = await adminTab(s.star);
     const query = s.at(s.team);
     const held = holdSecondPage(tab);
-    using list = tab.resources.subscribeQuery(query);
+    using list = tab.resources.subscribeCurrent(query);
     await held.reached;
     const seen = tab.pushes.length;
     await s.admin.orgTree.addEdge(s.team, elsewhere);
@@ -1888,7 +1888,7 @@ describe('a catch-up reads through the tree as it stood', () => {
     const { client: tab } = await member(s, s.team);
     const every: QueryDescriptor = { typeName: 'Child', nodeId: s.team, filter: {} };
     const cursor = JSON.stringify({ moment, index: 'idx_Snapshots_node', at: { keys: [''], id: ' ' }, bytes: 0 });
-    const page = await tab.lmz.callAsync('STAR', s.star, (tab.ctn<StarTest>() as any).resources.query(VERSION, every, cursor)) as { snapshots: Array<{ resourceId: string }> };
+    const page = await tab.lmz.callAsync('STAR', s.star, (tab.ctn<StarTest>() as any).resources.queryCurrent(VERSION, every, cursor)) as { snapshots: Array<{ resourceId: string }> };
     expect(page.snapshots.map((x) => x.resourceId)).toEqual([here]);
     tab[Symbol.dispose](); s.admin[Symbol.dispose]();
   });

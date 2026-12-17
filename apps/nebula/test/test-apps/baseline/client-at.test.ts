@@ -163,7 +163,7 @@ describe('pushes from two mesh nodes for one resource id', () => {
     await vi.waitFor(() => expect(a.onStar.held.map((h) => h.from.bindingName).sort()).toEqual(['GALAXY', 'STAR']));
 
     // A list's first read at the Star is out when both pushes are applied.
-    const list = a.onStar.resources.subscribeQuery({ typeName: '_InviteStatus', nodeId: ROOT_NODE_ID, filter: {} });
+    const list = a.onStar.resources.subscribeCurrent({ typeName: '_InviteStatus', nodeId: ROOT_NODE_ID, filter: {} });
     a.onStar.release((held) => [...held].sort((x, y) => (x.from.bindingName === 'STAR') === (order === 'star first')
       ? (x.from.bindingName === y.from.bindingName ? 0 : -1) : 1));
     await list.ready;
@@ -206,7 +206,7 @@ describe('a denial from another mesh node that failed to arrive', () => {
     await a.onGalaxy.orgTree.ensureNode(team, ROOT_NODE_ID, 'team', 'Team');
     await a.onGalaxy.orgTree.setPermission(team, sub, 'read');
     await atGalaxy.orgTree.open();
-    const list = atGalaxy.resources.subscribeQuery({ typeName: '_InviteStatus', nodeId: team, filter: {} });
+    const list = atGalaxy.resources.subscribeCurrent({ typeName: '_InviteStatus', nodeId: team, filter: {} });
     await list.ready;
 
     a.onStar.holding = true;

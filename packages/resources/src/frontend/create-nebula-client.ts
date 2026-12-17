@@ -50,7 +50,7 @@ import { debug } from '@lumenize/debug';
 import { preprocess } from '@lumenize/structured-clone';
 import { deepEquals } from './deep-equals';
 import type { Middleware, NebulaStore, StoreClient, StoreQuery, WriteContext } from './types';
-import { canonicalQueryHash, storedHashOf, type QueryDescriptor } from '../query-hash';
+import { canonicalQueryHash, READ_MEMBERS, storedHashOf, type ListCall, type QueryDescriptor } from '../query-hash';
 import { NebulaClient } from '../nebula-client';
 import { deploymentOriginOfPage, platformOriginOf, InvalidArgumentError } from '@lumenize/mesh/client';
 import { isPermissionDeniedError } from '../errors';
@@ -80,14 +80,22 @@ const STOP_ERRORS = new Set(['OutOfSyncError', 'LoginRequiredError', 'HostDelete
 const OUT_OF_SYNC_TOAST = 'This page lost track of the latest changes. Reload it to go on.';
 
 /**
- * The key `store.query` holds a query's value under: the hash of the query as its host stores it.
- * A query the host would refuse for naming `meta.latest` or `meta.deleted` keys under `refused:`
- * and its own hash, so the read hands back the refusal as its `readError` rather than throwing,
- * and no other call's stored form can share its key.
+ * The key a store list holds its value under: the hash of the query as `call` stores it on its
+ * host, so one descriptor read through two calls is two lists. A query the host would refuse for
+ * naming a path the call's clause fixes keys under `refused:`, its call and its own hash, so the
+ * read hands back the refusal as its `readError` rather than throwing, and no stored form can
+ * share its key.
  */
-function storeQueryKeyOf(descriptor: QueryDescriptor): string {
-  try { return storedHashOf('current', descriptor); } catch { return `refused:${canonicalQueryHash(descriptor)}`; }
+function storeQueryKeyOf(call: ListCall, descriptor: QueryDescriptor): string {
+  try { return storedHashOf(call, descriptor); } catch { return `refused:${call}:${canonicalQueryHash(descriptor)}`; }
 }
+
+/** The store's name for each list, which is the Client's member that reads its call once. */
+const STORE_LISTS = {
+  queryCurrent: 'current',
+  queryLatest: 'latest',
+  queryDeleted: 'deleted',
+} as const satisfies { [C in ListCall as (typeof READ_MEMBERS)[C]['query']]: C };
 
 /**
  * The toast for a refused read the page does not show. It names no node, since a
@@ -214,10 +222,12 @@ export interface NebulaStoreResult {
 
 const DEFAULT_UNSUBSCRIBE_GRACE_MS = 2000;
 // Top-level names an app's state cannot assign or seed, beside `resources`, which takes a write.
-const STORE_OWN_NAMES = new Set(['at', 'query', 'lmz']);
+const STORE_OWN_NAMES = new Set(['at', ...Object.keys(STORE_LISTS), 'lmz']);
 const OWN_NAME_USE: Record<string, string> = {
   at: 'it hands back another mesh node\'s view',
-  query: 'it hands back a live query\'s result',
+  queryCurrent: 'it hands back a live list of current resources',
+  queryLatest: 'it hands back a live list of each resource\'s latest snapshot',
+  queryDeleted: 'it hands back a live list of deleted resources',
   lmz: 'it holds the connection, the profiles and the toasts',
 };
 
@@ -367,7 +377,7 @@ export function createNebulaStore(
 
   // Generic read-tracker: bind an auto-subscribe keyed by `key` to the current effect/component scope, so
   // 0→1 subscribes (via `subscribe()`) and scope-dispose decrements → grace → dispose. Shared by resource
-  // (`store.resources.<rt>.<rid>`), global-Profile (`store.lmz.profiles[id]`) and `store.query` reads.
+  // (`store.resources.<rt>.<rid>`), global-Profile (`store.lmz.profiles[id]`) and a store list's reads.
   function trackRead(key: string, subscribe: () => HeldHandle | null, typeName = ''): void {
     // Every scope that owns the running subscriber holds the read: a render's
     // component, a watcher's, and each component showing a computed, wherever Vue
@@ -505,24 +515,29 @@ export function createNebulaStore(
   // One value per query the page reads, keyed by its canonical hash, so the same descriptor read
   // anywhere is one object whatever the order of its filter's keys. It leaves when its handle does.
   const queries = new Map<string, { ids: string[] | undefined; readError: Error | undefined }>();
-  // What `store.query` hands back for each of those: its read-only view, behind a trap that marks
+  // What a store list hands back for each of those: its read-only view, behind a trap that marks
   // a read of `readError` as the page showing it. One per value, so a read hands back one object.
   const queryViews = new WeakMap<object, StoreQuery>();
+  // The lists as the store hands them out, one function each, so a read hands back one object.
+  const storeLists = Object.fromEntries(Object.entries(STORE_LISTS).map(([name, call]) =>
+    [name, (descriptor: QueryDescriptor) => storeQuery(call, descriptor)])) as Record<keyof typeof STORE_LISTS, (descriptor: QueryDescriptor) => StoreQuery>;
 
   /**
-   * `store.query`. A read inside a scope holds the query as a read of an entry holds its
-   * subscription, and the value it hands back follows the handle: `ids` is `undefined` until the
-   * whole result has arrived and whenever the query was refused or ended, and `readError` holds
-   * the refusal. Once nothing holds it and the grace period has passed, the value leaves with the
-   * handle, so a later read starts again at `undefined` and subscribes again.
+   * `store.queryCurrent` and its siblings, each the list `call` reads. A read inside a scope holds
+   * the list as a read of an entry holds its subscription, and the value it hands back follows
+   * the handle: `ids` is `undefined` until the whole result has arrived and whenever the list was
+   * refused or ended, and `readError` holds the refusal. Once nothing holds it and the grace
+   * period has passed, the value leaves with the handle, so a later read starts again at
+   * `undefined` and subscribes again.
    */
-  function storeQuery(descriptor: QueryDescriptor): StoreQuery {
-    const key = `lmz.query:${storeQueryKeyOf(descriptor)}`;
+  function storeQuery(call: ListCall, descriptor: QueryDescriptor): StoreQuery {
+    const subscribe = READ_MEMBERS[call].subscribe;
+    const key = `lmz.query:${storeQueryKeyOf(call, descriptor)}`;
     let value = queries.get(key);
     if (!value) queries.set(key, value = shallowReactive({ ids: undefined, readError: undefined }));
     const shown = value;
     trackRead(key, () => {
-      const handle = client.resources.subscribeQuery(descriptor);
+      const handle = client.resources[subscribe](descriptor);
       const showError = (err: Error | undefined) => {
         if (err === shown.readError) return;
         shown.readError = err;
@@ -815,11 +830,11 @@ export function createNebulaStore(
           };
         }
 
-        // `resources`, `at` and `query` are the store's own, held nowhere in the root: the first two
-        // are views of the bucket, and `query` hands back a query's value.
+        // `resources`, `at` and the lists are the store's own, held nowhere in the root: the first
+        // two are views of the bucket, and each list hands back a query's value.
         if (path.length === 0 && key === 'resources') return ownTypes;
         if (path.length === 0 && key === 'at') return storeAt;
-        if (path.length === 0 && key === 'query') return storeQuery;
+        if (path.length === 0 && Object.hasOwn(STORE_LISTS, key)) return storeLists[key as keyof typeof STORE_LISTS];
         // Global-Profile read boundary: `store.lmz.profiles[profileId]` → path === ['lmz', 'profiles'],
         // key === profileId. Distinct from a dev-user `Profile` resource (`store.resources.Profile[id]`).
         const isProfilesPath = path.length === 2 && path[0] === 'lmz' && path[1] === 'profiles';

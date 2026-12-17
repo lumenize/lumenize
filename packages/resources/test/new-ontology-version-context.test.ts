@@ -227,7 +227,7 @@ describe('newOntologyVersionContext', () => {
   // The stub's call carries no claims. The gate reads none, so these answers are the same with the
   // calls run outside the system principal, which a mutation confirmed. Mutation: answer stale
   // only for `checking`, and each call here reaches the migrations error instead.
-  it('answers read, query and transaction stale at a version the host has not installed', async () => {
+  it('answers read, queryCurrent and transaction stale at a version the host has not installed', async () => {
     const universe = uniqueScope('ctx');
     using admin = await pageClient(await loginAt(universe), true);
     void admin;
@@ -235,7 +235,7 @@ describe('newOntologyVersionContext', () => {
     using resources = await context.resources;
     for (const [call, run] of [
       ['read', () => resources.read('Board', uuid())],
-      ['query', () => resources.query({ typeName: 'Board', nodeId: ROOT_NODE_ID, filter: {}, allowScan: true })],
+      ['queryCurrent', () => resources.queryCurrent({ typeName: 'Board', nodeId: ROOT_NODE_ID, filter: {}, allowScan: true })],
       ['transaction', () => resources.transaction({ [uuid()]: { op: 'create', typeName: 'Board', nodeId: ROOT_NODE_ID, value: { title: 't' } } })],
     ] as const) {
       const error = await rejection(run());
@@ -246,7 +246,7 @@ describe('newOntologyVersionContext', () => {
 
   // Mutations: let an admitted call through to the plane, and `read` resolves `null`. Log every
   // rejection at `warn`, and a plain Error, which only we can fix, raises no Issue.
-  it('answers read, query and transaction at the installed version by saying they wait for migrations, at error', async () => {
+  it('answers read, queryCurrent and transaction at the installed version by saying they wait for migrations, at error', async () => {
     const universe = uniqueScope('ctx');
     using admin = await pageClient(await loginAt(universe), true);
     void admin;
@@ -254,13 +254,13 @@ describe('newOntologyVersionContext', () => {
     using resources = await context.resources;
     for (const [call, run] of [
       ['read', () => resources.read('Board', uuid())],
-      ['query', () => resources.query({ typeName: 'Board', nodeId: ROOT_NODE_ID, filter: {}, allowScan: true })],
+      ['queryCurrent', () => resources.queryCurrent({ typeName: 'Board', nodeId: ROOT_NODE_ID, filter: {}, allowScan: true })],
       ['transaction', () => resources.transaction({ [uuid()]: { op: 'create', typeName: 'Board', nodeId: ROOT_NODE_ID, value: { title: 't' } } })],
     ] as const) {
       const error = await rejection(run());
       expect([error?.name, error?.message]).toEqual(['Error', `${call} in onNewOntologyVersion waits for migrations, which are not built yet`]);
     }
-    expect(logged('error', 'call failed').map((e) => e.data?.call)).toEqual(['read', 'query', 'transaction']);
+    expect(logged('error', 'call failed').map((e) => e.data?.call)).toEqual(['read', 'queryCurrent', 'transaction']);
     expect(logged('warn', 'call refused')).toEqual([]);
   });
 });

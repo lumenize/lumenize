@@ -86,13 +86,13 @@ export interface NebulaClientConfig extends Omit<MeshClientConfig, 'refresh' | '
  * `orgTree.ensureNode(...)` where a page writes `client.orgTree.ensureNode(...)`. The hook takes this
  * type with `import type`, which is erased before its folder is bundled alone.
  *
- * `resources` has no subscribes and no store writes, since a hook has no page; `read`, `query` and
- * `transaction` reject with `OntologyStaleError` while the version is not yet installed. `orgTree`
+ * `resources` has no subscribes and no store writes, since a hook has no page; `read`, `queryCurrent`
+ * and `transaction` reject with `OntologyStaleError` while the version is not yet installed. `orgTree`
  * is every tree call a page has, less `open()`. `rootNodeId` is the root a page imports as
  * `ROOT_NODE_ID`.
  */
 export interface NewOntologyVersionContext {
-  resources: Pick<NebulaClient['resources'], 'read' | 'transaction' | 'query'>;
+  resources: Pick<NebulaClient['resources'], 'read' | 'transaction' | 'queryCurrent'>;
   orgTree: Omit<NebulaClient['orgTree'], 'open'>;
   rootNodeId: string;
   /** A page's `at`. The hook's own mesh node is `resources` and `orgTree` above; a call naming
@@ -241,11 +241,11 @@ export class NebulaClient extends MeshClient<AuthClaims> {
 
 
   /**
-   * Subscribe to the roster of `query`, who is subscribed to its data right now, without its data.
-   * The handle holds it as `subscribers`.
+   * Subscribe to the roster of `query` read as `subscribeCurrent` reads it: who holds that current
+   * list right now, without its data. The handle holds it as `subscribers`.
    */
-  subscribeQuerySubscribers(query: QueryDescriptor): SubscriberListSubscription {
-    return this.#resources.subscribeQuerySubscribers(query);
+  subscribeCurrentSubscribers(query: QueryDescriptor): SubscriberListSubscription {
+    return this.#resources.subscribeCurrentSubscribers(query);
   }
 
   /**

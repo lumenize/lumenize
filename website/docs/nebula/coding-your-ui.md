@@ -186,7 +186,7 @@ const todoStatus = computed(() => {
 <button v-else-if="['write', 'admin'].includes(client.resources.permissionAt(LIST_NODE_ID)!)" class="btn">Add a todo</button>
 ```
 
-Here `todos` is `store.query({ typeName: 'todo', nodeId: LIST_NODE_ID, filter: {} })`, as [Data several people share](#data-several-people-share-query-it) shows.
+Here `todos` is `store.queryCurrent({ typeName: 'todo', nodeId: LIST_NODE_ID })`, as [Data several people share](#data-several-people-share-query-it) shows.
 
 ## Connection state
 
@@ -508,7 +508,7 @@ import { store } from './nebula';
 import { DEALS_NODE_ID } from './ontology';
 
 // One value: `ids` is undefined until the answer, and `readError` holds a refusal
-const openDeals = store.query({ typeName: 'Deal', nodeId: DEALS_NODE_ID, filter: { 'value.stage': 'open' } });
+const openDeals = store.queryCurrent({ typeName: 'Deal', nodeId: DEALS_NODE_ID, filter: { 'value.stage': 'open' } });
 const amountOf = (id: string) => store.resources.Deal[id].value.amount ?? 0;
 const largestFirst = computed(() => openDeals.ids && [...openDeals.ids].sort((a, b) => amountOf(b) - amountOf(a)));
 ```
@@ -526,7 +526,7 @@ const largestFirst = computed(() => openDeals.ids && [...openDeals.ids].sort((a,
 - **Everyone who reads the `deals` node gets every open Deal, and anyone else is refused.** `openDeals.readError` then holds a `PermissionDeniedError` naming `deals`, `ids` stays `undefined`, and the page shows the refusal in the list's place. [API reference § Show the refusal, and offer to ask](./api-reference.md#show-the-refusal-and-offer-to-ask) adds the offer to ask for access. A page whose viewers read different parts of a list queries at the node each viewer's grant is on ([Access control § Drawing the tree](./access-control.md#drawing-the-tree-a-node-for-each-audience) has the rule).
 - **Sort, count and total in the page.** The page holds every open Deal's value, so it orders them largest first itself, and a total or a count is a `reduce` over `openDeals.ids`.
 - **A filter names a field as the page reads it, `'value.stage'`,** and a bare `stage` is a type error at build.
-- **A filter needs an `@index` on a field it looks up by,** or `allowScan: true` for a type that will only ever hold a few resources. [`subscribeQuery`](./api-reference.md#resourcessubscribequery) has the operators and the rule, and [Ontology § Indexes](./ontology.md#indexes) how to declare one.
+- **A filter needs an `@index` on a field it looks up by,** or `allowScan: true` for a type that will only ever hold a few resources. [`subscribeCurrent`](./api-reference.md#resourcessubscribecurrent) has the operators and the rule, and [Ontology § Indexes](./ontology.md#indexes) how to declare one.
 - **Create a shared resource under a node the team can read,** not under a node only its author holds.
 
 ## Conditionals with `v-if`
@@ -723,7 +723,7 @@ The page holds the tree as one live query from the moment it connects, so a chan
 
 **Multi-parent rendering**: a node with parents `[A, B]` renders once under each. The derivation walks every parent edge; each rendered position is its own `OrgTreeNode` instance with independent per-instance state automatically.
 
-**A deleted node is not in the tree.** `deleteNode` takes a node out of the tree, and `undeleteNode` brings it back. While a page holds a listing of the deleted, each one's tombstone sits in `store.resources._OrgNode` beside the live nodes, with `meta.deleted: true`, as a deleted resource of any type does in its type's slice. So walk the tree through `buildOrgTreeView`, which leaves tombstones out, and check `meta.deleted` when walking any slice directly. A node whose every parent is gone has no path to the root, and the tree still holds it: those are the orphans.
+**A deleted node is not in the tree.** `deleteNode` takes a node out of the tree, and `undeleteNode` brings it back. While a page holds `store.queryDeleted` of the tree, each deleted node's tombstone sits in `store.resources._OrgNode` beside the live nodes, with `meta.deleted: true`, as a deleted resource of any type does in its type's slice. So walk the tree through `buildOrgTreeView`, which leaves tombstones out, and check `meta.deleted` when walking any slice directly. A node whose every parent is gone has no path to the root, and the tree still holds it: those are the orphans.
 
 **Virtual branches**: "Orphaned" is derived from the tree, under the id `__orphaned__` in the derived `TreeNodeData` tree. Real tree nodes have a UUID `nodeId`, so the derived `TreeNodeData.id` is a hyphenated hex UUID for every real node; the underscore-prefixed virtual id can't collide with a UUID. "Deleted" is a branch of its own, below: it starts closed, lists the deleted nodes only while it is open, and offers each one's undelete.
 
@@ -826,47 +826,40 @@ watch(
 
 ### The "Deleted" branch (`DeletedBranch.vue`)
 
+The branch starts closed, and lists the deleted nodes through a component it mounts only while it is open. That component's read of `store.queryDeleted` holds the list, and its unmount lets go, so no page pays for deleted nodes until someone looks.
+
 ```vue @skip-check
-<!-- DeletedBranch.vue — the tree's deleted nodes, listed only while the branch is open. -->
+<!-- DeletedBranch.vue — a branch that mounts its list only while it is open. -->
 <script setup lang="ts">
-import { ref, watch, onBeforeUnmount } from 'vue';
-import { ROOT_NODE_ID } from '@lumenize/resources/frontend';
-import { client, store } from './nebula';
+import { ref } from 'vue';
+import DeletedNodes from './DeletedNodes.vue';
 
-// Starts closed, so no page pays for deleted nodes until someone looks.
 const isOpen = ref(false);
-const ids = ref<string[]>([]);
-let listing: ReturnType<typeof client.resources.subscribeSnapshots> | undefined;
-
-watch(isOpen, (open) => {
-  if (open) {
-    // The deleted nodes, wherever they sat, each as its tombstone. A delete enters
-    // the listing and an undelete leaves it, with the tree change that caused it.
-    listing = client.resources.subscribeSnapshots({ typeName: '_OrgNode', nodeId: ROOT_NODE_ID, deleted: true });
-    const show = () => { ids.value = listing!.resourceIds ?? []; };
-    listing.onChange(show);
-    void listing.ready.then(show);
-  } else {
-    listing?.[Symbol.dispose]();
-    listing = undefined;
-    ids.value = [];
-  }
-});
-onBeforeUnmount(() => listing?.[Symbol.dispose]());
 </script>
 
 <template>
   <li>
     <button @click="isOpen = !isOpen">{{ isOpen ? '▼' : '▶' }}</button> Deleted
-    <ul v-if="isOpen">
-      <!-- Each tombstone is in the store at its id, with the value it deleted. -->
-      <li v-for="id in ids" :key="id">
-        {{ store.resources._OrgNode[id]?.value?.label }}
-        <button class="btn btn-ghost btn-xs" @click="client.orgTree.undeleteNode(id)">Undelete</button>
-      </li>
-    </ul>
+    <DeletedNodes v-if="isOpen" />
   </li>
 </template>
+```
+
+```typescript @check-example('apps/nebula/test/test-apps/baseline/for-docs.test.ts')
+// DeletedNodes.vue's <script setup>
+// The tree's deleted nodes, wherever they sat, each as its tombstone. A delete enters the
+// list and an undelete leaves it, with the tree change that caused it.
+const deleted = store.queryDeleted({ typeName: '_OrgNode', nodeId: ROOT_NODE_ID });
+```
+
+```html @skip-check
+<!-- DeletedNodes.vue's template. Each tombstone is in the store at its id, with the value it deleted. -->
+<ul>
+  <li v-for="id in deleted.ids ?? []" :key="id">
+    {{ store.resources._OrgNode[id]?.value?.label }}
+    <button class="btn btn-ghost btn-xs" @click="client.orgTree.undeleteNode(id)">Undelete</button>
+  </li>
+</ul>
 ```
 
 `undeleteNode` asks `write` at the node as it would stand once back, which a grant kept on its tombstone gives. It is refused where bringing the node back would close a loop or put two nodes of one slug under a parent, and the message says which.

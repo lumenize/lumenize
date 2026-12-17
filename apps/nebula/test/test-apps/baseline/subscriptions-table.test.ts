@@ -125,9 +125,9 @@ describe('each kind hears only its own updates', () => {
     const r = await tab();
     await r.resources.subscribe('Parent', topic).snapshot;
     const w = await tab();
-    await w.subscribeQuerySubscribers(query).ready;
+    await w.subscribeCurrentSubscribers(query).ready;
     const q = await tab();
-    const data = q.resources.subscribeQuery(query);
+    const data = q.resources.subscribeCurrent(query);
     await data.ready;
     await vi.waitFor(() => expect(w.lastQuerySubscribersUpdate?.roster).toHaveLength(1)); // q's join
     const counts = (c: NebulaClientTest) => ({
@@ -179,9 +179,9 @@ async function holdEveryKind() {
   const { client } = await adminClientAt(NebulaClientTest, new Browser(), star, star, adminOf(star));
   const resource = client.resources.subscribe('Parent', topic);
   await resource.snapshot;
-  const data = client.resources.subscribeQuery(query);
+  const data = client.resources.subscribeCurrent(query);
   await data.ready;
-  const watch = client.subscribeQuerySubscribers(query);
+  const watch = client.subscribeCurrentSubscribers(query);
   await watch.ready;
   const id = addressOfClient(client);
   const held = await inStar(star, (_i, s) => s.storage.sql.exec(

@@ -174,8 +174,8 @@ export function isTransactionRefusedError(err: unknown): err is TransactionRefus
 
 /**
  * Thrown by `OrgTree.requirePermission` when the caller lacks the required
- * permission tier on the target node, and by the Client's one-time `query` and
- * `querySnapshots` for a caller who cannot read the query's node. Carries `tier`
+ * permission tier on the target node, and by each of the Client's query calls, such as
+ * `queryCurrent`, for a caller who cannot read the query's node. Carries `tier`
  * and `nodeId` so callers (like `Snapshots.transaction`'s permission-check loop)
  * can construct a structured `TransactionError` without string-matching the message.
  */

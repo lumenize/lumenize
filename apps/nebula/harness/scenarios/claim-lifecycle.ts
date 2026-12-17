@@ -155,7 +155,7 @@ export async function run(stack: DevStack): Promise<void> {
     });
     assert.equal(posted.kind, 'committed', `the chat post must commit, got ${posted.kind}`);
     const read = async () => {
-      using sub = d.client.resources.subscribeQuery(chatQuery(chatId));
+      using sub = d.client.resources.subscribeCurrent(chatQuery(chatId));
       await sub.ready;
       return sub.resourceIds;
     };

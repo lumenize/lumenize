@@ -163,7 +163,7 @@ export async function run(stack: DevStack): Promise<void> {
     assert.ok(committed, `the invitee's write never committed (last outcome: ${lastKind}) — the invite-time grant is missing`);
 
     // ── LIMB 5: the _InviteStatus row reached `sent` (the public query + read path) ─────────────
-    const sub = invitee.resources.subscribeQuery({
+    const sub = invitee.resources.subscribeCurrent({
       typeName: '_InviteStatus', nodeId: ROOT_NODE_ID, filter: { 'value.node': ROOT_NODE_ID },
     });
     await sub.ready;

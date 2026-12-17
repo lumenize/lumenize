@@ -264,7 +264,7 @@ export async function run(stack: DevStack): Promise<void> {
       `the tab heard ${JSON.stringify(tab.nicknames)}`);
 
     // The tab holds the Galaxy's tree, a query of its nodes at the Galaxy's own chat version.
-    await tab.lmz.callAsync('GALAXY', app.galaxy, tab.ctn<Galaxy>().resources.subscribeQuery(CHAT_MESSAGE_ONTOLOGY_VERSION, ORG_TREE_QUERY));
+    await tab.lmz.callAsync('GALAXY', app.galaxy, tab.ctn<Galaxy>().resources.subscribeCurrent(CHAT_MESSAGE_ONTOLOGY_VERSION, ORG_TREE_QUERY));
     const before = tab.treePushes;
     const galaxyOwner = await connectDriver(stack, { scope: app.galaxy, session: { accessToken: owner.accessToken, sub: owner.sub } });
     drivers.push(galaxyOwner);

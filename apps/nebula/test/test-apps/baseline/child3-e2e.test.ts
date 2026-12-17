@@ -59,7 +59,7 @@ describe('child3 Phase 6 — history-restore + multi-participant e2e', () => {
     // participant, all at once). Capable-of-failing: if the assistant reply were only an
     // ephemeral push (not a durable Message), the coach would miss a1/a2 entirely.
     const { client: coach } = await devClient(scope);
-    using sc = coach.resources.subscribeQuery(chatQuery); await sc.ready;
+    using sc = coach.resources.subscribeCurrent(chatQuery); await sc.ready;
     // A query's ids carry no order: write order is each held snapshot's `validFrom`.
     const at = (id: string) => coach._heldForTest(id)?.meta.validFrom ?? '';
     const ordered = () => [...sc.resourceIds!].sort((x, y) => (at(x) < at(y) ? -1 : at(x) > at(y) ? 1 : 0));

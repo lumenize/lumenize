@@ -4,7 +4,7 @@
  *   1. `OrgTree.requirePermission` — the LIVE claim.
  *   2. `Subscriptions`' subscribe-time writers of resource and query rows — the STORED verdict (the push path
  *      never re-reads the JWT, so confining only the live claim leaves that back door open).
- *   3. The one-time query read, `resources.query` — the live claim again, since it stores nothing.
+ *   3. The one-time query read, `resources.queryCurrent` — the live claim again, since it stores nothing.
  * `evaluatePermissions` is NOT a confinement point — it takes no pattern and no host name; it consumes
  * whatever the store wrote. The loop is closed here by feeding the persisted bit into it.
  *
@@ -186,7 +186,7 @@ describe('the DAG permission plane is confined to its host', () => {
         { choices: [{ message: { content: 'granted reply', reasoning_content: '', tool_calls: [] } }] },
       ]);
       await vi.waitFor(() => expect(admin.callCompleted).toBe(true));
-      using adminSub = admin.resources.subscribeQuery(CHAT_QUERY); await adminSub.ready;
+      using adminSub = admin.resources.subscribeCurrent(CHAT_QUERY); await adminSub.ready;
       await admin.postUserMessage('seed the thread');
       await vi.waitFor(() => expect(adminSub.resourceIds!.length).toBeGreaterThanOrEqual(2), { timeout: 15000 });
 
@@ -236,7 +236,7 @@ describe('the DAG permission plane is confined to its host', () => {
         { choices: [{ message: { content: 'seeded', reasoning_content: '', tool_calls: [] } }] },
       ]);
       await vi.waitFor(() => expect(admin.callCompleted).toBe(true));
-      using adminSub = admin.resources.subscribeQuery(CHAT_QUERY); await adminSub.ready;
+      using adminSub = admin.resources.subscribeCurrent(CHAT_QUERY); await adminSub.ready;
       const seeded = await admin.postUserMessage('seed the thread');
       await vi.waitFor(() => expect(adminSub.resourceIds!.length).toBeGreaterThanOrEqual(2), { timeout: 15000 });
 
@@ -278,7 +278,7 @@ describe('the DAG permission plane is confined to its host', () => {
 
   // ─── The one-time query read: the verdict computed live, as a subscription stores it ───────
   //
-  // `resources.query` holds no row to store a verdict on, so it computes `hasDominionOverHost`
+  // `resources.queryCurrent` holds no row to store a verdict on, so it computes `hasDominionOverHost`
   // when it runs. These run against the Galaxy's chat plane for the reason the block above does:
   // the non-leaf host is where a descendant admin's bare bit and dominion come apart.
   describe('a one-time query read on the Galaxy chat plane', () => {
@@ -294,11 +294,11 @@ describe('the DAG permission plane is confined to its host', () => {
         { choices: [{ message: { content: 'seeded', reasoning_content: '', tool_calls: [] } }] },
       ]);
       await vi.waitFor(() => expect(admin.callCompleted).toBe(true));
-      using adminSub = admin.resources.subscribeQuery(CHAT_QUERY); await adminSub.ready;
+      using adminSub = admin.resources.subscribeCurrent(CHAT_QUERY); await adminSub.ready;
       await admin.postUserMessage('seed the thread');
       await vi.waitFor(() => expect(adminSub.resourceIds!.length).toBeGreaterThanOrEqual(2), { timeout: 15000 });
       const query = (client: NebulaClientTest | StudioClientTest) => client.lmz.callAsync('GALAXY', scope,
-        client.ctn<Galaxy>().resources.query(CHAT_MESSAGE_ONTOLOGY_VERSION, CHAT_QUERY));
+        client.ctn<Galaxy>().resources.queryCurrent(CHAT_MESSAGE_ONTOLOGY_VERSION, CHAT_QUERY));
 
       // The host's admin: `aud` is the host, and no grant is held at the `messages` node.
       const own = await query(admin);

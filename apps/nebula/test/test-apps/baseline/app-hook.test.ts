@@ -64,7 +64,7 @@ async function node(c: NebulaClientTest, star: string, version: string, nodeId: 
 
 /** The current `_InviteStatus` rows at the root, by email, through the query and read a page makes. */
 async function inviteStates(client: NebulaClient): Promise<Record<string, string>> {
-  using sub = client.resources.subscribeQuery({ typeName: '_InviteStatus', nodeId: ROOT_NODE_ID, filter: { 'value.node': ROOT_NODE_ID } });
+  using sub = client.resources.subscribeCurrent({ typeName: '_InviteStatus', nodeId: ROOT_NODE_ID, filter: { 'value.node': ROOT_NODE_ID } });
   await sub.ready;
   const out: Record<string, string> = {};
   for (const id of sub.resourceIds!) {

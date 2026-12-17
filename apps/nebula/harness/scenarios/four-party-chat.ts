@@ -144,9 +144,9 @@ export async function run(stack: DevStack): Promise<void> {
     disposables.push(austen);
 
     // ── Every party subscribes the ONE thread ──
-    using ownerSub = owner.client.resources.subscribeQuery(chatQuery); await ownerSub.ready;
-    using coachSub = coach.client.resources.subscribeQuery(chatQuery); await coachSub.ready;
-    using austenSub = austen.client.resources.subscribeQuery(chatQuery); await austenSub.ready;
+    using ownerSub = owner.client.resources.subscribeCurrent(chatQuery); await ownerSub.ready;
+    using coachSub = coach.client.resources.subscribeCurrent(chatQuery); await coachSub.ready;
+    using austenSub = austen.client.resources.subscribeCurrent(chatQuery); await austenSub.ready;
 
     // ── The messages: owner, coach, then AUSTEN — SEQUENTIAL, awaiting each reply.
     // One turn runs at a time, and a post sent during one waits for the decision that

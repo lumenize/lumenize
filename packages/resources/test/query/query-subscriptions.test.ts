@@ -92,7 +92,7 @@ describe('a query subscription takes a filter', { timeout: 120000 }, () => {
     const acme = await deal(client, { title: 'Acme', stage: 'open', amount: 1500 });
     await deal(client, { title: 'Globex', stage: 'lead', amount: 9000 });
 
-    using open = client.resources.subscribeQuery({ typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { 'value.stage': 'open', 'value.amount': { $gt: 1000 } } });
+    using open = client.resources.subscribeCurrent({ typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { 'value.stage': 'open', 'value.amount': { $gt: 1000 } } });
     let pushes = 0;
     open.onChange(() => { pushes++; });
     await open.ready;
@@ -143,7 +143,7 @@ describe('a query subscription takes a filter', { timeout: 120000 }, () => {
   it('refuses a filter the engine refuses, and one no index can look up, by the engine\'s message', async () => {
     using client = await pageClient(await loginAt(uniqueScope()));
     await deal(client, { title: 'Acme', stage: 'open', owner: 'p1' });
-    const refused = (query: QueryDescriptor) => rejection(client.resources.subscribeQuery(query).ready);
+    const refused = (query: QueryDescriptor) => rejection(client.resources.subscribeCurrent(query).ready);
 
     expect(await refused({ typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { 'value.nope': 1 } })).toBe('Deal has no field "nope"');
     expect(await refused({ typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { 'value.scores': 1 } })).toBe('Deal.scores cannot be queried: it is a Map');
@@ -155,7 +155,7 @@ describe('a query subscription takes a filter', { timeout: 120000 }, () => {
     const absent = crypto.randomUUID();
     expect(await refused({ typeName: 'Deal', nodeId: absent, filter: { 'value.stage': 'open' } })).toContain(absent);
     // Nothing was registered for any of them.
-    using all = client.resources.subscribeQuery({ typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: {} });
+    using all = client.resources.subscribeCurrent({ typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: {} });
     await all.ready;
     expect(all.resourceIds).toHaveLength(1);
   });
@@ -170,10 +170,10 @@ describe('a query subscription takes a filter', { timeout: 120000 }, () => {
       const acme = await deal(client, { title: 'Acme', stage: 'open', owner: 'p1' });
       await deal(client, { title: 'Globex', stage: 'open', owner: 'p2' });
       const scanning: QueryDescriptor = { typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { 'value.owner': 'p1' }, allowScan: true };
-      using mine = client.resources.subscribeQuery(scanning);
+      using mine = client.resources.subscribeCurrent(scanning);
       await mine.ready;
       expect(sorted(mine.resourceIds!)).toEqual(sorted([acme]));
-      using open = client.resources.subscribeQuery({ typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { 'value.stage': 'open' } });
+      using open = client.resources.subscribeCurrent({ typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { 'value.stage': 'open' } });
       await open.ready;
 
       const logged = entries.filter((entry) => entry.namespace === 'nebula.Resources.query' && entry.message === 'query scans');
@@ -190,7 +190,7 @@ describe('a query subscription takes a filter', { timeout: 120000 }, () => {
     }).catch((e: Error & { resources?: unknown }) => e);
     expect((refusal as Error).name).toBe('TransactionRefusedError');
     expect(JSON.stringify((refusal as { resources?: unknown }).resources)).toContain('Deal.amount is Infinity, which a query cannot compare');
-    using all = client.resources.subscribeQuery({ typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: {} });
+    using all = client.resources.subscribeCurrent({ typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: {} });
     await all.ready;
     expect(sorted(all.resourceIds!)).toEqual(sorted([]));
     // The same number where no query reaches is stored.
@@ -203,10 +203,10 @@ describe('a query subscription takes a filter', { timeout: 120000 }, () => {
     const login = await loginAt(universe);
     using client = await pageClient(login);
     const query = (i: number): QueryDescriptor => ({ typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { 'value.stage': 'open', 'value.amount': { $gt: i } } });
-    const held = Array.from({ length: MAX_LIVE_QUERIES_PER_TYPE }, (_, i) => client.resources.subscribeQuery(query(i)));
+    const held = Array.from({ length: MAX_LIVE_QUERIES_PER_TYPE }, (_, i) => client.resources.subscribeCurrent(query(i)));
     await Promise.all(held.map((handle) => handle.ready));
 
-    const capped = await client.resources.subscribeQuery(query(MAX_LIVE_QUERIES_PER_TYPE)).ready
+    const capped = await client.resources.subscribeCurrent(query(MAX_LIVE_QUERIES_PER_TYPE)).ready
       .then(() => undefined, (e: Error & { retryable?: true }) => e);
     expect(capped?.message)
       .toBe(`Deal already has ${MAX_LIVE_QUERIES_PER_TYPE} different live queries at this node, which is the most a type may have at one node. Filter one of them further in the page`);
@@ -215,19 +215,19 @@ describe('a query subscription takes a filter', { timeout: 120000 }, () => {
     expect([capped?.name, capped !== undefined && 'retryable' in capped]).toEqual(['QuotaExceededError', false]);
     // The bound is per node: the same type at another node is admitted.
     const a = await nodeUnder(client, ROOT_NODE_ID, 'a');
-    using elsewhere = client.resources.subscribeQuery({ ...query(MAX_LIVE_QUERIES_PER_TYPE), nodeId: a });
+    using elsewhere = client.resources.subscribeCurrent({ ...query(MAX_LIVE_QUERIES_PER_TYPE), nodeId: a });
     expect(await rejection(elsewhere.ready)).toBe('resolved');
     // Another subscriber to a query already live is admitted, and so is a query on another type.
     using second = await pageClient(login, 'tab2');
-    using again = second.resources.subscribeQuery(query(0));
+    using again = second.resources.subscribeCurrent(query(0));
     await again.ready;
-    using notes = client.resources.subscribeQuery({ typeName: 'Note', nodeId: ROOT_NODE_ID, filter: { 'value.board': crypto.randomUUID() } });
+    using notes = client.resources.subscribeCurrent({ typeName: 'Note', nodeId: ROOT_NODE_ID, filter: { 'value.board': crypto.randomUUID() } });
     await notes.ready;
     // Releasing one makes room for another.
     held[0]![Symbol.dispose]();
     again[Symbol.dispose]();
     await vi.waitFor(async () => {
-      using retry = client.resources.subscribeQuery(query(MAX_LIVE_QUERIES_PER_TYPE + 1));
+      using retry = client.resources.subscribeCurrent(query(MAX_LIVE_QUERIES_PER_TYPE + 1));
       expect(await rejection(retry.ready)).toBe('resolved');
     });
     for (const handle of held) handle[Symbol.dispose]();
@@ -241,7 +241,7 @@ describe('a query subscription takes a filter', { timeout: 120000 }, () => {
     await deal(client, { title: 'first', stage: 'lead' });
     await env.STAR.getByName(universe).seedDealsForTest(1000, ROOT_NODE_ID, 'open');
     const query: QueryDescriptor = { typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { 'value.stage': 'open' } };
-    using open = client.resources.subscribeQuery(query);
+    using open = client.resources.subscribeCurrent(query);
     await open.ready;
     expect(open.resourceIds).toHaveLength(1000);
 
@@ -283,7 +283,7 @@ describe('a query reads under the node it names', { timeout: 120000 }, () => {
     const inList = await dealAt(client, list, { title: 'Acme', stage: 'open' });
     const atB = await dealAt(client, b, { title: 'Globex', stage: 'open' });
 
-    const at = (nodeId: string) => client.resources.query({ typeName: 'Deal', nodeId, filter: { 'value.stage': 'open' } });
+    const at = (nodeId: string) => client.resources.queryCurrent({ typeName: 'Deal', nodeId, filter: { 'value.stage': 'open' } });
     expect((await at(a)).snapshots.map((x) => x.resourceId)).toEqual([inList]);
     expect((await at(shared)).snapshots.map((x) => x.resourceId)).toEqual([inList]);
     expect((await at(b)).snapshots.map((x) => x.resourceId)).toEqual([atB]);
@@ -299,7 +299,7 @@ describe('a query reads under the node it names', { timeout: 120000 }, () => {
     const b = await nodeUnder(client, ROOT_NODE_ID, 'b');
     const query = { typeName: 'Deal', nodeId: a, filter: { 'value.stage': 'open' } };
     const queryHash = storedHashOf('current', query);
-    using open = client.resources.subscribeQuery(query);
+    using open = client.resources.subscribeCurrent(query);
     await open.ready;
 
     // A write beside the node, then one beneath it as the barrier: only the second tests the query.
@@ -324,7 +324,7 @@ describe('a query reads under the node it names', { timeout: 120000 }, () => {
     const a = await nodeUnder(client, ROOT_NODE_ID, 'a');
     const b = await nodeUnder(client, ROOT_NODE_ID, 'b');
     const at = (nodeId: string) => ({ typeName: 'Deal', nodeId, filter: { 'value.stage': 'open' } });
-    const handles = [ROOT_NODE_ID, a, b].map((nodeId) => client.resources.subscribeQuery(at(nodeId)));
+    const handles = [ROOT_NODE_ID, a, b].map((nodeId) => client.resources.subscribeCurrent(at(nodeId)));
     await Promise.all(handles.map((h) => h.ready));
 
     const rowsReadFor = async (title: string): Promise<number> => {
@@ -339,7 +339,7 @@ describe('a query reads under the node it names', { timeout: 120000 }, () => {
     };
     const before = await rowsReadFor('Acme');
     // Twenty more queries at `b`, beside the written node: a write at `a` reads no more rows.
-    const atB = Array.from({ length: 20 }, (_, i) => client.resources.subscribeQuery({ typeName: 'Deal', nodeId: b, filter: { 'value.stage': 'open', 'value.amount': { $gt: i } } }));
+    const atB = Array.from({ length: 20 }, (_, i) => client.resources.subscribeCurrent({ typeName: 'Deal', nodeId: b, filter: { 'value.stage': 'open', 'value.amount': { $gt: i } } }));
     await Promise.all(atB.map((h) => h.ready));
     expect(await rowsReadFor('Globex')).toBe(before);
     for (const h of [...handles, ...atB]) h[Symbol.dispose]();
@@ -356,11 +356,11 @@ describe('a query reads under the node it names', { timeout: 120000 }, () => {
     const b = await nodeUnder(admin, ROOT_NODE_ID, 'b');
     await admin.orgTree.setPermission(a, member.sub, 'read');
     using page = await pageClient(member);
-    const denied = Array.from({ length: 3 }, (_, i) => page.resources.subscribeQuery({ typeName: 'Deal', nodeId: b, filter: { 'value.stage': 'open', 'value.amount': { $gt: i } } }));
+    const denied = Array.from({ length: 3 }, (_, i) => page.resources.subscribeCurrent({ typeName: 'Deal', nodeId: b, filter: { 'value.stage': 'open', 'value.amount': { $gt: i } } }));
     const deniedAt = (p: Promise<unknown>) => p.then(() => 'resolved', (e: Error & { nodeId?: string }) => [e.name, e.nodeId]);
     expect(await Promise.all(denied.map((h) => deniedAt(h.ready)))).toEqual(Array(3).fill(['PermissionDeniedError', b]));
     expect(denied.map((h) => h.readError?.name)).toEqual(Array(3).fill('PermissionDeniedError'));
-    using reads = page.resources.subscribeQuery({ typeName: 'Deal', nodeId: a, filter: { 'value.stage': 'open' } });
+    using reads = page.resources.subscribeCurrent({ typeName: 'Deal', nodeId: a, filter: { 'value.stage': 'open' } });
     await reads.ready;
     expect(await liveQueryHashes(universe)).toEqual([storedHashOf('current', { typeName: 'Deal', nodeId: a, filter: { 'value.stage': 'open' } })]);
     for (const h of denied) h[Symbol.dispose]();
@@ -375,9 +375,9 @@ describe('a query reads under the node it names', { timeout: 120000 }, () => {
     using two = await pageClient(login, 'tab2');
     const a = await nodeUnder(client, ROOT_NODE_ID, 'a');
     const atRoot = { typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { 'value.stage': 'open' } };
-    using one = client.resources.subscribeQuery(atRoot);
-    using again = two.resources.subscribeQuery(atRoot);
-    using atA = client.resources.subscribeQuery({ ...atRoot, nodeId: a });
+    using one = client.resources.subscribeCurrent(atRoot);
+    using again = two.resources.subscribeCurrent(atRoot);
+    using atA = client.resources.subscribeCurrent({ ...atRoot, nodeId: a });
     await Promise.all([one.ready, again.ready, atA.ready]);
     expect(await liveQueryHashes(universe)).toEqual([storedHashOf('current', atRoot), storedHashOf('current', { ...atRoot, nodeId: a })].sort());
     const topics: string[] = await (runInDurableObject as any)(env.STAR.getByName(universe), (_i: unknown, ctx: DurableObjectState) =>
@@ -396,7 +396,7 @@ describe('a query reads under the node it names', { timeout: 120000 }, () => {
     await admin.orgTree.setPermission(a, member.sub, 'read');
     using page = await pageClient(member);
     const first = await dealAt(admin, a, { title: 'Acme', stage: 'open' });
-    using open = page.resources.subscribeQuery({ typeName: 'Deal', nodeId: a, filter: { 'value.stage': 'open' } });
+    using open = page.resources.subscribeCurrent({ typeName: 'Deal', nodeId: a, filter: { 'value.stage': 'open' } });
     await open.ready;
     let changes = 0;
     open.onChange(() => { changes += 1; });
@@ -425,7 +425,7 @@ describe('a filter names a snapshot\'s meta', { timeout: 60000 }, () => {
     const late = await deal(member, { title: 'Late', stage: 'open' });
     await deal(member, { title: 'Late lead', stage: 'lead' });
 
-    const read = async (filter: QueryDescriptor['filter'], allowScan = false) => sorted((await member.resources.query(
+    const read = async (filter: QueryDescriptor['filter'], allowScan = false) => sorted((await member.resources.queryCurrent(
       { typeName: 'Deal', nodeId: ROOT_NODE_ID, filter, ...(allowScan ? { allowScan: true } : {}) })).snapshots.map((s) => s.resourceId));
     expect(await read({ 'meta.recordedClaims.access.scopeAdmin': true }, true)).toEqual([byAdmin]);
     expect(await read({ 'meta.recordedClaims.aud': universe }, true)).toHaveLength(4);
@@ -435,8 +435,8 @@ describe('a filter names a snapshot\'s meta', { timeout: 60000 }, () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     try {
       const mine: QueryDescriptor = { typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { 'value.stage': 'open', 'meta.recordedClaims.sub': member.claims.sub } };
-      using first = member.resources.subscribeQuery(mine);
-      using second = member.resources.subscribeQuery(mine);
+      using first = member.resources.subscribeCurrent(mine);
+      using second = member.resources.subscribeCurrent(mine);
       await first.ready;
       await second.ready;
       expect(sorted(first.resourceIds!)).toEqual(sorted([early, late]));
@@ -447,7 +447,7 @@ describe('a filter names a snapshot\'s meta', { timeout: 60000 }, () => {
       await put(admin, early, { title: 'Early, edited', stage: 'open' });
       await vi.waitFor(() => expect(first.resourceIds).toEqual([late]));
       // With no index to look anything up, the host refuses, and says the same.
-      expect(await rejection(member.resources.subscribeQuery({ typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { 'meta.recordedClaims.sub': member.claims.sub } }).ready))
+      expect(await rejection(member.resources.subscribeCurrent({ typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { 'meta.recordedClaims.sub': member.claims.sub } }).ready))
         .toContain('"meta.recordedClaims.sub" answers who last changed a resource, never whose it is');
     } finally {
       warn.mockRestore();
@@ -471,9 +471,9 @@ describe('a host\'s indexes match the version it installs', { timeout: 60000 }, 
 
     // A query the new index serves now runs, and one only the dropped index served is refused.
     using v2 = await pageClient(login, 'tab2', 'v2');
-    using mine = v2.resources.subscribeQuery({ typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { 'value.owner': 'p1' } });
+    using mine = v2.resources.subscribeCurrent({ typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { 'value.owner': 'p1' } });
     expect(await rejection(mine.ready)).toBe('resolved');
-    expect(await rejection(v2.resources.subscribeQuery({ typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { 'value.stage': 'open' } }).ready))
+    expect(await rejection(v2.resources.subscribeCurrent({ typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { 'value.stage': 'open' } }).ready))
       .toContain(`Deal's indexes start with "owner"`);
   });
 
@@ -487,7 +487,7 @@ describe('a host\'s indexes match the version it installs', { timeout: 60000 }, 
     expect(await host.queryIndexesForTest()).toEqual([]);
 
     using old = await pageClient(login, 'tab2', 'old');
-    expect(await rejection(old.resources.subscribeQuery({ typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { 'value.stage': 'open' } }).ready))
+    expect(await rejection(old.resources.subscribeCurrent({ typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { 'value.stage': 'open' } }).ready))
       .toBe('This app was built before queries could filter. Build it again, and its queries will run');
     // Its writes still land, unchecked for what a query would read wrongly.
     await deal(old, { title: 'Infinite', stage: 'open', amount: Infinity });

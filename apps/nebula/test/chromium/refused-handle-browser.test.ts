@@ -23,7 +23,8 @@ describe('a refused handle nobody awaits', () => {
     const { baseUrl, platformOrigin } = pageEndpoints();
     const client = new NebulaClient({ baseUrl, platformOrigin, ontologyVersion: 'v1' });
     try {
-      const handle = client.resources.subscribeSnapshots({ typeName: 'todo', nodeId: ROOT_NODE_ID } as never);
+      // A filter naming a path the call's clause fixes is refused in the tab.
+      const handle = client.resources.subscribeCurrent({ typeName: 'todo', nodeId: ROOT_NODE_ID, filter: { 'meta.deleted': true } });
       await new Promise((r) => setTimeout(r, 300));
       expect(heard.map((e) => (e as Error).name)).toEqual(['QueryError']);
       // Disposing a refused handle does nothing, and throws nothing.

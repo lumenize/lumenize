@@ -52,10 +52,10 @@ POST /resources/todo/task-42
 
 ### Reserved state-path prefixes
 
-All paths below live on the Vue-reactive `store` (the alternate access point, `client`, is for method calls and non-reactive identity — see [Coding your UI § `store` vs `client`](./coding-your-ui.md#store-vs-client--what-goes-where)). The store's own top-level names are `resources`, `at`, `query` and `lmz`, and every other top-level name is the app's:
+All paths below live on the Vue-reactive `store` (the alternate access point, `client`, is for method calls and non-reactive identity — see [Coding your UI § `store` vs `client`](./coding-your-ui.md#store-vs-client--what-goes-where)). The store's own top-level names are `resources`, `at`, `queryCurrent`, `queryLatest`, `queryDeleted` and `lmz`, and every other top-level name is the app's:
 
 - **`store.resources.*`** — synced resource snapshots, written by the framework on every server push. `store.resources.{type}.{id}.value` holds the resource value; `store.resources.{type}.{id}.meta` holds the version (`validFrom`), change metadata, etc.
-- **`store.at(target)`** and **`store.query(descriptor)`** — the store's own functions: another mesh node's entries, and a live query's result as a value ([API reference § store.query](./api-reference.md#storequery)). Assigning either throws.
+- **`store.at(target)`**, **`store.queryCurrent(descriptor)`**, **`store.queryLatest`** and **`store.queryDeleted`** — the store's own functions: another mesh node's entries, and a live list as a value ([API reference § store.queryCurrent](./api-reference.md#storequerycurrent)). Assigning one throws.
 - **`store.lmz.*`** — everything else framework-owned. Today: connection state (`store.lmz.connection.state`, `store.lmz.connection.connected`, `store.lmz.connection.lastConnectedAt`), public profiles (`store.lmz.profiles`), and the toasts the page shows (`store.lmz.toasts`), which an app adds to with a `push`. Future framework-meta paths land here too. The org/permission tree is not here: its nodes are resources at `store.resources._OrgNode`, read-only, changed via `client.orgTree.*`.
 
 Every other top-level segment is yours. Common conventions:
@@ -70,11 +70,12 @@ The factory pre-seeds `store.ui` and `store.app` as empty objects (conveniences,
 
 **Subscribe to what stays on screen and can change. Read once what will not change, or will not stay.**
 
-- **A list the page keeps showing** — the open deals, a chat's messages — is a [`store.query`](./api-reference.md#storequery). Every change reaches it until the page lets it go. Code with no page to show it on, such as a script, holds a [`subscribeQuery`](./api-reference.md#resourcessubscribequery) handle instead.
-- **A list the page reads for a moment** — the rows of a report it prints, the history behind a finished order — is a [`query`](./api-reference.md#resourcesquery). It answers the snapshots this person may read, once, and subscribes to nothing.
+- **A list the page keeps showing** — the open deals, a chat's messages — is a [`store.queryCurrent`](./api-reference.md#storequerycurrent). Every change reaches it until the page lets it go. Code with no page to show it on, such as a script, holds a [`subscribeCurrent`](./api-reference.md#resourcessubscribecurrent) handle instead.
+- **A list the page reads for a moment** — the rows of a report it prints, the history behind a finished order — is a [`queryCurrent`](./api-reference.md#resourcesquerycurrent). It answers the snapshots this person may read, once, and subscribes to nothing.
+- **What a resource held before** — the values a Deal had, who changed it and when — is [`querySnapshots`](./api-reference.md#resourcesquerysnapshots), read once. A list of what was deleted is `store.queryDeleted`, live. [API reference § Queries](./api-reference.md#queries) has every call.
 
 ```js @check-example('apps/nebula/test/test-apps/baseline/for-docs.test.ts')
-const { snapshots } = await client.resources.query({
+const { snapshots } = await client.resources.queryCurrent({
   typeName: 'todo', nodeId: ROOT_NODE_ID, filter: { 'value.status': 'done' }, allowScan: true,
 });
 const titles = snapshots.map(({ value }) => value.title);   // by latest write, oldest first

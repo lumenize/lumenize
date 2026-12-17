@@ -163,8 +163,9 @@ describe('each host has one door, and the per-op entries are gone', () => {
     const { names, toPlane } = await surfaceOf(host, 'resources');
     // Equality, not a subset: no member beyond the row is what the check exists for.
     expect(names).toEqual([
-      'catchUp', 'installOntologyVersion', 'invite', 'orgTree', 'query', 'querySnapshots', 'read', 'resetDevData', 'subscribe', 'subscribeQuery',
-      'subscribeQuerySubscribers', 'subscribeSnapshots', 'transaction', 'unsubscribe', 'unsubscribeQuery', 'unsubscribeQuerySubscribers',
+      'catchUp', 'installOntologyVersion', 'invite', 'orgTree', 'queryCurrent', 'queryDeleted', 'queryLatest', 'querySnapshots',
+      'read', 'resetDevData', 'subscribe', 'subscribeCurrent', 'subscribeCurrentSubscribers', 'subscribeDeleted', 'subscribeLatest',
+      'transaction', 'unsubscribe', 'unsubscribeCurrentSubscribers', 'unsubscribeQuery',
     ]);
     expect(toPlane).toEqual([]);
   });
@@ -300,8 +301,8 @@ describe('the door derives the caller\'s own address — a trailing one is ignor
     // never disposed: disposing would unsubscribe for real.
     for (const c of [a, b]) {
       await c.resources.subscribe(host.resourceType, rid).snapshot;
-      await c.resources.subscribeQuery(host.query).ready;
-      await c.subscribeQuerySubscribers(host.query).ready;
+      await c.resources.subscribeCurrent(host.query).ready;
+      await c.subscribeCurrentSubscribers(host.query).ready;
     }
     const idA = addressOfClient(a);
     const idB = addressOfClient(b);
@@ -315,7 +316,7 @@ describe('the door derives the caller\'s own address — a trailing one is ignor
     const door = () => (a.ctn() as any).resources;
     await a.lmz.callAsync(host.binding, host.scope, door().unsubscribe(host.resourceType, rid, idB));
     await a.lmz.callAsync(host.binding, host.scope, door().unsubscribeQuery(hash, idB));
-    await a.lmz.callAsync(host.binding, host.scope, door().unsubscribeQuerySubscribers(hash, idB));
+    await a.lmz.callAsync(host.binding, host.scope, door().unsubscribeCurrentSubscribers(hash, idB));
 
     for (const kind of ['resource', 'query', 'roster']) {
       expect(await rowsOf(host, kind, idB)).toHaveLength(1); // B's rows survive
@@ -342,8 +343,8 @@ describe('the door derives the caller\'s own address — a trailing one is ignor
     // A resource's and a query's first answers are their calls' results, so A has them here.
     const answer = await a.lmz.callAsync(host.binding, host.scope, door().subscribe(host.version, host.resourceType, rid, ...forged));
     expect(answer).toMatchObject({ snapshot: { meta: expect.anything() } });
-    await a.lmz.callAsync(host.binding, host.scope, door().subscribeQuery(host.version, host.query, ...forged));
-    await a.lmz.callAsync(host.binding, host.scope, door().subscribeQuerySubscribers(host.version, host.query, ...forged));
+    await a.lmz.callAsync(host.binding, host.scope, door().subscribeCurrent(host.version, host.query, ...forged));
+    await a.lmz.callAsync(host.binding, host.scope, door().subscribeCurrentSubscribers(host.version, host.query, ...forged));
 
     // Every kind's row carries the address A's server-side half stamped — never the forged one.
     for (const kind of ['resource', 'query', 'roster']) {
@@ -374,7 +375,7 @@ describe('the door derives the caller\'s own address — a trailing one is ignor
     await stub.__executeOperation({
       version: 1,
       chain: preprocess([
-        { type: 'get', key: 'resources' }, { type: 'get', key: 'subscribeQuerySubscribers' }, { type: 'apply', args: [host.version, host.query] },
+        { type: 'get', key: 'resources' }, { type: 'get', key: 'subscribeCurrentSubscribers' }, { type: 'apply', args: [host.version, host.query] },
       ]),
       callContext: {
         callChain: [{ type: 'LumenizeDO', bindingName: 'GALAXY', instanceName: host.scope.split('.').slice(0, 2).join('.') }],
@@ -407,7 +408,7 @@ describe('the door derives the caller\'s own address — a trailing one is ignor
       expect(await stub.__executeOperation({
         version: 1,
         chain: preprocess([
-          { type: 'get', key: 'resources' }, { type: 'get', key: 'subscribeQuerySubscribers' }, { type: 'apply', args: [host.version, host.query] },
+          { type: 'get', key: 'resources' }, { type: 'get', key: 'subscribeCurrentSubscribers' }, { type: 'apply', args: [host.version, host.query] },
         ]),
         callContext: {
           callChain: [client, { type: 'LumenizeDO', bindingName: 'GALAXY', instanceName: galaxy }],

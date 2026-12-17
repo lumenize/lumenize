@@ -277,7 +277,7 @@ export class Subscriptions {
    * REPLACE` keyed by `(kind, queryHash, clientAddress)`: a re-subscribe reuses the row.
    *
    * `isNewSub` says whether this `sub` was ABSENT from the query's subscribers before — a
-   * distinct-by-`sub` gain. The roster goes to watchers only on one: `subscribeQuery` is
+   * distinct-by-`sub` gain. The roster goes to watchers only on one: a subscribe call is
    * idempotent, so the insert cannot tell a genuine join from a reconnect or a second tab.
    */
   registerQuery(

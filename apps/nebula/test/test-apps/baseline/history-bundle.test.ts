@@ -85,7 +85,7 @@ describe('the chat history in the prompt', () => {
   it('H-h + H-g + H-f: turn one carries no history; turn two carries turn one — request, label, reply, applied — and never the trigger', async () => {
     const scope = uniqueScope();
     const { client } = await devClient(scope);
-    using sub = client.resources.subscribeQuery(chatQuery); await sub.ready;
+    using sub = client.resources.subscribeCurrent(chatQuery); await sub.ready;
 
     await seed(client, scope, writeThenComplete(FOUR_HUNDRED_LINES));
     const m1 = await postAndWait(client, scope, sub, 'Build me a wishlist app.');
@@ -129,7 +129,7 @@ describe('the chat history in the prompt', () => {
     const bundles: string[] = [];
     for (const [scope, script] of [[a, writeThenComplete(FOUR_HUNDRED_LINES)], [b, [round('Wrote the wishlist.')]]] as const) {
       const { client } = await devClient(scope);
-      using sub = client.resources.subscribeQuery(chatQuery); await sub.ready;
+      using sub = client.resources.subscribeCurrent(chatQuery); await sub.ready;
       await seed(client, scope, [...script]);
       await postAndWait(client, scope, sub, 'Build me a wishlist app.');
       await seed(client, scope, [round('ok')]);
@@ -152,7 +152,7 @@ describe('the chat history in the prompt', () => {
   it('H-i: two messages posted during one generation, then a third turn — the waiting message rides the history with no reply after it', async () => {
     const scope = uniqueScope();
     const { client } = await devClient(scope);
-    using sub = client.resources.subscribeQuery(chatQuery); await sub.ready;
+    using sub = client.resources.subscribeCurrent(chatQuery); await sub.ready;
 
     // A slow first generation spanning both commits: m2 lands while m1's turn runs, and waits.
     // The decision that follows each turn finds the script spent, so its model call fails and

@@ -243,20 +243,24 @@ export class MockClient implements StoreClient {
         },
       };
     },
-    subscribeQuery: (query: unknown) => {
-      this.subscribedQueries.push(query);
-      return {
-        ready: this.queryResponder(query), resourceIds: undefined, readError: undefined, moment: undefined,
-        onChange: (): void => {}, [Symbol.dispose]: (): void => {},
-      } as never;
-    },
+    subscribeCurrent: (query: unknown) => this.#subscribeList(query),
+    subscribeLatest: (query: unknown) => this.#subscribeList(query),
+    subscribeDeleted: (query: unknown) => this.#subscribeList(query),
   };
 
-  /** A query the mock never answers: what `store.query` does with an answer is driven on a real
+  #subscribeList(query: unknown): never {
+    this.subscribedQueries.push(query);
+    return {
+      ready: this.queryResponder(query), resourceIds: undefined, readError: undefined, moment: undefined,
+      onChange: (): void => {}, [Symbol.dispose]: (): void => {},
+    } as never;
+  }
+
+  /** A query the mock never answers: what `store.queryCurrent` does with an answer is driven on a real
    *  Client in `harness/scenarios/store-answers-in-values.ts`. */
   readonly subscribedQueries: unknown[] = [];
 
-  /** What a query's `ready` does; a rejection is the refusal `store.query` shows as `readError`. */
+  /** What a query's `ready` does; a rejection is the refusal `store.queryCurrent` shows as `readError`. */
   queryResponder: (query: unknown) => Promise<void> = () => new Promise<void>(() => {});
 
   /** Test helper: the host refused a read of `(rt, rid)`, as the real client's `#endResource` tells the store. */

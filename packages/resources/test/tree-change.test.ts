@@ -72,7 +72,7 @@ describe('a member with no grant anywhere reads the tree', { timeout: 120000 }, 
   // MUTATION: ask `read` at the query's node for the tree as for any type, and each read is denied.
   it('by a query, by a read of one node and by a catch-up, and the page read goes through the index of current nodes', async () => {
     const { universe, admin, member, team } = await hostWithMember();
-    const page = await member.resources.query(TREE) as QueryPage;
+    const page = await member.resources.queryCurrent(TREE) as QueryPage;
     expect(page.deniedNodes).toBeUndefined();
     expect(page.snapshots.map((x) => x.resourceId).sort()).toEqual([ROOT_NODE_ID, ABOUT_NODE_ID, team].sort());
 
@@ -80,7 +80,7 @@ describe('a member with no grant anywhere reads the tree', { timeout: 120000 }, 
     expect((node.value as { slug: string }).slug).toBe('team');
 
     // A filter over the tree's nodes runs with no index and no `allowScan`.
-    const named = await member.resources.query({ typeName: '_OrgNode', nodeId: ROOT_NODE_ID, filter: { 'value.slug': 'team' } }) as QueryPage;
+    const named = await member.resources.queryCurrent({ typeName: '_OrgNode', nodeId: ROOT_NODE_ID, filter: { 'value.slug': 'team' } }) as QueryPage;
     expect(named.snapshots.map((x) => x.resourceId)).toEqual([team]);
 
     // The catch-up brings a node with no path to the root, which no subtree holds.
@@ -110,7 +110,7 @@ describe('a member with no grant anywhere reads the tree', { timeout: 120000 }, 
     const orphan = uuid();
     await admin.orgTree.ensureNode(orphan, team, 'orphan', 'Orphan');
     await admin.orgTree.removeEdge(team, orphan);
-    using tree = member.resources.subscribeQuery(TREE);
+    using tree = member.resources.subscribeCurrent(TREE);
     await tree.ready;
     expect([...tree.resourceIds!].sort()).toEqual([ROOT_NODE_ID, ABOUT_NODE_ID, team, orphan].sort());
     expect(tree.readError).toBeUndefined();
@@ -169,17 +169,17 @@ describe('a member with no grant anywhere reads the tree', { timeout: 120000 }, 
     expect(made.kind, JSON.stringify(made)).toBe('committed');
     // A one-time read the member may not make rejects naming the node (ADR-026).
     const deniedAt = (p: Promise<unknown>) => p.then(() => 'resolved', (e: Error & { nodeId?: string }) => [e.name, e.nodeId]);
-    expect(await deniedAt(member.resources.query({ typeName: 'Board', nodeId: ROOT_NODE_ID, filter: {} }))).toEqual(['PermissionDeniedError', ROOT_NODE_ID]);
+    expect(await deniedAt(member.resources.queryCurrent({ typeName: 'Board', nodeId: ROOT_NODE_ID, filter: {} }))).toEqual(['PermissionDeniedError', ROOT_NODE_ID]);
 
     const node = await member.resources.read('_OrgNode', ROOT_NODE_ID) as Snapshot;
     const status = uuid();
     expect((await host(universe).seedInviteStatusForTest(status)).ok).toBe(true);
     const INVITES: QueryDescriptor = { typeName: '_InviteStatus', nodeId: ROOT_NODE_ID, filter: {} };
     // The positive control: the admin reads the row each way the member is refused.
-    expect(((await admin.resources.query(INVITES)) as QueryPage).snapshots.map((x) => x.resourceId)).toEqual([status]);
+    expect(((await admin.resources.queryCurrent(INVITES)) as QueryPage).snapshots.map((x) => x.resourceId)).toEqual([status]);
 
-    expect(await deniedAt(member.resources.query(INVITES))).toEqual(['PermissionDeniedError', ROOT_NODE_ID]);
-    using list = member.resources.subscribeQuery(INVITES);
+    expect(await deniedAt(member.resources.queryCurrent(INVITES))).toEqual(['PermissionDeniedError', ROOT_NODE_ID]);
+    using list = member.resources.subscribeCurrent(INVITES);
     expect(await deniedAt(list.ready)).toEqual(['PermissionDeniedError', ROOT_NODE_ID]);
     expect(list.resourceIds).toBeUndefined();
     expect(await rejection(member.resources.read('_InviteStatus', status))).toMatch(/permission/i);
@@ -194,7 +194,7 @@ describe('a member with no grant anywhere reads the tree', { timeout: 120000 }, 
   it('whose only grant is revoked keeps the tree\'s query and receives that revoke\'s patch', async () => {
     const { admin, member, team } = await hostWithMember();
     await admin.orgTree.setPermission(team, member.claims.sub, 'read');
-    using tree = member.resources.subscribeQuery(TREE);
+    using tree = member.resources.subscribeCurrent(TREE);
     await tree.ready;
     const seen = member.pushes.length;
     await admin.orgTree.revokePermission(team, member.claims.sub);

@@ -314,10 +314,6 @@ export class Snapshots {
    * `idx_Snapshots_orgNodes` holds the latest snapshot of every org tree node, a tombstone
    * included, by node id and then `deleted`, so the tree's view is rebuilt without reading a node's
    * past versions or knowing any node's id. It is partial too, and costs a tree write one more row.
-   * `idx_Snapshots_deleted` holds every tombstone by type and resource, so a listing of a type's
-   * deleted resources reads the tombstones alone and none of the type's history: 250 rows where
-   * `idx_Snapshots_written` read 20,375 (`experiments/experiment-tombstone-listing/RESULTS.md`).
-   * It costs a delete one more row, and a type with nothing deleted nothing.
    *
    * `nodeId` names an org tree node, and no foreign key says so: a node is a resource in this
    * table, and every write already passes the tree's own check that the node exists.
@@ -348,10 +344,6 @@ export class Snapshots {
       CREATE INDEX IF NOT EXISTS idx_Snapshots_orgNodes
         ON Snapshots(resourceId, deleted)
         WHERE typeName = '${ORG_NODE_TYPE}' AND ${LATEST_ROW_SQL};
-
-      CREATE INDEX IF NOT EXISTS idx_Snapshots_deleted
-        ON Snapshots(typeName, resourceId)
-        WHERE deleted = 1;
     `);
   }
 
@@ -622,14 +614,6 @@ export class Snapshots {
       nodeId,
     ).toArray()[0];
     return row ? snapshotOfRow(row) : null;
-  }
-
-  /**
-   * The ids of the org tree nodes written after `moment`, or at or after it when `fromMoment` is
-   * set: the nodes to put back to read the tree as it stood. One read of `idx_Snapshots_written`.
-   */
-  nodesWrittenSince(moment: string, fromMoment = false): string[] {
-    return this.resourcesWrittenSince(ORG_NODE_TYPE, moment, fromMoment);
   }
 
   /**

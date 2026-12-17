@@ -130,7 +130,7 @@ describe('Galaxy.resetToClaimed puts a used Galaxy back as a fresh claim leaves 
     await a.client.lmz.callAsync('GALAXY', a.scope, a.client.ctn<Galaxy>().writeSource('src/Extra.vue', '<template>x</template>'));
     {
       // Closed before the reset, so the owner's Client holds no subscription to bring back.
-      using sub = a.client.resources.subscribeQuery(chatQuery);
+      using sub = a.client.resources.subscribeCurrent(chatQuery);
       await sub.ready;
       a.client.callGalaxyChatScripted(a.scope, 'build it', [BUILD_ROUND, COMPLETE_ROUND]);
       await vi.waitFor(() => expect(sub.resourceIds?.length ?? 0).toBeGreaterThanOrEqual(2), { timeout: 15_000 });
@@ -148,7 +148,7 @@ describe('Galaxy.resetToClaimed puts a used Galaxy back as a fresh claim leaves 
     expect(await a.client.orgTree.checkPermission(MESSAGES_NODE_ID, 'write', collab.sub)).toBe(false);
     // The turn's posts are gone from the thread, and the agent's grant on `chat` is back.
     {
-      using thread = a.client.resources.subscribeQuery(chatQuery);
+      using thread = a.client.resources.subscribeCurrent(chatQuery);
       await thread.ready;
       expect(thread.resourceIds, 'the thread after the reset').toEqual([]);
     }

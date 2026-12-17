@@ -701,3 +701,53 @@ Each phase ends with `npm run type-check` clean, `npm run test:doc` passing, and
   - limb 9: the catch-up's refusal is gone
   - limb 10: the refusal tests for an absent `'meta.latest'` alone
   - limb 11: the roster hashes the descriptor raw
+
+### Phase 3
+
+- **For the human:**
+  - **A catch-up could name each query by its call, `{ call, query, moment }`, where today it names the stored form** (found by `/simplify`, not edited). The Client would then send the descriptor as its call reads it, and the host would write the clause in. That reverses a Phase 2 decision (Claude), under which a catch-up names the stored form and the host refuses one whose filter does not hold `'meta.latest': true`. It would also remove limbs 9 and 10 of `one-engine-answers-every-call`, which drive that refusal. It costs nothing a caller sees today, so it waits for the hand-off.
+  - **An object built before this phase keeps `idx_Snapshots_deleted`, which no statement reads.** Each tombstone it writes costs one more row in that index. No local run reads such an object. Phase 1 bumped `KEPT_GENERATION`, and no deployed run has claimed kept apps since, so the next deployed run claims them with this phase's schema.
+- **Retro notes:**
+  - **The hook context's `query` became `queryCurrent`** (`new-ontology-version-context.ts`), since the hook's calls are the Client's calls of the same name. The task file named the Client and the store, and not the hook context.
+  - **`turn-calls.ts` typed its clients with the old member names**, so `npm run type-check` failed there until they took the new ones. The phase's narrow type-checks had not covered the harness.
+  - **`codegen-gate.test.ts`' case of a misspelled client method failed** with `TS2339` where it asks for `TS2551`. Its misspelling `subscribeQuerry` is near no member name once `subscribeQuery` is gone, so TypeScript offers no suggestion. It now misspells `subscribeCurent`, which TypeScript answers with `subscribeCurrent`.
+  - **The C8 mutation first failed at the wrong assertion.** The test removed an edge before it undeleted the node, and the removal reads `#rowsAt` for the nodes that left. With `#rowsAt` keeping `deleted = 0`, that read found no tombstone, so the test failed at the removal. The test now undeletes first, and a second mutation covers the removal: `#rowsAt` reads nothing at the nodes that left. `messageFor` now names its own failure, since its `expected false to be true` matched any wait.
+  - **One `packages/resources` test timed out once under load.** "reads the tree again for a call made after the refusal" waited 500 ms, then passed on its own and in the next full run.
+  - **`query-by-filter` limb 6's waits assert nothing by design.** The criterion asks that the one sequence check carry its mutations, so a wait that asserted would catch a mutation before the check did.
+  - **Four scenario mutations gave no verdict on their first run, and each taught something:**
+    - `oe14`'s first form fell back to a resource's newest row only when no row existed at the read's moment. In limb 14 the Chat was live at that moment, so the mutation could not reach it, and only limb 4 redded. It now carries a resource's newest row whenever that row is a tombstone the clause matches, and only limb 14 reds.
+    - Limb 15's fixture guard counted the read's pages. A cursor that skips snapshots also shortens the read, so the guard redded first and hid the limb's own check. The guard now asks that the first page hold one snapshot, which no cursor changes.
+    - `tc9` reads every replaced row as stored, so the delete never leaves the tree, and limb 9 reds at the delete before it reaches the undelete. A second mutation reads only a replaced tombstone as stored, which only an undelete replaces, and it reds at the undelete.
+    - `qbf8-tree-asks-read`'s `expect` was a guess written before the run. The refusal reads "read permission required on node", and the limb's own line shows it.
+  - **`#versionAt`'s JSDoc still named the `through` flag** after `/simplify` removed it. The scenario mutations' reading of `#latestBefore` found it.
+- **Close-out notes:**
+  - `/simplify` edited these outside the diff, where the new code duplicated old code or a function the phase changed could shrink:
+    - `READ_MEMBERS` in `query-hash.ts` maps each call to its Client members. The Client and the store read it, where each kept a table of its own.
+    - `recordingSocket` moved into `harness/lib/socket-stand-in.ts`, where three scenarios kept a copy. `push-survives-token-lapse` and `query-catches-up` keep their own, which differ.
+    - `Snapshots.nodesWrittenSince` is gone. `#treeAt` calls `resourcesWrittenSince` for `_OrgNode` directly.
+    - `#latestBefore` and `#asLatest` lost their `through` flag. Once the listing went, every caller read `validFrom <= ?`.
+    - `doCatchUp` calls `#readerOf` for each query it names, as every query entry does.
+    - `refuseClauseKeys` returns at once for a call whose clause fixes no path.
+  - **Candidate rows** `/simplify` saw and did not edit:
+    - The seven query and subscribe entries could share one `#readAs` and one `#subscribeAs`. Not edited, since the criteria and each entry's mutation rest on each entry calling `#readerOf` first.
+    - A refused query is logged at two sites, and a subscribe hashes its stored form twice.
+    - The Client's catch-up builds each query's stored form again on every page. The catch-up row above would remove it.
+    - The store hashes a descriptor on every read of a list. That predates the phase.
+  - The second `/simplify` picked `packages/resources/src/query/index.ts`. Its barrel re-exports `resolveFilterPath`, `fieldsOfType`, `writerNote`, `writerPathIn` and some types that no importer takes through it. No test reds when they go, so it made no edit, and the file is recorded here as untested. **Candidate row:** trim the barrel to what its importers take.
+- **Suites.** `packages/resources` passed 430 tests in 23 files and skipped 1, and `deleted-listing.test.ts` passed 9 of 9 after its rewrite. `apps/nebula` passed 1780 tests in 166 files, and skipped 2 tests and 1 file. `npm run type-check` passed. The phase's old-names grep printed nothing, and the same grep over the task file printed 48 lines.
+- **Sweep.** The phase changed Studio's `App.vue`, so it ran the full registry with Docker, `drive.ts all`. 97 of 97 passed in 68.3 minutes, with `redeploy-strands-no-client` and `deploy-cuts-a-turn` parked as always, and no flake.
+- **Mutations run** (`scripts/mutate.mjs`, each against the assertion's own message). From `packages/resources`:
+  - The hash drops the filter's `meta.` keys → CAUGHT, `query-hash.test.ts`' check that the deleted list and the current list hash apart (C4).
+  - `#rowsAt` keeps `deleted = 0` → CAUGHT, `deleted-listing.test.ts`: no message after the undelete carried the deleted list (C8).
+  - `#rowsAt` reads nothing at the nodes that left → CAUGHT, the same test: the deleted list kept the Deal after an edge above was removed.
+  - `doCatchUp` answers `readWhole` for a query when a node was written → CAUGHT, the catch-up's entry (C6).
+- **Scenario mutations**, each against its limb's own message. Every one was CAUGHT, and each redded its own limb alone unless noted:
+  - `query-by-filter` limb 6: the host sends each query's patch in a message of its own; the store keys a list by its descriptor alone.
+  - Limb 7, one mutation for each entry: the entry calls the engine without the check. It ran on `queryLatest`, `queryDeleted` and `querySnapshots`, and on `subscribeLatest` and `subscribeDeleted`.
+  - Limb 8: the rule takes no app index for a filter naming `meta.deleted`; it takes an app index with no `'meta.latest': true`; the engine adds `deleted = 0` of its own; `#readPlan` takes `idx_Snapshots_orgNodes` for every query of `_OrgNode`. A query of `_OrgNode` asking `read` redded both of limb 8's `_OrgNode` checks.
+  - `one-engine-answers-every-call` limbs 12, 13 and 16: the latest pair refuses `meta.deleted`; it adds `'meta.deleted': false`; `patchOf` diffs from the replaced row as stored.
+  - Limb 1: a later page reads strictly before the read's moment.
+  - Limb 14: a later page carries a tombstone written after the read began, in its second form.
+  - Limb 15: the engine tests a row against its resource's latest node; the cursor leaves out `validFrom`, after the guard's fix.
+  - `tree-change-moves-lists` limb 9: `#changes` reads every replaced row as stored, which reds at the delete; it reads a replaced tombstone alone as stored, which reds at the undelete.
+

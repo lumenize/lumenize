@@ -69,7 +69,7 @@ async function owner() {
     await vi.waitFor(() => expect(j.connectionState).toBe('connected'), { timeout: 15_000 });
     return j.lmz.callAsync('GALAXY', scope, remote(j.ctn<GalaxyTest>()) as never, { timeoutMs: 60_000 });
   };
-  const thread = j.resources.subscribeQuery(chatQuery);
+  const thread = j.resources.subscribeCurrent(chatQuery);
   await thread.ready;
   /** The agent message whose content contains `content`, once it has committed. */
   const message = async (content: string): Promise<Snapshot & { id: string }> => {
@@ -85,7 +85,7 @@ async function owner() {
   };
   /** The turn's rounds, each with its id, its version and the claims its latest write recorded. */
   const rounds = async (id: string): Promise<Array<{ id: string; validFrom: string; sub: string; round: StoredRound }>> =>
-    ((await probe(() => j.ctn<Galaxy>().resources.query(V, roundsOf(id)))) as QueryPage).snapshots
+    ((await probe(() => j.ctn<Galaxy>().resources.queryCurrent(V, roundsOf(id)))) as QueryPage).snapshots
       .map((s) => ({ id: s.resourceId, validFrom: s.meta.validFrom, sub: s.meta.recordedClaims.sub, round: s.value as StoredRound }))
       .sort((x, y) => x.round.index - y.round.index);
   /** The `build` call of the turn's first round, as stored. */

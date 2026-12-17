@@ -117,7 +117,7 @@ export async function run(stack: DevStack): Promise<void> {
     const away = await open(told);
     const steady = await open();
     const [awayAll, awayKept, steadyAll, steadyKept] = [away, away, steady, steady].map((page, i) =>
-      page.client.resources.subscribeQuery(i % 2 === 0 ? all : kept));
+      page.client.resources.subscribeCurrent(i % 2 === 0 ? all : kept));
     for (const list of [awayAll, awayKept, steadyAll, steadyKept]) closers.push(() => list![Symbol.dispose]());
     await Promise.all([awayAll, awayKept, steadyAll, steadyKept].map((list) => list!.ready));
     const awayId = away.client.lmz.instanceName!;
