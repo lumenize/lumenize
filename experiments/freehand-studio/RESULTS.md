@@ -311,3 +311,7 @@ Opus spend is $21.7453 at list prices. Unified Billing adds 5% when the credits 
 **Complete for what this session could run**, 2026-12-17. Every DeepSeek cell ran in full, and so did every Opus cell: four `shared-lists-turn` and two `cast-from-a-tab` runs for each of A, B and B1. H1 is not supported, B1 was no cheaper than A, and H3 is not supported. H2 is untested, because no OpenAI cell ran (§ *What did not run, and why*). Model spend was $23.5921 of the $100 cap: $21.7453 on Opus and $1.8468 on DeepSeek, before the 5% Unified Billing fee on the Opus credits.
 
 **For the question the experiment asks:** neither the Freehand shape nor the `run` tool alone made Opus cheaper. On Opus, arm A cost $1.6455 per app landed against DeepSeek's $0.1616, ten times as much, and finished in about half the time (4.8 to 5.2 minutes against 9.7 to 11.1). Whether that price is affordable as Studio's default is a product decision this file does not make.
+
+**Open after this session's runs:**
+- An OpenAI run on the flagship tier, GPT-6.3 Astra, which the brief's "newest OpenAI model" names. AI Gateway lists it at $8 input and $40 output per million tokens, twice Opus 5.5 on every kind of token. GPT-6.2 Sol, at $2 and $10, is OpenAI's everyday tier and not Opus's equal.
+- A Fable 5.2 run after the OpenAI run (Larry, 2026-12-17). It lists at the same prices as GPT-6.3 Astra.
