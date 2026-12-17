@@ -261,7 +261,7 @@ So the current, the deleted and the latest pair each read what they answer. `que
     - `#rowsAt` in `resources.ts`, which reads the current rows at a set of nodes
     - each read of the tree's current nodes in `snapshots.ts`, `CURRENT_NODES_SQL` among them
     - `liveValues`, which reads current values to check them against a new ontology
-  - **`meta.validTo` stays a stored column** that a filter names (D18). The engine tests it to answer a row as it stood when a read began. A read as of a moment its caller names, once one is added, tests it the same way.
+  - **`meta.validTo` stays a stored column** that a filter names (D18). The engine tests it to answer a row as it stood when a read began. A caller reads the past with the same test and no new call: `querySnapshots` with `{ 'meta.validFrom': { $lte: m }, 'meta.validTo': { $gt: m } }` answers each resource that was current at the moment `m`.
   - **C20.** "Latest and not deleted" is the same set of rows as `validTo` at the end of time. So `queryCurrent` answers the rows `query` answers today, through the same indexes. Its `deleted = 0` seeks past the tombstones those indexes now hold.
   - **C35.** The compiler may write `latest = 1` as a literal or bind the 1: a Durable Object's SQLite uses the partial index either way (`durable-objects.md` § *A partial index and a bound parameter*). It binds 1 and 0 for a filter's `true` and `false`, never the boolean, which matches no row.
   - **C24.** Today each read that tests the constant means "latest and not deleted", and is right: the tombstones are read by paths of their own. So the change moves text and fixes no wrong answer.
