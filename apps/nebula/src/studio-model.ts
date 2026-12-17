@@ -34,3 +34,11 @@ export const STUDIO_ALT_MODEL = 'claude-opus-5-5';
  * no `ANTHROPIC_API_KEY`).
  */
 export const STUDIO_ALT_MODEL_GATEWAY = 'anthropic/claude-opus-5.5';
+
+/**
+ * EXPERIMENT (experiments/freehand-studio): an OpenAI model a local boot may choose, by the name
+ * Cloudflare's model catalog gives it. A boot that sets `STUDIO_OPENAI_EFFORT` sends every model call
+ * here at that reasoning effort, through AI Gateway's chat-completions route, which the loop already
+ * speaks. It wins over `STUDIO_ALT_MODEL_EFFORT` when both are set. Unset, nothing reads it.
+ */
+export const STUDIO_OPENAI_MODEL = 'openai/gpt-6.3-astra';

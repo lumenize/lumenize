@@ -43,7 +43,7 @@ if (dir && existsSync(join(dir, 'reply.json'))) {
     longest = ts.length > 0 ? String(Math.max(...ts)) : 'default 120';
   }
 }
-const model = /claude|opus/i.test(t.model) ? 'Opus 5.5' : 'DeepSeek';
+const model = /openai|gpt/i.test(t.model) ? 'GPT-6.3 Astra' : /claude|opus/i.test(t.model) ? 'Opus 5.5' : 'DeepSeek';
 const fmt = (x) => x.toLocaleString('en-US');
 if (scenario === 'cast-from-a-tab') {
   // Its limbs, each printed when it passed; the run's minutes from the files run.sh wrote; the run

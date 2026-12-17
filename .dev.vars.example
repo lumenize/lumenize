@@ -181,3 +181,8 @@ STUDIO_ALT_MODEL_EFFORT=
 # STUDIO_ARM: LEAVE EMPTY. EXPERIMENT (experiments/freehand-studio, its branch only): `B` or `B1` runs
 # Studio's Freehand-shaped harness for one boot, set with HARNESS_BOOT_VARS=STUDIO_ARM:B.
 STUDIO_ARM=
+# STUDIO_OPENAI_EFFORT: LEAVE EMPTY. EXPERIMENT (experiments/freehand-studio, its branch only): a boot
+# that sets it (`low`, `medium`, `high`, `xhigh`) sends every Studio model call to STUDIO_OPENAI_MODEL
+# at that reasoning effort, through AI Gateway with WORKERS_AI_TOKEN. Set with
+# HARNESS_BOOT_VARS=STUDIO_OPENAI_EFFORT:medium.
+STUDIO_OPENAI_EFFORT=

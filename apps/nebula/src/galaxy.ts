@@ -55,7 +55,7 @@ import type { InstallOntologyVersionAnswer, NewOntologyVersionContext, NodeInvit
 import type { QueryDescriptor, QueryPage, TransactionResult, WireOperationDescriptor as OperationDescriptor } from '@lumenize/resources';
 import { chatOntologySeedRow } from './chat-ontology';
 import { DEFAULT_CHAT_ID, CHAT_NODE_ID, MESSAGES_NODE_ID, ROUNDS_NODE_ID, COLLABORATOR_GRANTS, type MessageSnapshot } from './chat-constants';
-import { STUDIO_ALT_MODEL, STUDIO_ALT_MODEL_GATEWAY, STUDIO_MODEL, STUDIO_MODEL_OPTIONS } from './studio-model';
+import { STUDIO_ALT_MODEL, STUDIO_ALT_MODEL_GATEWAY, STUDIO_MODEL, STUDIO_MODEL_OPTIONS, STUDIO_OPENAI_MODEL } from './studio-model';
 import { chatUsageOf, reduceMessagesEvent, toMessagesRequest, type DeclaredTool, type MessagesUsage } from './messages-api';
 import { parseCast, type CastEntry } from './cast';
 import { NO_PREVIEW_ERROR } from './studio-client';
@@ -3153,7 +3153,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
       this.#freehandMeters.set(offered.meterFor, m);
       meter = m;
       meterRound = messages.filter((msg) => msg.role === 'assistant').length + 1;
-      const prices = pricesFor(!!this.env.STUDIO_ALT_MODEL_EFFORT);
+      const prices = pricesFor(this.env.STUDIO_OPENAI_EFFORT ? 'openai' : this.env.STUDIO_ALT_MODEL_EFFORT ? 'opus' : 'deepseek');
       messages = withMeterLines(messages, (n) => {
         if (m.lines[n - 1] !== undefined) return m.lines[n - 1];
         if (m.usages[n - 1] === undefined) return undefined;
@@ -3166,7 +3166,11 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
       tools: tools.map((tool) => tool.function.name),
     });
     const altEffort = this.env.STUDIO_ALT_MODEL_EFFORT;
-    const reply = altEffort
+    // EXPERIMENT (experiments/freehand-studio): an OpenAI boot wins over an Opus one.
+    const openaiEffort = this.env.STUDIO_OPENAI_EFFORT;
+    const reply = openaiEffort
+      ? await this.#callOpenAiModel(messages, tools, params, openaiEffort, onDelta)
+      : altEffort
       ? await this.#callMessagesModel(messages, tools as ReadonlyArray<DeclaredTool>, params, altEffort, onDelta)
       : await this.runModel(STUDIO_MODEL, {
         ...STUDIO_MODEL_OPTIONS,
@@ -3179,16 +3183,18 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
     // stop, and only its finish reason and token counts say whether the budget ran out.
     // `cachedTokens` of `promptTokens` were read from the provider's cache, and `cacheWriteTokens`
     // written to it, which is billed above the plain input price: a cost per turn needs the split.
-    const r = reply as { choices?: Array<{ finish_reason?: string; message?: { content?: string | null; reasoning_content?: string; tool_calls?: unknown[] } }>; usage?: { prompt_tokens?: number; completion_tokens?: number; prompt_tokens_details?: { cached_tokens?: number }; cache_creation_input_tokens?: number } } | null;
+    const r = reply as { choices?: Array<{ finish_reason?: string; message?: { content?: string | null; reasoning_content?: string; tool_calls?: unknown[] } }>; usage?: { prompt_tokens?: number; completion_tokens?: number; prompt_tokens_details?: { cached_tokens?: number }; cache_creation_input_tokens?: number; completion_tokens_details?: { reasoning_tokens?: number } } } | null;
     const choice = r?.choices?.[0];
     debug('nebula.Galaxy.model').info('reply', {
       instanceName: this.lmz.instanceName, step: offered.step ?? 'turn', finish: choice?.finish_reason ?? null,
-      model: altEffort ? `${STUDIO_ALT_MODEL}@${altEffort}` : STUDIO_MODEL,
+      model: openaiEffort ? `${STUDIO_OPENAI_MODEL}@${openaiEffort}` : altEffort ? `${STUDIO_ALT_MODEL}@${altEffort}` : STUDIO_MODEL,
       toolCalls: choice?.message?.tool_calls?.length ?? 0, contentChars: choice?.message?.content?.length ?? 0,
       reasoningChars: choice?.message?.reasoning_content?.length ?? 0,
       promptTokens: r?.usage?.prompt_tokens ?? null, completionTokens: r?.usage?.completion_tokens ?? null,
       cachedTokens: r?.usage?.prompt_tokens_details?.cached_tokens ?? null,
       cacheWriteTokens: r?.usage?.cache_creation_input_tokens ?? null,
+      // EXPERIMENT: the reasoning tokens inside completionTokens, which only the OpenAI route reports.
+      ...(openaiEffort ? { reasoningTokens: r?.usage?.completion_tokens_details?.reasoning_tokens ?? null } : {}),
       // EXPERIMENT (arm B): how many meter lines this call's messages carried, and the latest.
       ...(meter ? { meterLines: meter.lines.filter(Boolean).length, meterLast: meter.lines.filter(Boolean).at(-1) ?? null } : {}),
     });
@@ -3384,6 +3390,57 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
     }
     const out = await assembleStream(resp.body, onDelta, reduceMessagesEvent);
     return { ...out, usage: chatUsageOf(out.usage as MessagesUsage | undefined) };
+  }
+
+  /**
+   * EXPERIMENT (experiments/freehand-studio): one call to `STUDIO_OPENAI_MODEL` through AI Gateway's
+   * chat-completions route, at the reasoning effort the boot's `STUDIO_OPENAI_EFFORT` names, paid from
+   * the account's Unified Billing credits under the `WORKERS_AI_TOKEN` the REST lane holds. The loop's
+   * messages and tools are already this route's shape, so they go as they are. It always streams, and
+   * sends no temperature, which a reasoning model refuses. The Galaxy's affinity key names the cache,
+   * so a round reads back what the round before it sent. The route reports the cache tokens it wrote
+   * as `prompt_tokens_details.cache_write_tokens`, and the reply carries them under the name the
+   * `reply` log reads. It asks the gateway to store neither the prompt nor the reply.
+   *
+   * **Never log the token or the request headers** (critical.md); a refusal logs its status and the
+   * provider's body, beside identifiers.
+   */
+  async #callOpenAiModel(
+    messages: ChatMessage[], tools: OfferedTools, params: ModelParams, effort: string,
+    onDelta?: (text: string) => void,
+  ): Promise<unknown> {
+    const token = this.env.WORKERS_AI_TOKEN;
+    const accountId = this.env.CLOUDFLARE_ACCOUNT_ID;
+    if (!(token && accountId)) throw new Error('STUDIO_OPENAI_EFFORT is set, and WORKERS_AI_TOKEN with CLOUDFLARE_ACCOUNT_ID is not');
+    const url = `https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/v1/chat/completions`;
+    const payload = JSON.stringify({
+      model: STUDIO_OPENAI_MODEL,
+      messages,
+      ...(tools.length > 0 ? { tools } : {}),
+      max_completion_tokens: params.max_tokens,
+      reasoning_effort: effort,
+      prompt_cache_key: this.modelCallHeaders()['x-session-affinity'],
+      stream: true,
+      stream_options: { include_usage: true },
+    });
+    const headers = { authorization: `Bearer ${token}`, 'content-type': 'application/json', 'cf-aig-collect-log-payload': 'false' };
+    const { resp, attempt } = await this.#postModelCall(url, headers, payload);
+    if (!resp.ok || !resp.body) {
+      const text = await resp.text().catch(() => '');
+      debug('nebula.Galaxy.model').warn('model call refused', {
+        instanceName: this.lmz.instanceName ?? this.ctx.id.name,
+        status: resp.status,
+        path: new URL(url).pathname,
+        attempts: attempt + 1,
+        requestBytes: payload.length,
+        messages: messages.length,
+        body: text,
+      });
+      throw new Error(`OpenAI chat completions ${resp.status}: ${text.replace(/\s+/g, ' ').slice(0, 300)}`);
+    }
+    const out = await assembleStream(resp.body, onDelta);
+    const usage = out.usage as { prompt_tokens_details?: { cache_write_tokens?: number } } | undefined;
+    return usage ? { ...out, usage: { ...usage, cache_creation_input_tokens: usage.prompt_tokens_details?.cache_write_tokens ?? 0 } } : out;
   }
 
   /** The REST lane's transport, a seam like {@link Galaxy.aiBinding}: a probe captures the
