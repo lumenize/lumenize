@@ -29,9 +29,13 @@ export const WS_CLOSE_SUPERSEDED = 4409;
  * in practice means it missed the 30 s wait for an answer (parallel to HTTP 408 Request Timeout).
  * The Gateway answered that call `ClientDisconnectedError`, which a reaper drops a subscriber row
  * on. The close makes a paused tab reconnect when it wakes, and the Gateway tells that connection
- * `subscriptionRequired: true`.
+ * `subscriptionRequired: true`. A node's `lmz.closeClient` closes with it too, with the reason
+ * {@link CLOSED_BY_HOST}.
  */
 export const WS_CLOSE_TIMED_OUT = 4408;
+
+/** The reason a socket closed by `lmz.closeClient` carries with its {@link WS_CLOSE_TIMED_OUT}. */
+export const CLOSED_BY_HOST = 'Host closed the connection';
 
 /**
  * Close code for a Client whose host node is being deleted (parallel to HTTP 410 Gone). A host

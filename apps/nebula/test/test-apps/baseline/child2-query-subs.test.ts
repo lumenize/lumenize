@@ -5,7 +5,7 @@
  * Covered: query evaluation (type/deleted/other-parent exclusion + (validFrom,
  * resourceId) ordering), one check at the query's node, one row for two filters that
  * differ only in key order, a refused query registering nothing, a subscriber who can read
- * no result still registering, and an ontology install telling a client that holds only a query.
+ * no result still registering, and an ontology install closing the connection of a client that holds only a query.
  */
 import { describe, it, expect, vi } from 'vitest';
 import { Browser } from '@lumenize/testing';
@@ -13,6 +13,7 @@ import { ROOT_NODE_ID, storedHashOf } from '@lumenize/resources';
 import type { Snapshot, TransactionResult, QuerySubscriberRow } from '@lumenize/resources';
 import { adminClientAt, createInvitedClient, createSubject, addressOfClient } from '../../test-helpers';
 import { NebulaClientTest } from './index';
+import { HOST_CLOSE, watching } from './reaper-support';
 
 const VERSION = 'v1';
 // Child.parent is the to-one relationship (write shape: by-id string).
@@ -235,7 +236,7 @@ describe('child2 query subscriptions (Phase 3)', () => {
     adminC[Symbol.dispose](); user[Symbol.dispose]();
   });
 
-  it('m1: an ontology install signals a query-sub-ONLY client with one OntologyStaleError', async () => {
+  it('m1: an ontology install closes the connection of a client that holds only a query', async () => {
     const star = uniqueStar();
     const { client: a } = await admin(star);
     const P = crypto.randomUUID();
@@ -244,23 +245,22 @@ describe('child2 query subscriptions (Phase 3)', () => {
     });
 
     // A second client with ONLY a query sub (no single-resource sub).
-    const { client: b } = await adminClientAt(NebulaClientTest, new Browser(), star, star, 'admin@example.com');
+    const browser = new Browser();
+    const watched = watching(browser, star);
+    const { client: b } = await adminClientAt(NebulaClientTest, browser, star, star, 'admin@example.com', VERSION, watched.config);
     b.callStarSubscribeQuery(star, { typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { 'value.parent': P } });
     await awaitQueryPush(b);
-    b.resetResults(); // clear lastErrorObject before the install
 
-    // Install v2 → the plane's install drains BOTH kinds and pushes one stale signal per
-    // (binding, client) union (m1); the v2 read after it is served.
+    // Install v2 → the plane's install drains every kind of row and closes each tab's connection
+    // once; the v2 read after it is served. `a` holds no subscription, so its answers arrive.
     a.callStarInstallOntology(star, { version: 'v2', types: TYPES });
     await waitForResult(a);
     a.callStarRead(star, 'v2', P);
     await waitForResult(a);
 
-    // The query-sub-only client receives the OntologyStaleError. Mutation: skip
-    // query rows in the install's drain → b never gets signaled → red.
-    await vi.waitFor(() => {
-      expect(b.lastErrorObject?.name).toBe('OntologyStaleError');
-    });
+    // The query-sub-only client's connection closes. Mutation: skip query rows in the install's
+    // drain, and b's socket stays open.
+    await vi.waitFor(() => expect(watched.closes).toEqual([HOST_CLOSE]));
 
     a[Symbol.dispose](); b[Symbol.dispose]();
   });

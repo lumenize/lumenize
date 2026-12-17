@@ -246,7 +246,6 @@ describe('star-subscribe', () => {
     expect(rows[0].resourceId).toBe(resourceId);
     expect(rows[0].sub).toBeDefined();
     expect(rows[0].clientAddress).toBe(addressOfClient(client));
-    expect(rows[0].subscribedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
 
     client[Symbol.dispose]();
   });

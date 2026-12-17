@@ -108,7 +108,16 @@ export function extractCallChains(
   remoteContinuation: AnyContinuation,
   handlerContinuation: AnyContinuation
 ): { remoteChain: OperationChain; handlerChain: OperationChain } {
-  const remoteChain = extractRemoteChain(remoteContinuation);
+  return { remoteChain: extractRemoteChain(remoteContinuation), handlerChain: extractHandlerChain(handlerContinuation) };
+}
+
+/**
+ * The operation chain of a result handler, shared by a call and a close.
+ *
+ * @throws Error if the handler was not made by `this.ctn()`, or does not end in a call
+ * @internal
+ */
+function extractHandlerChain(handlerContinuation: AnyContinuation): OperationChain {
   const handlerChain = getOperationChain(handlerContinuation);
   if (!handlerChain) {
     throw new Error('Invalid handlerContinuation: must be created with this.ctn()');
@@ -118,7 +127,7 @@ export function extractCallChains(
   if (handlerChain.at(-1)?.type !== 'apply') {
     throw new Error('Invalid handlerContinuation: it must end in a call, which its answer is filled into');
   }
-  return { remoteChain, handlerChain };
+  return handlerChain;
 }
 
 // ============================================
@@ -364,6 +373,9 @@ function isForThisNode(
  * Workers-RPC transport reject (e.g. a non-`@mesh` `WorkerEntrypoint` with no
  * `__executeOperation`) is folded into the same admission-reject path. Never rejects.
  *
+ * `entry` is the door the envelope goes to: the request door, or the close's own entry for
+ * `lmz.closeClient`. A mode is picked by the entry called, never by what the envelope says (ADR-007).
+ *
  * @internal
  */
 async function dispatchEnvelope(
@@ -374,6 +386,7 @@ async function dispatchEnvelope(
   envelope: CallEnvelope,
   handlerChain: OperationChain,
   remoteChain: OperationChain,
+  entry: '__executeOperation' | '__closeClient' = '__executeOperation',
 ): Promise<void> {
   const log = debug('lmz.mesh.lmzApi.dispatchEnvelope');
 
@@ -382,11 +395,11 @@ async function dispatchEnvelope(
     if (isForThisNode(nodeInstance, calleeBindingName, calleeInstanceName)) {
       // A call to this node, or a push to a Client it hosts, goes through the node's own door.
       log.debug('delivered in place', {
-        bindingName: calleeBindingName, instanceName: calleeInstanceName, method: methodOf(remoteChain),
+        bindingName: calleeBindingName, instanceName: calleeInstanceName, method: methodOf(remoteChain), entry,
       });
-      ack = await nodeInstance.__executeOperation(envelope);
+      ack = await nodeInstance[entry](envelope);
     } else {
-      ack = await resolveStub(env, calleeBindingName, calleeInstanceName).__executeOperation(envelope);
+      ack = await resolveStub(env, calleeBindingName, calleeInstanceName)[entry](envelope);
     }
   } catch (transportError) {
     ack = {
@@ -457,42 +470,18 @@ function callShared(
   const { remoteChain, handlerChain } = extractCallChains(remoteContinuation, handlerContinuation);
 
   // 2. Validate caller knows its own binding (fail fast!)
-  if (!self.bindingName) {
-    throw new Error(
-      self.type === 'LumenizeWorker'
-        ? `Cannot use call() from a Worker that doesn't know its own binding name. ` +
-          `Ensure incoming calls include metadata or call this.lmz.__init() first.`
-        : `Cannot use call() from a DO that doesn't know its own binding name. ` +
-          `Ensure routeDORequest routes to this DO or incoming calls include metadata.`
-    );
-  }
+  const selfIdentity = senderIdentity(self, 'call');
 
   // 3. Validate the target binding shape — sync-throw at the call site.
   assertCallTarget(env, calleeBindingName, calleeInstanceName);
 
-  // 4. Build the fire-back descriptor: the handler TRAVELS (mesh sink). onErrorOnly is evaluated
-  //    callee-side (N6).
-  const selfIdentity: NodeIdentity = {
-    type: self.type,
-    bindingName: self.bindingName,
-    instanceName: self.instanceName,
-  };
-  const response: EnvelopeResponse = {
-    kind: 'mesh', returnAddr: selfIdentity, handler: preprocess(handlerChain), onErrorOnly: options?.onErrorOnly,
-  };
-
-  // 5. Build the envelope with propagated callContext.
+  // 4. Build the envelope, whose fire-back descriptor carries the handler: it TRAVELS (mesh sink),
+  //    and onErrorOnly is evaluated callee-side (N6).
   const calleeType: NodeType = calleeInstanceName ? 'LumenizeDO' : 'LumenizeWorker';
-  const envelope: CallEnvelope = {
-    version: 1,
-    chain: preprocess(remoteChain),
-    callContext: buildOutgoingCallContext(selfIdentity, options),
-    metadata: {
-      caller: { type: selfIdentity.type, bindingName: selfIdentity.bindingName, instanceName: selfIdentity.instanceName },
-      callee: { type: calleeType, bindingName: calleeBindingName, instanceName: calleeInstanceName },
-    },
-    response,
-  };
+  const envelope = buildEnvelope(
+    selfIdentity, { type: calleeType, bindingName: calleeBindingName, instanceName: calleeInstanceName }, remoteChain, options,
+    { kind: 'mesh', returnAddr: selfIdentity, handler: preprocess(handlerChain), onErrorOnly: options?.onErrorOnly },
+  );
 
   // 6. Dispatch the one early-acking transport hop.
   const dispatchPromise = dispatchEnvelope(env, nodeInstance, calleeBindingName, calleeInstanceName, envelope, handlerChain, remoteChain);
@@ -503,6 +492,81 @@ function callShared(
   // (`durable_object_io_tasks_prevent_eviction`); before that it is a no-op on a DO, which is
   // harmless here because the hop takes milliseconds, far inside the 70–140 s idle window.
   nodeInstance.ctx.waitUntil(dispatchPromise);
+}
+
+/**
+ * This node's identity as a message's sender, which it must know before it can be answered.
+ *
+ * @throws Error when the node does not know its own binding name
+ * @internal
+ */
+function senderIdentity(self: LmzApi, what: 'call' | 'closeClient'): NodeIdentity {
+  if (!self.bindingName) {
+    throw new Error(
+      self.type === 'LumenizeWorker'
+        ? `Cannot use ${what}() from a Worker that doesn't know its own binding name. ` +
+          `Ensure incoming calls include metadata or call this.lmz.__init() first.`
+        : `Cannot use ${what}() from a DO that doesn't know its own binding name. ` +
+          `Ensure routeDORequest routes to this DO or incoming calls include metadata.`
+    );
+  }
+  return { type: self.type, bindingName: self.bindingName, instanceName: self.instanceName };
+}
+
+/**
+ * The envelope a node sends, a call's or a close's: the chain to run, the sender's call context
+ * extended by this hop, and a fire-back descriptor when an answer goes back.
+ *
+ * @internal
+ */
+function buildEnvelope(
+  sender: NodeIdentity,
+  callee: NodeIdentity,
+  chain: OperationChain,
+  options?: CallOptions,
+  response?: EnvelopeResponse,
+): CallEnvelope {
+  return {
+    version: 1,
+    chain: preprocess(chain),
+    callContext: buildOutgoingCallContext(sender, options),
+    metadata: { caller: { ...sender }, callee },
+    ...(response ? { response } : {}),
+  };
+}
+
+/**
+ * Shared `lmz.closeClient` body for the DO + Worker factories. The envelope is a call's, with this
+ * node's stamped chain and no chain to run and no `response`: the close is acked or refused, and
+ * only a refusal, or a host that could not be called, reaches `handler`, run here as a call's is.
+ * It goes to the host's `__closeClient`, never its request door, in place where this node is the
+ * host.
+ *
+ * @internal
+ */
+function closeClientShared(
+  self: LmzApi,
+  env: any,
+  nodeInstance: any,
+  target: { bindingName: string; instanceName: string },
+  handlerContinuation: AnyContinuation,
+): void {
+  const handlerChain = extractHandlerChain(handlerContinuation);
+  const selfIdentity = senderIdentity(self, 'closeClient');
+  if (!isClientInstanceName(target?.instanceName)) {
+    throw new Error(
+      `closeClient names a Client by its host's binding and its address there, ` +
+      `such as STAR and 'acme.crm.tenant1/alice.9f2c41aa'; '${String(target?.instanceName)}' names no Client`,
+    );
+  }
+  assertCallTarget(env, target.bindingName, target.instanceName);
+
+  const envelope = buildEnvelope(
+    selfIdentity, { type: 'LumenizeDO', bindingName: target.bindingName, instanceName: target.instanceName }, [],
+  );
+  nodeInstance.ctx.waitUntil(dispatchEnvelope(
+    env, nodeInstance, target.bindingName, target.instanceName, envelope, handlerChain, [], '__closeClient',
+  ));
 }
 
 /**
@@ -806,6 +870,20 @@ export interface LmzApi {
     remoteContinuation: Continuation<T>,
     options: BroadcastOptions
   ): void;
+
+  /**
+   * Close the connection of the Client `target` names, such as `{ bindingName: 'STAR',
+   * instanceName: 'acme.crm.tenant1/alice.9f2c41aa' }`. The Client reconnects and restores what it
+   * holds, whatever the reason for the close.
+   *
+   * The host closes only an open socket, with 4408, and only one whose Client has passage into
+   * this node, the check a call from this node to the Client meets. `handler` hears only a
+   * failure: that refusal, or a host that could not be called. A Client with no open socket has
+   * nothing to close, and its host acks.
+   *
+   * @throws Error, synchronously, when `target` names no Client or its binding does not route.
+   */
+  closeClient(target: { bindingName: string; instanceName: string }, handler: AnyContinuation): void;
 }
 
 /**
@@ -1007,6 +1085,10 @@ export function createLmzApiForDO(ctx: DurableObjectState, env: any, doInstance:
       broadcastShared(this, targets, remoteContinuation, options);
     },
 
+    closeClient(target: { bindingName: string; instanceName: string }, handler: AnyContinuation): void {
+      closeClientShared(this, env, doInstance, target, handler);
+    },
+
     actFor<T>(record: RecordedClaims, principal: string, fn: () => T): T {
       return actForRecord(record, principal, stored()?.origin, fn);
     },
@@ -1088,6 +1170,10 @@ export function createLmzApiForWorker(env: any, workerInstance: any): LmzApi {
       options: BroadcastOptions
     ): void {
       broadcastShared(this, targets, remoteContinuation, options);
+    },
+
+    closeClient(target: { bindingName: string; instanceName: string }, handler: AnyContinuation): void {
+      closeClientShared(this, env, workerInstance, target, handler);
     },
 
     actFor<T>(record: RecordedClaims, principal: string, fn: () => T): T {
@@ -1544,6 +1630,20 @@ export function ComposedMeshDO<TBase extends AbstractConstructor>(Base: TBase, n
     #forHostedClient(envelope: CallEnvelope): ClientGateway | 'refused' | undefined {
       if (!isClientInstanceName(envelope?.metadata?.callee?.instanceName)) return undefined;
       return this.__clientGateway ?? 'refused';
+    }
+
+    /**
+     * The close's own entry, beside the request door and the fire-back door: `lmz.closeClient`
+     * sends here, and the `ClientGateway` closes the named Client's socket. A Client's frame never
+     * reaches it, since the Gateway sends a Client's frame only to the request door, where this
+     * entry, having no `@mesh()`, is refused like any undecorated member. @internal
+     */
+    async __closeClient(envelope: CallEnvelope): Promise<{ $ack: true } | { $error: any }> {
+      const hosted = this.#forHostedClient(envelope);
+      if (hosted === undefined) {
+        return { $error: preprocess(new Error('closeClient names no Client: its envelope\'s callee is not a Client\'s address')) };
+      }
+      return hosted === 'refused' ? this.#refuseClientAddress(envelope) : hosted.closeClient(envelope);
     }
 
     #refuseClientAddress(envelope: CallEnvelope): { $error: any } {

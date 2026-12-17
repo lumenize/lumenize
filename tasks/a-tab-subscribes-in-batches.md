@@ -434,7 +434,7 @@ Each phase ends with `npm run type-check` clean and the suites of every workspac
      - **`mesh.md` records the call.** § *`ClientGateway` is the server-side half of a Client* names the entry. It also gains the rule the close nearly broke, as a MUST NOT (Claude): no code on a host acts on what a Client's chain names except through the request door's checks, since the Gateway passes the chain through unchanged. A framework action takes an entry of its own, as the close does. § *`call()` + a continuation is the ONLY cross-node call surface* names `lmz.closeClient` beside `lmz.broadcast`.
    - **The reaper.** `Subscriptions.removeAddress(clientAddress)` loses its `sentAt`. It reads the address's rows through `idx_Subscriptions_clientAddress`, which this phase adds, and removes every one. `Resources.removeAddress` calls `closeClient` when it removed any. `onPushResult` loses its `sentAt` argument, and no send passes one.
    - **The row loses `subscribedAt`.** `subscriptions.ts`'s `CREATE TABLE` is edited in place, as `durable-objects.md` says of a table a test run creates fresh. Every type that carries the column loses it too.
-   - **An install and a wipe.** `#record` hands `#notifyStale` every address it tells today. That is each tab whose rows `Subscriptions.clear` removed, and each tab answered `checking` while the hook ran, which `#checkingFor` adds to `run.checking`. `#notifyStale` has each one's connection closed the same way, and sends no notice. A tab whose `checking` retries ran out holds a list it never filled, and the close is what fills it. `OntologyStaleError`'s `notice`, `decideStale`'s `restore`, and the notice's branch of `handleResourceUpdate` go. The tab's restore on its next connection is then refused as stale after an install, and reads every subscription whole after a wipe.
+   - **An install and a wipe.** `#record` hands every address it tells today to `#closeConnections`, which replaces `#notifyStale` (the build's name). That is each tab whose rows `Subscriptions.clear` removed, and each tab answered `checking` while the hook ran, which `#checkingFor` adds to `run.checking`. `#closeConnections` has each one's connection closed the same way, and sends no notice. A tab whose `checking` retries ran out holds a list it never filled, and the close is what fills it. `OntologyStaleError`'s `notice`, `decideStale`'s `restore`, and the notice's branch of `handleResourceUpdate` go. The tab's restore on its next connection is then refused as stale after an install, and reads every subscription whole after a wipe.
    - **F7 closes here, since no later phase changes the reaper.** The JSDoc of `removeAddress` and `onPushResult`'s comments drop the comparison of times. So does `mesh.md`'s `onPushResult(sentAt, …)` example, in § *`lmz.call` — the result-handler mechanics*. The JSDoc of `onProfileBroadcastResult` in `profile.ts` stops saying that the plane reaps the same way. The plane now removes every row of the address and has its connection closed, while the Profile drops only rows no newer than the send.
    - **Success criteria (capable of failing):**
      - **In the baseline lane, beside `reaper-wiring.test.ts`,** a tab holds rows at its Star with its socket open, and the Star's reaper runs for its address. Every row goes, the socket closes with 4408, and the tab's next connection writes its rows again. The order this covers, a reaper that lands after the tab's restore, has no lane that arranges it on demand (row RM326), so the test runs the reaper itself. *Mutation:* drop the call to `closeClient`, and the socket stays open.
@@ -445,7 +445,7 @@ Each phase ends with `npm run type-check` clean and the suites of every workspac
      - **In `packages/mesh/test`, a Client cannot close another Client.** A tab's frame addressed to a peer tab on the same host, naming the close's method, is refused as not mesh-callable, and the peer's socket stays open. So is one addressed to a peer on a second host. *Mutation:* recognize the close by the envelope's content at the request door.
      - **In the baseline lane, a sibling Star cannot close a tab it may not send to.** `acme.crm.tenant2` calls `lmz.closeClient` for a tab that `acme.crm.tenant1` hosts. The handler hears the refusal, and the socket stays open. No path on the running system sends such a close, since a node closes only a tab it sent to, so the test sends it. *Mutation:* skip `onBeforeCallToClient` at the close's entry.
      - **On the running system, `dev-star-follows-the-build`'s limbs that wait on the notice wait on the close instead.** Each claim has a mutation of its own:
-       - **A page on the old version reloads onto the new build.** *Mutation:* skip the close in `#notifyStale`, and the page never reloads.
+       - **A page on the old version reloads onto the new build.** *Mutation:* skip the close in `#closeConnections`, and the page never reloads.
        - **A page already on the new version keeps its lists without reloading.** *Mutation:* refuse that page's restore as stale, and it reloads.
        - **After a wipe, limb 7's page takes its lists again.** *Mutation:* skip the close on a wipe, and the page keeps its old lists.
        - **Limb 6 holds the hook past the `checking` retries, and the list fills after the install.** *Mutation:* close only the addresses `Subscriptions.clear` returned.
@@ -635,3 +635,78 @@ Each phase ends with `npm run type-check` clean and the suites of every workspac
 ## Non-goals
 
 § *Beyond this task* names what this build leaves, and the home of each. These rows are also outside it. Filling the host's defaults in the Client is row RM335 (D17). A subscription made in a component's code, released with its component, is row RM334 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md), and this build adds nothing to it (DI6).
+
+## Build notes
+
+### Phase 1
+
+**For Larry.**
+
+- **A `checking` answer now names the version whose hook runs, not the installed one (Claude).** The file did not say which version such an answer names. `#checkingFor` named the installed version, so a page already on the new version read its own spent `checking` as naming another version and reloaded. That broke the criterion that such a page keeps its lists without reloading. Naming `run.row.version` lets `decideStale`'s existing rule settle it: a page on that version resolves, and a page on an older one reloads. An earlier draft added an `installing` field to `OntologyStaleError` and a branch in `decideStale`. The field always equalled the op's pinned version, so `/simplify` removed it. A call that carries no version never reaches `#settle`, so the account page cannot reload on such an answer.
+- **`NebulaClient.handleResourceUpdate` has no production sender now.** The phase retires only the notice's branch of it, as the file says. Only test code still calls it: `index.ts`'s overrides, `harness-client.ts` and the scenario `gateway-stamps-the-chain`. `website/docs/nebula/api-reference.md` § *subscribe* still says the first snapshot arrives through it. Its removal is proposed for the hand-off, and not done here.
+- **One of the four per-limb mutations on `dev-star-follows-the-build` differs from the file's wording.** The file says to refuse the new-version page's restore as stale. No edit refuses only a restore, so the mutation has a spent `checking` that names the page's own version reload the page. The scenario's header already names that as a red of limb 6.
+
+**Retro notes.**
+
+- **The baseline lane's grace, 100 ms, is shorter than a Client's first reconnect, 500 to 1000 ms.** An answer sent to a tab whose connection its host just closed is lost there, where production's 5 s keeps it. So a test that closes a tab's connection cannot also wait on that tab's own install answer. The fixtures install through a second Client that holds no subscription, as Studio and the Galaxy do in production. The limbs that need an answer to cross the close run in `packages/mesh/test/close-client.test.ts`, whose grace is 60 s.
+- **The first `decideStale` change was a blanket "settle every spent `checking`".** It broke the old page's reload. Its mutation, `settle-every-spent-checking`, is now one the table catches.
+- **2c found four nebula tests still asserting the notice.** `plane-wipe.test.ts` twice, `child2-query-subs.test.ts` m1 and `version-rule.test.ts`'s Galaxy drain read `lastErrorObject` for an `OntologyStaleError` the host no longer sends. Each now watches its tab's socket for the close, through `watching` in `reaper-support.ts`, and the drain also waits for the reload the restore asks for. They encoded the old behaviour (`calibration.md` §3(b)).
+
+**The sweep.** The phase ran the full `drive.ts all`, Docker included. The install's close touches every scenario that builds an app, and the Client changed. 97 of 97 passed, with 2 parked, in 67.6 minutes, and none failed first.
+
+**Edits outside the phase's diff, from `/simplify`.**
+
+- `lmz-api.ts`: `callShared` and `closeClientShared` share `senderIdentity`, `buildEnvelope` and `extractHandlerChain`. The messages `call()` throws are unchanged, and `mesh-do.test.ts` and `mesh-worker.test.ts` match them.
+- `CLOSED_BY_HOST` moved to `gateway-messages.ts` and is exported from `@lumenize/mesh/client`, so tests assert the reason by name.
+- `packages/mesh/test/support/client-host.ts` holds `answerAt` and `closeFromHost`. `passage-step`, `resubscribe-and-redelivery` and `short-tokens` moved onto them.
+- `apps/nebula/test/test-apps/baseline/reaper-support.ts` holds `everyRow`, `through`, `gone`, `fireBack` and `watching`. `reaper-wiring.test.ts` and the four tests above moved onto them.
+- `Subscriptions.clear` returns the addresses, and the `DroppedAddress` type and its export are gone. `removeAddress` deletes with `RETURNING`, the repo's first use of it.
+- `ClientResources.#onPushStale` lost its `canResend` parameter, whose only caller passed `false`.
+- `star-serves-current-ontology`'s push counter kept its Error filter, and its comment no longer cites the notice.
+
+**The untouched file, `apps/nebula/src/messages-api.ts`.** Its lines were mutated first. `blank-stable-kept` survived, so its line was left alone. The edit, committed on its own: `systemBlocks` cuts once, `USAGE_KEYS` types `MessagesUsage` and feeds a module-level `takeUsage`, and the reducer reads `p.index ?? 0` once. Not taken: the delta flush that repeats `model-stream.ts`'s, `parseInput` repeating `codegen-loop.ts`'s `parseToolCall`, and moving the empty-arguments fix into `finishAccumulator`. Each needs another file. A throw on a non-leading system message was also left, since no test covers that line.
+
+**Close-out notes (candidate rows for `tasks/roadmap-backlog.md`).**
+
+- The Profile's reaper still compares `subscribedAt` with the send's time, where the plane now removes the address. F7 keeps that difference, and a row could bring the Profile onto the plane's rule.
+- `#afterSpread`'s `hold` parameter has one caller, which passes `true`. Phase 4 deletes the spread, so it is left for that phase.
+- A WebSocket subclass that records closes lives in both `packages/mesh/test/close-client.test.ts` and `reaper-support.ts`. Sharing it needs a home both can import, such as `@lumenize/testing`.
+- The `messages-api.ts` duplicates named above.
+
+**Mutations run** (`scripts/mutate.mjs`, each against the assertion's own message, and CAUGHT unless marked).
+
+- From `packages/mesh`, in `close-client.test.ts`:
+  - The Gateway's close leaves the socket open → the closes the watched socket heard.
+  - The Client rejects each call in flight on 4408 → each call settles once after the reconnect.
+  - The close waits for the tab's socket, as `#socketToSendOn` does → the new socket stays open.
+  - The request door recognizes the close by the envelope's method → the peer's socket stays open.
+  - The entry accepts an envelope whose caller is a Client → the refusal the handler hears.
+  - The entry accepts an envelope that names no Client it hosts → the refusal the handler hears.
+  - `lmz.closeClient` accepts a target that is not a Client's address → the throw at the call.
+- From `apps/nebula`, in `reaper-closes-the-connection.test.ts`:
+  - `removeAddress` closes nothing → the tab's socket stays open.
+  - The Client rejects each call in flight on 4408 → the calls in flight settle once.
+  - The Galaxy sends the close to its own Gateway → the Star's tab stays open.
+  - The close checks the sender's dominion over the tab's host in place of the tab's passage → the account page's tab stays open.
+  - The close skips `onBeforeCallToClient` → the sibling Star's close is not refused.
+- From `packages/resources`, in `stale-decision.test.ts` and `ontology-hook.test.ts`:
+  - `#checkingFor` names the installed version → the `checking` answer's `currentVersion`.
+  - `decideStale` settles every spent `checking` → the old page's reload.
+  - `decideStale` reloads on a spent `checking` that names the page's own version → the page on that version resolves.
+- From `apps/nebula`, for the install and the wipe:
+  - `#record` closes nothing → `install-closes-an-old-page`'s hook is never called, and `version-rule`'s drained subscriber hears no close.
+  - The catch-up's `#versioned` says the op is no longer wanted → `stale-guard-and-retry`'s catch-up is not sent again.
+  - `resetDevData` closes nothing → `plane-wipe`'s listener hears no close.
+  - The wipe clears every kind but the roster → `plane-wipe`'s roster tab hears no close.
+  - The install clears every kind but the query → `child2-query-subs`' query-only tab hears no close.
+- From the repo root, on `dev-star-follows-the-build`:
+  - The install closes no connection → limb 8, the top-level page never reloads.
+  - The install closes only the tabs whose rows it removed → limb 6, the page on the new version misses its list.
+  - A spent `checking` naming the page's own version reloads it → limb 6.
+  - A wipe closes no connection → limb 7.
+- From `apps/nebula`, in `messages-api.test.ts`, before the cleanup of the untouched file:
+  - `systemBlocks` sends the history with the stable part, or drops the history → CAUGHT, both.
+  - The cache mark always goes on the last block → CAUGHT.
+  - `takeUsage` keeps only `output_tokens` → CAUGHT.
+  - Every tool call's deltas go to index 0 → CAUGHT.
+  - `systemBlocks` keeps a blank stable block → SURVIVED, so its line was left alone.

@@ -21,7 +21,7 @@
 
 import { mesh } from '@lumenize/mesh/client';
 import { NebulaClient } from '@lumenize/resources/client';
-import type { OperationDescriptor, Snapshot, TransactionResult } from '@lumenize/resources/client';
+import type { OperationDescriptor, TransactionResult } from '@lumenize/resources/client';
 
 /** Per-call decomposed timing: arrival timestamps from the Node clock. */
 export interface DecomposedTimings {
@@ -77,16 +77,16 @@ export class HarnessNebulaClient extends NebulaClient {
    * filters by the originator-generated version so initial-snapshot deliveries
    * don't pollute the measurement.
    *
-   * Calls super to preserve normal subscribe-Promise settlement, bound-state
-   * write-through, and ontology-stale handling.
+   * Calls super to preserve normal subscribe-Promise settlement and bound-state
+   * write-through.
    */
   @mesh()
   override handleResourceUpdate(
     resourceType: string,
     resourceId: string,
-    result: Snapshot | null | Error,
+    result: Parameters<NebulaClient['handleResourceUpdate']>[2],
   ): void {
-    if (result && !(result instanceof Error)) {
+    if (result && 'meta' in result) {
       const version = result.meta.validFrom;
       const t = performance.now();
       this.#fanoutArrivalsByVersion.set(version, t);

@@ -2,8 +2,8 @@
  * Who a reaper believes, when a reply says somebody else died.
  *
  * A Galaxy sends each subscriber of a commit one message with one `lmz.call` per target, and every
- * target shares ONE handler chain — `resourcesResults.onPushResult(sentAt)` — which carries when the
- * send went out and nothing identifying which target answered. The reaper removes every row of the
+ * target shares ONE handler chain — `resourcesResults.onPushResult()` — which carries nothing
+ * identifying which target answered. The reaper removes every row of the
  * address it names, so whose address it believes is the whole of the defense. Two things keep a
  * reply from deciding a reap:
  *  1. **The reaper takes *who died* from `callContext.callee`**, the fire-back's last hop, which
@@ -273,7 +273,7 @@ export async function run(stack: DevStack): Promise<void> {
     try {
       await caller.client.lmz.callAsync(
         'GALAXY', SCOPE,
-        (caller.client.ctn() as any).onPushResult(new Date().toISOString(), forged),
+        (caller.client.ctn() as any).onPushResult(forged),
         { timeoutMs: 15_000 },
       );
       permitted = 'permitted';
@@ -307,7 +307,7 @@ export async function run(stack: DevStack): Promise<void> {
       }
     };
     const galaxyReaper = await refusedOn('GALAXY', SCOPE,
-      (caller.client.ctn() as any).resourcesResults.onPushResult(new Date().toISOString(), forged));
+      (caller.client.ctn() as any).resourcesResults.onPushResult(forged));
     const starPull = await refusedOn('STAR', `${SCOPE}.dev`,
       (caller.client.ctn() as any).resourcesResults.onOntologyPulled(null));
     const afterResults = await bumpAndSee([{ label: 'target', tab: target }]);

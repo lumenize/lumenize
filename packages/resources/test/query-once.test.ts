@@ -76,7 +76,7 @@ async function twoNodes(perNode = 1) {
 /** Every row of the host's `Subscriptions` table, as stored. */
 function subscriptionRows(universe: string): Promise<unknown[]> {
   return (runInDurableObject as any)(env.STAR.getByName(universe), (_instance: unknown, ctx: DurableObjectState) =>
-    ctx.storage.sql.exec('SELECT kind, topic, clientAddress, subscribedAt FROM Subscriptions ORDER BY kind, topic, clientAddress').toArray());
+    ctx.storage.sql.exec('SELECT kind, topic, clientAddress, sub FROM Subscriptions ORDER BY kind, topic, clientAddress').toArray());
 }
 
 const message = (promise: Promise<unknown>): Promise<string> =>

@@ -8,8 +8,8 @@
  * once while an answer is outstanding, install a row that differs, and answer the op for what it
  * pinned.
  *
- *   - a Galaxy whose source answers a newer seed drains the old subscribers, then serves the client
- *     that pinned the new version — the Galaxy half, which nothing else exercises until the chat
+ *   - a Galaxy whose source answers a newer seed drains the old subscribers and closes their
+ *     connections, then serves the client that pinned the new version — the Galaxy half, which nothing else exercises until the chat
  *     label is first bumped — and installs a second bump the same way;
  *   - what is installed survives a re-initialized DO, host × {upgrade, revert} — the rule's old
  *     failure was cold ("after eviction every operation threw index/row drift");
@@ -36,6 +36,7 @@ import type { QueryDescriptor, TransactionResult } from '@lumenize/resources';
 import { adminClientAt, universeAdminClient, addressOfClient } from '../../test-helpers';
 import { NebulaClientTest } from './index';
 import type { GalaxyTest, StarTest } from './index';
+import { HOST_CLOSE, watching } from './reaper-support';
 
 const uuid = () => crypto.randomUUID();
 const TYPES_V1 = 'interface TestResource { title: string }\ninterface Parent { name: string }\ninterface Child {\n/** @index */\nparent: Parent; label: string }';
@@ -82,7 +83,12 @@ describe('a Galaxy serves a newer seed its source answers', () => {
     const scope = newGalaxy();
     const owner = await galaxyOwner(scope);
     // A subscriber on the platform seed's version holds a query row.
-    const old = await galaxyOwner(scope);
+    const browser = new Browser();
+    const watched = watching(browser, scope);
+    const onShouldRefreshUI = vi.fn();
+    const { client: old } = await universeAdminClient(
+      NebulaClientTest, browser, scope, scope, 'admin@example.com', CHAT_MESSAGE_ONTOLOGY_VERSION, { ...watched.config, onShouldRefreshUI },
+    );
     const sub = old.resources.subscribeCurrent(CHAT_QUERY);
     await sub.ready;
     await owner.lmz.callAsync('GALAXY', scope, owner.ctn<GalaxyTest>().setChatSourceForTest(CHAT_V2), { timeoutMs: COMPILE_TIMEOUT_MS });
@@ -95,11 +101,12 @@ describe('a Galaxy serves a newer seed its source answers', () => {
     expect(posted.ok).toBe(true);
     expect(await owner.lmz.callAsync('GALAXY', scope, owner.ctn<GalaxyTest>().installedChatVersionForTest())).toBe('chat-v2');
 
-    // The drain came first: the old subscriber was told once, naming the new version, and its row went.
-    await vi.waitFor(() => {
-      expect(old.lastErrorObject?.name).toBe('OntologyStaleError');
-      expect((old.lastErrorObject as any).currentVersion).toBe('chat-v2');
-    });
+    // The drain came first: the old subscriber's connection closed, and the restore on its next
+    // one was refused stale, naming the new version, so the page was asked to reload once.
+    // Mutation: skip the close in the install, and the socket stays open.
+    await vi.waitFor(() => expect(watched.closes).toEqual([HOST_CLOSE]));
+    await vi.waitFor(() => expect(onShouldRefreshUI).toHaveBeenCalledWith(
+      expect.objectContaining({ clientVersion: CHAT_MESSAGE_ONTOLOGY_VERSION, currentVersion: 'chat-v2' })), { timeout: 10_000 });
     // The old subscriber's query row went with the drain.
     const oldRows = await (runInDurableObject as any)((env as any).GALAXY.getByName(scope), (_i: any, c: any) =>
       c.storage.sql.exec(`SELECT COUNT(*) AS n FROM Subscriptions WHERE kind = 'query' AND clientAddress = ?`, addressOfClient(old))

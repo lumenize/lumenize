@@ -137,7 +137,6 @@ const KV_REFUSE_INSTALL = 'test:refuseInstall';
 /** How many of the next catch-ups {@link StarTest} refuses. A test writes it in the Star with
  *  `runInDurableObject`: no host of ours refuses a well-formed catch-up on demand. */
 export const KV_REFUSE_CATCH_UPS = 'test:refuseCatchUps';
-
 export class StarTest extends Star {
   @mesh()
   whoAmI(): string {
@@ -261,6 +260,15 @@ export class StarTest extends Star {
     return this.ctx.storage.kv.get<string>('client_call_outcome');
   }
 
+  /** Test-only: have the connection of the tab at `clientAddress` closed from this Star, keeping a
+   *  refusal for {@link clientCallOutcome}. The plane closes only a tab it sent to, so no product
+   *  path sends the close a sibling Star's tab meets. */
+  @mesh(requireDominionHere)
+  closeClientForTest(clientAddress: string): void {
+    this.ctx.storage.kv.delete('client_call_outcome');
+    this.lmz.closeClient(splitAddress(clientAddress), (this.ctn() as any).recordClientCallOutcome());
+  }
+
   /** Test-only: call a `NebulaAuthFacade` method on a FRESH chain, so no client's claims ride it —
    *  the shape no page can produce — keeping the outcome for {@link facadeCallOutcome}. */
   @mesh(requireDominionHere)
@@ -366,7 +374,7 @@ export class StarTest extends Star {
   @mesh(requireDominionHere)
   inspectSubscribers(): SubscriberRow[] {
     return this.ctx.storage.sql.exec<SubscriberRow>(
-      `SELECT topic AS resourceId, clientAddress, sub, profileId, dominionOverHostAtSubscribe, subscribedAt
+      `SELECT topic AS resourceId, clientAddress, sub, profileId, dominionOverHostAtSubscribe
        FROM Subscriptions WHERE kind = 'resource' ORDER BY topic, clientAddress`,
     ).toArray();
   }
@@ -376,19 +384,19 @@ export class StarTest extends Star {
   @mesh(requireDominionHere)
   inspectQuerySubscribers(): QuerySubscriberRow[] {
     return this.ctx.storage.sql.exec<QuerySubscriberRow>(
-      `SELECT topic AS queryHash, query, clientAddress, sub, profileId, dominionOverHostAtSubscribe, subscribedAt
+      `SELECT topic AS queryHash, query, clientAddress, sub, profileId, dominionOverHostAtSubscribe
        FROM Subscriptions WHERE kind = 'query' ORDER BY topic, clientAddress`,
     ).toArray();
   }
 
   /** Test-only: the rows of the tabs holding the tree, each a query row of the tree's query. */
   @mesh(requireDominionHere)
-  inspectTreeSubscribers(): Array<{ clientAddress: string; subscribedAt: string }> {
+  inspectTreeSubscribers(): Array<{ clientAddress: string }> {
     const rows = this.ctx.storage.sql.exec(
-      `SELECT clientAddress, subscribedAt FROM Subscriptions WHERE kind = 'query' AND topic = ? ORDER BY clientAddress`,
+      `SELECT clientAddress FROM Subscriptions WHERE kind = 'query' AND topic = ? ORDER BY clientAddress`,
       storedHashOf('current', ORG_TREE_QUERY),
     ).toArray();
-    return rows as unknown as Array<{ clientAddress: string; subscribedAt: string }>;
+    return rows as unknown as Array<{ clientAddress: string }>;
   }
 
   /**
@@ -1061,8 +1069,8 @@ export class GalaxyTest extends Galaxy {
   @mesh(requireDominionHere)
   copyQuerySubscriberForTest(fromAddress: string, toAddress: string, toSub: string): number {
     this.ctx.storage.sql.exec(
-      `INSERT INTO Subscriptions (kind, topic, clientAddress, subscribedAt, sub, profileId, dominionOverHostAtSubscribe, query, typeName, nodeId)
-       SELECT kind, topic, ?, subscribedAt, ?, profileId, dominionOverHostAtSubscribe, query, typeName, nodeId
+      `INSERT INTO Subscriptions (kind, topic, clientAddress, sub, profileId, dominionOverHostAtSubscribe, query, typeName, nodeId)
+       SELECT kind, topic, ?, ?, profileId, dominionOverHostAtSubscribe, query, typeName, nodeId
        FROM Subscriptions WHERE kind = 'query' AND clientAddress = ?`, toAddress, toSub, fromAddress,
     );
     // The rows copied, counted, since `rowsWritten` also counts each index entry the insert wrote.
@@ -1563,9 +1571,11 @@ const withClientTestCaptures = <TBase extends new (...args: any[]) => NebulaClie
   }
 
   /** A raw resource subscribe's answer, captured as a resource update is: its snapshot, its denial,
-   *  or the Error it was refused with. The moment beside the snapshot is dropped. */
+   *  or the Error it was refused with, which only this capture records. The moment beside the
+   *  snapshot is dropped. */
   recordSubscribeAnswer(resourceType: string, resourceId: string, result: SubscribeAnswer | Error): void {
-    this.applyResourceUpdate(resourceType, resourceId, result instanceof Error || 'deniedNodes' in result ? result : result.snapshot);
+    if (result instanceof Error) { this.#recordResource(resourceType, resourceId, result); return; }
+    this.applyResourceUpdate(resourceType, resourceId, 'deniedNodes' in result ? result : result.snapshot);
   }
 
   callStarInspectSubscribers(starName: string): void {
@@ -1666,7 +1676,7 @@ const withClientTestCaptures = <TBase extends new (...args: any[]) => NebulaClie
   // --- Resource result handlers (override base class) ---
 
   @mesh()
-  override handleResourceUpdate(resourceType: string, resourceId: string, result: Snapshot | ResourceDenied | null | Error): void {
+  override handleResourceUpdate(resourceType: string, resourceId: string, result: Snapshot | ResourceDenied | null): void {
     // Delegate to base for state write-through. The base no-ops state write when no StateManager
     // is bound, so tests that don't call bindToState still work.
     super.handleResourceUpdate(resourceType, resourceId, result);
@@ -1674,7 +1684,7 @@ const withClientTestCaptures = <TBase extends new (...args: any[]) => NebulaClie
   }
 
   /** Every resource update the client applies, a pushed one or a subscribe's answer, is counted. */
-  override applyResourceUpdate(resourceType: string, resourceId: string, result: Snapshot | ResourceDenied | null | Error, from?: Parameters<NebulaClient['applyResourceUpdate']>[3]): void {
+  override applyResourceUpdate(resourceType: string, resourceId: string, result: Snapshot | ResourceDenied | null, from?: Parameters<NebulaClient['applyResourceUpdate']>[3]): void {
     super.applyResourceUpdate(resourceType, resourceId, result, from);
     this.#recordResource(resourceType, resourceId, result);
   }

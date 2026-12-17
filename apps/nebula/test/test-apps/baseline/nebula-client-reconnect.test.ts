@@ -86,7 +86,6 @@ describe('nebula-client reconnect re-subscribe (5.3.4a)', () => {
     const rowsBefore = await waitForSuccess(a.client) as SubscriberRow[];
     expect(rowsBefore).toHaveLength(1);
     expect(rowsBefore[0].resourceId).toBe(resourceId);
-    const subscribedAtBefore = rowsBefore[0].subscribedAt;
 
     // Delete the resource rows — without our resubscribe walk, the row
     // stays gone and no fanouts would reach a.client.
@@ -109,8 +108,6 @@ describe('nebula-client reconnect re-subscribe (5.3.4a)', () => {
       expect(rowsAfter).toHaveLength(1);
     });
     expect(rowsAfter[0].resourceId).toBe(resourceId);
-    // INSERT OR REPLACE sets a fresh subscribedAt — proof Star processed the call.
-    expect(rowsAfter[0].subscribedAt).not.toBe(subscribedAtBefore);
   });
 
   it('a reconnect that supersedes an open socket re-subscribes nothing, and the row keeps delivering', async () => {

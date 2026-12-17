@@ -43,7 +43,7 @@ import { OrgTree } from './org-tree';
 import type { TreeChange } from './org-tree';
 import { AS_LATEST_COLUMNS, END_OF_TIME, LATEST_ROW_SQL, metaOfRow, MOMENT_SHAPE, OLDEST_MOMENT_KEY, ORG_NODE_TYPE, SNAPSHOT_COLUMNS, Snapshots, snapshotOfRow } from './snapshots';
 import { Subscriptions } from './subscriptions';
-import type { DroppedAddress, QuerySubscriberRow } from './subscriptions';
+import type { QuerySubscriberRow } from './subscriptions';
 import { compileIndex, compileQuery, compileWhere, QUERY_INDEX_PREFIX, resolveField } from './query';
 import type { CompiledQuery, CompiledWhere, Filter } from './query';
 import { canonicalQueryHash, LARGE_QUERY_BYTES, PUSH_BYTES, QUERY_PAGE_BYTES, storedFormOf, storedHashOf } from './query-hash';
@@ -491,14 +491,13 @@ export interface ResourcesResults {
   /** A source's answer — a Star's `getCurrentOntology()` fire-back. Installs a row it has not. */
   onOntologyPulled(result?: unknown): void;
   /** The one reaper, for a push, the tree's and a roster's: when the tab's host node reports it
-   *  gone, every row of its address no newer than `sentAt`, the time the failed send went out, is
-   *  removed, of every kind. The tab is `callContext.callee`, the fire-back's last hop, which that
-   *  host node writes, and it catches up everything it holds when it returns, which writes each
-   *  dropped row again. A catch-up that lands first writes no row where one is present, so the
-   *  reaper drops that row too (`Subscriptions.removeAddress`). */
-  onPushResult(sentAt: string, result?: unknown): void;
-  /** A push no subscriber row stands behind — a stale notice, a stream chunk, a refused
-   *  subscribe's Error. Nothing is reaped, so a failed delivery is logged. */
+   *  gone, every row of its address is removed, of every kind, and the tab's connection is closed
+   *  where any was. The tab is `callContext.callee`, the fire-back's last hop, which that host node
+   *  writes. It restores everything it holds on its next connection, which writes each removed row
+   *  again (`Resources.removeAddress`). */
+  onPushResult(result?: unknown): void;
+  /** A send no subscriber row stands behind — a close of a tab's connection, a stream chunk, a
+   *  refused subscribe's Error. Nothing is reaped, so a failed delivery is logged. */
   onPushUndelivered(what: string, result?: unknown): void;
 }
 
@@ -867,7 +866,7 @@ export class Resources {
       },
       resetDevData: () => {
         requireDominionHere({ lmz: this.#lmz() });
-        this.#notifyStale(this.#wipe(), '');
+        this.#closeConnections(this.#wipe());
       },
       installOntologyVersion: (row) => this.#installForInstaller(row),
     };
@@ -921,9 +920,9 @@ export class Resources {
     return {
       onInviteResult: (grants, result) => this.#onInviteResult(grants, result),
       onOntologyPulled: (result) => this.#onOntologyPulled(result),
-      onPushResult: (sentAt, result) => {
+      onPushResult: (result) => {
         const clientAddress = gone(result);
-        if (clientAddress) this.removeAddress(clientAddress, sentAt);
+        if (clientAddress) this.removeAddress(clientAddress);
       },
       onPushUndelivered: (what, result) => {
         if (!(result instanceof Error)) return;
@@ -1072,7 +1071,7 @@ export class Resources {
   #settle(pinned: string | undefined): OntologyStaleError | null {
     const installed = this.#installedVersion();
     const running = this.#newOntologyVersion;
-    if (running && (pinned === undefined || pinned === running.row.version)) return this.#checkingFor(running, pinned, installed);
+    if (running && (pinned === undefined || pinned === running.row.version)) return this.#checkingFor(running, pinned);
     if (this.#askPending()) return new OntologyStaleError(pinned ?? '', installed, { checking: true });
     // One marker per ask, stamped with the host, so a test can count asks.
     debug('nebula.Resources.source').debug('ask', { instanceName: this.#lmz().instanceName, pinned, installed });
@@ -1091,20 +1090,20 @@ export class Resources {
     }
     const started = this.#newOntologyVersion;
     if (started?.row.version === row.version && (pinned === undefined || pinned === row.version)) {
-      return this.#checkingFor(started, pinned, installed);
+      return this.#checkingFor(started, pinned);
     }
     if (pinned === undefined || pinned === row.version) return null;
     return new OntologyStaleError(pinned, row.version);
   }
 
-  /** Answer an op at a version whose hook is running `checking`, and keep its Client, if a Client
-   *  sent it, to tell once the version records. */
-  #checkingFor(run: HookRun, pinned: string | undefined, installed: string): OntologyStaleError {
+  /** Answer an op at a version whose hook is running `checking`, naming that version as current, and
+   *  keep its Client, if a Client sent it, to close once the version records. */
+  #checkingFor(run: HookRun, pinned: string | undefined): OntologyStaleError {
     let origin;
     // Host code calls the gate outside any mesh call too, where `callContext` throws.
     try { origin = this.#lmz().callContext.callChain[0]; } catch { origin = undefined; }
     if (origin?.type === 'LumenizeClient' && origin.instanceName) run.checking.add(addressOf(origin));
-    return new OntologyStaleError(pinned ?? '', installed, { checking: true });
+    return new OntologyStaleError(pinned ?? '', run.row.version, { checking: true });
   }
 
   /** Whether an ask is waiting on its answer. An ask older than {@link ASK_BOUND_MS} is forgotten,
@@ -1217,13 +1216,14 @@ export class Resources {
    * installed while the record named another is the drift that once made every op throw after an
    * eviction. Replacing a version first drains what the change invalidates — the resource, query
    * and roster subscribers — and advances the generation, so a transaction paused at validation
-   * commits nothing. It then tells each drained client, and each client answered `checking`
-   * during the run, once. A first install drains nothing. Installing never wipes: data a new
+   * commits nothing. It then has the connection of each drained tab, and of each tab answered
+   * `checking` during the run, closed, so each restores what it holds against the new version. A
+   * first install drains nothing. Installing never wipes: data a new
    * version no longer fits stays until a person resets it.
    */
   #record(row: OntologyVersionRow, outcome: NewOntologyVersionOutcome, checking: Iterable<string>): void {
     const installed = this.#installedVersion();
-    const tell: DroppedAddress[] = installed ? this.#subscriptions.clear(['resource', 'query', 'roster']) : [];
+    const dropped = installed ? this.#subscriptions.clear(['resource', 'query', 'roster']) : [];
     const record: InstallRecord = { version: row.version, differs: outcome.differs, refused: outcome.refused };
     this.#ctx.storage.transactionSync(() => {
       const history = (this.#ctx.storage.kv.get<string[]>(INDEX_KEY) ?? []).filter((v) => v !== row.version);
@@ -1237,8 +1237,7 @@ export class Resources {
     this.#facet = null;
     this.#generation++;
     this.#matchIndexes(row);
-    const told = new Set([...tell.map((d) => d.clientAddress), ...checking]);
-    this.#notifyStale([...told].map((clientAddress) => ({ clientAddress })), row.version);
+    this.#closeConnections(new Set([...dropped, ...checking]));
     debug('nebula.Resources.ontology').debug('installed', {
       instanceName: this.#lmz().instanceName, version: row.version, prior: installed,
     });
@@ -1348,16 +1347,16 @@ export class Resources {
   }
 
   /**
-   * The wipe behind `requests.resetDevData`, which checks dominion over the host first and tells
-   * every subscriber of every kind afterwards. It erases everything the plane owns and rebuilds
-   * it, and records no ontology row, so the next op's install is a first install.
-   * All synchronous, so no other event runs in between: refuse unless the host is a
+   * The wipe behind `requests.resetDevData`, which checks dominion over the host first and has the
+   * connection of every tab that held a row of any kind closed afterwards. It erases everything the
+   * plane owns and rebuilds it, and records no ontology row, so the next op's install is a first
+   * install. All synchronous, so no other event runs in between: refuse unless the host is a
    * `.dev` Star; write one ADR-016 record of the claims in context;
-   * capture every subscriber to tell; drop every table and key the plane owns and rebuild its
+   * capture every tab to close; drop every table and key the plane owns and rebuild its
    * parts, so a grant the wipe erased stops authorizing at once; and bump the generation, so a
    * transaction paused across it refuses to commit.
    */
-  #wipe(): DroppedAddress[] {
+  #wipe(): string[] {
     const host = this.#lmz().instanceName ?? '';
     if (!this.#isDevStar()) {
       throw new InvalidArgumentError('A wipe is only permitted on the .dev sandbox Star');
@@ -1368,7 +1367,7 @@ export class Resources {
     });
     // A run's nodes are about to go, so its version must not record over the rebuilt tables.
     if (this.#newOntologyVersion) this.#replaceRun(this.#newOntologyVersion, '');
-    const tell = this.#subscriptions.clear(['resource', 'query', 'roster']);
+    const dropped = this.#subscriptions.clear(['resource', 'query', 'roster']);
     this.#ctx.storage.transactionSync(() => {
       for (const table of PLANE_TABLES) this.#ctx.storage.sql.exec(`DROP TABLE IF EXISTS ${table}`);
       for (const key of PLANE_KEYS) this.#ctx.storage.kv.delete(key);
@@ -1379,17 +1378,14 @@ export class Resources {
     this.#row = null;
     this.#facet = null;
     this.#generation++;
-    return tell;
+    return dropped;
   }
 
-  /** Tell each client once that what it holds is gone — the `OntologyStaleError` notice on the
-   *  resource channel, which the client routes to its refresh hook whatever pair carried it. */
-  #notifyStale(targets: DroppedAddress[], currentVersion: string): void {
-    this.#send(
-      targets.map((d) => (splitAddress(d.clientAddress))),
-      this.#ctn<NebulaClient>().handleResourceUpdate('', '', new OntologyStaleError('', currentVersion, { notice: true })),
-      this.#ctn<ResourcesHost>().resourcesResults.onPushUndelivered('stale notice'),
-    );
+  /** Have each tab's host close its connection with 4408. The tab reconnects and restores what it
+   *  holds, which writes its rows here again. A close its host refuses or cannot take is logged. */
+  #closeConnections(clientAddresses: Iterable<string>): void {
+    const handler = this.#ctn<ResourcesHost>().resourcesResults.onPushUndelivered('close');
+    for (const clientAddress of clientAddresses) this.#lmz().closeClient(splitAddress(clientAddress), handler);
   }
 
   // ─── Node invites (two-plane: the DAG grant here, the membership via the facade) ────────
@@ -1779,7 +1775,7 @@ export class Resources {
    *  one reaper. */
   #sendRoster(targets: BroadcastTarget[], queryHash: string, result: SubscriberEntry[] | Error): void {
     this.#send(targets, this.#ctn<NebulaClient>().handleQuerySubscribersUpdate(queryHash, result),
-      this.#ctn<ResourcesHost>().resourcesResults.onPushResult(new Date().toISOString()));
+      this.#ctn<ResourcesHost>().resourcesResults.onPushResult());
   }
 
   /** Drop one resource subscription: `requests.unsubscribe`, for the caller's own row. */
@@ -1788,14 +1784,17 @@ export class Resources {
   }
 
   /**
-   * Drop every row of a tab its host node reports gone, no newer than `sentAt`, of every kind, as
-   * the one reaper does. Its Client is told its subscriptions may be gone, and a catch-up that lands
-   * after this writes each dropped row again. Each query it left loses the tab's person from its
-   * roster when no other tab of theirs holds it, and its watchers are told.
+   * Drop every row of a tab its host node reports gone, of every kind, as the one reaper does, and
+   * have the tab's connection closed where any row went. The tab restores what it holds on its next
+   * connection, which writes each row again. A tab that held no row here is not closed. Each query
+   * it left loses the tab's person from its roster when no other tab of theirs holds it, and its
+   * watchers are told.
    */
-  removeAddress(clientAddress: string, sentAt: string): void {
-    const removed = this.#subscriptions.removeAddress(clientAddress, sentAt);
+  removeAddress(clientAddress: string): void {
+    const removed = this.#subscriptions.removeAddress(clientAddress);
     debug('nebula.Resources.reap').info('rows removed', { clientAddress, rows: removed.length });
+    if (removed.length === 0) return;
+    this.#closeConnections([clientAddress]);
     for (const { kind, topic } of removed) if (kind === 'query') this.#broadcastRoster(topic);
   }
 
@@ -3117,7 +3116,6 @@ export class Resources {
    */
   #sendMessages(moment: string, tabs: Map<string, TabMessage>): void {
     if (tabs.size === 0) return;
-    const sentAt = new Date().toISOString();
     const groups = new Map<string, { message: PushMessage; targets: BroadcastTarget[] }>();
     for (const [address, { pushes, resources }] of tabs) {
       const key = JSON.stringify([
@@ -3136,7 +3134,7 @@ export class Resources {
         queries: Object.keys(message.pushes).length, resources: Object.keys(message.resources).length, bytes, stripped: sent !== message,
       });
       this.#send(targets, this.#ctn<NebulaClient>().handlePush(sent),
-        this.#ctn<ResourcesHost>().resourcesResults.onPushResult(sentAt));
+        this.#ctn<ResourcesHost>().resourcesResults.onPushResult());
     }
   }
 }

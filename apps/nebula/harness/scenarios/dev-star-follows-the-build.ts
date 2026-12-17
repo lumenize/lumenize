@@ -36,22 +36,27 @@
  *  6. **A page current at the new version waits out the change without reloading.** A build adds
  *     `Pipeline`, and its `onNewOntologyVersion` holds the install `.dev` is handed at the landing
  *     until the page adds a node. The first page on the new version sends a list subscription
- *     while the Star still holds the old one, then two row subscriptions. Each answered `checking`
- *     is sent again until the Star installs. The page never calls `onShouldRefreshUI` and sees a `Deal` another client
- *     writes afterwards; locally the Star refuses the list at least once and admits none of the
- *     page's subscribes before its `installed` line. *Reds when a subscription answered `checking`
- *     is not sent again, or when a list subscription carries no version.*
+ *     while the Star still holds the old one. It is answered `checking` and sent again until its
+ *     retries are spent, and its first read ends stale. The page then adds the node, and the
+ *     install closes its connection, since the Star answered it `checking`. The restore on its next
+ *     connection reads the list, and two row subscriptions follow. The page never calls
+ *     `onShouldRefreshUI` and sees a `Deal` another client writes afterwards. Locally the Star
+ *     refuses the list at least twice and admits none of the page's subscribes before its
+ *     `installed` line. *Reds when the install closes only the tabs whose rows it removed, when
+ *     the page's restore is refused, when a spent `checking` refusal reloads the page, and when a
+ *     list subscription carries no version.*
  *  7. **A wipe drops the page's subscriptions, and the page takes them again.** The page holds
- *     two rows and two lists. Two wipes; after each, it calls no `onShouldRefreshUI` and both
- *     lists see `Deal`s written afterwards. The restore's rows are refused as missing once the Star
- *     installs, and the established lists are answered `checking` and sent again. *Reds when a
- *     notice naming no version takes the reload path, and when an established list answered
- *     `checking` is not sent again.*
+ *     two rows and two lists. Two wipes; after each, the wipe closes the page's connection, the
+ *     page calls no `onShouldRefreshUI`, and both lists see `Deal`s written afterwards. The
+ *     restore's rows are refused as missing once the Star installs, and the established lists are
+ *     answered `checking` and sent again. *Reds when a wipe closes no connection, and when an
+ *     established list answered `checking` is not sent again.*
  *  8. **A top-level page on the `.dev` host reloads once per build.** The app's own `nebula.ts`
  *     logs a console line from `onShouldRefreshUI` and reloads; the page is not framed in Studio,
  *     so no Studio asks it to reload. After each of two builds a second client sends one op, so
- *     the Star installs, and the page logs one line and reloads, once per build. *Reds with a
- *     guard that records that it reloaded rather than for which version.*
+ *     the Star installs, and closes the page's connection, and the page's restore is refused as
+ *     stale, so it logs one line and reloads, once per build. *Reds when an install closes no
+ *     connection, and with a guard that records that it reloaded rather than for which version.*
  *     **A store write on a page left on an old version adds one toast with a reload.** A page
  *     opened on the listing app's version holds a `Deal` in its store; after limb 8's two builds
  *     it edits the Deal's title. The entry holds an `OntologyStaleError` as its `writeError`, and
@@ -61,7 +66,7 @@
  *  9. **On a tenant Star the wait ends, and nothing keeps asking.** A transaction, a read and a
  *     list subscription each end `ontology-stale` within the retry window, and locally the tenant
  *     logs no `ask` in the six seconds after they end. *Reds when an op keeps retrying after its
- *     retries run out, or when a refusal naming no version restores.*
+ *     retries run out.*
  * 10. **A held-back build changes nothing anyone sees.** A clean build lands a visible string; a
  *     build that changes the string and leaves a type finding in `App.vue` is held back, so the
  *     served page keeps the old string and its meta's `buildVersion` stays the clean build's
@@ -147,11 +152,9 @@ const GO_SLUG = 'limb-six-go';
 /**
  * Limb 6's `src/ontology/index.ts`: a hook that holds its install until the page adds a node.
  * The landing hands `.dev` its row at once, so with no hold the install ends before the page's
- * first subscribe arrives, and the Star refuses nothing. A fixed hold is no better: one past the
- * page's `checking` retries, about 2 s, makes the page give up and call `onShouldRefreshUI`. The
- * page adds the node after sending its subscribes, and the hook ends 300 ms after it sees the
- * node, so each subscribe arrives during the run and its retries are still going when it ends.
- * The loop stops at 8 s, inside the hook's 10 s bound.
+ * first subscribe arrives, and the Star refuses nothing. The page adds the node once its list's
+ * `checking` retries are spent, about 2 s, and the hook ends 300 ms after it sees the node, so
+ * only the install's close can fill the list. The loop stops at 8 s, inside the hook's 10 s bound.
  */
 const INDEX_TS_HOLDING = `import type { NewOntologyVersionContext } from '@lumenize/resources/client';
 
@@ -548,27 +551,29 @@ export async function run(stack: DevStack): Promise<void> {
     const vP = (await servedOntologyVersion(stack, dev))!;
     let refreshes = 0;
     const current = await openPage(dev, vP, () => { refreshes++; });
-    // The landing handed `.dev` the new row, and its hook holds the install until this page adds
-    // the go node, so the list subscription arrives while the Star still holds the old version:
-    // it is answered `checking` and sent again once the install records. The two row
-    // subscriptions follow it, and each answered `checking` is sent again the same way.
+    // The landing handed `.dev` the new row, and its hook holds the install until the go node
+    // exists, so the list subscription arrives while the Star still holds the old version. It is
+    // answered `checking`, sent again until its retries are spent, and its first read ends stale.
     const list = current.resources.subscribeCurrent(pipelineQuery);
-    const listAnswer = within(45_000, list.ready); // observed from the start, so a refusal is reported
-    const rows = createdDeals.slice(-2).map((id) => current.resources.subscribe('Deal', id));
-    const rowsAnswer = within(30_000, Promise.all(rows.map((r) => r.snapshot)));
+    const listSettled = await within(45_000, list.ready);
+    // A hold that ended inside the retries would fill the list by a retry, and the close would
+    // prove nothing.
+    assert.match(listSettled, /^OntologyStaleError/, `the hook must hold past the list's checking retries: its first read ended ${listSettled}`);
     // Sent from Studio's client, whose call to the Star carries no version, so it runs during the
     // install. The page's own tree write carries its version and would wait for the install it is
-    // meant to end.
+    // meant to end. The install then closes the page's connection, since the Star answered it
+    // `checking`, and the restore on its next connection reads the list.
     await studio.client.lmz.callAsync('STAR', dev, studio.client.ctn<Star>().resources.orgTree().ensureNode(
       crypto.randomUUID(), ROOT_NODE_ID, GO_SLUG, 'Limb 6 lets its install end'), { timeoutMs: 30_000 });
-    const [listTaken, rowsTaken] = [await listAnswer, await rowsAnswer];
-    const taken = listTaken !== 'ok' ? `the list: ${listTaken}` : rowsTaken !== 'ok' ? `the rows: ${rowsTaken}` : 'ok';
+    const rows = createdDeals.slice(-2).map((id) => current.resources.subscribe('Deal', id));
+    const rowsTaken = await within(30_000, Promise.all(rows.map((r) => r.snapshot)));
+    const taken = rowsTaken !== 'ok' ? `the rows: ${rowsTaken}` : 'ok';
     const writer = await openPage(dev, vP);
     const [piped, wrotePiped] = await writePiped(writer);
     const sawPiped = await until(15_000, () => (list.resourceIds ?? []).includes(piped));
-    record('limb 6 — a page on the new version takes its subscriptions, with no reload',
+    record('limb 6 — a page on the new version takes its list after the install, with no reload',
       taken === 'ok' && wrotePiped === 'committed' && sawPiped && refreshes === 0,
-      `its subscriptions ${taken}; another client's Deal ${wrotePiped}, ${sawPiped ? 'seen' : 'NOT seen'} on its list; ` +
+      `its rows ${taken}; another client's Deal ${wrotePiped}, ${sawPiped ? 'seen' : 'NOT seen'} on its list; ` +
       `onShouldRefreshUI calls ${refreshes}`);
     await logHalf("limb 6 — the Star refused the list until its install, and admitted every subscribe after it", async () => {
       const id = current.lmz.instanceName;
@@ -584,7 +589,8 @@ export async function run(stack: DevStack): Promise<void> {
       const refused = mine(lines).filter((l) => l.data.stale === true);
       const rowsRefused = refused.filter((l) => l.data.kind === 'resource').length;
       const after = install !== undefined && admitted.every((l) => loggedAfter(l, install));
-      return [install !== undefined && admitted.length >= 3 && refused.length - rowsRefused >= 1 && after,
+      // Twice at least, so the Client sent the list again after a `checking` answer.
+      return [install !== undefined && admitted.length >= 3 && refused.length - rowsRefused >= 2 && after,
         `installed ${install ? 'logged' : 'NOT logged'}; the list subscription refused ${refused.length - rowsRefused}×, ` +
         `the rows ${rowsRefused}×; ${admitted.length} admitted, ${after ? 'all after the install' : 'SOME BEFORE the install'}`];
     });
@@ -651,7 +657,7 @@ export async function run(stack: DevStack): Promise<void> {
       await build();
       const version = (await servedOntologyVersion(stack, dev))!;
       builtFor8.push(version);
-      // A second client on the new version, so the Star installs it and tells the page.
+      // A second client on the new version, so the Star installs it and closes the page's connection.
       const nudge = await openPage(dev, version);
       await nudge.resources.read('Deal', crypto.randomUUID()).catch(() => null);
       await until(30_000, () => reloadLines.includes(version) && loads > loadsBefore);
@@ -690,7 +696,7 @@ export async function run(stack: DevStack): Promise<void> {
     };
     const fences = [fence()];
     const started = Date.now();
-    // Registered, so a refusal that restored would send it again.
+    // Held, so a restore of the page's subscriptions would send it again and ask the Galaxy.
     const tenantList = quiet.resources.subscribeCurrent(pipelineQuery).ready.then(() => 'answered', staleOrNot);
     const tenantWrite = quiet.resources.transaction({
       [crypto.randomUUID()]: { op: 'create', typeName: 'Deal', nodeId: ROOT_NODE_ID, value: { title: 'never lands' } },

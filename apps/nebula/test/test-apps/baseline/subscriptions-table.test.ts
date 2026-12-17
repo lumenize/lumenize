@@ -67,9 +67,9 @@ const WELL_FORMED: Record<SubscriptionKind, Row> = {
 
 function insert(state: DurableObjectState, row: Row, clientAddress: string): void {
   state.storage.sql.exec(
-    `INSERT INTO Subscriptions (kind, topic, clientAddress, subscribedAt, sub, profileId, dominionOverHostAtSubscribe, query, typeName, nodeId)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    row.kind, row.topic, clientAddress, new Date().toISOString(), row.sub, row.profileId, row.dominionOverHostAtSubscribe, row.query,
+    `INSERT INTO Subscriptions (kind, topic, clientAddress, sub, profileId, dominionOverHostAtSubscribe, query, typeName, nodeId)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    row.kind, row.topic, clientAddress, row.sub, row.profileId, row.dominionOverHostAtSubscribe, row.query,
     row.typeName, row.nodeId,
   );
 }

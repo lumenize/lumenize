@@ -22,6 +22,7 @@ There is **no awaited request/response form.** `callRaw` was removed (`mesh-cont
 - **The handler is RESILIENT by construction** — this inverts the old advice. It survives WS reconnect, tab sleep, and DO hibernation, so the old "thinking… forever" bug (an awaited result bound to a dead socket) is gone *by construction*. The old carve-out — "keep awaited `callRaw` for short reliable DO↔DO/Worker hops, fire-and-forget only for client-facing/long" — is **retired**: `call()`+continuation is the one path, and a handler is the *safe* choice for exactly the client-crossing/long calls it used to be a workaround for.
 - **A target whose answer a handler waits for MUST be cross-node-self-contained:** it produces its result with local sync/async only (no *further* cross-node call). A result that depends on a downstream node MUST use an `onErrorOnly` multi-hop or a **subscription** (for live UI data, a subscription SHOULD be preferred outright — see the Nebula reactive-UI note).
 - **`onErrorOnly` (5th arg)** skips the success fire-back callee-side, for a call whose answer nobody needs and for a fan-out, so a broadcast to N targets doesn't fire N discarded success handlers. Canonical: `lmz.broadcast`, whose `onResult` is required and which adds it to every call, for drop-a-dead-subscriber cleanup.
+- **`lmz.closeClient(target, handler)` closes a Client's connection, and is a node's only call besides `lmz.call` and `lmz.broadcast`.** `target` names the Client by its host's binding and its address there, `{ bindingName: 'STAR', instanceName: 'acme.crm.tenant1/alice.9f2c41aa' }`. The Client reconnects and restores what it holds, whatever the reason for the close. Its handler hears only a failure. A Client's `lmz` has no such call.
 - **`client.lmz.callAsync(binding, instance, remote, opts?)` — the ONE sanctioned awaitable, client-only** (`mesh-client-callasync`, 2026-07-03). `callAsync<T>(): Promise<Awaited<T>>` wraps the same one-way fire and re-resolvable fire-back as a *client* `call` with a handler.
   - **It survives what the removed `callRaw` did not.** The client keeps only its Promise, **keyed by `callId`**; its continuation travels like any client call's, and the client's host node re-resolves delivery to whatever socket the client is on now, so the Promise survives tab freeze and WS reconnect instead of stranding on a dead socket. It *realizes* ADR-003 rather than violating it.
   - **That survival lasts the Gateway's grace period, 5 s in production, and no longer.** An answer for a Client whose socket stayed down past it is dropped with `ClientDisconnectedError` at its host, and the reconnect is told `subscriptionRequired: true`. A call whose repeat changes nothing, whenever it lands, SHOULD pass `idempotent: true`: each new socket then sends it again under the same `callId` while it waits, and the first answer settles it. `ClientResources` passes it for its one-time reads and `ensureNode`. A write whose late repeat could undo a change someone made meanwhile MUST NOT pass it, as a tree write's could. A transaction goes again by another path, `ClientResources.onSubscriptionRequired`, and the host recognizes its repeat (ADR-005).
@@ -130,15 +131,14 @@ lmz.call(t.bindingName, t.instanceName, remote, onResult, { onErrorOnly: true })
 
 // The Resources plane's one reaper, on its `results` surface, for every send to a tab: on the
 // Gateway's `ClientDisconnectedError`, remove every row of the address the send went to, of every
-// kind, no newer than the send. The victim is the address, never a field of the reply. It is
-// reached through the host's `resourcesResults` getter, which has no `@mesh()`: the client's host
-// node fires the failed send back to the plane's fire-back door, where the decorator is not checked.
-// `sentAt` rides the continuation from the send, so a re-subscribe that lands before this reaper
-// keeps its row.
-onPushResult: (sentAt: string, result?: unknown): void => {
+// kind, and have the tab's connection closed, so its next connection restores what it holds. The
+// victim is the address, never a field of the reply. It is reached through the host's
+// `resourcesResults` getter, which has no `@mesh()`: the client's host node fires the failed send
+// back to the plane's fire-back door, where the decorator is not checked.
+onPushResult: (result?: unknown): void => {
   if (result instanceof Error && result.name === 'ClientDisconnectedError') {
     const callee = this.#lmz().callContext.callee;
-    if (callee?.instanceName) this.removeAddress(addressOf(callee), sentAt);
+    if (callee?.instanceName) this.removeAddress(addressOf(callee));
   }
 },
 ```
@@ -182,6 +182,10 @@ A client and its server-side half together are the equivalent of a mesh node. Th
 
 1. **It MUST honor every transport rule a node's framework honors.** It acks a node's call early, keeps that call's continuation, fills it with the client's answer using `fireResponse`'s code, and fires it back. It hands the client's own filled continuation down to whatever socket the client is on now.
 2. **It MUST NOT act as a node of its own.** It never appears in a `callChain`, holds no `@mesh()` members, and decides nothing that belongs to the client. What it checks is what must not depend on the browser's honesty: who connects and whether the token is live, every check a Client's frame meets before it leaves its host (below), and whether the tab has passage into what is sent down to it.
+
+**A node closes a Client's connection through an entry of its own, `__closeClient`, beside the request door and the fire-back door.** `lmz.closeClient` sends it the envelope `lmz.call` would build, with the sending node's stamped chain. The Gateway refuses an envelope whose caller is a Client, runs `onBeforeCallToClient` against the tab's socket, and closes that socket with 4408 when one is open.
+
+**No code on a host MAY act on what a Client's chain names except through the request door's checks, and a framework action MUST take an entry of its own.** The Gateway passes a Client's chain through unchanged, and the passage step returns at once for a Client sender. So a close recognized by what an envelope says at the request door would let any tab close every other tab on a host it has passage into. `#routeClientCall` dispatches a Client's frame only to the request door, where an undecorated entry such as `__closeClient` is refused.
 
 `ClientGateway` (`packages/mesh/src/client-gateway.ts`) keeps no storage and is handed only its host's `ctx`, `env` and the hooks of `ClientGatewayHost`, and reads the routes its app declared, so **`this.lmz.call(...)` is unavailable** to it. It builds each client call's mesh envelope itself. A frame whose `binding` is not a non-empty string, or whose `instance` is present and not one, is refused; then `#handleClientCall` routes it in three steps:
 

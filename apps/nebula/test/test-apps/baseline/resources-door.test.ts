@@ -223,7 +223,7 @@ describe('the response leg reaches `results`, and the wire does not', () => {
     const client = await host.client();
     const err = Object.assign(new Error('gone'), { name: 'ClientDisconnectedError' });
     const absent = await refusal(client.lmz.callAsync(host.binding, host.scope,
-      (client.ctn() as any).onPushResult(new Date().toISOString(), err)));
+      (client.ctn() as any).onPushResult(err)));
     expect(absent).toMatch(/No member named 'onPushResult' exists on this node/);
     const undecorated = await refusal(client.lmz.callAsync(host.binding, host.scope,
       (client.ctn() as any).resourcesResults.onOntologyPulled(null)));

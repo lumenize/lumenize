@@ -1991,6 +1991,43 @@ export class ClientHostDO extends ScopedMeshDO<Env> {
     this.__clientGateway.closeAll(code, 'test host closing');
   }
 
+  /**
+   * Have the connection of the Client `clientName` closed, from this node, with `lmz.closeClient`.
+   * Its handler hears only a failure, which is kept under `tag`.
+   */
+  @rawRpc()
+  closeFromHere(clientName: string, tag: string): void {
+    this.lmz.closeClient({ bindingName: 'CLIENT_HOST_DO', instanceName: clientName }, this.ctn<ClientHostDO>().keepAnswer(tag));
+  }
+
+  /**
+   * Waiters {@link held} keeps until {@link release} names their tag. In memory, so a test can
+   * hold a call's answer while it closes and reopens the caller's socket; it is lost with the
+   * instance, which a test that holds nothing never notices.
+   */
+  #held = new Map<string, Array<() => void>>();
+
+  /** Count a run under `tag`, then answer `held:{tag}` once a test releases the tag. */
+  @mesh()
+  async held(tag: string): Promise<string> {
+    this.ctx.storage.kv.put(`runs:${tag}`, ((this.ctx.storage.kv.get(`runs:${tag}`) as number | undefined) ?? 0) + 1);
+    await new Promise<void>((resolve) => this.#held.set(tag, [...(this.#held.get(tag) ?? []), resolve]));
+    return `held:${tag}`;
+  }
+
+  /** Answer every call {@link held} holds under `tag`. */
+  @rawRpc()
+  release(tag: string): void {
+    for (const resolve of this.#held.get(tag) ?? []) resolve();
+    this.#held.delete(tag);
+  }
+
+  /** How many times {@link held} ran under `tag`. */
+  @rawRpc()
+  runs(tag: string): number {
+    return (this.ctx.storage.kv.get(`runs:${tag}`) as number | undefined) ?? 0;
+  }
+
 }
 
 /**

@@ -22,6 +22,7 @@ import { rawRpcStub } from '../src/raw-rpc';
 import type { AuthFacade } from '../src/auth/auth-facade';
 import type { ClientHostDO, RoomDO } from './test-worker-and-dos';
 import { connectClient, loginAt, loginOf, uniqueScope } from './support/login';
+import { answerAt } from './support/client-host';
 
 /** `MeshClient` is abstract; this one adds nothing. */
 class PlainClient extends MeshClient {}
@@ -32,12 +33,6 @@ beforeEach(() => {
   setDebugSink((e) => entries.push(e));
 });
 afterEach(() => clearDebugSink());
-
-const answerAt = (host: string, tag: string) => vi.waitFor(async () => {
-  const kept = await (env.CLIENT_HOST_DO.getByName(host) as unknown as { answerFor(t: string): Promise<unknown> }).answerFor(tag);
-  expect(kept).toBeDefined();
-  return kept;
-}, { timeout: 5000 });
 
 describe('a Client\'s call into a scope it has no passage into is refused at its host\'s Gateway', { timeout: 20000 }, () => {
   // MUTATION: drop the Gateway's passage check, and the target's own step refuses the call instead,

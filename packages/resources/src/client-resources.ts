@@ -376,8 +376,8 @@ const CHECKING_RETRY_LIMIT = 4;
 const CHECKING_RETRY_DELAY_MS = 400;
 
 /** The longest a tab waits, at random, before work a cause every tab shares set off: a catch-up
- *  after a message with moments alone, the subscribe-again after a reconnect that lost them, and
- *  a stale notice handed to the page. A host that restarts is then not asked by every tab at once. */
+ *  after a message with moments alone, and the subscribe-again after a reconnect that lost them.
+ *  A host that restarts is then not asked by every tab at once. */
 const SHARED_CAUSE_SPREAD_MS = 2_000;
 
 /** How many catch-ups with one host may fail in a row before the Client stops with an
@@ -681,8 +681,8 @@ class MeshNodeResources {
    *  see `NebulaClientConfig.ontologyVersion`. Always absent at any other mesh node, whose calls
    *  carry none. */
   #ontologyVersion?: string;
-  /** Retries used per subscribe channel (`resource:`, `query:` or `roster:` plus its key) while
-   *  its host asks what is current — see {@link #onPushStale}. */
+  /** Retries used per roster subscribe, keyed `roster:` plus its query hash, while its host asks
+   *  what is current — see {@link #onPushStale}. */
   #checkingAttempts = new Map<string, number>();
   #sessionStorage?: Storage;
   /** Ceiling on a subscribe's wait for its first push; Mesh's default when absent. */
@@ -1158,7 +1158,7 @@ class MeshNodeResources {
         return { value: result as T };
       }
       // An op nothing holds any more, a subscription let go, is neither sent again nor decided:
-      // a `checking` answer names the version the host is replacing, which says nothing here.
+      // a `checking` answer says only that the host is moving, which says nothing here.
       if (stillWanted && !stillWanted()) return { stale: result };
       if (this.#handleStale(result, attempt < CHECKING_RETRY_LIMIT) === 'retry') {
         await new Promise((r) => setTimeout(r, CHECKING_RETRY_DELAY_MS));
@@ -2885,28 +2885,20 @@ class MeshNodeResources {
 
   /**
    * The one place a stale answer is decided, wherever one arrives (ADR-024): the transaction,
-   * read, query and node-invite answers through {@link #versioned}, and the resource, query and
-   * roster pushes through {@link #onPushStale}. {@link decideStale} says what to do; this does
+   * read, subscribe, query and node-invite answers through {@link #versioned}, and a roster's
+   * answers through {@link #onPushStale}. {@link decideStale} says what to do; this does
    * it. A reload goes through the app's `onShouldRefreshUI` behind a guard that records, in
    * `sessionStorage`, the version it reloaded for and the one the page ran, so a loop between one
-   * pair stops and a page that has since moved is reloaded again. A restore catches up what the tab
-   * holds. The caller retries or settles the op.
+   * pair stops and a page that has since moved is reloaded again. The caller retries or settles
+   * the op.
    * Only the Client's own mesh node is decided that way.
    */
   #handleStale(err: OntologyStaleError, retriesLeft: boolean): StaleAction {
     // Another mesh node never reloads the page: its install is its own business, and a new build
-    // of this page could not change what it answers. Its notice, sent after it dropped every
-    // subscriber, has the Client catch up what it holds there, which writes each row again.
-    if (this.#node !== OWN) {
-      if (err.notice === true) {
-        log.debug('stale notice from another mesh node', { node: this.#nodeKey });
-        this.#restoreSubscriptions();
-        return 'restore';
-      }
-      return err.checking === true && retriesLeft ? 'retry' : 'resolve';
-    }
+    // of this page could not change what it answers. Its install closes this tab's connection, and
+    // the restore on the next one writes each row again.
+    if (this.#node !== OWN) return err.checking === true && retriesLeft ? 'retry' : 'resolve';
     const action = decideStale({
-      notice: err.notice === true,
       checking: err.checking === true,
       retriesLeft,
       named: err.currentVersion,
@@ -2914,13 +2906,11 @@ class MeshNodeResources {
       guard: readReloadGuard(this.#sessionStorage, RELOADED_FOR_KEY),
     });
     if (action !== 'retry') {
-      log.debug('stale answer', { action, named: err.currentVersion, own: this.#ontologyVersion, notice: err.notice === true });
+      log.debug('stale answer', { action, named: err.currentVersion, own: this.#ontologyVersion });
     }
     if (action === 'reload') {
       writeReloadGuard(this.#sessionStorage, RELOADED_FOR_KEY, guardFor(err.currentVersion, this.#ontologyVersion));
       this.#dispatchOntologyStale(err.clientVersion, err.currentVersion);
-    } else if (action === 'restore') {
-      this.#restoreSubscriptions();
     }
     return action;
   }
@@ -2928,16 +2918,11 @@ class MeshNodeResources {
   /**
    * A stale answer on a push channel. A `checking` refusal sends the channel's subscribe again
    * shortly, up to its retries, then settles it. A `checking` refusal on a channel nothing holds is
-   * dropped: it names the version the host is replacing, which says nothing about this page.
+   * dropped: it says only that the host is moving, which says nothing about this page.
    * Anything else is decided in {@link #handleStale}, and `settle` ends the channel's pending op.
    */
-  #onPushStale(channel: string, err: OntologyStaleError, canResend: boolean, resend: () => boolean, settle: () => void): void {
-    if (err.checking && !err.notice) {
-      if (!canResend) {
-        settle();
-        this.#clearRetries(channel);
-        return;
-      }
+  #onPushStale(channel: string, err: OntologyStaleError, resend: () => boolean, settle: () => void): void {
+    if (err.checking) {
       const attempt = this.#checkingAttempts.get(channel) ?? 0;
       if (this.#handleStale(err, attempt < CHECKING_RETRY_LIMIT) === 'retry') {
         this.#checkingAttempts.set(channel, attempt + 1);
@@ -2961,21 +2946,15 @@ class MeshNodeResources {
   /**
    * Fire the `onShouldRefreshUI` constructor hook (if registered) with the
    * staleness info. Swallows user-callback throws so an erroring hook can't
-   * take the framework down.
-   *
-   * When the inbound error's `clientVersion` is empty, substitute the client's
-   * own pinned version. This is load-bearing for the push-on-clear
-   * path: the plane doesn't store per-subscriber `clientVersion` on a Subscriptions
-   * row, so the `OntologyStaleError` it sends carries an empty `clientVersion`.
-   * The door's mismatch answers (transaction / read / subscribe) always carry
-   * a real client version, so the substitution is a no-op for those.
+   * take the framework down. Every stale answer from the Client's own mesh
+   * node names the version its op pinned, so `clientVersion` is the page's own.
    */
   #dispatchOntologyStale(clientVersion: string, currentVersion: string): void {
     if (!this.#onShouldRefreshUI) return;
     try {
       this.#onShouldRefreshUI({
         reason: 'ontology-stale',
-        clientVersion: clientVersion || this.#ontologyVersion || '',
+        clientVersion,
         currentVersion,
       });
     } catch (err) {
@@ -3022,21 +3001,11 @@ class MeshNodeResources {
    * joins a step, and the subscribe settles once that step is applied, with the copy it left.
    *
    * `null` says nothing holds the id yet: the entry reads `null`, unless a write of this client's
-   * is pending there, and the create that makes it is pushed here. An Error is the host's stale notice after an
-   * install or a wipe, handed to the stale handler; it writes nothing. A refused subscribe never
+   * is pending there, and the create that makes it is pushed here. A refused subscribe never
    * comes here, since it rejects its own call. Soft-deleted resources arrive as a real Snapshot
    * with `meta.deleted: true` and flow through `notifyFanout` like any other push.
    */
-  handleResourceUpdate(resourceType: string, resourceId: string, result: Snapshot | ResourceDenied | null | Error): void {
-    if (result instanceof Error) {
-      // The stale notice after an install or a wipe (`''`/`''`) goes to the one stale handler, and
-      // nothing is sent again: the page refreshes onto the new version, or reads again.
-      if (isOntologyStaleError(result)) {
-        // Every tab of the host hears the notice at once, so each waits a random while first.
-        this.#afterSpread(() => this.#onPushStale('resource:notice', result, false, () => false, () => {}), false);
-      }
-      return;
-    }
+  handleResourceUpdate(resourceType: string, resourceId: string, result: Snapshot | ResourceDenied | null): void {
     if (isResourceDenied(result)) {
       this.#endResource(resourceType, resourceId, deniedError(result.deniedNodes));
       return;
@@ -3171,7 +3140,7 @@ class MeshNodeResources {
     if (result instanceof Error) {
       const settle = () => { if (!entry.ready.settled) { entry.ready.settled = true; entry.ready.reject(result); } };
       if (isOntologyStaleError(result)) {
-        this.#onPushStale(`roster:${queryHash}`, result, true, () => {
+        this.#onPushStale(`roster:${queryHash}`, result, () => {
           const live = this.#querySubscriberEntries.get(queryHash);
           const version = this.#version;
           if (!live) return false;
@@ -3498,7 +3467,7 @@ export class ClientResources {
 
   // ─── The host's pushes, each handed to the mesh node that sent it ─────────
 
-  handleResourceUpdate(from: MeshNodeAddress | undefined, resourceType: string, resourceId: string, result: Snapshot | ResourceDenied | null | Error): void {
+  handleResourceUpdate(from: MeshNodeAddress | undefined, resourceType: string, resourceId: string, result: Snapshot | ResourceDenied | null): void {
     this.#instanceFor(from)?.handleResourceUpdate(resourceType, resourceId, result);
   }
 

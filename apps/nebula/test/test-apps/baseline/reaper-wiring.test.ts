@@ -5,9 +5,11 @@
  *
  * One reaper serves every such send: the message a commit sends, the tree's first snapshot and each
  * tree change after it, and a roster, the first one a new watcher gets and each change after it. The
- * two sends no row stands behind, a stale notice and a stream chunk, take `onPushUndelivered`, which
- * only logs. A reaper runs at the fire-back door of the host that sent, where a handler's throw is
- * only logged, so a continuation naming the WRONG handler compiles and fails silently.
+ * sends no row stands behind, a close of a tab's connection and a stream chunk among them, take
+ * `onPushUndelivered`, which only logs. A reaper that removed rows also has the tab's connection
+ * closed, which `reaper-closes-the-connection.test.ts` covers. A reaper runs at the fire-back door
+ * of the host that sent, where a handler's throw is only logged, so a continuation naming the WRONG
+ * handler compiles and fails silently.
  * `ResourcesHost` makes a MISNAMED reaper fail to compile (the `@ts-expect-error` below); only a row
  * assertion catches a wrong one.
  *
@@ -35,13 +37,12 @@ import { Browser } from '@lumenize/testing';
 import { preprocess } from '@lumenize/structured-clone';
 import { newContinuation } from '@lumenize/mesh';
 import type { Continuation } from '@lumenize/mesh';
-import { ROOT_NODE_ID, storedFormOf, storedHashOf } from '@lumenize/resources';
+import { ROOT_NODE_ID, storedHashOf } from '@lumenize/resources';
 import { CHAT_MESSAGE_ONTOLOGY_VERSION } from '@lumenize/nebula';
 import type { QueryDescriptor, ResourcesHost, SubscriptionKind, TransactionResult } from '@lumenize/resources';
 import { adminClientAt, universeAdminClient, createInvitedClient, createSubject, uniqueStar, addressOfClient } from '../../test-helpers';
 import { NebulaClientTest } from './index';
-import type { StarTest } from './index';
-import { splitAddress } from '@lumenize/mesh';
+import { everyRow, through, gone, fireBack } from './reaper-support';
 import { rawRpcStub } from '@lumenize/mesh/raw-rpc';
 
 const VERSION = 'v1';
@@ -57,8 +58,8 @@ const TYPES = [
 const typedCtn = <T,>() => newContinuation() as Continuation<T>;
 void (() => {
   // @ts-expect-error — `onPushResults` is not a reaper on ResourcesHost's results
-  typedCtn<ResourcesHost>().resourcesResults.onPushResults('sent-at');
-  typedCtn<ResourcesHost>().resourcesResults.onPushResult('sent-at');
+  typedCtn<ResourcesHost>().resourcesResults.onPushResults();
+  typedCtn<ResourcesHost>().resourcesResults.onPushResult();
 });
 
 const uuid = () => crypto.randomUUID();
@@ -105,15 +106,6 @@ async function adminTab(star: string): Promise<NebulaClientTest> {
 const child = (parent: string, nodeId: string = ROOT_NODE_ID) =>
   ({ op: 'create' as const, typeName: 'Child', nodeId, value: { parent, label: 'c' } });
 
-/** Every row a tab's address holds on a host, by kind, and the query moments left. */
-async function everyRow(binding: 'STAR' | 'GALAXY', instance: string, clientAddress: string): Promise<Record<string, number>> {
-  const stub: any = (env as any)[binding].getByName(instance);
-  return (runInDurableObject as any)(stub, (_i: any, c: any) => {
-    const out: Record<string, number> = { resource: 0, query: 0, roster: 0 };
-    for (const r of c.storage.sql.exec('SELECT kind, COUNT(*) AS n FROM Subscriptions WHERE clientAddress = ? GROUP BY kind', clientAddress).toArray()) out[r.kind] = r.n;
-    return out;
-  });
-}
 async function momentRows(star: string, queryHash: string): Promise<number> {
   return (runInDurableObject as any)((env as any).STAR.getByName(star), (_i: any, c: any) =>
     c.storage.sql.exec('SELECT COUNT(*) AS n FROM QueryMoments WHERE queryHash = ?', queryHash).toArray()[0].n as number);
@@ -198,9 +190,6 @@ async function subscribeAsAbsentTab(
   return `${tab.bindingName}/${tab.instanceName}`;
 }
 
-const through = (...path: string[]) => (...args: unknown[]) =>
-  [...path.map((key) => ({ type: 'get', key })), { type: 'apply', args }];
-
 describe('the first answer to a new subscriber reaps a tab that is already gone', () => {
   /** Whether the reaper's receipt names `tab`: the push it reaps for went to that address. */
   const reaped = (entries: DebugLogOutput[], tab: string) =>
@@ -242,92 +231,29 @@ describe('the first answer to a new subscriber reaps a tab that is already gone'
 });
 
 /**
- * A reaper's answer and the gone tab's re-subscribe race: the host node fires the failure back in the
- * turn it gives up, and the tab may come back and subscribe again while that fire-back is in flight.
- * The reaper deletes only a row no newer than the push that failed, which rides its continuation as
- * `sentAt`, so the re-subscribe's row survives.
+ * A Profile's reaper and the gone tab's re-subscribe race: the host node fires the failure back in
+ * the turn it gives up, and the tab may come back and subscribe again while that fire-back is in
+ * flight. The Profile deletes only a row no newer than the push that failed, which rides its
+ * continuation as `sentAt`, so the re-subscribe's row survives. The Resources plane keeps no such
+ * time: its reaper removes every row of the address and has the tab's connection closed, so the tab
+ * restores what it holds on its next connection.
  *
  * Why a hand-built fire-back: the window is the few milliseconds the fire-back spends in flight, and
  * no product path widens it, so neither a `/live` run nor a real host node in this lane can land the
- * re-subscribe inside it on demand. The fire-back is what the tab's host node sends, on a chain the host
- * started: the host's continuation, filled with `ClientDisconnectedError`, ending at the tab. Each
- * limb's second half is the positive control: the same fire-back with a later `sentAt` reaps.
+ * re-subscribe inside it on demand. The fire-back is what the tab's host node sends, on a chain the
+ * host started: the host's continuation, filled with `ClientDisconnectedError`, ending at the tab.
+ * The limb's second half is the positive control: the same fire-back with a later `sentAt` reaps.
  */
-describe('a re-subscribe that lands before its reaper keeps its row', () => {
+describe('a re-subscribe that lands before its Profile\'s reaper keeps its row', () => {
   afterEach(() => clearDebugSink());
 
-  const gone = () => Object.assign(new Error('Client did not reconnect within grace period'), { name: 'ClientDisconnectedError' });
   const anHourBefore = (iso: string) => new Date(Date.parse(iso) - 3_600_000).toISOString();
-
-  /** The fire-back a tab's host node sends `host` when a push to `tab` fails, filling `chain`. */
-  async function fireBack(binding: string, host: string, tab: string, chain: unknown[]): Promise<void> {
-    const node = { type: 'LumenizeDO', bindingName: binding, instanceName: host };
-    const ack = await (env as any)[binding].getByName(host).__handleResponse({
-      version: 1,
-      chain: preprocess(chain),
-      callContext: {
-        callChain: [node, { type: 'LumenizeClient', ...splitAddress(tab) }],
-      },
-      metadata: { callee: node },
-    });
-    expect(ack).toEqual({ $ack: true });
-  }
 
   /** Wait for the reaper's receipt for `tab`, logged whether or not it deleted anything. */
   async function receipt(entries: DebugLogOutput[], tab: string, count: number): Promise<void> {
     await vi.waitFor(() => expect(entries.filter((e) => e.message === 'update not delivered'
       && e.data?.clientAddress === tab).length).toBe(count));
   }
-
-  // MUTATION: drop the `subscribedAt <= ?` guard, and the row the catch-up wrote goes.
-  it('on a catch-up that wrote the row again', async () => {
-    const entries: DebugLogOutput[] = [];
-    setDebugSink((e) => entries.push(e));
-    const { star, parent } = await starWithParent();
-    const tab = await adminTab(star);
-    const query: QueryDescriptor = { typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { 'value.parent': parent } };
-    using list = tab.resources.subscribeCurrent(query); await list.ready;
-    const id = addressOfClient(tab);
-    // A send to the tab failed, and its reaper took the row.
-    const failedAt = new Date().toISOString();
-    await fireBack('STAR', star, id, through('resourcesResults', 'onPushResult')(failedAt, gone()));
-    await receipt(entries, id, 1);
-    expect(await rows('STAR', star, 'query', id)).toBe(0);
-    // The tab comes back and catches up, which writes its row again, and a second reaper for that
-    // same failed send arrives after it.
-    const moment = (await tab.resources.read('Parent', parent))!.meta.validFrom;
-    await tab.lmz.callAsync('STAR', star, tab.ctn<StarTest>().resources.catchUp(VERSION, [{ query: storedFormOf('current', query), moment }]));
-    expect(await rows('STAR', star, 'query', id)).toBe(1);
-    await fireBack('STAR', star, id, through('resourcesResults', 'onPushResult')(failedAt, gone()));
-    await receipt(entries, id, 2);
-    expect(await rows('STAR', star, 'query', id)).toBe(1);
-    // Positive control: a send after the catch-up that fails takes it.
-    await fireBack('STAR', star, id, through('resourcesResults', 'onPushResult')(new Date().toISOString(), gone()));
-    await vi.waitFor(async () => expect(await rows('STAR', star, 'query', id)).toBe(0));
-    tab[Symbol.dispose]();
-  });
-
-  it('on the Resources plane', async () => {
-    const entries: DebugLogOutput[] = [];
-    setDebugSink((e) => entries.push(e));
-    const { star, parent } = await starWithParent();
-    const tab = await adminTab(star);
-    await tab.resources.subscribe('Parent', parent).snapshot;
-    const id = addressOfClient(tab);
-    const subscribedAt: string = await (runInDurableObject as any)((env as any).STAR.getByName(star), (_i: any, c: any) =>
-      c.storage.sql.exec(`SELECT subscribedAt FROM Subscriptions WHERE kind = 'resource' AND clientAddress = ?`, id)
-        .toArray()[0].subscribedAt);
-
-    // A send made an hour before this row was written failed, and its reaper arrives now.
-    await fireBack('STAR', star, id, through('resourcesResults', 'onPushResult')(anHourBefore(subscribedAt), gone()));
-    await receipt(entries, id, 1);
-    // MUTATION: drop the `subscribedAt <= ?` guard, and the newer row goes.
-    expect(await rows('STAR', star, 'resource', id)).toBe(1);
-
-    await fireBack('STAR', star, id, through('resourcesResults', 'onPushResult')(subscribedAt, gone()));
-    await vi.waitFor(async () => expect(await rows('STAR', star, 'resource', id)).toBe(0));
-    tab[Symbol.dispose]();
-  });
 
   it('on a Profile', async () => {
     const entries: DebugLogOutput[] = [];

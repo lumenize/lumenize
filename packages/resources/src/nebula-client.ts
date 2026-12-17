@@ -376,9 +376,9 @@ export class NebulaClient extends MeshClient<AuthClaims> {
     return { bindingName: last.bindingName, instanceName: last.instanceName };
   }
 
-  /** A resource update a mesh node sends on its own: the stale notice after an install or a wipe. */
+  /** A resource update a mesh node sends on its own, outside a subscribe's answer and a push. */
   @mesh()
-  handleResourceUpdate(resourceType: string, resourceId: string, result: Snapshot | ResourceDenied | null | Error): void {
+  handleResourceUpdate(resourceType: string, resourceId: string, result: Snapshot | ResourceDenied | null): void {
     const from = this.#sender();
     if (!from) { log.warn('a resource update named no sender, and was dropped'); return; }
     this.applyResourceUpdate(resourceType, resourceId, result, from);
@@ -386,11 +386,11 @@ export class NebulaClient extends MeshClient<AuthClaims> {
 
   /**
    * Apply one resource update to the store and the resource's handles: a subscribe's answer, a
-   * resource in a push, or a host's notice. The one path every resource update takes. `from` is
+   * resource in a push. The one path every resource update takes. `from` is
    * the mesh node that holds the resource, absent for the Client's own; an update from a mesh
    * node this Client holds nothing at is dropped.
    */
-  applyResourceUpdate(resourceType: string, resourceId: string, result: Snapshot | ResourceDenied | null | Error, from?: MeshNodeAddress): void {
+  applyResourceUpdate(resourceType: string, resourceId: string, result: Snapshot | ResourceDenied | null, from?: MeshNodeAddress): void {
     this.#resources.handleResourceUpdate(from, resourceType, resourceId, result);
   }
 

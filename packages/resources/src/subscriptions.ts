@@ -1,8 +1,8 @@
 /**
  * Subscriptions — every subscription a host's plane holds, in one table.
  *
- * Each kind shares one delivery address — `clientAddress` · `subscribedAt` — and one key,
- * `(kind, topic, clientAddress)`. A client's address is one string, its host node plus its id,
+ * Each kind shares one delivery address, `clientAddress`, and one key, `(kind, topic,
+ * clientAddress)`. A client's address is one string, its host node plus its id,
  * such as `STAR/acme.crm.tenant1/alice.9f2c41aa`, which `addressOf` builds from `callChain[0]`:
  *
  *   | kind       | who                                   | topic                  |
@@ -56,7 +56,6 @@ const SUBSCRIPTIONS_SCHEMA = `
     kind TEXT NOT NULL,
     topic TEXT NOT NULL,
     clientAddress TEXT NOT NULL,
-    subscribedAt TEXT NOT NULL,
     sub TEXT,
     profileId TEXT,
     dominionOverHostAtSubscribe INTEGER,
@@ -75,6 +74,7 @@ const SUBSCRIPTIONS_SCHEMA = `
     CHECK ((kind = 'query') = (nodeId IS NOT NULL))
   ) WITHOUT ROWID;
   CREATE INDEX IF NOT EXISTS idx_Subscriptions_queryNode ON Subscriptions(typeName, nodeId) WHERE kind = 'query';
+  CREATE INDEX IF NOT EXISTS idx_Subscriptions_clientAddress ON Subscriptions(clientAddress);
   CREATE TABLE IF NOT EXISTS QueryMoments (queryHash TEXT PRIMARY KEY, moment TEXT NOT NULL) WITHOUT ROWID`;
 
 /** A subscriber to one Resource. */
@@ -101,7 +101,6 @@ export type SubscriberRow = {
    * it holds on the socket that token opens, and the catch-up rewrites each row whose verdict changed.
    */
   dominionOverHostAtSubscribe: number;
-  subscribedAt: string;
 };
 
 /** A subscriber to a query's data. */
@@ -115,7 +114,6 @@ export type QuerySubscriberRow = {
   profileId: string;
   /** The confined dominion verdict — see {@link SubscriberRow.dominionOverHostAtSubscribe}. */
   dominionOverHostAtSubscribe: number;
-  subscribedAt: string;
 };
 
 /** One row an address held, which {@link Subscriptions.removeAddress} removed. */
@@ -124,11 +122,7 @@ export type RemovedRow = { kind: SubscriptionKind; topic: string };
 /** A roster watcher: the delivery address alone. */
 export type AddressRow = {
   clientAddress: string;
-  subscribedAt: string;
 };
-
-/** The distinct delivery addresses a clear dropped — one notice per client, however many rows. */
-export type DroppedAddress = { clientAddress: string };
 
 /** A resource subscribe's answer: the snapshot a reader gets, `null` for an id nothing holds yet,
  *  the node a denied subscriber is told it cannot read, or why the subscribe was refused, which the
@@ -232,9 +226,9 @@ export class Subscriptions {
     const { sub, profileId, dominion } = this.#identity();
     this.#ctx.storage.sql.exec(
       `INSERT OR REPLACE INTO Subscriptions
-         (kind, topic, clientAddress, subscribedAt, sub, profileId, dominionOverHostAtSubscribe)
-       VALUES ('resource', ?, ?, ?, ?, ?, ?)`,
-      resourceId, clientAddress, new Date().toISOString(), sub, profileId, dominion,
+         (kind, topic, clientAddress, sub, profileId, dominionOverHostAtSubscribe)
+       VALUES ('resource', ?, ?, ?, ?, ?)`,
+      resourceId, clientAddress, sub, profileId, dominion,
     );
   }
 
@@ -263,7 +257,7 @@ export class Subscriptions {
   /** Every subscriber to one Resource — the update's audience. PK-prefix scan. */
   forResource(resourceId: string): SubscriberRow[] {
     return this.#ctx.storage.sql.exec<SubscriberRow>(
-      `SELECT topic AS resourceId, clientAddress, sub, profileId, dominionOverHostAtSubscribe, subscribedAt
+      `SELECT topic AS resourceId, clientAddress, sub, profileId, dominionOverHostAtSubscribe
        FROM Subscriptions WHERE kind = 'resource' AND topic = ?`,
       resourceId,
     ).toArray();
@@ -287,17 +281,16 @@ export class Subscriptions {
     const { sub, profileId, dominion } = this.#identity();
     const queryHash = canonicalQueryHash(query);
     const queryBlob = stringify(query);
-    const subscribedAt = new Date().toISOString();
     const isNewSub = !this.forQuery(queryHash).some((r) => r.sub === sub);
     this.#ctx.storage.sql.exec(
       `INSERT OR REPLACE INTO Subscriptions
-         (kind, topic, clientAddress, subscribedAt, sub, profileId, dominionOverHostAtSubscribe, query, typeName, nodeId)
-       VALUES ('query', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      queryHash, clientAddress, subscribedAt, sub, profileId, dominion, queryBlob, query.typeName, query.nodeId,
+         (kind, topic, clientAddress, sub, profileId, dominionOverHostAtSubscribe, query, typeName, nodeId)
+       VALUES ('query', ?, ?, ?, ?, ?, ?, ?, ?)`,
+      queryHash, clientAddress, sub, profileId, dominion, queryBlob, query.typeName, query.nodeId,
     );
     return {
       queryHash,
-      row: { queryHash, query: queryBlob, clientAddress, sub, profileId, dominionOverHostAtSubscribe: dominion, subscribedAt },
+      row: { queryHash, query: queryBlob, clientAddress, sub, profileId, dominionOverHostAtSubscribe: dominion },
       isNewSub,
     };
   }
@@ -314,21 +307,16 @@ export class Subscriptions {
   }
 
   /**
-   * Drop every row `clientAddress` holds that is no newer than `sentAt`, of every kind, and answer
-   * what went: a send to it found its Client gone, and that Client catches up everything it holds
-   * when it returns, which writes each dropped row again. Its host node tells its next connection
-   * `subscriptionRequired: true`, inside the grace period or past it, and closes a socket still open
-   * with 4408. A catch-up that lands before this reaper finds each row present and writes none, so
-   * the reaper then drops it, and no push follows that subscription. On one host that order is all
-   * but closed: the Gateway records the loss and fires the failed send back in one call, and the
-   * catch-up comes only after the reconnect. A query left with no row loses its last push moment.
+   * Drop every row `clientAddress` holds, of every kind, and answer what went: a send to it found
+   * its Client gone. The caller then has the Client's connection closed, and the Client restores
+   * everything it holds on its next connection, which writes each dropped row again. Reads through
+   * `idx_Subscriptions_clientAddress`, so it reads the address's rows and no others. A query left
+   * with no row loses its last push moment.
    */
-  removeAddress(clientAddress: string, sentAt: string): RemovedRow[] {
+  removeAddress(clientAddress: string): RemovedRow[] {
     const removed = this.#ctx.storage.sql.exec<RemovedRow>(
-      `SELECT kind, topic FROM Subscriptions WHERE clientAddress = ? AND subscribedAt <= ?`, clientAddress, sentAt,
+      `DELETE FROM Subscriptions WHERE clientAddress = ? RETURNING kind, topic`, clientAddress,
     ).toArray();
-    if (removed.length === 0) return removed;
-    this.#ctx.storage.sql.exec(`DELETE FROM Subscriptions WHERE clientAddress = ? AND subscribedAt <= ?`, clientAddress, sentAt);
     for (const { kind, topic } of removed) if (kind === 'query') this.#dropMomentIfUnused(topic);
     return removed;
   }
@@ -336,7 +324,7 @@ export class Subscriptions {
   /** Every subscriber of one query. */
   forQuery(queryHash: string): QuerySubscriberRow[] {
     return this.#ctx.storage.sql.exec<QuerySubscriberRow>(
-      `SELECT topic AS queryHash, query, clientAddress, sub, profileId, dominionOverHostAtSubscribe, subscribedAt
+      `SELECT topic AS queryHash, query, clientAddress, sub, profileId, dominionOverHostAtSubscribe
        FROM Subscriptions WHERE kind = 'query' AND topic = ?`,
       queryHash,
     ).toArray();
@@ -345,7 +333,7 @@ export class Subscriptions {
   /** The query rows of `sub` whose node is one of `nodeIds`: the rows a grant there can change. */
   queryRowsOf(sub: string, nodeIds: readonly string[]): QuerySubscriberRow[] {
     return this.#ctx.storage.sql.exec<QuerySubscriberRow>(
-      `SELECT topic AS queryHash, query, clientAddress, sub, profileId, dominionOverHostAtSubscribe, subscribedAt
+      `SELECT topic AS queryHash, query, clientAddress, sub, profileId, dominionOverHostAtSubscribe
        FROM Subscriptions WHERE kind = 'query' AND sub = ? AND nodeId IN (SELECT value FROM json_each(?))`,
       sub, JSON.stringify(nodeIds),
     ).toArray();
@@ -383,7 +371,7 @@ export class Subscriptions {
    */
   queriesAt(typeName: string, nodeIds: readonly string[]): { rows: QuerySubscriberRow[]; rowsRead: number } {
     const cursor = this.#ctx.storage.sql.exec<QuerySubscriberRow>(
-      `SELECT topic AS queryHash, query, clientAddress, sub, profileId, dominionOverHostAtSubscribe, subscribedAt
+      `SELECT topic AS queryHash, query, clientAddress, sub, profileId, dominionOverHostAtSubscribe
        FROM Subscriptions INDEXED BY idx_Subscriptions_queryNode
        WHERE kind = 'query' AND typeName = ? AND nodeId IN (SELECT value FROM json_each(?))`,
       typeName, JSON.stringify(nodeIds),
@@ -396,7 +384,7 @@ export class Subscriptions {
    *  subtree can change. Through `idx_Subscriptions_queryNode`, by its first column. */
   queriesOfType(typeName: string): { rows: QuerySubscriberRow[]; rowsRead: number } {
     const cursor = this.#ctx.storage.sql.exec<QuerySubscriberRow>(
-      `SELECT topic AS queryHash, query, clientAddress, sub, profileId, dominionOverHostAtSubscribe, subscribedAt
+      `SELECT topic AS queryHash, query, clientAddress, sub, profileId, dominionOverHostAtSubscribe
        FROM Subscriptions INDEXED BY idx_Subscriptions_queryNode
        WHERE kind = 'query' AND typeName = ?`,
       typeName,
@@ -412,7 +400,7 @@ export class Subscriptions {
    */
   queryRowsAtNodes(nodeIds: readonly string[], exceptType: string): QuerySubscriberRow[] {
     return this.#ctx.storage.sql.exec<QuerySubscriberRow>(
-      `SELECT topic AS queryHash, query, clientAddress, sub, profileId, dominionOverHostAtSubscribe, subscribedAt
+      `SELECT topic AS queryHash, query, clientAddress, sub, profileId, dominionOverHostAtSubscribe
        FROM Subscriptions WHERE kind = 'query' AND typeName != ? AND nodeId IN (SELECT value FROM json_each(?))`,
       exceptType, JSON.stringify(nodeIds),
     ).toArray();
@@ -432,9 +420,9 @@ export class Subscriptions {
   /** Register a watcher of a query's roster. Idempotent per `(queryHash, clientAddress)`. */
   registerRoster(queryHash: string, clientAddress: string): void {
     this.#ctx.storage.sql.exec(
-      `INSERT OR REPLACE INTO Subscriptions (kind, topic, clientAddress, subscribedAt)
-       VALUES ('roster', ?, ?, ?)`,
-      queryHash, clientAddress, new Date().toISOString(),
+      `INSERT OR REPLACE INTO Subscriptions (kind, topic, clientAddress)
+       VALUES ('roster', ?, ?)`,
+      queryHash, clientAddress,
     );
   }
 
@@ -449,7 +437,7 @@ export class Subscriptions {
   /** Every watcher of one query's roster — the roster update's audience. */
   watchersOf(queryHash: string): AddressRow[] {
     return this.#ctx.storage.sql.exec<AddressRow>(
-      `SELECT clientAddress, subscribedAt FROM Subscriptions WHERE kind = 'roster' AND topic = ?`,
+      `SELECT clientAddress FROM Subscriptions WHERE kind = 'roster' AND topic = ?`,
       queryHash,
     ).toArray();
   }
@@ -457,8 +445,8 @@ export class Subscriptions {
   // ─── clear by kind ─────────────────────────────────────────────────
 
   /**
-   * Drop every row of the given kinds, and return the distinct addresses dropped — so the caller
-   * sends each client one notice however many rows it held. An ordinary ontology install clears
+   * Drop every row of the given kinds, and return the distinct addresses dropped, so the caller
+   * closes each tab's connection once however many rows it held. An ordinary ontology install clears
    * `resource`, `query` and `roster` and leaves `tree` alone: the tree does not depend on the
    * ontology.
    *
@@ -466,13 +454,13 @@ export class Subscriptions {
    * DDL, one billed write; one table cannot be dropped to clear some of its kinds without saving
    * and restoring the rest, and an install is rare, so the per-row cost is the cheaper mistake.
    */
-  clear(kinds: SubscriptionKind[]): DroppedAddress[] {
+  clear(kinds: SubscriptionKind[]): string[] {
     if (kinds.length === 0) return [];
     const marks = kinds.map(() => '?').join(', ');
-    const dropped = this.#ctx.storage.sql.exec<DroppedAddress>(
+    const dropped = this.#ctx.storage.sql.exec<AddressRow>(
       `SELECT DISTINCT clientAddress FROM Subscriptions WHERE kind IN (${marks})`,
       ...kinds,
-    ).toArray();
+    ).toArray().map((row) => row.clientAddress);
     this.#ctx.storage.sql.exec(`DELETE FROM Subscriptions WHERE kind IN (${marks})`, ...kinds);
     if (kinds.includes('query')) this.#ctx.storage.sql.exec(`DELETE FROM QueryMoments`);
     return dropped;

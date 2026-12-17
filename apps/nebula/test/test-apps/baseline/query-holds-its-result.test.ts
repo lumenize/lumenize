@@ -1550,21 +1550,6 @@ describe('a cause every tab shares spreads the work it sets off', () => {
     expect(waited).toBeLessThan(1_600);
     tab[Symbol.dispose](); s.admin[Symbol.dispose]();
   }, 20_000);
-
-  // MUTATION: hand the notice to the page at once.
-  it('a stale notice is handed to the page after the stubbed time', async () => {
-    const s = await star();
-    const refreshedAt: number[] = [];
-    const tab = await spreadTab(s.star, 0.5, { onShouldRefreshUI: () => { refreshedAt.push(Date.now()); } });
-    using list = tab.resources.subscribeCurrent(s.at(s.team)); await list.ready;
-    s.admin.callStarInstallOntology(s.star, { version: 'v2', types: TYPES });
-    await vi.waitFor(() => expect(s.admin.callCompleted).toBe(true));
-    const installed = Date.now();
-    await vi.waitFor(() => expect(refreshedAt).toHaveLength(1), { timeout: 5_000 });
-    expect(refreshedAt[0]! - installed).toBeGreaterThanOrEqual(900);
-    expect(refreshedAt[0]! - installed).toBeLessThan(1_600);
-    tab[Symbol.dispose](); s.admin[Symbol.dispose]();
-  });
 });
 
 // An edge change is a write of the child's node, with a moment, so it patches the lists it moves.

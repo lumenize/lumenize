@@ -10,8 +10,8 @@
  * Star's fire-back door.
  *
  * For "quiet" resources that nobody mutates after the disconnect, the row
- * stays leaked until the next deploy's push-on-clear (5.3.4b) catches it.
- * Acceptable cost — storage is trivial and the leak is bounded.
+ * stays until the next install of a new ontology version or wipe removes every
+ * tab's rows. Acceptable cost — storage is trivial and the leak is bounded.
  *
  * Test config: `LUMENIZE_MESH_GRACE_PERIOD_MS=100` in the baseline miniflare
  * bindings (see vitest.config.js) so the grace period elapses fast enough

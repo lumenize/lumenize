@@ -11,12 +11,13 @@
  * the lost subscriptions are driven live by `resubscribe-when-lost`.
  */
 import { describe, it, expect, vi } from 'vitest';
-import { env, runInDurableObject } from 'cloudflare:test';
+import { env } from 'cloudflare:test';
 import { Browser } from '@lumenize/testing';
 import { parse } from '@lumenize/structured-clone';
 import { MeshClient, ANSWER_RECORD_SIZE, type MeshClientConfig } from '../src/mesh-client';
 import { mesh } from '../src/mesh-decorator';
 import { connectClient, loginAt, loginOf, uniqueScope } from './support/login';
+import { closeFromHost } from './support/client-host';
 
 /** A client with nothing of its own: what a plain `MeshClient` does. */
 class PlainClient extends MeshClient {}
@@ -71,12 +72,7 @@ const connect = <T extends MeshClient>(Ctor: new (config: MeshClientConfig) => T
 const addressOf = (client: MeshClient) => `${loginOf(client).scope}/${client.lmz.instanceName}`;
 
 /** Close the Client's socket from inside its host, as the network or the host itself would. */
-async function closeFromHost(client: MeshClient, code: number): Promise<void> {
-  const host = env.CLIENT_HOST_DO.getByName(loginOf(client).scope);
-  await runInDurableObject(host, (_instance: unknown, ctx: DurableObjectState) => {
-    for (const ws of ctx.getWebSockets(addressOf(client))) ws.close(code, 'closed by the test');
-  });
-}
+const dropFromHost = (client: MeshClient) => closeFromHost(loginOf(client).scope, addressOf(client), 4000, 'closed by the test');
 
 /** A node that has called `client`'s `method`, and what its handler kept once the answer came back. */
 async function nodeCalling(client: MeshClient, method: string) {
@@ -102,7 +98,7 @@ describe('a push the host sends again on a new socket', () => {
 
     // The socket drops while the handler runs, so its answer has nowhere to go; the host still
     // holds the call, and sends it again once the Client is back.
-    await closeFromHost(client, 4000);
+    await dropFromHost(client);
     await vi.waitFor(() => expect(client.connectionState).toBe('reconnecting'));
     client.release();
 
@@ -133,7 +129,7 @@ describe('a push the host sends again on a new socket', () => {
     await vi.waitFor(() => expect(client.slowRuns).toBe(1));
 
     // The host sends the call again on the new socket while the handler is still held.
-    await closeFromHost(client, 4000);
+    await dropFromHost(client);
     await vi.waitFor(() => expect(Counting.incomingCalls).toBe(2), { timeout: 10000 });
     client.release();
 
@@ -160,7 +156,7 @@ describe('a push the host sends again on a new socket', () => {
 
     // MUTATION: evict the oldest entry whatever it holds, and the repeat finds no record of the
     // held call and runs its handler a second time.
-    await closeFromHost(client, 4000);
+    await dropFromHost(client);
     await vi.waitFor(() => expect(Counting.incomingCalls).toBe(crowd + 2), { timeout: 10000 });
     client.release();
     expect(await outcome()).toBe('slow-answer');

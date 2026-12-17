@@ -51,9 +51,8 @@ const PUSH_TIMEOUT_MS = 8_000;
 const TAG_TYPE = '\n/** @title Tag */\nexport interface Tag {\n  /** @title Label */\n  label: string;\n}\n';
 
 /**
- * A tab that counts the real pushes it receives for one resource. The notice a Star sends a
- * subscriber it has just dropped carries an Error and names no resource, so it never counts —
- * otherwise the very failure limb 1 looks for would read as a push.
+ * A tab that counts the writes it hears for one resource. An Error answering the resource, such as
+ * a restore refused after its connection closed, is not a write heard, so it never counts.
  */
 class WatchingClient extends NebulaClient {
   watched = '';

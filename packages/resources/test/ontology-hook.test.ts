@@ -16,7 +16,7 @@ import { env, runInDurableObject } from 'cloudflare:test';
 import { Browser } from '@lumenize/testing';
 import { setDebugSink, clearDebugSink } from '@lumenize/debug';
 import { NebulaClient, ROOT_NODE_ID, ORG_TREE_QUERY } from '@lumenize/resources/client';
-import type { OrgNodes, TransactionResult } from '@lumenize/resources';
+import type { OntologyStaleError, OrgNodes, TransactionResult } from '@lumenize/resources';
 import type { OperationDescriptor } from '../src/snapshots';
 import { HOOK_BOUND_MS, HOOK_CPU_MS } from '../src/ontology-hook';
 import { PLATFORM } from '../../mesh/test/auth/test-helpers';
@@ -201,6 +201,7 @@ describe('a Star runs an app hook before it records the version', { timeout: 600
 
   // Mutations: wrap the run in `blockConcurrencyWhile`, and the read at the installed version
   // waits for the run. Let `#settle` ask again for a version in flight, and the ask line counts two.
+  // Name the installed version on the `checking` answer, and a page on the new version would reload.
   it('answers the installed version with data and the new one checking while a hook awaits, asking once', async () => {
     const { universe, page } = await fresh('hk');
     const board = uuid();
@@ -211,11 +212,13 @@ describe('a Star runs an app hook before it records the version', { timeout: 600
     const atNew = () => page.lmz.callAsync('STAR', universe, page.ctn<ResourcesHostDO>().resources.read(version, board));
 
     // The first op at the new version asks the source, whose answer starts the run.
-    const first = await rejection(atNew());
-    expect([first?.name, (first as { checking?: boolean })?.checking]).toEqual(['OntologyStaleError', true]);
+    const first = await rejection(atNew()) as OntologyStaleError | undefined;
+    // It names the version the run is for, so a page on that version keeps its page once its
+    // retries run out, and the install's close restores it.
+    expect([first?.name, first?.checking, first?.currentVersion]).toEqual(['OntologyStaleError', true, version]);
     expect((await page.resources.read('Board', board))?.value).toEqual({ title: 'kept' });
-    const again = await rejection(atNew());
-    expect([again?.name, (again as { checking?: boolean })?.checking]).toEqual(['OntologyStaleError', true]);
+    const again = await rejection(atNew()) as OntologyStaleError | undefined;
+    expect([again?.name, again?.checking, again?.currentVersion]).toEqual(['OntologyStaleError', true, version]);
     expect(await installed(universe)).toBe(ONTOLOGY_VERSION);
     expect(asks()).toBe(1);
     await vi.waitFor(async () => expect(await installed(universe)).toBe(version), { timeout: 10000 });

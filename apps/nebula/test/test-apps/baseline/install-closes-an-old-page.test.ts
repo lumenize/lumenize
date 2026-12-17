@@ -1,31 +1,21 @@
 /**
- * Push-on-clear ontology-stale notification — Phase 5.3.4b
+ * An install that replaces a version closes the connection of each tab that held a row, and the
+ * tab's restore on its next connection is refused stale, naming the new version, so the app's
+ * `onShouldRefreshUI` is called. A tab holding N resources is called once, not once per row: its
+ * restore names every resource in one catch-up.
  *
- * When the plane installs a version that replaces another, it drains the resource, query and
- * roster rows (`Subscriptions.clear` returns the distinct `clientAddress` values it
- * dropped) and sends each such subscriber a single `OntologyStaleError` through its broadcast,
- * using sentinel rt='' / rid=''.
+ * Also checked: the `OntologyStaleInfo` handed to `onShouldRefreshUI` carries the page's own pinned
+ * version and the Star's new one, and the rows the install dropped stay gone, since the restore was
+ * refused.
  *
- * The client's `handleResourceUpdate` already routes `OntologyStaleError`
- * into `#dispatchOntologyStale` regardless of which `(rt, rid)` pair carried
- * it. The server doesn't store per-subscriber `clientVersion` on the
- * subscription row, so the wire's `clientVersion` is empty and the client
- * substitutes its own pinned version.
- *
- * Two angles tested here:
- *   1. **Grouping**: a single client with N subscribed resources receives
- *      exactly **one** notification (distinct on `clientAddress`),
- *      not N.
- *   2. **Version substitution**: the `OntologyStaleInfo` passed to
- *      `onShouldRefreshUI` carries the client's pinned `clientVersion`
- *      (substituted from the empty wire value) and Star's new
- *      `currentVersion`.
+ * In-lane beside `dev-star-follows-the-build`, which drives the same reload through real pages,
+ * because this one counts the rows the tab held at the Star, which no page can read.
  */
 import { describe, it, expect, vi } from 'vitest';
 import { Browser } from '@lumenize/testing';
 import { ROOT_NODE_ID } from '@lumenize/resources';
 import type { BuildStaleInfo, OntologyStaleInfo, TransactionResult, SubscriberRow } from '@lumenize/resources';
-import { adminClientAt } from '../../test-helpers';
+import { adminClientAt, createInvitedClient } from '../../test-helpers';
 import { NebulaClientTest } from './index';
 
 const TEST_TYPES = `interface TestResource { title: string; }`;
@@ -58,7 +48,7 @@ async function createResource(
   return result.validFrom;
 }
 
-describe('nebula-client push-on-clear ontology-stale (5.3.4b)', () => {
+describe('an install that replaces a version closes the page\'s connection', () => {
 
   it('client subscribed to N resources receives one onShouldRefreshUI on version install', async () => {
     const star = uniqueStar();
@@ -66,15 +56,20 @@ describe('nebula-client push-on-clear ontology-stale (5.3.4b)', () => {
     const refreshHookSpy = vi.fn<(info: OntologyStaleInfo | BuildStaleInfo) => void>();
 
     // Build a v1-pinned client with the refresh hook registered. The hook is
-    // the user-facing signal that push-on-clear arrived.
+    // the user-facing signal that the restore was refused stale.
+    const browser = new Browser();
     const a = await adminClientAt(
-      NebulaClientTest, new Browser(), star, star, 'admin@example.com',
+      NebulaClientTest, browser, star, star, 'admin@example.com',
       'v1',
       { onShouldRefreshUI: refreshHookSpy },
     );
+    // A second Client installs and inspects. It holds no subscription, so no install closes its
+    // connection: the lane's grace period is shorter than a reconnect, so an answer to the page
+    // whose connection the install closes would be lost.
+    const installer = (await createInvitedClient(NebulaClientTest, browser, star, star, 'admin@example.com', 'v1')).client;
 
-    // Install v1 on the Star. A first install drains nothing, so push-on-clear does NOT fire for
-    // it (the plane's install drains only when it replaces a version).
+    // Install v1 on the Star. A first install drains nothing and closes no connection (the plane's
+    // install drains only when it replaces a version).
     a.client.callStarInstallOntology(star, { version: 'v1', types: TEST_TYPES });
     await waitForResult(a.client);
 
@@ -101,21 +96,20 @@ describe('nebula-client push-on-clear ontology-stale (5.3.4b)', () => {
     // triggering the v2 install.
     refreshHookSpy.mockReset();
 
-    // Append v2 to Galaxy.
-    a.client.callStarInstallOntology(star, { version: 'v2', types: TEST_TYPES });
-    await waitForResult(a.client);
+    installer.callStarInstallOntology(star, { version: 'v2', types: TEST_TYPES });
+    await waitForResult(installer);
 
-    // The v2 install above replaced v1, so the drain and its push-on-clear have run; a v2 read
+    // The v2 install above replaced v1, so the drain and the close have run; a v2 read
     // (per-call override) is now served.
-    await a.client.resources.read('TestResource', resourceIds[0], { ontologyVersion: 'v2' });
+    await installer.resources.read('TestResource', resourceIds[0], { ontologyVersion: 'v2' });
 
-    // The push-on-clear arrives via handleResourceUpdate(sentinel-rt, sentinel-rid,
-    // OntologyStaleError). The client's #dispatchOntologyStale substitutes the
-    // pinned 'v1' for the wire's empty clientVersion. Wait briefly for the
-    // mesh callback to land.
-    await vi.waitFor(() => { expect(refreshHookSpy).toHaveBeenCalled(); });
+    // The close reaches the tab, which reconnects and restores. A Star asks its source about a
+    // version it does not run, so the restore is answered `checking` until its retries run out,
+    // which is the stale signal. Reconnecting waits up to a second, and the restore up to two more.
+    // MUTATION: skip the close in the install, and the hook is never called.
+    await vi.waitFor(() => { expect(refreshHookSpy).toHaveBeenCalled(); }, { timeout: 10_000 });
 
-    // Grouping invariant: exactly one notification, not three (one per row).
+    // Exactly one call, not three (one per row).
     expect(refreshHookSpy).toHaveBeenCalledTimes(1);
 
     // Version substitution invariant: clientVersion is the pinned 'v1',
@@ -126,9 +120,9 @@ describe('nebula-client push-on-clear ontology-stale (5.3.4b)', () => {
       currentVersion: 'v2',
     });
 
-    // The resource rows are gone — push-on-clear ran after the drop.
-    a.client.callStarInspectSubscribers(star);
-    const rowsAfter = await waitForSuccess(a.client) as SubscriberRow[];
+    // The resource rows are gone: the restore that would write them again was refused.
+    installer.callStarInspectSubscribers(star);
+    const rowsAfter = await waitForSuccess(installer) as SubscriberRow[];
     expect(rowsAfter).toHaveLength(0);
   });
 

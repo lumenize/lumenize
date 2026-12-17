@@ -33,9 +33,9 @@ async function closeFromHost(client: NebulaClientTest, code: number): Promise<vo
 }
 
 /** The Star's resource subscriber rows: the server-internal state a re-subscribe rewrites. */
-async function resourceRows(star: string): Promise<Array<{ clientAddress: string; dominion: number; subscribedAt: string }>> {
+async function resourceRows(star: string): Promise<Array<{ clientAddress: string; dominion: number }>> {
   return (runInDurableObject as any)((env as any).STAR.getByName(star), (_i: unknown, ctx: DurableObjectState) =>
-    ctx.storage.sql.exec(`SELECT clientAddress, dominionOverHostAtSubscribe AS dominion, subscribedAt
+    ctx.storage.sql.exec(`SELECT clientAddress, dominionOverHostAtSubscribe AS dominion
       FROM Subscriptions WHERE kind = 'resource'`).toArray());
 }
 

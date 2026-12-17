@@ -132,11 +132,6 @@ describe('no subscription update carries the identity of the caller whose call c
       expect(count(probe, 'handleQuerySubscribersUpdate')).toBeGreaterThan(before.roster);
       expect(probe.treeUpdateCount).toBeGreaterThan(before.tree);
     });
-    // The send the version rule makes through the plane's broadcast: the install's notice to every
-    // subscriber. A subscribe pinned to another version is answered stale as its call's result.
-    const beforeNotice = count(probe, 'handleResourceUpdate');
-    admin.callStarInstallOntology(star, { version: 'v2', types: TYPES });                        // install notice
-    await vi.waitFor(() => expect(count(probe, 'handleResourceUpdate')).toBeGreaterThan(beforeNotice));
     expect(offenders(probe, 'STAR')).toEqual([]);
 
     // ── Galaxy kind: a streaming chunk, caused by the admin's turn ────────────────────────────

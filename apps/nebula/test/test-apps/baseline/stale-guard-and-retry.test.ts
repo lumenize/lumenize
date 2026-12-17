@@ -6,8 +6,8 @@
  *     the page ran. Two Clients sharing one tab's storage call the app's handler once for a
  *     version, and again for the next one, or for the same one from a page that has since moved.
  *   - **A `checking` answer is retried by the op it answered, and by no other.** A subscription let
- *     go drops its answer without reloading, and the catch-up a restore sends for the established
- *     subscriptions is sent again until the Star installs.
+ *     go drops its answer without reloading, and the catch-up the restore after an install's close
+ *     sends for the established subscriptions is sent again until the Star installs.
  *
  * In-lane rather than `/live`: two Clients on one injected storage, a reload that lands past the
  * version it was for, and a Star whose ask is held outstanding, are states no page can produce on
@@ -59,8 +59,11 @@ describe('the reload guard', () => {
     const calls: Array<OntologyStaleInfo | BuildStaleInfo> = [];
     const extra = { sessionStorage: tab, onShouldRefreshUI: (info: OntologyStaleInfo | BuildStaleInfo) => { calls.push(info); } };
 
-    const first = (await adminClientAt(NebulaClientTest, browser, star, star, EMAIL, 'v1', extra)).client;
-    await install(first, star, 'v1');
+    // The installer holds no subscription, so no install closes its connection, and the answer to
+    // each install reaches it: the lane's grace period is shorter than a reconnect.
+    const installer = (await adminClientAt(NebulaClientTest, browser, star, star, EMAIL, 'v1')).client;
+    await install(installer, star, 'v1');
+    const first = (await createInvitedClient(NebulaClientTest, browser, star, star, EMAIL, 'v1', extra)).client;
     const second = (await createInvitedClient(NebulaClientTest, browser, star, star, EMAIL, 'v1', extra)).client;
     const id = crypto.randomUUID();
     committed(await first.resources.transaction({
@@ -69,8 +72,9 @@ describe('the reload guard', () => {
     await first.resources.subscribe('TestResource', id).snapshot;
     await second.resources.subscribe('TestResource', id).snapshot;
 
-    // An install drops both subscriptions and tells each Client: a notice naming `v2`.
-    await install(first, star, 'v2');
+    // An install drops both subscriptions and closes each Client's connection. Each one's restore on
+    // its next connection is answered `checking` naming `v2` until its retries run out.
+    await install(installer, star, 'v2');
     await vi.waitFor(() => expect(decisions()).toHaveLength(2));
     expect(decisions().sort()).toEqual(['reload', 'resolve']);
     expect(calls).toEqual([{ reason: 'ontology-stale', clientVersion: 'v1', currentVersion: 'v2' }]);
@@ -78,11 +82,11 @@ describe('the reload guard', () => {
     // The page after its reload, in the same tab, built against `v2`. The next install names `v3`.
     const third = (await createInvitedClient(NebulaClientTest, browser, star, star, EMAIL, 'v2', extra)).client;
     await third.resources.subscribe('TestResource', id).snapshot;
-    await install(first, star, 'v3');
+    await install(installer, star, 'v3');
     await vi.waitFor(() => expect(calls).toHaveLength(2));
     expect(calls[1]).toEqual({ reason: 'ontology-stale', clientVersion: 'v2', currentVersion: 'v3' });
 
-    for (const c of [first, second, third]) c[Symbol.dispose]();
+    for (const c of [installer, first, second, third]) c[Symbol.dispose]();
   });
 
   // Mutation: compare only the guard's `for`, and the tab now on v3 stays put → the second call
@@ -94,7 +98,7 @@ describe('the reload guard', () => {
     const calls: Array<OntologyStaleInfo | BuildStaleInfo> = [];
     const extra = { sessionStorage: tab, onShouldRefreshUI: (info: OntologyStaleInfo | BuildStaleInfo) => { calls.push(info); } };
 
-    // The installer holds no subscription, so no install tells it anything.
+    // The installer holds no subscription, so no install closes its connection.
     const installer = (await adminClientAt(NebulaClientTest, browser, star, star, EMAIL, 'v1')).client;
     await install(installer, star, 'v1');
     const id = crypto.randomUUID();
@@ -136,28 +140,33 @@ describe('a `checking` answer', () => {
     && (!admittedOnly || e.data?.stale === false)).length;
 
   /** A client pinned to v1 on a Star holding two rows written at v1, which then moves to v0 with
-   *  its Galaxy's answer held, so every op the client sends is answered `checking`. */
+   *  its Galaxy's answer held, so every op the client sends is answered `checking`. Another Client
+   *  installs, holding no subscription, so no install closes its connection. */
   async function starAtAnotherVersion(subscribeFirst = false) {
     const star = uniqueStar();
+    const browser = new Browser();
     const calls: Array<OntologyStaleInfo | BuildStaleInfo> = [];
-    const client = (await adminClientAt(NebulaClientTest, new Browser(), star, star, EMAIL, 'v1',
+    const installer = (await adminClientAt(NebulaClientTest, browser, star, star, EMAIL, 'v1')).client;
+    await install(installer, star, 'v1');
+    const client = (await createInvitedClient(NebulaClientTest, browser, star, star, EMAIL, 'v1',
       { onShouldRefreshUI: (info: OntologyStaleInfo | BuildStaleInfo) => { calls.push(info); } })).client;
-    await install(client, star, 'v1');
     const ids = [crypto.randomUUID(), crypto.randomUUID()] as const;
     committed(await client.resources.transaction({
       [ids[0]]: { op: 'create', typeName: 'TestResource', nodeId: ROOT_NODE_ID, value: { title: 'a' } },
       [ids[1]]: { op: 'create', typeName: 'TestResource', nodeId: ROOT_NODE_ID, value: { title: 'b' } },
     }));
     if (subscribeFirst) for (const id of ids) await client.resources.subscribe('TestResource', id).snapshot;
-    await install(client, star, 'v0');
-    await holdAnswers(client, star, true);
-    return { star, client, ids, calls };
+    // Held first, since the move closes a subscribed client's connection and its restore may come
+    // as soon as half a second later.
+    await holdAnswers(installer, star, true);
+    await install(installer, star, 'v0');
+    return { star, client, installer, ids, calls };
   }
 
   // Mutation: decide a `checking` answer on a channel nothing holds as any other stale answer;
   // it names v0, the version being replaced, so the page reloads.
   it('on a subscription let go reloads nothing', async () => {
-    const { star, client, ids, calls } = await starAtAnotherVersion();
+    const { star, client, installer, ids, calls } = await starAtAnotherVersion();
     const letGo = client.resources.subscribe('TestResource', ids[0]);
     letGo.snapshot.catch(() => { /* abandoned with its handle */ });
     letGo[Symbol.dispose]();
@@ -166,33 +175,33 @@ describe('a `checking` answer', () => {
     await vi.waitFor(() => expect(arrivals(star, ids[1])).toBeGreaterThanOrEqual(2));
     expect(arrivals(star, ids[0])).toBe(1);
     expect(calls).toEqual([]);
-    client[Symbol.dispose]();
+    for (const c of [installer, client]) c[Symbol.dispose]();
   });
 
   // Mutation: have the catch-up's `#versioned` call say the op is no longer wanted, so its first
   // `checking` answer is not sent again, and the Star never admits it.
   it('on the catch-up a restore sends for established subscriptions, sends it again', async () => {
-    const { star, client, ids } = await starAtAnotherVersion(true);
-    // Both were admitted at v1 before the Star moved. A restore names both in one catch-up and
-    // subscribes to neither again, and the held ask answers the catch-up `checking`.
-    client._restoreSubscriptionsForTest();
+    const { star, client, installer, ids } = await starAtAnotherVersion(true);
+    // Both were admitted at v1 before the Star moved, and the move closed the client's connection.
+    // Its restore on the next one names both in one catch-up and subscribes to neither again, and
+    // the held ask answers the catch-up `checking`.
     await vi.waitFor(() => expect(catchUps(star, ids[1])).toBeGreaterThanOrEqual(2));
     expect(arrivals(star, ids[1])).toBe(1);
-    await install(client, star, 'v1');
+    await install(installer, star, 'v1');
     await vi.waitFor(() => expect([catchUps(star, ids[0], true), catchUps(star, ids[1], true)]).toEqual([1, 1]));
-    client[Symbol.dispose]();
+    for (const c of [installer, client]) c[Symbol.dispose]();
   });
 
   // Mutation: send a tree mutator past the Client's stale decision; the first `checking` answer
   // then rejects the write.
   it('on a tree write sends it again, and the write lands once the Star holds the page\'s version', async () => {
-    const { star, client, calls } = await starAtAnotherVersion();
+    const { star, client, installer, calls } = await starAtAnotherVersion();
     const node = crypto.randomUUID();
     const written = client.orgTree.ensureNode(node, ROOT_NODE_ID, 'held', 'Held');
     written.catch(() => { /* asserted below */ });
-    await install(client, star, 'v1');
+    await install(installer, star, 'v1');
     await expect(written).resolves.toMatchObject({ created: true });
     expect(calls).toEqual([]);
-    client[Symbol.dispose]();
+    for (const c of [installer, client]) c[Symbol.dispose]();
   });
 });

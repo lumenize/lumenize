@@ -14,6 +14,7 @@ import {
   ClientDisconnectedError,
   WS_CLOSE_SUPERSEDED,
   WS_CLOSE_TIMED_OUT,
+  CLOSED_BY_HOST,
   WS_PROTOCOL,
   type CallMessage,
   type ResponseMessage,
@@ -444,6 +445,39 @@ export class ClientGateway {
   }
 
   /**
+   * A node's close of a Client's connection — the host's `__closeClient`, which `lmz.closeClient`
+   * sends. It refuses an envelope whose last hop is a Client, since only a node sends one, then
+   * runs `onBeforeCallToClient` against the open socket, the check a call from the sending node to
+   * the Client meets, and closes it with 4408. It never waits for a socket, so a socket that opens
+   * after the close was sent is never closed by it, and a Client with no open socket is acked.
+   */
+  closeClient(envelope: CallEnvelope): { $ack: true } | { $error: any } {
+    const log = debug('lmz.mesh.ClientGateway.closeClient');
+    if (envelope?.version !== 1) {
+      return { $error: preprocess(new Error(`Unsupported RPC envelope version: ${envelope?.version}`)) };
+    }
+    const instanceName = envelope.metadata!.callee.instanceName!;
+    const sender = envelope.callContext?.callChain?.at(-1);
+    if (!sender || sender.type === 'LumenizeClient') {
+      return { $error: preprocess(new Error('Only a node closes a Client\'s connection, and this close names no node as its sender')) };
+    }
+    const ws = this.#activeSocket(instanceName);
+    const attachment = ws?.deserializeAttachment() as GatewayConnectionInfo | null | undefined;
+    if (!ws || !attachment) {
+      log.debug('no open socket to close', { instanceName, sender: addressOf(sender) });
+      return { $ack: true };
+    }
+    try {
+      this.#host.onBeforeCallToClient(envelope, attachment);
+    } catch (error) {
+      return { $error: preprocess(error instanceof Error ? error : new Error(String(error))) };
+    }
+    this.#subscriptionLost(instanceName, CLOSED_BY_HOST);
+    log.debug('closed', { instanceName, sender: addressOf(sender) });
+    return { $ack: true };
+  }
+
+  /**
    * A node's call to a Client — the host's `__executeOperation`. Acks once the envelope's version
    * checks out, before it looks for a socket, as a node acks on admission. Everything after the ack
    * runs under `ctx.waitUntil` and ends in a fire-back to the node's `__handleResponse` with the
@@ -487,7 +521,7 @@ export class ClientGateway {
       outcome = error instanceof Error ? error : new Error(String(error));
       isError = true;
       // Only the Gateway's own verdict carries this name: a Client's is renamed on the way in.
-      if ((outcome as Error).name === 'ClientDisconnectedError') this.#subscriptionLost(instanceName);
+      if ((outcome as Error).name === 'ClientDisconnectedError') this.#subscriptionLost(instanceName, 'Client did not answer in time');
     }
     // `originAuth` and `originRequest` are the envelope's, never the attachment's: the answer goes
     // back on the node's chain, under the node's claims.
@@ -914,15 +948,15 @@ export class ClientGateway {
   }
 
   /**
-   * The Gateway answered a node `ClientDisconnectedError` for this Client, and a reaper drops the
-   * Client's subscriber row on that. A socket still open is closed with 4408, so a paused tab
-   * reconnects when it wakes, and the loss is recorded on the grace period and on every socket the
-   * Client holds. The Client's next connection is then told `subscriptionRequired: true` however
-   * soon or late it comes back, and whether or not it ever saw the close: its socket may have been
-   * gone before the Gateway gave up, or the close frame lost. That report is the one signal the
-   * Client acts on.
+   * Close the Client's open socket with 4408 and `reason`, and record the loss on the grace period
+   * and on every socket the Client holds. Two callers: `#deliverToClient`, when the Gateway answered
+   * a node `ClientDisconnectedError` for this Client, on which a reaper drops the Client's rows, so a
+   * paused tab reconnects when it wakes; and `closeClient`, when a node had the connection closed.
+   * The Client's next connection is then told `subscriptionRequired: true` however soon or late it
+   * comes back, and whether or not it ever saw the close: its socket may have been gone before the
+   * Gateway gave up, or the close frame lost. That report is the one signal the Client acts on.
    */
-  #subscriptionLost(instanceName: string): void {
+  #subscriptionLost(instanceName: string, reason: string): void {
     // The mark also rides each socket the Client still holds, open or closing, so it outlives the
     // grace period and an eviction, and a late close carries it into the record it starts.
     for (const sock of this.#ctx.getWebSockets(instanceName)) {
@@ -931,7 +965,7 @@ export class ClientGateway {
     }
     const ws = this.#activeSocket(instanceName);
     if (ws) {
-      ws.close(WS_CLOSE_TIMED_OUT, 'Client did not answer in time');
+      ws.close(WS_CLOSE_TIMED_OUT, reason);
       this.#startGracePeriod(instanceName);
     }
     const grace = this.#gracePeriods.get(instanceName);

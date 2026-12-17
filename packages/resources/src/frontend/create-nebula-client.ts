@@ -1360,7 +1360,7 @@ export function createNebulaStore(
   // ─── The org tree ─────────────────────────────────────────────────────────
   // A page holds the tree as one live query of `_OrgNode`, opened here, so its nodes sit at
   // `store.resources._OrgNode` like any list's and a tree change is a patch. Its `ready` rejects
-  // with the page's lists', on a stale version, which the client's own notice handles.
+  // with the page's lists', on a stale version, which the Client's stale decision handles.
   // The source answers `undefined` until the tree's query has read, so `permissionAt` waits rather
   // than answering `null` for a node a page that has not read the tree yet cannot see. A first read
   // that was refused, a timeout say, is asked again by the next read of the source, so a page that

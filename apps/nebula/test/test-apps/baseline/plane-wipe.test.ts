@@ -3,8 +3,8 @@
  *
  * One path reaches it, `resources.resetDevData`; installing a version never wipes. Each limb
  * below is one property of that:
- *   - the wipe completes, sends its notice, and leaves no plane row but the root;
- *   - every kind of subscriber hears the notice;
+ *   - the wipe completes, closes each subscriber's connection, and leaves no plane row but the root;
+ *   - every kind of subscriber's connection closes;
  *   - its ADR-016 record names who asked for it;
  *   - a grant the wipe erased stops authorizing at once, on a warm isolate;
  *   - installing a version, first or replacing, keeps the data and the tree;
@@ -29,6 +29,7 @@ import {
   adminClientAt, universeAdminClient, foundAndLogin, createSubject, createInvitedClient, addressOfClient } from '../../test-helpers';
 import { NebulaClientTest } from './index';
 import type { StarTest } from './index';
+import { HOST_CLOSE, watching } from './reaper-support';
 
 const uuid = () => crypto.randomUUID();
 const V1 = 'interface TestResource { title: string }\ninterface Parent { name: string }\ninterface Child {\n/** @index */\nparent: Parent; label: string }';
@@ -55,6 +56,13 @@ function newDev() {
 /** A universe admin, active at `scope` — dominion over the `.dev` Star, and passage into it. */
 async function admin(galaxy: string, scope: string, ontologyVersion = 'v1', extra?: Record<string, unknown>) {
   return (await universeAdminClient(NebulaClientTest, new Browser(), galaxy, scope, 'admin@example.com', ontologyVersion, extra)).client;
+}
+/** {@link admin}, with every close its sockets hear recorded. */
+async function watchedAdmin(galaxy: string, scope: string) {
+  const browser = new Browser();
+  const { closes, config } = watching(browser, scope);
+  const { client } = await universeAdminClient(NebulaClientTest, browser, galaxy, scope, 'admin@example.com', 'v1', config);
+  return { client, closes };
 }
 /** A plain member OF the `.dev` Star — passage into it, no admin bit anywhere. */
 async function devMember(galaxy: string, dev: string, email: string, ontologyVersion = 'v1') {
@@ -92,7 +100,6 @@ async function planeRows(binding: 'STAR' | 'GALAXY', instance: string): Promise<
     return out;
   });
 }
-const heardNotice = (c: NebulaClientTest) => c.lastErrorObject?.name === 'OntologyStaleError';
 /** The reset, as a page's `client.resources.resetDevData()` sends it. */
 const resetDev = (a: NebulaClientTest, dev: string) => a.lmz.callAsync('STAR', dev, a.ctn<StarTest>().resources.resetDevData());
 
@@ -119,7 +126,7 @@ describe('a reset of the .dev Star', () => {
     expect(page.queries[storedHashOf('current', query)]).toEqual({ readWhole: true });
   });
 
-  it('completes, sends its notice, and leaves no plane row but what every tree holds: the root, the about node and its empty _About', async () => {
+  it('completes, closes each subscriber\'s connection, and leaves no plane row but what every tree holds: the root, the about node and its empty _About', async () => {
     const { galaxy, dev } = newDev();
     const a = await admin(galaxy, dev);
     await install(a, dev, { version: 'v1', types: V1 });
@@ -130,7 +137,7 @@ describe('a reset of the .dev Star', () => {
     await a.orgTree.setPermission(gone, 'grantee-sub', 'read');
     const { out } = await create(a, dev, 'v1');
     expect(out.ok).toBe(true);
-    const listener = await admin(galaxy, dev);
+    const { client: listener, closes } = await watchedAdmin(galaxy, dev);
     await listener.lmz.callAsync('STAR', dev, door(listener).subscribeCurrent('v1', ORG_TREE_QUERY));
     // The installed version's indexes: the app's, and the platform's own on an invite's node.
     const declared = ['idx_Snapshots_q_Child:parent', 'idx_Snapshots_q__InviteStatus:node'];
@@ -140,13 +147,16 @@ describe('a reset of the .dev Star', () => {
     await a.resources.resetDevData();
 
     expect(wipes(dev).map((e) => e.data!.cause)).toEqual(['reset']);
+    // A close straight after the wipe goes through: the tab holding the tree has its connection
+    // closed. It is disposed at once, before its first reconnect, so no restore writes a row the
+    // count below would see. Mutation: skip the close on a wipe, and the socket stays open.
+    await vi.waitFor(() => expect(closes).toEqual([HOST_CLOSE]));
+    listener[Symbol.dispose]();
     // The wipe records no installed version, so it leaves no index, and the next install makes
     // them again.
     expect(await queryIndexes(dev)).toEqual([]);
     await install(a, dev, { version: 'v1', types: V1 });
     expect(await queryIndexes(dev)).toEqual(declared);
-    // A send straight after the wipe goes through: the tab holding the tree hears the notice.
-    await vi.waitFor(() => expect(heardNotice(listener)).toBe(true));
     // Nothing the plane owned survives but what the rebuilt tree writes: the root, the about node
     // and its empty _About, one snapshot each.
     expect(await planeRows('STAR', dev)).toEqual({ Snapshots: 3, Subscriptions: 0, QueryMoments: 0, nodes: 2 });
@@ -157,34 +167,36 @@ describe('a reset of the .dev Star', () => {
     expect(JSON.parse(root.recordedClaims)).toMatchObject({ sub: `system:${dev}`, aud: dev, access: { authScope: dev, scopeAdmin: true } });
     expect(JSON.parse(root.recordedClaims).sub).not.toBe(a.claims.sub);
     expect([root.ontologyVersion, JSON.parse(root.value)]).toEqual(['', { slug: 'root', label: 'Root', parents: [], grants: {} }]);
-    a[Symbol.dispose](); listener[Symbol.dispose]();
+    a[Symbol.dispose]();
   });
 
-  it('every kind of subscriber hears the notice', async () => {
+  // Mutation: leave one kind out of the wipe's `Subscriptions.clear`, and that kind's socket stays open.
+  it('every kind of subscriber\'s connection closes', async () => {
     const { galaxy, dev } = newDev();
     const a = await admin(galaxy, dev);
     await install(a, dev, { version: 'v1', types: V1 });
     const { rid } = await create(a, dev, 'v1');
     const query: QueryDescriptor = { typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { 'value.parent': uuid() } };
-    // One client per kind, each subscribed to that kind only: the capture dedups by client, so one
-    // client holding several kinds would hide a kind the capture dropped.
-    const resource = await admin(galaxy, dev);
-    const q = await admin(galaxy, dev);
-    const roster = await admin(galaxy, dev);
-    const tree = await admin(galaxy, dev);
-    await resource.lmz.callAsync('STAR', dev, door(resource).subscribe('v1', 'TestResource', rid));
-    await q.lmz.callAsync('STAR', dev, door(q).subscribeCurrent('v1', query));
-    await roster.lmz.callAsync('STAR', dev, door(roster).subscribeCurrentSubscribers('v1', query));
-    await tree.lmz.callAsync('STAR', dev, door(tree).subscribeCurrent('v1', ORG_TREE_QUERY));
+    // One client per kind, each subscribed to that kind only: a close is per tab, so one tab
+    // holding several kinds would hide a kind the wipe left out.
+    const resource = await watchedAdmin(galaxy, dev);
+    const q = await watchedAdmin(galaxy, dev);
+    const roster = await watchedAdmin(galaxy, dev);
+    const tree = await watchedAdmin(galaxy, dev);
+    await resource.client.lmz.callAsync('STAR', dev, door(resource.client).subscribe('v1', 'TestResource', rid));
+    await q.client.lmz.callAsync('STAR', dev, door(q.client).subscribeCurrent('v1', query));
+    await roster.client.lmz.callAsync('STAR', dev, door(roster.client).subscribeCurrentSubscribers('v1', query));
+    await tree.client.lmz.callAsync('STAR', dev, door(tree.client).subscribeCurrent('v1', ORG_TREE_QUERY));
     // A list of the deleted is a query's row, so the wipe ends it as it ends a query.
-    const listing = await admin(galaxy, dev);
-    await listing.lmz.callAsync('STAR', dev, door(listing).subscribeDeleted('v1', { typeName: 'TestResource', nodeId: ROOT_NODE_ID }));
+    const listing = await watchedAdmin(galaxy, dev);
+    await listing.client.lmz.callAsync('STAR', dev, door(listing.client).subscribeDeleted('v1', { typeName: 'TestResource', nodeId: ROOT_NODE_ID }));
 
     await resetDev(a, dev);
+    const closed = (w: { closes: unknown[] }) => w.closes.some((c) => JSON.stringify(c) === JSON.stringify(HOST_CLOSE));
     await vi.waitFor(() => expect({
-      resource: heardNotice(resource), query: heardNotice(q), roster: heardNotice(roster), tree: heardNotice(tree), listing: heardNotice(listing),
+      resource: closed(resource), query: closed(q), roster: closed(roster), tree: closed(tree), listing: closed(listing),
     }).toEqual({ resource: true, query: true, roster: true, tree: true, listing: true }));
-    for (const c of [a, resource, q, roster, tree, listing]) c[Symbol.dispose]();
+    for (const c of [a, resource.client, q.client, roster.client, tree.client, listing.client]) c[Symbol.dispose]();
   });
 
   it('its ADR-016 record names who asked for it', async () => {

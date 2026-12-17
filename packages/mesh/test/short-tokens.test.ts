@@ -14,6 +14,7 @@ import { MeshClient, type MeshClientConfig } from '../src/mesh-client';
 import { mesh } from '../src/mesh-decorator';
 import { connectClient, loginAt, loginOf, uniqueScope } from './support/login';
 import type { ClientHostDO } from './test-worker-and-dos';
+import { closeFromHost } from './support/client-host';
 
 /** A Client whose push handler counts its runs. */
 class PingedClient extends MeshClient {
@@ -107,14 +108,6 @@ function holdingWebSocket(Base: typeof WebSocket): typeof WebSocket & { hold: bo
 /** Whether a frame is a host's `connection_status`; a heartbeat pong is not JSON. */
 function isConnectionStatus(data: unknown): boolean {
   try { return JSON.parse(String(data)).type === 'connection_status'; } catch { return false; }
-}
-
-/** Close every socket `scope`'s host holds for the Client `instanceName`, as its Gateway does. */
-async function closeFromHost(scope: string, instanceName: string, code: number, reason: string): Promise<void> {
-  const host = env.CLIENT_HOST_DO.getByName(scope);
-  await runInDurableObject(host, (_instance: unknown, ctx: DurableObjectState) => {
-    for (const ws of ctx.getWebSockets(`${scope}/${instanceName}`)) ws.close(code, reason);
-  });
 }
 
 /**
@@ -254,7 +247,7 @@ describe('a Client opens one socket at a time', () => {
     const answered = held.echo('answered');
     await vi.waitFor(() => expect(held.counts.refreshes).toBe(refreshed + 1));
     // The host closes the old socket 4401, as its Gateway does when a frame arrives on a lapsed token.
-    await closeFromHost(held.login.scope, client.lmz.instanceName!, 4401, 'Token expired');
+    await closeFromHost(held.login.scope, `${held.login.scope}/${client.lmz.instanceName}`, 4401, 'Token expired');
     await vi.waitFor(() => expect(Opening.closed).toContain(4401));
     // The rotation's refresh answers first and the call is answered on its socket; then any refresh
     // the close asked for answers, and any socket it would open is open.

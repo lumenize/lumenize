@@ -29,7 +29,7 @@ export type { OperationDescriptor as WireOperationDescriptor } from './snapshots
 // Subscriptions — every kind a host holds, in one registry
 export { Subscriptions } from './subscriptions';
 export type {
-  SubscriptionKind, SubscriberRow, QuerySubscriberRow, AddressRow, DroppedAddress, ResourceSubscribeOutcome,
+  SubscriptionKind, SubscriberRow, QuerySubscriberRow, AddressRow, ResourceSubscribeOutcome,
 } from './subscriptions';
 export { canonicalQueryHash, CLAUSES, LARGE_QUERY_BYTES, PUSH_BYTES, QUERY_PAGE_BYTES, storedFormOf, storedHashOf } from './query-hash';
 export type { CatchUpEntry, CatchUpPage, CatchUpRequest, CatchUpResourceEntry, PushMessage, QueryDescriptor, QueryPage, QueryPush, QueryReadResult, ReadCall, ResourceDeniedPush, SubscribeAnswer, SubscriberEntry, SubscriberRosterPayload } from './query-hash';
