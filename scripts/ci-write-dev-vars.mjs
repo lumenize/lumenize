@@ -59,11 +59,9 @@ const optional = (name) => {
 };
 optional('WORKERS_AI_TOKEN');
 optional('CLOUDFLARE_ACCOUNT_ID');
-// Optional: Studio's other model lanes, for a cloud session that runs scenarios which ask
-// the real model. ANTHROPIC_API_KEY is what the Opus lane (STUDIO_ALT_MODEL) sends to
-// api.anthropic.com; OPENAI_API_KEY is for an OpenAI lane where one is wired. Both are
-// secrets, passed through only when present and never logged (critical.md).
-optional('ANTHROPIC_API_KEY');
+// Optional: an OpenAI lane, where one is wired. The Opus lane (STUDIO_ALT_MODEL) needs no key
+// of its own, since it goes through AI Gateway with WORKERS_AI_TOKEN above. A secret, passed
+// through only when present and never logged (critical.md).
 optional('OPENAI_API_KEY');
 
 writeFileSync('.dev.vars', lines.join('\n') + '\n');

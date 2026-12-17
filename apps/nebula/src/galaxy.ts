@@ -3062,16 +3062,27 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
    * round reads back what the round before it sent. The reply comes back in the chat-completions
    * shape `parseModelTurn` reads, its usage in the names the `reply` log reads.
    *
-   * **Never log the key or the request headers** (critical.md); a refusal logs its status and the
-   * provider's body, beside identifiers.
+   * The call goes through AI Gateway's Messages endpoint with `WORKERS_AI_TOKEN`, and Cloudflare
+   * bills it from the account's AI Gateway credits, so no Anthropic key is involved. That endpoint
+   * routes through the account's gateway, `CF_AI_GATEWAY` when set and the `default` one
+   * otherwise, and a gateway logs every call. `cf-aig-collect-log-payload: false` keeps the
+   * prompt and the reply out of that log, as an unset `CF_AI_GATEWAY` keeps them off the Workers
+   * AI lane ({@link Galaxy.#callModelRest}). A 402 means the credits ran out. Measured 2026-12-17:
+   * the body passes through unchanged, prompt caching and adaptive thinking included.
+   *
+   * **Never log the token or the request headers** (critical.md); a refusal logs its status and
+   * the provider's body, beside identifiers.
    */
   async #callMessagesModel(
     messages: ChatMessage[], tools: ReadonlyArray<DeclaredTool>, params: ModelParams, effort: string,
     onDelta?: (text: string) => void,
   ): Promise<unknown> {
-    const key = this.env.ANTHROPIC_API_KEY;
-    if (!key) throw new Error('STUDIO_ALT_MODEL_EFFORT is set, and ANTHROPIC_API_KEY is not');
-    const url = 'https://api.anthropic.com/v1/messages';
+    const token = this.env.WORKERS_AI_TOKEN;
+    const accountId = this.env.CLOUDFLARE_ACCOUNT_ID;
+    if (!token || !accountId) {
+      throw new Error('STUDIO_ALT_MODEL_EFFORT is set, and WORKERS_AI_TOKEN or CLOUDFLARE_ACCOUNT_ID is not');
+    }
+    const url = `https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/v1/messages`;
     const request = toMessagesRequest(messages, tools);
     const payload = JSON.stringify({
       model: STUDIO_ALT_MODEL,
@@ -3082,7 +3093,11 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
       cache_control: { type: 'ephemeral' },
       ...request,
     });
-    const headers = { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' };
+    const headers = {
+      ...workersAiRestHeaders({ token, gateway: this.env.CF_AI_GATEWAY, extra: {} }),
+      'anthropic-version': '2023-06-01',
+      'cf-aig-collect-log-payload': 'false',
+    };
     const { resp, attempt } = await this.#postModelCall(url, headers, payload);
     if (!resp.ok || !resp.body) {
       const text = await resp.text().catch(() => '');

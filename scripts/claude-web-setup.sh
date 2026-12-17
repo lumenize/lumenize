@@ -27,7 +27,7 @@
 #     # Optional: Studio's models, for the ui-smoke lane and /live scenarios that ask one.
 #     WORKERS_AI_TOKEN=cfat_...  # scoped Account·Workers-AI·Read token
 #     CLOUDFLARE_ACCOUNT_ID=...  # non-secret identifier; the Workers-AI REST URL needs it
-#     ANTHROPIC_API_KEY=...      # Studio's Opus lane (STUDIO_ALT_MODEL)
+#                                #   (both also carry the Opus lane, STUDIO_ALT_MODEL, through AI Gateway)
 #     OPENAI_API_KEY=...         # an OpenAI lane, where one is wired
 #
 # Deliberately NOT here:
