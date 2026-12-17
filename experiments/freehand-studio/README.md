@@ -39,7 +39,7 @@ A result that refutes a hypothesis is as useful as one that confirms it. Report 
 |---|---|---|
 | DeepSeek V4.1 Flash 1214 | `STUDIO_MODEL` in `apps/nebula/src/studio-model.ts`, over the Workers AI REST transport with `reasoning_effort: 'high'` | nothing new |
 | Opus 5.5 | `STUDIO_ALT_MODEL`, reached when the boot sets `STUDIO_ALT_MODEL_EFFORT` (`HARNESS_BOOT_VARS=STUDIO_ALT_MODEL_EFFORT:medium`). `apps/nebula/src/messages-api.ts` maps the loop's shapes to the Messages API | use `medium` |
-| The newest OpenAI model | not wired | Find the newest OpenAI model and its prices on the day, and record both. Wire it as a third lane beside the Opus one, calling `api.openai.com` with `OPENAI_API_KEY`. The loop already speaks the chat-completions shape, so this should be small |
+| The newest OpenAI model | not wired | Only when the environment has `OPENAI_API_KEY`. The first run may not have it, and that is expected: skip every OpenAI cell, leave H2 untested, and say so in `RESULTS.md`. When the key is there, find the newest OpenAI model and its prices on the day, and record both. Wire it as a third lane beside the Opus one, calling `api.openai.com` with `OPENAI_API_KEY`. The loop already speaks the chat-completions shape, so this should be small |
 
 ## The scenarios
 
@@ -54,7 +54,7 @@ Token counts appear in the Worker's log only with `HARNESS_WORKER_DEBUG=nebula.G
 
 1. **Check out `pre-alpha`.** A cloud session clones `main`, which was frozen on 2026-06-29. Run `git fetch origin pre-alpha` and `git checkout -B experiment-freehand-studio FETCH_HEAD`, unshallowing first if the clone is shallow. Print the commit you started from.
 2. **Run the setup yourself.** `bash scripts/claude-web-setup.sh` installs, writes `.dev.vars` through `scripts/ci-write-dev-vars.mjs`, and starts Docker when `WORKERS_AI_TOKEN` is set. An environment's setup field runs before its variables are set, so the field cannot do this.
-3. **Add the keys `ci-write-dev-vars.mjs` does not write.** Append `ANTHROPIC_API_KEY` and `OPENAI_API_KEY` from the environment to `.dev.vars`, then rerun `bash scripts/setup-symlinks.sh` if the symlinks need refreshing. Never print a value (`critical.md`).
+3. **Add the keys `ci-write-dev-vars.mjs` does not write.** Append `ANTHROPIC_API_KEY`, and `OPENAI_API_KEY` when the environment has it, to `.dev.vars`, then rerun `bash scripts/setup-symlinks.sh` if the symlinks need refreshing. Never print a value (`critical.md`).
 4. **Pass the gate: run `npx tsx apps/nebula/harness/drive.ts shared-lists-turn` unchanged, on DeepSeek, and get one clean pass.** This proves that boot, real email login, Docker and the model all work in the cloud. If the gate has not passed after two hours of trying, stop and report what blocks it.
 
 ## Rules for the session
@@ -86,5 +86,5 @@ Write `experiments/freehand-studio/RESULTS.md` on the branch, as runs finish, so
 
 ## What the environment needs (Larry)
 
-- **Variables:** `RESEND_API_KEY`, `TEST_TOKEN`, `WORKERS_AI_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `ANTHROPIC_API_KEY` and `OPENAI_API_KEY`. The first four are what `scripts/claude-web-setup.sh` documents for its hosted lane.
+- **Variables:** `RESEND_API_KEY`, `TEST_TOKEN`, `WORKERS_AI_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `ANTHROPIC_API_KEY`, all copied from `.dev.vars` with their quotes removed. `OPENAI_API_KEY` comes later, for the OpenAI cells. The first four are what `scripts/claude-web-setup.sh` documents for its hosted lane.
 - **No setup script in the environment's field.** The session runs it, as step 2 says.
