@@ -151,6 +151,14 @@ A read is one engine, and each public call is that engine with a clause added to
 | `queryLatest`, `subscribeLatest` | `{ 'meta.latest': true }` | each resource's latest snapshot, a tombstone or not |
 | `queryCurrent`, `subscribeCurrent` | `{ 'meta.latest': true, 'meta.deleted': false }` | each resource that is not deleted |
 | `queryDeleted`, `subscribeDeleted` | `{ 'meta.latest': true, 'meta.deleted': true }` | each deleted resource, as its tombstone |
+Each call lives in two places, and the store is built on the Client:
+
+| Where | What it offers | Who uses it |
+|---|---|---|
+| the Client, as `client.resources.queryCurrent` | every call in the table above, the subscribe calls as raw handles the caller disposes | any JavaScript that holds a Client, in a browser or not |
+| the store, as `store.queryCurrent` | `queryCurrent`, `queryLatest` and `queryDeleted`, each a live list the store subscribes for and disposes | a page, and any other code that calls `createNebulaClient` |
+
+The store needs Vue's reactivity and no browser: the harness builds one in Node. It has no `querySnapshots`, since history never enters it (DI14).
 
 The items below are grouped under headings, in the order a reader needs them. Their numbers follow the order they were raised, so they jump.
 
@@ -244,13 +252,16 @@ So the current, the deleted and the latest pair each read what they answer. `que
 
 - **DI10. The index rule is the one every query meets** (D9). A query gives an index something to look up, or sets `allowScan`. An indexed field now does that for the deleted and the latest pair too. A call with no filter sets `allowScan` and reads by node, as `query` does today. `querySnapshots` sets it unless its filter names `resourceId` (C26). A meta path gives no index anything to look up.
   - **C15.** `subscribeDeleted` with `{ 'value.stage': 'won' }` and no `allowScan` is answered through `Deal`'s index on `stage`. On a type with no such index it is refused with the `QueryError` any unindexed filter gets.
-  - **The tree's deleted nodes are a query like any other,** `store.queryDeleted` of `_OrgNode` at the root. A query of `_OrgNode` always may scan, applies no subtree and asks passage alone, as it does today (ADR-008). So everyone the host admits sees which nodes were deleted.  <!-- Interesting. I wouldn't have guessed that query[Deleted|Current|Latest|Snapshots] would have only been on client and not store. Is the store accessible from Client or a subclass of Client? If not, then non-browser clients won't be able to use it. I could even make the same argument for subscribe[D|C|L]. -->
+  - **The tree's deleted nodes are a query like any other,** `store.queryDeleted` of `_OrgNode` at the root. A query of `_OrgNode` always may scan, applies no subtree and asks passage alone, as it does today (ADR-008). So everyone the host admits sees which nodes were deleted.
   - **C9.** `store.queryDeleted({ typeName: '_OrgNode', nodeId: ROOT_NODE_ID })` holds the tree's deleted nodes, with no `allowScan`.
 - **DI15. "Current" is `latest = 1 AND deleted = 0` in every read, and no read tests the end-of-time constant** (D17, D24). Since a delete leaves a gap, an open row is no longer every resource's latest snapshot, so the constant no longer says what a read means by it.
   - **The current pair's clause compiles to that text with no special case,** as any filter's conditions compile.
-  - **`currentRowsSql` stays as the one place an index's WHERE is written,** <!-- The one place? Why say something like that? What if we add anotehr place? More importantly, what does this bullet mean? --> under a name that says latest rows. It rewrites the query before it runs. SQLite uses a partial index when the query's WHERE repeats the index's WHERE, so the two must be the same text.
-  - **The reads that spell the constant themselves change too.** In `resources.ts` that is `#rowsAt`. In `snapshots.ts` it is each read of the tree's current nodes, `CURRENT_NODES_SQL` among them. It is also `liveValues`, which binds the constant as a parameter. <!-- Huh? -->
-  - **`meta.validTo` stays a stored column** that a filter names (D18), and that the engine tests to answer a row as it stood when a read began. <!-- It's also what we'll use to do a query as of an earlier moment in time once we add it, which is essentially what the "when a read began" is -->
+  - **An index's WHERE and a query's WHERE must say the same thing, or SQLite does not use the index.** `currentRowsSql` is the function that writes that shared text today. For `Deal` it is `typeName = 'Deal' AND validTo = '9999-01-01T00:00:00.000Z'`, which `compileIndex` puts in each index and `compileQuery` at the start of each query. After this task an index says `typeName = 'Deal' AND latest = 1`. A query gets the type from the function and `latest = 1` from its call's clause, compiled as any condition is (C35). The function takes a name that fits what it writes.
+  - **A few reads outside the query compiler change the same way.** Each has `validTo` compared to the end of time written into its own SQL, to mean "the row that is current". Each says `latest = 1 AND deleted = 0` instead:
+    - `#rowsAt` in `resources.ts`, which reads the current rows at a set of nodes
+    - each read of the tree's current nodes in `snapshots.ts`, `CURRENT_NODES_SQL` among them
+    - `liveValues`, which reads current values to check them against a new ontology
+  - **`meta.validTo` stays a stored column** that a filter names (D18). The engine tests it to answer a row as it stood when a read began. A read as of a moment its caller names, once one is added, tests it the same way.
   - **C20.** "Latest and not deleted" is the same set of rows as `validTo` at the end of time. So `queryCurrent` answers the rows `query` answers today, through the same indexes. Its `deleted = 0` seeks past the tombstones those indexes now hold.
   - **C35.** The compiler may write `latest = 1` as a literal or bind the 1: a Durable Object's SQLite uses the partial index either way (`durable-objects.md` § *A partial index and a bound parameter*). It binds 1 and 0 for a filter's `true` and `false`, never the boolean, which matches no row.
   - **C24.** Today each read that tests the constant means "latest and not deleted", and is right: the tombstones are read by paths of their own. So the change moves text and fixes no wrong answer.
