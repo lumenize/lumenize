@@ -40,9 +40,11 @@
  *  5. **A frame that cannot get a token posts once and leaves the tab where it is.** With P's `.dev`
  *     membership gone, P's Studio frames a dev tab whose refresh is refused; Studio receives one
  *     login-required message and stays on its own URL, its notice still up a few seconds after the
- *     frame settles. *Reds if the frame navigates the tab — Studio would be replaced by a login page
- *     carrying the frame's own `return_to` — and if the load's own `loaded` clears the notice its
- *     `login-required` raised.*
+ *     frame settles. The frame mounts no app: the app reads `client.claims.sub` at setup, as the
+ *     docs teach, so a mount with no session would throw. *Reds if the frame navigates the tab —
+ *     Studio would be replaced by a login page carrying the frame's own `return_to` — if the
+ *     load's own `loaded` clears the notice its `login-required` raised, and if the scaffold
+ *     mounts the app with no session.*
  *
  * `needsContainer = true` — the dev tab is a built app.
  */
@@ -65,11 +67,15 @@ export const needsContainer = true;
 const COMPOSER = 'Describe a change…';
 const BUILD_CALL_TIMEOUT_MS = 240_000;
 
-/** The dev tab's app: the factory's mirrored org tree, and its client left where a limb can reach it. */
+/**
+ * The dev tab's app: the factory's mirrored org tree, its client left where a limb can reach it,
+ * and the user's id read at setup, as the docs teach.
+ */
 const APP_VUE = `<script setup lang="ts">
 import { computed } from 'vue';
 import { client, store } from './nebula';
 (window as unknown as Record<string, unknown>).__devTabClient = client;
+const me = client.claims.sub;
 // The tab renders the slugs of the tree's nodes, which its store holds as _OrgNode resources.
 const tree = computed(() => {
   const nodes = Object.values((store as unknown as { resources: { _OrgNode?: Record<string, { value?: { slug?: string } }> } }).resources._OrgNode ?? {})
@@ -79,7 +85,7 @@ const tree = computed(() => {
 </script>
 
 <template>
-  <main class="p-4"><p data-testid="dev-tab-tree">{{ tree }}</p></main>
+  <main class="p-4"><p data-testid="dev-tab-tree">{{ tree }}</p><p data-testid="dev-tab-me">{{ me }}</p></main>
 </template>
 `;
 
@@ -282,7 +288,10 @@ export async function run(stack: DevStack): Promise<void> {
       await pPage.getByTestId('consent-nickname').fill('Pat');
       await pPage.getByTestId('consent-accept').click();
       await pPage.waitForURL((u) => u.origin === studio, { timeout: 30_000 });
-      await devTabFrame(pPage); // positive control: the co-minted .dev membership gives P's tab a token
+      // Positive control: the co-minted .dev membership gives P's tab a token, and the app it
+      // mounts carries Vue's mark, which the check below reads the absence of.
+      const withToken = await devTabFrame(pPage);
+      assert.equal(await withToken.locator('#app[data-v-app]').count(), 1, "Vue's mark must be on a mounted app, or the check below reads nothing");
       await driver.client.scopes.delete(devStar);
       // The deletion revokes P's `.dev` session, which a page served from a colo other than the
       // Registry's can still refresh for up to about 60 s (`security.md` § *Refresh tokens*), so the
@@ -303,8 +312,12 @@ export async function run(stack: DevStack): Promise<void> {
       assert.equal(new URL(pPage.url()).origin, studio, "a frame with no token must leave Studio's window where it is");
       assert.equal(await pPage.evaluate(() => (window as unknown as { __loginRequired?: number }).__loginRequired), 1,
         'the frame must post login-required exactly once');
+      const tokenless = pPage.frames().find((f) => f.url().startsWith(devTab));
+      assert.ok(tokenless, `Studio must still frame the dev tab (frames: ${pPage.frames().map((f) => f.url()).join(', ')})`);
+      assert.equal(await tokenless.locator('#app').count(), 1, "the frame must hold the app's page, or the next check reads nothing");
+      assert.equal(await tokenless.locator('#app[data-v-app]').count(), 0, 'a page with no session must mount no app');
       await pContext.close();
-      console.error('  ✓ limb 5 — the tokenless dev tab posted once, and Studio stayed on its own URL');
+      console.error('  ✓ limb 5 — the tokenless dev tab posted once and mounted nothing, and Studio stayed on its own URL');
     } finally {
       driver.dispose();
     }

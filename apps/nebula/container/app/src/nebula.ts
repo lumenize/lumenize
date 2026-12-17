@@ -38,4 +38,7 @@ const { ontologyVersion } = readInjectedScope();
 // page framed in Studio tells Studio instead; `ready` rejects either way.
 export const { client, store, ready } = createNebulaClient({ ontologyVersion });
 
-await ready.catch(() => { /* the factory has already acted on it */ });
+// main.ts imports this module, so the app mounts only once `ready` resolves, with `client.claims`
+// set. With no session the factory has already acted on it, and this module never finishes
+// loading, so the app never mounts: every component may read `client.claims.sub` at setup.
+await ready.catch(() => new Promise<never>(() => { /* never settles */ }));
