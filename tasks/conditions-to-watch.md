@@ -64,6 +64,17 @@ reading_mode: register
   - **The line:** a rollup that takes more than a few hundred milliseconds.
   - **What we do:** keep whole rollups in a cache, which the cube task holds in § *Beyond this task*.
 
+- **W12. How long a later page of a query takes on a large tree** (Larry, 2026-12-17).
+  - **Why:** a first page takes its subtree from the tree the host holds in memory. A later page needs the subtree as it stood at the read's moment. When no node was written since that moment, one read of `idx_Snapshots_written` finds none and the tree in memory serves. When any node was written since, a grant or a rename included, `#treeAt` in `packages/resources/src/resources.ts` rebuilds the tree. It reads every current node from storage, parses each value and builds a whole view. It then puts back each node written since, as it stood. It does this on every later page of the read, so the cost follows the tree's size and not the nodes changed.
+  - **How to read it:** nothing reads it yet, and nobody has timed it on a large tree. `experiments/query-subtree-and-catchup` builds a tree of 4,111 nodes and is the fixture to grow to 10,000, deployed. It timed the bound subtree, not the rebuild: an indexed filter cost 18 to 27 ms from one node to the root.
+  - **The line:** a later page that takes more than a few hundred milliseconds, or a person who notices one.
+  - **What we do:** one of the cheaper rebuilds Larry named. None is wanted before the line is crossed.
+    - **Walk the tree held in memory.** Walk the query's subtree there, with the parents of each node written since read as they stood at the moment. Nothing then reads or parses a node that did not change. A write that changed no node's parents, a grant say, then changes no subtree, and today's tree serves.
+    - **Build only the query's subtree.** This saves nothing for a query at the root, but on a large tree a query rarely starts there.
+    - **Keep the tree's history in memory.** Each node, edge and grant keeps its latest version whole, and each earlier version as a diff on the next, linked through object prototypes. Larry built such a store before: it used little memory, and a lookup down the prototype chain cost far less than expected.
+  - **What need not be watched:** the size of the subtree a query binds. It is one bound value read through `json_each`, so the limit of 100 bound parameters does not apply. A Durable Object's SQLite takes a string up to 8 MB, and a node id is a 36-character UUID, so about 200,000 nodes fit. A read through `idx_Snapshots_node` binds only the nodes from the cursor's node on, as that experiment recommended.
+  - **Where it came from:** [a-deleted-resource-is-found-by-a-query.md](a-deleted-resource-is-found-by-a-query.md). It was row RM346 of [roadmap-backlog.md](roadmap-backlog.md) until it moved here, the day it was written.
+
 ## A tab that never catches up
 
 - **W10. A tab whose batch is cut off again and again.** Not built yet: it arrives with [a-tab-subscribes-in-batches.md](a-tab-subscribes-in-batches.md) (Larry, 2026-12-15).
