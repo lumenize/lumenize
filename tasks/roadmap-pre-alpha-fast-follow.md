@@ -14,7 +14,6 @@
 
 | When | Items |
 |---|---|
-| Next, once pre-alpha's list is built | RM329 A tab subscribes in batches |
 | Before wrangler's support ends | RM12 `cf` replaces `wrangler` |
 | At the first invite | RM19 The feedback loop · RM20 Data-bound generation · RM22 The model reports what misled it · RM23 The preview's error channel · RM32 A URL-synced view-state store |
 | Jennifer needs them, so before the agent work | RM1 Media storage · RM24 Anonymous visitors read what anyone may · RM4 A first publish's ontology · RM5 The published tier · RM321 Studio takes files into an app's source |
@@ -27,12 +26,6 @@ On 2026-12-05 Larry split this file, and each part has a branch and a pull reque
 - **In [roadmap-agent-generalization.md](roadmap-agent-generalization.md):** RM2, RM6, RM15, RM16, RM26, RM29 and RM30.
 - **In [roadmap-after-agent-generalization.md](roadmap-after-agent-generalization.md):** RM3, RM10, RM14, RM27 and RM28.
 - **In [roadmap-backlog.md](roadmap-backlog.md) § *Other Nebula backlog*:** RM11, the R2 archive for the build box's deps, deferred indefinitely, and RM31, ontology migration, which expand and contract replaced on 2026-12-05.
-
-## RM329: A tab subscribes in batches
-
-**Goal:** a tab sends one `sync` whenever it adds a subscription at a host or falls behind there. The call names every subscription the tab holds at that host and the tab's one moment there, and its answer brings every subscription it names to one later moment. A message from the host carries only the moment of a commit. A commit then writes nothing to order its messages, and a tab whose rows a reaper removes is told to sync again.
-
-**Task file:** [a-tab-subscribes-in-batches.md](a-tab-subscribes-in-batches.md), Pass 1 drafted 2026-12-09, and its paging settled on 2026-12-15. Its design is settled ahead of its build so that the Resource Events proposal can follow it. The build stays here, first after pre-alpha's list (Larry, 2026-12-15). Pre-alpha's row RM338 comes before it, and makes a deleted resource a query. It follows [a-tab-is-caught-up-to-one-moment.md](archive/a-tab-is-caught-up-to-one-moment.md), and builds after [the-store-answers-in-values.md](archive/the-store-answers-in-values.md), row RM317 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md) (Larry, 2026-12-09).
 
 ## RM1: User-app media storage (photos/blobs)
 

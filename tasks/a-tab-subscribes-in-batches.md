@@ -6,7 +6,7 @@ vocabulary:            # the key is the name this file uses; the list holds the 
 
 # A tab subscribes in batches, and each batch brings it to one moment
 
-**Status:** Pass 2, written on 2026-12-17, after Larry read Pass 1 whole that day. Larry answered Q4 the same day, as D37. He also dropped the Gateway's report of a lost connection and the random wait (D38), which added Phase 4. Stage 2 ran the same day, in a session of its own, and its findings are applied. Larry decided the ones Pass 1 left open: the reply stream still checks each reader (D39), and nothing from before the deploy is carried (D40). The file is ready for `/build-task`. It builds as row RM329 of [roadmap-pre-alpha-fast-follow.md](roadmap-pre-alpha-fast-follow.md), once pre-alpha's list is built, and after [a-deleted-resource-is-found-by-a-query.md](archive/a-deleted-resource-is-found-by-a-query.md), which is built. § *Current state* and B1 to B6 were checked against the code on 2026-12-17. `/build-task` checks them again, since the rows of [roadmap-pre-alpha.md](roadmap-pre-alpha.md) come first, row RM334 among them.
+**Status:** Pass 2, written on 2026-12-17, after Larry read Pass 1 whole that day. Larry answered Q4 the same day, as D37. He also dropped the Gateway's report of a lost connection and the random wait (D38), which added Phase 4. Stage 2 ran the same day, in a session of its own, and its findings are applied. Larry decided the ones Pass 1 left open: the reply stream still checks each reader (D39), and nothing from before the deploy is carried (D40). The file is ready for `/build-task`. It builds as row RM329 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md), first of the rows before the first invite, where Larry moved it on 2026-12-17. It builds after [a-deleted-resource-is-found-by-a-query.md](archive/a-deleted-resource-is-found-by-a-query.md), which is built. § *Current state* and B1 to B6 were checked against the code on 2026-12-17. `/build-task` checks them again.
 
 ## Conventions
 
@@ -629,8 +629,8 @@ Each phase ends with `npm run type-check` clean and the suites of every workspac
      - Rows RM206 and RM226 close.
      - Row RM81 says that it now covers only the agent's reply stream, the one reader of a row's admin verdict (D39).
      - Row RM325 records that a reconnect subscribes again.
-     - Row RM329's line moves to Shipped in `roadmap-pre-alpha-fast-follow.md`.
-   - **Production (D40).** This build changes stored shapes, so its deploy to production wipes it, unless row RM50's wipe comes after. An app built before the deploy is not carried. If an invited person's app exists by then, D40 is decided again before the deploy.
+     - Row RM329 leaves the table in `roadmap-pre-alpha.md`, and a line for it goes in that file's § *Shipped*.
+   - **Production (D40).** This build changes stored shapes, so its deploy to production wipes it, unless row RM50's wipe comes after. An app built before the deploy is not carried. The build lands before the first invite, so no invited person's app exists then.
 
 ## Non-goals
 

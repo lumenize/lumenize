@@ -21,13 +21,14 @@
 
 | # | Item | Specified in | Gate |
 |---|---|---|---|
+| RM329 | **A tab subscribes in batches** — a tab sends one `sync` at a host whenever it adds a subscription there or falls behind, and a host's message carries only a commit's moment | § *RM329: A tab subscribes in batches* | data |
 | RM51 | **Shared pages** — a new founder is asked for the account's name on the account's page and for the first app's in Studio, Galaxy create asks for each later app's name, Studio shows each account's and app's name and picture, and each page decides whether an app forwards to ours or runs its own | § *Shared pages*. The names are [nebula-accounts-and-apps-have-names.md](archive/nebula-accounts-and-apps-have-names.md) | deploy |
 | RM52 | **Denied access shows in the app** — a generated app shows what a subscriber cannot read and who can grant it | § *Denied access in generated apps* | deploy |
 | RM54 | **Generated apps are pure Vapor** | [generated-apps-are-pure-vapor.md](generated-apps-are-pure-vapor.md) | deploy |
 | RM334 | **A subscription made in code goes away with its component** — a raw `client.resources.subscribe` call made in a component's setup is released when the component goes away, as a store read is | § *RM334: A subscription made in code goes away with its component* | deploy |
 | RM47 | **Use the turn record** — Claude Code reads turns back from production, and the first invite waits on it reading one | § *RM47: Use the turn record* | deploy |
 
-**Why this order.** The riskiest goes first, and risk here is unresolved design, not hard implementation (Larry, 2026-09-02). Our hosts' lifecycle hooks went first, so the Galaxy dropped its seed before the query change built on it (Larry, 2026-11-22). The query change followed, since its open questions were the most unresolved design left, and denied access renders what it decided a caller without `read` is answered. The org tree's history is next, placed there by Larry on 2026-11-24. An app's `onNewOntologyVersion` hook comes after it, so a generated app can name its own nodes in the queries the change introduced. Resource calls that name their mesh node come before Shared pages, whose app page reads its account's name from the Universe (Larry, 2026-12-03). The `computed()` fix comes before Vapor, so Vapor builds on a store whose every read subscribes. RM47 comes last because its check reads a turn back from the deploy itself.
+**Why this order.** The riskiest goes first, and risk here is unresolved design, not hard implementation (Larry, 2026-09-02). Our hosts' lifecycle hooks went first, so the Galaxy dropped its seed before the query change built on it (Larry, 2026-11-22). The query change followed, since its open questions were the most unresolved design left, and denied access renders what it decided a caller without `read` is answered. The org tree's history is next, placed there by Larry on 2026-11-24. An app's `onNewOntologyVersion` hook comes after it, so a generated app can name its own nodes in the queries the change introduced. Resource calls that name their mesh node come before Shared pages, whose app page reads its account's name from the Universe (Larry, 2026-12-03). The `computed()` fix comes before Vapor, so Vapor builds on a store whose every read subscribes. RM47 comes last because its check reads a turn back from the deploy itself. A tab subscribing in batches goes first of what remains (Claude, 2026-12-17, when Larry moved it here from fast-follow). Its design is settled, and no other remaining row's is. It changes a stored shape, so it lands before the wipe. RM334 and Vapor then build on its batches, not on the calls it removes.
 
 **The first invite waits on both tables, and on RM47 reading a turn back from production.** Larry then sends ~4–5 users a link to Universe Signup. Each signs up for a Universe of their own, and he recommends their name or nickname as its address. Each has a first-app idea chosen for them (Sydney: secret santa with a wishlist).
 
@@ -47,6 +48,10 @@
 - **`pre-alpha` becomes `alpha`:** a PR from `pre-alpha` to `main`, a release, then a branch `alpha` off `main`. An open draft PR from `pre-alpha` to `main` gives continuous CI until then.
 
 ---
+
+## RM329: A tab subscribes in batches
+
+**[a-tab-subscribes-in-batches.md](a-tab-subscribes-in-batches.md) holds the design, and is ready for `/build-task`.** A tab sends one `sync` at a host whenever it adds a subscription there or falls behind. The call names every subscription the tab holds at that host and the tab's one moment there, and its answer brings each to one later moment. A host's message carries only the moment of a commit. A reaper has the tab's connection closed, and every new connection sends a batch. Its design was settled ahead of its build so that the Resource Events proposal can follow it. It builds after [a-deleted-resource-is-found-by-a-query.md](archive/a-deleted-resource-is-found-by-a-query.md), which is built. Its gate is `data`: it changes the `Subscriptions` table in place and drops `QueryMoments`, so production is wiped after it lands, and no app built before its deploy is carried (its D40).
 
 ## RM47: Use the turn record
 
