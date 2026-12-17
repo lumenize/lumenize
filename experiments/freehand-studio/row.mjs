@@ -22,9 +22,19 @@ const rounds = /rounds=(\d+)/.exec(e)?.[1] ?? String(t.turnRounds);
 // A landed app is finding (e): a clean last build, landed on .dev, after the last write, no runaway stop.
 const landed = finding('e') === 'pass' ? 'yes' : finding('e') === 'FAIL' ? 'no' : '–';
 const dir = /the turn's record is in (\S+)/.exec(text)?.[1];
-let runs = '–', threw = '–', longest = '–';
+let runs = '–', threw = '–', longest = '–', appLanded = '–';
 if (dir && existsSync(join(dir, 'reply.json'))) {
-  const calls = JSON.parse(readFileSync(join(dir, 'reply.json'), 'utf8')).calls ?? [];
+  const reply = JSON.parse(readFileSync(join(dir, 'reply.json'), 'utf8'));
+  const calls = reply.calls ?? [];
+  // The app landed when (e) holds for the app's own code: no runaway stop, and the last build is
+  // clean and landed with no write under src/ after it. A write to AGENTS.md or docs/ after it
+  // changes nothing the preview serves.
+  const names = calls.map((c) => c.name);
+  const lastBuildAt = names.lastIndexOf('build');
+  const lastBuild = calls[lastBuildAt]?.result;
+  const srcWriteAfter = calls.slice(lastBuildAt + 1).some((c) => (c.name === 'write_file' || c.name === 'edit_file') && String(c.args?.path ?? '').startsWith('src/'));
+  appLanded = lastBuildAt >= 0 && reply.codegen?.stop !== 'max-depth' && Array.isArray(lastBuild?.typeCheck?.findings)
+    && lastBuild.typeCheck.findings.length === 0 && lastBuild?.preview?.refreshed === true && !srcWriteAfter ? 'yes' : 'no';
   const run = calls.filter((c) => c.name === 'run');
   if (run.length > 0 || arm !== 'A') {
     runs = String(run.length);
@@ -47,5 +57,5 @@ if (scenario === 'cast-from-a-tab') {
   console.log(`| ${n} | ${arm} | ${model} | ${verdict} | ${limb(1)} | ${limb(2)} | ${limb(3)} | ${t.turnRounds} | ${mins} | ${fmt(t.input)} | ${fmt(t.cached)} | ${fmt(t.output)} | $${t.cost.toFixed(4)} | ${arm === 'A' ? '–' : runLines} | ${failure} |`);
   process.exit(0);
 }
-console.log(`| ${n} | ${scenario} | ${arm} | ${model} | ${landed} | ${['a', 'b', 'c', 'd', 'e', 'g', 'h'].map(finding).join(' | ')} | ${rounds} | ${minutes} | ${fmt(t.input)} | ${fmt(t.cached)} | ${fmt(t.cacheWrite)} | ${fmt(t.output)} | $${t.cost.toFixed(4)} | ${runs} | ${threw} | ${longest} |`);
+console.log(`| ${n} | ${scenario} | ${arm} | ${model} | ${landed} | ${appLanded} | ${['a', 'b', 'c', 'd', 'e', 'g', 'h'].map(finding).join(' | ')} | ${rounds} | ${minutes} | ${fmt(t.input)} | ${fmt(t.cached)} | ${fmt(t.cacheWrite)} | ${fmt(t.output)} | $${t.cost.toFixed(4)} | ${runs} | ${threw} | ${longest} |`);
 console.error(`verdict ${verdict}; model calls ${t.calls} ${JSON.stringify(t.steps)}; artifacts ${dir ?? 'none'}`);
