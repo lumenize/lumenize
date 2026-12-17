@@ -1,6 +1,6 @@
 # A deleted resource is found by a query
 
-**Status:** Passes 1 and 2. It is row RM338 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md), gated `deploy`, decided by Larry on 2026-12-15. His replies since are D6 to D29, and he finished his hand review of Pass 1 on 2026-12-16. Stage 1 of the review closed the same day, and the phases followed it. Stage 2 of the review closed on 2026-12-16 with Q15 open, which Phase 3 waits on. It builds before [a-tab-subscribes-in-batches.md](a-tab-subscribes-in-batches.md).
+**Status:** Passes 1 and 2. It is row RM338 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md), gated `deploy`, decided by Larry on 2026-12-15. His replies since are D6 to D30, and he finished his hand review of Pass 1 on 2026-12-16. Stage 1 of the review closed the same day, and the phases followed it. Stage 2 of the review closed on 2026-12-16. It builds before [a-tab-subscribes-in-batches.md](a-tab-subscribes-in-batches.md).
 
 ## Conventions
 
@@ -361,11 +361,7 @@ So the current, the deleted and the latest pair each read what they answer. `que
 
 ## Open questions
 
-- **Q15. What does the roster of a list's subscribers become?** `client.subscribeQuerySubscribers(query)` lists who holds a list open. It is in `api-reference.md`, and Studio's agent writes it into generated apps: `shared-lists-turn`'s replies show who else is viewing a shared list with it. Its name pairs it with `subscribeQuery`, which Phase 3 renames `subscribeCurrent`. After Phase 2 a subscription is stored under the hash of its filter with its call's clause written in (DI3), so the roster has to know which call opened the list it names.
-  - **Recommended: rename it `subscribeCurrentSubscribers`, and its host member `unsubscribeQuerySubscribers` to `unsubscribeCurrentSubscribers`.** It lists a current pair's subscribers. A roster of the latest or the deleted pair comes with the first page that needs one, named by the same suffix. Phase 3 is written this way.
-  - **Keep the name, and list a current pair's subscribers.** Nothing to rename, but the name points at a call that no longer exists.
-  - **One roster for each pair now.** Three names where one was, two of them with no caller.
-  - **One roster that takes the call's name as an argument.** One name for every pair, in a shape no other call has.
+None.
 
 ## Decisions
 
@@ -400,6 +396,7 @@ So the current, the deleted and the latest pair each read what they answer. `que
 | D27 | `deleted` leads each widened index's key, chosen with no experiment (Larry, 2026-12-16: this is early for tuning, and an index changes later with nothing broken). Replaced by D28. | Measuring leading against trailing first. Trailing, or filtering after the index: both lean on few resources being deleted. `latest` as a key column in place of the partial WHERE: the index then holds every snapshot. |
 | D28 | `deleted` is the last column of each index that holds latest rows, with no experiment (was Stage 1's first finding, Larry, 2026-12-16). It replaces D27's order. | `deleted` first, as D27 had it. The latest pair then fixes nothing in the first column, so it cannot seek on a node or a field. It would need `deleted IN (0, 1)` compiled for it and a change to how the compiler picks an index, or it would scan. |
 | D29 | A later page of a read finds every resource written since the read began, through `idx_Snapshots_written`, and answers each as it stood then (was Stage 1's second finding, Larry, 2026-12-16). Larry prefers reads as of a moment over every snapshot, and will press for them if another edge case of this kind turns up. | Today's allowance, which may miss a result that left while the read ran. A one-time read is then not as of one moment. Reads as of a moment over every snapshot, with no `latest` column. A tombstone covers no time, so a test of the span that covers a moment never finds one. The deleted pair would need a check on each row that nothing newer was written by the moment, or a tombstone that spans until its undelete, which reverses the zero-length tombstone. Every index would also hold every snapshot. |
+| D30 | The roster of a list's subscribers lists a current pair's subscribers, and is renamed for it: `subscribeCurrentSubscribers` and `unsubscribeCurrentSubscribers` (was Q15, Larry, 2026-12-16). A roster of the latest or the deleted pair comes with the first page that needs one, named by the same suffix. | Keeping `subscribeQuerySubscribers`. The name then points at a call that no longer exists. A roster for each pair now. That is three names where one was, and two of them have no caller. One roster that takes the call's name as an argument. That is one name for every pair, in a shape no other call has. |
 
 ## Phases
 
@@ -477,7 +474,7 @@ Each phase ends with `npm run type-check` clean, `npm run test:doc` passing, and
      - `queryLatest` and `subscribeLatest`
      - `queryDeleted` and `subscribeDeleted`
      - `querySnapshots`, over `doQuerySnapshots`
-   - **The roster of a list's subscribers follows Q15,** written here as it recommends. `subscribeQuerySubscribers` becomes `subscribeCurrentSubscribers` on the Client and on the host, `doSubscribeQuerySubscribers` becomes `doSubscribeCurrentSubscribers`, and `unsubscribeQuerySubscribers` becomes `unsubscribeCurrentSubscribers`. The roster lists a current pair's subscribers, through the stored form. `api-reference.md`'s section on it takes the new name.
+   - **The roster of a list's subscribers is renamed for the current pair** (D30). `subscribeQuerySubscribers` becomes `subscribeCurrentSubscribers` on the Client and on the host, `doSubscribeQuerySubscribers` becomes `doSubscribeCurrentSubscribers`, and `unsubscribeQuerySubscribers` becomes `unsubscribeCurrentSubscribers`. The roster lists a current pair's subscribers, through the stored form. `api-reference.md`'s section on it takes the new name.
    - **`unsubscribeQuery` keeps its name** (Claude). It ends a subscription of any pair by its hash, and every pair opens one of the engine's queries.
    - **The engine's subscription is private, and holds one row for each resource** (Claude). Only the subscribe entries call it, and each filter they send says `'meta.latest': true` (D16). Its JSDoc says so.
    - **The Client and the store.** `client.resources` offers the same calls, and its method-kind table names them. `querySnapshots` answers `QueryReadResult`, whose rows already carry `resourceId` beside `value` and `meta`. `store.query` becomes `store.queryCurrent`, beside `store.queryLatest` and `store.queryDeleted` (DI14). The store keys each list by the hash of its descriptor with its call's clause written in, so one descriptor read through two calls makes two lists.
