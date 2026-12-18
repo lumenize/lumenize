@@ -16,18 +16,19 @@ The brief names its arms by letter, and so do the run ids and the prose below. T
 | Astra-CurrentHarness | arm A, GPT-6.3 Astra | AST-1 to AST-4, AST-c1, AST-c2 | as DeepSeek-CurrentHarness, on GPT-6.3 Astra |
 | Astra-FreehandHarness | arm B, GPT-6.3 Astra | ASTB-1 to ASTB-4, ASTB-c1, ASTB-c2 | as DeepSeek-FreehandHarness, on GPT-6.3 Astra |
 | Fable-CurrentHarness | arm A, Fable 5.2 | FA-1 to FA-4, FA-c1, FA-c2 | as DeepSeek-CurrentHarness, on Fable 5.2 |
+| Fable-FreehandHarness | arm B, Fable 5.2 | FB-1 to FB-4, FB-c1, FB-c2 | as DeepSeek-FreehandHarness, on Fable 5.2 |
 
 A run id ending in `-c1` or `-c2` is a `cast-from-a-tab` run; the others are `shared-lists-turn` runs.
 
 ## Run conditions
 
 - **Branch:** `experiment-freehand-studio`, started from `pre-alpha` at `0bceb9d2`. Arm B's code is commit `e93262ce` and later.
-- **Date:** 2026-12-17 to 2026-12-18, one cloud session ("Lumenize in cloud"). The Fable runs ran on 2026-12-18 between 00:05 and 00:38Z.
+- **Date:** 2026-12-17 to 2026-12-18, one cloud session ("Lumenize in cloud"). The Fable runs ran on 2026-12-18 between 00:05 and 01:23Z: arm A until 00:38Z, arm B from 00:46Z.
 - **Venue:** local `wrangler dev` on the cloud machine, with Docker, through `drive.ts`. Nothing deployed, `HARNESS_TARGET_URL` never set.
 - **Every run:** `HARNESS_WORKER_DEBUG=nebula.Galaxy.model HARNESS_DEBUG=1`, plus `HARNESS_LOCAL=1` (see § *Surprises*). Arm B adds `HARNESS_BOOT_VARS=STUDIO_ARM:B`. The `cast-from-a-tab` runs add three namespaces to `HARNESS_WORKER_DEBUG` (surprise 8).
 - **Opus runs** add `STUDIO_ALT_MODEL_EFFORT:medium` to `HARNESS_BOOT_VARS`, and B1 runs set `STUDIO_ARM:B1`. Opus is reached through Cloudflare AI Gateway's REST API, paid from the account's Unified Billing credits, not through `api.anthropic.com` (surprise 9). Commit `e2835786` and later.
 - **Astra runs** add `STUDIO_OPENAI_EFFORT:medium` to `HARNESS_BOOT_VARS`. Every model call then goes to AI Gateway's `/ai/v1/chat/completions` with model `openai/gpt-6.3-astra` and `reasoning_effort: medium`, paid from the same Unified Billing credits (commit `686add23`). Each call sends the Galaxy's session-affinity key as `prompt_cache_key`, and `cf-aig-collect-log-payload: false`.
-- **Fable runs** add `STUDIO_FABLE_EFFORT:medium` to `HARNESS_BOOT_VARS`. Every model call then goes to AI Gateway's `/ai/v1/messages` with model `anthropic/claude-fable-5.2`, the way the Opus lane's calls go, paid from the same Unified Billing credits (commit `2d2a9e0a`). The calls ask for no server-side fallback, so a refusal would have ended its round as `content_filter` instead of moving the turn to another model. None of the runs' 77 Fable calls was refused.
+- **Fable runs** add `STUDIO_FABLE_EFFORT:medium` to `HARNESS_BOOT_VARS`. Every model call then goes to AI Gateway's `/ai/v1/messages` with model `anthropic/claude-fable-5.2`, the way the Opus lane's calls go, paid from the same Unified Billing credits (commit `2d2a9e0a`). The calls ask for no server-side fallback, so a refusal would have ended its round as `content_filter` instead of moving the turn to another model. None of the runs' 187 Fable calls was refused: 77 in arm A and 110 in arm B.
 - **Node:** the DeepSeek runs ran under Node 22.23.5, the cloud image's default, and the Opus, Astra and Fable runs under Node 24.22.3, the major `.nvmrc` pins (surprise 10).
 - **Spend** is counted by `tally.mjs` from each run's `nebula.Galaxy.model` `reply` lines, each counted once (surprise 16), at the prices below.
 
@@ -45,7 +46,7 @@ The DeepSeek rates are Workers AI's for DeepSeek V4.1 Flash. The 1214 snapshot i
 ## What did not run, and why
 
 - **OpenAI B1.** No `OPENAI_API_KEY`, as the brief expected. Larry chose to run GPT-6.3 Astra through AI Gateway instead, on the same Unified Billing credits as Opus: arm A first, then arm B once he had heard what it would cost. Both ran in full (Astra-CurrentHarness, Astra-FreehandHarness). B1 did not run on Astra, and no other OpenAI model ran.
-- **Fable 5.2, arms B and B1.** The brief does not name Fable. Larry asked for a Fable run after the OpenAI runs, and topped up the credits for it. Its arm A ran in full (Fable-CurrentHarness); arms B and B1 did not run on Fable.
+- **Fable 5.2, B1.** The brief does not name Fable. Larry asked for a Fable run after the OpenAI runs, and topped up the credits for it: arm A first, then arm B. Both ran in full (Fable-CurrentHarness, Fable-FreehandHarness). B1 did not run on Fable.
 
 The Opus cells were first listed here as not run: this session's environment had no `ANTHROPIC_API_KEY` when it started. They ran later in the same session, through AI Gateway (surprise 9).
 
@@ -89,13 +90,18 @@ The Opus runs are named with an O: OA-1 is the first Opus run in arm A. They ran
 - Every ASTB run's first turn read for 6 rounds in 5 `run` calls, wrote nothing, and asked the person to confirm a plan. The rows count as OB-3's does.
 - ASTB-1 ended with a reply and no `mark_complete` call (stop `no-tool-calls`). The reply told the person what was built.
 - Three ASTB runs failed (c) on one `run_in_tab` call each, and each was the model's code. ASTB-1 and ASTB-3 asked the tab `me` to run code before their first build, when the page had no client yet, so the tab did not answer in 20 s. ASTB-2 named a node `'space-'+id` with a whole UUID, 42 characters, and the client refused a slug over 30.
-- **ASTB-2 then failed the scenario on a page error.** Its findings held except (c), and the scenario failed on an error it does not declare: `TypeError: Cannot read properties of null (reading 'sub')` in a component's `setup`, on Eli's page, with the toast "Something on this page broke." The app reads `client.claims.sub` into a constant in its `setup`. `api-reference.md` § *client.claims* says that cannot be null in a Studio-generated app, because the bootstrap awaits `ready` before any component renders. 15 of the 29 `shared-lists-turn` apps before the Fable runs, on all three of their models, read it the same way, as did FA-3's on Fable, and only ASTB-2's page found it null. So the evidence points at the platform, not the model's code. The cause is not found, and the run was not repeated (surprise 18).
+- **ASTB-2 then failed the scenario on a page error.** Its findings held except (c), and the scenario failed on an error it does not declare: `TypeError: Cannot read properties of null (reading 'sub')` in a component's `setup`, on Eli's page, with the toast "Something on this page broke." The app reads `client.claims.sub` into a constant in its `setup`. `api-reference.md` § *client.claims* says that cannot be null in a Studio-generated app, because the bootstrap awaits `ready` before any component renders. 15 of the 29 `shared-lists-turn` apps before the Fable runs, on all three of their models, read it the same way, as did FA-3's on Fable. FB-2's read it into a module-level constant. Only ASTB-2's page found it null. So the evidence points at the platform, not the model's code. The cause is not found, and the run was not repeated (surprise 18).
 - The Fable runs (FA-1 to FA-4) ran after the Astra runs. Every one landed its app, and FA-1, FA-3 and FA-4 landed by the strict finding (e) too. FA-2 failed it the way the Opus runs did: after its last build it edited `docs/personas.md`, `docs/permissions.md`, `docs/vision.md` and `AGENTS.md`, and nothing under `src/`.
 - No Fable run asked first. Each built the app in one turn of 10 to 13 rounds, the fewest of any condition.
 - Every Fable run's first round read the same eight files at once: the three skills and five platform docs, about 114,000 tokens. FA-1 read the app's own files in the same round, and the others in the next. Each then wrote the app in one or two rounds of up to 15 calls, and built once (FA-1, FA-4) or twice (FA-2, FA-3).
 - FA-2 and FA-3 failed (c) on one `run_in_tab` call each, and each was the model's code: it asked the tab `me` to run code before its first build, as ASTB-1 and ASTB-3 did, and the tab did not answer in 20 s.
 - FA-4's third round reached the reply's 32,768-token limit, and the loop refused the file it cut off (surprise 20).
 - The Fable runs took 6.2 to 8.8 minutes, longer than Opus's or Astra's on today's harness, in fewer rounds. Its rounds were long: FA-1's second wrote 29,176 output tokens.
+- The Fable arm-B runs (FB-1 to FB-4) ran after the Fable arm-A runs. Every one landed its app, and FB-1 to FB-3 landed by the strict finding (e) too. FB-4 failed it the way FA-2 did: after its last build it wrote `docs/personas.md`, `docs/permissions.md`, `docs/vision.md` and `AGENTS.md`, and nothing under `src/`.
+- No FB run asked first. Each built the app in one turn of 14 to 25 rounds, in 5.7 to 10.0 minutes.
+- FB-1 and FB-4 ended with a reply and no `mark_complete` call (stop `no-tool-calls`). Each reply told the person what was built.
+- FB-1 and FB-2 failed (c), and each failure was the model's code. FB-1 failed 1 of its 33 `runInTab` calls and FB-2 2 of its 38. One in each asked the tab `me` to run code before the first build, as FA-2 and FA-3 did, and the tab did not answer in 20 s. FB-2's other one clicked "Done" in Olive's dialog, and the tab loaded afresh while the code was running.
+- **FB-2 then failed the scenario on a toast it does not declare.** Its findings held except (c), and the scenario failed on the platform's toast "You cannot see part of this page.", shown twice. The model's tab code caused it. A script sent Vic to the `?list=` address of Olive's "Hardware store", a list Vic cannot read. The app showed its own refusal there, naming the list's owner, and left another refused read on the page unhandled. The platform shows that toast for a refused read the page has not handled by its next render (`refusedReadToast` in `create-nebula-client.ts`). The cells count FB-2 as landed, as they count ASTB-2; the verdict gives the number without it.
 
 
 | # | Scenario | Arm | Model | Landed | App landed | (a) | (b) | (c) | (d) | (e) | (g) | (h) | Rounds | Minutes | Input | Cached | Cache write | Output | Cost | `run` calls | threw | longest `timeout_s` |
@@ -132,6 +138,10 @@ The Opus runs are named with an O: OA-1 is the first Opus run in arm A. They ran
 | FA-2 | shared-lists-turn | A | Fable 5.2 | no | yes | pass | pass | FAIL | pass | FAIL | pass | pass | 13 | 8.8 | 1,679,306 | 1,536,938 | 142,340 | 46,058 | $3.5733 | – | – | – |
 | FA-3 | shared-lists-turn | A | Fable 5.2 | yes | yes | pass | pass | FAIL | pass | pass | pass | pass | 10 | 7.1 | 1,269,181 | 1,245,332 | 23,825 | 36,712 | $1.9560 | – | – | – |
 | FA-4 | shared-lists-turn | A | Fable 5.2 | yes | yes | pass | pass | pass | pass | pass | pass | pass | 12 | 7.4 | 1,601,556 | 1,571,660 | 29,870 | 45,057 | $2.4155 | – | – | – |
+| FB-1 | shared-lists-turn | B | Fable 5.2 | yes | yes | pass | pass | FAIL | pass | pass | pass | pass | 19 | 8.9 | 1,774,729 | 1,653,279 | 121,410 | 43,630 | $3.2903 | 20 | 0 | default 120 |
+| FB-2 | shared-lists-turn | B | Fable 5.2 | yes | yes | pass | pass | FAIL | pass | pass | pass | pass | 25 | 10.0 | 2,077,037 | 1,971,667 | 105,318 | 46,632 | $3.3132 | 26 | 0 | default 120 |
+| FB-3 | shared-lists-turn | B | Fable 5.2 | yes | yes | pass | pass | pass | pass | pass | pass | pass | 14 | 5.7 | 1,201,231 | 1,090,341 | 110,860 | 30,660 | $2.5533 | 15 | 0 | 300 |
+| FB-4 | shared-lists-turn | B | Fable 5.2 | no | yes | pass | pass | pass | pass | FAIL | pass | pass | 14 | 5.8 | 1,222,307 | 1,108,023 | 114,254 | 30,537 | $2.5859 | 15 | 0 | 300 |
 
 ### `cast-from-a-tab`
 
@@ -155,6 +165,8 @@ Three turns on one app: O asks for the cast, O asks for a deal as Gerry, and P a
 | ASTB-c2 | B | GPT-6.3 Astra | PASSED | pass | pass | pass | 30 | 1.9 | 112,327 | 94,116 | 18,121 | 1,954 | $0.2977 | 27 | 1 | 120 |  |
 | FA-c1 | A | Fable 5.2 | PASSED | pass | pass | pass | 14 | 1.3 | 210,194 | 185,481 | 24,679 | 4,383 | $0.4595 | – | – | – |  |
 | FA-c2 | A | Fable 5.2 | PASSED | pass | pass | pass | 15 | 1.4 | 227,957 | 210,110 | 17,811 | 4,544 | $0.4022 | – | – | – |  |
+| FB-c1 | B | Fable 5.2 | PASSED | pass | pass | pass | 18 | 3.5 | 194,767 | 148,092 | 46,633 | 6,415 | $0.7529 | 15 | 0 | 120 |  |
+| FB-c2 | B | Fable 5.2 | PASSED | pass | pass | pass | 20 | 1.8 | 267,143 | 213,346 | 53,751 | 5,276 | $0.7916 | 17 | 0 | 120 |  |
 
 - A-c1 passed every limb. P's wipe turn built the cast again unasked, as `define-the-cast` says, and none of its `run_in_tab` calls was refused for a node the wipe dropped.
 - B-c1 passed every limb, in 85 rounds to A-c1's 23 and at 3.2 times the cost. Its scripts made 58 `readSource` and 15 `grep` calls across the three turns, against 30 `runInTab`. One script threw after 19 ms with no handle call. In P's wipe turn one `run_in_tab` call was refused with `NodeNotFoundError`, a step made before the install had put `deals` back, and the turn built the cast again.
@@ -164,10 +176,11 @@ Three turns on one app: O asks for the cast, O asks for a deal as Gerry, and P a
 - Both Astra cast runs passed every limb, in 16 and 18 rounds. In P's wipe turn none of their `run_in_tab` calls was refused, and the turn built the cast again. They cost 3.6 times Opus's arm-A cast runs, and cache writes were 81% of that cost (surprise 15).
 - Both Astra arm-B cast runs passed every limb, in 31 and 30 rounds, at 35% of the arm-A runs' cost. Their scripts made 34 `readSource`, 16 `grep` and 19 `runInTab` calls across the two runs. In P's wipe turn none of their `run_in_tab` calls was refused. One script in ASTB-c2 threw after 15 ms, having called `readSource` and `grep`; the cast run's log does not keep the error.
 - Both Fable cast runs passed every limb, in 14 and 15 rounds. In P's wipe turn none of their `run_in_tab` calls was refused, and the turn built the cast again. They cost 1.8 times Opus's arm-A cast runs ($0.4309 against $0.2412 a run) and half what Astra's arm-A cast runs cost.
+- Both Fable arm-B cast runs passed every limb, in 18 and 20 rounds. In P's wipe turn none of their `run_in_tab` calls was refused. FB-c2's wipe turn built the cast again, and FB-c1's did not: it ran code in Gerry's tab, and `deals` held no grant after the wipe. The limb asserts the wipe, so it passed. The runs cost 79% more than Fable's arm-A cast runs ($0.7723 against $0.4309 a run), as Opus's arm-B cast runs cost 61% more than its arm-A ones. They wrote more than twice arm A's tokens to the cache: 50,192 a run against 21,245.
 
 ## Per cell
 
-Spend is every counted run in the cell. The gate (arm A, landed, $0.2203) and the `cast-from-a-tab` run that failed on the logging ($0.0044, surprise 8) are outside every cell. The `shared-lists-turn` cells count landing by the findings, so ASTB-2, whose app landed and whose run then failed on a page error, counts as landed; the H2 verdict gives the number without it.
+Spend is every counted run in the cell. The gate (arm A, landed, $0.2203) and the `cast-from-a-tab` run that failed on the logging ($0.0044, surprise 8) are outside every cell. The `shared-lists-turn` cells count landing by the findings. So ASTB-2 and FB-2, whose apps landed and whose runs then failed on a page error or toast, count as landed; the H2 verdict and Fable-FreehandHarness's give the number without them.
 
 | Cell | Runs | Landed (e) | App landed | Spend | Cost per landed app (e) | Cost per app landed |
 |---|---|---|---|---|---|---|
@@ -179,6 +192,7 @@ Spend is every counted run in the cell. The gate (arm A, landed, $0.2203) and th
 | `shared-lists-turn` · Astra-CurrentHarness | 4 | 3/4 | 4/4 | $8.6921 | $2.8974 | $2.1730 |
 | `shared-lists-turn` · Astra-FreehandHarness | 4 | 4/4 | 4/4 | $5.0340 | $1.2585 | $1.2585 |
 | `shared-lists-turn` · Fable-CurrentHarness | 4 | 3/4 | 4/4 | $11.2808 | $3.7603 | $2.8202 |
+| `shared-lists-turn` · Fable-FreehandHarness | 4 | 3/4 | 4/4 | $11.7427 | $3.9142 | $2.9357 |
 
 | Cell | Runs | Passed | Every limb passed | Spend | Cost per passed run | Cost per run with every limb |
 |---|---|---|---|---|---|---|
@@ -190,6 +204,7 @@ Spend is every counted run in the cell. The gate (arm A, landed, $0.2203) and th
 | `cast-from-a-tab` · Astra-CurrentHarness | 2 | 2/2 | 2/2 | $1.7294 | $0.8647 | $0.8647 |
 | `cast-from-a-tab` · Astra-FreehandHarness | 2 | 2/2 | 2/2 | $0.6121 | $0.3061 | $0.3061 |
 | `cast-from-a-tab` · Fable-CurrentHarness | 2 | 2/2 | 2/2 | $0.8617 | $0.4309 | $0.4309 |
+| `cast-from-a-tab` · Fable-FreehandHarness | 2 | 2/2 | 2/2 | $1.5445 | $0.7723 | $0.7723 |
 
 What else separates the `shared-lists-turn` cells, per run:
 
@@ -241,6 +256,20 @@ The same, on Fable 5.2, beside the other two flagship models on today's harness.
 | Cost per run, mean: cache reads · cache writes · output | $0.34 · $0.69 · $0.61 | $0.54 · $1.19 · $0.43 | $0.30 · $0.87 · $1.65 ($0.29 · $1.51 · $1.65) |
 | Cost per run, mean | $1.65 | $2.17 | $2.82 ($3.45) |
 
+Fable's two arms, beside Astra's arm B. Fable's uncached input stayed under 60 tokens a run in arm B. FB-1 started with a cold cache, and FB-2 to FB-4 each read their first call's 2,041 tokens from a cache the run before wrote, which the numbers in parentheses take out.
+
+| | Fable-CurrentHarness | Fable-FreehandHarness | Astra-FreehandHarness |
+|---|---|---|---|
+| Rounds | 13, 13, 10, 12 | 19, 25, 14, 14 | 28, 27, 33, 31, each +6 asking |
+| Minutes | 6.2, 8.8, 7.1, 7.4 | 8.9, 10.0, 5.7, 5.8 | 5.2, 4.6, 6.5, 5.4 |
+| Turns that reached the 840 s deadline | 0 of 4 | 0 of 4 | 0 of 4 |
+| Largest prompt in a run, mean | 150,955 | 114,493 | 39,014 |
+| Output tokens, mean | 41,348 | 37,865 | 11,493 |
+| Cache-write tokens, mean | 86,823 (150,953) | 112,961 (114,492) | 48,916 |
+| Cached input tokens, mean | 1,489,292 (1,425,162) | 1,455,828 (1,454,297) | 771,947 |
+| Cost per run, mean: cache reads · cache writes · output | $0.30 · $0.87 · $1.65 ($0.29 · $1.51 · $1.65) | $0.29 · $1.13 · $1.51 ($0.29 · $1.14 · $1.51) | $0.31 · $0.49 · $0.46 |
+| Cost per run, mean | $2.82 ($3.45) | $2.94 ($2.95) | $1.26 |
+
 ## Verdicts
 
 - **H1, Opus: B cuts cost per landed app by at least 40% and lands at least as often. Not supported.** B cost $1.6464 per app landed and A $1.6455: no cut at all. Both arms landed the app in 4 of 4 runs, and in 0 of 4 by the strict finding (e), each for a write to `AGENTS.md` or `docs/` after the last build. Every `cast-from-a-tab` run in both arms passed every limb, and B cost 61% more there ($0.3879 against $0.2412 per run).
@@ -262,6 +291,11 @@ The same, on Fable 5.2, beside the other two flagship models on today's harness.
   - **Output was most of the cost.** A run wrote 41,348 output tokens, 35% more than Opus's 30,583, at twice Opus's price per token. That was $1.65 a run against Opus's $0.61, and 59% of a Fable run's measured cost. From a cold start its cache writes would have cost $1.51 a run against Opus's $0.69: about 9% more tokens, at twice the price.
   - **It read everything first and wrote in bulk.** Every run's first round read the three skills and five platform docs, about 114,000 tokens, so its largest prompt averaged 150,955 tokens, more than Opus's or Astra's on today's harness. It then wrote the app in one or two rounds and built once or twice.
   - **It took the fewest rounds and was still the slowest flagship.** Its turns took 10 to 13 rounds, against Opus's 15 to 18, but 6.2 to 8.8 minutes, against Opus's 4.8 to 5.2. Like Opus on today's harness it never asked first, where Astra asked in every run.
+- **Fable-FreehandHarness: B cost 14% less than A from a cold start, and 4% more as measured.** From a cold start in both arms, B cost $2.9507 per app landed and A $3.4487 (surprise 19). As measured, B cost $2.9357 and A $2.8202, because A's later runs read the cache their predecessors wrote and B's barely did. B landed the app in 4 of 4 runs, and in 3 of 4 by the strict finding (e), as A did. FB-2 then failed the scenario on a toast its own tab code caused (§ *Runs*); counted as not landed, B cost $3.9142 per app. In the cast runs B cost 79% more than A ($0.7723 against $0.4309 a run), as it cost Opus 61% more. On Fable, B did not meet the bar H1 set for Opus, a cut of at least 40%.
+  - **B cut Fable's context by a quarter, where it cut Astra's by more than half.** A run's largest prompt averaged 114,493 tokens in B against 150,955 in A, 24% smaller. From a cold start in both arms, a B run wrote 24% fewer tokens to the cache (114,492 against 150,953), and its output fell 8% (37,865 against 41,348). On Astra, B shrank the largest prompt by 59%. Fable's scripts returned whole files to the context, where Astra's returned headings and slices (§ *What the model did with its freedom in arm B*).
+  - **Output stayed the larger part of the cost:** $1.51 of a B run's $2.94. A cache write costs a quarter of an output token, so B's cut in writes saved more than its cut in output.
+  - **Fable on B still cost 1.8 times Opus on today's harness** ($2.9357 against $1.6455 per app landed) and 18 times DeepSeek ($0.1616).
+  - **B was no faster on Fable:** 5.7 to 10.0 minutes in 14 to 25 rounds, a mean of 7.6, against A's 6.2 to 8.8 minutes in 10 to 13 rounds, a mean of 7.4.
 - **H3, DeepSeek: B lands less often than A. Not supported.** Every `shared-lists-turn` run landed its app in both arms, 4 of 4. By the strict finding (e), B landed 3 of 4 and A 2 of 4, and every strict failure in either arm was an edit to `AGENTS.md` or `docs/` after the last build. Both `cast-from-a-tab` runs in each arm passed every limb. B-c2 then failed on a page error that its own tab code caused. Four runs per arm cannot separate these rates.
   - **What did separate the arms is time and cost, not landing.** B cost 31% more per app landed ($0.2109 against $0.1616) and nearly twice as much per cast run with every limb passed ($0.0408 against $0.0216). B's turns read more before they wrote and spent 41% more output tokens. Two of B's four `shared-lists-turn` turns reached the one 840 s deadline an arm-B turn has (surprise 5). B-3's first turn landed nothing, and B-4 landed without telling the person what it built. Without B-3's cut first turn ($0.1847), B's cost per app landed is $0.1647, level with A's.
   - **So the landing rate held only because the deadline was generous enough.** With a shorter deadline, or a larger app, the same reading would make B land less often. The brief's H3 mechanism would then hold, for a different reason than it names: B's failures come from time spent reading, not from failed scripts. Of B's 442 `run` calls across its six runs, 2 threw and none reached its timeout.
@@ -357,6 +391,31 @@ From the same sources. Each row is the run's second turn; its first, which asked
 - **It left every timeout at the default.** No script passed `timeout_s`, and builds took 5.1 to 12.0 s. No `run` call reached its 120 s timeout.
 - **It barely used `grep`.** Its turns made 23 to 35 `readSource` calls and 0 to 2 `grep` calls, and 1 to 8 scripts a run trimmed a file read before returning it.
 
+### On Fable 5.2
+
+From the same sources. No Fable run asked first, so each row is the run's one turn.
+
+| Run | `run` calls | Calls with more than one handle call | Using `Promise.all` | `readSource` | `grep` | `writeSource` | `buildForTurn` | `runInTab` | Scripts using `sql` |
+|---|---|---|---|---|---|---|---|---|---|
+| FB-1 | 20 | 17 | 5 | 36 | 9 | 16 | 2 | 33 | 0 |
+| FB-2 | 26 | 23 | 5 | 35 | 6 | 20 | 4 | 38 | 0 |
+| FB-3 | 15 | 13 | 4 | 29 | 6 | 15 | 2 | 23 | 0 |
+| FB-4 | 15 | 13 | 3 | 29 | 1 | 13 | 1 | 36 | 0 |
+
+- **Fable batched the most.** 66 of its 76 scripts made more than one handle call, against Opus's 65 of 91 and Astra's 60 of 115. 17 used `Promise.all`.
+- **Its first scripts read whole files in a loop and returned them whole.** FB-3's first three scripts each had this shape; its second read eleven files and returned 60,861 characters:
+
+  ```js
+  const out = {};
+  for (const f of ['.platform/skills/define-ontology/SKILL.md','.platform/skills/define-the-cast/SKILL.md', …,'src/main.ts']) { try { out[f] = await h.readSource(f); } catch(e) { out[f] = 'ERR '+e.message; } }
+  return out;
+  ```
+
+  3 or 4 scripts a run returned more than 30,000 characters, and 4 to 7 a run trimmed a read before returning it. So the docs reached Fable's context whole, as they reach it on today's harness. Astra's reached it as headings and slices.
+- **It used `grep` to search for an answer, as Opus did**, and sometimes to list files. FB-2 and FB-4 grepped `.platform/**` for how to turn a `sub` into a profile, as FB-2's `profileId|profileOf|subToProfile` did. FB-2 also grepped for `buildOrgTreeView|OrgTreeView|isPersonSub`, and FB-1 and FB-2 for `Modal`. FB-1 and FB-3 listed files, as FB-1's `h.grep('**', '.', {})` and `h.grep('src/**', '^')` did.
+- **No script used `sql`, and none threw.**
+- **FB-1 and FB-2 left every timeout at the default; FB-3 and FB-4 passed `timeout_s: 300`.** Builds took 6.7 to 15.7 s. No `run` call reached its timeout.
+
 ## Surprises
 
 Each is listed as it was found.
@@ -390,7 +449,7 @@ Each is listed as it was found.
     - ASTB-2 would have read $1.2118, and is $1.0416.
     The spend estimate the Astra arm-B queue printed used the old tally, so it ran $0.17 high.
 17. **Astra kept state in the facet between `run` calls, which no other model did.** Every Astra arm-B building turn made SQLite tables in its facet, most of them to hold platform docs it then read in slices (§ *What the model did with its freedom in arm B*). DeepSeek's and Opus's scripts never touched `sql`.
-18. **A generated app's page found `client.claims` null in `setup`.** ASTB-2's app read `client.claims.sub` into a constant when its component was set up, and on Eli's page that threw, because `claims` was null. `api-reference.md` § *client.claims* pins it as populated by then, since the bootstrap awaits `ready` before mounting, and 15 other apps in this experiment, on all four models, read it the same way without an error. Every `shared-lists-turn` log has the stack's `Network connection lost` errors, and in ASTB-2's they follow each of its two builds, when the preview reloads. Whether the page error came in such a reload is not known: the scenario records the error, not when it fired. The run was not repeated.
+18. **A generated app's page found `client.claims` null in `setup`.** ASTB-2's app read `client.claims.sub` into a constant when its component was set up, and on Eli's page that threw, because `claims` was null. `api-reference.md` § *client.claims* pins it as populated by then, since the bootstrap awaits `ready` before mounting, and 15 other apps in this experiment, on all four models, read it the same way without an error. FB-2's read it into a module-level constant, also without an error. Every `shared-lists-turn` log has the stack's `Network connection lost` errors, and in ASTB-2's they follow each of its two builds, when the preview reloads. Whether the page error came in such a reload is not known: the scenario records the error, not when it fired. The run was not repeated.
 19. **From FA-2 on, each Fable run read its first calls from a cache the run before it wrote.** Every Fable run's first call sent the same 9,362 tokens, and from FA-2 on it read 9,358 of them from the cache. FA-2, FA-3 and FA-4 then read the same eight files in the same order, so their second calls sent the same 123,583 tokens. FA-2's wrote them to the cache at 00:12Z, and FA-3's and FA-4's read all of them, at 00:22Z and 00:28Z.
     - **Against a cold start, that saved FA-3 and FA-4 $1.21 each, and FA-2 $0.09.** It is why FA-3 and FA-4 cost $1.96 and $2.42 where FA-1 and FA-2 cost $3.34 and $3.57.
     - **It is an artifact of repeating one request on one scaffold.** Two people's apps would share the first call's system part, but not the second call, since their requests differ.
@@ -468,18 +527,24 @@ The OpenAI and Fable runs, in the order they ran. The running total carries on f
 | FA-4 | $2.4155 | $49.2407 |
 | FA-c1 | $0.4595 | $49.7002 |
 | FA-c2 | $0.4022 | $50.1024 |
+| FB-1 | $3.2903 | $53.3927 |
+| FB-2 | $3.3132 | $56.7059 |
+| FB-3 | $2.5533 | $59.2592 |
+| FB-4 | $2.5859 | $61.8451 |
+| FB-c1 | $0.7529 | $62.5980 |
+| FB-c2 | $0.7916 | $63.3896 |
 
-Opus spend is $21.7453, OpenAI spend $16.0941 and Fable spend $12.2630, the probe included, at list prices. Unified Billing adds 5% when the credits are bought, which makes the three about $52.61. With the DeepSeek runs ($1.8390), the experiment's model spend is $51.9414, about $54.45 with the fee, against the $100 cap. The registry sweep's DeepSeek turns on `pre-alpha` are not in this ledger, since they were not experiment runs.
+Opus spend is $21.7453, OpenAI spend $16.0941 and Fable spend $25.5502, the probe included, at list prices. Unified Billing adds 5% when the credits are bought, which makes the three about $66.56. With the DeepSeek runs ($1.8390), the experiment's model spend is $65.2286, about $68.40 with the fee, against the $100 cap. The registry sweep's DeepSeek turns on `pre-alpha` are not in this ledger, since they were not experiment runs.
 
-Larry approved arm B on Astra on an estimate of about $12 with the fee, which would have taken Opus and OpenAI spend to about $46. It cost $5.6461, about $5.93 with the fee, because B cut Astra's cost where the estimate assumed it would not. Opus and OpenAI spend is about $39.73 with the fee, under the $40 line. The Fable probe and the Fable runs took gateway spend past it; Larry topped up the credits for them. Fable-CurrentHarness was estimated at about $13 to $15 with the fee, and cost $12.1425, about $12.75. Its queue would have stopped before a run once the gateway estimate passed $80.
+Larry approved arm B on Astra on an estimate of about $12 with the fee, which would have taken Opus and OpenAI spend to about $46. It cost $5.6461, about $5.93 with the fee, because B cut Astra's cost where the estimate assumed it would not. Opus and OpenAI spend is about $39.73 with the fee, under the $40 line. The Fable probe and the Fable runs took gateway spend past it; Larry topped up the credits for them. Fable-CurrentHarness was estimated at about $13 to $15 with the fee, and cost $12.1425, about $12.75. Fable-FreehandHarness cost $13.2872, about $13.95. Each Fable queue would have stopped before a run once the gateway estimate passed $80.
 
 ## Status
 
-**Complete for what has run**, 2026-12-18. Every DeepSeek and Opus cell ran in full: four `shared-lists-turn` and two `cast-from-a-tab` runs for each of A and B, and on Opus for B1 too. On OpenAI, arms A and B ran in full on GPT-6.3 Astra, and on Fable 5.2 arm A ran in full. H1 is not supported, B1 was no cheaper than A, H2 is not supported, and H3 is not supported. Model spend was $51.9414 of the $100 cap: $21.7453 on Opus, $16.0941 on GPT-6.3 Astra, $12.2630 on Fable 5.2 and $1.8390 on DeepSeek, before the 5% Unified Billing fee on the gateway credits.
+**Complete for what has run**, 2026-12-18. Every DeepSeek and Opus cell ran in full: four `shared-lists-turn` and two `cast-from-a-tab` runs for each of A and B, and on Opus for B1 too. On OpenAI, arms A and B ran in full on GPT-6.3 Astra, and so did arms A and B on Fable 5.2. H1 is not supported, B1 was no cheaper than A, H2 is not supported, and H3 is not supported. Model spend was $65.2286 of the $100 cap: $21.7453 on Opus, $16.0941 on GPT-6.3 Astra, $25.5502 on Fable 5.2 and $1.8390 on DeepSeek, before the 5% Unified Billing fee on the gateway credits.
 
-**For the question the experiment asks:** on Opus, neither the Freehand shape nor the `run` tool alone made it cheaper: $1.6455 per app landed on today's harness, ten times DeepSeek's $0.1616. On GPT-6.3 Astra the Freehand shape did: $1.2585 per app landed against $2.1730 on today's harness, 42% less, and every app landed by the strict finding. That is still 7.8 times DeepSeek, so H2's 3× bound is far off. It is also the cheapest flagship condition measured here, 24% under Opus on today's harness. Fable 5.2 on today's harness landed every app, three of them by the strict finding, at $2.8202 per app landed, or $3.4487 from a cold start. That makes it the most expensive condition here, 17 to 21 times DeepSeek. On today's harness Opus and Astra finished in about half DeepSeek's time: Opus in 4.8 to 5.2 minutes, Astra in 3.7 to 4.6, against 9.7 to 11.1. Fable took 6.2 to 8.8. Whether any of these prices is affordable as Studio's default is a product decision this file does not make.
+**For the question the experiment asks:** on Opus, neither the Freehand shape nor the `run` tool alone made it cheaper: $1.6455 per app landed on today's harness, ten times DeepSeek's $0.1616. On GPT-6.3 Astra the Freehand shape did: $1.2585 per app landed against $2.1730 on today's harness, 42% less, and every app landed by the strict finding. That is still 7.8 times DeepSeek, so H2's 3× bound is far off. It is also the cheapest flagship condition measured here, 24% under Opus on today's harness. Fable 5.2 on today's harness landed every app, three of them by the strict finding, at $2.8202 per app landed, or $3.4487 from a cold start. That makes it the most expensive condition here, 17 to 21 times DeepSeek. The Freehand shape cut Fable's cold-start cost by 14%, to $2.9507, where it cut Astra's by 42%: Fable's scripts returned whole files, so its context shrank by a quarter. Fable on the Freehand shape still cost 1.8 times Opus on today's harness, and 18 times DeepSeek. On today's harness Opus and Astra finished in about half DeepSeek's time: Opus in 4.8 to 5.2 minutes, Astra in 3.7 to 4.6, against 9.7 to 11.1. Fable took 6.2 to 8.8. Whether any of these prices is affordable as Studio's default is a product decision this file does not make.
 
 **Open after this session's runs:**
-- Fable 5.2 on arms B and B1, which did not run. On Astra, arm B cut the cost by keeping the context small; on Opus it cut nothing.
+- B1 on Fable 5.2 and on GPT-6.3 Astra, which did not run. On Opus, B1 cost what A did.
 - Why ASTB-2's page found `client.claims` null in `setup` (surprise 18).
 - Why Astra's cache missed at the start of each later turn (surprise 15).
