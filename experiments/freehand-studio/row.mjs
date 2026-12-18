@@ -8,7 +8,7 @@
 
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { tally } from './tally.mjs';
+import { debugEntries, tally } from './tally.mjs';
 
 const [n, arm, file] = process.argv.slice(2);
 const text = readFileSync(file, 'utf8');
@@ -43,7 +43,7 @@ if (dir && existsSync(join(dir, 'reply.json'))) {
     longest = ts.length > 0 ? String(Math.max(...ts)) : 'default 120';
   }
 }
-const model = /openai|gpt/i.test(t.model) ? 'GPT-6.3 Astra' : /claude|opus/i.test(t.model) ? 'Opus 5.5' : 'DeepSeek';
+const model = /openai|gpt/i.test(t.model) ? 'GPT-6.3 Astra' : /fable/i.test(t.model) ? 'Fable 5.2' : /claude|opus/i.test(t.model) ? 'Opus 5.5' : 'DeepSeek';
 const fmt = (x) => x.toLocaleString('en-US');
 if (scenario === 'cast-from-a-tab') {
   // Its limbs, each printed when it passed; the run's minutes from the files run.sh wrote; the run
@@ -53,10 +53,10 @@ if (scenario === 'cast-from-a-tab') {
   const at = (ext) => (existsSync(`${base}.${ext}`) ? Date.parse(readFileSync(`${base}.${ext}`, 'utf8').trim()) : NaN);
   const mins = ((at('end') - at('start')) / 60_000).toFixed(1);
   // Arm B's `run` calls, from the Galaxy's `freehand run` lines, across all three turns.
-  const freehand = [...text.matchAll(/"message": "freehand run",[\s\S]*?"ok": (true|false),[\s\S]*?"timeout_s": (\d+)/g)];
+  const freehand = debugEntries(text).filter((e) => e.message === 'freehand run').map((e) => e.data);
   const runCalls = freehand.length;
-  const runThrew = freehand.filter((m) => m[1] === 'false').length;
-  const runLongest = runCalls > 0 ? Math.max(...freehand.map((m) => Number(m[2]))) : 0;
+  const runThrew = freehand.filter((d) => d.ok !== true).length;
+  const runLongest = runCalls > 0 ? Math.max(...freehand.map((d) => Number(d.timeout_s))) : 0;
   // The lines between the FAILED verdict and its stack, which name what failed.
   const failure = verdict === 'FAILED' ? (/FAILED after [\d.]+s:\n([\s\S]*?)\n\s+at /.exec(text)?.[1] ?? '').replace(/\s+/g, ' ').slice(0, 200) : '';
   console.log(`| ${n} | ${arm} | ${model} | ${verdict} | ${limb(1)} | ${limb(2)} | ${limb(3)} | ${t.turnRounds} | ${mins} | ${fmt(t.input)} | ${fmt(t.cached)} | ${fmt(t.cacheWrite)} | ${fmt(t.output)} | $${t.cost.toFixed(4)} | ${arm === 'A' ? '– | – | –' : `${runCalls} | ${runThrew} | ${runLongest}`} | ${failure} |`);

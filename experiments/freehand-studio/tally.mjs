@@ -16,6 +16,7 @@ import { basename } from 'node:path';
 export const PRICES = {
   deepseek: { input: 0.30, cached: 0.006, write: 0.30, output: 1.20 },
   opus: { input: 4.00, cached: 0.20, write: 5.00, output: 20.00 },
+  fable: { input: 8.00, cached: 0.20, write: 10.00, output: 40.00 },
   openai: { input: 8.00, cached: 0.40, write: 10.00, output: 40.00 },
   openaiLong: { input: 16.00, cached: 0.80, write: 20.00, output: 60.00 },
 };
@@ -25,19 +26,28 @@ export const OPENAI_LONG_CONTEXT = 272_000;
 
 export function priceKey(model) {
   if (/openai|gpt/i.test(model ?? '')) return 'openai';
+  if (/fable/i.test(model ?? '')) return 'fable';
   return /claude|opus/i.test(model ?? '') ? 'opus' : 'deepseek';
 }
 
-/** Every JSON object the worker's debug stream printed, one per top-level `{ … }` block. */
+/**
+ * Every JSON object the worker's debug stream printed, one per top-level `{ … }` block, each once.
+ * A failed run prints the dev stack's last 400 lines again after its verdict, so a block already
+ * streamed can appear twice; a repeat has the same text, timestamp included, and is dropped.
+ */
 export function debugEntries(text) {
   const out = [];
+  const seen = new Set();
   const lines = text.split('\n');
   for (let i = 0; i < lines.length; i++) {
     if (lines[i] !== '{') continue;
     let j = i + 1;
     while (j < lines.length && lines[j] !== '}') j++;
-    try { out.push(JSON.parse(lines.slice(i, j + 1).join('\n'))); } catch { /* not one of ours */ }
+    const block = lines.slice(i, j + 1).join('\n');
     i = j;
+    if (seen.has(block)) continue;
+    seen.add(block);
+    try { out.push(JSON.parse(block)); } catch { /* not one of ours */ }
   }
   return out;
 }

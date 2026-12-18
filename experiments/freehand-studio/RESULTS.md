@@ -14,6 +14,7 @@ The brief names its arms by letter, and so do the run ids and the prose below. T
 | Opus-FreehandHarness | arm B, Opus | OB-1 to OB-4, OB-c1, OB-c2 | as DeepSeek-FreehandHarness, on Opus 5.5 |
 | Opus-RunToolOnly | B1, Opus | OB1-1 to OB1-4, OB1-c1, OB1-c2 | today's prompt and guidance, with the one `run` tool in place of today's tools, and no meter |
 | Astra-CurrentHarness | arm A, GPT-6.3 Astra | AST-1 to AST-4, AST-c1, AST-c2 | as DeepSeek-CurrentHarness, on GPT-6.3 Astra |
+| Astra-FreehandHarness | arm B, GPT-6.3 Astra | ASTB-1 to ASTB-4, ASTB-c1, ASTB-c2 | as DeepSeek-FreehandHarness, on GPT-6.3 Astra |
 
 A run id ending in `-c1` or `-c2` is a `cast-from-a-tab` run; the others are `shared-lists-turn` runs.
 
@@ -26,7 +27,7 @@ A run id ending in `-c1` or `-c2` is a `cast-from-a-tab` run; the others are `sh
 - **Opus runs** add `STUDIO_ALT_MODEL_EFFORT:medium` to `HARNESS_BOOT_VARS`, and B1 runs set `STUDIO_ARM:B1`. Opus is reached through Cloudflare AI Gateway's REST API, paid from the account's Unified Billing credits, not through `api.anthropic.com` (surprise 9). Commit `e2835786` and later.
 - **Astra runs** add `STUDIO_OPENAI_EFFORT:medium` to `HARNESS_BOOT_VARS`. Every model call then goes to AI Gateway's `/ai/v1/chat/completions` with model `openai/gpt-6.3-astra` and `reasoning_effort: medium`, paid from the same Unified Billing credits (commit `686add23`). Each call sends the Galaxy's session-affinity key as `prompt_cache_key`, and `cf-aig-collect-log-payload: false`.
 - **Node:** the DeepSeek runs ran under Node 22.23.5, the cloud image's default, and the Opus and Astra runs under Node 24.22.3, the major `.nvmrc` pins (surprise 10).
-- **Spend** is counted by `tally.mjs` from each run's `nebula.Galaxy.model` `reply` lines, at the prices below.
+- **Spend** is counted by `tally.mjs` from each run's `nebula.Galaxy.model` `reply` lines, each counted once (surprise 16), at the prices below.
 
 ### List prices, dollars per million tokens
 
@@ -35,12 +36,13 @@ A run id ending in `-c1` or `-c2` is a `cast-from-a-tab` run; the others are `sh
 | DeepSeek V4.1 Flash 1214 (`@cf/deepseek-ai/deepseek-v4.1-flash-1214`, Workers AI) | 0.30 | 0.006 | none billed (Workers AI reports no cache writes) | 1.20 |
 | Opus 5.5 (`STUDIO_ALT_MODEL`, Messages API) | 4.00 | 0.20 | 5.00 (5-minute writes, 1.25× input) | 20.00 |
 | GPT-6.3 Astra (`STUDIO_OPENAI_MODEL`, Chat Completions) | 8.00 | 0.40 | 10.00 (30-minute writes) | 40.00 |
+| Fable 5.2 (`anthropic/claude-fable-5.2`, Messages API) | 8.00 | 0.20 | 10.00 (5-minute writes, 1.25× input) | 40.00 |
 
 The DeepSeek rates are Workers AI's for DeepSeek V4.1 Flash. The 1214 snapshot is assumed to bill as the model it updates. Unified Billing charges the provider's list prices and adds a 5% fee when credits are bought, so the Opus and Astra costs here leave the fee out. Astra's rates double, and its output rate rises to 60, for a request over 272,000 input tokens. `tally.mjs` prices such a request at those rates, and no Astra call here came near: the largest prompt was 96,310 tokens. Astra's reasoning tokens are billed as output and counted in it.
 
 ## What did not run, and why
 
-- **OpenAI arm B and B1 (H2).** No `OPENAI_API_KEY`, as the brief expected. Larry chose to run GPT-6.3 Astra through AI Gateway instead, on the same Unified Billing credits as Opus, and to run arm A first. Arm A ran in full (Astra-CurrentHarness). Arm B on Astra waits on his decision, because it would take Opus and OpenAI spend past the $40 he asked to hear about (§ *Spend ledger*). No other OpenAI model ran.
+- **OpenAI B1.** No `OPENAI_API_KEY`, as the brief expected. Larry chose to run GPT-6.3 Astra through AI Gateway instead, on the same Unified Billing credits as Opus: arm A first, then arm B once he had heard what it would cost. Both ran in full (Astra-CurrentHarness, Astra-FreehandHarness). B1 did not run on Astra, and no other OpenAI model ran.
 
 The Opus cells were first listed here as not run: this session's environment had no `ANTHROPIC_API_KEY` when it started. They ran later in the same session, through AI Gateway (surprise 9).
 
@@ -80,6 +82,11 @@ The Opus runs are named with an O: OA-1 is the first Opus run in arm A. They ran
 - The Astra runs (AST-1 to AST-4) ran after the Opus runs. Every one landed its app, and AST-1 to AST-3 landed by the strict finding (e) too. AST-4 failed it the way the Opus runs did: after its last build it edited `AGENTS.md`, and nothing under `src/`.
 - Every Astra run's first turn read for 3 rounds, wrote nothing, and asked the person to confirm a plan, as OB-3's and OB1-3's did. The scenario answered, and the second turn built the app. The rows count as OB-3's does.
 - Every Astra run's second turn took the same path: 16 `read_file` calls, 14 to 16 `write_file` and `edit_file` calls, 2 builds, 14 to 17 `run_in_tab` calls, none of which failed, and `mark_complete`.
+- The Astra arm-B runs (ASTB-1 to ASTB-4) ran after the Astra arm-A runs. Every one landed its app, by the strict finding (e) too: each turn's last build came after its last write.
+- Every ASTB run's first turn read for 6 rounds in 5 `run` calls, wrote nothing, and asked the person to confirm a plan. The rows count as OB-3's does.
+- ASTB-1 ended with a reply and no `mark_complete` call (stop `no-tool-calls`). The reply told the person what was built.
+- Three ASTB runs failed (c) on one `run_in_tab` call each, and each was the model's code. ASTB-1 and ASTB-3 asked the tab `me` to run code before their first build, when the page had no client yet, so the tab did not answer in 20 s. ASTB-2 named a node `'space-'+id` with a whole UUID, 42 characters, and the client refused a slug over 30.
+- **ASTB-2 then failed the scenario on a page error.** Its findings held except (c), and the scenario failed on an error it does not declare: `TypeError: Cannot read properties of null (reading 'sub')` in a component's `setup`, on Eli's page, with the toast "Something on this page broke." The app reads `client.claims.sub` into a constant in its `setup`. `api-reference.md` § *client.claims* says that cannot be null in a Studio-generated app, because the bootstrap awaits `ready` before any component renders. 15 of this experiment's 29 `shared-lists-turn` apps, on all three models, read it the same way, and only ASTB-2's page found it null. So the evidence points at the platform, not the model's code. The cause is not found, and the run was not repeated (surprise 18).
 
 
 | # | Scenario | Arm | Model | Landed | App landed | (a) | (b) | (c) | (d) | (e) | (g) | (h) | Rounds | Minutes | Input | Cached | Cache write | Output | Cost | `run` calls | threw | longest `timeout_s` |
@@ -108,6 +115,10 @@ The Opus runs are named with an O: OA-1 is the first Opus run in arm A. They ran
 | AST-2 | shared-lists-turn | A | GPT-6.3 Astra | yes | yes | pass | pass | pass | pass | pass | pass | pass | 20 (+3 asking) | 4.3 | 1,587,485 | 1,466,184 | 121,232 | 10,685 | $2.2267 | – | – | – |
 | AST-3 | shared-lists-turn | A | GPT-6.3 Astra | yes | yes | pass | pass | pass | pass | pass | pass | pass | 19 (+3 asking) | 4.3 | 1,506,325 | 1,392,217 | 114,042 | 10,461 | $2.1163 | – | – | – |
 | AST-4 | shared-lists-turn | A | GPT-6.3 Astra | no | yes | pass | pass | pass | pass | FAIL | pass | pass | 19 (+3 asking) | 4.6 | 1,519,824 | 1,398,416 | 121,342 | 11,553 | $2.2354 | – | – | – |
+| ASTB-1 | shared-lists-turn | B | GPT-6.3 Astra | yes | yes | pass | pass | FAIL | pass | pass | pass | pass | 28 (+6 asking) | 5.2 | 818,005 | 768,319 | 49,584 | 10,965 | $1.2426 | 27 (+5 asking) | 0 | default 120 |
+| ASTB-2 | shared-lists-turn | B | GPT-6.3 Astra | yes | yes | pass | pass | FAIL | pass | pass | pass | pass | 27 (+6 asking) | 4.6 | 632,666 | 589,946 | 42,621 | 9,466 | $1.0416 | 26 (+5 asking) | 0 | default 120 |
+| ASTB-3 | shared-lists-turn | B | GPT-6.3 Astra | yes | yes | pass | pass | FAIL | pass | pass | pass | pass | 33 (+6 asking) | 6.5 | 977,704 | 924,326 | 53,261 | 13,014 | $1.4238 | 32 (+5 asking) | 1 | default 120 |
+| ASTB-4 | shared-lists-turn | B | GPT-6.3 Astra | yes | yes | pass | pass | pass | pass | pass | pass | pass | 31 (+6 asking) | 5.4 | 855,506 | 805,196 | 50,199 | 12,525 | $1.3260 | 30 (+5 asking) | 0 | default 120 |
 
 ### `cast-from-a-tab`
 
@@ -118,7 +129,7 @@ Three turns on one app: O asks for the cast, O asks for a deal as Gerry, and P a
 | A-c1 | A | DeepSeek | PASSED | pass | pass | pass | 23 | 1.1 | 270,510 | 250,240 | 0 | 5,380 | $0.0140 | – | – | – |  |
 | B-c1 | B | DeepSeek | PASSED | pass | pass | pass | 85 | 2.8 | 1,145,281 | 1,080,256 | 0 | 15,844 | $0.0450 | 85 | 1 | 120 |  |
 | A-c2 | A | DeepSeek | PASSED | pass | pass | pass | 25 | 1.3 | 582,433 | 516,992 | 0 | 5,298 | $0.0291 | – | – | – |  |
-| B-c2 | B | DeepSeek | FAILED | pass | pass | pass | 59 | 2.2 | 863,144 | 800,640 | 0 | 13,557 | $0.0398 | 62 | 1 | 120 | an undeclared page error: `"PROFILE" serves nodes named by an id; the call names none` |
+| B-c2 | B | DeepSeek | FAILED | pass | pass | pass | 53 | 2.2 | 733,119 | 673,024 | 0 | 12,026 | $0.0365 | 55 | 1 | 120 | an undeclared page error: `"PROFILE" serves nodes named by an id; the call names none` |
 | OA-c1 | A | Opus 5.5 | PASSED | pass | pass | pass | 16 | 1.2 | 237,153 | 204,839 | 32,276 | 3,760 | $0.2777 | – | – | – |  |
 | OB-c1 | B | Opus 5.5 | PASSED | pass | pass | pass | 23 | 1.6 | 293,426 | 240,866 | 52,508 | 5,205 | $0.4150 | 20 | 0 | 120 |  |
 | OA-c2 | A | Opus 5.5 | PASSED | pass | pass | pass | 16 | 1.1 | 237,415 | 220,521 | 16,856 | 3,805 | $0.2046 | – | – | – |  |
@@ -127,6 +138,8 @@ Three turns on one app: O asks for the cast, O asks for a deal as Gerry, and P a
 | OB1-c2 | B1 | Opus 5.5 | PASSED | pass | pass | pass | 16 | 1.3 | 211,097 | 186,343 | 24,716 | 3,953 | $0.2401 | 13 | 0 | 120 |  |
 | AST-c1 | A | GPT-6.3 Astra | PASSED | pass | pass | pass | 16 | 1.4 | 301,751 | 234,645 | 67,058 | 1,396 | $0.8207 | – | – | – |  |
 | AST-c2 | A | GPT-6.3 Astra | PASSED | pass | pass | pass | 18 | 1.4 | 349,638 | 276,115 | 73,469 | 1,579 | $0.9087 | – | – | – |  |
+| ASTB-c1 | B | GPT-6.3 Astra | PASSED | pass | pass | pass | 31 | 2.0 | 126,983 | 107,477 | 19,413 | 1,913 | $0.3144 | 28 | 0 | 120 |  |
+| ASTB-c2 | B | GPT-6.3 Astra | PASSED | pass | pass | pass | 30 | 1.9 | 112,327 | 94,116 | 18,121 | 1,954 | $0.2977 | 27 | 1 | 120 |  |
 
 - A-c1 passed every limb. P's wipe turn built the cast again unasked, as `define-the-cast` says, and none of its `run_in_tab` calls was refused for a node the wipe dropped.
 - B-c1 passed every limb, in 85 rounds to A-c1's 23 and at 3.2 times the cost. Its scripts made 58 `readSource` and 15 `grep` calls across the three turns, against 30 `runInTab`. One script threw after 19 ms with no handle call. In P's wipe turn one `run_in_tab` call was refused with `NodeNotFoundError`, a step made before the install had put `deals` back, and the turn built the cast again.
@@ -134,10 +147,11 @@ Three turns on one app: O asks for the cast, O asks for a deal as Gerry, and P a
 - B-c2 passed every limb, and the scenario then failed on a page error it does not declare. In the wipe turn the model's tab code called `client.subscribeProfile()` with no id. The call's `snapshot` rejected with `InvalidArgumentError`, which the script caught and `run_in_tab` returned, and the page also reported the same message as an uncaught error, which is what failed the run. Earlier in the run its tab code had called `client.resources.subscribeProfile`, which does not exist, and returned a `Promise`, which cannot be sent back. Neither failed anything.
 - Every Opus cast run passed every limb. Opus finished the three turns in 16 rounds in arm A, 23 or 25 in arm B and 16 or 17 in B1, against DeepSeek's 23 to 85. In P's wipe turn none of their `run_in_tab` calls was refused for a node the wipe dropped.
 - Both Astra cast runs passed every limb, in 16 and 18 rounds. In P's wipe turn none of their `run_in_tab` calls was refused, and the turn built the cast again. They cost 3.6 times Opus's arm-A cast runs, and cache writes were 81% of that cost (surprise 15).
+- Both Astra arm-B cast runs passed every limb, in 31 and 30 rounds, at 35% of the arm-A runs' cost. Their scripts made 34 `readSource`, 16 `grep` and 19 `runInTab` calls across the two runs. In P's wipe turn none of their `run_in_tab` calls was refused. One script in ASTB-c2 threw after 15 ms, having called `readSource` and `grep`; the cast run's log does not keep the error.
 
 ## Per cell
 
-Spend is every counted run in the cell. The gate (arm A, landed, $0.2203) and the `cast-from-a-tab` run that failed on the logging ($0.0089, surprise 8) are outside every cell.
+Spend is every counted run in the cell. The gate (arm A, landed, $0.2203) and the `cast-from-a-tab` run that failed on the logging ($0.0044, surprise 8) are outside every cell. The `shared-lists-turn` cells count landing by the findings, so ASTB-2, whose app landed and whose run then failed on a page error, counts as landed; the H2 verdict gives the number without it.
 
 | Cell | Runs | Landed (e) | App landed | Spend | Cost per landed app (e) | Cost per app landed |
 |---|---|---|---|---|---|---|
@@ -147,15 +161,17 @@ Spend is every counted run in the cell. The gate (arm A, landed, $0.2203) and th
 | `shared-lists-turn` · Opus-FreehandHarness | 4 | 0/4 | 4/4 | $6.5855 | none landed | $1.6464 |
 | `shared-lists-turn` · Opus-RunToolOnly | 4 | 1/4 | 4/4 | $6.7535 | $6.7535 | $1.6884 |
 | `shared-lists-turn` · Astra-CurrentHarness | 4 | 3/4 | 4/4 | $8.6921 | $2.8974 | $2.1730 |
+| `shared-lists-turn` · Astra-FreehandHarness | 4 | 4/4 | 4/4 | $5.0340 | $1.2585 | $1.2585 |
 
 | Cell | Runs | Passed | Every limb passed | Spend | Cost per passed run | Cost per run with every limb |
 |---|---|---|---|---|---|---|
 | `cast-from-a-tab` · DeepSeek-CurrentHarness | 2 | 2/2 | 2/2 | $0.0431 | $0.0216 | $0.0216 |
-| `cast-from-a-tab` · DeepSeek-FreehandHarness | 2 | 1/2 | 2/2 | $0.0848 | $0.0848 | $0.0424 |
+| `cast-from-a-tab` · DeepSeek-FreehandHarness | 2 | 1/2 | 2/2 | $0.0815 | $0.0815 | $0.0408 |
 | `cast-from-a-tab` · Opus-CurrentHarness | 2 | 2/2 | 2/2 | $0.4823 | $0.2412 | $0.2412 |
 | `cast-from-a-tab` · Opus-FreehandHarness | 2 | 2/2 | 2/2 | $0.7758 | $0.3879 | $0.3879 |
 | `cast-from-a-tab` · Opus-RunToolOnly | 2 | 2/2 | 2/2 | $0.4971 | $0.2486 | $0.2486 |
 | `cast-from-a-tab` · Astra-CurrentHarness | 2 | 2/2 | 2/2 | $1.7294 | $0.8647 | $0.8647 |
+| `cast-from-a-tab` · Astra-FreehandHarness | 2 | 2/2 | 2/2 | $0.6121 | $0.3061 | $0.3061 |
 
 What else separates the `shared-lists-turn` cells, per run:
 
@@ -179,18 +195,19 @@ The same, on Opus. Opus reports cache writes apart from uncached input, which st
 | Cached input tokens, mean | 1,700,326 | 1,520,740 | 1,686,662 |
 | Cost per run, mean: cache reads · cache writes · output | $0.34 · $0.69 · $0.61 | $0.30 · $0.56 · $0.79 | $0.34 · $0.50 · $0.85 |
 
-The same, on GPT-6.3 Astra, beside Opus on the same harness. Astra also reports cache writes apart from uncached input, which stayed under 70 tokens a run. Its reasoning tokens are part of its output.
+The same, on GPT-6.3 Astra, beside Opus on the same harnesses. Astra also reports cache writes apart from uncached input, which stayed under 120 tokens a run. Its reasoning tokens are part of its output.
 
-| | Opus-CurrentHarness | Astra-CurrentHarness |
-|---|---|---|
-| Rounds | 16, 18, 15, 15 | 16, 20, 19, 19, each +3 asking |
-| Minutes | 4.9, 4.9, 5.2, 4.8 | 3.7, 4.3, 4.3, 4.6 |
-| Turns that reached the 840 s deadline | 0 of 4 | 0 of 4 |
-| Output tokens, mean | 30,583 | 10,849 |
-| Of which reasoning, mean | not reported | 522 |
-| Cache-write tokens, mean | 138,715 | 119,378 |
-| Cached input tokens, mean | 1,700,326 | 1,362,026 |
-| Cost per run, mean: cache reads · cache writes · output | $0.34 · $0.69 · $0.61 | $0.54 · $1.19 · $0.43 |
+| | Opus-CurrentHarness | Opus-FreehandHarness | Astra-CurrentHarness | Astra-FreehandHarness |
+|---|---|---|---|---|
+| Rounds | 16, 18, 15, 15 | 29, 16, 23 (+7 asking), 23 | 16, 20, 19, 19, each +3 asking | 28, 27, 33, 31, each +6 asking |
+| Minutes | 4.9, 4.9, 5.2, 4.8 | 9.0, 4.9, 7.2, 7.1 | 3.7, 4.3, 4.3, 4.6 | 5.2, 4.6, 6.5, 5.4 |
+| Turns that reached the 840 s deadline | 0 of 4 | 0 of 4 | 0 of 4 | 0 of 4 |
+| Largest prompt in a run, mean | 138,717 | 96,770 | 95,956 | 39,014 |
+| Output tokens, mean | 30,583 | 39,282 | 10,849 | 11,493 |
+| Of which reasoning, mean | not reported | not reported | 522 | 967 |
+| Cache-write tokens, mean | 138,715 | 111,277 | 119,378 | 48,916 |
+| Cached input tokens, mean | 1,700,326 | 1,520,740 | 1,362,026 | 771,947 |
+| Cost per run, mean: cache reads · cache writes · output | $0.34 · $0.69 · $0.61 | $0.30 · $0.56 · $0.79 | $0.54 · $1.19 · $0.43 | $0.31 · $0.49 · $0.46 |
 
 ## Verdicts
 
@@ -201,14 +218,17 @@ The same, on GPT-6.3 Astra, beside Opus on the same harness. Astra also reports 
 - **B1, Opus: one `run` tool with today's prompt and guidance, and no meter. No cheaper than A.** B1 cost $1.6884 per app landed, 3% more than A's $1.6455, and $0.2486 per cast run against A's $0.2412. It landed the app in 4 of 4 runs, and in 1 of 4 by the strict finding (e), where A and B landed none.
   - **The `run` tool did the same thing to the cost with either prompt.** Against A, B1 wrote 28% fewer tokens to the cache (100,406 against 138,715) and 39% more output (42,441 against 30,583), the shift B showed. So on Opus a single code tool trades cache writes for output at about even money, whatever the prompt says.
   - **B's own prompt cost more only in the cast turns.** There B spent $0.3879 a run against B1's $0.2486, and wrote twice B1's cache tokens (47,754 against 25,837 a run). B's loop contract leaves the guidance in files to read, and a turn that writes no app code read them anyway. In `shared-lists-turn` B and B1 cost within 3% of each other.
-- **H2, OpenAI: B costs at most 3× DeepSeek-A per landed app. Not tested, and arm A shows how far B would have to go.** Only arm A ran on GPT-6.3 Astra (§ *What did not run, and why*). It cost $2.1730 per app landed, 13.4 times DeepSeek-A's $0.1616. H2's bound is $0.4848, so B on Astra would have to cut arm A's cost by 78%. On Opus, B cut it by nothing.
+- **H2, OpenAI: B costs at most 3× DeepSeek-A per landed app. Not supported.** On GPT-6.3 Astra, B cost $1.2585 per app landed, 7.8 times DeepSeek-A's $0.1616, where H2's bound is $0.4848. It landed the app in 4 of 4 runs, by the strict finding (e) too. ASTB-2 then failed the scenario on a page error that points at the platform (§ *Runs*); counted as not landed, it puts B at $1.6780 per app, 10.4 times.
+  - **B cut Astra's cost by 42%, where it cut Opus's by nothing.** $1.2585 per app landed against arm A's $2.1730, and $0.3061 per cast run against $0.8647, 65% less. On Astra, B met the bar H1 set for Opus: a cut of at least 40%, landing at least as often.
+  - **The cut came from a smaller context, not from less output.** A run's largest prompt averaged 39,014 tokens in B against 95,956 in A. A run therefore wrote 59% fewer tokens to the cache (48,916 against 119,378) and read 43% fewer from it (771,947 against 1,362,026), and its output rose only 6% (11,493 against 10,849). On Opus, B shrank the largest prompt by 30% and raised output by 28%. What Astra's scripts did differently is in § *What the model did with its freedom in arm B*.
+  - **B on Astra is the cheapest condition on a flagship model so far.** It cost 24% less per app landed than Opus-CurrentHarness ($1.2585 against $1.6455), and landed every app by the strict finding, where Opus landed none. In the cast runs it cost 27% more than Opus-CurrentHarness ($0.3061 against $0.2412). It was slower than Astra's arm A: 4.6 to 6.5 minutes against 3.7 to 4.6.
 - **Astra-CurrentHarness: lands as well as Opus and better by the strict finding, at 32% more per app.** Astra landed the app in 4 of 4 runs, and in 3 of 4 by the strict finding (e), where Opus-CurrentHarness landed none. Both cast runs passed every limb. It cost $2.1730 per app landed against Opus's $1.6455, and $0.8647 per cast run against $0.2412.
   - **Astra wrote a third of Opus's output, and its prices undid the saving.** A run wrote 10,849 output tokens to Opus's 30,583, and only 522 of them were reasoning. At twice Opus's price per token, that output cost $0.43 against $0.61. A run also wrote 14% fewer tokens to the cache and read 20% fewer from it. At twice Opus's price, those cost $1.73 against $1.03.
-  - **Cache writes were 55% of an Astra run's cost.** On Opus they were 42% (surprise 12). Astra's cache write costs 25% more than its plain input. Suppose arm B moved Astra's tokens as it moved Opus's: 20% fewer cache writes, 11% fewer cache reads and 28% more output. An Astra run would then cost about 8% less. H2 needs 78%.
+  - **Cache writes were 55% of an Astra run's cost.** On Opus they were 42% (surprise 12). Astra's cache write costs 25% more than its plain input. Suppose arm B moved Astra's tokens as it moved Opus's: 20% fewer cache writes, 11% fewer cache reads and 28% more output. An Astra run would then cost about 8% less. H2 needs 78%. This estimate was written before arm B ran on Astra, and it was wrong: B cut 42%, because it did not move Astra's tokens as it moved Opus's (H2 above).
   - **Astra was the fastest condition:** 3.7 to 4.6 minutes a run, against Opus's 4.8 to 5.2, though every Astra run asked first. Its building turns took 16 to 20 rounds.
 - **H3, DeepSeek: B lands less often than A. Not supported.** Every `shared-lists-turn` run landed its app in both arms, 4 of 4. By the strict finding (e), B landed 3 of 4 and A 2 of 4, and every strict failure in either arm was an edit to `AGENTS.md` or `docs/` after the last build. Both `cast-from-a-tab` runs in each arm passed every limb. B-c2 then failed on a page error that its own tab code caused. Four runs per arm cannot separate these rates.
-  - **What did separate the arms is time and cost, not landing.** B cost 31% more per app landed ($0.2109 against $0.1616) and twice as much per cast run with every limb passed ($0.0424 against $0.0216). B's turns read more before they wrote and spent 41% more output tokens. Two of B's four `shared-lists-turn` turns reached the one 840 s deadline an arm-B turn has (surprise 5). B-3's first turn landed nothing, and B-4 landed without telling the person what it built. Without B-3's cut first turn ($0.1847), B's cost per app landed is $0.1647, level with A's.
-  - **So the landing rate held only because the deadline was generous enough.** With a shorter deadline, or a larger app, the same reading would make B land less often. The brief's H3 mechanism would then hold, for a different reason than it names: B's failures come from time spent reading, not from failed scripts. Of B's 449 `run` calls across its six runs, 2 threw and none reached its timeout.
+  - **What did separate the arms is time and cost, not landing.** B cost 31% more per app landed ($0.2109 against $0.1616) and nearly twice as much per cast run with every limb passed ($0.0408 against $0.0216). B's turns read more before they wrote and spent 41% more output tokens. Two of B's four `shared-lists-turn` turns reached the one 840 s deadline an arm-B turn has (surprise 5). B-3's first turn landed nothing, and B-4 landed without telling the person what it built. Without B-3's cut first turn ($0.1847), B's cost per app landed is $0.1647, level with A's.
+  - **So the landing rate held only because the deadline was generous enough.** With a shorter deadline, or a larger app, the same reading would make B land less often. The brief's H3 mechanism would then hold, for a different reason than it names: B's failures come from time spent reading, not from failed scripts. Of B's 442 `run` calls across its six runs, 2 threw and none reached its timeout.
 
 **What this suggested for the Opus question before the Opus runs. This was arithmetic, not a measurement, and the Opus runs did not bear it out (surprise 11).** At Opus 5.5's list prices, arm A's mean DeepSeek token counts per `shared-lists-turn` run would cost about $3.0 to $3.1: $0.90 of cached input, $0.41 to $0.52 of uncached input or cache writes, and $1.73 of output. That is about 19 times DeepSeek's $0.16, and output is 56% of it. Arm B's means would cost about $3.8 to $3.9, since its DeepSeek turns wrote more output. Opus will take a different number of rounds and tokens, so only the shape carries over: on Opus, output dominates the cost. For B to cut 40% there (H1), it would have to cut output and rounds, which on DeepSeek it increased.
 
@@ -270,6 +290,37 @@ From the same sources. OB-3's and OB1-3's rows are their second turns. B1 has ar
 - **No script used `sql`**, as on DeepSeek.
 - **Every build script passed `timeout_s: 300`.** Builds took 4.7 to 12.3 s. No `run` call reached its timeout.
 
+### On GPT-6.3 Astra
+
+From the same sources. Each row is the run's second turn; its first, which asked, made 5 `run` calls.
+
+| Run | `run` calls | Calls with more than one handle call | Using `Promise.all` | `readSource` | `grep` | `writeSource` | `buildForTurn` | `runInTab` | Scripts using `sql` |
+|---|---|---|---|---|---|---|---|---|---|
+| ASTB-1, second turn | 27 | 19 | 7 | 35 | 1 | 9 | 2 | 29 | 4 |
+| ASTB-2, second turn | 26 | 12 | 5 | 27 | 2 | 10 | 2 | 21 | 6 |
+| ASTB-3, second turn | 32 | 15 | 12 | 23 | 2 | 11 | 2 | 38 | 8 |
+| ASTB-4, second turn | 30 | 14 | 8 | 23 | 0 | 11 | 2 | 33 | 11 |
+
+- **Astra kept tables in the facet's SQLite, which no DeepSeek or Opus script did.** Every building turn made its own: `seeds` in ASTB-1, `d` in ASTB-2, `d` and `u` in ASTB-3, `docs` and `vars` in ASTB-4. Three of the four stored whole platform docs there and printed only their headings, as ASTB-4's fourth script did:
+
+  ```js
+  // …after printing four of the app's own files whole…
+  for(const p of ['access-control','resources','ontology','coding-your-ui','api-reference']){let t=await h.readSource('.platform/docs/'+p+'.md');sql.exec('create table if not exists docs(p,t)');sql.exec('insert into docs values(?,?)',p,t);console.log(p,t.match(/^##.*$/gm).join('|'))}
+  ```
+
+  Later scripts read a slice back from the table, as ASTB-4's next one did:
+
+  ```js
+  let t=sql.exec('select t from docs where p="access-control"'.replace('"access-control"',"'access-control'")).one().t;return t.slice(0,8500)
+  ```
+
+  `h.readSource` would have returned the same text, so the table saved no tokens of its own. What kept the context small is that a doc reached it as headings and slices, never whole. ASTB-1's table held the seed data it sent to each persona's tab.
+- **The facet's deletion found those tables, then none.** Each building turn's tables were there before its facet was deleted, and a fresh instance found no table after. So the brief's deletion check ran here on tables the model made, not only on our probe (surprise 7).
+- **ASTB-3 tried to keep a function across scripts.** It stored a helper's source in its `u` table, and the script that tried to turn it back into code threw `EvalError: Code generation from strings disallowed for this context`. That was the only script of the four turns that threw.
+- **Fewer of Astra's scripts made more than one handle call than Opus's did:** 60 of 115, against 65 of 91. 32 of them used `Promise.all`.
+- **It left every timeout at the default.** No script passed `timeout_s`, and builds took 5.1 to 12.0 s. No `run` call reached its 120 s timeout.
+- **It barely used `grep`.** Its turns made 23 to 35 `readSource` calls and 0 to 2 `grep` calls, and 1 to 8 scripts a run trimmed a file read before returning it.
+
 ## Surprises
 
 Each is listed as it was found.
@@ -291,11 +342,19 @@ Each is listed as it was found.
 10. **The DeepSeek runs ran under Node 22, and the Opus runs under Node 24.** The cloud image puts `/opt/node22/bin` first on `PATH`, while `.nvmrc` pins 24. Node 22 has no global `CloseEvent`, which failed a registry sweep's `client-outcome` scenario. The Opus runs set `/opt/node24/bin` first, and `pre-alpha` now selects the pinned major at setup (`7c494507`). Both of this experiment's scenarios passed under both versions, but the two models' runs differ in it.
 11. **Opus cost half what the arithmetic from DeepSeek's tokens predicted.** That arithmetic (§ *Verdicts*) gave $3.0 to $3.1 per arm-A `shared-lists-turn` run; the four runs cost $1.58 to $1.69. Opus took 15 to 18 rounds where DeepSeek took 40 to 78, and wrote 30,583 output tokens a run to DeepSeek's 86,379. It also finished in half the time: 4.8 to 5.2 minutes against 9.7 to 11.1.
 12. **Cache writes were 42% of an Opus arm-A run's cost, not 80%.** H1 rests on a 2026-12-07 build turn in which about 80% of the cost was cache writes. Here they were $0.69 of $1.65: output was 37% and cache reads 21%.
-13. **Astra streamed no text.** All 120 of its calls logged `contentChars: 0` and `reasoningChars: 0`. Chat Completions returns no reasoning text, and Astra wrote nothing outside its tool calls: its message to the person was `mark_complete`'s argument. So on Astra the thought panel stays empty for the whole turn, and only the turn heartbeat shows the turn is alive.
-14. **Astra reasoned little at medium effort.** A `shared-lists-turn` run spent 402 to 800 reasoning tokens, and the cast runs spent none. Its output was almost all tool-call arguments: the files it wrote and the code it sent to tabs.
+13. **Astra streamed no text.** All 120 of its calls logged `contentChars: 0` and `reasoningChars: 0`. Chat Completions returns no reasoning text, and Astra wrote nothing outside its tool calls: its message to the person was `mark_complete`'s argument. So on Astra the thought panel stays empty for the whole turn, and only the turn heartbeat shows the turn is alive. In arm B the only text it streamed was ASTB-1's closing reply, 1,050 characters, which it sent in place of `mark_complete`.
+14. **Astra reasoned little at medium effort.** A `shared-lists-turn` run spent 402 to 800 reasoning tokens in arm A and 781 to 1,351 in arm B, and the cast runs spent none in either arm. Its output was almost all tool-call arguments: the files it wrote and the code it sent to tabs.
 15. **Astra's cache missed at the start of every turn but a run's first, and Opus's did not.** Each later Astra turn's first call read nothing from the cache and wrote its whole prompt, 6,304 to 6,550 tokens. The previous turn had sent the same guidance seconds earlier, under the same `prompt_cache_key`. In Opus's cast runs, each later turn's first call read 8,634 tokens from the cache: the stable system part, which `messages-api.ts` marks with a breakpoint before the chat history. The cause is not found.
     - **A miss costs about $0.06 at Astra's prices.** It happened once in each `shared-lists-turn` run and twice in each cast run.
     - **It explains about a fifth of the gap between the cast runs.** An Astra cast run cost $0.62 more than an Opus one, and its two misses about $0.12 of that. Astra's cast runs wrote 70,264 tokens a run to the cache against Opus's 24,566. The misses account for about 12,800 of that difference, and Astra's turns added more context besides. Every cache token also costs Astra twice what it costs Opus.
+    - **Arm B makes the miss cheap.** Arm B's system prompt is the short loop contract, so each later turn's first call missed on 1,296 to 1,505 tokens, about $0.015 a miss.
+16. **`tally.mjs` counted a failed run's model calls twice.** After a FAILED verdict, the harness prints the dev stack's last 400 lines again, and the tally read the `reply` lines in that reprint a second time. It now counts each debug block once, and `row.mjs` counts `run` calls the same way. Three logs were affected, and every table and the ledger now carry their corrected numbers:
+    - B-c2 was $0.0398 and is $0.0365. Its rounds were 59 and are 53; its `run` calls were 62 and are 55.
+    - The `cast-from-a-tab` run that failed on the logging (surprise 8) was $0.0089 and is $0.0044.
+    - ASTB-2 would have read $1.2118, and is $1.0416.
+    The spend estimate the Astra arm-B queue printed used the old tally, so it ran $0.17 high.
+17. **Astra kept state in the facet between `run` calls, which no other model did.** Every Astra arm-B building turn made SQLite tables in its facet, most of them to hold platform docs it then read in slices (§ *What the model did with its freedom in arm B*). DeepSeek's and Opus's scripts never touched `sql`.
+18. **A generated app's page found `client.claims` null in `setup`.** ASTB-2's app read `client.claims.sub` into a constant when its component was set up, and on Eli's page that threw, because `claims` was null. `api-reference.md` § *client.claims* pins it as populated by then, since the bootstrap awaits `ready` before mounting, and 14 other apps in this experiment, on all three models, read it the same way without an error. Every `shared-lists-turn` log has the stack's `Network connection lost` errors, and in ASTB-2's they follow each of its two builds, when the preview reloads. Whether the page error came in such a reload is not known: the scenario records the error, not when it fired. The run was not repeated.
 
 ## Spend ledger
 
@@ -311,11 +370,11 @@ Each is listed as it was found.
 | A-3 | $0.1606 | $1.3379 |
 | B-4 | $0.1944 | $1.5323 |
 | A-4 | $0.1777 | $1.7100 |
-| A-c1, failed on the logging (surprise 8) | $0.0089 | $1.7189 |
-| A-c1 | $0.0140 | $1.7329 |
-| B-c1 | $0.0450 | $1.7779 |
-| A-c2 | $0.0291 | $1.8070 |
-| B-c2 | $0.0398 | $1.8468 |
+| A-c1, failed on the logging (surprise 8) | $0.0044 | $1.7144 |
+| A-c1 | $0.0140 | $1.7284 |
+| B-c1 | $0.0450 | $1.7734 |
+| A-c2 | $0.0291 | $1.8025 |
+| B-c2 | $0.0365 | $1.8390 |
 
 The Opus runs, in the order they ran:
 
@@ -341,7 +400,7 @@ The Opus runs, in the order they ran:
 | OB1-c1 | $0.2570 | $21.5052 |
 | OB1-c2 | $0.2401 | $21.7453 |
 
-The OpenAI runs, in the order they ran. The running total carries on from Opus's, since Larry asked to hear when Opus and OpenAI spend together passed $40 (with the fee).
+The OpenAI runs and the Fable probe, in the order they ran. The running total carries on from Opus's, since Larry asked to hear when Opus and OpenAI spend together passed $40 (with the fee).
 
 | Run | Cost | Running total |
 |---|---|---|
@@ -354,17 +413,25 @@ The OpenAI runs, in the order they ran. The running total carries on from Opus's
 | AST-4 | $2.2354 | $30.4639 |
 | AST-c1 | $0.8207 | $31.2846 |
 | AST-c2 | $0.9087 | $32.1933 |
+| ASTB-1 | $1.2426 | $33.4359 |
+| ASTB-2 | $1.0416 | $34.4775 |
+| ASTB-3 | $1.4238 | $35.9013 |
+| ASTB-4 | $1.3260 | $37.2273 |
+| ASTB-c1 | $0.3144 | $37.5417 |
+| ASTB-c2 | $0.2977 | $37.8394 |
+| probe, four calls to `anthropic/claude-fable-5.2` through AI Gateway | $0.1205 | $37.9599 |
 
-Opus spend is $21.7453 and OpenAI spend $10.4480, at list prices. Unified Billing adds 5% when the credits are bought, which makes the two about $33.80. With the DeepSeek runs, the experiment's model spend is $34.0401, about $35.65 with the fee, against the $100 cap. The registry sweep's DeepSeek turns on `pre-alpha` are not in this ledger, since they were not experiment runs.
+Opus spend is $21.7453, OpenAI spend $16.0941 and the Fable probe $0.1205, at list prices. Unified Billing adds 5% when the credits are bought, which makes the three about $39.86. With the DeepSeek runs ($1.8390), the experiment's model spend is $39.7989, about $41.70 with the fee, against the $100 cap. The registry sweep's DeepSeek turns on `pre-alpha` are not in this ledger, since they were not experiment runs.
 
-Arm B on Astra would cost about $12 with the fee, if it costs what A did in `shared-lists-turn` and 61% more in the cast runs, as B did on Opus. That would take Opus and OpenAI spend to about $46, past the $40 line.
+Larry approved arm B on Astra on an estimate of about $12 with the fee, which would have taken Opus and OpenAI spend to about $46. It cost $5.6461, about $5.93 with the fee, because B cut Astra's cost where the estimate assumed it would not. Opus and OpenAI spend is about $39.73 with the fee, under the $40 line. The Fable probe and the Fable runs take gateway spend past it; Larry topped up the credits for them.
 
 ## Status
 
-**Complete for what has run**, 2026-12-17. Every DeepSeek cell ran in full, and so did every Opus cell: four `shared-lists-turn` and two `cast-from-a-tab` runs for each of A, B and B1. On OpenAI, arm A ran in full on GPT-6.3 Astra. H1 is not supported, B1 was no cheaper than A, and H3 is not supported. H2 is untested, because arm B has not run on Astra (§ *What did not run, and why*). Model spend was $34.0401 of the $100 cap: $21.7453 on Opus, $10.4480 on GPT-6.3 Astra and $1.8468 on DeepSeek, before the 5% Unified Billing fee on the gateway credits.
+**Complete for what has run**, 2026-12-18. Every DeepSeek and Opus cell ran in full: four `shared-lists-turn` and two `cast-from-a-tab` runs for each of A and B, and on Opus for B1 too. On OpenAI, arms A and B ran in full on GPT-6.3 Astra. H1 is not supported, B1 was no cheaper than A, H2 is not supported, and H3 is not supported. Model spend was $39.7989 of the $100 cap: $21.7453 on Opus, $16.0941 on GPT-6.3 Astra, $0.1205 on the Fable probe and $1.8390 on DeepSeek, before the 5% Unified Billing fee on the gateway credits.
 
-**For the question the experiment asks:** neither the Freehand shape nor the `run` tool alone made Opus cheaper. On today's harness, Opus cost $1.6455 per app landed, ten times DeepSeek's $0.1616, and GPT-6.3 Astra $2.1730, 13 times. Both finished in about half DeepSeek's time: Opus in 4.8 to 5.2 minutes, Astra in 3.7 to 4.6, against 9.7 to 11.1. Astra also landed 3 of 4 by the strict finding, where Opus landed none. Whether either price is affordable as Studio's default is a product decision this file does not make.
+**For the question the experiment asks:** on Opus, neither the Freehand shape nor the `run` tool alone made it cheaper: $1.6455 per app landed on today's harness, ten times DeepSeek's $0.1616. On GPT-6.3 Astra the Freehand shape did: $1.2585 per app landed against $2.1730 on today's harness, 42% less, and every app landed by the strict finding. That is still 7.8 times DeepSeek, so H2's 3× bound is far off. It is also the cheapest flagship condition measured here, 24% under Opus on today's harness. On today's harness both flagship models finished in about half DeepSeek's time: Opus in 4.8 to 5.2 minutes, Astra in 3.7 to 4.6, against 9.7 to 11.1. Whether any of these prices is affordable as Studio's default is a product decision this file does not make.
 
 **Open after this session's runs:**
-- Astra-FreehandHarness, arm B on GPT-6.3 Astra, which H2 needs. It waits on Larry, since it would take Opus and OpenAI spend past $40 (§ *Spend ledger*).
-- A Fable 5.2 run after the OpenAI run (Larry, 2026-12-17). It lists at the same prices as GPT-6.3 Astra.
+- A Fable 5.2 run, which Larry asked for after the OpenAI runs (2026-12-17). It lists at Astra's prices, except cache reads at $0.20, the same as Opus. A probe reached it through AI Gateway, and its first cell is Fable-CurrentHarness.
+- Why ASTB-2's page found `client.claims` null in `setup` (surprise 18).
+- Why Astra's cache missed at the start of each later turn (surprise 15).
