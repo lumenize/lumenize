@@ -6,8 +6,8 @@
  * first token's `aud` names (ADR-022), logout, impersonation, invites and the Profile channel. This
  * class adds what an app reads and writes: `resources`, `orgTree`, the store the factory binds, and
  * the host's pushes, which arrive at the `@mesh()`-decorated methods below and forward to
- * `ClientResources`. It hands `ClientResources` the three moments only the Client sees: each new
- * token, each connection state, and the host's report that subscriptions may be gone.
+ * `ClientResources`. It hands `ClientResources` the moments only the session sees: each connection
+ * state, and a stop for good.
  */
 
 // Imports use the Node-safe /client subpath so this file can be imported from Node test harnesses

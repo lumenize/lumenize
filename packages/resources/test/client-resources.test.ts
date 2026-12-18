@@ -17,7 +17,7 @@ import { env, runInDurableObject } from 'cloudflare:test';
 import { Browser } from '@lumenize/testing';
 import { REGISTRY_INSTANCE_NAME } from '@lumenize/mesh/auth';
 import { setDebugSink, clearDebugSink } from '@lumenize/debug';
-import { NebulaClient, ROOT_NODE_ID } from '@lumenize/resources/client';
+import { NebulaClient, ROOT_NODE_ID, SYNC_SUBSCRIPTIONS_MAX } from '@lumenize/resources/client';
 import type { QueryDescriptor } from '@lumenize/resources';
 import { PLATFORM } from '../../mesh/test/auth/test-helpers';
 import { loginAt, uniqueScope, type Login } from '../../mesh/test/support/login';
@@ -364,6 +364,39 @@ describe('a method refuses through what it returns, never by throwing', { timeou
     expect(client.isSubscribed('Board', boardId)).toBe(false);
     // The subscribe's batch, and the batch the dispose starts, which drops the host's row.
     await vi.waitFor(() => expect(sent.length).toBe(2));
+  });
+
+  // In this lane rather than `/live`: a page holding a thousand subscriptions at one mesh node is a
+  // state no scenario builds, and the host's rows are server-internal. Each refusal is the Client's
+  // own, made before anything is sent, since the host refuses a batch past the cap as a whole.
+  // MUTATIONS: let the count reach one past the cap, and the host refuses the batch naming 1001.
+  // Refuse a subscribe of a resource or a list the page already holds, and that subscribe rejects.
+  it('a subscription past the cap rejects at once, one the page already holds does not, and one fits once another is disposed', async () => {
+    const universe = uniqueScope('t');
+    using client = await pageClient(await loginAt(universe));
+    const address = `STAR/${universe}/${client.lmz.instanceName}`;
+    const reasonOf = (p: Promise<unknown>) => p.then(() => 'resolved', (e: Error) => `${e.name}: ${e.message}`);
+    const ids = Array.from({ length: SYNC_SUBSCRIPTIONS_MAX - 1 }, () => crypto.randomUUID());
+    const held = ids.map((id) => client.resources.subscribe('Board', id));
+    const boards: QueryDescriptor = { typeName: 'Board', nodeId: ROOT_NODE_ID };
+    using list = client.resources.subscribeCurrent(boards);
+
+    using pastById = client.resources.subscribe('Board', crypto.randomUUID());
+    using pastList = client.resources.subscribeCurrent({ typeName: 'Note', nodeId: ROOT_NODE_ID });
+    const past = `QuotaExceededError: A page holds at most ${SYNC_SUBSCRIPTIONS_MAX} subscriptions at one mesh node. Dispose of one before subscribing to another`;
+    expect([await reasonOf(pastById.snapshot), await reasonOf(pastList.ready)], 'a subscription past the cap must reject on the Client').toEqual([past, past]);
+
+    using againById = client.resources.subscribe('Board', ids[0]!);
+    using againList = client.resources.subscribeCurrent(boards);
+    expect([await reasonOf(againById.snapshot), await reasonOf(againList.ready), await reasonOf(list.ready)],
+      'a subscribe of what the page already holds must add nothing').toEqual(['resolved', 'resolved', 'resolved']);
+    // The batch named the thousand the page holds, and the host keeps a row for each.
+    await vi.waitFor(async () => expect((await rowsOf(universe, address)).length).toBe(SYNC_SUBSCRIPTIONS_MAX), { timeout: 20000 });
+
+    held[1]![Symbol.dispose]();
+    using fits = client.resources.subscribe('Board', crypto.randomUUID());
+    expect(await reasonOf(fits.snapshot), 'one more must fit once another is disposed').toBe('resolved');
+    for (const handle of held) handle[Symbol.dispose]();
   });
 });
 

@@ -7,7 +7,9 @@
  *     version, and again for the next one, or for the same one from a page that has since moved.
  *   - **A `checking` answer is retried by the op it answered, and by no other.** A subscription let
  *     go drops its answer without reloading, and the batch the restore after an install's close
- *     sends for the established subscriptions is sent again until the Star installs.
+ *     sends for the established subscriptions is sent again until the Star installs. A batch a
+ *     dropped connection cut off is not sent again, since its page would reach the Star after the
+ *     new connection's batch.
  *
  * In-lane rather than `/live`: two Clients on one injected storage, a reload that lands past the
  * version it was for, and a Star whose ask is held outstanding, are states no page can produce on
@@ -15,11 +17,12 @@
  * and 9 drive the same decisions through real pages.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { env, runInDurableObject } from 'cloudflare:test';
 import { Browser } from '@lumenize/testing';
 import { setDebugSink, clearDebugSink } from '@lumenize/debug';
 import { ROOT_NODE_ID } from '@lumenize/resources';
 import type { BuildStaleInfo, OntologyStaleInfo, TransactionOutcome } from '@lumenize/resources';
-import { adminClientAt, createInvitedClient, pageOf } from '../../test-helpers';
+import { adminClientAt, createInvitedClient, pageOf, addressOfClient } from '../../test-helpers';
 import { NebulaClientTest } from './index';
 import type { StarTest } from './index';
 
@@ -189,6 +192,38 @@ describe('a `checking` answer', () => {
       expect(batches(star, ids[0], true)).toBeGreaterThan(admittedBefore[0]!);
       expect(batches(star, ids[1], true)).toBeGreaterThan(admittedBefore[1]!);
     });
+    for (const c of [installer, client]) c[Symbol.dispose]();
+  });
+
+  /** Close a client's socket from inside its host node, as the network would. */
+  async function closeFromHost(client: NebulaClientTest, code: number): Promise<void> {
+    const [binding, scope] = addressOfClient(client).split('/');
+    const host = (env as any)[binding].getByName(scope);
+    await (runInDurableObject as any)(host, (_instance: unknown, ctx: DurableObjectState) => {
+      for (const ws of ctx.getWebSockets(`${scope}/${client.lmz.instanceName}`)) ws.close(code, 'closed by the test');
+    });
+  }
+  /** The batch pages that reached the Star naming exactly `ids`, in any order. */
+  const pagesNamingExactly = (star: string, ids: readonly string[]) => sink.filter((e) =>
+    e.namespace === 'nebula.Resources.sync' && e.message === 'arrived' && e.data?.instanceName === star
+    && [...((e.data?.resources as string[] | undefined) ?? [])].sort().join() === [...ids].sort().join()).length;
+
+  // Mutations: send the page again after its wait whether its batch was cut off or not; pass the
+  // batch no `stillWanted`. Either way the cut-off batch's page, naming the first resource alone,
+  // reaches the Star after the new connection's batch, where an admitted one would remove the
+  // second resource's row.
+  it('on a batch a dropped connection cut off is not sent again after the new connection\'s batch', async () => {
+    const { star, client, installer, ids } = await starAtAnotherVersion();
+    client.resources.subscribe('TestResource', ids[0]).snapshot.catch(() => { /* answered `checking` throughout */ });
+    // The first `checking` answer has reached the Client, which now waits before sending again.
+    await vi.waitFor(() => expect(sink.some((e) => e.message === 'checking answered, sent again shortly'
+      && e.data?.client === client.lmz.instanceName)).toBe(true));
+    await closeFromHost(client, 4000);
+    client.resources.subscribe('TestResource', ids[1]).snapshot.catch(() => { /* answered `checking` throughout */ });
+    // The new connection's batch names both, and is answered `checking` too. Its second page leaves
+    // a wait after its first answer, after any repeat of the old page would have reached the Star.
+    await vi.waitFor(() => expect(pagesNamingExactly(star, ids)).toBeGreaterThanOrEqual(2), { timeout: 10_000 });
+    expect(pagesNamingExactly(star, [ids[0]])).toBe(1);
     for (const c of [installer, client]) c[Symbol.dispose]();
   });
 

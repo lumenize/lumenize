@@ -21,7 +21,7 @@ Instead, state is derived from:
 - An in-memory grace period per Client — running from the moment its socket closes until it reconnects or the period ends
 - `ws.deserializeAttachment()` — Per-connection context
 
-A Gateway evicted during a grace period loses it, so a Client reconnecting to it is told to re-establish its subscriptions — the safe direction.
+A Gateway evicted during a grace period loses it. Nothing is lost by that: a Client restores what it holds on every new connection, whatever happened while it was away.
 
 This zero-storage design is foundational. Clients can use whatever identifiers make sense for their application, and when those identifiers become stale — a tab closes, a session ends, a user logs out — there's no cleanup required. Abandoned Gateway instances incur no ongoing costs and leave no orphaned data. 
 
@@ -47,7 +47,7 @@ Gateway doesn't interpret the operation chains passing through it. It forwards t
   - **Decreases**. Charges are only incurred when actively processing messages. 
   - **Increases**. On the other hand, the use of a Gateway increases request count charges.
   
-- **Ephemerality**: While the same client must reconnect with the same id to preserve subscriptions, resubscribing is expected frequently and there is no downside when a new tab/browser/nodejs instance/etc. connects with a different randomly generated tabId.
+- **Ephemerality**: A Client restores its subscriptions on every new connection, so there is no downside when a new tab/browser/nodejs instance/etc. connects with a different randomly generated tabId.
   
 - **Latency**: This design adds one hop inside of Cloudflare, but the primary driver for latency is the cumulative physical distance of the hops from caller to callee which would only be significantly increased in rare circumstances. Further, a single hop between regions can be on the order of tens to hundreds of ms so the already-insignificant addition of ~5-12ms becomes even more insignficant as distance increases. One exception: when a single application DO broadcasts to many connected clients (>~250 subscribers), the extra Gateway hop materially shows up in the originator's per-message round-trip, since [`lmz.broadcast`](/docs/mesh/broadcast) sends one call per subscriber from that DO — see its *Limits* section.
 

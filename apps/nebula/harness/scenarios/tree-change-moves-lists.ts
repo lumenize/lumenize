@@ -81,7 +81,8 @@ export interface Todo {
 }
 `;
 
-/** The host node's grace period, after which a tab that comes back is told to subscribe again. */
+/** The host node's grace period, after which a tab's rows are gone and its next connection's batch
+ *  writes them again. */
 const GRACE_MS = 5_000;
 
 type Page = ReturnType<typeof createNebulaClient>;

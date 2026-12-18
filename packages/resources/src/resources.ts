@@ -2642,6 +2642,16 @@ export class Resources {
       for (const resourceId of resourceRows) if (!byId.has(resourceId) || byId.get(resourceId)!.readOnce) dropResource(resourceId);
     }
 
+    // A later page checks each id again, as it checks each query, so a grant removed since an
+    // earlier page sent a value is honored. The tab applies nothing until the last page, and there
+    // the later entry wins.
+    if (!first) {
+      for (const [resourceId, { readOnce }] of byId) {
+        const no = checkById(resourceId, readOnce);
+        if (no) resources[resourceId] = no;
+      }
+    }
+
     let stop: SyncCursor | undefined;
     const next = from.page + 1;
     const reaches = (part: SyncCursor['part']) => SYNC_PARTS.indexOf(part) >= SYNC_PARTS.indexOf(from.part);
@@ -2655,8 +2665,8 @@ export class Resources {
         if (last !== undefined && resourceId <= last) continue;
         if (resources[resourceId]) { last = resourceId; continue; }
         if (budget.full()) { stop = { page: next, part: 'byId', after: last }; break; }
-        const { whole, readOnce } = byId.get(resourceId)!;
-        let entry = first ? undefined : checkById(resourceId, readOnce);
+        const { whole } = byId.get(resourceId)!;
+        let entry: SyncResourceEntry | undefined;
         let after: Record<string, SqlStorageValue> | undefined;
         if (!entry) {
           after = this.#latestBefore(resourceId, endMoment, []);

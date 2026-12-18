@@ -359,8 +359,9 @@ describe('a tab in step stays in step', () => {
 
   // The send is made to throw from inside the Star, since no product path makes a broadcast throw
   // on demand: a target it cannot route does, and the host-stamped address keeps those out.
-  // MUTATION: start a batch from the latest moment the tab heard, rather than the one it holds,
-  // and the change whose message was lost never arrives.
+  // MUTATIONS: start a batch from the latest moment the tab heard, rather than the one it holds,
+  // and the change whose message was lost never arrives. Let the throw out of the plane's send, and
+  // the commit answers its writer with a failure.
   it('a send that throws loses no change: the next message\'s batch brings it', async () => {
     const s = await star();
     const tab = await adminTab(s.star);
@@ -375,6 +376,7 @@ describe('a tab in step stays in step', () => {
     // The commit lands and its fan-out throws, which the plane logs, and the tab is sent nothing.
     s.admin.callStarTransaction(s.star, VERSION, { [lost]: child(s.parent, s.team) });
     await vi.waitFor(() => expect(s.admin.callCompleted).toBe(true));
+    expect([s.admin.lastError, (s.admin.lastResult as { ok?: boolean } | undefined)?.ok], 'the commit must answer its writer as committed').toEqual([undefined, true]);
     await vi.waitFor(() => expect(entries.some((e) => e.namespace === 'nebula.Resources.push' && e.message === 'a commit\'s message was not sent'
       && String((e.data as { error?: Error } | undefined)?.error?.message).includes('a send made to throw'))).toBe(true));
     await write(s.admin, { [next]: child(s.parent, s.team) });
@@ -917,6 +919,34 @@ describe('a batch names each resource the tab holds by id', () => {
     const page = await syncCall(tab, s.star, { moment: v1, subscriptions: [{ resourceId: id }] });
     expect(page.resources[id]).toEqual({ deniedNodes: [s.team] });
     expect(await resourceRows(s.star, address, id), 'the host must drop the denied resource\'s row').toBe(0);
+    tab[Symbol.dispose](); s.admin[Symbol.dispose]();
+  });
+
+  // Two values of about 700 kB under a budget of 1 MB, so the first page carries the first of them
+  // and the second page is held while the caller's `read` is removed. The answer is read from the
+  // subscribes the batch settles, before any later batch could deny what the step applied.
+  // MUTATION: check an id only on the page that reads its value, and the first page's value reaches
+  // the tab.
+  it('a grant removed between the pages is honored on the next page, for a resource an earlier page already sent', async () => {
+    const s = await star();
+    const { client: tab, sub } = await member(s, s.team);
+    const ids = [uuid(), uuid()].sort();
+    for (const id of ids) await write(s.admin, { [id]: child(s.parent, s.team, big(700_000)) });
+    await (runInDurableObject as any)((env as any).STAR.getByName(s.star), (_i: unknown, c: DurableObjectState) => {
+      c.storage.kv.put(KV_SYNC_PAGE, { bytes: 1_000_000 });
+    });
+    const held = holdSecondPage(tab);
+    using first = tab.resources.subscribe('Child', ids[0]!);
+    using second = tab.resources.subscribe('Child', ids[1]!);
+    // Fixture guard: a second page is asked for, so the first stopped after the first value.
+    await held.reached;
+    await s.admin.orgTree.revokePermission(s.team, sub);
+    held.release();
+    const outcome = (p: Promise<unknown>) => p.then(() => 'resolved', (e: Error & { nodeId?: string }) => [e.name, e.nodeId]);
+    expect(await Promise.all([outcome(first.snapshot), outcome(second.snapshot)]), 'a resource an earlier page sent must be denied on the next')
+      .toEqual([['PermissionDeniedError', s.team], ['PermissionDeniedError', s.team]]);
+    const address = addressOfClient(tab);
+    expect([await resourceRows(s.star, address, ids[0]!), await resourceRows(s.star, address, ids[1]!)]).toEqual([0, 0]);
     tab[Symbol.dispose](); s.admin[Symbol.dispose]();
   });
 

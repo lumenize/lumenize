@@ -181,12 +181,13 @@ export class Subscriptions {
   /**
    * Register a query subscriber. Every caller checks `read` at the query's node first and calls this
    * only for a caller who has it, so a caller who cannot read the node holds no row. `INSERT OR
-   * REPLACE` keyed by `(kind, queryHash, clientAddress)`: a re-subscribe reuses the row.
+   * REPLACE` keyed by `(kind, queryHash, clientAddress)`: a batch calls it where the tab holds no
+   * row, or one written under other claims, which it replaces.
    *
    * `isNewSub` says whether this `sub` was ABSENT from the query's subscribers before — a
-   * distinct-by-`sub` gain. The roster goes to watchers only on one: a subscribe call is
-   * idempotent, so the insert cannot tell a genuine join from a reconnect or a second tab.
-   * `rowsWritten` is the insert's cursor's.
+   * distinct-by-`sub` gain. The roster goes to watchers only on one: a row written again after a
+   * reaper, or a second tab of the same person, joins no one new. `rowsWritten` is the insert's
+   * cursor's.
    */
   registerQuery(
     query: QueryDescriptor,
@@ -368,7 +369,7 @@ export class Subscriptions {
     ).toArray();
   }
 
-  // ─── clear by kind ─────────────────────────────────────────────────
+  // ─── clear every row ───────────────────────────────────────────────
 
   /**
    * Drop every row, and return the distinct addresses dropped, so the caller closes each tab's

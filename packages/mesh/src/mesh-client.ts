@@ -997,10 +997,16 @@ export abstract class MeshClient<TClaims extends AuthClaims = AuthClaims> {
   #stopWith(error: Error): void {
     this.#stoppedWith = error;
     const queued = this.#messageQueue;
+    const profiles = [...this.#profilePending.keys()];
     this.#stop(error);
     // A queued call's result handler hears the error on a later task, as a call made after the stop
-    // does. A callAsync among them was rejected above, so its handler finds nothing to settle.
-    setTimeout(() => { for (const q of queued) q.onRefused(error); }, 0);
+    // does. A callAsync among them was rejected above, so its handler finds nothing to settle. A
+    // profile subscribe still waiting hears it too: one made while away waits for a connection that
+    // will not come, and one sent has no socket left to answer it.
+    setTimeout(() => {
+      for (const q of queued) q.onRefused(error);
+      for (const profileId of profiles) this.handleProfileUpdate(profileId, error);
+    }, 0);
     this.onStopped(error);
     this.#config.onStopped?.(error);
   }

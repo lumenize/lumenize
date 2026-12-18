@@ -1371,7 +1371,6 @@ export function createNebulaStore(
     if (error.name === 'OutOfSyncError') addPlatformToast(store, { message: OUT_OF_SYNC_TOAST, color: 'error', reload: true });
   }
 
-
   // ─── The org tree ─────────────────────────────────────────────────────────
   // A page holds the tree as one live query of `_OrgNode`, opened here, so its nodes sit at
   // `store.resources._OrgNode` like any list's and a tree change is a patch. Its `ready` rejects

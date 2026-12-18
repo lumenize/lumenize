@@ -2095,6 +2095,30 @@ describe('callAsync (client resilient awaitable)', () => {
       await vi.advanceTimersByTimeAsync(0);
       expect(reason, 'the snapshot must reject on the next task').toBe(gone);
     });
+
+    // A subscribe made while away waits for the next connection, and a stop means none will come,
+    // as when the reconnect's refresh answers that the session ended.
+    // MUTATION: leave the waiting profiles to their timeout on a stop → the snapshot is still
+    // pending on the next task → red.
+    it('one made while away rejects with the Error that then stops the Client', async () => {
+      class StoppingClient extends TestClient { stopFor(error: Error): void { this.stop(error); } }
+      const client = new StoppingClient({
+        instanceName: 'user.tab1', baseUrl: 'wss://example.com', accessToken: 'token',
+        WebSocket: createMockWebSocketClass(), subscribeTimeoutMs: 60_000,
+      });
+      const ws1 = createdWebSockets.at(-1)!;
+      ws1.simulateOpen();
+      ws1.simulateMessage(STATUS);
+      ws1.simulateClose(1006, 'Connection lost');
+      expect(client.connectionState).toBe('reconnecting');
+      using away = client.subscribeProfile('away');
+      let reason: unknown;
+      void away.snapshot.catch((e: unknown) => { reason = e; });
+      const gone = new Error('gone for good');
+      client.stopFor(gone);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(reason, 'the snapshot must reject with the stop\'s Error on the next task').toBe(gone);
+    });
   });
 
   it('rejects in-flight callAsync Promises on explicit disconnect (no hang)', async () => {

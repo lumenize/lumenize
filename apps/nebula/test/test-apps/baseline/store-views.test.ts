@@ -13,13 +13,14 @@
  * Every login is a test-mode login (ADR-009 rung 2).
  */
 import { describe, it, expect, vi } from 'vitest';
+import { env, runInDurableObject } from 'cloudflare:test';
 import { effect, effectScope, computed, ref } from '@vue/reactivity';
 import { Browser } from '@lumenize/testing';
 import { getOperationChain } from '@lumenize/mesh';
 import { ABOUT_NODE_ID, ROOT_NODE_ID } from '@lumenize/resources';
 import { createNebulaClient } from '@lumenize/resources/frontend';
 import { CHAT_MESSAGE_ONTOLOGY_VERSION } from '@lumenize/nebula';
-import { foundAndLogin, ORIGIN, pageOf, universeAdminClient } from '../../test-helpers';
+import { addressOfClient, foundAndLogin, ORIGIN, pageOf, universeAdminClient } from '../../test-helpers';
 import { NebulaClientTest } from './index';
 
 const VERSION = 'v1';
@@ -300,5 +301,68 @@ describe('a watcher that reads before the first token', () => {
     expect(Object.keys(store.resources).sort()).toEqual(['Todo', '_OrgNode']);
     scope.stop();
     await p.dispose();
+  });
+});
+
+describe('a connection that keeps dropping, at two mesh nodes', () => {
+  /** Close a client's socket from inside its host node, as the network would. */
+  async function closeFromHost(client: { claims: { aud?: string } | null; lmz: { instanceName: string } }): Promise<void> {
+    const [binding, scope] = addressOfClient(client).split('/');
+    await (runInDurableObject as any)((env as any)[binding!].getByName(scope), (_i: unknown, ctx: DurableObjectState) => {
+      for (const ws of ctx.getWebSockets(`${scope}/${client.lmz.instanceName}`)) ws.close(4000, 'closed by the test');
+    });
+  }
+
+  // A page holds lists at its own Star and at its Galaxy, so each new connection starts a batch at
+  // both. The test holds every call to a mesh node it names, so that node's batch is still running
+  // at the next drop. No running stack holds one mesh node's batch across drops while another's
+  // takes its step, which is why this is in-lane.
+  // MUTATIONS: add the mesh nodes' counts, and the store shows 2 at the first drop. Take the
+  // Client's own mesh node's count alone, and the store falls to 0 once the Star takes its step.
+  it('shows the most batches in a row cut off at any one of them', async () => {
+    using a = await app();
+    const p = await page(a.star);
+    await p.ready;
+    const { client } = p;
+    const { store } = p;
+    await client.at('galaxy').orgTree.open();
+    const held: Record<string, boolean> = { GALAXY: true, STAR: true };
+    const reached: Record<string, number> = { GALAXY: 0, STAR: 0 };
+    const original = client.lmz.callAsync.bind(client.lmz);
+    vi.spyOn(client.lmz, 'callAsync').mockImplementation(((binding: string, ...rest: unknown[]) => {
+      if (!held[binding]) return (original as (...args: unknown[]) => Promise<unknown>)(binding, ...rest);
+      reached[binding]!++;
+      return new Promise(() => { /* never sent, so its batch is running at the next drop */ });
+    }) as unknown as typeof original);
+    const sent = { ...reached };
+    const nextBatchAt = (...bindings: string[]) => vi.waitFor(() => {
+      for (const b of bindings) expect(reached[b], `a batch at the ${b} on the new connection`).toBeGreaterThan(sent[b]!);
+      Object.assign(sent, reached);
+    }, { timeout: 5_000 });
+
+    // No batch runs at the first drop, so nothing is cut off.
+    await closeFromHost(client);
+    for (const n of [1, 2, 3]) {
+      await nextBatchAt('GALAXY', 'STAR');
+      await closeFromHost(client);
+      await vi.waitFor(() => expect(store.lmz.connection.batchesCutOff, 'the store must show the count at either mesh node').toBe(n));
+    }
+    expect(store.lmz.toasts).toHaveLength(1);
+
+    // The Star takes its step on the next connection while the Galaxy's batch stays held. A write
+    // waits for the Star's batch to end, so its commit says the step was taken.
+    held.STAR = false;
+    await nextBatchAt('GALAXY');
+    const id = uuid();
+    await client.resources.transaction({ [id]: { op: 'create', typeName: 'Todo', nodeId: ROOT_NODE_ID, value: { title: 't' } } });
+    expect(store.lmz.connection.batchesCutOff, 'the Galaxy\'s count must hold the store up after the Star\'s step').toBe(3);
+    expect(store.lmz.toasts).toHaveLength(1);
+
+    // The Galaxy takes its step too, and the count is back at zero.
+    held.GALAXY = false;
+    await closeFromHost(client);
+    await vi.waitFor(() => expect(store.lmz.connection.batchesCutOff, 'both steps must bring the count back to zero').toBe(0), { timeout: 5_000 });
+    expect(store.lmz.toasts).toEqual([]);
+    client[Symbol.dispose]();
   });
 });

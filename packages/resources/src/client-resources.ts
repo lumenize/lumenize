@@ -18,7 +18,7 @@ import { hasDominionOver } from '@lumenize/mesh/client';
 import type { ClientContinuation, ConnectionState } from '@lumenize/mesh/client';
 import type { AuthClaims } from '@lumenize/mesh/client';
 import { isOntologyStaleError, NodeNotFoundError, OutOfSyncError, PermissionDeniedError, TransactionRefusedError } from './errors';
-import { InvalidArgumentError, createTimeoutError, DEFAULT_CALLASYNC_TIMEOUT_MS } from '@lumenize/mesh/client';
+import { InvalidArgumentError, createQuotaExceededError, createTimeoutError, DEFAULT_CALLASYNC_TIMEOUT_MS } from '@lumenize/mesh/client';
 import type { OntologyStaleError } from './errors';
 import { decideStale } from './stale-decision';
 import { guardFor, readReloadGuard, writeReloadGuard } from './reload-guard';
@@ -42,7 +42,7 @@ import type { ConflictResolverVerdict } from './frontend/text-merge';
 import type { QueueSubmission } from './frontend/debounce';
 import type { OperationDescriptor as WireOp, TransactionError, TransactionResult, Snapshot } from './snapshots';
 import type { PushMessage, QueryDescriptor, QueryPage, QueryReadResult, ListCall, ReadCall, SubscriberEntry, SubscriberRosterPayload, SyncPage, SyncRequest, SyncResourceEntry, SyncSubscription } from './query-hash';
-import { canonicalQueryHash, LARGE_QUERY_BYTES, READ_MEMBERS, storedFormOf, storedHashOf } from './query-hash';
+import { canonicalQueryHash, LARGE_QUERY_BYTES, READ_MEMBERS, storedFormOf, storedHashOf, SYNC_SUBSCRIPTIONS_MAX } from './query-hash';
 import { writerNote, writerPathIn } from './query/writer-note';
 import { QueryError } from './query/errors';
 import { applyMergePatch, postprocess, preprocess, stringify } from '@lumenize/structured-clone';
@@ -1112,7 +1112,8 @@ class MeshNodeResources {
    * Send a request-and-answer op — a transaction, a read, a query read or a node invite — and decide a stale
    * answer (ADR-024). A `checking` answer, given while the host asks what is current, sends the op
    * again shortly, up to its retries. Every stale answer is decided in {@link #handleStale}, so a
-   * page on an old build reloads, once from one version to another.
+   * page on an old build reloads, once from one version to another. `stillWanted` is asked when an
+   * answer arrives and again before each repeat: an op nothing wants any more is not sent again.
    */
   async #versioned<T>(send: () => Promise<T>, stillWanted?: () => boolean): Promise<{ value: T } | { stale: OntologyStaleError }> {
     for (let attempt = 0; ; attempt++) {
@@ -1122,11 +1123,15 @@ class MeshNodeResources {
         if (result instanceof Error) throw result;
         return { value: result as T };
       }
-      // An op nothing holds any more, a subscription let go, is neither sent again nor decided:
-      // a `checking` answer says only that the host is moving, which says nothing here.
+      // An op nothing wants any more is neither sent again nor decided: a `checking` answer says
+      // only that the host is moving, which says nothing here.
       if (stillWanted && !stillWanted()) return { stale: result };
       if (this.#handleStale(result, attempt < CHECKING_RETRY_LIMIT) === 'retry') {
+        log.debug('checking answered, sent again shortly', { client: this.#client.lmz.instanceName, attempt: attempt + 1 });
         await new Promise((r) => setTimeout(r, CHECKING_RETRY_DELAY_MS));
+        // The wait can outlast what wanted the op, and a repeat sent then would reach the host
+        // after whatever replaced it: a batch's page after the new connection's batch.
+        if (stillWanted && !stillWanted()) return { stale: result };
         continue;
       }
       return { stale: result };
@@ -1488,8 +1493,10 @@ class MeshNodeResources {
     } catch (err) {
       return refusedQueryHandle(err);
     }
-    this.#warnWriterFilter(queryHash, query);
     let entry = this.#queryEntries.get(queryHash);
+    const full = entry ? undefined : this.#refuseFull();
+    if (full) return refusedQueryHandle(full);
+    this.#warnWriterFilter(queryHash, query);
     if (!entry) {
       entry = { call, query, queryHash, resourceIds: new Set(), refcount: 0, ready: pendingReady(), listeners: new Set() };
       this.#queryEntries.set(queryHash, entry);
@@ -1675,11 +1682,24 @@ class MeshNodeResources {
       if (subscribed && subscribed.resourceType !== resourceType) {
         throw new InvalidArgumentError(`${operation} names ${resourceId} as a ${resourceType}, and this page holds it as a ${subscribed.resourceType}`);
       }
+      const full = subscribed ? undefined : this.#refuseFull();
+      if (full) throw full;
       this.#versionFor(operation, resourceType);
       return undefined;
     } catch (err) {
       return refusedResourceHandle(err);
     }
+  }
+
+  /**
+   * The refusal of one more subscription past {@link SYNC_SUBSCRIPTIONS_MAX}, which the host
+   * refuses as a whole batch; `undefined` while there is room. It counts every resource held by id
+   * and every list held, so a batch, which names no more than those, names no more than the cap.
+   */
+  #refuseFull(): Error | undefined {
+    if (this.#subscriptionRegistry.size + this.#queryEntries.size < SYNC_SUBSCRIPTIONS_MAX) return undefined;
+    // No `retryable`: only the page disposing of another subscription helps.
+    return createQuotaExceededError(`A page holds at most ${SYNC_SUBSCRIPTIONS_MAX} subscriptions at one mesh node. Dispose of one before subscribing to another`, false);
   }
 
   /** The subscribes waiting on `key`, taken off the list for the caller to settle. */
@@ -2010,7 +2030,9 @@ class MeshNodeResources {
    * Send one batch, page by page, and apply every page in one step after the last. Each page's call
    * hands the host the cursor the page before it handed back. A page passes no `idempotent`, since
    * an answer for a batch this tab no longer runs is dropped: a socket that dropped cut the batch
-   * off, and the new connection sends a batch of its own from the tab's moment.
+   * off, and the new connection sends a batch of its own from the tab's moment. A page answered
+   * `checking` is not sent again once its batch is cut off, since the repeat would reach the host
+   * after the new connection's batch and set the host's rows back to the old list.
    */
   async #runBatch(batch: Batch): Promise<void> {
     const current = () => this.#batch === batch;
@@ -2022,7 +2044,7 @@ class MeshNodeResources {
       for (;;) {
         log.debug('sync', { page: pages.length + 1, subscriptions: request.subscriptions.length, moment: request.moment });
         const outcome = await this.#versioned(() => this.#hostCallAsync<SyncPage>(
-          this.#client.ctn<ResourcesHostNode>().resources.sync(version, request), { timeoutMs: this.#subscribeTimeoutMs }));
+          this.#client.ctn<ResourcesHostNode>().resources.sync(version, request), { timeoutMs: this.#subscribeTimeoutMs }), current);
         if (!current()) return;
         if ('stale' in outcome) { this.#endStale(batch, sent, outcome.stale); return; }
         const page = outcome.value;
@@ -2310,9 +2332,9 @@ class MeshNodeResources {
    * holds that current list — the STANDALONE watcher subscription (roster only; does NOT subscribe
    * to the query's DATA). Returns a `using`-compatible {@link SubscriberListSubscription}
    * whose `ready` resolves on the first roster push and whose `subscribers` holds the latest roster.
-   * Refcounted (a 2nd subscribe of the same canonical query coalesces) + reconnect-safe (re-sent on any
-   * reconnect until its first roster arrives, and re-fired whenever subscriptions may be gone). It goes
-   * to the mesh node this instance holds resources for.
+   * Refcounted (a 2nd subscribe of the same canonical query coalesces) + reconnect-safe (sent again on
+   * every new connection, which the host answers with the roster as it stands). It goes to the mesh
+   * node this instance holds resources for.
    */
   subscribeCurrentSubscribers(query: QueryDescriptor): SubscriberListSubscription {
     let version: string | undefined;
@@ -2927,7 +2949,8 @@ export class ClientResources {
 
   /**
    * Inject the UI store every mesh node's effects write through: the factory's Vue-reactive
-   * adapter, replacing the headless in-memory default. Call once before the first transaction.
+   * adapter, replacing the headless in-memory default. Call once, before the first connection: the
+   * new adapter hears no count of batches cut off before it was bound.
    */
   bindStore(adapter: NebulaStoreAdapter): void {
     this.#storeAdapter = adapter;

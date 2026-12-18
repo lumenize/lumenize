@@ -2,11 +2,12 @@
  * How the store shows a connection that keeps dropping: `lmz.connection.batchesCutOff` mirrors the
  * Client's count, the count reaching three adds one toast, and the count back at zero takes it away.
  *
- * It runs here, over the real store with the Client's count handed to its adapter, because the
- * count it hears is the most at any one mesh node, and the running system cannot hold two mesh
- * nodes at different counts on demand: a fall from four to three needs one to take a step while
- * another stays cut off. `catch-up-keeps-failing` limbs 2 and 5 drive the count on the running
- * system, from the drops that make it to the step and the stop that end it.
+ * It runs here, over the real store with counts handed to its adapter, because it checks what the
+ * store does with a sequence of counts, and the running system gives a chosen sequence only by
+ * chance: a fall from four to three needs one mesh node to take a step while another stays cut
+ * off. `store-views.test.ts` holds two mesh nodes at different counts on a real Client, and
+ * `catch-up-keeps-failing` limbs 2 and 5 drive the count on the running system, from the drops that
+ * make it to the step and the stop that end it.
  */
 import { describe, it, expect } from 'vitest';
 import { createNebulaStore } from '../../../../packages/resources/src/frontend/create-nebula-client';

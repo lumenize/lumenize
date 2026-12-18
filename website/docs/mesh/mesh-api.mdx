@@ -59,6 +59,15 @@ broadcast<T = any>(
 
 For its options, failure handling and limits, see [Broadcast](./broadcast).
 
+### `closeClient()` — Close a Client's Connection
+
+Closes the connection of the Client `target` names, such as `{ bindingName: 'STAR', instanceName: 'acme.crm.tenant1/alice.9f2c41aa' }`. The Client reconnects and restores what it holds, whatever the reason for the close. Its host closes only an open socket, and only one whose Client has passage into the calling node. The handler hears only a failure. A Client's own `lmz` has no such call.
+
+```typescript @check-example('packages/mesh/src/lmz-api.ts')
+// this.lmz.closeClient()
+closeClient(target: { bindingName: string; instanceName: string }, handler: AnyContinuation): void;
+```
+
 ### Awaiting a result
 
 `call()` never returns a value — it delivers the outcome to a handler. The one place you can `await` a cross-node call is the **client-only** `callAsync` (a DO/Worker can't hold a Promise across hibernation, so it uses `call()` + a handler instead) — see [LumenizeClient § Awaiting a result](./lumenize-client#awaiting-a-result--callasync-client-only). The single awaited Workers-RPC hop that `call()` uses internally is private framework transport, not a public API.
