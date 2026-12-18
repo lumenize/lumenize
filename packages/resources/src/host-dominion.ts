@@ -10,9 +10,9 @@ import type { AuthClaims } from '@lumenize/mesh';
  * `acme.crm.dev` read every node of `acme.crm` (tasks/archive/nebula-confine-admin-bypass.md).
  * An unknown host name grants nothing, so the caller falls through to their grants.
  *
- * A subscription stores this verdict on its row, since its pushes hold no token, and a one-time
- * query read computes it live, and `OrgTree.requirePermission` checks it on a live call; all three
- * call this one function.
+ * A query's subscription stores this verdict on its row for the agent's reply stream, whose chunks
+ * carry no token. A read or a batch computes it live from the call in flight, and
+ * `OrgTree.requirePermission` checks it on a live call. All three call this one function.
  */
 export function hasDominionOverHost(claims: AuthClaims | undefined, hostName: string | undefined): boolean {
   return hostName !== undefined && hostName !== '' && hasDominionOver(claims, hostName);

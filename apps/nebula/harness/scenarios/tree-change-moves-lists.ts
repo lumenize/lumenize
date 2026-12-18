@@ -8,7 +8,7 @@
  * builds, refreshing on their own cookie.
  *
  *  1. **Bob accepts Alice's offer to co-own the list, and his open list at `user-bob` gains its
- *     todos in one message, with no reload.** The offer is her grant of `admin` on the list, which
+ *     todos through one batch, with no reload.** The offer is her grant of `admin` on the list, which
  *     lets Bob add the edge from `user-bob` himself. *Reds if an edge change patches no list, since
  *     nothing writes a todo and his list would wait for a reload.*
  *  2. **A second tab of Bob's, asleep past the grace period across that edge, wakes and gains the
@@ -18,26 +18,28 @@
  *     keeps them, and his sleeping tab wakes to the list it held.** *Reds if a subtree is compared
  *     with the removed edge still counted, or if a second path to a node is taken for none.*
  *  4. **Bob's list at a node he reads only through an edge is told it is denied when Alice removes
- *     that edge, and ends.** Nothing is written afterwards, so only the removal can tell him, and
- *     the limb reads the message his socket was sent, since his page would work the denial out
- *     from the tree it holds. *Reds if the edge change does not re-check the lists at the node it
- *     moved.*
+ *     that edge, and ends.** Nothing is written afterwards, so only the removal can tell him. Its
+ *     message carries its moment alone, and the batch that starts answers the list denied. Bob's
+ *     page hears every change to the tree through the tree it holds, so a Client of his that holds
+ *     no tree holds the list too. *Reds if the edge change sends no message to the lists at the
+ *     node it moved.*
  *  5. **Alice deletes a node holding a todo, and each open list over it loses the todo; her
  *     undelete brings it back.** *Reds if a deleted node's resources stay in a list above it, or
  *     if an undelete patches nothing.*
- *  6. **The message that brings Bob's list the todos also gives his tree `user-bob` among the
+ *  6. **The batch that brings Bob's list the todos also gives his tree `user-bob` among the
  *     list's parents, and nothing watching both sees one without the other.** *Reds if the tree's
  *     patch and the lists' patches are applied in steps of their own.*
  *  7. **An orphan stays in every page's tree.** Alice removes a node's last edge, and the node is
  *     still at `store.resources._OrgNode` in her page and in Bob's. *Reds if the tree's query
  *     reads only what sits under its node.*
- *  8. **A relabel in a tree of 500 nodes reaches Bob's page as a frame naming that one node, and
+ *  8. **A relabel in a tree of 500 nodes reaches Bob's page as one batch page naming that node, and
  *     the other entries of his store are the objects they were.** *Reds if a change sends the
  *     whole tree.*
  *  9. **Alice deletes a list Bob holds a grant on, and it enters the `store.queryDeleted` of the
  *     tree that Bob's page holds, with her as its deleter, while a page that never opened that
  *     list is sent nothing of it. Bob undeletes it from that entry, and it leaves the list and
- *     enters his tree in one message. A second delete by Alice puts it back in the list once.**
+ *     enters his tree through one message and one batch page. A second delete by Alice puts it
+ *     back in the list once.**
  *     *Reds if a delete reaches no deleted list, if its entry goes to tabs that do not hold it, or
  *     if an undelete leaves the list as it was, as it does when a commit tests the row it replaced
  *     as stored, whose `latest` is then 0.*
@@ -52,7 +54,7 @@ import assert from 'node:assert/strict';
 import { Browser } from '@lumenize/testing';
 import { effect, effectScope } from '@vue/reactivity';
 import { waitForEmail, uniqueTestEmail } from '@lumenize/email-test/client';
-import { ORG_TREE_QUERY, ROOT_NODE_ID, storedHashOf } from '@lumenize/resources/client';
+import { NebulaClient, ORG_TREE_QUERY, ROOT_NODE_ID, storedHashOf } from '@lumenize/resources/client';
 import type { OrgNodes } from '@lumenize/resources';
 import { createNebulaClient } from '@lumenize/resources/frontend';
 import type { Galaxy, Star } from '@lumenize/nebula';
@@ -62,7 +64,7 @@ import { connectDriver, readDevVar, scopeUrlOf } from '../lib/harness';
 import { ownApp, servedOntologyVersion } from '../lib/own-app';
 import { debugLines, loggedAfter, settleForAbsence, syncAnswers, waitForDebugLines } from '../lib/stdio';
 import { acceptInviteAndLogin } from '../../test/lib/email-login';
-import { recordingSocket } from '../lib/socket-stand-in';
+import { pageMomentOf, recordingSocket } from '../lib/socket-stand-in';
 
 export const needsContainer = true;
 /** It builds in its own Galaxy, so on a deployed target it leases a kept app (`ownApp`). */
@@ -182,7 +184,19 @@ export async function run(stack: DevStack): Promise<void> {
         await page.ready;
         return page;
       };
-      return { open };
+      /** A Client of this member's that a script builds, in a tab of its own: no store, so no tree. */
+      const bare = async (frames: string[]): Promise<NebulaClient> => {
+        const ctx = browser.context(scopeUrlOf(stack, star));
+        const client = new NebulaClient({
+          baseUrl: scopeUrlOf(stack, star), platformOrigin: stack.baseUrl, ontologyVersion: version,
+          fetch: ctx.fetch, sessionStorage: ctx.sessionStorage, BroadcastChannel: ctx.BroadcastChannel,
+          WebSocket: recordingSocket(frames),
+        });
+        closers.push(() => { try { client[Symbol.dispose](); } catch { /* already disposed */ } });
+        assert.ok(await until(30_000, () => client.connectionState === 'connected'), 'a Client that holds no tree never connected');
+        return client;
+      };
+      return { open, bare };
     };
     const aliceLogin = await join(userAlice);
     const bobLogin = await join(userBob);
@@ -274,7 +288,7 @@ export async function run(stack: DevStack): Promise<void> {
     bobList.onChange(() => { look(); if (watching) seenAtChange.push([...(bobList.resourceIds ?? [])]); else bobChanges++; });
     await alice.client.orgTree.setPermission(shopping, bobSub, 'admin');
     await bob.client.orgTree.addEdge(userBob, shopping);
-    await limb('limb 1 — Bob\'s edge brought the shopping list\'s todos into his open list in one message', async () => {
+    await limb('limb 1 — Bob\'s edge brought the shopping list\'s todos into his open list through one batch', async () => {
       assert.ok(await until(15_000, () => (bobList.resourceIds ?? []).length > 0),
         'Bob\'s list at user-bob never gained the shopping list\'s todos; nothing wrote a todo, so only the edge change can bring them');
       await settleForAbsence();
@@ -285,7 +299,7 @@ export async function run(stack: DevStack): Promise<void> {
     await limb('limb 6 — the todos and the edge reached Bob\'s page together, and nothing saw one without the other', async () => {
       assert.ok(sawTogether.some((seen) => seen.todos && seen.edge), `Bob's page never held the todos and the edge together: ${JSON.stringify(sawTogether)}`);
       assert.deepEqual(sawTogether.filter((seen) => seen.todos !== seen.edge), [],
-        'a change to the list or to the tree must find the other already there, since one message brings both');
+        'a change to the list or to the tree must find the other already there, since one batch brings both');
     });
     // The edge now carries Bob's own `admin` down from `user-bob`, so he revokes the offer.
     await bob.client.orgTree.revokePermission(shopping, bobSub);
@@ -325,18 +339,31 @@ export async function run(stack: DevStack): Promise<void> {
     if (bobAsleep.client.connectionState === 'disconnected') bobAsleep.client.connect();
 
     // ── LIMB 4: an edge Bob reads through is removed ────────────────────────────────────────────
-    // Bob's page holds the tree and would end the list for itself, so the list's own state shows
-    // nothing here. What the host sent his socket does: a message naming this list as denied.
+    // The removal sends Bob's tab its moment alone, and the batch that starts answers his list
+    // denied. The tab decides nothing from its own copy of the tree.
+    // Mutation: the removal sends no message to the lists at the node it moved → Bob's Client that
+    // holds no tree is sent nothing. His page is sent the moment still, since it holds the tree.
+    const bareFrames: string[] = [];
+    const bobBare = await bobLogin.bare(bareFrames);
+    const bareChores = bobBare.resources.subscribeCurrent(todosAt(chores));
+    closers.push(() => bareChores[Symbol.dispose]());
+    await bareChores.ready;
+    assert.deepEqual(bareChores.resourceIds, [dishes], 'Bob\'s Client that holds no tree must read chores through the edge first');
+    const bareBefore = bareFrames.length;
     const framesBefore = bobFrames.length;
     const choresHash = storedHashOf('current', todosAt(chores));
     await alice.client.orgTree.removeEdge(shared, chores);
     await limb('limb 4 — Bob\'s list at chores was told it is denied, and ended, when Alice removed the edge he read it through', async () => {
-      const told = () => bobFrames.slice(framesBefore).some((frame) => frame.includes('handlePush') && frame.includes(choresHash) && frame.includes('deniedNodes'));
+      const told = () => bobFrames.slice(framesBefore).some((frame) => pageMomentOf(frame) !== undefined && frame.includes(choresHash) && frame.includes('deniedNodes'));
       assert.ok(await until(15_000, told),
-        'nothing is written after the removal, so only the removal itself can send Bob\'s tab a message denying his list');
+        'nothing is written after the removal, so only the removal itself can start the batch that answers Bob\'s list denied');
       assert.ok(await until(15_000, () => bobChores.readError !== undefined), 'his list must then end');
       assert.deepEqual([bobChores.readError?.name, (bobChores.readError as { nodeId?: string } | undefined)?.nodeId, bobChores.resourceIds],
         ['PermissionDeniedError', chores, undefined], 'the Error must name the node his list is at, and the list holds no ids');
+      assert.ok(await until(15_000, () => bareFrames.slice(bareBefore).some((frame) => frame.includes('handlePush'))),
+        'only the removal\'s lookup of the lists at the node it moved can send a Client that holds no tree a message');
+      assert.ok(await until(15_000, () => (bareChores.readError as { nodeId?: string } | undefined)?.nodeId === chores),
+        `the chores list of Bob's Client that holds no tree must end naming chores: ${String(bareChores.readError)}`);
     });
 
     // ── LIMB 5: a node holding a todo is deleted, then undeleted ────────────────────────────────
@@ -383,8 +410,9 @@ export async function run(stack: DevStack): Promise<void> {
       const tombstone = treeIn(bob)[work] as { value?: { label: string }; meta?: { deleted?: boolean; recordedClaims?: { sub: string } } };
       assert.deepEqual([tombstone.value?.label, tombstone.meta?.deleted, tombstone.meta?.recordedClaims?.sub], ['Work', true, (alice.client.claims as { sub: string }).sub],
         'Bob\'s store must hold the list\'s tombstone, with what it deleted and Alice as its deleter');
-      // The barrier for the bystander's silence: the delete's own frame reached it, for the tree.
-      assert.ok(await until(15_000, () => bystanderFrames.slice(bystanderAt).some((frame) => frame.includes('handlePush') && frame.includes(treeHash9))),
+      // The barrier for the bystander's silence: the batch the delete's message started brought
+      // the tree's change.
+      assert.ok(await until(15_000, () => bystanderFrames.slice(bystanderAt).some((frame) => pageMomentOf(frame) !== undefined && frame.includes(treeHash9))),
         'the delete never reached the page that holds only the tree');
       await settleForAbsence();
       assert.deepEqual(bystanderFrames.slice(bystanderAt).filter((frame) => frame.includes(deletedHash)).length, 0,
@@ -394,8 +422,11 @@ export async function run(stack: DevStack): Promise<void> {
       await bob.client.orgTree.undeleteNode(work);
       assert.ok(await until(15_000, () => timesIn(work) === 0 && treeIn(bob)[work]?.value?.label === 'Work'
         && (treeIn(bob)[work] as { meta?: { deleted?: boolean } }).meta?.deleted !== true), 'Bob\'s undelete must take the list out of the deleted list and put it back in his tree');
-      const together = bobFrames.slice(undeleteAt).filter((frame) => frame.includes('handlePush') && frame.includes(deletedHash) && frame.includes(treeHash9));
-      assert.equal(together.length, 1, `one message must carry the deleted list's change and the tree's: ${together.length}`);
+      // One message, the undelete's moment, starts one batch, whose one page carries both changes.
+      const messages = bobFrames.slice(undeleteAt).filter((frame) => frame.includes('handlePush'));
+      const together = bobFrames.slice(undeleteAt).filter((frame) => pageMomentOf(frame) !== undefined && frame.includes(deletedHash) && frame.includes(treeHash9));
+      assert.deepEqual([messages.length, together.length], [1, 1],
+        `one message, and one page carrying the deleted list's change and the tree's: ${messages.length} message(s), ${together.length} page(s)`);
 
       await alice.client.orgTree.deleteNode(work);
       assert.ok(await until(15_000, () => timesIn(work) === 1), `a second delete must put the list back in Bob's deleted list: ${JSON.stringify(bobDeleted.ids)}`);
@@ -420,17 +451,17 @@ export async function run(stack: DevStack): Promise<void> {
     for (let i = 0; i < many.length; i += 25) {
       await Promise.all(many.slice(i, i + 25).map((id, j) => owner!.client.orgTree.ensureNode(id, ROOT_NODE_ID, `n-${i + j}`, `Node ${i + j}`)));
     }
-    await limb('limb 8 — a relabel in a tree of 500 nodes reached Bob\'s page as a frame naming one node, the other entries untouched', async () => {
+    await limb('limb 8 — a relabel in a tree of 500 nodes reached Bob\'s page as a batch page naming one node, the other entries untouched', async () => {
       assert.ok(await until(60_000, () => many.every((id) => treeIn(bob)[id]?.value !== undefined)), 'Bob\'s page never held the 500 nodes');
       const before = new Map(many.map((id) => [id, treeIn(bob)[id]]));
-      const treeHash = storedHashOf('current', ORG_TREE_QUERY);
       const framesAt = bobFrames.length;
       const relabelled = many[250]!;
       await owner!.client.orgTree.relabelNode(relabelled, 'Relabelled');
       assert.ok(await until(15_000, () => treeIn(bob)[relabelled]?.value?.label === 'Relabelled'), 'the relabel never reached Bob\'s page');
-      const carrying = bobFrames.slice(framesAt).filter((frame) => frame.includes('handlePush') && frame.includes(treeHash));
-      assert.equal(carrying.length, 1, `one frame must carry the tree's change: ${carrying.length}`);
-      assert.deepEqual(many.filter((id) => carrying[0]!.includes(id)), [relabelled], 'the frame must name the relabelled node and no other');
+      // The relabel's message carries its moment alone, and the batch it starts answers in one page.
+      const carrying = bobFrames.slice(framesAt).filter((frame) => pageMomentOf(frame) !== undefined);
+      assert.equal(carrying.length, 1, `one page must carry the tree's change: ${carrying.length}`);
+      assert.deepEqual(many.filter((id) => carrying[0]!.includes(id)), [relabelled], 'the page must name the relabelled node and no other');
       const moved = many.filter((id) => id !== relabelled && treeIn(bob)[id] !== before.get(id));
       assert.deepEqual(moved, [], `every other entry of Bob's store must be the object it was: ${moved.length} changed`);
     });

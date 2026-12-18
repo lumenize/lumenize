@@ -271,7 +271,7 @@ const SCENARIOS: Record<string, Scenario> = {
   'stale-write-catches-up': staleWriteCatchesUp, // a write refused as stale brings its tab to the refusal's moment before its handler runs, or skips when it is there (no Docker)
   'tab-at-one-moment': tabAtOneMoment, // a save during a batch waits for its step, the writer's tab applies the host's version of its save, and a cut batch starts again from the tab's moment (no Docker)
   'view-opens-in-one-batch': viewOpensInOneBatch, // a view's subscriptions reach its host as one batch, an added list's batch names the held ones and waits for a running one, and a batch is applied in one step (no Docker)
-  'one-engine-answers-every-call': oneEngineAnswersEveryCall, // a read answers each page as of the moment it began, through the tree as it stood; a filter names any path of a row; a catch-up names its query as its subscription stored it (no Docker)
+  'one-engine-answers-every-call': oneEngineAnswersEveryCall, // a read answers each page as of the moment it began, through the tree as it stood; a filter names any path of a row; a batch names its query as its subscription stored it (no Docker)
   'sync-answers-in-pages': syncAnswersInPages, // a batch answers in pages that each end under the host's figures, holds each named subscription after its page, removes what it no longer names, and refuses a malformed call whole (no Docker)
   'catch-up-keeps-failing': catchUpKeepsFailing, // a catch-up that fails is tried again, and three failures in a row stop the Client with an OutOfSyncError, the count carried across a reconnect and reset by a success (no Docker)
   // ── a call from another tab reaches the receiving Client, which refuses it ─────────────────

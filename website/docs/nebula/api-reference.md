@@ -98,7 +98,7 @@ try {
 | `AbortError` | The Client was stopped while the call waited, or the call's `AbortSignal` fired. | — |
 | `LoginRequiredError` | The session has ended, and the person has to sign in again. The Client has stopped: each call waiting on it rejects with this, a write held offline included, and so does each call made before it connects again. | — |
 | `HostDeletedError` | The scope the page belongs to was deleted. The Client does not reconnect, so each call waiting on it rejects with this, and so does each later one. | — |
-| `OutOfSyncError` | The page could not catch up with the host: three catch-ups in a row failed, each timed out or refused while connected. The Client has stopped as it does for `LoginRequiredError`, and `store.lmz.connection.stoppedWith` holds this Error. The platform adds a toast with a reload button, so a page need not show one; loading the page again starts a fresh Client. | — |
+| `OutOfSyncError` | The page could not catch up with the host: three batches in a row failed, each timed out or refused while connected. The Client has stopped as it does for `LoginRequiredError`, and `store.lmz.connection.stoppedWith` holds this Error. The platform adds a toast with a reload button, so a page need not show one; loading the page again starts a fresh Client. | — |
 
 A rejection no code catches is an unhandled rejection, which the browser's console shows, so a forgotten `catch` is loud rather than silent.
 
@@ -400,7 +400,7 @@ interface QuerySubscription extends Disposable {
 
 **The query delivers each result's value too.** Read it the normal way, `store.resources.<typeName>[id].value.*`: the store already holds it, so reading it opens nothing more, however long the list. `resourceIds` carries no order. Sort on `store.resources.<typeName>[id].meta.validFrom` for the order of each resource's latest write, in which an edited resource moves; a list whose order a person sets by hand, by dragging, is a container resource's array of ids (see [Coding your UI § Lists](./coding-your-ui.md)).
 
-**Everyone who reads the node gets the same list, and anyone else is refused.** A grant at a node reaches everything beneath it, so the one check at the query's node decides every result. A page whose viewers read different parts of a list queries at the node each viewer reads. A node added, moved or removed beneath the query's node moves the list's results with the tree change's own message. `[Symbol.dispose]()` is per-handle (refcounted); the server-side `unsubscribeQuery` fires when the last handle releases.
+**Everyone who reads the node gets the same list, and anyone else is refused.** A grant at a node reaches everything beneath it, so the one check at the query's node decides every result. A page whose viewers read different parts of a list queries at the node each viewer reads. A node added, moved or removed beneath the query's node moves the list's results with the tree change's own message. `[Symbol.dispose]()` is per-handle (refcounted). When the last handle releases, the Client's next batch leaves the list out, and the host drops its row.
 
 ### Show the refusal, and offer to ask
 
@@ -442,7 +442,7 @@ const askWhom = computed(() => isPermissionDeniedError(list.readError) ? whoCanG
 
 `askForAccess` is the app's own: it sends the ask the way the app reaches people. A grant's key that `isPersonSub` rejects, such as `agent:lumenize`, is skipped, since nobody reads an ask sent there.
 
-**A page that was away catches up.** A tab whose connection dropped, or that missed a change, names the moment its lists hold when it comes back, and receives what was written since, in parts of about 2 MB, applied as one step so two lists never disagree. A list whose moment the host cannot answer from, as after the app's data was reset, reads again from the start.
+**A page catches up in batches.** A batch is one call that brings everything a tab subscribes to at its host up to date, as of one moment. A tab sends one when a view subscribes, on every new connection, and after each change the host tells it of. It names the moment its lists hold and receives what was written since, in parts of up to 4 MB, applied as one step so two lists never disagree. A list whose moment the host cannot answer from, as after the app's data was reset, reads again from the start.
 
 To watch **who is subscribed** to a current list (its live roster) rather than its data, see [`client.subscribeCurrentSubscribers`](#subscribecurrentsubscribers).
 
@@ -671,7 +671,7 @@ A store write, a `v-model` field or an assignment under `store.resources`, has n
 | `'committed'` | none | cleared |
 | `'use-server'`, a lost conflict | none | none |
 | `'validation-failed'`, `'permission-denied'`, `'deleted'`, `'retries-exhausted'`, `'human-in-the-loop'` | one | `TransactionRefusedError` |
-| an `OntologyStaleError`, a timeout, a failed send or catch-up, an answer the Client does not recognize | one | that Error |
+| an `OntologyStaleError`, a timeout, a failed send or batch, an answer the Client does not recognize | one | that Error |
 | a stop of the Client | none; an `OutOfSyncError` stop adds one, with a reload button, for the page | the stop's Error |
 
 An awaited [`transaction()`](#resourcestransaction) adds neither, since it rejects to its caller, and so does a store edit that a `transaction()` call took into its batch.
@@ -706,7 +706,7 @@ transactionDebounce(
 
 `transactionDebounce` exists as a **runtime override** for edge cases the annotation model doesn't cover — A/B testing different debounce values, slower-network modes, role-based tuning. Precedence: runtime override > ontology annotation > type-based default > framework default (`1000` / `3000`).
 
-**Resource-level merge rule** when multiple fields have pending writes with different timings: **shortest active timer wins** for both `quietMs` and `maxWaitMs`. Clicking a `@debounce(0)` checkbox flushes the entire pending resource transaction immediately, including any pending text-field edits — which matches the intuition that the click was a deliberate commit. While the page catches up with its host, the flush waits for the catch-up to end.
+**Resource-level merge rule** when multiple fields have pending writes with different timings: **shortest active timer wins** for both `quietMs` and `maxWaitMs`. Clicking a `@debounce(0)` checkbox flushes the entire pending resource transaction immediately, including any pending text-field edits — which matches the intuition that the click was a deliberate commit. While the page catches up with its host, the flush waits for the batch to end.
 
 Other middleware-level behaviors (always-on, not configurable per-call): pending writes flush on input blur (a `focusout` on the bound input) and on `client.dispose()` (component unmount does not itself flush — the quiet/max-wait timers, which are per-`(rt, rid)` not per-component, still submit a buffered write on schedule). At most one transaction in flight per `(rt, rid)`; subsequent writes buffer and submit using the in-flight transaction's resulting version. State machine + property tests at [tasks/archive/debounce-serial-queue.md](https://github.com/lumenize/lumenize/blob/main/tasks/archive/debounce-serial-queue.md).
 
@@ -1286,7 +1286,7 @@ Each op's fate says what to show:
 
 - **`'permission-denied'`, with `nodeId` and `permission`:** whom to ask, found by climbing the org tree from that node to the nearest person holding `admin` there.
 - **`'validation-failed'`, with `errors`:** the fields to fix.
-- **`'use-server'` and `'human-in-the-loop'`, with the server's `snapshot`:** a conflict ended with the server's value, or was left for the person to merge. The tab takes that snapshot from the catch-up the conflict started, not from the refusal. Neither carries `retryable`, since a blind resubmit would overwrite the value the page chose to keep.
+- **`'use-server'` and `'human-in-the-loop'`, with the server's `snapshot`:** a conflict ended with the server's value, or was left for the person to merge. The tab takes that snapshot from the batch the conflict started, not from the refusal. Neither carries `retryable`, since a blind resubmit would overwrite the value the page chose to keep.
 - **`'deleted'`, with its `tombstone`:** the resource was deleted, and an `undelete` brings it back.
 - **`'sibling-refused'`:** another op of the batch sank this one: it was sound, or its conflict was being merged.
 
@@ -1299,7 +1299,7 @@ What each end does to the optimistic store:
 | `TimeoutError`, or the send's own Error | Every optimistic write rolls back, and no handler runs. |
 | `OntologyStaleError` | Nothing changes: `onShouldRefreshUI` has run, and a reload follows. |
 
-The transaction's own 10 s timeout runs only while the Client is connected. A write made offline waits, so a blip never rolls it back, and a "your changes are queued" banner stays honest. A write already sent when the connection drops waits as well, and is sent again when the host could not keep its answer. Only a stop of the Client ends the wait, with the Error it stopped with: `LoginRequiredError` when the session ends, `HostDeletedError` when the scope was deleted, and `OutOfSyncError` when catch-ups keep failing. (Held writes live in memory only; a full page reload while offline drops anything unsent.)
+The transaction's own 10 s timeout runs only while the Client is connected. A write made offline waits, so a blip never rolls it back, and a "your changes are queued" banner stays honest. A write already sent when the connection drops waits as well, and is sent again when the host could not keep its answer. Only a stop of the Client ends the wait, with the Error it stopped with: `LoginRequiredError` when the session ends, `HostDeletedError` when the scope was deleted, and `OutOfSyncError` when batches keep failing. (Held writes live in memory only; a full page reload while offline drops anything unsent.)
 
 ## `TransactionResourceResolution` {#transactionresourceresolution}
 

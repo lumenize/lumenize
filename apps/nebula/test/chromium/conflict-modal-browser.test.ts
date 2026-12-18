@@ -26,8 +26,8 @@ import { pageEndpoints, PAGE_STAR } from './factory-harness';
 const ONTOLOGY = `interface todo { title: string; description?: string; status?: 'open' | 'done'; }`;
 
 describe('async-modal conflict handler (real chromium, real WS + dialog)', () => {
-  // The refusal names the todo alone, so its server copy comes from the catch-up the refusal starts.
-  // This client holds the todo neither by a query nor by id, so that catch-up reads it once.
+  // The refusal names the todo alone, so its server copy comes from the batch the refusal starts.
+  // This client holds the todo neither by a query nor by id, so that batch reads it once.
   it('opens a real <dialog> on conflict; the user choice applies as a use-this verdict', async () => {
     // The page is signed in as its Star's own admin (the lane's global setup), so every client here
     // acts at that Star, and the admin's dominion there satisfies `applyOntologyForTest`'s
@@ -98,7 +98,7 @@ describe('async-modal conflict handler (real chromium, real WS + dialog)', () =>
       // The handler stashed the conflict + called showModal(). Simulate the user
       // clicking "Keep mine": close the real dialog with returnValue 'mine'.
       await vi.waitFor(() => expect(store.ui.conflict).toBeTruthy(), { timeout: 10000 });
-      expect(store.ui.conflict.server.value.title).toBe('theirs'); // the catch-up's copy
+      expect(store.ui.conflict.server.value.title).toBe('theirs'); // the batch's copy
       expect(store.ui.conflict.server.meta.validFrom).toBe(changed.resources[id].validFrom);
       const modalEl = document.getElementById('conflict-modal') as HTMLDialogElement;
       expect(modalEl.open).toBe(true); // showModal() really opened it (real browser)

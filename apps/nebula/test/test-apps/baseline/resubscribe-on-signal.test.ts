@@ -33,17 +33,17 @@ async function closeFromHost(client: NebulaClientTest, code: number): Promise<vo
   });
 }
 
-/** The Star's resource subscriber rows: the server-internal state a batch writes again. */
-async function resourceRows(star: string): Promise<Array<{ clientAddress: string; dominion: number }>> {
+/** The addresses of the Star's resource subscriber rows: the server-internal state a batch writes. */
+async function resourceRows(star: string): Promise<string[]> {
   return (runInDurableObject as any)((env as any).STAR.getByName(star), (_i: unknown, ctx: DurableObjectState) =>
-    ctx.storage.sql.exec(`SELECT clientAddress, dominionOverHostAtSubscribe AS dominion
-      FROM Subscriptions WHERE kind = 'resource'`).toArray());
+    ctx.storage.sql.exec(`SELECT clientAddress FROM Subscriptions WHERE kind = 'resource'`).toArray()
+      .map((r) => r.clientAddress as string));
 }
 
 /** The Star's query rows for one client: each query's hash and the admin verdict it holds. */
 async function queryVerdicts(star: string, client: NebulaClientTest): Promise<Record<string, number>> {
   return (runInDurableObject as any)((env as any).STAR.getByName(star), (_i: unknown, ctx: DurableObjectState) =>
-    Object.fromEntries(ctx.storage.sql.exec(`SELECT topic, dominionOverHostAtSubscribe AS dominion
+    Object.fromEntries(ctx.storage.sql.exec(`SELECT topic, dominionOverHost AS dominion
       FROM Subscriptions WHERE kind = 'query' AND clientAddress = ?`, addressOfClient(client)).toArray()
       .map((r) => [r.topic, r.dominion])));
 }
@@ -67,7 +67,7 @@ describe('every new connection sends a batch naming what the tab holds', () => {
     await sub.snapshot;
     await a.holdTree();
     const treeHash = storedHashOf('current', ORG_TREE_QUERY);
-    expect((await resourceRows(star)).map((r) => r.dominion)).toEqual([1]);
+    expect(await resourceRows(star)).toEqual([addressOfClient(a)]);
     expect(await queryVerdicts(star, a)).toEqual({ [treeHash]: 1 });
 
     const claims = a.claims!;
@@ -83,7 +83,7 @@ describe('every new connection sends a batch naming what the tab holds', () => {
       await a.lmz.callAsync('STAR', star, (a.ctn() as any).resources.orgTree().getState());
       // MUTATION: skip the batch's comparison of the verdict, and the tree's row keeps 1.
       await vi.waitFor(async () => {
-        expect((await resourceRows(star)).map((r) => r.dominion)).toEqual([]);
+        expect(await resourceRows(star)).toEqual([]);
         expect([sub.readError?.name, (sub.readError as { nodeId?: string } | undefined)?.nodeId]).toEqual(['PermissionDeniedError', ROOT_NODE_ID]);
         expect(await queryVerdicts(star, a)).toEqual({ [treeHash]: 0 });
       }, { timeout: 10_000 });
@@ -206,7 +206,7 @@ describe('every new connection sends a batch naming what the tab holds', () => {
     expect((a.lastResult as TransactionResult).ok).toBe(true);
     // The host gives b up once the Gateway's wait for it passes, and drops b's row. The message the
     // write sent is then gone, so only the batch b's connect() sends can bring the change.
-    await vi.waitFor(async () => expect((await resourceRows(star)).filter((r) => r.clientAddress === addressOfClient(b))).toEqual([]));
+    await vi.waitFor(async () => expect((await resourceRows(star)).filter((address) => address === addressOfClient(b))).toEqual([]));
     b.connect();
     await vi.waitFor(() => expect(b._heldForTest(resourceId)?.value).toEqual({ title: 'meanwhile' }), { timeout: 10_000 });
     a[Symbol.dispose]();

@@ -46,9 +46,9 @@ import { Subscriptions } from './subscriptions';
 import type { QuerySubscriberRow } from './subscriptions';
 import { compileIndex, compileQuery, compileWhere, QUERY_INDEX_PREFIX, resolveField } from './query';
 import type { CompiledQuery, CompiledWhere, Filter } from './query';
-import { canonicalQueryHash, LARGE_QUERY_BYTES, PUSH_BYTES, QUERY_PAGE_BYTES, storedFormOf, storedHashOf, SYNC_PAGE_BYTES, SYNC_PAGE_ROWS, SYNC_SUBSCRIPTIONS_MAX } from './query-hash';
+import { canonicalQueryHash, LARGE_QUERY_BYTES, QUERY_PAGE_BYTES, storedFormOf, storedHashOf, SYNC_PAGE_BYTES, SYNC_PAGE_ROWS, SYNC_SUBSCRIPTIONS_MAX } from './query-hash';
 import type { ReadCall } from './query-hash';
-import type { CatchUpEntry, CatchUpPage, CatchUpRequest, CatchUpResourceEntry, PushMessage, QueryDescriptor, QueryPage, QueryPush, QueryReadResult, ResourceDeniedPush, SubscribeAnswer, SubscriberEntry, SyncPage, SyncPageFigures, SyncQueryEntry, SyncRequest, SyncResourceEntry } from './query-hash';
+import type { PushMessage, QueryDescriptor, QueryPage, QueryReadResult, SubscriberEntry, SyncPage, SyncPageFigures, SyncQueryEntry, SyncRequest, SyncResourceEntry } from './query-hash';
 import { hasDominionOverHost } from './host-dominion';
 import { diff, parse, stringify } from '@lumenize/structured-clone';
 import type { JsonValue, MergePatch } from '@lumenize/structured-clone';
@@ -56,7 +56,7 @@ import type { OperationDescriptor, TransactionResult, Snapshot } from './snapsho
 import type { OntologyVersionRow } from './ontology-version';
 import {
   InstallerRequiredError, NodeNotFoundError, NoOntologyInstalledError, OntologyHookError, OntologyStaleError,
-  PermissionDeniedError, ResourceMovedOnError, SlugTakenError, StaleMidTransactionError, isOntologyStaleError,
+  ResourceMovedOnError, SlugTakenError, StaleMidTransactionError, isOntologyStaleError,
 } from './errors';
 import { NewOntologyVersionContextTarget } from './new-ontology-version-context';
 import type { NewOntologyVersionOutcome } from './new-ontology-version-context';
@@ -118,15 +118,6 @@ export interface InstalledOntology {
  * node registers a query, so every query counted has a reader.
  */
 export const MAX_LIVE_QUERIES_PER_TYPE = 200;
-
-/**
- * A catch-up's find for one type: the ids and moments written after a moment, in write order, from
- * `idx_Snapshots_written` alone. A catch-up runs one per type and merges them by moment, since a
- * read of several types through `typeName IN` sorts every row since the moment before it returns
- * its first, and so cannot stop at a page's budget.
- */
-export const WRITTEN_SINCE = `SELECT resourceId, validFrom FROM Snapshots INDEXED BY idx_Snapshots_written
-  WHERE typeName = ? AND validFrom > ? ORDER BY validFrom`;
 
 /**
  * A batch's read of what one type wrote in its span, after `since` and at or before `endMoment`,
@@ -378,8 +369,8 @@ export interface NodeInviteOutcome { sent: string[]; failed: InviteeError[] }
  *
  * Each member reports that refusal where it reports a stale version, except `transaction`,
  * which returns a stale version as a value and throws this refusal, as it throws its refusal
- * of a platform type's op: both are a bad argument. Every `unsubscribe` takes
- * no version and names nothing to judge, so a stale page can still let go of its rows.
+ * of a platform type's op: both are a bad argument. `unsubscribeCurrentSubscribers` takes no
+ * version and names nothing to judge, so a stale page can still let go of its roster row.
  */
 export interface ResourcesRequests {
   /** Returns a stale version's `OntologyStaleError` as a VALUE, as it always has. */
@@ -389,7 +380,7 @@ export interface ResourcesRequests {
   /**
    * A page of the current resources a query names, read once: no subscriber row and no live
    * query. Pass the cursor the last page carried, unchanged, for the next. Throws a stale
-   * version's `OntologyStaleError`, the refusal a subscription would push for the query, and a
+   * version's `OntologyStaleError`, the refusal a batch would answer for the query, and a
    * refusal of a cursor this host did not make or can no longer continue. A caller who cannot
    * read the query's node is answered the node in `deniedNodes`.
    */
@@ -404,38 +395,6 @@ export interface ResourcesRequests {
    */
   querySnapshots(ontologyVersion: string | undefined, query: QueryDescriptor, cursor?: string): QueryPage;
   /**
-   * Subscribe to one resource, answered with its snapshot, or `null` for an id nothing holds yet,
-   * whose create is then pushed, beside the host's latest moment. A caller who cannot read it is
-   * answered the node in `deniedNodes`, and no subscription is kept. Throws a stale version's
-   * `OntologyStaleError`, and the refusal of a resource of another type.
-   */
-  subscribe(ontologyVersion: string | undefined, resourceType: string, resourceId: string): SubscribeAnswer;
-  unsubscribe(resourceType: string, resourceId: string): void;
-  /**
-   * Subscribe to the current resources a query names, answered with the first page of its result,
-   * as {@link queryCurrent} answers, written in the same turn as the subscription row, so every
-   * commit after the page's moment is pushed. A caller who cannot read the query's node is
-   * answered the node in `deniedNodes` and holds no row. Throws a stale version's
-   * `OntologyStaleError` and a refused query's error. `unsubscribeQuery` ends it.
-   */
-  subscribeCurrent(ontologyVersion: string | undefined, query: QueryDescriptor): QueryPage;
-  /** {@link subscribeCurrent} of each resource's latest snapshot, a tombstone or not. */
-  subscribeLatest(ontologyVersion: string | undefined, query: QueryDescriptor): QueryPage;
-  /** {@link subscribeCurrent} of the deleted resources, each as its tombstone. */
-  subscribeDeleted(ontologyVersion: string | undefined, query: QueryDescriptor): QueryPage;
-  /**
-   * Catch up the caller's queries from the moments it holds, a page at a time: each query's patch
-   * to the page's moment, its node in `deniedNodes` for a caller who no longer reads it, `readWhole`
-   * for a moment the host cannot answer from, or the error a subscribe would throw for it. Each
-   * request writes a query's subscription row where it is absent, or where the caller's claims
-   * differ from the row's, under the checks a subscribe makes, so a row reaped between two pages
-   * comes back. The last page also answers each resource named by id, as of its moment, and
-   * writes its row the same way unless the request marks it to be read once. With no version, a
-   * request naming an app's type, by its query or by the resource's current type, is refused in
-   * its own answer. Throws a stale version's `OntologyStaleError`.
-   */
-  catchUp(ontologyVersion: string | undefined, requests: CatchUpRequest[]): CatchUpPage;
-  /**
    * One page of a batch: what the tab needs to hold every subscription it names at this host as of
    * one end moment, the host's latest when the first page was read. The first call names the tab's
    * moment, if it holds one, and its whole list, and writes and removes the tab's rows to match.
@@ -445,10 +404,9 @@ export interface ResourcesRequests {
    * the host cannot answer.
    */
   sync(ontologyVersion: string | undefined, request: SyncRequest): SyncPage;
-  unsubscribeQuery(queryHash: string): void;
   /**
-   * Who holds {@link subscribeCurrent} of `query`. Pushes a stale version's `OntologyStaleError`
-   * on the roster channel.
+   * Who holds a subscription to the current resources of `query`, which a batch names. Pushes a
+   * stale version's `OntologyStaleError` on the roster channel.
    */
   subscribeCurrentSubscribers(ontologyVersion: string | undefined, query: QueryDescriptor): void;
   unsubscribeCurrentSubscribers(queryHash: string): void;
@@ -548,8 +506,8 @@ const rowKey = (version: string) => `ontology:${version}`;
 
 /**
  * Every table and storage key the plane's parts own, which a wipe drops before rebuilding them:
- * `Snapshots`, which holds the org tree's nodes with every other resource, and `Subscriptions`
- * with each live query's last push moment. The ontology keys go by their `ontology:` prefix. Anything a host keeps outside the
+ * `Snapshots`, which holds the org tree's nodes with every other resource, and `Subscriptions`.
+ * The ontology keys go by their `ontology:` prefix. Anything a host keeps outside the
  * plane — the Star's `config` — survives, and so does mesh's identity, which is why the same call
  * can send straight after a wipe. One plane key survives too, `resources:latestMoment`, and must:
  * moments can run ahead of the clock, so only the stored key keeps a moment minted after a wipe
@@ -558,38 +516,12 @@ const rowKey = (version: string) => `ontology:${version}`;
  * not a derivation, so `plane-wipe.test.ts` reads every table from `sqlite_master` after a wipe and
  * matches the set exactly: a table a part adds reds it until someone decides whether it goes here.
  */
-const PLANE_TABLES = ['Subscriptions', 'QueryMoments', 'Snapshots'] as const;
+const PLANE_TABLES = ['Subscriptions', 'Snapshots'] as const;
 const PLANE_KEYS = [OLDEST_MOMENT_KEY] as const;
-
-/** What one tab is sent for one commit or grant change, before its message is built. */
-interface TabMessage {
-  pushes: Record<string, QueryPush>;
-  resources: Record<string, Snapshot | ResourceDeniedPush>;
-}
-
-/** How one written resource changed a query's result. */
-export type Change =
-  | { resourceId: string; kind: 'entered'; after: Record<string, SqlStorageValue> }
-  | { resourceId: string; kind: 'changed'; before: Record<string, SqlStorageValue>; after: Record<string, SqlStorageValue> }
-  | { resourceId: string; kind: 'left' };
-
-/** A live query a commit touched: its subscribers, and how its result changed. */
-interface TouchedQuery {
-  queryHash: string;
-  query: QueryDescriptor;
-  rows: QuerySubscriberRow[];
-  changes: Change[] | null;
-}
 
 /** What an index covers, as its `CREATE INDEX` says it: the text from its table on, which `sqlite_master` keeps as written. */
 function indexBody(createSql: string): string {
   return createSql.slice(createSql.indexOf(' ON Snapshots('));
-}
-
-function tabOf(tabs: Map<string, TabMessage>, address: string): TabMessage {
-  let tab = tabs.get(address);
-  if (!tab) tabs.set(address, tab = { pushes: {}, resources: {} });
-  return tab;
 }
 
 /** A stored row's snapshot in the encoding `diff` compares: the value as stored, and its meta. */
@@ -603,20 +535,9 @@ function patchesBetween(before: Record<string, SqlStorageValue>, after: Record<s
   return step.kind === 'patches' ? step.patches : undefined;
 }
 
-/** {@link storedHashOf}, or `''` for a query it refuses: for a log line, or a refusal's key. */
-function hashOrEmpty(call: ReadCall, query: QueryDescriptor): string {
-  try { return storedHashOf(call, query); } catch { return ''; }
-}
-
-/** Whether a catch-up's request names a resource by id, rather than a query. */
-function isResourceRequest(request: CatchUpRequest): request is Extract<CatchUpRequest, { resourceId: string }> {
-  return typeof request === 'object' && request !== null && 'resourceId' in request;
-}
-
-/** A message's query entries with each patch dropped to its moment, which tells a tab to catch up. */
-function momentsOnly(pushes: Record<string, QueryPush>): Record<string, QueryPush> {
-  return Object.fromEntries(Object.entries(pushes).map(([hash, entry]) =>
-    [hash, 'patch' in entry ? { previousMoment: entry.previousMoment } : entry]));
+/** {@link storedHashOf} for a current list, or `''` for a query it refuses: for a log line, or a refusal's key. */
+function hashOrEmpty(query: QueryDescriptor): string {
+  try { return storedHashOf('current', query); } catch { return ''; }
 }
 
 /**
@@ -637,7 +558,7 @@ export interface ResourcesResults {
   onInviteResult(grants: Record<string, NodeInviteGrant[]>, result?: unknown): Promise<void>;
   /** A source's answer — a Star's `getCurrentOntology()` fire-back. Installs a row it has not. */
   onOntologyPulled(result?: unknown): void;
-  /** The one reaper, for a push, the tree's and a roster's: when the tab's host node reports it
+  /** The one reaper, for a commit's message and a roster's: when the tab's host node reports it
    *  gone, every row of its address is removed, of every kind, and the tab's connection is closed
    *  where any was. The tab is `callContext.callee`, the fire-back's last hop, which that host node
    *  writes. It restores everything it holds on its next connection, which writes each removed row
@@ -746,29 +667,24 @@ export class Resources {
    * so whatever an `OrgTree` holds is reachable from it. Thunks, never captured values — this runs
    * inside the host's `onStart()`, where `lmz.instanceName` is not yet stamped. The host name is
    * the scope the `access.scopeAdmin` bypass is confined to, at every confinement point
-   * (`OrgTree.requirePermission`, the subscribe-time writers and the one-time query read, each
+   * (`OrgTree.requirePermission`, the query row a batch writes and the one-time query read, each
    * through `hasDominionOverHost`), and each fails closed on an absent one.
    */
   #build(): void {
     const getCallContext = () => this.#lmz().callContext;
     const getHostName = () => this.#hostName();
     // Fires only AFTER construction — on a real tree mutation — so the registry, assigned below,
-    // exists by then. A node's write goes to the tabs holding the tree's query, and a grant changed
-    // sends each subscriber who no longer reads its query's node the denial at once. A grant given
-    // re-runs nothing: a client holding the tree subscribes again to what it was denied.
+    // exists by then.
     // The tree's nodes are stored in `Snapshots`, so it is built first and reaches the tree
     // through a thunk; the tree holds its storage as closures, since the wire holds the tree.
     this.#snapshots = new Snapshots(this.#ctx, getCallContext, () => this.#orgTree, () => this.#installedVersion());
     this.#orgTree = new OrgTree(getCallContext, (change) => {
-      // A node's write is a commit like any other. Its snapshot goes to whatever subscribes to
-      // it, the writer's tab included, which made the change through the tree and holds no copy;
-      // and a change to the tree's shape moves results through the lists over it, in that message.
+      // A node's write is a commit like any other, and its moment goes to each tab with a row that
+      // covers it, the writer's tab included, which made the change through the tree. A change to
+      // the tree's shape and a grant touch more rows than the node's own. The host hears of it
+      // too: a Galaxy brings back one of its own nodes that someone deleted.
       const written = this.#snapshots.latestSnapshot(change.nodeId);
-      const mutations = written ? new Map([[change.nodeId, written]]) : undefined;
-      if (mutations) this.#fanOut(mutations, change.moved ? change.nodeId : undefined);
-      if (change.grant !== undefined) this.#recheckGrant({ nodeId: change.nodeId, sub: change.grant });
-      // The host hears of it too: a Galaxy brings back one of its own nodes that someone deleted.
-      if (mutations) this.#onCommitted?.(mutations);
+      if (written) this.#announce(new Map([[change.nodeId, written]]), change);
     }, getHostName, {
       current: () => this.#snapshots.currentNodes() as Array<{ nodeId: string; value: OrgNodeValue }>,
       currentSnapshots: () => this.#snapshots.currentNodeSnapshots(),
@@ -776,7 +692,7 @@ export class Resources {
       latest: (resourceId) => this.#snapshots.latestRow(resourceId),
       write: (nodeId, value, deleted) => this.#snapshots.writeNode(nodeId, value, deleted),
     });
-    this.#subscriptions = new Subscriptions(this.#ctx, getCallContext, this.#snapshots, getHostName);
+    this.#subscriptions = new Subscriptions(this.#ctx, getCallContext, getHostName);
     this.#ensureRoot();
     this.#ensureAbout();
   }
@@ -885,18 +801,19 @@ export class Resources {
   }
 
   /**
-   * One line per Client subscribe that reaches the host, refused or not, so a reader of the logs can
-   * count how often a subscribe was sent and place it against the `installed` line.
+   * One line per roster subscribe that reaches the host, refused or not, so a reader of the logs can
+   * count how often one was sent and place it against the `installed` line.
    */
-  #subscribeArrived(kind: 'resource' | 'query' | 'roster', topic: string, clientAddress: string, stale: Error | null): void {
+  #subscribeArrived(topic: string, clientAddress: string, stale: Error | null): void {
     debug('nebula.Resources.subscribe').debug('arrived', {
-      instanceName: this.#lmz().instanceName, kind, topic, clientAddress, stale: stale !== null,
+      instanceName: this.#lmz().instanceName, kind: 'roster', topic, clientAddress, stale: stale !== null,
     });
   }
 
   /**
    * One line per batch page that reaches the host, refused or not, naming each resource it names
-   * by id, as a catch-up's line does, and how many queries it names.
+   * by id, and how many queries it names. A restore sends a batch, so this is how a reader of the
+   * logs counts what a restore sent.
    */
   #syncArrived(request: unknown, clientAddress: string, stale: Error | null): void {
     const named = Array.isArray((request as SyncRequest | null)?.subscriptions) ? (request as SyncRequest).subscriptions : [];
@@ -906,18 +823,6 @@ export class Resources {
       queries: named.filter((s) => typeof s === 'object' && s !== null && 'query' in s).length,
       page: typeof (request as SyncRequest | null)?.cursor === 'string' ? 'later' : 'first',
       clientAddress, stale: stale !== null,
-    });
-  }
-
-  /**
-   * One line per Client catch-up that reaches the host, refused or not, naming each resource by id
-   * it names. A restore sends a catch-up where it once sent a subscribe for each, so this is how a
-   * reader of the logs counts what a restore sent.
-   */
-  #catchUpArrived(requests: unknown, clientAddress: string, stale: Error | null): void {
-    const resources = Array.isArray(requests) ? requests.filter(isResourceRequest).map((request) => request.resourceId) : [];
-    debug('nebula.Resources.catchUp').debug('arrived', {
-      instanceName: this.#lmz().instanceName, resources, clientAddress, stale: stale !== null,
     });
   }
 
@@ -933,13 +838,6 @@ export class Resources {
       const stale = this.#gateClientOp(ontologyVersion, () => [query?.typeName]);
       if (stale) throw stale;
       return read();
-    };
-    const subscribeTo = (call: ReadCall, ontologyVersion: string | undefined, query: QueryDescriptor, subscribe: (address: string) => QueryPage) => {
-      const address = this.#caller();
-      const stale = this.#gateClientOp(ontologyVersion, () => [query?.typeName]);
-      this.#subscribeArrived('query', hashOrEmpty(call, query), address, stale);
-      if (stale) throw stale;
-      return subscribe(address);
     };
     return {
       transaction: (ontologyVersion, ops) => {
@@ -961,55 +859,6 @@ export class Resources {
       queryLatest: (ontologyVersion, query, cursor) => readOnce(ontologyVersion, query, () => this.doQueryLatest(query, cursor)),
       queryDeleted: (ontologyVersion, query, cursor) => readOnce(ontologyVersion, query, () => this.doQueryDeleted(query, cursor)),
       querySnapshots: (ontologyVersion, query, cursor) => readOnce(ontologyVersion, query, () => this.doQuerySnapshots(query, cursor)),
-      subscribe: (ontologyVersion, resourceType, resourceId) => {
-        const address = this.#caller();
-        const stale = this.#gateClientOp(ontologyVersion, () => [this.#snapshots.currentTypeName(resourceId)]);
-        this.#subscribeArrived('resource', resourceId, address, stale);
-        if (stale) throw stale;
-        return this.doSubscribe(resourceType, resourceId, address);
-      },
-      unsubscribe: (resourceType, resourceId) => {
-        void resourceType; // resource rows key on the id; the type lives on the snapshot
-        this.removeSubscriber(resourceId, this.#caller());
-      },
-      subscribeCurrent: (ontologyVersion, query) =>
-        subscribeTo('current', ontologyVersion, query, (address) => this.doSubscribeCurrent(query, address)),
-      subscribeLatest: (ontologyVersion, query) =>
-        subscribeTo('latest', ontologyVersion, query, (address) => this.doSubscribeLatest(query, address)),
-      subscribeDeleted: (ontologyVersion, query) =>
-        subscribeTo('deleted', ontologyVersion, query, (address) => this.doSubscribeDeleted(query, address)),
-      catchUp: (ontologyVersion, requests) => {
-        const address = this.#caller();
-        // Judged request by request: with no version, a request naming an app's type is refused
-        // in its own entry, and the rest are answered.
-        const stale = this.#gateClientOp(ontologyVersion, () => []);
-        this.#catchUpArrived(requests, address, stale);
-        if (stale) throw stale;
-        if (!hasVersion(ontologyVersion) && Array.isArray(requests)) {
-          const refused: Record<string, CatchUpEntry> = {};
-          const refusedById: Record<string, CatchUpResourceEntry> = {};
-          const allowed: CatchUpRequest[] = [];
-          for (const request of requests) {
-            if (isResourceRequest(request)) {
-              // A member by id is judged by the resource's current type, as `subscribe` judges it.
-              const refusal = this.#gateClientOp(ontologyVersion, () => [this.#snapshots.currentTypeName(request.resourceId)]);
-              if (refusal) refusedById[request.resourceId] = { refused: refusal };
-              else allowed.push(request);
-              continue;
-            }
-            const refusal = this.#gateClientOp(ontologyVersion, () => [request?.query?.typeName]);
-            if (!refusal) { allowed.push(request); continue; }
-            try { refused[canonicalQueryHash(request.query)] = { refused: refusal }; } catch { /* a query that does not hash is dropped, as below */ }
-          }
-          const page = this.doCatchUp(allowed, address);
-          const answered = { ...page, queries: { ...page.queries, ...refused } };
-          // Members by id are answered on the last page alone, their refusals included.
-          return page.hasMore || Object.keys(refusedById).length === 0
-            ? answered
-            : { ...answered, resources: { ...page.resources, ...refusedById } };
-        }
-        return this.doCatchUp(requests, address);
-      },
       sync: (ontologyVersion, request) => {
         const address = this.#caller();
         // Judged subscription by subscription: with no version, one naming an app's type is
@@ -1021,13 +870,12 @@ export class Resources {
           ? undefined
           : (typeName) => this.#gateClientOp(ontologyVersion, () => [typeName]));
       },
-      unsubscribeQuery: (queryHash) => { this.removeQuerySubscriber(queryHash, this.#caller()); },
       subscribeCurrentSubscribers: (ontologyVersion, query) => {
         const address = this.#caller();
         const stale = this.#gateClientOp(ontologyVersion, () => [query?.typeName]);
-        this.#subscribeArrived('roster', hashOrEmpty('current', query), address, stale);
+        this.#subscribeArrived(hashOrEmpty(query), address, stale);
         if (stale) {
-          this.#sendRoster(tab(address), hashOrEmpty('current', query), stale);
+          this.#sendRoster(tab(address), hashOrEmpty(query), stale);
           return;
         }
         this.doSubscribeCurrentSubscribers(query, address);
@@ -1405,7 +1253,7 @@ export class Resources {
    */
   #record(row: OntologyVersionRow, outcome: NewOntologyVersionOutcome, checking: Iterable<string>): void {
     const installed = this.#installedVersion();
-    const dropped = installed ? this.#subscriptions.clear(['resource', 'query', 'roster']) : [];
+    const dropped = installed ? this.#subscriptions.clearAll() : [];
     const record: InstallRecord = { version: row.version, differs: outcome.differs, refused: outcome.refused };
     this.#ctx.storage.transactionSync(() => {
       const history = (this.#ctx.storage.kv.get<string[]>(INDEX_KEY) ?? []).filter((v) => v !== row.version);
@@ -1549,7 +1397,7 @@ export class Resources {
     });
     // A run's nodes are about to go, so its version must not record over the rebuilt tables.
     if (this.#newOntologyVersion) this.#replaceRun(this.#newOntologyVersion, '');
-    const dropped = this.#subscriptions.clear(['resource', 'query', 'roster']);
+    const dropped = this.#subscriptions.clearAll();
     this.#ctx.storage.transactionSync(() => {
       for (const table of PLANE_TABLES) this.#ctx.storage.sql.exec(`DROP TABLE IF EXISTS ${table}`);
       for (const key of PLANE_KEYS) this.#ctx.storage.kv.delete(key);
@@ -1891,14 +1739,15 @@ export class Resources {
   /**
    * The subscriber connections of `query`, given as its subscriptions store it ({@link storedFormOf}),
    * that hold `read` on `nodeId` right now — one entry per
-   * subscribed tab, no dedup by `sub`, so every open tab is a delivery target. Honors the stored
-   * `access.scopeAdmin` verdict as the per-push recheck does. `[]` when nobody may read `nodeId`.
+   * subscribed tab, no dedup by `sub`, so every open tab is a delivery target. A chunk carries text
+   * and no token, so each row's `sub` and the dominion verdict it stores decide; a batch writes the
+   * row again when its call's verdict differs. `[]` when nobody may read `nodeId`.
    */
   #targetsForQuery(query: QueryDescriptor, nodeId: string): BroadcastTarget[] {
     return this.#subscriptions
       .forQuery(canonicalQueryHash(query))
       .filter((r) =>
-        this.#orgTree.evaluatePermissions([nodeId], 'read', r.sub, Boolean(r.dominionOverHostAtSubscribe)).allowed.size > 0)
+        this.#orgTree.evaluatePermissions([nodeId], 'read', r.sub, Boolean(r.dominionOverHost)).allowed.size > 0)
       .map((r) => (splitAddress(r.clientAddress)));
   }
 
@@ -1960,11 +1809,6 @@ export class Resources {
       this.#ctn<ResourcesHost>().resourcesResults.onPushResult());
   }
 
-  /** Drop one resource subscription: `requests.unsubscribe`, for the caller's own row. */
-  removeSubscriber(resourceId: string, clientAddress: string): void {
-    this.#subscriptions.removeResource(resourceId, clientAddress);
-  }
-
   /**
    * Drop every row of a tab its host node reports gone, of every kind, as the one reaper does, and
    * have the tab's connection closed where any row went. The tab restores what it holds on its next
@@ -1982,14 +1826,14 @@ export class Resources {
 
   /**
    * Register a WATCHER of `query`'s live subscriber-list roster (the standalone subscription — the watcher
-   * is NOT a data-subscriber). Validates the query fail-closed (parity with `doSubscribeCurrent`); on success
+   * is NOT a data-subscriber). Validates the query fail-closed, as a batch does; on success
    * registers the watcher + delivers the CURRENT roster single-target to the joining watcher (its initial
    * snapshot). A watcher joining does NOT change roster content → no re-push to other watchers. Identity
    * (`clientAddress`) is derived by the `requests` door from `callChain`, never passed in.
    */
   doSubscribeCurrentSubscribers(query: QueryDescriptor, clientAddress: string): void {
     // The roster names a current subscription, whose row holds its query as the call stored it.
-    const queryHash = hashOrEmpty('current', query) || canonicalQueryHash(query);
+    const queryHash = hashOrEmpty(query) || canonicalQueryHash(query);
     try {
       this.#compile(storedFormOf('current', query));
     } catch (err) {
@@ -2013,8 +1857,8 @@ export class Resources {
     this.#subscriptions.removeRoster(queryHash, clientAddress);
   }
 
-  /** Drop one query-sub row: `unsubscribeQuery`, and a subscriber a push finds shut out. On an
-   *  ACTUAL removal (`rowsWritten > 0`) re-push the shrunk roster to the query's WATCHERS; a no-op
+  /** Drop one query row, which a batch does for a query the tab no longer names, reads or may
+   *  hold. On an ACTUAL removal (`rowsWritten > 0`) re-push the shrunk roster to the query's WATCHERS; a no-op
    *  remove emits nothing — the mass-disconnect-storm guard. Returns the removal's `rowsWritten`. */
   removeQuerySubscriber(queryHash: string, clientAddress: string): number {
     const removed = this.#subscriptions.removeQuery(queryHash, clientAddress);
@@ -2027,11 +1871,9 @@ export class Resources {
 
   /**
    * Server-internal **create-if-absent**: write a resource only host code composes, with NO
-   * client-facing result delivery. A live snapshot already present → no-op. A create fans out as
-   * {@link doTransaction}'s post-commit hook does, with originator `''`; at a fresh id no tab
-   * subscribes to the resource yet, so its subscribers hear it through the query rerun, which
-   * takes no originator. Its callers are a Galaxy's agent reply and the `ServedBuild` a landing
-   * records.
+   * client-facing result delivery. A live snapshot already present → no-op. A create's moment
+   * goes to each tab with a row that covers it, as {@link doTransaction}'s does. Its callers are a
+   * Galaxy's agent reply and the `ServedBuild` a landing records.
    *
    * It runs under the `callContext` it is called in, which stamps the subject, and takes the
    * ordinary path, with no special-casing: `Snapshots.transaction` →
@@ -2053,10 +1895,7 @@ export class Resources {
       version, facet,
       {
         fields,
-        onMutations: (mutations) => {
-          this.#fanOut(mutations);
-          this.#onCommitted?.(mutations);
-        },
+        onMutations: (mutations) => this.#announce(mutations),
         stillCurrent: () => this.#generation === generation,
       },
     );
@@ -2103,13 +1942,9 @@ export class Resources {
       // one-way side effect. An infra throw propagates → `callAsync` rejects.
       return await this.#snapshots.transaction(ops, version, facet, {
         fields,
-        onMutations: (mutations) => {
-          // The single post-commit hook drives BOTH channels (Flow 2 + Flow 3 A):
-          // single-resource content fanout, then the query rerun for touched types —
-          // then the host's own post-commit observer (the codegen trigger's seam).
-          this.#fanOut(mutations);
-          this.#onCommitted?.(mutations);
-        },
+        // The one post-commit hook: each touched tab is sent the commit's moment, then the host's
+        // own observer runs, whatever the sends did.
+        onMutations: (mutations) => this.#announce(mutations),
         stillCurrent: () => this.#generation === generation,
       });
     } catch (err) {
@@ -2240,9 +2075,9 @@ export class Resources {
   }
 
   /**
-   * The caller, as a reader of `query`'s result, or `undefined` when they do not read it: the one
-   * check each query and subscribe entry makes before it reads, and a catch-up makes for each
-   * query it names. The caller is
+   * The caller, as a reader of `query`'s result, or `undefined` when they do not read it: the
+   * check each query entry makes before it reads, which a batch makes for each query it names
+   * through {@link #readsQuery}. The caller is
    * `callContext.originAuth`, and its verdict over the host is {@link hasDominionOverHost},
    * computed now. A caller with no claims is refused. A read of the tree's own nodes asks no grant
    * ({@link #readsQuery}).
@@ -2395,7 +2230,7 @@ export class Resources {
    * The nodes every page of a read takes rows from: the query's subtree as it stood when the read
    * began. A first page reads today's tree, and a later page the tree at its cursor's moment
    * (`began`), so a change to the tree's shape between two pages moves no node into or out of the
-   * read; a subscriber hears of it by its own push. A node that has since left the query's subtree
+   * read; a subscriber's own batch brings it. A node that has since left the query's subtree
    * stays only where `reader` holds `read` at it now, asked as it is asked at the query's node.
    * Host code reading its own rows passes no reader, and keeps every node.
    */
@@ -2420,16 +2255,6 @@ export class Resources {
    */
   #latestBefore(resourceId: string, moment: string, clauses: readonly CompiledWhere[]): Record<string, SqlStorageValue> | undefined {
     return this.#asLatest(resourceId, moment, clauses, 1)[0];
-  }
-
-  /**
-   * The snapshots a commit at `moment` moved `resourceId` between, as {@link #latestBefore} reads
-   * each, with whether each held `clause` as `m0`: the one written at `moment`, and the one before
-   * it. One read by key for both.
-   */
-  #aroundCommit(resourceId: string, moment: string, clause: CompiledWhere): { before?: Record<string, SqlStorageValue>; after?: Record<string, SqlStorageValue> } {
-    const [first, second] = this.#asLatest(resourceId, moment, [clause], 2);
-    return first && (first.validFrom as string) < moment ? { before: first, after: first } : { before: second, after: first };
   }
 
   /**
@@ -2545,8 +2370,7 @@ export class Resources {
   /**
    * Whether `sub` holds `read` at a query's node, the one check a query makes: a grant reaches
    * every node beneath its own, so it covers every result. `dominion` is the caller's verdict over
-   * the host: computed live for a one-time read, stored on the row for a subscription. Logs the
-   * check.
+   * the host, computed live from the call in flight. Logs the check.
    */
   #readsNode(nodeId: string, sub: string, dominion: boolean): boolean {
     debug('nebula.Resources.query').debug('read checked', { instanceName: this.#lmz().instanceName, sub, nodeId });
@@ -2606,125 +2430,6 @@ export class Resources {
   }
 
   /**
-   * The latest rows of `query`'s type that sit at `nodes`, each with whether it matches the
-   * query's filter as `m0`, as {@link #latestBefore} names it, through `idx_Snapshots_node`: what a
-   * change to the tree's shape moves. A tombstone is among them, and the query's filter decides
-   * whether it matches.
-   */
-  #rowsAt(query: QueryDescriptor, clause: CompiledWhere, nodes: readonly string[]): Array<Record<string, SqlStorageValue>> {
-    if (nodes.length === 0) return [];
-    return this.#ctx.storage.sql.exec(
-      `SELECT ${SNAPSHOT_COLUMNS}, ${clause.sql ? `(${clause.sql})` : '1'} AS m0
-         FROM Snapshots INDEXED BY idx_Snapshots_node
-        WHERE ${IN_SUBTREE} AND typeName = ? AND ${LATEST_ROW_SQL}`,
-      ...clause.params, JSON.stringify(nodes), query.typeName,
-    ).toArray();
-  }
-
-  /**
-   * Register a resource subscriber and answer what it may see: the current snapshot to a reader, or
-   * `null` for an id nothing holds yet, whose row stays so its create is pushed, beside the host's
-   * latest moment, which the row and the read share since both happen in one synchronous turn.
-   * `{ deniedNodes: [nodeId] }` goes to one who cannot read it, which registers nothing and which their
-   * Client turns into a `PermissionDeniedError` naming the node (ADR-008, ADR-026). A refused
-   * subscribe ({@link Subscriptions.subscribeResource} says which refuse) throws, logged as a
-   * warning, since the caller's request is what it reports.
-   *
-   * **Its guard is authentication plus the read evaluation this answer and every update run.**
-   */
-  doSubscribe(resourceType: string, resourceId: string, clientAddress: string): SubscribeAnswer {
-    const outcome = this.#subscriptions.subscribeResource(resourceType, resourceId, clientAddress);
-    if ('refused' in outcome) {
-      // A warning, not an error: the caller asked for a row of another type, which it hears as its
-      // call's result, and an error line would raise a Workers Issue for it.
-      debug('nebula.Resources.doSubscribe').warn('subscribe refused', {
-        clientAddress, resourceType, resourceId, reason: outcome.refused,
-      });
-      throw new InvalidArgumentError(outcome.refused);
-    }
-    // Marker: one per resource subscribe this host answers, stamped with the client and whether it
-    // was denied, which tests count to see what a Client sent.
-    debug('nebula.Resources.subscribers').debug('subscribe-resource', {
-      event: 'subscribe-resource', resourceId, clientAddress, denied: 'deniedNodes' in outcome,
-    });
-    if ('deniedNodes' in outcome) return { deniedNodes: outcome.deniedNodes };
-    const moment = this.#snapshots.latestMoment();
-    return moment === undefined ? { snapshot: outcome.snapshot } : { snapshot: outcome.snapshot, moment };
-  }
-
-  // ─── Query subscriptions ───────────────────────────────────────────
-
-  /**
-   * `subscribeCurrent`'s work: register a subscriber of the current resources `query` names, and
-   * answer the first page of its result. It refuses a filter that names `meta.latest` or
-   * `meta.deleted` anywhere, and writes `{ 'meta.latest': true, 'meta.deleted': false }` into the
-   * filter's top level, so the row holds that stored form and every push names its hash.
-   * {@link #subscribe} says what a subscription answers and refuses.
-   */
-  doSubscribeCurrent(query: QueryDescriptor, clientAddress: string): QueryPage {
-    const read = this.#compileSubscription('current', query, clientAddress);
-    return this.#subscribe(read, this.#readerOf(read.query), clientAddress);
-  }
-
-  /** `subscribeLatest`'s work: {@link doSubscribeCurrent} of each resource's latest snapshot. */
-  doSubscribeLatest(query: QueryDescriptor, clientAddress: string): QueryPage {
-    const read = this.#compileSubscription('latest', query, clientAddress);
-    return this.#subscribe(read, this.#readerOf(read.query), clientAddress);
-  }
-
-  /** `subscribeDeleted`'s work: {@link doSubscribeCurrent} of each deleted resource, as its tombstone. */
-  doSubscribeDeleted(query: QueryDescriptor, clientAddress: string): QueryPage {
-    const read = this.#compileSubscription('deleted', query, clientAddress);
-    return this.#subscribe(read, this.#readerOf(read.query), clientAddress);
-  }
-
-  /** {@link #compileRead} for a subscription, logging the refusal it throws as the caller's. */
-  #compileSubscription(call: ReadCall, query: QueryDescriptor, clientAddress: string): Read {
-    try {
-      return this.#compileRead(call, query);
-    } catch (err) {
-      debug('nebula.Resources.query').warn('query rejected', {
-        clientAddress, typeName: query?.typeName, queryHash: hashOrEmpty(call, query), error: err,
-      });
-      throw err instanceof Error ? err : new Error(String(err));
-    }
-  }
-
-  /**
-   * The engine's subscription, which only the subscribe entries call: register a subscriber of
-   * `read`'s query and answer the first page of its result. Every filter an entry sends says
-   * `'meta.latest': true`, so the subscription holds one row for each resource. The row it
-   * registers, and the hash every push names, are of the query as its call stored it. The row
-   * and the page are written and read in one synchronous turn, so the page is as of the moment
-   * the row records, and every commit after it is pushed to the tab, which holds those pushes
-   * until its read ends. Later pages come through the query call with each page's cursor.
-   *
-   * **A subscribe never fails for permissions.** A caller who is no reader of the query's node is
-   * answered no results and the node in `deniedNodes`, and holds no row: one it held from before
-   * goes, since a reconnect after its admin bit was taken away re-subscribes, and the old row
-   * still carries that bit. A query is refused for what it is: a filter the engine refuses, one
-   * no index can look up, a node the tree does not hold, or one more distinct query than its type
-   * may have at that node. A refusal throws and registers nothing.
-   */
-  #subscribe(read: Read, reader: Reader | undefined, clientAddress: string): QueryPage {
-    const { query, compiled } = read;
-    const log = debug('nebula.Resources.query');
-    const queryHash = canonicalQueryHash(query);
-    if (!reader) {
-      this.removeQuerySubscriber(queryHash, clientAddress);
-      return { snapshots: [], deniedNodes: [query.nodeId] };
-    }
-    const pastCap = this.#pastCap(query, queryHash);
-    if (pastCap) {
-      log.warn('query rejected', { clientAddress, typeName: query.typeName, queryHash, error: pastCap });
-      throw pastCap;
-    }
-    if (compiled.access === 'scan') this.#logScan(query, queryHash);
-    this.#registerQuery(query, queryHash, clientAddress);
-    return this.#pageOf(this.#readPage(query, compiled));
-  }
-
-  /**
    * Write the caller's row for a query. The roster goes to the query's watchers only when this
    * `sub` was not among its subscribers before: a reconnect or a second tab changes nothing a
    * watcher sees, so it sends nothing.
@@ -2757,296 +2462,15 @@ export class Resources {
   }
 
   /**
-   * One page of a catch-up for the caller's queries, as `ResourcesRequests.catchUp` describes it.
-   *
-   * - **Each query is checked before anything is read.** It must compile, the caller must hold
-   *   `read` at its node unless it asks for the tree's own nodes, which every caller the host
-   *   admits reads, and the host must answer from its moment: one absent, earlier than the
-   *   host's oldest, or later than its latest is answered `readWhole`. A request whose queries all
-   *   fail reads no row of `Snapshots`.
-   * - **Each request writes a query's row** where it is absent, under the cap a subscribe meets,
-   *   or where the caller's `sub` or dominion verdict differs from the row's, so a row reaped
-   *   between two pages comes back.
-   * - **The page reads what was written after the earliest moment named,** one read of
-   *   `idx_Snapshots_written` per type named ({@link WRITTEN_SINCE}), merged by moment, and ends at
-   *   the end of the first moment past about {@link QUERY_PAGE_BYTES} of what it read, each
-   *   version's size read by its key. Each query's patch comes from each resource written
-   *   in between, read by key at the query's moment and at the page's, and tested against its
-   *   filter and its node through the tree as it stood at each.
-   * - **A change to the tree's shape in the gap moves results nobody wrote:** what sits at a node
-   *   that came under a query's node enters, and what sits at one that left leaves. Past a page's
-   *   size of them, the query is answered `readWhole`.
-   * - **A resource named by id is answered only on the page with no `hasMore`,** whose moment is
-   *   the host's latest, so the version answered is the current one and `read` at its node is the
-   *   check, as a subscribe's. An earlier page's version could sit at a node the caller cannot
-   *   read today. {@link #catchUpResource} says what each is answered.
-   */
-  doCatchUp(requests: CatchUpRequest[], clientAddress: string): CatchUpPage {
-    const auth = this.#lmz().callContext.originAuth;
-    // Plain: the Gateway lets no unauthenticated call in, so this is a bug, never a refusal.
-    if (!auth?.sub) throw new Error('Authentication required');
-    if (!Array.isArray(requests)) throw new QueryError('A catch-up names its queries in a list');
-    const log = debug('nebula.Resources.catchUp');
-    const latest = this.#snapshots.latestMoment();
-    const oldest = this.#snapshots.oldestMoment();
-    const queries: Record<string, CatchUpEntry> = {};
-    const behind: Array<{ queryHash: string; query: QueryDescriptor; moment: string; clause: CompiledWhere }> = [];
-    const byId: Array<{ resourceId: string; validFrom?: string; readOnce?: true }> = [];
-    for (const request of requests) {
-      if (isResourceRequest(request)) {
-        if (typeof request.resourceId === 'string' && request.resourceId !== '') byId.push(request);
-        else log.warn('a catch-up named a resource with no id', { clientAddress });
-        continue;
-      }
-      const query = request?.query;
-      let queryHash: string;
-      try {
-        queryHash = canonicalQueryHash(query);
-      } catch (error) {
-        log.warn('a catch-up named a query that does not hash', { clientAddress, error });
-        continue;
-      }
-      let clause: CompiledWhere;
-      try {
-        // A subscription's row holds its query as the call stored it, with `'meta.latest': true`
-        // at the filter's top level, and a catch-up names it so. One that does not would be
-        // registered as a query no subscribe call makes.
-        if ((query.filter as Record<string, unknown> | undefined)?.['meta.latest'] !== true) {
-          throw new QueryError("A catch-up names each query as its subscription stored it, so its filter holds 'meta.latest': true at its top level", 'filter');
-        }
-        this.#compile(query);
-        clause = compileWhere(this.#queryRow(query.typeName).fields ?? {}, query.typeName, query.filter);
-      } catch (error) {
-        // A query at a node deleted while its tab was away is denied, as the delete's own push
-        // tells a tab that was there, so the tab asks again once the node is back.
-        if (typeof query?.nodeId === 'string' && this.#snapshots.latestRow(query.nodeId)?.deleted) {
-          queries[queryHash] = { deniedNodes: [query.nodeId] };
-          this.removeQuerySubscriber(queryHash, clientAddress);
-          continue;
-        }
-        queries[queryHash] = { refused: error instanceof Error ? error : new Error(String(error)) };
-        continue;
-      }
-      const reader = this.#readerOf(query);
-      if (!reader) {
-        queries[queryHash] = { deniedNodes: [query.nodeId] };
-        this.removeQuerySubscriber(queryHash, clientAddress);
-        continue;
-      }
-      const moment = request.moment;
-      if (typeof moment !== 'string' || latest === undefined || oldest === undefined || moment < oldest || moment > latest) {
-        queries[queryHash] = { readWhole: true };
-        continue;
-      }
-      const row = this.#subscriptions.forQuery(queryHash).find((r) => r.clientAddress === clientAddress);
-      const pastCap = row ? undefined : this.#pastCap(query, queryHash);
-      if (pastCap) {
-        queries[queryHash] = { refused: pastCap };
-        continue;
-      }
-      if (!row || row.sub !== reader.sub || Boolean(row.dominionOverHostAtSubscribe) !== reader.dominion) {
-        this.#registerQuery(query, queryHash, clientAddress);
-      }
-      behind.push({ queryHash, query, moment, clause });
-    }
-
-    let moment = latest ?? '';
-    let hasMore = false;
-    const written = new Map<string, Array<{ resourceId: string; validFrom: string }>>();
-    const earliest = behind.reduce<string | undefined>((least, q) => (least === undefined || q.moment < least ? q.moment : least), undefined);
-    if (latest !== undefined && earliest !== undefined && earliest < latest) {
-      // One read of the index per type, each already in write order, merged here by moment: the
-      // page stops at its budget having opened no row past it, and sorts nothing.
-      const streams = [...new Set(behind.map((q) => q.query.typeName))].map((typeName) => {
-        const rows = this.#ctx.storage.sql.exec<{ resourceId: string; validFrom: string }>(WRITTEN_SINCE, typeName, earliest)[Symbol.iterator]();
-        return { typeName, rows, head: rows.next() };
-      });
-      let bytes = 0;
-      let current: string | undefined;
-      for (;;) {
-        let next: (typeof streams)[number] | undefined;
-        for (const stream of streams) {
-          if (!stream.head.done && (!next || stream.head.value.validFrom < next.head.value!.validFrom)) next = stream;
-        }
-        if (!next) break;
-        const row = next.head.value!;
-        if (current !== undefined && row.validFrom !== current && bytes > QUERY_PAGE_BYTES) {
-          moment = current;
-          hasMore = true;
-          break;
-        }
-        current = row.validFrom;
-        bytes += this.#ctx.storage.sql.exec<{ size: number }>(
-          'SELECT length(value) AS size FROM Snapshots WHERE resourceId = ? AND validFrom = ?', row.resourceId, row.validFrom,
-        ).one().size;
-        const list = written.get(next.typeName) ?? [];
-        list.push({ resourceId: row.resourceId, validFrom: row.validFrom });
-        written.set(next.typeName, list);
-        next.head = next.rows.next();
-      }
-    }
-
-    // The tree as it stood at each moment a query names and at the page's, built once each, and
-    // only where a node was written since; where none was, today's tree serves.
-    const trees = new Map<string, OrgTreeView | undefined>();
-    const treeAt = (when: string) => {
-      if (!trees.has(when)) trees.set(when, this.#treeAt(when));
-      return trees.get(when);
-    };
-    for (const q of behind) {
-      if (q.moment >= moment) {
-        queries[q.queryHash] = { patch: {} };
-        continue;
-      }
-      // A read of the tree's own nodes applies no subtree. For every other type a result was in
-      // the query's result where its node sat under the query's node at the query's moment, and is
-      // in it where its node sits there at the page's moment and in today's tree as well, so a
-      // caller is sent nothing at a node that has since left.
-      const ofTree = q.query.typeName === ORG_NODE_TYPE;
-      const today = this.#subtreeIn(undefined, q.query.nodeId);
-      const then = ofTree ? today : this.#subtreeIn(treeAt(q.moment), q.query.nodeId);
-      const now = ofTree ? today : this.#subtreeIn(treeAt(moment), q.query.nodeId);
-      const wasUnder = (node: string) => ofTree || then.has(node);
-      const isUnder = (node: string) => ofTree || (now.has(node) && today.has(node));
-      const ids = new Set<string>();
-      for (const w of written.get(q.query.typeName) ?? []) if (w.validFrom > q.moment && w.validFrom <= moment) ids.add(w.resourceId);
-      const at = (resourceId: string, when: string) => this.#latestBefore(resourceId, when, [q.clause]);
-      const inResult = (row: Record<string, SqlStorageValue> | undefined, under: (node: string) => boolean): row is Record<string, SqlStorageValue> =>
-        row !== undefined && row.typeName === q.query.typeName && under(row.nodeId as string) && Boolean(row.m0);
-      const changes: Change[] = [];
-      for (const resourceId of ids) {
-        const before = at(resourceId, q.moment);
-        const after = at(resourceId, moment);
-        const was = inResult(before, wasUnder);
-        const is = inResult(after, isUnder);
-        if (is && was) changes.push({ resourceId, kind: 'changed', before, after });
-        else if (is) changes.push({ resourceId, kind: 'entered', after });
-        else if (was) changes.push({ resourceId, kind: 'left' });
-      }
-      // What sits at a node that came under the query's node, or left it, moved though nothing
-      // wrote it. Each is read as it stood at the page's moment, or at the query's for one that
-      // left, by its key where it has been written since.
-      let movedBytes = 0;
-      if (!ofTree) {
-        const entered = [...now].filter((node) => today.has(node) && !then.has(node));
-        const left = [...then].filter((node) => !isUnder(node));
-        for (const current of this.#rowsAt(q.query, q.clause, entered)) {
-          const resourceId = current.resourceId as string;
-          // One written in the gap was placed above, as changed where it moved here from a node
-          // already under the query's node, which a second entry would send whole.
-          if (ids.has(resourceId)) continue;
-          const row = (current.validFrom as string) <= moment ? current : at(resourceId, moment);
-          if (!inResult(row, isUnder)) continue;
-          changes.push({ resourceId, kind: 'entered', after: row });
-          movedBytes += (row.value as string).length;
-        }
-        for (const current of this.#rowsAt(q.query, q.clause, left)) {
-          const resourceId = current.resourceId as string;
-          const row = (current.validFrom as string) <= q.moment ? current : at(resourceId, q.moment);
-          if (inResult(row, wasUnder)) changes.push({ resourceId, kind: 'left' });
-        }
-        // One that sat at such a node and was deleted or moved away after this page's moment has
-        // no current row there, and a later page reads it through a tree the node has already
-        // left. So it leaves here, found among what was written since the page's moment.
-        if (left.length > 0) {
-          const leftNodes = new Set(left);
-          const gone = new Set(changes.map((c) => c.resourceId));
-          for (const resourceId of this.#snapshots.resourcesWrittenSince(q.query.typeName, moment)) {
-            if (gone.has(resourceId)) continue;
-            const row = at(resourceId, q.moment);
-            if (inResult(row, wasUnder) && leftNodes.has(row.nodeId as string)) changes.push({ resourceId, kind: 'left' });
-          }
-        }
-      }
-      // A subtree too large for one page is read from the start, in pages, as a first read is.
-      if (movedBytes > QUERY_PAGE_BYTES) {
-        queries[q.queryHash] = { readWhole: true };
-        continue;
-      }
-      try {
-        queries[q.queryHash] = this.patchOf(changes);
-      } catch (error) {
-        log.warn('a catch-up patch could not be built, so its query reads again', { clientAddress, queryHash: q.queryHash, error });
-        queries[q.queryHash] = { readWhole: true };
-      }
-    }
-
-    const resources: Record<string, CatchUpResourceEntry> = {};
-    if (!hasMore) {
-      for (const request of byId) {
-        const entry = this.#catchUpResource(request, clientAddress);
-        if (entry) resources[request.resourceId] = entry;
-      }
-    }
-
-    log.info('catch-up answered', {
-      instanceName: this.#lmz().instanceName, clientAddress, moment, hasMore,
-      queries: Object.fromEntries(Object.entries(queries).map(([queryHash, entry]) => [queryHash,
-        'patch' in entry ? Object.keys(entry.patch).slice(0, 100) : 'deniedNodes' in entry ? 'denied' : 'readWhole' in entry ? 'readWhole' : 'refused'])),
-      resources: Object.fromEntries(byId.slice(0, 100).map(({ resourceId }) => {
-        const entry = resources[resourceId];
-        return [resourceId, hasMore ? 'later' : !entry ? 'unchanged' : 'patch' in entry ? 'patch' : 'deniedNodes' in entry ? 'denied'
-          : 'refused' in entry ? 'refused' : entry.snapshot === null ? 'null' : 'whole'];
-      })),
-    });
-    if (hasMore) return { moment, queries, hasMore: true };
-    return byId.length > 0 ? { moment, queries, resources } : { moment, queries };
-  }
-
-  /**
-   * One resource a catch-up names by id, answered as of now, which is the last page's moment:
-   *
-   * - **A caller who no longer reads it** is answered its node in `deniedNodes`, and loses its row.
-   *   One whose node the tree no longer holds is answered that node the same way.
-   * - **One marked to be read once** is answered whole, and leaves no row: the tab keeps no copy of
-   *   it to patch.
-   * - **Otherwise** the row is written where it is absent, and the resource is answered nothing
-   *   when the version named is current, a merge patch from that version when it is kept and
-   *   neither is a tombstone, and the whole snapshot, a tombstone included, or `null` otherwise.
-   *
-   * A refusal the plane does not foresee is answered in `refused`, so the rest of the page goes on.
-   */
-  #catchUpResource(request: { resourceId: string; validFrom?: string; readOnce?: true }, clientAddress: string): CatchUpResourceEntry | undefined {
-    const { resourceId } = request;
-    let current: Snapshot | null;
-    try {
-      current = this.#snapshots.read(resourceId);
-    } catch (error) {
-      if (error instanceof PermissionDeniedError || error instanceof NodeNotFoundError) {
-        if (!request.readOnce) this.#subscriptions.removeResource(resourceId, clientAddress);
-        return { deniedNodes: [error.nodeId] };
-      }
-      return { refused: error instanceof Error ? error : new Error(String(error)) };
-    }
-    if (request.readOnce) return { snapshot: current };
-    this.#subscriptions.registerResource(resourceId, clientAddress);
-    if (current === null) return { snapshot: null };
-    const named = request.validFrom;
-    if (typeof named !== 'string') return { snapshot: current };
-    if (current.meta.validFrom === named) return undefined;
-    if (!current.meta.deleted) {
-      const rows = this.#ctx.storage.sql.exec(
-        `SELECT ${SNAPSHOT_COLUMNS} FROM Snapshots WHERE resourceId = ? AND validFrom IN (?, ?)`,
-        resourceId, named, current.meta.validFrom,
-      ).toArray();
-      const before = rows.find((row) => row.validFrom === named);
-      const after = rows.find((row) => row.validFrom === current.meta.validFrom);
-      const patches = before && after && !before.deleted ? patchesBetween(before, after) : undefined;
-      if (patches) return { patch: patches, previousValidFrom: named };
-    }
-    return { snapshot: current };
-  }
-
-  /**
    * One page of a batch, as `ResourcesRequests.sync` describes it. Every value is as of the end
    * moment, the host's latest when the first page was read.
    *
    * - **Each page checks each subscription** against the call's version, the query's compile and
    *   today's grants, before it reads, and answers one that fails denied or refused and drops its
    *   row. A resource named by id is checked at the node it sat at as of the end moment.
-   * - **The first page writes the tab's rows**: one for each named subscription that has none, or
-   *   whose `sub` or admin verdict differs from the call's, under the cap a subscribe meets, and it
-   *   removes each row the call does not name. A query the tab holds from no moment this host
+   * - **The first page writes the tab's rows**: one for each named subscription that has none,
+   *   and for each query whose row's `sub` or admin verdict differs from the call's, under the cap
+   *   a query meets, and it removes each row the call does not name. A query the tab holds from no moment this host
    *   still has is read whole.
    * - **The pages read four parts, in order:** each resource by id, by key at both moments; what
    *   was written after the tab's moment, one read of `idx_Snapshots_written` per type, merged by
@@ -3197,10 +2621,8 @@ export class Resources {
 
     // The first page writes and removes the tab's rows.
     if (first) {
-      const rows = this.#subscriptions.rowsOf(clientAddress);
-      budget.read(rows.length);
-      const queryRows = new Map(rows.filter((r) => r.kind === 'query').map((r) => [r.topic, r]));
-      const resourceRows = new Map(rows.filter((r) => r.kind === 'resource').map((r) => [r.topic, r]));
+      const { queries: queryRows, resources: resourceRows } = this.#subscriptions.rowsOf(clientAddress);
+      budget.read(queryRows.size + resourceRows.size);
       for (let i = 0; i < admitted.length; i++) {
         const q = admitted[i]!;
         const row = queryRows.get(q.queryHash);
@@ -3213,12 +2635,11 @@ export class Resources {
       for (const [resourceId, { readOnce }] of byId) {
         const no = checkById(resourceId, readOnce);
         if (no) { resources[resourceId] = no; continue; }
-        const row = resourceRows.get(resourceId);
-        if (!readOnce && (!row || !this.#subscriptions.holdsCaller(row))) rowsWritten += this.#subscriptions.writeResource(resourceId, clientAddress);
+        if (!readOnce && !resourceRows.has(resourceId)) rowsWritten += this.#subscriptions.writeResource(resourceId, clientAddress);
       }
       // A row the batch does not name is one the tab dropped. A resource read once holds none.
       for (const queryHash of queryRows.keys()) if (!named.has(queryHash)) dropQuery(queryHash);
-      for (const resourceId of resourceRows.keys()) if (!byId.has(resourceId) || byId.get(resourceId)!.readOnce) dropResource(resourceId);
+      for (const resourceId of resourceRows) if (!byId.has(resourceId) || byId.get(resourceId)!.readOnce) dropResource(resourceId);
     }
 
     let stop: SyncCursor | undefined;
@@ -3509,135 +2930,66 @@ export class Resources {
     return this.#ensureFacet();
   }
 
-  // ─── What a commit or a grant change sends ─────────────────────────
+  // ─── What a commit sends ──────────────────────────────────────────
 
   /**
-   * After a commit, send each tab one message: an entry for each of its live queries the commit
-   * touched, and each resource it subscribes to alone that was written. The writer's own tab is
-   * sent one too, since what it sent lacks the fields the host's `@default` filled, and the batch
-   * the message starts brings the commit back. Every touched query's moment is written before any
-   * patch is built, so a patch that throws leaves its query's tabs told to catch it up, and every
-   * other tab patched.
+   * After a commit, send each tab with a row that covers what it touched the commit's moment,
+   * `{ moment }`, and nothing of the change; then run the host's observer. The batch the message
+   * starts checks each subscription under its own call's claims and brings the change, so no
+   * subscriber's read is checked here. The writer's own tab is sent one too, since what it sent
+   * lacks the fields the host's `@default` filled.
    *
-   * `movedNodeId` names the node a change to the tree's shape wrote: an edge added or removed, a
-   * delete or an undelete. The message then also patches each live query whose subtree the change
-   * altered, and tells each subscriber at or below the node whom the change shut out.
+   * A send that throws is logged at `error` and fails no write: the commit is stored and the
+   * observer still runs. A tab the throw kept from its message learns of the commit only at its
+   * next batch, which its next subscribe or connection sends. `change` is the tree's report of a
+   * write to a node, which says whether the write changed the tree's shape, and names the `sub` of
+   * a grant it set or removed.
    */
-  #fanOut(mutations: Map<string, Snapshot>, movedNodeId?: string): void {
+  #announce(mutations: Map<string, Snapshot>, change?: TreeChange): void {
     const moment = mutations.values().next().value?.meta.validFrom;
-    if (!moment) return;
-    const tabs = new Map<string, TabMessage>();
-    for (const [resourceId, snapshot] of mutations) {
-      for (const row of this.#subscriptions.forResource(resourceId)) {
-        const reads = snapshot.meta.typeName === ORG_NODE_TYPE || this.#orgTree.evaluatePermissions(
-          [snapshot.meta.nodeId], 'read', row.sub, Boolean(row.dominionOverHostAtSubscribe),
-        ).allowed.size > 0;
-        // A subscriber this write shuts out is told the node and loses its row: its subscription ends.
-        if (!reads) this.#subscriptions.removeResource(resourceId, row.clientAddress);
-        tabOf(tabs, row.clientAddress).resources[resourceId] = reads
-          ? snapshot : { typeName: snapshot.meta.typeName, deniedNodes: [snapshot.meta.nodeId] };
+    try {
+      if (moment) {
+        const addresses = new Set<string>();
+        for (const resourceId of mutations.keys()) {
+          for (const row of this.#subscriptions.forResource(resourceId)) addresses.add(row.clientAddress);
+        }
+        for (const row of this.#touchedQueries(mutations, moment)) addresses.add(row.clientAddress);
+        if (change?.moved) for (const row of this.#movedQueries(change.nodeId, moment)) addresses.add(row.clientAddress);
+        if (change?.grant !== undefined) for (const row of this.#grantRows(change.nodeId, change.grant)) addresses.add(row.clientAddress);
+        this.#sendMoment(moment, addresses);
       }
+    } catch (error) {
+      debug('nebula.Resources.push').error('a commit\'s message was not sent', {
+        instanceName: this.#lmz().instanceName, moment, error,
+      });
     }
-    const touched = this.#touchedQueries(mutations, moment);
-    const moved = movedNodeId === undefined ? undefined : this.#movedQueries(movedNodeId, moment);
-    if (moved) touched.push(...moved.patched);
-    const lastPush = new Map<string, string | undefined>();
-    for (const { queryHash } of touched) {
-      lastPush.set(queryHash, this.#subscriptions.lastPushMoment(queryHash));
-      this.#subscriptions.setLastPushMoment(queryHash, moment);
-    }
-    for (const { queryHash, query, rows, changes } of touched) {
-      const { readers, shutOut } = this.#whoReads(query, rows);
-      for (const row of shutOut) tabOf(tabs, row.clientAddress).pushes[queryHash] = { deniedNodes: [query.nodeId] };
-      if (readers.length === 0) continue;
-      let patch: ReturnType<Resources['patchOf']> | undefined;
-      try {
-        if (changes) patch = this.patchOf(changes);
-      } catch (error) {
-        debug('nebula.Resources.query').warn('a patch could not be built, so its subscribers catch the query up', {
-          instanceName: this.#lmz().instanceName, queryHash, moment, error,
-        });
-      }
-      for (const row of readers) {
-        // A query never pushed names `''`, before any moment a tab holds: it missed nothing.
-        const previousMoment = lastPush.get(queryHash) ?? '';
-        tabOf(tabs, row.clientAddress).pushes[queryHash] = patch ? { previousMoment, ...patch } : { previousMoment };
-      }
-    }
-    // A query the change left as it was sends its readers nothing, and still loses whoever the
-    // change shut out. One it patched ran this check above.
-    const patched = new Set(touched.map((each) => each.queryHash));
-    for (const { queryHash, query, rows } of moved?.rechecked ?? []) {
-      if (patched.has(queryHash)) continue;
-      for (const row of this.#whoReads(query, rows).shutOut) {
-        tabOf(tabs, row.clientAddress).pushes[queryHash] = { deniedNodes: [query.nodeId] };
-      }
-    }
-    this.#sendMessages(moment, tabs);
+    this.#onCommitted?.(mutations);
   }
 
   /**
-   * What a change to the tree's shape at `nodeId`, written at `moment`, does to the live queries
-   * of every type but the tree's own.
-   *
-   * - **`patched`: each query whose subtree the change altered and whose result it moved.** Only a
-   *   query at the node or above it, in the tree before or after, can gain or lose a node. What
-   *   sits at a node that came under the query's node enters whole, and what sits at one that left
-   *   leaves, with no write to any of it. A node still under the query's node by another path
-   *   neither enters nor leaves.
-   * - **`rechecked`: each query at the node or below it,** whose subscribers the change can shut
-   *   out, since a grant reaches down an edge and stops applying at a deleted node.
+   * The rows of the live queries, of every type but the tree's own, at `nodeId` or above or below
+   * it, in the tree just before a change to the tree's shape written at `moment` or after it. A
+   * query above the node can gain or lose what sits at the nodes that came under it or left it, and
+   * a query below can lose its readers, since a grant reaches down an edge and stops applying at a
+   * deleted node. The batch each message starts decides what moved and who still reads.
    */
-  #movedQueries(nodeId: string, moment: string): { patched: TouchedQuery[]; rechecked: Array<{ queryHash: string; query: QueryDescriptor; rows: QuerySubscriberRow[] }> } {
+  #movedQueries(nodeId: string, moment: string): QuerySubscriberRow[] {
     const before = this.#treeAt(moment, true);
-    const above = new Set(this.#orgTree.nodesAtOrAbove(nodeId) ?? []);
-    const below = this.#subtreeIn(undefined, nodeId);
+    const nodes = new Set([...(this.#orgTree.nodesAtOrAbove(nodeId) ?? []), ...this.#subtreeIn(undefined, nodeId)]);
     if (before && nodeOf(before, nodeId)) {
-      for (const node of [nodeId, ...getNodeAncestors(before, nodeId)]) above.add(node);
-      for (const node of this.#subtreeIn(before, nodeId)) below.add(node);
+      for (const node of [nodeId, ...getNodeAncestors(before, nodeId), ...this.#subtreeIn(before, nodeId)]) nodes.add(node);
     }
-    const groups = new Map<string, { query: QueryDescriptor; rows: QuerySubscriberRow[] }>();
-    for (const row of this.#subscriptions.queryRowsAtNodes([...new Set([...above, ...below])], ORG_NODE_TYPE)) {
-      let group = groups.get(row.queryHash);
-      if (!group) groups.set(row.queryHash, group = { query: parse(row.query) as QueryDescriptor, rows: [] });
-      group.rows.push(row);
-    }
-    const patched: TouchedQuery[] = [];
-    const rechecked: Array<{ queryHash: string; query: QueryDescriptor; rows: QuerySubscriberRow[] }> = [];
-    for (const [queryHash, { query, rows }] of groups) {
-      if (below.has(query.nodeId)) rechecked.push({ queryHash, query, rows });
-      if (!above.has(query.nodeId)) continue;
-      const was = this.#subtreeIn(before, query.nodeId);
-      const is = this.#subtreeIn(undefined, query.nodeId);
-      const entered = [...is].filter((node) => !was.has(node));
-      const left = [...was].filter((node) => !is.has(node));
-      if (entered.length === 0 && left.length === 0) continue;
-      let changes: Change[] | null = null;
-      try {
-        const clause = compileWhere(this.#queryRow(query.typeName).fields ?? {}, query.typeName, query.filter);
-        changes = [];
-        for (const row of this.#rowsAt(query, clause, entered)) {
-          if (row.m0) changes.push({ resourceId: row.resourceId as string, kind: 'entered', after: row });
-        }
-        for (const row of this.#rowsAt(query, clause, left)) {
-          if (row.m0) changes.push({ resourceId: row.resourceId as string, kind: 'left' });
-        }
-      } catch (err) {
-        debug('nebula.Resources.query').warn('a live query no longer compiles', { typeName: query.typeName, error: err });
-      }
-      if (changes === null || changes.length > 0) patched.push({ queryHash, query, rows, changes });
-    }
-    return { patched, rechecked };
+    return this.#subscriptions.queryRowsAtNodes([...nodes], ORG_NODE_TYPE);
   }
 
   /**
-   * The live queries a commit touched, each with its rows and its changes, or `null` changes for a
-   * query the installed version no longer compiles, whose subscribers are told to catch it up and
-   * are answered the refusal. A query can hold a resource only at a node at or above where one of its rows
+   * The rows of the live queries a commit touched: each query a written resource entered, left or
+   * changed in, or one the installed version no longer compiles, whose tabs' batches answer them
+   * its refusal. A query can hold a resource only at a node at or above where one of its rows
    * sits, the row the commit wrote or the one it replaced, which a move puts at two nodes, so only
    * the queries there are read.
    */
-  #touchedQueries(mutations: Map<string, Snapshot>, moment: string): TouchedQuery[] {
+  #touchedQueries(mutations: Map<string, Snapshot>, moment: string): QuerySubscriberRow[] {
     const written = new Map<string, string[]>();
     for (const [resourceId, snapshot] of mutations) {
       const list = written.get(snapshot.meta.typeName) ?? [];
@@ -3645,7 +2997,7 @@ export class Resources {
       written.set(snapshot.meta.typeName, list);
     }
     const log = debug('nebula.Resources.query');
-    const touched: TouchedQuery[] = [];
+    const touched: QuerySubscriberRow[] = [];
     for (const [typeName, resourceIds] of written) {
       const nodes = new Set<string>();
       for (const resourceId of resourceIds) {
@@ -3666,142 +3018,67 @@ export class Resources {
         group.rows.push(row);
       }
       for (const [queryHash, { query, rows: queryRows }] of groups) {
-        const changes = this.#changes(query, resourceIds, moment);
-        const isTouched = changes === null || changes.length > 0;
+        const isTouched = this.#touches(query, resourceIds, moment);
         // One line per live query a commit tests, which counts what a write costs the plane.
         log.debug('query tested', { instanceName: this.#lmz().instanceName, queryHash, moment, touched: isTouched });
-        if (isTouched) touched.push({ queryHash, query, rows: queryRows, changes });
+        if (isTouched) touched.push(...queryRows);
       }
     }
     return touched;
   }
 
   /**
-   * How each of `resourceIds`, written at `moment`, changed `query`'s result: a resource whose new
-   * row is in the result and whose replaced row was not entered it, one in both changed, and one
-   * whose replaced row was in it and whose new row is not, a deletion among them, left it. Each
-   * row is read as it stood ({@link #latestBefore}): the replaced one just before the commit, when
-   * it was open, so a patch from it carries the change to its `validTo`. A row is in the result
-   * when it is of the query's type, under its node, and matches its filter, which for a current
-   * subscription leaves out a tombstone. `null` when the installed version no longer compiles the
-   * query.
+   * Whether any of `resourceIds`, written at `moment`, entered, left or changed in `query`'s
+   * result: the row the commit wrote or the one it replaced is in the result. Each is read as the
+   * latest at its moment, as {@link #latestBefore} reads it. A row is in the result when it is of
+   * the query's type, at the query's node or beneath it, and matches its filter, which for a current
+   * subscription leaves out a tombstone. A query the installed version no longer compiles counts
+   * as touched.
    */
-  #changes(query: QueryDescriptor, resourceIds: string[], moment: string): Change[] | null {
+  #touches(query: QueryDescriptor, resourceIds: string[], moment: string): boolean {
     let clause: CompiledWhere;
     try {
       clause = compileWhere(this.#queryRow(query.typeName).fields ?? {}, query.typeName, query.filter);
     } catch (err) {
       debug('nebula.Resources.query').warn('a live query no longer compiles', { typeName: query.typeName, error: err });
-      return null;
+      return true;
     }
-    const ofTree = query.typeName === ORG_NODE_TYPE;
-    const under = ofTree ? undefined : new Set(this.#orgTree.nodesAtOrBelow(query.nodeId) ?? []);
-    const changes: Change[] = [];
-    const inResult = (row: Record<string, SqlStorageValue> | undefined): row is Record<string, SqlStorageValue> =>
-      row !== undefined && row.typeName === query.typeName && (!under || under.has(row.nodeId as string)) && Boolean(row.m0);
-    for (const resourceId of resourceIds) {
-      const { before, after } = this.#aroundCommit(resourceId, moment, clause);
-      const was = inResult(before);
-      const is = inResult(after);
-      if (is && was) changes.push({ resourceId, kind: 'changed', before: before!, after: after! });
-      else if (is) changes.push({ resourceId, kind: 'entered', after: after! });
-      else if (was) changes.push({ resourceId, kind: 'left' });
-    }
-    return changes;
+    const inResult = (row: Record<string, SqlStorageValue> | undefined) =>
+      row !== undefined && row.typeName === query.typeName && Boolean(row.m0)
+      && (query.typeName === ORG_NODE_TYPE || (this.#orgTree.nodesAtOrAbove(row.nodeId as string) ?? []).includes(query.nodeId));
+    return resourceIds.some((resourceId) => {
+      const [written, replaced] = this.#asLatest(resourceId, moment, [clause], 2);
+      return inResult(written) || (written?.validFrom === moment && inResult(replaced));
+    });
   }
 
   /**
-   * The patch one commit makes to a query's result: each result that entered whole, each that
-   * changed as the merge patches over its snapshot's encoding that `diff` answers, cut from the
-   * version `previousValidFrom` names, and `null` for each that left. A change `diff` cannot
-   * express as patches goes whole. Public so a test can make it throw; on no wire surface.
+   * The query rows a grant set or removed at `nodeId` can change: those of its `sub` whose query
+   * sits at the node or below it, found by the `sub` a query's row keeps, and for a grant to
+   * `anyone`, which counts for every subscriber, every row there. A query of the tree's own nodes
+   * asks passage alone, so no grant changes what its rows read.
    */
-  patchOf(changes: Change[]): { patch: Record<string, Snapshot | MergePatch[] | null>; previousValidFrom?: Record<string, string> } {
-    const patch: Record<string, Snapshot | MergePatch[] | null> = {};
-    const previousValidFrom: Record<string, string> = {};
-    for (const change of changes) {
-      if (change.kind === 'left') { patch[change.resourceId] = null; continue; }
-      if (change.kind === 'changed') {
-        const patches = patchesBetween(change.before, change.after);
-        if (patches) {
-          patch[change.resourceId] = patches;
-          previousValidFrom[change.resourceId] = change.before.validFrom as string;
-          continue;
-        }
-      }
-      patch[change.resourceId] = snapshotOfRow(change.after);
-    }
-    return Object.keys(previousValidFrom).length > 0 ? { patch, previousValidFrom } : { patch };
+  #grantRows(nodeId: string, sub: string): QuerySubscriberRow[] {
+    const under = this.#orgTree.nodesAtOrBelow(nodeId);
+    if (!under) return [];
+    return sub === ANYONE
+      ? this.#subscriptions.queryRowsAtNodes(under, ORG_NODE_TYPE)
+      : this.#subscriptions.queryRowsOf(sub, under);
   }
 
   /**
-   * Who of a query's subscribers reads its node: the one check, at a grant change, at a change to
-   * the tree's shape and at each push. A subscriber it finds shut out loses its row here, so nothing has to remember what it
-   * was told, and its caller sends it the node in `deniedNodes`.
+   * Send each address the commit's moment, `{ moment }`, in one broadcast with the one reaper.
+   * Every tab is sent the same message, so one call serves them all.
    */
-  #whoReads(query: QueryDescriptor, rows: QuerySubscriberRow[]): { readers: QuerySubscriberRow[]; shutOut: QuerySubscriberRow[] } {
-    const readers: QuerySubscriberRow[] = [];
-    const shutOut: QuerySubscriberRow[] = [];
-    for (const row of rows) {
-      (this.#readsQuery(query, row.sub, Boolean(row.dominionOverHostAtSubscribe)) ? readers : shutOut).push(row);
-    }
-    for (const row of shutOut) this.removeQuerySubscriber(row.queryHash, row.clientAddress);
-    return { readers, shutOut };
-  }
-
-  /**
-   * A grant set or revoked: re-check the rows whose queries sit at or below its node and that it
-   * can change, and tell each one it shut out. Those are the rows of its `sub`, and every row for a
-   * grant to `anyone`, which counts for every subscriber. One it let in learns from the tree, where
-   * its client sees that it reads the node and subscribes.
-   */
-  #recheckGrant(grant: { nodeId: string; sub: string }): void {
-    const under = this.#orgTree.nodesAtOrBelow(grant.nodeId);
-    if (!under) return;
-    // A query of the tree's own nodes asks passage alone, so no grant can shut out its rows.
-    const rows = grant.sub === ANYONE ? this.#subscriptions.queryRowsAtNodes(under, ORG_NODE_TYPE) : this.#subscriptions.queryRowsOf(grant.sub, under);
-    const groups = new Map<string, { query: QueryDescriptor; rows: QuerySubscriberRow[] }>();
-    for (const row of rows) {
-      let group = groups.get(row.queryHash);
-      if (!group) groups.set(row.queryHash, group = { query: parse(row.query) as QueryDescriptor, rows: [] });
-      group.rows.push(row);
-    }
-    const tabs = new Map<string, TabMessage>();
-    for (const [queryHash, { query, rows: queryRows }] of groups) {
-      for (const row of this.#whoReads(query, queryRows).shutOut) {
-        tabOf(tabs, row.clientAddress).pushes[queryHash] = { deniedNodes: [query.nodeId] };
-      }
-    }
-    this.#sendMessages(this.#snapshots.latestMoment() ?? '', tabs);
-  }
-
-  /**
-   * Send each tab its message, one call per tab, with the one reaper. Tabs whose messages are the
-   * same share one message, since every reader of a query is sent the same patch. A message past
-   * {@link PUSH_BYTES} keeps its resources and denials, and its queries carry moments alone.
-   */
-  #sendMessages(moment: string, tabs: Map<string, TabMessage>): void {
-    if (tabs.size === 0) return;
-    const groups = new Map<string, { message: PushMessage; targets: BroadcastTarget[] }>();
-    for (const [address, { pushes, resources }] of tabs) {
-      const key = JSON.stringify([
-        Object.entries(pushes).map(([hash, entry]) => [hash, 'deniedNodes' in entry ? 'denied' : entry.previousMoment, 'patch' in entry]).sort(),
-        Object.entries(resources).map(([id, entry]) => [id, 'deniedNodes' in entry]).sort(),
-      ]);
-      let group = groups.get(key);
-      if (!group) groups.set(key, group = { message: { moment, pushes, resources }, targets: [] });
-      group.targets.push(splitAddress(address));
-    }
-    for (const { message, targets } of groups.values()) {
-      const bytes = stringify(message).length;
-      const sent = bytes > PUSH_BYTES ? { ...message, pushes: momentsOnly(message.pushes) } : message;
-      debug('nebula.Resources.push').debug('push sent', {
-        instanceName: this.#lmz().instanceName, moment, to: targets.map((t) => t.instanceName),
-        queries: Object.keys(message.pushes).length, resources: Object.keys(message.resources).length, bytes, stripped: sent !== message,
-      });
-      this.#send(targets, this.#ctn<NebulaClient>().handlePush(sent),
-        this.#ctn<ResourcesHost>().resourcesResults.onPushResult());
-    }
+  #sendMoment(moment: string, addresses: Set<string>): void {
+    if (addresses.size === 0) return;
+    const targets = [...addresses].map(splitAddress);
+    debug('nebula.Resources.push').debug('push sent', {
+      instanceName: this.#lmz().instanceName, moment, to: targets.map((t) => t.instanceName),
+    });
+    const message: PushMessage = { moment };
+    this.#send(targets, this.#ctn<NebulaClient>().handlePush(message),
+      this.#ctn<ResourcesHost>().resourcesResults.onPushResult());
   }
 }
 

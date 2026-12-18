@@ -37,7 +37,7 @@ import { Browser } from '@lumenize/testing';
 import { preprocess } from '@lumenize/structured-clone';
 import { newContinuation } from '@lumenize/mesh';
 import type { Continuation } from '@lumenize/mesh';
-import { ROOT_NODE_ID, storedHashOf } from '@lumenize/resources';
+import { ROOT_NODE_ID } from '@lumenize/resources';
 import { CHAT_MESSAGE_ONTOLOGY_VERSION } from '@lumenize/nebula';
 import type { QueryDescriptor, ResourcesHost, SubscriptionKind, TransactionResult } from '@lumenize/resources';
 import { adminClientAt, universeAdminClient, createInvitedClient, createSubject, uniqueStar, addressOfClient } from '../../test-helpers';
@@ -106,18 +106,12 @@ async function adminTab(star: string): Promise<NebulaClientTest> {
 const child = (parent: string, nodeId: string = ROOT_NODE_ID) =>
   ({ op: 'create' as const, typeName: 'Child', nodeId, value: { parent, label: 'c' } });
 
-async function momentRows(star: string, queryHash: string): Promise<number> {
-  return (runInDurableObject as any)((env as any).STAR.getByName(star), (_i: any, c: any) =>
-    c.storage.sql.exec('SELECT COUNT(*) AS n FROM QueryMoments WHERE queryHash = ?', queryHash).toArray()[0].n as number);
-}
-
 describe('a send that finds a tab gone removes every row of its address', () => {
   // MUTATION: remove only the row the failed send was for, and the tab's other kinds survive; drop
-  // the roster broadcast after a removal, and the watcher keeps the person; keep a query's moment
-  // with its last row, and the moment row is left.
+  // the roster broadcast after a removal, and the watcher keeps the person.
   it.each([
     { send: 'the message' },
-    { send: 'the tree\'s push' },
+    { send: 'a tree change\'s message' },
     { send: 'a roster\'s push' },
   ])('$send', async ({ send }) => {
     const { star, admin, accessToken, parent } = await starWithParent();
@@ -148,7 +142,7 @@ describe('a send that finds a tab gone removes every row of its address', () => 
 
     await close(doomed);
     if (send === 'the message') await commit(admin, star, { [uuid()]: child(parent, team) });
-    else if (send === 'the tree\'s push') await admin.orgTree.ensureNode(uuid(), ROOT_NODE_ID, 'n', 'Node');
+    else if (send === 'a tree change\'s message') await admin.orgTree.ensureNode(uuid(), ROOT_NODE_ID, 'n', 'Node');
     else {
       // A new data-subscriber's join grows the roster, which goes to every watcher, the gone tab among them.
       using joined = admin.resources.subscribeCurrent(query);
@@ -157,7 +151,6 @@ describe('a send that finds a tab gone removes every row of its address', () => 
 
     await vi.waitFor(async () => expect(await everyRow('STAR', star, id)).toEqual({ resource: 0, query: 0, roster: 0 }));
     await vi.waitFor(() => expect(roster.subscribers.map((s) => s.sub)).not.toContain(payload.sub));
-    expect(await momentRows(star, storedHashOf('current', query))).toBe(0);
     admin[Symbol.dispose](); watcher[Symbol.dispose]();
   });
 });

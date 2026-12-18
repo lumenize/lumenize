@@ -207,8 +207,8 @@ describe('the source is asked only on a mismatch', () => {
     expect(asks(star)).toBe(0);
     await answer(admin.lmz.callAsync('STAR', star, door(admin).read('v-other', uuid())));
     expect(asks(star)).toBe(1);
-    // A subscribe pinned to the installed version proceeds: no ask either.
-    await admin.lmz.callAsync('STAR', star, door(admin).subscribeCurrent('v1', { typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { 'value.parent': uuid() } }));
+    // A query pinned to the installed version proceeds: no ask either.
+    await admin.lmz.callAsync('STAR', star, door(admin).queryCurrent('v1', { typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { 'value.parent': uuid() } }));
     expect(asks(star)).toBe(1);
     admin[Symbol.dispose]();
   });
@@ -222,10 +222,10 @@ describe('the source is asked only on a mismatch', () => {
  * mesh node's tree sends none.
  *
  * Mutations, each caught by the row named for it: let a versionless call through whatever it names
- * (every "refused" row); judge a read or a subscribe by the type the caller names and not the
- * stored one (the `_OrgNode`-for-a-`Message` row); skip `#refusePlatformTypes` when the gate
- * judged every op a platform type (the root's `update`); leave the tree gate ungated (the stale
- * `ensureNode`); gate `unsubscribe` (the row that must go).
+ * (every "refused" row); judge a batch's resource by no type, and not by the stored one (the
+ * batch naming a `Message`'s id); skip `#refusePlatformTypes` when the gate judged every op a
+ * platform type (the root's `update`); leave the tree gate ungated (the stale `ensureNode`); gate
+ * `unsubscribeCurrentSubscribers` (the row that must go).
  */
 describe('a call with no version reaches the platform\'s types only', () => {
   const NONE = undefined;
@@ -264,9 +264,6 @@ describe('a call with no version reaches the platform\'s types only', () => {
     { member: 'queryLatest', holdsRoot: true },
     { member: 'queryDeleted', holdsRoot: false },
     { member: 'querySnapshots', holdsRoot: true },
-    { member: 'subscribeCurrent', holdsRoot: true },
-    { member: 'subscribeLatest', holdsRoot: true },
-    { member: 'subscribeDeleted', holdsRoot: false },
   ].map(({ member, holdsRoot }) => ({
     member, holdsRoot,
     app: (d: any) => d[member](NONE, CHAT_QUERY),
@@ -282,16 +279,34 @@ describe('a call with no version reaches the platform\'s types only', () => {
     expect(page.snapshots.map((s) => s.resourceId)).toEqual(holdsRoot ? expect.arrayContaining([ROOT_NODE_ID]) : []);
   });
 
-  it('a read and a subscribe are judged by the stored type, not the one the caller names', async () => {
+  // A batch names each query in its stored form, so one row per kind of subscription.
+  it.each([
+    { kind: 'current', holdsRoot: true },
+    { kind: 'latest', holdsRoot: true },
+    { kind: 'deleted', holdsRoot: false },
+  ] as const)('a batch\'s $kind query: an app type is refused in its own entry and leaves no row; a platform type answers', async ({ kind, holdsRoot }) => {
+    const { scope, owner, call } = await galaxyWithMessage();
+    const batch = (query: QueryDescriptor) => call(door(owner).sync(NONE, { subscriptions: [{ query: storedFormOf(kind, query) }] })) as Promise<SyncPage>;
+    const before = await messageRows(scope);
+    const refused = await batch(CHAT_QUERY);
+    refusedNoVersion((refused.queries[storedHashOf(kind, CHAT_QUERY)] as { refused?: Error } | undefined)?.refused ?? null);
+    expect(await messageRows(scope)).toBe(before);
+    const answered = (await batch(ORG_QUERY)).queries[storedHashOf(kind, ORG_QUERY)] as { snapshots?: Array<{ resourceId: string }> };
+    expect((answered.snapshots ?? []).map((x) => x.resourceId)).toEqual(holdsRoot ? expect.arrayContaining([ROOT_NODE_ID]) : []);
+  });
+
+  it('a read and a batch\'s resource are judged by the stored type', async () => {
     const { scope, owner, messageId, call } = await galaxyWithMessage();
     const before = await rows(scope, `topic = '${messageId}'`);
     refusedNoVersion(await answer(call(door(owner).read(NONE, messageId))));
-    // Naming a platform type for a `Message`'s id opens nothing.
-    refusedNoVersion(await answer(call(door(owner).subscribe(NONE, '_OrgNode', messageId))));
+    // A batch names no type, so a `Message`'s id is refused in its own entry, and holds no row.
+    const refused = await call(door(owner).sync(NONE, { subscriptions: [{ resourceId: messageId }] })) as SyncPage;
+    refusedNoVersion((refused.resources[messageId] as { refused?: Error } | undefined)?.refused ?? null);
     expect(await rows(scope, `topic = '${messageId}'`)).toBe(before);
     // A node's id is stored under the platform's type, so both answer.
     expect((await call(door(owner).read(NONE, ROOT_NODE_ID)) as any)?.value?.slug).toBe('root');
-    expect(await call(door(owner).subscribe(NONE, '_OrgNode', ROOT_NODE_ID))).toMatchObject({ snapshot: { value: { slug: 'root' } } });
+    const answered = await call(door(owner).sync(NONE, { subscriptions: [{ resourceId: ROOT_NODE_ID }] })) as SyncPage;
+    expect(answered.resources[ROOT_NODE_ID]).toMatchObject({ snapshot: { value: { slug: 'root' } } });
     // An id nothing is stored under answers as it does with a version.
     const absent = uuid();
     expect(await call(door(owner).read(NONE, absent))).toEqual(await call(door(owner).read(CHAT_MESSAGE_ONTOLOGY_VERSION, absent)));
@@ -337,11 +352,9 @@ describe('a call with no version reaches the platform\'s types only', () => {
     expect(await rootRow(scope)).toBe(root);
   });
 
-  it('a catch-up is judged request by request', async () => {
+  it('a batch is judged subscription by subscription', async () => {
     const { scope, owner, call } = await galaxyWithMessage();
-    // Hold the tree's query first, so the catch-up has a row to answer from.
-    await call(door(owner).subscribeCurrent(NONE, ORG_QUERY));
-    const page = await call(door(owner).catchUp(NONE, [{ query: storedFormOf('current', ORG_QUERY) }, { query: storedFormOf('current', CHAT_QUERY) }])) as
+    const page = await call(door(owner).sync(NONE, { subscriptions: [{ query: storedFormOf('current', ORG_QUERY) }, { query: storedFormOf('current', CHAT_QUERY) }] })) as
       { queries: Record<string, { refused?: Error }> };
     expect(page.queries[storedHashOf('current', ORG_QUERY)]).toBeDefined();
     expect(page.queries[storedHashOf('current', ORG_QUERY)].refused).toBeUndefined();
@@ -393,19 +406,8 @@ describe('a call with no version reaches the platform\'s types only', () => {
     queryCurrent: { namesAppType: true, withVersion: ({ owner, call }, v) => answer(call(door(owner).queryCurrent(v, WALK_QUERY))) },
     queryLatest: { namesAppType: true, withVersion: ({ owner, call }, v) => answer(call(door(owner).queryLatest(v, WALK_QUERY))) },
     queryDeleted: { namesAppType: true, withVersion: ({ owner, call }, v) => answer(call(door(owner).queryDeleted(v, WALK_QUERY))) },
-    subscribe: { namesAppType: true, withVersion: ({ owner, call, messageId }, v) => answer(call(door(owner).subscribe(v, 'Message', messageId))) },
-    subscribeCurrent: { namesAppType: true, withVersion: ({ owner, call }, v) => answer(call(door(owner).subscribeCurrent(v, WALK_QUERY))) },
     querySnapshots: { namesAppType: true, withVersion: ({ owner, call }, v) => answer(call(door(owner).querySnapshots(v, WALK_QUERY))) },
-    subscribeLatest: { namesAppType: true, withVersion: ({ owner, call }, v) => answer(call(door(owner).subscribeLatest(v, WALK_QUERY))) },
-    subscribeDeleted: { namesAppType: true, withVersion: ({ owner, call }, v) => answer(call(door(owner).subscribeDeleted(v, WALK_QUERY))) },
     subscribeCurrentSubscribers: { namesAppType: true, withVersion: (w, v) => rosterError(w, v, { ...WALK_QUERY, filter: { 'value.chat': `walk-${v ?? 'none'}` } }) },
-    // With no version a catch-up refuses request by request, inside the page it answers.
-    catchUp: { namesAppType: true, withVersion: async ({ owner, call }, v) => {
-      try {
-        const page = await call(door(owner).catchUp(v, [{ query: storedFormOf('current', WALK_QUERY) }])) as { queries: Record<string, { refused?: Error }> };
-        return page.queries[storedHashOf('current', WALK_QUERY)]?.refused ?? null;
-      } catch (e) { return e as Error; }
-    } },
     // With no version a batch refuses subscription by subscription, inside the page it answers.
     sync: { namesAppType: true, withVersion: async ({ owner, call }, v) => {
       try {
@@ -419,9 +421,7 @@ describe('a call with no version reaches the platform\'s types only', () => {
     orgTree: { namesAppType: false, withVersion: ({ owner, call }, v) => answer(call(door(owner).orgTree(v).getState())) },
   };
   const UNGATED: Record<string, string> = {
-    unsubscribe: 'a stale page must still be able to drop its row',
-    unsubscribeQuery: 'as unsubscribe',
-    unsubscribeCurrentSubscribers: 'as unsubscribe',
+    unsubscribeCurrentSubscribers: 'a stale page must still be able to drop its row',
     resetDevData: 'checks dominion over its host itself, and names no type',
     installOntologyVersion: 'admits only the installer, and is what changes the version',
   };
@@ -440,12 +440,13 @@ describe('a call with no version reaches the platform\'s types only', () => {
     }
   });
 
-  it('unsubscribe carries no version and drops the row', async () => {
-    const { scope, owner, messageId, call } = await galaxyWithMessage();
-    await call(door(owner).subscribe(CHAT_MESSAGE_ONTOLOGY_VERSION, 'Message', messageId));
-    expect(await rows(scope, `kind = 'resource' AND topic = '${messageId}'`)).toBe(1);
-    await call(door(owner).unsubscribe('Message', messageId));
-    expect(await rows(scope, `kind = 'resource' AND topic = '${messageId}'`)).toBe(0);
+  it('a roster\'s unsubscribe carries no version and drops the row', async () => {
+    const { scope, owner, call } = await galaxyWithMessage();
+    const hash = storedHashOf('current', CHAT_QUERY);
+    await call(door(owner).subscribeCurrentSubscribers(CHAT_MESSAGE_ONTOLOGY_VERSION, CHAT_QUERY));
+    await vi.waitFor(async () => expect(await rows(scope, `kind = 'roster' AND topic = '${hash}'`)).toBe(1));
+    await call(door(owner).unsubscribeCurrentSubscribers(hash));
+    expect(await rows(scope, `kind = 'roster' AND topic = '${hash}'`)).toBe(0);
   });
 });
 
@@ -548,11 +549,11 @@ describe('every op on an empty host takes the same path', () => {
       expect((e as any).checking).toBe(true);
     }
 
-    const rid = uuid();
-    admin.callStarSubscribe(star, 'v1', 'TestResource', rid);
-    await vi.waitFor(() => expect((admin.lastErrorObject as any)?.checking).toBe(true));
-    admin.callStarSubscribeQuery(star, query);
-    await vi.waitFor(() => expect((admin.lastQueryError as any)?.checking).toBe(true));
+    const batch = await answer(admin.lmz.callAsync('STAR', star, door(admin).sync('v1', {
+      subscriptions: [{ resourceId: uuid() }, { query: storedFormOf('current', query) }],
+    })));
+    expect(batch?.name).toBe('OntologyStaleError');
+    expect((batch as any).checking).toBe(true);
     await admin.lmz.callAsync('STAR', star, door(admin).subscribeCurrentSubscribers('v1', query));
     await vi.waitFor(() => {
       expect(admin.lastQuerySubscribersUpdate?.queryHash).toBe(hash);

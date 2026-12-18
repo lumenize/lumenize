@@ -2,8 +2,9 @@
  * From tasks/archive/nebula-confine-admin-bypass.md — the DAG permission plane is confined to the
  * host it runs on, at three confinement points, each through `hasDominionOverHost`:
  *   1. `OrgTree.requirePermission` — the LIVE claim.
- *   2. `Subscriptions`' subscribe-time writers of resource and query rows — the STORED verdict (the push path
- *      never re-reads the JWT, so confining only the live claim leaves that back door open).
+ *   2. `Subscriptions`' writer of a query row — the STORED verdict, which the agent's reply stream
+ *      reads, since a chunk holds no token to check (confining only the live claim would leave
+ *      that back door open).
  *   3. The one-time query read, `resources.queryCurrent` — the live claim again, since it stores nothing.
  * `evaluatePermissions` is NOT a confinement point — it takes no pattern and no host name; it consumes
  * whatever the store wrote. The loop is closed here by feeding the persisted bit into it.
@@ -23,11 +24,11 @@
  */
 import { describe, it, expect, vi } from 'vitest';
 import { env, runInDurableObject } from 'cloudflare:test';
-import { OrgTree, Resources, Subscriptions, Snapshots, ROOT_NODE_ID } from '@lumenize/resources';
+import { OrgTree, Resources, Subscriptions, Snapshots, ROOT_NODE_ID, storedFormOf, storedHashOf } from '@lumenize/resources';
 import { MESSAGES_NODE_ID, DEFAULT_CHAT_ID, CHAT_MESSAGE_ONTOLOGY_VERSION } from '@lumenize/nebula';
 import type { Galaxy } from '@lumenize/nebula';
 import type { CallContext } from '@lumenize/mesh';
-import type { TransactionResult } from '@lumenize/resources';
+import type { QuerySubscriberRow, SyncPage, TransactionResult } from '@lumenize/resources';
 import { Browser } from '@lumenize/testing';
 import { universeAdminClient, createSubject, createInvitedClient, addressOfClient, pageOf, ORIGIN } from '../../test-helpers';
 import { NebulaClientTest, StudioClientTest } from './index';
@@ -73,7 +74,7 @@ async function onNonLeafHost<T>(
       latest: (resourceId) => snapshots.latestRow(resourceId),
       write: (nodeId, value, deleted) => snapshots.writeNode(nodeId, value, deleted),
     });
-    const subs = new Subscriptions(inst.ctx, getCallContext, snapshots, getHostName);
+    const subs = new Subscriptions(inst.ctx, getCallContext, getHostName);
     const as = (sub: string, access?: { admin?: boolean; authScope?: string }) => {
       cc = ctxFor(sub, access);
     };
@@ -129,7 +130,7 @@ describe('the DAG permission plane is confined to its host', () => {
         const d = subs.registerQuery(query, 'BINDING/client-d');
         as('covering-admin', COVERING(g));
         const c = subs.registerQuery(query, 'BINDING/client-c');
-        return { descendant: d.row.dominionOverHostAtSubscribe, covering: c.row.dominionOverHostAtSubscribe };
+        return { descendant: d.row.dominionOverHost, covering: c.row.dominionOverHost };
       });
       // Pre-fix BOTH were 1 (the raw bit). The stored value is a verdict, not a claim.
       expect(descendant).toBe(0);
@@ -139,7 +140,7 @@ describe('the DAG permission plane is confined to its host', () => {
     // The `Subscriptions` half — the deferred store-side assertion — now runs for REAL in
     // the integration block at the bottom of this file: the Galaxy chat plane is the
     // non-leaf host with an ontology this fixture could not stand up, so the granted
-    // `.dev` admin's stored bit is asserted on the actual resource row there.
+    // `.dev` admin's stored bit is asserted on the actual query row there.
   });
 
   describe('closing the loop on the consumer (evaluatePermissions)', () => {
@@ -155,8 +156,8 @@ describe('the DAG permission plane is confined to its host', () => {
         as('covering-admin', COVERING(g));
         const c = subs.registerQuery(query, 'BINDING/client-c');
         // Neither holds a DAG grant, so ONLY the stored verdict can allow them.
-        const dEval = tree.evaluatePermissions([ROOT_NODE_ID], 'read', 'descendant-admin', Boolean(d.row.dominionOverHostAtSubscribe));
-        const cEval = tree.evaluatePermissions([ROOT_NODE_ID], 'read', 'covering-admin', Boolean(c.row.dominionOverHostAtSubscribe));
+        const dEval = tree.evaluatePermissions([ROOT_NODE_ID], 'read', 'descendant-admin', Boolean(d.row.dominionOverHost));
+        const cEval = tree.evaluatePermissions([ROOT_NODE_ID], 'read', 'covering-admin', Boolean(c.row.dominionOverHost));
         return { dAllowed: dEval.allowed.has(ROOT_NODE_ID), cAllowed: cEval.allowed.has(ROOT_NODE_ID) };
       });
       // Reverting the store-side confinement makes dAllowed true → this reds.
@@ -249,28 +250,30 @@ describe('the DAG permission plane is confined to its host', () => {
       await admin.lmz.callAsync('GALAXY', scope,
         admin.ctn<Galaxy>().resources.orgTree().setPermission(MESSAGES_NODE_ID, payload.sub, 'read'));
 
-      // Both principals subscribe the same seeded Message. The `.dev` admin is admitted
-      // by the grant; the covering admin by dominion — so the stored verdicts must
-      // differ, which is what makes the 0 an assertion rather than the column's default.
-      // The `.dev` leg is a DIRECT mesh call on the chat host: the public `resources.*`
-      // API pins its instance to the session's own scope (aud-confinement), so the
-      // convenience path cannot construct this caller — the escalation is a raw-caller
-      // shape by nature, and the assertion below is server-side rows either way.
-      await devAdmin.lmz.callAsync('GALAXY', scope,
-        devAdmin.ctn<Galaxy>().resources.subscribe(CHAT_MESSAGE_ONTOLOGY_VERSION, 'Message', seeded));
-      using adminContent = admin.resources.subscribe('Message', seeded);
-      await adminContent.snapshot;
+      // Both principals hold the chat's list, which holds the seeded Message: the covering admin
+      // through `adminSub` above. The `.dev` admin is admitted by the grant; the covering admin by
+      // dominion — so the stored verdicts must differ, which is what makes the 0 an assertion
+      // rather than the column's default. The `.dev` leg is a DIRECT batch on the chat host: the
+      // public `resources.*` API sends its batch to the session's own scope (aud-confinement), so
+      // the convenience path cannot construct this caller — the escalation is a raw-caller shape
+      // by nature, and the assertion below is server-side rows either way.
+      const page = await devAdmin.lmz.callAsync('GALAXY', scope, devAdmin.ctn<Galaxy>().resources.sync(
+        CHAT_MESSAGE_ONTOLOGY_VERSION, { subscriptions: [{ query: storedFormOf('current', CHAT_QUERY) }] })) as SyncPage;
+      // Fixture guard: the grant admits it, so its row is written.
+      expect(page.queries[storedHashOf('current', CHAT_QUERY)]).toBeDefined();
+      expect(page.queries[storedHashOf('current', CHAT_QUERY)]).not.toHaveProperty('deniedNodes');
+      expect(adminSub.resourceIds).toContain(seeded);
 
-      type SubscriberRow = { clientAddress: string; dominionOverHostAtSubscribe: number };
-      const rows: SubscriberRow[] = await (runInDurableObject as any)(
+      type QueryRow = Pick<QuerySubscriberRow, 'clientAddress' | 'dominionOverHost'>;
+      const rows: QueryRow[] = await (runInDurableObject as any)(
         (env as any).GALAXY.getByName(scope),
         (_i: any, c: any) => c.storage.sql.exec(
-          `SELECT clientAddress, dominionOverHostAtSubscribe FROM Subscriptions WHERE kind = 'resource' AND topic = ?`, seeded,
-        ).toArray() as SubscriberRow[]);
+          `SELECT clientAddress, dominionOverHost FROM Subscriptions WHERE kind = 'query' AND topic = ?`, storedHashOf('current', CHAT_QUERY),
+        ).toArray() as QueryRow[]);
       const devRow = rows.find((r) => r.clientAddress === addressOfClient(devAdmin));
       const adminRow = rows.find((r) => r.clientAddress === addressOfClient(admin));
-      expect(devRow?.dominionOverHostAtSubscribe).toBe(0); // admitted by the grant, NOT as admin
-      expect(adminRow?.dominionOverHostAtSubscribe).toBe(1); // the covering admin, as admin
+      expect(devRow?.dominionOverHost).toBe(0); // admitted by the grant, NOT as admin
+      expect(adminRow?.dominionOverHost).toBe(1); // the covering admin, as admin
 
       admin[Symbol.dispose](); devAdmin[Symbol.dispose]();
     });

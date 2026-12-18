@@ -6,7 +6,7 @@
  *     the page ran. Two Clients sharing one tab's storage call the app's handler once for a
  *     version, and again for the next one, or for the same one from a page that has since moved.
  *   - **A `checking` answer is retried by the op it answered, and by no other.** A subscription let
- *     go drops its answer without reloading, and the catch-up the restore after an install's close
+ *     go drops its answer without reloading, and the batch the restore after an install's close
  *     sends for the established subscriptions is sent again until the Star installs.
  *
  * In-lane rather than `/live`: two Clients on one injected storage, a reload that lands past the

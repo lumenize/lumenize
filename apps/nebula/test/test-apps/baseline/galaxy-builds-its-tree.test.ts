@@ -254,6 +254,30 @@ describe('one of the chat\'s own nodes is deleted', { timeout: 60_000 }, () => {
     collaborator[Symbol.dispose](); a.admin[Symbol.dispose]();
   });
 
+  // A row naming a binding the Worker does not declare makes the commit's send throw. No running
+  // stack can write one, since the Gateway builds every chain from the socket's verified origin
+  // (`gateway-stamps-the-chain`), so the test writes it into the Galaxy's storage.
+  // MUTATIONS: run the observer inside the send's `try` → `rounds` stays deleted. Let the send's
+  // throw escape → the admin's delete rejects with the send's error.
+  it('while a row names a binding the Worker does not declare: the delete resolves, the failed send is logged, and the Galaxy still brings it back', async () => {
+    const a = await app();
+    await inStorage(a.scope, (sql) => {
+      sql.exec(`INSERT INTO Subscriptions (kind, topic, clientAddress) VALUES ('resource', ?, ?)`, ROUNDS_NODE_ID, `NOWHERE/${a.scope}/someone.tab`);
+    });
+    const before = await nodeRows(a.scope, ROUNDS_NODE_ID);
+
+    await a.admin.orgTree.deleteNode(ROUNDS_NODE_ID);
+
+    // The delete's tombstone, then the restore the Galaxy's observer wrote as its system principal.
+    await vi.waitFor(async () => expect((await nodeRows(a.scope, ROUNDS_NODE_ID)).slice(before.length)
+      .map((r) => [r.deleted, r.sub === `system:${a.scope}`]), 'the delete\'s tombstone, then the Galaxy\'s restore').toEqual([[true, false], [false, true]]));
+    // One failed send for each commit at the node: the delete's, and the restore's.
+    const failed = entries.filter((e) => e.namespace === 'nebula.Resources.push' && e.level === 'error' && e.data?.instanceName === a.scope)
+      .map((e) => [e.message, (e.data?.error as Error).message]);
+    expect(failed, 'one failed send logged for each commit at the node').toEqual(Array(2).fill(['a commit\'s message was not sent', "lmz.call: no binding named 'NOWHERE' in env."]));
+    a.admin[Symbol.dispose]();
+  });
+
   // The start's own path: a tombstone left with no restore after it, as a restore that threw
   // would leave one. Written into storage, since the Galaxy never leaves one itself.
   // MUTATION: drop the undelete from the start's create → `rounds` stays deleted.

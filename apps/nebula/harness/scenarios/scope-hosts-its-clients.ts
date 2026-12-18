@@ -48,7 +48,7 @@ import assert from 'node:assert/strict';
 import { request as httpRequest } from 'node:http';
 import { request as httpsRequest } from 'node:https';
 import { Browser } from '@lumenize/testing';
-import { ABOUT_ID, NebulaClient, ORG_TREE_QUERY, ROOT_NODE_ID, storedHashOf } from '@lumenize/resources/client';
+import { ABOUT_ID, NebulaClient, ORG_TREE_QUERY, ROOT_NODE_ID, storedFormOf } from '@lumenize/resources/client';
 import type { PushMessage } from '@lumenize/resources';
 import { personaAddress } from '@lumenize/mesh/client';
 import { CHAT_MESSAGE_ONTOLOGY_VERSION } from '@lumenize/nebula/client';
@@ -97,7 +97,8 @@ async function eventually(check: () => boolean, ms = WAIT_MS): Promise<boolean> 
   return true;
 }
 
-/** A tab that records the profile and tree pushes that reach it. */
+/** A tab that records the profile pushes that reach it, and counts the messages its hosts send it.
+ *  It holds no resource or query but the Galaxy's tree, so each message is a change to the tree. */
 class HostedTab extends NebulaClient {
   nicknames: Array<string | undefined> = [];
   treePushes = 0;
@@ -108,7 +109,7 @@ class HostedTab extends NebulaClient {
   }
 
   override handlePush(message: PushMessage): void {
-    if (message.pushes[storedHashOf('current', ORG_TREE_QUERY)] !== undefined) this.treePushes += 1;
+    this.treePushes += 1;
     return super.handlePush(message);
   }
 }
@@ -257,8 +258,10 @@ export async function run(stack: DevStack): Promise<void> {
     limb('limb 3 — a Profile\'s push reaches the hosted tab', await eventually(() => tab.nicknames.includes(nickname)),
       `the tab heard ${JSON.stringify(tab.nicknames)}`);
 
-    // The tab holds the Galaxy's tree, a query of its nodes at the Galaxy's own chat version.
-    await tab.lmz.callAsync('GALAXY', app.galaxy, tab.ctn<Galaxy>().resources.subscribeCurrent(CHAT_MESSAGE_ONTOLOGY_VERSION, ORG_TREE_QUERY));
+    // The tab holds the Galaxy's tree, a query of its nodes at the Galaxy's own chat version, by a
+    // raw batch that names it alone.
+    await tab.lmz.callAsync('GALAXY', app.galaxy, tab.ctn<Galaxy>().resources.sync(CHAT_MESSAGE_ONTOLOGY_VERSION,
+      { subscriptions: [{ query: storedFormOf('current', ORG_TREE_QUERY) }] }));
     const before = tab.treePushes;
     const galaxyOwner = await connectDriver(stack, { scope: app.galaxy, session: { accessToken: owner.accessToken, sub: owner.sub } });
     drivers.push(galaxyOwner);

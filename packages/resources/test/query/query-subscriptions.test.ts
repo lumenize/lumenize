@@ -12,8 +12,8 @@ import { env, runInDurableObject } from 'cloudflare:test';
 import { Browser } from '@lumenize/testing';
 import { setDebugSink, clearDebugSink } from '@lumenize/debug';
 import { NebulaClient, ROOT_NODE_ID } from '@lumenize/resources/client';
-import { canonicalQueryHash, MAX_LIVE_QUERIES_PER_TYPE, storedHashOf } from '@lumenize/resources';
-import type { QueryDescriptor } from '@lumenize/resources';
+import { canonicalQueryHash, MAX_LIVE_QUERIES_PER_TYPE, storedFormOf, storedHashOf } from '@lumenize/resources';
+import type { QueryDescriptor, SyncPage } from '@lumenize/resources';
 import { stringify } from '@lumenize/structured-clone';
 import { PLATFORM } from '../../../mesh/test/auth/test-helpers';
 import { loginAt, uniqueScope, type Login } from '../../../mesh/test/support/login';
@@ -233,28 +233,37 @@ describe('a query subscription takes a filter', { timeout: 120000 }, () => {
     for (const handle of held) handle[Symbol.dispose]();
   });
 
-  // MUTATION: send the whole result on every change, and the message names every id; patch every
-  // result the query holds, and the patch names more than the one written.
-  it('sends a change to one result of a thousand as a patch of that one result', async () => {
+  // The batch is read again from a second tab holding nothing, as the first tab's own batch was.
+  // MUTATION: answer the whole result for a query whose tab sent a moment, and the batch names none
+  // of the Deals as a resource.
+  it('sends a change to one result of a thousand as the commit\'s moment, whose batch patches that one result', async () => {
     const universe = uniqueScope();
-    using client = await pageClient(await loginAt(universe));
-    await deal(client, { title: 'first', stage: 'lead' });
+    const login = await loginAt(universe);
+    using client = await pageClient(login);
+    const first = await deal(client, { title: 'first', stage: 'lead' });
     await env.STAR.getByName(universe).seedDealsForTest(1000, ROOT_NODE_ID, 'open');
     const query: QueryDescriptor = { typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: { 'value.stage': 'open' } };
     using open = client.resources.subscribeCurrent(query);
     await open.ready;
     expect(open.resourceIds).toHaveLength(1000);
 
+    // The seeds are stored at a moment before the host's oldest, so the moment before the change
+    // is the host's own first commit.
+    const before = (await client.resources.read('Deal', first))!.meta.validFrom;
     const pushes = vi.spyOn(client, 'handlePush');
     await update(client, 'seed-00500', { title: 'changed', stage: 'open' });
     await vi.waitFor(() => expect(pushes).toHaveBeenCalled());
-    const message = pushes.mock.calls.at(-1)![0];
-    const entry = message.pushes[storedHashOf('current', query)]!;
-    expect(Object.keys(entry).sort()).toEqual(['patch', 'previousMoment', 'previousValidFrom']);
-    expect(Object.keys((entry as { patch: object }).patch)).toEqual(['seed-00500']);
-    expect(stringify(message).length).toBeLessThan(2000);
+    expect(Object.keys(pushes.mock.calls.at(-1)![0])).toEqual(['moment']);
     await vi.waitFor(() => expect(client._heldForTest('seed-00500')?.value.title).toBe('changed'));
     expect(open.resourceIds).toHaveLength(1000);
+
+    using bare = await pageClient(login, 'tab2');
+    const page = await bare.lmz.callAsync('STAR', universe, (bare.ctn() as any).resources.sync(ONTOLOGY_VERSION,
+      { moment: before, subscriptions: [{ query: storedFormOf('current', query) }] })) as SyncPage;
+    expect(Object.keys(page.resources), 'the batch must name the one Deal written').toEqual(['seed-00500']);
+    expect(Object.keys(page.resources['seed-00500']!).sort()).toEqual(['patch', 'previousValidFrom']);
+    expect(page.queries[storedHashOf('current', query)]).toBeUndefined();
+    expect(stringify(page).length).toBeLessThan(2000);
   });
 });
 

@@ -2,7 +2,7 @@
  * An install that replaces a version closes the connection of each tab that held a row, and the
  * tab's restore on its next connection is refused stale, naming the new version, so the app's
  * `onShouldRefreshUI` is called. A tab holding N resources is called once, not once per row: its
- * restore names every resource in one catch-up.
+ * restore names every resource in one batch.
  *
  * Also checked: the `OntologyStaleInfo` handed to `onShouldRefreshUI` carries the page's own pinned
  * version and the Star's new one, and the rows the install dropped stay gone, since the restore was

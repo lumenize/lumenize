@@ -135,13 +135,13 @@ class ProbeClient extends NebulaClient {
   }
 
   /**
-   * The one path every message from a host takes. A message names the Chat for each row the
-   * host's fan-out reached, and the forging tab's row was made by a raw call its own store does
-   * not know of, so the tab hears its message here and never applies the Chat it carries.
+   * The one path every message from a host takes. A message carries its commit's moment alone, and
+   * the one row each tab holds on the Galaxy is the Chat's, so each message from the Galaxy is the
+   * Chat's commit. The forging tab's row was made by a raw call its own store does not know of, so
+   * its store names nothing and sends no batch.
    */
   override applyPush(...[message, from]: Parameters<NebulaClient['applyPush']>): void {
-    const entry = message.resources[this.chatId];
-    if (entry && !('deniedNodes' in entry)) this.chatPushes += 1;
+    if (from?.instanceName === SCOPE) this.chatPushes += 1;
     return super.applyPush(message, from);
   }
 
@@ -316,7 +316,7 @@ export async function run(stack: DevStack): Promise<void> {
     const subscribeProfile = () => forger.client.lmz.callAsync('PROFILE', profileId,
       forger.client.ctn<{ subscribe(): void }>().subscribe(), { timeoutMs: 15_000 });
     const subscribeChat = () => forger.client.lmz.callAsync('GALAXY', SCOPE,
-      forger.client.ctn<Galaxy>().resources.subscribe(CHAT_MESSAGE_ONTOLOGY_VERSION, 'Chat', chatId), { timeoutMs: 15_000 });
+      forger.client.ctn<Galaxy>().resources.sync(CHAT_MESSAGE_ONTOLOGY_VERSION, { subscriptions: [{ resourceId: chatId }] }), { timeoutMs: 15_000 });
     let edits = 0;
     const patchProfile = () => writer.client.patchMyProfile({ nickname: `chain-${++edits}` });
     const renameChat = () => writer.client.resources.transaction({

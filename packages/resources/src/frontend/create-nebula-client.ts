@@ -337,8 +337,8 @@ export function createNebulaStore(
   const refcount = new Map<string, number>();
 
   // A refused read the page does not show adds a toast. A read of an entry's or a query's
-  // `readError` through the store marks its key as shown; a refusal clears the mark, and once
-  // the render it causes has run, a key still read and still unmarked adds the toast. The check
+  // `readError` through the store records its key as shown, and a refusal clears that. Once the
+  // render the refusal causes has run, a key still read and not shown adds the toast. The check
   // waits a macrotask, which follows Vue's flush however the Client's writes reached it. A key
   // nothing reads any more is not on the page, so it adds none.
   const readErrorShown = new Set<string>();

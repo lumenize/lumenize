@@ -34,7 +34,7 @@ describe('passage decides what reaches a tab', () => {
 
     // The Galaxy above the tab's Star: upward, so the tab has passage into the sender.
     // Any mesh-callable member of the Client serves as the call: an empty message, which changes nothing.
-    const EMPTY = { moment: '', pushes: {}, resources: {} };
+    const EMPTY = { moment: '' };
     const arrived = () => member.pushOrigins.filter((p) => p.handler === 'handlePush').length;
     const before = arrived();
     await admin.lmz.callAsync('GALAXY', galaxy,

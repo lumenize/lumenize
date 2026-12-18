@@ -515,29 +515,28 @@ export class OrgTree {
   }
 
   /**
-   * Batch permission evaluation for an EXPLICIT subscriber `sub` (NOT the live
-   * caller) — the per-push read recheck + the query-membership filter
-   * use this. Distinct from {@link requirePermission} on three axes:
+   * Batch permission evaluation for an EXPLICIT `sub` (NOT the live caller): the plane's read
+   * check of a query's node, and the agent's reply stream's check of each subscriber, use this.
+   * Distinct from {@link requirePermission} on three axes:
    *   1. **Non-throwing** — returns `{ allowed, denied }` Sets, never throws (the caller
-   *      tells a lost-read subscriber the node and removes its row).
+   *      answers a refused read with the node).
    *   2. **No short-circuit** — every `nodeId` is evaluated so the `denied` set is
    *      COMPLETE (it drives request-access; a query caller already named these
    *      nodes — ADR-008). Do NOT early-return on the first denial.
-   *   3. **Explicit `sub` + a `holdsDominion` VERDICT** — at push time we don't hold the
-   *      subscriber's live JWT, so `requirePermission`'s scope-admin bypass (any admin whose
-   *      dominion reaches this host, a Star's own admin included, none of whom is granted anything
-   *      in the DAG by being an admin)
-   *      is replicated here from the flag stored on the subscriber row at subscribe time, or from
-   *      the one computed live by a one-time read. `holdsDominion: true` ⇒ ALL allowed. Otherwise `resolvePermission` per node, which
-   *      honors the DAG grants in the tree.
+   *   3. **Explicit `sub` + a `holdsDominion` VERDICT** — the reply stream holds no subscriber's
+   *      live JWT, so `requirePermission`'s scope-admin bypass (any admin whose dominion reaches
+   *      this host, a Star's own admin included, none of whom is granted anything in the DAG by
+   *      being an admin) is replicated here from the verdict stored on a query's row, or from the
+   *      one a read or a batch computes live. `holdsDominion: true` ⇒ ALL allowed. Otherwise
+   *      `resolvePermission` per node, which honors the DAG grants in the tree.
    *
    * ⚠️ **This method takes no scope and no host name, so it is NOT a confinement point** — do not
    * add one, and do not claim it "inherits confinement from the store." Its operand comes from
    * three places, and only the first two are confined:
-   *   - **Push path** (`resources.ts` `#targetsForQuery` / query-push / mutation-broadcast)
-   *     passes the stored row's verdict, which IS confined at write time. That is the path that
-   *     matters, and the one tasks/archive/nebula-confine-admin-bypass.md closed.
-   *   - **One-time query read** (`Resources.doQueryCurrent`) computes the verdict live, through
+   *   - **The reply stream** (`resources.ts` `#targetsForQuery`) passes a query row's stored
+   *     verdict, which IS confined at write time. That is the path that matters, and the one
+   *     tasks/archive/nebula-confine-admin-bypass.md closed.
+   *   - **A read or a batch** (`Resources.#readsNode`) computes the verdict live, through
    *     `hasDominionOverHost`, from the caller's own claims.
    *   - **Wire path** — every host's `resources` door is a bare `@mesh()` handing back
    *     `resources.orgTree()`, and mesh's "gate once, then chain" checks for `@mesh()` only on a chain's

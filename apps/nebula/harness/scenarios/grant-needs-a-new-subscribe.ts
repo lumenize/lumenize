@@ -20,6 +20,9 @@
  *     batch answers the list denied. Once the admin grants `read` again, the list stays ended
  *     through the batch the grant starts. A reload, a fresh page, reads the list again.
  *     *Reds if a batch names a denied subscription again.*
+ *  5. The page holds a new list at `priv`, and the admin removes the member's `read` again. The
+ *     member's tab is sent one message, the revoke's moment and nothing else, and the batch it
+ *     starts answers the list denied. *Reds if the message carries the denial.*
  *
  * `needsContainer = true` — the build compiles the seed ontology in the build container, since a
  * Star serves resources only for an installed ontology. The in-lane twins are
@@ -209,6 +212,26 @@ export async function run(stack: DevStack): Promise<void> {
     }
     list[Symbol.dispose]();
     console.error('  ✓ limb 4 — a list denied in a batch stayed ended after the grant, and a reload read it');
+
+    // ── LIMB 5: the revoke's message is its moment alone, and the batch answers the list denied ──
+    // Mutation: send the denial in the message → the message carries more than its moment.
+    const messages: object[] = [];
+    const apply = member.client.applyPush.bind(member.client);
+    member.client.applyPush = (message, from) => { messages.push(message); apply(message, from); };
+    const second = member.client.resources.subscribeCurrent(privList);
+    await second.ready;
+    assert.deepEqual(second.resourceIds, [item], 'a new list at `priv` must hold the Item once the grant is back');
+    const heardBefore = messages.length;
+    await admin.client.orgTree.revokePermission(priv, memberSub);
+    deadline = Date.now() + 15_000;
+    while (Date.now() < deadline && (second.readError as { nodeId?: string } | undefined)?.nodeId !== priv) await new Promise((r) => setTimeout(r, 100));
+    assert.deepEqual([second.readError?.name, (second.readError as { nodeId?: string } | undefined)?.nodeId, second.resourceIds],
+      ['PermissionDeniedError', priv, undefined], 'the batch the revoke starts must answer the list denied, naming the node');
+    // Nothing else is written, so the revoke's is the one message: the list's and the tree's change share it.
+    assert.deepEqual(messages.slice(heardBefore).map((message) => Object.keys(message)), [['moment']],
+      `the revoke must send the member's tab its moment and nothing else: ${JSON.stringify(messages.slice(heardBefore))}`);
+    second[Symbol.dispose]();
+    console.error('  ✓ limb 5 — the revoke sent the member\'s tab its moment alone, and its batch answered the list denied');
   } finally {
     waiter?.cleanup(); // a leaked waiter's WebSocket keeps Node's event loop alive past the verdict
     try { await member?.dispose(); } catch { /* already disposed */ }

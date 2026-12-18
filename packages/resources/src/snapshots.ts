@@ -162,7 +162,7 @@ export const AS_LATEST_COLUMNS = SNAPSHOT_COLUMNS.split(', ').map((column) =>
 
 /**
  * A stored row of {@link SNAPSHOT_COLUMNS} as the snapshot every reader receives: `read()`, a
- * catch-up's answer, the post-write fanout capture, a query's page. Every reader
+ * batch's answer, the post-write fanout capture, a query's page. Every reader
  * receives the recorded claims whole, as the column stores them.
  */
 export function snapshotOfRow(row: Record<string, SqlStorageValue>): Snapshot {
@@ -314,11 +314,11 @@ export class Snapshots {
    * key, so a read of current rows seeks past the tombstones. It is partial, so a row leaves it when
    * it is closed, and a current row's read by key goes through the primary key
    * ({@link #getCurrentSnapshot}).
-   * `idx_Snapshots_written` holds every row by type and the moment it was written, so a catch-up
+   * `idx_Snapshots_written` holds every row by type and the moment it was written, so a batch
    * finds what was written since a moment; closing a row changes neither column, so it costs one
    * write per row written and none per row closed. ⚠️ SQLite takes it for any statement that holds
    * `typeName` to a value and names no index, and it holds every version, so a read by type names
-   * the index it reads through, as the page read and the catch-up do.
+   * the index it reads through, as the page read and the batch do.
    * `idx_Snapshots_orgNodes` holds the latest snapshot of every org tree node, a tombstone
    * included, by node id and then `deleted`, so the tree's view is rebuilt without reading a node's
    * past versions or knowing any node's id. It is partial too, and costs a tree write one more row.
@@ -1040,7 +1040,7 @@ export class Snapshots {
       // decided, deliberately AFTER the Step-8 permission gate (the Step-4.5 scan only skips
       // doomed validator work; it returns nothing to the caller). Runs against the in-txn
       // snapshot, so it also catches conflicts that appeared during the validator's await. The
-      // refusal names each resource alone: the caller's catch-up to `latestMoment` brings its copy.
+      // refusal names each resource alone: the caller's batch to `latestMoment` brings its copy.
       const errors: Record<string, TransactionError> = {};
       for (const [resourceId, op] of entries) {
         if (op.op === 'create') continue;

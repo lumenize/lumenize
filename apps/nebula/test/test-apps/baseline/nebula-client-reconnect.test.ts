@@ -63,11 +63,10 @@ async function setupSubscribedClient(star: string) {
   await createResource(a.client, star, resourceId);
 
   // Subscribe via the public API so the tab's list holds the resource —
-  // that's what a batch names. (The test-initiator `callStarSubscribe`
-  // bypasses the list by calling lmz directly.)
+  // that's what a batch names.
   await a.client.resources.subscribe('TestResource', resourceId).snapshot;
   // resourceUpdateCount is incremented inside the NebulaClientTest override
-  // of handleResourceUpdate, which fires once on the initial-snapshot push.
+  // of applyResourceUpdate, which the batch's answer calls once.
   expect(a.client.resourceUpdateCount).toBeGreaterThanOrEqual(1);
 
   return { a, resourceId };

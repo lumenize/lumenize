@@ -2,8 +2,8 @@
  * The query-subscription descriptor and its canonical `queryHash`.
  *
  * This module is **isomorphic**: the browser's `NebulaClient` and the host both import it, so the
- * client computes the `queryHash` itself and keys its handle before it sends anything, and every
- * entry of a push names its query by the hash.
+ * client computes the `queryHash` itself and keys its handle before it sends anything, and a
+ * batch's page names each query by the hash.
  *
  * The hash is **canonical**: two queries that mean the same collapse to one `queryHash`, which is
  * one set of subscribers and one rerun. A filter's keys are sorted before hashing, at every depth,
@@ -45,7 +45,7 @@ export interface QueryDescriptor {
  * stored form, in the tab and on the host alike.
  *
  * A change to a clause changes the wire for every built page. A page's code changes only at its
- * app's next build (ADR-024), so until then it hashes and catches up in the form its build wrote.
+ * app's next build (ADR-024), so until then it hashes and batches in the form its build wrote.
  */
 export const CLAUSES = {
   current: { 'meta.latest': true, 'meta.deleted': false },
@@ -104,102 +104,23 @@ export function storedFormOf(call: ReadCall, query: QueryDescriptor): QueryDescr
 }
 
 /**
- * The hash of `query` as `call` stores it ({@link storedFormOf}): what a subscription's row, every
- * push and every catch-up name. Throws `QueryError` where {@link storedFormOf} does.
+ * The hash of `query` as `call` stores it ({@link storedFormOf}): what a subscription's row and
+ * every page of a batch name. Throws `QueryError` where {@link storedFormOf} does.
  */
 export function storedHashOf(call: ReadCall, query: QueryDescriptor): string {
   return canonicalQueryHash(storedFormOf(call, query));
 }
 
 /**
- * One of a tab's live queries in a push. In step, the patch from the query's last push to this
- * one: each result that entered whole, each that changed as the merge patches over its
- * snapshot's encoding `{ value, meta }` that `diff` answered, and `null` for each that left, with
- * `previousValidFrom` naming the version each patched result's patches were cut from. A message
- * past {@link PUSH_BYTES} carries moments alone, which tells the tab to catch the query up. A
- * subscriber that no longer reads the query's node is sent the node in `deniedNodes`, and holds no
- * row afterwards.
- */
-export type QueryPush =
-  | { previousMoment: string; patch: Record<string, Snapshot | MergePatch[] | null>; previousValidFrom?: Record<string, string> }
-  | { previousMoment: string }
-  | { deniedNodes: string[] };
-
-/** A resource subscribed alone that its subscriber may not read: the node, and nothing of it. */
-export interface ResourceDeniedPush {
-  typeName: string;
-  deniedNodes: string[];
-}
-
-/**
- * Everything one commit, or one grant change, sends one tab: an entry for each of its live
- * queries the change touched, and each resource it subscribes to alone that was written. The tab
- * applies it as one step, so two lists that hold one resource never disagree.
+ * What a commit sends each tab with a row that covers what it touched: the commit's moment, and
+ * nothing of the change. A moment later than the tab's tells it its host has moved past it, so it
+ * sends a batch (`ResourcesRequests.sync`), which checks each subscription under the batch's own
+ * claims and brings the change.
+ *
+ * `{ moment: '2026-12-09T15:04:50.108Z' }`
  */
 export interface PushMessage {
-  /** The commit's moment, or the host's latest for a grant change. */
   moment: string;
-  pushes: Record<string, QueryPush>;
-  resources: Record<string, Snapshot | ResourceDeniedPush>;
-}
-
-/**
- * A subscribe by id's answer. A reader gets the resource's snapshot, or `null` when the host holds
- * none, read at `moment`, the host's latest moment then, absent on a host nothing has written. The
- * tab applies it in a step with the messages put off meanwhile. A caller who cannot read the
- * resource gets its node in `deniedNodes`, and holds no row.
- */
-export type SubscribeAnswer = { snapshot: Snapshot | null; moment?: string } | { deniedNodes: string[] };
-
-/** Past this many bytes, a message's queries carry moments alone and its resources stay whole. */
-export const PUSH_BYTES = 256 * 1024;
-
-/**
- * One member a tab catches up. A query, with the moment of the result it holds, absent when it
- * holds none. Or a resource it holds by id, with the `validFrom` of the version it holds, absent
- * when its subscribe was answered null; `readOnce` marks one it holds by no subscription, which
- * is answered whole and leaves no row.
- */
-export type CatchUpRequest =
-  | { query: QueryDescriptor; moment?: string }
-  | { resourceId: string; validFrom?: string; readOnce?: true };
-
-/**
- * One resource's part of a catch-up's last page, as of the page's moment. Its current snapshot,
- * its tombstone, or `null` when the host holds neither; a merge patch from the version the tab
- * named; its node in `deniedNodes` for a caller who no longer reads it, who holds no row
- * afterwards; or the error a subscribe would have thrown for it, in `refused`.
- */
-export type CatchUpResourceEntry =
-  | { snapshot: Snapshot | null }
-  | { patch: MergePatch[]; previousValidFrom: string }
-  | { deniedNodes: string[] }
-  | { refused: Error };
-
-/**
- * One query's part of a catch-up page. The patch from its result as of the moment the tab named to
- * its result as of the page's moment, in a push's form; the node in `deniedNodes` for a caller who
- * no longer reads it, who holds no row afterwards; `readWhole` when the host cannot answer from
- * the tab's moment, so the tab reads the query from its start; or the error a subscribe would have
- * thrown for it, in `refused`.
- */
-export type CatchUpEntry =
-  | { patch: Record<string, Snapshot | MergePatch[] | null>; previousValidFrom?: Record<string, string> }
-  | { deniedNodes: string[] }
-  | { readWhole: true }
-  | { refused: Error };
-
-/**
- * One page of a catch-up: every query it names brought to `moment`, a moment that existed. A page
- * ends at the end of a moment, never inside one, at about {@link QUERY_PAGE_BYTES} of what it read,
- * and `hasMore` says it stopped short, so the tab asks again from `moment`. Only the page with no
- * `hasMore` answers `resources`, the members named by id, and a member it leaves out is unchanged.
- */
-export interface CatchUpPage {
-  moment: string;
-  queries: Record<string, CatchUpEntry>;
-  resources?: Record<string, CatchUpResourceEntry>;
-  hasMore?: true;
 }
 
 /**
@@ -268,8 +189,8 @@ export interface SyncRequest {
  * One resource as a batch's page brings it, as of the batch's end moment: its snapshot, its
  * tombstone, or `null` when the host holds neither; a merge patch from the version the host held
  * at the tab's moment, cut from the version `previousValidFrom` names; or, for a resource the
- * batch names by id, its node in `deniedNodes` for a caller who cannot read it, or the error a
- * subscribe would throw for it in `refused`. A resource a page leaves out did not change.
+ * batch names by id, its node in `deniedNodes` for a caller who cannot read it, or the host's
+ * refusal of it in `refused`. A resource a page leaves out did not change.
  */
 export type SyncResourceEntry =
   | { snapshot: Snapshot | null }
@@ -279,7 +200,7 @@ export type SyncResourceEntry =
 
 /**
  * One query's part of a batch's page. A caller who cannot read its node is answered the node in
- * `deniedNodes`, and a query the host refuses carries the error a subscribe would throw. Otherwise
+ * `deniedNodes`, and a query the host refuses carries its refusal in `refused`. Otherwise
  * it names the resources that `entered` or `left` its result between the tab's moment and the end
  * moment, each of whose values comes in the page's `resources` where the tab holds no copy; or,
  * for a query read whole, a stretch of its result as of the end moment in `snapshots`.
@@ -334,7 +255,7 @@ export interface SubscriberEntry {
 
 /** A subscriber-list roster push payload — the DISTINCT-by-`sub` roster of a query's data-subscribers,
  *  delivered on the dedicated `handleQuerySubscribersUpdate` channel to the query's WATCHERS (never folded
- *  into a query-data push). Advisory/display-only; carries no `dominionOverHostAtSubscribe`/permission data (ADR-008). */
+ *  into a commit's message). Advisory/display-only; carries no dominion verdict or permission data (ADR-008). */
 export type SubscriberRosterPayload = SubscriberEntry[];
 
 /**

@@ -47,7 +47,7 @@ import { writerNote, writerPathIn } from './query/writer-note';
 import { QueryError } from './query/errors';
 import { applyMergePatch, postprocess, preprocess, stringify } from '@lumenize/structured-clone';
 import type { JsonValue, MergePatch } from '@lumenize/structured-clone';
-import { buildOrgTreeView, getEffectivePermission, nodeOf, ORG_NODE_TYPE, ORG_TREE_QUERY, resolvePermission } from './org-ops';
+import { buildOrgTreeView, getEffectivePermission, nodeOf, ORG_TREE_QUERY, resolvePermission } from './org-ops';
 import type { OrgNodes, OrgNodeValue, PermissionTier, NodeGrant, EnsureNodeResult } from './org-ops';
 import type { NodeInvitee, NodeInviteAck, ResourcesRequests } from './resources';
 // Type-only: the Client this composes into, whose forwarders every result handler is rooted at.
@@ -2177,9 +2177,6 @@ class MeshNodeResources {
     }
     const endMoment = pages[0]?.endMoment;
     if (endMoment !== undefined && (this.#moment === undefined || endMoment > this.#moment)) this.#moment = endMoment;
-    // The tree and the lists moved in one step, so a list the tree now shuts its person out of is
-    // ended on the tree as the step left it.
-    for (const entry of changed) if (entry.query.typeName === ORG_NODE_TYPE) { this.#endQueriesTheTreeShutsOut(); break; }
   }
 
   /** The tab's copy of a resource with a batch's patch applied, or nothing when the copy is not the
@@ -2516,17 +2513,14 @@ class MeshNodeResources {
   }
 
   /**
-   * One message from the host: the moment of a commit or a grant change that touched what this tab
-   * holds. A moment later than the tab's starts a batch, which brings what changed. One that
-   * arrives while a batch runs is judged after that batch's step, since the step may already have
-   * brought the tab past it. Only the moment is read.
+   * One message from the host: the moment of a commit that touched what this tab holds, a grant
+   * set or removed included. A moment later than the tab's starts a batch, which brings what
+   * changed. One that arrives while a batch runs is judged after that batch's step, since the step
+   * may already have brought the tab past it.
    */
   handlePush(message: PushMessage): void {
     const { moment } = message;
-    log.debug('push received', {
-      client: this.#client.lmz.instanceName, moment,
-      queries: Object.keys(message.pushes ?? {}).length, resources: Object.keys(message.resources ?? {}).length,
-    });
+    log.debug('push received', { client: this.#client.lmz.instanceName, moment });
     if (typeof moment !== 'string') return;
     if (this.#batch) {
       if (this.#latestHeard === undefined || moment > this.#latestHeard) this.#latestHeard = moment;
@@ -2580,34 +2574,6 @@ class MeshNodeResources {
       return hasDominionOver(claims, scope);
     } catch {
       return false;
-    }
-  }
-
-  /**
-   * End each live query the tree this tab holds says its person no longer reads. It runs at the end
-   * of each step that changed the tree, on the tree as that step left it. An ended query leaves the
-   * list, so the next batch drops its row. A holder of dominion over this mesh node's scope reads
-   * every node.
-   */
-  #endQueriesTheTreeShutsOut(): void {
-    const claims = this.#client.claims as Readonly<AuthClaims> | null;
-    if (!claims?.sub || this.#holdsDominionHere(claims as AuthClaims)) return;
-    const nodes = this.#treeNodes();
-    // A tree not yet held holds no node, and says nothing of who reads what.
-    if (!nodes) return;
-    const view = buildOrgTreeView(nodes);
-    const ended: Array<() => void> = [];
-    let any = false;
-    for (const entry of [...this.#queryEntries.values()]) {
-      // The tree's own query asks no grant, so nothing in the tree denies it.
-      if (entry.query.typeName === ORG_NODE_TYPE || !entry.answered) continue;
-      if (resolvePermission(view, claims.sub, entry.query.nodeId, 'read')) continue;
-      ended.push(...this.#endQuery(entry, deniedError([entry.query.nodeId])));
-      any = true;
-    }
-    if (any) this.#owe();
-    for (const cb of ended) {
-      try { cb(); } catch { /* a listener throw must not break the push channel */ }
     }
   }
 

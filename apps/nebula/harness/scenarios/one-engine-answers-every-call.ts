@@ -3,8 +3,8 @@
  * a running Galaxy, with a real owner.
  *
  * The owner writes the app's `Chat`s. Each title of a read that limbs 1 to 5 page through is longer
- * than half of `QUERY_PAGE_BYTES`, so each page carries one Chat. A push about such a Chat passes
- * `PUSH_BYTES` and carries moments alone, so a tab hears of it by catching up. The scenario reads a
+ * than half of `QUERY_PAGE_BYTES`, so each page carries one Chat. A commit's message carries its
+ * moment alone, so a tab hears of a commit by the batch that message starts. The scenario reads a
  * list one page at a time through the member a Client calls, `ctn<Galaxy>().resources.queryCurrent(version,
  * query, cursor)`. Tab B is a second page of the owner's, which holds lists and sends raw calls. The
  * app is this scenario's own, so only its writes move the host's latest moment.
@@ -35,11 +35,12 @@
  *     if the primary key serves no filter.*
  *  8. **A filter that names `meta.deleted` inside `$or` is refused by a `QueryError` that names
  *     `queryDeleted`**. *Reds if the entry checks only the filter's top level.*
- *  9. **A catch-up whose filter does not hold `'meta.latest': true` is refused, and opens no
- *     subscription.** B names a Chat query with no clause and `allowScan: true`, so the index rule
- *     does not refuse it first. The next commit at its node sends B nothing under that query's hash.
- *     *Reds if `doCatchUp` drops the refusal.*
- * 10. **A catch-up whose filter holds `'meta.latest': false` is refused the same way.** *Reds if the
+ *  9. **A batch whose filter does not hold `'meta.latest': true` is refused, and opens no
+ *     subscription.** Tab C, which holds nothing, names a Chat query with no clause and
+ *     `allowScan: true`, so the index rule does not refuse it first. The next commit at its node
+ *     sends C no message. *Reds if a batch drops the refusal, or registers the query's row before
+ *     it refuses.*
+ * 10. **A batch whose filter holds `'meta.latest': false` is refused the same way.** *Reds if the
  *     refusal tests only that the key is present.*
  * 11. **A roster opened on a list's descriptor lists tab B, which holds the list.** *Reds if the
  *     roster hashes the descriptor as the page gave it.*
@@ -55,8 +56,8 @@
  *     snapshot fills a page of its own. *Reds if the engine tests a row against its resource's
  *     latest node, or if the cursor leaves out `validFrom`.*
  * 16. **Tab B, holding `subscribeLatest`, hears a delete with the tombstone's `validTo`,** through
- *     the batch the delete's message starts. *Reds if `patchOf` diffs from the replaced row as
- *     stored, whose `validTo` is already the delete's moment.*
+ *     the batch the delete's message starts. *Reds if a tombstone read as its resource's latest
+ *     takes the end of time as its `validTo`.*
  * 17. **A Chat undeleted between two pages of `queryDeleted` is in the later page, as its
  *     tombstone**, with `meta.validTo` at its `meta.validFrom` and `meta.latest` `true`. *Reds if the
  *     second pass skips a resource whose latest row an undelete wrote.*
@@ -76,14 +77,14 @@
 import assert from 'node:assert/strict';
 import { createNebulaClient } from '@lumenize/resources/frontend';
 import type { TransactionOutcome } from '@lumenize/resources/frontend';
-import { canonicalQueryHash, END_OF_TIME, PUSH_BYTES, QUERY_PAGE_BYTES, ROOT_NODE_ID, storedHashOf } from '@lumenize/resources/client';
-import type { CatchUpPage, OperationDescriptor, QueryDescriptor, QueryPage, TransactionResult } from '@lumenize/resources/client';
+import { canonicalQueryHash, END_OF_TIME, QUERY_PAGE_BYTES, ROOT_NODE_ID } from '@lumenize/resources/client';
+import type { OperationDescriptor, QueryDescriptor, QueryPage, SyncPage, TransactionResult } from '@lumenize/resources/client';
 import { GatewayMessageType } from '@lumenize/mesh/client';
 import { CHAT_MESSAGE_ONTOLOGY_VERSION } from '@lumenize/nebula/client';
 import type { Galaxy } from '@lumenize/nebula';
 import type { DevStack } from '../lib/harness';
 import { connectDriver, readDevVar, scopeUrlOf } from '../lib/harness';
-import { socketFor, type SocketLog } from '../lib/socket-stand-in';
+import { recordingSocket, socketFor, type SocketLog } from '../lib/socket-stand-in';
 import { scenarioApp } from '../lib/kept-apps';
 
 export const needsContainer = false;
@@ -94,12 +95,9 @@ const VERSION = CHAT_MESSAGE_ONTOLOGY_VERSION;
 /** A title's length past half a page, so two Chats never share a page. Kept near the half so a
  *  frame carrying one stays near 1 MB. */
 const HALF_PAGE = QUERY_PAGE_BYTES / 2 + 100;
-assert.ok(HALF_PAGE > PUSH_BYTES, 'fixture guard: a push about a big Chat must carry moments alone');
 
 /** One frame tab B sent: a call, with what it calls. */
 interface Sent { at: number; kind: 'sync' | 'other'; text: string }
-/** One frame tab B received, when it reached the Client. */
-interface Received { at: number; text: string }
 type Settled<T> = { value: T } | { error: Error };
 type ChatSnapshot = QueryPage['snapshots'][number];
 type StoreEntry = { value?: { title?: string }; meta?: { deleted?: boolean; validTo?: string } };
@@ -160,13 +158,11 @@ export async function run(stack: DevStack): Promise<void> {
     // ── Tab B, on a socket that records every frame ──────────────────────────────────────────
     const log: SocketLog = { connectedAt: [], holdMs: 0 };
     const sent: Sent[] = [];
-    const received: Received[] = [];
     log.onSend = (text) => {
       const frame = parse(text);
       if (frame?.type !== GatewayMessageType.CALL) return;
       sent.push({ at: Date.now(), kind: JSON.stringify(frame.chain).includes('"sync"') ? 'sync' : 'other', text });
     };
-    log.onReceive = (text) => { received.push({ at: Date.now(), text }); };
     const ctx = owner.browser.context(scopeUrlOf(stack, SCOPE));
     const B = createNebulaClient({
       baseUrl: scopeUrlOf(stack, SCOPE), platformOrigin: stack.baseUrl, ontologyVersion: VERSION,
@@ -208,9 +204,30 @@ export async function run(stack: DevStack): Promise<void> {
       }
       return pages;
     };
-    /** B's raw catch-up, through the member its Client calls. */
-    const catchUp = (query: QueryDescriptor, moment?: string): Promise<CatchUpPage> =>
-      B.client.lmz.callAsync('GALAXY', SCOPE, B.client.ctn<Galaxy>().resources.catchUp(VERSION, [{ query, ...(moment ? { moment } : {}) }])) as Promise<CatchUpPage>;
+    /**
+     * Tab C, another page of the owner's on a socket that records what it receives, made once and
+     * holding nothing. It sends raw batches: a batch drops every row of its tab that it does not
+     * name, so one sent from B would end B's lists at the host while B's store still held them.
+     */
+    let tabC: { client: ReturnType<typeof createNebulaClient>['client']; frames: string[] } | undefined;
+    const C = async () => {
+      if (tabC) return tabC;
+      const frames: string[] = [];
+      const cCtx = owner.browser.context(scopeUrlOf(stack, SCOPE));
+      const made = createNebulaClient({
+        baseUrl: scopeUrlOf(stack, SCOPE), platformOrigin: stack.baseUrl, ontologyVersion: VERSION,
+        fetch: cCtx.fetch, sessionStorage: cCtx.sessionStorage, BroadcastChannel: cCtx.BroadcastChannel,
+        onShouldRefreshUI: () => {}, WebSocket: recordingSocket(frames),
+      });
+      closers.push(() => made.client[Symbol.dispose]());
+      await made.ready;
+      return (tabC = { client: made.client, frames });
+    };
+    /** C's raw batch of one query, from `moment`, through the member its Client calls. */
+    const syncOne = async (query: QueryDescriptor, moment: string): Promise<SyncPage> => {
+      const { client } = await C();
+      return client.lmz.callAsync('GALAXY', SCOPE, client.ctn<Galaxy>().resources.sync(VERSION, { moment, subscriptions: [{ query }] })) as Promise<SyncPage>;
+    };
     /** A node holding two small Chats, for a limb that reads no page boundary. */
     const twoSmall = async (label: string): Promise<{ nodeId: string; ids: string[]; moment: string }> => {
       const nodeId = await node(label);
@@ -218,7 +235,7 @@ export async function run(stack: DevStack): Promise<void> {
       await create(ids[0], nodeId, `${label}-0-${tag}`);
       return { nodeId, ids, moment: await create(ids[1], nodeId, `${label}-1-${tag}`) };
     };
-    const refusalOf = (answer: CatchUpPage, hash: string): Error | undefined => {
+    const refusalOf = (answer: SyncPage, hash: string): Error | undefined => {
       const entry = answer.queries[hash];
       return entry && 'refused' in entry ? entry.refused : undefined;
     };
@@ -349,42 +366,42 @@ export async function run(stack: DevStack): Promise<void> {
       assert.match(answer.error.message, /queryDeleted/, `the refusal must name queryDeleted: ${answer.error.message}`);
     });
 
-    // ── LIMB 9: a catch-up names its query as its subscription stored it ─────────────────────
-    // Mutations: `doCatchUp` drops the refusal. `doCatchUp` registers the query's row before it
-    // refuses → the commit sends B a frame under the raw hash.
-    // Limbs 9 and 10 hash the query as sent, not its stored form: a catch-up keys its answer, and
-    // any row it would register, by `canonicalQueryHash` of what it was handed.
-    await limb("limb 9 — a catch-up without 'meta.latest': true is refused, and opens no subscription", async () => {
+    // ── LIMB 9: a batch names its query as its subscription stored it ────────────────────────
+    // Mutations: a batch drops the refusal. A batch registers the query's row before it refuses →
+    // the commit sends C a message.
+    // Limbs 9 and 10 hash the query as sent, not its stored form: a batch keys its answer, and any
+    // row it would register, by `canonicalQueryHash` of what it was handed.
+    await limb("limb 9 — a batch without 'meta.latest': true is refused, and opens no subscription", async () => {
       const { nodeId, moment } = await twoSmall('noclause');
       const held = { typeName: 'Chat', nodeId, filter: {} };
       const list = B.client.resources.subscribeCurrent(held);
       closers.push(() => list[Symbol.dispose]());
       await list.ready;
       const raw = { typeName: 'Chat', nodeId, filter: {}, allowScan: true };
-      const rawHash = canonicalQueryHash(raw);
-      const storedHash = storedHashOf('current', held);
-      const refusal = refusalOf(await catchUp(raw, moment), rawHash);
-      assert.ok(refusal, 'a catch-up naming a query with no clause must be refused');
+      const refusal = refusalOf(await syncOne(raw, moment), canonicalQueryHash(raw));
+      assert.ok(refusal, 'a batch naming a query with no clause must be refused');
       assert.match(refusal.message, /'meta\.latest': true/, `the refusal must say the filter holds the clause: ${refusal.message}`);
-      // Counted by position in B's log, not by time: the catch-up's own answer, which names the
-      // refused hash, can be recorded in the same millisecond the commit starts.
-      const from = received.length;
-      await create(crypto.randomUUID(), nodeId, `noclause-2-${tag}`);
-      // The push to B's own list at the node is the barrier: once it arrives, a push under the
-      // raw query's hash would have come with it.
-      await until(10_000, () => received.slice(from).some((r) => r.text.includes('handlePush') && r.text.includes(storedHash)), "the push to B's list for the commit");
+      const cFrames = (await C()).frames;
+      // Counted by position in C's log, not by time: the batch's own answer can be recorded in the
+      // same millisecond the commit starts.
+      const from = cFrames.length;
+      const id = crypto.randomUUID();
+      await create(id, nodeId, `noclause-2-${tag}`);
+      // B's batch for its own list at the node is the barrier: the commit sends its message to
+      // B and to C together, and B's batch answers only after B's message arrived.
+      await until(10_000, () => bChats()[id] !== undefined, "tab B's batch to bring the commit's Chat");
       await new Promise((r) => setTimeout(r, 500));
-      const underRaw = received.slice(from).filter((r) => r.text.includes(rawHash)).length;
-      assert.equal(underRaw, 0, `the commit must send B nothing under the refused query's hash, and sent ${underRaw} frames`);
+      const messages = cFrames.slice(from).filter((frame) => frame.includes('handlePush')).length;
+      assert.equal(messages, 0, `the commit must send C, which holds nothing, no message, and sent ${messages}`);
     });
 
     // ── LIMB 10: the clause must hold the value true ─────────────────────────────────────────
     // Mutation: the refusal tests only that the key is present.
-    await limb("limb 10 — a catch-up whose filter holds 'meta.latest': false is refused the same way", async () => {
+    await limb("limb 10 — a batch whose filter holds 'meta.latest': false is refused the same way", async () => {
       const { nodeId, moment } = await twoSmall('latestfalse');
       const raw = { typeName: 'Chat', nodeId, filter: { 'meta.latest': false }, allowScan: true };
-      const refusal = refusalOf(await catchUp(raw, moment), canonicalQueryHash(raw));
-      assert.ok(refusal, "a catch-up naming 'meta.latest': false must be refused");
+      const refusal = refusalOf(await syncOne(raw, moment), canonicalQueryHash(raw));
+      assert.ok(refusal, "a batch naming 'meta.latest': false must be refused");
       assert.match(refusal.message, /'meta\.latest': true/, `the refusal must say the filter holds the clause: ${refusal.message}`);
     });
 
@@ -480,7 +497,7 @@ export async function run(stack: DevStack): Promise<void> {
     });
 
     // ── LIMB 16: a tab's latest list hears a delete with the tombstone's validTo ─────────────
-    // Mutation: `patchOf` diffs from the replaced row as stored, whose validTo is the delete's moment.
+    // Mutation: a tombstone read as its resource's latest takes the end of time as its validTo.
     await limb("limb 16 — tab B's subscribeLatest heard a delete with the tombstone's validTo", async () => {
       const { nodeId, ids, moment: created } = await twoSmall('validto');
       const list = B.client.resources.subscribeLatest({ typeName: 'Chat', nodeId });

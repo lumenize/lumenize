@@ -28,12 +28,14 @@
  *     and enters `store.queryDeleted` of one descriptor in one step. Her undelete, which names no
  *     version, moves it back in one step.** A watcher scheduled as a render is records which list
  *     holds the Deal after each change, and no record holds it in both or in neither. *Reds if the
- *     host sends each query's patch for a commit in a message of its own, if the store keys a list
- *     by its descriptor alone, or if a commit does not find the tombstone it replaced.*
+ *     host sends a commit's message once for each list it touched, or if the store keys a list by
+ *     its descriptor alone.*
  *  7. **Each new call makes the `read` check at a node where Gerry holds no grant.** `queryLatest`,
- *     `queryDeleted`, `querySnapshots`, `subscribeLatest` and `subscribeDeleted` of the Deals at
- *     the Initech team each answer `deniedNodes` naming it, and a commit there sends Gerry nothing.
- *     *Each reds if its entry calls the engine without the check.*
+ *     `queryDeleted` and `querySnapshots` of the Deals at the Initech team, and a batch naming the
+ *     latest or the deleted list there, each answer `deniedNodes` naming it, and a commit there sends
+ *     Gerry nothing of it. The batches go from a second tab of Gerry's, since a batch drops every row
+ *     of its tab that it does not name. *Each reds if its entry calls the engine without the check,
+ *     and the commit's if a denied list keeps its row.*
  *  8. **The stage index serves the filters it can, and only those.** `subscribeDeleted` of the won
  *     Deals needs no `allowScan`, and `querySnapshots` of them is refused until its filter holds
  *     `'meta.latest': true`, when it answers what `queryLatest` does. `subscribeLatest` with
@@ -53,10 +55,10 @@ import assert from 'node:assert/strict';
 import { Browser } from '@lumenize/testing';
 import { waitForEmail, uniqueTestEmail } from '@lumenize/email-test/client';
 import { effectScope, watchEffect, type EffectScope } from '@vue/runtime-core';
-import { ROOT_NODE_ID, storedHashOf } from '@lumenize/resources/client';
+import { ROOT_NODE_ID, storedFormOf, storedHashOf } from '@lumenize/resources/client';
 import { createNebulaClient } from '@lumenize/resources/frontend';
 import type { Galaxy, Star } from '@lumenize/nebula';
-import type { NodeInviteAck, QueryDescriptor, QueryPage, Snapshot, TransactionResult } from '@lumenize/resources';
+import type { NodeInviteAck, QueryDescriptor, QueryPage, Snapshot, SyncPage, TransactionResult } from '@lumenize/resources';
 import type { DevStack, Driver } from '../lib/harness';
 import { connectDriver, readDevVar, scopeUrlOf } from '../lib/harness';
 import { ownApp, servedOntologyVersion } from '../lib/own-app';
@@ -296,10 +298,10 @@ export async function run(stack: DevStack): Promise<void> {
     });
 
     // ── LIMB 6: a delete and an undelete each move a Deal between a tab's two lists in one step ─
-    // Mutation: the host sends each query's patch for a commit in a message of its own.
     // Mutation: the store keys a list by its descriptor alone.
-    // Mutation: `#aroundCommit` finds no replaced row when it is a tombstone → the undelete leaves
-    // the Deal in the deleted list too.
+    // A message for each list the commit touched no longer splits the step, since each message
+    // carries the same moment and a batch reads both lists as of one end moment.
+    // `query-holds-its-result` limb 2 counts the messages.
     const sallyCtx = sallyDriver.browser.context(scopeUrlOf(stack, star));
     sallyTab = createNebulaClient({
       baseUrl: scopeUrlOf(stack, star), platformOrigin: stack.baseUrl, ontologyVersion: version,
@@ -362,8 +364,6 @@ export async function run(stack: DevStack): Promise<void> {
       ['queryLatest', () => door.queryLatest(version, atInitech)],
       ['queryDeleted', () => door.queryDeleted(version, atInitech)],
       ['querySnapshots', () => door.querySnapshots(version, { ...atInitech, allowScan: true })],
-      ['subscribeLatest', () => door.subscribeLatest(version, atInitech)],
-      ['subscribeDeleted', () => door.subscribeDeleted(version, atInitech)],
     ];
     for (const [call, remote] of calls) {
       // Mutation, one for each call: its entry calls the engine without the read check.
@@ -373,26 +373,53 @@ export async function run(stack: DevStack): Promise<void> {
           `${call} must answer deniedNodes with the Initech team and no snapshot: ${JSON.stringify(answer).slice(0, 300)}`);
       });
     }
-    // A one-time read registers nothing for a commit to push to, so only the subscribes' hashes can carry one.
+    // A batch is the one call that carries a subscribe. A raw batch drops every row of its tab that
+    // it does not name, so Gerry's go from a second tab of his, and his own tab keeps its lists.
+    // Mutation: a batch calls the engine without the read check.
+    const bareFrames: string[] = [];
+    const bareCtx = gerryBrowser.context(scopeUrlOf(stack, star));
+    const bare = createNebulaClient({
+      baseUrl: scopeUrlOf(stack, star), platformOrigin: stack.baseUrl, ontologyVersion: version,
+      fetch: bareCtx.fetch, sessionStorage: bareCtx.sessionStorage, BroadcastChannel: bareCtx.BroadcastChannel,
+      onShouldRefreshUI: () => {}, WebSocket: recordingSocket(bareFrames),
+    });
+    handles.push({ [Symbol.dispose]: () => bare.client[Symbol.dispose]() });
+    await bare.ready;
+    const bareDoor = bare.client.ctn<Star>().resources;
+    // A raw batch drops each row of its tab it does not name, so the current list goes last: its
+    // row, were it written, is the one the commit below would touch.
+    for (const kind of ['deleted', 'latest'] as const) {
+      await limb(`limb 7 — a batch of Gerry's naming the ${kind} list at the Initech team answered deniedNodes naming it`, async () => {
+        const page = await bare.client.lmz.callAsync('STAR', star,
+          bareDoor.sync(version, { subscriptions: [{ query: storedFormOf(kind, atInitech) }] }) as never) as SyncPage;
+        assert.deepEqual(page.queries[storedHashOf(kind, atInitech)], { deniedNodes: [initechTeam] },
+          `the batch must answer the ${kind} list deniedNodes with the Initech team: ${JSON.stringify(page).slice(0, 300)}`);
+      });
+    }
+    // A denied list holds no row, so a commit there sends the second tab no message, and Gerry's
+    // own lists carry nothing of it.
+    // Mutation: a batch writes a row for a list it answers deniedNodes.
+    // The second tab never held a row there, so a batch that keeps such a row after a revoke is
+    // `packages/resources/test/deleted-listing.test.ts`'s to catch.
     await limb('limb 7 — a commit at the Initech team sent Gerry nothing of it', async () => {
-      const refusedHashes = [storedHashOf('latest', atInitech), storedHashOf('deleted', atInitech)];
-      const barrier = gerryTab.client.resources.subscribeCurrent(openAtAcme);
-      handles.push(barrier);
-      await barrier.ready;
       const from = gerryFrames.length;
+      const bareFrom = bareFrames.length;
       const [there, here] = [crypto.randomUUID(), crypto.randomUUID()];
       const wrote = await write({
         [there]: { op: 'create', typeName: 'Deal', nodeId: initechTeam, value: { title: 'Initech pitch', stage: 'open' } },
         [here]: { op: 'create', typeName: 'Deal', nodeId: acmeTeam, value: { title: 'Acme upsell', stage: 'open' } },
       });
       assert.equal(wrote.ok, true, `the commit was not written: ${JSON.stringify(wrote)}`);
-      // The push to Gerry's own list is the barrier: a commit reaches a tab as one message, so a
-      // push about the Initech Deal would ride it. The half second after it is for a leak sent in
-      // a message of its own, which the barrier would not cover.
-      assert.ok(await until(15_000, () => gerryFrames.slice(from).some((frame) => frame.includes('handlePush') && frame.includes(here))),
-        'the commit\'s push to Gerry\'s own list never arrived');
+      // The batch that brings the Acme Deal to Gerry's own list is the barrier. The commit's
+      // message to his own tab starts it, and a message to the second tab would leave in the same
+      // send, a round trip before the batch's answer. The Initech Deal would ride that answer. The
+      // half second after it is for a leak in a frame of its own, which the barrier would not cover.
+      assert.ok(await until(15_000, () => gerryFrames.slice(from).some((frame) => frame.includes(here))),
+        'the batch bringing the commit to Gerry\'s own list never arrived');
       await new Promise((r) => setTimeout(r, 500));
-      const leaked = gerryFrames.slice(from).filter((frame) => frame.includes(there) || refusedHashes.some((hash) => frame.includes(hash)));
+      const messaged = bareFrames.slice(bareFrom).filter((frame) => frame.includes('handlePush')).length;
+      assert.equal(messaged, 0, `the commit must send the tab whose lists were denied no message, and sent ${messaged}`);
+      const leaked = gerryFrames.slice(from).filter((frame) => frame.includes(there));
       assert.equal(leaked.length, 0, `the commit must send Gerry nothing of the Initech Deal, and sent ${leaked.length} frames`);
     });
 

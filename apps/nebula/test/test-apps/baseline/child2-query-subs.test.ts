@@ -1,6 +1,6 @@
 /**
- * A query's evaluation, the registry's query rows, the `subscribeCurrent` surface and the first
- * push, on a Star with a Parent/Child ontology.
+ * A query's evaluation, the registry's query rows, and what a Client's `subscribeCurrent` holds
+ * once its batch answers, on a Star with a Parent/Child ontology.
  *
  * Covered: query evaluation (type/deleted/other-parent exclusion + (validFrom,
  * resourceId) ordering), one check at the query's node, one row for two filters that
@@ -50,9 +50,6 @@ async function readValidFrom(c: NebulaClientTest, star: string, rid: string): Pr
   const snap = await waitForSuccess(c) as Snapshot;
   return snap.meta.validFrom;
 }
-async function awaitQueryPush(c: NebulaClientTest) {
-  await vi.waitFor(() => expect(c.queryUpdateCount).toBeGreaterThanOrEqual(1));
-}
 
 describe('child2 query subscriptions (Phase 3)', () => {
   it('initial push: correct membership (type/deleted/other-parent excluded), (validFrom,resourceId) order', async () => {
@@ -92,20 +89,16 @@ describe('child2 query subscriptions (Phase 3)', () => {
     // A second admin (no-denial) subscribes the query.
     const { client: b } = await adminClientAt(NebulaClientTest, new Browser(), star, star, 'admin@example.com');
     const query = { typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { 'value.parent': P } };
-    b.callStarSubscribeQuery(star, query);
-    await awaitQueryPush(b);
+    using list = b.resources.subscribeCurrent(query);
+    await list.ready;
 
-    expect(b.lastQueryError).toBeUndefined();
-    // No-denial subscriber: full resourceIds, no deniedNodes. Mutation: drop the
-    // value[field] filter in enumerate → cOther leaks in → red.
-    // A result's ids carry no order, so both sides are sorted.
-    expect([...(b.lastQueryUpdate?.result.resourceIds ?? [])].sort()).toEqual([...expected].sort());
-    expect(b.lastQueryUpdate?.result.deniedNodes).toBeUndefined();
-    expect(b.lastQueryUpdate?.result.resourceIds).not.toContain(cOther);
-    expect(b.lastQueryUpdate?.result.resourceIds).not.toContain(cDel);
-    expect(b.lastQueryUpdate?.result.resourceIds).not.toContain(P);
-    // Correlates by the LOCALLY-computable canonical hash (subscribeCurrent is void).
-    expect(b.lastQueryUpdate?.queryHash).toBe(storedHashOf('current', query));
+    // Every result, and nothing else. Mutation: drop the value[field] filter in enumerate →
+    // cOther leaks in → red. A result's ids carry no order, so both sides are sorted.
+    expect([...(list.resourceIds ?? [])].sort()).toEqual([...expected].sort());
+    expect(list.readError).toBeUndefined();
+    expect(list.resourceIds).not.toContain(cOther);
+    expect(list.resourceIds).not.toContain(cDel);
+    expect(list.resourceIds).not.toContain(P);
 
     a[Symbol.dispose](); b[Symbol.dispose]();
   });
@@ -125,10 +118,10 @@ describe('child2 query subscriptions (Phase 3)', () => {
     const formB = { filter: { 'value.label': 'c1', 'value.parent': P }, nodeId: ROOT_NODE_ID, typeName: 'Child', allowScan: false };
     expect(storedHashOf('current', formA)).toBe(storedHashOf('current', formB));
 
-    a.callStarSubscribeQuery(star, formA);
-    await awaitQueryPush(a);
-    a.callStarSubscribeQuery(star, formB);
-    await awaitQueryPush(a);
+    using first = a.resources.subscribeCurrent(formA);
+    await first.ready;
+    using second = a.resources.subscribeCurrent(formB);
+    await second.ready;
 
     a.callStarInspectQuerySubscribers(star);
     const rows = await waitForSuccess(a) as QuerySubscriberRow[];
@@ -144,12 +137,12 @@ describe('child2 query subscriptions (Phase 3)', () => {
     const { client: a } = await admin(star);
 
     // A field the type does not declare.
-    a.callStarSubscribeQuery(star, { typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { 'value.nope': 'P' } });
-    await vi.waitFor(() => expect(a.lastQueryError?.message).toBe('Child has no field "nope"'));
+    using unknown = a.resources.subscribeCurrent({ typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { 'value.nope': 'P' } });
+    await expect(unknown.ready).rejects.toThrow('Child has no field "nope"');
 
     // `label` has no index, so a filter on it alone would read every Child.
-    a.callStarSubscribeQuery(star, { typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { 'value.label': 'x' } });
-    await vi.waitFor(() => expect(a.lastQueryError?.message).toContain('This filter would read every current Child'));
+    using scanning = a.resources.subscribeCurrent({ typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { 'value.label': 'x' } });
+    await expect(scanning.ready).rejects.toThrow('This filter would read every current Child');
 
     // Nothing registered (fail closed).
     a.callStarInspectQuerySubscribers(star);
@@ -189,21 +182,20 @@ describe('child2 query subscriptions (Phase 3)', () => {
     await waitForSuccess(adminC);
 
     // At the node it reads, every result there; at the root or the other node, none, and the node.
-    for (const [nodeId, expected] of [
-      [pubNode, { resourceIds: [c1] }],
-      [ROOT_NODE_ID, { resourceIds: [], deniedNodes: [ROOT_NODE_ID] }],
-      [privNode, { resourceIds: [], deniedNodes: [privNode] }],
-    ] as const) {
-      user.callStarSubscribeQuery(star, { typeName: 'Child', nodeId, filter: { 'value.parent': P } });
-      await awaitQueryPush(user);
-      expect(user.lastQueryUpdate?.result).toEqual(expected);
+    using readable = user.resources.subscribeCurrent({ typeName: 'Child', nodeId: pubNode, filter: { 'value.parent': P } });
+    await readable.ready;
+    expect(readable.resourceIds).toEqual([c1]);
+    for (const nodeId of [ROOT_NODE_ID, privNode]) {
+      using denied = user.resources.subscribeCurrent({ typeName: 'Child', nodeId, filter: { 'value.parent': P } });
+      await expect(denied.ready).rejects.toMatchObject({ name: 'PermissionDeniedError', nodeId });
+      expect(denied.resourceIds).toBeUndefined();
     }
 
     adminC[Symbol.dispose](); user[Symbol.dispose]();
   });
 
   // MUTATION: register a denied caller's query, and its row is in the table.
-  it('a caller who cannot read the node is told so, not refused, and holds no row', async () => {
+  it('a caller who cannot read the node is answered it denied, and holds no row', async () => {
     const star = uniqueStar();
     const { client: adminC, accessToken } = await admin(star);
     const P = crypto.randomUUID();
@@ -220,12 +212,11 @@ describe('child2 query subscriptions (Phase 3)', () => {
     const { client: user } =
       await createInvitedClient(NebulaClientTest, new Browser(), star, star, 'nope@example.com');
 
-    user.callStarSubscribeQuery(star, { typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { 'value.parent': P } });
-    await awaitQueryPush(user);
-    // Registration succeeded (no error), the push is deniedNodes-only (allow + empty readable).
-    expect(user.lastQueryError).toBeUndefined();
-    expect(user.lastQueryUpdate?.result.deniedNodes).toEqual([ROOT_NODE_ID]);
-    expect(user.lastQueryUpdate?.result.resourceIds ?? []).toEqual([]);
+    using list = user.resources.subscribeCurrent({ typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { 'value.parent': P } });
+    // The batch answers the query denied, naming its node, and the list ends with that and
+    // nothing held. A refusal would carry its own message instead.
+    await expect(list.ready).rejects.toMatchObject({ name: 'PermissionDeniedError', nodeId: ROOT_NODE_ID });
+    expect(list.resourceIds).toBeUndefined();
 
     // No row is written: nothing reaches a caller who cannot read the node, and its client asks
     // again once the tree shows it may.
@@ -248,8 +239,8 @@ describe('child2 query subscriptions (Phase 3)', () => {
     const browser = new Browser();
     const watched = watching(browser, star);
     const { client: b } = await adminClientAt(NebulaClientTest, browser, star, star, 'admin@example.com', VERSION, watched.config);
-    b.callStarSubscribeQuery(star, { typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { 'value.parent': P } });
-    await awaitQueryPush(b);
+    using list = b.resources.subscribeCurrent({ typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { 'value.parent': P } });
+    await list.ready;
 
     // Install v2 → the plane's install drains every kind of row and closes each tab's connection
     // once; the v2 read after it is served. `a` holds no subscription, so its answers arrive.

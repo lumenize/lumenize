@@ -4,15 +4,15 @@
  * A subscribe the caller cannot read rejects, and a subscription that loses `read` ends (ADR-026).
  * A revoke ends a live query at once, since the host re-checks its rows at a grant change. A grant
  * brings nothing back: the page subscribes again, and the new subscription reads. The
- * demote-self-heal case at the end stays on the query row's stored dominion verdict: it is derived
- * per subscribe-time token, so a non-admin token stores 0 and is denied.
+ * demote-self-heal case at the end reads the query row's stored dominion verdict, which the reply
+ * stream reads: it is derived from the token of the batch that wrote the row, so a non-admin token
+ * stores 0.
  *
- * The grant and revoke limbs drive the public API (`client.resources.*`), never a `callStar*`
- * initiator, because what the client holds after each is part of what they test.
+ * Every limb drives the public API (`client.resources.*`), because a subscription is made only
+ * by a batch, and what the client holds after each change is part of what they test.
  */
 import { describe, it, expect, vi } from 'vitest';
 import { env, runInDurableObject } from 'cloudflare:test';
-import { setDebugSink, clearDebugSink } from '@lumenize/debug';
 import { Browser } from '@lumenize/testing';
 import { ORG_TREE_QUERY, ROOT_NODE_ID, storedHashOf } from '@lumenize/resources';
 import { MESSAGES_NODE_ID, CHAT_MESSAGE_ONTOLOGY_VERSION, DEFAULT_CHAT_ID } from '@lumenize/nebula';
@@ -43,9 +43,6 @@ async function commit(c: NebulaClientTest, star: string, ops: Record<string, any
   const r = await waitForSuccess(c) as TransactionResult;
   if (!r.ok) throw new Error('expected commit ok: ' + JSON.stringify(r));
   return r.validFrom;
-}
-async function nextPush(c: NebulaClientTest, prev: number) {
-  await vi.waitFor(() => expect(c.queryUpdateCount).toBeGreaterThan(prev));
 }
 
 /** A Star whose `priv` node holds one Child of `P` the member cannot read, and the member invited. */
@@ -146,37 +143,28 @@ describe('a permission change and a query subscriber', () => {
 
   // MUTATIONS: register a denied caller's query → the Star holds a row for it → red. Open the
   // tree when a query is refused → the tab holds the tree's query → red. Ask again when the tree
-  // shows the grant → the host records the subscribe → red.
+  // shows the grant → the batch writes the query's row → red.
   it('a refused query holds no row and no tree, and asks nothing again, a grant included', async () => {
     const { star, a, priv, query } = await privateChild();
     const { client: user, payload } = await createInvitedClient(NebulaClientTest, new Browser(), star, star, 'coach@example.com');
-    const arrivals: string[] = [];
-    setDebugSink((e) => {
-      const d = e.data as { kind?: string; topic?: string; instanceName?: string } | undefined;
-      if (e.namespace === 'nebula.Resources.subscribe' && e.message === 'arrived' && d?.kind === 'query' && d.topic === storedHashOf('current', query)) arrivals.push(String(d.instanceName));
-    });
     const rowsOf = (topic: string) => (runInDurableObject as any)((env as any).STAR.getByName(star), (_i: unknown, c: DurableObjectState) =>
       c.storage.sql.exec(`SELECT COUNT(*) AS n FROM Subscriptions WHERE kind = 'query' AND topic = ? AND clientAddress = ?`,
         topic, addressOfClient(user)).toArray()[0].n);
-    try {
-      using q = user.resources.subscribeCurrent(query);
-      expect(await deniedAt(q.ready)).toEqual(['PermissionDeniedError', priv]);
-      expect(await rowsOf(storedHashOf('current', query))).toBe(0);
-      expect(await rowsOf(storedHashOf('current', ORG_TREE_QUERY))).toBe(0);
+    using q = user.resources.subscribeCurrent(query);
+    expect(await deniedAt(q.ready)).toEqual(['PermissionDeniedError', priv]);
+    expect(await rowsOf(storedHashOf('current', query))).toBe(0);
+    expect(await rowsOf(storedHashOf('current', ORG_TREE_QUERY))).toBe(0);
 
-      // The tab holds the tree from here, as a page's factory has it, so it hears the grant.
-      await user.orgTree.open();
-      arrivals.length = 0;
-      const before = user.treeUpdateCount;
-      for (const slug of ['one', 'two']) await a.orgTree.ensureNode(crypto.randomUUID(), ROOT_NODE_ID, slug, slug);
-      await a.orgTree.setPermission(priv, payload.sub, 'read');
-      await vi.waitFor(() => expect(user.treeUpdateCount).toBe(before + 3));
-      await user.resources.read('Parent', crypto.randomUUID()).catch(() => {}); // a round trip on the same socket
-      expect(arrivals).toEqual([]);
-      expect([q.resourceIds, q.readError?.name]).toEqual([undefined, 'PermissionDeniedError']);
-    } finally {
-      clearDebugSink();
-    }
+    // The tab holds the tree from here, as a page's factory has it, so it hears the grant, and
+    // each change to the tree starts a batch.
+    await user.orgTree.open();
+    for (const slug of ['one', 'two']) await a.orgTree.ensureNode(crypto.randomUUID(), ROOT_NODE_ID, slug, slug);
+    await a.orgTree.setPermission(priv, payload.sub, 'read');
+    await vi.waitFor(() => expect((user._heldForTest(priv)?.value as { grants?: Record<string, string> } | undefined)?.grants?.[payload.sub]).toBe('read'));
+    await user.resources.read('Parent', crypto.randomUUID()).catch(() => {}); // a round trip on the same socket
+    // No batch named the refused query again: a batch naming it now would write its row.
+    expect(await rowsOf(storedHashOf('current', query))).toBe(0);
+    expect([q.resourceIds, q.readError?.name]).toEqual([undefined, 'PermissionDeniedError']);
     a[Symbol.dispose](); user[Symbol.dispose]();
   });
 
@@ -199,7 +187,7 @@ describe('a permission change and a query subscriber', () => {
     a[Symbol.dispose](); user[Symbol.dispose]();
   });
 
-  it('demote self-heal (D16): dominionOverHostAtSubscribe is derived per subscribe-time token', async () => {
+  it('demote self-heal: dominionOverHost is derived from the token of the batch that wrote the row', async () => {
     const universe = uniqueUniverse();
     const star = `${universe}.app.tenant-a`;
     // The Star's admin creates a private child.
@@ -212,37 +200,32 @@ describe('a permission change and a query subscriber', () => {
     await commit(a, star, { [c1]: { op: 'create', typeName: 'Child', nodeId: priv, value: { parent: P, label: 'c1' } } });
     const query = { typeName: 'Child', nodeId: priv, filter: { 'value.parent': P } };
 
-    // A second admin (access.scopeAdmin, NO DAG grant) subscribes → sees the private child via the
-    // stored dominionOverHostAtSubscribe bypass; its row carries dominionOverHostAtSubscribe = 1.
+    // A second admin (access.scopeAdmin, NO DAG grant) subscribes → sees the private child by
+    // dominion; its row carries dominionOverHost = 1.
     // ⚠️ PLATFORM bootstrap admin (`*`), not a second universe admin: one admin per universe
     // (`claim-universe` is the sole admin-minting path, slug unique), so the old
     // `universe-admin@example.com` identity is unmintable. `*` covers this Star.
     const { client: uni } = await createPlatformAdminClient(NebulaClientTest, new Browser(), star);
-    uni.callStarSubscribeQuery(star, query);
-    await nextPush(uni, 0);
-    expect(uni.lastQueryUpdate?.result.resourceIds).toEqual([c1]); // bypass → sees it
-    // Re-subscribe (same admin token, same client) → INSERT OR REPLACE → still ONE row.
-    uni.callStarSubscribeQuery(star, query);
-    await nextPush(uni, 0);
+    using uniList = uni.resources.subscribeCurrent(query);
+    await uniList.ready;
+    expect(uniList.resourceIds).toEqual([c1]); // dominion → sees it
 
     // A NON-admin user (a demoted admin's token looks exactly like this: access.scopeAdmin
-    // false, no DAG grant) subscribes the SAME query → its row stores dominionOverHostAtSubscribe = 0
-    // → DENIED. Mutation: registerQuerySubscriber hardcodes dominionOverHostAtSubscribe = 1 (keeps the
-    // stale bypass) → this non-admin would WRONGLY see c1 → red.
+    // false, no DAG grant) subscribes the SAME query → DENIED, since its batch checks its own
+    // claims. Mutation: check the batch's query with dominion → this non-admin would WRONGLY see
+    // c1 → red.
     const adminBrowser = new Browser();
     await createSubject(adminBrowser, star, accessToken, 'demoted@example.com');
     const { client: ex } = await createInvitedClient(NebulaClientTest, new Browser(), star, star, 'demoted@example.com');
-    ex.callStarSubscribeQuery(star, query);
-    await nextPush(ex, 0);
-    expect(ex.lastQueryUpdate?.result.resourceIds ?? []).toEqual([]);
-    expect(ex.lastQueryUpdate?.result.deniedNodes).toEqual([priv]);
+    using exList = ex.resources.subscribeCurrent(query);
+    expect(await deniedAt(exList.ready)).toEqual(['PermissionDeniedError', priv]);
 
-    // Inspect the stored dominionOverHostAtSubscribe flags: admin row = 1 (one row), ex row = 0.
+    // Inspect the stored dominionOverHost flags: admin row = 1 (one row), ex row = 0.
     a.callStarInspectQuerySubscribers(star);
     const rows = await waitForSuccess(a) as QuerySubscriberRow[];
     const uniRows = rows.filter((r) => r.clientAddress === addressOfClient(uni));
     expect(uniRows).toHaveLength(1);
-    expect(uniRows[0].dominionOverHostAtSubscribe).toBe(1);
+    expect(uniRows[0].dominionOverHost).toBe(1);
     // Denied, the demoted caller holds no row at all.
     expect(rows.find((r) => r.clientAddress === addressOfClient(ex))).toBeUndefined();
 
@@ -250,12 +233,12 @@ describe('a permission change and a query subscriber', () => {
     // by the grant, never by a stored bypass.
     a.callStarSetPermission(star, priv, (ex.claims as { sub: string }).sub, 'read');
     await waitForSuccess(a);
-    ex.callStarSubscribeQuery(star, query);
-    await nextPush(ex, 0);
-    expect(ex.lastQueryUpdate?.result.resourceIds).toEqual([c1]);
+    using again = ex.resources.subscribeCurrent(query);
+    await again.ready;
+    expect(again.resourceIds).toEqual([c1]);
     a.callStarInspectQuerySubscribers(star);
     const after = await waitForSuccess(a) as QuerySubscriberRow[];
-    expect(after.find((r) => r.clientAddress === addressOfClient(ex))?.dominionOverHostAtSubscribe).toBe(0);
+    expect(after.find((r) => r.clientAddress === addressOfClient(ex))?.dominionOverHost).toBe(0);
 
     a[Symbol.dispose](); uni[Symbol.dispose](); ex[Symbol.dispose]();
   });

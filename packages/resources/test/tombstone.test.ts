@@ -3,7 +3,7 @@
  *
  * vitest-plugin rather than `/live` for what each case must see that a running system does not show
  * on demand: a resource's stored rows, an index's statement in the catalogue, a request that was
- * NOT sent a second time, and a catch-up named at a chosen moment. The `/live` scenario
+ * NOT sent a second time, and a batch named at a chosen moment. The `/live` scenario
  * `each-transaction-gets-one-moment` drives a delete through a real page, with two members.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -12,7 +12,7 @@ import { Browser } from '@lumenize/testing';
 import { setDebugSink, clearDebugSink } from '@lumenize/debug';
 import { NebulaClient, ROOT_NODE_ID, END_OF_TIME } from '@lumenize/resources/client';
 import { storedFormOf, storedHashOf } from '@lumenize/resources';
-import type { QueryDescriptor, Snapshot, CatchUpPage, TransactionResult } from '@lumenize/resources';
+import type { QueryDescriptor, Snapshot, SyncPage, TransactionResult } from '@lumenize/resources';
 import type { OperationDescriptor } from '../src/snapshots';
 import { PLATFORM } from '../../mesh/test/auth/test-helpers';
 import { loginAt, uniqueScope, type Login } from '../../mesh/test/support/login';
@@ -112,7 +112,7 @@ describe('a delete writes a tombstone that covers no time', { timeout: 120000 },
     expect(again.ok).toBe(false);
     expect(await rowsOf(universe, id)).toEqual(rows);
 
-    // A read as of the delete's own moment, by the statement a catch-up runs, finds no row, and
+    // A read as of the delete's own moment, by the statement a batch runs, finds no row, and
     // one a millisecond earlier finds the version the delete closed.
     const asOf = (moment: string) => inHost(universe, (ctx) => ctx.storage.sql.exec(
       'SELECT validFrom FROM Snapshots WHERE resourceId = ? AND validFrom <= ? AND validTo > ?', id, moment, moment).toArray().map((r) => r.validFrom));
@@ -241,7 +241,7 @@ describe('a delete writes a tombstone that covers no time', { timeout: 120000 },
       await client.orgTree.ensureNode(target, ROOT_NODE_ID, 'second', 'Second');
 
       // The refusal names the resource alone and carries the host's latest moment, which the
-      // tombstone's write was: the caller's catch-up to it brings the tombstone.
+      // tombstone's write was: the caller's batch to it brings the tombstone.
       const refused = (result: TransactionResult) => {
         expect(result.ok).toBe(false);
         const refusal = result as Extract<TransactionResult, { ok: false }>;
@@ -272,7 +272,7 @@ describe('a delete writes a tombstone that covers no time', { timeout: 120000 },
       const resolution = (refusal as unknown as { resources: Record<string, { kind: string; tombstone?: Snapshot }> }).resources[id]!;
       expect(resolution.kind).toBe('deleted');
       expect(resolution.tombstone?.meta.validFrom).toBe(tombstone);
-      // The transaction and the catch-up that read the tombstone; a resend would be a third.
+      // The transaction and the batch that read the tombstone; a resend would be a third.
       expect(framesTo(universe) - before).toBe(2);
       expect(await rowsOf(universe, id)).toEqual(rows);
     });
@@ -310,7 +310,7 @@ describe('a delete writes a tombstone that covers no time', { timeout: 120000 },
     expect([after.length, after.at(-1)!.deleted, JSON.parse(after.at(-1)!.value)]).toEqual([3, 0, { title: 'Back', stage: 'won' }]);
   });
 
-  it('a live query holding it receives `null` at the delete, and a catch-up from before the delete answers `null`', async () => {
+  it('a live query holding it loses it at the delete, and a batch from before the delete answers its tombstone and takes it out', async () => {
     const universe = uniqueScope();
     using client = await pageClient(await loginAt(universe));
     const kept = await deal(client, { title: 'Kept', stage: 'open' });
@@ -324,9 +324,11 @@ describe('a delete writes a tombstone that covers no time', { timeout: 120000 },
     await remove(client, gone);
     await vi.waitFor(() => expect(open.resourceIds).toEqual([kept]));
 
-    const page = await client.lmz.callAsync('STAR', universe,
-      client.ctn<ResourcesHostDO>().resources.catchUp(ONTOLOGY_VERSION, [{ query: storedFormOf('current', query), moment: before }])) as CatchUpPage;
-    expect(page.queries[storedHashOf('current', query)]).toEqual({ patch: { [gone]: null } });
+    const page = await client.lmz.callAsync('STAR', universe, client.ctn<ResourcesHostDO>().resources.sync(ONTOLOGY_VERSION,
+      { moment: before, subscriptions: [{ query: storedFormOf('current', query) }] })) as SyncPage;
+    expect(page.queries[storedHashOf('current', query)]).toEqual({ left: [gone] });
+    const sent = page.resources[gone] as { snapshot?: Snapshot } | undefined;
+    expect([sent?.snapshot?.value.title, sent?.snapshot?.meta.deleted]).toEqual(['Gone', true]);
   });
 
   // MUTATION: join a version's `validTo` to the next one's `validFrom` in `#successorOf` → the

@@ -5,7 +5,7 @@
  *
  * The schema limbs write the table in-DO (`runInDurableObject`) because no client can construct
  * what they test. The table refuses a row that breaks its kind, so the CHECK is the whole control
- * for a resource row missing its `sub`, and no limb could build one through the API. A Profile's
+ * for a query row missing its `sub`, and no limb could build one through the API. A Profile's
  * old table exists only on a Profile that ran the code before the address column. The remover and
  * audience limbs drive real clients, and read back rows no running stack shows from outside, which
  * is why they are in-lane too.
@@ -56,20 +56,20 @@ const rows = (star: string, kind: SubscriptionKind, clientAddress: string) => in
 
 type Row = {
   kind: string; topic: string; sub: string | null; profileId: string | null;
-  dominionOverHostAtSubscribe: number | null; query: string | null; typeName: string | null; nodeId: string | null;
+  dominionOverHost: number | null; query: string | null; typeName: string | null; nodeId: string | null;
 };
 /** A well-formed row of each kind; every refused case below is one of these with one column changed. */
 const WELL_FORMED: Record<SubscriptionKind, Row> = {
-  resource: { kind: 'resource', topic: 'r1', sub: 's', profileId: 'p', dominionOverHostAtSubscribe: 0, query: null, typeName: null, nodeId: null },
-  query: { kind: 'query', topic: 'h1', sub: 's', profileId: 'p', dominionOverHostAtSubscribe: 1, query: '{}', typeName: 'T', nodeId: 'n' },
-  roster: { kind: 'roster', topic: 'h1', sub: null, profileId: null, dominionOverHostAtSubscribe: null, query: null, typeName: null, nodeId: null },
+  resource: { kind: 'resource', topic: 'r1', sub: null, profileId: null, dominionOverHost: null, query: null, typeName: null, nodeId: null },
+  query: { kind: 'query', topic: 'h1', sub: 's', profileId: 'p', dominionOverHost: 1, query: '{}', typeName: 'T', nodeId: 'n' },
+  roster: { kind: 'roster', topic: 'h1', sub: null, profileId: null, dominionOverHost: null, query: null, typeName: null, nodeId: null },
 };
 
 function insert(state: DurableObjectState, row: Row, clientAddress: string): void {
   state.storage.sql.exec(
-    `INSERT INTO Subscriptions (kind, topic, clientAddress, sub, profileId, dominionOverHostAtSubscribe, query, typeName, nodeId)
+    `INSERT INTO Subscriptions (kind, topic, clientAddress, sub, profileId, dominionOverHost, query, typeName, nodeId)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    row.kind, row.topic, clientAddress, row.sub, row.profileId, row.dominionOverHostAtSubscribe, row.query,
+    row.kind, row.topic, clientAddress, row.sub, row.profileId, row.dominionOverHost, row.query,
     row.typeName, row.nodeId,
   );
 }
@@ -86,15 +86,17 @@ describe('the Subscriptions table refuses a row that breaks its kind', () => {
   });
 
   // One case per (kind, column) pair a rule names, plus a dominion bit of 2 and a kind outside the
-  // four. Each CHECK is its own constraint, so removing one reds exactly its own cases — a rule
-  // written as `sub IS NOT NULL` alone, say, reds every `profileId` case.
+  // three. Each CHECK is its own constraint, so removing one reds exactly its own cases — a rule
+  // written as `sub IS NOT NULL` alone, say, reds every `profileId` case. Only a query row carries
+  // whose it is and their verdict: the agent's reply stream reads them, and a resource row sends
+  // only a moment.
   it.each([
-    ['resource', 'sub', null], ['resource', 'profileId', null], ['resource', 'dominionOverHostAtSubscribe', null], ['resource', 'query', '{}'],
-    ['query', 'sub', null], ['query', 'profileId', null], ['query', 'dominionOverHostAtSubscribe', null], ['query', 'query', null],
-    ['query', 'dominionOverHostAtSubscribe', 2],
+    ['resource', 'sub', 's'], ['resource', 'profileId', 'p'], ['resource', 'dominionOverHost', 0], ['resource', 'query', '{}'],
+    ['query', 'sub', null], ['query', 'profileId', null], ['query', 'dominionOverHost', null], ['query', 'query', null],
+    ['query', 'dominionOverHost', 2],
     ['query', 'typeName', null], ['query', 'nodeId', null],
     ['resource', 'typeName', 'T'], ['resource', 'nodeId', 'n'], ['roster', 'typeName', 'T'], ['roster', 'nodeId', 'n'],
-    ['roster', 'sub', 's'], ['roster', 'profileId', 'p'], ['roster', 'dominionOverHostAtSubscribe', 0], ['roster', 'query', '{}'],
+    ['roster', 'sub', 's'], ['roster', 'profileId', 'p'], ['roster', 'dominionOverHost', 0], ['roster', 'query', '{}'],
     // The tree is held as a query of its nodes, so `tree` is no kind of row.
     ['roster', 'kind', 'bogus'], ['roster', 'kind', 'tree'],
   ] as Array<[SubscriptionKind, keyof Row, string | number | null]>)('a %s row with %s = %s is refused', async (kind, column, value) => {
@@ -131,17 +133,17 @@ describe('each kind hears only its own updates', () => {
     await data.ready;
     await vi.waitFor(() => expect(w.lastQuerySubscribersUpdate?.roster).toHaveLength(1)); // q's join
     const counts = (c: NebulaClientTest) => ({
-      resource: c.resourceUpdateCount, query: c.queryUpdateCount, roster: c.querySubscribersUpdateCount,
+      message: c.pushes.length, resource: c.resourceUpdateCount, roster: c.querySubscribersUpdateCount,
     });
     const before = { r: counts(r), q: counts(q), w: counts(w) };
 
-    // One update of each kind: a resource update, a query member, a tree change, and q's leave (a roster change).
+    // One update of each kind: a resource update, a query member, and q's leave (a roster change).
     admin.callStarRead(star, VERSION, topic);
     await vi.waitFor(() => expect(admin.callCompleted).toBe(true));
     const version = (admin.lastResult as { meta: { validFrom: string } }).meta.validFrom;
     await commit(admin, star, { [topic]: { op: 'update', ifUnchangedSince: version, value: { name: 't2' } } });
     await commit(admin, star, { [uuid()]: { op: 'create', typeName: 'Child', nodeId: ROOT_NODE_ID, value: { parent: P, label: 'c' } } });
-    await vi.waitFor(() => expect(q.queryUpdateCount).toBe(before.q.query + 1));
+    await vi.waitFor(() => expect(data.resourceIds).toHaveLength(1));
     data[Symbol.dispose]();
     await vi.waitFor(() => {
       expect(r.resourceUpdateCount).toBe(before.r.resource + 1);
@@ -154,11 +156,13 @@ describe('each kind hears only its own updates', () => {
     // another kind on the same topic receives it → red.
     const delta = (c: NebulaClientTest, b: ReturnType<typeof counts>) => {
       const now = counts(c);
-      return { resource: now.resource - b.resource, query: now.query - b.query, roster: now.roster - b.roster };
+      return { message: now.message - b.message, resource: now.resource - b.resource, roster: now.roster - b.roster };
     };
-    expect(delta(r, before.r)).toEqual({ resource: 1, query: 0, roster: 0 });
-    expect(delta(q, before.q)).toEqual({ resource: 0, query: 1, roster: 0 });
-    expect(delta(w, before.w)).toEqual({ resource: 0, query: 0, roster: 1 });
+    // A commit's message names only its moment, so the message counts tell the resource row from
+    // the query row: r is sent the resource's commit, q the Child's, and w neither.
+    expect(delta(r, before.r)).toEqual({ message: 1, resource: 1, roster: 0 });
+    expect(delta(q, before.q)).toEqual({ message: 1, resource: 0, roster: 0 });
+    expect(delta(w, before.w)).toEqual({ message: 0, resource: 0, roster: 1 });
   });
 });
 

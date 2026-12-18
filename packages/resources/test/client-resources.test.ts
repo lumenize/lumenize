@@ -41,7 +41,7 @@ async function pageClient(login: Login, beforeConnect?: (client: NebulaClient) =
 async function rowsOf(host: string, clientAddress: string): Promise<Array<{ kind: string; topic: string; dominion: number | null }>> {
   return runInDurableObject(env.STAR.getByName(host), (_i: unknown, ctx: DurableObjectState) =>
     ctx.storage.sql.exec(
-      `SELECT kind, topic, dominionOverHostAtSubscribe AS dominion FROM Subscriptions WHERE clientAddress = ? ORDER BY kind, topic`,
+      `SELECT kind, topic, dominionOverHost AS dominion FROM Subscriptions WHERE clientAddress = ? ORDER BY kind, topic`,
       clientAddress,
     ).toArray() as Array<{ kind: string; topic: string; dominion: number | null }>);
 }
@@ -97,10 +97,11 @@ describe('ClientResources restores its subscriptions', { timeout: 60000 }, () =>
   });
 
   // The admin keeps a grant at one node and none at the other, so the batch the demoted token's
-  // new connection sends keeps one Board with the plain verdict and is refused the other.
-  // MUTATIONS: let `registerResource` keep a row whose verdict differs → the granted Board's row
-  // stays at 1. Leave a denied resource subscriber's row → the hidden Board's row stays. The query
-  // sent by hand is in no batch, so the first page of the batch drops its row.
+  // new connection sends keeps the Board and the list at the granted node, the list's row now with
+  // the plain verdict, and is refused the Board and the list at the other. A resource's row holds
+  // no verdict.
+  // MUTATIONS: let the batch keep a query row whose verdict differs → the granted list's row stays
+  // at 1. Leave a denied resource subscriber's row → the hidden Board's row stays.
   it('on the reconnect after a token whose admin verdict changed', async () => {
     const universe = uniqueScope('r');
     const login = await loginAt(universe);
@@ -111,16 +112,13 @@ describe('ClientResources restores its subscriptions', { timeout: 60000 }, () =>
     await client.orgTree.setPermission(granted.nodeId, login.sub, 'read');
     using kept = client.resources.subscribe('Board', granted.boardId);
     using lost = client.resources.subscribe('Board', hidden.boardId);
+    const grantedList: QueryDescriptor = { typeName: 'Board', nodeId: granted.nodeId, filter: {} };
     const hiddenList: QueryDescriptor = { typeName: 'Board', nodeId: hidden.nodeId, filter: {} };
+    using keptList = client.resources.subscribeCurrent(grantedList);
     using lostList = client.resources.subscribeCurrent(hiddenList);
-    await Promise.all([kept.snapshot, lost.snapshot, lostList.ready]);
-    // A query the Client holds no entry for, as a page calling the host itself would send: no
-    // batch of the Client's names it, so the next batch's first page removes its row.
-    const other = await boardOnNode(client, 'other');
-    const byHand = () => client.lmz.callAsync('STAR', universe,
-      (client.ctn() as any).resources.subscribeCurrent(ONTOLOGY_VERSION, { typeName: 'Board', nodeId: other.nodeId, filter: {} }));
-    expect((await byHand() as { snapshots: unknown[] }).snapshots).toHaveLength(1);
-    expect((await rowsOf(universe, address)).map((r) => [r.kind, r.dominion])).toEqual([['query', 1], ['query', 1], ['resource', 1], ['resource', 1]]);
+    await Promise.all([kept.snapshot, lost.snapshot, keptList.ready, lostList.ready]);
+    const rows = async () => (await rowsOf(universe, address)).map((r) => [r.kind, r.dominion]);
+    expect(await rows()).toEqual([['query', 1], ['query', 1], ['resource', null], ['resource', null]]);
 
     const claims = client.claims;
     await (env.AUTH_REGISTRY.getByName(REGISTRY_INSTANCE_NAME) as unknown as {
@@ -133,11 +131,12 @@ describe('ClientResources restores its subscriptions', { timeout: 60000 }, () =>
       vi.setSystemTime(Date.now() + 20 * 60_000);
       // The org tree, which every member may read (ADR-008), so the call itself succeeds demoted.
       await client.lmz.callAsync('STAR', universe, (client.ctn() as any).resources.orgTree().getState());
-      await vi.waitFor(async () => expect((await rowsOf(universe, address)).map((r) => [r.kind, r.dominion])).toEqual([['resource', 0]]),
-        { timeout: 10000 });
-      expect(await byHand()).toEqual({ snapshots: [], deniedNodes: [other.nodeId] });
-      expect((await rowsOf(universe, address)).map((r) => [r.topic, r.dominion])).toEqual([[granted.boardId, 0]]);
-      expect([lost.readError?.name, lostList.readError?.name, kept.readError]).toEqual(['PermissionDeniedError', 'PermissionDeniedError', undefined]);
+      await vi.waitFor(async () => expect(await rows(), 'the demoted batch keeps the granted list\'s row, with the plain verdict, and the granted Board\'s')
+        .toEqual([['query', 0], ['resource', null]]), { timeout: 10000 });
+      expect((await rowsOf(universe, address)).map((r) => r.topic)).toEqual([expect.any(String), granted.boardId]);
+      expect([lost.readError?.name, lostList.readError?.name, kept.readError, keptList.readError])
+        .toEqual(['PermissionDeniedError', 'PermissionDeniedError', undefined, undefined]);
+      expect(keptList.resourceIds).toEqual([granted.boardId]);
     } finally {
       vi.useRealTimers();
     }
@@ -392,9 +391,9 @@ const deniedAt = (p: Promise<unknown>) => p.then(() => 'resolved', (e: Error & {
 // after a dispose are states no page shows. `client-outcome` drives what a page sees of the same
 // refusals (ADR-026).
 describe('a subscription the caller cannot read', { timeout: 60000 }, () => {
-  // MUTATIONS: insert the row on a denied resource subscribe → the first rows read holds one.
-  // Skip `#fanOut`'s removal → the row outlives the push that denied it. Resolve a denied first
-  // answer, in `#endResource` or in `#sendSubscribe` → the two subscribes' rejection reds.
+  // MUTATIONS: write the row for a resource the batch denies → the first rows read holds one. Keep
+  // a denied resource's row in the batch → the row outlives the batch that denied it. Resolve a
+  // denied first answer in `#endResource` → the two subscribes' rejection reds.
   it('rejects and leaves no row, and one a later write shuts out ends and loses its row', async () => {
     const universe = uniqueScope('d');
     using admin = await pageClient(await loginAt(universe));
@@ -412,7 +411,7 @@ describe('a subscription the caller cannot read', { timeout: 60000 }, () => {
     expect(await Promise.all([deniedAt(refused.snapshot), deniedAt(again.snapshot)]))
       .toEqual([['PermissionDeniedError', hidden.nodeId], ['PermissionDeniedError', hidden.nodeId]]);
     expect([refused.readError?.name, member.isSubscribed('Board', hidden.boardId)]).toEqual(['PermissionDeniedError', false]);
-    expect(await rowsOf(universe, address)).toEqual([]);
+    expect(await rowsOf(universe, address), 'a refused subscribe must leave no row').toEqual([]);
 
     using held = member.resources.subscribe('Board', readable.boardId);
     expect(await held.snapshot).not.toBeNull();
@@ -420,13 +419,14 @@ describe('a subscription the caller cannot read', { timeout: 60000 }, () => {
     held.onChange(() => { changes += 1; });
     expect((await rowsOf(universe, address)).map((r) => r.kind)).toEqual(['resource']);
 
-    // A revoke re-checks only queries, so the row stays until a write to the Board is pushed.
+    // A revoke sends a message only to the lists under its node, so the row stays until a write to
+    // the Board starts a batch.
     await admin.orgTree.revokePermission(readable.nodeId, memberLogin.sub);
     expect((await rowsOf(universe, address)).map((r) => r.kind)).toEqual(['resource']);
     await retitle(admin, readable.boardId, 'renamed');
     await vi.waitFor(() => expect([held.readError?.name, (held.readError as { nodeId?: string } | undefined)?.nodeId]).toEqual(['PermissionDeniedError', readable.nodeId]));
     expect([changes, member.isSubscribed('Board', readable.boardId)]).toEqual([1, false]);
-    expect(await rowsOf(universe, address)).toEqual([]);
+    expect(await rowsOf(universe, address), 'the row must go with the batch that denied it').toEqual([]);
   });
 
   // MUTATIONS: drop the identity check in a resource handle's dispose → the later subscribe is

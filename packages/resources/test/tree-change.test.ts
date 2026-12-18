@@ -4,7 +4,7 @@
  *
  * vitest-plugin rather than `/live` for what each case must see that a running system does not
  * show on demand: SQLite's plan for the page read, the exact entries of two pushes in a row, a
- * catch-up asked from a moment chosen by hand, and an `_InviteStatus`, which only the plane
+ * batch asked from a moment chosen by hand, and an `_InviteStatus`, which only the plane
  * writes. The `/live` scenario `tree-change-moves-lists` drives the tree's changes through members'
  * lists on a running Star.
  */
@@ -14,7 +14,7 @@ import { Browser } from '@lumenize/testing';
 import { mesh } from '@lumenize/mesh/client';
 import { ABOUT_NODE_ID, NebulaClient, ROOT_NODE_ID } from '@lumenize/resources/client';
 import { storedFormOf, storedHashOf } from '@lumenize/resources';
-import type { CatchUpPage, PushMessage, QueryDescriptor, QueryPage, Snapshot } from '@lumenize/resources';
+import type { PushMessage, QueryDescriptor, QueryPage, Snapshot, SyncPage } from '@lumenize/resources';
 import { PLATFORM } from '../../mesh/test/auth/test-helpers';
 import { loginAt, uniqueScope, type Login } from '../../mesh/test/support/login';
 import { ONTOLOGY_VERSION } from './test-worker';
@@ -62,15 +62,17 @@ async function hostWithMember() {
   return { universe, admin, member, team };
 }
 
-/** The tree's entry in the message `client` was sent after `from` of them, once it arrives. */
-async function treeEntry(client: RecordingClient, from: number): Promise<{ patch: Record<string, unknown> }> {
+/** The message `client` was sent after `from` of them, once it arrives: the commit's moment alone. */
+async function messageAfter(client: RecordingClient, from: number): Promise<PushMessage> {
   await vi.waitFor(() => expect(client.pushes.length).toBeGreaterThan(from));
-  return client.pushes[from]!.pushes[storedHashOf('current', TREE)] as { patch: Record<string, unknown> };
+  const message = client.pushes[from]!;
+  expect(Object.keys(message)).toEqual(['moment']);
+  return message;
 }
 
 describe('a member with no grant anywhere reads the tree', { timeout: 120000 }, () => {
   // MUTATION: ask `read` at the query's node for the tree as for any type, and each read is denied.
-  it('by a query, by a read of one node and by a catch-up, and the page read goes through the index of current nodes', async () => {
+  it('by a query, by a read of one node and by a batch, and the page read goes through the index of current nodes', async () => {
     const { universe, admin, member, team } = await hostWithMember();
     const page = await member.resources.queryCurrent(TREE) as QueryPage;
     expect(page.deniedNodes).toBeUndefined();
@@ -83,14 +85,14 @@ describe('a member with no grant anywhere reads the tree', { timeout: 120000 }, 
     const named = await member.resources.queryCurrent({ typeName: '_OrgNode', nodeId: ROOT_NODE_ID, filter: { 'value.slug': 'team' } }) as QueryPage;
     expect(named.snapshots.map((x) => x.resourceId)).toEqual([team]);
 
-    // The catch-up brings a node with no path to the root, which no subtree holds.
+    // A batch brings a node with no path to the root, which no subtree holds.
     const orphan = uuid();
     await admin.orgTree.ensureNode(orphan, team, 'orphan', 'Orphan');
     await admin.orgTree.removeEdge(team, orphan);
-    const caught = await member.lmz.callAsync('STAR', universe,
-      (member.ctn() as any).resources.catchUp(ONTOLOGY_VERSION, [{ query: storedFormOf('current', TREE), moment: node.meta.validFrom }])) as CatchUpPage;
-    const entry = caught.queries[storedHashOf('current', TREE)] as { patch: Record<string, unknown> };
-    expect(Object.keys(entry.patch ?? {}), JSON.stringify(caught)).toEqual([orphan]);
+    const caught = await member.lmz.callAsync('STAR', universe, (member.ctn() as any).resources.sync(ONTOLOGY_VERSION,
+      { moment: node.meta.validFrom, subscriptions: [{ query: storedFormOf('current', TREE) }] })) as SyncPage;
+    const entry = caught.queries[storedHashOf('current', TREE)] as { entered?: string[] };
+    expect([entry?.entered, Object.keys(caught.resources)], JSON.stringify(caught)).toEqual([[orphan], [orphan]]);
 
     // MUTATION: read the tree's page through the node index, as a scan of any type does, and the
     // plan names that index.
@@ -102,10 +104,10 @@ describe('a member with no grant anywhere reads the tree', { timeout: 120000 }, 
 
   // The orphan sits under no node the member could hold a grant above, and the second push is the
   // one a subscriber shut out at the first would miss.
-  // MUTATION: check `read` at the query's node at each push for the tree as for any type, and the
-  // member's row is gone at the first push, so the second never arrives. Test a node's write
+  // MUTATION: check `read` at the query's node in a batch for the tree as for any type, and the
+  // member's list ends at the first batch, so the second change never arrives. Test a node's write
   // against the query's subtree, and the orphan's relabel reaches nobody.
-  it('holds the tree\'s query across two pushes, receiving an orphan\'s relabel and a delete\'s null', async () => {
+  it('holds the tree\'s query across two commits, receiving an orphan\'s relabel and a delete', async () => {
     const { admin, member, team } = await hostWithMember();
     const orphan = uuid();
     await admin.orgTree.ensureNode(orphan, team, 'orphan', 'Orphan');
@@ -117,12 +119,14 @@ describe('a member with no grant anywhere reads the tree', { timeout: 120000 }, 
 
     let seen = member.pushes.length;
     await admin.orgTree.relabelNode(orphan, 'Still here');
-    expect(Object.keys((await treeEntry(member, seen)).patch)).toEqual([orphan]);
+    await messageAfter(member, seen);
+    await vi.waitFor(() => expect(member._heldForTest(orphan)?.value.label).toBe('Still here'));
 
     seen = member.pushes.length;
     await admin.orgTree.deleteNode(team);
-    expect((await treeEntry(member, seen)).patch).toEqual({ [team]: null });
+    await messageAfter(member, seen);
     await vi.waitFor(() => expect([...tree.resourceIds!].sort()).toEqual([ROOT_NODE_ID, ABOUT_NODE_ID, orphan].sort()));
+    expect(tree.readError).toBeUndefined();
     admin[Symbol.dispose](); member[Symbol.dispose]();
   });
 
@@ -162,7 +166,7 @@ describe('a member with no grant anywhere reads the tree', { timeout: 120000 }, 
 
   // MUTATION: read every type whose name starts with `_` as the tree is read, and the member reads
   // an invite's status row, which names an address.
-  it('is refused a Board at the same node, and an invite\'s status by query, by subscribe, by read and by catch-up', async () => {
+  it('is refused a Board at the same node, and an invite\'s status by query, by subscribe, by read and by batch', async () => {
     const { universe, admin, member } = await hostWithMember();
     const board = uuid();
     const made = await admin.resources.transaction({ [board]: { op: 'create', typeName: 'Board', nodeId: ROOT_NODE_ID, value: { title: 'b' } } });
@@ -183,26 +187,28 @@ describe('a member with no grant anywhere reads the tree', { timeout: 120000 }, 
     expect(await deniedAt(list.ready)).toEqual(['PermissionDeniedError', ROOT_NODE_ID]);
     expect(list.resourceIds).toBeUndefined();
     expect(await rejection(member.resources.read('_InviteStatus', status))).toMatch(/permission/i);
-    const caught = await member.lmz.callAsync('STAR', universe,
-      (member.ctn() as any).resources.catchUp(ONTOLOGY_VERSION, [{ query: storedFormOf('current', INVITES), moment: node.meta.validFrom }])) as CatchUpPage;
+    const caught = await member.lmz.callAsync('STAR', universe, (member.ctn() as any).resources.sync(ONTOLOGY_VERSION,
+      { moment: node.meta.validFrom, subscriptions: [{ query: storedFormOf('current', INVITES) }] })) as SyncPage;
     expect(caught.queries[storedHashOf('current', INVITES)]).toEqual({ deniedNodes: [ROOT_NODE_ID] });
     admin[Symbol.dispose](); member[Symbol.dispose]();
   });
 
-  // MUTATION: have a grant's re-check drop a tree query's row as it drops any query's, and the
-  // member is sent a denial where the revoke's own patch belongs.
-  it('whose only grant is revoked keeps the tree\'s query and receives that revoke\'s patch', async () => {
+  // MUTATION: have a batch check `read` for the tree's query as for any type, and the revoke's batch
+  // ends the member's list where it belongs to bring the node the revoke wrote.
+  it('whose only grant is revoked keeps the tree\'s query and receives the node that revoke wrote', async () => {
     const { admin, member, team } = await hostWithMember();
     await admin.orgTree.setPermission(team, member.claims.sub, 'read');
     using tree = member.resources.subscribeCurrent(TREE);
     await tree.ready;
     const seen = member.pushes.length;
     await admin.orgTree.revokePermission(team, member.claims.sub);
-    expect(Object.keys((await treeEntry(member, seen)).patch)).toEqual([team]);
-    // The next change still reaches the member, whose row the revoke left.
+    const revoked = await messageAfter(member, seen);
+    await vi.waitFor(() => expect(member._heldForTest(team)?.meta.validFrom).toBe(revoked.moment));
+    // The next change still reaches the member, whose row the revoke's batch left.
     const next = member.pushes.length;
     await admin.orgTree.relabelNode(team, 'Renamed');
-    expect(Object.keys((await treeEntry(member, next)).patch)).toEqual([team]);
+    await messageAfter(member, next);
+    await vi.waitFor(() => expect(member._heldForTest(team)?.value.label).toBe('Renamed'));
     expect(tree.readError).toBeUndefined();
     admin[Symbol.dispose](); member[Symbol.dispose]();
   });

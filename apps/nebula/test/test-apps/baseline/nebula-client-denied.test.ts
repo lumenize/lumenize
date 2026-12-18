@@ -159,9 +159,10 @@ describe('a subscriber who cannot read a resource is refused, and one that loses
     expect((admin.lastResult as Snapshot).value).toEqual({ title: 'after-revoke' });
   });
 
-  // Each re-subscribe would show as a subscribe marker for this Client. Nothing asks again since
-  // ADR-026: a refused subscription stays ended until the page subscribes again.
-  // Mutation: re-subscribe a refused resource when the tree changes → a marker for it → red.
+  // A batch names every resource its tab holds by id, so a re-subscribe would name the refused
+  // one in a batch's `arrived` line. Nothing asks again since ADR-026: a refused subscription stays
+  // ended until the page subscribes again.
+  // Mutation: keep a refused resource among those the Client's batch names → red.
   it('a tree change and a grant ask nothing again: a refused subscription stays ended', async () => {
     const { admin, member, memberSub, priv, open, closed } = await starWithMember();
     const clientAddress = addressOfClient(member.client);
@@ -171,8 +172,8 @@ describe('a subscriber who cannot read a resource is refused, and one that loses
     using denied = member.client.resources.subscribe('TestResource', closed);
     expect(await deniedAt(denied.snapshot)).toEqual(['PermissionDeniedError', priv]);
 
-    const subscribes = () => sink.filter((e) => e.namespace === 'nebula.Resources.subscribers'
-      && (e.data?.event === 'subscribe-resource' || e.data?.event === 'subscribe') && e.data?.clientAddress === clientAddress);
+    const named = (resourceId: string) => sink.filter((e) => e.namespace === 'nebula.Resources.sync' && e.message === 'arrived'
+      && e.data?.clientAddress === clientAddress && (e.data?.resources as string[] | undefined)?.includes(resourceId));
     sink.length = 0;
     await admin.orgTree.ensureNode(uuid(), ROOT_NODE_ID, 'unrelated', 'Unrelated');
     await admin.orgTree.setPermission(priv, memberSub, 'read');
@@ -180,7 +181,8 @@ describe('a subscriber who cannot read a resource is refused, and one that loses
     // socket, so anything the grant would have sent has landed.
     await vi.waitFor(() => expect(member.store.resources._OrgNode?.[priv]?.value?.grants?.[memberSub]).toBe('read'));
     await member.client.resources.read('TestResource', open);
-    expect(subscribes()).toEqual([]);
+    expect(named(open).length, 'the tree change must start a batch naming the resource the tab holds').toBeGreaterThan(0);
+    expect(named(closed), 'no batch may name the refused resource again').toEqual([]);
     expect([denied.readError?.name, entry(member, closed)?.readError?.nodeId, entry(member, closed)?.value]).toEqual(['PermissionDeniedError', priv, undefined]);
   });
 

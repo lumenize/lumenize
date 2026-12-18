@@ -43,7 +43,7 @@ describe('canonicalQueryHash', () => {
 });
 
 describe('the clause each call writes into its filter', () => {
-  // The table is on the wire: a built page hashes and catches up in the form its build wrote.
+  // The table is on the wire: a built page hashes and batches in the form its build wrote.
   // MUTATION: the current pair's clause drops `'meta.deleted': false` → this reds.
   it('is this table', () => {
     expect(CLAUSES).toEqual({

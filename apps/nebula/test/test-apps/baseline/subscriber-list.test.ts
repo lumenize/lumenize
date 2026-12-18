@@ -173,7 +173,7 @@ describe('subscriber-list — the STANDALONE roster of a query subscription', ()
 
     // The watcher got a roster (subscriber-list) push but NO query-DATA push (it never subscribed to data).
     expect(w.querySubscribersUpdateCount).toBeGreaterThanOrEqual(1);
-    expect(w.queryUpdateCount).toBe(0);
+    expect(w.pushes).toEqual([]);
     // And the watcher registration wrote a roster row, not a query (DATA) row.
     expect(await kindRows(star, 'query', qh)).toBe(0);
     expect(await kindRows(star, 'roster', qh)).toBe(1);
@@ -216,7 +216,7 @@ describe('subscriber-list — the STANDALONE roster of a query subscription', ()
     await bHandle.ready;
     await vi.waitFor(() => expect(rosterSubs(w)).toEqual(new Set([aSub, bSub])));
 
-    // B leaves (dispose the data-sub handle → fires unsubscribeQuery) → the watcher gets the shrunk roster.
+    // B leaves (dispose the data-sub handle → its next batch leaves the query out) → the watcher gets the shrunk roster.
     bHandle[Symbol.dispose]();
     await vi.waitFor(() => expect(rosterSubs(w)).toEqual(new Set([aSub])));
     await vi.waitFor(() => expect(marks('remove', qh, addressOfClient(b)).some((m) => m.data.mode === 'broadcast')).toBe(true));
@@ -278,7 +278,7 @@ describe('subscriber-list — the STANDALONE roster of a query subscription', ()
     const s = JSON.stringify(user.lastQuerySubscribersUpdate!.roster);
     expect(s).not.toContain('deniedNodes');
     expect(s).not.toContain('resourceIds');
-    expect(s).not.toContain('dominionOverHostAtSubscribe');
+    expect(s).not.toContain('dominionOverHost');
   });
 
   it('GENERICITY — the standalone subscriber-list rides a Galaxy host too (the same plane, composed on the Galaxy)', async () => {

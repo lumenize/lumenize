@@ -2,19 +2,19 @@
  * Child 3 — who a turn's progress chunks reach: the per-operand test of the plane's target filter.
  *
  * `streamProgress` sends a chunk to the chat query's subscribers that pass
- * `evaluatePermissions([nodeId], 'read', sub, dominionOverHostAtSubscribe).allowed.size > 0` — a
- * COMPOUND gate (`dominionOverHostAtSubscribe || resolvePermission`). testing.md requires each
+ * `evaluatePermissions([nodeId], 'read', sub, dominionOverHost).allowed.size > 0` — a
+ * COMPOUND gate (`dominionOverHost || resolvePermission`). testing.md requires each
  * operand be exercised + mutation-checked independently. The filter is private to the plane, so
  * this drives it the way production does — a real scripted turn, whose progress streams under
  * `MESSAGES_NODE_ID` — with three subscribers on the chat query:
- *   - admin@example.com  → access.scopeAdmin, NO DAG grant → IN via the dominionOverHostAtSubscribe operand
+ *   - admin@example.com  → access.scopeAdmin, NO DAG grant → IN via the dominionOverHost operand
  *                          (the Galaxy seeds no root admin, so the admin holds no grant on the root)
  *   - granted (non-admin) → explicit read grant on MESSAGES_NODE_ID → IN via the resolvePermission operand
  *   - denied  (non-admin) → no grant                           → OUT (the negative)
  *
  * Mutation-checks (run by the verifier / by hand against resources.ts `#targetsForQuery`):
  *   - force `.allowed.size > 0` always-true → `denied` receives a chunk → red
- *   - force `Boolean(r.dominionOverHostAtSubscribe)` → false → `admin` receives none → red
+ *   - force `Boolean(r.dominionOverHost)` → false → `admin` receives none → red
  */
 import { describe, it, expect, vi } from 'vitest';
 import { env, runInDurableObject } from 'cloudflare:test';
@@ -58,7 +58,7 @@ function devClient(scope: string, email = 'admin@example.com') {
 }
 
 describe('child3 — a turn\'s chunks reach the readers of the `messages` node, and no one else', () => {
-  it('reaches the dominionOverHostAtSubscribe-bypass + read-granted subscribers, not the read-denied one', async () => {
+  it('reaches the dominionOverHost-bypass + read-granted subscribers, not the read-denied one', async () => {
     const scope = uniqueChatScope();
     const { client: admin, accessToken } = await devClient(scope);
     const query: QueryDescriptor = { typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { 'value.chat': DEFAULT_CHAT_ID } };
@@ -78,7 +78,7 @@ describe('child3 — a turn\'s chunks reach the readers of the `messages` node, 
     await admin.orgTree.setPermission(MESSAGES_NODE_ID, deniedP.sub, 'read');
 
     // All three subscribe the chat query → three query rows, each carrying its own sub +
-    // dominionOverHostAtSubscribe flag. Permission is enforced per push, per target.
+    // dominionOverHost flag. Permission is enforced per chunk, per target.
     using sa = admin.resources.subscribeCurrent(query); await sa.ready;
     using sg = granted.resources.subscribeCurrent(query); await sg.ready;
     using sd = denied.resources.subscribeCurrent(query); await sd.ready;
@@ -96,14 +96,14 @@ describe('child3 — a turn\'s chunks reach the readers of the `messages` node, 
     // brings the post, so the plant waits until `denied` holds it.
     await vi.waitFor(() => expect(sd.resourceIds?.length, 'fixture guard: denied holds the post').toBe(1));
     await plantRowThatReadsNothing(scope, denied);
-    const deniedUpdates = denied.queryUpdateCount;
+    const deniedMessages = denied.pushes.length;
     await galaxy((g) => g.releaseForTest());
-    await vi.waitFor(() => expect(admin.streamChunkCount).toBeGreaterThanOrEqual(1));    // dominionOverHostAtSubscribe operand
+    await vi.waitFor(() => expect(admin.streamChunkCount, 'the admin must receive a chunk through dominion').toBeGreaterThanOrEqual(1));
     await vi.waitFor(() => expect(granted.streamChunkCount).toBeGreaterThanOrEqual(1));  // resolvePermission operand
-    // A same-connection barrier before the negative: the turn's commit reaches `denied` as its
-    // denial, after every chunk was sent.
-    await vi.waitFor(() => expect(denied.queryUpdateCount).toBeGreaterThan(deniedUpdates));
-    expect(denied.streamChunkCount).toBe(0);                                              // neither → excluded
+    // A same-connection barrier before the negative: the turn's commit sends `denied` a message,
+    // after every chunk was sent.
+    await vi.waitFor(() => expect(denied.pushes.length).toBeGreaterThan(deniedMessages));
+    expect(denied.streamChunkCount, 'denied must receive no chunk').toBe(0);
 
     admin[Symbol.dispose](); granted[Symbol.dispose](); denied[Symbol.dispose]();
   });

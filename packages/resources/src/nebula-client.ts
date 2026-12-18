@@ -363,7 +363,7 @@ export class NebulaClient extends MeshClient<AuthClaims> {
     return { bindingName: last.bindingName, instanceName: last.instanceName };
   }
 
-  /** A resource update a mesh node sends on its own, outside a subscribe's answer and a push. */
+  /** A resource update a mesh node sends on its own, outside a batch. */
   @mesh()
   handleResourceUpdate(resourceType: string, resourceId: string, result: Snapshot | ResourceDenied | null): void {
     const from = this.#sender();
@@ -372,8 +372,8 @@ export class NebulaClient extends MeshClient<AuthClaims> {
   }
 
   /**
-   * Apply one resource update to the store and the resource's handles: a subscribe's answer, a
-   * resource in a push. The one path every resource update takes. `from` is
+   * Apply one resource update to the store and the resource's handles, as a batch's step brings
+   * each resource it names by id. The one path every resource update takes. `from` is
    * the mesh node that holds the resource, absent for the Client's own; an update from a mesh
    * node this Client holds nothing at is dropped.
    */
@@ -382,9 +382,8 @@ export class NebulaClient extends MeshClient<AuthClaims> {
   }
 
   /**
-   * One message from a mesh node: an entry for each of this tab's live queries there a commit
-   * touched or a grant change shut it out of, and each resource it subscribes to alone that was
-   * written. It is answered on receipt and applied after, as one step.
+   * One message from a mesh node: the moment of a commit that touched what this tab holds there.
+   * It is answered on receipt, and a moment later than the tab's starts a batch at that node.
    */
   @mesh()
   handlePush(message: PushMessage): void {

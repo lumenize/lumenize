@@ -14,7 +14,7 @@
  *      `reconnecting`, NOT a fresh `connecting` flash (the four states stay distinct).
  *   3. The org tree survives the reconnect: after reconnecting, a `client.orgTree`
  *      mutation still reaches `store.resources._OrgNode`, which the page holds as the
- *      tree's query. End-to-end resilience, not an isolation of the catch-up: the
+ *      tree's query. End-to-end resilience, not an isolation of the batch: the
  *      query's row persists across a bare disconnect, and isolating it needs a second
  *      actor mutating while this client is down, which one page cannot be. The
  *      baseline `tree-in-the-store` and `resubscribe-on-signal` cover those.

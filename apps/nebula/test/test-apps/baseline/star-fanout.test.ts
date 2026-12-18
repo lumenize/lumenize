@@ -243,8 +243,8 @@ describe('star-fanout', () => {
     await createResource(a.client, star, resourceId, 'v1 resource');
 
     // b subscribes under v1
-    b.client.callStarSubscribe(star, ONTOLOGY_VERSION, 'TestResource', resourceId);
-    await waitForUpdateCount(b.client, 1);
+    using sub = b.client.resources.subscribe('TestResource', resourceId);
+    await sub.snapshot;
 
     // Inspect: 1 row
     a.client.callStarInspectSubscribers(star);
@@ -260,7 +260,7 @@ describe('star-fanout', () => {
     await waitForResult(a.client);
 
     // A v2 read after the v2 install: the install replaced v1, so the plane's drain
-    // (`Subscriptions.clear`) has already run.
+    // (`Subscriptions.clearAll`) has already run.
     a.client.callStarRead(star, 'v2', resourceId);
     await waitForResult(a.client);
 

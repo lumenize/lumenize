@@ -84,7 +84,7 @@ By default `v-model` listens on `input` (fires every keystroke). The optimistic 
 
 - **Quiet window**: wait this long after the last write to a resource before submitting (default 1000 ms).
 - **Max wait**: submit at least every N ms regardless of continued typing (default 3000 ms).
-- **Flush on lifecycle**: a pending write flushes immediately on input blur (a `focusout` on the bound input) and on `client.dispose()`. While the page catches up with its host, after a reconnect or a write refused as stale, no write is sent: a flush waits for the catch-up, up to a few seconds, and then leaves. Component unmount does *not* itself force a flush — but the quiet/max-wait timers above run at the client level (per `(resourceType, resourceId)`, not per component), so a buffered write still submits on schedule after the component is gone; nothing is lost.
+- **Flush on lifecycle**: a pending write flushes immediately on input blur (a `focusout` on the bound input) and on `client.dispose()`. While the page catches up with its host, after a reconnect or a write refused as stale, no write is sent: a flush waits for the batch, up to a few seconds, and then leaves. Component unmount does *not* itself force a flush — but the quiet/max-wait timers above run at the client level (per `(resourceType, resourceId)`, not per component), so a buffered write still submits on schedule after the component is gone; nothing is lost.
 - **Serial per resource**: at most one transaction in flight per resource; subsequent writes buffer and submit using the in-flight transaction's resulting version.
 
 A typical 10-character edit produces ~1 transaction, not 10.
@@ -197,7 +197,7 @@ The factory mirrors `NebulaClient`'s connection state onto the store under `stor
 | `store.lmz.connection.state` | `'connecting'` / `'connected'` / `'reconnecting'` / `'disconnected'` | Current state. |
 | `store.lmz.connection.connected` | `boolean` | `true` iff `state === 'connected'`. |
 | `store.lmz.connection.lastConnectedAt` | `number \| undefined` | `Date.now()` from the most recent `'connected'` transition. |
-| `store.lmz.connection.stoppedWith` | `Error \| undefined` | The Error the Client stopped with, absent while it runs: `LoginRequiredError`, `HostDeletedError`, or `OutOfSyncError` when catch-ups keep failing. For an `OutOfSyncError` the platform adds a toast with a reload button, so a page need not show one. |
+| `store.lmz.connection.stoppedWith` | `Error \| undefined` | The Error the Client stopped with, absent while it runs: `LoginRequiredError`, `HostDeletedError`, or `OutOfSyncError` when batches keep failing. For an `OutOfSyncError` the platform adds a toast with a reload button, so a page need not show one. |
 
 ```html @skip-check
 <!-- Banner while reconnecting (was connected, socket dropped). The promise is

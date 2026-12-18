@@ -186,7 +186,7 @@ export async function run(stack: DevStack): Promise<void> {
     });
 
     // ── LIMB 2: the writer's tab ─────────────────────────────────────────────────────────────
-    // Mutation: skip the writer in `#fanOut` → A applies no version of its own save.
+    // Mutation: leave the writer's tab out of the commit's message → A applies no version of its own save.
     await limb('limb 2 — the writer\'s tab applies the host\'s version of its own save, through its own batch', async () => {
       const mine = crypto.randomUUID();
       const vMine = validFromOf(await bWrite(create(mine, aside, `mine-${tag}`)), mine);

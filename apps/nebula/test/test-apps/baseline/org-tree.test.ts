@@ -1593,7 +1593,7 @@ describe('org-tree', () => {
 
   // ─── evaluatePermissions batch eval ───────────
   describe('evaluatePermissions', () => {
-    it('complete denied set; grant flips one; dominionOverHostAtSubscribe bypasses; Star DAG admin resolves allow-all', async () => {
+    it('complete denied set; grant flips one; holdsDominion bypasses; Star DAG admin resolves allow-all', async () => {
       const star = uniqueStar();
       const { client: admin } = await adminClient(star);
 
@@ -1632,8 +1632,8 @@ describe('org-tree', () => {
       expect(res.allowed.has(nB)).toBe(false);
       expect(res.denied.has(nB)).toBe(true);
 
-      // dominionOverHostAtSubscribe:true → ALL allowed even with no grant on nB (Galaxy/Universe
-      // scope-admin bypass replicated). Mutation: ignore dominionOverHostAtSubscribe → nB denied → red.
+      // holdsDominion:true → ALL allowed even with no grant on nB (Galaxy/Universe
+      // scope-admin bypass replicated). Mutation: ignore holdsDominion → nB denied → red.
       admin.callStarEvaluatePermissions(star, [nA, nB], 'read', userSub, true);
       await vi.waitFor(() => expect(admin.lastResult).toBeDefined());
       res = admin.lastResult as Eval;
@@ -1641,7 +1641,7 @@ describe('org-tree', () => {
       expect(res.denied.size).toBe(0);
 
       // A DAG `admin` grant on root resolves allow-all through resolvePermission with
-      // dominionOverHostAtSubscribe:false (no JWT bypass needed).
+      // holdsDominion:false (no JWT bypass needed).
       admin.callStarSetPermission(star, ROOT_NODE_ID, userSub, 'admin');
       await vi.waitFor(() => expect(admin.callCompleted).toBe(true));
       admin.callStarEvaluatePermissions(star, [nA, nB], 'read', userSub, false);

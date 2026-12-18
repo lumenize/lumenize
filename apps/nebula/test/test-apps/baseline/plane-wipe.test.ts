@@ -24,7 +24,7 @@ import { setDebugSink, clearDebugSink } from '@lumenize/debug';
 import { ABOUT_NODE_ID, ORG_TREE_QUERY, ROOT_NODE_ID, storedFormOf, storedHashOf } from '@lumenize/resources';
 import { CHAT_MESSAGE_ONTOLOGY_VERSION } from '@lumenize/nebula';
 import type { Galaxy } from '@lumenize/nebula';
-import type { CatchUpPage, QueryDescriptor, QueryPage, Snapshot, TransactionResult, OntologyVersionConfig } from '@lumenize/resources';
+import type { QueryDescriptor, QueryPage, Snapshot, SyncPage, SyncSubscription, TransactionResult, OntologyVersionConfig } from '@lumenize/resources';
 import {
   adminClientAt, universeAdminClient, foundAndLogin, createSubject, createInvitedClient, addressOfClient } from '../../test-helpers';
 import { NebulaClientTest } from './index';
@@ -100,6 +100,14 @@ async function planeRows(binding: 'STAR' | 'GALAXY', instance: string): Promise<
     return out;
   });
 }
+/**
+ * A batch of one subscription, sent raw, so the host writes the tab's row while the Client holds
+ * no handle: a reconnect after the wipe's close then restores nothing a count could see.
+ */
+async function subscribeRaw(c: NebulaClientTest, dev: string, subscription: SyncSubscription): Promise<void> {
+  const page = await c.lmz.callAsync('STAR', dev, door(c).sync('v1', { subscriptions: [subscription] })) as SyncPage;
+  expect(page.cursor).toBeUndefined();
+}
 /** The reset, as a page's `client.resources.resetDevData()` sends it. */
 const resetDev = (a: NebulaClientTest, dev: string) => a.lmz.callAsync('STAR', dev, a.ctn<StarTest>().resources.resetDevData());
 
@@ -111,9 +119,9 @@ function queryIndexes(instance: string): Promise<string[]> {
 }
 
 describe('a reset of the .dev Star', () => {
-  // MUTATION: answer a catch-up while the oldest moment's record is absent, and it is patched from a
-  // moment before the reset.
-  it('between a reset and the next write, a catch-up is told to read again', async () => {
+  // MUTATION: patch from a tab's moment older than the host's oldest, and the batch answers the
+  // query from a moment before the reset.
+  it('a batch naming a moment from before a reset reads each query whole', async () => {
     const { galaxy, dev } = newDev();
     const a = await admin(galaxy, dev);
     await install(a, dev, { version: 'v1', types: V1 });
@@ -122,8 +130,10 @@ describe('a reset of the .dev Star', () => {
     await resetDev(a, dev);
     await install(a, dev, { version: 'v1', types: V1 });
     const query: QueryDescriptor = { typeName: 'TestResource', nodeId: ROOT_NODE_ID, filter: {}, allowScan: true };
-    const page = await a.lmz.callAsync('STAR', dev, a.ctn<StarTest>().resources.catchUp('v1', [{ query: storedFormOf('current', query), moment: (out as { validFrom: string }).validFrom }])) as CatchUpPage;
-    expect(page.queries[storedHashOf('current', query)]).toEqual({ readWhole: true });
+    const page = await a.lmz.callAsync('STAR', dev, a.ctn<StarTest>().resources.sync('v1', {
+      moment: (out as { validFrom: string }).validFrom, subscriptions: [{ query: storedFormOf('current', query) }],
+    })) as SyncPage;
+    expect(page.queries[storedHashOf('current', query)]).toMatchObject({ readWhole: true });
   });
 
   it('completes, closes each subscriber\'s connection, and leaves no plane row but what every tree holds: the root, the about node and its empty _About', async () => {
@@ -138,7 +148,7 @@ describe('a reset of the .dev Star', () => {
     const { out } = await create(a, dev, 'v1');
     expect(out.ok).toBe(true);
     const { client: listener, closes } = await watchedAdmin(galaxy, dev);
-    await listener.lmz.callAsync('STAR', dev, door(listener).subscribeCurrent('v1', ORG_TREE_QUERY));
+    await subscribeRaw(listener, dev, { query: storedFormOf('current', ORG_TREE_QUERY) });
     // The installed version's indexes: the app's, and the platform's own on an invite's node.
     const declared = ['idx_Snapshots_q_Child:parent', 'idx_Snapshots_q__InviteStatus:node'];
     expect(await queryIndexes(dev)).toEqual(declared);
@@ -159,7 +169,7 @@ describe('a reset of the .dev Star', () => {
     expect(await queryIndexes(dev)).toEqual(declared);
     // Nothing the plane owned survives but what the rebuilt tree writes: the root, the about node
     // and its empty _About, one snapshot each.
-    expect(await planeRows('STAR', dev)).toEqual({ Snapshots: 3, Subscriptions: 0, QueryMoments: 0, nodes: 2 });
+    expect(await planeRows('STAR', dev)).toEqual({ Snapshots: 3, Subscriptions: 0, nodes: 2 });
     // The rebuild ran inside the resetter's request, and the root is still the host's own
     // bookkeeping. Mutation: write the root under the call in context → it records the resetter.
     const root = await (runInDurableObject as any)((env as any).STAR.getByName(dev), (_i: any, c: any) =>
@@ -170,7 +180,8 @@ describe('a reset of the .dev Star', () => {
     a[Symbol.dispose]();
   });
 
-  // Mutation: leave one kind out of the wipe's `Subscriptions.clear`, and that kind's socket stays open.
+  // Mutation: leave one kind's addresses out of what the wipe's `Subscriptions.clearAll` returns,
+  // and that kind's socket stays open.
   it('every kind of subscriber\'s connection closes', async () => {
     const { galaxy, dev } = newDev();
     const a = await admin(galaxy, dev);
@@ -183,19 +194,19 @@ describe('a reset of the .dev Star', () => {
     const q = await watchedAdmin(galaxy, dev);
     const roster = await watchedAdmin(galaxy, dev);
     const tree = await watchedAdmin(galaxy, dev);
-    await resource.client.lmz.callAsync('STAR', dev, door(resource.client).subscribe('v1', 'TestResource', rid));
-    await q.client.lmz.callAsync('STAR', dev, door(q.client).subscribeCurrent('v1', query));
+    await subscribeRaw(resource.client, dev, { resourceId: rid });
+    await subscribeRaw(q.client, dev, { query: storedFormOf('current', query) });
     await roster.client.lmz.callAsync('STAR', dev, door(roster.client).subscribeCurrentSubscribers('v1', query));
-    await tree.client.lmz.callAsync('STAR', dev, door(tree.client).subscribeCurrent('v1', ORG_TREE_QUERY));
+    await subscribeRaw(tree.client, dev, { query: storedFormOf('current', ORG_TREE_QUERY) });
     // A list of the deleted is a query's row, so the wipe ends it as it ends a query.
     const listing = await watchedAdmin(galaxy, dev);
-    await listing.client.lmz.callAsync('STAR', dev, door(listing.client).subscribeDeleted('v1', { typeName: 'TestResource', nodeId: ROOT_NODE_ID }));
+    await subscribeRaw(listing.client, dev, { query: storedFormOf('deleted', { typeName: 'TestResource', nodeId: ROOT_NODE_ID }) });
 
     await resetDev(a, dev);
     const closed = (w: { closes: unknown[] }) => w.closes.some((c) => JSON.stringify(c) === JSON.stringify(HOST_CLOSE));
     await vi.waitFor(() => expect({
       resource: closed(resource), query: closed(q), roster: closed(roster), tree: closed(tree), listing: closed(listing),
-    }).toEqual({ resource: true, query: true, roster: true, tree: true, listing: true }));
+    }, 'the wipe must close the connection of a tab holding each kind of row').toEqual({ resource: true, query: true, roster: true, tree: true, listing: true }));
     for (const c of [a, resource.client, q.client, roster.client, tree.client, listing.client]) c[Symbol.dispose]();
   });
 
@@ -431,11 +442,13 @@ describe('an answer that installs nothing new changes nothing', () => {
     const parent = uuid();
     const query = listener.resources.subscribeCurrent({ typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { 'value.parent': parent } });
     await query.ready;
+    let queryChanges = 0;
+    query.onChange(() => { queryChanges++; });
 
     await a.lmz.callAsync('STAR', star, a.ctn<StarTest>().deliverOntologyAnswerForTest(kind));
     expect(await ontologyKv(a, star)).toEqual({ index: ['v1'], rowVersions: ['v1'] });
 
-    const [resourceBefore, queryBefore] = [listener.resourceUpdateCount, listener.queryUpdateCount];
+    const resourceBefore = listener.resourceUpdateCount;
     const snap = await a.lmz.callAsync('STAR', star, door(a).read('v1', rid)) as Snapshot;
     // One commit that changes the watched resource and adds a member to the watched query.
     const next = await a.lmz.callAsync('STAR', star, door(a).transaction('v1', {
@@ -445,7 +458,7 @@ describe('an answer that installs nothing new changes nothing', () => {
     })) as TransactionResult;
     expect(next.ok).toBe(true);
     await vi.waitFor(() => expect(listener.resourceUpdateCount).toBeGreaterThan(resourceBefore));
-    await vi.waitFor(() => expect(listener.queryUpdateCount).toBeGreaterThan(queryBefore));
+    await vi.waitFor(() => expect(queryChanges).toBeGreaterThan(0));
     a[Symbol.dispose](); listener[Symbol.dispose]();
   });
 });

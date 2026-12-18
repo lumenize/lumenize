@@ -1,16 +1,16 @@
 /**
- * Per-push read recheck in the capability's `#broadcast`. Closes the gap of
- * checking a read only at subscribe time, so it protects Star AND Galaxy (tested here on Star; the
- * capability code is identical on both hosts — Galaxy composition is proven by
- * devstudio-resources-e2e).
+ * A batch checks `read` again on every commit. A commit's message carries only its moment, and the
+ * batch it starts reads each resource under the tab's own claims, so a read is checked on every
+ * change and not only at subscribe time. It protects Star AND Galaxy (tested here on Star; the
+ * plane's code is identical on both hosts).
  *
  * Each tab subscribes through `resources.subscribe`, so each commit's message starts a batch that
  * names its subscription. Two pinned behaviors:
  *   1. A subscriber whose read grant is REVOKED is told so — the batch the next commit starts
  *      answers `{ deniedNodes: [nodeId] }`, never the content (ADR-008) — and its row goes, since
  *      the Client ends the subscription on that answer (ADR-026).
- *   2. A `claims.access.scopeAdmin` subscriber with NO DAG grant still receives pushes
- *      (the stored-dominionOverHostAtSubscribe bypass).
+ *   2. A subscriber with dominion over the host and NO DAG grant still receives each change,
+ *      since the batch's check reads dominion from the call's claims.
  */
 import { describe, it, expect, vi } from 'vitest';
 import { Browser } from '@lumenize/testing';
@@ -45,7 +45,7 @@ async function starAdmin(star: string) {
   return f;
 }
 
-describe('per-push read recheck', () => {
+describe('a batch checks read on every commit', () => {
   it('revoked subscriber is told the node it lost, never the content, and its row goes', async () => {
     const star = `${uniqueUniverse()}.app.tenant-a`;
     const { client: admin, payload: adminPayload } = await starAdmin(star);
@@ -73,7 +73,7 @@ describe('per-push read recheck', () => {
     using _user = user.resources.subscribe('TestResource', rid);
     await waitForUpdateCount(user, 1); // the subscribe's batch
 
-    // A second always-granted subscriber (admin → dominionOverHostAtSubscribe bypass) acts as the
+    // A second always-granted subscriber (an admin, whose dominion passes the check) acts as the
     // deterministic anchor: once IT receives a push, the broadcast loop for that
     // mutation has run, so the user's (non-)push has been decided — no setTimeout.
     const { client: anchor } = await adminClientAt(
@@ -103,24 +103,24 @@ describe('per-push read recheck', () => {
     expect((anchor.lastResourceUpdate?.snapshot?.value as { title?: string })?.title).toBe('v2-after-revoke');
 
     // The revoked user is told it lost read, and gets nothing from the snapshot. Asserted on
-    // CONTENT, not a count: a leak and a denial are both one push. Mutations: remove the recheck
-    // (it gets `v2-after-revoke`), restore the skip (nothing arrives), send the denial as an
-    // Error, or attach the snapshot to it → each reds here.
+    // CONTENT, not a count: a leak and a denial are both one update. Mutations: skip the batch's
+    // read of a resource named by id (it gets `v2-after-revoke`), or answer the denial as a
+    // refusal → each reds here.
     await vi.waitFor(() => expect(user.resourceUpdateCount).toBeGreaterThan(userCountAfterGrant));
-    expect(user.lastResourceResult).toEqual({ deniedNodes: [nodeId] });
+    expect(user.lastResourceResult, 'the revoked user must be answered its node, and nothing of the content').toEqual({ deniedNodes: [nodeId] });
 
-    // …and its row goes with the push that told it, so no later write reaches it. Mutation: keep
-    // the row in `#fanOut` → red.
+    // …and its row goes with the batch that told it, so no later write reaches it. Mutation: keep
+    // a denied resource's row in the batch → red.
     admin.callStarInspectSubscribers(star);
     const rows = await waitForSuccess(admin) as SubscriberRow[];
-    expect(rows.some((r) => r.clientAddress === addressOfClient(user) && r.resourceId === rid)).toBe(false);
+    expect(rows.some((r) => r.clientAddress === addressOfClient(user) && r.resourceId === rid), 'the revoked user\'s row must go').toBe(false);
 
     admin[Symbol.dispose]();
     user[Symbol.dispose]();
     anchor[Symbol.dispose]();
   });
 
-  it('a claims.access.scopeAdmin subscriber with NO DAG grant still receives pushes', async () => {
+  it('a subscriber with dominion over the host and NO DAG grant still receives each change', async () => {
     const universe = uniqueUniverse();
     const star = `${universe}.app.tenant-a`;
     // The Star's admin connects and writes the resource.
@@ -133,13 +133,12 @@ describe('per-push read recheck', () => {
     const version = created.validFrom;
 
     // A second admin subscribes: access.scopeAdmin true, and no DAG grant, as no scope admin is
-    // given one by being an admin. Its resource row stores dominionOverHostAtSubscribe = 1. It is
-    // the platform bootstrap admin, on this Star's page.
+    // given one by being an admin. It is the platform bootstrap admin, on this Star's page.
     const { client: uni, payload: uniPayload } = await createPlatformAdminClient(
       NebulaClientTest, new Browser(), star);
     // Fixture guards — BOTH premises this test rests on, neither previously pinned:
-    //   (1) it really is a scope-admin whose pattern covers this Star (else the stored verdict is
-    //       0 and the push below would be explained by something other than the bypass);
+    //   (1) it really is a scope-admin whose pattern covers this Star (else it holds no dominion
+    //       here, and the change below would be explained by something other than dominion);
     //   (2) it really holds NO DAG grant. If this identity ever acquired a root grant, the test
     //       would stay green while the bypass it exists to prove went untested.
     expect(uniPayload.access?.scopeAdmin).toBe(true);
@@ -149,9 +148,9 @@ describe('per-push read recheck', () => {
     using _uni = uni.resources.subscribe('TestResource', rid);
     await waitForUpdateCount(uni, 1);
 
-    // The star-scoped admin mutates → the universe admin RECEIVES the push purely via the stored
-    // dominionOverHostAtSubscribe bypass (it holds no DAG grant). Mutation: ignore stored
-    // dominionOverHostAtSubscribe → evaluatePermissions denies it → no push → red.
+    // The star-scoped admin mutates → the universe admin's batch RECEIVES the change purely by
+    // its dominion over the host (it holds no DAG grant). Mutation: ignore dominion in the batch's
+    // read check → the batch answers it denied → red.
     admin.callStarTransaction(star, ONTOLOGY_VERSION, {
       [rid]: { op: 'update', ifUnchangedSince: version, value: { title: 'v1' } },
     });

@@ -1000,3 +1000,90 @@ Each phase ends with `npm run type-check` clean and the suites of every workspac
   - A second connection under one name leaves the first open → `resubscribe-when-lost` limb 5.
   - `client-outcome`'s holds end inside the grace period → its guard, in each limb that loses an answer.
   - `query-catches-up`'s page comes back before its rows are reaped → its guard. The mutation that only shortened the sleep survived, and the sleep went (Retro notes).
+
+### Phase 5
+
+**For Larry.**
+
+- **The Client no longer checks its own lists against the tree it holds (Claude).** `#endQueriesTheTreeShutsOut` in `client-resources.ts` went, though the phase did not name it. D16's rejected alternatives already turn down a tab that checks a subscription against its own copy of the tree, because the host's check is the control. Once a message carries only its moment, every change to the tree reaches the tab through a batch, and that batch checks every list the tab names. `client-at.test.ts` had a test of a denial from another mesh node that failed to arrive. It now asserts that a revoke at the Galaxy ends the list held there, through the batch.
+- **The third grep of the criteria prints one line, and it stays.** `catch-up-keeps-failing` passes `random: () => 0`, which is `MeshClient`'s reconnect jitter. Phase 3 kept that jitter, and the scenario sets it so a dropped socket reconnects at the shortest backoff. The pattern was written for the Client's spread of catch-ups, which went in Phase 3.
+- **`patchOf` went, though § *Current state* says it stays for the batch's pages.** Its callers were `doCatchUp` and `#fanOut`, which both went here. The batch's pages build each patch through `#netChange`.
+- **A change to the tree's shape now sends its moment to every query row above or below the node, as DI9 says (Claude, from `/simplify`).** The phase's first cut sent it only to a query whose result the change moved, through `#resultMoved`, which DI9 does not ask for. `#resultMoved`, `#rowsAt` and `#aroundCommit` went with it. `query-holds-its-result.test.ts` asserted that a second path to a node already under a query sends the query nothing. That held at HEAD because a push carried a patch, and an empty patch was never sent. The test now asserts what DI9 makes true: the second path sends the query's tab its moment, and the batch it starts reads no row in its moved part.
+- **`Subscriptions.clear(kinds)` became `clearAll()`.** Its two callers passed every kind, and its JSDoc named a `tree` kind the table does not hold. § *Current state* still calls it `Subscriptions.clear`.
+- **A grant's lookup of the query rows it changes now matters only to a Client that holds no tree (Claude, kept).** Every page holds the tree's query, and a grant writes an `_OrgNode`, so the grant's moment reaches every page through the tree, and the batch it starts checks every list. `anyone-reads` limb 5's mutation of the lookup survived for that reason. A Client a script builds, as `nebula-client.md` teaches, holds no tree, and only the lookup tells it of the grant. So the lookup stays, and limb 5 now holds the list on such a Client too.
+- **`mesh.md` said a send's throw fails the writer's call.** That stays true of the Profile's broadcast, whose write still fails, and stopped being true of the Resources plane. § *A broadcast target's `bindingName` comes from a source the client cannot write* now says the plane logs the throw and the write succeeds.
+
+**Retro notes.**
+
+- **A test seeded its Deals before the host's oldest moment, so its batch read whole.** `query-subscriptions.test.ts`'s "one result of a thousand" sent its batch from the seed's `validFrom`, `2026-01-01T00:00:00.000Z`. The host answers a tab whose moment is older than `resources:oldestMoment` with `readWhole`, so the batch named no Deal as a resource. The test now takes its moment from the host's first commit.
+- **A raw batch drops every row of its tab that it does not name.** So a scenario that sends one by hand sends it from a tab holding nothing: `one-engine-answers-every-call` limbs 9 and 10 use a fresh tab C. Sent from B, the batch would end B's lists at the host while B's store held them. Limb 9's check that the refused batch opens no subscription is that C receives no message at the next commit, with B's own batch as the barrier.
+- **What a limb read in a message now comes from a batch page.** `anyone-reads` limb 5, `tree-change-moves-lists` limbs 4, 8 and 9, `query-by-filter` limb 7 and `query-holds-its-result` limb 2 read the batch the message starts. `pageMomentOf` in `socket-stand-in.ts` tells a page's frame from a message's.
+- **A resource row carries no verdict, so the tests that read one read a query's row.** `resubscribe-on-signal` asserts a resource row by its address, and `confine-org-plane`'s stored-verdict limb reads the list's query row.
+- **Raw subscribe initiators went from the test subclasses.** The tests use the public handles, and a raw `catchUp` became a raw `resources.sync`. `treeUpdateCount` counts the tree handle's `onChange`.
+- **Deleted with what they tested:** `star-subscribe`'s test that a repeat subscribe adds no row, since the table's key makes a second row impossible; `query-sqlite`'s catch-up plan test, since the written part has its own; `reaper-wiring`'s count of moment rows; and `Subscriptions`' `snapshots` constructor parameter, which only the moment rows read.
+- **`query-holds-its-result.test.ts`'s cap test first failed for the wrong reason under its mutation.** It passed `undefined` to `toMatch`, which throws a `TypeError` of its own. The assertion now matches a string, so the mutation reds on the assertion's message.
+- **`host-dominion.ts`'s JSDoc said every subscription row stores the verdict.** Only a query's row does now, for the agent's reply stream, and the JSDoc says so.
+- **`query-by-filter` limb 7 sent its raw batches from Gerry's own tab, so each dropped his other lists at the host.** Its commit then waited on a list Gerry's store held and the host did not. The subscribe meant as its barrier sent no batch, since the store sends one only for a list it does not hold yet. A second tab of Gerry's now sends the raw batches. `/simplify`'s altitude review found it before any sweep ran the scenario.
+- **`mesh.md`'s first correction overstated the recovery.** It said a tab past an unroutable row learns of the commit at its next batch. The throw comes before any send, so no reaper removes the row, and it throws again at every commit it covers. The tab hears nothing until its next subscribe or connection sends a batch, and the rule now says that.
+- **`#touches`' node check survived a mutation of its whole test file.** `#touchedQueries` already reads only the query rows at or above a written row's node, so the check decides only for a commit that writes at two nodes. A test of that commit now catches the mutation.
+- **Three live mutations survived their first run, each because its limb never built what the mutation changes.** `anyone-reads` limb 5's page holds the tree, which tells it of the revoke without the grant's lookup. `query-by-filter` limb 7's second tab never held a row at the denied node, so keeping that row could not show; the limb now names registering one, and `deleted-listing.test.ts` catches a batch that keeps one after a revoke. `query-by-filter` limb 6 named a message for each list, which no longer splits a step, since every message carries the same moment.
+- **Comments in tests and scenarios named code the phase deleted:** `#fanOut`, `patchOf`, `#sendSubscribe`, `#rowsAt` and `#aroundCommit`. Each now names a mutation of the batch, run where it reds. `nebula-client-denied`'s check that a refused subscription asks nothing again matched a log line that went with `doSubscribe`, so it could not fail. It now reads the resources each batch names.
+
+**The suites and the sweep.** `packages/resources` passed 430 tests with 1 skipped, and `apps/nebula` 1765 with 2 skipped, both after `/simplify`. `npm run test:doc` and `npm run type-check` passed. `npm run audit:mesh-vocab` flags one line, in `tasks/time-series-cube.md`, which another session wrote and this build does not touch; a second flagged line, a comment in `create-nebula-client.ts` that predates the build, now says "records its key as shown". The phase ran `drive.ts all --fast`, since it changes what every tab is sent, and then the container scenarios it edited by name: `anyone-reads`, `tree-change-moves-lists`, `grant-needs-a-new-subscribe` and `query-by-filter`. The fast sweep passed 79 of 80, and the four container scenarios passed. `refresh-reads-the-host` failed once, waiting for a login mail that Resend accepted and reported nothing further on, and passed on `drive.ts all --rerun --fast` with nothing changed: a flake.
+
+**Edits outside the phase's diff, from `/simplify`.** `org-tree.ts`'s `evaluatePermissions` JSDoc described a push's read check, and `nebula-client-denied.test.ts` matched a deleted log line; the phase made both false. The rest of its edits fell inside files the phase changed:
+
+- **Kept:** the deletions above; `#announce` takes the tree's `TreeChange` whole; `#touches` reads the row a commit wrote and the one it replaced in one call; `rowsOf` answers a map of query rows and a set of resource ids; `hashOrEmpty` and `#subscribeArrived` lose the parameter every caller passed the same; dead imports in `resources.ts`, `baseline/index.ts` and `org-tree.test.ts`; stale JSDoc in `resources.ts`, `nebula-client.ts` and `query-hash.ts`; and the shared helpers the scenarios and tests already had (`recordingSocket`, `pageMomentOf`, `syncQueries`, `QuerySubscriberRow`).
+- **Skipped as moot:** a `#liveClause` and a `#byQuery` helper, each with one caller once `#resultMoved` went.
+- **Skipped, recorded below as close-out candidates:** the efficiency findings. `#touches` compiles its clause once for each resource, `#touchedQueries`' read by moment visits every version of a resource, the batch's moved part builds both moments' subtrees with no tree change in its span, and `holdsCaller` derives the caller's identity once for each row. Rewriting the version read with `LIMIT 2` is not equivalent where an undelete follows a tombstone, and clause-per-resource changes the `query tested` count a test asserts.
+
+**The untouched file, `packages/resources/src/host-dominion.ts`.** Its function is one line and `/simplify` found nothing to change in it. Its JSDoc was text this phase made false, so that fix went with the phase (Retro notes).
+
+**Close-out notes.** Row RM226 of `tasks/roadmap-backlog.md` closes: a send that throws is logged, and the write and its observer go on. Candidates for new backlog rows, from `/simplify`:
+
+- **`lmz.broadcast` has no catch for each target**, so one unroutable row stops every target after it. The plane now catches the throw, but the row stays and throws again at every commit it covers.
+- **The `sync answered` line could name what each resource entry was**, a patch, a snapshot or a denial. Several tests send a batch again from a second, empty tab to learn it.
+- **The efficiency findings above**, each measured before it is changed.
+- **`NebulaClient.handleResourceUpdate` has no sender**, as Phase 1's note says; its removal is still the hand-off's to propose.
+
+**Mutations run** (`scripts/mutate.mjs`, each against the assertion's own message or a scenario limb's `✗` line, and CAUGHT unless marked).
+
+- From `apps/nebula`, on `query-holds-its-result.test.ts`:
+  - The commit sends each resource row a message of its own → the tab hears one message.
+  - A query denied in a batch keeps its row → the denied list leaves no row.
+  - A batch writes a query's row only where none is → the row is written again under the call's claims.
+  - An edge cut sends no message to the lists it moved → the cut sends one message.
+  - Each touched query writes a row → a commit at live queries writes what one at a quiet node writes.
+  - The cap is skipped → the query past the cap is refused.
+  - Every resource named by id is answered whole → the first answer is a patch from the tab's moment.
+  - A deleted resource is patched → it is answered its tombstone.
+  - A denied resource keeps its row → the host drops it.
+  - A resource read once writes a row → it writes none, and a held one writes its row.
+  - A resource read once is patched → it is answered whole.
+  - A row is written only for a resource the host holds → each resource named leaves a row.
+  - A resource is placed by the tree at the tab's moment → nothing written at the node that left is sent.
+  - A resource is placed by the tree at the end moment → the resource that came under enters.
+  - A resource that left gets no tombstone → it leaves the list.
+- From `apps/nebula`, on `galaxy-builds-its-tree.test.ts`'s failed send:
+  - The observer runs inside the send's `try` → `rounds` stays deleted. This is the criterion's mutation.
+  - The send's throw escapes → the admin's delete rejects with the send's error.
+- From `apps/nebula`, on `child3-targets.test.ts`, once the column was renamed:
+  - The verdict is forced false → the admin receives no chunk.
+  - The filter is forced true → `denied` receives a chunk.
+- From `packages/resources`:
+  - A batch keeps a query row whose verdict differs → `client-resources.test.ts`'s demoted batch keeps the list's row at 1.
+  - A denied resource keeps its row → the hidden Board's row stays.
+  - A query whose tab sent a moment is answered whole → `query-subscriptions.test.ts`'s batch names no Deal.
+- From `apps/nebula`, after `/simplify`:
+  - On `query-holds-its-result.test.ts`: a change to the tree's shape sends no message to the queries above it → the edge sends the query above it its moment; the batch counts every node under a query as moved → a second path reads no row in the moved part; a row counts as in a query's result at any node → the commits outside the list's node send no message; a commit's check reads only the row it wrote → the commit taking the deal out of the open list sends its moment. The earlier entries whose lines `/simplify` rewrote ran again, and each was caught.
+  - On `nebula-client-denied.test.ts`: a refused resource stays among those the Client's batch names → no batch names it again.
+  - On `plane-wipe.test.ts`: `clearAll` returns no roster row's address → the wipe closes each kind's connection.
+- From `packages/resources`, on `deleted-listing.test.ts`: the batch's moved part reads no tombstone → the undelete brings the Deal's tombstone back; it reads nothing at the nodes that left → the removed edge takes the Deal out.
+- From the repo root, on the phase's scenarios:
+  - `query-holds-its-result` limb 2: each touched row gets a message of its own → the change reaches the page in more than one message.
+  - `one-engine-answers-every-call` limb 9: a batch naming a query with no clause is accepted → the batch is not refused; a refused query's row is registered → the commit sends C a message.
+  - `query-by-filter` limb 7: a batch runs no read check → each kind's batch answers no `deniedNodes`; a batch writes a row for a list it denies → the commit sends the second tab a message. The second survived its first run, whose last batch named the deleted list, which the commit's create does not touch. The current list's batch now goes last.
+  - `grant-needs-a-new-subscribe` limb 5: the message carries a denial → the member's tab hears more than its moment.
+  - `anyone-reads` limb 5: the grant's lookup reads rows by the grant's `sub` alone → Bo's Client that holds no tree is sent nothing. It survived its first run, before the limb held the list on such a Client.
+  - `tree-change-moves-lists`: the moved lists' lookup sends nothing → Bob's Client that holds no tree is sent nothing (limb 4, which survived its first run as `anyone-reads` did); every query is read whole → limb 8's page names more than the relabelled node; each touched row gets a message of its own → limb 9's message and page split. The first run of limb 4's mutation was refused when its login mail never arrived.
+  - Dropped: `query-by-filter` limb 6's message for each list, which survived, since every message carries the same moment.

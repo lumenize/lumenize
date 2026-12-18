@@ -79,9 +79,9 @@ describe('Profile channel — a dev-user `Profile` type does NOT collide with th
       c.storage.sql.exec(`DELETE FROM Subscriptions WHERE kind = 'resource' AND topic = ?`, rid));
     expect(await starSubRows(star, rid)).toBe(0);
 
-    // The re-subscribe walk MUST re-fire `Star.resources.subscribe(v, 'Profile', rid)` to the STAR. The shipped bug
-    // routed any `resourceType === 'Profile'` entry to the global PROFILE DO instead — which would leave
-    // the STAR row absent (silently losing this resource's updates).
+    // The Client's next batch MUST name the resource at the STAR. The shipped bug routed any
+    // `resourceType === 'Profile'` entry to the global PROFILE DO instead, which would leave the STAR
+    // row absent and silently lose this resource's updates.
     (client as any)._batchForTest();
     await vi.waitFor(async () => expect(await starSubRows(star, rid)).toBe(1));
   });

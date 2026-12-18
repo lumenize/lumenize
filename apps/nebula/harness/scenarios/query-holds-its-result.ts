@@ -11,8 +11,9 @@
  *     render does, and no batch the page sends names a resource by id before a barrier subscribe it
  *     makes on purpose, as the host's `sync answered` lines show. *Reds if a read of an entry a
  *     query holds subscribes to it.*
- *  2. **A change to the shared resource reaches both lists in one message.** *Reds if each query's
- *     entry is sent in a call of its own.*
+ *  2. **A change to the shared resource reaches the page in one message, carrying the commit's
+ *     moment, and both lists through the batch it starts.** *Reds if the host sends each row the
+ *     commit touched a message of its own.*
  *  3. **The resource leaving both lists keeps the pane current through a subscription the store
  *     opens then.** *Reds if the store does not subscribe when a query drops an entry a page reads.*
  *  4. **A grant removed at Austen's list's node ends his list at once, empty and naming the node,
@@ -83,6 +84,7 @@ export async function run(stack: DevStack): Promise<void> {
     const write = async (ops: Record<string, unknown>) => {
       const outcome = await jennifer.client.resources.transaction(ops as never);
       assert.equal(outcome.kind, 'committed', `a write did not commit: ${JSON.stringify(outcome)}`);
+      return outcome;
     };
 
     // Three chats under the `messages` node, two of them titled to match the second list.
@@ -133,25 +135,26 @@ export async function run(stack: DevStack): Promise<void> {
     // ── LIMB 2: one message carries a change to both lists ───────────────────────────────────
     // Counted where the page receives them, from the page's own `push received` line: the host's
     // `push sent` line is written before the send, so it reads the same however the send is split.
-    const received: Array<{ moment: string; queries: number }> = [];
+    // Mutation: send each row the commit touched a message of its own → the page hears the rename's
+    // moment twice, once for each list.
+    const received: string[] = [];
     setDebugSink((e) => {
-      const data = e.data as { client?: string; moment?: string; queries?: number } | undefined;
-      if (e.message === 'push received' && data?.client === pageId) received.push({ moment: data.moment!, queries: data.queries! });
+      const data = e.data as { client?: string; moment?: string } | undefined;
+      if (e.message === 'push received' && data?.client === pageId) received.push(data.moment!);
     });
     closers.push(() => clearDebugSink());
-    const receivedBefore = received.length;
     const oneNow = await jennifer.client.resources.read('Chat', one);
-    await write({ [one]: { op: 'update', typeName: 'Chat', ifUnchangedSince: oneNow!.meta.validFrom, value: { title: 'keep uno' } } });
+    const renaming = await write({ [one]: { op: 'update', typeName: 'Chat', ifUnchangedSince: oneNow!.meta.validFrom, value: { title: 'keep uno' } } });
+    const renamed = (renaming.resources[one] as { validFrom: string }).validFrom;
     await until(10_000, () => chats()[one]?.value?.title === 'keep uno', 'the shared entry to change');
-    const renamed = received.slice(receivedBefore).find((r) => r.queries > 0)!.moment;
+    assert.ok((listAll.resourceIds ?? []).includes(one) && (listKept.resourceIds ?? []).includes(one), 'both lists must still hold the renamed chat');
     // A later commit to both lists is the barrier: one socket delivers in order, so any second
     // message for the rename has arrived once this one has.
     const twoNow = await jennifer.client.resources.read('Chat', two);
     await write({ [two]: { op: 'update', typeName: 'Chat', ifUnchangedSince: twoNow!.meta.validFrom, value: { title: 'keep dos' } } });
-    await until(10_000, () => received.some((r) => r.moment > renamed), 'the barrier commit\'s message');
-    assert.deepEqual(received.filter((r) => r.moment === renamed).map((r) => r.queries), [2],
-      'the change must reach both lists in one message');
-    console.error('  ✓ limb 2 — the rename reached both lists in one message');
+    await until(10_000, () => received.some((moment) => moment > renamed), 'the barrier commit\'s message');
+    assert.deepEqual(received.filter((moment) => moment === renamed), [renamed], 'the change must reach the page in one message');
+    console.error('  ✓ limb 2 — the rename reached the page in one message, and both lists through its batch');
 
     // ── LIMB 3: the resource leaves both lists, and the pane stays current ───────────────────
     const unoNow = await jennifer.client.resources.read('Chat', one);

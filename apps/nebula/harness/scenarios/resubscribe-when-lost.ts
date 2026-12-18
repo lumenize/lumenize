@@ -85,12 +85,12 @@ class TabClient extends NebulaClient {
   }
 
   /**
-   * Each resource a host's message named, whether this tab's store holds it or not. A tab whose
-   * row another tab of its name made hears that row's messages here, and applies nothing.
+   * The moment of each message a host sent this tab, whether its store holds anything or not. A
+   * tab whose row another tab of its name made hears that row's messages here.
    */
   messaged: string[] = [];
   override applyPush(...[message, from]: Parameters<NebulaClient['applyPush']>): void {
-    this.messaged.push(...Object.keys(message.resources));
+    this.messaged.push(message.moment);
     return super.applyPush(message, from);
   }
 }
@@ -195,9 +195,11 @@ export async function run(stack: DevStack): Promise<void> {
     });
     await seeder.resources.subscribe('Chat', chatId).snapshot;
     let renames = 0;
-    const rename = async () => {
+    /** Rename the Chat, answering the commit's moment. */
+    const rename = async (): Promise<string> => {
       renames += 1;
-      await seeder.resources.transaction({ [chatId]: { op: 'update', typeName: 'Chat', value: { title: `resub-${renames}` } } as any });
+      const outcome = await seeder.resources.transaction({ [chatId]: { op: 'update', typeName: 'Chat', value: { title: `resub-${renames}` } } as any });
+      return (outcome.resources[chatId] as { validFrom: string }).validFrom;
     };
 
     // ── Tabs for the limbs that wait on a token coming due, opened first ─────────────────────────
@@ -317,8 +319,8 @@ export async function run(stack: DevStack): Promise<void> {
       first[Symbol.dispose]();
       // The second holds nothing itself: the row its message comes for is the first tab's.
       const heardBefore = second.messaged.length;
-      const heard = () => second.messaged.slice(heardBefore).includes(chatId);
-      await rename();
+      const renamed = await rename();
+      const heard = () => second.messaged.slice(heardBefore).includes(renamed);
       await until(heard, 10_000, '').catch(() => {});
       limb('limb 5 — a second connection under the same name', superseded && heard(),
         `the first ${superseded ? 'was closed' : 'stayed open'}; the next message ${heard() ? 'arrived on the second' : 'never arrived'}`);

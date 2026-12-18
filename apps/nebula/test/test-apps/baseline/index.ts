@@ -66,7 +66,7 @@ import { PLATFORM_TYPES_DTS } from '../../../src/platform-types';
 import { fakeBuildJob } from '../fake-build';
 import type { BuildFaults } from '../fake-build';
 import type { ResourcesRequests, ResourcesResults, SyncPageFigures } from '@lumenize/resources';
-import type { NebulaClientConfig, OrgNodes, OrgNodeValue, PermissionTier, WireOperationDescriptor as OperationDescriptor, TransactionResult, Snapshot, OntologyVersionConfig, OntologyVersionRow, SubscriberRow, QueryDescriptor, QuerySubscriberRow, PushMessage, QueryPage, SubscriberEntry, SubscriberRosterPayload, ResourceDenied, SubscribeAnswer } from '@lumenize/resources';
+import type { NebulaClientConfig, OrgNodes, OrgNodeValue, PermissionTier, WireOperationDescriptor as OperationDescriptor, TransactionResult, Snapshot, OntologyVersionConfig, OntologyVersionRow, SubscriberRow, QuerySubscriberRow, PushMessage, SubscriberEntry, SubscriberRosterPayload, ResourceDenied } from '@lumenize/resources';
 import type { StudioClientConfig, MessageSnapshot } from '@lumenize/nebula';
 import { MESSAGES_NODE_ID, CHAT_MESSAGE_ONTOLOGY_VERSION, DEFAULT_CHAT_ID } from '../../../src/chat-constants';
 import type { ChatMessage, ModelParams, BuildReport, BuildOutcome, LoopToolDeps, RoundStore } from '../../../src/codegen-loop';
@@ -383,7 +383,7 @@ export class StarTest extends Star {
   @mesh(requireDominionHere)
   inspectSubscribers(): SubscriberRow[] {
     return this.ctx.storage.sql.exec<SubscriberRow>(
-      `SELECT topic AS resourceId, clientAddress, sub, profileId, dominionOverHostAtSubscribe
+      `SELECT topic AS resourceId, clientAddress
        FROM Subscriptions WHERE kind = 'resource' ORDER BY topic, clientAddress`,
     ).toArray();
   }
@@ -393,7 +393,7 @@ export class StarTest extends Star {
   @mesh(requireDominionHere)
   inspectQuerySubscribers(): QuerySubscriberRow[] {
     return this.ctx.storage.sql.exec<QuerySubscriberRow>(
-      `SELECT topic AS queryHash, query, clientAddress, sub, profileId, dominionOverHostAtSubscribe
+      `SELECT topic AS queryHash, query, clientAddress, sub, profileId, dominionOverHost
        FROM Subscriptions WHERE kind = 'query' ORDER BY topic, clientAddress`,
     ).toArray();
   }
@@ -1078,8 +1078,8 @@ export class GalaxyTest extends Galaxy {
   @mesh(requireDominionHere)
   copyQuerySubscriberForTest(fromAddress: string, toAddress: string, toSub: string): number {
     this.ctx.storage.sql.exec(
-      `INSERT INTO Subscriptions (kind, topic, clientAddress, sub, profileId, dominionOverHostAtSubscribe, query, typeName, nodeId)
-       SELECT kind, topic, ?, ?, profileId, dominionOverHostAtSubscribe, query, typeName, nodeId
+      `INSERT INTO Subscriptions (kind, topic, clientAddress, sub, profileId, dominionOverHost, query, typeName, nodeId)
+       SELECT kind, topic, ?, ?, profileId, dominionOverHost, query, typeName, nodeId
        FROM Subscriptions WHERE kind = 'query' AND clientAddress = ?`, toAddress, toSub, fromAddress,
     );
     // The rows copied, counted, since `rowsWritten` also counts each index entry the insert wrote.
@@ -1210,9 +1210,9 @@ const withClientTestCaptures = <TBase extends new (...args: any[]) => NebulaClie
   // --- handleResourceUpdate capture (separate from lastResult so multi-arg
   //     payload remains inspectable in subscribe tests) ---
   lastResourceUpdate: { resourceType: string; resourceId: string; snapshot: Snapshot | null } | undefined = undefined;
-  /** The raw `result` of the latest resource push — a snapshot, the denied frame, `null` or an
-   *  Error — so a test can assert a frame exactly, including keys the client drops. */
-  lastResourceResult: Snapshot | ResourceDenied | null | Error | undefined = undefined;
+  /** The raw `result` of the latest resource update — a snapshot, the denied answer or `null` —
+   *  so a test can assert one exactly, including keys the client drops. */
+  lastResourceResult: Snapshot | ResourceDenied | null | undefined = undefined;
   resourceUpdateCount = 0;
 
   // --- handleProfileUpdate capture (the DEDICATED global-Profile channel — tasks/nebula-subscriber-lists.md).
@@ -1222,14 +1222,18 @@ const withClientTestCaptures = <TBase extends new (...args: any[]) => NebulaClie
   profileUpdateCount = 0;
 
   // --- the tree, which a tab holds as the query of its nodes ---
-  /** The messages that carried the tree's query an entry. CUMULATIVE until `resetResults`. */
+  /** The batch steps that changed the tree {@link holdTree} holds: a node moved in or out, or a
+   *  node's value changed. CUMULATIVE until `resetResults`. */
   treeUpdateCount = 0;
   #treeHandle: ReturnType<NebulaClient['resources']['subscribeCurrent']> | undefined;
 
   /** Hold the tree's query, as a page's factory does at its start. Resolves once its first read
    *  is in. It resets nothing, so a count taken before it stands. */
   holdTree(): Promise<void> {
-    this.#treeHandle ??= this.resources.subscribeCurrent(ORG_TREE_QUERY);
+    if (!this.#treeHandle) {
+      this.#treeHandle = this.resources.subscribeCurrent(ORG_TREE_QUERY);
+      this.#treeHandle.onChange(() => { this.treeUpdateCount++; });
+    }
     return this.#treeHandle.ready;
   }
 
@@ -1244,15 +1248,6 @@ const withClientTestCaptures = <TBase extends new (...args: any[]) => NebulaClie
     return nodes;
   }
 
-  // --- The query channel: a raw `callStarSubscribeQuery`'s first page, then each push for its
-  //     query. A raw subscribe bypasses the client's own query state, so this keeps the result its
-  //     first page and the patches after it name: `resourceIds` is that result, in no order, and a
-  //     denial empties it. Reset explicitly by the query initiators (not resetResults). ---
-  lastQueryUpdate: { queryHash: string; result: { resourceIds: string[]; deniedNodes?: string[] } } | undefined = undefined;
-  lastQueryError: Error | undefined = undefined;
-  queryUpdateCount = 0;
-  /** Each raw query subscription's result, by `queryHash`. */
-  #rawResults = new Map<string, Set<string>>();
   /** The messages this client was sent, in order. CUMULATIVE. */
   pushes: PushMessage[] = [];
 
@@ -1573,52 +1568,10 @@ const withClientTestCaptures = <TBase extends new (...args: any[]) => NebulaClie
     this.callCompleted = true;
   }
 
-  callStarSubscribe(starName: string, ontologyVersion: string, resourceType: string, resourceId: string): void {
-    this.resetResults();
-    const remote = this.ctn<Star>().resources.subscribe(ontologyVersion, resourceType, resourceId);
-    this.lmz.call('STAR', starName, remote, this.ctn<this>().recordSubscribeAnswer(resourceType, resourceId, remote));
-  }
-
-  /** A raw resource subscribe's answer, captured as a resource update is: its snapshot, its denial,
-   *  or the Error it was refused with, which only this capture records. The moment beside the
-   *  snapshot is dropped. */
-  recordSubscribeAnswer(resourceType: string, resourceId: string, result: SubscribeAnswer | Error): void {
-    if (result instanceof Error) { this.#recordResource(resourceType, resourceId, result); return; }
-    this.applyResourceUpdate(resourceType, resourceId, 'deniedNodes' in result ? result : result.snapshot);
-  }
-
   callStarInspectSubscribers(starName: string): void {
     this.resetResults();
     const remote = this.ctn<StarTest>().inspectSubscribers();
     this.lmz.call('STAR', starName, remote, this.ctn().handleResult(remote));
-  }
-
-  // --- Query subscription initiators: the call's answer is the first page; later changes arrive
-  //     through handlePush ---
-
-  callStarSubscribeQuery(starName: string, query: QueryDescriptor): void {
-    this.lastQueryUpdate = undefined;
-    this.lastQueryError = undefined;
-    this.queryUpdateCount = 0;
-    const remote = this.ctn<Star>().resources.subscribeCurrent(this.requireOntologyVersion('subscribeCurrent'), query);
-    this.lmz.call('STAR', starName, remote, this.ctn<this>().recordQueryAnswer(storedHashOf('current', query), remote));
-  }
-
-  /** A raw query subscribe's first page, or its refusal. */
-  recordQueryAnswer(queryHash: string, result: QueryPage | Error): void {
-    this.queryUpdateCount++;
-    if (result instanceof Error) {
-      this.lastQueryError = result;
-      return;
-    }
-    const ids = new Set(result.snapshots.map((s) => s.resourceId));
-    this.#rawResults.set(queryHash, ids);
-    this.lastQueryUpdate = { queryHash, result: { resourceIds: [...ids], ...(result.deniedNodes ? { deniedNodes: result.deniedNodes } : {}) } };
-  }
-
-  callStarUnsubscribeQuery(starName: string, queryHash: string): void {
-    this.lmz.call('STAR', starName, this.ctn<Star>().resources.unsubscribeQuery(queryHash),
-      this.ctn<this>().recordCallFailure(), { onErrorOnly: true });
   }
 
   /** Commit the durable agent Message (result-handler form to await). */
@@ -1692,20 +1645,13 @@ const withClientTestCaptures = <TBase extends new (...args: any[]) => NebulaClie
     this.recordPush('handleResourceUpdate');
   }
 
-  /** Every resource update the client applies, a pushed one or a subscribe's answer, is counted. */
+  /** Every resource update the client applies is counted: a batch step makes one for each
+   *  resource its batch names by id. */
   override applyResourceUpdate(resourceType: string, resourceId: string, result: Snapshot | ResourceDenied | null, from?: Parameters<NebulaClient['applyResourceUpdate']>[3]): void {
     super.applyResourceUpdate(resourceType, resourceId, result, from);
-    this.#recordResource(resourceType, resourceId, result);
-  }
-
-  #recordResource(resourceType: string, resourceId: string, result: Snapshot | ResourceDenied | null | Error): void {
     this.resourceUpdateCount++;
     this.lastResourceResult = result;
-    if (result instanceof Error) {
-      this.lastError = result.message;
-      this.lastErrorObject = result;
-      this.lastResourceUpdate = undefined;
-    } else if (result !== null && 'deniedNodes' in result) {
+    if (result !== null && 'deniedNodes' in result) {
       // A denied frame is not a snapshot: `lastResourceResult` carries it.
       this.lastResourceUpdate = undefined;
       this.lastError = undefined;
@@ -1734,36 +1680,17 @@ const withClientTestCaptures = <TBase extends new (...args: any[]) => NebulaClie
     this.callCompleted = true;
   }
 
-  /** Capture each message. Delegates to the base, which applies it to the client's own queries and
-   *  store; this override keeps every message, records each resource update as one, and keeps each
-   *  raw query subscription's result from the patches it names. */
   /** How many of the next messages to drop on arrival, as a send lost before delivery is. */
   dropPushes = 0;
 
+  /** Capture each message, then hand it to the base, which starts a batch at its sender when the
+   *  moment it names is later than the tab's. */
   @mesh()
   override handlePush(message: PushMessage): void {
     if (this.dropPushes > 0) { this.dropPushes--; return; }
     super.handlePush(message);
     this.recordPush('handlePush');
     this.pushes.push(message);
-    if (message.pushes[TREE_HASH] !== undefined) this.treeUpdateCount++;
-    // A message's resources reach `handleResourceUpdate`, whose override records them.
-    for (const [queryHash, entry] of Object.entries(message.pushes)) {
-      this.queryUpdateCount++;
-      if ('deniedNodes' in entry) {
-        this.#rawResults.set(queryHash, new Set());
-        this.lastQueryUpdate = { queryHash, result: { resourceIds: [], deniedNodes: entry.deniedNodes } };
-        continue;
-      }
-      const ids = this.#rawResults.get(queryHash) ?? new Set<string>();
-      if ('patch' in entry) {
-        for (const [id, change] of Object.entries(entry.patch)) {
-          if (change === null) ids.delete(id); else ids.add(id);
-        }
-      }
-      this.#rawResults.set(queryHash, ids);
-      this.lastQueryUpdate = { queryHash, result: { resourceIds: [...ids] } };
-    }
   }
 
   /** Capture roster pushes. Delegates to base so the roster still reaches its handle, then records
@@ -1833,9 +1760,6 @@ const withClientTestCaptures = <TBase extends new (...args: any[]) => NebulaClie
   }
 
 };
-
-/** The hash of the tree's query, the key a message carries the tree's entry under. */
-const TREE_HASH = storedHashOf('current', ORG_TREE_QUERY);
 
 /** The Resources suites' client: the class a generated app builds, plus the test captures. */
 export class NebulaClientTest extends withClientTestCaptures(NebulaClient) {

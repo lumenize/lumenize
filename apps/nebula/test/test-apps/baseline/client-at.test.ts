@@ -7,7 +7,7 @@
  *   - a second ontology version installed under a connected client in one step, at a Star and at
  *     a Galaxy, which a scenario does only through a build or a deploy;
  *   - the Client's own refusal of a call, proven by what it did not send;
- *   - pushes from the Star and the Galaxy applied in one task, an order a running page meets by
+ *   - messages from the Star and the Galaxy applied in one task, an order a running page meets by
  *     chance and no driver can force.
  *
  * Every login is a test-mode login (ADR-009 rung 2): one universe admin, on the Star's host and
@@ -30,7 +30,7 @@ const CHAT_V2 = { version: 'chat-v2', types: `${CHAT_MESSAGE_TYPES}\ninterface E
 /** An install compiles in place (typia); a hang still reds. */
 const COMPILE_TIMEOUT_MS = 60_000;
 
-/** A client that can hold the pushes it receives, each with its sender, and apply them together. */
+/** A client that can hold the messages it receives, each with its sender, and apply them together. */
 class HoldingClient extends NebulaClientTest {
   holding = false;
   held: Array<{ message: PushMessage; from: MeshNodeAddress }> = [];
@@ -38,7 +38,7 @@ class HoldingClient extends NebulaClientTest {
     if (this.holding) { this.held.push({ message, from }); return; }
     super.applyPush(message, from);
   }
-  /** Apply every held push in this one task, in the order given. */
+  /** Apply every held message in this one task, in the order given. */
   release(order: (held: HoldingClient['held']) => HoldingClient['held'] = (h) => h): void {
     this.holding = false;
     for (const { message, from } of order(this.held.splice(0))) super.applyPush(message, from);
@@ -144,11 +144,12 @@ describe('a call to another mesh node carries no version', () => {
   });
 });
 
-describe('pushes from two mesh nodes for one resource id', () => {
-  // Both trees hold a node under ROOT_NODE_ID. Each root is relabeled, and both pushes are held
-  // and then applied in one task, while a list's first read is still out.
-  // MUTATION: file every push under the Client's own mesh node, and the Star's root takes the
-  // Galaxy's label.
+describe('messages from two mesh nodes for one resource id', () => {
+  // Both trees hold a node under ROOT_NODE_ID. Each root is relabeled, and both messages are held
+  // and then applied in one task, while a list's first read is still out. Each starts a batch at
+  // its own sender.
+  // MUTATION: file every batch's answer under the Client's own mesh node, and the Star's root
+  // takes the Galaxy's label.
   it.each(['star first', 'galaxy first'] as const)('each lands under its own sender, %s', async (order) => {
     using a = await app();
     const atGalaxy = a.onStar.at('galaxy');
@@ -162,7 +163,7 @@ describe('pushes from two mesh nodes for one resource id', () => {
     await a.onGalaxy.orgTree.relabelNode(ROOT_NODE_ID, 'The Galaxy');
     await vi.waitFor(() => expect(a.onStar.held.map((h) => h.from.bindingName).sort()).toEqual(['GALAXY', 'STAR']));
 
-    // A list's first read at the Star is out when both pushes are applied.
+    // A list's first read at the Star is out when both messages are applied.
     const list = a.onStar.resources.subscribeCurrent({ typeName: '_InviteStatus', nodeId: ROOT_NODE_ID, filter: {} });
     a.onStar.release((held) => [...held].sort((x, y) => (x.from.bindingName === 'STAR') === (order === 'star first')
       ? (x.from.bindingName === y.from.bindingName ? 0 : -1) : 1));
@@ -180,9 +181,9 @@ describe('pushes from two mesh nodes for one resource id', () => {
     list[Symbol.dispose]();
   });
 
-  // MUTATION: the same one, read where it shows first: the Star's held root moves on a push the
+  // MUTATION: the same one, read where it shows first: the Star's held root moves on a message the
   // Galaxy sent.
-  it('a push for one leaves what the Client holds of the other as it was', async () => {
+  it('a message from one leaves what the Client holds of the other as it was', async () => {
     using a = await app();
     const atGalaxy = a.onStar.at('galaxy');
     await a.onStar.orgTree.open();
@@ -195,11 +196,11 @@ describe('pushes from two mesh nodes for one resource id', () => {
   });
 });
 
-describe('a denial from another mesh node that failed to arrive', () => {
+describe('a revoke at another mesh node', () => {
   // The admin's token is for the Star's host, so it holds dominion over the Star and none over the
-  // Galaxy, where a grant lets it read. No scenario can lose one push and deliver the next.
-  // MUTATION: ask dominion over the page's own scope, and the query goes on.
-  it('is repaired from that mesh node\'s tree, though the person holds dominion over their own host', async () => {
+  // Galaxy, where a grant lets it read. No scenario holds a grant at a mesh node above its page.
+  // MUTATION: ask dominion over the page's own scope in the batch's read check, and the query goes on.
+  it('ends the list held there, though the person holds dominion over their own host', async () => {
     using a = await app();
     const atGalaxy = a.onStar.at('galaxy');
     const [team, sub] = [uuid(), a.onStar.claims!.sub];
@@ -209,16 +210,10 @@ describe('a denial from another mesh node that failed to arrive', () => {
     const list = atGalaxy.resources.subscribeCurrent({ typeName: '_InviteStatus', nodeId: team, filter: {} });
     await list.ready;
 
-    a.onStar.holding = true;
-    await a.onGalaxy.orgTree.revokePermission(team, sub);
-    const denials = () => a.onStar.held.filter((h) => Object.values(h.message.pushes).some((push) => 'deniedNodes' in push));
-    await vi.waitFor(() => expect(denials()).toHaveLength(1));
     expect(list.readError).toBeUndefined();
-    // The tree's change arrives, and the denial sent with it does not.
-    a.onStar.release((held) => held.map(({ message, from }) => ({
-      from,
-      message: { ...message, pushes: Object.fromEntries(Object.entries(message.pushes).filter(([, push]) => !('deniedNodes' in push))) },
-    })));
+    // The revoke's message names only its moment, and the batch it starts at the Galaxy answers
+    // the list denied.
+    await a.onGalaxy.orgTree.revokePermission(team, sub);
 
     await vi.waitFor(() => expect(list.readError?.name).toBe('PermissionDeniedError'));
     expect(list.resourceIds).toBeUndefined();

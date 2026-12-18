@@ -125,12 +125,12 @@ describe('child3 — transient progress stream + durable Message', () => {
     // brings the post, so the plant waits until `denied` holds it.
     await vi.waitFor(() => expect(sd.resourceIds?.length, 'fixture guard: denied holds the post').toBe(1));
     await plantRowThatReadsNothing(scope, denied);
-    const deniedUpdates = denied.queryUpdateCount;
+    const deniedMessages = denied.pushes.length;
     await galaxy((g) => g.releaseForTest());
     await vi.waitFor(() => expect(admin.streamChunkCount).toBeGreaterThanOrEqual(1));
-    // A same-connection barrier: the turn's commit reaches `denied` as its denial, and the chunks
-    // were sent before it, so any chunk that leaked would have landed by now.
-    await vi.waitFor(() => expect(denied.queryUpdateCount).toBeGreaterThan(deniedUpdates));
+    // A same-connection barrier: the turn's commit sends `denied` a message, and the chunks were
+    // sent before it, so any chunk that leaked would have landed by now.
+    await vi.waitFor(() => expect(denied.pushes.length).toBeGreaterThan(deniedMessages));
 
     // The admin received a chunk (proves the push fired); the denied subscriber received NONE.
     expect(denied.streamChunkCount).toBe(0);

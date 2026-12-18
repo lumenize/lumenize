@@ -319,7 +319,7 @@ export async function run(stack: DevStack): Promise<void> {
     });
 
     // ── LIMB 4: the tab's own commit ─────────────────────────────────────────────────────────
-    // Mutation: skip the writer in the host's `#fanOut` → A's copy of c never reaches A's commit.
+    // Mutation: leave the writer's tab out of the commit's message → A's copy of c never reaches A's commit.
     await limb('limb 4 — a tab hears of its own commit, and its update after the step commits', async () => {
       const c = crypto.randomUUID();
       const vc = validFromOf(await bWrite(create(c, aside, `c-${tag}`)), c);

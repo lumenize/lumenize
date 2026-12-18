@@ -84,7 +84,7 @@ describe('nebula-client.resources.subscribe (5.3.3a)', () => {
   });
 
   // A subscribe to an id nothing holds yet resolves `null`, as `read` does, and stays alive, so the
-  // create that makes the id is pushed to it.
+  // create that makes the id sends the tab its moment, and the batch that starts brings it.
   // MUTATION: refuse an absent id at the host again → the snapshot rejects.
   it('subscribe() to an id nothing holds resolves null, and hears the create', async () => {
     const star = uniqueStar();
@@ -94,12 +94,10 @@ describe('nebula-client.resources.subscribe (5.3.3a)', () => {
     const sub = a.client.resources.subscribe('TestResource', resourceId);
     await expect(sub.snapshot).resolves.toBeNull();
 
+    const seen = a.client.pushes.length;
     const version = await createResource(b.client, star, resourceId, 'Made after');
-    await vi.waitFor(() => {
-      const pushed = a.client.pushes.map((m) => m.resources[resourceId]).filter(Boolean);
-      expect(pushed).toHaveLength(1);
-      expect((pushed[0] as { meta: { validFrom: string } }).meta.validFrom).toBe(version);
-    });
+    await vi.waitFor(() => expect(a.client._heldForTest(resourceId)?.meta.validFrom).toBe(version));
+    expect(a.client.pushes.slice(seen)).toEqual([{ moment: version }]);
 
     sub[Symbol.dispose]();
     a.client[Symbol.dispose]();

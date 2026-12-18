@@ -156,11 +156,15 @@ come from a parameter or anything else the client sends.** A client's host node 
 `callChain` from the socket's verified identity alone, so `addressOf(callChain[0])` is the client's own
 address, binding included; the Profile's `subscribe` and the Resources plane both build it there.
 
-⚠️ **The reason is that one unroutable row fails a write that has already landed.** `lmz.broadcast`
+⚠️ **The reason is that one unroutable row stops a broadcast at that row.** `lmz.broadcast`
 checks each target synchronously and has no per-target catch, so the first row naming a binding the
-Worker does not declare throws out of the loop. Inside the fan-out that runs after a commit, that
-fails the writer's call and skips every target after the row. Measured 2026-09-05: a throw in that
-fan-out brought the commit back `infrastructure-error`. The `/live` scenario
+Worker does not declare throws out of the loop, and every target after the row is skipped. In the
+Profile's write, that throw fails the writer's call for a write that has landed. The Resources plane
+catches it after a commit and logs it at `error`, so the write succeeds and the commit's observer
+runs. No send happened, so no reaper removes the row, and it throws again at every commit it covers.
+Each tab after it learns of a commit only at its next batch, which its next subscribe or connection
+sends. Measured 2026-09-05, before the plane caught it: a throw in its fan-out brought the commit back
+`infrastructure-error`. The `/live` scenario
 `gateway-stamps-the-chain` drives the forged-row case, and `broadcast-120-subscribers` is the one
 test anywhere that puts more than a hundred targets on one fan-out.
 
@@ -227,8 +231,9 @@ If neither fits, that's a signal to extend Mesh itself — you MUST ask before d
 **Nebula's own code MUST reach the Resources plane only through what a user-developer's app can reach: the operations a Client calls, and what an app declares in its `src/ontology/` folder** (Larry, 2026-11-21, made absolute 2026-11-22). Those operations are these:
 
 - `transaction` and `read`
-- each query call and subscribe call in `website/docs/nebula/api-reference.md` § *Queries*, such as `queryCurrent` and `subscribeDeleted`
-- `catchUp` and `invite`
+- each query call in `website/docs/nebula/api-reference.md` § *Queries*, such as `queryCurrent`
+- `sync`, the one call that carries every subscribe call in that section, such as `subscribeDeleted`
+- `invite`
 - the tree's methods
 
 An app cannot add a method to its Star, so when the Galaxy needs a capability no app could use, that is a gap in the plane, to be built for both or flagged as the paragraph above says.

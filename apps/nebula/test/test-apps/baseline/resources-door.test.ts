@@ -36,8 +36,8 @@ import {
   CHAT_MESSAGE_ONTOLOGY_VERSION,
   DEFAULT_CHAT_ID,
 } from '@lumenize/nebula';
-import { ABOUT_ID, ABOUT_NODE_ID, Resources, ROOT_NODE_ID, storedHashOf } from '@lumenize/resources';
-import type { QueryDescriptor, TransactionResult } from '@lumenize/resources';
+import { ABOUT_ID, ABOUT_NODE_ID, Resources, ROOT_NODE_ID, storedFormOf, storedHashOf } from '@lumenize/resources';
+import type { QueryDescriptor, SyncPage, TransactionResult } from '@lumenize/resources';
 import { adminClientAt, universeAdminClient, createSubject, createInvitedClient, addressOfClient } from '../../test-helpers';
 import { NebulaClientTest, StudioClientTest } from './index';
 
@@ -163,9 +163,8 @@ describe('each host has one door, and the per-op entries are gone', () => {
     const { names, toPlane } = await surfaceOf(host, 'resources');
     // Equality, not a subset: no member beyond the row is what the check exists for.
     expect(names).toEqual([
-      'catchUp', 'installOntologyVersion', 'invite', 'orgTree', 'queryCurrent', 'queryDeleted', 'queryLatest', 'querySnapshots',
-      'read', 'resetDevData', 'subscribe', 'subscribeCurrent', 'subscribeCurrentSubscribers', 'subscribeDeleted', 'subscribeLatest',
-      'sync', 'transaction', 'unsubscribe', 'unsubscribeCurrentSubscribers', 'unsubscribeQuery',
+      'installOntologyVersion', 'invite', 'orgTree', 'queryCurrent', 'queryDeleted', 'queryLatest', 'querySnapshots',
+      'read', 'resetDevData', 'subscribeCurrentSubscribers', 'sync', 'transaction', 'unsubscribeCurrentSubscribers',
     ]);
     expect(toPlane).toEqual([]);
   });
@@ -289,7 +288,7 @@ describe('the Universe\'s door is the plane\'s whole, and each member checks its
 });
 
 describe('the door derives the caller\'s own address — a trailing one is ignored', () => {
-  it.each(HOSTS)('$name: an unsubscribe with another client\'s id appended drops only the caller\'s own rows', async ({ make }) => {
+  it.each(HOSTS)('$name: a batch or an unsubscribe with another client\'s id appended drops only the caller\'s own rows', async ({ make }) => {
     const host = await make();
     const a = await host.client();
     const b = await host.client();
@@ -311,11 +310,11 @@ describe('the door derives the caller\'s own address — a trailing one is ignor
       expect(await rowsOf(host, kind, idB)).toHaveLength(1);
     }
 
-    // A appends B's id to every unsubscribe. `execute.ts` passes apply arguments straight through,
-    // so the id does arrive; the door must not honour it.
+    // A appends B's id to a batch that names nothing, which drops every resource and query row the
+    // caller holds, and to the roster's unsubscribe. `execute.ts` passes apply arguments straight
+    // through, so the id does arrive; the door must not honour it.
     const door = () => (a.ctn() as any).resources;
-    await a.lmz.callAsync(host.binding, host.scope, door().unsubscribe(host.resourceType, rid, idB));
-    await a.lmz.callAsync(host.binding, host.scope, door().unsubscribeQuery(hash, idB));
+    await a.lmz.callAsync(host.binding, host.scope, door().sync(host.version, { subscriptions: [] }, idB));
     await a.lmz.callAsync(host.binding, host.scope, door().unsubscribeCurrentSubscribers(hash, idB));
 
     for (const kind of ['resource', 'query', 'roster']) {
@@ -325,7 +324,7 @@ describe('the door derives the caller\'s own address — a trailing one is ignor
     a[Symbol.dispose](); b[Symbol.dispose]();
   });
 
-  it.each(HOSTS)('$name: a subscribe with another client\'s id and an undeclared binding appended stores the caller\'s own address', async ({ make }) => {
+  it.each(HOSTS)('$name: a batch or a roster subscribe with another client\'s id and an undeclared binding appended stores the caller\'s own address', async ({ make }) => {
     const host = await make();
     const a = await host.client();
     const b = await host.client();
@@ -340,10 +339,11 @@ describe('the door derives the caller\'s own address — a trailing one is ignor
     const idB = addressOfClient(b);
     const forged = [idB, 'NO_SUCH_BINDING'];
     const door = () => (a.ctn() as any).resources;
-    // A resource's and a query's first answers are their calls' results, so A has them here.
-    const answer = await a.lmz.callAsync(host.binding, host.scope, door().subscribe(host.version, host.resourceType, rid, ...forged));
-    expect(answer).toMatchObject({ snapshot: { meta: expect.anything() } });
-    await a.lmz.callAsync(host.binding, host.scope, door().subscribeCurrent(host.version, host.query, ...forged));
+    // A batch naming the resource and the query writes their rows, and its page carries the
+    // resource, so A has it here.
+    const page = await a.lmz.callAsync(host.binding, host.scope, door().sync(host.version,
+      { subscriptions: [{ resourceId: rid }, { query: storedFormOf('current', host.query) }] }, ...forged)) as SyncPage;
+    expect(page.resources[rid]).toMatchObject({ snapshot: { meta: expect.anything() } });
     await a.lmz.callAsync(host.binding, host.scope, door().subscribeCurrentSubscribers(host.version, host.query, ...forged));
 
     // Every kind's row carries the address A's server-side half stamped — never the forged one.
@@ -354,7 +354,7 @@ describe('the door derives the caller\'s own address — a trailing one is ignor
     // A's roster arrives, which is the barrier for B's silence.
     await vi.waitFor(() => expect(a.querySubscribersUpdateCount).toBeGreaterThan(0));
     expect(b.resourceUpdateCount).toBe(0);
-    expect(b.queryUpdateCount).toBe(0);
+    expect(b.pushes).toEqual([]);
     expect(b.querySubscribersUpdateCount).toBe(0);
 
     // A third client's next commit resolves `ok` — a stored unroutable binding would have failed it

@@ -4,7 +4,7 @@
  *
  * vitest-plugin rather than `/live` for what each case must see that a running system does not
  * show on demand: three thousand tombstones written straight to storage, the exact entry of one
- * push and the absence of the next, a catch-up asked from a moment chosen by hand, and a host's
+ * push and the absence of the next, a batch asked from a moment chosen by hand, and a host's
  * version changed under a subscription. The `/live` scenario `tree-change-moves-lists` drives the
  * deleted pair through a page's "Deleted" branch, with the tab that never opened it as its control.
  */
@@ -13,8 +13,8 @@ import { env, runInDurableObject } from 'cloudflare:test';
 import { Browser } from '@lumenize/testing';
 import { mesh } from '@lumenize/mesh/client';
 import { NebulaClient, ROOT_NODE_ID } from '@lumenize/resources/client';
-import { isOntologyStaleError, ORG_TREE_QUERY, storedFormOf, storedHashOf } from '@lumenize/resources';
-import type { CatchUpPage, PushMessage, QueryDescriptor, QueryPage } from '@lumenize/resources';
+import { isOntologyStaleError, storedFormOf, storedHashOf } from '@lumenize/resources';
+import type { PushMessage, QueryDescriptor, QueryPage, Snapshot, SyncPage } from '@lumenize/resources';
 import { PLATFORM } from '../../mesh/test/auth/test-helpers';
 import { loginAt, uniqueScope, type Login } from '../../mesh/test/support/login';
 import { ONTOLOGY_VERSION, TYPES } from './test-worker';
@@ -74,16 +74,10 @@ async function hostWithMember() {
   return { universe, admin, member, team };
 }
 
-/** The first message `client` was sent after `from` of them that carries an entry for `query`'s deleted list. */
-async function messageFor(client: RecordingClient, from: number, query: QueryDescriptor): Promise<PushMessage> {
-  await vi.waitFor(() => expect(client.pushes.slice(from).some((m) => m.pushes[hashOf(query)] !== undefined), 'no message after the change carried the deleted list').toBe(true));
-  return client.pushes.slice(from).find((m) => m.pushes[hashOf(query)] !== undefined)!;
-}
-
-/** The deleted list's entry in that message. */
-async function listEntry(client: RecordingClient, from: number, query: QueryDescriptor): Promise<Record<string, unknown>> {
-  return (await messageFor(client, from, query)).pushes[hashOf(query)] as Record<string, unknown>;
-}
+/** A batch's first page for one deleted list from `moment`, as `client` sends it on the wire. */
+const syncDeleted = (client: NebulaClient, universe: string, query: QueryDescriptor, moment: string) =>
+  client.lmz.callAsync('STAR', universe, (client.ctn() as any).resources.sync(ONTOLOGY_VERSION,
+    { moment, subscriptions: [{ query: storedFormOf('deleted', query) }] })) as Promise<SyncPage>;
 
 describe('the deleted pair finds what is deleted', { timeout: 120000 }, () => {
   // MUTATIONS: find every tombstone of the type, whatever node it sits at, and the Deal deleted
@@ -121,9 +115,8 @@ describe('the deleted pair finds what is deleted', { timeout: 120000 }, () => {
     for (const c of [admin, member, stranger]) c[Symbol.dispose]();
   });
 
-  // MUTATIONS: push a delete to no deleted list, and the open one never gains it; push a delete to
-  // every tab, and the tab holding only the current list is sent the deleted list's entry.
-  it('a delete enters an open deleted list in the commit\'s message, with its deleter, and reaches no tab that holds only the current list', async () => {
+  // MUTATION: send a delete's moment to no tab holding a deleted list, and the open one never gains it.
+  it('a delete sends a tab holding an open deleted list its moment, whose batch enters the tombstone with its deleter', async () => {
     const { admin, member, team } = await hostWithMember();
     await admin.orgTree.setPermission(team, member.claims.sub, 'read');
     const id = await deal(admin, team, 'Going');
@@ -135,28 +128,28 @@ describe('the deleted pair finds what is deleted', { timeout: 120000 }, () => {
     using live = watcher.resources.subscribeCurrent({ typeName: 'Deal', nodeId: team });
     await live.ready;
 
-    const [seen, seenWatcher] = [member.pushes.length, watcher.pushes.length];
+    const seen = member.pushes.length;
     await remove(admin, id);
-    const entry = await listEntry(member, seen, deletedAt(team)) as { patch: Record<string, { meta: { deleted: boolean; recordedClaims: { sub: string } } }> };
-    expect(Object.keys(entry.patch)).toEqual([id]);
-    expect([entry.patch[id]!.meta.deleted, entry.patch[id]!.meta.recordedClaims.sub]).toEqual([true, admin.claims.sub]);
     await vi.waitFor(() => expect(deleted.resourceIds).toEqual([id]));
-    // The watcher's current list loses the Deal in that commit's message, which carries no deleted list.
+    expect(member.pushes.slice(seen).map((m) => Object.keys(m))).toEqual([['moment']]);
+    const held = member._heldForTest(id) as Snapshot | undefined;
+    expect([held?.meta.deleted, held?.meta.recordedClaims.sub]).toEqual([true, admin.claims.sub]);
+    // The watcher's current list loses the Deal at the same commit.
     await vi.waitFor(() => expect(live.resourceIds).toEqual([]));
-    expect(watcher.pushes.slice(seenWatcher).filter((m) => m.pushes[hashOf(deletedAt(team))] !== undefined)).toEqual([]);
     for (const c of [admin, member, watcher]) c[Symbol.dispose]();
   });
 
-  // MUTATION: skip the check of who reads a deleted list at a push, and the revoked member is sent the next delete.
-  it('a member whose read is revoked while the deleted list is open is sent the denial, and nothing at the next delete', async () => {
+  // MUTATION: keep a query's row once its batch answers it denied, and the revoked member is sent
+  // the next delete's moment.
+  it('a member whose read is revoked while the deleted list is open has the list ended by the revoke\'s batch, and is sent nothing at the next delete', async () => {
     const { admin, member, team } = await hostWithMember();
     await admin.orgTree.setPermission(team, member.claims.sub, 'read');
     using deleted = member.resources.subscribeDeleted(deletedAt(team));
     await deleted.ready;
     const seen = member.pushes.length;
     await admin.orgTree.revokePermission(team, member.claims.sub);
-    expect(await listEntry(member, seen, deletedAt(team))).toEqual({ deniedNodes: [team] });
-    // The list ends, naming the node.
+    await vi.waitFor(() => expect(member.pushes.slice(seen).map((m) => Object.keys(m))).toEqual([['moment']]));
+    // The revoke's batch ends the list, naming the node.
     await vi.waitFor(() => expect([deleted.readError?.name, (deleted.readError as { nodeId?: string } | undefined)?.nodeId])
       .toEqual(['PermissionDeniedError', team]));
 
@@ -166,7 +159,7 @@ describe('the deleted pair finds what is deleted', { timeout: 120000 }, () => {
     using own = admin.resources.subscribeDeleted(deletedAt(team));
     await own.ready;
     expect(own.resourceIds).toHaveLength(1);
-    expect(member.pushes.slice(after).filter((m) => m.pushes[hashOf(deletedAt(team))] !== undefined)).toEqual([]);
+    expect(member.pushes.slice(after)).toEqual([]);
     admin[Symbol.dispose](); member[Symbol.dispose]();
   });
 
@@ -199,9 +192,9 @@ describe('the deleted pair finds what is deleted', { timeout: 120000 }, () => {
     admin[Symbol.dispose](); member[Symbol.dispose]();
   });
 
-  // MUTATION: answer a catch-up from the tombstones written in the gap, whatever followed them, and
+  // MUTATION: answer a batch from the tombstones written in the gap, whatever followed them, and
   // the tab that slept across a delete and its undelete wakes to a deleted list that holds the node.
-  it('a catch-up across a delete and its undelete brings nothing, and across a delete brings the tombstone', async () => {
+  it('a batch across a delete and its undelete brings nothing, and across a delete brings the tombstone', async () => {
     const { universe, admin, member, team } = await hostWithMember();
     const [back, gone] = [uuid(), uuid()];
     await admin.orgTree.ensureNode(back, team, 'back', 'Back');
@@ -211,19 +204,17 @@ describe('the deleted pair finds what is deleted', { timeout: 120000 }, () => {
     await admin.orgTree.deleteNode(back);
     await admin.orgTree.undeleteNode(back);
     await admin.orgTree.deleteNode(gone);
-    const page = await member.lmz.callAsync('STAR', universe, (member.ctn() as any).resources.catchUp(ONTOLOGY_VERSION,
-      [{ query: storedFormOf('deleted', nodes), moment: from }])) as CatchUpPage;
-    const entry = page.queries[hashOf(nodes)] as { patch: Record<string, { meta: { deleted: boolean } }> };
-    expect(Object.keys(entry.patch)).toEqual([gone]);
-    expect(entry.patch[gone]!.meta.deleted).toBe(true);
+    const page = await syncDeleted(member, universe, nodes, from);
+    expect(page.queries[hashOf(nodes)]).toEqual({ entered: [gone] });
+    expect(Object.keys(page.resources)).toEqual([gone]);
+    expect((page.resources[gone] as { snapshot: Snapshot }).snapshot.meta.deleted).toBe(true);
     admin[Symbol.dispose](); member[Symbol.dispose]();
   });
 
-  // MUTATIONS: keep `deleted = 0` in `#rowsAt`, which reads what sits at each node a tree change
-  // moved, and the undelete's message carries no Deal; read nothing at the nodes that left, and the
-  // deleted list keeps a Deal whose node's edge was removed. The undelete comes first, so the first
-  // mutation reds at its own assertion and not at the edge's removal, which reads `#rowsAt` too.
-  it('a deleted Deal at a deleted node is in no deleted list above, comes back in its node\'s undelete message, and leaves when an edge above is removed', async () => {
+  // MUTATIONS: leave tombstones out of what the batch reads at each node that came under a list,
+  // and the undelete brings the deleted list nothing; read nothing at the nodes that left, and the
+  // deleted list keeps a Deal whose node's edge was removed.
+  it('a deleted Deal at a deleted node is in no deleted list above, comes back at its node\'s undelete, and leaves when an edge above is removed', async () => {
     const { admin, member, team } = await hostWithMember();
     const kid = uuid();
     await admin.orgTree.ensureNode(kid, team, 'kid', 'Kid');
@@ -238,23 +229,22 @@ describe('the deleted pair finds what is deleted', { timeout: 120000 }, () => {
 
     const seen = admin.pushes.length;
     await admin.orgTree.undeleteNode(kid);
-    // The one message that carries the node's undelete to the tree also brings the Deal's tombstone back.
-    const message = await messageFor(admin, seen, deletedAt(team));
-    const entry = message.pushes[hashOf(deletedAt(team))] as { patch?: Record<string, { meta: { deleted: boolean } }> };
-    const tree = message.pushes[storedHashOf('current', ORG_TREE_QUERY)] as { patch?: Record<string, unknown> } | undefined;
-    expect([Object.keys(entry.patch ?? {}), entry.patch?.[id]?.meta.deleted, Object.keys(tree?.patch ?? {})]).toEqual([[id], true, [kid]]);
-    await vi.waitFor(() => expect(deleted.resourceIds).toEqual([id]));
+    // One message, the undelete's moment, starts the batch that brings the node to the tree and the
+    // Deal's tombstone back to the deleted list.
+    await vi.waitFor(() => expect(deleted.resourceIds, 'the undelete must bring the Deal\'s tombstone back to the deleted list').toEqual([id]));
+    expect(admin.pushes.slice(seen).map((m) => Object.keys(m))).toEqual([['moment']]);
+    expect([admin._heldForTest(id)?.meta.deleted, admin._heldForTest(kid)?.meta.deleted]).toEqual([true, false]);
 
     await admin.orgTree.removeEdge(team, kid);
-    await vi.waitFor(() => expect(deleted.resourceIds).toEqual([]));
+    await vi.waitFor(() => expect(deleted.resourceIds, 'the removed edge must take the Deal out of the deleted list').toEqual([]));
     await admin.orgTree.addEdge(team, kid);
     await vi.waitFor(() => expect(deleted.resourceIds).toEqual([id]));
     admin[Symbol.dispose](); member[Symbol.dispose]();
   });
 
-  // MUTATION: answer `readWhole` in `doCatchUp` for a query when a node was written, and the tab
-  // that slept across the tree change reads its deleted list again whole.
-  it('a catch-up across a tree change answers a deleted list with a patch', async () => {
+  // MUTATION: answer `readWhole` in a batch for a query when a node was written, and the tab that
+  // slept across the tree change reads its deleted list again whole.
+  it('a batch across a tree change enters what came under a deleted list\'s node', async () => {
     const { universe, admin, member, team } = await hostWithMember();
     const kid = uuid();
     await admin.orgTree.ensureNode(kid, ROOT_NODE_ID, 'kid', 'Kid');
@@ -264,10 +254,9 @@ describe('the deleted pair finds what is deleted', { timeout: 120000 }, () => {
     const from = (await admin.resources.queryDeleted(deletedAt(kid))).snapshots[0]!.meta.validFrom;
     // The tab slept while the node holding the tombstone came under `team`.
     await admin.orgTree.addEdge(team, kid);
-    const page = await admin.lmz.callAsync('STAR', universe, (admin.ctn() as any).resources.catchUp(ONTOLOGY_VERSION,
-      [{ query: storedFormOf('deleted', deletedAt(team)), moment: from }])) as CatchUpPage;
-    const entry = page.queries[hashOf(deletedAt(team))] as { patch?: Record<string, { meta: { deleted: boolean } }>; readWhole?: true };
-    expect([entry.readWhole, Object.keys(entry.patch ?? {}), entry.patch?.[id]?.meta.deleted]).toEqual([undefined, [id], true]);
+    const page = await syncDeleted(admin, universe, deletedAt(team), from);
+    expect(page.queries[hashOf(deletedAt(team))]).toEqual({ entered: [id] });
+    expect((page.resources[id] as { snapshot: Snapshot }).snapshot.meta.deleted).toBe(true);
     admin[Symbol.dispose](); member[Symbol.dispose]();
   });
 

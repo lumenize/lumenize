@@ -13,7 +13,7 @@ import { env, runInDurableObject } from 'cloudflare:test';
 import { Browser } from '@lumenize/testing';
 import { mesh } from '@lumenize/mesh/client';
 import { setDebugSink, clearDebugSink } from '@lumenize/debug';
-import { ABOUT_NODE_ID, buildOrgTreeView, END_OF_TIME, NebulaClient, ORG_TREE_QUERY, ROOT_NODE_ID, storedFormOf, storedHashOf } from '@lumenize/resources/client';
+import { ABOUT_NODE_ID, buildOrgTreeView, END_OF_TIME, NebulaClient, ROOT_NODE_ID, storedFormOf } from '@lumenize/resources/client';
 import type { OrgNodes, OrgTreeView, PushMessage, TransactionResult } from '@lumenize/resources';
 import { CURRENT_NODES_SQL, LATEST_MOMENT_KEY } from '../src/snapshots';
 import type { OperationDescriptor } from '../src/snapshots';
@@ -22,12 +22,13 @@ import { loginAt, uniqueScope, type Login } from '../../mesh/test/support/login'
 import { ONTOLOGY_VERSION } from './test-worker';
 import type { ResourcesHostDO } from './test-worker';
 
-/** A page's client that holds the tree's query and counts the messages that carry it a change. */
+/** A page's client that counts the messages it is sent. One holding only the tree's query is sent
+ *  one for each commit that changed the tree. */
 class TreeClient extends NebulaClient {
   treeUpdates = 0;
   @mesh()
   override handlePush(message: PushMessage): void {
-    if (message.pushes[storedHashOf('current', ORG_TREE_QUERY)] !== undefined) this.treeUpdates++;
+    this.treeUpdates++;
     super.handlePush(message);
   }
 }
@@ -117,10 +118,10 @@ describe('each node is one _OrgNode resource the host writes and reads', { timeo
     c.dispose();
   });
 
-  // MUTATIONS: leave `resources:oldestMoment` unset in the node's write → the catch-up answers
+  // MUTATIONS: leave `resources:oldestMoment` unset in the node's write → the batch answers
   // `readWhole`. Mint a tree write's moment apart from a resource write's → the moments interleave
   // out of commit order.
-  it('a tree write and a resource write take rising moments from one sequence, and a host with only tree writes answers a catch-up', async () => {
+  it('a tree write and a resource write take rising moments from one sequence, and a host with only tree writes answers a batch from its moment', async () => {
     const universe = uniqueScope('t');
     using admin = await pageClient(await loginAt(universe));
     const a = uuid();
@@ -128,8 +129,9 @@ describe('each node is one _OrgNode resource the host writes and reads', { timeo
     // Only tree writes so far: the root's and this node's.
     const query = { typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: {} };
     const latest = (await rowsOf(universe, a)).at(-1)!.validFrom;
-    const page = await admin.lmz.callAsync('STAR', universe, client_catchUp(admin, [{ query: storedFormOf('current', query), moment: latest }])) as { queries: Record<string, unknown> };
-    expect(Object.values(page.queries)).toEqual([{ patch: {} }]);
+    const page = await admin.lmz.callAsync('STAR', universe, client_sync(admin, { moment: latest, subscriptions: [{ query: storedFormOf('current', query) }] })) as { queries: Record<string, unknown> };
+    // Nothing changed since the tab's moment, so the query has no entry.
+    expect(page.queries).toEqual({});
 
     const deal = uuid();
     const made = await wireTransaction(admin, universe, { [deal]: { op: 'create', typeName: 'Deal', nodeId: a, value: { title: 'D', stage: 'open' } } });
@@ -306,9 +308,9 @@ describe('each node is one _OrgNode resource the host writes and reads', { timeo
   });
 });
 
-/** A catch-up as the wire carries it. */
-function client_catchUp(client: NebulaClient, requests: Array<{ query: unknown; moment?: string }>) {
-  return (client.ctn() as any).resources.catchUp(ONTOLOGY_VERSION, requests);
+/** A batch's first page as the wire carries it. */
+function client_sync(client: NebulaClient, request: { moment?: string; subscriptions: Array<{ query: unknown }> }) {
+  return (client.ctn() as any).resources.sync(ONTOLOGY_VERSION, request);
 }
 
 // A transaction awaits the app's validator before its commit re-reads and checks each resource, and

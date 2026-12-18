@@ -1,9 +1,9 @@
 /**
- * What a commit pushes to the live queries it touched, each as a patch of its result. Covered:
- * create / reparent-in / reparent-out / delete membership transitions (ordered); the delivery
- * split (readers of the query's node share one payload, and the rest are told they cannot read
- * it); an unrelated typeName triggers NO push; a content-only edit leaves the ids unchanged; a
- * read-denied resource stays absent.
+ * What a commit brings the live queries it touched: a message naming its moment, and the batch
+ * that message starts. Covered: create / reparent-in / reparent-out / delete membership
+ * transitions (ordered); the delivery split (a reader of the query's node holds every result, and
+ * a tab that cannot read it holds no row and is sent nothing); an unrelated typeName sends no
+ * message; a content-only edit leaves the ids unchanged and brings the new value.
  */
 import { describe, it, expect, vi } from 'vitest';
 import { Browser } from '@lumenize/testing';
@@ -39,11 +39,8 @@ async function vf(c: NebulaClientTest, star: string, id: string): Promise<string
 }
 /** A result's ids carry no order, so both sides of a comparison are sorted. */
 const sortedIds = (ids?: readonly string[]): string[] => [...(ids ?? [])].sort();
-async function nextPush(c: NebulaClientTest, prev: number) {
-  await vi.waitFor(() => expect(c.queryUpdateCount).toBeGreaterThan(prev));
-}
 
-describe('a commit pushes to the live queries it touched', () => {
+describe('a commit tells the live queries it touched', () => {
   // A list the tab holds through `subscribeCurrent`, so each commit's message starts a batch that
   // names it: a raw subscribe's row would be dropped by the tab's first batch.
   it('create / reparent-in / reparent-out / delete each bring the list its new membership', async () => {
@@ -84,25 +81,24 @@ describe('a commit pushes to the live queries it touched', () => {
     a[Symbol.dispose](); b[Symbol.dispose]();
   });
 
-  it('a mutation to an UNRELATED typeName triggers no query push', async () => {
+  it('a mutation to an UNRELATED typeName sends no message', async () => {
     const star = uniqueStar();
     const { client: a } = await admin(star);
     const { client: b } = await adminClientAt(NebulaClientTest, new Browser(), star, star, 'admin@example.com');
     const P = crypto.randomUUID();
-    b.callStarSubscribeQuery(star, { typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { 'value.parent': P } });
-    await nextPush(b, 0);
+    using list = b.resources.subscribeCurrent({ typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { 'value.parent': P } });
+    await list.ready;
 
-    const baseline = b.queryUpdateCount;
-    // Unrelated: a Parent-typed resource. typeName 'Parent' ∉ {Child} → no rerun.
+    const baseline = b.pushes.length;
+    // Unrelated: a Parent-typed resource. typeName 'Parent' ∉ {Child} → no message.
     await commit(a, star, { [P]: { op: 'create', typeName: 'Parent', nodeId: ROOT_NODE_ID, value: { name: 'p' } } });
-    // Related anchor: a Child create DOES push. When it lands, count must be
-    // baseline+1 (only the related one). Mutation: drop the touched-type filter →
-    // the unrelated Parent create also pushed → count baseline+2 → red.
+    // Related anchor: a Child create DOES send one. When its batch lands, the count must be
+    // baseline+1 (only the related one). Mutation: drop the touched-type filter → the unrelated
+    // Parent create also sent one → count baseline+2 → red.
     const c1 = crypto.randomUUID();
     await commit(a, star, { [c1]: { op: 'create', typeName: 'Child', nodeId: ROOT_NODE_ID, value: { parent: P, label: 'c1' } } });
-    await nextPush(b, baseline);
-    expect(b.lastQueryUpdate?.result.resourceIds).toEqual([c1]);
-    expect(b.queryUpdateCount).toBe(baseline + 1);
+    await vi.waitFor(() => expect(list.resourceIds).toEqual([c1]));
+    expect(b.pushes.length).toBe(baseline + 1);
 
     a[Symbol.dispose](); b[Symbol.dispose]();
   });
@@ -114,15 +110,15 @@ describe('a commit pushes to the live queries it touched', () => {
     const P = crypto.randomUUID();
     const c1 = crypto.randomUUID();
     const e = await commit(a, star, { [c1]: { op: 'create', typeName: 'Child', nodeId: ROOT_NODE_ID, value: { parent: P, label: 'c1' } } });
-    b.callStarSubscribeQuery(star, { typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { 'value.parent': P } });
-    await nextPush(b, 0);
-    expect(b.lastQueryUpdate?.result.resourceIds).toEqual([c1]);
+    using list = b.resources.subscribeCurrent({ typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { 'value.parent': P } });
+    await list.ready;
+    expect(list.resourceIds).toEqual([c1]);
 
-    // Content-only edit (label changes, parent unchanged) → rerun, same membership.
-    const n = b.queryUpdateCount;
+    // Content-only edit (label changes, parent unchanged) → the batch brings the new value, and
+    // the list holds the same ids.
     await commit(a, star, { [c1]: { op: 'update', ifUnchangedSince: e, value: { parent: P, label: 'renamed' } } });
-    await nextPush(b, n);
-    expect(b.lastQueryUpdate?.result.resourceIds).toEqual([c1]); // unchanged set
+    await vi.waitFor(() => expect((b._heldForTest(c1)?.value as { label?: string } | undefined)?.label).toBe('renamed'));
+    expect(list.resourceIds).toEqual([c1]); // unchanged set
 
     a[Symbol.dispose](); b[Symbol.dispose]();
   });
@@ -148,26 +144,25 @@ describe('a commit pushes to the live queries it touched', () => {
     // The admin, who reads the root, and the user, who reads `pub` alone, on one query.
     const { client: b } = await adminClientAt(NebulaClientTest, new Browser(), star, star, 'admin@example.com');
     const query = { typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { 'value.parent': P } };
-    b.callStarSubscribeQuery(star, query); await nextPush(b, 0);
-    user.callStarSubscribeQuery(star, query); await nextPush(user, 0);
-    // The user is told at subscribe that it cannot read the root, and holds no row after it.
-    expect(user.lastQueryUpdate?.result).toEqual({ resourceIds: [], deniedNodes: [ROOT_NODE_ID] });
+    using adminList = b.resources.subscribeCurrent(query);
+    await adminList.ready;
+    using userList = user.resources.subscribeCurrent(query);
+    // The user's batch answers it cannot read the root, and it holds no row after it.
+    await expect(userList.ready).rejects.toMatchObject({ name: 'PermissionDeniedError', nodeId: ROOT_NODE_ID });
 
     // create c1 (pub, user-readable) + c2 (priv, denied) in one txn.
     const c1 = crypto.randomUUID(), c2 = crypto.randomUUID();
-    const nb = b.queryUpdateCount, nu = user.queryUpdateCount;
+    const nu = user.pushes.length;
     await commit(a, star, {
       [c1]: { op: 'create', typeName: 'Child', nodeId: pub, value: { parent: P, label: 'c1' } },
       [c2]: { op: 'create', typeName: 'Child', nodeId: priv, value: { parent: P, label: 'c2' } },
     });
-    await nextPush(b, nb);
 
     // The admin, who holds dominion: both ids.
-    expect(sortedIds(b.lastQueryUpdate?.result.resourceIds)).toEqual(sortedIds([c1, c2]));
-    expect(b.lastQueryUpdate?.result.deniedNodes).toBeUndefined();
-    // The user holds no row, so the commit sent it nothing. Mutation: register a denied caller and
-    // treat every subscriber as a reader → the user is sent both ids → red.
-    expect(user.queryUpdateCount).toBe(nu);
+    await vi.waitFor(() => expect(sortedIds(adminList.resourceIds)).toEqual(sortedIds([c1, c2])));
+    // The user holds no row, so the commit sent it nothing. Mutation: register a denied caller's
+    // row → the user is sent the commit's moment → red.
+    expect(user.pushes.length).toBe(nu);
 
     a[Symbol.dispose](); b[Symbol.dispose](); user[Symbol.dispose]();
   });

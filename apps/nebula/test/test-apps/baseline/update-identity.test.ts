@@ -63,7 +63,7 @@ describe('no subscription update carries the identity of the caller whose call c
     const { client: probe, payload: probeP } = await createInvitedClient(NebulaClientTest, new Browser(), star, star, 'probe@example.com');
 
     await admin.lmz.callAsync('STAR', star,
-      admin.ctn<StarTest>().callClient(addressOfClient(probe), 'handlePush', { moment: '', pushes: {}, resources: {} }));
+      admin.ctn<StarTest>().callClient(addressOfClient(probe), 'handlePush', { moment: '' }));
     await vi.waitFor(() => expect(probe.pushOrigins.some((p) => p.handler === 'handlePush')).toBe(true));
 
     const arrived = probe.pushOrigins.find((p) => p.handler === 'handlePush')!;

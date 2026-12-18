@@ -12,7 +12,7 @@ import { env, runInDurableObject } from 'cloudflare:test';
 import { stringify } from '@lumenize/structured-clone';
 import { END_OF_TIME, ROOT_NODE_ID } from '../../src/index';
 import { compileIndex, compileQuery, compileWhere, findUnqueryable, MAX_BOUND_PARAMS, QUERY_INDEX_PREFIX } from '../../src/query';
-import { WRITTEN_SINCE, writtenInSpan } from '../../src/resources';
+import { writtenInSpan } from '../../src/resources';
 import type { Filter } from '../../src/query';
 import { CLAUSES } from '../../src/query-hash';
 import { fields } from './fixture';
@@ -321,19 +321,6 @@ describe('a query that scans reads its node\'s subtree through the node index', 
       `SELECT resourceId, value FROM Snapshots INDEXED BY "idx_Snapshots_node" WHERE ${where} AND nodeId IN (SELECT value FROM json_each(?))`,
       ...params, JSON.stringify([ROOT_NODE_ID]));
     expect(detail).toContain('SEARCH Snapshots USING INDEX idx_Snapshots_node (nodeId=?');
-  });
-});
-
-// The plane's own statement for a catch-up's find, run as `doCatchUp` runs it, once per type.
-describe('a catch-up finds what was written since from the index alone', () => {
-  const host = `written-${crypto.randomUUID().slice(0, 8)}`;
-  beforeAll(() => seed(host));
-
-  // MUTATION: read several types through `typeName IN`, or select `length(value)` in the find, and
-  // the plan sorts or opens each row.
-  it('one type is a search of `idx_Snapshots_written` that opens no row and sorts nothing', async () => {
-    const detail = await plan(host, WRITTEN_SINCE, 'Deal', '');
-    expect(detail).toBe('SEARCH Snapshots USING COVERING INDEX idx_Snapshots_written (typeName=? AND validFrom>?)');
   });
 });
 
