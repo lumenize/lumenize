@@ -11,7 +11,7 @@ Each run began once `apps/nebula/scripts/deploy-test.sh` printed that the deploy
 
 ## The fixture
 
-- **50 tabs of one owner hold one list,** a query over 20 Chats at one node of a leased kept app.
+- **50 tabs of one owner hold one list,** a query over 20 Chats at one node of a leased kept app. Each tab also holds the tree, as one live query of `_OrgNode`, as every page does, so a tab holds two queries.
 - **Tab 0 changes one Chat of the list once a second for a minute.** Each of the other 49 tabs' stores is read every 5 ms for the new title.
 - **A large list holds three Chats of 1.5 MB each.** A page ends before the value that would carry it past its budget, so `sync`, at about 4 MB a page, sends it in two pages, and the base commit's first read, at about 2 MB, in three. A small list holds one Chat.
 
@@ -50,3 +50,51 @@ The host's own lines in the minute of commits, read from Workers Logs, agree wit
 - **One run of each, from one machine, an hour apart.** The figures are a scale, not a benchmark.
 - **The two runs used different kept apps.** Each lease reset its app to a fresh claim first, so both started from the same state.
 - **The before run's all-drop limb waited its full 60 s** for a call the base commit does not send, and recorded none.
+
+## CPU per commit
+
+`cpu.ts` beside this file measured what a commit costs the host in CPU, on both commits, on 2026-12-18 after the build closed: once on `6ceb83a` and once on `d431a8b`. Each run began once `deploy-test.sh` printed that the deployed Worker matched its commit. The base run ran from the deployed sweep's own checkout, moved to `6ceb83a`. `cpu-6ceb83a.json` and `cpu-d431a8b.json` hold every figure.
+
+**How it measures.** Workers Logs rounds each invocation's CPU to a whole millisecond, and most of a batch's invocations read 0, so their sum says nothing. Cloudflare's analytics report each Durable Object's CPU per clock minute, in microseconds (`durableObjectsPeriodicGroups`). So each phase commits for two whole clock minutes and then leaves one minute idle. `cpu-join.mjs` sums the host's CPU over a phase's three minutes, and divides it by the commits the phase made. The host is the app's Galaxy object, on which every tab opened.
+
+**The phases.** The owner's own client commits, round robin over the list's 20 Chats, and no tab commits.
+
+- **No tabs:** a commit a second, with nobody watching.
+- **1 list:** 50 tabs each hold the list and the tree, at 1, 5 and 20 commits a second.
+- **20 lists:** each tab also holds 19 more lists of one Chat each, which no commit touches, at the same rates.
+
+**Host CPU per commit (ms)**
+
+| Phase | Before | After |
+|---|---|---|
+| No tabs, 1/s | 3.5 | 3.3 |
+| 1 list, 1/s | 12.2 | 51.9 |
+| 1 list, 5/s | 11.5 | 53.0 |
+| 1 list, 20/s | 11.0 | 29.7 |
+| 20 lists, 1/s | 11.9 | 111.5 |
+| 20 lists, 5/s | 11.2 | 105.5 |
+| 20 lists, 20/s | 10.6 | 39.1 |
+
+**A write's round trip at 20 commits a second (ms, median / p95)**
+
+| Phase | Before | After |
+|---|---|---|
+| 1 list | 84 / 143 | 90 / 195 |
+| 20 lists | 58 / 75 | 393 / 848 |
+
+Every phase on both commits ended with every tab showing each Chat's last title.
+
+**What it shows.**
+
+- **A commit nobody watches costs the same on both commits,** about 3.3–3.5 ms.
+- **Before, each watching tab cost the host about 0.16 ms a commit,** and the 19 lists no commit touched cost nothing, since a push went only to the subscriptions a commit matched.
+- **After, at a commit a second or five, each watching tab costs about 1 ms a commit with two queries held, and about 2.1 ms with 21.** That is about 0.9 ms for each batch, and about 0.06 ms more for each query the tab holds.
+- **At 20 commits a second, a batch covers several commits,** so the cost per commit falls to about 30 and 39 ms. It is still three or four times the base commit's.
+- **At 20 lists and 20 commits a second, the host spent about three quarters of each second on CPU.** That is about 93 s of CPU in three minutes, two of them busy, against about 26 s before. The write's round trip grew from 58 ms to 393 ms at the median.
+- **So CPU alone would stop this host somewhere above 20 commits a second** with 50 tabs holding 21 queries each, where before it would stop near 90. That is a ceiling on CPU, not a throughput figure. No realistic mix of edits, drops and reconnects was run.
+
+**Caveats.**
+
+- **One run of each, from one machine.** The two runs used different kept apps, each reset to a fresh claim by its lease.
+- **The test target logs with broad `DEBUG`,** as production does in pre-alpha. A batch logs more lines than a push did, so part of the difference may be logging. No CPU profile was taken, so how the 0.9 ms of a batch divides is not measured.
+- **The 20-list phases at 20 commits a second skipped a few writes** whose Chat's last write was still unanswered: 0 before and 20 after.
