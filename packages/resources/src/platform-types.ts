@@ -27,6 +27,9 @@ export interface PlatformTypeEntry {
   readonly dts: string;
 }
 
+/** The name of the declaration below that describes a snapshot's meta. */
+export const SNAPSHOT_META_TYPE = '_SnapshotMeta';
+
 export const PLATFORM_RESOURCE_TYPES: readonly PlatformTypeEntry[] = [
   {
     // A page changes a node through `client.orgTree`. An `update` through a transaction asks only
@@ -69,7 +72,7 @@ export const PLATFORM_RESOURCE_TYPES: readonly PlatformTypeEntry[] = [
     // resolves against the ontology as a filter on `value.…` does, and so a change to meta changes
     // every app's ontology version. `_ActLink` is an alias because an interface named in a field
     // is read as a reference by id, and the `act` chain is nested, not referenced.
-    name: '_SnapshotMeta',
+    name: SNAPSHOT_META_TYPE,
     clientTransaction: [],
     dts: `export interface _SnapshotMeta {
   nodeId: _OrgNode;
@@ -104,6 +107,3 @@ export function platformTypeEntry(typeName: string): PlatformTypeEntry | undefin
 export function clientMayTransact(typeName: string, op: ClientTransactionOp): boolean {
   return platformTypeEntry(typeName)?.clientTransaction.includes(op) ?? false;
 }
-
-/** The name of the declaration above that describes a snapshot's meta. */
-export const SNAPSHOT_META_TYPE = '_SnapshotMeta';
