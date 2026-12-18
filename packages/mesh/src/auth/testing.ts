@@ -11,7 +11,7 @@
  * gone — its primitives are now the whole of `@lumenize/crypto`, which needs no split.)
  */
 
-// The local-mint identity path (Phase 1).
+// The local mint: an access token signed locally, with no login behind it (ADR-009 rung 3).
 export { createTestToken } from './create-test-token';
 export type { CreateTestTokenOptions } from './create-test-token';
 
